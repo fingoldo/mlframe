@@ -1,9 +1,8 @@
 """Unit tests for the BorutaShap permutation importance driver (importance_measure='permutation').
 
-Permutation is the third driver alongside 'Shap' and 'gini'. In its honest mode (train_or_test='test') it uses
-the 30% holdout that BorutaShap already carves so the shadow comparison is on held-out degradation rather than
-in-sample fit. These tests assert the driver (a) is a real constructor option exposed verbatim, (b) recovers
-informative features and rejects pure noise on a clean synthetic, and (c) the unknown-measure error now lists it.
+Permutation is the third driver alongside 'Shap' and 'gini'. In its honest mode (train_or_test='test') it uses the 30% holdout that BorutaShap already carves so
+the shadow comparison is on held-out degradation rather than in-sample fit. These tests assert the driver (a) is a real constructor option exposed verbatim, (b)
+recovers informative features and rejects pure noise on a clean synthetic, and (c) the unknown-measure error now lists it.
 """
 
 from __future__ import annotations
@@ -44,9 +43,8 @@ def test_default_driver_is_gini_not_dominated_shap():
 
 
 def test_permutation_held_out_recovers_signal_and_is_clean():
-    """The recommended honest mode (train_or_test='test'): recovers the informative features AND keeps the
-    accepted-noise count near zero, the precision property that distinguishes held-out permutation (it drove
-    accepted-noise to ~0 across the fs_hybrid bed)."""
+    """The recommended honest mode (train_or_test='test'): recovers the informative features AND keeps the accepted-noise count near zero, the precision property that
+    distinguishes held-out permutation (it drove accepted-noise to ~0 across the fs_hybrid bed)."""
     from mlframe.feature_selection.boruta_shap import BorutaShap
 
     X, y, informative, noise = _make()
@@ -68,9 +66,8 @@ def test_permutation_held_out_recovers_signal_and_is_clean():
 
 
 def test_permutation_in_bag_recovers_signal_but_leaks_more():
-    """In-bag permutation (the train_or_test='train' fallback) still recovers the signal but inherits in-sample
-    optimism, so it leaks more noise than held-out. This documents WHY held-out is the recommended mode rather
-    than asserting an equal precision the in-bag path does not have."""
+    """In-bag permutation (the train_or_test='train' fallback) still recovers the signal but inherits in-sample optimism, so it leaks more noise than held-out. This
+    documents WHY held-out is the recommended mode rather than asserting an equal precision the in-bag path does not have."""
     from mlframe.feature_selection.boruta_shap import BorutaShap
 
     X, y, informative, noise = _make()

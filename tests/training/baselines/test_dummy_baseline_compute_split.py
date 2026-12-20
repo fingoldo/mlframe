@@ -1,14 +1,10 @@
-"""Wave 92 (2026-05-21): split _dummy_baseline_compute.py (1028 lines)
-into 4 sibling files, keeping the original as a thin facade that
-re-exports the moved symbols.
+"""Wave 92 (2026-05-21): split _dummy_baseline_compute.py (1028 lines) into 4 sibling files, keeping the original as a thin facade that re-exports the moved
+symbols.
 
 Pattern validated here for follow-up monolith splits:
-  1. Move large self-contained functions to sibling files
-     (`_dummy_baseline_regression.py`, `_classification.py`, `_quantile.py`).
-  2. Each sibling lazy-imports back from the facade inside its function
-     body so circular-load at module-load time is impossible.
-  3. The facade top-level imports the moved symbols so every existing
-     `from ._dummy_baseline_compute import X` import still resolves.
+  1. Move large self-contained functions to sibling files (`_dummy_baseline_regression.py`, `_classification.py`, `_quantile.py`).
+  2. Each sibling lazy-imports back from the facade inside its function body so circular-load at module-load time is impossible.
+  3. The facade top-level imports the moved symbols so every existing `from ._dummy_baseline_compute import X` import still resolves.
 
 After wave 92:
   _dummy_baseline_compute.py:        1028 -> 648 (under the 1k threshold)
@@ -23,8 +19,7 @@ from pathlib import Path
 
 
 def test_all_public_symbols_still_importable_from_facade() -> None:
-    """Backward-compat: every name previously importable from
-    `_dummy_baseline_compute` is still there."""
+    """Backward-compat: every name previously importable from `_dummy_baseline_compute` is still there."""
     from mlframe.training.baselines._dummy_baseline_compute import (
         _per_target_seed,
         _to_pandas_for_baseline,
@@ -69,8 +64,7 @@ def test_sibling_files_exist_and_define_the_moved_symbol() -> None:
 
 
 def test_facade_below_1k_line_threshold() -> None:
-    """The user's directive: monoliths >1k lines must be split.
-    After wave 92, _dummy_baseline_compute.py is below the threshold."""
+    """The user's directive: monoliths >1k lines must be split. After wave 92, _dummy_baseline_compute.py is below the threshold."""
     root = Path(__file__).resolve().parents[3] / "src" / "mlframe" / "training" / "baselines"
     facade = root / "_dummy_baseline_compute.py"
     assert facade.exists()
@@ -91,8 +85,7 @@ def test_per_target_seed_still_deterministic_after_split() -> None:
 
 
 def test_compute_quantile_baselines_round_trips_via_facade() -> None:
-    """Quick functional check: the moved _compute_quantile_baselines
-    behaves the same when called via the facade re-export."""
+    """Quick functional check: the moved _compute_quantile_baselines behaves the same when called via the facade re-export."""
     import numpy as np
     from mlframe.training.baselines._dummy_baseline_compute import _compute_quantile_baselines
 

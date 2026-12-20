@@ -1,11 +1,8 @@
 """Remaining sklearn-protocol contracts lifted to the shared cross-selector level.
 
-Companion to ``test_selector_contract_shared.py`` (which owns n_features_in_,
-support, transform-width, pickle, sample_weight, NaN policy, column-order,
-index-alignment, duplicate-name, RNG hygiene). This file owns the protocol
-surfaces that file does NOT cover, every one parametrized over the single
-``_selector_factories.SELECTOR_SPECS`` source so a new registered selector
-inherits them automatically:
+Companion to ``test_selector_contract_shared.py`` (which owns n_features_in_, support, transform-width, pickle, sample_weight, NaN policy, column-order,
+index-alignment, duplicate-name, RNG hygiene). This file owns the protocol surfaces that file does NOT cover, every one parametrized over the single
+``_selector_factories.SELECTOR_SPECS`` source so a new registered selector inherits them automatically:
 
   shared_lift-05  get_feature_names_out(input_features) -- gfno(None) equals
                   gfno(list(columns)); wrong-length raises (where the selector
@@ -21,16 +18,13 @@ inherits them automatically:
                   including the GroupAware(RFECV) meta-estimator (deep-clone of
                   the wrapped inner estimator).
 
-Capability asymmetries are made VISIBLE via ``pytest.xfail`` (never a silent
-skip): a selector that lacks get_feature_names_out, lacks set_output, or whose
-get_feature_names_out ignores ``input_features`` (a declared sklearn-parity gap
-for RFECV / CorrelatedFeaturesSelector / ShapProxiedFS) takes an explicit xfail branch keyed off
-the MEASURED behaviour, so a regression that flips a HARD-asserting selector
-(MRMR's column-drift raise, every selector's gfno(None)==gfno(cols)) goes red.
+Capability asymmetries are made VISIBLE via ``pytest.xfail`` (never a silent skip): a selector that lacks get_feature_names_out, lacks set_output, or whose
+get_feature_names_out ignores ``input_features`` (a declared sklearn-parity gap for RFECV / CorrelatedFeaturesSelector / ShapProxiedFS) takes an explicit xfail
+branch keyed off the MEASURED behaviour, so a regression that flips a HARD-asserting selector (MRMR's column-drift raise, every selector's
+gfno(None)==gfno(cols)) goes red.
 
-Heavy specs (ShapProxiedFS / BorutaShap / HybridSelector / GroupAware) are
-``slow``-marked through ``spec_params`` and skipped under MLFRAME_FAST=1, which
-keeps a fast MRMR + RFECV representative on every contract.
+Heavy specs (ShapProxiedFS / BorutaShap / HybridSelector / GroupAware) are ``slow``-marked through ``spec_params`` and skipped under MLFRAME_FAST=1, which keeps
+a fast MRMR + RFECV representative on every contract.
 """
 
 from __future__ import annotations
@@ -65,9 +59,8 @@ _WRAPS_AN_ESTIMATOR = frozenset({"RFECV", "ACE", "GroupAware(RFECV)"})
 
 def _binary_frame(n=400, p=10, seed=0):
     """Synthetic binary-classification frame shared across the protocol tests."""
-    # Strong, well-separated signal so the selected SET is stable -- the polars
-    # parity / set_output contracts compare selections across input flavours and
-    # a noisy near-tie flip would be a power artefact, not a protocol violation.
+    # Strong, well-separated signal so the selected SET is stable -- the polars parity / set_output contracts compare selections across input flavours and a noisy
+    # near-tie flip would be a power artefact, not a protocol violation.
     X, y = make_classification(n_samples=n, n_features=p, n_informative=5, n_redundant=0, n_classes=2, random_state=seed, shuffle=False, class_sep=2.5)
     return pd.DataFrame(X, columns=[f"f{i}" for i in range(p)]), y
 
@@ -108,8 +101,7 @@ def _fit(selector, X, y):
         return selector.fit(X, y)
 
 
-# Module-level fitted cache: heavy selectors are fitted ONCE on the canonical
-# binary frame; the read-only protocol tests share it.
+# Module-level fitted cache: heavy selectors are fitted ONCE on the canonical binary frame; the read-only protocol tests share it.
 _FIT_CACHE: dict[str, object] = {}
 
 
@@ -121,9 +113,8 @@ def _fitted_binary(spec):
 
 
 def _raw_selected(sel) -> list[str]:
-    """Names of the selected RAW columns (engineered tail excluded), preserving
-    transform-output order -- the subset of get_feature_names_out() that maps
-    back to an original ``feature_names_in_`` column."""
+    """Names of the selected RAW columns (engineered tail excluded), preserving transform-output order -- the subset of get_feature_names_out() that maps back to an
+    original ``feature_names_in_`` column."""
     names_in = set(getattr(sel, "feature_names_in_", []))
     out = [str(nm) for nm in sel.get_feature_names_out()]
     return [nm for nm in out if nm in names_in]
@@ -160,12 +151,9 @@ class TestGetFeatureNamesOutInputFeatures:
 
     def test_ndarray_fit_propagates_user_names(self, spec):
         """A caller-supplied ``input_features`` should override synthesized names after an ndarray fit."""
-        # After fitting on a bare ndarray, feature_names_in_ are synthesized
-        # placeholders; the sklearn protocol lets a caller re-inject real names
-        # via input_features. MRMR honours this for the raw selected columns;
-        # RFECV / CorrelatedFeaturesSelector / ShapProxiedFS legitimately ignore input_features
-        # (declared parity gap) -- branch on the measured behaviour so the gap is
-        # visible and a MRMR regression that drops the propagation goes red.
+        # After fitting on a bare ndarray, feature_names_in_ are synthesized placeholders; the sklearn protocol lets a caller re-inject real names via input_features.
+        # MRMR honours this for the raw selected columns; RFECV / CorrelatedFeaturesSelector / ShapProxiedFS legitimately ignore input_features (declared parity gap) --
+        # branch on the measured behaviour so the gap is visible and a MRMR regression that drops the propagation goes red.
         if not spec.has_gfno:
             known_gap(f"{spec.name}: no get_feature_names_out (declared sklearn-parity gap)", gap_closed=_has_gfno(spec.make("binary")))
         try:
@@ -222,9 +210,8 @@ class TestSetOutputPandas:
 
     def test_default_dataframe_in_dataframe_out(self, spec):
         """Without ``set_output``, a DataFrame input must still yield a DataFrame output."""
-        # Without set_output, a DataFrame in yields a DataFrame out (the mlframe
-        # selectors transform name-keyed); a regression to positional ndarray
-        # output would drop the column schema downstream pipelines depend on.
+        # Without set_output, a DataFrame in yields a DataFrame out (the mlframe selectors transform name-keyed); a regression to positional ndarray output would drop the
+        # column schema downstream pipelines depend on.
         sel = _fitted_binary(spec)
         out = sel.transform(_BINARY_X)
         assert isinstance(out, pd.DataFrame), f"{spec.name}: DataFrame-in default transform returned {type(out).__name__}, expected DataFrame"
@@ -282,9 +269,8 @@ class TestPolarsPandasParity:
             f"{list(_BINARY_X.columns)[:5]} (placeholder-name capture bug)"
         )
         pd_names, pl_names = set(selected_names(pd_sel)), set(selected_names(pl_sel))
-        # Tolerate a symmetric difference of <=1 raw column: a single boundary
-        # column can flip on the polars Arrow-bridge dtype roundtrip even for a
-        # "deterministic" selector, which is a parity artefact not a regression.
+        # Tolerate a symmetric difference of <=1 raw column: a single boundary column can flip on the polars Arrow-bridge dtype roundtrip even for a "deterministic"
+        # selector, which is a parity artefact not a regression.
         sym = pd_names.symmetric_difference(pl_names)
         # A non-deterministic spec (bootstrapped CV / shadow ordering) is held to its declared Jaccard floor instead of set-equality.
         jaccard = 1.0 if pd_names == pl_names else len(pd_names & pl_names) / (len(pd_names | pl_names) or 1)
@@ -301,8 +287,8 @@ class TestPolarsPandasParity:
 @pytest.mark.slow
 def test_hybrid_selector_fits_polars_and_captures_real_names():
     """Regression: HybridSelector.fit on a polars frame must succeed (the pandas-only glue previously crashed at
-    ``X.columns.has_duplicates`` -- polars ``.columns`` is a list) and capture the frame's REAL column names, with the
-    selected raw set matching the pandas fit."""
+    ``X.columns.has_duplicates`` -- polars ``.columns`` is a list) and capture the frame's REAL column names, with the selected raw set matching the pandas fit.
+    """
     pl = pytest.importorskip("polars")
     from mlframe.feature_selection.hybrid_selector import HybridSelector
 
@@ -347,10 +333,8 @@ def test_group_aware_rfecv_polars_records_real_names_not_placeholders():
 
 
 def _is_sklearn_estimator(sel) -> bool:
-    """True iff the selector implements the sklearn get_params/set_params API
-    (i.e. subclasses BaseEstimator). HybridSelector is a custom composed selector
-    that is NOT a BaseEstimator, so sklearn clone()/get_params do not apply -- a
-    declared parity gap surfaced as a visible xfail rather than a hard failure."""
+    """True iff the selector implements the sklearn get_params/set_params API (i.e. subclasses BaseEstimator). HybridSelector is a custom composed selector that is NOT
+    a BaseEstimator, so sklearn clone()/get_params do not apply -- a declared parity gap surfaced as a visible xfail rather than a hard failure."""
     return callable(getattr(sel, "get_params", None)) and callable(getattr(sel, "set_params", None))
 
 
@@ -369,8 +353,7 @@ class TestCloneGetSetParams:
         assert _is_sklearn_estimator(sel), f"{spec.name}: lost get_params/set_params"
         cloned = clone(sel)
         assert type(cloned) is type(sel)
-        # clone() reproduces the constructor params; get_params on the clone must
-        # equal get_params on the original (sklearn estimator contract).
+        # clone() reproduces the constructor params; get_params on the clone must equal get_params on the original (sklearn estimator contract).
         orig = sel.get_params(deep=False)
         copy = cloned.get_params(deep=False)
         assert set(orig) == set(copy), f"{spec.name}: clone changed the param key set {set(orig) ^ set(copy)}"
@@ -382,8 +365,7 @@ class TestCloneGetSetParams:
             known_gap(f"{spec.name}: not a sklearn BaseEstimator (no get_params/set_params -- declared parity gap)", gap_closed=_is_sklearn_estimator(sel))
         assert _is_sklearn_estimator(sel), f"{spec.name}: lost get_params/set_params"
         params = sel.get_params(deep=False)
-        # Re-set every shallow param to its own value -- a faithful estimator
-        # must accept its own get_params() back through set_params unchanged.
+        # Re-set every shallow param to its own value -- a faithful estimator must accept its own get_params() back through set_params unchanged.
         returned = sel.set_params(**params)
         assert returned is sel
         after = sel.get_params(deep=False)
@@ -404,8 +386,7 @@ def test_clone_deep_clones_wrapped_estimator(spec):
 
 
 # ===========================================================================
-# Fast-mode representative: keep a non-slow MRMR/RFECV path on every contract
-# even when MLFRAME_FAST=1 skips the slow specs above.
+# Fast-mode representative: keep a non-slow MRMR/RFECV path on every contract even when MLFRAME_FAST=1 skips the slow specs above.
 # ===========================================================================
 
 
@@ -414,9 +395,8 @@ _FAST_SPECS = [p for p in _SPECS if not SELECTOR_SPECS[p.id].slow]
 
 @pytest.mark.parametrize("spec", _FAST_SPECS)
 def test_fast_representative_protocol_smoke(spec):
-    """One non-slow representative exercising gfno-equality, set_output, clone,
-    and (for regression-capable specs) a regression fit -- guarantees MLFRAME_FAST=1
-    still covers each protocol surface through MRMR + RFECV."""
+    """One non-slow representative exercising gfno-equality, set_output, clone, and (for regression-capable specs) a regression fit -- guarantees MLFRAME_FAST=1 still
+    covers each protocol surface through MRMR + RFECV."""
     sel = _fit(spec.make("binary"), _BINARY_X.copy(), _BINARY_Y)
     if spec.has_gfno:
         g_none = [str(x) for x in sel.get_feature_names_out(None)]

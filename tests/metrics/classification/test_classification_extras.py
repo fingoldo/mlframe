@@ -1,17 +1,14 @@
 """Tests for mlframe.metrics.classification._classification_extras.
 
 Coverage:
-- KS / MCC / Cohen kappa / BalAcc / G-mean / BSS / Gini / Specificity-NPV
-  / F-beta / Spiegelhalter Z / Lift@k (binary)
+- KS / MCC / Cohen kappa / BalAcc / G-mean / BSS / Gini / Specificity-NPV / F-beta / Spiegelhalter Z / Lift@k (binary)
 - Top-k accuracy / multiclass MCC / RPS (multiclass)
 - Fused blocks: binary confusion / binary probability / multiclass confusion
 
 Each metric gets:
-  - a correctness unit (vs sklearn or hand-computed expected when no
-    sklearn equivalent),
+  - a correctness unit (vs sklearn or hand-computed expected when no sklearn equivalent),
   - an edge-case unit (degenerate / single-class / empty / all-zero),
-  - the fused-block agreement test (block result must match the individual
-    metric within fp tolerance).
+  - the fused-block agreement test (block result must match the individual metric within fp tolerance).
 """
 
 from __future__ import annotations
@@ -78,11 +75,9 @@ def test_ks_single_class_returns_nan():
 
 @pytest.mark.parametrize("kind", ["random", "lowcard_ties", "all_tied", "imbalanced", "large"])
 def test_ks_shared_desc_order_bit_identical(kind):
-    """ks_statistic must return a BYTE-IDENTICAL result whether it computes its
-    own ascending argsort or reuses a precomputed DESCENDING order (the one
-    fast_aucs_per_group_optimized already builds for AUC over the same scores).
-    Bit-identity holds on heavy ties because the KS kernel folds tied scores
-    into a single CDF jump, so within-tie order of the order array is irrelevant.
+    """ks_statistic must return a BYTE-IDENTICAL result whether it computes its own ascending argsort or reuses a precomputed DESCENDING order (the one
+    fast_aucs_per_group_optimized already builds for AUC over the same scores). Bit-identity holds on heavy ties because the KS kernel folds tied scores into a
+    single CDF jump, so within-tie order of the order array is irrelevant.
     """
     rng = np.random.default_rng(11)
     if kind == "random":
@@ -106,8 +101,7 @@ def test_ks_shared_desc_order_bit_identical(kind):
 
 
 def test_ks_matches_scipy_for_2_sample():
-    """For binary classification KS, scipy's 2-sample ks_2samp on
-    class-conditional score arrays produces the same statistic."""
+    """For binary classification KS, scipy's 2-sample ks_2samp on class-conditional score arrays produces the same statistic."""
     from scipy.stats import ks_2samp
 
     y, s = _rand_binary(2000, prevalence=0.4, seed=42)
@@ -119,10 +113,8 @@ def test_ks_matches_scipy_for_2_sample():
 
 @pytest.mark.parametrize("kind", ["random", "lowcard_ties", "all_tied", "imbalanced"])
 def test_ks_ordered_kernel_bit_identical_to_numpy_ref(kind):
-    """The fused-gather _ks_statistic_kernel_ordered (indexes through order
-    inline) must equal the pre-gathered _ks_statistic_numpy reference exactly,
-    including on heavy ties where tie-handling diverges easily. Pins the rejected
-    standalone-njit variant so it stays a valid re-test option."""
+    """The fused-gather _ks_statistic_kernel_ordered (indexes through order inline) must equal the pre-gathered _ks_statistic_numpy reference exactly, including on
+    heavy ties where tie-handling diverges easily. Pins the rejected standalone-njit variant so it stays a valid re-test option."""
     from mlframe.metrics.classification._classification_extras import (
         _ks_statistic_kernel_ordered,
         _ks_statistic_numpy,
@@ -149,8 +141,7 @@ def test_ks_ordered_kernel_bit_identical_to_numpy_ref(kind):
 
 @pytest.mark.parametrize("kind", ["random", "lowcard_ties", "all_tied", "imbalanced", "rare"])
 def test_ks_size_gate_is_bit_identical_both_sides(kind):
-    """ks_statistic dispatches on size: fused-gather kernel below _KS_FUSED_MAX_N,
-    pre-gathered reference above. Both paths must return bit-identical results to the
+    """ks_statistic dispatches on size: fused-gather kernel below _KS_FUSED_MAX_N, pre-gathered reference above. Both paths must return bit-identical results to the
     reference on the SAME data, including heavy ties -- the gate only changes speed."""
     from mlframe.metrics.classification._classification_extras import (
         _KS_FUSED_MAX_N,
@@ -185,9 +176,8 @@ def test_ks_size_gate_is_bit_identical_both_sides(kind):
 
 
 def test_ks_size_gate_routes_to_expected_kernel(monkeypatch):
-    """Below _KS_FUSED_MAX_N the fused-gather kernel must be the one invoked; at/above it
-    the pre-gathered reference kernel. Spy on both to pin the dispatch boundary so a future
-    'always fuse' / 'never fuse' change is caught, independent of timing."""
+    """Below _KS_FUSED_MAX_N the fused-gather kernel must be the one invoked; at/above it the pre-gathered reference kernel. Spy on both to pin the dispatch boundary
+    so a future 'always fuse' / 'never fuse' change is caught, independent of timing."""
     import mlframe.metrics.classification._classification_extras as ext
 
     calls = {"fused": 0, "ref": 0}
@@ -223,10 +213,9 @@ def test_ks_size_gate_routes_to_expected_kernel(monkeypatch):
 
 @pytest.mark.parametrize("desc", [False, True])
 def test_ks_very_large_n_routes_to_inline_ordered_kernel(monkeypatch, desc):
-    """At/above _KS_INLINE_ORDERED_MIN_N the inline-ordered kernel must be invoked (both the standalone
-    and the desc_order branches): there the two N-length gathers turn memory-bandwidth-bound and the inline
-    scan wins ~1.05x@200k bit-identically. Pre-fix code (no upper gate) routed all large-n to the pre-gathered
-    reference kernel, so this fails on the baseline. Spies pin the routing independent of timing."""
+    """At/above _KS_INLINE_ORDERED_MIN_N the inline-ordered kernel must be invoked (both the standalone and the desc_order branches): there the two N-length gathers
+    turn memory-bandwidth-bound and the inline scan wins ~1.05x@200k bit-identically. Pre-fix code (no upper gate) routed all large-n to the pre-gathered reference
+    kernel, so this fails on the baseline. Spies pin the routing independent of timing."""
     import mlframe.metrics.classification._classification_extras as ext
 
     calls = {"fused": 0, "ref": 0}
@@ -285,10 +274,9 @@ def test_ks_upper_gate_is_bit_identical(kind):
 def test_ks_fused_gate_matches_the_reference_on_tied_and_tie_free_scores():
     """The BEHAVIOURAL half of the fused-gate contract, which is what belongs in the default suite.
 
-    Its perf sentinel sibling below asserts a wall-clock ratio, which makes a property of the host into a test of
-    the code -- its floor had already been lowered once (1.05 -> 1.02) because CI hardware measured 1.0498x, and a
-    slower runner, a different numba codegen, or a host where the two kernels genuinely tie fails it with no
-    defect present. That one now carries `@pytest.mark.slow` (deselected in CI); this one has no timing in it.
+    Its perf sentinel sibling below asserts a wall-clock ratio, which makes a property of the host into a test of the code -- its floor had already been lowered
+    once (1.05 -> 1.02) because CI hardware measured 1.0498x, and a slower runner, a different numba codegen, or a host where the two kernels genuinely tie fails it
+    with no defect present. That one now carries `@pytest.mark.slow` (deselected in CI); this one has no timing in it.
     """
     import numpy as np
 
@@ -334,11 +322,9 @@ def quiet_host_for_ks_timing():
 
 @pytest.mark.slow
 def test_ks_fused_gate_perf_sentinel(quiet_host_for_ks_timing):
-    """Perf sentinel: the gated-in fused-gather path must not be materially slower than the
-    pre-gathered reference at a size well inside the gate (it wins 1.3-1.7x on an uncontended
-    box). Uses best-of-many-blocks per path + multiple trials and takes the MEDIAN speedup so
-    transient scheduler noise on a contended CI host does not flake; skips when the host is too
-    contended to measure steady-state (ref-path block variance too high to trust either number)."""
+    """Perf sentinel: the gated-in fused-gather path must not be materially slower than the pre-gathered reference at a size well inside the gate (it wins 1.3-1.7x on
+    an uncontended box). Uses best-of-many-blocks per path + multiple trials and takes the MEDIAN speedup so transient scheduler noise on a contended CI host does
+    not flake; skips when the host is too contended to measure steady-state (ref-path block variance too high to trust either number)."""
     from statistics import median
     from mlframe.metrics.classification._classification_extras import (
         _ks_statistic_kernel,
@@ -361,9 +347,8 @@ def test_ks_fused_gate_perf_sentinel(quiet_host_for_ks_timing):
         fn(yt, ys)  # warm JIT
         return min(_timed_block(fn, yt, ys, iters) for _ in range(blocks))
 
-    # Half the gate, i.e. inside the region where the fused kernel was MEASURED to win, not merely at the bound: the
-    # win decays with n (1.24x at 128, 1.19x at 256, 1.03x at 512), so timing at the bound itself measures the wash
-    # that motivated narrowing the gate rather than the dispatch decision this sentinel guards.
+    # Half the gate, i.e. inside the region where the fused kernel was MEASURED to win, not merely at the bound: the win decays with n (1.24x at 128, 1.19x at 256,
+    # 1.03x at 512), so timing at the bound itself measures the wash that motivated narrowing the gate rather than the dispatch decision this sentinel guards.
     n = max(128, _KS_FUSED_MAX_N // 2)
     rng = np.random.default_rng(123)
     speedups = []
@@ -375,12 +360,10 @@ def test_ks_fused_gate_perf_sentinel(quiet_host_for_ks_timing):
         speedups.append(tr / tf)
 
     med = median(speedups)
-    # Floor well below the 1.3-1.7x clean-box win to absorb noise but catch a real fused regression.
-    # 1.02, not 1.05 (2026-08-20): a low-spread (contention gate above didn't fire), consistent CI
-    # run measured median 1.0498x -- 0.02% under the old 1.05 floor, not a regression (individual
-    # trials [1.05, 1.05, 1.08, 1.18, 1.05] all show a real, if smaller-than-clean-box, win). The
-    # CI runner's margin above 1.0x is just tighter than a quiet dev box's; 1.02 keeps real
-    # regressions (fused at or below reference speed) caught while giving CI-hardware headroom.
+    # Floor well below the 1.3-1.7x clean-box win to absorb noise but catch a real fused regression. 1.02, not 1.05 (2026-08-20): a low-spread (contention gate above
+    # didn't fire), consistent CI run measured median 1.0498x -- 0.02% under the old 1.05 floor, not a regression (individual trials [1.05, 1.05, 1.08, 1.18, 1.05]
+    # all show a real, if smaller-than-clean-box, win). The CI runner's margin above 1.0x is just tighter than a quiet dev box's; 1.02 keeps real regressions (fused
+    # at or below reference speed) caught while giving CI-hardware headroom.
     assert med >= 1.02, f"fused gate not faster at n={n}: median speedup {med:.2f}x ({[round(s, 2) for s in speedups]})"
 
 
@@ -419,18 +402,15 @@ def test_mcc_perfect_inverted():
 
 
 def test_mcc_all_one_class_returns_zero():
-    """When one row of the confusion matrix is empty MCC's denominator
-    is 0 -> sklearn convention is 0.0."""
+    """When one row of the confusion matrix is empty MCC's denominator is 0 -> sklearn convention is 0.0."""
     y = np.array([1, 1, 1, 1])
     p = np.array([1, 1, 0, 1])
     assert matthews_corrcoef_binary(y, p) == pytest.approx(0.0)
 
 
 def test_shared_confusion_counts_derivations_bit_identical():
-    """fast_calibration_report derives precision/recall/f1 AND MCC from ONE shared
-    binary confusion-counts pass; the from-counts closed forms must be byte-identical
-    to the standalone full-pass kernels they replaced (compute_pr_recall_f1_metrics /
-    matthews_corrcoef_binary). Pins the de-duplication so a future refactor cannot
+    """fast_calibration_report derives precision/recall/f1 AND MCC from ONE shared binary confusion-counts pass; the from-counts closed forms must be byte-identical to
+    the standalone full-pass kernels they replaced (compute_pr_recall_f1_metrics / matthews_corrcoef_binary). Pins the de-duplication so a future refactor cannot
     silently diverge the derived metrics."""
     from mlframe.metrics.classification._classification_extras import (
         _confusion_counts_binary_dispatch,
@@ -576,8 +556,7 @@ def test_f_beta_reduces_to_f1():
 
 
 def test_f_beta_weights_recall_more():
-    """F2 should weight recall heavier than F1 -> when recall < precision,
-    F2 < F1; when recall > precision, F2 > F1."""
+    """F2 should weight recall heavier than F1 -> when recall < precision, F2 < F1; when recall > precision, F2 > F1."""
     # precision=1.0, recall=0.5 -> F1=0.667 F2=0.555 F0.5=0.833
     y = np.array([1, 1, 0])
     p = np.array([1, 0, 0])
@@ -603,12 +582,10 @@ def test_spiegelhalter_z_miscalibrated_high_z():
     """Strongly miscalibrated predictions -> |Z| large + p<0.001."""
     N = 1000
     y = np.concatenate([np.zeros(500), np.ones(500)]).astype(np.int64)
-    # Predict everything at 0.5 -> calibration off because mean(y) = 0.5 but
-    # variance of y is much higher than the model implies.
+    # Predict everything at 0.5 -> calibration off because mean(y) = 0.5 but variance of y is much higher than the model implies.
     _z, _pv = spiegelhalter_z(y, np.full(N, 0.5))
-    # Z for perfect average-calibration with no resolution is 0 (predicting
-    # the marginal everywhere matches the global mean). What we need is a
-    # case where prediction is genuinely off the local mean.
+    # Z for perfect average-calibration with no resolution is 0 (predicting the marginal everywhere matches the global mean). What we need is a case where prediction
+    # is genuinely off the local mean.
     # Better case: predict 0.1 everywhere when the base rate is 0.5.
     z2, pv2 = spiegelhalter_z(y, np.full(N, 0.1))
     assert abs(z2) > 3.0
@@ -634,8 +611,7 @@ def test_lift_at_k_perfect_score():
     y = np.concatenate([np.ones(20), np.zeros(80)]).astype(np.int64)
     s = -np.arange(N, dtype=np.float64)  # decreasing - first 20 are 1
     lift = lift_at_k(y, s, k_pct=20.0)
-    # Top 20% (= 20 rows) captures 20/20 = 100% of positives;
-    # baseline = 20%. Lift = 1.0 / 0.2 = 5.0
+    # Top 20% (= 20 rows) captures 20/20 = 100% of positives; baseline = 20%. Lift = 1.0 / 0.2 = 5.0
     assert lift == pytest.approx(5.0)
 
 
@@ -684,9 +660,8 @@ def test_top_k_accuracy_monotone():
 
 
 def test_top_k_accuracy_njit_kernel_bit_identical_to_python_loop():
-    """The njit hit-count kernel must reproduce the pure-Python double-loop
-    count EXACTLY (bit-identical) across class counts, k, dtypes, and
-    out-of-range / boundary-tie rows -- pins the perf optimization."""
+    """The njit hit-count kernel must reproduce the pure-Python double-loop count EXACTLY (bit-identical) across class counts, k, dtypes, and out-of-range /
+    boundary-tie rows -- pins the perf optimization."""
 
     def _python_top_k_accuracy(y_true, probs_NK, k):
         """Helper: Python top k accuracy."""

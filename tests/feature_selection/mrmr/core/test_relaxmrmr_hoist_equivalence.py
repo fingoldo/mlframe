@@ -1,10 +1,8 @@
-"""Wave 13 (3): evaluation.py's RelaxMRMR block hoisted y_col/k_y + selected-column materialize_var
-results out of the per-candidate ``evaluate_candidate`` call (now computed once per greedy iteration in
-``_evaluation_driver._evaluate_candidates_inner`` and threaded through via ``_relax_*`` kwargs).
+"""Wave 13 (3): evaluation.py's RelaxMRMR block hoisted y_col/k_y + selected-column materialize_var results out of the per-candidate ``evaluate_candidate`` call
+(now computed once per greedy iteration in ``_evaluation_driver._evaluate_candidates_inner`` and threaded through via ``_relax_*`` kwargs).
 
-Uses the real ``MRMR.fit()`` path (rather than hand-built low-level factors_data/factors_nbins, which
-is fragile to construct correctly for the njit MI kernels) so the equivalence and call-count checks
-exercise the exact production call site.
+Uses the real ``MRMR.fit()`` path (rather than hand-built low-level factors_data/factors_nbins, which is fragile to construct correctly for the njit MI kernels)
+so the equivalence and call-count checks exercise the exact production call site.
 """
 
 from __future__ import annotations
@@ -46,7 +44,11 @@ def test_biz_val_relaxmrmr_fit_still_completes_and_selects():
         )
         sel.fit(df, ys)
     names = [str(n) for n in sel.get_feature_names_out()]
-    assert names == ["x0", "x0*x1*x2__T1_T1_T1"], names
+    # The product of the three T1-coded bits is +-1 times the parity, so it is the target exactly: the raw ``x0`` beside it (the old pinned output) was a stand-in
+    # that adds nothing, and the never-empty gate now leaves it out once no operand adds information beyond the composite. Either output is a complete selection;
+    # a noise column is not.
+    assert "x0*x1*x2__T1_T1_T1" in names, names
+    assert set(names) <= {"x0", "x1", "x2", "x0*x1*x2__T1_T1_T1"}, names
 
 
 def test_relaxmrmr_fit_deterministic_same_seed():
@@ -63,11 +65,9 @@ def test_relaxmrmr_fit_deterministic_same_seed():
 
 
 def test_evaluate_candidates_inner_hoists_materialize_var_once_per_round():
-    """Isolated unit test of the driver-level hoist (finding 3's actual target): feed
-    ``_evaluate_candidates_inner`` a workload of several candidates with a non-empty ``selected_vars``
-    and ``relaxmrmr_alpha>0``, stub out ``evaluate_candidate`` to just record the ``_relax_*`` kwargs it
-    receives (skipping the real MI kernels entirely -- this test targets the driver's hoist logic, not
-    ``evaluate_candidate``'s own fallback, which the end-to-end fit tests above already cover), and
+    """Isolated unit test of the driver-level hoist (finding 3's actual target): feed ``_evaluate_candidates_inner`` a workload of several candidates with a non-empty
+    ``selected_vars`` and ``relaxmrmr_alpha>0``, stub out ``evaluate_candidate`` to just record the ``_relax_*`` kwargs it receives (skipping the real MI kernels
+    entirely -- this test targets the driver's hoist logic, not ``evaluate_candidate``'s own fallback, which the end-to-end fit tests above already cover), and
     confirm: (a) every candidate receives the SAME (by identity) precomputed y_col/sel_cols objects, and
     (b) ``_materialize_var`` is called exactly ``1 + len(selected_vars)`` times total -- once per round,
     not once per candidate."""
@@ -107,13 +107,11 @@ def test_evaluate_candidates_inner_hoists_materialize_var_once_per_round():
             mock.patch("mlframe.feature_selection.filters.evaluation._materialize_var", _counting_mv),
             mock.patch("mlframe.feature_selection.filters._evaluation_driver.tqdmu", lambda it, **kw: it),
         ):
-            # evaluate_candidate is imported lazily inside _evaluate_candidates_inner via
-            # `from .evaluation import evaluate_candidate` -- patch the SOURCE it resolves from.
+            # evaluate_candidate is imported lazily inside _evaluate_candidates_inner via `from .evaluation import evaluate_candidate` -- patch the SOURCE it resolves from.
             with mock.patch("mlframe.feature_selection.filters.evaluation.evaluate_candidate", side_effect=_stub_evaluate_candidate):
                 drv_mod._evaluate_candidates_inner(
                     workload=workload,
                     y=y,
-                    best_gain=-1e18,
                     factors_data=factors_data,
                     factors_nbins=factors_nbins,
                     factors_names=factors_names,
@@ -136,6 +134,5 @@ def test_evaluate_candidates_inner_hoists_materialize_var_once_per_round():
     y_col_1, sel_cols_1 = received[1]
     assert y_col_0 is not None and y_col_0 is y_col_1, "y_col must be the SAME precomputed object across candidates in one round"
     assert sel_cols_0 is not None and sel_cols_0 is sel_cols_1, "sel_cols must be the SAME precomputed object across candidates in one round"
-    # 1 (y) + len(selected_vars)=2 -> exactly 3 _materialize_var calls for the WHOLE round, not
-    # 2 candidates x 3 = 6 (the pre-hoist per-candidate recompute count).
+    # 1 (y) + len(selected_vars)=2 -> exactly 3 _materialize_var calls for the WHOLE round, not 2 candidates x 3 = 6 (the pre-hoist per-candidate recompute count).
     assert calls["n"] == 1 + len(selected_vars), f"expected {1 + len(selected_vars)} _materialize_var calls, got {calls['n']}"

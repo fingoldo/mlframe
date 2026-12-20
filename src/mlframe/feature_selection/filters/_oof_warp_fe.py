@@ -82,7 +82,8 @@ def warp_candidates(
     for the rank-scaled warp; the class of the 0/1 indicator with ``multiclass="ovr"``), ``scored_on`` (``"host"`` or ``"device"``).
     Columns that are constant, nominal-like (at most ``FEW_CLASSES_MAX`` distinct values) or too short are skipped.
 
-    ``device``: ``True`` / ``False`` forces the device scan (``_oof_warp_gpu``) or the host pool; ``None`` leaves it to the kernel-tuning entry. A device fault falls back to the host pool."""
+    ``device``: ``True`` / ``False`` forces the device scan (``_oof_warp_gpu``) or the host pool; ``None`` leaves it to the kernel-tuning entry. A device fault falls back to the host pool.
+    """
     from ._y_encoding import encode_y_for_classif_mi
 
     validate_multiclass_mode(multiclass)
@@ -164,7 +165,10 @@ def _device_candidates(X: "pd.DataFrame", cols: Sequence[str], rows: np.ndarray,
     usable_parts, stats_parts = [], []
     for start in range(0, len(cols), chunk):
         names = list(cols[start : start + chunk])
-        columns = list(fe_stack_rows([fe_column_values(X, c) for c in names], dtype))  # contiguous rows: the form the operand cache hashes
+        views = [fe_column_values(X, c) for c in names]
+        # the device scan reads the frame store's copies when the columns are the frame's own values (a probe of their rows), and its fallback uploads a contiguous copy of each column: the views
+        # serve both as they are when they already hold the scan's dtype; stacking them first was a copy of every column (0.75 s a call at 100000 x 1000)
+        columns = views if all(v.dtype == np.dtype(dtype) for v in views) else list(fe_stack_rows(views, dtype))
         got = warp_scores_device(
             columns, names, None if len(rows) == n_total else rows, target_arrays, codes, ky, fold,
             n_folds=N_FOLDS, n_bins=N_BINS, shrink=SHRINK, mi_bins=N_MI_BINS, min_rows=_MIN_ROWS, few_cap=FEW_CLASSES_MAX, bulk_trim=BULK_TRIM, frame=X,

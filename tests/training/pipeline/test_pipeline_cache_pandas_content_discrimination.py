@@ -1,20 +1,14 @@
 """Regression: for a non-polars strategy with no pre_pipeline, the pipeline cache key must still
-discriminate by actual X content -- it must NOT degenerate into a constant string independent of
-the data.
+discriminate by actual X content -- it must NOT degenerate into a constant string independent of the data.
 
-Live incident: ``compute_model_pipeline_cache_key`` passed ``train_df=None`` to
-``_compute_pipeline_cache_key`` for any non-polars strategy (``train_df_polars if
-strategy.supports_polars else None``), on the theory that "pandas frames don't reach this branch
-typed-distinct enough to need the suffix -- handled upstream in split_features." With no named
-pre_pipeline, ``_compute_pipeline_cache_key``'s target-discriminator is ALSO gated off (by design,
-to preserve legitimate same-X-multi-target cache sharing -- see
-test_pipeline_cache_key_target_discrimination.py). The two gates together left ZERO content
-discriminator for the extremely common "plain tree-model fit, no cat/text/embedding, no FS" case:
-two ENTIRELY UNRELATED ``train_mlframe_models_suite`` calls (different X shape -- 11 columns vs 3,
-different targets) produced the IDENTICAL key
-``"lgb_tier(False, False)_kindpd_feats69dda5e0bd93b362"``, and ``PipelineCache`` served the first
-call's fitted/cached artefacts to the second -- reproduced end-to-end as a ``LightGBMError: number
-of features in data (3) is not the same as it was in training data (11)`` at predict time
+Live incident: ``compute_model_pipeline_cache_key`` passed ``train_df=None`` to ``_compute_pipeline_cache_key`` for any non-polars strategy (``train_df_polars
+if strategy.supports_polars else None``), on the theory that "pandas frames don't reach this branch typed-distinct enough to need the suffix -- handled upstream
+in split_features." With no named pre_pipeline, ``_compute_pipeline_cache_key``'s target-discriminator is ALSO gated off (by design, to preserve legitimate
+same-X-multi-target cache sharing -- see test_pipeline_cache_key_target_discrimination.py). The two gates together left ZERO content discriminator for the
+extremely common "plain tree-model fit, no cat/text/embedding, no FS" case:
+two ENTIRELY UNRELATED ``train_mlframe_models_suite`` calls (different X shape -- 11 columns vs 3, different targets) produced the IDENTICAL key
+``"lgb_tier(False, False)_kindpd_feats69dda5e0bd93b362"``, and ``PipelineCache`` served the first call's fitted/cached artefacts to the second -- reproduced
+end-to-end as a ``LightGBMError: number of features in data (3) is not the same as it was in training data (11)`` at predict time
 (test_registered_composite_model_keys_suite.py::
 test_lgb_string_key_dispatch_unaffected_by_gated_outlier_registration).
 
@@ -75,9 +69,8 @@ def test_different_schema_no_pre_pipeline_pandas_frames_get_different_keys():
 
 
 def test_same_schema_no_pre_pipeline_pandas_frames_still_share_the_slot():
-    """The legitimate optimization this fix must not break: SAME X schema, no pre_pipeline ->
-    the frame IS target-independent (imp/scale/encode doesn't look at y), so different targets
-    over an otherwise-identical schema still share one cache slot."""
+    """The legitimate optimization this fix must not break: SAME X schema, no pre_pipeline -> the frame IS target-independent (imp/scale/encode doesn't look at y), so
+    different targets over an otherwise-identical schema still share one cache slot."""
     strategy = LinearModelStrategy()
     same_shape_a = _frame(5, seed=1)
     same_shape_b = _frame(5, seed=1)  # identical columns AND dtypes (schema-equal, not object-equal)

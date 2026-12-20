@@ -128,15 +128,12 @@ def test_returned_object_is_deepcopy_so_caller_mutation_does_not_poison_hits():
 
 
 def test_subgroups_object_is_pinned_alive_by_its_cache_entry():
-    """TRAINING_LOOSE_B-2 (2026-08-05 audit): the cache keys partly on id(subgroups), a freshly-built
-    short-lived dict per target. CPython can reuse a freed object's id() for a brand-new, unrelated
-    object -- without pinning the object alive, a DIFFERENT target's subgroups dict landing at the same
-    id() as a garbage-collected earlier one would produce a stale cache HIT mixing one target's
-    fairness-subgroup-derived config into another target's result. The fix pins the exact subgroups
-    object in ``_GTC_CACHE_SUBGROUPS_PIN`` for as long as its cache entry is live, which is what
-    prevents id() from being silently reused. This test verifies that invariant directly: after a
-    cache-populating call, the pinned object for that key IS (identity) the subgroups object passed in,
-    and it is released when the entry is evicted."""
+    """TRAINING_LOOSE_B-2 (2026-08-05 audit): the cache keys partly on id(subgroups), a freshly-built short-lived dict per target. CPython can reuse a freed object's
+    id() for a brand-new, unrelated object -- without pinning the object alive, a DIFFERENT target's subgroups dict landing at the same id() as a garbage-collected
+    earlier one would produce a stale cache HIT mixing one target's fairness-subgroup-derived config into another target's result. The fix pins the exact subgroups
+    object in ``_GTC_CACHE_SUBGROUPS_PIN`` for as long as its cache entry is live, which is what prevents id() from being silently reused. This test verifies that
+    invariant directly: after a cache-populating call, the pinned object for that key IS (identity) the subgroups object passed in, and it is released when the
+    entry is evicted."""
     from types import SimpleNamespace
 
     def _stub(**_kw):

@@ -200,10 +200,8 @@ def test_outlier_polars_path():
 
 
 # ----- Catastrophic-rejection guard -----
-# Sensor for: misconfigured outlier detector (contamination too high, sign
-# convention bug) used to silently filter train_df to 0 rows. Downstream
-# CatBoost/LightGBM then crashed 5+ minutes later with opaque errors.
-# Guard must raise ValueError immediately with a diagnostic message.
+# Sensor for: misconfigured outlier detector (contamination too high, sign convention bug) used to silently filter train_df to 0 rows. Downstream
+# CatBoost/LightGBM then crashed 5+ minutes later with opaque errors. Guard must raise ValueError immediately with a diagnostic message.
 
 
 class _RejectAllOD:

@@ -1,5 +1,4 @@
-"""Regression tests for TC14/TC39 (0-row val guard in _setup_eval_set) and
-TC13 (internal ES split seed threaded from the outer seed, not a hardcoded constant)."""
+"""Regression tests for TC14/TC39 (0-row val guard in _setup_eval_set) and TC13 (internal ES split seed threaded from the outer seed, not a hardcoded constant)."""
 
 from __future__ import annotations
 
@@ -15,8 +14,7 @@ from mlframe.training._partial_fit_es_wrapper import PartialFitESWrapper, _split
 
 @pytest.mark.parametrize("category", ["lgb", "cb", "xgb", "mlp"])
 def test_setup_eval_set_raises_on_zero_row_val(category):
-    """A 0-row val must raise an actionable error from ANY source (it silently
-    disables early stopping). Pre-fix code skipped straight to eval_set population."""
+    """A 0-row val must raise an actionable error from ANY source (it silently disables early stopping). Pre-fix code skipped straight to eval_set population."""
     fit_params: dict = {}
     empty_df = pd.DataFrame({"a": pd.Series([], dtype="float64")})
     empty_target = pd.Series([], dtype="float64")
@@ -49,9 +47,8 @@ def test_setup_eval_set_accepts_nonempty_val():
 
 
 def test_split_seed_independent_across_outer_seeds():
-    """The internal ES split must depend on the seed threaded into the wrapper, so two
-    different outer seeds yield different splits. Pre-fix: random_state hardcoded to 42,
-    so the split was identical regardless of the outer seed."""
+    """The internal ES split must depend on the seed threaded into the wrapper, so two different outer seeds yield different splits. Pre-fix: random_state hardcoded to
+    42, so the split was identical regardless of the outer seed."""
     X = np.arange(200).reshape(100, 2).astype(float)
     y = (np.arange(100) % 2).astype(int)
     Xtr_a, _, _, _ = _split_train_val(X, y, 0.3, random_state=1)
@@ -69,8 +66,7 @@ def test_split_seed_reproducible_for_same_seed():
 
 
 def test_wrapper_default_random_state_is_none():
-    """Pre-fix the default was a hardcoded 42; the default must now be None so the split
-    varies with the outer seed unless an explicit seed is passed."""
+    """Pre-fix the default was a hardcoded 42; the default must now be None so the split varies with the outer seed unless an explicit seed is passed."""
     from sklearn.linear_model import SGDRegressor
 
     w = PartialFitESWrapper(SGDRegressor())
@@ -80,8 +76,7 @@ def test_wrapper_default_random_state_is_none():
 
 
 def test_maybe_wrap_threads_random_state():
-    """maybe_wrap_for_partial_fit_es must forward its random_state to the wrapper so the
-    ES split derives from the outer suite seed, not a constant."""
+    """maybe_wrap_for_partial_fit_es must forward its random_state to the wrapper so the ES split derives from the outer suite seed, not a constant."""
     from sklearn.linear_model import SGDRegressor
 
     X = np.random.RandomState(0).randn(50, 3)

@@ -20,7 +20,6 @@ from ._permutation_null_joint_kernel import perm_joint_counts
 
 MAX_CLASSES = 64  # the per-table class sums live in a register array of this size
 _TABLE_BUDGET_BYTES = 96 * 1024 * 1024  # int32 tables of one (column block x permutation block) tile
-_PERM_BLOCK = 32
 
 _SRC = r"""
 // dtype-ok: Intentional float64, the null-max statistic is compared at full precision (exact permutation ties) and the buffer is allocated as double by the one caller.
@@ -90,13 +89,15 @@ def family_null_max_counts(cols: np.ndarray, n_x: np.ndarray, perms: np.ndarray,
     nx_d = cp.asarray(nx_host)
     out_d = cp.zeros((B, K), dtype=cp.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
     kern = _get_kernel(cp)
-    pbc_max = min(B, _PERM_BLOCK)
-    kc_max = max(1, _TABLE_BUDGET_BYTES // (pbc_max * max_jc * 4))
-    for p0 in range(0, B, pbc_max):
-        pbc = min(pbc_max, B - p0)
+    # both blocks come from the table budget: the counting kernel groups the shuffles of a column itself (``perm_joint_counts`` version 2), so a fixed block of 32 permutations only
+    # multiplied the launches (B / 32 counting and MI launches for every column block)
+    pbc_block = max(1, min(B, _TABLE_BUDGET_BYTES // (max_jc * 4)))
+    kc_block = max(1, _TABLE_BUDGET_BYTES // (pbc_block * max_jc * 4))
+    for p0 in range(0, B, pbc_block):
+        pbc = min(pbc_block, B - p0)
         yp = perms_d[p0 : p0 + pbc]
-        for k0 in range(0, K, kc_max):
-            kc = min(kc_max, K - k0)
+        for k0 in range(0, K, kc_block):
+            kc = min(kc_block, K - k0)
             tables = perm_joint_counts(cp, cols_d[k0 : k0 + kc], yp, max_jc)
             if tables is None:
                 return None

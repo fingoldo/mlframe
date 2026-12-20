@@ -1,20 +1,16 @@
 """The pair-sweep executor must be released on the failure path, not only at the end of a clean sweep.
 
-`_chunk_state["pipeline_ex"] = ThreadPoolExecutor(max_workers=1)` was created about two hundred lines
-before its `shutdown(wait=True)`, with nothing covering the span. Any exception in the pair loop -- a cupy
-OutOfMemoryError, a kernel launch failure, a KeyboardInterrupt -- skipped the shutdown.
-`ThreadPoolExecutor` registers its worker through `threading._register_atexit`, so the thread survived to
-interpreter exit, and a still-pending future held the shared double buffer with it: at a 2M-row chunk over
-40 operands that is 640 MB per buffer, 1.28 GB for the pair, retained for the rest of the process.
+`_chunk_state["pipeline_ex"] = ThreadPoolExecutor(max_workers=1)` was created about two hundred lines before its `shutdown(wait=True)`, with nothing covering
+the span. Any exception in the pair loop -- a cupy OutOfMemoryError, a kernel launch failure, a KeyboardInterrupt -- skipped the shutdown. `ThreadPoolExecutor`
+registers its worker through `threading._register_atexit`, so the thread survived to interpreter exit, and a still-pending future held the shared double buffer
+with it: at a 2M-row chunk over 40 operands that is 640 MB per buffer, 1.28 GB for the pair, retained for the rest of the process.
 
 The real chunk pipeline needs cupy and a device, so these tests drive the code paths on CPU instead:
 
-* the setup helper is run for real with its GPU gates faked open, proving it is what installs the executor
-  and the double buffer into ``chunk_state`` (the contract the sweep test below relies on), and that its own
-  ``except`` shuts a half-built executor down;
-* ``check_prospective_fe_pairs`` is run for real with the pair scorer forced to raise mid-loop while a
-  pending prefetch future is outstanding; the executor must come out shut down, the future must have run to
-  completion, and the buffers must be dropped from ``chunk_state``.
+* the setup helper is run for real with its GPU gates faked open, proving it is what installs the executor and the double buffer into ``chunk_state`` (the
+  contract the sweep test below relies on), and that its own ``except`` shuts a half-built executor down;
+* ``check_prospective_fe_pairs`` is run for real with the pair scorer forced to raise mid-loop while a pending prefetch future is outstanding; the executor must
+  come out shut down, the future must have run to completion, and the buffers must be dropped from ``chunk_state``.
 """
 
 from __future__ import annotations

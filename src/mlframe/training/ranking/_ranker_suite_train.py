@@ -1,9 +1,6 @@
-"""``train_mlframe_ranker_suite`` carved out of
-``mlframe.training.ranker_suite``.
+"""``train_mlframe_ranker_suite`` carved out of ``mlframe.training.ranker_suite``.
 
-Re-imported at the parent's module bottom so historical
-``from mlframe.training.ranker_suite import train_mlframe_ranker_suite``
-resolves transparently.
+Re-imported at the parent's module bottom so historical ``from mlframe.training.ranker_suite import train_mlframe_ranker_suite`` resolves transparently.
 """
 from __future__ import annotations
 
@@ -74,35 +71,27 @@ def _ltr_extract_inputs(df: Any, target_name: str, features_and_targets_extracto
             "on the extractor, or pick a non-LTR target type."
         )
 
-    # Materialise file-path inputs (parquet) the same way the standard
-    # suite does. ``train_mlframe_models_suite`` accepts ``str`` paths
-    # for parquet; the LTR fork mirrors that contract so the fuzz suite
-    # (which serialises some combos through parquet round-trip to test
-    # the on-disk path) feeds the same input here.
+    # Materialise file-path inputs (parquet) the same way the standard suite does. ``train_mlframe_models_suite`` accepts ``str`` paths for parquet; the LTR fork
+    # mirrors that contract so the fuzz suite (which serialises some combos through parquet round-trip to test the on-disk path) feeds the same input here.
     df = _train_mlframe_rank_disk_path_feeds_same(df)
 
     transformed = features_and_targets_extractor.transform(df)
-    # FTE.transform returns a tuple whose precise shape varies by
-    # extractor variant; pull the relevant pieces by attribute / index.
+    # FTE.transform returns a tuple whose precise shape varies by extractor variant; pull the relevant pieces by attribute / index.
     if isinstance(transformed, tuple):
-        # Standard contract: (df, target_by_type, group_ids_raw, group_ids,
-        # timestamps, ...)
+        # Standard contract: (df, target_by_type, group_ids_raw, group_ids, timestamps, ...)
         df_features = transformed[0]
         target_by_type = transformed[1]
         group_ids = transformed[3] if len(transformed) > 3 else None
-        # drop the unused timestamps capture. The
-        # timeseries-aware ranker path doesn't consume this slot today; if/when
-        # it lands, this assignment can be re-added. Removing the F841-bait
-        # keeps the static-analysis surface clean.
+        # drop the unused timestamps capture. The timeseries-aware ranker path doesn't consume this slot today; if/when it lands, this assignment can be re-added.
+        # Removing the F841-bait keeps the static-analysis surface clean.
     else:
         raise ValueError(f"FTE.transform returned {type(transformed)!r}; expected tuple. " "This suite was written against the standard FTE contract.")
 
     if group_ids is None:
         raise ValueError("FTE produced no group_ids despite group_field being set. " "Check that the configured group_field column exists in df.")
 
-    # Pull the target -- LTR extractors put it under TargetTypes.LEARNING_TO_RANK
-    # OR under REGRESSION (graded relevance often slots into the regression
-    # bucket by default). Try both.
+    # Pull the target -- LTR extractors put it under TargetTypes.LEARNING_TO_RANK OR under REGRESSION (graded relevance often slots into the regression bucket by
+    # default). Try both.
     target_dict = _first_nonempty_target_bucket(target_by_type)
     if not target_dict:
         raise ValueError(
@@ -111,12 +100,9 @@ def _ltr_extract_inputs(df: Any, target_name: str, features_and_targets_extracto
             "BINARY_CLASSIFICATION."
         )
 
-    # Resolve the target value: prefer exact-name match against ``target_name``
-    # (matches the standard suite's contract), fall back to the FTE's
-    # configured target_column attribute (the fuzz suite passes
-    # combo.short_id() as the suite-level target_name but the FTE keys its
-    # output by the dataframe column name like "relevance"), then fall
-    # back to the only entry when there's exactly one.
+    # Resolve the target value: prefer exact-name match against ``target_name`` (matches the standard suite's contract), fall back to the FTE's configured
+    # target_column attribute (the fuzz suite passes combo.short_id() as the suite-level target_name but the FTE keys its output by the dataframe column name like
+    # "relevance"), then fall back to the only entry when there's exactly one.
     fte_target_col = getattr(features_and_targets_extractor, "target_column", None)
     if target_name in target_dict:
         _resolved_key = target_name
@@ -170,22 +156,15 @@ def _ltr_split_and_prepare(
         random_seed=random_seed,
     )
 
-    # Convert polars to pandas in a single pass: clean inf in polars
-    # first (lazy with_columns, zero-copy), then convert via the
-    # Arrow-backed bridge. This replaces a 3-copy path (to_pandas,
-    # df.copy, df.replace) that cost ~18s on a 1M-row LTR frame.
-    # Downstream LGBRanker / XGBRanker / CatBoostRanker all accept
-    # pandas DataFrames with Arrow-backed numeric columns.
+    # Convert polars to pandas in a single pass: clean inf in polars first (lazy with_columns, zero-copy), then convert via the Arrow-backed bridge. This replaces a
+    # 3-copy path (to_pandas, df.copy, df.replace) that cost ~18s on a 1M-row LTR frame. Downstream LGBRanker / XGBRanker / CatBoostRanker all accept pandas
+    # DataFrames with Arrow-backed numeric columns.
     df_features = _train_mlframe_rank_pandas_dataframes_arrow_backed(df_features)
 
-    # Drop group column + target column from feature matrix. The group
-    # identifier is consumed via group_ids / qid kwarg of the rankers; if
-    # it leaks into X, XGB raises (collides with qid kwarg) and CB/LGB
-    # would happily memorise it as a "feature" (target leak). The target
-    # column is also dropped -- it lives in y_*, not X_*.
+    # Drop group column + target column from feature matrix. The group identifier is consumed via group_ids / qid kwarg of the rankers; if it leaks into X, XGB raises
+    # (collides with qid kwarg) and CB/LGB would happily memorise it as a "feature" (target leak). The target column is also dropped -- it lives in y_*, not X_*.
     group_col_name = getattr(features_and_targets_extractor, "group_field", None)
-    # Also resolve the FTE's target_column for drops (the suite-level
-    # ``target_name`` may be a different identifier from the dataframe column).
+    # Also resolve the FTE's target_column for drops (the suite-level ``target_name`` may be a different identifier from the dataframe column).
     fte_target_col_for_drop = getattr(features_and_targets_extractor, "target_column", None)
     # ``_resolved_key`` is the ACTUAL relevance column name the y was read from -- the authoritative drop. FTEs that
     # declare the target via typed lists (e.g. ``learning_to_rank_targets=[...]``) expose no ``target_column``, so
@@ -216,10 +195,9 @@ def _ltr_select_features(split: _LtrSplit, *, feature_selection_config: Any, rfe
     X_te, X_tr, X_va = split.X_te, split.X_tr, split.X_va
     y_tr, g_tr = split.y_tr, split.g_tr
     # -------------------------------------------------------------
-    # 2b. Feature selection -- driven by the COMMON FeatureSelectionConfig (use_mrmr_fs / rfecv_models /
-    # use_boruta_shap), so LTR uses the same FS settings as every other target type. The graded relevance is the
-    # selection target; ranking._ranker_fs builds the standard selectors (target-type-aware) and fits them on the
-    # TRAIN split, then every ranker trains on the selected subset. Core selector procedures are NOT modified.
+    # 2b. Feature selection -- driven by the COMMON FeatureSelectionConfig (use_mrmr_fs / rfecv_models / use_boruta_shap), so LTR uses the same FS settings as every
+    # other target type. The graded relevance is the selection target; ranking._ranker_fs builds the standard selectors (target-type-aware) and fits them on the TRAIN
+    # split, then every ranker trains on the selected subset. Core selector procedures are NOT modified.
     # -------------------------------------------------------------
     from mlframe.training.configs import TargetTypes
 
@@ -242,42 +220,27 @@ def _ltr_select_features(split: _LtrSplit, *, feature_selection_config: Any, rfe
 def _ltr_encode_features(split: _LtrSplit) -> list[str]:
     """Detect categorical columns, drop embedding columns and label-encode string cats on the X frames of the split; returns ``cat_features``."""
     X_te, X_tr, X_va = split.X_te, split.X_tr, split.X_va
-    # Detect categorical columns for cat_features kwarg (CB/LGB use, XGB
-    # uses enable_categorical). Heuristic: pandas object/category cols, but
-    # excluding embedding-like columns (object cells that are array-like /
-    # nested lists) - those must NOT go into cat_features or downstream CB /
-    # LGB will try to hash an unhashable cell.
+    # Detect categorical columns for cat_features kwarg (CB/LGB use, XGB uses enable_categorical). Heuristic: pandas object/category cols, but excluding
+    # embedding-like columns (object cells that are array-like / nested lists) - those must NOT go into cat_features or downstream CB / LGB will try to hash an
+    # unhashable cell.
     cat_features: list[str] = []
     _embedding_cols: list[str] = []
     _train_mlframe_rank_lgb_will_try_hash(X_tr, cat_features, _embedding_cols)
-    # Drop embedding columns from the X frames before model fit - native
-    # rankers (CatBoostRanker / XGBRanker / LGBMRanker) all treat them as
-    # numeric and raise on the array cell. Native embedding support requires
-    # the ``embedding_features`` kwarg which the LTR dispatch does not plumb.
+    # Drop embedding columns from the X frames before model fit - native rankers (CatBoostRanker / XGBRanker / LGBMRanker) all treat them as numeric and raise on the
+    # array cell. Native embedding support requires the ``embedding_features`` kwarg which the LTR dispatch does not plumb.
     X_te, X_tr, X_va = _train_mlframe_rank_embedding_features_kwarg_which(_embedding_cols, X_tr, X_va, X_te)
 
-    # LightGBM (`LGBMRanker` + `Booster.predict`) rejects pandas object-
-    # dtype columns at both fit and predict time with
-    # ``ValueError: pandas dtypes must be int, float or bool. Fields with
-    # bad pandas dtypes: cat_0: object, ...``. The main classifier/
-    # regressor path's CatBoostEncoder pre-pipeline does the object ->
-    # CategoricalDtype upgrade upstream, but the LTR dispatch
-    # (train_mlframe_ranker_suite) consumes the post-FTE frame directly.
-    # Label-encode object-dtype cat columns to int32 codes ONCE here
-    # using a shared train+val+test vocabulary so all downstream
+    # LightGBM (`LGBMRanker` + `Booster.predict`) rejects pandas object-dtype columns at both fit and predict time with ``ValueError: pandas dtypes must be int, float
+    # or bool. Fields with bad pandas dtypes: cat_0: object, ...``. The main classifier/ regressor path's CatBoostEncoder pre-pipeline does the object ->
+    # CategoricalDtype upgrade upstream, but the LTR dispatch (train_mlframe_ranker_suite) consumes the post-FTE frame directly. Label-encode object-dtype cat columns
+    # to int32 codes ONCE here using a shared train+val+test vocabulary so all downstream
     # consumers (_fit_lgb_ranker, predict_ranker_scores, dummy_baselines)
-    # see int codes uniformly. LGB treats each unique int code as a
-    # category. NaN/null cells map to -1 which LGB treats as missing.
+    # see int codes uniformly. LGB treats each unique int code as a category. NaN/null cells map to -1 which LGB treats as missing.
     #
-    # Use ``is_string_dtype`` rather than ``dtype == object`` because
-    # pandas 2.1+ with ``future.infer_string=True`` (default in pd 3.x)
-    # and pyarrow-backed strings report ``pd.StringDtype()`` instead of
-    # numpy ``object``. ``is_string_dtype`` is True for BOTH, so the
-    # gate fires on legacy + modern + pyarrow string columns alike.
-    # Pre-fix the modern envs silently skipped encoding -> LGB saw
-    # string columns -> the original "pandas dtypes must be int, float
-    # or bool" crash returned (test_object_cats_encoded... regressed on
-    # pandas 2.3+).
+    # Use ``is_string_dtype`` rather than ``dtype == object`` because pandas 2.1+ with ``future.infer_string=True`` (default in pd 3.x) and pyarrow-backed strings
+    # report ``pd.StringDtype()`` instead of numpy ``object``. ``is_string_dtype`` is True for BOTH, so the gate fires on legacy + modern + pyarrow string columns
+    # alike. Pre-fix the modern envs silently skipped encoding -> LGB saw string columns -> the original "pandas dtypes must be int, float or bool" crash returned
+    # (test_object_cats_encoded... regressed on pandas 2.3+).
     X_te, X_tr, X_va = _train_mlframe_rank_pandas(X_tr, cat_features, X_va, X_te)
     split.X_te, split.X_tr, split.X_va = X_te, X_tr, X_va
     return cat_features
@@ -292,19 +255,15 @@ def _ltr_run_dummy_baselines(
     g_tr, g_va, g_te = split.g_tr, split.g_va, split.g_te
     df_features = split.df_features
     train_idx, val_idx, test_idx = split.train_idx, split.val_idx, split.test_idx
-    # Dummy / trivial-baseline floor for LTR (random_within_query /
-    # identity_input_order / mean_relevance). One verdict line at INFO,
-    # full table at DEBUG. Wrapped in try/except so a baseline failure
-    # never blocks training.
+    # Dummy / trivial-baseline floor for LTR (random_within_query / identity_input_order / mean_relevance). One verdict line at INFO, full table at DEBUG. Wrapped in
+    # try/except so a baseline failure never blocks training.
     try:
         from mlframe.training.configs import DummyBaselinesConfig
         from mlframe.training.baselines import compute_dummy_baselines
         from mlframe.training.phases import phase as _phase_ctx
         _db_cfg = DummyBaselinesConfig() if dummy_baselines_config is None else dummy_baselines_config
         if _db_cfg.enabled and "learning_to_rank" in _db_cfg.apply_to_target_types:
-            # Optional: pull per-row doc_ids for the popularity baseline
-            # when the FTE has a ``doc_field`` set (extends the LTR
-            # protocol beyond just ``group_field`` = qid).
+            # Optional: pull per-row doc_ids for the popularity baseline when the FTE has a ``doc_field`` set (extends the LTR protocol beyond just ``group_field`` = qid).
             _doc_field = getattr(features_and_targets_extractor, "doc_field", None)
             _doc_tr = _doc_va = _doc_te = None
             _doc_te, _doc_tr, _doc_va = _train_mlframe_rank_protocol_beyond_just_group(_doc_field, df_features, train_idx, val_idx, test_idx, _doc_te, _doc_tr, _doc_va)
@@ -366,27 +325,18 @@ def _ltr_train_flavors(
     for flavor in selected:
         strategy = _strategy_for_model(flavor)
         iter_kw = "iterations" if flavor == "cb" else "n_estimators"
-        # The suite-level ``learning_rate`` default (0.1) is calibrated
-        # for tree boosters (CB / XGB / LGB) where 0.1 is a sensible
-        # shrinkage. For MLP it is DISASTROUS: AdamW + LayerNorm + ReLU
-        # at lr=0.1 blows up the weights within the first few steps,
-        # the post-Linear pre-activations saturate negative, every
-        # ReLU dies, and the final Linear collapses to outputting its
-        # bias for every input (observed:
-        # std(val_scores)=4.77e-07, identical -4.430379 per row). The
-        # zero-variance gate in the rank-fusion ensemble then drops
-        # MLP entirely. Skip the suite-level lr forward for MLP and
-        # let MLPRanker's own default (1e-3) apply; callers wanting
-        # MLP-specific lr override via ``mlp_kwargs={"learning_rate": ...}``.
+        # The suite-level ``learning_rate`` default (0.1) is calibrated for tree boosters (CB / XGB / LGB) where 0.1 is a sensible shrinkage. For MLP it is DISASTROUS:
+        # AdamW + LayerNorm + ReLU at lr=0.1 blows up the weights within the first few steps, the post-Linear pre-activations saturate negative, every ReLU dies, and the
+        # final Linear collapses to outputting its bias for every input (observed:
+        # std(val_scores)=4.77e-07, identical -4.430379 per row). The zero-variance gate in the rank-fusion ensemble then drops MLP entirely. Skip the suite-level lr
+        # forward for MLP and let MLPRanker's own default (1e-3) apply; callers wanting MLP-specific lr override via ``mlp_kwargs={"learning_rate": ...}``.
         model_kwargs: dict[str, Any]
         if flavor == "mlp":
             model_kwargs = {iter_kw: iterations}
         else:
             model_kwargs = {iter_kw: iterations, "learning_rate": learning_rate}
-        # MLPRanker-specific knobs (e.g. enable_checkpointing,
-        # hidden_layers, dropout) are forwarded only for the mlp
-        # flavor; for cb / xgb / lgb they would be unknown init
-        # kwargs and raise a TypeError.
+        # MLPRanker-specific knobs (e.g. enable_checkpointing, hidden_layers, dropout) are forwarded only for the mlp flavor; for cb / xgb / lgb they would be unknown
+        # init kwargs and raise a TypeError.
         if flavor == "mlp" and mlp_kwargs:
             model_kwargs.update(mlp_kwargs)
         if verbose >= 2:
@@ -422,9 +372,7 @@ def _ltr_train_flavors(
                 flavor, val_metrics.get("ndcg@10", float("nan")), test_metrics.get("ndcg@10", float("nan")),  # eval_at may omit k=10 (audit 41-F2)
             )
 
-        # Auto-emit LTR panel grid per (flavor, split). No-op when caller
-        # didn't supply plot_file / plot_outputs / ltr_panels (legacy
-        # callers see no behavioural change).
+        # Auto-emit LTR panel grid per (flavor, split). No-op when caller didn't supply plot_file / plot_outputs / ltr_panels (legacy callers see no behavioural change).
         if plot_file and plot_outputs and ltr_panels:
             from mlframe.reporting import render_multi_target_panels
             render_multi_target_panels(
@@ -466,23 +414,19 @@ def _ltr_build_ensemble(
     y_va, y_te = split.y_va, split.y_te
     g_va, g_te = split.g_va, split.g_te
 
-    # Arch-5: apply quality / diversity / zero-crossing / NaN gates BEFORE the rank-fusion step.
-    # Each gate drops members from val_scores_per_model + test_scores_per_model + flavor_order in
-    # lockstep so the rank-fusion math sees a coherent post-gate set. Drops are logged at WARN.
+    # Arch-5: apply quality / diversity / zero-crossing / NaN gates BEFORE the rank-fusion step. Each gate drops members from val_scores_per_model +
+    # test_scores_per_model + flavor_order in lockstep so the rank-fusion math sees a coherent post-gate set. Drops are logged at WARN.
     _gated_flavor_order, _gated_test_scores, _gated_val_scores = _train_mlframe_rank_lockstep_rank_fusion_math(use_mlframe_ensembles, val_scores_per_model, flavor_order, test_scores_per_model, models_dict)
 
     if use_mlframe_ensembles and len(_gated_flavor_order) >= 2:
         # Resolution order for the ensembling method:
         # 1. Explicit function-arg ``ensemble_method`` (back-compat, highest priority).
-        # 2. ``ranking_config.ensemble_method`` when the legacy field was customised
-        #    (i.e. set to something other than the default "rrf") -- this preserves
-        #    callers who already pinned the loose field to "score_mean" or "borda".
-        # 3. ``ranking_config.ltr_ensemble_method`` (typed Literal["rrf","borda"];
-        #    new preferred source for fresh configurations).
+        # 2. ``ranking_config.ensemble_method`` when the legacy field was customised (i.e. set to something other than the default "rrf") -- this preserves callers who
+        #    already pinned the loose field to "score_mean" or "borda".
+        # 3. ``ranking_config.ltr_ensemble_method`` (typed Literal["rrf","borda"]; new preferred source for fresh configurations).
         #
-        # When BOTH the legacy and typed fields are set to non-default conflicting
-        # values, the legacy wins per priority above, but we WARN so the operator
-        # sees the silent fallthrough rather than discovering it via metrics.
+        # When BOTH the legacy and typed fields are set to non-default conflicting values, the legacy wins per priority above, but we WARN so the operator sees the silent
+        # fallthrough rather than discovering it via metrics.
         _legacy = getattr(ranking_config, "ensemble_method", "rrf")
         _typed = getattr(ranking_config, "ltr_ensemble_method", "rrf")
         method = _train_mlframe_rank_sees_silent_fallthrough_rather(ensemble_method, _legacy, _typed)
@@ -505,11 +449,9 @@ def _ltr_build_ensemble(
             "val_scores": ens_val,
             "test_scores": ens_test,
             "val_metrics": ens_val_metrics,
-            # WARN: ``test_metrics`` is for REPORTING ONLY; do NOT use it to pick the LTR
-            # ensemble method. The ``method`` here is resolved from config BEFORE the test
-            # set is seen (val/test split honoured); iterating on ``method`` until
-            # ``test_metrics`` improves would convert test into a model-selection surface.
-            # Selection-grade metrics belong to ``val_metrics``.
+            # WARN: ``test_metrics`` is for REPORTING ONLY; do NOT use it to pick the LTR ensemble method. The ``method`` here is resolved from config BEFORE the test set is
+            # seen (val/test split honoured); iterating on ``method`` until ``test_metrics`` improves would convert test into a model-selection surface. Selection-grade
+            # metrics belong to ``val_metrics``.
             "test_metrics_for_reporting_only": True,
             "test_metrics": ens_test_metrics,
         }
@@ -552,8 +494,7 @@ def _ltr_build_metadata(
     X_tr = split.X_tr
     g_tr, g_va, g_te = split.g_tr, split.g_va, split.g_te
 
-    # Build a per-model schema dict so downstream fuzz / regression
-    # assertions on metadata schema don't have to special-case LTR.
+    # Build a per-model schema dict so downstream fuzz / regression assertions on metadata schema don't have to special-case LTR.
     _model_schemas = {
         flavor: {
             "flavor": models_dict[flavor]["flavor"],
@@ -572,9 +513,8 @@ def _ltr_build_metadata(
         "n_val_queries": len(np.unique(g_va)),
         "n_test_queries": len(np.unique(g_te)),
         "per_model_test_metrics": {f: models_dict[f]["test_metrics"] for f in flavor_order},
-        # Schema-compatible keys so the fuzz suite's metadata-shape
-        # assertions (`columns`, `cat_features`, `outlier_detection`,
-        # `model_schemas`) don't need an LTR-specific branch.
+        # Schema-compatible keys so the fuzz suite's metadata-shape assertions (`columns`, `cat_features`, `outlier_detection`, `model_schemas`) don't need an
+        # LTR-specific branch.
         "columns": _columns,
         "cat_features": cat_features,
         "outlier_detection": None,
@@ -620,23 +560,19 @@ def train_mlframe_ranker_suite(
     Parameters
     ----------
     df : DataFrame
-        Source frame. Passed through the FTE to extract features /
-        target / group_ids / timestamps.
+        Source frame. Passed through the FTE to extract features / target / group_ids / timestamps.
     target_name : str
-        Column to predict. Must be present in the frame produced by the
-        FTE (typically the FTE itself adds it via ``build_targets``).
+        Column to predict. Must be present in the frame produced by the FTE (typically the FTE itself adds it via ``build_targets``).
     model_name : str
         Identifier for the trained models (used in artefact paths).
     features_and_targets_extractor : FeaturesAndTargetsExtractor
-        MUST have ``group_field`` set -- groups are how queries are
-        identified for ranking. Raises if absent.
+        MUST have ``group_field`` set -- groups are how queries are identified for ranking. Raises if absent.
     mlframe_models : list[str], optional
         Subset of ``{"cb", "xgb", "lgb"}``. Defaults to all three.
     use_mlframe_ensembles : bool
         Whether to RRF / Borda the per-model scores.
     ranking_config : LearningToRankConfig, optional
-        Per-library objective / loss / ensemble knobs. Defaults applied
-        when None.
+        Per-library objective / loss / ensemble knobs. Defaults applied when None.
     test_size, val_size : float
         Group-aware split fractions.
     iterations, learning_rate, early_stopping_rounds : int / float / int
@@ -644,16 +580,11 @@ def train_mlframe_ranker_suite(
     eval_at : tuple
         NDCG@k / MAP@k cutoffs to report.
     ensemble_method : str, optional
-        Override the config-resolved method (highest priority). When None,
-        the suite picks ``ranking_config.ensemble_method`` only if that
-        legacy field was customised away from "rrf"; otherwise it reads
-        the typed ``ranking_config.ltr_ensemble_method`` (Literal of
-        "rrf" / "borda"). Valid values across the union: ``rrf`` (default)
-        / ``borda`` / ``score_mean`` (last one requires
-        ``assume_comparable_scales=True``).
+        Override the config-resolved method (highest priority). When None, the suite picks ``ranking_config.ensemble_method`` only if that legacy field was customised
+        away from "rrf"; otherwise it reads the typed ``ranking_config.ltr_ensemble_method`` (Literal of "rrf" / "borda"). Valid values across the union: ``rrf``
+        (default) / ``borda`` / ``score_mean`` (last one requires ``assume_comparable_scales=True``).
     save_dir : str, optional
-        If provided, save each fitted ranker as
-        ``<save_dir>/<model_name>_<flavor>.joblib`` plus a metadata json.
+        If provided, save each fitted ranker as ``<save_dir>/<model_name>_<flavor>.joblib`` plus a metadata json.
     random_seed : int
         For reproducibility of the group split.
     verbose : int

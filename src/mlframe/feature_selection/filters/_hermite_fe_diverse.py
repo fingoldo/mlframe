@@ -18,8 +18,7 @@ def _select_diverse_topm(history: list, top_m: int, min_l2_distance: float = 0.3
     """
     if not history:
         return []
-    # Secondary key on bf_idx (r[2]) so tied top-MI
-    # Hermite history doesn't shift `kept[0]` across iteration orders.
+    # Secondary key on bf_idx (r[2]) so tied top-MI Hermite history doesn't shift `kept[0]` across iteration orders.
     sorted_h = sorted(history, key=lambda r: (-r[0], r[2]))
     # Pad lengths to the max coef vector for cross-degree comparison.
     max_a = max(e[3].shape[0] for e in sorted_h)

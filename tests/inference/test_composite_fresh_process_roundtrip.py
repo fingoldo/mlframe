@@ -1,9 +1,8 @@
 """Every composite wrapper saved in-process loads and predicts identically in a fresh interpreter.
 
-Auto-chain transforms existed only in the training process's registry, so a pickled chain composite raised
-``UnknownTransformError`` in a new interpreter, and no test ever loaded a composite anywhere but the process that built it.
-Here every registry transform and every name the auto-chain proposer can generate is wrapped, saved through
-``save_mlframe_model``, and loaded + predicted in ONE subprocess through the production loader.
+Auto-chain transforms existed only in the training process's registry, so a pickled chain composite raised ``UnknownTransformError`` in a new interpreter, and
+no test ever loaded a composite anywhere but the process that built it. Here every registry transform and every name the auto-chain proposer can generate is
+wrapped, saved through ``save_mlframe_model``, and loaded + predicted in ONE subprocess through the production loader.
 """
 
 from __future__ import annotations

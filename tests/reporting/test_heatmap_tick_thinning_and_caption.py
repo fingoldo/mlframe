@@ -65,9 +65,8 @@ def test_plotly_heatmap_thins_dense_ticks():
     from mlframe.reporting.renderers._shared_helpers import PX_PER_INCH, rotated_tick_pitch_in
 
     fig = PlotlyRenderer().render(_dense_heatmap_spec(80))
-    # The plot region, not the figure: a domain is a fraction of what is left after the margins, and the
-    # colorbar sits inside it. Budgeting against the raw figure width is what kept 26 labels in a 22-label
-    # axis on this backend.
+    # The plot region, not the figure: a domain is a fraction of what is left after the margins, and the colorbar sits inside it. Budgeting against the raw figure
+    # width is what kept 26 labels in a 22-label axis on this backend.
     m = fig.layout.margin
     plot_w_in = (float(fig.layout.width) - float(m.l or 0) - float(m.r or 0) - _COLORBAR_ALLOWANCE_PX) / PX_PER_INCH
     plot_h_in = (float(fig.layout.height) - float(m.t or 0) - float(m.b or 0)) / PX_PER_INCH

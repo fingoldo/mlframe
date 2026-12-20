@@ -4,9 +4,8 @@
 labels are discarded, only H/k are used) and ``cmi_from_binned_fixed_yz`` reuses the round-fixed dense
 ``(y,z)`` codes so ``H(X,Y,Z)`` is a 2-array densify against ``yz_dense`` instead of a 3-column renumber.
 
-These pin the bit-identity (to fp reduction order ~1e-9) that the optimisation must preserve. They FAIL on
-pre-fix code: ``_joint_entropy_two`` did not exist and ``cmi_from_binned_fixed_yz`` had no ``yz_i`` param
-(the yz_i calls raise ``TypeError``).
+These pin the bit-identity (to fp reduction order ~1e-9) that the optimisation must preserve. They FAIL on pre-fix code: ``_joint_entropy_two`` did not exist
+and ``cmi_from_binned_fixed_yz`` had no ``yz_i`` param (the yz_i calls raise ``TypeError``).
 """
 
 import numpy as np
@@ -84,9 +83,8 @@ def test_cmi_from_binned_conditional_matches_marginal_reduction():
 
 @pytest.mark.parametrize("n", [2000, 30_000])
 def test_precompute_cmi_yz_terms_hyz_matches_renumber_plus_entropy(n):
-    # Fix 3: precompute_cmi_yz_terms now fuses H(Y,Z) via _joint_entropy_two instead of
-    # _renumber_joint + _entropy_from_classes (which allocated the length-n relabel array only to
-    # discard it). The returned (h_yz, k_yz) must stay bit-identical to the reference renumber+entropy.
+    # Fix 3: precompute_cmi_yz_terms now fuses H(Y,Z) via _joint_entropy_two instead of _renumber_joint + _entropy_from_classes (which allocated the length-n relabel
+    # array only to discard it). The returned (h_yz, k_yz) must stay bit-identical to the reference renumber+entropy.
     """Precompute cmi yz terms hyz matches renumber plus entropy."""
     rng = np.random.default_rng(n)
     y = rng.integers(0, 5, n).astype(np.int64)
@@ -101,13 +99,11 @@ def test_precompute_cmi_yz_terms_hyz_matches_renumber_plus_entropy(n):
 
 
 def test_greedy_construct_no_redundant_cmi_from_binned_calls():
-    # Fails pre-fix: BEFORE the hoist, the step-0 marginal main scan scored every candidate via
-    # ``_cmi_from_binned(cand, y, None)`` and ``_noise_floor_for_current_z`` scored 24 sampled candidates
-    # per step via ``_cmi_from_binned`` -- so the module-level ``_cmi_from_binned`` was called O(n_candidates)
-    # times, each redundantly recomputing the y/z-invariant ``_renumber_joint`` / ``_entropy_from_classes``
-    # block. AFTER the hoist both callers route through ``marginal_mi_binned_fixed_y`` /
-    # ``cmi_from_binned_fixed_yz`` (invariant block computed once per step), so ``_cmi_from_binned`` is no
-    # longer called from the greedy loop at all. This asserts the redundant-call path is gone.
+    # Fails pre-fix: BEFORE the hoist, the step-0 marginal main scan scored every candidate via ``_cmi_from_binned(cand, y, None)`` and ``_noise_floor_for_current_z``
+    # scored 24 sampled candidates per step via ``_cmi_from_binned`` -- so the module-level ``_cmi_from_binned`` was called O(n_candidates) times, each redundantly
+    # recomputing the y/z-invariant ``_renumber_joint`` / ``_entropy_from_classes`` block. AFTER the hoist both callers route through ``marginal_mi_binned_fixed_y`` /
+    # ``cmi_from_binned_fixed_yz`` (invariant block computed once per step), so ``_cmi_from_binned`` is no longer called from the greedy loop at all. This asserts the
+    # redundant-call path is gone.
     """Greedy construct no redundant cmi from binned calls."""
     import os as _os
 

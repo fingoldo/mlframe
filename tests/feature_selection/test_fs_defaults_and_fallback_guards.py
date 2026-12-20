@@ -1,6 +1,4 @@
-"""Behavioural regression tests for the §1 Feature selection audit fixes
-(2026-05-16). Each test fails on pre-fix code and passes on post-fix.
-"""
+"""Behavioural regression tests for the §1 Feature selection audit fixes (2026-05-16). Each test fails on pre-fix code and passes on post-fix."""
 
 from __future__ import annotations
 
@@ -22,10 +20,8 @@ def test_mrmr_min_features_fallback_default_is_one():
 
 
 # -------------------------------------------------------------------------
-# §1 P1 FS-STABILITY mrmr.py:370 random_seed default verified -- the legacy
-# None default is preserved so the random_state alias plumbing stays intact.
-# (REJECTED via verified-test-conflict: changing the default to 42 broke the
-# random_state-alias semantics asserted by tests/feature_selection/
+# §1 P1 FS-STABILITY mrmr.py:370 random_seed default verified -- the legacy None default is preserved so the random_state alias plumbing stays intact. (REJECTED
+# via verified-test-conflict: changing the default to 42 broke the random_state-alias semantics asserted by tests/feature_selection/
 # test_mrmr_fixes_p0_p1.py::test_fix7_random_state_aliases_random_seed.)
 # -------------------------------------------------------------------------
 
@@ -46,9 +42,8 @@ def test_mrmr_random_seed_default_remains_none():
 
 
 def test_mrmr_same_shape_skip_distinguishes_y_content():
-    """Two distinct targets with identical (n_rows, n_cols) shapes used to replay each other's
-    support_ via the shape-only skip. Post-fix, the signature folds a y-content hash so the second
-    fit recomputes."""
+    """Two distinct targets with identical (n_rows, n_cols) shapes used to replay each other's support_ via the shape-only skip. Post-fix, the signature folds a
+    y-content hash so the second fit recomputes."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     rng = np.random.default_rng(0)
@@ -78,8 +73,7 @@ def test_mrmr_same_shape_skip_distinguishes_y_content():
 
 
 def test_mrmr_clear_fit_cache_classmethod_exists():
-    """``MRMR.clear_fit_cache()`` exposes the process-wide cache drain explicitly so callers don't
-    have to poke at the private ``_FIT_CACHE`` OrderedDict."""
+    """``MRMR.clear_fit_cache()`` exposes the process-wide cache drain explicitly so callers don't have to poke at the private ``_FIT_CACHE`` OrderedDict."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     assert hasattr(MRMR, "clear_fit_cache") and callable(MRMR.clear_fit_cache)
@@ -183,8 +177,7 @@ def test_composite_forward_stepwise_time_aware():
 
 
 def test_rfecv_timestamps_kwarg_triggers_time_series_split():
-    """``fit(..., timestamps=monotonic_array)`` triggers TimeSeriesSplit auto-detection even when X has
-    no DatetimeIndex / polars datetime column."""
+    """``fit(..., timestamps=monotonic_array)`` triggers TimeSeriesSplit auto-detection even when X has no DatetimeIndex / polars datetime column."""
     pd = pytest.importorskip("pandas")
     from sklearn.linear_model import Ridge
     from mlframe.feature_selection.wrappers.rfecv import RFECV

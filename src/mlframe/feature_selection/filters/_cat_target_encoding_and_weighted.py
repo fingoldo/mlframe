@@ -1,18 +1,12 @@
-"""Target encoding + weighted pair-search kernel + group-aware shuffle
-for ``cat_interactions``.
+"""Target encoding + weighted pair-search kernel + group-aware shuffle for ``cat_interactions``.
 
-Split out of ``cat_interactions.py`` to keep the parent below the 1k-line
-monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports
-the public-looking entries so the orchestrator in
-``run_cat_interaction_step`` continues to call them via the same names.
+Split out of ``cat_interactions.py`` to keep the parent below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports the
+public-looking entries so the orchestrator in ``run_cat_interaction_step`` continues to call them via the same names.
 
 What lives here:
-  - ``_compute_target_encoding`` (categorical -> target-mean encoding for
-    the engineered-pair emit path)
-  - ``_pair_search_kernel_weighted_njit`` (weighted variant of the
-    marginal pair-search kernel used when ``cfg.use_pair_weights`` is on)
-  - ``_group_aware_shuffle`` (within-strata permutation used by the
-    permutation-confirm path)
+  - ``_compute_target_encoding`` (categorical -> target-mean encoding for the engineered-pair emit path)
+  - ``_pair_search_kernel_weighted_njit`` (weighted variant of the marginal pair-search kernel used when ``cfg.use_pair_weights`` is on)
+  - ``_group_aware_shuffle`` (within-strata permutation used by the permutation-confirm path)
 
 The weighted pair search has a device twin, ``_cat_weighted_pair_gpu`` (one block per pair, fixed-point weights, pair blocks that upload only their column block of the codes), chosen against
 ``_pair_search_kernel_weighted_njit`` by the kernel-tuning entry ``cat_weighted_pair_backend``.
@@ -25,6 +19,7 @@ import numpy as np
 from numba import njit, prange
 
 from .info_theory import merge_vars
+from mlframe._numba_lcg import umuladd
 
 logger = logging.getLogger(__name__)
 
@@ -62,8 +57,9 @@ def _compute_target_encoding(
     seed: int = 0,
     allow_naive_leak: bool = False,
 ) -> tuple:
-    """Compute target-encoded values per cell of (X[idx_tuple]). Returns (te_values, cell_means_oof_combined) - a 1-D array of ``n_samples`` floats where each row is
-    ``E[Y | merged_class]`` computed out-of-fold (to prevent leakage).
+    """Compute target-encoded values per cell of (X[idx_tuple]). Returns (te_values, cell_means_global): ``te_values`` is a 1-D array of ``n_samples`` floats where each row is
+    ``E[Y | merged_class]`` computed out-of-fold (to prevent leakage); ``cell_means_global`` is the full-data smoothed per-cell lookup table
+    kept for ``transform()``-time replay (NOT an OOF table; in the naive branch it is the naive cell means).
 
     Strategy:
     - Build per-cell mean of Y, with shrinkage: ``te = (n_c * te_raw + alpha * te_global) / (n_c + alpha)`` (Micci-Barreca 2001).
@@ -72,15 +68,11 @@ def _compute_target_encoding(
 
     Y is treated as numeric (regression). For binary classification, this gives per-cell P(y=1) - well-behaved.
 
-    Multi-class target encoding strategy: the helper
-    treats ``classes_y`` as a numeric label (0, 1, 2, ...). For multi-class targets
-    the resulting per-cell mean is the EXPECTED CLASS INDEX (not a class probability),
-    which is meaningful when the labels are ordinal (e.g. 1-5 star ratings) but
-    semantically wrong for nominal multi-class. Callers needing proper per-class
-    encoded features (one column per class) should fit the encoder n_classes times
-    on one-vs-rest binary derived columns - that's the responsibility of the
-    caller, not this kernel: per-class expansion would multiply the feature space
-    by n_classes for every interaction, which is rarely the right trade-off.
+    Multi-class target encoding strategy: the helper treats ``classes_y`` as a numeric label (0, 1, 2, ...). For multi-class targets the resulting per-cell mean is
+    the EXPECTED CLASS INDEX (not a class probability), which is meaningful when the labels are ordinal (e.g. 1-5 star ratings) but semantically wrong for nominal
+    multi-class. Callers needing proper per-class encoded features (one column per class) should fit the encoder n_classes times on one-vs-rest binary derived
+    columns - that's the responsibility of the caller, not this kernel: per-class expansion would multiply the feature space by n_classes for every interaction,
+    which is rarely the right trade-off.
     """
     n_samples = factors_data.shape[0]
     # Compute the merged class per row
@@ -96,10 +88,9 @@ def _compute_target_encoding(
     from ._cat_target_encoding_and_weighted_ktc import cell_sum_cnt_auto
 
     if n_oof_folds <= 0 and not allow_naive_leak:
-        # The naive single-pass per-cell mean includes each row's OWN y, so the emitted te_values (a TRAINING
-        # feature) leaks the target - inflated in-sample MI, collapses on holdout. The default-safe behaviour is to
-        # fall back to a real OOF split; callers who genuinely want the naive path in a SEPARATE train/val scenario
-        # must opt in with allow_naive_leak=True.
+        # The naive single-pass per-cell mean includes each row's OWN y, so the emitted te_values (a TRAINING feature) leaks the target - inflated in-sample MI, collapses
+        # on holdout. The default-safe behaviour is to fall back to a real OOF split; callers who genuinely want the naive path in a SEPARATE train/val scenario must opt
+        # in with allow_naive_leak=True.
         logger.warning(
             "_compute_target_encoding: n_oof_folds=%d would emit a target-LEAKING training feature (per-cell mean "
             "includes each row's own y); falling back to 2-fold OOF. Pass allow_naive_leak=True to keep the naive "
@@ -123,23 +114,19 @@ def _compute_target_encoding(
         te_values = cell_means[classes_merged.astype(np.int64)]
         return te_values, cell_means
 
-    # OOF encoding: for each fold, compute cell means from other folds.
-    # Fold membership must be SHUFFLED, not positional: a raw ``arange % K`` ties fold id to row
-    # position, so if the input is sorted/clustered by the merged cell (common after an upstream
-    # groupby/sort) a cell's rows concentrate in one fold -> its OOF estimate collapses toward the
-    # in-fold mean -> partial target leak into ``te_values``. Mirror the leak-safe shuffle used by the
-    # sibling encoders (_target_encoding_fe / target_aware_group_bin). Seed keeps it reproducible.
+    # OOF encoding: for each fold, compute cell means from other folds. Fold membership must be SHUFFLED, not positional: a raw ``arange % K`` ties fold id to row
+    # position, so if the input is sorted/clustered by the merged cell (common after an upstream groupby/sort) a cell's rows concentrate in one fold -> its OOF
+    # estimate collapses toward the in-fold mean -> partial target leak into ``te_values``. Mirror the leak-safe shuffle used by the sibling encoders
+    # (_target_encoding_fe / target_aware_group_bin). Seed keeps it reproducible.
     K = int(n_oof_folds)
     _perm = np.random.default_rng(int(seed)).permutation(n_samples)
     fold_ids = np.empty(n_samples, dtype=np.int64)
     fold_ids[_perm] = np.arange(n_samples) % K
     te_values = np.full(n_samples, te_global, dtype=np.float64)  # Intentional float64: global-mean fill for the encoding statistic
     classes_merged_i64 = np.ascontiguousarray(classes_merged, dtype=np.int64)
-    # Full-data cell sum/cnt, needed anyway for the transform()-time global lookup below. Both are additive
-    # per-row partition sums (cnt: a row count; sum: sum of y), so a fold's TRAIN-only sum/cnt equal
-    # full - test (train and test partition ALL rows for that fold): an O(n/K) TEST-only pass + subtraction
-    # replaces the O(n*(K-1)/K) TRAIN rescan per fold, and this same full pass is reused below instead of a
-    # third identical recompute for the global replay lookup.
+    # Full-data cell sum/cnt, needed anyway for the transform()-time global lookup below. Both are additive per-row partition sums (cnt: a row count; sum: sum of y),
+    # so a fold's TRAIN-only sum/cnt equal full - test (train and test partition ALL rows for that fold): an O(n/K) TEST-only pass + subtraction replaces the
+    # O(n*(K-1)/K) TRAIN rescan per fold, and this same full pass is reused below instead of a third identical recompute for the global replay lookup.
     full_sum, full_cnt = cell_sum_cnt_auto(
         classes_merged_i64, np.ascontiguousarray(y_numeric, dtype=np.float64), int(n_uniq),  # Intentional float64: numeric target input to the njit encoding kernel
     )
@@ -266,9 +253,9 @@ def _group_aware_shuffle(
         if group_y[g] < 0:
             group_y[g] = classes_y_safe[i]
     # Shuffle the group_y array
-    state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
+    state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(1))
     for i in range(n_groups - 1, 0, -1):
-        state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+        state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
         j = int(state >> np.uint64(33)) % (i + 1)
         tmp = group_y[i]
         group_y[i] = group_y[j]

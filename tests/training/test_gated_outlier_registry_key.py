@@ -1,9 +1,8 @@
 """Registry dispatch for the ``"gated_outlier"`` composite-estimator string key.
 
-``GatedOutlierEstimator`` (classifier gate + regression blend for zero-inflated/point-mass targets) is
-registered in ``configure_training_params`` (``_trainer_configure.py``) alongside the built-in string tags
-(cb/lgb/xgb/hgb/mlp/ngb/linear) so callers can request it via ``mlframe_models=["gated_outlier"]`` instead of
-only reaching it through the generic estimator-instance path. Purely additive: existing string keys must keep
+``GatedOutlierEstimator`` (classifier gate + regression blend for zero-inflated/point-mass targets) is registered in ``configure_training_params``
+(``_trainer_configure.py``) alongside the built-in string tags (cb/lgb/xgb/hgb/mlp/ngb/linear) so callers can request it via
+``mlframe_models=["gated_outlier"]`` instead of only reaching it through the generic estimator-instance path. Purely additive: existing string keys must keep
 training identically after the registry edit (see ``test_existing_keys_unperturbed_by_new_registry_entry``).
 """
 
@@ -102,11 +101,10 @@ def test_e2e_gated_outlier_key_trains_and_predicts(tmp_path):
 
     import pandas as pd
 
-    # The fitted feature set is NOT necessarily the raw ["f0","f1","f2"] -- default-ON preprocessing
-    # extensions (row_wise_summary_stats_enabled / row_wise_extreme_columns_enabled, wave 2) may have
-    # appended engineered columns before the model saw the frame. GatedOutlierEstimator itself doesn't
-    # record n_features_in_/feature_names_in_ (unlike BaggedCompositeEstimator/CompositeClassificationEstimator),
-    # but its fitted inner classifier_ does -- read it from there instead of a hardcoded raw column list.
+    # The fitted feature set is NOT necessarily the raw ["f0","f1","f2"] -- default-ON preprocessing extensions (row_wise_summary_stats_enabled /
+    # row_wise_extreme_columns_enabled, wave 2) may have appended engineered columns before the model saw the frame. GatedOutlierEstimator itself doesn't record
+    # n_features_in_/feature_names_in_ (unlike BaggedCompositeEstimator/CompositeClassificationEstimator), but its fitted inner classifier_ does -- read it from there
+    # instead of a hardcoded raw column list.
     _feature_names = getattr(fitted.classifier_, "feature_names_in_", None)
     cols = list(_feature_names) if _feature_names is not None else list(range(getattr(fitted.classifier_, "n_features_in_")))
     preds = np.asarray(fitted.predict(pd.DataFrame(np.zeros((5, len(cols)), dtype=np.float64), columns=cols)))
@@ -117,9 +115,8 @@ def test_e2e_gated_outlier_key_trains_and_predicts(tmp_path):
 def test_existing_keys_unperturbed_by_new_registry_entry(tmp_path):
     """Regression guard: adding the gated_outlier registry entry must not change cb/lgb dispatch.
 
-    Also covers the 2026-07-12 point-mass auto-detection flip: this data IS zero-inflated (35% point mass),
-    but ``mlframe_models=["cb", "lgb"]`` is an EXPLICIT allowlist, so the auto-detection must stay off and
-    gated_outlier must not be silently appended -- explicit ``mlframe_models`` still means exactly that list.
+    Also covers the 2026-07-12 point-mass auto-detection flip: this data IS zero-inflated (35% point mass), but ``mlframe_models=["cb", "lgb"]`` is an EXPLICIT
+    allowlist, so the auto-detection must stay off and gated_outlier must not be silently appended -- explicit ``mlframe_models`` still means exactly that list.
     """
     from catboost import CatBoostRegressor
     from lightgbm import LGBMRegressor
@@ -137,10 +134,9 @@ def test_existing_keys_unperturbed_by_new_registry_entry(tmp_path):
 
 
 def test_e2e_default_allowlist_auto_includes_gated_outlier_on_point_mass_data(tmp_path):
-    """2026-07-12 default flip: when ``mlframe_models`` is left at its top-level ``None`` default (resolved
-    to the fixed ["cb","lgb","xgb","mlp","linear"] allowlist) AND the train target shows a genuine point
-    mass (>=5% of rows share one value), ``gated_outlier`` is auto-added as an extra candidate model without
-    requiring the caller to name it explicitly."""
+    """2026-07-12 default flip: when ``mlframe_models`` is left at its top-level ``None`` default (resolved to the fixed ["cb","lgb","xgb","mlp","linear"] allowlist)
+    AND the train target shows a genuine point mass (>=5% of rows share one value), ``gated_outlier`` is auto-added as an extra candidate model without requiring
+    the caller to name it explicitly."""
     from mlframe.training.composite.gated_outlier import GatedOutlierEstimator
 
     models, _metadata = _run_suite(tmp_path, None)

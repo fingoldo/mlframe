@@ -1,16 +1,13 @@
 """Regression: ``_mi_classif_batch`` must accept a genuinely 1-D resident cupy candidate column.
 
-``_mi()`` (``_pairwise_modular_fe.py``) documents that a device-born caller may hand it an ALREADY-RESIDENT
-1-D cupy candidate (e.g. the row-argmax scorer's ``cp.argmax(...)`` index column, or the conditional-gate
-scorer) and that ``_mi_classif_batch`` reshapes 1-D inputs to a single-column batch. That reshape only actually
-ran INSIDE the GPU-STRICT-enabled branch (``if Xd.ndim == 1: Xd = Xd[:, None]``); with GPU-STRICT off (the
-default), a 1-D array fell through unreshaped to ``_mi_classif_batch_numba``, whose ``_n, p = X.shape`` assumes
-2-D and raised ``ValueError: not enough values to unpack (expected 2, got 1)``.
+``_mi()`` (``_pairwise_modular_fe.py``) documents that a device-born caller may hand it an ALREADY-RESIDENT 1-D cupy candidate (e.g. the row-argmax scorer's
+``cp.argmax(...)`` index column, or the conditional-gate scorer) and that ``_mi_classif_batch`` reshapes 1-D inputs to a single-column batch. That reshape only
+actually ran INSIDE the GPU-STRICT-enabled branch (``if Xd.ndim == 1: Xd = Xd[:, None]``); with GPU-STRICT off (the default), a 1-D array fell through
+unreshaped to ``_mi_classif_batch_numba``, whose ``_n, p = X.shape`` assumes 2-D and raised ``ValueError: not enough values to unpack (expected 2, got 1)``.
 
-Surfaced by profile_fuzz_chains.py on a binary_classification combo (200k rows, xgb, cats=15): MRMR's row-argmax
-FE logged "row-argmax FE raised ValueError: not enough values to unpack (expected 2, got 1); continuing without
-row-argmax columns" -- a caught, non-fatal degradation (the row-argmax features were silently skipped for the
-whole fit), not a process crash, but a real correctness/coverage bug.
+Surfaced by profile_fuzz_chains.py on a binary_classification combo (200k rows, xgb, cats=15): MRMR's row-argmax FE logged "row-argmax FE raised ValueError: not
+enough values to unpack (expected 2, got 1); continuing without row-argmax columns" -- a caught, non-fatal degradation (the row-argmax features were silently
+skipped for the whole fit), not a process crash, but a real correctness/coverage bug.
 """
 
 from __future__ import annotations

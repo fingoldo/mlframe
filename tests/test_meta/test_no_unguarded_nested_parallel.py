@@ -1,25 +1,20 @@
 """A thread fan-out must not let two threads into a numba ``parallel=True`` kernel at once.
 
-numba's default threading layer is not safe to enter concurrently from several Python threads. Linux
-mostly tolerates it; macOS aborts the process. mlframe's first three-OS CI run crashed 92 xdist workers
-with ``Fatal Python error: Aborted``, every faulthandler dump showing multiple pool threads stopped at the
-same ``parallel=True`` call site in ``per_feature_edges``.
+numba's default threading layer is not safe to enter concurrently from several Python threads. Linux mostly tolerates it; macOS aborts the process. mlframe's
+first three-OS CI run crashed 92 xdist workers with ``Fatal Python error: Aborted``, every faulthandler dump showing multiple pool threads stopped at the same
+``parallel=True`` call site in ``per_feature_edges``.
 
-That instance is fixed, and this gate exists because the NEXT one is easy to add by accident: the pattern
-is ordinary and reads as obviously good -- fan work out over columns or chunks, and let each worker call
-the fast kernel. Nothing about it looks wrong until it runs on macOS.
+That instance is fixed, and this gate exists because the NEXT one is easy to add by accident: the pattern is ordinary and reads as obviously good -- fan work
+out over columns or chunks, and let each worker call the fast kernel. Nothing about it looks wrong until it runs on macOS.
 
-The rule: a module that BOTH starts a thread pool AND can REACH a prange kernel -- transitively, not just
-by calling one directly -- has to import ``mlframe._numba_parallel_guard``. Transitively matters, and is
-the whole reason this file is not two lines shorter: the crash that motivated it ran
-``per_feature_edges`` -> ``edges_fayyad_irani`` -> ``mdlp_bin_edges`` -> ``_mdlp_recurse_validated_bfs``
--> the kernel, four hops from the pool, and a same-module check sees none of that. The walk goes six deep
-rather than four: CI found a fifth-hop path after the first round of guarding, so a depth chosen to reach
-the last known bug reaches only the last known bug.
+The rule: a module that BOTH starts a thread pool AND can REACH a prange kernel -- transitively, not just by calling one directly -- has to import
+``mlframe._numba_parallel_guard``. Transitively matters, and is the whole reason this file is not two lines shorter: the crash that motivated it ran
+``per_feature_edges`` -> ``edges_fayyad_irani`` -> ``mdlp_bin_edges`` -> ``_mdlp_recurse_validated_bfs`` -> the kernel, four hops from the pool, and a
+same-module check sees none of that. The walk goes six deep rather than four: CI found a fifth-hop path after the first round of guarding, so a depth chosen to
+reach the last known bug reaches only the last known bug.
 
-Whether the guard is held at exactly the right call is not something a static check can decide, so this
-asserts that the author was made to think about it, and the allowlist records the modules where the answer
-was "this one cannot race" along with why.
+Whether the guard is held at exactly the right call is not something a static check can decide, so this asserts that the author was made to think about it, and
+the allowlist records the modules where the answer was "this one cannot race" along with why.
 """
 
 from __future__ import annotations
@@ -44,10 +39,9 @@ _ALLOWLIST = {
 def package():
     """The parsed call graph, built by the scanner this gate shares its logic with.
 
-    Imported rather than reimplemented: the walk has to know about dispatch tables, guarded modules and how
-    deep to go, and two copies of that would drift. The first version of this file DID carry its own copy,
-    and the copies disagreed within a day -- the scanner learned to follow ``{"name": kernel}`` lookup
-    tables after CI found a crash through one, and this gate would still have been blind to it.
+    Imported rather than reimplemented: the walk has to know about dispatch tables, guarded modules and how deep to go, and two copies of that would drift. The
+    first version of this file DID carry its own copy, and the copies disagreed within a day -- the scanner learned to follow ``{"name": kernel}`` lookup tables
+    after CI found a crash through one, and this gate would still have been blind to it.
     """
     from mlframe._nested_parallel_scan import Package
 

@@ -1,9 +1,8 @@
 """Tests for DeLong AUC confidence intervals (charts/calibration.py + multiclass ROC).
 
 Covers: DeLong AUC matches sklearn roc_auc_score exactly (incl. ties via midranks),
-the CI brackets the point estimate and clips to [0,1], empty-class -> NaN, the
-multiclass ROC panel legend carries the [lo, hi] CI when enabled, and biz_value --
-the CI brackets a known-AUC synthetic and NARROWS as n grows (the 1/sqrt(n) law).
+the CI brackets the point estimate and clips to [0,1], empty-class -> NaN, the multiclass ROC panel legend carries the [lo, hi] CI when enabled, and biz_value
+-- the CI brackets a known-AUC synthetic and NARROWS as n grows (the 1/sqrt(n) law).
 """
 
 from __future__ import annotations
@@ -100,9 +99,8 @@ def test_roc_panel_legend_carries_ci_when_enabled():
 
 
 def test_biz_val_delong_ci_brackets_known_auc():
-    """On a synthetic with a known population AUC (sep=1.0 gaussians -> AUC=Phi(1/sqrt2)
-    ~0.760), the 95% DeLong CI must bracket the truth. Measured: estimate ~0.76, CI half-width
-    ~0.013 at n=10000. Pins that the CI is centred on and contains the true AUC."""
+    """On a synthetic with a known population AUC (sep=1.0 gaussians -> AUC=Phi(1/sqrt2) ~0.760), the 95% DeLong CI must bracket the truth. Measured: estimate ~0.76,
+    CI half-width ~0.013 at n=10000. Pins that the CI is centred on and contains the true AUC."""
     from scipy.stats import norm
 
     true_auc = float(norm.cdf(1.0 / np.sqrt(2.0)))  # ~0.7602 for unit-variance gaussians shifted by 1
@@ -113,9 +111,8 @@ def test_biz_val_delong_ci_brackets_known_auc():
 
 
 def test_biz_val_delong_ci_narrows_with_n():
-    """The DeLong CI width must shrink ~1/sqrt(n): going from n=2000 to n=32000 (16x) should
-    cut the half-width by roughly sqrt(16)=4x. Floor: width(2000)/width(32000) >= 3.0 (below the
-    ~4x theoretical, above noise). A regression that drops the n-dependence trips this."""
+    """The DeLong CI width must shrink ~1/sqrt(n): going from n=2000 to n=32000 (16x) should cut the half-width by roughly sqrt(16)=4x. Floor: width(2000)/width(32000)
+    >= 3.0 (below the ~4x theoretical, above noise). A regression that drops the n-dependence trips this."""
 
     def _half_width(n):
         """Helper: Half width."""

@@ -1,7 +1,6 @@
 """A/B benchmark for adaptive nbins WAVE 1 fixes (2026-05-29).
 
-For every (distribution x signal x N x fold) cell, evaluates EACH method
-under multiple TREATMENT variants:
+For every (distribution x signal x N x fold) cell, evaluates EACH method under multiple TREATMENT variants:
 
   * ``baseline``           - all fixes OFF, matches the 2026-05-29 leaderboard.
   * ``mm_on``              - Miller-Madow bias correction in ``_plug_in_mi``.
@@ -16,8 +15,7 @@ under multiple TREATMENT variants:
   * ``mdlp_scaled``        - MDLP scaled_min_split: max(5, 0.02*N).
   * ``mdlp_combo``         - MDLP: njit + scaled.
 
-The ``mm_on`` treatment is plug-in scoring-side, so it propagates to ALL
-methods uniformly; the other treatments are per-method.
+The ``mm_on`` treatment is plug-in scoring-side, so it propagates to ALL methods uniformly; the other treatments are per-method.
 
 Output: per-(method, treatment) leaderboard with deltas vs baseline.
 """
@@ -51,8 +49,7 @@ logger = logging.getLogger(__name__)
 # =============================================================================
 
 
-# Each treatment specifies (a) method_kwargs passed to per_feature_edges
-# scoped by method name, and (b) whether Miller-Madow is on during scoring.
+# Each treatment specifies (a) method_kwargs passed to per_feature_edges scoped by method name, and (b) whether Miller-Madow is on during scoring.
 TREATMENTS: Dict[str, Dict] = {
     "baseline": {
         "mm": False,

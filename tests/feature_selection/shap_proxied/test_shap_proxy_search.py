@@ -1,8 +1,7 @@
 """Unit tests for the numba brute-force subset search.
 
-The incremental-sum kernel with periodic-reset is the one place a subtle accumulation bug could
-silently corrupt the ranking, so we assert exact parity against a naive ``itertools.combinations``
-recompute, plus serial-vs-parallel agreement.
+The incremental-sum kernel with periodic-reset is the one place a subtle accumulation bug could silently corrupt the ranking, so we assert exact parity against
+a naive ``itertools.combinations`` recompute, plus serial-vs-parallel agreement.
 """
 
 from __future__ import annotations
@@ -79,10 +78,9 @@ def test_serial_parallel_agree():
 
 
 def test_brute_force_n_chunks_bit_identical_to_default():
-    """The HW-aware ``n_chunks=None`` default (``2 * NUMBA_NUM_THREADS``) must be BIT-identical to the
-    legacy 8-chunk fan-out AND to other chunk counts: chunking only partitions the combo enumeration, so
-    every subset's loss and the deterministic ``_merge_topn`` are unchanged. Pins the invariant the
-    many-core speedup relies on -- a future "just bump n_chunks" cannot silently move a selection."""
+    """The HW-aware ``n_chunks=None`` default (``2 * NUMBA_NUM_THREADS``) must be BIT-identical to the legacy 8-chunk fan-out AND to other chunk counts: chunking only
+    partitions the combo enumeration, so every subset's loss and the deterministic ``_merge_topn`` are unchanged. Pins the invariant the many-core speedup relies on
+    -- a future "just bump n_chunks" cannot silently move a selection."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_search import _resolve_brute_force_n_chunks, brute_force_top_n
 
     rng = np.random.default_rng(7)
@@ -93,9 +91,8 @@ def test_brute_force_n_chunks_bit_identical_to_default():
 
     kw = dict(classification=True, metric="brier", max_card=8, top_n=12)
     default = brute_force_top_n(phi, base, y, parallel=True, **kw)
-    # The resolver derives the chunk count from the core count, so a literal floor of 8 is a false red on a
-    # 2-vCPU runner. The contract is the loop below: whatever the default resolves to, forcing any chunk
-    # count must give bit-identical results.
+    # The resolver derives the chunk count from the core count, so a literal floor of 8 is a false red on a 2-vCPU runner. The contract is the loop below: whatever
+    # the default resolves to, forcing any chunk count must give bit-identical results.
     assert _resolve_brute_force_n_chunks() >= 1, "the hardware-aware default resolved to a non-positive chunk count"
     for nc in (8, 16, 32, 64):
         forced = brute_force_top_n(phi, base, y, parallel=True, n_chunks=nc, **kw)

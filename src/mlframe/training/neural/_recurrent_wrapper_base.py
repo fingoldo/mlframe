@@ -1,9 +1,7 @@
-"""``_RecurrentWrapperBase`` (+ the ``_monitor_mode`` EarlyStopping helper and the constants both
-it and the base class use), carved out of ``_recurrent_wrappers.py`` to keep that module under the
-repo's enforced hard 1000-LOC CI gate (it hit 1049 lines once ``RecurrentClassifierWrapper`` /
-``RecurrentRegressorWrapper`` moved in from ``recurrent_dataset_helpers.py``). Behaviour preserved
-bit-for-bit; ``_recurrent_wrappers.py`` imports everything back from here so its own re-export of
-these same names (for ``recurrent_dataset_helpers.py``'s facade) keeps working unchanged.
+"""``_RecurrentWrapperBase`` (+ the ``_monitor_mode`` EarlyStopping helper and the constants both it and the base class use), carved out of
+``_recurrent_wrappers.py`` to keep that module under the repo's enforced hard 1000-LOC CI gate (it hit 1049 lines once ``RecurrentClassifierWrapper`` /
+``RecurrentRegressorWrapper`` moved in from ``recurrent_dataset_helpers.py``). Behaviour preserved bit-for-bit; ``_recurrent_wrappers.py`` imports everything
+back from here so its own re-export of these same names (for ``recurrent_dataset_helpers.py``'s facade) keeps working unchanged.
 """
 
 from __future__ import annotations
@@ -32,24 +30,18 @@ from mlframe.utils.env_flags import env_int
 
 logger = logging.getLogger("mlframe.training.neural.recurrent_dataset_helpers")  # matches the pre-carve logger name; preserves log-filter/caplog compatibility for existing callers/tests
 
-# Default number of channels per timestep when callers don't supply
-# sequences (FEATURES_ONLY mode keeps the RNN branch dormant). Kept as a
-# module-level constant so the save/load round-trip and the wrapper
-# initialisation agree on the same fallback.
+# Default number of channels per timestep when callers don't supply sequences (FEATURES_ONLY mode keeps the RNN branch dormant). Kept as a module-level constant
+# so the save/load round-trip and the wrapper initialisation agree on the same fallback.
 _DEFAULT_SEQ_INPUT_SIZE: int = 4
 
-# LRU cap for _RecurrentWrapperBase._prediction_cache, mirroring the flat MLP's
-# _CUDA_GRAPH_PREDICT_CACHE_MAX pattern (_flat_torch_module/_flat_torch_predict_accel.py). Without a cap,
-# a permutation-importance-style loop issuing many distinct predict()/predict_proba() calls per fit
-# accumulates one full-size cached array per distinct call for the whole lifetime of the (possibly
-# long-lived) fitted estimator -- unbounded host RAM growth.
+# LRU cap for _RecurrentWrapperBase._prediction_cache, mirroring the flat MLP's _CUDA_GRAPH_PREDICT_CACHE_MAX pattern
+# (_flat_torch_module/_flat_torch_predict_accel.py). Without a cap, a permutation-importance-style loop issuing many distinct predict()/predict_proba() calls per
+# fit accumulates one full-size cached array per distinct call for the whole lifetime of the (possibly long-lived) fitted estimator -- unbounded host RAM growth.
 _PREDICTION_CACHE_MAX = env_int("MLFRAME_RECURRENT_PREDICTION_CACHE_MAX", 16, minimum=1)
 
 
-# Substring-match on the monitor name was buggy: "val_log_likelihood" contains
-# "loss" -> wrong "min" direction (likelihood is max-better). Explicit table
-# of base-metric -> direction, matched on whitespace/underscore-delimited
-# tokens of the trailing component.
+# Substring-match on the monitor name was buggy: "val_log_likelihood" contains "loss" -> wrong "min" direction (likelihood is max-better). Explicit table of
+# base-metric -> direction, matched on whitespace/underscore-delimited tokens of the trailing component.
 _MONITOR_MIN_KEYS: frozenset[str] = frozenset({
     "loss", "mse", "mae", "rmse", "mape", "smape", "logloss", "log_loss",
     "huber", "kl", "kl_div", "perplexity", "nll", "error", "err",
@@ -64,10 +56,8 @@ _MONITOR_MAX_KEYS: frozenset[str] = frozenset({
 def _monitor_mode(monitor: str) -> str:
     """Return 'min' or 'max' for a metric name without substring traps.
 
-    Splits on '_' / '/' and inspects suffix tokens against an explicit
-    min/max table. Falls back to 'max' (the historical default for non-loss
-    names); unknown names emit a warning so the caller can extend the table
-    rather than silently misdirect EarlyStopping.
+    Splits on '_' / '/' and inspects suffix tokens against an explicit min/max table. Falls back to 'max' (the historical default for non-loss names); unknown names
+    emit a warning so the caller can extend the table rather than silently misdirect EarlyStopping.
     """
     _tokens = [t for t in monitor.replace("/", "_").split("_") if t]
     # Walk suffix-first so 'val_log_likelihood' -> 'likelihood' wins over 'log'.
@@ -149,11 +139,9 @@ class _RecurrentWrapperBase(_RecurrentCatEmbeddingMixin, BaseEstimator):
         return resolved
 
     def __getstate__(self) -> dict:
-        # ``trainer`` is a live ``lightning.pytorch.Trainer`` (references a WarningCache the
-        # mlframe save_load ``_SafeUnpickler`` allowlist blocks) and ``_prediction_cache``
-        # holds per-call numpy arrays keyed by content hash -- both are runtime-only. Drop
-        # them on serialise (the cache rebuilds lazily on the next predict, the trainer on
-        # the next fit) and move the torch model to CPU so no CUDA tensor reaches the pickle.
+        # ``trainer`` is a live ``lightning.pytorch.Trainer`` (references a WarningCache the mlframe save_load ``_SafeUnpickler`` allowlist blocks) and
+        # ``_prediction_cache`` holds per-call numpy arrays keyed by content hash -- both are runtime-only. Drop them on serialise (the cache rebuilds lazily on the next
+        # predict, the trainer on the next fit) and move the torch model to CPU so no CUDA tensor reaches the pickle.
         state = self.__dict__.copy()
         state["trainer"] = None
         state["_prediction_cache"] = OrderedDict()
@@ -217,10 +205,8 @@ class _RecurrentWrapperBase(_RecurrentCatEmbeddingMixin, BaseEstimator):
                 def _preprocess(s):
                     """Apply ``_preprocess_sequence`` under ``mode`` to a single sequence; module-level target for the optional ThreadPoolExecutor fan-out below."""
                     return _RecurrentWrapperBase._preprocess_sequence(s, mode=mode)
-                # Threshold tuned for >100k sequences: ThreadPool overhead (thread spin-up + GIL
-                # contention on numpy ops that release the GIL) only pays back at ~100k+ sequences.
-                # Below that the synchronous loop is faster because the numpy std/mean kernels run
-                # in C; the executor's per-task scheduling cost dominates.
+                # Threshold tuned for >100k sequences: ThreadPool overhead (thread spin-up + GIL contention on numpy ops that release the GIL) only pays back at ~100k+ sequences.
+                # Below that the synchronous loop is faster because the numpy std/mean kernels run in C; the executor's per-task scheduling cost dominates.
                 if len(sequences) > 100_000:
                     with ThreadPoolExecutor() as executor:
                         processed_seqs = list(executor.map(_preprocess, sequences))
@@ -250,9 +236,8 @@ class _RecurrentWrapperBase(_RecurrentCatEmbeddingMixin, BaseEstimator):
     def _create_eval_dataset(self, eval_set: tuple, sample_weight: np.ndarray | None = None) -> RecurrentDataset:
         """Create validation dataset from eval_set tuple. Replays the fit-time cat factorization on the val tabular block (no-op when none).
 
-        ``sample_weight`` (the wrapper's ``eval_sample_weight`` fit() kwarg) is threaded straight into the
-        val ``RecurrentDataset`` so ``validation_step``'s ``batch.get("sample_weights")`` actually has
-        something to read.
+        ``sample_weight`` (the wrapper's ``eval_sample_weight`` fit() kwarg) is threaded straight into the val ``RecurrentDataset`` so ``validation_step``'s
+        ``batch.get("sample_weights")`` actually has something to read.
         """
         if len(eval_set) == 2:
             features, labels = eval_set
@@ -263,9 +248,8 @@ class _RecurrentWrapperBase(_RecurrentCatEmbeddingMixin, BaseEstimator):
         else:
             raise ValueError(f"eval_set must have 2 or 3 elements, got {len(eval_set)}")
 
-    # Domain-specific scale only applied when the caller opts into
-    # ``sequence_preprocessing="astronomy_mjd_delta"``. The generic
-    # ``"none"`` and ``"per_sequence_zscore"`` modes never reference it.
+    # Domain-specific scale only applied when the caller opts into ``sequence_preprocessing="astronomy_mjd_delta"``. The generic ``"none"`` and
+    # ``"per_sequence_zscore"`` modes never reference it.
     _DELTA_MJD_SCALE: float = 10.0
     _STD_EPSILON: float = 1e-8
 
@@ -275,15 +259,10 @@ class _RecurrentWrapperBase(_RecurrentCatEmbeddingMixin, BaseEstimator):
 
         ``mode``:
           * ``"none"``: cast to float32 and return; magnitude preserved.
-          * ``"per_sequence_zscore"``: independent z-score per channel per
-            sequence. Destroys cross-sequence magnitude information; use
-            only when each sequence is a standalone series whose
-            absolute scale is irrelevant.
-          * ``"astronomy_mjd_delta"``: legacy compat for in-house
-            astronomy datasets. Column 0 is delta-encoded then scaled
-            by ``_DELTA_MJD_SCALE``; columns 1+ get per-sequence
-            z-score. Provided so existing astronomy callers don't break
-            after the default flip.
+          * ``"per_sequence_zscore"``: independent z-score per channel per sequence. Destroys cross-sequence magnitude information; use only when each sequence is a
+            standalone series whose absolute scale is irrelevant.
+          * ``"astronomy_mjd_delta"``: legacy compat for in-house astronomy datasets. Column 0 is delta-encoded then scaled by ``_DELTA_MJD_SCALE``; columns 1+ get
+            per-sequence z-score. Provided so existing astronomy callers don't break after the default flip.
         """
         result = seq.astype(np.float32)
         if mode == "none":
@@ -321,12 +300,9 @@ class _RecurrentWrapperBase(_RecurrentCatEmbeddingMixin, BaseEstimator):
         """Create DataLoader with proper collate function."""
         sampler = None
 
-        # Stratified sampler: skip for multilabel (np.bincount fails on 2-D)
-        # and for regression (continuous y has no class structure).
-        # ``shape[1] >= 2`` (not just ``ndim == 2``): single-label targets
-        # delivered as a 1-column 2-D array are still SINGLE-label; treating
-        # them as multilabel suppresses the stratified sampler for what is
-        # actually a stratifiable single-label classification dataset.
+        # Stratified sampler: skip for multilabel (np.bincount fails on 2-D) and for regression (continuous y has no class structure). ``shape[1] >= 2`` (not just ``ndim
+        # == 2``): single-label targets delivered as a 1-column 2-D array are still SINGLE-label; treating them as multilabel suppresses the stratified sampler for what
+        # is actually a stratifiable single-label classification dataset.
         _is_multilabel_ds = dataset.labels.ndim == 2 and dataset.labels.shape[1] >= 2
         if shuffle and self._cfg.use_stratified_sampler and not self._is_regression and not _is_multilabel_ds:
             # Seeded through self.random_state so the sample order is reproducible across instances (shared helper, audit 40-F31).
@@ -334,22 +310,17 @@ class _RecurrentWrapperBase(_RecurrentCatEmbeddingMixin, BaseEstimator):
             if sampler is not None:
                 shuffle = False
 
-        # DataLoader shuffle=True also uses the global torch RNG unless an explicit generator
-        # is passed. Pin to self.random_state so two wrapper instances with the same seed produce
-        # identical batch sequences (required by sklearn clone() round-trip reproducibility).
+        # DataLoader shuffle=True also uses the global torch RNG unless an explicit generator is passed. Pin to self.random_state so two wrapper instances with the same
+        # seed produce identical batch sequences (required by sklearn clone() round-trip reproducibility).
         _gen_dl = None
         if shuffle:
             _gen_dl = torch.Generator()
             _gen_dl.manual_seed(int(self.random_state))
 
-        # F-47 mirror: pin_memory tracks the trainer accelerator, not just
-        # host CUDA availability. Pinning when the trainer runs on CPU (user
-        # set ``accelerator="cpu"`` on a CUDA box for debugging) emits
-        # "pin_memory is set as true but no accelerator is found" per batch.
-        # An explicit RecurrentConfig(pin_memory=...) always wins over the auto-detected default;
-        # MLFRAME_MLP_PIN_MEMORY (if set) wins over auto-detect but not over that explicit value --
-        # some driver/CUDA-toolkit combos crash during pinned-memory teardown, which GPU
-        # auto-detection can't see, and this env var is the one-shot escape hatch for a whole run.
+        # F-47 mirror: pin_memory tracks the trainer accelerator, not just host CUDA availability. Pinning when the trainer runs on CPU (user set ``accelerator="cpu"`` on
+        # a CUDA box for debugging) emits "pin_memory is set as true but no accelerator is found" per batch. An explicit RecurrentConfig(pin_memory=...) always wins over
+        # the auto-detected default; MLFRAME_MLP_PIN_MEMORY (if set) wins over auto-detect but not over that explicit value -- some driver/CUDA-toolkit combos crash
+        # during pinned-memory teardown, which GPU auto-detection can't see, and this env var is the one-shot escape hatch for a whole run.
         if self._cfg.pin_memory is not None:
             _pin_memory = self._cfg.pin_memory
         else:
@@ -407,9 +378,8 @@ class _RecurrentWrapperBase(_RecurrentCatEmbeddingMixin, BaseEstimator):
     def _maybe_enable_cudnn_rnn_autotune(self) -> "bool | None":
         """Turn on cuDNN's RNN autotuner when the configured RNN type benefits from it; no-op otherwise.
 
-        Returns the prior ``torch.backends.cudnn.benchmark`` value (or ``None`` if unchanged) -- the
-        caller MUST restore it in a ``finally`` around ``trainer.fit()`` so this process-global flag
-        doesn't leak into unrelated models trained later in the same process.
+        Returns the prior ``torch.backends.cudnn.benchmark`` value (or ``None`` if unchanged) -- the caller MUST restore it in a ``finally`` around ``trainer.fit()`` so
+        this process-global flag doesn't leak into unrelated models trained later in the same process.
         """
         from ._recurrent_perf import maybe_enable_cudnn_rnn_autotune
         return maybe_enable_cudnn_rnn_autotune(self._cfg.rnn_type)
@@ -438,21 +408,14 @@ class _RecurrentWrapperBase(_RecurrentCatEmbeddingMixin, BaseEstimator):
             )
             callbacks.append(checkpoint_callback)
 
-        # F-68: exponential moving average of weights. Mirrors
-        # MLP's F-28. Off by default; enable via RecurrentConfig.use_ema.
-        # When on, Lightning's WeightAveraging callback maintains an EMA
-        # copy alongside the live model + swaps it in on on_train_end so
-        # downstream predict() uses the averaged copy transparently. Falls
-        # back to SWA-as-EMA (with constant swa_lrs = config.learning_rate
-        # so no LR-restart phase) when WeightAveraging is unavailable in
-        # the installed Lightning (<2.5).
+        # F-68: exponential moving average of weights. Mirrors MLP's F-28. Off by default; enable via RecurrentConfig.use_ema. When on, Lightning's WeightAveraging
+        # callback maintains an EMA copy alongside the live model + swaps it in on on_train_end so downstream predict() uses the averaged copy transparently. Falls back
+        # to SWA-as-EMA (with constant swa_lrs = config.learning_rate so no LR-restart phase) when WeightAveraging is unavailable in the installed Lightning (<2.5).
         if getattr(self._cfg, "use_ema", False):
             _ema_decay = getattr(self._cfg, "ema_decay", 0.999)
-            # Looked up via getattr rather than a direct import: both names are new-ish
-            # additions (torch>=2.1's get_ema_avg_fn, Lightning>=2.5's WeightAveraging) that
-            # are absent from the exact torch/lightning versions this project pins, so a
-            # direct `from ... import ...` would raise ImportError there -- getattr degrades
-            # to the SWA-as-EMA fallback below instead.
+            # Looked up via getattr rather than a direct import: both names are new-ish additions (torch>=2.1's get_ema_avg_fn, Lightning>=2.5's WeightAveraging) that are
+            # absent from the exact torch/lightning versions this project pins, so a direct `from ... import ...` would raise ImportError there -- getattr degrades to the
+            # SWA-as-EMA fallback below instead.
             import lightning.pytorch.callbacks as _lightning_callbacks
             import torch.optim.swa_utils as _swa_utils
 
@@ -461,10 +424,8 @@ class _RecurrentWrapperBase(_RecurrentCatEmbeddingMixin, BaseEstimator):
             if _get_ema_avg_fn is not None and _WeightAveraging is not None:
                 callbacks.append(_WeightAveraging(avg_fn=_get_ema_avg_fn(decay=_ema_decay)))
             else:
-                # Older torch (<2.1, no get_ema_avg_fn) or older Lightning (<2.5, no
-                # WeightAveraging): fall back to a manual per-step EMA avg_fn so the
-                # feature still works, just via StochasticWeightAveraging's hook instead
-                # of the dedicated callback.
+                # Older torch (<2.1, no get_ema_avg_fn) or older Lightning (<2.5, no WeightAveraging): fall back to a manual per-step EMA avg_fn so the feature still works, just
+                # via StochasticWeightAveraging's hook instead of the dedicated callback.
                 def _ema_avg_fn(averaged_param: Any, model_param: Any, num_averaged: Any) -> Any:
                     """StochasticWeightAveraging's avg_fn hook, repurposed as a constant-decay EMA."""
                     return _ema_decay * averaged_param + (1.0 - _ema_decay) * model_param
@@ -477,13 +438,9 @@ class _RecurrentWrapperBase(_RecurrentCatEmbeddingMixin, BaseEstimator):
                     )
                 )
 
-        # CUDA-broken-host guard: probe a tiny allocation before Lightning
-        # opens its CUDA strategy. On hosts with CUDA libs but a broken
-        # runtime (CURAND init failure, illegal memory access on first
-        # ``model_to_device``), the bare ``accelerator=self._cfg.accelerator``
-        # path crashes during ``Trainer.fit``. Resolving via ``safe_accelerator``
-        # downgrades ``cuda`` / ``gpu`` / ``auto`` to ``cpu`` when the probe
-        # fails so the recurrent ensemble member finishes its fit instead of
+        # CUDA-broken-host guard: probe a tiny allocation before Lightning opens its CUDA strategy. On hosts with CUDA libs but a broken runtime (CURAND init failure,
+        # illegal memory access on first ``model_to_device``), the bare ``accelerator=self._cfg.accelerator`` path crashes during ``Trainer.fit``. Resolving via
+        # ``safe_accelerator`` downgrades ``cuda`` / ``gpu`` / ``auto`` to ``cpu`` when the probe fails so the recurrent ensemble member finishes its fit instead of
         # poisoning the whole composite ensemble.
         from ._base_tensor_helpers import safe_accelerator
         trainer = L.Trainer(
@@ -506,7 +463,8 @@ class _RecurrentWrapperBase(_RecurrentCatEmbeddingMixin, BaseEstimator):
     def _predict_array(self, features: np.ndarray | None, sequences: list[np.ndarray] | None, batch_size: int | None, label_dtype: Any) -> np.ndarray:
         """The float32 network output for ``features`` / ``sequences`` (cached by input content): the body both ``predict_proba`` and the regressor's ``predict`` run.
 
-        ``label_dtype`` is the dtype of the dummy labels the prediction dataset needs (int64 for the classifier's class ids, float32 for the regressor's targets)."""
+        ``label_dtype`` is the dtype of the dummy labels the prediction dataset needs (int64 for the classifier's class ids, float32 for the regressor's targets).
+        """
         if self.model is None:
             # NotFittedError per sklearn.
             from sklearn.exceptions import NotFittedError
@@ -532,11 +490,9 @@ class _RecurrentWrapperBase(_RecurrentCatEmbeddingMixin, BaseEstimator):
         )
         loader = self._create_dataloader(dataset, shuffle=False, batch_size=batch_size)
 
-        # Same CUDA-broken-host guard _create_trainer applies at fit time (see that method's comment): on a
-        # host where fit already downgraded to CPU because the CUDA probe failed, a bare
-        # accelerator=self._cfg.accelerator here would still try CUDA and crash with "CUDA error: an
-        # illegal memory access". _probe_cuda_is_usable() is memoised process-wide so this costs nothing
-        # after the first call.
+        # Same CUDA-broken-host guard _create_trainer applies at fit time (see that method's comment): on a host where fit already downgraded to CPU because the CUDA
+        # probe failed, a bare accelerator=self._cfg.accelerator here would still try CUDA and crash with "CUDA error: an illegal memory access". _probe_cuda_is_usable()
+        # is memoised process-wide so this costs nothing after the first call.
         from ._base_tensor_helpers import safe_accelerator
         predict_trainer = L.Trainer(
             accelerator=safe_accelerator(self._cfg.accelerator),
@@ -571,11 +527,9 @@ class _RecurrentWrapperBase(_RecurrentCatEmbeddingMixin, BaseEstimator):
     def save(self, path: str | Path) -> None:
         """Save model to disk.
 
-        Config is serialised as a primitive dict (Enum values -> .value
-        strings) so the file loads under ``torch.load(weights_only=True)``;
-        the prior format pickled the ``RecurrentConfig`` dataclass directly,
-        which weights_only=True rejects as an unsafe global. feature_scaler
-        likewise pickled to disk; we store its key attributes only.
+        Config is serialised as a primitive dict (Enum values -> .value strings) so the file loads under ``torch.load(weights_only=True)``; the prior format pickled the
+        ``RecurrentConfig`` dataclass directly, which weights_only=True rejects as an unsafe global. feature_scaler likewise pickled to disk; we store its key
+        attributes only.
         """
         if self.model is None:
             raise RuntimeError("No model to save. Call fit() first.")

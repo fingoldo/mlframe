@@ -1,8 +1,7 @@
 """Bench: estimator-type-aware RFECV importance aggregation (importance_agg='dispatched') vs 'legacy'.
 
-Decision rule (CLAUDE.md "Variant defaults"): flip the default to 'dispatched' ONLY if it wins the MAJORITY
-of (scenario x seed) cells on an HONEST holdout -- a test split RFECV never saw, scored by the downstream
-model refit on the RFECV-selected features. Else keep 'legacy' + commit this bench + a REJECTED verdict.
+Decision rule (CLAUDE.md "Variant defaults"): flip the default to 'dispatched' ONLY if it wins the MAJORITY of (scenario x seed) cells on an HONEST holdout -- a
+test split RFECV never saw, scored by the downstream model refit on the RFECV-selected features. Else keep 'legacy' + commit this bench + a REJECTED verdict.
 
 Scenarios (each crafted so a known signal/noise structure exists):
   tree_heavy   : RandomForest, informative + many noise cols (gain importance is noisy fold-to-fold).
@@ -15,9 +14,8 @@ Run: python -m mlframe.feature_selection._benchmarks.bench_rfecv_importance_agg
 
 VERDICT (measured here, parsimonious n_features_selection_rule='one_se_min', 5 scenarios x 3 seeds):
   dispatched 4 wins / legacy 0 / 11 ties  ->  FLIP default to 'dispatched'.
-  Decisive wins: tree_heavy seed2 +0.0456 AUC; imbalanced all 3 seeds (+0.0009 / +0.0030 / +0.0196).
-  Kernel family: all ties (defers to legacy by construction -> zero regression). Dispatched never lost a cell.
-  Re-run on other hardware/data to re-confirm before re-flipping.
+  Decisive wins: tree_heavy seed2 +0.0456 AUC; imbalanced all 3 seeds (+0.0009 / +0.0030 / +0.0196). Kernel family: all ties (defers to legacy by construction ->
+  zero regression). Dispatched never lost a cell. Re-run on other hardware/data to re-confirm before re-flipping.
 """
 from __future__ import annotations
 

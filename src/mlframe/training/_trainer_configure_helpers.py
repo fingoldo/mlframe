@@ -23,11 +23,9 @@ from mlframe.training._polars_native_support import catboost_polars_fastpath_bro
 try:
     from catboost import CatBoostRegressor, CatBoostClassifier
 
-    # Importing mlframe.metrics.core installs the sklearn.clone()-identity-check-bypass patch for
-    # CatBoostClassifier/Regressor's eval_metric/custom_metric params (see
-    # mlframe.metrics._ice_metric._install_catboost_sklearn_clone_patch) -- needed because this module
-    # constructs CatBoost estimators (line ~388) from configs that may carry either and are later
-    # cloned (e.g. train_eval.py's per-weight-schema sklearn.clone(), noted below).
+    # Importing mlframe.metrics.core installs the sklearn.clone()-identity-check-bypass patch for CatBoostClassifier/Regressor's eval_metric/custom_metric params (see
+    # mlframe.metrics._ice_metric._install_catboost_sklearn_clone_patch) -- needed because this module constructs CatBoost estimators (line ~388) from configs that
+    # may carry either and are later cloned (e.g. train_eval.py's per-weight-schema sklearn.clone(), noted below).
     import mlframe.metrics.core  # noqa: F401
 except ImportError:  # pragma: no cover
     CatBoostRegressor = CatBoostClassifier = None
@@ -102,25 +100,19 @@ def _configure_training_ngb_params_none(_should_create_model, configs, use_regre
     ngb_params = None
     ngb_params = _configure_training_should_create_model_ngb(_should_create_model, configs, use_regression, target_type, config_params, metamodel_func, ngb_params)
 
-    # Auto-detect a genuine point-mass/zero-inflated regression target so gated_outlier can default-ON
-    # WITHOUT running on every ordinary regression target (blanket inclusion in the default mlframe_models
-    # list would fit a classifier gate against a near-empty or fully-degenerate positive class on plain
-    # continuous targets, which is both wasted compute and a real crash risk -- CalibratedClassifierCV /
-    # LogisticRegression can fail outright when one class has too few rows for the requested CV folds).
-    # Threshold (>=5% of train rows share the single most common value) mirrors the "point mass" framing in
-    # ``GatedOutlierEstimator``'s own docstring (a degenerate value, e.g. exact 0.0, dominating a meaningful
-    # slice of rows) while staying well below the near-100% share a normal continuous target's mode would show.
-    # Gated on ``mlframe_models_is_default_allowlist`` (True only when the caller left the top-level
-    # ``mlframe_models`` argument at its ``None`` default): a caller who passes an EXPLICIT allowlist has
-    # already made a deliberate model-set decision, and silently appending an extra model to that list would
+    # Auto-detect a genuine point-mass/zero-inflated regression target so gated_outlier can default-ON WITHOUT running on every ordinary regression target (blanket
+    # inclusion in the default mlframe_models list would fit a classifier gate against a near-empty or fully-degenerate positive class on plain continuous targets,
+    # which is both wasted compute and a real crash risk -- CalibratedClassifierCV / LogisticRegression can fail outright when one class has too few rows for the
+    # requested CV folds). Threshold (>=5% of train rows share the single most common value) mirrors the "point mass" framing in ``GatedOutlierEstimator``'s own
+    # docstring (a degenerate value, e.g. exact 0.0, dominating a meaningful slice of rows) while staying well below the near-100% share a normal continuous target's
+    # mode would show. Gated on ``mlframe_models_is_default_allowlist`` (True only when the caller left the top-level ``mlframe_models`` argument at its ``None``
+    # default): a caller who passes an EXPLICIT allowlist has already made a deliberate model-set decision, and silently appending an extra model to that list would
     # violate the documented "mlframe_models filters which models train" contract (regression-tested by
     # ``tests/training/test_gated_outlier_registry_key.py::test_existing_keys_unperturbed_by_new_registry_entry``).
-    # ``train_target``/``common_params["train_target"]``/``config_params["train_target"]`` are all still None
-    # at this point in the real suite call path (the OD-filtered ``od_common_params["train_target"]`` entry
-    # gets populated AFTER this call, not before -- confirmed by direct tracing). The one value that IS
-    # reliably available here is the full ``target`` series plus ``train_idx`` (both real parameters of this
-    # function, threaded straight from ``_train_eval_select_target.py``'s own locals) -- slice them ourselves
-    # rather than depending on a dict key that isn't populated yet.
+    # ``train_target``/``common_params["train_target"]``/``config_params["train_target"]`` are all still None at this point in the real suite call path (the
+    # OD-filtered ``od_common_params["train_target"]`` entry gets populated AFTER this call, not before -- confirmed by direct tracing). The one value that IS
+    # reliably available here is the full ``target`` series plus ``train_idx`` (both real parameters of this function, threaded straight from
+    # ``_train_eval_select_target.py``'s own locals) -- slice them ourselves rather than depending on a dict key that isn't populated yet.
     _gated_outlier_train_target = train_target
     if _gated_outlier_train_target is None:
         _gated_outlier_train_target = common_params.get("train_target") if common_params else None
@@ -132,39 +124,30 @@ def _configure_training_ngb_params_none(_should_create_model, configs, use_regre
 
     gated_outlier_params = None
     if (_should_create_model("gated_outlier") or _auto_detected_point_mass) and use_regression and LGBMRegressor is not None:
-        # Registry entry for GatedOutlierEstimator (classifier gate + regression blend for zero-inflated
-        # targets). Regression-only (RegressorMixin) -- silently unavailable for classification targets or
-        # when lightgbm isn't installed, same guard pattern as the lgb/xgb blocks above. Classifier defaults
-        # to LogisticRegression internally (see GatedOutlierEstimator.fit). point_mass_value=0.0 is the class
-        # default (matches the common "no purchase"/exact-zero degenerate case) -- callers needing a
-        # different point mass should pass a configured instance directly via the generic estimator-instance
-        # path instead of this key. Default-included (on top of the fixed ``mlframe_models`` allowlist) only
-        # when ``_auto_detected_point_mass`` fires above -- see that block's docstring for why blanket
-        # inclusion is unsafe.
+        # Registry entry for GatedOutlierEstimator (classifier gate + regression blend for zero-inflated targets). Regression-only (RegressorMixin) -- silently
+        # unavailable for classification targets or when lightgbm isn't installed, same guard pattern as the lgb/xgb blocks above. Classifier defaults to
+        # LogisticRegression internally (see GatedOutlierEstimator.fit). point_mass_value=0.0 is the class default (matches the common "no purchase"/exact-zero degenerate
+        # case) -- callers needing a different point mass should pass a configured instance directly via the generic estimator-instance path instead of this key.
+        # Default-included (on top of the fixed ``mlframe_models`` allowlist) only when ``_auto_detected_point_mass`` fires above -- see that block's docstring for why
+        # blanket inclusion is unsafe.
         #
-        # NOT ``configs.LGB_GENERAL_PARAMS``: that config bakes in early-stopping params which require an
-        # eval_set, but ``GatedOutlierEstimator.fit`` calls ``self.regressor_.fit(reg_X, reg_y)`` with no
-        # eval_set (it fits standalone on the non-point-mass training rows) -- LightGBM raises
-        # "For early stopping, at least one dataset and eval metric is required for evaluation" (confirmed by
-        # a live suite run). Use the same standalone-safe LGBM default as the E3 distribution-driven
+        # NOT ``configs.LGB_GENERAL_PARAMS``: that config bakes in early-stopping params which require an eval_set, but ``GatedOutlierEstimator.fit`` calls
+        # ``self.regressor_.fit(reg_X, reg_y)`` with no eval_set (it fits standalone on the non-point-mass training rows) -- LightGBM raises "For early stopping, at least
+        # one dataset and eval metric is required for evaluation" (confirmed by a live suite run). Use the same standalone-safe LGBM default as the E3 distribution-driven
         # composite base (``_estimator_dispatch._default_base_estimator``) instead.
         from mlframe.training.composite.gated_outlier import GatedOutlierEstimator
 
         _gated_outlier_est = GatedOutlierEstimator(regressor=LGBMRegressor(n_estimators=200, num_leaves=31, verbose=-1, random_state=0, n_jobs=lgb_default_n_jobs(-1)))
         gated_outlier_params = dict(model=metamodel_func(_gated_outlier_est))
 
-    # ``BaggedCompositeEstimator`` registry entry: bootstrap-bagged variance reduction over a plain GBDT
-    # regressor. Unlike the ``CompositeTargetEstimator``-family estimators audited above (distributional /
-    # quantile / GLM / survival / orthogonal / panel / ranking / ...), this wrapper takes NO dataset-specific
-    # ``base_column``/``base_columns``/``event`` argument -- it bags directly over ``(X, y)``, so it is
-    # generically instantiable the same way ``gated_outlier`` is. ``base_estimator`` itself has no safe
-    # generic default inside the class (``fit`` raises ``ValueError`` on ``None``), so -- same pattern as
-    # ``gated_outlier`` above -- the registry supplies the suite's own standalone-safe LGBM default
-    # (``configs.LGB_GENERAL_PARAMS`` bakes in early-stopping params requiring an ``eval_set`` that bagging's
-    # bootstrap-resample ``fit`` calls never provide). Explicit-allowlist-only (no auto-detection heuristic):
-    # unlike ``gated_outlier``'s cheap point-mass classifier gate, bagging is a real Nx compute multiplier
-    # (``n_estimators=10`` full refits by default) with no generic trigger signal analogous to "target has a
-    # point mass" -- blanket-including it would silently 10x every caller's regression fit time.
+    # ``BaggedCompositeEstimator`` registry entry: bootstrap-bagged variance reduction over a plain GBDT regressor. Unlike the ``CompositeTargetEstimator``-family
+    # estimators audited above (distributional / quantile / GLM / survival / orthogonal / panel / ranking / ...), this wrapper takes NO dataset-specific
+    # ``base_column``/``base_columns``/``event`` argument -- it bags directly over ``(X, y)``, so it is generically instantiable the same way ``gated_outlier`` is.
+    # ``base_estimator`` itself has no safe generic default inside the class (``fit`` raises ``ValueError`` on ``None``), so -- same pattern as ``gated_outlier``
+    # above -- the registry supplies the suite's own standalone-safe LGBM default (``configs.LGB_GENERAL_PARAMS`` bakes in early-stopping params requiring an
+    # ``eval_set`` that bagging's bootstrap-resample ``fit`` calls never provide). Explicit-allowlist-only (no auto-detection heuristic):
+    # unlike ``gated_outlier``'s cheap point-mass classifier gate, bagging is a real Nx compute multiplier (``n_estimators=10`` full refits by default) with no
+    # generic trigger signal analogous to "target has a point mass" -- blanket-including it would silently 10x every caller's regression fit time.
     bagging_params = None
     if _should_create_model("bagging") and use_regression and LGBMRegressor is not None:
         from mlframe.training.composite.bagging import BaggedCompositeEstimator
@@ -172,15 +155,12 @@ def _configure_training_ngb_params_none(_should_create_model, configs, use_regre
         _bagging_est = BaggedCompositeEstimator(base_estimator=LGBMRegressor(n_estimators=200, num_leaves=31, verbose=-1, random_state=0, n_jobs=lgb_default_n_jobs(-1)))
         bagging_params = dict(model=metamodel_func(_bagging_est))
 
-    # ``CompositeClassificationEstimator`` registry entry: base-margin (init-score) residual composite for
-    # classification. Also genuinely generic -- when ``base_margin_column`` is left unset (the default), it
-    # auto-fits a ``LogisticRegression`` base-margin model directly on ``X`` (no dataset-specific column
-    # needed), then boosts the inner GBDT on the residual log-odds via its native init-score hook. Only
-    # ``base_estimator`` has no in-class default (``fit`` raises on ``None``), so the registry supplies a
-    # standalone-safe LGBM classifier default, same rationale as ``gated_outlier``/``bagging`` above.
-    # Explicit-allowlist-only: no generic auto-detection trigger (unlike gated_outlier's point-mass signal) --
-    # every classification target benefits from *some* base margin, so there is no principled "only some
-    # targets need this" heuristic to gate a default-ON auto-append on.
+    # ``CompositeClassificationEstimator`` registry entry: base-margin (init-score) residual composite for classification. Also genuinely generic -- when
+    # ``base_margin_column`` is left unset (the default), it auto-fits a ``LogisticRegression`` base-margin model directly on ``X`` (no dataset-specific column
+    # needed), then boosts the inner GBDT on the residual log-odds via its native init-score hook. Only ``base_estimator`` has no in-class default (``fit`` raises on
+    # ``None``), so the registry supplies a standalone-safe LGBM classifier default, same rationale as ``gated_outlier``/``bagging`` above.
+    # Explicit-allowlist-only: no generic auto-detection trigger (unlike gated_outlier's point-mass signal) -- every classification target benefits from *some* base
+    # margin, so there is no principled "only some targets need this" heuristic to gate a default-ON auto-append on.
     composite_classification_params = None
     if _should_create_model("composite_classification") and not use_regression and LGBMClassifier is not None:
         from mlframe.training.composite.classification import CompositeClassificationEstimator
@@ -257,14 +237,10 @@ def _configure_training_use_regression_2(use_regression, config_params, target, 
     """Block of configure_training_params starting at ``if not use_regression:``."""
     if not use_regression:
         if "catboost_custom_classif_metrics" not in config_params:
-            # Multi-output safe label count: 2-D multilabel uses n_columns;
-            # 1-D binary/multiclass uses unique value count.
+            # Multi-output safe label count: 2-D multilabel uses n_columns; 1-D binary/multiclass uses unique value count.
             target_arr = np.asarray(target) if target is not None else None
-            # Multilabel detection: explicit 2-D, OR 1-D object dtype where
-            # each cell is itself an array (the polars ``pl.List(pl.Int8)``
-            # roundtrip lands here). Without the second clause,
-            # ``np.unique(target_arr)`` raised ``truth value of array
-            # ambiguous`` on the per-cell-array comparison (cb / pandas / multilabel target).
+            # Multilabel detection: explicit 2-D, OR 1-D object dtype where each cell is itself an array (the polars ``pl.List(pl.Int8)`` roundtrip lands here). Without the
+            # second clause, ``np.unique(target_arr)`` raised ``truth value of array ambiguous`` on the per-cell-array comparison (cb / pandas / multilabel target).
             _is_object_of_arrays = False
             if target_arr is not None and target_arr.dtype == object and target_arr.ndim == 1 and target_arr.shape[0] > 0:
                 _first = target_arr[0]
@@ -283,9 +259,8 @@ def _configure_training_use_regression_2(use_regression, config_params, target, 
                 nlabels = len(np.unique(target_arr))
             else:
                 nlabels = 2
-            # When multilabel: AUC is incompatible with MultiLogloss (CB rejects
-            # it at fit time). Skip the AUC/PRAUC defaults and let the per-strategy
-            # multilabel dispatch in helpers.py pick a compatible eval_metric.
+            # When multilabel: AUC is incompatible with MultiLogloss (CB rejects it at fit time). Skip the AUC/PRAUC defaults and let the per-strategy multilabel dispatch in
+            # helpers.py pick a compatible eval_metric.
             if target_type is not None and getattr(target_type, "name", None) == "MULTILABEL_CLASSIFICATION":
                 catboost_custom_classif_metrics = []
             elif nlabels > 2:
@@ -379,11 +354,8 @@ def _configure_training_should_create_model_mlp(_should_create_model, train_df, 
     from mlframe.training.trainer import _configure_mlp_params
 
     if _should_create_model("mlp"):
-        # Pass training rowcount so _configure_mlp_params can auto-reduce
-        # network depth on small datasets where a 4-layer LeakyReLU MLP
-        # over-fits the few-thousand-row train split and catastrophically
-        # extrapolates on the small test split (regression-collapse-sensor
-        # documented this mode for 6k-row mixed-scale features).
+        # Pass training rowcount so _configure_mlp_params can auto-reduce network depth on small datasets where a 4-layer LeakyReLU MLP over-fits the few-thousand-row
+        # train split and catastrophically extrapolates on the small test split (regression-collapse-sensor documented this mode for 6k-row mixed-scale features).
         _n_train_for_mlp = None
         try:
             if train_df is not None:
@@ -469,8 +441,7 @@ def _configure_training_learning_rate_float_trees(linear_models_needed, config_p
     from mlframe.training.trainer import LinearModelConfig, create_linear_model
 
     for model_type in linear_models_needed:
-        # Build config by merging: config_params -> linear_model_config -> model_type
-        # This allows config_params_override["iterations"] to work for linear models
+        # Build config by merging: config_params -> linear_model_config -> model_type This allows config_params_override["iterations"] to work for linear models
         linear_config_kwargs: dict[str, Any] = {"model_type": model_type}
         # Apply config_params first (includes iterations from config_params_override)
         if config_params:

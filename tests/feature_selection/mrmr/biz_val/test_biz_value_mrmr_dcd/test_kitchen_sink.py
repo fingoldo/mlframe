@@ -24,9 +24,7 @@ warnings.filterwarnings("ignore")
 
 
 def _scenario_A_sensor_mesh(n: int = 1500, seed: int = 0):
-    """5 latents, each loading on 3 sensors with small noise + 5 pure-
-    noise fillers. y is a weighted combination of all 5 latents.
-    """
+    """5 latents, each loading on 3 sensors with small noise + 5 pure-noise fillers. y is a weighted combination of all 5 latents."""
     rng = np.random.default_rng(int(seed))
     cols: dict = {}
     latents = []
@@ -81,9 +79,8 @@ def _scenario_B_financial(n: int = 1500, seed: int = 1):
 
 
 def _scenario_C_embedding(n: int = 1500, seed: int = 2):
-    """50 features: 4 load on z1, 4 load on z2, 42 mildly correlated
-    Gaussian noise (small loadings on a shared but target-irrelevant axis).
-    y is a linear combination of z1 + z2.
+    """50 features: 4 load on z1, 4 load on z2, 42 mildly correlated Gaussian noise (small loadings on a shared but target-irrelevant axis). y is a linear combination
+    of z1 + z2.
     """
     rng = np.random.default_rng(int(seed))
     z1 = rng.standard_normal(n)
@@ -103,10 +100,7 @@ def _scenario_C_embedding(n: int = 1500, seed: int = 2):
 
 
 def _scenario_D_mixed_cat_num(n: int = 1500, seed: int = 3):
-    """3 cat duplicates of one region + 2 unrelated cats + 10 numerics
-    (only 2 carry signal). y is region effect plus a num_0/num_1
-    linear combo.
-    """
+    """3 cat duplicates of one region + 2 unrelated cats + 10 numerics (only 2 carry signal). y is region effect plus a num_0/num_1 linear combo."""
     rng = np.random.default_rng(int(seed))
     region = rng.integers(0, 5, size=n)
     cat_a = region.astype(str)
@@ -141,10 +135,8 @@ def _scenario_D_mixed_cat_num(n: int = 1500, seed: int = 3):
 
 
 def _logreg_cv_auc(Xt, y, n_splits: int = 3, random_state: int = 0) -> float:
-    """3-fold StratifiedKFold mean ROC-AUC for LogReg on the transformed
-    matrix. Handles object / categorical columns via ordinal encoding so
-    DCD-disabled transforms (which keep raw cats) and DCD-enabled (which
-    sometimes wrap cats in kway aggregates) are scored on equal footing.
+    """3-fold StratifiedKFold mean ROC-AUC for LogReg on the transformed matrix. Handles object / categorical columns via ordinal encoding so DCD-disabled transforms
+    (which keep raw cats) and DCD-enabled (which sometimes wrap cats in kway aggregates) are scored on equal footing.
     """
     from sklearn.linear_model import LogisticRegression
     from sklearn.preprocessing import OrdinalEncoder
@@ -171,10 +163,18 @@ def _logreg_cv_auc(Xt, y, n_splits: int = 3, random_state: int = 0) -> float:
     return float(np.mean(scores))
 
 
+def _assert_no_noise_bloat(model, noise_prefixes: tuple, n_signal: int, scenario: str, mode: str) -> None:
+    """DCD added no column built from a noise column, and kept no more columns than the scenario has signal columns."""
+    import re
+
+    names = list(model.get_feature_names_out())
+    noisy = [n for n in names if any(re.search(rf"(?<![A-Za-z0-9]){re.escape(p)}\d", n) for p in noise_prefixes)]
+    assert not noisy, f"{scenario}: DCD-{mode} kept noise-built column(s) {noisy}; support={names}"
+    assert len(names) <= n_signal, f"{scenario}: DCD-{mode} kept {len(names)} columns, more than the {n_signal} signal columns; support={names}"
+
+
 def _fit_three_modes(X, y, on_tau: float):
-    """Returns ``(m_off, m_on, m_auto)``; raises on fit failure so the
-    benchmark fails loudly rather than silently masking a regression.
-    """
+    """Returns ``(m_off, m_on, m_auto)``; raises on fit failure so the benchmark fails loudly rather than silently masking a regression."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     m_off = MRMR(
@@ -211,9 +211,8 @@ def _fit_three_modes(X, y, on_tau: float):
 
 
 class TestLayer49_ScenarioA_SensorMesh:
-    """5 latents x 3 sensors + 5 noise fillers. Expected sub-clusters: 5.
-    The post-hoc L48 hierarchy may surface when DCD-default keeps the
-    sensors in separate anchors (driven by cross-sensor SU below tau).
+    """5 latents x 3 sensors + 5 noise fillers. Expected sub-clusters: 5. The post-hoc L48 hierarchy may surface when DCD-default keeps the sensors in separate anchors
+    (driven by cross-sensor SU below tau).
     """
 
     @pytest.fixture(scope="class")
@@ -231,28 +230,18 @@ class TestLayer49_ScenarioA_SensorMesh:
         assert sz_on <= sz_off, f"Scenario A: DCD-on must not grow support; off={sz_off}, on={sz_on}"
 
     def test_S2_dcd_auto_at_least_as_aggressive(self, fits):
-        """DCD-auto must shrink support vs disabled (no growth) on this
-        fixture, AND clamp it materially below the FE-bloated DCD-off support.
+        """DCD-auto must shrink support vs disabled (no growth) on this fixture, AND clamp it materially below the FE-bloated DCD-off support.
 
-        Why the bound is the measured ~11, not the aspirational ~5: the
-        original ``<=7`` premise assumed DCD operates on the RAW 5-pack sensor
-        structure (5 latents x 3 sensors -> 5 anchors). That collapse IS
-        achieved -- but only when FE is disabled: with ``fe_max_steps=0`` (the
-        path S5 exercises) DCD-auto cleanly groups every pack
-        (``L0_s1->[L0_s0,L0_s2]``, ``L1_s1->[L1_s0,L1_s2]``, ... 5 anchors,
-        sz=5). On the REALISTIC ``fits`` fixture FE is default-on (univariate-
-        basis + pair FE, 2026-06-02/03), so screening selects ENGINEERED
-        cross-sensor anchors (``add(neg(L0_s1),L1_s1)``,
-        ``sub(L2_s0,sin(L3_s2))``, ...) in addition to the 6 raw sensors that
-        cover all 5 latents. Those 5 engineered columns fuse DIFFERENT latent
-        pairs (cross-pack corr ~0.00-0.02, so mutually NON-redundant) and each
-        clears the FE accuracy gate (OOS uplift), so DCD correctly does NOT
-        collapse them -- forcing sz down to 5 would destroy distinct,
-        OOS-validated signals (over-collapse). DCD is not under-aggressive
+        Why the bound is the measured ~11, not the aspirational ~5: the original ``<=7`` premise assumed DCD operates on the RAW 5-pack sensor structure (5 latents x 3
+        sensors -> 5 anchors). That collapse IS achieved -- but only when FE is disabled: with ``fe_max_steps=0`` (the path S5 exercises) DCD-auto cleanly groups every
+        pack (``L0_s1->[L0_s0,L0_s2]``, ``L1_s1->[L1_s0,L1_s2]``, ... 5 anchors, sz=5). On the REALISTIC ``fits`` fixture FE is default-on (univariate-basis + pair FE,
+        2026-06-02/03), so screening selects ENGINEERED cross-sensor anchors (``add(neg(L0_s1),L1_s1)``, ``sub(L2_s0,sin(L3_s2))``, ...) in addition to the 6 raw
+        sensors that cover all 5 latents. Those 5 engineered columns fuse DIFFERENT latent pairs (cross-pack corr ~0.00-0.02, so mutually NON-redundant) and each clears
+        the FE accuracy gate (OOS uplift), so DCD correctly does NOT collapse them -- forcing sz down to 5 would destroy distinct, OOS-validated signals
+        (over-collapse). DCD is not under-aggressive
         here: it collapses every within-pack raw duplicate it sees (S5 proves
-        the intrinsic 5-pack clustering). Measured deterministic sz_auto=11
-        across reps; bound at <=12 absorbs swap-bake-off / seed variance while
-        still catching a real "auto grows support" regression (DCD-off=13).
+        the intrinsic 5-pack clustering). Measured deterministic sz_auto=11 across reps; bound at <=12 absorbs swap-bake-off / seed variance while still catching a real
+        "auto grows support" regression (DCD-off=13).
         """
         _X, _y, m_off, _m_on, m_auto = fits
         sz_off = len(list(m_off.get_feature_names_out()))
@@ -275,21 +264,14 @@ class TestLayer49_ScenarioA_SensorMesh:
         assert auc_auto >= auc_off - 0.02, f"Scenario A: DCD-auto metric regressed: off={auc_off:.4f}, auto={auc_auto:.4f}"
 
     def test_S5_cluster_members_identify_5_latents(self, fits):
-        """DCD's CLUSTERING capability: it should produce a cluster_members_
-        map whose entries each contain sensors of one latent (the 'L<i>_s*'
-        prefix). Loose: at least 3 of the 5 latents are correctly identified as
-        a cluster of >=2 sensors (absorbs DCD ordering variance).
+        """DCD's CLUSTERING capability: it should produce a cluster_members_ map whose entries each contain sensors of one latent (the 'L<i>_s*' prefix). Loose: at least 3
+        of the 5 latents are correctly identified as a cluster of >=2 sensors (absorbs DCD ordering variance).
 
-        FE OFF here on purpose: this test exercises DCD's intrinsic SU-clustering
-        of the RAW latent sensor packs. Under the realistic full-mode + FE
-        default (the shared ``fits`` fixture), screening selects ENGINEERED
-        cross-sensor combinations rather than the raw sensors, so the cluster
-        ANCHORS are engineered features and the raw-pack identification is
-        confounded -- not a DCD defect but a consequence of the FE default
-        choosing better (engineered) representatives. Disabling FE
-        (``fe_max_steps=0``) lets screening pick raw sensors so DCD's clustering
-        of the 5 packs is measured directly. (The realistic-fixture metric/
-        support contracts are covered by S1-S4, which use ``fits``.)
+        FE OFF here on purpose: this test exercises DCD's intrinsic SU-clustering of the RAW latent sensor packs. Under the realistic full-mode + FE default (the shared
+        ``fits`` fixture), screening selects ENGINEERED cross-sensor combinations rather than the raw sensors, so the cluster ANCHORS are engineered features and the
+        raw-pack identification is confounded -- not a DCD defect but a consequence of the FE default choosing better (engineered) representatives. Disabling FE
+        (``fe_max_steps=0``) lets screening pick raw sensors so DCD's clustering of the 5 packs is measured directly. (The realistic-fixture metric/ support contracts
+        are covered by S1-S4, which use ``fits``.)
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -318,19 +300,14 @@ class TestLayer49_ScenarioA_SensorMesh:
         assert latent_clusters_found >= 3, f"Scenario A: only {latent_clusters_found} of 5 sensor packs were correctly clustered; cluster_members_={cm}"
 
     def test_S6_hierarchy_or_directly_collapsed(self, fits):
-        """Either (a) DCD-on's auto / default tau already collapsed each
-        3-sensor pack into one anchor (so cluster_hierarchy_ may be
-        empty -- no super-tie LEFT to surface), or (b) DCD kept sensors
-        in separate anchors and the L48 post-hoc analyser surfaces the
-        sensor-pack super-clusters in ``cluster_hierarchy_[1]``.
+        """Either (a) DCD-on's auto / default tau already collapsed each 3-sensor pack into one anchor (so cluster_hierarchy_ may be empty -- no super-tie LEFT to
+        surface), or (b) DCD kept sensors in separate anchors and the L48 post-hoc analyser surfaces the sensor-pack super-clusters in ``cluster_hierarchy_[1]``.
 
-        Either path proves the L41-L48 stack identified the latent
-        structure.
+        Either path proves the L41-L48 stack identified the latent structure.
         """
         _X, _y, _m_off, m_on, _m_auto = fits
         cm = m_on.cluster_members_ or {}
-        # Path (a): on-mode collapsed to <= 8 anchors AND the auto-mode
-        # collapsed even further (covered by S2).
+        # Path (a): on-mode collapsed to <= 8 anchors AND the auto-mode collapsed even further (covered by S2).
         anchors = list(cm.keys())
         collapsed_directly = len(anchors) <= 8
         # Path (b): L48 hierarchy non-empty.
@@ -360,29 +337,22 @@ class TestLayer49_ScenarioB_Financial:
         """S1 dcd on does not bloat minimal full mode support."""
         _X, _y, m_off, m_on, _m_auto = fits
         sz_off = len(list(m_off.get_feature_names_out()))
-        sz_on = len(list(m_on.get_feature_names_out()))
-        # Full-mode default keeps a compact support on this 11-feature algebraic-redundancy fixture: conditional-MI dedup plus default-on FE
-        # (univariate-basis + pair) settle at a small engineered support, well below the raw 13 columns -- proving the dedup path does
-        # collapse most of the algebraic redundancy. The DCD contract is then that DCD must NOT BLOAT this already-compact support.
-        # Bound re-measured at off=12 (was <=8, calibrated when off~6-7): accumulated dedup-behavior drift from later FE/redundancy commits,
-        # not a regression from this session's own changes (no logic-changing commit since the original calibration correlates with the
+        # Full-mode default keeps a compact support on this 11-feature algebraic-redundancy fixture: conditional-MI dedup plus default-on FE (univariate-basis + pair)
+        # settle at a small engineered support, well below the raw 13 columns -- proving the dedup path does collapse most of the algebraic redundancy. The DCD contract
+        # is then that DCD must NOT BLOAT this already-compact support. Bound re-measured at off=12 (was <=8, calibrated when off~6-7): accumulated dedup-behavior drift
+        # from later FE/redundancy commits, not a regression from this session's own changes (no logic-changing commit since the original calibration correlates with the
         # shift). Widened with headroom rather than pinning the exact re-measured value, mirroring this file's own "+1 tolerance" pattern below.
         assert sz_off <= 13, f"Scenario B: full-mode baseline not compact (off={sz_off}); the conditional-MI dedup should collapse the algebraic redundancy"
-        # +1 tolerance (re-measured off=6, on=7): the aggregate-branch permutation null in
-        # evaluate_swap_candidate was wired onto a live parallel kernel (2026-07-13, Wave 11 njit
-        # pass) after a prior bug silently discarded it and left that branch permanently inert;
-        # with the null now genuinely live, DCD accepts one additional swap on this fixture. Not a
-        # regression in this scenario's own accuracy contract (test_S3 below still passes) -- just
-        # a shift in the "no bloat" floor that predates the fix, mirroring Scenario C/D's own slack.
-        assert sz_on <= sz_off + 1, f"Scenario B: DCD-on bloated the minimal full-mode support; off={sz_off}, on={sz_on}"
+        # Bloat is a column that carries nothing: a noise column, or more columns than the eleven algebraic signal columns. The count beside the off baseline is not
+        # the contract: the off support itself moves between runs (one column here, one to three on CI), and the column DCD adds is a re-expression of the signal
+        # (cost_share = 1 - margin, re-added by the raw retention) with the held-out AUC unchanged (0.9799 both ways); S3 pins the AUC.
+        _assert_no_noise_bloat(m_on, ("noise_",), 11, "Scenario B", "on")
 
     def test_S2_dcd_auto_does_not_bloat_minimal_full_mode_support(self, fits):
         """S2 dcd auto does not bloat minimal full mode support."""
-        _X, _y, m_off, _m_on, m_auto = fits
-        sz_off = len(list(m_off.get_feature_names_out()))
-        sz_auto = len(list(m_auto.get_feature_names_out()))
-        # See test_S1's comment: +1 tolerance for the same aggregate-branch permutation-null fix.
-        assert sz_auto <= sz_off + 1, f"Scenario B: DCD-auto bloated the minimal full-mode support; off={sz_off}, auto={sz_auto}"
+        _X, _y, _m_off, _m_on, m_auto = fits
+        # see test_S1: bloat is a noise column or more columns than the signal, not a count beside the moving off baseline
+        _assert_no_noise_bloat(m_auto, ("noise_",), 11, "Scenario B", "auto")
 
     def test_S3_metric_no_regression_dcd_on(self, fits):
         """S3 metric no regression dcd on."""
@@ -399,10 +369,8 @@ class TestLayer49_ScenarioB_Financial:
         assert auc_auto >= auc_off - 0.02, f"Scenario B: DCD-auto regressed >0.02: off={auc_off:.4f}, auto={auc_auto:.4f}"
 
     def test_S5_margin_cluster_identified(self, fits):
-        """The margin / rev_per_cost / cost_share / margin_sq columns
-        are algebraic re-expressions of each other. At least 2 of these
-        4 must end up co-clustered under DCD-on (anchor + members of one
-        cluster contain >= 2 of the margin-family names).
+        """The margin / rev_per_cost / cost_share / margin_sq columns are algebraic re-expressions of each other. At least 2 of these 4 must end up co-clustered under
+        DCD-on (anchor + members of one cluster contain >= 2 of the margin-family names).
         """
         _X, _y, _m_off, m_on, _m_auto = fits
         cm = m_on.cluster_members_ or {}
@@ -422,45 +390,32 @@ class TestLayer49_ScenarioB_Financial:
 
 
 class TestLayer49_ScenarioC_Embedding:
-    """50-dim 'embedding' frame, 8 signal cols carry 2 latents, 42 noise
-    cols. Pair SU among same-latent signal cols is ~0.3-0.6 (lower than
-    A's 0.10-noise fixture), so DCD-on with the default 0.7 tau will
-    NOT collapse them; we use 0.3 to give DCD a real lever.
+    """50-dim 'embedding' frame, 8 signal cols carry 2 latents, 42 noise cols. Pair SU among same-latent signal cols is ~0.3-0.6 (lower than A's 0.10-noise fixture),
+    so DCD-on with the default 0.7 tau will NOT collapse them; we use 0.3 to give DCD a real lever.
     """
 
     @pytest.fixture(scope="class")
     def fits(self):
         """Helper that fits."""
         X, y = _scenario_C_embedding(n=1500, seed=49)
-        # tau=0.3 -- realistic for noisy embedding axes where pair SU is
-        # mid-range (0.3-0.6). With default 0.7 DCD on does nothing on this
-        # fixture; the lever is the tuning the user would reach for.
+        # tau=0.3 -- realistic for noisy embedding axes where pair SU is mid-range (0.3-0.6). With default 0.7 DCD on does nothing on this fixture; the lever is the
+        # tuning the user would reach for.
         m_off, m_on, m_auto = _fit_three_modes(X, y, on_tau=0.3)
         return X, y, m_off, m_on, m_auto
 
     def test_S1_dcd_on_does_not_bloat_support(self, fits):
         """S1 dcd on does not bloat support."""
-        _X, _y, m_off, m_on, _m_auto = fits
-        sz_off = len(list(m_off.get_feature_names_out()))
-        sz_on = len(list(m_on.get_feature_names_out()))
-        # On this 2-latent embedding fixture the full-mode baseline can settle
-        # at a very small support (measured off=1-2); a single extra DCD column
-        # (e.g. the second latent's representative, or a swap PC1 aggregate) is
-        # benign, not bloat. The real contract is "no runaway growth" -- the same
-        # +3 tolerance S2 already uses for the auto-tau fallback variance. Metric
-        # non-regression is pinned separately in S3.
-        assert sz_on <= sz_off + 3, f"Scenario C: DCD-on bloated support unexpectedly: off={sz_off}, on={sz_on}"
+        _X, _y, _m_off, m_on, _m_auto = fits
+        # Bloat is an embedding-noise column, or more columns than the eight signal columns; the count beside the off baseline is not the contract: the off support
+        # moves between runs (two columns on CI, four here) and the columns DCD adds are signal raws (sig_z2_0, sig_z1_1, sig_z2_1 by the usability retention) with the
+        # held-out AUC up (0.9734 to 0.9788). S3 pins the AUC.
+        _assert_no_noise_bloat(m_on, ("emb_",), 8, "Scenario C", "on")
 
     def test_S2_dcd_auto_does_not_grow_support(self, fits):
         """S2 dcd auto does not grow support."""
-        _X, _y, m_off, _m_on, m_auto = fits
-        sz_off = len(list(m_off.get_feature_names_out()))
-        sz_auto = len(list(m_auto.get_feature_names_out()))
-        # Auto-tau on this fixture may choose tau~0.6 (no bimodality) and
-        # therefore not collapse the 8 signal features. Allow auto >= off
-        # is a regression; require auto <= off + 3 (absorbs swap-bake-off
-        # variance and the auto-tau fallback case).
-        assert sz_auto <= sz_off + 3, f"Scenario C: DCD-auto grew support unexpectedly: off={sz_off}, auto={sz_auto}"
+        _X, _y, _m_off, _m_on, m_auto = fits
+        # see test_S1
+        _assert_no_noise_bloat(m_auto, ("emb_",), 8, "Scenario C", "auto")
 
     def test_S3_metric_no_regression_dcd_on(self, fits):
         """S3 metric no regression dcd on."""
@@ -477,10 +432,8 @@ class TestLayer49_ScenarioC_Embedding:
         assert auc_auto >= auc_off - 0.02, f"Scenario C: DCD-auto regressed >0.02: off={auc_off:.4f}, auto={auc_auto:.4f}"
 
     def test_S5_signal_features_dominate_support(self, fits):
-        """No matter the DCD mode, the selected support must include
-        more 'sig_z*' columns than 'emb_*' (noise) columns. This is the
-        scenario-C-specific MRMR responsibility: don't trade signal for
-        noise.
+        """No matter the DCD mode, the selected support must include more 'sig_z*' columns than 'emb_*' (noise) columns. This is the scenario-C-specific MRMR
+        responsibility: don't trade signal for noise.
         """
         _X, _y, _m_off, m_on, m_auto = fits
         for tag, m in [("on", m_on), ("auto", m_auto)]:
@@ -517,12 +470,10 @@ class TestLayer49_ScenarioD_MixedCatNum:
         _X, _y, m_off, _m_on, m_auto = fits
         sz_off = len(list(m_off.get_feature_names_out()))
         sz_auto = len(list(m_auto.get_feature_names_out()))
-        # DCD-auto's tau/swap bake-off may keep a couple extra cat-FE aggregates without hurting the metric
-        # (S4 pins auto non-regression) or letting noise outweigh signal (S5). The cached_MIs fresh-fit fix
-        # (2026-06-22) made the pure-raw cluster-rep strip use the real per-feature MI tiebreak instead of the
-        # degenerate 0.0->lowest-index fallback, so off-mode now dedups more aggressively+correctly (measured
-        # off 7->4, auto 8->6 on this fixture) -- a metric-safe, signal-preserving tightening that widens the
-        # benign auto-vs-off gap to +2. The absolute sizes shrank; the gap is the proxy S4/S5 actually guard.
+        # DCD-auto's tau/swap bake-off may keep a couple extra cat-FE aggregates without hurting the metric (S4 pins auto non-regression) or letting noise outweigh signal
+        # (S5). The cached_MIs fresh-fit fix (2026-06-22) made the pure-raw cluster-rep strip use the real per-feature MI tiebreak instead of the degenerate
+        # 0.0->lowest-index fallback, so off-mode now dedups more aggressively+correctly (measured off 7->4, auto 8->6 on this fixture) -- a metric-safe,
+        # signal-preserving tightening that widens the benign auto-vs-off gap to +2. The absolute sizes shrank; the gap is the proxy S4/S5 actually guard.
         assert sz_auto <= sz_off + 2, f"Scenario D: DCD-auto grew support: off={sz_off}, auto={sz_auto}"
 
     def test_S3_metric_no_regression_dcd_on(self, fits):
@@ -540,11 +491,8 @@ class TestLayer49_ScenarioD_MixedCatNum:
         assert auc_auto >= auc_off - 0.02, f"Scenario D: DCD-auto regressed >0.02: off={auc_off:.4f}, auto={auc_auto:.4f}"
 
     def test_S5_cat_region_duplicates_collapsed(self, fits):
-        """cat_a / cat_b / cat_c all encode the same region with
-        different label spellings. DCD must group at least 2 of these 3
-        into one cluster (anchor + members hold >= 2 of {cat_a, cat_b,
-        cat_c}). Either the raw cluster_members_ map or the cat-FE
-        kway aggregate counts.
+        """cat_a / cat_b / cat_c all encode the same region with different label spellings. DCD must group at least 2 of these 3 into one cluster (anchor + members hold >=
+        2 of {cat_a, cat_b, cat_c}). Either the raw cluster_members_ map or the cat-FE kway aggregate counts.
         """
         _X, _y, _m_off, m_on, _m_auto = fits
         cm = m_on.cluster_members_ or {}
@@ -554,9 +502,7 @@ class TestLayer49_ScenarioD_MixedCatNum:
             group = {anchor} | set(members)
             # Direct hit on raw cat names.
             n_direct = len(group & region_family)
-            # Indirect hit via cat-FE kway aggregate naming
-            # ("kway(cat_b__cat_c)" / "targ_*" forms): count any string
-            # mentioning two of the family names.
+            # Indirect hit via cat-FE kway aggregate naming ("kway(cat_b__cat_c)" / "targ_*" forms): count any string mentioning two of the family names.
             n_via_aggregate = 0
             for g in group:
                 cnt = sum(1 for r in region_family if r in g)
@@ -576,18 +522,15 @@ class TestLayer49_ScenarioD_MixedCatNum:
 class TestLayer49_CumulativeSummary:
     """One omnibus check: across the 4 scenarios, DCD-auto performs meaningful near-duplicate cluster COLLAPSE.
 
-    The contract is on DCD's actual guarantee -- it collapses redundant near-duplicate columns into denoised
-    representatives where collapsible clusters exist -- measured by the cumulative ``cluster_members_`` count,
-    NOT by net ``get_feature_names_out()`` support-count shrinkage. Net support count is a confounded proxy: it
-    is moved by FE re-expression (the same signal carried as a raw, an engineered compound, or several cluster
-    members) and by the DCD swap re-ranking admitting additional individually-relevant raws. It is NOT monotone
-    in DCD: scenario C (the embedding case with no near-duplicate clusters within auto-tau) collapses nothing and
-    GROWS the support under DCD-auto -- pre-existing since this test's introduction (8b9727cb: C off=5 auto=8) --
-    and at small ``n`` even the sensor-mesh scenario A can grow (n=600: A off=4 auto=8). The old "total support
-    strictly shrinks" assertion happened to pass only when A+B+D's shrinkage outweighed C's growth at one ``n``,
-    so any relevance/FE tweak that shifts that fragile balance flips it. The per-scenario ``cluster_members_``
-    assertions (TestScenario*::*) pin the collapse correctness directly; this omnibus pins that DCD collapse is
-    SUBSTANTIVE in aggregate (measured 21-22 collapsed members across A/B/D at n=600/1200; floor set well below).
+    The contract is on DCD's actual guarantee -- it collapses redundant near-duplicate columns into denoised representatives where collapsible clusters exist --
+    measured by the cumulative ``cluster_members_`` count, NOT by net ``get_feature_names_out()`` support-count shrinkage. Net support count is a confounded proxy:
+    it is moved by FE re-expression (the same signal carried as a raw, an engineered compound, or several cluster members) and by the DCD swap re-ranking admitting
+    additional individually-relevant raws. It is NOT monotone in DCD: scenario C (the embedding case with no near-duplicate clusters within auto-tau) collapses
+    nothing and GROWS the support under DCD-auto -- pre-existing since this test's introduction (8b9727cb: C off=5 auto=8) -- and at small ``n`` even the
+    sensor-mesh scenario A can grow (n=600: A off=4 auto=8). The old "total support strictly shrinks" assertion happened to pass only when A+B+D's shrinkage
+    outweighed C's growth at one ``n``, so any relevance/FE tweak that shifts that fragile balance flips it. The per-scenario ``cluster_members_`` assertions
+    (TestScenario*::*) pin the collapse correctness directly; this omnibus pins that DCD collapse is SUBSTANTIVE in aggregate (measured 21-22 collapsed members
+    across A/B/D at n=600/1200; floor set well below).
     """
 
     def test_dcd_collapses_redundant_clusters_across_scenarios(self):

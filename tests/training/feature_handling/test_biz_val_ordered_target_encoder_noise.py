@@ -1,12 +1,11 @@
 """biz_value test for ``ordered_target_encode``'s ``noise_std`` regularization parameter.
 
 Source: bestpractice_coursera-how-to-win-notes.md -- "Mean (target) encoding with regularization (CV loops,
-smoothing, expanding mean, adding noise) is a powerful technique." Even with a leak-free CAUSAL expanding-mean
-encoding, a high-cardinality low-count category's encoding is a noisy point estimate a tree model can still
-memorize as a near-unique fingerprint (e.g. a 2nd-occurrence row's encoding is literally the 1st occurrence's
-raw target value) -- a spurious train-set correlation that doesn't generalize. Injecting relative Gaussian
-noise into the encoding should shrink this train/test generalization gap on a synthetic where the category
-has NO real relationship to the target (pure overfitting signal, isolated from any genuine category effect).
+smoothing, expanding mean, adding noise) is a powerful technique." Even with a leak-free CAUSAL expanding-mean encoding, a high-cardinality low-count category's
+encoding is a noisy point estimate a tree model can still memorize as a near-unique fingerprint (e.g. a 2nd-occurrence row's encoding is literally the 1st
+occurrence's raw target value) -- a spurious train-set correlation that doesn't generalize. Injecting relative Gaussian noise into the encoding should shrink
+this train/test generalization gap on a synthetic where the category has NO real relationship to the target (pure overfitting signal, isolated from any genuine
+category effect).
 """
 
 from __future__ import annotations

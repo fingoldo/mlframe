@@ -1,17 +1,12 @@
 """Isolated bench: WoE Laplace-smoothing alpha for ``LeakageSafeEncoder(method='woe')``.
 
-The WoE per-category smoothing adds ``alpha`` to positive/negative cell mass
-before the log-odds: ``log((pos_c+a)/(n_pos+a)) - log((neg_c+a)/(n_neg+a))``.
-A large alpha pulls every category's WoE toward 0 (no-evidence), which on rare
-categories is desirable shrinkage but on common, genuinely-discriminative
-categories destroys real signal. The default ``smoothing=10.0`` is shared with
-the mean encoders; this bench isolates whether 10 is the right WoE Laplace alpha.
+The WoE per-category smoothing adds ``alpha`` to positive/negative cell mass before the log-odds: ``log((pos_c+a)/(n_pos+a)) - log((neg_c+a)/(n_neg+a))``. A
+large alpha pulls every category's WoE toward 0 (no-evidence), which on rare categories is desirable shrinkage but on common, genuinely-discriminative
+categories destroys real signal. The default ``smoothing=10.0`` is shared with the mean encoders; this bench isolates whether 10 is the right WoE Laplace alpha.
 
-Honest metric: held-out TEST ROC-AUC of the single WoE-encoded column. The
-encoder is fit on train (OOF not needed for the held-out score), transformed
-onto a disjoint test split, and the resulting log-odds column is scored
-directly against the test target. Higher = the encoding preserves more true
-per-category signal on data the encoder never saw.
+Honest metric: held-out TEST ROC-AUC of the single WoE-encoded column. The encoder is fit on train (OOF not needed for the held-out score), transformed onto a
+disjoint test split, and the resulting log-odds column is scored directly against the test target. Higher = the encoding preserves more true per-category signal
+on data the encoder never saw.
 
 Run:
   python -m mlframe.training.feature_handling._benchmarks.bench_woe_laplace_alpha
@@ -28,8 +23,7 @@ ALPHAS = [0.5, 1.0, 2.0, 5.0, 10.0, 20.0]
 
 
 def _make_scenario(name, rng):
-    """Return (cats_train, y_train, cats_test, y_test). Each category has a
-    fixed latent positive-rate; the WoE encoder must recover it."""
+    """Return (cats_train, y_train, cats_test, y_test). Each category has a fixed latent positive-rate; the WoE encoder must recover it."""
     n = 8000
     if name == "balanced_midcard":
         K, base = 40, 0.5
@@ -44,8 +38,7 @@ def _make_scenario(name, rng):
     else:
         raise ValueError(name)
 
-    # Latent per-category log-odds spread around base; some categories strongly
-    # discriminative, drawn so signal is real but cardinality controls rarity.
+    # Latent per-category log-odds spread around base; some categories strongly discriminative, drawn so signal is real but cardinality controls rarity.
     cat_logodds = rng.normal(np.log(base / (1 - base)), 1.3, size=K)
     cats = rng.integers(0, K, size=n)
     p = 1.0 / (1.0 + np.exp(-cat_logodds[cats]))
@@ -60,9 +53,8 @@ def _make_scenario(name, rng):
 
 
 def _score(alpha, cats_tr, y_tr, cats_te, y_te):
-    # method="woe" only ever reads self.woe_smoothing, never self.smoothing -- sweeping `smoothing=alpha`
-    # produced a bit-identical LeakageSafeEncoder (and therefore identical transform() output) for every
-    # alpha in the grid, measuring no signal at all for the parameter this bench claims to tune.
+    # method="woe" only ever reads self.woe_smoothing, never self.smoothing -- sweeping `smoothing=alpha` produced a bit-identical LeakageSafeEncoder (and therefore
+    # identical transform() output) for every alpha in the grid, measuring no signal at all for the parameter this bench claims to tune.
     enc = LeakageSafeEncoder(method="woe", woe_smoothing=alpha, random_state=0)
     enc.fit(cats_tr, y_tr)
     woe_te = enc.transform(cats_te)

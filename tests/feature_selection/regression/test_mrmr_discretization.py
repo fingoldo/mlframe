@@ -7,9 +7,8 @@ import pytest
 
 
 def test_regression_adaptive_nbins_gate_restores_ctor_state_after_fit():
-    """Pre-fix: MRMR.binning_scheme/nbins_rule/quantization_nbins stayed permanently mutated (quantile/fixed/20) after a fit
-    that triggers the gate. Post-fix: restored to the constructor's original values, so get_params()/clone()
-    round-trip correctly and a second .fit() re-evaluates the gate instead of being stuck.
+    """Pre-fix: MRMR.binning_scheme/nbins_rule/quantization_nbins stayed permanently mutated (quantile/fixed/20) after a fit that triggers the gate. Post-fix: restored
+    to the constructor's original values, so get_params()/clone() round-trip correctly and a second .fit() re-evaluates the gate instead of being stuck.
     """
     from sklearn.base import clone
 
@@ -45,9 +44,8 @@ def test_regression_adaptive_nbins_gate_restores_ctor_state_after_fit():
     assert c.binning_scheme == "mdlp" and c.nbins_rule is None
     assert c.quantization_nbins == 10
 
-    # A second .fit() on the SAME instance must re-evaluate the gate (not be permanently stuck at
-    # None/20 from the first call, which would silently and permanently freeze a config the gate's own
-    # campaign data says loses at smaller n).
+    # A second .fit() on the SAME instance must re-evaluate the gate (not be permanently stuck at None/20 from the first call, which would silently and permanently
+    # freeze a config the gate's own campaign data says loses at smaller n).
     m.fit(X, y)
     assert getattr(m, "_adaptive_nbins_large_n_reg_fired_", False) is True
     assert m.binning_scheme == "mdlp" and m.nbins_rule is None
@@ -55,10 +53,8 @@ def test_regression_adaptive_nbins_gate_restores_ctor_state_after_fit():
 
 
 # ---------------------------------------------------------------------------
-# FIT_IMPL_B-2 (P1): the p>=n false-positive-control cap in _fit_impl_core.py
-# was enforced exactly once, but usability-aware raw retention and raw-signal-
-# retention augmentation run AFTER it and can each append more raw columns
-# with no re-check, letting the final selected/n_features_ count silently
+# FIT_IMPL_B-2 (P1): the p>=n false-positive-control cap in _fit_impl_core.py was enforced exactly once, but usability-aware raw retention and
+# raw-signal-retention augmentation run AFTER it and can each append more raw columns with no re-check, letting the final selected/n_features_ count silently
 # exceed the documented max(20, p//3) ceiling.
 # ---------------------------------------------------------------------------
 
@@ -84,14 +80,12 @@ def test_regression_mdlp_oos_validated_duplicate_rows_do_not_over_split():
 
 
 # ---------------------------------------------------------------------------
-# DISCRETIZATION-6 (P2): edges_optimal_joint masked rows by x's finiteness only, never independently
-# checking y for NaN before _bin_y_for_mi's np.quantile call.
+# DISCRETIZATION-6 (P2): edges_optimal_joint masked rows by x's finiteness only, never independently checking y for NaN before _bin_y_for_mi's np.quantile call.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_edges_optimal_joint_drops_nan_y_rows():
-    """Pre-fix: a NaN-y row with finite x survived the mask and could propagate NaN into quantile edges.
-    Post-fix: NaN-y rows are dropped too, same as NaN-x rows."""
+    """Pre-fix: a NaN-y row with finite x survived the mask and could propagate NaN into quantile edges. Post-fix: NaN-y rows are dropped too, same as NaN-x rows."""
     from mlframe.feature_selection.filters._adaptive_nbins import edges_optimal_joint
 
     rng = np.random.default_rng(0)
@@ -122,10 +116,9 @@ def test_regression_mdlp_recurse_oos_validated_no_dead_present_parent_branch():
     counts_parent = np.bincount(y, minlength=2).astype(np.int64)
     present_parent = np.array([0, 1], dtype=np.int64)
 
-    # Interleave rather than halve. `x` is SORTED, so `x[:100]` is the whole negative tail and `y[:100]` is
-    # single-class -- the recursion correctly finds nothing to cut, which is why `splits` came back empty and
-    # why passing it in and never looking at it hid that this call exercised no recursion at all. Odd/even
-    # positions give both the train and the OOS slice both classes and a real boundary at x = 0.
+    # Interleave rather than halve. `x` is SORTED, so `x[:100]` is the whole negative tail and `y[:100]` is single-class -- the recursion correctly finds nothing to
+    # cut, which is why `splits` came back empty and why passing it in and never looking at it hid that this call exercised no recursion at all. Odd/even positions
+    # give both the train and the OOS slice both classes and a real boundary at x = 0.
     _tr = np.arange(0, n, 2)
     _oos = np.arange(1, n, 2)
     _mdlp_recurse_oos_validated(
@@ -142,9 +135,8 @@ def test_regression_mdlp_recurse_oos_validated_no_dead_present_parent_branch():
         present_parent=present_parent,
     )
 
-    # `splits` was passed in and never inspected, so the "still works correctly" half of this test's own
-    # docstring was unasserted -- and "does not raise" held before the dead-branch removal too, since the
-    # combination exercised here (both counts_parent AND present_parent supplied) is the one that always worked.
+    # `splits` was passed in and never inspected, so the "still works correctly" half of this test's own docstring was unasserted -- and "does not raise" held before
+    # the dead-branch removal too, since the combination exercised here (both counts_parent AND present_parent supplied) is the one that always worked.
     assert isinstance(splits, list), f"splits is not a list: {type(splits).__name__}"
     assert splits, "the MDLP recursion produced no cut points on a fixture with a clean class boundary at x=0"
     assert all(np.isfinite(c) for c in splits), f"non-finite cut point(s): {splits}"
@@ -155,9 +147,8 @@ def test_regression_mdlp_recurse_oos_validated_no_dead_present_parent_branch():
 
 
 # ---------------------------------------------------------------------------
-# DISCRETIZATION-13 (P2): cap_categorical_cardinality's "most frequent" selection used the non-stable
-# default argsort, so two categories tied exactly at the cutoff boundary could swap non-deterministically
-# across numpy versions/architectures.
+# DISCRETIZATION-13 (P2): cap_categorical_cardinality's "most frequent" selection used the non-stable default argsort, so two categories tied exactly at the
+# cutoff boundary could swap non-deterministically across numpy versions/architectures.
 # ---------------------------------------------------------------------------
 
 
@@ -166,10 +157,9 @@ def test_regression_cap_categorical_cardinality_stable_tie_break():
     (lowest original index wins) for categories tied exactly at the cutoff."""
     from mlframe.feature_selection.filters.discretization import cap_categorical_cardinality
 
-    # Exercises the PRODUCT, not numpy: asserting np.argsort(kind='stable') on its own only restates a numpy
-    # guarantee and would keep passing if the function stopped using a stable sort altogether.
-    # Codes 0 and 1 are tied at 10 occurrences, 3 has 20, 2 has 5. With a cap of 3 the two most frequent codes
-    # keep distinct ids and the rest fold into the 'other' bucket, so the tie decides which of 0/1 survives:
+    # Exercises the PRODUCT, not numpy: asserting np.argsort(kind='stable') on its own only restates a numpy guarantee and would keep passing if the function stopped
+    # using a stable sort altogether. Codes 0 and 1 are tied at 10 occurrences, 3 has 20, 2 has 5. With a cap of 3 the two most frequent codes keep distinct ids and
+    # the rest fold into the 'other' bucket, so the tie decides which of 0/1 survives:
     # a stable sort keeps the lower original code, deterministically, on every run and platform.
     col = np.array([3.0] * 20 + [0.0] * 10 + [1.0] * 10 + [2.0] * 5).reshape(-1, 1)
     capped = cap_categorical_cardinality(col, 3)
@@ -185,9 +175,8 @@ def test_regression_cap_categorical_cardinality_stable_tie_break():
 
 
 # ---------------------------------------------------------------------------
-# CLUSTERING_STABILITY-1 (P1): cluster_stability_selection / complementary_pairs_stability /
-# stability_select_fe all silently returned an empty/"nothing is stable" result (only a logger.warning)
-# when every single bootstrap failed, unlike the sibling StabilityMRMR.fit's post-B-14 RuntimeError.
+# CLUSTERING_STABILITY-1 (P1): cluster_stability_selection / complementary_pairs_stability / stability_select_fe all silently returned an empty/"nothing is
+# stable" result (only a logger.warning) when every single bootstrap failed, unlike the sibling StabilityMRMR.fit's post-B-14 RuntimeError.
 # ---------------------------------------------------------------------------
 
 
@@ -226,15 +215,13 @@ def test_regression_score_plug_in_densifies_fractional_y_not_truncates():
 
 
 # ---------------------------------------------------------------------------
-# ORTH_SCORING_B-2 (P1): hybrid_orth_mi_auto_scorer_fe_with_recipes never froze the fit-time basis-
-# preprocess params into emitted orth_univariate recipes -- the B-17 bug, reintroduced by the same
-# split-before-fix blind spot as B-1.
+# ORTH_SCORING_B-2 (P1): hybrid_orth_mi_auto_scorer_fe_with_recipes never froze the fit-time basis-preprocess params into emitted orth_univariate recipes -- the
+# B-17 bug, reintroduced by the same split-before-fix blind spot as B-1.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_kfold_target_encode_codes_rejects_n_folds_below_2():
-    """Pre-fix: n_folds=0 raised a raw ZeroDivisionError; n_folds=1 silently produced a useless column.
-    Post-fix: both raise a clear, named ValueError."""
+    """Pre-fix: n_folds=0 raised a raw ZeroDivisionError; n_folds=1 silently produced a useless column. Post-fix: both raise a clear, named ValueError."""
     from mlframe.feature_selection.filters._cat_pair_fe import _kfold_target_encode_codes
 
     codes = np.array([0, 1, 0, 1, 2, 2], dtype=np.int64)
@@ -251,8 +238,7 @@ def test_regression_kfold_target_encode_codes_rejects_n_folds_below_2():
 
 
 def test_regression_rolling_median_raises_clear_error_not_keyerror():
-    """Pre-fix: stats=["median"] raised a bare KeyError deep in the call stack. Post-fix: a clear,
-    actionable ValueError names the unsupported stat up front."""
+    """Pre-fix: stats=["median"] raised a bare KeyError deep in the call stack. Post-fix: a clear, actionable ValueError names the unsupported stat up front."""
     import pandas as pd
 
     from mlframe.feature_selection.filters._temporal_agg_fe_rolling import generate_rolling_window_agg_features
@@ -275,11 +261,9 @@ def test_regression_rolling_median_raises_clear_error_not_keyerror():
 
 
 def test_regression_fit_impl_core_passes_random_seed_to_cmi_greedy(monkeypatch):
-    """Post-fix: the fe_mi_greedy_cmi_enable call site threads self.random_seed through as the
-    seed= kwarg to greedy_cmi_fe_construct_with_recipes, instead of leaving the hardcoded 0xC011
-    default -- verified behaviorally (captured kwarg across two different random_seed values), not
-    by matching source text (the call site has since moved out of _fit_impl_core.py during an
-    unrelated monolith split, which broke the original inspect.getsource() assertion)."""
+    """Post-fix: the fe_mi_greedy_cmi_enable call site threads self.random_seed through as the seed= kwarg to greedy_cmi_fe_construct_with_recipes, instead of leaving
+    the hardcoded 0xC011 default -- verified behaviorally (captured kwarg across two different random_seed values), not by matching source text (the call site has
+    since moved out of _fit_impl_core.py during an unrelated monolith split, which broke the original inspect.getsource() assertion)."""
     import mlframe.feature_selection.filters._mi_greedy_cmi_fe as cmi_mod
     from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -313,9 +297,8 @@ def test_regression_fit_impl_core_passes_random_seed_to_cmi_greedy(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# MI_GREEDY_RECIPES-2 (P1): _greedy_score_and_select / greedy_mi_fe_construct / score_candidates_by_cmi /
-# greedy_cmi_fe_construct all unconditionally `.astype(np.int64)` (TRUNCATING) any non-integer y before
-# treating it as a classification label, destroying continuous-y signal confined to one integer bucket.
+# MI_GREEDY_RECIPES-2 (P1): _greedy_score_and_select / greedy_mi_fe_construct / score_candidates_by_cmi / greedy_cmi_fe_construct all unconditionally
+# `.astype(np.int64)` (TRUNCATING) any non-integer y before treating it as a classification label, destroying continuous-y signal confined to one integer bucket.
 # ---------------------------------------------------------------------------
 
 
@@ -375,8 +358,7 @@ def test_regression_mi_greedy_functions_densify_not_truncate_y(entrypoint):
 
 
 def test_regression_compute_class_weights_rejects_huge_class_count(caplog, monkeypatch):
-    """Post-fix: a y whose max value implies an enormous class count is rejected (logged, returns None)
-    instead of allocating a bincount array of that size."""
+    """Post-fix: a y whose max value implies an enormous class count is rejected (logged, returns None) instead of allocating a bincount array of that size."""
     import logging
 
     from mlframe.feature_selection.filters._orthogonal_univariate_fe._imbalance_mi import compute_class_weights
@@ -396,8 +378,7 @@ def test_regression_compute_class_weights_rejects_huge_class_count(caplog, monke
 
 
 def test_regression_binned_numeric_agg_no_op_path_returns_same_object():
-    """Direct pin: the no-candidate early-exit path returns the SAME X object (no copy), on a
-    representative one of the 39 fixed constructors."""
+    """Direct pin: the no-candidate early-exit path returns the SAME X object (no copy), on a representative one of the 39 fixed constructors."""
     from mlframe.feature_selection.filters._binned_numeric_agg_fe import binned_numeric_agg_with_recipes
 
     rng = np.random.default_rng(0)

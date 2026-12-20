@@ -1,8 +1,7 @@
 """Unit tests for the SHAP-proxy objective: coalition margin + proper loss reductions.
 
-Locks the H3 correction: the loss must be a *proper* metric (Brier/log-loss/RMSE/MAE), not the
-original kernel's MAE-of-0/1-labels-vs-log-odds-margin. We verify numeric agreement with sklearn /
-numpy references so a future refactor of the njit reductions can't silently drift.
+Locks the H3 correction: the loss must be a *proper* metric (Brier/log-loss/RMSE/MAE), not the original kernel's MAE-of-0/1-labels-vs-log-odds-margin. We verify
+numeric agreement with sklearn / numpy references so a future refactor of the njit reductions can't silently drift.
 """
 
 from __future__ import annotations
@@ -27,9 +26,8 @@ def test_coalition_margin_is_base_plus_selected_sum():
 
 
 def test_subset_uncertainty_many_matches_single():
-    """Batched subset_uncertainty_many (transpose-once contiguous gather) must equal looping the
-    single subset_uncertainty, including the phi_var=None (n_models==1 -> all-zeros) and
-    empty/singleton edges. Locks the iter111 layout optimisation."""
+    """Batched subset_uncertainty_many (transpose-once contiguous gather) must equal looping the single subset_uncertainty, including the phi_var=None (n_models==1 ->
+    all-zeros) and empty/singleton edges. Locks the iter111 layout optimisation."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_objective import subset_uncertainty, subset_uncertainty_many
 
     rng = np.random.default_rng(11)
@@ -80,11 +78,9 @@ def test_score_margin_matches_numpy_references():
 def test_score_margin_parallel_matches_serial(code, n):
     """score_margin_parallel (prange) must match the serial kernel to summation round-off.
 
-    Locks the iter106 dispatcher: the parallel twin is routed in for tall margins, so its loss must
-    track the serial loop closely enough that subset ranking is unaffected. The reduction order
-    differs under prange so we assert rtol=1e-12 (float64 sum-reorder), not bit-equality. Both n
-    below and above the default crossover (10000) are exercised so the kernel itself is checked
-    regardless of which side of the dispatch threshold the row count falls on.
+    Locks the iter106 dispatcher: the parallel twin is routed in for tall margins, so its loss must track the serial loop closely enough that subset ranking is
+    unaffected. The reduction order differs under prange so we assert rtol=1e-12 (float64 sum-reorder), not bit-equality. Both n below and above the default
+    crossover (10000) are exercised so the kernel itself is checked regardless of which side of the dispatch threshold the row count falls on.
     """
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_objective import score_margin, score_margin_parallel
 

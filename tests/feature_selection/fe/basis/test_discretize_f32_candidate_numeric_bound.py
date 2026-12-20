@@ -1,8 +1,7 @@
-"""Numeric-bound pin (audit3 cross-backend #6 / FUTURE-GPU): the GPU-resident discretiser bins CANDIDATE
-values born in float32 against float64-exact percentile edges, so a value within ~1e-6 of a bin edge can land
-one bin off the CPU float64 codes. This was only SELECTION-tested (test_discretize_cuda_cpu_parity); here we
-pin the NUMERIC bound directly -- the f32-vs-f64 divergence is at most +/-1 bin, on a small bounded fraction
-of rows -- so a future kernel change that widened it (a selection-altering multi-bin shift) trips loudly.
+"""Numeric-bound pin (audit3 cross-backend #6 / FUTURE-GPU): the GPU-resident discretiser bins CANDIDATE values born in float32 against float64-exact percentile
+edges, so a value within ~1e-6 of a bin edge can land one bin off the CPU float64 codes. This was only SELECTION-tested (test_discretize_cuda_cpu_parity); here
+we pin the NUMERIC bound directly -- the f32-vs-f64 divergence is at most +/-1 bin, on a small bounded fraction of rows -- so a future kernel change that
+widened it (a selection-altering multi-bin shift) trips loudly.
 
 The CPU test isolates the exact hazard (f64 edges, f32 vs f64 candidate values) deterministically; a
 GPU-gated test asserts the same bound on the real device kernel when CUDA is present.

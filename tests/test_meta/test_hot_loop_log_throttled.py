@@ -1,9 +1,8 @@
 """Regression guard: a warning or error logged once per iteration of a loop must go through ``log_throttle``.
 
-The ``unthrottled_hot_loop_log`` scanner flagged bare ``logger.warning``/``logger.error`` calls inside loops in the
-files below. Each now routes through ``mlframe.utils.log_throttle.log_throttle`` so a failing item logs a bounded
-number of times per call site instead of once per iteration. This test fails if a bare level call reappears inside a
-``for``/``while`` body in any of these files.
+The ``unthrottled_hot_loop_log`` scanner flagged bare ``logger.warning``/``logger.error`` calls inside loops in the files below. Each now routes through
+``mlframe.utils.log_throttle.log_throttle`` so a failing item logs a bounded number of times per call site instead of once per iteration. This test fails if a
+bare level call reappears inside a ``for``/``while`` body in any of these files.
 """
 
 from __future__ import annotations

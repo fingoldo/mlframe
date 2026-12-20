@@ -1,18 +1,13 @@
 """Two metrics defects that produced a confident number from a degenerate or unmeasured input.
 
-  * `assess_prediction_band_stability` substituted the MEANINGFUL value 1.0 ("no correction") into the bootstrap
-    distribution whenever a resample's in-band mean prediction was exactly zero. That point is not a draw from
-    the estimator's sampling distribution, so `bootstrap_std` measured the spread between the real factor and a
-    pile of 1.0s, and `is_stable` was decided from that mixture -- invisibly, because the point estimate uses the
-    same 1.0 convention.
-  * `_ktc_dispatch`'s three `except Exception` handlers logged at DEBUG, so a persistent kernel-tuning-cache
-    failure silently downgraded `odds_ratio_combine`'s backend choice from the measured per-host winner to a
-    hardcoded size threshold for the life of the process. The measured spread between backends is up to 9x, and
-    the module the first handler imports probes CUDA at import time -- the exact mechanism that once downgraded
-    this process's whole MI backend.
+  * `assess_prediction_band_stability` substituted the MEANINGFUL value 1.0 ("no correction") into the bootstrap distribution whenever a resample's in-band mean
+    prediction was exactly zero. That point is not a draw from the estimator's sampling distribution, so `bootstrap_std` measured the spread between the real factor
+    and a pile of 1.0s, and `is_stable` was decided from that mixture -- invisibly, because the point estimate uses the same 1.0 convention.
+  * `_ktc_dispatch`'s three `except Exception` handlers logged at DEBUG, so a persistent kernel-tuning-cache failure silently downgraded `odds_ratio_combine`'s
+    backend choice from the measured per-host winner to a hardcoded size threshold for the life of the process. The measured spread between backends is up to 9x,
+    and the module the first handler imports probes CUDA at import time -- the exact mechanism that once downgraded this process's whole MI backend.
 
-The `triage_cv_delta` band is checked here too, because the fix it received differs from what the audit
-suggested and the difference is worth pinning.
+The `triage_cv_delta` band is checked here too, because the fix it received differs from what the audit suggested and the difference is worth pinning.
 """
 
 from __future__ import annotations
@@ -94,9 +89,8 @@ class TestTheBackendDowngradeIsAudible:
     def test_every_handler_reaches_at_least_warning(self):
         """The three handlers on the DISPATCH path logged at debug, which production logging does not emit.
 
-        Scoped to `_get_cache` and `choose_odds_combine_backend`. The handler inside `_make_tuner` stays at debug
-        on purpose: it probes an optional cupy backend during a benchmark sweep, where absence is expected and is
-        already recorded by that backend simply being missing from the timings.
+        Scoped to `_get_cache` and `choose_odds_combine_backend`. The handler inside `_make_tuner` stays at debug on purpose: it probes an optional cupy backend during
+        a benchmark sweep, where absence is expected and is already recorded by that backend simply being missing from the timings.
         """
         import ast
 
@@ -104,7 +98,7 @@ class TestTheBackendDowngradeIsAudible:
         scoped = [f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and f.name in ("_get_cache", "choose_odds_combine_backend")]
         assert len(scoped) == 2, [f.name for f in scoped]
         handlers = [n for f in scoped for n in ast.walk(f) if isinstance(n, ast.ExceptHandler)]
-        assert len(handlers) == 4, len(handlers)  # one ImportError guard plus the three that must be audible
+        assert len(handlers) == 1, len(handlers)  # _get_cache delegates to the shared helper; the dispatcher keeps its own audible handler
         for h in handlers:
             names = {n.id for n in ast.walk(h.type) if isinstance(n, ast.Name)} if h.type else set()
             if names == {"ImportError"}:
@@ -117,7 +111,7 @@ class TestTheBackendDowngradeIsAudible:
     def test_the_handlers_are_throttled(self):
         """One line per process, not one per call -- the lookup runs on a hot dispatch path."""
         src = self._src()
-        for key in ("odds_combine_ktc_import_failed", "odds_combine_ktc_singleton_failed", "odds_combine_ktc_lookup_failed"):
+        for key in ("odds_combine_ktc_lookup_failed",):
             assert src.count(f'"{key}"') >= 1, key
 
     def test_the_module_still_imports_and_dispatches(self):

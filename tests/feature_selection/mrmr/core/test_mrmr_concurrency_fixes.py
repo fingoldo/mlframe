@@ -29,8 +29,7 @@ def _xy(seed=0, n=300, p=4):
 
 
 def test_active_fit_scope_only_rearms_on_zero_to_one_transition(monkeypatch):
-    """_enter_active_fit_scope must call _rearm_gpu_circuit_breakers only when the in-flight-fit
-    count transitions 0->1, not on every entry (finding #1)."""
+    """_enter_active_fit_scope must call _rearm_gpu_circuit_breakers only when the in-flight-fit count transitions 0->1, not on every entry (finding #1)."""
     calls = []
     monkeypatch.setattr(fh, "_ACTIVE_FIT_COUNT", 0)
 
@@ -94,10 +93,8 @@ def test_concurrent_fit_on_same_instance_raises():
 
 
 def test_cmi_cpt_seed_varies_with_selected_vars():
-    """The permutation-null seed derived for cmi_perm/cpt must depend on the current conditioning set
-    (selected_vars), not just the candidate index -- otherwise the same candidate re-evaluated against
-    a growing conditioning set across greedy rounds draws an identical (correlated) null stream
-    (finding #6)."""
+    """The permutation-null seed derived for cmi_perm/cpt must depend on the current conditioning set (selected_vars), not just the candidate index -- otherwise the
+    same candidate re-evaluated against a growing conditioning set across greedy rounds draws an identical (correlated) null stream (finding #6)."""
     cand_idx = 5
     seed_empty = cand_idx  # round 0: no selected_vars yet -> falls back to cand_idx alone
     seed_round1 = hash((cand_idx, tuple(sorted((1,))))) & 0xFFFFFFFF
@@ -109,9 +106,8 @@ def test_cmi_cpt_seed_varies_with_selected_vars():
 
 def test_clone_then_fit_hits_cache_does_not_alias_reentrancy_lock():
     """Regression: ``_replay_fitted_state`` must not copy the cached source instance's
-    ``_fit_reentrancy_lock_`` onto a cache-hit target -- doing so aliased the clone's fit() wrapper to
-    release a lock it never acquired ("release unlocked lock" RuntimeError on every cache-hit replay,
-    found while testing finding #5's re-entrancy guard)."""
+    ``_fit_reentrancy_lock_`` onto a cache-hit target -- doing so aliased the clone's fit() wrapper to release a lock it never acquired ("release unlocked lock"
+    RuntimeError on every cache-hit replay, found while testing finding #5's re-entrancy guard)."""
     from sklearn.base import clone
 
     rng = np.random.default_rng(0)
@@ -130,13 +126,10 @@ def test_clone_then_fit_hits_cache_does_not_alias_reentrancy_lock():
 
 def test_same_content_skip_signature_survives_transient_ctor_overrides():
     """Regression: the in-object same-content-skip signature must reflect the STABLE, user-visible
-    ctor param state, not a TRANSIENT mid-fit override (e.g. cluster_aggregate_enable, which fit()
-    temporarily flips off and restores). Pre-fix, capturing the signature from a live mid-fit
-    ``get_params()`` read permanently broke the same-content skip for the DEFAULT
-    ``cluster_aggregate_enable=True`` config: every "identical" refit's freshly-read params (post-
-    restore) could never again match the stored (transiently-overridden) signature, forcing a full
-    re-fit every time (found while testing finding #5's re-entrancy guard,
-    05_concurrency_and_statistics.md)."""
+    ctor param state, not a TRANSIENT mid-fit override (e.g. cluster_aggregate_enable, which fit() temporarily flips off and restores). Pre-fix, capturing the
+    signature from a live mid-fit ``get_params()`` read permanently broke the same-content skip for the DEFAULT ``cluster_aggregate_enable=True`` config: every
+    "identical" refit's freshly-read params (post-restore) could never again match the stored (transiently-overridden) signature, forcing a full re-fit every time
+    (found while testing finding #5's re-entrancy guard, 05_concurrency_and_statistics.md)."""
     X, y = _xy(seed=2, n=400, p=5)
     m = MRMR(verbose=0, n_jobs=1, fe_max_steps=0, mrmr_skip_when_prior_was_identity=False)
     m.fit(X, y)

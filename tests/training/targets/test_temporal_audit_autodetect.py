@@ -1,11 +1,8 @@
 """Tests for the temporal_audit ts_field auto-detect path.
 
-When the operator already configured ``ts_field`` on the FTE for
-splitting / date-feature extraction, requiring them to ALSO state the
-column on ``behavior_config.target_temporal_audit_column`` was
-needless friction. The auto-detect introduced 2026-04-27 falls
-through from ``behavior_config`` (operator override) to
-``features_and_targets_extractor.ts_field`` (FTE-discovered).
+When the operator already configured ``ts_field`` on the FTE for splitting / date-feature extraction, requiring them to ALSO state the column on
+``behavior_config.target_temporal_audit_column`` was needless friction. The auto-detect introduced 2026-04-27 falls through from ``behavior_config`` (operator
+override) to ``features_and_targets_extractor.ts_field`` (FTE-discovered).
 
 Resolution order verified here:
   1. behavior_config.target_temporal_audit_column = "<col>"  → explicit opt-in to <col>
@@ -30,9 +27,8 @@ import pandas as pd
 class _FTEWithTsField:
     """Mock FTE that exposes ts_field — mirrors prod FTE shape.
 
-    Returns the timestamp column as the 5th tuple element ``timestamps``
-    so the suite's audit auto-detect can use it as a fallback when
-    ``ts_field`` is also in ``columns_to_drop`` (the prod pattern).
+    Returns the timestamp column as the 5th tuple element ``timestamps`` so the suite's audit auto-detect can use it as a fallback when ``ts_field`` is also in
+    ``columns_to_drop`` (the prod pattern).
     """
 
     def __init__(self, target_col="y", ts_field="ts"):
@@ -85,9 +81,7 @@ class _FTEWithoutTsField:
 
 
 def _make_fixture(n=400, with_drift=True, seed=0):
-    """Small frame with a 'ts' column spanning ~year so granularity
-    auto-picker lands on month/quarter (>30 bins) — enough to compute
-    audit reliably."""
+    """Small frame with a 'ts' column spanning ~year so granularity auto-picker lands on month/quarter (>30 bins) — enough to compute audit reliably."""
     rng = np.random.default_rng(seed)
     days = pd.date_range("2024-01-01", periods=n, freq="d")
     if with_drift:
@@ -111,8 +105,7 @@ def _make_fixture(n=400, with_drift=True, seed=0):
 
 
 def test_audit_fires_with_explicit_ts_col():
-    """Sanity-baseline: when caller passes the timestamp column
-    explicitly, audit produces multi-segment output."""
+    """Sanity-baseline: when caller passes the timestamp column explicitly, audit produces multi-segment output."""
     from mlframe.training.targets.target_temporal_audit import audit_target_over_time
 
     df = _make_fixture(n=400, with_drift=True)
@@ -122,9 +115,7 @@ def test_audit_fires_with_explicit_ts_col():
         target_col="y",
         target_type="binary_classification",
     )
-    # 400 days at month granularity = 13 bins; with sparse-bin filter
-    # we expect ~9-13 kept bins. Need at least 2 segments for the
-    # drift to register.
+    # 400 days at month granularity = 13 bins; with sparse-bin filter we expect ~9-13 kept bins. Need at least 2 segments for the drift to register.
     assert len(result.bins) >= 8
     # 50/50 split between the two regimes → segments captured
     assert len(result.segments) >= 2
@@ -134,19 +125,13 @@ def test_audit_fires_with_explicit_ts_col():
 # ---------------------------------------------------------------------------
 # Auto-detect path through train_mlframe_models_suite (resolution rules)
 # ---------------------------------------------------------------------------
-# We don't need to run the full suite — just exercise the resolution
-# logic. The relevant block lives in core.py around the
-# ``_audit_ts_override`` resolution.
+# We don't need to run the full suite — just exercise the resolution logic. The relevant block lives in core.py around the ``_audit_ts_override`` resolution.
 
 
 def _resolve_audit_ts_col(behavior_config, fte, df):
-    """Mirrors the resolution logic in core.py (just the audit-column
-    pick). Lets us unit-test the rules without spinning up
-    train_mlframe_models_suite.
+    """Mirrors the resolution logic in core.py (just the audit-column pick). Lets us unit-test the rules without spinning up train_mlframe_models_suite.
 
-    Keep this in sync with core.py: any future change there should be
-    reflected here AND the test should fail loudly until the new
-    contract is locked in.
+    Keep this in sync with core.py: any future change there should be reflected here AND the test should fail loudly until the new contract is locked in.
     """
     _audit_ts_override = getattr(behavior_config, "target_temporal_audit_column", None) if behavior_config else None
     if _audit_ts_override is None:
@@ -177,8 +162,7 @@ def test_resolve_empty_string_disables_audit():
     df = _make_fixture(n=10)
     fte = _FTEWithTsField(ts_field="ts")
     bc = _BC(target_temporal_audit_column="")
-    # Empty string is the override → returned as-is. The truthy check
-    # downstream makes this fall through.
+    # Empty string is the override → returned as-is. The truthy check downstream makes this fall through.
     result = _resolve_audit_ts_col(bc, fte, df)
     assert result == ""
     assert not result  # falsy, audit silent
@@ -201,8 +185,7 @@ def test_resolve_no_fte_attribute():
 
 
 def test_resolve_fte_ts_field_set_but_column_missing_from_df():
-    """FTE says ts_field='timestamp' but df has only 'ts' column →
-    audit silent (column-presence check guards against typos)."""
+    """FTE says ts_field='timestamp' but df has only 'ts' column → audit silent (column-presence check guards against typos)."""
     df = _make_fixture(n=10)  # has 'ts', not 'timestamp'
     fte = _FTEWithTsField(ts_field="timestamp")
     bc = _BC(target_temporal_audit_column=None)
@@ -216,23 +199,17 @@ def test_resolve_no_behavior_config_no_fte():
 
 
 # ---------------------------------------------------------------------------
-# End-to-end via train_mlframe_models_suite — capture the auto-detect
-# log line. Heavier test, runs the actual suite on a small frame.
+# End-to-end via train_mlframe_models_suite — capture the auto-detect log line. Heavier test, runs the actual suite on a small frame.
 #
-# 2026-04-27: skipped pending an unrelated bug in splitting.py
-# (``DatetimeIndex`` object has no attribute ``dt`` when the suite
-# passes timestamps as a numpy datetime64 ndarray — separate fix).
-# The fuzz suite combos with ``with_datetime_col=True`` already
-# exercise the same auto-detect path through SimpleFeaturesAndTargetsExtractor;
-# fix the splitting.py path and re-enable these.
+# 2026-04-27: skipped pending an unrelated bug in splitting.py (``DatetimeIndex`` object has no attribute ``dt`` when the suite passes timestamps as a numpy
+# datetime64 ndarray — separate fix). The fuzz suite combos with ``with_datetime_col=True`` already exercise the same auto-detect path through
+# SimpleFeaturesAndTargetsExtractor; fix the splitting.py path and re-enable these.
 # ---------------------------------------------------------------------------
 
 
 def test_suite_auto_detects_ts_field_from_fte_and_logs(caplog, tmp_path):
-    """Spin up a real (tiny) suite run with FTE.ts_field set and
-    behavior_config.target_temporal_audit_column unset. The
-    auto-detect INFO log line must fire AND the audit must populate
-    metadata['target_temporal_audit']."""
+    """Spin up a real (tiny) suite run with FTE.ts_field set and behavior_config.target_temporal_audit_column unset. The auto-detect INFO log line must fire AND the
+    audit must populate metadata['target_temporal_audit']."""
     from mlframe.training import train_mlframe_models_suite, TrainingBehaviorConfig
     from mlframe.training.configs import (
         ModelHyperparamsConfig,
@@ -254,8 +231,7 @@ def test_suite_auto_detects_ts_field_from_fte_and_logs(caplog, tmp_path):
                 cb_kwargs={"task_type": "CPU", "verbose": 0},
             ),
             behavior_config=TrainingBehaviorConfig(
-                # target_temporal_audit_column intentionally NOT set.
-                # Auto-detect from FTE.ts_field should kick in.
+                # target_temporal_audit_column intentionally NOT set. Auto-detect from FTE.ts_field should kick in.
                 enable_crash_reporting=False,
             ),
             verbose=0,
@@ -271,8 +247,7 @@ def test_suite_auto_detects_ts_field_from_fte_and_logs(caplog, tmp_path):
 
 
 def test_suite_explicit_override_disables_via_empty_string(caplog, tmp_path):
-    """Operator passes target_temporal_audit_column='' to disable
-    even when FTE.ts_field is set. Auto-detect must NOT fire."""
+    """Operator passes target_temporal_audit_column='' to disable even when FTE.ts_field is set. Auto-detect must NOT fire."""
     from mlframe.training import train_mlframe_models_suite, TrainingBehaviorConfig
     from mlframe.training.configs import ModelHyperparamsConfig
 

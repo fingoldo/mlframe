@@ -1,7 +1,6 @@
 """Audit 2026-11-20 finding 35-F44: the grouping test checks integer-valuedness once, not per column.
 
-The loop already checks ``int_valued[j]``; the call site uses the level-count part alone. The wrapper keeps the full test for callers
-that pass a raw column.
+The loop already checks ``int_valued[j]``; the call site uses the level-count part alone. The wrapper keeps the full test for callers that pass a raw column.
 """
 
 import numpy as np

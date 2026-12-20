@@ -1,15 +1,11 @@
 """Per-transform emit helpers for `timeseries.create_aggregated_features`.
 
-Split out from `timeseries.py` to keep that file below the 1k-line threshold.
-Behaviour preserved bit-for-bit; every helper is re-exported from `timeseries`
-so existing ``from mlframe.feature_engineering.timeseries import _emit_robust``
-imports continue to work.
+Split out from `timeseries.py` to keep that file below the 1k-line threshold. Behaviour preserved bit-for-bit; every helper is re-exported from `timeseries` so
+existing ``from mlframe.feature_engineering.timeseries import _emit_robust`` imports continue to work.
 
 Each helper is responsible for ONE transform (raw numaggs, differences,
 ratios, wavelets, weighted, ewma, rolling, non-linear, robust,
-categorical counts, groupby). They extend ``row_features`` and
-``features_names`` in place with byte-identical output order to the
-prior inlined code.
+categorical counts, groupby). They extend ``row_features`` and ``features_names`` in place with byte-identical output order to the prior inlined code.
 """
 from __future__ import annotations
 
@@ -29,9 +25,8 @@ def _emit_groupby_block(
     window_df, var, groupby_vars, dataset_name, captions_vars_sep,
     numaggs_kwds, numaggs_names, row_features, features_names, create_features_names,
 ):
-    """For each sum_var in groupby_vars[var], group window_df by var and emit numaggs over
-    the per-group sums normalised by the global total. observed=True so absent categories don't
-    materialise as empty groups (which produce blank features).
+    """For each sum_var in groupby_vars[var], group window_df by var and emit numaggs over the per-group sums normalised by the global total. observed=True so absent
+    categories don't materialise as empty groups (which produce blank features).
     """
     groupby = window_df.groupby(var, observed=True)
     for sum_var in groupby_vars[var]:
@@ -50,8 +45,7 @@ def _emit_categorical_counts(
     row_features, features_names, create_features_names, *,
     process_categoricals, counts_processing_mask_regexp,
 ):
-    """Treat a category/object dtype column as a count distribution if either process_categoricals
-    is true or the column matches counts_processing_mask_regexp."""
+    """Treat a category/object dtype column as a count distribution if either process_categoricals is true or the column matches counts_processing_mask_regexp."""
     if process_categoricals or (counts_processing_mask_regexp and counts_processing_mask_regexp.search(var)):
         row_features.extend(compute_countaggs(series, **countaggs_kwds))
         if create_features_names:
@@ -64,9 +58,8 @@ def _emit_raw_numaggs(
     dataset_name, captions_vars_sep,
     row_features, features_names, create_features_names,
 ):
-    """Emit the raw-values numagg block. Returns ``(simple_numerical_features, simple_numaggs_names,
-    custom_numaggs_kwds)`` so the caller can pass them on to splitting_stats and robust_features.
-    drawdown_vars / lintrend_approx_vars trigger extra numagg fields for THIS column only."""
+    """Emit the raw-values numagg block. Returns ``(simple_numerical_features, simple_numaggs_names, custom_numaggs_kwds)`` so the caller can pass them on to
+    splitting_stats and robust_features. drawdown_vars / lintrend_approx_vars trigger extra numagg fields for THIS column only."""
     if var in drawdown_vars or var in lintrend_approx_vars:
         custom_numaggs_kwds = numaggs_kwds.copy()
         if var in drawdown_vars:
@@ -89,8 +82,7 @@ def _emit_differences(
     var, raw_vals, numaggs_kwds, dataset_name, captions_vars_sep,
     row_features, features_names, create_features_names,
 ):
-    """First-difference block. return_profit_factor is forced on since differences are the
-    natural series for gain/loss ratio stats (unlike the raw level series)."""
+    """First-difference block. return_profit_factor is forced on since differences are the natural series for gain/loss ratio stats (unlike the raw level series)."""
     differences = np.diff(raw_vals, 1)
     custom_numaggs_kwds_diffs = numaggs_kwds.copy()
     custom_numaggs_kwds_diffs["return_profit_factor"] = True
@@ -110,7 +102,7 @@ def _emit_ratios(
         raw_vals[1:],
         raw_vals[:-1],
         span_correction=span_corrections.get(var, span_corrections.get("", _DEFAULT_SPAN_CORRECTION)),
-        na_fill=na_fills.get(var, na_fills.get("")),
+        na_fill=na_fills.get(var, na_fills.get("", _DEFAULT_NA_FILL)),
     )
     custom_numaggs_kwds_ratios = numaggs_kwds.copy()
     custom_numaggs_kwds_ratios["return_profit_factor"] = True
@@ -124,8 +116,7 @@ def _emit_wavelets(
     dataset_name, captions_vars_sep,
     row_features, features_names, create_features_names,
 ):
-    """Emit one numagg block per wavelet name in waveletnames, over the flattened
-    multi-level wavedec coefficients (approximation + all detail levels concatenated).
+    """Emit one numagg block per wavelet name in waveletnames, over the flattened multi-level wavedec coefficients (approximation + all detail levels concatenated).
 
     ``pywt`` (the optional ``signal`` extra) is imported here, not at module level: ``mlframe.feature_engineering`` is imported by the ensembling
     and model packages, so a hard import made ``import mlframe.models`` fail wherever PyWavelets is not installed.
@@ -147,11 +138,10 @@ def _emit_weighted(
     dataset_name, captions_vars_sep,
     row_features, features_names, create_features_names,
 ):
-    """Weight raw_vals by each weighting_var present in window_df. Zero-sum / shape-mismatch
-    pads with 0.0 to preserve the per-row feature-width contract (P0 fix: previously divided by
-    zero, producing inf/NaN columns)."""
+    """Weight raw_vals by each weighting_var present in window_df. Zero-sum / shape-mismatch pads with 0.0 to preserve the per-row feature-width contract (P0 fix:
+    previously divided by zero, producing inf/NaN columns)."""
     for weighting_var in weighting_vars:
-        if weighting_var not in var and weighting_var in window_df:
+        if weighting_var != var and weighting_var in window_df:
             weighting_values = window_df.loc[idx, weighting_var].values
             w_sum = weighting_values.sum()
             if w_sum == 0 or len(weighting_values) != len(raw_vals):
@@ -184,8 +174,7 @@ def _emit_rolling(
     dataset_name, captions_vars_sep,
     row_features, features_names, create_features_names,
 ):
-    """Rolling windows do not apply to datetime columns; we `break` (not `continue`) on first
-    datetime so the entire rolling block is skipped for this column."""
+    """Rolling windows do not apply to datetime columns; we `break` (not `continue`) on first datetime so the entire rolling block is skipped for this column."""
     for window, method, method_params in rolling:
         if "datetime" in dtype_name:
             break
@@ -194,8 +183,7 @@ def _emit_rolling(
         vals = vals[safe_idx]
         row_features.extend(compute_numaggs(vals, **numaggs_kwds))
         if create_features_names:
-            # lightgbm forbids commas in feature names ("Do not support special JSON characters
-            # in feature name") - use ";" as the per-kv separator.
+            # lightgbm forbids commas in feature names ("Do not support special JSON characters in feature name") - use ";" as the per-kv separator.
             specs = ";".join(f"{key}={value}" for key, value in dict(**window, m=method, **method_params).items())
             specs = specs.replace("win_type", "t").replace("window", "w")
             features_names.extend(captions_vars_sep.join((dataset_name, var, "rol", specs, feat)) for feat in numaggs_names)
@@ -221,9 +209,8 @@ def _emit_robust(
     dataset_name, captions_vars_sep,
     row_features, features_names, create_features_names,
 ):
-    """Robust quantile-trimmed subset (Tukey-fence). q1_idx_local can be 0 - the old
-    `if q1_idx and q3_idx:` truthy check silently dropped the q0.25-at-index-0 case. Use
-    explicit `is not None` here (P0 fix)."""
+    """Robust quantile-trimmed subset (Tukey-fence). q1_idx_local can be 0 - the old `if q1_idx and q3_idx:` truthy check silently dropped the q0.25-at-index-0 case.
+    Use explicit `is not None` here (P0 fix)."""
     # Lazy import: get_numaggs_metadata lives in the parent module; importing it at module-top
     # would create a circular load (timeseries imports from us, we import from timeseries).
     from .timeseries import get_numaggs_metadata

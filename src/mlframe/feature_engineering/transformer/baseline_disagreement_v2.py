@@ -1,15 +1,12 @@
 """iter102 mechanism. Baseline-disagreement v2: iter69 + ExtraTrees as 4th orthogonal baseline.
 
-Direct extension of [baseline_disagreement.py](baseline_disagreement.py) (iter69, which is the
-strongest-surviving transformer-FE record: +4.92% R2 median on year-prediction 100k, multi-seed
-generalization across 3 regression datasets of 25x size range).
+Direct extension of [baseline_disagreement.py](baseline_disagreement.py) (iter69, which is the strongest-surviving transformer-FE record: +4.92% R2 median on
+year-prediction 100k, multi-seed generalization across 3 regression datasets of 25x size range).
 
-Why ExtraTrees: LGB's gradient-based splits and Ridge's linear projection cover two ends of the
-bias/variance spectrum, but BOTH operate on global gradient signal. ExtraTrees uses RANDOMIZED
-splits (variance from random feature + random threshold per split), so its predictions encode
-a fundamentally different inductive bias than LGB. Regions where LGB and ExtraTrees disagree
-are regions where the gradient-based vs random-tree partitioning of feature space matters - and
-those regions carry information boostings cannot reconstruct from raw X.
+Why ExtraTrees: LGB's gradient-based splits and Ridge's linear projection cover two ends of the bias/variance spectrum, but BOTH operate on global gradient
+signal. ExtraTrees uses RANDOMIZED splits (variance from random feature + random threshold per split), so its predictions encode a fundamentally different
+inductive bias than LGB. Regions where LGB and ExtraTrees disagree are regions where the gradient-based vs random-tree partitioning of feature space matters -
+and those regions carry information boostings cannot reconstruct from raw X.
 
 Mechanism:
 1. Fit 4 baselines on (X_train, y_train):

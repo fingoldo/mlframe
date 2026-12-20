@@ -27,16 +27,13 @@ import polars as pl
 import pytest
 
 # ---------------------------------------------------------------------------
-# Fix: process_infinities must skip integer columns (af66424).
-# Pre-fix used cs.numeric().replace([inf,-inf], 0.0) which crashed polars
-# with ``InvalidOperationError: conversion from f64 to i32 failed`` because
-# polars tried to cast inf to the int column dtype.
+# Fix: process_infinities must skip integer columns (af66424). Pre-fix used cs.numeric().replace([inf,-inf], 0.0) which crashed polars with
+# ``InvalidOperationError: conversion from f64 to i32 failed`` because polars tried to cast inf to the int column dtype.
 # ---------------------------------------------------------------------------
 
 
 def test_process_infinities_skips_int_columns():
-    """Mixed int + float frame with inf in float must complete without
-    raising; ints unchanged, infs in float replaced by fill_value."""
+    """Mixed int + float frame with inf in float must complete without raising; ints unchanged, infs in float replaced by fill_value."""
     from mlframe.training._nan_processing import process_infinities
 
     df = pl.DataFrame(
@@ -51,16 +48,13 @@ def test_process_infinities_skips_int_columns():
 
 
 # ---------------------------------------------------------------------------
-# Fix: preprocess_dataframe normalises pandas StringDtype -> object (b3aefb8).
-# Pre-fix downstream code (auto-detect cat, LGB/XGB fit) silently skipped
-# StringDtype columns and the fit crashed with
-# ``pandas dtypes must be int, float or bool, got cat_a: str``.
+# Fix: preprocess_dataframe normalises pandas StringDtype -> object (b3aefb8). Pre-fix downstream code (auto-detect cat, LGB/XGB fit) silently skipped StringDtype
+# columns and the fit crashed with ``pandas dtypes must be int, float or bool, got cat_a: str``.
 # ---------------------------------------------------------------------------
 
 
 def test_preprocess_dataframe_stringdtype_to_object():
-    """A StringDtype column must be coerced to object before downstream
-    consumers (auto-detect / encoders / model fit) ever see the frame."""
+    """A StringDtype column must be coerced to object before downstream consumers (auto-detect / encoders / model fit) ever see the frame."""
     from mlframe.training.preprocessing import preprocess_dataframe
     from mlframe.training.configs import PreprocessingConfig
 
@@ -79,16 +73,13 @@ def test_preprocess_dataframe_stringdtype_to_object():
 
 
 # ---------------------------------------------------------------------------
-# Fix: create_fairness_subgroups whitelist-numeric for qcut (fe7d653).
-# Pre-fix blacklist let pyarrow large_string slip past, then pd.qcut crashed
-# with ``ArrowNotImplementedError: Function 'quantile' has no kernel
-# matching input types (large_string)``.
+# Fix: create_fairness_subgroups whitelist-numeric for qcut (fe7d653). Pre-fix blacklist let pyarrow large_string slip past, then pd.qcut crashed with
+# ``ArrowNotImplementedError: Function 'quantile' has no kernel matching input types (large_string)``.
 # ---------------------------------------------------------------------------
 
 
 def test_create_fairness_subgroups_handles_pyarrow_large_string():
-    """A pyarrow-backed large_string column must be treated as categorical
-    (skip qcut path); the numeric column path is still exercised."""
+    """A pyarrow-backed large_string column must be treated as categorical (skip qcut path); the numeric column path is still exercised."""
     pyarrow = pytest.importorskip("pyarrow")
     from mlframe.metrics.core import create_fairness_subgroups
 
@@ -107,9 +98,8 @@ def test_create_fairness_subgroups_handles_pyarrow_large_string():
 
 
 # ---------------------------------------------------------------------------
-# Fix: _warmup_numba_kernels <-> prewarm_numba_cache mutual recursion guard
-# (0d64b72). Pre-fix the two functions called each other without a
-# re-entrancy sentinel; the stack overflowed before any except block fired.
+# Fix: _warmup_numba_kernels <-> prewarm_numba_cache mutual recursion guard (0d64b72). Pre-fix the two functions called each other without a re-entrancy sentinel;
+# the stack overflowed before any except block fired.
 # ---------------------------------------------------------------------------
 
 
@@ -168,11 +158,9 @@ def test_prewarm_numba_cache_does_not_recurse(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Fix: multilabel detection requires shape[1] >= 2, not >= 1 (dfca063).
-# A (N, 1) single-column 2-D target is still SINGLE-label classification;
-# the pre-fix check misclassified it as multilabel, the MLP got
-# output_dim=1, predictions+labels both squeezed to (N,), CrossEntropyLoss
-# entered the class-probabilities branch and rejected Long labels.
+# Fix: multilabel detection requires shape[1] >= 2, not >= 1 (dfca063). A (N, 1) single-column 2-D target is still SINGLE-label classification; the pre-fix check
+# misclassified it as multilabel, the MLP got output_dim=1, predictions+labels both squeezed to (N,), CrossEntropyLoss entered the class-probabilities branch and
+# rejected Long labels.
 # ---------------------------------------------------------------------------
 
 
@@ -186,9 +174,8 @@ def test_prewarm_numba_cache_does_not_recurse(monkeypatch):
     ],
 )
 def test_classifier_multilabel_detection_shape_only(y_shape, expected_multilabel):
-    """Verify the multilabel-detection predicate that all three classifier
-    code paths (base.py, recurrent.py x2) share. Direct shape check; no
-    torch/lightning import needed."""
+    """Verify the multilabel-detection predicate that all three classifier code paths (base.py, recurrent.py x2) share. Direct shape check; no torch/lightning import
+    needed."""
     y = np.zeros(y_shape, dtype=np.int64)
     arr = np.asarray(y)
     # The fixed predicate as used in base.py:291 / recurrent.py:692, 982.
@@ -197,15 +184,13 @@ def test_classifier_multilabel_detection_shape_only(y_shape, expected_multilabel
 
 
 # ---------------------------------------------------------------------------
-# Fix: CatBoost allow_writing_files=False default (e68bbde).
-# Pre-fix CB wrote catboost_info/ into CWD, causing Windows
-# ``CatBoostError: Error 5: Access is denied`` under xdist multi-process.
+# Fix: CatBoost allow_writing_files=False default (e68bbde). Pre-fix CB wrote catboost_info/ into CWD, causing Windows ``CatBoostError: Error 5: Access is
+# denied`` under xdist multi-process.
 # ---------------------------------------------------------------------------
 
 
 def _get_cb_general_params():
-    """Pull CB_GENERAL_PARAMS off helpers.get_training_configs regardless of
-    whether the return is a SimpleNamespace (current) or a dict (historic)."""
+    """Pull CB_GENERAL_PARAMS off helpers.get_training_configs regardless of whether the return is a SimpleNamespace (current) or a dict (historic)."""
     from mlframe.training.helpers import get_training_configs
 
     cfg = get_training_configs(iterations=2, validation_fraction=0.2)
@@ -213,9 +198,8 @@ def _get_cb_general_params():
 
 
 def test_catboost_default_does_not_create_catboost_info():
-    """The CB_GENERAL_PARAMS produced by helpers.get_training_configs must
-    include ``allow_writing_files=False`` so CatBoost never tries to write
-    ``catboost_info/`` under the CWD."""
+    """The CB_GENERAL_PARAMS produced by helpers.get_training_configs must include ``allow_writing_files=False`` so CatBoost never tries to write ``catboost_info/``
+    under the CWD."""
     cb_general = _get_cb_general_params()
     assert (
         cb_general.get("allow_writing_files") is False
@@ -223,8 +207,7 @@ def test_catboost_default_does_not_create_catboost_info():
 
 
 def test_catboost_real_fit_writes_no_files_with_default():
-    """End-to-end behavioural check: a tiny CB fit with the mlframe default
-    params must NOT create a catboost_info/ directory under the CWD."""
+    """End-to-end behavioural check: a tiny CB fit with the mlframe default params must NOT create a catboost_info/ directory under the CWD."""
     pytest.importorskip("catboost")
     from catboost import CatBoostClassifier
 

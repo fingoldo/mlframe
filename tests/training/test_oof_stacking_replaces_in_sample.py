@@ -1,12 +1,10 @@
 """Tests for Fix 1: K-fold OOF predictions replace in-sample train_preds for level-1 stacking.
 
-In-sample ``train_preds`` are produced by predicting on rows the model already saw during fit, which leaks the
-training-set residual structure into any meta-learner that consumes them. The replacement is OOF predictions from
-``sklearn.model_selection.cross_val_predict``: for every row, the held-out fold predicts that row, so the meta-learner
-sees only out-of-fold signal. Two assertions cover the contract:
+In-sample ``train_preds`` are produced by predicting on rows the model already saw during fit, which leaks the training-set residual structure into any
+meta-learner that consumes them. The replacement is OOF predictions from ``sklearn.model_selection.cross_val_predict``: for every row, the held-out fold
+predicts that row, so the meta-learner sees only out-of-fold signal. Two assertions cover the contract:
 
-1. ``_compute_oof_preds`` returns an array materially different from in-sample preds on a model that overfits its
-   training data (tree on small N).
+1. ``_compute_oof_preds`` returns an array materially different from in-sample preds on a model that overfits its training data (tree on small N).
 2. ``score_ensemble(max_ensembling_level=2, ...)`` raises ValueError when any member lacks ``oof_preds`` / ``oof_probs``.
 """
 

@@ -1,22 +1,17 @@
 """Lean-save serialization completeness: ``lean=True`` must NOT change predictions.
 
-``save_mlframe_model(lean=True)`` strips a shallow-copy of the model namespace down
-to the inference-ready fields (the heavy train/val/test preds+probs+targets, OOF
-arrays, OD indices, trainset feature stats). This suite proves that the strip touches
-ONLY inference-irrelevant training artefacts: a model saved lean and loaded predicts
-BIT-IDENTICALLY to the same model saved non-lean and loaded, on the same holdout.
+``save_mlframe_model(lean=True)`` strips a shallow-copy of the model namespace down to the inference-ready fields (the heavy train/val/test preds+probs+targets,
+OOF arrays, OD indices, trainset feature stats). This suite proves that the strip touches ONLY inference-irrelevant training artefacts: a model saved lean and
+loaded predicts BIT-IDENTICALLY to the same model saved non-lean and loaded, on the same holdout.
 
 Covered estimator shapes (each round-trips through the real ``save_mlframe_model`` /
 ``load_mlframe_model`` -- no shims):
-  * LightGBM regressor with a fitted sklearn ``pre_pipeline`` (imputer+scaler) and the
-    full set of stripped fields populated (train/val/test preds+target, OOF, OD idx,
-    trainset_features_stats) -- the inference-critical pre_pipeline + booster must survive.
-  * ``CompositeTargetEstimator`` (linear_residual): the target-inverse alpha/beta params
-    live on the estimator, which lean does NOT strip -- the residual-inverse must survive
-    so predictions stay in target scale, not residual scale.
+  * LightGBM regressor with a fitted sklearn ``pre_pipeline`` (imputer+scaler) and the full set of stripped fields populated (train/val/test preds+target, OOF, OD
+    idx, trainset_features_stats) -- the inference-critical pre_pipeline + booster must survive.
+  * ``CompositeTargetEstimator`` (linear_residual): the target-inverse alpha/beta params live on the estimator, which lean does NOT strip -- the residual-inverse
+    must survive so predictions stay in target scale, not residual scale.
 
-Both lean and non-lean go through ``predict_from_models`` so the assertion is on the
-inference output the operator actually consumes.
+Both lean and non-lean go through ``predict_from_models`` so the assertion is on the inference output the operator actually consumes.
 """
 
 from __future__ import annotations
@@ -119,9 +114,8 @@ def _lgb_entry():
 
 
 def test_lean_save_does_not_change_lgb_predictions(_lgb_entry):
-    """LGB + sklearn pre_pipeline: lean-saved predictions are BIT-IDENTICAL to non-lean-saved.
-    A regression that strips the pre_pipeline / booster (or that lets a stripped training array
-    leak into the predict path) would make these diverge."""
+    """LGB + sklearn pre_pipeline: lean-saved predictions are BIT-IDENTICAL to non-lean-saved. A regression that strips the pre_pipeline / booster (or that lets a
+    stripped training array leak into the predict path) would make these diverge."""
     df = _make_holdout()
     metadata = {"cat_features": [], "columns": ["f0", "f1", "f2"]}
 
@@ -146,9 +140,8 @@ def test_lean_save_does_not_change_lgb_predictions(_lgb_entry):
 
 def test_lean_save_does_not_change_composite_target_predictions():
     """CompositeTargetEstimator (linear_residual): the target-inverse alpha/beta params live ON
-    the estimator (not in _LEAN_STRIP_FIELDS). Lean must preserve them so the residual-inverse
-    keeps predictions in target scale -- a dropped inverse param silently collapses y_hat to the
-    residual head (mean~0). Lean vs non-lean predictions must be BIT-IDENTICAL."""
+    the estimator (not in _LEAN_STRIP_FIELDS). Lean must preserve them so the residual-inverse keeps predictions in target scale -- a dropped inverse param silently
+    collapses y_hat to the residual head (mean~0). Lean vs non-lean predictions must be BIT-IDENTICAL."""
     pytest.importorskip("lightgbm")
     from lightgbm import LGBMRegressor
     from mlframe.training.composite import CompositeTargetEstimator
@@ -177,8 +170,7 @@ def test_lean_save_does_not_change_composite_target_predictions():
     _populate_strip_fields(entry)
 
     df = _make_holdout()
-    # CTE predict reads the raw base column from df_pre_pipeline; metadata carries no pipeline so
-    # predict_from_models hands the raw frame straight through.
+    # CTE predict reads the raw base column from df_pre_pipeline; metadata carries no pipeline so predict_from_models hands the raw frame straight through.
     metadata = {"cat_features": [], "columns": ["f0", "f1", "f2"]}
 
     res_fat, loaded_fat = _roundtrip_predict(entry, metadata, df, lean=False)

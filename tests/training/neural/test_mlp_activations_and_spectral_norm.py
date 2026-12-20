@@ -1,13 +1,10 @@
 """Tests for the 2026-05-27 MLP option additions:
 
-* ``generate_mlp(spectral_norm=True)`` -- wraps every Linear with
-  ``nn.utils.spectral_norm`` so each layer's weight has sigma_max <= 1
-  after power-iteration convergence.
-* ``activation_function=nn.GELU`` / ``nn.Mish`` -- accepted and produces
-  finite forward + backward.
-* ``activation_function=Snake`` -- custom periodic activation defined
-  in flat.py; finite forward + backward AND preserves periodic signal
-  better than monotonic activations.
+* ``generate_mlp(spectral_norm=True)`` -- wraps every Linear with ``nn.utils.spectral_norm`` so each layer's weight has sigma_max <= 1 after power-iteration
+  convergence.
+* ``activation_function=nn.GELU`` / ``nn.Mish`` -- accepted and produces finite forward + backward.
+* ``activation_function=Snake`` -- custom periodic activation defined in flat.py; finite forward + backward AND preserves periodic signal better than monotonic
+  activations.
 """
 
 from __future__ import annotations
@@ -71,10 +68,8 @@ def test_activation_with_spectral_norm(act) -> None:
 
 
 def test_spectral_norm_bounds_linear_sigma_to_one() -> None:
-    """After power-iteration convergence, every Linear weight matrix's
-    largest singular value must equal 1.0 (within numerical tolerance).
-    This is the formal Lipschitz-1 guarantee that motivates SN: composes
-    with Lipschitz activations to give a globally Lipschitz network.
+    """After power-iteration convergence, every Linear weight matrix's largest singular value must equal 1.0 (within numerical tolerance). This is the formal
+    Lipschitz-1 guarantee that motivates SN: composes with Lipschitz activations to give a globally Lipschitz network.
     """
     torch.manual_seed(2)
     net = generate_mlp(
@@ -123,26 +118,20 @@ def test_spectral_norm_off_no_constraint() -> None:
     for m in net.modules():
         if isinstance(m, nn.Linear):
             sigmas.append(float(torch.linalg.matrix_norm(m.weight.detach(), ord=2)))
-    # Without SN, at least one Linear should differ noticeably from 1.0
-    # (default init does not target sigma=1).
+    # Without SN, at least one Linear should differ noticeably from 1.0 (default init does not target sigma=1).
     assert (
         max(abs(s - 1.0) for s in sigmas) > 0.05
     ), f"SN=False net's Linear sigmas {sigmas} all ~1.0; either the init was unusually lucky or SN-off path was not honoured."
 
 
 def test_snake_periodic_fit_finite_and_no_worse_than_tanh() -> None:
-    """Smoke check on a slow-periodic target (period = 4 in input
-    space). Snake activation should AT LEAST match Tanh's fit and
-    typically beat it; testing only "no worse than" because Adam +
-    300 epochs is not guaranteed to converge to the global optimum
-    on either side. The hard claim (Snake's periodicity helps fast-
-    period targets) is validated empirically in the literature; this
-    test catches gross regression on the Snake forward.
+    """Smoke check on a slow-periodic target (period = 4 in input space). Snake activation should AT LEAST match Tanh's fit and typically beat it; testing only "no
+    worse than" because Adam + 300 epochs is not guaranteed to converge to the global optimum on either side. The hard claim (Snake's periodicity helps fast-period
+    targets) is validated empirically in the literature; this test catches gross regression on the Snake forward.
     """
     torch.manual_seed(0)
     np.random.seed(0)
-    # Slow-period target: y = sin(pi/2 * x) on [-2, 2] -> period 4,
-    # i.e. half a cycle visible. Both activations can fit this.
+    # Slow-period target: y = sin(pi/2 * x) on [-2, 2] -> period 4, i.e. half a cycle visible. Both activations can fit this.
     N = 2000
     x = np.linspace(-2.0, 2.0, N).reshape(-1, 1).astype(np.float32)
     y = np.sin(0.5 * np.pi * x).astype(np.float32)
@@ -176,17 +165,14 @@ def test_snake_periodic_fit_finite_and_no_worse_than_tanh() -> None:
 
     loss_tanh, _ = _train(nn.Tanh)
     loss_snake, _ = _train(Snake)
-    # Both must produce finite finite training losses, and Snake must
-    # not be dramatically worse than Tanh (loose 2x ceiling). Snake's
-    # periodicity advantage on fast-period targets is a separate
-    # empirical claim left to bench scripts.
+    # Both must produce finite finite training losses, and Snake must not be dramatically worse than Tanh (loose 2x ceiling). Snake's periodicity advantage on
+    # fast-period targets is a separate empirical claim left to bench scripts.
     assert np.isfinite(loss_tanh) and np.isfinite(loss_snake)
     assert loss_snake < max(loss_tanh * 2.0, 0.5), f"Snake fit looks broken: snake={loss_snake:.4g} vs tanh={loss_tanh:.4g}"
 
 
 def test_snake_learnable_alpha_trains() -> None:
-    """``alpha_learnable=True`` exposes alpha as a Parameter that
-    receives gradients."""
+    """``alpha_learnable=True`` exposes alpha as a Parameter that receives gradients."""
     torch.manual_seed(0)
     snake = Snake(alpha=1.0, alpha_learnable=True)
     assert isinstance(snake.alpha, nn.Parameter)
@@ -198,8 +184,7 @@ def test_snake_learnable_alpha_trains() -> None:
 
 
 def test_snake_fixed_alpha_no_gradient() -> None:
-    """Default ``alpha_learnable=False`` registers alpha as a buffer
-    (no gradient flow)."""
+    """Default ``alpha_learnable=False`` registers alpha as a buffer (no gradient flow)."""
     snake = Snake(alpha=1.5, alpha_learnable=False)
     assert not isinstance(snake.alpha, nn.Parameter)
     # Buffer is in state_dict but not parameters

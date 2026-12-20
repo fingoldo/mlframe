@@ -1,10 +1,9 @@
 """The information-theoretic family, one arm per scorer, so "MRMR" stops standing for all of them.
 
-The roster had one `mrmr` arm. That arm is a particular implementation -- Fleuret's CMIM-style relevance,
-its own binning, its own synergy prefilter and gates -- and every conclusion drawn from it was being read
-as a conclusion about the whole family. Brown et al. (JMLR 2012) showed the family is a set of distinct
-criteria that disagree exactly where it matters: on redundancy, on synergy, and on how a candidate is
-judged against the set already chosen. So the family is measured one criterion at a time.
+The roster had one `mrmr` arm. That arm is a particular implementation -- Fleuret's CMIM-style relevance, its own binning, its own synergy prefilter and gates
+-- and every conclusion drawn from it was being read as a conclusion about the whole family. Brown et al. (JMLR 2012) showed the family is a set of distinct
+criteria that disagree exactly where it matters: on redundancy, on synergy, and on how a candidate is judged against the set already chosen. So the family is
+measured one criterion at a time.
 
 Two halves.
 
@@ -16,16 +15,13 @@ two CRITERIA and not between two implementations. JMIM and RelaxMRMR use this re
 CMIM is derived exactly from the JMIM kernel by the chain rule, `I(X; Y | Z) = I(X, Z; Y) - I(Z; Y)`,
 rather than written a third time.
 
-**The MRMR class's own variants**, which are the other half of the plan's question -- MRMR as an
-ALGORITHM versus MRMR as this repository's IMPLEMENTATION with its gates. The `pld` relevance path, the
-RelaxMRMR term switched on inside MRMR, the tree-rescued subclass, the cluster-medoid `CorrelatedFeaturesSelector`
+**The MRMR class's own variants**, which are the other half of the plan's question -- MRMR as an ALGORITHM versus MRMR as this repository's IMPLEMENTATION with
+its gates. The `pld` relevance path, the RelaxMRMR term switched on inside MRMR, the tree-rescued subclass, the cluster-medoid `CorrelatedFeaturesSelector`
 wrapper with expansion on and off, and `StabilityMRMR`.
 
-Each arm's `score_kind` was set by running it and looking at what it exposes, not by reading its
-docstring. The greedy variants return their selection order. `CorrelatedFeaturesSelector` returns its support SORTED
-BY INDEX -- a set, not an order -- so it declares `none`; publishing that as a selection order would score
-column position. `StabilityMRMR` exposes a selection probability for every column, which is a genuine
-continuous score.
+Each arm's `score_kind` was set by running it and looking at what it exposes, not by reading its docstring. The greedy variants return their selection order.
+`CorrelatedFeaturesSelector` returns its support SORTED BY INDEX -- a set, not an order -- so it declares `none`; publishing that as a selection order would
+score column position. `StabilityMRMR` exposes a selection probability for every column, which is a genuine continuous score.
 """
 
 from __future__ import annotations
@@ -57,10 +53,9 @@ def _target_codes(y: np.ndarray) -> np.ndarray:
 class InformationGreedyArm(BaseArm):
     """Greedy forward selection under one information-theoretic criterion, on one shared binning.
 
-    The returned order is the order the criterion picked columns in; the support is its first `k`. There is
-    no score for a column the greedy loop never reached, so the kind is `selection_order`, and the whole
-    order is published rather than only the first `k` so a matched-K comparison at `2k` or `5k` still has
-    something to read.
+    The returned order is the order the criterion picked columns in; the support is its first `k`. There is no score for a column the greedy loop never reached, so
+    the kind is `selection_order`, and the whole order is published rather than only the first `k` so a matched-K comparison at `2k` or `5k` still has something to
+    read.
     """
 
     score_kind = "selection_order"
@@ -72,8 +67,7 @@ class InformationGreedyArm(BaseArm):
         self.k = int(k)
         self.n_bins = int(n_bins)
         self.relax_alpha = float(relax_alpha)
-        # How far the greedy loop runs. Past `k` only to feed the wider matched-K rows, and capped because
-        # RelaxMRMR's cost grows with the square of the chosen set.
+        # How far the greedy loop runs. Past `k` only to feed the wider matched-K rows, and capped because RelaxMRMR's cost grows with the square of the chosen set.
         self.max_order = None if max_order is None else int(max_order)
         self.name = f"it-{scorer}"
         self._cmim_cache: Dict[int, Tuple[int, float]] = {}
@@ -190,9 +184,8 @@ def _bare_mrmr(max_runtime_mins: float, random_seed: int) -> Any:
 class CorrelatedFeaturesSelectorArm(BaseArm):
     """MRMR inside the cluster-medoid `CorrelatedFeaturesSelector` wrapper, with cluster expansion on or off.
 
-    With `expand=True` a chosen medoid drags its whole cluster back in -- measured on a probe bed, it
-    returned the medoid AND its near-copy. That is the registry's default and the reason this arm exists
-    in both settings: whether expansion helps or merely widens is a question only a pair of arms answers.
+    With `expand=True` a chosen medoid drags its whole cluster back in -- measured on a probe bed, it returned the medoid AND its near-copy. That is the registry's
+    default and the reason this arm exists in both settings: whether expansion helps or merely widens is a question only a pair of arms answers.
 
     Its support comes back sorted by column index, which carries no order, so the kind is `none`.
     """

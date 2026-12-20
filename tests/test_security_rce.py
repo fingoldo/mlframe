@@ -45,8 +45,7 @@ def test_safe_unpickler_rejects_os_system_accepts_numpy_ndarray():
     class _AllowedRef:
         """Groups tests covering AllowedRef."""
         def __reduce__(self):
-            # Just reference numpy.core.multiarray.array constructor-like callable.
-            # We use np.array via __reduce__ returning (np.asarray, ([1,2,3],))
+            # Just reference numpy.core.multiarray.array constructor-like callable. We use np.array via __reduce__ returning (np.asarray, ([1,2,3],))
             import numpy as _np
 
             return (_np.asarray, ([1, 2, 3],))
@@ -68,8 +67,7 @@ def test_safe_unpickler_rejects_os_system_accepts_numpy_ndarray():
     buf2 = io.BytesIO()
     dill.dump(_Bad(), buf2)
     buf2.seek(0)
-    # The allowlist refuses os.system via the module-prefix gate -> dill.UnpicklingError
-    # whose message names the blocked global.
+    # The allowlist refuses os.system via the module-prefix gate -> dill.UnpicklingError whose message names the blocked global.
     with pytest.raises(dill.UnpicklingError) as exc:
         _SafeUnpickler(buf2).load()
     msg = str(exc.value)

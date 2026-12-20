@@ -29,8 +29,7 @@ import pandas as pd
 import polars as pl
 import pytest
 
-# Optional dep guard - the diagnostic itself imports lightgbm lazily;
-# tests that actually fit models need the library available.
+# Optional dep guard - the diagnostic itself imports lightgbm lazily; tests that actually fit models need the library available.
 pytest.importorskip("lightgbm")
 
 from mlframe.training.baselines.diagnostics import (
@@ -49,9 +48,8 @@ from mlframe.training.configs import BaselineDiagnosticsConfig
 
 
 def _make_dominant_regression(n: int = 600, seed: int = 0):
-    """Build a regression dataset where ``base`` carries ~95% of the
-    variance and the remaining features contribute small structural
-    signal. Mirrors the user's TVT_prev case from the original motivation.
+    """Build a regression dataset where ``base`` carries ~95% of the variance and the remaining features contribute small structural signal. Mirrors the user's
+    TVT_prev case from the original motivation.
     """
     rng = np.random.default_rng(seed)
     base = rng.normal(loc=10.0, scale=3.0, size=n)
@@ -110,8 +108,7 @@ class TestBaselineDiagnosticsConfig:
         )
 
     def test_dict_construction_via_baseconfig(self) -> None:
-        # BaseConfig allows extra fields with a warning; pure dict construction
-        # still produces a valid config.
+        # BaseConfig allows extra fields with a warning; pure dict construction still produces a valid config.
         """Dict construction via baseconfig."""
         cfg = BaselineDiagnosticsConfig(**{"ablation_top_k": 3, "sample_n": 1000})
         assert cfg.ablation_top_k == 3
@@ -267,8 +264,7 @@ class TestRegressionHappyPath:
         self,
         report: BaselineDiagnosticsReport,
     ) -> None:
-        # The dominant feature MUST come out on top of the ablation
-        # ranking. If it doesn't, the diagnostic is broken.
+        # The dominant feature MUST come out on top of the ablation ranking. If it doesn't, the diagnostic is broken.
         """Ablation ranks base first."""
         assert report.ablation, "ablation should not be empty"
         top = report.ablation[0]
@@ -297,9 +293,8 @@ class TestRegressionHappyPath:
         self,
         report: BaselineDiagnosticsReport,
     ) -> None:
-        # Synthetic structure has a clear dominant feature; init_score
-        # baseline catches most of it but not all (residual structural
-        # signal in x1/x2). Should land somewhere actionable.
+        # Synthetic structure has a clear dominant feature; init_score baseline catches most of it but not all (residual structural signal in x1/x2). Should land
+        # somewhere actionable.
         """Recommendation high potential."""
         assert report.composite_recommendation in ("high_potential", "unlikely_to_help"), (
             f"got {report.composite_recommendation}: {report.composite_recommendation_reason}"
@@ -338,10 +333,8 @@ class TestBinaryHappyPath:
     def test_init_score_baseline_runs_for_binary(self) -> None:
         """init_score baseline IS now meaningful for binary
         classification: dominant feature is squashed -> logit and
-        passed as LightGBM init_score so the booster learns the
-        residual logit. With a strong logit feature like the one
-        in _make_dominant_binary, init_score baseline AUC should
-        match raw AUC closely (recommendation: unlikely_to_help)."""
+        passed as LightGBM init_score so the booster learns the residual logit. With a strong logit feature like the one in _make_dominant_binary, init_score baseline
+        AUC should match raw AUC closely (recommendation: unlikely_to_help)."""
         df, feats, y = _make_dominant_binary(n=1500)
         cfg = BaselineDiagnosticsConfig(
             quick_model_n_estimators=80,
@@ -361,9 +354,8 @@ class TestBinaryHappyPath:
         assert rep.init_score_baseline.feature_used == "base"
         # init_score baseline AUC should be in [0.5, 1.0].
         assert 0.5 < rep.init_score_baseline.metric <= 1.0
-        # On synthetic data with a 3*base logit signal, the init_score
-        # path should be close to raw AUC -- not necessarily within
-        # 1pct but at least within the same ballpark.
+        # On synthetic data with a 3*base logit signal, the init_score path should be close to raw AUC -- not necessarily within 1pct but at least within the same
+        # ballpark.
         assert abs(rep.init_score_baseline.delta_vs_raw_pct) < 20
 
 
@@ -390,8 +382,7 @@ class TestNoDominantFeature:
             target_name="y",
         )
         assert rep.skipped is False
-        # No dominant feature ⇒ recommendation should land on
-        # unlikely_to_help or marginal (NOT high_potential).
+        # No dominant feature ⇒ recommendation should land on unlikely_to_help or marginal (NOT high_potential).
         assert rep.composite_recommendation in ("unlikely_to_help", "marginal"), f"got {rep.composite_recommendation}: {rep.composite_recommendation_reason}"
 
 
@@ -573,10 +564,9 @@ class TestRecommendationClassifier:
 
 def test_fit_and_report_survives_string_categorical_features():
     """Regression: a train frame carrying OBJECT/STRING categorical feature columns must NOT crash the quick-model
-    fit. LightGBM rejects object columns ("pandas dtypes must be int, float or bool") even when they are named in
-    categorical_feature -- it needs pandas 'category' dtype. Pre-fix the whole diagnostic was silently skipped
-    (broad-except-swallowed) for such frames; fit_and_report now casts the declared string categoricals to 'category'
-    once (via assign, no whole-frame copy) so the ablation runs. The caller's frame must stay unmutated."""
+    fit. LightGBM rejects object columns ("pandas dtypes must be int, float or bool") even when they are named in categorical_feature -- it needs pandas 'category'
+    dtype. Pre-fix the whole diagnostic was silently skipped (broad-except-swallowed) for such frames; fit_and_report now casts the declared string categoricals to
+    'category' once (via assign, no whole-frame copy) so the ablation runs. The caller's frame must stay unmutated."""
     import numpy as np
     import pandas as pd
     from mlframe.training.configs import BaselineDiagnosticsConfig
@@ -607,8 +597,7 @@ def test_fit_and_report_survives_string_categorical_features():
     # Not skipped, and the ablation actually ran (proves the quick LightGBM fit succeeded on the string cats).
     assert d.get("status") != "skipped", d.get("reason")
     assert len(d.get("ablation", [])) >= 1
-    # Caller frame is untouched (no in-place category cast on the possibly-huge input). Compared
-    # against the dtype captured before the call rather than hardcoded `object`: pandas' opt-in
-    # future string dtype makes `df[c] = rng.choice(...)` infer StringDtype instead of object on
-    # some versions/configs -- the real invariant is "unchanged by fit_and_report".
+    # Caller frame is untouched (no in-place category cast on the possibly-huge input). Compared against the dtype captured before the call rather than hardcoded
+    # `object`: pandas' opt-in future string dtype makes `df[c] = rng.choice(...)` infer StringDtype instead of object on some versions/configs -- the real invariant
+    # is "unchanged by fit_and_report".
     assert df["cat0"].dtype == cat0_dtype_before

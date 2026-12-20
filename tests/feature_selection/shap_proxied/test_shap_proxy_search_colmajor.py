@@ -1,10 +1,8 @@
 """Parity tests for the column-major brute-force kernels.
 
-``_topn_fixed_r_colmajor`` and ``_topn_fixed_r_parallel_colmajor`` operate on a ``(f, n)`` phi
-(transpose of the row-major ``(n, f)`` form) so each feature column is a contiguous row, turning
-the inner ``phi[t, fcol]`` strided read into a unit-stride read. These tests pin bit-identical
-output against the row-major kernels across every metric and a sweep of cardinalities so the
-optimisation never silently changes the ranking.
+``_topn_fixed_r_colmajor`` and ``_topn_fixed_r_parallel_colmajor`` operate on a ``(f, n)`` phi (transpose of the row-major ``(n, f)`` form) so each feature
+column is a contiguous row, turning the inner ``phi[t, fcol]`` strided read into a unit-stride read. These tests pin bit-identical output against the row-major
+kernels across every metric and a sweep of cardinalities so the optimisation never silently changes the ranking.
 """
 
 from __future__ import annotations
@@ -35,10 +33,9 @@ def test_colmajor_matches_rowmajor_per_cardinality(metric_code, r):
     tc_row, tl_row = _topn_fixed_r(phi, base, y, combos, metric_code, 10)
     tc_col, tl_col = _topn_fixed_r_colmajor(phi_T, base, y, combos, metric_code, 10)
 
-    # Same arithmetic in the same row-order; under fastmath, numba is free to reorder the FMA in
-    # ``margin[t] = base[t] + main_sum[t] + phi[..., t]`` between layouts, so per-element loss
-    # results can differ by ~1 ULP (~2e-16). Top-N membership (as a set of feature tuples) must
-    # be identical and per-loss values must agree to 1e-12 relative.
+    # Same arithmetic in the same row-order; under fastmath, numba is free to reorder the FMA in ``margin[t] = base[t] + main_sum[t] + phi[..., t]`` between layouts,
+    # so per-element loss results can differ by ~1 ULP (~2e-16). Top-N membership (as a set of feature tuples) must be identical and per-loss values must agree to
+    # 1e-12 relative.
     row_set = {tuple(c.tolist()) for c in tc_row}
     col_set = {tuple(c.tolist()) for c in tc_col}
     assert row_set == col_set, f"top-N sets differ: row={row_set} col={col_set}"

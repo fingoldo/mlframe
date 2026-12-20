@@ -1,10 +1,8 @@
 """Regression tests for two ShapProxiedFS fit-pipeline helpers.
 
-* ``_inject_operand_pairs``: a synergistic operand pair with no measured proxy loss must NOT be
-  injected with a fabricated optimistic loss (the pre-fix ``candidates[0][0]`` stand-in) that could
-  sort to the front and win selection; it goes in at +inf so it can never win.
-* ``_apply_min_selected_ratio``: the ``len(c)/n_proxy_cols`` filter must not raise ZeroDivisionError
-  when ``n_proxy_cols == 0``.
+* ``_inject_operand_pairs``: a synergistic operand pair with no measured proxy loss must NOT be injected with a fabricated optimistic loss (the pre-fix
+  ``candidates[0][0]`` stand-in) that could sort to the front and win selection; it goes in at +inf so it can never win.
+* ``_apply_min_selected_ratio``: the ``len(c)/n_proxy_cols`` filter must not raise ZeroDivisionError when ``n_proxy_cols == 0``.
 """
 
 from __future__ import annotations

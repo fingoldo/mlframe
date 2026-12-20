@@ -1,7 +1,6 @@
 """Error-path coverage for train_mlframe_models_suite() entry validation.
 
-Exercises the four explicit raise branches in src/mlframe/training/core/main.py
-that previously had no test (E-P1.3). All four cases short-circuit before any
+Exercises the four explicit raise branches in src/mlframe/training/core/main.py that previously had no test (E-P1.3). All four cases short-circuit before any
 expensive setup, so the tests are sub-second.
 """
 
@@ -16,8 +15,7 @@ from mlframe.training.core.main import train_mlframe_models_suite
 class _DummyExtractor:
     """Minimal stand-in for the FeaturesAndTargetsExtractor protocol.
 
-    Validation raises before the extractor is touched, so we never need a
-    real one - we just need *something* non-None where applicable.
+    Validation raises before the extractor is touched, so we never need a real one - we just need *something* non-None where applicable.
     """
 
     def build_targets(self, *_args, **_kwargs):

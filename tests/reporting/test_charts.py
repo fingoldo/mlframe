@@ -55,9 +55,8 @@ class TestCalibrationSpec:
         assert len(spec.panels) == 1
 
     def test_legend_sits_inside_the_lower_right_corner_not_pushed_outside(self):
-        """The reliability scatter's legend used to be pushed OUTSIDE the panel (legend_outside=True),
-        wasting a wide strip of blank margin next to the colorbar. The curve runs corner-to-corner, so
-        the lower-right corner is reliably empty of data -- the legend now parks there, INSIDE the panel."""
+        """The reliability scatter's legend used to be pushed OUTSIDE the panel (legend_outside=True), wasting a wide strip of blank margin next to the colorbar. The curve
+        runs corner-to-corner, so the lower-right corner is reliably empty of data -- the legend now parks there, INSIDE the panel."""
         spec = build_calibration_spec(
             freqs_predicted=np.linspace(0.05, 0.95, 10),
             freqs_true=np.linspace(0.0, 1.0, 10),
@@ -126,10 +125,8 @@ class TestCalibrationSpec:
         assert scatter.y_err is None
 
     def test_bubble_area_capped_for_dominant_bin(self):
-        # One bin holds ~99.9% of the mass. The legacy 5000*h/sum scaling would give it an
-        # area ~5000, occluding every neighbour. Above MAX_BUBBLE_AREA the area is sqrt-
-        # compressed toward the cap, so the dominant bin is far smaller than the raw value
-        # yet still the largest point.
+        # One bin holds ~99.9% of the mass. The legacy 5000*h/sum scaling would give it an area ~5000, occluding every neighbour. Above MAX_BUBBLE_AREA the area is
+        # sqrt-compressed toward the cap, so the dominant bin is far smaller than the raw value yet still the largest point.
         """Bubble area capped for dominant bin."""
         from mlframe.reporting.charts.calibration import MAX_BUBBLE_AREA
 
@@ -187,9 +184,8 @@ class TestReliabilityCiToggleWiring:
         return y_true, y_pred
 
     def _spy_build_calibration_spec(self, monkeypatch, captured):
-        # build_calibration_spec is imported lazily inside show_calibration_plot; patch it at
-        # its definition module so the lazy import resolves to the spy. Capture the ORIGINAL
-        # reference before patching so the spy does not call itself (recursion).
+        # build_calibration_spec is imported lazily inside show_calibration_plot; patch it at its definition module so the lazy import resolves to the spy. Capture the
+        # ORIGINAL reference before patching so the spy does not call itself (recursion).
         """Helper: Spy build calibration spec."""
         import mlframe.reporting.charts.calibration as cal_mod
 
@@ -264,9 +260,8 @@ def _fake_audit():
 class TestRegressionSpec:
     """Groups tests for: TestRegressionSpec."""
     def test_returns_3_panel_grid(self):
-        """The (legacy single-figure adapter's) default template is SCATTER + RESID_HIST + RESID_VS_PRED
-        -- ERR_BY_DECILE was dropped from the default report entirely (it stays reachable via an explicit
-        panels_template)."""
+        """The (legacy single-figure adapter's) default template is SCATTER + RESID_HIST + RESID_VS_PRED -- ERR_BY_DECILE was dropped from the default report entirely (it
+        stays reachable via an explicit panels_template)."""
         rng = np.random.default_rng(0)
         y_true = rng.standard_normal(200)
         y_pred = y_true + rng.standard_normal(200) * 0.2
@@ -284,8 +279,7 @@ class TestRegressionSpec:
         assert isinstance(spec.panels[0][1], HistogramPanelSpec)
 
     def test_scatter_title_carries_metrics_and_spearman(self):
-        """The Spearman / heteroscedasticity diagnostic moved out of the
-        dropped 3rd panel into the scatter title (newline-separated)."""
+        """The Spearman / heteroscedasticity diagnostic moved out of the dropped 3rd panel into the scatter title (newline-separated)."""
         spec = build_regression_panel_spec(
             np.array([1.0, 2.0, 3.0]),
             np.array([1.1, 1.9, 3.2]),
@@ -300,8 +294,7 @@ class TestRegressionSpec:
         assert "Spearman(|resid|,preds)" in title
 
     def test_scatter_title_metrics_only_when_audit_missing(self):
-        """When the caller passes ``audit=None`` the scatter title is
-        exactly the metrics string -- no Spearman line is fabricated."""
+        """When the caller passes ``audit=None`` the scatter title is exactly the metrics string -- no Spearman line is fabricated."""
         spec = build_regression_panel_spec(
             np.array([1.0, 2.0, 3.0]),
             np.array([1.1, 1.9, 3.2]),

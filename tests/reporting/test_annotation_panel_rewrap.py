@@ -1,12 +1,10 @@
 """The free-text panel wrapped against a rectangle it had not been given yet.
 
-Constrained layout does not settle a cell's geometry until draw time, so the wrap computed while the panel
-is being built is measured against the pre-layout rectangle. That is conservative rather than broken -- the
-panel ends up WIDER, not narrower -- but on a figure whose siblings hand width back it left about a fifth
-of the cell empty and the text folded onto more lines than it needed.
+Constrained layout does not settle a cell's geometry until draw time, so the wrap computed while the panel is being built is measured against the pre-layout
+rectangle. That is conservative rather than broken -- the panel ends up WIDER, not narrower -- but on a figure whose siblings hand width back it left about a
+fifth of the cell empty and the text folded onto more lines than it needed.
 
-Rewrapping on the first draw recovers it, and must do so exactly once: the rewrap mutates the artist, which
-schedules another draw, which would rewrap again.
+Rewrapping on the first draw recovers it, and must do so exactly once: the rewrap mutates the artist, which schedules another draw, which would rewrap again.
 """
 
 from __future__ import annotations

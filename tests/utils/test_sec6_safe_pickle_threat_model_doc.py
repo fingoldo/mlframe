@@ -3,10 +3,8 @@
 The sha256 sidecar defends against accidental corruption / un-sidecar'd swaps, NOT against an attacker with directory write access who
 rewrites both payload and sidecar. This sensor pins that caveat so a future edit cannot silently drop the threat-model disclosure.
 
-The full caveat now lives in pyutilz.core.safe_pickle (the canonical shared implementation,
-2026-07-06); mlframe.utils.safe_pickle is a thin re-export shim whose own docstring just
-points there, so this sensor checks pyutilz's docstring (the actual source of truth) and
-mlframe's shim for the pointer.
+The full caveat now lives in pyutilz.core.safe_pickle (the canonical shared implementation, 2026-07-06); mlframe.utils.safe_pickle is a thin re-export shim
+whose own docstring just points there, so this sensor checks pyutilz's docstring (the actual source of truth) and mlframe's shim for the pointer.
 """
 
 import pyutilz.core.safe_pickle as pyutilz_sp

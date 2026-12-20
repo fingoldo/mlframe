@@ -1,14 +1,12 @@
 """Bit-identity regression for the ``name->index`` resolution in ``_fit_impl_core``.
 
-The fit body resolves target names and categorical-feature names to their column indices after
-``categorize_dataset``. It used to do this with ``[cols.index(col) for col in names]`` (O(C*P) -- a linear
-``list.index`` scan per name) and now uses a single ``name_to_idx = {c: i for i, c in enumerate(cols)}`` map
-(O(C+P)). The change is a pure refactor: same indices, same order, so a fit on a categorical+numeric frame
-must produce an unchanged selection.
+The fit body resolves target names and categorical-feature names to their column indices after ``categorize_dataset``. It used to do this with
+``[cols.index(col) for col in names]`` (O(C*P) -- a linear ``list.index`` scan per name) and now uses a single ``name_to_idx = {c: i for i, c in
+enumerate(cols)}`` map (O(C+P)). The change is a pure refactor: same indices, same order, so a fit on a categorical+numeric frame must produce an unchanged
+selection.
 
-These tests pin BOTH halves: the index-resolution invariant directly (old vs new on the same ``(cols,
-names)``), and a stable end-to-end selection on a frame where categorical columns drive the cat-FE path that
-``categorical_vars`` feeds.
+These tests pin BOTH halves: the index-resolution invariant directly (old vs new on the same ``(cols, names)``), and a stable end-to-end selection on a frame
+where categorical columns drive the cat-FE path that ``categorical_vars`` feeds.
 """
 
 from __future__ import annotations

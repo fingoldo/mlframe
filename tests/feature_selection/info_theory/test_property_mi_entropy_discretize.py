@@ -14,10 +14,9 @@ Covers ten algebraic / structural properties of ``entropy``, ``mi`` and
 9.  ``test_property_discretize_length_preserved`` - length is preserved.
 10. ``test_property_discretize_quantile_monotone``- sorted input -> non-decreasing bin codes.
 
-The underlying public ``mi`` / ``entropy`` take a ``factors_data`` matrix + frequency
-arrays respectively, so two tiny adapters here (``_mi_arrs`` / ``_entropy_arr``) lift
-them to the 1-D integer-array signature these properties are most naturally stated in.
-The adapters do not implement the math, they only marshal arguments.
+The underlying public ``mi`` / ``entropy`` take a ``factors_data`` matrix + frequency arrays respectively, so two tiny adapters here (``_mi_arrs`` /
+``_entropy_arr``) lift them to the 1-D integer-array signature these properties are most naturally stated in. The adapters do not implement the math, they only
+marshal arguments.
 """
 
 from __future__ import annotations
@@ -76,8 +75,7 @@ _SETTINGS = settings(
 # Adapters: lift the public APIs to a 1-D-array-only signature.
 # ---------------------------------------------------------------------------
 def _mi_arrs(x: np.ndarray, y: np.ndarray) -> float:
-    """``mi`` on two pre-binned 1-D integer arrays. Marshals into the factors_data
-    layout the public ``mi`` expects (one column per variable)."""
+    """``mi`` on two pre-binned 1-D integer arrays. Marshals into the factors_data layout the public ``mi`` expects (one column per variable)."""
     x = np.ascontiguousarray(x, dtype=np.int32)
     y = np.ascontiguousarray(y, dtype=np.int32)
     factors_data = np.column_stack([x, y]).astype(np.int32)
@@ -89,8 +87,7 @@ def _mi_arrs(x: np.ndarray, y: np.ndarray) -> float:
 
 
 def _entropy_arr(x: np.ndarray) -> float:
-    """Shannon entropy of a 1-D integer array, computed via the public ``entropy``
-    helper that consumes a frequency vector."""
+    """Shannon entropy of a 1-D integer array, computed via the public ``entropy`` helper that consumes a frequency vector."""
     if x.size == 0:
         return 0.0
     _, counts = np.unique(x, return_counts=True)
@@ -176,8 +173,7 @@ def test_property_entropy_uniform_max(k, seed):
     """Property entropy uniform max."""
     n = 1000
     rng = np.random.default_rng(seed)
-    # Build a balanced sample then shuffle, so the empirical distribution is
-    # genuinely uniform up to integer division (n // k * k of n samples).
+    # Build a balanced sample then shuffle, so the empirical distribution is genuinely uniform up to integer division (n // k * k of n samples).
     base = np.tile(np.arange(k, dtype=np.int32), n // k)
     rng.shuffle(base)
     h = _entropy_arr(base)

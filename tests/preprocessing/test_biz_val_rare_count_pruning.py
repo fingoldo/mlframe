@@ -1,9 +1,8 @@
 """biz_value test for ``preprocessing.rare_count_pruning`` (``collapse_rare_categories``, ``drop_rare_features``).
 
-The win (3rd_mercedes-benz-greener-manufacturing.md): on a small-N dataset, a categorical column with many
-rare (near-unique) values gives a tree model a near-infinite number of trivial single-row splits to overfit
-to -- pure noise memorization that hurts held-out generalization. Collapsing rare values into a single
-"other" bucket removes that overfitting surface while preserving the informative, well-populated categories.
+The win (3rd_mercedes-benz-greener-manufacturing.md): on a small-N dataset, a categorical column with many rare (near-unique) values gives a tree model a
+near-infinite number of trivial single-row splits to overfit to -- pure noise memorization that hurts held-out generalization. Collapsing rare values into a
+single "other" bucket removes that overfitting surface while preserving the informative, well-populated categories.
 """
 
 from __future__ import annotations
@@ -80,9 +79,8 @@ def test_drop_rare_features_flags_sparse_binary_indicator():
 def _make_target_aware_dataset(n: int, seed: int):
     """A rare-but-genuinely-informative category ("special") plus many rare-and-uninformative noise categories.
 
-    "special" occurs below the naive min_count floor but its target rate (0.9) is wildly different from the
-    0.1 baseline -- a real, distinctive rare signal. The ``noise_i`` categories occur at similar counts but
-    carry no signal (target rate matches baseline) -- genuinely safe to collapse.
+    "special" occurs below the naive min_count floor but its target rate (0.9) is wildly different from the 0.1 baseline -- a real, distinctive rare signal. The
+    ``noise_i`` categories occur at similar counts but carry no signal (target rate matches baseline) -- genuinely safe to collapse.
     """
     rng = np.random.default_rng(seed)
     groups = [f"noise_{i}" for i in range(n // 8)]

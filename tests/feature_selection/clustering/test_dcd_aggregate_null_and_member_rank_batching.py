@@ -1,21 +1,17 @@
-"""Wave 11 (Category 3) M7 + M9: two DCD swap-machinery loops (``_dcd_swap.py``) were serial
-Python-level per-draw / per-member loops despite an existing parallel kernel family
-(``_dcd_swap_null.py``) built for exactly this permutation-null shape but only wired to the MEMBER
-branch, and a batched-CMI dispatcher (``info_theory._cmi_cuda._cpu_cmi_loop_parallel``) that is safe for
-an arbitrary-width conditioning set (unlike the public ``conditional_mi_batched_dispatch``, whose default
-Y,Z-entropy-hoist fast path silently mis-handles multi-column Z).
+"""Wave 11 (Category 3) M7 + M9: two DCD swap-machinery loops (``_dcd_swap.py``) were serial Python-level per-draw / per-member loops despite an existing parallel
+kernel family (``_dcd_swap_null.py``) built for exactly this permutation-null shape but only wired to the MEMBER branch, and a batched-CMI dispatcher
+(``info_theory._cmi_cuda._cpu_cmi_loop_parallel``) that is safe for an arbitrary-width conditioning set (unlike the public ``conditional_mi_batched_dispatch``,
+whose default Y,Z-entropy-hoist fast path silently mis-handles multi-column Z).
 
 M7: the AGGREGATE-branch permutation null now batches via ``_member_null_cmi_prange``/``_member_null_mi_prange``
 (B >= 8), keeping the exact serial mutate-free loop below that threshold.
 M9: the anchor-refinement cluster-member relevance ranking now batches via
-``_dcd_member_rank_batch.batched_member_relevance``, falling back to the exact per-member loop on any
-failure.
+``_dcd_member_rank_batch.batched_member_relevance``, falling back to the exact per-member loop on any failure.
 
-Both are pure perf refactors -- the FE/MRMR selection-equivalence bar (not bit-identical) applies. This
-test drives the real ``MRMR.fit`` path (the ``dcd_swap_npermutations`` knob controls B, letting the SAME
-scenario exercise both the batched path (B=199, default) and the small-B serial fallback) and checks
-n_swaps / accepted branch / selected columns match a fixed pre-fix reference recorded from a clean-HEAD
-run of the identical fixture (mirrors ``test_dcd_swap_null_default_npermutations.py``'s fixture).
+Both are pure perf refactors -- the FE/MRMR selection-equivalence bar (not bit-identical) applies. This test drives the real ``MRMR.fit`` path (the
+``dcd_swap_npermutations`` knob controls B, letting the SAME scenario exercise both the batched path (B=199, default) and the small-B serial fallback) and
+checks n_swaps / accepted branch / selected columns match a fixed pre-fix reference recorded from a clean-HEAD run of the identical fixture (mirrors
+``test_dcd_swap_null_default_npermutations.py``'s fixture).
 """
 
 from __future__ import annotations
@@ -50,9 +46,8 @@ def _three_dups_plus_strong_frame(n: int = 4000, seed: int = 0):
 
 @pytest.mark.parametrize("seed", [0, 1, 2, 3, 4, 5])
 def test_dcd_swap_fires_and_selects_a_duplicate_at_default_npermutations(seed):
-    """B=199 (default) exercises the M7 batched aggregate-null path and the M9 batched member-rank path
-    together; every seed must still fire exactly one swap and select one of the near-duplicate columns
-    (the deterministic behavioral invariant a broken batching integration would break)."""
+    """B=199 (default) exercises the M7 batched aggregate-null path and the M9 batched member-rank path together; every seed must still fire exactly one swap and
+    select one of the near-duplicate columns (the deterministic behavioral invariant a broken batching integration would break)."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     X, y = _three_dups_plus_strong_frame(seed=seed)
@@ -74,9 +69,8 @@ def test_dcd_swap_fires_and_selects_a_duplicate_at_default_npermutations(seed):
 
 
 def test_dcd_swap_tiny_b_stays_on_serial_fallback_and_still_fires():
-    """B below ``_PARALLEL_MIN_B`` (8) must stay on the exact original serial mutate-free loop -- this is
-    the branch the batching fix must NOT touch -- and the swap must still fire (regression guard for the
-    branch-selection logic itself, not just the batched path)."""
+    """B below ``_PARALLEL_MIN_B`` (8) must stay on the exact original serial mutate-free loop -- this is the branch the batching fix must NOT touch -- and the swap
+    must still fire (regression guard for the branch-selection logic itself, not just the batched path)."""
     from mlframe.feature_selection.filters.mrmr import MRMR
     from mlframe.feature_selection.filters._dynamic_cluster_discovery._dcd_swap_null import _PARALLEL_MIN_B
 

@@ -97,6 +97,7 @@ def _hybrid_orth_family_variants_group4(
                 "MRMR.fit hybrid_orth CMIM FE raised %s: %s; " "continuing without CMIM columns.",
                 type(_cmim_exc).__name__,
                 _cmim_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -110,13 +111,9 @@ def _hybrid_orth_family_variants_group4_part3(
     _fe_family_on: Any, _y_np: Any, self: Any, X: Any, _hybrid_orth_pre_recipes: Any, verbose: Any, y: Any,
 ) -> tuple[Any, ...]:
     """Extracted block of ``_hybrid_orth_family_variants_group4`` (part 3); returns the names the caller still uses."""
-    # Layer 68 — PER-COLUMN SCORER AUTO-SELECTION across the
-    # Layer 21 / 65 / 66 / 67 scorer family (independent opt-in; does NOT
-    # require fe_hybrid_orth_enable). For each engineered column the
-    # bootstrap-LCB criterion picks the best scorer in
-    # {plug-in, KSG, copula, dCor} and uses ITS LCB for the cross-column
-    # ranking + selection. Engineered VALUES bit-equal to Layer 21 ->
-    # recipes reuse the ``orth_univariate`` kind.
+    # Layer 68 — PER-COLUMN SCORER AUTO-SELECTION across the Layer 21 / 65 / 66 / 67 scorer family (independent opt-in; does NOT require fe_hybrid_orth_enable). For
+    # each engineered column the bootstrap-LCB criterion picks the best scorer in {plug-in, KSG, copula, dCor} and uses ITS LCB for the cross-column ranking +
+    # selection. Engineered VALUES bit-equal to Layer 21 -> recipes reuse the ``orth_univariate`` kind.
     if _fe_family_on("fe_hybrid_orth_auto_scorer_enable", False):
         # Format-agnostic since the matrix-native FE seam (see triplet stage): skip-guard removed, runs on polars/pandas.
         try:
@@ -149,11 +146,8 @@ def _hybrid_orth_family_variants_group4_part3(
             _auto_n_boot = int(getattr(
                 self, "fe_hybrid_orth_auto_scorer_n_boot", 5,
             ))
-            # Same calibration as Layers 65 / 66 / 67: the chosen
-            # scorer often captures raw-x dependence as cleanly as
-            # the engineered column, so single-source uplift sits
-            # near 1.0; the 0.95 / 0.05 floors keep the gate from
-            # rejecting genuine wins on a sample-noise tick.
+            # Same calibration as Layers 65 / 66 / 67: the chosen scorer often captures raw-x dependence as cleanly as the engineered column, so single-source uplift sits
+            # near 1.0; the 0.95 / 0.05 floors keep the gate from rejecting genuine wins on a sample-noise tick.
             _auto_min_uplift = 0.95
             _auto_min_abs_mi_frac = 0.05
             _X_before_auto_cols = list(X.columns)
@@ -190,6 +184,7 @@ def _hybrid_orth_family_variants_group4_part3(
                 "MRMR.fit hybrid_orth auto-scorer FE raised %s: %s; " "continuing without auto-scorer columns.",
                 type(_auto_exc).__name__,
                 _auto_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -204,15 +199,10 @@ def _hybrid_orth_family_variants_group4_part2(
     _fe_family_on: Any, y: Any, self: Any, X: Any, _hybrid_orth_pre_recipes: Any, verbose: Any, _y_np: Any,
 ) -> tuple[Any, ...]:
     """Extracted block of ``_hybrid_orth_family_variants_group4`` (part 2); returns the names the caller still uses."""
-    # Layer 69 — ENSEMBLE-OF-SCORERS rank-fusion across the
-    # Layer 21 / 65 / 66 / 67 scorer family (independent opt-in; does NOT
-    # require fe_hybrid_orth_enable). Each requested scorer ranks every
-    # engineered column independently; the per-scorer ranks are fused via
-    # ``fe_hybrid_orth_ensemble_aggregator`` (mean_rank / borda_count /
-    # reciprocal_rank) and the consensus drives selection. Complementary
-    # to Layer 68: ensemble wins on AMBIGUOUS frames where the bootstrap-
-    # LCB per-column winner is unstable across seeds. Engineered VALUES
-    # bit-equal to Layer 21 -> recipes reuse the ``orth_univariate`` kind.
+    # Layer 69 — ENSEMBLE-OF-SCORERS rank-fusion across the Layer 21 / 65 / 66 / 67 scorer family (independent opt-in; does NOT require fe_hybrid_orth_enable). Each
+    # requested scorer ranks every engineered column independently; the per-scorer ranks are fused via ``fe_hybrid_orth_ensemble_aggregator`` (mean_rank / borda_count
+    # / reciprocal_rank) and the consensus drives selection. Complementary to Layer 68: ensemble wins on AMBIGUOUS frames where the bootstrap-LCB per-column winner is
+    # unstable across seeds. Engineered VALUES bit-equal to Layer 21 -> recipes reuse the ``orth_univariate`` kind.
     if _fe_family_on("fe_hybrid_orth_ensemble_enable", False):
         # Format-agnostic since the matrix-native FE seam (see triplet stage): skip-guard removed, runs on polars/pandas.
         try:
@@ -249,11 +239,8 @@ def _hybrid_orth_family_variants_group4_part2(
                 self, "fe_hybrid_orth_ensemble_scorers",
                 ("plug_in", "ksg", "copula", "dcor", "hsic"),
             ))
-            # Same gate calibration as Layers 65 / 66 / 67 / 68: the
-            # raw-x dependence is captured by the chosen scorers
-            # nearly as cleanly as the engineered column, so the
-            # uplift floor sits at 0.95 and the abs MI fraction at
-            # 0.05 to keep genuine borderline wins.
+            # Same gate calibration as Layers 65 / 66 / 67 / 68: the raw-x dependence is captured by the chosen scorers nearly as cleanly as the engineered column, so the
+            # uplift floor sits at 0.95 and the abs MI fraction at 0.05 to keep genuine borderline wins.
             _ens_min_uplift = 0.95
             _ens_min_abs_mi_frac = 0.05
             _X_before_ens_cols = list(X.columns)
@@ -292,6 +279,7 @@ def _hybrid_orth_family_variants_group4_part2(
                 "MRMR.fit hybrid_orth ensemble FE raised %s: %s; " "continuing without ensemble columns.",
                 type(_ens_exc).__name__,
                 _ens_exc,
+                exc_info=True,  # the stack names the allocation or the scorer that failed; the message alone did not
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -323,18 +311,11 @@ def _hybrid_orth_family_variants_group4_part1(
     _fe_family_on: Any, _y_np: Any, self: Any, X: Any, _hybrid_orth_pre_recipes: Any, verbose: Any,
 ) -> tuple[Any, ...]:
     """Extracted block of ``_hybrid_orth_family_variants_group4`` (part 1); returns the names the caller still uses."""
-    # Layer 76 — META-SCORER auto-selection that LEARNS from
-    # cheap signal characteristics ("data fingerprints") and dispatches
-    # to the predicted-best scorer of the Layer 21 / 65 / 66 / 67 / 71 /
-    # 72 / 74 family (sibling module ``_orthogonal_meta_scorer_fe``).
-    # Independent opt-in (does NOT require fe_hybrid_orth_enable). Where
-    # Layer 68 (per-column bootstrap LCB) and Layer 69 (rank fusion) run
-    # ALL scorers and let a meta-criterion pick, Layer 76 spends a small
-    # fixed budget on cheap fingerprints + a deterministic 5-rule cascade
-    # distilled from the L75 empirical matrix, then runs ONLY the
-    # predicted-best scorer. Wall-clock saving roughly n_scorers - 1 vs
-    # L68/L69. Engineered VALUES bit-equal to Layer 21 -> recipes reuse
-    # the ``orth_univariate`` kind.
+    # Layer 76 — META-SCORER auto-selection that LEARNS from cheap signal characteristics ("data fingerprints") and dispatches to the predicted-best scorer of the
+    # Layer 21 / 65 / 66 / 67 / 71 / 72 / 74 family (sibling module ``_orthogonal_meta_scorer_fe``). Independent opt-in (does NOT require fe_hybrid_orth_enable).
+    # Where Layer 68 (per-column bootstrap LCB) and Layer 69 (rank fusion) run ALL scorers and let a meta-criterion pick, Layer 76 spends a small fixed budget on
+    # cheap fingerprints + a deterministic 5-rule cascade distilled from the L75 empirical matrix, then runs ONLY the predicted-best scorer. Wall-clock saving roughly
+    # n_scorers - 1 vs L68/L69. Engineered VALUES bit-equal to Layer 21 -> recipes reuse the ``orth_univariate`` kind.
     if _fe_family_on("fe_hybrid_orth_meta_enable", False):
         # Format-agnostic since the matrix-native FE seam (see triplet stage): skip-guard removed, runs on polars/pandas.
         try:
@@ -361,11 +342,8 @@ def _hybrid_orth_family_variants_group4_part1(
             _meta_force = getattr(
                 self, "fe_hybrid_orth_meta_force_scorer", None,
             )
-            # Same calibration as Layers 65 / 66 / 67 / 68 / 69: the
-            # scorer captures raw-x dependence nearly as cleanly as
-            # the engineered column, so single-source uplift sits near
-            # 1.0; 0.95 / 0.05 floors keep the gate from rejecting
-            # genuine wins on a sample-noise tick.
+            # Same calibration as Layers 65 / 66 / 67 / 68 / 69: the scorer captures raw-x dependence nearly as cleanly as the engineered column, so single-source uplift sits
+            # near 1.0; 0.95 / 0.05 floors keep the gate from rejecting genuine wins on a sample-noise tick.
             _meta_min_uplift = 0.95
             _meta_min_abs_mi_frac = 0.05
             _X_before_meta_cols = list(X.columns)
@@ -375,9 +353,8 @@ def _hybrid_orth_family_variants_group4_part1(
             ) = fe_decide_on_subsample(
                 hybrid_orth_mi_meta_fe_with_recipes,
                 X, _y_for_meta,
-                # hybrid_orth_mi_meta_fe_with_recipes returns (X_aug, scores, recipes, chosen, fp): recipes at
-                # index 2, not last (fe_decide_on_subsample's default). Without this, the wrapper reads `fp`
-                # (a dict) as the recipe list and `for r in recipes: r.name` fails on its string keys.
+                # hybrid_orth_mi_meta_fe_with_recipes returns (X_aug, scores, recipes, chosen, fp): recipes at index 2, not last (fe_decide_on_subsample's default). Without this,
+                # the wrapper reads `fp` (a dict) as the recipe list and `for r in recipes: r.name` fails on its string keys.
                 recipes_at=2,
                 subsample_n=int(getattr(self, "fe_check_pairs_subsample_n", 0) or 0),
                 subsample_seed=int(getattr(self, "random_seed", 0) or 0),
@@ -406,8 +383,7 @@ def _hybrid_orth_family_variants_group4_part1(
                         len(_meta_appended),
                         _meta_appended[:8],
                     )
-            # Expose the chosen scorer + fingerprint for downstream
-            # audit / debug (also survives pickle because plain attrs).
+            # Expose the chosen scorer + fingerprint for downstream audit / debug (also survives pickle because plain attrs).
             self.hybrid_orth_meta_chosen_scorer_ = _meta_chosen
             self.hybrid_orth_meta_fingerprint_ = dict(_meta_fp)
         except Exception as _meta_exc:
@@ -415,6 +391,7 @@ def _hybrid_orth_family_variants_group4_part1(
                 "MRMR.fit hybrid_orth meta-scorer FE raised %s: %s; " "continuing without meta-scorer columns.",
                 type(_meta_exc).__name__,
                 _meta_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 

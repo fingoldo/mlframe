@@ -1,12 +1,10 @@
 """MC-dropout predictive spread for torch neural nets (Workstream B1).
 
-Keeps ONLY the dropout modules stochastic at inference (everything else, incl. BatchNorm/LayerNorm, stays
-in eval so running stats are not corrupted), runs ``n`` forward passes, and returns the predictive mean +
-spread. The spread is an APPROXIMATE, UNCALIBRATED variational estimate (Gal & Ghahramani) -- its scale
-depends on the dropout rate, which was tuned for regularisation, not uncertainty -- so it ships as a
-diagnostic / a conditional-scale input to conformal, never as a standalone calibrated interval. For
-classification, prefer predictive entropy / BALD over the std of probabilities (std on a bounded simplex is
-not meaningful); ``predictive_entropy`` is provided.
+Keeps ONLY the dropout modules stochastic at inference (everything else, incl. BatchNorm/LayerNorm, stays in eval so running stats are not corrupted), runs
+``n`` forward passes, and returns the predictive mean + spread. The spread is an APPROXIMATE, UNCALIBRATED variational estimate (Gal & Ghahramani) -- its scale
+depends on the dropout rate, which was tuned for regularisation, not uncertainty -- so it ships as a diagnostic / a conditional-scale input to conformal, never
+as a standalone calibrated interval. For classification, prefer predictive entropy / BALD over the std of probabilities (std on a bounded simplex is not
+meaningful); ``predictive_entropy`` is provided.
 
 No-op-safe: a model with no dropout layers returns spread ~0 (mean over identical passes).
 """
@@ -33,14 +31,12 @@ def _set_dropout_train(module) -> int:
 def mc_dropout_predict(module: Any, X: Any, *, n: int = 16) -> tuple[np.ndarray, np.ndarray, int]:
     """Return ``(mean, std, n_dropout_layers)`` over ``n`` stochastic-dropout forward passes.
 
-    ``module`` is a ``torch.nn.Module``; ``X`` a tensor it accepts. The module's original train/eval mode is
-    restored on exit. ``mean``/``std`` are numpy arrays shaped like one forward pass. ``n_dropout_layers==0``
-    means the spread is ~0 (no stochasticity) -- the caller can treat that as "MC-dropout unavailable".
+    ``module`` is a ``torch.nn.Module``; ``X`` a tensor it accepts. The module's original train/eval mode is restored on exit. ``mean``/``std`` are numpy arrays
+    shaped like one forward pass. ``n_dropout_layers==0`` means the spread is ~0 (no stochasticity) -- the caller can treat that as "MC-dropout unavailable".
 
     NOTE: ``std`` is the POPULATION standard deviation over the ``n`` passes (numpy default ``ddof=0``). For
-    small ``n`` this is a low-biased estimate of the true predictive sd (it divides by ``n`` rather than
-    ``n-1``); do NOT treat it as a calibrated sample sd. This is a diagnostic spread, so the bias is
-    acceptable, but a consumer computing calibrated intervals should either use a large ``n`` or rescale by
+    small ``n`` this is a low-biased estimate of the true predictive sd (it divides by ``n`` rather than ``n-1``); do NOT treat it as a calibrated sample sd. This
+    is a diagnostic spread, so the bias is acceptable, but a consumer computing calibrated intervals should either use a large ``n`` or rescale by
     ``sqrt(n/(n-1))``.
     """
     import torch

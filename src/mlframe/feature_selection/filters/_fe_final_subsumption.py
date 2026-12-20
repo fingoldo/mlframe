@@ -4,9 +4,10 @@ The earlier stages each judge a candidate against the survivors they can see at 
 end up redundant once a later stage has added the compound that carries its signal, and a later stage can re-admit a column an earlier
 one dropped. This pass runs after every stage has finished, so the verdict is taken against the final set of multi-source compounds.
 
-A column is dropped when the conditional information it carries about the target, given all the compounds, collapses to the
-permutation floor (the same information-theoretic verdict the retention pass uses). Compounds themselves are never dropped, and with no
-compound present nothing is dropped.
+A column is dropped when the conditional information it carries about the target, given all the compounds, collapses to the permutation floor (the same
+information-theoretic verdict the retention pass uses). Compounds themselves are never dropped, and with no compound present nothing is dropped. A column
+whose own marginal information could not clear that floor is kept: the test cannot tell it from a subsumed one, and dropping it would remove a selected
+column on a verdict without power.
 """
 
 from __future__ import annotations
@@ -48,6 +49,7 @@ def final_subsumption_prune(
             y_binned=np.asarray(y_binned).ravel(),
             y_continuous=y_continuous,
             seed=seed,
+            keep_underpowered=True,
         ):
             dropped.append(name)
     return dropped

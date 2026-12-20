@@ -1,8 +1,6 @@
-"""mrmr_audit_2026-07-20 edge_cases.md #147: a GPU-resident kernel handed a CPU (numpy, not cupy)
-array by mistake must fail loudly, not silently produce a wrong numeric result via numpy's
-duck-typed broadcasting. ``_renumber_joint_gpu`` documents its contract as 'ALREADY-RESIDENT
-integer class arrays' -- calling it directly with plain numpy.ndarray inputs (bypassing the normal
-dispatch that guarantees a cupy array) must raise immediately rather than silently misbehave."""
+"""mrmr_audit_2026-07-20 edge_cases.md #147: a GPU-resident kernel handed a CPU (numpy, not cupy) array by mistake must fail loudly, not silently produce a wrong
+numeric result via numpy's duck-typed broadcasting. ``_renumber_joint_gpu`` documents its contract as 'ALREADY-RESIDENT integer class arrays' -- calling it
+directly with plain numpy.ndarray inputs (bypassing the normal dispatch that guarantees a cupy array) must raise immediately rather than silently misbehave."""
 
 from __future__ import annotations
 

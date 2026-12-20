@@ -1,11 +1,10 @@
 """biz_value test for ``evaluation.label_correlation_rerank``.
 
 Source: 2nd_santander-product-recommendation.md -- MAP@7 simulation study shows that when two labels are
-near-perfectly correlated (always co-occur), each label's own raw predicted probability is a noisier estimate
-of "should this be in the top-K" than the pair's joint evidence; the source "closed gaps" between correlated
-labels' predicted ranks. On a synthetic where two labels represent the SAME underlying event but the model's
-per-label score estimates carry independent noise, averaging the detected pair's scores should pull their
-ranks together and improve MAP@7 versus scoring them fully independently.
+near-perfectly correlated (always co-occur), each label's own raw predicted probability is a noisier estimate of "should this be in the top-K" than the pair's
+joint evidence; the source "closed gaps" between correlated labels' predicted ranks. On a synthetic where two labels represent the SAME underlying event but the
+model's per-label score estimates carry independent noise, averaging the detected pair's scores should pull their ranks together and improve MAP@7 versus
+scoring them fully independently.
 """
 
 from __future__ import annotations
@@ -139,9 +138,8 @@ def test_biz_val_label_correlation_rerank_group_beats_sequential_pairs_on_3way_g
 
 
 def _make_group_with_uninformative_member(n: int, n_labels: int, seed: int):
-    # labels 0,1,2 co-occur near-perfectly (occasional independent flips keep the pairwise threshold met but
-    # short of exact identity), label 0/1 have informative scores, label 2's score is pure noise unrelated to
-    # its own true label -- full group averaging (w=1.0) over-dilutes 0/1's good signal with 2's garbage.
+    # labels 0,1,2 co-occur near-perfectly (occasional independent flips keep the pairwise threshold met but short of exact identity), label 0/1 have informative
+    # scores, label 2's score is pure noise unrelated to its own true label -- full group averaging (w=1.0) over-dilutes 0/1's good signal with 2's garbage.
     """Builds seeded synthetic test data; returns ``(y_true, pred)``."""
     rng = np.random.default_rng(seed)
     latent = rng.random(n) < 0.3

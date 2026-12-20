@@ -2,15 +2,12 @@
 
 Contract under test (per Wave-8 observability spec):
 
-  * After ``score_ensemble`` runs inside ``_train_one_target``, the winning flavour name (the dict
-    key with the best ranking metric) lands on
+  * After ``score_ensemble`` runs inside ``_train_one_target``, the winning flavour name (the dict key with the best ranking metric) lands on
     ``metadata["ensembles_chosen"][target_type][target_name]``.
   * Predict-side ``_resolve_chosen_flavour`` (already implemented in core/predict.py) reads the same
     layout, so the train-side stamp + predict-side read are a closed loop.
-  * The chooser walks ``oof.integral_error`` -> ``oof.rmse`` -> ``test.*`` -> ``val.*`` (oof is the
-    only honest selection surface; val is burned for ES).
-  * Confidence-subset variants (``" conf"`` suffix) and side-channel reports (``"_diversity"``) are
-    excluded from candidate ranking.
+  * The chooser walks ``oof.integral_error`` -> ``oof.rmse`` -> ``test.*`` -> ``val.*`` (oof is the only honest selection surface; val is burned for ES).
+  * Confidence-subset variants (``" conf"`` suffix) and side-channel reports (``"_diversity"``) are excluded from candidate ranking.
 """
 
 from __future__ import annotations
@@ -131,9 +128,8 @@ def test_read_metric_returns_none_for_missing_split():
 
 
 # ----------------------------------------------------------------------------
-# Wave-8 spec test: synthetic suite where harm wins -> metadata stamped "harm".
-# This drives the chooser at the same call site _train_one_target uses, then asserts the
-# nested key lands on the right metadata path.
+# Wave-8 spec test: synthetic suite where harm wins -> metadata stamped "harm". This drives the chooser at the same call site _train_one_target uses, then asserts
+# the nested key lands on the right metadata path.
 # ----------------------------------------------------------------------------
 
 

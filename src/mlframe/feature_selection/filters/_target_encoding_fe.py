@@ -1,29 +1,22 @@
 """K-Fold target encoding for categorical features (Layer 33, 2026-05-31).
 
-Modal production tabular ML pipelines target-encode medium / high-cardinality
-categorical columns (mean of y per category). The naive single-pass encoding
-leaks y into X (the Layer 17 leakage pattern) - the per-row encoded value
-is computed from a histogram that INCLUDES the row's own y. K-fold OOF
-target encoding is the standard leakage-safe pattern:
+Modal production tabular ML pipelines target-encode medium / high-cardinality categorical columns (mean of y per category). The naive single-pass encoding leaks
+y into X (the Layer 17 leakage pattern) - the per-row encoded value is computed from a histogram that INCLUDES the row's own y. K-fold OOF target encoding is
+the standard leakage-safe pattern:
 
   * For each fold F, compute per-category mean(y) using rows in folds != F.
   * Apply that to the rows in fold F.
   * At transform time (no y), apply the stored full-data per-category mean.
 
-Smoothing (Micci-Barreca 2001) shrinks rare-category estimates toward the
-global mean: ``te = (n_c * raw + alpha * global) / (n_c + alpha)`` with
-``alpha = smoothing``. Categories never seen during fit fall back to the
-global mean at transform time (no NaN propagation).
+Smoothing (Micci-Barreca 2001) shrinks rare-category estimates toward the global mean: ``te = (n_c * raw + alpha * global) / (n_c + alpha)`` with ``alpha =
+smoothing``. Categories never seen during fit fall back to the global mean at transform time (no NaN propagation).
 
-Sibling to ``_cat_target_encoding_and_weighted._compute_target_encoding``,
-which target-encodes MERGED k-way categorical CELLS inside the cat-FE
-pair-search kernel; that path is gated on cat-interactions, not on raw
-single-column categoricals, and its output is folded into the merged-class
-factorize lookup rather than a recipe per source column.
+Sibling to ``_cat_target_encoding_and_weighted._compute_target_encoding``, which target-encodes MERGED k-way categorical CELLS inside the cat-FE pair-search
+kernel; that path is gated on cat-interactions, not on raw single-column categoricals, and its output is folded into the merged-class factorize lookup rather
+than a recipe per source column.
 
-The recipe (kind ``"kfold_target_encoded"``) carries only the per-category
-``te_value`` lookup + ``global_mean`` + ``smoothing`` - no y reference at
-replay time. ``MRMR.transform`` recomputes each column deterministically.
+The recipe (kind ``"kfold_target_encoded"``) carries only the per-category ``te_value`` lookup + ``global_mean`` + ``smoothing`` - no y reference at replay
+time. ``MRMR.transform`` recomputes each column deterministically.
 """
 from __future__ import annotations
 
@@ -49,11 +42,10 @@ __all__ = [
     "TE_SUPPORTED_STATS",
 ]
 
-# Per-cell target STATISTICS the encoder can emit (beyond the plain mean). std / skew / kurtosis of y within a
-# category carry signal the mean cannot when the cell MODULATES a raw feature (heteroscedastic / varying-slope
-# regimes): measured +0.04..+0.09 OOS R^2 on varying-slope regression with the encoded stats fed alongside the
-# raw feature (bench_multistat_cell_encoding). For a pure mean-shift / homoscedastic / binary target the extra
-# moments are redundant (Bernoulli moments are functions of the mean), so ``("mean",)`` stays the default.
+# Per-cell target STATISTICS the encoder can emit (beyond the plain mean). std / skew / kurtosis of y within a category carry signal the mean cannot when the cell
+# MODULATES a raw feature (heteroscedastic / varying-slope regimes): measured +0.04..+0.09 OOS R^2 on varying-slope regression with the encoded stats fed
+# alongside the raw feature (bench_multistat_cell_encoding). For a pure mean-shift / homoscedastic / binary target the extra moments are redundant (Bernoulli
+# moments are functions of the mean), so ``("mean",)`` stays the default.
 # Robust / order-statistic stats (median, trimmed_mean, q10, q90, iqr, min, max) live in _target_encoding_order_stats:
 # they need y sorted within each category (not expressible from raw moments), and carry their own per-stat stability
 # floors so rare cells fall back to the global value. Promoting the order-stat winners to the ctor default is a tracked
@@ -77,10 +69,8 @@ TE_SUPPORTED_STATS = _TE_MOMENT_STATS + _TE_ORDER_STATS
 def engineered_name_te(col: str) -> str:
     """Stable engineered column name for a target-encoded source column.
 
-    Suffix ``_te`` matches the prior ``_compute_target_encoding`` convention
-    used by the cat-FE pair-search emit path; downstream consumers that
-    grep ``__te`` in column names already exist (sklearn pipelines /
-    plotting helpers)."""
+    Suffix ``_te`` matches the prior ``_compute_target_encoding`` convention used by the cat-FE pair-search emit path; downstream consumers that grep ``__te`` in
+    column names already exist (sklearn pipelines / plotting helpers)."""
     return f"{col}__te"
 
 def engineered_name_te_stat(col: str, stat: str) -> str:
@@ -95,18 +85,14 @@ def _smooth_moments_from_centered(
 ) -> dict:
     """Derive smoothed (Micci-Barreca) per-category moment stats from the centred moments in
     :func:`_per_cat_centered_moments_njit`. Pure function of those moments - callable on either the
-    FULL-data moments or a fold's TRAIN-only moments (computed directly on the train subset, since centred
-    moments -- unlike raw power sums -- are NOT additive/subtractable across row subsets: the train subset's
-    own mean differs from the full-data mean, so ``moments(full) - moments(test) != moments(train)`` for any
-    centred quantity. This trades the old raw-sum ``full - test`` O(n/n_folds) shortcut for a direct
-    O(n_train) pass per fold - still O(n) total across all folds, just without the ~(n_folds-1)/2x row-visit
-    reduction the (buggy) raw-sum subtraction bought; correctness comes first.
+    FULL-data moments or a fold's TRAIN-only moments (computed directly on the train subset, since centred moments -- unlike raw power sums -- are NOT
+    additive/subtractable across row subsets: the train subset's own mean differs from the full-data mean, so ``moments(full) - moments(test) != moments(train)``
+    for any centred quantity. This trades the old raw-sum ``full - test`` O(n/n_folds) shortcut for a direct O(n_train) pass per fold - still O(n) total across all
+    folds, just without the ~(n_folds-1)/2x row-visit reduction the (buggy) raw-sum subtraction bought; correctness comes first.
 
-    No ``+eps`` denominator padding (unlike this function's raw-moment predecessor): the ``np.where`` guards
-    (``std > 1e-9`` / ``var > 1e-12``) already ensure the denominator is bounded away from zero before it's
-    used, so an ADDITIVE epsilon pad only corrupts small-but-legitimate variances (e.g. var~1e-6 has
-    var**2~1e-12, on the same order as a naively-added 1e-12 pad) instead of protecting against a genuine
-    div-by-zero it can no longer reach."""
+    No ``+eps`` denominator padding (unlike this function's raw-moment predecessor): the ``np.where`` guards (``std > 1e-9`` / ``var > 1e-12``) already ensure the
+    denominator is bounded away from zero before it's used, so an ADDITIVE epsilon pad only corrupts small-but-legitimate variances (e.g. var~1e-6 has var**2~1e-12,
+    on the same order as a naively-added 1e-12 pad) instead of protecting against a genuine div-by-zero it can no longer reach."""
     out: dict = {}
     if not moment_stats:
         return out
@@ -122,10 +108,9 @@ def _smooth_moments_from_centered(
             rawv = std
         elif stat == "skew":
             m3n = m3 / safe
-            # `np.where` evaluates BOTH branches, so a zero-variance category (any single-row or all-identical-y
-            # one, routine with high-cardinality categoricals) computes 0.0/0.0 and warns -- per fold, per column.
-            # The discarded value is already correct by `where`; suppressing belongs here rather than at every
-            # caller, matching `_binned_numeric_agg_fe`'s guard on the same arithmetic.
+            # `np.where` evaluates BOTH branches, so a zero-variance category (any single-row or all-identical-y one, routine with high-cardinality categoricals) computes
+            # 0.0/0.0 and warns -- per fold, per column. The discarded value is already correct by `where`; suppressing belongs here rather than at every caller, matching
+            # `_binned_numeric_agg_fe`'s guard on the same arithmetic.
             with np.errstate(divide="ignore", invalid="ignore"):
                 rawv = np.where(std > 1e-9, m3n / std**3, 0.0)
         elif stat == "kurt":
@@ -167,20 +152,13 @@ def auto_detect_te_cols(
     """Pick columns that are good candidates for k-fold target encoding.
 
     Heuristics:
-      * Object / category / string dtype: ALWAYS candidate when cardinality
-        in ``[min_card, max_card]``.
-      * Low-cardinality integer columns ARE NOT auto-selected here. The
-        existing ``composite_auto_detect.detect_group_column_candidates``
-        already heuristically promotes int-low-card to "categorical-ish",
-        but it's calibrated for linear_residual_grouped and would
-        false-positive for low-cardinality identifiers like ``year`` or
-        ``count_top_decile`` where mean-of-y is meaningless. Caller can
-        pass an explicit list to bypass auto-detect for those.
+      * Object / category / string dtype: ALWAYS candidate when cardinality in ``[min_card, max_card]``.
+      * Low-cardinality integer columns ARE NOT auto-selected here. The existing ``composite_auto_detect.detect_group_column_candidates`` already heuristically
+        promotes int-low-card to "categorical-ish", but it's calibrated for linear_residual_grouped and would false-positive for low-cardinality identifiers like
+        ``year`` or ``count_top_decile`` where mean-of-y is meaningless. Caller can pass an explicit list to bypass auto-detect for those.
 
-    Cardinality bounds (5 .. 500): below 5 the column is better one-hot-
-    encoded (no target leakage risk at one-hot); above 500 the per-category
-    sample count is too small for stable mean estimates even with
-    smoothing.
+    Cardinality bounds (5 .. 500): below 5 the column is better one-hot-encoded (no target leakage risk at one-hot); above 500 the per-category sample count is too
+    small for stable mean estimates even with smoothing.
     """
     if not isinstance(X, pd.DataFrame):
         return []
@@ -257,7 +235,8 @@ def column_string_codes(col: pd.Series) -> "tuple[np.ndarray, np.ndarray]":
     """``sorted_string_codes(_column_to_str(col))`` without building the ``n``-long string array for an integer / bool / float column: the canonical tokens are made for the distinct values only,
     the (few) tokens are sorted and de-duplicated (``1`` and ``1.0`` share a token), and the row codes are one gather. Same sorted unique tokens and same int64 codes.
 
-    The result is kept by the column's content (bounded, least-recently-used): the cat-pair stage and the cat-triple stage of one fit code the same columns, and each coding is 1 to 10 ms."""
+    The result is kept by the column's content (bounded, least-recently-used): the cat-pair stage and the cat-triple stage of one fit code the same columns, and each coding is 1 to 10 ms.
+    """
     global _column_codes_cache_bytes
     arr = col.to_numpy() if hasattr(col, "to_numpy") else np.asarray(col)
     try:
@@ -306,19 +285,14 @@ def _column_string_codes_uncached(col: pd.Series, arr: np.ndarray) -> "tuple[np.
 
 
 def _column_to_str(col: pd.Series) -> np.ndarray:
-    """Coerce a categorical / object column to a numpy array of Python
-    strings. NaN values map to a sentinel ``"__nan__"`` so they form their
-    own implicit category at fit AND transform time (no NaN propagation
-    when the test row has NaN in the source column)."""
+    """Coerce a categorical / object column to a numpy array of Python strings. NaN values map to a sentinel ``"__nan__"`` so they form their own implicit category at
+    fit AND transform time (no NaN propagation when the test row has NaN in the source column)."""
     from ._internals import canonical_group_token, canonical_group_tokens
 
     arr = col.to_numpy() if hasattr(col, "to_numpy") else np.asarray(col)
-    # Integer / unsigned / bool columns can never hold None or NaN, so the
-    # sentinel branch is dead. Convert only the distinct values to canonical
-    # tokens and gather (runs per-unique, not per-row): ~5-7x on low-card cat
-    # keys. Canonical tokens collapse integral int/float so a fit-int /
-    # predict-float dtype drift still hits the per-category encoding instead of
-    # the global fallback (the bare str() made '1' and '1.0' distinct keys).
+    # Integer / unsigned / bool columns can never hold None or NaN, so the sentinel branch is dead. Convert only the distinct values to canonical tokens and gather
+    # (runs per-unique, not per-row): ~5-7x on low-card cat keys. Canonical tokens collapse integral int/float so a fit-int / predict-float dtype drift still hits the
+    # per-category encoding instead of the global fallback (the bare str() made '1' and '1.0' distinct keys).
     if arr.dtype.kind in ("i", "u", "b", "f"):
         uniq, inv = np.unique(arr, return_inverse=True)
         toks = canonical_group_tokens(uniq)
@@ -326,45 +300,32 @@ def _column_to_str(col: pd.Series) -> np.ndarray:
             # NaN is its own category with the explicit sentinel (the object path below does the same); np.unique merges all NaNs into one unique.
             toks[np.isnan(uniq)] = "__nan__"
         return toks[inv]
-    # object / mixed dtype: canonicalise per-UNIQUE then gather (was a per-ROW
-    # Python loop - 200k calls of ``canonical_group_token`` per 200k-row object
-    # column collapse to one call per distinct value). ``pd.factorize`` tolerates
-    # the unorderable mixed-type object arrays that ``np.unique`` rejects, and
-    # collapses None + NaN into a single sentinel category (use_na_sentinel=False
-    # keeps it as a real code, not -1). The per-unique token map is bit-identical
-    # to the old per-row map: None / float-NaN uniques -> "__nan__" (the old
-    # sentinel), every other unique -> canonical_group_token.
+    # object / mixed dtype: canonicalise per-UNIQUE then gather (was a per-ROW Python loop - 200k calls of ``canonical_group_token`` per 200k-row object column
+    # collapse to one call per distinct value). ``pd.factorize`` tolerates the unorderable mixed-type object arrays that ``np.unique`` rejects, and collapses None +
+    # NaN into a single sentinel category (use_na_sentinel=False keeps it as a real code, not -1). The per-unique token map is bit-identical to the old per-row map:
+    # None / float-NaN uniques -> "__nan__" (the old sentinel), every other unique -> canonical_group_token.
     #
-    # GATE: factorize keys on Python equality, so ``True`` collapses with ``1``
-    # / ``1.0`` (all == 1) into ONE category - but the old per-row map emits
-    # DISTINCT tokens "True" vs "1" for them. That divergence only arises when
-    # the column actually mixes bool with equal-valued numerics; in that case
-    # fall back to the exact per-row loop. (Pure-string / pure-numeric / NaN
-    # object columns - the overwhelming common case - take the fast path.)
+    # GATE: factorize keys on Python equality, so ``True`` collapses with ``1`` / ``1.0`` (all == 1) into ONE category - but the old per-row map emits DISTINCT tokens
+    # "True" vs "1" for them. That divergence only arises when the column actually mixes bool with equal-valued numerics; in that case fall back to the exact per-row
+    # loop. (Pure-string / pure-numeric / NaN object columns - the overwhelming common case - take the fast path.)
     codes, uniq = pd.factorize(arr, use_na_sentinel=False)
-    # factorize keys on Python equality, so a bool collapses with an equal-valued
-    # numeric / string (``True == 1 == 1.0``) into ONE code - but the per-row map
-    # emits DISTINCT tokens ("True" vs "1"). A lone bool survives as its own unique
-    # (caught by the isinstance scan); a COLLIDED bool hides behind a surviving
-    # unique that compares == 0 or == 1. So when no unique is bool AND none equals
-    # 0/1, no collision is possible and the per-unique fast path is bit-identical;
-    # otherwise fall back to the exact per-row loop (rare: bool-in-object column).
-    # The factorize/per-row token divergence (True/1/1.0 collapse to one code, but the per-row map emits distinct
-    # "True" vs "1") requires a bool AND an ==-equal numeric (0/1) to COEXIST - a 0/1 WITHOUT a bool factorizes to
-    # its own canonical token, bit-identical to the per-row map. So gate on AND, not OR, and vectorise the 0/1 test
-    # (object elementwise; NaN/str -> False), so a high-card numeric-object column that merely CONTAINS a 0/1 value
-    # takes the fast path (~8x @100k) instead of the per-row fallback; the bool scan is short-circuited away entirely
-    # when no 0/1 is present (the overwhelming common case).
+    # factorize keys on Python equality, so a bool collapses with an equal-valued numeric / string (``True == 1 == 1.0``) into ONE code - but the per-row map emits
+    # DISTINCT tokens ("True" vs "1"). A lone bool survives as its own unique (caught by the isinstance scan); a COLLIDED bool hides behind a surviving unique that
+    # compares == 0 or == 1. So when no unique is bool AND none equals 0/1, no collision is possible and the per-unique fast path is bit-identical; otherwise fall
+    # back to the exact per-row loop (rare: bool-in-object column). The factorize/per-row token divergence (True/1/1.0 collapse to one code, but the per-row map emits
+    # distinct "True" vs "1") requires a bool AND an ==-equal numeric (0/1) to COEXIST - a 0/1 WITHOUT a bool factorizes to its own canonical token, bit-identical to
+    # the per-row map. So gate on AND, not OR, and vectorise the 0/1 test (object elementwise; NaN/str -> False), so a high-card numeric-object column that merely
+    # CONTAINS a 0/1 value takes the fast path (~8x @100k) instead of the per-row fallback; the bool scan is short-circuited away entirely when no 0/1 is present (the
+    # overwhelming common case).
     try:
         _has_01 = bool(np.asarray((uniq == 0) | (uniq == 1)).any())
     except Exception as e:
         logger.warning("vectorized 0/1 check failed, falling back to the per-element loop: %s", e)
         _has_01 = any((not (isinstance(v, float) and v != v)) and (v == 0 or v == 1) for v in uniq)
-    # The bool-instance scan must run over the RAW array, not ``uniq``: factorize keeps only ONE representative
-    # per equivalence class, and when a collided bool loses that slot to an equal-valued int (e.g. array order
-    # puts ``1`` before ``True``), ``uniq`` never contains the bool at all - scanning ``uniq`` here silently
-    # missed exactly the collision case this gate exists to catch. Restrict the scan to the 0/1-valued rows of
-    # ``arr`` (not the full array) to keep the common high-cardinality case cheap.
+    # The bool-instance scan must run over the RAW array, not ``uniq``: factorize keeps only ONE representative per equivalence class, and when a collided bool loses
+    # that slot to an equal-valued int (e.g. array order puts ``1`` before ``True``), ``uniq`` never contains the bool at all - scanning ``uniq`` here silently missed
+    # exactly the collision case this gate exists to catch. Restrict the scan to the 0/1-valued rows of ``arr`` (not the full array) to keep the common
+    # high-cardinality case cheap.
     if _has_01:
         try:
             _zero_one_mask = np.asarray((arr == 0) | (arr == 1))
@@ -397,25 +358,21 @@ def _oof_encode_column(
     inverse: np.ndarray, y_arr: np.ndarray, n_cats: int, smoothing: float,
 ) -> dict[str, np.ndarray]:
     """Out-of-fold encoding of one column: for each fold, per-category statistics from the other folds are applied to that fold's rows; returns ``{stat: oof_values}``."""
-    # OOF encoding: for each fold f, compute per-category statistics from rows in folds != f and apply to
-    # rows in fold f.
+    # OOF encoding: for each fold f, compute per-category statistics from rows in folds != f and apply to rows in fold f.
     # Intentional float64: target statistic and encoded values stay float64, matching the fit-time encoding exactly
     oof = {s: np.full(n, global_stats[s], dtype=np.float64) for s in stats}
     for f in range(int(n_folds)):
         test_idx = fold_test_idx[f]
-        # Equivalent to the old ``fold_ne[f].any()`` full-array-scan gate (O(n), done once per
-        # (col, fold)) without touching the array: train is empty iff every row fell into this
-        # fold's test set, i.e. test_idx (already computed) covers the whole dataset.
+        # Equivalent to the old ``fold_ne[f].any()`` full-array-scan gate (O(n), done once per (col, fold)) without touching the array: train is empty iff every row fell
+        # into this fold's test set, i.e. test_idx (already computed) covers the whole dataset.
         if test_idx.size == n:
             continue
         train_mask = fold_ne[f]
         per_cat: dict = {}
         if moment_stats:
-            # Direct O(n_train) pass on the TRAIN subset via train_mask (already available) -- NOT the old
-            # full-minus-test raw-sum subtraction (see _smooth_moments_from_centered's docstring for why
-            # that shortcut can't carry over to centred moments: the train subset's own mean differs from
-            # the full-data mean, so centred moments aren't additive/subtractable the way raw power sums
-            # were).
+            # Direct O(n_train) pass on the TRAIN subset via train_mask (already available) -- NOT the old full-minus-test raw-sum subtraction (see
+            # _smooth_moments_from_centered's docstring for why that shortcut can't carry over to centred moments: the train subset's own mean differs from the full-data
+            # mean, so centred moments aren't additive/subtractable the way raw power sums were).
             from ._target_encoding_fe_ktc import per_cat_centered_moments_auto
 
             t_cnt, t_mean, t_m2, t_m3, t_m4 = per_cat_centered_moments_auto(
@@ -450,34 +407,26 @@ def kfold_target_encode_fit(
     X : pd.DataFrame
         Input frame containing every column in ``cat_cols``.
     y : ndarray, shape (n,)
-        Target. For binary classification this is treated as {0, 1};
-        per-cell mean of y is then per-cell P(y=1). For regression any
-        numeric y works (mean is mean).
+        Target. For binary classification this is treated as {0, 1}; per-cell mean of y is then per-cell P(y=1). For regression any numeric y works (mean is mean).
     cat_cols : sequence of str
-        Categorical columns to encode. ``auto_detect_te_cols`` may be used
-        to pick these.
+        Categorical columns to encode. ``auto_detect_te_cols`` may be used to pick these.
     n_folds : int, default 5
         K-fold split. Must be >= 2.
     smoothing : float, default 10.0
-        Micci-Barreca shrinkage strength. With ``alpha = smoothing`` a
-        category with one row gets weight 1 / (1 + alpha) on its raw mean
-        and ``alpha / (1 + alpha)`` on the global mean. At alpha = 10, a
-        category needs ~10 rows before its raw estimate dominates the
-        prior.
+        Micci-Barreca shrinkage strength. With ``alpha = smoothing`` a category with one row gets weight 1 / (1 + alpha) on its raw mean and ``alpha / (1 + alpha)`` on
+        the global mean. At alpha = 10, a category needs ~10 rows before its raw estimate dominates the prior.
     random_state : int, default 0
         Seeds the fold assignment.
 
     Returns
     -------
     te_df : pd.DataFrame
-        Shape (n, len(cat_cols)). Column names: ``{col}__te`` for each
-        ``col`` in ``cat_cols``. Per-row OOF target-encoded value.
+        Shape (n, len(cat_cols)). Column names: ``{col}__te`` for each ``col`` in ``cat_cols``. Per-row OOF target-encoded value.
     recipes : dict
         ``{col: {"lookup": {category: te_value}, "global_mean": float,
                   "smoothing": float}}``. ``lookup`` is built from the
-        FULL training data (no fold split) - this is the deterministic
-        replay table used by ``apply_target_encoding`` at transform time.
-        Categories not present in ``lookup`` map to ``global_mean``.
+        FULL training data (no fold split) - this is the deterministic replay table used by ``apply_target_encoding`` at transform time. Categories not present in
+        ``lookup`` map to ``global_mean``.
 
         NOTE (B-F5): ``te_df`` is OOF but ``apply_target_encoding`` / ``transform(X_train)`` replays the FULL-data lookup, which includes each
         row's own ``y`` (most visible for rare categories). A downstream model must be trained on ``te_df`` (the OOF column), NOT on
@@ -508,10 +457,8 @@ def kfold_target_encode_fit(
     n = len(X)
     global_stats = _global_target_stats(y_arr, stats)
 
-    # Deterministic fold assignment via numpy generator. Round-robin over
-    # SHUFFLED indices so categories that happen to cluster in the input
-    # ordering don't all land in the same fold (which would make their OOF
-    # estimate identical to the in-fold estimate - defeats leakage guard).
+    # Deterministic fold assignment via numpy generator. Round-robin over SHUFFLED indices so categories that happen to cluster in the input ordering don't all land
+    # in the same fold (which would make their OOF estimate identical to the in-fold estimate - defeats leakage guard).
     rng = np.random.default_rng(int(random_state))
     perm = rng.permutation(n)
     fold_ids = np.empty(n, dtype=np.int64)
@@ -529,10 +476,8 @@ def kfold_target_encode_fit(
     from ._fe_deadline import fe_deadline_passed
 
     for col in cat_cols:
-        # Optional-enrichment wall-clock budget: stop the per-column K-fold target-encoding fit once
-        # MRMR.fit's deadline passes; return whatever columns/recipes were engineered so far. No-op
-        # without a budget (mirrors the orth-univariate/pair-cross/extra-basis generators' internal
-        # deadline check).
+        # Optional-enrichment wall-clock budget: stop the per-column K-fold target-encoding fit once MRMR.fit's deadline passes; return whatever columns/recipes were
+        # engineered so far. No-op without a budget (mirrors the orth-univariate/pair-cross/extra-basis generators' internal deadline check).
         if fe_deadline_passed():
             break
         cats = _column_to_str(X[col])
@@ -589,11 +534,9 @@ def apply_target_encoding(
 ) -> np.ndarray:
     """Deterministically apply the stored TE lookup to a test column.
 
-    Categories not in ``recipe["lookup"]`` map to ``recipe["global_mean"]``
-    (no NaN). NaN values in the source column map to ``"__nan__"`` which
-    is itself a category in the lookup (it was treated as such at fit
-    time); if NaN was never seen at fit, the lookup miss falls back to
-    global_mean exactly like any other unseen category.
+    Categories not in ``recipe["lookup"]`` map to ``recipe["global_mean"]`` (no NaN). NaN values in the source column map to ``"__nan__"`` which is itself a
+    category in the lookup (it was treated as such at fit time); if NaN was never seen at fit, the lookup miss falls back to global_mean exactly like any other
+    unseen category.
 
     Parameters
     ----------
@@ -602,8 +545,7 @@ def apply_target_encoding(
     col : str
         Column name to encode.
     recipe : dict
-        Per-column recipe from ``kfold_target_encode_fit``. Must contain
-        ``lookup`` and ``global_mean``.
+        Per-column recipe from ``kfold_target_encode_fit``. Must contain ``lookup`` and ``global_mean``.
 
     Returns
     -------
@@ -621,18 +563,13 @@ def apply_target_encoding(
         raise TypeError(f"apply_target_encoding: X_test must be a DataFrame with " f"named columns; got {type(X_test).__name__}")
     lookup: dict = recipe["lookup"]
     global_mean: float = float(recipe["global_mean"])
-    # Integer / unsigned / bool source columns (the common high-cardinality
-    # categorical case: user_id / merchant_id / device fingerprint) never hold
-    # None/NaN, so ``_column_to_str`` would materialise a length-n OBJECT array of
-    # canonical string tokens purely so the str-keyed ``lookup`` can be ``.map``-ed
-    # per row - two passes over n rows (build-tokens + per-row hash). Fuse them:
-    # canonicalise + resolve the lookup once PER DISTINCT integer value (a few
-    # hundred), then gather via the ``np.unique`` inverse codes. The int ``np.unique``
-    # is cheap (object ``np.unique`` is NOT - hence this fast path is gated to the
-    # integral kinds only; object/mixed columns keep the ``_column_to_str`` + ``.map``
-    # path). Bit-identical to the ``.map`` path BY CONSTRUCTION: the per-unique
-    # ``canonical_group_token`` is the exact token ``_column_to_str`` emits for the
-    # same value, and ``lookup.get(token, global_mean)`` reproduces map->NaN->fillna.
+    # Integer / unsigned / bool source columns (the common high-cardinality categorical case: user_id / merchant_id / device fingerprint) never hold None/NaN, so
+    # ``_column_to_str`` would materialise a length-n OBJECT array of canonical string tokens purely so the str-keyed ``lookup`` can be ``.map``-ed per row - two
+    # passes over n rows (build-tokens + per-row hash). Fuse them:
+    # canonicalise + resolve the lookup once PER DISTINCT integer value (a few hundred), then gather via the ``np.unique`` inverse codes. The int ``np.unique`` is
+    # cheap (object ``np.unique`` is NOT - hence this fast path is gated to the integral kinds only; object/mixed columns keep the ``_column_to_str`` + ``.map``
+    # path). Bit-identical to the ``.map`` path BY CONSTRUCTION: the per-unique ``canonical_group_token`` is the exact token ``_column_to_str`` emits for the same
+    # value, and ``lookup.get(token, global_mean)`` reproduces map->NaN->fillna.
     _arr = col_series.to_numpy() if hasattr(col_series, "to_numpy") else np.asarray(col_series)
     if _arr.dtype.kind in ("i", "u", "b"):
         from ._internals import canonical_group_token
@@ -645,10 +582,8 @@ def apply_target_encoding(
         )
         return vals[inv]
     cats = _column_to_str(col_series)
-    # Vectorized lookup: pd.Series.map resolves the dict once per row in C, with
-    # unseen categories -> NaN -> global_mean, replacing the per-row Python
-    # dict.get loop. Bit-identical (same key -> same value; the str-keyed lookup
-    # and NaN-fill reproduce the dict.get(default) semantics exactly).
+    # Vectorized lookup: pd.Series.map resolves the dict once per row in C, with unseen categories -> NaN -> global_mean, replacing the per-row Python dict.get loop.
+    # Bit-identical (same key -> same value; the str-keyed lookup and NaN-fill reproduce the dict.get(default) semantics exactly).
     # Intentional float64: target statistic and encoded values stay float64, matching the fit-time encoding exactly
     out = pd.Series(cats, copy=False).map(lookup).fillna(global_mean).to_numpy(dtype=np.float64)
     return np.asarray(out)
@@ -673,16 +608,13 @@ def kfold_target_encode_with_recipes(
     reject_sink: Optional[Callable[..., None]] = None,
     stats: Sequence[str] = ("mean",),
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe]]:
-    """End-to-end: detect / accept cat cols, fit OOF encoding, build
-    ``EngineeredRecipe`` objects ready for ``MRMR.transform`` replay.
+    """End-to-end: detect / accept cat cols, fit OOF encoding, build ``EngineeredRecipe`` objects ready for ``MRMR.transform`` replay.
 
     Returns
     -------
     X_augmented : pd.DataFrame
-        ``X`` with the ``{col}__te`` columns appended. Source columns are
-        kept (caller can drop them later if desired - MRMR's screening
-        will treat the encoded col as numeric and the source col as
-        categorical, and may keep / drop either).
+        ``X`` with the ``{col}__te`` columns appended. Source columns are kept (caller can drop them later if desired - MRMR's screening will treat the encoded col as
+        numeric and the source col as categorical, and may keep / drop either).
     encoded_columns : list of str
         Names of the appended TE columns (in append order).
     recipes : list of EngineeredRecipe
@@ -703,15 +635,12 @@ def kfold_target_encode_with_recipes(
         random_state=random_state,
         stats=stats,
     )
-    # kfold_target_encode_fit's internal per-column loop honours MRMR.fit's optional wall-clock deadline
-    # and may return early with fewer columns than requested - narrow cat_cols to what raw_recipes
-    # actually has (order-preserving) so the recipe-building loop below never KeyErrors on a column the
-    # fit didn't reach.
+    # kfold_target_encode_fit's internal per-column loop honours MRMR.fit's optional wall-clock deadline and may return early with fewer columns than requested -
+    # narrow cat_cols to what raw_recipes actually has (order-preserving) so the recipe-building loop below never KeyErrors on a column the fit didn't reach.
     cat_cols = [c for c in cat_cols if c in raw_recipes]
 
-    # Tier-1 local MI floor (Layer 91): drop target-encoded columns whose
-    # MI(col; y) falls below the raw-baseline noise floor, keep top-K. Bounds
-    # the pool before it reaches MRMR's relevance screen.
+    # Tier-1 local MI floor (Layer 91): drop target-encoded columns whose MI(col; y) falls below the raw-baseline noise floor, keep top-K. Bounds the pool before it
+    # reaches MRMR's relevance screen.
     if mi_gate and not te_df.empty:
         from ._unified_fe_gate import local_mi_gate
 
@@ -722,8 +651,7 @@ def kfold_target_encode_with_recipes(
         te_df = te_df[[c for c in te_df.columns if c in keep]]
         cat_cols = [c for c in cat_cols if any(engineered_name_te_stat(c, s) in keep for s in stats)]
 
-    # Append the encoded columns without disturbing the source columns
-    # (MRMR's screening handles them as ordinary numeric features).
+    # Append the encoded columns without disturbing the source columns (MRMR's screening handles them as ordinary numeric features).
     if hasattr(X, "schema"):  # polars: append the encoded columns natively, no pandas copy of the frame
         import polars as pl
 

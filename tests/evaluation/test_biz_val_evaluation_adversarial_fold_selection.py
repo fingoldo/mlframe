@@ -1,10 +1,8 @@
 """biz_value test for ``evaluation.build_test_like_validation_fold``.
 
-The win: when train is a mixture of two regimes (80% majority regime A, 20% minority regime B) and test is
-drawn ENTIRELY from regime B, a model's validation score on a RANDOM fold (mostly regime-A rows) is a
-misleading proxy for true test performance -- but validating on the adversarially-selected "most test-like"
-fold (which should end up dominated by regime-B rows) gives a validation score that closely tracks the true
-test score.
+The win: when train is a mixture of two regimes (80% majority regime A, 20% minority regime B) and test is drawn ENTIRELY from regime B, a model's validation
+score on a RANDOM fold (mostly regime-A rows) is a misleading proxy for true test performance -- but validating on the adversarially-selected "most test-like"
+fold (which should end up dominated by regime-B rows) gives a validation score that closely tracks the true test score.
 """
 
 from __future__ import annotations
@@ -104,8 +102,7 @@ def test_biz_value_capped_fits_select_the_same_test_like_rows():
 
     full_val, _ = build_test_like_validation_fold(train, test)
     # 16_000 of the 19_200 rows each fold would fit (0.83), close to the production ratio (400k of a 447k fold fit).
-    # Measured: precision 0.701 capped vs 0.700 full here; at a 0.21 ratio it is 0.656, still far better than the skip
-    # the budget used to apply.
+    # Measured: precision 0.701 capped vs 0.700 full here; at a 0.21 ratio it is 0.656, still far better than the skip the budget used to apply.
     capped_val, _ = build_test_like_validation_fold(train, test, max_fit_rows=16_000)
     assert drifted[capped_val].mean() >= drifted[full_val].mean() - 0.01
     assert len(np.intersect1d(full_val, capped_val)) / len(full_val) >= 0.85

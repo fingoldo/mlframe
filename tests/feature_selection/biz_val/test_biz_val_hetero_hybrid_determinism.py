@@ -1,27 +1,21 @@
 """Determinism coverage for ``heterogeneous_relevance_vote`` (hetero_vote) and ``HybridSelector``.
 
-Closes coverage_asymmetry_wrappers-13: a same-seed/different-seed determinism guard existed for
-MRMR-only; hetero_vote and the composed HybridSelector had no such sensor. A silently-ignored
-``random_state`` (a member re-seeding itself, a shadow draw not keyed off the seed, an n_jobs pool
-introducing nondeterministic reduction order) is a real reproducibility regression that none of the
-existing behavioral tests would catch.
+Closes coverage_asymmetry_wrappers-13: a same-seed/different-seed determinism guard existed for MRMR-only; hetero_vote and the composed HybridSelector had no
+such sensor. A silently-ignored ``random_state`` (a member re-seeding itself, a shadow draw not keyed off the seed, an n_jobs pool introducing nondeterministic
+reduction order) is a real reproducibility regression that none of the existing behavioral tests would catch.
 
 Three legs:
-  (a) hetero_vote: same call twice (seed=0) -> identical ``accepted`` AND bit-equal ``info['vote_fraction']``;
-      a different seed redraws the shadows -> ``vote_fraction`` differs on >=1 column (guards an ignored
-      random_state). The diff leg uses ``percentile=50`` (a low shadow bar -> many borderline columns whose
-      vote fraction moves with the shadow draw); at ``percentile=100`` the shadow bar is the column max and
-      the integer signal/noise separation is seed-robust, so the diff is measured at the low bar.
-  (b) HybridSelector(use_fe=False, use_tree_member=False, random_state=0): fit twice on a small linear frame
-      -> identical ``raw_selected_``, ``member_selections_`` and ``fi_`` keys. Because every member runs with
-      ``n_jobs=-1`` internally, this is also a de-facto n_jobs-stability sensor (a thread-order-dependent
-      reduction would surface as a same-seed mismatch).
-  (c) HybridSelector column order: fit on X vs X[reversed cols] (fresh seeded instances) selects the same
-      RAW feature set.
+  (a) hetero_vote: same call twice (seed=0) -> identical ``accepted`` AND bit-equal ``info['vote_fraction']``; a different seed redraws the shadows ->
+      ``vote_fraction`` differs on >=1 column (guards an ignored random_state). The diff leg uses ``percentile=50`` (a low shadow bar -> many borderline columns whose
+      vote fraction moves with the shadow draw); at ``percentile=100`` the shadow bar is the column max and the integer signal/noise separation is seed-robust, so the
+      diff is measured at the low bar.
+  (b) HybridSelector(use_fe=False, use_tree_member=False, random_state=0): fit twice on a small linear frame -> identical ``raw_selected_``,
+      ``member_selections_`` and ``fi_`` keys. Because every member runs with ``n_jobs=-1`` internally, this is also a de-facto n_jobs-stability sensor (a
+      thread-order-dependent reduction would surface as a same-seed mismatch).
+  (c) HybridSelector column order: fit on X vs X[reversed cols] (fresh seeded instances) selects the same RAW feature set.
 
-Seeds fixed everywhere. The HybridSelector fits run the real MRMR + ShapProxiedFS + BorutaShap members
-(~10-20 s), so the heavy legs carry @pytest.mark.slow with a smaller fast representative kept via
-MLFRAME_FAST=1 (the conftest fast-mode collection hook skips slow-marked tests). CPU-only.
+Seeds fixed everywhere. The HybridSelector fits run the real MRMR + ShapProxiedFS + BorutaShap members (~10-20 s), so the heavy legs carry @pytest.mark.slow
+with a smaller fast representative kept via MLFRAME_FAST=1 (the conftest fast-mode collection hook skips slow-marked tests). CPU-only.
 """
 
 from __future__ import annotations
@@ -80,9 +74,8 @@ def test_hetero_vote_same_seed_identical_accepted_and_vote_fraction():
     """Two ``heterogeneous_relevance_vote`` calls with the same random_state must produce an identical
     accepted list AND a bit-equal ``info['vote_fraction']`` dict (the shadow rng is fully seeded).
 
-    Each call fits a 3-member panel (n_jobs=-1 RandomForest + LR + kNN) across n_shadow_trials draws, so the
-    two-call test runs ~18 estimator fits and carries the longer timeout (the global --timeout=60 is too tight
-    for the real panel fits on a contended Windows box)."""
+    Each call fits a 3-member panel (n_jobs=-1 RandomForest + LR + kNN) across n_shadow_trials draws, so the two-call test runs ~18 estimator fits and carries the
+    longer timeout (the global --timeout=60 is too tight for the real panel fits on a contended Windows box)."""
     X, y = _clf_data(seed=0)
     a1, i1 = heterogeneous_relevance_vote(X, y, classification=True, n_shadow_trials=3, random_state=0)
     a2, i2 = heterogeneous_relevance_vote(X, y, classification=True, n_shadow_trials=3, random_state=0)
@@ -136,9 +129,8 @@ def _assert_hybrid_deterministic(X, y):
 @pytest.mark.slow
 @pytest.mark.timeout(1800)
 def test_hybrid_selector_same_seed_deterministic():
-    """HybridSelector(use_fe=False, use_tree_member=False, random_state=0) fit twice on the same linear frame
-    -> identical raw_selected_, member_selections_, and fi_ keys. The members each run n_jobs=-1 internally,
-    so a stable result here is also evidence the parallel reductions are deterministic."""
+    """HybridSelector(use_fe=False, use_tree_member=False, random_state=0) fit twice on the same linear frame -> identical raw_selected_, member_selections_, and fi_
+    keys. The members each run n_jobs=-1 internally, so a stable result here is also evidence the parallel reductions are deterministic."""
     X, y = _linear_dataset(n=1200, seed=0)
     h1, _ = _assert_hybrid_deterministic(X, y)
     # Sanity: the raw-only path engineered nothing and the three real members all voted.
@@ -148,9 +140,8 @@ def test_hybrid_selector_same_seed_deterministic():
 
 @pytest.mark.timeout(1800)
 def test_hybrid_selector_same_seed_deterministic_fast():
-    """Fast representative (smaller n) so MLFRAME_FAST=1 still exercises the same-seed HybridSelector
-    determinism contract on at least one frame. Still runs the real MRMR+ShapProxied+BorutaShap members
-    (the determinism contract is about the composition), so it carries the longer timeout but no @slow."""
+    """Fast representative (smaller n) so MLFRAME_FAST=1 still exercises the same-seed HybridSelector determinism contract on at least one frame. Still runs the real
+    MRMR+ShapProxied+BorutaShap members (the determinism contract is about the composition), so it carries the longer timeout but no @slow."""
     X, y = _linear_dataset(n=600, seed=0)
     _assert_hybrid_deterministic(X, y)
 

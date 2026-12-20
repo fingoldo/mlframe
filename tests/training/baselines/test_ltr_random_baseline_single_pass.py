@@ -1,19 +1,13 @@
 """Regression: ``random_within_query`` LTR baseline computes ONE rng pass
 per split (iter121, 2026-05-21).
 
-Pre-iter121 the code built a list of ``n_repeats`` independent random
-vectors per split, then kept only ``[0]`` -- wasting ~9 * (n_val + n_test)
-PRNG draws per fit. Averaging across repeats would converge to a constant
-0.5 (mean of i.i.d. uniforms), collapsing the baseline to the degenerate
-``mean_relevance`` variant; storing only the first run was the correct
-semantic. This test pins:
+Pre-iter121 the code built a list of ``n_repeats`` independent random vectors per split, then kept only ``[0]`` -- wasting ~9 * (n_val + n_test) PRNG draws per
+fit. Averaging across repeats would converge to a constant 0.5 (mean of i.i.d. uniforms), collapsing the baseline to the degenerate ``mean_relevance`` variant;
+storing only the first run was the correct semantic. This test pins:
 
-  (1) Bit-equivalence between the prior ``runs[0]`` value and the new
-      single-pass output (the rng draws ``val`` then ``test`` from the
-      same default_rng(seed) state, so consuming val advances the state
-      before test gets its draw -- exactly matching the legacy r=0 path).
-  (2) ``random_within_query_n_repeats`` extra is still stamped so any
-      downstream metadata reader detects the simplification.
+  (1) Bit-equivalence between the prior ``runs[0]`` value and the new single-pass output (the rng draws ``val`` then ``test`` from the same default_rng(seed)
+      state, so consuming val advances the state before test gets its draw -- exactly matching the legacy r=0 path).
+  (2) ``random_within_query_n_repeats`` extra is still stamped so any downstream metadata reader detects the simplification.
 """
 
 from __future__ import annotations
@@ -95,8 +89,7 @@ def test_random_within_query_handles_empty_splits():
     train_y = rng.integers(0, 4, size=n_train).astype(np.float64)
     g_train = np.repeat(np.arange(n_train // 10), 10)
 
-    # Empty val + test: the baseline must still produce empty arrays
-    # without raising.
+    # Empty val + test: the baseline must still produce empty arrays without raising.
     val_preds, test_preds, _ = _compute_ltr_baselines(
         target_name="t",
         train_y=train_y,

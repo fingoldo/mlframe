@@ -16,6 +16,7 @@ from ._cmi_resident_cache import (
     _widen_on_device as widen_on_device,
 )
 from ._cmi_cuda import (
+    _cmi_forder_view as cmi_forder_view,
     _cpu_cmi_loop_parallel as cpu_cmi_loop_parallel,
     clear_cmi_resident_cache,
     conditional_mi_batched_dispatch,
@@ -49,6 +50,7 @@ __all__ = [
     "weighted_class_freqs_auto",
     "check_joint_cardinality",
     "clear_cmi_resident_cache",
+    "cmi_forder_view",
     "conditional_mi_batched_dispatch",
     "cpu_cmi_loop_parallel",
     "entropy",

@@ -1,10 +1,9 @@
 """iter71 A/B: slice_finder ``_aggregate_combo`` arity-2 column gather -- C-order vs F-order ``codes`` matrix.
 
-The arity-2 fast path (the dominant regime: thousands of feature pairs) does
-``np.ascontiguousarray(codes[:, feat_idx[k]])`` per call. With the current C-contiguous ``(n, p)`` ``codes`` a column
-slice is strided, so ``ascontiguousarray`` COPIES ``n`` int64 every call -- 2 length-n copies x N_pairs. Storing
-``codes`` column-major (Fortran-order) makes ``codes[:, j]`` already contiguous, so ``ascontiguousarray`` returns the
-view with ZERO copy. Bit-identical by construction (identical values, only memory layout differs).
+The arity-2 fast path (the dominant regime: thousands of feature pairs) does ``np.ascontiguousarray(codes[:, feat_idx[k]])`` per call. With the current
+C-contiguous ``(n, p)`` ``codes`` a column slice is strided, so ``ascontiguousarray`` COPIES ``n`` int64 every call -- 2 length-n copies x N_pairs. Storing
+``codes`` column-major (Fortran-order) makes ``codes[:, j]`` already contiguous, so ``ascontiguousarray`` returns the view with ZERO copy. Bit-identical by
+construction (identical values, only memory layout differs).
 
 This bench measures the per-combo gather+reduce cost for both layouts at the 200k-scale diag regime (DIAG_ROW_CAP
 sub-sample n=100k, ~300 feature pairs), warm (numba JIT pre-compiled), best-of-N.

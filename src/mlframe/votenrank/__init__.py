@@ -2,12 +2,10 @@
 
 Re-exports are LAZY (PEP 562) and the surface is declared in ``__all__``.
 
-Previously all fifteen names were imported eagerly with no ``__all__``, which cost every consumer of
-``mlframe.votenrank`` the import of fifteen submodules -- and their transitive scipy / sklearn / numba
-dependencies -- when in practice only ``Leaderboard`` is reached through the package at all; every other
-consumer in ``src/`` and ``tests/`` imports by submodule path (``from mlframe.votenrank.rank_splice import
-segment_rank_splice``, and so on). Nothing is removed, because a name that is unused inside this repository may
-still be someone's public entry point: each is resolved on first attribute access instead.
+Previously all fifteen names were imported eagerly with no ``__all__``, which cost every consumer of ``mlframe.votenrank`` the import of fifteen submodules --
+and their transitive scipy / sklearn / numba dependencies -- when in practice only ``Leaderboard`` is reached through the package at all; every other consumer
+in ``src/`` and ``tests/`` imports by submodule path (``from mlframe.votenrank.rank_splice import segment_rank_splice``, and so on). Nothing is removed, because
+a name that is unused inside this repository may still be someone's public entry point: each is resolved on first attribute access instead.
 """
 
 from __future__ import annotations
@@ -60,12 +58,10 @@ def __getattr__(name: str):
     return value
 
 
-# Five exported callables share a name with the submodule that defines them (`shapley_blend`, and the four
-# other `*_blend` entry points). PEP 562's `__getattr__` is consulted ONLY when the attribute is absent -- and
-# importing `mlframe.votenrank.shapley_blend` anywhere sets that submodule as an attribute of this package, so
-# a later `from mlframe.votenrank import shapley_blend` then yields the MODULE instead of the function, purely
-# because something else imported first. That made the resolved object depend on unrelated import order.
-# Binding these eagerly costs the same import the caller was about to trigger anyway and makes the answer
+# Five exported callables share a name with the submodule that defines them (`shapley_blend`, and the four other `*_blend` entry points). PEP 562's `__getattr__`
+# is consulted ONLY when the attribute is absent -- and importing `mlframe.votenrank.shapley_blend` anywhere sets that submodule as an attribute of this package,
+# so a later `from mlframe.votenrank import shapley_blend` then yields the MODULE instead of the function, purely because something else imported first. That made
+# the resolved object depend on unrelated import order. Binding these eagerly costs the same import the caller was about to trigger anyway and makes the answer
 # deterministic; every non-colliding name stays lazy.
 _SHADOWED_BY_SUBMODULE = tuple(name for name, target in _LAZY_EXPORTS.items() if name == target)
 for _name in _SHADOWED_BY_SUBMODULE:

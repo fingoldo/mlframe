@@ -1,13 +1,10 @@
 """Unit + biz_value tests for weighted (covariate-shift) split-conformal.
 
 Headline guarantees:
-- Under a deliberate covariate shift between calibration and test (the base /
-  feature law is shifted at test time), the Tibshirani-et-al. importance-weighted
-  band keeps marginal coverage CLOSER to 1-alpha than the unweighted split band,
-  which mis-covers because cal/test residuals are no longer exchangeable.
+- Under a deliberate covariate shift between calibration and test (the base / feature law is shifted at test time), the Tibshirani-et-al. importance-weighted
+  band keeps marginal coverage CLOSER to 1-alpha than the unweighted split band, which mis-covers because cal/test residuals are no longer exchangeable.
 - Uniform weights reduce EXACTLY to the unweighted finite-sample radius.
-- Degenerate weights (a single dominating point) and tiny-n inputs never crash
-  and never silently mis-cover (return +inf valid-but-uninformative bands).
+- Degenerate weights (a single dominating point) and tiny-n inputs never crash and never silently mis-cover (return +inf valid-but-uninformative bands).
 """
 
 from __future__ import annotations
@@ -25,8 +22,7 @@ from mlframe.training.composite.conformal import (
 )
 
 
-# --------------------------------------------------------------------------- #
-# Pure-function unit tests of the weighted quantile.
+# --------------------------------------------------------------------------- # Pure-function unit tests of the weighted quantile.
 # --------------------------------------------------------------------------- #
 class TestWeightedQuantileUnit:
     """Groups tests covering weighted quantile unit."""
@@ -39,8 +35,7 @@ class TestWeightedQuantileUnit:
             assert weighted_conformal_quantile(r, w, alpha) == pytest.approx(conformal_quantile(r, alpha))
 
     def test_scaling_weights_is_invariant(self) -> None:
-        # Importance weights are used only after normalisation; a global scale
-        # must not change the radius.
+        # Importance weights are used only after normalisation; a global scale must not change the radius.
         """Scaling weights is invariant."""
         rng = np.random.default_rng(1)
         r = rng.normal(size=300)
@@ -49,8 +44,7 @@ class TestWeightedQuantileUnit:
         assert weighted_conformal_quantile(r, 7.5 * w, 0.1) == pytest.approx(base)
 
     def test_upweighting_large_residuals_widens_band(self) -> None:
-        # Putting more test-law mass on the high-residual rows must not shrink
-        # the band below the uniform one.
+        # Putting more test-law mass on the high-residual rows must not shrink the band below the uniform one.
         """Upweighting large residuals widens band."""
         r = np.array([0.1, 0.2, 0.3, 5.0, 6.0, 7.0])
         uni = weighted_conformal_quantile(r, np.ones(6), 0.1)
@@ -103,8 +97,7 @@ class TestWeightedQuantileUnit:
         assert np.isfinite(out)
 
 
-# --------------------------------------------------------------------------- #
-# Estimator-bound calibrate / predict.
+# --------------------------------------------------------------------------- # Estimator-bound calibrate / predict.
 # --------------------------------------------------------------------------- #
 def _fit(seed: int, n: int = 600):
     """Fit."""
@@ -129,8 +122,7 @@ class TestWeightedBound:
         rng = np.random.default_rng(5)
         Xc = pd.DataFrame({"b": rng.normal(size=400), "feat": rng.normal(size=400)})
         yc = Xc["b"].to_numpy() + 0.5 * Xc["feat"].to_numpy() + rng.normal(size=400)
-        # Weighted conformal uses the absolute-residual score, so compare against the
-        # absolute (constant-width) unweighted band -- the default is now normalized.
+        # Weighted conformal uses the absolute-residual score, so compare against the absolute (constant-width) unweighted band -- the default is now normalized.
         est.calibrate_conformal(Xc, yc, 0.1, score="absolute")
         est.calibrate_conformal_weighted(Xc, yc, 0.1, weights=None)
         assert est._weighted_conformal_q_[round(0.1, 6)] == pytest.approx(est._conformal_q_[round(0.1, 6)])
@@ -200,18 +192,14 @@ class TestWeightedBound:
             )
 
 
-# --------------------------------------------------------------------------- #
-# biz_value: weighted band restores coverage under covariate shift.
+# --------------------------------------------------------------------------- # biz_value: weighted band restores coverage under covariate shift.
 # --------------------------------------------------------------------------- #
 def _shifted_synthetic(seed: int):
-    """Heteroscedastic-in-``b`` target with a covariate shift between the
-    calibration law (``b`` centred low) and the test law (``b`` centred high).
+    """Heteroscedastic-in-``b`` target with a covariate shift between the calibration law (``b`` centred low) and the test law (``b`` centred high).
 
-    Residual scale grows with ``b``, so when the test set lives at higher ``b``
-    its residuals are larger than the (low-``b``) calibration residuals; the
-    unweighted band -- sized on small cal residuals -- under-covers. The exact
-    density ratio dP_test/dP_cal is known in closed form (both Gaussians in
-    ``b``), so the importance weights are exact."""
+    Residual scale grows with ``b``, so when the test set lives at higher ``b`` its residuals are larger than the (low-``b``) calibration residuals; the unweighted
+    band -- sized on small cal residuals -- under-covers. The exact density ratio dP_test/dP_cal is known in closed form (both Gaussians in ``b``), so the
+    importance weights are exact."""
     rng = np.random.default_rng(seed)
     n_cal, n_test = 8000, 8000
     mu_cal, mu_test, sd = -1.2, 1.2, 1.0
@@ -221,8 +209,7 @@ def _shifted_synthetic(seed: int):
         b = rng.normal(mu, sd, n)
         f = rng.normal(0.0, 1.0, n)
         # residual scale rises MONOTONICALLY with b (not |b|): low-b calibration
-        # rows have small residuals, high-b test rows have large ones, so the
-        # unweighted band sized on cal residuals genuinely under-covers test.
+        # rows have small residuals, high-b test rows have large ones, so the unweighted band sized on cal residuals genuinely under-covers test.
         scale = np.maximum(0.2 + 0.8 * (b + 2.0), 0.2)
         y = b + 0.5 * f + rng.normal(0.0, 1.0, n) * scale
         return pd.DataFrame({"b": b, "feat": f}), y
@@ -238,9 +225,8 @@ def _shifted_synthetic(seed: int):
 class TestWeightedBizValue:
     """Groups tests covering weighted biz value."""
     def test_biz_weighted_coverage_closer_under_shift(self) -> None:
-        """Across seeds, the weighted band's marginal coverage on the shifted
-        test set must be CLOSER to 1-alpha than the unweighted band, AND the
-        unweighted band must actually under-cover (proving the shift bites)."""
+        """Across seeds, the weighted band's marginal coverage on the shifted test set must be CLOSER to 1-alpha than the unweighted band, AND the unweighted band must
+        actually under-cover (proving the shift bites)."""
         alpha = 0.1
         target = 1.0 - alpha
         unw_errs, wtd_errs = [], []

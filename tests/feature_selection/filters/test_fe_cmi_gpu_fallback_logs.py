@@ -48,10 +48,11 @@ def _inputs(n=64):
 
 
 def _gpu_on(monkeypatch, value=True):
-    """Make the CMI GPU gate report ``value``."""
-    from mlframe.feature_selection.filters import _mi_greedy_cmi_fe
+    """Make the CMI GPU gate report ``value`` in the module that defines it (read by the round gate's ``_cmi_candidates_on_device``) and in the one that re-exports it."""
+    from mlframe.feature_selection.filters import _mi_greedy_cmi_fe, _mi_greedy_cmi_fe_steps
 
-    monkeypatch.setattr(_mi_greedy_cmi_fe, "_cmi_gpu_enabled", lambda *a, **k: value)
+    for mod in (_mi_greedy_cmi_fe, _mi_greedy_cmi_fe_steps):
+        monkeypatch.setattr(mod, "_cmi_gpu_enabled", lambda *a, **k: value)
 
 
 def test_analytic_null_failure_warns(monkeypatch, caplog):
@@ -199,7 +200,11 @@ def test_gate_round_cmi_floor_failure_warns(monkeypatch, caplog):
     from mlframe.feature_selection.filters import _fe_batched_mi
     from mlframe.feature_selection.filters import _fe_cmi_redundancy_gate as mod
 
+    from mlframe.feature_selection.filters import _mi_greedy_cmi_fe_steps
+
     _gpu_on(monkeypatch)
+    # The round routes through _cmi_candidates_on_device, which reads its own module's _cmi_gpu_enabled and the swept device crossover; without a device both say host.
+    monkeypatch.setattr(_mi_greedy_cmi_fe_steps, "_cmi_candidates_on_device", lambda **k: True)
     monkeypatch.setattr(_fe_batched_mi, "batched_cmi_gpu", _boom)
     g = SimpleNamespace(y_dense=np.zeros(6, dtype=np.int64), n_rows=6, cand_bins={"a": np.zeros(6, dtype=np.int64), "b": np.ones(6, dtype=np.int64)}, cand_bins_dev=None)
     with caplog.at_level(logging.WARNING):

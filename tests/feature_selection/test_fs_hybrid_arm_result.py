@@ -1,10 +1,8 @@
 """Contract tests for the Phase-0 ``ArmResult`` interface and every fs_hybrid arm adapter.
 
-The point of these tests is NOT that the arms select well -- it is that every arm answers with the same
-shape and an HONEST ``score_kind``, so a ranking metric computed downstream is the same statistic for all
-of them. Concretely: ``support`` is boolean and full-length for every arm, ``score`` is present exactly
-when the declared kind says it is, a ``continuous`` arm really returns a finite full-length score, and
-``all-features`` selects everything.
+The point of these tests is NOT that the arms select well -- it is that every arm answers with the same shape and an HONEST ``score_kind``, so a ranking metric
+computed downstream is the same statistic for all of them. Concretely: ``support`` is boolean and full-length for every arm, ``score`` is present exactly when
+the declared kind says it is, a ``continuous`` arm really returns a finite full-length score, and ``all-features`` selects everything.
 """
 
 from __future__ import annotations

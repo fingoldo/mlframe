@@ -1,28 +1,25 @@
 """Regime change-point detection wrapper, producing per-row regime segment labels.
 
-Fitting one model over a time series whose underlying behavior has genuinely shifted (a change in operating
-regime, market condition, or process parameters) blends pre- and post-shift dynamics into a single blurred
-average. An LTFS-finhack team's fix: detect structural breaks (PELT algorithm), filter by minimum segment
-duration and effect-size significance, and use the resulting segment id both as a feature and to drive
-per-regime modeling (independent baselines/models per detected steady state).
+Fitting one model over a time series whose underlying behavior has genuinely shifted (a change in operating regime, market condition, or process parameters)
+blends pre- and post-shift dynamics into a single blurred average. An LTFS-finhack team's fix: detect structural breaks (PELT algorithm), filter by minimum
+segment duration and effect-size significance, and use the resulting segment id both as a feature and to drive per-regime modeling (independent baselines/models
+per detected steady state).
 
-Backend note: the default backend is an in-house njit PELT specialized for the l2 (mean-shift) cost
-(``mlframe.signal._pelt_l2_njit.pelt_l2``), not the ``ruptures`` library. Two reasons: (1) ``ruptures.Pelt``
-with its default ``model="rbf"`` precomputes a full pairwise kernel matrix (O(n^2) memory/time) before PELT
-even starts, which effectively hangs at real production series lengths (measured: did not finish at
-n=50,000, ~2.5 billion kernel entries); ``"l2"`` (mean-shift) is the theoretically correct cost for what this
-detector targets anyway. (2) ``ruptures``' own l2 cost function recomputes ``np.var()`` over each candidate
-window from scratch (no cumsum reuse), so switching to it alone still cost ~29s at n=50,000. Segment
-sum-of-squared-deviations is additive under prefix sums, so PELT's candidate-cost evaluation is O(1) with
-cumsum instead -- the whole PELT loop was reimplemented as one njit kernel, verified breakpoint-identical to
-``ruptures.Pelt(model="l2", jump=1)`` (ruptures' own default ``jump=5`` subsamples candidate points and is
-therefore *less* exact than this kernel, not a stricter reference), and measured ~65x faster end-to-end at n=5,000 (7ms vs. 948ms) and reduces n=50,000 from ~29s (ruptures l2) /
+Backend note: the default backend is an in-house njit PELT specialized for the l2 (mean-shift) cost (``mlframe.signal._pelt_l2_njit.pelt_l2``), not the
+``ruptures`` library. Two reasons: (1) ``ruptures.Pelt`` with its default ``model="rbf"`` precomputes a full pairwise kernel matrix (O(n^2) memory/time) before
+PELT even starts, which effectively hangs at real production series lengths (measured: did not finish at n=50,000, ~2.5 billion kernel entries); ``"l2"``
+(mean-shift) is the theoretically correct cost for what this detector targets anyway. (2) ``ruptures``' own l2 cost function recomputes ``np.var()`` over each
+candidate window from scratch (no cumsum reuse), so switching to it alone still cost ~29s at n=50,000. Segment sum-of-squared-deviations is additive under
+prefix sums, so PELT's candidate-cost evaluation is O(1) with cumsum instead -- the whole PELT loop was reimplemented as one njit kernel, verified
+breakpoint-identical to ``ruptures.Pelt(model="l2", jump=1)`` (ruptures' own default ``jump=5`` subsamples candidate points and is therefore *less* exact than
+this kernel, not a stricter reference), and measured ~65x faster end-to-end at n=5,000 (7ms vs. 948ms) and reduces n=50,000 from ~29s (ruptures l2) /
 effectively never (ruptures rbf) down to ~447ms (`_benchmarks/bench_changepoint_detection.py`). ``ruptures`` remains available via ``backend="ruptures"`` for
 cross-validation or non-l2 cost models it supports that this in-house kernel does not.
 """
 from __future__ import annotations
 
 import numpy as np
+from mlframe._finite import all_finite
 
 
 def detect_regime_changepoints(
@@ -40,38 +37,33 @@ def detect_regime_changepoints(
     y
         ``(n,)`` numeric series in chronological order.
     min_segment_length
-        Minimum number of rows in a segment for PELT's search; also used post-hoc to drop candidate
-        breakpoints that would create a shorter segment.
+        Minimum number of rows in a segment for PELT's search; also used post-hoc to drop candidate breakpoints that would create a shorter segment.
     penalty
         Dimensionless PELT penalty: it multiplies a robust variance of ``y`` (the squared MAD-scaled standard deviation), so the breakpoint
         count does not change when ``y`` is rescaled (audit 26-F12). Higher values detect fewer, more conservative breakpoints. For ``y``
         with unit variance this reproduces the former absolute penalty.
     min_effect_size
-        A detected breakpoint is kept only if the absolute difference between the segment means on either
-        side, divided by the pooled standard deviation (Cohen's-d-style effect size), exceeds this threshold
-        -- filters out statistically-detected but practically-negligible breaks.
+        A detected breakpoint is kept only if the absolute difference between the segment means on either side, divided by the pooled standard deviation
+        (Cohen's-d-style effect size), exceeds this threshold -- filters out statistically-detected but practically-negligible breaks.
     backend
         ``"njit"`` (default) uses the in-house cumsum-accelerated PELT (l2 cost only, ~100x faster). Pass
         ``"ruptures"`` to use the ``ruptures`` library's l2-cost PELT instead (useful for cross-checking).
     return_segment_stats
-        If ``True`` (default ``False``, opt-in, no effect on the other returned keys), also returns
-        ``segment_stats``: a list of ``{"start", "end", "count", "mean", "std"}`` dicts, one per detected
-        regime in order, so a caller building regime-conditional features doesn't have to manually re-slice
-        ``y`` by ``breakpoints``. ``std`` uses ``ddof=1`` (matches the effect-size computation above) and is
-        ``0.0`` for single-row segments.
+        If ``True`` (default ``False``, opt-in, no effect on the other returned keys), also returns ``segment_stats``: a list of ``{"start", "end", "count", "mean",
+        "std"}`` dicts, one per detected regime in order, so a caller building regime-conditional features doesn't have to manually re-slice ``y`` by ``breakpoints``.
+        ``std`` uses ``ddof=1`` (matches the effect-size computation above) and is ``0.0`` for single-row segments.
 
     Returns
     -------
     dict
-        ``regime_id`` ``(n,)`` int array (0-indexed, one id per detected steady-state segment),
-        ``breakpoints`` (list of row indices where a new regime starts, after filtering),
-        ``n_regimes`` (int), and ``segment_stats`` (only when ``return_segment_stats=True``).
+        ``regime_id`` ``(n,)`` int array (0-indexed, one id per detected steady-state segment), ``breakpoints`` (list of row indices where a new regime starts, after
+        filtering), ``n_regimes`` (int), and ``segment_stats`` (only when ``return_segment_stats=True``).
     """
     if min_segment_length < 1:
         raise ValueError(f"detect_regime_changepoints: min_segment_length must be >= 1, got {min_segment_length}")
 
     y = np.asarray(y, dtype=np.float64)
-    if not bool(np.all(np.isfinite(y))):
+    if not all_finite(y):
         raise ValueError("detect_regime_changepoints: y contains NaN/inf; drop or impute non-finite rows first")
     n = y.shape[0]
     if n < 2 * min_segment_length:

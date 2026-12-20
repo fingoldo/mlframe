@@ -30,7 +30,10 @@ def test_target_path_matches_a_frame_that_already_holds_the_target(monkeypatch):
 
         monkeypatch.setattr(pd.DataFrame, "copy", no_copy)
         got = sort_by_density_leak_scan(df, target=target)
-    for key in ("row_order", "col_order", "row_density", "col_density"):
-        np.testing.assert_array_equal(got[key], expected[key])
+    # The target column is scored for pairing but the public column ordering addresses df.columns, so drop it and shift down by one.
+    np.testing.assert_array_equal(got["row_order"], expected["row_order"])
+    np.testing.assert_array_equal(got["row_density"], expected["row_density"])
+    np.testing.assert_array_equal(got["col_density"], expected["col_density"][1:])
+    np.testing.assert_array_equal(got["col_order"], expected["col_order"][expected["col_order"] != 0] - 1)
     np.testing.assert_allclose(got["overlap_scores"], expected["overlap_scores"], rtol=0, atol=0, equal_nan=True)
     assert got["candidate_pairs"] == expected["candidate_pairs"]

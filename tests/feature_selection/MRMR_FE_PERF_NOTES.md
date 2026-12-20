@@ -454,7 +454,7 @@ DUAL-PROFILER VERDICT (canonical 100k, default-on):
   (~20% reduced only) -- it is NOT the orth-FE basis-MI but the OTHER paths (host basis ROUTING eval,
   escalation prewarp, pair-search binning). Full 99%-GPU would need those too (much larger surface).
 * nvprof --print-gpu-summary: top kernels = radix_select_f32 38.6% (candidate quantile-edge select,
-  272 calls), resident-gate hist 20.8%, cupy_copy__float32 19.7% (largely the radix transpose), 
+  272 calls), resident-gate hist 20.8%, cupy_copy__float32 19.7% (largely the radix transpose),
   fe_materialise 7.2%, bin_codes 4.4%.
 * nvprof --metrics (no admin needed) on radix_select_f32: achieved_occupancy 0.98, gld_efficiency
   99.64%, sm_efficiency 98.45% -- ALREADY AT PEAK. No occupancy/coalescing headroom; it is genuine

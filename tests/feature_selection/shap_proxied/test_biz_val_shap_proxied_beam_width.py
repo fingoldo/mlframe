@@ -1,10 +1,9 @@
 """biz_val: a wider ``beam_width`` finds a better feature subset than a narrow beam.
 
-``beam_search`` seeds the beam with the top-``beam_width`` single features by proxy loss, then expands.
-On a frame where the truly-best columns are individually WEAK (their proxy credit only pays off in the
-joint coalition) while several decoys look stronger marginally, a narrow beam prunes the weak-but-needed
-columns at the seed stage and never recovers them; a wide beam keeps them in play and reaches the lower-
-loss subset. The best candidate's proxy loss is the measurable win.
+``beam_search`` seeds the beam with the top-``beam_width`` single features by proxy loss, then expands. On a frame where the truly-best columns are individually
+WEAK (their proxy credit only pays off in the joint coalition) while several decoys look stronger marginally, a narrow beam prunes the weak-but-needed columns
+at the seed stage and never recovers them; a wide beam keeps them in play and reaches the lower-loss subset. The best candidate's proxy loss is the measurable
+win.
 
 Measured dev run (seeds 0-5): beam_width=12 best-loss strictly below beam_width=2 on all 6 seeds
 (e.g. seed0 1.272 vs 1.301). Floor pins a strict improvement with seed headroom.

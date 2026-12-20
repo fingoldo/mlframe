@@ -25,13 +25,10 @@ from mlframe.models.ensembling import (
 def _build_two_members_heterogeneous_scales(n_samples: int = 400, random_seed: int = 7):
     """Construct two binary classifier probability outputs at vastly different scales.
 
-    Member A ("calibrated"): probabilities live near the true class boundary
-    with realistic [0.05, 0.95] spread; correctly orders 80% of samples.
+    Member A ("calibrated"): probabilities live near the true class boundary with realistic [0.05, 0.95] spread; correctly orders 80% of samples.
 
-    Member B ("raw sigmoid / 100"): same correct ordering as member A but
-    compressed into [0.001, 0.01] by an arbitrary division-by-100 scaling
-    bug. Arithmetic mean is dominated by member A; RRF discards member B's
-    magnitude and treats both as equal-weight rankers.
+    Member B ("raw sigmoid / 100"): same correct ordering as member A but compressed into [0.001, 0.01] by an arbitrary division-by-100 scaling bug. Arithmetic mean
+    is dominated by member A; RRF discards member B's magnitude and treats both as equal-weight rankers.
     """
     rng = np.random.default_rng(random_seed)
     y = rng.integers(0, 2, size=n_samples).astype(np.int64)
@@ -79,12 +76,9 @@ def test_rrf_flavour_competes_with_arithmetic_on_heterogeneous_scales():
     auc_member_a = roc_auc_score(y, probs_a[:, 1])
     auc_member_b = roc_auc_score(y, probs_b[:, 1])
 
-    # The two members have identical rank ordering (B is just A/100), so arithmetic
-    # mean's AUC equals member A's AUC (B's contribution to the order is negligible
-    # because A dominates the sum). RRF aggregates the two equal-rank members.
-    # The key business value: RRF >= arithmetic. With identical ranks RRF should
-    # match arithmetic; with a slight ranking divergence in the test (different scales
-    # mean ties get tie-broken differently after .clip()) RRF wins.
+    # The two members have identical rank ordering (B is just A/100), so arithmetic mean's AUC equals member A's AUC (B's contribution to the order is negligible
+    # because A dominates the sum). RRF aggregates the two equal-rank members. The key business value: RRF >= arithmetic. With identical ranks RRF should match
+    # arithmetic; with a slight ranking divergence in the test (different scales mean ties get tie-broken differently after .clip()) RRF wins.
     assert auc_member_a == pytest.approx(auc_member_b, abs=1e-6)
     assert auc_rrf >= auc_arith - 1e-6
 
@@ -92,16 +86,13 @@ def test_rrf_flavour_competes_with_arithmetic_on_heterogeneous_scales():
 def test_rrf_beats_arithmetic_with_distinct_strong_and_weak_members():
     """When members have legitimately different rank orderings, RRF wins on heterogeneous scales.
 
-    Build two binary classifiers whose rank orderings DIFFER on hard samples
-    AND whose probability scales differ. Arithmetic mean is forced to over-trust
-    the larger-scale member; RRF treats them as equal-vote rankers and recovers
-    a better AUC.
+    Build two binary classifiers whose rank orderings DIFFER on hard samples AND whose probability scales differ. Arithmetic mean is forced to over-trust the
+    larger-scale member; RRF treats them as equal-vote rankers and recovers a better AUC.
     """
     rng = np.random.default_rng(101)
     n_samples = 600
     y = rng.integers(0, 2, size=n_samples).astype(np.int64)
-    # Two independent noisy signals -- each correlates ~0.6 with y, so they
-    # disagree on ~25% of borderline samples.
+    # Two independent noisy signals -- each correlates ~0.6 with y, so they disagree on ~25% of borderline samples.
     sig_a = 1.5 * (y - 0.5) + rng.normal(scale=1.0, size=n_samples)
     sig_b = 1.5 * (y - 0.5) + rng.normal(scale=1.0, size=n_samples)
 
@@ -135,8 +126,7 @@ def test_rrf_beats_arithmetic_with_distinct_strong_and_weak_members():
     # Sanity: each member is non-trivially better than chance.
     assert auc_a > 0.7
     assert auc_b > 0.7
-    # Business win: RRF >= arithmetic on heterogeneous scales (it gets the equal-weight
-    # blend that the arithmetic mean can't achieve when scales diverge by 100x).
+    # Business win: RRF >= arithmetic on heterogeneous scales (it gets the equal-weight blend that the arithmetic mean can't achieve when scales diverge by 100x).
     assert auc_rrf >= auc_arith - 1e-6, f"RRF should match-or-beat arithmetic on heterogeneous scales: arith={auc_arith:.4f}, rrf={auc_rrf:.4f}"
 
 

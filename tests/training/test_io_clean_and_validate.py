@@ -1,11 +1,8 @@
 """Unit tests for `training.io.clean_mlframe_model` + `validate_load_meta_sidecar`.
 
-Existing sidecar / fsync tests don't exercise the two un-tested helpers. This
-file pins:
-- `clean_mlframe_model` strips the documented inference-irrelevant fields and
-  preserves the rest;
-- `validate_load_meta_sidecar` returns None on missing sidecar, returns the
-  parsed payload when present, and warns / raises on library-version drift.
+Existing sidecar / fsync tests don't exercise the two un-tested helpers. This file pins:
+- `clean_mlframe_model` strips the documented inference-irrelevant fields and preserves the rest;
+- `validate_load_meta_sidecar` returns None on missing sidecar, returns the parsed payload when present, and warns / raises on library-version drift.
 """
 
 from __future__ import annotations

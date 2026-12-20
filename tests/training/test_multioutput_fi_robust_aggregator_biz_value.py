@@ -1,33 +1,25 @@
 """biz_value test for the MultiOutput-FI robust-aggregator upgrade (iter577).
 
-Before iter577 the aggregator was ``np.mean(per_child, axis=0)`` for both
-``feature_importances_`` and ``coef_`` paths. ``coef_`` is signed; for a
-feature whose direction reverses across labels the mean cancels out and
-the genuinely-important feature gets pushed to the bottom of the FI report.
+Before iter577 the aggregator was ``np.mean(per_child, axis=0)`` for both ``feature_importances_`` and ``coef_`` paths. ``coef_`` is signed; for a feature whose
+direction reverses across labels the mean cancels out and the genuinely-important feature gets pushed to the bottom of the FI report.
 
 This biz_value test plants exactly that failure mode:
 
-  Synthetic regression-multilabel: 4 labels, 10 features.
-  Feature ``f3`` is the TRUE informative feature for every label, but each
-  label uses a different sign for f3 (label_0 = +2 * f3 + noise, label_1 =
-  -2 * f3 + noise, label_2 = +2 * f3 + noise, label_3 = -2 * f3 + noise).
-  Every label is independent of f0..f2 and f4..f9 (pure noise features).
+  Synthetic regression-multilabel: 4 labels, 10 features. Feature ``f3`` is the TRUE informative feature for every label, but each label uses a different sign for
+  f3 (label_0 = +2 * f3 + noise, label_1 = -2 * f3 + noise, label_2 = +2 * f3 + noise, label_3 = -2 * f3 + noise). Every label is independent of f0..f2 and f4..f9
+  (pure noise features).
 
-  MultiOutputRegressor(Ridge()) will fit each label separately and produce
-  per-child coef_ vectors where coef_[3] is +large for labels 0, 2 and
-  -large for labels 1, 3.
+  MultiOutputRegressor(Ridge()) will fit each label separately and produce per-child coef_ vectors where coef_[3] is +large for labels 0, 2 and -large for labels
+  1, 3.
 
   EXPECTED:
-    * The MEAN-of-signed aggregator (pre-iter577) returns aggregate
-      coef_[3] ~= 0 -- the +2 and -2 entries cancel exactly. f3 ranks
-      BELOW noise features whose tiny non-cancelling random aggregate
-      happens to land above zero.
+    * The MEAN-of-signed aggregator (pre-iter577) returns aggregate coef_[3] ~= 0 -- the +2 and -2 entries cancel exactly. f3 ranks BELOW noise features whose tiny
+      non-cancelling random aggregate happens to land above zero.
     * The MEDIAN-of-|coef| aggregator (iter577) returns aggregate ~= 2
       for f3 and small values for noise features. f3 correctly ranks #1.
 
-The biz_value here is the report quality: an operator looking at the FI
-chart for a 4-label model where every label depends strongly on the same
-feature would expect that feature on top. Pre-fix they got noise.
+The biz_value here is the report quality: an operator looking at the FI chart for a 4-label model where every label depends strongly on the same feature would
+expect that feature on top. Pre-fix they got noise.
 """
 
 from __future__ import annotations
@@ -42,8 +34,7 @@ from mlframe.training._feature_importances import get_model_feature_importances
 
 
 def _build_planted_data(n=500, n_features=10, sign_flip_label=True, seed=42):
-    """4 labels, all depending on f3. If ``sign_flip_label``, half the
-    labels invert the sign so mean-of-signed-coef would cancel."""
+    """4 labels, all depending on f3. If ``sign_flip_label``, half the labels invert the sign so mean-of-signed-coef would cancel."""
     rng = np.random.default_rng(seed)
     X = rng.standard_normal((n, n_features))
     noise = rng.standard_normal((n, 4)) * 0.2
@@ -68,10 +59,8 @@ def test_biz_value_robust_aggregator_ranks_sign_flipped_planted_feature_first():
     must rank in the TOP 2 with the iter577 median-|coef| aggregator,
     despite the +sign/-sign cancellation that would otherwise hide it.
 
-    Top-2 (not strict #1) acknowledges that with only n=500 samples and
-    Ridge regularisation a single noise feature may occasionally land
-    above f3 by random chance; the planted feature should be reliably
-    near the top, which is the operator-facing biz contract.
+    Top-2 (not strict #1) acknowledges that with only n=500 samples and Ridge regularisation a single noise feature may occasionally land above f3 by random chance;
+    the planted feature should be reliably near the top, which is the operator-facing biz contract.
     """
     X, y, cols = _build_planted_data(seed=20260530)
 
@@ -93,12 +82,10 @@ def test_biz_value_robust_aggregator_ranks_sign_flipped_planted_feature_first():
 
 
 def test_mean_signed_aggregator_would_have_failed_on_same_data():
-    """Documentation test: prove the same data with the LEGACY mean-of-
-    signed-coef aggregator would have HIDDEN f3 (cancelled by sign flip).
+    """Documentation test: prove the same data with the LEGACY mean-of-signed-coef aggregator would have HIDDEN f3 (cancelled by sign flip).
 
-    This pins the rationale for iter577. If sklearn's Ridge ever changes
-    such that mean-of-signed-coef stops cancelling, this test should
-    fail loudly so the iter577 rationale is re-examined.
+    This pins the rationale for iter577. If sklearn's Ridge ever changes such that mean-of-signed-coef stops cancelling, this test should fail loudly so the iter577
+    rationale is re-examined.
     """
     X, y, _cols = _build_planted_data(seed=20260530)
 
@@ -133,12 +120,9 @@ def test_mean_signed_aggregator_would_have_failed_on_same_data():
 
 def test_unsigned_path_still_uses_mean():
     """Sanity: when children use ``feature_importances_`` (always
-    non-negative, e.g. CB / XGB / LGB), the aggregator stays at
-    ``np.mean`` -- median for non-negative data wouldn't change the
-    qualitative ranking but would lose tied-rank precision the
-    historical FI report consumers rely on (mean preserves the
-    "average importance across labels" interpretation that operators
-    are used to)."""
+    non-negative, e.g. CB / XGB / LGB), the aggregator stays at ``np.mean`` -- median for non-negative data wouldn't change the qualitative ranking but would lose
+    tied-rank precision the historical FI report consumers rely on (mean preserves the "average importance across labels" interpretation that operators are used
+    to)."""
     catboost = pytest.importorskip("catboost")
     rng = np.random.default_rng(42)
     n, n_feats, n_labels = 300, 8, 3

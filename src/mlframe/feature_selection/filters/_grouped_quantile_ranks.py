@@ -5,7 +5,7 @@ Carved out of ``_grouped_quantile_fe`` (which re-exports every name here) to kee
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Any, Protocol, Sequence
 
 import numpy as np
 from numba import njit, prange
@@ -15,7 +15,16 @@ from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtyp
 from ._numba_utils_shared import _member_pct_ranks_njit  # the kernel lives with the shared numba helpers; re-exported here for the callers of this module
 
 
-def _sorted_linear_quantiles(sv: np.ndarray, qs: Sequence[float]) -> np.ndarray:
+class RankIndexed(Protocol):
+    """Values readable by rank with a length ``size``: a sorted array, or a stand-in that holds only the order statistics a quantile reads."""
+
+    size: int
+
+    def __getitem__(self, rank: int) -> Any:
+        """The value of rank ``rank``."""
+
+
+def _sorted_linear_quantiles(sv: "np.ndarray | RankIndexed", qs: Sequence[float]) -> np.ndarray:
     """``np.quantile(x, qs)`` (linear method, double precision result) computed from ``sv = np.sort(x)``: the same virtual index and the same lerp as numpy's
     ``_quantile``, so the values equal numpy's bit for bit (checked on 6000 random arrays, in single and double precision, with ties)."""
     n = sv.size
@@ -38,7 +47,8 @@ def _sorted_linear_quantiles(sv: np.ndarray, qs: Sequence[float]) -> np.ndarray:
 
 def _member_pct_ranks(order: np.ndarray, sv: np.ndarray, vals: np.ndarray, finite: np.ndarray) -> np.ndarray:
     """:func:`_pct_rank_in_sorted` of the group's own values ``vals`` against ``sv = vals[finite][order]``, from the sort permutation: a member's left and right insertion ranks are the start and end of its run of
-    equal values (ties get the average rank), so no search is needed. A non-finite value is ranked by the search, as before (NaN and +inf at the end, -inf at the start)."""
+    equal values (ties get the average rank), so no search is needed. A non-finite value is ranked by the search, as before (NaN and +inf at the end, -inf at the start).
+    """
     m = sv.size
     ranks = np.empty(m, dtype=np.float64)  # Intentional float64: rank positions, as the searchsorted midpoint is formed
     if m:
@@ -97,10 +107,8 @@ def _pct_rank_njit(sv, x):
 
 
 def _pct_rank_in_sorted(sorted_vals: np.ndarray, x: np.ndarray) -> np.ndarray:
-    """Empirical CDF position of each ``x`` in ``sorted_vals`` - the fraction
-    of group values ``<= x`` via the midpoint of the left / right insertion
-    ranks (ties get their average rank, matching ``rank(pct=True)`` semantics).
-    Returns values in ``[0, 1]``; an empty reference and a NaN query yield 0.5 (neutral).
+    """Empirical CDF position of each ``x`` in ``sorted_vals`` - the fraction of group values ``<= x`` via the midpoint of the left / right insertion ranks (ties get
+    their average rank, matching ``rank(pct=True)`` semantics). Returns values in ``[0, 1]``; an empty reference and a NaN query yield 0.5 (neutral).
     """
     m = sorted_vals.size
     if m == 0:

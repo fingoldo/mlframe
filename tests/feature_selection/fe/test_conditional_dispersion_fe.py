@@ -6,33 +6,28 @@ Mechanism
 ---------
 Bin ``x_j``; per bin store conditional ``(mu_hat, sigma_hat)`` of ``x_i``; emit the
 conditional z-score ``|z| = |(x_i - mu_hat_bin) / sigma_hat_bin|`` and ``z**2``
-(the dispersion anomaly). Models conditional SCALE -- the gap Family B's
-conditional MEAN leaves.
+(the dispersion anomaly). Models conditional SCALE -- the gap Family B's conditional MEAN leaves.
 
 Contracts pinned (never xfail):
 
 UNIT
 * the emitted ``|z|`` / ``z**2`` columns equal the closed-form bin-lookup formula;
-* recipe replay (``apply_recipe`` / ``transform``) reproduces the fit column EXACTLY
-  (leak-safe: no y reference, byte-stable);
+* recipe replay (``apply_recipe`` / ``transform``) reproduces the fit column EXACTLY (leak-safe: no y reference, byte-stable);
 * recipe pickle / round-trips.
 
 BIZ_VALUE (the operator earns its keep)
 * HETEROSCEDASTIC two-bin fixture (bin A ``x_i~N(0,1)``, bin B ``x_i~N(0,5)``,
   ``y = 1[|x_i| > 2*sigma_bin]``): ``MI(y; |z|)`` HIGH and STRICTLY BEATS both the
-  Family-B mean-residual sibling MI and the raw ``x_i`` MI -> the dispersion signal
-  the location feature misses; downstream AUC lift over raw >= +0.03.
+  Family-B mean-residual sibling MI and the raw ``x_i`` MI -> the dispersion signal the location feature misses; downstream AUC lift over raw >= +0.03.
 * HOMOSCEDASTIC control (same spread both bins): ``|z|`` is rank-identical to the
   scaled ``|mean-residual|`` (Spearman ~1) -> the dual-uplift gate / dedup drops it
   (self-limiting), so the hybrid admits 0 genuine dispersion columns.
 * NOISE control (pure noise x, random y): the hybrid admits 0 columns.
-* CANONICAL pair-FE fixture (``y = a**2/b + log(c)*sin(d)``): the dispersion stage
-  admits 0 columns and the engineered set is byte-identical to dispersion-OFF ->
-  it does NOT perturb genuine-feature recovery.
+* CANONICAL pair-FE fixture (``y = a**2/b + log(c)*sin(d)``): the dispersion stage admits 0 columns and the engineered set is byte-identical to dispersion-OFF
+  -> it does NOT perturb genuine-feature recovery.
 
 CPROFILE
-* the fit hotspot is exercised and stays within a generous wall budget on the
-  n<=4000 fixture (regression guard against an accidental O(n^2)).
+* the fit hotspot is exercised and stays within a generous wall budget on the n<=4000 fixture (regression guard against an accidental O(n^2)).
 """
 
 from __future__ import annotations
@@ -73,8 +68,7 @@ def _mi_one(col, y, nbins: int = 10) -> float:
 
 
 def _hetero_fixture(seed: int = 0, n: int = 4000):
-    """Two-bin heteroscedastic fixture: bin selected by x_j; bin A x_i~N(0,1),
-    bin B x_i~N(0,5); target = anomalous FOR its conditional spread."""
+    """Two-bin heteroscedastic fixture: bin selected by x_j; bin A x_i~N(0,1), bin B x_i~N(0,5); target = anomalous FOR its conditional spread."""
     rng = np.random.default_rng(seed)
     xj = rng.random(n)
     binB = xj > 0.5
@@ -102,11 +96,9 @@ class TestConditionalDispersionUnit:
         absz_name = engineered_name_conditional_dispersion("xi", "xj", "absz")
         assert absz_name in enc.columns
         rec = raw[absz_name]
-        # Closed-form recompute via the stored bins. ``_digitize_with_edges`` is
-        # owned by the parent ``_extra_fe_families`` (the dispersion sibling now
-        # imports it lazily to avoid the parent<->sibling import cycle, so it is no
-        # longer re-exposed at the sibling's module top); ``_zscore_from_bins`` is
-        # the dispersion module's own helper.
+        # Closed-form recompute via the stored bins. ``_digitize_with_edges`` is owned by the parent ``_extra_fe_families`` (the dispersion sibling now imports it lazily
+        # to avoid the parent<->sibling import cycle, so it is no longer re-exposed at the sibling's module top); ``_zscore_from_bins`` is the dispersion module's own
+        # helper.
         from mlframe.feature_selection.filters._extra_fe_families import _digitize_with_edges
         from mlframe.feature_selection.filters._extra_fe_families_dispersion import _zscore_from_bins
 
@@ -144,8 +136,7 @@ class TestConditionalDispersionUnit:
     def test_recipe_pickle_round_trip(self):
         """Recipe pickle round trip."""
         X, y, _sd = _hetero_fixture()
-        # decoy noise cols give a non-degenerate raw noise floor (a 2-col raw
-        # frame yields a degenerate MAD floor that gates everything out).
+        # decoy noise cols give a non-degenerate raw noise floor (a 2-col raw frame yields a degenerate MAD floor that gates everything out).
         rng = np.random.default_rng(99)
         X = X.assign(g1=rng.standard_normal(len(X)), g2=rng.standard_normal(len(X)))
         _, _appended, recipes, _ = hybrid_conditional_dispersion_fe(
@@ -171,8 +162,7 @@ class TestConditionalDispersionUnit:
         xi = np.full(n, 2.5)  # fully constant
         X = pd.DataFrame({"xi": xi, "xj": xj})
         enc, _ = generate_conditional_dispersion_features(X, ["xi", "xj"], n_bins=10)
-        # A constant x_i yields all-zero residual -> the std-guarded emission is
-        # dropped (no information), so no xi-by-xj dispersion column is emitted.
+        # A constant x_i yields all-zero residual -> the std-guarded emission is dropped (no information), so no xi-by-xj dispersion column is emitted.
         assert all(np.isfinite(enc[c].to_numpy()).all() for c in enc.columns)
 
 
@@ -405,10 +395,9 @@ class TestConditionalDispersionMRMRIntegration:
 def test_generation_does_not_scale_quadratically_in_n():
     """The O(n^2) regression guard, measured as a scaling exponent rather than as a wall-clock budget.
 
-    The previous form timed five repetitions with `cProfile.Profile()` enabled around the timed region and
-    asserted `wall < 12.0`. cProfile's overhead is a function of call count, which moves with the Python
-    minor version, with library versions, and by orders of magnitude under NUMBA_DISABLE_JIT=1 -- so the
-    number measured was not the code's wall, and 12s was a property of one host. A per-doubling ratio is
+    The previous form timed five repetitions with `cProfile.Profile()` enabled around the timed region and asserted `wall < 12.0`. cProfile's overhead is a function
+    of call count, which moves with the Python minor version, with library versions, and by orders of magnitude under NUMBA_DISABLE_JIT=1 -- so the number measured
+    was not the code's wall, and 12s was a property of one host. A per-doubling ratio is
     dimensionless: host speed cancels, and it is what "not quadratic" actually means.
     """
     import cProfile
@@ -435,9 +424,8 @@ def test_generation_does_not_scale_quadratically_in_n():
     ratios = [times[i + 1] / max(times[i], 1e-9) for i in range(len(times) - 1)]
     median_ratio = sorted(ratios)[len(ratios) // 2]
 
-    # Linear in n is 2.0 per doubling, quadratic is 4.0. 3.0 leaves room for the constant-cost floor at the
-    # small sizes (which pushes the ratio DOWN) and for scheduler noise, while still tripping on a genuine
-    # collapse to a per-pair O(n^2) scan.
+    # Linear in n is 2.0 per doubling, quadratic is 4.0. 3.0 leaves room for the constant-cost floor at the small sizes (which pushes the ratio DOWN) and for
+    # scheduler noise, while still tripping on a genuine collapse to a per-pair O(n^2) scan.
     def _where_the_time_went() -> str:
         """Profile one pass, for the failure message only -- an assert's message is lazy."""
         pr = cProfile.Profile()

@@ -55,9 +55,7 @@ def test_verify_sidecar_matching_digest_returns_true(tmp_path):
 
 
 def test_verify_sidecar_mismatched_digest_returns_false(tmp_path):
-    """Tampered file (digest no longer matches sidecar) returns False even
-    with the env opt-in -- corrupt sidecar is a security signal, not legacy
-    behaviour."""
+    """Tampered file (digest no longer matches sidecar) returns False even with the env opt-in -- corrupt sidecar is a security signal, not legacy behaviour."""
     p = tmp_path / "bundle.pkl"
     _make_pickle(str(p), {"a": 1})
     write_sidecar(str(p))

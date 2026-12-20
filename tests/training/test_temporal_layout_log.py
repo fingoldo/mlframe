@@ -1,12 +1,9 @@
 """Regression sensor for D1 P2 #10.
 
-``make_train_test_split`` MUST emit a one-line INFO with the implied temporal
-layout (train range, val range, test range, val->train gap days,
-train->prod estimated gap days) whenever timestamps are supplied AND
-``val_placement="forward"`` (the default) is in effect.
+``make_train_test_split`` MUST emit a one-line INFO with the implied temporal layout (train range, val range, test range, val->train gap days, train->prod
+estimated gap days) whenever timestamps are supplied AND ``val_placement="forward"`` (the default) is in effect.
 
-Time-series users should see at-a-glance how their default split lays out
-without having to thread an extra knob.
+Time-series users should see at-a-glance how their default split lays out without having to thread an extra knob.
 """
 
 from __future__ import annotations

@@ -1,9 +1,7 @@
 """Hermite-pair, cluster-aggregate, and target-encoding recipe builders + replay.
 
-These three kinds share a "stored fit-time state, closed-form replay over X"
-shape. ``_apply_hermite_pair`` lazy-imports ``hermite_fe`` and
-``_apply_cluster_aggregate`` lazy-imports ``discretization`` inside the function
-bodies to avoid an import cycle with those heavier siblings.
+These three kinds share a "stored fit-time state, closed-form replay over X" shape. ``_apply_hermite_pair`` lazy-imports ``hermite_fe`` and
+``_apply_cluster_aggregate`` lazy-imports ``discretization`` inside the function bodies to avoid an import cycle with those heavier siblings.
 """
 
 from __future__ import annotations
@@ -32,14 +30,11 @@ logger = logging.getLogger(__name__)
 def _apply_hermite_pair(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, np.ndarray] | None" = None) -> np.ndarray:
     """T1#3 2026-05-18: replay a Hermite/Chebyshev/Laguerre polynomial-pair FE column at predict time.
 
-    Carries the full ``HermiteResult`` state (coefficients, basis name,
-    bin-function name, preprocessing parameters) in ``recipe.extra``;
-    the builder ``build_hermite_pair_recipe`` populates it. Lazy import
-    of ``hermite_fe`` keeps this module dependency-light at import time.
+    Carries the full ``HermiteResult`` state (coefficients, basis name, bin-function name, preprocessing parameters) in ``recipe.extra``; the builder
+    ``build_hermite_pair_recipe`` populates it. Lazy import of ``hermite_fe`` keeps this module dependency-light at import time.
 
-    ``col_cache``: optional dict shared across every recipe replayed in ONE ``transform()`` call (see
-    ``apply_recipe``); forwarded to ``_extract_column`` so a hub source column is pulled from ``X`` at most
-    once per call.
+    ``col_cache``: optional dict shared across every recipe replayed in ONE ``transform()`` call (see ``apply_recipe``); forwarded to ``_extract_column`` so a hub
+    source column is pulled from ``X`` at most once per call.
     """
     if len(recipe.src_names) != 2:
         raise ValueError(f"hermite_pair recipe '{recipe.name}' must have exactly 2 src_names; " f"got {len(recipe.src_names)}")
@@ -66,9 +61,8 @@ def _apply_hermite_pair(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, 
         vals_a = _extract_column(X, name_a, col_cache=col_cache)
         vals_b = _extract_column(X, name_b, col_cache=col_cache)
     except Exception as _src_err:
-        # A source can be a fit-time-pruned engineered intermediate that is unreconstructable at replay. The mrmr
-        # validate-transform contract NaN-degrades chained-capable kinds (hermite_pair references engineered cols)
-        # rather than crash the whole transform; mirror that here for the same missing-source class, re-raise else.
+        # A source can be a fit-time-pruned engineered intermediate that is unreconstructable at replay. The mrmr validate-transform contract NaN-degrades chained-capable
+        # kinds (hermite_pair references engineered cols) rather than crash the whole transform; mirror that here for the same missing-source class, re-raise else.
         if isinstance(_src_err, (KeyError, IndexError)) or "ColumnNotFound" in type(_src_err).__name__:
             log_throttle(
                 logger, "recipe_hermite_pair_missing_source", logging.WARNING,
@@ -91,10 +85,9 @@ def _apply_hermite_pair(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, 
     coef_a = np.ascontiguousarray(recipe.extra["coef_a"], dtype=np.float64)
     # Intentional float64: persisted recipe payload (coefficients / member stats) keeps a fixed f64 contract across the policy switch.
     coef_b = np.ascontiguousarray(recipe.extra["coef_b"], dtype=np.float64)
-    # Unbounded polynomial-basis tails (Hermite/Chebyshev/Laguerre) can overflow on a replay row the
-    # fit-time optimizer never saw (it only screens candidates for np.isfinite on the FIT sample - see
-    # hermite_fe's optimiser); ``bin_func`` (mul/add/sub) can then combine an overflowed leg into a
-    # silent NaN with zero downstream scrub, unlike the sibling ``_apply_unary_binary`` replay.
+    # Unbounded polynomial-basis tails (Hermite/Chebyshev/Laguerre) can overflow on a replay row the fit-time optimizer never saw (it only screens candidates for
+    # np.isfinite on the FIT sample - see hermite_fe's optimiser); ``bin_func`` (mul/add/sub) can then combine an overflowed leg into a silent NaN with zero
+    # downstream scrub, unlike the sibling ``_apply_unary_binary`` replay.
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         h_a = eval_dispatch(z_a, coef_a)
         h_b = eval_dispatch(z_b, coef_b)
@@ -109,9 +102,8 @@ def build_hermite_pair_recipe(
 ) -> EngineeredRecipe:
     """T1#3 2026-05-18: builder that turns a ``HermiteResult`` (output of ``optimise_hermite_pair`` / Optuna driver) into a frozen ``EngineeredRecipe`` survivable across pickle / sklearn.clone.
 
-    The recipe captures the coefficients, basis name, bin-function name,
-    and preprocessing parameters - exactly the state required for
-    ``_apply_hermite_pair`` to reproduce the column on a test frame.
+    The recipe captures the coefficients, basis name, bin-function name, and preprocessing parameters - exactly the state required for ``_apply_hermite_pair`` to
+    reproduce the column on a test frame.
     """
     return EngineeredRecipe(
         name=name,
@@ -140,11 +132,10 @@ def build_cluster_aggregate_recipe(
 ) -> EngineeredRecipe:
     """Frozen recipe for a k-ary cluster aggregate (denoised cluster representative).
 
-    Replay (``_apply_cluster_aggregate``) standardizes each member with the STORED train ``member_mean``
-    / ``member_std``, sign-aligns with ``signs``, then for every linear combiner forms ``Z @ weights``
-    (``mean_z`` -> uniform 1/k, ``mean_inv_var`` -> normalized 1/sigma_hat^2, ``pca_pc1`` -> PC1
-    eigenvector, ``factor_score`` -> Bartlett combiner). ``median`` ignores ``weights``. All ``extra``
-    values are flat ndarray / scalar / str (``_extra_equal`` is not deep)."""
+    Replay (``_apply_cluster_aggregate``) standardizes each member with the STORED train ``member_mean`` / ``member_std``, sign-aligns with ``signs``, then for
+    every linear combiner forms ``Z @ weights`` (``mean_z`` -> uniform 1/k, ``mean_inv_var`` -> normalized 1/sigma_hat^2, ``pca_pc1`` -> PC1 eigenvector,
+    ``factor_score`` -> Bartlett combiner). ``median`` ignores ``weights``. All ``extra`` values are flat ndarray / scalar / str (``_extra_equal`` is not deep).
+    """
     extra: dict = {
         "method": str(method),
         # Intentional float64: persisted recipe payload (coefficients / member stats) keeps a fixed f64 contract across the policy switch.
@@ -158,13 +149,10 @@ def build_cluster_aggregate_recipe(
         # Intentional float64: persisted recipe payload (coefficients / member stats) keeps a fixed f64 contract across the policy switch.
         extra["weights"] = np.asarray(weights, dtype=np.float64).copy()
     extra.update({k: v for k, v in (diagnostics or {}).items()})  # e.g. pca_var_ratio, representative - scalars/str only
-    # Build-time guard: _extra_equal compares values shallowly (np.array_equal / !=), so nested
-    # lists/dicts of arrays would break __eq__/pickle round-trip. Keep extra flat.
-    # Was a bare `assert`, which is STRIPPED under
-    # `-O`/PYTHONOPTIMIZE - if that ever applied to a production deployment, a future caller passing a
-    # nested dict/list into `diagnostics=` would silently build a recipe that only fails later (and
-    # confusingly) at _extra_equal/pickle-compare time instead of at construction. Use an explicit raise
-    # so the guard survives regardless of optimization flags.
+    # Build-time guard: _extra_equal compares values shallowly (np.array_equal / !=), so nested lists/dicts of arrays would break __eq__/pickle round-trip. Keep extra
+    # flat. Was a bare `assert`, which is STRIPPED under `-O`/PYTHONOPTIMIZE - if that ever applied to a production deployment, a future caller passing a nested
+    # dict/list into `diagnostics=` would silently build a recipe that only fails later (and confusingly) at _extra_equal/pickle-compare time instead of at
+    # construction. Use an explicit raise so the guard survives regardless of optimization flags.
     for k, v in extra.items():
         if not isinstance(v, (np.ndarray, str, int, float, bool)):
             raise TypeError(f"cluster_aggregate extra[{k!r}] must be flat ndarray/scalar/str, got {type(v)}")
@@ -193,16 +181,10 @@ def _apply_cluster_aggregate(recipe: EngineeredRecipe, X: Any, col_cache: "dict[
     if not (len(recipe.src_names) == len(member_mean) == len(member_std) == len(signs)):
         raise ValueError(f"cluster_aggregate recipe '{recipe.name}': src_names / stats length mismatch.")
 
-    # Match the train-time
-    # ``_continuous_cols`` preprocessing in ``_cluster_aggregate.py:119``
-    # which ``nan_to_num``s the member columns BEFORE computing mean / std.
-    # Without the same wrap here, replay rows with NaN in any member become
-    # ``(NaN - mean) / std = NaN``, the ``Z @ weights`` row becomes NaN, and
-    # the final ``nan_to_num(out)`` at line 352 zeroes the row - but the
-    # train-time aggregate for the same row was ``((0 - mean) / std * sign)
-    # @ weights``, a specific value. So fit recorded one number and
-    # transform produced a different one, breaking train/test parity in
-    # the very common case where TRAIN itself contains NaN.
+    # Match the train-time ``_continuous_cols`` preprocessing in ``_cluster_aggregate.py:119`` which ``nan_to_num``s the member columns BEFORE computing mean / std.
+    # Without the same wrap here, replay rows with NaN in any member become ``(NaN - mean) / std = NaN``, the ``Z @ weights`` row becomes NaN, and the final
+    # ``nan_to_num(out)`` at line 352 zeroes the row - but the train-time aggregate for the same row was ``((0 - mean) / std * sign) @ weights``, a specific value. So
+    # fit recorded one number and transform produced a different one, breaking train/test parity in the very common case where TRAIN itself contains NaN.
     cols = [
         np.nan_to_num(
             # Intentional float64: replay columns must match the fit-side float64 cluster columns (train/test parity to 1e-12)
@@ -215,10 +197,8 @@ def _apply_cluster_aggregate(recipe: EngineeredRecipe, X: Any, col_cache: "dict[
     std = np.where(member_std > 0.0, member_std, 1.0)
     Z = ((M - member_mean) / std) * signs  # standardize with TRAIN stats + sign-align
 
-    # Layer 44: dispatch the four new non-linear / row-reduction methods that
-    # have no weights vector. Replay logic mirrors ``_apply_method_nonlinear``
-    # at fit; kept inline here so engineered_recipes.py stays free of an import
-    # cycle with _cluster_aggregate.py.
+    # Layer 44: dispatch the four new non-linear / row-reduction methods that have no weights vector. Replay logic mirrors ``_apply_method_nonlinear`` at fit; kept
+    # inline here so engineered_recipes.py stays free of an import cycle with _cluster_aggregate.py.
     if method in ("median", "median_z"):
         out = np.median(Z, axis=1)
     elif method == "signed_max_abs":
@@ -237,22 +217,14 @@ def _apply_cluster_aggregate(recipe: EngineeredRecipe, X: Any, col_cache: "dict[
         out = Z @ np.asarray(recipe.extra["weights"], dtype=np.float64)
 
     out = np.nan_to_num(out, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
-    # CONTINUOUS TRANSFORM OUTPUT: like its ``unary_binary`` sibling,
-    # ``transform()`` delivers the cluster-aggregate column CONTINUOUS rather than as
-    # the internal MI quantile code. Binning the continuous aggregate to integer codes
-    # keeps only RANK and discards the MAGNITUDE that non-tree downstream models need:
-    # measured on a target linear in a mean-z cluster aggregate, a linear model scored
-    # test-R2 0.936 on the 10-bin code (Pearson 0.967 with the true aggregate) vs
-    # 0.99972 on the continuous value (Pearson 1.000). This mirrors the
-    # ``_recipe_unary_binary._apply_unary_binary`` change and the ``prewarp`` /
-    # ``hermite_pair`` siblings that already skip replay-time quantization.
-    # Continuous replay also SUBSUMES the Wave-9.1 iter-29 quantile-edge leak fix: the
-    # output is a closed-form function of the operand row given the FROZEN
-    # standardization (member_mean/member_std/signs/weights), so an identical physical
-    # row maps to an identical value regardless of test-distribution drift - there is
-    # no quantile recomputation left to drift. ``recipe.quantization`` is kept for
-    # provenance only; the downstream MRMR fit discretises the fit-time column for its
-    # own MI matrix via ``_mrmr_fe_step`` (a separate path, unaffected).
+    # CONTINUOUS TRANSFORM OUTPUT: like its ``unary_binary`` sibling, ``transform()`` delivers the cluster-aggregate column CONTINUOUS rather than as the internal MI
+    # quantile code. Binning the continuous aggregate to integer codes keeps only RANK and discards the MAGNITUDE that non-tree downstream models need:
+    # measured on a target linear in a mean-z cluster aggregate, a linear model scored test-R2 0.936 on the 10-bin code (Pearson 0.967 with the true aggregate) vs
+    # 0.99972 on the continuous value (Pearson 1.000). This mirrors the ``_recipe_unary_binary._apply_unary_binary`` change and the ``prewarp`` / ``hermite_pair``
+    # siblings that already skip replay-time quantization. Continuous replay also SUBSUMES the Wave-9.1 iter-29 quantile-edge leak fix: the output is a closed-form
+    # function of the operand row given the FROZEN standardization (member_mean/member_std/signs/weights), so an identical physical row maps to an identical value
+    # regardless of test-distribution drift - there is no quantile recomputation left to drift. ``recipe.quantization`` is kept for provenance only; the downstream
+    # MRMR fit discretises the fit-time column for its own MI matrix via ``_mrmr_fe_step`` (a separate path, unaffected).
     return np.asarray(out)
 
 
@@ -270,9 +242,8 @@ def _apply_target_encoding(recipe: EngineeredRecipe, X: Any, col_cache: "dict[st
     cell_means: np.ndarray = recipe.extra["cell_means"]
     global_mean: float = recipe.extra["global_mean"]
 
-    # ``cat_code_maps`` reproduces fit-time categorical / string codes (see _apply_factorize); ``src_bin_edges``
-    # reproduces fit-time quantile codes for include_numeric numeric sources; numeric sources without edges fall
-    # through to the int-cast path.
+    # ``cat_code_maps`` reproduces fit-time categorical / string codes (see _apply_factorize); ``src_bin_edges`` reproduces fit-time quantile codes for
+    # include_numeric numeric sources; numeric sources without edges fall through to the int-cast path.
     _cat_maps = recipe.extra.get("cat_code_maps") or {}
     _edges = recipe.extra.get("src_bin_edges") or {}
     vals_a = _coerce_to_int_with_nan_handling(
@@ -287,15 +258,10 @@ def _apply_target_encoding(recipe: EngineeredRecipe, X: Any, col_cache: "dict[st
     vals_b = np.clip(vals_b, 0, nbins_b - 1)
     pre_prune = vals_a + vals_b * nbins_a
     cell_idx = factorize_lookup[pre_prune]
-    # Honour ``unknown_strategy='raise'``.
-    # Pre-fix this branch silently substituted ``global_mean`` for unseen
-    # cells even when the recipe was explicitly built with raise strategy,
-    # diverging from ``_apply_factorize`` (line 512) and
-    # ``_apply_factorize_kway`` (line 556, iter-13 fix) which both raise.
+    # Honour ``unknown_strategy='raise'``. Pre-fix this branch silently substituted ``global_mean`` for unseen cells even when the recipe was explicitly built with
+    # raise strategy, diverging from ``_apply_factorize`` (line 512) and ``_apply_factorize_kway`` (line 556, iter-13 fix) which both raise.
     # Production monitoring relying on raise-on-drift was failing open:
-    # a model whose target-encoded features were silently filled with the
-    # train global mean degraded predictions but passed any try/except
-    # guard.
+    # a model whose target-encoded features were silently filled with the train global mean degraded predictions but passed any try/except guard.
     if recipe.unknown_strategy == "raise" and (cell_idx < 0).any():
         n_unseen = int((cell_idx < 0).sum())
         raise ValueError(

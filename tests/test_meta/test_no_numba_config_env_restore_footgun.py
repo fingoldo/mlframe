@@ -1,32 +1,24 @@
 """Meta-test: no test sets ``NUMBA_DISABLE_CUDA`` / ``NUMBA_DISABLE_JIT`` and expects it to be undone later.
 
-numba reads these two variables ONCE into an internal ``numba.core.config`` cache the first time
-anything touches ``numba.cuda.is_available()`` (or numba config generally) in the process, and never
-re-checks the live env var afterward -- confirmed directly: set the var, probe
-``cuda.is_available()``, unset the var in the SAME process, probe again -- still returns the cached
-value. This is fundamentally different from ``CUDA_VISIBLE_DEVICES`` (which mlframe's own
-``gpu_globally_disabled()`` re-reads live via ``os.environ.get(...)`` on every call, no caching): a
-"capture prior value + restore after the module/test" fixture -- whether hand-rolled or via pytest's
-own ``monkeypatch.setenv`` -- puts the ENV VAR back correctly but cannot undo numba's own cache, so
-it stays poisoned for the rest of the pytest-xdist worker process regardless, silently breaking every
-LATER test's real/mocked ``cuda.is_available()`` expectation.
+numba reads these two variables ONCE into an internal ``numba.core.config`` cache the first time anything touches ``numba.cuda.is_available()`` (or numba config
+generally) in the process, and never re-checks the live env var afterward -- confirmed directly: set the var, probe ``cuda.is_available()``, unset the var in
+the SAME process, probe again -- still returns the cached value. This is fundamentally different from ``CUDA_VISIBLE_DEVICES`` (which mlframe's own
+``gpu_globally_disabled()`` re-reads live via ``os.environ.get(...)`` on every call, no caching): a "capture prior value + restore after the module/test"
+fixture -- whether hand-rolled or via pytest's own ``monkeypatch.setenv`` -- puts the ENV VAR back correctly but cannot undo numba's own cache, so it stays
+poisoned for the rest of the pytest-xdist worker process regardless, silently breaking every LATER test's real/mocked ``cuda.is_available()`` expectation.
 
-Real incident: ``tests/feature_selection/fe/adaptive/test_fe_rung_schedule.py`` set
-``NUMBA_DISABLE_CUDA`` via exactly this restore-fixture pattern; the GPU-dispatch failure cluster it
-caused reappeared on a later CI run despite the "fix". ``tests/feature_selection/mrmr/core/
-test_mrmr_smooth_interaction_underselection.py`` carried the identical live bug, found and fixed in
-the same session that added this meta-test (see git history for both files).
+Real incident: ``tests/feature_selection/fe/adaptive/test_fe_rung_schedule.py`` set ``NUMBA_DISABLE_CUDA`` via exactly this restore-fixture pattern; the
+GPU-dispatch failure cluster it caused reappeared on a later CI run despite the "fix". ``tests/feature_selection/mrmr/core/
+test_mrmr_smooth_interaction_underselection.py`` carried the identical live bug, found and fixed in the same session that added this meta-test (see git history
+for both files).
 
-The only correct fix is to NOT set the variable in-process at all: rely on ``CUDA_VISIBLE_DEVICES``
-(which has no caching problem) if the goal is "force CPU", or set the var in a subprocess's ``env``
-dict (a fresh interpreter has no stale cache to poison) if the test genuinely needs
-``NUMBA_DISABLE_CUDA``/``NUMBA_DISABLE_JIT`` itself. A subprocess ``env`` dict write is NOT flagged
-here (the detector only looks at ``os.environ``/``monkeypatch.setenv`` mutation of the real process
-env, not writes to an arbitrary local dict later passed to ``subprocess.run(env=...)``).
+The only correct fix is to NOT set the variable in-process at all: rely on ``CUDA_VISIBLE_DEVICES`` (which has no caching problem) if the goal is "force CPU",
+or set the var in a subprocess's ``env`` dict (a fresh interpreter has no stale cache to poison) if the test genuinely needs
+``NUMBA_DISABLE_CUDA``/``NUMBA_DISABLE_JIT`` itself. A subprocess ``env`` dict write is NOT flagged here (the detector only looks at
+``os.environ``/``monkeypatch.setenv`` mutation of the real process env, not writes to an arbitrary local dict later passed to ``subprocess.run(env=...)``).
 
-Baseline-diff (not zero-tolerance): run with ``--refresh-numba-config-env-baseline`` after reviewing
-a new finding is either a genuine subprocess-only write the detector's heuristic couldn't tell apart,
-or a deliberate exception with a documented reason.
+Baseline-diff (not zero-tolerance): run with ``--refresh-numba-config-env-baseline`` after reviewing a new finding is either a genuine subprocess-only write the
+detector's heuristic couldn't tell apart, or a deliberate exception with a documented reason.
 """
 
 from __future__ import annotations
@@ -74,9 +66,8 @@ def _dict_literal_has_flagged_key(node: ast.AST) -> bool:
 def _numba_config_env_mutations(tree: ast.Module) -> list[tuple[int, str]]:
     """``[(lineno, what), ...]`` for every real-process mutation of a flagged numba config var.
 
-    Unlike the general module-env-mutation meta-test, this walks the WHOLE tree (not just import-time
-    code) -- the caching footgun applies whether the mutation happens at module scope or inside a
-    fixture/test function, since both run in the same live process.
+    Unlike the general module-env-mutation meta-test, this walks the WHOLE tree (not just import-time code) -- the caching footgun applies whether the mutation
+    happens at module scope or inside a fixture/test function, since both run in the same live process.
     """
     out: list[tuple[int, str]] = []
     for node in walk_cached(tree):
@@ -96,8 +87,7 @@ def _numba_config_env_mutations(tree: ast.Module) -> list[tuple[int, str]]:
             elif f.attr == "putenv" and node.args and _const_str(node.args[0]) in _FLAGGED_VARS:
                 out.append((node.lineno, f"os.putenv({_const_str(node.args[0])!r}, ...)"))
             elif f.attr == "setenv" and len(node.args) >= 1 and _const_str(node.args[0]) in _FLAGGED_VARS:
-                # monkeypatch.setenv(...) -- pytest restores the ENV VAR at teardown, but that does
-                # nothing for numba's own in-process cache, so this is just as unsafe as a bare
+                # monkeypatch.setenv(...) -- pytest restores the ENV VAR at teardown, but that does nothing for numba's own in-process cache, so this is just as unsafe as a bare
                 # os.environ write for these two specific variables.
                 out.append((node.lineno, f"monkeypatch.setenv({_const_str(node.args[0])!r}, ...)"))
     return out

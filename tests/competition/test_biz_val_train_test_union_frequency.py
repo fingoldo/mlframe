@@ -18,16 +18,13 @@ from mlframe.competition.train_test_union_frequency import (
 def _make_drifting_version_dataset(n_rows: int = 20000, n_versions: int = 60, seed: int = 0):
     """Simulate software-version rows where each version has a fixed windowed lifespan on a time axis.
 
-    Each version ``v`` has a true underlying population weight ``true_weight[v]`` (drawn
-    independently of any windowing effect) and a lifespan window on ``t in [0, 1]`` — versions
-    are introduced and retired over time, mimicking real version-drift data. A row's version is
-    sampled proportional to ``true_weight[v] * window_kernel(t; center_v, width)``.
+    Each version ``v`` has a true underlying population weight ``true_weight[v]`` (drawn independently of any windowing effect) and a lifespan window on ``t in [0,
+    1]`` — versions are introduced and retired over time, mimicking real version-drift data. A row's version is sampled proportional to ``true_weight[v] *
+    window_kernel(t; center_v, width)``.
 
-    ``train`` = rows with ``t < 0.6`` (older window), ``test`` = rows with ``t >= 0.6`` (newer
-    window). Many higher-index versions barely appear in train (their window is mostly/entirely
-    in the test region), so train-only counts systematically underestimate their true
-    prevalence — the drift/time-dependence the trick is meant to remove. ``true_weight`` is the
-    ground truth the encoded features are compared against.
+    ``train`` = rows with ``t < 0.6`` (older window), ``test`` = rows with ``t >= 0.6`` (newer window). Many higher-index versions barely appear in train (their
+    window is mostly/entirely in the test region), so train-only counts systematically underestimate their true prevalence — the drift/time-dependence the trick is
+    meant to remove. ``true_weight`` is the ground truth the encoded features are compared against.
     """
     rng = np.random.default_rng(seed)
 
@@ -100,9 +97,8 @@ def test_train_test_union_frequency_encode_hierarchical_components_levels():
 def test_biz_val_train_test_union_frequency_beats_train_only_under_drift():
     """Union-pooled frequency correlates better with the true (drift-free) prevalence than train-only counts.
 
-    On the version-lifespan-drift dataset, train-only counts are stale for versions whose
-    window sits mostly in the test-time region, so their rank-correlation with the true
-    underlying population weight degrades relative to counting over the train+test union.
+    On the version-lifespan-drift dataset, train-only counts are stale for versions whose window sits mostly in the test-time region, so their rank-correlation with
+    the true underlying population weight degrades relative to counting over the train+test union.
     """
     train_df, test_df, _, _ = _make_drifting_version_dataset(n_rows=20000, n_versions=60, seed=0)
 
@@ -131,17 +127,14 @@ def test_biz_val_train_test_union_frequency_beats_train_only_under_drift():
 def test_biz_val_hierarchical_split_helps_novel_full_version_strings():
     """For a full version string never seen in train, coarser hierarchical levels still carry signal.
 
-    Builds a case where test contains patch-level version strings that never occur in train
-    (full-string train-side frequency is exactly 0 for all of them), but the parent
-    major.minor family already appeared in train. The hierarchical geometric-mean feature
-    should correlate materially better with true prevalence than the flat full-string
-    union frequency for exactly these novel rows.
+    Builds a case where test contains patch-level version strings that never occur in train (full-string train-side frequency is exactly 0 for all of them), but the
+    parent major.minor family already appeared in train. The hierarchical geometric-mean feature should correlate materially better with true prevalence than the
+    flat full-string union frequency for exactly these novel rows.
     """
     rng = np.random.default_rng(3)
 
     n_families = 150
-    # unique (major, minor) pairs per family, so major_minor-level counts never mix two
-    # different families' weights together
+    # unique (major, minor) pairs per family, so major_minor-level counts never mix two different families' weights together
     majors = rng.integers(1, 4, size=n_families)
     minors = np.arange(n_families)
     family_weight = rng.lognormal(mean=0.0, sigma=0.6, size=n_families)
@@ -153,17 +146,15 @@ def test_biz_val_hierarchical_split_helps_novel_full_version_strings():
     for fam_idx in range(n_families):
         major, minor = majors[fam_idx], minors[fam_idx]
         weight = family_weight[fam_idx]
-        # train has abundant, low-noise history for this family (precise weight signal);
-        # test only has a handful of brand-new-patch rows (noisy small-sample signal) - the
-        # flat full-string feature can only ever see the noisy test-only count for a novel
-        # string, while the hierarchical major.minor level also inherits train's precise count
+        # train has abundant, low-noise history for this family (precise weight signal); test only has a handful of brand-new-patch rows (noisy small-sample signal) - the
+        # flat full-string feature can only ever see the noisy test-only count for a novel string, while the hierarchical major.minor level also inherits train's precise
+        # count
         n_train_reps = max(5, round(weight * 800 * rng.uniform(0.97, 1.03)))
         # train only ever sees patch "0" for this family
         train_rows += [f"{major}.{minor}.0"] * n_train_reps
 
-        # test sees a brand-new patch number never present in train, same family - the
-        # small test-only sample size for a first-seen string carries essentially no
-        # weight signal on its own (independent of the family's true weight)
+        # test sees a brand-new patch number never present in train, same family - the small test-only sample size for a first-seen string carries essentially no weight
+        # signal on its own (independent of the family's true weight)
         n_test_reps = int(rng.integers(1, 6))
         novel_patch = 99
         test_rows += [f"{major}.{minor}.{novel_patch}"] * n_test_reps
@@ -178,8 +169,7 @@ def test_biz_val_hierarchical_split_helps_novel_full_version_strings():
     _flat_train_encoded, flat_test_encoded = train_test_union_frequency_encode(train_series, test_series)
     corr_flat = spearmanr(flat_test_encoded.to_numpy(), y_true_test).statistic
 
-    # the combined (geometric-mean-of-all-levels) feature still folds in the noisy
-    # full-patch level, so check it against a weaker bar - the strong bar belongs to the
+    # the combined (geometric-mean-of-all-levels) feature still folds in the noisy full-patch level, so check it against a weaker bar - the strong bar belongs to the
     # raw major_minor component, which is exactly where the precise train history lives
     hier_train_encoded, hier_test_encoded = train_test_union_frequency_encode(train_series, test_series, hierarchical_split_sep=".")
     corr_hier_combined = spearmanr(hier_test_encoded.to_numpy(), y_true_test).statistic

@@ -5,10 +5,9 @@ Two checks, each independent of the path the wrapper itself takes:
 * **base read**: the base the wrapper reads at predict (``_extract_base_for_transform``) must equal the base read straight
   from the split frame, the columns the spec's params were fitted on. A different base at predict time is one of the
   failures the old check named but, comparing the wrapper with its own machinery, could not see.
-* **additive error**: for a transform whose inverse is ``T + g(base)`` (``Transform.additive_in_t``), the y-error equals
-  the T-error row by row, with the true ``T`` computed from the split's real y and base. ``T_hat`` comes from the wrapper's
-  own inner input (its pre-pipeline applied, the group column dropped), and the check skips rows the train-envelope clip
-  pinned to a bound and rows outside the fitted base range, so neither the clip nor the soft base shrink trips it.
+* **additive error**: for a transform whose inverse is ``T + g(base)`` (``Transform.additive_in_t``), the y-error equals the T-error row by row, with the true
+  ``T`` computed from the split's real y and base. ``T_hat`` comes from the wrapper's own inner input (its pre-pipeline applied, the group column dropped), and
+  the check skips rows the train-envelope clip pinned to a bound and rows outside the fitted base range, so neither the clip nor the soft base shrink trips it.
 
 Grouped transforms get their groups from the wrapper's ``group_column``. A check that cannot run logs at WARNING: a silent
 DEBUG line had left whole transform families without coverage.
@@ -32,23 +31,17 @@ from ._prediction_memo import memo_predict
 # The parent module's logger name: these lines predate the split, and log filters select them by that name.
 logger = logging.getLogger("mlframe.training.core._phase_composite_wrapping")
 
-# Pack G universal watchdog threshold. ``wrapper.predict(X)``
-# is compared against ``transform.inverse(inner.predict(X), base, params)``;
-# divergence beyond this fraction of ``y_std`` fires a WARNING.
+# Pack G universal watchdog threshold. ``wrapper.predict(X)`` is compared against ``transform.inverse(inner.predict(X), base, params)``; divergence beyond this
+# fraction of ``y_std`` fires a WARNING.
 #
-# Choice of 1%: the wrapper applies a y-train clip on inverse() output, so
-# out-of-envelope rows can show tiny per-row differences (clip pulled the
-# extreme back inside [y_min, y_max] while the reconstructed path didn't).
-# 1% of y_std is well below the float64 round-off floor accumulated across
-# a typical (n=10^5, transform=linear_residual) split, AND well above the
-# clip-induced noise on a normally-distributed y (clip would have to bite
-# ~3 sigma rows AND the inverse path miss them, both rare). Wrapper-math
-# bugs (entry-mutation cache stale, double-inverse, base mismatch) produce
-# divergence in the 5-50% range, comfortably above this threshold.
+# Choice of 1%: the wrapper applies a y-train clip on inverse() output, so out-of-envelope rows can show tiny per-row differences (clip pulled the extreme back
+# inside [y_min, y_max] while the reconstructed path didn't). 1% of y_std is well below the float64 round-off floor accumulated across a typical (n=10^5,
+# transform=linear_residual) split, AND well above the clip-induced noise on a normally-distributed y (clip would have to bite ~3 sigma rows AND the inverse path
+# miss them, both rare). Wrapper-math bugs (entry-mutation cache stale, double-inverse, base mismatch) produce divergence in the 5-50% range, comfortably above
+# this threshold.
 #
-# Tune by raising if a healthy wrapper fires this warning in your data
-# (consult the watchdog log line; %_of_y_std is included so the threshold
-# can be set just above the observed noise floor).
+# Tune by raising if a healthy wrapper fires this warning in your data (consult the watchdog log line; %_of_y_std is included so the threshold can be set just
+# above the observed noise floor).
 _WATCHDOG_RELATIVE_THRESHOLD = 0.01
 """The additive check fires when y-MAE and T-MAE differ by more than this fraction of the T-MAE."""
 

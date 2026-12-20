@@ -1,17 +1,13 @@
 """T1#7 2026-05-18 lazy recovery of composite-target y-scale metrics.
 
-When ``skip_wrap_pass_predict=True`` (default since 2026-05-18) the suite
-populates ``models`` with wrapped CompositeTargetEstimator entries but
-leaves ``metadata["composite_target_y_scale_metrics"]`` empty.
+When ``skip_wrap_pass_predict=True`` (default since 2026-05-18) the suite populates ``models`` with wrapped CompositeTargetEstimator entries but leaves
+``metadata["composite_target_y_scale_metrics"]`` empty.
 
 These tests pin the contract that:
 
-1. Eager path: ``_run_composite_target_wrapping(skip_predict=False)`` fills
-   the metric dict.
+1. Eager path: ``_run_composite_target_wrapping(skip_predict=False)`` fills the metric dict.
 2. Skipped path: ``skip_predict=True`` leaves it empty (regression guard).
-3. Lazy recovery: ``recover_composite_y_scale_metrics`` recovers the same
-   numbers when invoked on the already-wrapped models (idempotent against
-   the wrap step).
+3. Lazy recovery: ``recover_composite_y_scale_metrics`` recovers the same numbers when invoked on the already-wrapped models (idempotent against the wrap step).
 4. Biz value: the lazy-recovered metrics match the eager metrics exactly.
 """
 
@@ -215,8 +211,7 @@ class TestRecoveryNoDoubleWrap:
         assert isinstance(
             inner_before, CompositeTargetEstimator
         ), "after skip_predict=True wrap, inner must already be a CompositeTargetEstimator (wrap step succeeded)"
-        # The inner of THAT wrapper must be the original raw model (not a
-        # nested CompositeTargetEstimator).
+        # The inner of THAT wrapper must be the original raw model (not a nested CompositeTargetEstimator).
         nested = getattr(inner_before, "estimator_", None)
         assert not isinstance(
             nested, CompositeTargetEstimator
@@ -248,29 +243,25 @@ class TestRecoveryNoDoubleWrap:
             "a second time and produce garbage on transform() calls."
         )
 
-        # Pre-fix detection: the IDENTITY of the wrapper instance must not
-        # change across the recovery call (idempotent at the object level).
+        # Pre-fix detection: the IDENTITY of the wrapper instance must not change across the recovery call (idempotent at the object level).
         assert inner_before is inner_after, "recovery replaced the wrapper instance (id-level non-idempotency)"
 
 
 class TestSkipPredictLeavesMetricsEmpty:
-    """Regression guard: ``skip_predict=True`` leaves the metric dict empty
-    (this is the documented contract that motivates the lazy recovery helper)."""
+    """Regression guard: ``skip_predict=True`` leaves the metric dict empty (this is the documented contract that motivates the lazy recovery helper)."""
 
     def test_metrics_dict_empty_when_skipped(self) -> None:
         """Metrics dict empty when skipped."""
         problem = _build_problem()
         _, _metadata, snapshot, _, _ = _skipped_then_recovered_run(problem)
-        # After the skip_predict=True call but BEFORE recovery, metadata
-        # should not carry y-scale metrics for the composite.
+        # After the skip_predict=True call but BEFORE recovery, metadata should not carry y-scale metrics for the composite.
         assert (
             "composite_target_y_scale_metrics" not in snapshot
         ), f"skip_predict=True should NOT populate composite_target_y_scale_metrics; got snapshot={snapshot}"
 
 
 class TestRecoverComposeYScaleMetrics:
-    """Lazy recovery populates the metric dict with the same shape as the
-    eager path; idempotent against the already-wrapped models."""
+    """Lazy recovery populates the metric dict with the same shape as the eager path; idempotent against the already-wrapped models."""
 
     def test_recovery_populates_metric_dict(self) -> None:
         """Recovery populates metric dict."""
@@ -334,9 +325,8 @@ class TestRecoveryBizValueMatchesEager:
         _, lazy_metadata, _, _, _ = _skipped_then_recovered_run(problem2)
         lazy_metrics = lazy_metadata["composite_target_y_scale_metrics"]["regression"]["y-linres-base"][0]["metrics"]
 
-        # Both paths used the same RNG-seeded data, same inner coefficients,
-        # same wrap. The per-split metrics must be bit-for-bit identical
-        # (no resampling, no parallelism that could reorder floats).
+        # Both paths used the same RNG-seeded data, same inner coefficients, same wrap. The per-split metrics must be bit-for-bit identical (no resampling, no parallelism
+        # that could reorder floats).
         for split in ("train", "val"):
             assert split in eager_metrics, f"eager missing split={split}"
             assert split in lazy_metrics, f"lazy missing split={split}"

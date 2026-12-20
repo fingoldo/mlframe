@@ -1,8 +1,7 @@
 """Integration tests for the _reporting.py wiring tail (INV-37 / INV-52 / INV-56).
 
-INV-37: multi-target panel-grid suptitle carries the [NF / M rows] shape annotation.
-INV-52: _maybe_display logs a plain-text frame rendering when no IPython kernel is present.
-INV-56: saved chart paths are stamped into metrics["charts"]["paths"]; keep_figure_handles retains the pure-data spec.
+INV-37: multi-target panel-grid suptitle carries the [NF / M rows] shape annotation. INV-52: _maybe_display logs a plain-text frame rendering when no IPython
+kernel is present. INV-56: saved chart paths are stamped into metrics["charts"]["paths"]; keep_figure_handles retains the pure-data spec.
 """
 
 from __future__ import annotations

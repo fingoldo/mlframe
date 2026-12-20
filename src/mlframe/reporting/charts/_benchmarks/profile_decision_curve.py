@@ -2,14 +2,10 @@
 
 Run: ``python -m mlframe.reporting.charts._benchmarks.profile_decision_curve``
 
-``compute_net_benefit`` derives every TP(pt)/FP(pt) for all <=200 threshold
-probabilities from ONE descending score sort plus a single cumulative-sum pass,
-then a vectorised ``searchsorted`` maps each pt onto the sweep. The lone
-``np.argsort`` over the n scores is the only super-linear step; everything else
-is O(n) cumsum + O(P log n) searchsorted. At n=1e6 the sort is the irreducible
-floor (a rank-threshold sweep needs a sorted score order), so there is no
-actionable speedup beyond it -- the harness records that the sort dominates and
-the spec build stays well under a second.
+``compute_net_benefit`` derives every TP(pt)/FP(pt) for all <=200 threshold probabilities from ONE descending score sort plus a single cumulative-sum pass, then
+a vectorised ``searchsorted`` maps each pt onto the sweep. The lone ``np.argsort`` over the n scores is the only super-linear step; everything else is O(n)
+cumsum + O(P log n) searchsorted. At n=1e6 the sort is the irreducible floor (a rank-threshold sweep needs a sorted score order), so there is no actionable
+speedup beyond it -- the harness records that the sort dominates and the spec build stays well under a second.
 """
 
 from __future__ import annotations

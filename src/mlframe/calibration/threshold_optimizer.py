@@ -1,18 +1,15 @@
 """Decision threshold calibration: sweep the classification cutoff on a validation fold, not just probability shape.
 
-Probability calibration (Platt/isotonic) fixes the SHAPE of predicted probabilities but still leaves the
-default 0.5 decision threshold in place - for imbalanced problems, 0.5 is rarely the operating point that
-maximizes F1, or minimizes a custom cost matrix. Threshold optimization is a lightweight, often-overlooked
-alternative/complement to resampling: sweep candidate thresholds on a validation fold and pick the one that
-optimizes the metric that actually matters for deployment.
+Probability calibration (Platt/isotonic) fixes the SHAPE of predicted probabilities but still leaves the default 0.5 decision threshold in place - for
+imbalanced problems, 0.5 is rarely the operating point that maximizes F1, or minimizes a custom cost matrix. Threshold optimization is a lightweight,
+often-overlooked alternative/complement to resampling: sweep candidate thresholds on a validation fold and pick the one that optimizes the metric that actually
+matters for deployment.
 
 Two opt-in extensions on top of the single global threshold:
-    - ``groups``: fit a separate threshold per cohort/segment when the optimal operating point genuinely
-      differs across segments (different class balance or score distribution per segment) - a single
-      global threshold is a compromise that is suboptimal for every segment individually.
-    - ``cv``: a cross-validated threshold-stability report - how much the chosen threshold moves across
-      folds. A high-variance threshold means the sweep is overfitting the threshold choice to one
-      particular validation fold rather than finding a value the deployed model can rely on.
+    - ``groups``: fit a separate threshold per cohort/segment when the optimal operating point genuinely differs across segments (different class balance or score
+      distribution per segment) - a single global threshold is a compromise that is suboptimal for every segment individually.
+    - ``cv``: a cross-validated threshold-stability report - how much the chosen threshold moves across folds. A high-variance threshold means the sweep is
+      overfitting the threshold choice to one particular validation fold rather than finding a value the deployed model can rely on.
 """
 from __future__ import annotations
 
@@ -21,6 +18,8 @@ from typing import Any, Callable, Dict, Optional, Tuple
 
 import numpy as np
 from sklearn.model_selection import KFold
+
+from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
@@ -65,16 +64,13 @@ def _threshold_stability_report(
     A high coefficient of variation (``std / mean`` across folds) signals the threshold choice is
     overfit to whichever rows happened to be used for the sweep, not a stable operating point.
 
-    Each fold's threshold is fitted on the fold's TRAIN index -- ``n - n/k`` rows -- so the spread is the
-    leave-one-fold-out analogue of the full-data fit the caller actually receives. It used to be fitted on the
-    TEST index instead (``KFold.split`` yields ``(train, test)`` and the first element was discarded), i.e. on
-    one fifth of the data at the default k=5. That inflates the fold-to-fold spread by roughly
-    ``sqrt((n - n/k) / (n/k)) = 2.0``, so the reported CV was about twice too large and ``is_stable`` called
-    thresholds unstable that are perfectly stable at the full sample size.
+    Each fold's threshold is fitted on the fold's TRAIN index -- ``n - n/k`` rows -- so the spread is the leave-one-fold-out analogue of the full-data fit the
+    caller actually receives. It used to be fitted on the TEST index instead (``KFold.split`` yields ``(train, test)`` and the first element was discarded), i.e. on
+    one fifth of the data at the default k=5. That inflates the fold-to-fold spread by roughly ``sqrt((n - n/k) / (n/k)) = 2.0``, so the reported CV was about twice
+    too large and ``is_stable`` called thresholds unstable that are perfectly stable at the full sample size.
 
-    ``heldout_score_mean`` is the companion the caller needs to read ``best_score`` honestly: the threshold is
-    chosen on the train side and SCORED on the held-out side, averaged over folds. ``best_score`` itself is the
-    maximum of the metric over the candidate sweep on the very rows the threshold was selected from -- a
+    ``heldout_score_mean`` is the companion the caller needs to read ``best_score`` honestly: the threshold is chosen on the train side and SCORED on the held-out
+    side, averaged over folds. ``best_score`` itself is the maximum of the metric over the candidate sweep on the very rows the threshold was selected from -- a
     200-way maximisation, upward biased, and on a small or rare-event fold badly so.
     """
     n = y_true.shape[0]
@@ -98,7 +94,8 @@ def _threshold_stability_report(
             try:
                 heldout_scores[i] = float(metric_fn(y_true_out, apply_decision_threshold(y_proba_out, fold_thresholds[i])))
             except Exception as exc:
-                logger.debug("threshold stability: held-out scoring failed on fold %d (%s); leaving it NaN.", i, exc)
+                log_throttle(logger, "calibration.threshold_optimizer.heldout_fail", logging.WARNING,
+                             "threshold stability: held-out scoring failed on fold %d (%s); leaving it NaN.", i, exc)
 
     valid = fold_thresholds[~np.isnan(fold_thresholds)]
     if valid.shape[0] == 0:
@@ -106,9 +103,8 @@ def _threshold_stability_report(
 
     mean = float(np.mean(valid))
     std = float(np.std(valid, ddof=1)) if valid.shape[0] > 1 else 0.0  # sample std over the few fold thresholds
-    # abs(mean): a threshold_range spanning negative values can make mean < 0, which would otherwise
-    # sign-flip the ratio negative and trivially pass the is_stable <= threshold check regardless of the
-    # true relative spread - coefficient of variation is meant to be a non-negative dispersion measure.
+    # abs(mean): a threshold_range spanning negative values can make mean < 0, which would otherwise sign-flip the ratio negative and trivially pass the is_stable <=
+    # threshold check regardless of the true relative spread - coefficient of variation is meant to be a non-negative dispersion measure.
     coeff_of_variation = float(std / abs(mean)) if mean != 0 else (0.0 if std < 1e-9 else float("inf"))
     is_stable = coeff_of_variation <= stability_cv_threshold
     _valid_scores = heldout_scores[~np.isnan(heldout_scores)]
@@ -120,6 +116,7 @@ def _threshold_stability_report(
         "is_stable": is_stable,
         "n_splits": n_splits,
         "heldout_scores": heldout_scores,
+        "n_heldout_folds": int(_valid_scores.size),
         "heldout_score_mean": float(np.mean(_valid_scores)) if _valid_scores.size else float("nan"),
     }
 
@@ -152,42 +149,34 @@ def optimize_decision_threshold(
     threshold_range
         ``(low, high)`` bounds for the sweep.
     groups
-        Opt-in per-segment thresholding. When given, ``(n,)`` cohort/group labels aligned with ``y_true``.
-        In addition to the global result, a per-group threshold is fit on each segment's own subset via
-        ``_best_threshold_for``; segments smaller than ``min_group_size`` fall back to the global threshold
-        (too few samples for a reliable segment-local sweep). Adds ``group_thresholds`` and ``group_results``
-        to the return dict. Does not change the top-level ``best_threshold``/``best_score`` fields.
+        Opt-in per-segment thresholding. When given, ``(n,)`` cohort/group labels aligned with ``y_true``. In addition to the global result, a per-group threshold is
+        fit on each segment's own subset via ``_best_threshold_for``; segments smaller than ``min_group_size`` fall back to the global threshold (too few samples for a
+        reliable segment-local sweep). Adds ``group_thresholds`` and ``group_results`` to the return dict. Does not change the top-level
+        ``best_threshold``/``best_score`` fields.
     min_group_size
         Minimum samples a group needs to get its own fitted threshold (see ``groups``).
     cv
-        Opt-in cross-validated threshold-stability report. When given (``>= 2``), the threshold is
-        refit independently on ``cv`` random folds of ``(y_true, y_proba)`` and the fold-to-fold spread is
-        reported under ``cv_report`` (and per group under ``cv_report["per_group"]`` when ``groups`` is
-        also given). Does not change the top-level ``best_threshold``/``best_score`` fields.
+        Opt-in cross-validated threshold-stability report. When given (``>= 2``), the threshold is refit independently on ``cv`` random folds of ``(y_true, y_proba)``
+        and the fold-to-fold spread is reported under ``cv_report`` (and per group under ``cv_report["per_group"]`` when ``groups`` is also given). Does not change the
+        top-level ``best_threshold``/``best_score`` fields.
     cv_seed
         Random seed for the fold split used by ``cv``.
     stability_cv_threshold
-        Coefficient-of-variation cutoff (``std / mean`` across folds) below which a threshold is
-        reported ``is_stable`` in the ``cv`` report.
+        Coefficient-of-variation cutoff (``std / mean`` across folds) below which a threshold is reported ``is_stable`` in the ``cv`` report.
 
     Returns
     -------
     dict
-        ``best_threshold``, ``best_score``, ``thresholds`` ``(n_thresholds,)``, ``scores`` ``(n_thresholds,)``
-        (the full sweep, for inspection/plotting) - unchanged when ``groups``/``cv`` are omitted. Plus,
-        opt-in: ``group_thresholds``, ``group_results`` (when ``groups`` given) and ``cv_report`` (when
-        ``cv`` given).
+        ``best_threshold``, ``best_score``, ``thresholds`` ``(n_thresholds,)``, ``scores`` ``(n_thresholds,)`` (the full sweep, for inspection/plotting) - unchanged
+        when ``groups``/``cv`` are omitted. Plus, opt-in: ``group_thresholds``, ``group_results`` (when ``groups`` given) and ``cv_report`` (when ``cv`` given).
 
-        ``best_score`` IS AN IN-SAMPLE SELECTED MAXIMUM, not an estimate of what the chosen threshold will
-        score in production. It is the largest of ``n_thresholds`` (200 by default) metric values computed on
-        the very rows the threshold was picked from: a 200-way maximisation, which on 500 rows at a 5%
-        positive rate is 200 tries against roughly 25 informative events and routinely exceeds what the same
-        threshold achieves on fresh data by a wide margin. Each ``group_results`` entry is worse still -- the
-        same 200-way sweep over as few as ``min_group_size`` rows.
+        ``best_score`` IS AN IN-SAMPLE SELECTED MAXIMUM, not an estimate of what the chosen threshold will score in production. It is the largest of ``n_thresholds``
+        (200 by default) metric values computed on the very rows the threshold was picked from: a 200-way maximisation, which on 500 rows at a 5% positive rate is 200
+        tries against roughly 25 informative events and routinely exceeds what the same threshold achieves on fresh data by a wide margin. Each ``group_results`` entry
+        is worse still -- the same 200-way sweep over as few as ``min_group_size`` rows.
 
-        Pass ``cv`` to get an honest companion: ``cv_report["heldout_score_mean"]`` fits the threshold on each
-        fold's train side and scores it on the held-out side. Read that as the operating point's expected
-        performance, and ``best_score`` as the ceiling the sweep reached in sample.
+        Pass ``cv`` to get an honest companion: ``cv_report["heldout_score_mean"]`` fits the threshold on each fold's train side and scores it on the held-out side.
+        Read that as the operating point's expected performance, and ``best_score`` as the ceiling the sweep reached in sample.
     """
     y_true = np.asarray(y_true)
     y_proba = np.asarray(y_proba, dtype=np.float64)
@@ -248,11 +237,9 @@ def apply_decision_threshold(
 ) -> np.ndarray:
     """Binarize ``y_proba`` at ``threshold`` (``>= threshold`` -> 1).
 
-    Opt-in per-segment mode: when both ``groups`` (``(n,)`` cohort labels aligned with ``y_proba``) and
-    ``group_thresholds`` (as returned by ``optimize_decision_threshold(..., groups=...)``) are given, each
-    sample is binarized at its own group's threshold; a group missing from ``group_thresholds`` falls back
-    to ``threshold``. Omitting ``groups``/``group_thresholds`` reproduces the original single-threshold
-    behavior exactly.
+    Opt-in per-segment mode: when both ``groups`` (``(n,)`` cohort labels aligned with ``y_proba``) and ``group_thresholds`` (as returned by
+    ``optimize_decision_threshold(..., groups=...)``) are given, each sample is binarized at its own group's threshold; a group missing from ``group_thresholds``
+    falls back to ``threshold``. Omitting ``groups``/``group_thresholds`` reproduces the original single-threshold behavior exactly.
     """
     y_proba = np.asarray(y_proba, dtype=np.float64)
     if groups is None or group_thresholds is None:

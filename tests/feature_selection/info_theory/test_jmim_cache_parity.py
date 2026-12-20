@@ -1,22 +1,18 @@
 """Hard parity gate for the JMIM joint-MI cache (evaluation.py, 2026-06-19).
 
-The JMIM aggregator branch of ``evaluate_gain`` memoises ``mi({X, Z}; y)`` keyed on the
-multiset ``arr2str({X} u Z)`` (``cached_jmim_MIs``), mirroring the plain-CMI
-``cached_cond_MIs`` mechanism: raw value stored, ``** (nexisting + 1)`` applied at read.
-The cache memoises the *same* ``mi()`` computation, so it MUST NOT change selection.
+The JMIM aggregator branch of ``evaluate_gain`` memoises ``mi({X, Z}; y)`` keyed on the multiset ``arr2str({X} u Z)`` (``cached_jmim_MIs``), mirroring the
+plain-CMI ``cached_cond_MIs`` mechanism: raw value stored, ``** (nexisting + 1)`` applied at read. The cache memoises the *same* ``mi()`` computation, so it
+MUST NOT change selection.
 
 Reuse note (benchmarked, honest):
-* At ``interactions_max_order == 1`` the existing ``(current_gain, last_checked_k)`` resume
-  optimisation already evaluates each ``(X, Z)`` exactly once across the whole fit, so the
-  JMIM cache populates but never HITS (harmless). Measured n=6000/p=150: ~456k entries, 0 hits.
-* At ``interactions_max_order >= 2`` the resume is disabled (a newly-selected var inserts in
-  the MIDDLE of the combination sequence), so each greedy round re-evaluates prior combos and
-  the persisted cache absorbs the repeats. Measured n=4000/p=40 order-2: ~1.26M entries,
-  ~117k HITS. This test exercises the order-2 regime so it proves the cache actually engages.
+* At ``interactions_max_order == 1`` the existing ``(current_gain, last_checked_k)`` resume optimisation already evaluates each ``(X, Z)`` exactly once across
+  the whole fit, so the JMIM cache populates but never HITS (harmless). Measured n=6000/p=150: ~456k entries, 0 hits.
+* At ``interactions_max_order >= 2`` the resume is disabled (a newly-selected var inserts in the MIDDLE of the combination sequence), so each greedy round
+  re-evaluates prior combos and the persisted cache absorbs the repeats. Measured n=4000/p=40 order-2: ~1.26M entries, ~117k HITS. This test exercises the order-2
+  regime so it proves the cache actually engages.
 
 The test asserts:
-  1. selection (get_feature_names_out order + support_) is IDENTICAL with cache vs a kill path
-     that forces every JMIM lookup to MISS (the pre-change behaviour);
+  1. selection (get_feature_names_out order + support_) is IDENTICAL with cache vs a kill path that forces every JMIM lookup to MISS (the pre-change behaviour);
   2. the cache actually HITS (sum_hits > 0) in JMIM order-2 mode, proving it engages.
 """
 
@@ -66,13 +62,10 @@ def _fit_jmim_order2():
 def test_jmim_cache_parity_and_hits():
     """Cache ON vs a forced-MISS kill path -> identical selection; cache must HIT.
 
-    Skipped under NUMBA_DISABLE_JIT=1: proving cache engagement here requires enough order-2
-    greedy rounds to actually recur within the fit's runtime cap -- under interpreted execution
-    (10-1000x slower per the workflow's own documented slowdown) the fit doesn't get far enough
-    within that budget to generate any hits, an interpreted-speed artifact unrelated to whether
-    the cache mechanism itself is correct (confirmed live via numba-coverage-nightly: cache
-    populated 311 entries, 0 hits, vs. the JIT-mode-verified ~117k hits this test's own docstring
-    documents for the identical n=4000/p=40 order-2 configuration).
+    Skipped under NUMBA_DISABLE_JIT=1: proving cache engagement here requires enough order-2 greedy rounds to actually recur within the fit's runtime cap -- under
+    interpreted execution (10-1000x slower per the workflow's own documented slowdown) the fit doesn't get far enough within that budget to generate any hits, an
+    interpreted-speed artifact unrelated to whether the cache mechanism itself is correct (confirmed live via numba-coverage-nightly: cache populated 311 entries, 0
+    hits, vs. the JIT-mode-verified ~117k hits this test's own docstring documents for the identical n=4000/p=40 order-2 configuration).
     """
     from mlframe.feature_selection.filters import evaluation as ev
     from mlframe.feature_selection.filters import _confirm_predictor as cp
@@ -91,9 +84,8 @@ def test_jmim_cache_parity_and_hits():
     assert sum_size > 0, "JMIM cache never populated -- branch not exercised"
     assert sum_hits > 0, f"JMIM cache populated ({sum_size} entries) but never HIT -- no cross-round reuse detected; the cache is not engaging at order 2"
 
-    # --- Run with the cache KILLED: wrap evaluate_candidate so every call gets a FRESH
-    # empty jmim dict -> every JMIM lookup MISSES, reproducing the pre-change behaviour
-    # (recompute mi() every time). Patch both call sites' module reference. ---
+    # --- Run with the cache KILLED: wrap evaluate_candidate so every call gets a FRESH empty jmim dict -> every JMIM lookup MISSES, reproducing the pre-change
+    # behaviour (recompute mi() every time). Patch both call sites' module reference. ---
     real_evaluate_candidate = ev.evaluate_candidate
 
     def _killed_evaluate_candidate(*args, **kwargs):
@@ -119,7 +111,6 @@ def test_jmim_cache_parity_and_hits():
     killed_hits = sum(s["hits"] for s in ev._JMIM_CACHE_STATS)
     assert killed_hits == 0, f"kill path still recorded {killed_hits} hits -- not actually disabled"
 
-    # HARD PARITY GATE: selection order + support must be byte-identical. The cache only
-    # memoises the same mi() value, so selection MUST NOT change.
+    # HARD PARITY GATE: selection order + support must be byte-identical. The cache only memoises the same mi() value, so selection MUST NOT change.
     assert names_cached == names_killed, f"JMIM cache changed selection ORDER:\n cached={names_cached}\n killed={names_killed}"
     assert np.array_equal(support_cached, support_killed), "JMIM cache changed support_ mask -- selection is NOT cache-invariant"

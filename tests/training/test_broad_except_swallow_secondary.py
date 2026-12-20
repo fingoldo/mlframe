@@ -1,35 +1,24 @@
-"""Wave-16 P1 sensors: silent broad-except swallows that biased metrics or hid
-configuration drops.
+"""Wave-16 P1 sensors: silent broad-except swallows that biased metrics or hid configuration drops.
 
-Six sites where ``except Exception: pass`` / ``continue`` / ``return DEFAULT``
-in a non-P0 surface still degraded observability or metric integrity:
+Six sites where ``except Exception: pass`` / ``continue`` / ``return DEFAULT`` in a non-P0 surface still degraded observability or metric integrity:
 
-1. ``dummy_baselines.py:2460`` -- per-class log_loss components silently
-   dropped from ``np.mean(losses)``; reported multilabel log-loss was a
-   biased average over surviving classes. Post-fix: failures kept as NaN,
-   nanmean instead of mean, WARN log naming the failed classes.
+1. ``dummy_baselines.py:2460`` -- per-class log_loss components silently dropped from ``np.mean(losses)``; reported multilabel log-loss was a biased average
+   over surviving classes. Post-fix: failures kept as NaN, nanmean instead of mean, WARN log naming the failed classes.
 
-2. ``preprocessing.py:197`` -- ``_has_any_infinity`` returned False on
-   detection failure. Caller's fix_infinities branch was skipped, infs
-   reached XGB/HGB and crashed downstream. Post-fix: return True on
-   failure (force fix_infinities path) + WARN log.
+2. ``preprocessing.py:197`` -- ``_has_any_infinity`` returned False on detection failure. Caller's fix_infinities branch was skipped, infs reached XGB/HGB and
+   crashed downstream. Post-fix: return True on failure (force fix_infinities path) + WARN log.
 
-3. ``composite_auto_detect.py:85, 211`` -- ``detect_time_column_candidates``
-   / ``detect_group_column_candidates`` silently skipped cols whose dtype
-   or array access raised. Post-fix: DEBUG log per skip so the trail is
-   there but normal scans aren't WARN-spammed.
+3. ``composite_auto_detect.py:85, 211`` -- ``detect_time_column_candidates`` / ``detect_group_column_candidates`` silently skipped cols whose dtype or array
+   access raised. Post-fix: DEBUG log per skip so the trail is there but normal scans aren't WARN-spammed.
 
 4. ``composite_screening.py:668, 993`` -- failed CV fold returned NaN
    silently; mean-aggregation over reduced K_eff with no signal. Post-fix:
    WARN-log per failed fold; NaN return preserved (caller uses nanmean).
 
-5. ``_phase_train_one_target.py:1638-1642`` -- ``sklearn.clone(_base_for_strategy)``
-   failure silently kept the original reference, sharing a (potentially
-   partially-fit) selector across strategies. Post-fix: WARN log naming
-   the pipeline type so operators see the fallback fired.
+5. ``_phase_train_one_target.py:1638-1642`` -- ``sklearn.clone(_base_for_strategy)`` failure silently kept the original reference, sharing a (potentially
+   partially-fit) selector across strategies. Post-fix: WARN log naming the pipeline type so operators see the fallback fired.
 
-6. ``_training_loop.py:62-65`` -- ``np.stack`` failure on object-array
-   labels silently set ``label_arr = None``, skipping MultiLogloss /
+6. ``_training_loop.py:62-65`` -- ``np.stack`` failure on object-array labels silently set ``label_arr = None``, skipping MultiLogloss /
    HammingLoss configuration; CB trained with single-label default. Post-fix:
    WARN log so operators see why MultiLogloss wasn't picked.
 """
@@ -88,9 +77,8 @@ def test_multilabel_log_loss_failed_class_warns_and_uses_nanmean(caplog, monkeyp
 
 
 def test_has_any_infinity_returns_true_on_detection_failure(caplog, monkeypatch):
-    """When inf-detection fails entirely (the float-column helper raises an
-    unexpected error), the detector must return True (force the fix_infinities
-    path) + WARN -- pre-fix it silently returned False so infs reached XGB/HGB."""
+    """When inf-detection fails entirely (the float-column helper raises an unexpected error), the detector must return True (force the fix_infinities path) + WARN --
+    pre-fix it silently returned False so infs reached XGB/HGB."""
     import pandas as pd
     from mlframe.training import preprocessing as pp
 
@@ -108,8 +96,7 @@ def test_has_any_infinity_returns_true_on_detection_failure(caplog, monkeypatch)
 
 
 def test_has_any_infinity_true_on_numpy_conversion_failure(caplog, monkeypatch):
-    """Inner branch: a float-like column whose ``to_numpy`` raises must also
-    force True + WARN (nullable-Float coercion failure must not pass infs)."""
+    """Inner branch: a float-like column whose ``to_numpy`` raises must also force True + WARN (nullable-Float coercion failure must not pass infs)."""
     import pandas as pd
     from mlframe.training import preprocessing as pp
 
@@ -140,8 +127,7 @@ def test_has_any_infinity_true_on_numpy_conversion_failure(caplog, monkeypatch):
 
 
 def test_detect_group_column_candidates_logs_per_skip(caplog):
-    """A column whose access raises emits a DEBUG skip line (group detector), so operators
-    can see why a candidate was bypassed instead of it vanishing silently."""
+    """A column whose access raises emits a DEBUG skip line (group detector), so operators can see why a candidate was bypassed instead of it vanishing silently."""
     import pandas as pd
     from mlframe.training.composite.discovery import auto_detect as cad
 
@@ -187,10 +173,8 @@ def test_detect_skip_emits_debug_when_col_raises(caplog):
 
 
 def test_composite_screening_failed_fold_warns(caplog):
-    """Failed CV fold returns NaN AND emits a WARN so operators see the
-    effective fold count is reduced. The WARN-emitting block moved from
-    composite_screening.py to the sibling _composite_screening_tiny.py
-    during the screening monolith split; check both locations."""
+    """Failed CV fold returns NaN AND emits a WARN so operators see the effective fold count is reduced. The WARN-emitting block moved from composite_screening.py to
+    the sibling _composite_screening_tiny.py during the screening monolith split; check both locations."""
     import pathlib
     import mlframe as _mlframe
 
@@ -239,9 +223,8 @@ def test_clone_failure_warns_with_pipeline_type(caplog):
 
 
 def test_multilabel_cb_stack_failure_warns(caplog):
-    """A ragged object-array label set makes the row-stack raise; pre-fix this
-    silently set label_arr=None (single-label default loss) with no signal.
-    Post-fix: WARN + the model is NOT reconfigured to MultiLogloss."""
+    """A ragged object-array label set makes the row-stack raise; pre-fix this silently set label_arr=None (single-label default loss) with no signal. Post-fix: WARN +
+    the model is NOT reconfigured to MultiLogloss."""
     from mlframe.training._training_loop import _ensure_cb_multilabel_loss
 
     set_calls = []

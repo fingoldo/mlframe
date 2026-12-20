@@ -1,8 +1,7 @@
 """A run of equal values is one group for the rank binners: it takes the bin of its first sorted position and is never split.
 
-The earlier rule placed equal values across bins by row order, so a constant column with row-ordered labels was split into
-bins and the MI of that split read the row order as signal (ln 2 on the reproducer). The CPU fast path, the CPU sorted
-reference and the GPU rank binners must agree on every tied column.
+The earlier rule placed equal values across bins by row order, so a constant column with row-ordered labels was split into bins and the MI of that split read
+the row order as signal (ln 2 on the reproducer). The CPU fast path, the CPU sorted reference and the GPU rank binners must agree on every tied column.
 """
 
 from __future__ import annotations

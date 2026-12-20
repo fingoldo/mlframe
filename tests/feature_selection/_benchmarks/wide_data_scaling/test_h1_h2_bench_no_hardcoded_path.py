@@ -1,7 +1,6 @@
-"""FS_BENCHMARKS_C-3: h1_bench.py, h1_gpu_large.py, and h2_bench.py each hardcoded a dev-machine-specific
-absolute sys.path.insert(0, r"D:/Upd/Programming/PythonCodeRepository/...") -- a stale path present but
-wrong on another machine would silently shadow the properly installed mlframe package for the whole
-process. They must derive the path from __file__ instead."""
+"""FS_BENCHMARKS_C-3: h1_bench.py, h1_gpu_large.py, and h2_bench.py each hardcoded a dev-machine-specific absolute sys.path.insert(0,
+r"D:/Upd/Programming/PythonCodeRepository/...") -- a stale path present but wrong on another machine would silently shadow the properly installed mlframe
+package for the whole process. They must derive the path from __file__ instead."""
 
 from __future__ import annotations
 

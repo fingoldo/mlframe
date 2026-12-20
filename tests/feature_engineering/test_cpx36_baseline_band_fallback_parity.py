@@ -1,18 +1,15 @@
 """The frozen cpx36 baseline must differ from production in the ONE thing it was frozen to pin.
 
-`_cpx36_baseline/fisher_weighted_residual_old.py` exists to pin a single change -- batched versus
-per-perturbation predict -- and `test_batched_predict_bit_identical` asserts `np.array_equal` over ALL
-output columns. Production later gained an unrelated fix: `band_y_mean` is seeded with the global
-`y_t.mean()` instead of zeros, because "0.0 misleadingly reads as a genuinely low-residual band rather than
-'no data'". The frozen copy kept `np.zeros`.
+`_cpx36_baseline/fisher_weighted_residual_old.py` exists to pin a single change -- batched versus per-perturbation predict -- and
+`test_batched_predict_bit_identical` asserts `np.array_equal` over ALL output columns. Production later gained an unrelated fix: `band_y_mean` is seeded with
+the global `y_t.mean()` instead of zeros, because "0.0 misleadingly reads as a genuinely low-residual band rather than 'no data'". The frozen copy kept
+`np.zeros`.
 
-Any fold whose weighted residuals tie enough to collapse a quantile boundary leaves a band empty, and
-`fishres_band_y_mean` then differs for every query row assigned to it -- so the identity test would have
-failed, blaming the batching, for a statistic it never guarded. Today's fixture happens to produce no empty
+Any fold whose weighted residuals tie enough to collapse a quantile boundary leaves a band empty, and `fishres_band_y_mean` then differs for every query row
+assigned to it -- so the identity test would have failed, blaming the batching, for a statistic it never guarded. Today's fixture happens to produce no empty
 band, which is why the drift was invisible rather than harmless.
 
-The band loop is replayed directly here so the divergence is shown on the arithmetic rather than hoped for
-through a model fit.
+The band loop is replayed directly here so the divergence is shown on the arithmetic rather than hoped for through a model fit.
 """
 
 from __future__ import annotations

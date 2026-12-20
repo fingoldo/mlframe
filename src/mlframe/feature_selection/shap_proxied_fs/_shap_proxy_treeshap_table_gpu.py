@@ -207,7 +207,8 @@ _ROW_BLOCK_MIN = 4096
 
 def _row_block(n: int, f: int, real) -> int:
     """Rows per device block: the (f, rows) float32 transpose of X, the staged float32 block of X and the (f, rows) ``phi`` of the element type ``real`` have to fit in a share of the free memory,
-    so a frame of tens of millions of rows is streamed in row blocks instead of exhausting the card (the per-row cost is ``f * (4 + 4 + itemsize(real))`` bytes)."""
+    so a frame of tens of millions of rows is streamed in row blocks instead of exhausting the card (the per-row cost is ``f * (4 + 4 + itemsize(real))`` bytes).
+    """
     import cupy as cp
 
     free, _total = cp.cuda.runtime.memGetInfo()
@@ -217,7 +218,8 @@ def _row_block(n: int, f: int, real) -> int:
 
 def treeshap_phi_base_table_gpu(ensemble: "TreeEnsemble", X: np.ndarray) -> Optional[tuple]:
     """``(phi (n, f) double precision, base)`` from the device table kernel, or ``None`` when the ensemble does not fit the table form or the rows do not repay the table build (the caller keeps the path kernel).
-    The rows go through the device in row blocks sized from the free memory (:func:`_row_block`); the node arrays, the table and the preorder records are uploaded once and stay resident for the blocks."""
+    The rows go through the device in row blocks sized from the free memory (:func:`_row_block`); the node arrays, the table and the preorder records are uploaded once and stay resident for the blocks.
+    """
     import cupy as cp
 
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap_table import build_tables

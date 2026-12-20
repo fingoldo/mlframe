@@ -1,18 +1,13 @@
-"""Wave-21 sensor cluster: mlframe.utils.nan_safe helper + 11 production
-call sites migrated to it.
+"""Wave-21 sensor cluster: mlframe.utils.nan_safe helper + 11 production call sites migrated to it.
 
 Audit wave 21 found a missing central nan-safe helper across the
 codebase: ~200 raw `np.argmax` / `np.median` / `np.percentile` /
-`np.quantile` calls vs ~32 `nan*` variants. Each non-nan call was a
-potential silent-NaN-propagation bug.
+`np.quantile` calls vs ~32 `nan*` variants. Each non-nan call was a potential silent-NaN-propagation bug.
 
 This sensor pins both:
-1. The helper's contract (``argmax_classes_safe`` / ``quantile_safe`` /
-   ``median_safe`` in ``mlframe.utils.nan_safe``).
-2. The 11 production sites that now use the helper or the nan-aware
-   variants (training/core/predict.py x2, training/_reporting.py,
-   evaluation/reports.py, reporting/charts/multiclass.py x2,
-   reporting/charts/ltr.py, metrics/core.py, models/ensembling.py x4,
+1. The helper's contract (``argmax_classes_safe`` / ``quantile_safe`` / ``median_safe`` in ``mlframe.utils.nan_safe``).
+2. The 11 production sites that now use the helper or the nan-aware variants (training/core/predict.py x2, training/_reporting.py, evaluation/reports.py,
+   reporting/charts/multiclass.py x2, reporting/charts/ltr.py, metrics/core.py, models/ensembling.py x4,
    feature_selection/general.py, feature_engineering/numerical.py,
    training/_classif_helpers.py, calibration/quality.py x2).
 """
@@ -74,9 +69,8 @@ def test_argmax_classes_safe_1d_array():
 
     p = np.array([0.1, 0.7, 0.2])
     out = argmax_classes_safe(p, context="test")
-    # Shape is asserted alongside the value: all three 1-D branches must agree on it, and they did not --
-    # only the all-finite one returned (1,), so the same `int(out)` that passes here raised
-    # "only 0-dimensional arrays can be converted to Python scalars" on the all-NaN sibling below.
+    # Shape is asserted alongside the value: all three 1-D branches must agree on it, and they did not -- only the all-finite one returned (1,), so the same
+    # `int(out)` that passes here raised "only 0-dimensional arrays can be converted to Python scalars" on the all-NaN sibling below.
     assert out.shape == (1,), f"the documented (N,) contract is broken: got shape {out.shape}"
     assert out.dtype == np.int64
     assert out[0] == 1
@@ -343,9 +337,8 @@ def test_wave21_efs_permuted_mi_baseline_ignores_nan_samples():
 def test_wave21_probabilistic_report_preds_are_nan_safe():
     """The probabilistic report derives multiclass preds with a NaN-safe argmax.
 
-    Raw ``np.argmax`` treats NaN as the maximum, so a row ``[0.1, nan, 0.9]`` was labelled class 1 (the NaN
-    column); the NaN-safe argmax picks the largest finite probability (class 2), and an all-NaN row gets the
-    fallback class rather than an arbitrary one.
+    Raw ``np.argmax`` treats NaN as the maximum, so a row ``[0.1, nan, 0.9]`` was labelled class 1 (the NaN column); the NaN-safe argmax picks the largest finite
+    probability (class 2), and an all-NaN row gets the fallback class rather than an arbitrary one.
     """
     from mlframe.training.reporting._reporting_probabilistic_helpers import _report_probabilist_preds_none
 

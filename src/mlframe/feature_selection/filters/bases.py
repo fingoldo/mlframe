@@ -38,11 +38,9 @@ def _fourier_fit(x: np.ndarray):
     lo = float(np.min(x[fin]))
     hi = float(np.max(x[fin]))
     raw_span = hi - lo
-    # Degenerate (constant / near-constant) column: when the span is negligible relative to the
-    # column's own scale, a 1e-12 floor maps x to a z whose dynamic range is dominated by a single
-    # outlier (e.g. one value 1e-9 off 63 identical ones -> z spanning [0, ~8]); sin(2*pi*k*z) then
-    # produces a high-frequency garbage feature off rounding noise. Map such a column to z=0 (a finite
-    # constant feature) rather than amplifying noise into structure.
+    # Degenerate (constant / near-constant) column: when the span is negligible relative to the column's own scale, a 1e-12 floor maps x to a z whose dynamic range is
+    # dominated by a single outlier (e.g. one value 1e-9 off 63 identical ones -> z spanning [0, ~8]); sin(2*pi*k*z) then produces a high-frequency garbage feature
+    # off rounding noise. Map such a column to z=0 (a finite constant feature) rather than amplifying noise into structure.
     scale = abs(lo) + abs(hi) + 1.0
     if raw_span <= 1e-9 * scale:
         return np.zeros_like(x, dtype=_crit_np_dtype()), dict(lo=lo, span=0.0, degenerate=True)
@@ -67,12 +65,10 @@ def _fourier_eval_njit(z: np.ndarray, c: np.ndarray) -> np.ndarray:
     if K == 0:
         return out
     two_pi = 2.0 * math.pi
-    # Angle-addition (Chebyshev) recurrence: compute sin/cos of the base angle
-    # 2*pi*z ONCE per sample, then step the harmonics k=2..K via
+    # Angle-addition (Chebyshev) recurrence: compute sin/cos of the base angle 2*pi*z ONCE per sample, then step the harmonics k=2..K via
     #   sin(k*a) = sin((k-1)*a)*cos(a) + cos((k-1)*a)*sin(a)
     #   cos(k*a) = cos((k-1)*a)*cos(a) - sin((k-1)*a)*sin(a)
-    # replacing 2*K transcendental calls per sample with 2 + O(K) mults.
-    # Output matches the direct math.sin/cos form to ~1 ULP (~1e-15).
+    # replacing 2*K transcendental calls per sample with 2 + O(K) mults. Output matches the direct math.sin/cos form to ~1 ULP (~1e-15).
     for i in range(n):
         ang1 = two_pi * z[i]
         s1 = math.sin(ang1)
@@ -110,27 +106,34 @@ def _fourier_canonical_seeds(degree: int) -> list:
 # RBF basis (radial basis functions, Gaussian kernel)
 # ---------------------------------------------------------------------------
 
+def _scrub_and_finite(x: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
+    """``(x with non-finite entries set to 0, the finite entries only)``: the first is what the basis is evaluated on, the second is what centres / thresholds / bandwidth are fitted on
+    (an all-non-finite column falls back to ``[0.0]``), so no fabricated zero enters a quantile."""
+    arr = np.asarray(x)
+    finite = np.isfinite(arr)
+    fit_values = arr[finite] if bool(finite.any()) else np.zeros(1, dtype=arr.dtype)
+    return np.where(finite, arr, 0.0), fit_values
+
+
 def _rbf_fit(x: np.ndarray):
     """Fit RBF centres at quantiles 0.1..0.9 and Silverman bandwidth. 9 fixed centres -> 9 weight coefficients during search."""
-    # Unlike _fourier_fit/_pade_fit's degenerate-scale guard,
-    # nothing here stopped a NaN/Inf-containing column from silently propagating NaN through
-    # np.quantile/np.std into centres/bandwidth. Scrub to finite first (same convention as
-    # _usability_aware_selection.py's _scrub).
-    x = np.where(np.isfinite(x), x, 0.0)
+    # Unlike _fourier_fit/_pade_fit's degenerate-scale guard, nothing here stopped a NaN/Inf-containing column from silently propagating NaN through
+    # np.quantile/np.std into centres/bandwidth. Scrub to finite first (same convention as _usability_aware_selection.py's _scrub).
+    x, fit_x = _scrub_and_finite(x)
     quantiles = np.linspace(0.1, 0.9, 9)
-    centres = np.quantile(x, quantiles).astype(_crit_np_dtype())
+    centres = np.quantile(fit_x, quantiles).astype(_crit_np_dtype())
 
     # A column with no usable spread has no density to estimate; fall back to its own magnitude rather than an absolute 1e-12, which
     # would make every RBF response a delta at the centres.
-    bandwidth = silverman_bandwidth(x)
+    bandwidth = silverman_bandwidth(fit_x)
     if bandwidth is None:
-        bandwidth = max(float(np.abs(x).max()), 1.0)
+        bandwidth = max(float(np.abs(fit_x).max()), 1.0)
     return x.astype(_crit_np_dtype()), dict(centres=centres, bandwidth=float(bandwidth))
 
 
 def _rbf_apply(x: np.ndarray, params: dict) -> np.ndarray:
-    """RBF doesn't transform x for eval - centres + bandwidth come from params. Just ensure double precision contiguous."""
-    return np.ascontiguousarray(x, dtype=_crit_np_dtype())
+    """RBF doesn't transform x for eval - centres + bandwidth come from params. Non-finite entries are set to 0.0 exactly as ``_rbf_fit`` returns them; contiguous in the crit dtype."""
+    return np.ascontiguousarray(np.where(np.isfinite(x), x, 0.0), dtype=_crit_np_dtype())
 
 
 @njit(fastmath=True, cache=True, nogil=True)
@@ -190,12 +193,11 @@ def _rbf_canonical_seeds(degree: int) -> list:
 
 def _sigmoid_fit(x: np.ndarray):
     """Fit thresholds at quantiles 0.1..0.9 and slope to span the 10%-90% interquantile range with sharpness 4."""
-    # See _rbf_fit's matching fix above - scrub NaN/Inf before
-    # np.quantile/np.std rather than silently propagating NaN into thresholds/slope.
-    x = np.where(np.isfinite(x), x, 0.0)
+    # See _rbf_fit's matching fix above - scrub NaN/Inf before np.quantile/np.std rather than silently propagating NaN into thresholds/slope.
+    x, fit_x = _scrub_and_finite(x)
     quantiles = np.linspace(0.1, 0.9, 9)
-    thresholds = np.quantile(x, quantiles).astype(_crit_np_dtype())
-    iqr = max(float(np.quantile(x, 0.9) - np.quantile(x, 0.1)), 1e-12)
+    thresholds = np.quantile(fit_x, quantiles).astype(_crit_np_dtype())
+    iqr = max(float(np.quantile(fit_x, 0.9) - np.quantile(fit_x, 0.1)), 1e-12)
     slope = 4.0 / (iqr / 9.0)  # 4 -> ~95% of sigmoid in iqr/9 width
     return x.astype(_crit_np_dtype()), dict(thresholds=thresholds, slope=slope)
 
@@ -227,6 +229,35 @@ def _sigmoid_eval_kernel_njit(z: np.ndarray, c: np.ndarray, thresholds: np.ndarr
                 sig = e / (1.0 + e)
             s += c[k] * sig
         out[i] = s
+    return out
+
+
+@njit(fastmath=True, cache=True, nogil=True)
+def _rbf_cell_njit(z: np.ndarray, centre: float, bandwidth: float) -> np.ndarray:
+    """One RBF bump ``exp(-((z - centre) / bandwidth)^2)``: the one-hot cell of :func:`_rbf_eval_kernel_njit` without the zero-weighted centres before it."""
+    n = z.shape[0]
+    # Intentional float64: same accumulator dtype as _rbf_eval_kernel_njit, so the cell matches the packed evaluator
+    out = np.empty(n, dtype=np.float64)
+    inv_bw_sq = 1.0 / (bandwidth * bandwidth)
+    for i in range(n):
+        d = z[i] - centre
+        out[i] = math.exp(-d * d * inv_bw_sq)
+    return out
+
+
+@njit(fastmath=True, cache=True, nogil=True)
+def _sigmoid_cell_njit(z: np.ndarray, threshold: float, slope: float) -> np.ndarray:
+    """One logistic step ``sigma(slope * (z - threshold))`` with the stable sign split: the one-hot cell of :func:`_sigmoid_eval_kernel_njit`."""
+    n = z.shape[0]
+    # Intentional float64: same accumulator dtype as _sigmoid_eval_kernel_njit
+    out = np.empty(n, dtype=np.float64)
+    for i in range(n):
+        arg = slope * (z[i] - threshold)
+        if arg >= 0.0:
+            out[i] = 1.0 / (1.0 + math.exp(-arg))
+        else:
+            e = math.exp(arg)
+            out[i] = e / (1.0 + e)
     return out
 
 
@@ -267,11 +298,9 @@ def _pade_fit(x: np.ndarray):
         return np.zeros(np.shape(x), dtype=_crit_np_dtype()), dict(mean=0.0, std=0.0, degenerate=True)
     mean = float(np.mean(x[fin]))
     raw_std = float(np.std(x[fin]))
-    # Degenerate (constant / near-constant) column: an additive 1e-12 std floor does NOT dominate a
-    # tiny-but-nonzero std (e.g. std ~ 1e-10 from one outlier), so z = (x - mean) / std blows the
-    # outlier to z ~ 8 while the bulk sits near 0 - the rational Horner eval then produces a garbage
-    # feature dominated by that single point. Treat a column whose std is negligible relative to its
-    # own scale as constant and map it to z=0.
+    # Degenerate (constant / near-constant) column: an additive 1e-12 std floor does NOT dominate a tiny-but-nonzero std (e.g. std ~ 1e-10 from one outlier), so z =
+    # (x - mean) / std blows the outlier to z ~ 8 while the bulk sits near 0 - the rational Horner eval then produces a garbage feature dominated by that single
+    # point. Treat a column whose std is negligible relative to its own scale as constant and map it to z=0.
     scale = abs(mean) + 1.0
     if raw_std <= 1e-9 * scale:
         return np.zeros(np.shape(x), dtype=_crit_np_dtype()), dict(mean=mean, std=0.0, degenerate=True)

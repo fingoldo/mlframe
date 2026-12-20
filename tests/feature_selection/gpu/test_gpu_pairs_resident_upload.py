@@ -1,13 +1,11 @@
 """RESIDENT UPLOAD (2026-07-13): ``mi_direct_gpu_batched_pairs`` uploads ``classes_y``/``nbins_a``/
 ``joint_offsets``/``factors_data_T`` via ``resident_operand`` instead of a raw ``cp.asarray`` every call.
 
-Call-frequency note (see the wave-10 report): grepping the one production caller
-(``_cat_interactions_step.run_cat_interaction_step`` -> ``mi_direct_gpu_batched_pairs``) shows it is invoked
-ONCE per ``MRMR.fit()`` call (the cat-FE step runs once before the screening loop, per the "Runs once before
-the screening loop" comment at its call site in ``_fit_impl_core.py``) -- so the cross-call dedup this test
-exercises has no measured production win today. It is still applied (cheap, correct via content-hash) so any
-future/other caller that invokes this more than once per fit gets the dedup for free; this test proves the
-mechanism itself is correct and bit-identical, independent of how often production currently calls it.
+Call-frequency note (see the wave-10 report): grepping the one production caller (``_cat_interactions_step.run_cat_interaction_step`` ->
+``mi_direct_gpu_batched_pairs``) shows it is invoked ONCE per ``MRMR.fit()`` call (the cat-FE step runs once before the screening loop, per the "Runs once
+before the screening loop" comment at its call site in ``_fit_impl_core.py``) -- so the cross-call dedup this test exercises has no measured production win
+today. It is still applied (cheap, correct via content-hash) so any future/other caller that invokes this more than once per fit gets the dedup for free; this
+test proves the mechanism itself is correct and bit-identical, independent of how often production currently calls it.
 """
 
 from __future__ import annotations
@@ -76,9 +74,8 @@ def _count_asarray_calls_matching(monkeypatch, target_values):
 
 @pytest.mark.gpu
 def test_classes_y_and_nbins_a_and_joint_offsets_uploaded_once_across_repeat_calls(monkeypatch):
-    """Two calls with IDENTICAL (factors_data, pairs, classes_y) content must upload each resident operand
-    exactly once (content-hash hit on the second call), demonstrating the caching mechanism is correct even
-    though production currently reaches this function once per fit (see module docstring)."""
+    """Two calls with IDENTICAL (factors_data, pairs, classes_y) content must upload each resident operand exactly once (content-hash hit on the second call),
+    demonstrating the caching mechanism is correct even though production currently reaches this function once per fit (see module docstring)."""
     factors_data, factors_nbins, classes_y, freqs_y, pairs_a, pairs_b = _build_inputs(seed=3)
 
     nbins_a = factors_nbins[pairs_a].astype(np.int32)
@@ -95,8 +92,7 @@ def test_classes_y_and_nbins_a_and_joint_offsets_uploaded_once_across_repeat_cal
 
 @pytest.mark.gpu
 def test_resident_upload_bit_identical_to_disabled_cache(monkeypatch):
-    """Deterministic kernel (no RNG) -- cache ON must produce EXACTLY the same joint-MI array as the
-    diagnostic-disabled (pre-fix raw-upload) path."""
+    """Deterministic kernel (no RNG) -- cache ON must produce EXACTLY the same joint-MI array as the diagnostic-disabled (pre-fix raw-upload) path."""
     factors_data, factors_nbins, classes_y, freqs_y, pairs_a, pairs_b = _build_inputs(seed=7)
 
     clear_fe_resident_operands()

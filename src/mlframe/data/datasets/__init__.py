@@ -1,16 +1,13 @@
 """Synthetic and showcase dataset generators used for benchmarking mlframe's feature-selection and training pipelines.
 
-The synthetic half is structural-causal-model first: a ``spec.DatasetSpec`` declares the graph, and ground
-truth (roles, redundancy structure, the three named target sets) is DERIVED from that graph rather than
-hand-listed beside it, so the answer key cannot drift away from the generator. Randomness is addressed by
-name (``_rng.stream_for``), not by position in a spawn sequence, so inserting a stream cannot silently move
-every later stream's bytes.
+The synthetic half is structural-causal-model first: a ``spec.DatasetSpec`` declares the graph, and ground truth (roles, redundancy structure, the three named
+target sets) is DERIVED from that graph rather than hand-listed beside it, so the answer key cannot drift away from the generator. Randomness is addressed by
+name (``_rng.stream_for``), not by position in a spawn sequence, so inserting a stream cannot silently move every later stream's bytes.
 
-Import cost: ``mlframe.data`` star-imports this package, so anything eager here is paid by every consumer of
-``mlframe.data``. The two legacy loaders are cheap and load eagerly; the spec / ground-truth / graph surface
-pulls pydantic and is served through PEP 562 ``__getattr__`` instead, so ``import mlframe.data`` stays as
-cheap as it was before this package existed. Attribute access resolves them on first use, and importing by
-path (``from mlframe.data.datasets.spec import DatasetSpec``) bypasses the indirection entirely.
+Import cost: ``mlframe.data`` star-imports this package, so anything eager here is paid by every consumer of ``mlframe.data``. The two legacy loaders are cheap
+and load eagerly; the spec / ground-truth / graph surface pulls pydantic and is served through PEP 562 ``__getattr__`` instead, so ``import mlframe.data`` stays
+as cheap as it was before this package existed. Attribute access resolves them on first use, and importing by path (``from mlframe.data.datasets.spec import
+DatasetSpec``) bypasses the indirection entirely.
 """
 
 from __future__ import annotations

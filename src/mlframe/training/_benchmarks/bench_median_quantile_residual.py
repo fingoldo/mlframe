@@ -1,5 +1,4 @@
-"""Bench S45 / W4b: alternative implementations for the per-bin reduction
-loop in ``_median_residual_fit`` and ``_quantile_residual_fit``.
+"""Bench S45 / W4b: alternative implementations for the per-bin reduction loop in ``_median_residual_fit`` and ``_quantile_residual_fit``.
 
 Three candidate variants for the median-residual binned reduction:
 

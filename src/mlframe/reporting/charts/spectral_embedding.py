@@ -1,15 +1,13 @@
 """Spectral graph embedding: lay a graph out by its Laplacian Fiedler eigenvectors (PZAD Spectral Graph Theory, visual).
 
-``mlframe.feature_engineering.graph_spectral_features`` fingerprints a whole graph by its Laplacian spectrum. The same
-Laplacian's low-frequency EIGENVECTORS give a natural 2-D layout: the 2nd and 3rd smallest-eigenvalue eigenvectors (the
-Fiedler vector and the next) place tightly-connected nodes near each other, so a graph with two communities visibly splits
-into two clusters. This chart reuses that eigen code path (the combinatorial Laplacian ``diag(deg) - A`` built via the FE
-module's ``_dense_adjacency``) and exposes the eigenvector layout the FE descriptor does not.
+``mlframe.feature_engineering.graph_spectral_features`` fingerprints a whole graph by its Laplacian spectrum. The same Laplacian's low-frequency EIGENVECTORS
+give a natural 2-D layout: the 2nd and 3rd smallest-eigenvalue eigenvectors (the Fiedler vector and the next) place tightly-connected nodes near each other, so
+a graph with two communities visibly splits into two clusters. This chart reuses that eigen code path (the combinatorial Laplacian ``diag(deg) - A`` built via
+the FE module's ``_dense_adjacency``) and exposes the eigenvector layout the FE descriptor does not.
 
-The eigensolve is the cost: dense ``numpy.linalg.eigh`` is O(n^3), fine for the small graphs typical of graph
-classification. For large graphs only the 3 smallest eigenvectors are needed, so ``scipy.sparse.linalg.eigsh(k=3,
-which='SA')`` on the sparse Laplacian is used above ``_DENSE_MAX_NODES`` when SciPy is available (k-smallest, not a full
-dense decomposition).
+The eigensolve is the cost: dense ``numpy.linalg.eigh`` is O(n^3), fine for the small graphs typical of graph classification. For large graphs only the 3
+smallest eigenvectors are needed, so ``scipy.sparse.linalg.eigsh(k=3, which='SA')`` on the sparse Laplacian is used above ``_DENSE_MAX_NODES`` when SciPy is
+available (k-smallest, not a full dense decomposition).
 """
 
 from __future__ import annotations
@@ -51,8 +49,7 @@ def _laplacian_smallest_eigenvectors(n_nodes: int, edges, k: int = 3):
             e = np.asarray(edges, dtype=np.int64).reshape(-1, 2)
             src, dst = e[:, 0], e[:, 1]
             ones = np.ones(src.size, dtype=np.float64)
-            # Symmetric adjacency straight from the edge list -- the dense (n, n) intermediate this branch used to
-            # allocate is what it exists to avoid.
+            # Symmetric adjacency straight from the edge list -- the dense (n, n) intermediate this branch used to allocate is what it exists to avoid.
             adj = coo_matrix((np.concatenate([ones, ones]), (np.concatenate([src, dst]), np.concatenate([dst, src]))), shape=(n_nodes, n_nodes)).tocsr()
             deg_sp = np.asarray(adj.sum(axis=1)).ravel()
             lap = (diags(deg_sp) - adj).tocsr()
@@ -89,9 +86,8 @@ def _laplacian_smallest_eigenvectors(n_nodes: int, edges, k: int = 3):
 def spectral_layout(n_nodes: int, edges: Any, *, seed: int = 0) -> np.ndarray:
     """2-D spectral coordinates ``(n_nodes, 2)`` from the 2nd and 3rd smallest Laplacian eigenvectors.
 
-    Handles disconnected / tiny graphs gracefully: missing higher eigenvectors leave a zero coordinate, and a fully
-    degenerate layout (all coordinates collapsed, e.g. an edgeless graph) gets a small deterministic jitter so nodes
-    remain distinguishable instead of stacking on one point.
+    Handles disconnected / tiny graphs gracefully: missing higher eigenvectors leave a zero coordinate, and a fully degenerate layout (all coordinates collapsed,
+    e.g. an edgeless graph) gets a small deterministic jitter so nodes remain distinguishable instead of stacking on one point.
     """
     if n_nodes < 1:
         raise ValueError("spectral_layout: require n_nodes >= 1.")
@@ -140,10 +136,9 @@ def spectral_embedding_panel(n_nodes: int, edges: Any, *, node_color: Any = None
     deg = np.bincount(np.concatenate([edge_src, edge_dst]), minlength=n_nodes)
     colors = _resolve_node_colors(node_color, n_nodes)
     if node_size is None:
-        # By DEGREE, not a flat 120. Both renderers cap node labels to the largest few, so with every size
-        # identical the tie-break picked an arbitrary handful of node indices to name -- on a graph of any
-        # size the labelled nodes were the uninformative ones. Sizing by degree makes the picture carry the
-        # connectivity and makes the surviving labels the hubs, which are the nodes worth naming.
+        # By DEGREE, not a flat 120. Both renderers cap node labels to the largest few, so with every size identical the tie-break picked an arbitrary handful of node
+        # indices to name -- on a graph of any size the labelled nodes were the uninformative ones. Sizing by degree makes the picture carry the connectivity and makes
+        # the surviving labels the hubs, which are the nodes worth naming.
         sizes = 60.0 + 120.0 * (deg / max(int(deg.max()), 1))
     else:
         sizes = np.full(n_nodes, float(node_size), dtype=np.float64) if np.isscalar(node_size) else np.asarray(node_size, dtype=np.float64)  # type: ignore[arg-type]  # np.isscalar guards this to a real scalar; node_size's param type stays broad

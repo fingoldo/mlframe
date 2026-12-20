@@ -1,16 +1,13 @@
 """iter113 mechanism. Class-balanced baseline disagreement for rare-positive binary classification.
 
-Direct extension of [baseline_disagreement.py](baseline_disagreement.py) (iter69) targeting the
-mechanism-boundary gap on rare-positive binary classification, where iter69 HURTS (mammography
-1.3% pos: -1.05% CB AUC) due to baseline LGB/Ridge fitting trivial-majority predictions on
-folds with too few positives.
+Direct extension of [baseline_disagreement.py](baseline_disagreement.py) (iter69) targeting the mechanism-boundary gap on rare-positive binary classification,
+where iter69 HURTS (mammography 1.3% pos: -1.05% CB AUC) due to baseline LGB/Ridge fitting trivial-majority predictions on folds with too few positives.
 
 Fix: pass `class_weight='balanced'` to all binary baselines. This adjusts the per-row loss
 weight inversely to class frequency, forcing the baselines to fit the minority class instead
 of trivially predicting the majority. Regression task path is unchanged.
 
-Output is identical to iter69: 3 baseline preds + mean + std + range + lgb_depth_diff +
-lgb_vs_linear = 8 features.
+Output is identical to iter69: 3 baseline preds + mean + std + range + lgb_depth_diff + lgb_vs_linear = 8 features.
 
 Cost: same as iter69 (3 fits per fold).
 """

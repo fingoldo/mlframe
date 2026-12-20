@@ -1,6 +1,4 @@
-"""biz_val tests for ``mlframe.training.drift_report`` +
-``mlframe.training.evaluation`` -- pure functions that don't require
-a full pipeline fit.
+"""biz_val tests for ``mlframe.training.drift_report`` + ``mlframe.training.evaluation`` -- pure functions that don't require a full pipeline fit.
 
 Per CLAUDE.md: each test asserts a SYNTHETIC measurable WIN.
 """
@@ -22,8 +20,7 @@ warnings.filterwarnings("ignore")
 
 
 def test_biz_val_drift_compute_label_binary_no_drift_balanced():
-    """Identical train/val/test distributions -> no warnings, all
-    p_positive within ~sampling noise of each other."""
+    """Identical train/val/test distributions -> no warnings, all p_positive within ~sampling noise of each other."""
     from mlframe.training.drift_report import compute_label_distribution_drift
 
     rng = np.random.default_rng(42)
@@ -107,8 +104,7 @@ def test_biz_val_drift_compute_label_handles_missing_val():
 
 
 def test_biz_val_drift_compute_label_binary_result_has_drift_keys():
-    """Result dict must contain all standard top-level keys regardless
-    of whether drift is detected."""
+    """Result dict must contain all standard top-level keys regardless of whether drift is detected."""
     from mlframe.training.drift_report import compute_label_distribution_drift
 
     rng = np.random.default_rng(42)
@@ -135,8 +131,7 @@ def test_biz_val_drift_compute_label_binary_result_has_drift_keys():
 
 
 def test_biz_val_drift_format_drift_report_nonempty_string():
-    """``format_drift_report`` with a valid report dict must produce
-    a non-trivial multi-line string."""
+    """``format_drift_report`` with a valid report dict must produce a non-trivial multi-line string."""
     from mlframe.training.drift_report import (
         compute_label_distribution_drift,
         format_drift_report,

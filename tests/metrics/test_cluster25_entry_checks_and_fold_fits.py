@@ -64,10 +64,8 @@ def test_eval_fraction_fit_excludes_the_test_fold():
     """The fold's held-out rows must not reach the fit when eval_fraction is set (25-F15)."""
     X_train = pd.DataFrame({"a": np.arange(80.0)})
     y_train = pd.Series(np.zeros(80, dtype=int))
-    X_test = pd.DataFrame({"a": np.arange(80.0, 100.0)})
-    y_test = pd.Series(np.zeros(20, dtype=int))
     pipe = Pipeline([("est", _RecordingEstimator())])
-    _fit_fold_model(pipe, Pipeline, X_train, X_test, y_train, y_test, {"eval_fraction": 0.2}, plot=False)
+    _fit_fold_model(pipe, Pipeline, X_train, y_train, plot=False)
     assert pipe.named_steps["est"].n_fit_rows_ == 80
 
 

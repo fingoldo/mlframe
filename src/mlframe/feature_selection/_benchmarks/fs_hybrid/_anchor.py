@@ -1,28 +1,24 @@
 """A fixed workload timed next to every cell, so wall-clock means something across machines and months.
 
-A wall-clock second is not a unit. It depends on the host, on how many of this machine's sixteen cores
-another session is using, and on what the CPU's boost clock happened to be doing. Two numbers measured a
-month apart are not comparable, and on this host -- which routinely runs over a hundred python processes --
+A wall-clock second is not a unit. It depends on the host, on how many of this machine's sixteen cores another session is using, and on what the CPU's boost
+clock happened to be doing. Two numbers measured a month apart are not comparable, and on this host -- which routinely runs over a hundred python processes --
 two numbers measured an hour apart often are not either.
 
-The anchor is the cheapest available fix: run a FIXED, deterministic, dependency-free workload immediately
-next to the arm and record how long it took. The ratio ``wall_time_s / anchor_s`` is then in units of "this
-machine right now", and a report can compare ratios where it must refuse to compare seconds.
+The anchor is the cheapest available fix: run a FIXED, deterministic, dependency-free workload immediately next to the arm and record how long it took. The
+ratio ``wall_time_s / anchor_s`` is then in units of "this machine right now", and a report can compare ratios where it must refuse to compare seconds.
 
 What the workload has to be, and why this one:
 
 * **deterministic** -- the same instructions every time, so a difference in the anchor is a difference in
   the machine and never in the work. Fixed shapes, a fixed seed, no data-dependent branching.
-* **single-threaded** -- otherwise the anchor measures thread availability rather than speed, and it would
-  compete with the very fit it is trying to calibrate. BLAS is explicitly avoided for this reason: a matmul
-  silently fans out across cores and its thread count is set by whichever library loaded first.
+* **single-threaded** -- otherwise the anchor measures thread availability rather than speed, and it would compete with the very fit it is trying to calibrate.
+  BLAS is explicitly avoided for this reason: a matmul silently fans out across cores and its thread count is set by whichever library loaded first.
 * **short** -- paid once per cell, so tens of milliseconds, not seconds.
 * **not cached or memoized** -- it must actually run each time.
 
-The anchor is advisory in exactly the way wall-clock is advisory. It corrects for machine speed, not for
-contention *during* the arm's own fit: an arm that ran while eight other processes woke up is still
-mis-timed, and no single measurement before it can know that. What the anchor gives is the ability to say
-so, by recording the machine's state at a known instant rather than assuming it.
+The anchor is advisory in exactly the way wall-clock is advisory. It corrects for machine speed, not for contention *during* the arm's own fit: an arm that ran
+while eight other processes woke up is still mis-timed, and no single measurement before it can know that. What the anchor gives is the ability to say so, by
+recording the machine's state at a known instant rather than assuming it.
 """
 
 from __future__ import annotations
@@ -54,9 +50,8 @@ _PASSES = 3
 def _workload() -> float:
     """Run the fixed workload and return a checksum, which exists only to defeat dead-code elimination.
 
-    Sorting and a cumulative reduction rather than a matmul: both stay on one thread under every BLAS this
-    repository might be installed against, and both are memory-bound in the way a real fit's inner loops
-    are, which makes the anchor track the thing that actually varies between hosts.
+    Sorting and a cumulative reduction rather than a matmul: both stay on one thread under every BLAS this repository might be installed against, and both are
+    memory-bound in the way a real fit's inner loops are, which makes the anchor track the thing that actually varies between hosts.
     """
     rng = np.random.default_rng(0)
     data = rng.standard_normal((_ROWS, _COLS))
@@ -84,10 +79,9 @@ class AnchorReading:
 def measure_anchor() -> AnchorReading:
     """Run the fixed workload once and return how long it took.
 
-    Both clocks are recorded because they disagree in the informative direction: ``perf_counter`` includes
-    time this process spent descheduled while other work ran, and ``process_time`` does not. A cell whose
-    wall anchor is far above its process anchor was measured on a busy machine, and that is exactly the
-    cell whose own wall-clock should not be quoted.
+    Both clocks are recorded because they disagree in the informative direction: ``perf_counter`` includes time this process spent descheduled while other work ran,
+    and ``process_time`` does not. A cell whose wall anchor is far above its process anchor was measured on a busy machine, and that is exactly the cell whose own
+    wall-clock should not be quoted.
     """
     wall0, proc0 = time.perf_counter(), time.process_time()
     _workload()

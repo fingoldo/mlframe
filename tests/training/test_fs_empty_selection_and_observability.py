@@ -2,22 +2,19 @@
 
 Two integration concerns the existing suite tests under-cover:
 
-training_integration-07 (empty selection): ``tests/training/test_core.py::test_mrmr_no_impact_classification``
-pins the empty-selection path with a single vacuous ``assert isinstance(models, dict)``. Worse, the forcing
-it uses (``min_relevance_gain=10.0`` under the DEFAULT ``min_relevance_gain_mode='relative_to_entropy'``) does
-NOT actually empty selection -- the relative mode rescales the floor to ``min_relevance_gain_frac * H(y)`` and
-ignores the absolute 10.0. Even when screening returns 0 features, MRMR's ``min_features_fallback`` (default 1)
-back-fills one raw feature, so a model still trains. This module forces a genuinely empty selection
-(``min_relevance_gain_mode='absolute'`` + a high floor + ``min_features_fallback=0``) and asserts the documented
-degrade behaviour: the MRMR-branch ``selected_features`` surface is absent/empty, and with
-``use_ordinary_models=False`` no model entry is trained AND the prod WARNING fires.
+training_integration-07 (empty selection): ``tests/training/test_core.py::test_mrmr_no_impact_classification`` pins the empty-selection path with a single
+vacuous ``assert isinstance(models, dict)``. Worse, the forcing it uses (``min_relevance_gain=10.0`` under the DEFAULT
+``min_relevance_gain_mode='relative_to_entropy'``) does NOT actually empty selection -- the relative mode rescales the floor to ``min_relevance_gain_frac *
+H(y)`` and ignores the absolute 10.0. Even when screening returns 0 features, MRMR's ``min_features_fallback`` (default 1) back-fills one raw feature, so a
+model still trains. This module forces a genuinely empty selection (``min_relevance_gain_mode='absolute'`` + a high floor + ``min_features_fallback=0``) and
+asserts the documented degrade behaviour: the MRMR-branch ``selected_features`` surface is absent/empty, and with ``use_ordinary_models=False`` no model entry
+is trained AND the prod WARNING fires.
 
-training_integration-09 (FS-report observability): ``tests/training/test_metadata_feature_selection_report_observability.py``
-tests ``_build_feature_selection_report`` only against hand-rolled duck-typed STUB selectors whose attribute shapes
-the test itself authored. Those stubs cannot catch the day a REAL MRMR / RFECV's fitted attribute surface drifts
-from what the report builder reads. This module fits REAL ``MRMR`` (simple-mode) and REAL ``RFECV`` selectors and
-asserts the report's ``kept_features`` / ``dropped_features`` / ``reason_per_feature`` / ``scores`` against the
-genuine fitted state -- no skip-on-exception escape hatch, no vacuous ``None``-in-kinds assert.
+training_integration-09 (FS-report observability): ``tests/training/test_metadata_feature_selection_report_observability.py`` tests
+``_build_feature_selection_report`` only against hand-rolled duck-typed STUB selectors whose attribute shapes the test itself authored. Those stubs cannot catch
+the day a REAL MRMR / RFECV's fitted attribute surface drifts from what the report builder reads. This module fits REAL ``MRMR`` (simple-mode) and REAL
+``RFECV`` selectors and asserts the report's ``kept_features`` / ``dropped_features`` / ``reason_per_feature`` / ``scores`` against the genuine fitted state --
+no skip-on-exception escape hatch, no vacuous ``None``-in-kinds assert.
 
 All heavy paths are CPU-forced (the module sets ``CUDA_VISIBLE_DEVICES=''`` at import) and sized to finish well
 under the suite's ~60s/test budget (n<=200, 6 features, ``lgb`` with cv defaults, single seed).
@@ -39,10 +36,9 @@ _PRIOR_CUDA_ENV: dict = {}  # filled by the module fixture: a module-level overr
 
 @pytest.fixture(scope="module", autouse=True)
 def _restore_cuda_env_after_module():
-    """Undo this module's CUDA_VISIBLE_DEVICES override once its own tests finish -- an unrestored
-    module-level setdefault poisons every later test in the same pytest-xdist worker (see the
-    identical bug fixed in test_biz_val_hybrid_cooccur_clusterrep.py, which caused a ~13-test
-    GPU-dispatch failure cluster in a completely different worker)."""
+    """Undo this module's CUDA_VISIBLE_DEVICES override once its own tests finish -- an unrestored module-level setdefault poisons every later test in the same
+    pytest-xdist worker (see the identical bug fixed in test_biz_val_hybrid_cooccur_clusterrep.py, which caused a ~13-test GPU-dispatch failure cluster in a
+    completely different worker)."""
     _PRIOR_CUDA_ENV.update({"CUDA_VISIBLE_DEVICES": os.environ.get("CUDA_VISIBLE_DEVICES")})
     os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
     yield
@@ -138,10 +134,9 @@ def _extract_models(result):
 def _empty_selection_fs_config():
     """FeatureSelectionConfig that genuinely empties MRMR selection.
 
-    ``min_relevance_gain_mode='absolute'`` is REQUIRED: the default ``'relative_to_entropy'`` rescales the
-    floor to a fraction of H(y) and ignores the verbatim ``min_relevance_gain``, so a 10.0 floor would be
-    silently ineffective. ``min_features_fallback=0`` disables the back-fill that otherwise keeps one raw
-    feature even when screening returns nothing.
+    ``min_relevance_gain_mode='absolute'`` is REQUIRED: the default ``'relative_to_entropy'`` rescales the floor to a fraction of H(y) and ignores the verbatim
+    ``min_relevance_gain``, so a 10.0 floor would be silently ineffective. ``min_features_fallback=0`` disables the back-fill that otherwise keeps one raw feature
+    even when screening returns nothing.
     """
     return FeatureSelectionConfig(mrmr={'verbose': 0, 'use_simple_mode': True, 'max_runtime_mins': 0.3, 'min_relevance_gain_mode': 'absolute', 'min_relevance_gain': 10.0, 'min_features_fallback': 0})
 
@@ -150,9 +145,8 @@ def _empty_selection_fs_config():
 def test_empty_selection_clears_mrmr_branch_selected_features(noise_binary_6feat, temp_data_dir):
     """Forcing MRMR to select 0 features leaves the MRMR-branch selected-features surface absent or empty.
 
-    The suite stamps ``metadata['selected_features']`` / ``['selected_features_per_model']`` ONLY when at
-    least one model trained with a non-empty column set. A genuinely empty MRMR selection (no fallback) must
-    therefore leave that surface absent OR empty -- the assertion that the forcing actually worked.
+    The suite stamps ``metadata['selected_features']`` / ``['selected_features_per_model']`` ONLY when at least one model trained with a non-empty column set. A
+    genuinely empty MRMR selection (no fallback) must therefore leave that surface absent OR empty -- the assertion that the forcing actually worked.
     """
     df = noise_binary_6feat
     fte = SimpleFeaturesAndTargetsExtractor(target_column="target", regression=False)
@@ -178,9 +172,8 @@ def test_empty_selection_clears_mrmr_branch_selected_features(noise_binary_6feat
 
     sel = metadata.get("selected_features")
     sel_per_model = metadata.get("selected_features_per_model")
-    # The MRMR-branch selected-features surface must be absent OR empty. If a non-empty list survives,
-    # the forcing no longer empties selection (a fallback / floor-mode regression) and the test below
-    # would be silently meaningless -- fail loudly with the diagnostic.
+    # The MRMR-branch selected-features surface must be absent OR empty. If a non-empty list survives, the forcing no longer empties selection (a fallback /
+    # floor-mode regression) and the test below would be silently meaningless -- fail loudly with the diagnostic.
     forced_empty = ("selected_features" not in metadata) or (not sel) or (sel_per_model is not None and not sel_per_model)
     assert forced_empty, (
         "forcing no longer empties selection: "
@@ -193,10 +186,9 @@ def test_empty_selection_clears_mrmr_branch_selected_features(noise_binary_6feat
 def test_empty_selection_degrades_to_no_trained_entry_and_warns(noise_binary_6feat, temp_data_dir, caplog):
     """With ``use_ordinary_models=False`` an empty MRMR selection trains NO model AND emits the prod WARNING.
 
-    Documented degrade behaviour: when FS removes every feature and there is no ordinary (no-FS) branch to
-    fall back to, the suite must (1) NOT return a trained entry for the target and (2) log the prod warning
-    so the operator sees WHY nothing trained. A missing log line is a small prod observability gap -- flagged
-    in the assertion message rather than silently tolerated.
+    Documented degrade behaviour: when FS removes every feature and there is no ordinary (no-FS) branch to fall back to, the suite must (1) NOT return a trained
+    entry for the target and (2) log the prod warning so the operator sees WHY nothing trained. A missing log line is a small prod observability gap -- flagged in
+    the assertion message rather than silently tolerated.
     """
     df = noise_binary_6feat
     fte = SimpleFeaturesAndTargetsExtractor(target_column="target", regression=False)
@@ -249,9 +241,8 @@ def test_empty_selection_degrades_to_no_trained_entry_and_warns(noise_binary_6fe
 def test_report_against_real_fitted_mrmr_surfaces_kept_dropped_reasons(informative_binary_6feat):
     """A REAL fitted MRMR drives ``_build_feature_selection_report`` to non-empty kept/dropped + full reason cover.
 
-    Unlike the stub-selector tests, this fits the actual ``MRMR`` estimator and reads ITS post-fit ``support_``
-    / ``feature_names_in_``. If MRMR's fitted attribute surface drifts from what the report builder reads, these
-    assertions fail -- the stub tests cannot catch that.
+    Unlike the stub-selector tests, this fits the actual ``MRMR`` estimator and reads ITS post-fit ``support_`` / ``feature_names_in_``. If MRMR's fitted attribute
+    surface drifts from what the report builder reads, these assertions fail -- the stub tests cannot catch that.
     """
     from mlframe.feature_selection.filters import MRMR
 
@@ -374,9 +365,8 @@ def test_report_against_real_fitted_rfecv_surfaces_scores(informative_binary_6fe
 def test_report_rfecv_scores_read_dict_valued_feature_importances_not_ndarray(informative_binary_6feat):
     """Regression: RFECV report scores must read the dict-of-dicts ``feature_importances_`` surface.
 
-    The real fitted RFECV stores ``feature_importances_`` as ``{"<n>_<fold>": {feature: score}}``. The
-    pre-fix builder coerced those per-fold DICTS through ``np.asarray(..., float64)`` (expecting ndarrays
-    aligned to ``feature_names_in_``), which silently excepted and left ``scores=None`` on every real fit.
+    The real fitted RFECV stores ``feature_importances_`` as ``{"<n>_<fold>": {feature: score}}``. The pre-fix builder coerced those per-fold DICTS through
+    ``np.asarray(..., float64)`` (expecting ndarrays aligned to ``feature_names_in_``), which silently excepted and left ``scores=None`` on every real fit.
     Pins: the fitted attribute IS dict-of-dicts, and the report aggregates a float score for the kept
     informative features (f0/f1) from it.
     """

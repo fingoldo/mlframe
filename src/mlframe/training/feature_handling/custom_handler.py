@@ -1,24 +1,18 @@
 """
 Custom user-supplied transform hatch.
 
-Round-3 future-proofing F14 + plan §1.4 ``CustomParams``: lets users
-plug a sklearn-shaped transformer into the handler chain without
-forking mlframe. Mirrors the existing
-``FeatureSelectionConfig.custom_pre_pipelines`` precedent in
+Round-3 future-proofing F14 + plan §1.4 ``CustomParams``: lets users plug a sklearn-shaped transformer into the handler chain without forking mlframe. Mirrors
+the existing ``FeatureSelectionConfig.custom_pre_pipelines`` precedent in
 :mod:`mlframe.training.configs`.
 
-Phase P: validates the supplied transformer + wraps it so the
-assembler treats it like a built-in handler. The phase ships:
+Phase P: validates the supplied transformer + wraps it so the assembler treats it like a built-in handler. The phase ships:
 
   * :class:`CustomHandler` -- the wrapper consumed by the assembler.
   * :func:`validate_custom_transformer` -- structural check that the
     object has callable ``fit`` and ``transform``.
 
-Users write ``CustomParams(transformer=my_pipeline)`` in their
-``CustomHandlerSpec`` (text or cat axis), the resolver runs the
-custom pipeline, and the output (dense / sparse / embedding)
-flows through the standard assembler routing per
-``CustomParams.output_kind``.
+Users write ``CustomParams(transformer=my_pipeline)`` in their ``CustomHandlerSpec`` (text or cat axis), the resolver runs the custom pipeline, and the output
+(dense / sparse / embedding) flows through the standard assembler routing per ``CustomParams.output_kind``.
 """
 
 from __future__ import annotations
@@ -42,10 +36,8 @@ def _is_y_signature_mismatch(exc: TypeError) -> bool:
 def validate_custom_transformer(transformer: Any) -> None:
     """Check that ``transformer`` has the sklearn fit/transform contract.
 
-    Round-3 U-R2-16: ``CustomParams.transformer: Any`` accepts anything
-    at construct time; without an explicit check, a lambda or
-    misconfigured object falls over with a confusing AttributeError
-    inside ``fit_transform``. Surface the contract violation early.
+    Round-3 U-R2-16: ``CustomParams.transformer: Any`` accepts anything at construct time; without an explicit check, a lambda or misconfigured object falls over
+    with a confusing AttributeError inside ``fit_transform``. Surface the contract violation early.
     """
     if not hasattr(transformer, "fit") or not callable(getattr(transformer, "fit", None)):
         raise TypeError(
@@ -60,16 +52,12 @@ def validate_custom_transformer(transformer: Any) -> None:
 class CustomHandler:
     """Wrapper around a user-supplied sklearn-shaped transformer.
 
-    Construction is the entry point for ``method="custom"`` handler
-    specs. The assembler treats the resulting output exactly like a
-    built-in handler -- the ``output_kind`` field on
+    Construction is the entry point for ``method="custom"`` handler specs. The assembler treats the resulting output exactly like a built-in handler -- the
+    ``output_kind`` field on
     :class:`CustomParams` determines whether it lands in the sparse
-    block, the dense block, or the model-native embedding-features
-    slot.
+    block, the dense block, or the model-native embedding-features slot.
 
-    The wrapper preserves the user's transformer's state across
-    pickling / sklearn.clone so the cache layer can reuse fitted
-    instances.
+    The wrapper preserves the user's transformer's state across pickling / sklearn.clone so the cache layer can reuse fitted instances.
     """
 
     def __init__(
@@ -83,9 +71,8 @@ class CustomHandler:
         self.params = params
         self.group_columns = list(group_columns) if group_columns else None
         if self.group_columns:
-            # Accepted and stored for a future group-aware fit (re-invoking the wrapped user transformer
-            # per group), but fit()/transform() below do not yet implement it -- warn so a caller passing
-            # this doesn't silently get an ordinary global fit instead.
+            # Accepted and stored for a future group-aware fit (re-invoking the wrapped user transformer per group), but fit()/transform() below do not yet implement it --
+            # warn so a caller passing this doesn't silently get an ordinary global fit instead.
             logger.warning(
                 "CustomHandler(column=%r).group_columns=%r is set but group-aware fitting is not yet "
                 "implemented; the wrapped transformer is fit globally (group_columns is ignored).",
@@ -100,15 +87,12 @@ class CustomHandler:
 
     @property
     def output_kind(self) -> Literal["dense", "sparse", "embedding"]:
-        """The assembler routing hint from ``params.output_kind`` -- which block (dense/sparse/embedding) the
-        transform output lands in."""
+        """The assembler routing hint from ``params.output_kind`` -- which block (dense/sparse/embedding) the transform output lands in."""
         return self.params.output_kind
 
     def signature(self) -> str:
-        """Stable string for cache keys. Conservative: includes the
-        type name + repr() of the transformer. Users with stateful
-        transformers that have unstable repr() should override per
-        their workflow."""
+        """Stable string for cache keys. Conservative: includes the type name + repr() of the transformer. Users with stateful transformers that have unstable repr()
+        should override per their workflow."""
         return f"custom:{self.column}:{type(self.params.transformer).__name__}:{self.params.output_kind}"
 
     def fit(self, df: Any, y: Optional[Any] = None) -> CustomHandler:
@@ -150,9 +134,8 @@ class CustomHandler:
         column_data = self._extract_column(df)
         transformer = self.params.transformer
         if not hasattr(transformer, "fit_transform") or not callable(getattr(transformer, "fit_transform", None)):
-            # No ``fit_transform`` on the transformer -- structural fallback. Catching AttributeError
-            # at call site would also swallow AttributeErrors raised INSIDE a buggy ``fit_transform``,
-            # masking the real failure.
+            # No ``fit_transform`` on the transformer -- structural fallback. Catching AttributeError at call site would also swallow AttributeErrors raised INSIDE a buggy
+            # ``fit_transform``, masking the real failure.
             self.fit(df, y)
             out = self.transform(df)
             self._fitted = True
@@ -160,9 +143,8 @@ class CustomHandler:
         try:
             out = transformer.fit_transform(column_data, y) if y is not None else transformer.fit_transform(column_data)
         except TypeError as exc:
-            # Narrow the retry to the y-signature mismatch class. Pre-fix any TypeError raised
-            # deep inside ``fit_transform`` (shape mismatch, dtype incompatibility, etc.) silently
-            # demoted to fit-only and re-ran the transformer twice, hiding the original error.
+            # Narrow the retry to the y-signature mismatch class. Pre-fix any TypeError raised deep inside ``fit_transform`` (shape mismatch, dtype incompatibility, etc.)
+            # silently demoted to fit-only and re-ran the transformer twice, hiding the original error.
             if y is not None and _is_y_signature_mismatch(exc):
                 logger.warning(
                     "CustomHandler(%r): fit_transform(X, y) raised TypeError (%s); retrying with fit + transform.",
@@ -176,12 +158,9 @@ class CustomHandler:
         return out
 
     def _extract_column(self, df: Any) -> Any:
-        """Pull the column from the dataframe in a backend-agnostic
-        way and reshape to ``(n, 1)`` so sklearn transformers that
-        require 2-D input (StandardScaler, OneHotEncoder, etc.) work
-        without per-handler reshape boilerplate. The downside: a
-        transformer that wants 1-D will see (n, 1) -- they typically
-        reshape via ``X.ravel()`` themselves."""
+        """Pull the column from the dataframe in a backend-agnostic way and reshape to ``(n, 1)`` so sklearn transformers that require 2-D input (StandardScaler,
+        OneHotEncoder, etc.) work without per-handler reshape boilerplate. The downside: a transformer that wants 1-D will see (n, 1) -- they typically reshape via
+        ``X.ravel()`` themselves."""
         col_array: np.ndarray
         try:
             import polars as pl

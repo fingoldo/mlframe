@@ -1,5 +1,4 @@
-"""Regression tests for the predict-entry skew fixes (slug-keys, quantile-ens post-aggregation,
-chunked inference, probe-eager model_names filter)."""
+"""Regression tests for the predict-entry skew fixes (slug-keys, quantile-ens post-aggregation, chunked inference, probe-eager model_names filter)."""
 
 from __future__ import annotations
 
@@ -9,10 +8,9 @@ import pytest
 
 
 def test_combine_probs_quantile_post_aggregation_sorts_crossings():
-    """Two members both have monotone quantiles per-row; mean averaging would NOT preserve monotonicity in
-    general (counterexamples exist where averaging two monotone sequences breaks monotonicity at boundary
-    points). The post-aggregation fix_quantile_crossing(sort) ensures the ensembled output is monotone
-    regardless of member monotonicity."""
+    """Two members both have monotone quantiles per-row; mean averaging would NOT preserve monotonicity in general (counterexamples exist where averaging two monotone
+    sequences breaks monotonicity at boundary points). The post-aggregation fix_quantile_crossing(sort) ensures the ensembled output is monotone regardless of
+    member monotonicity."""
     from mlframe.training.core.predict import _combine_probs
 
     # Construct a counterexample: member A has rows like [1, 2, 5]; member B has rows like [3, 2, 4].
@@ -32,11 +30,8 @@ def test_combine_probs_quantile_post_aggregation_sorts_crossings():
 def test_combine_probs_no_quantile_alphas_skips_crossing_fix():
     """When quantile_alphas is None the function returns the raw ensemble (back-compat).
 
-    Member values are kept in [0, 1] so the classification-mode probability
-    clip (``ensure_prob_limits=True`` when quantile_alphas is None) doesn't
-    collapse them all to 1.0 -- the prior test used values >1 that landed
-    in the clip floor and made the "not sorted" assertion impossible to
-    satisfy.
+    Member values are kept in [0, 1] so the classification-mode probability clip (``ensure_prob_limits=True`` when quantile_alphas is None) doesn't collapse them
+    all to 1.0 -- the prior test used values >1 that landed in the clip floor and made the "not sorted" assertion impossible to satisfy.
     """
     from mlframe.training.core.predict import _combine_probs
 
@@ -44,8 +39,7 @@ def test_combine_probs_no_quantile_alphas_skips_crossing_fix():
     member_b = np.array([[0.2, 0.6, 0.5]])
     out_no_alpha = _combine_probs([member_a, member_b], "mean", quantile_alphas=None)
     out_no_alpha_arr = np.asarray(out_no_alpha)
-    # Should be exact mean -- raw, NOT sorted. Mean is [0.15, 0.55, 0.45],
-    # so [0, 2]=0.45 < [0, 1]=0.55 confirms the crossing is preserved.
+    # Should be exact mean -- raw, NOT sorted. Mean is [0.15, 0.55, 0.45], so [0, 2]=0.45 < [0, 1]=0.55 confirms the crossing is preserved.
     assert out_no_alpha_arr[0, 2] < out_no_alpha_arr[0, 1], f"without quantile_alphas the output should NOT be sorted; got {out_no_alpha_arr[0]}"
 
 
@@ -98,8 +92,7 @@ def test_slice_frame_polars_and_pandas_match():
 
 
 def test_concat_probs_dicts_handles_missing_keys():
-    """Concat helper preserves keys that only some batches produced (a model that crashed on batch-2 still
-    contributes its batch-1 output)."""
+    """Concat helper preserves keys that only some batches produced (a model that crashed on batch-2 still contributes its batch-1 output)."""
     from mlframe.training.core.predict import _concat_probs_dicts
 
     batch1 = {"m1": np.zeros(10), "m2": np.ones(10)}

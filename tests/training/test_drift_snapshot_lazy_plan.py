@@ -112,9 +112,8 @@ def test_drift_snapshot_output_identical_pre_vs_post():
 def test_drift_snapshot_single_collect():
     """Instrument ``pl.LazyFrame.collect`` AND ``pl.DataFrame.select`` to bound the kernel-launch count.
 
-    Pre-fix code did ~5 eager DataFrame.select / join calls per cat col -> ~150 ops on 30 cols, zero lazy
-    collects. Post-fix does 1 lazy collect for cardinalities + 3 lazy collects for unique-sets, zero per-col
-    eager DataFrame.select on the production path -> 4 collects, <= a small constant of select calls.
+    Pre-fix code did ~5 eager DataFrame.select / join calls per cat col -> ~150 ops on 30 cols, zero lazy collects. Post-fix does 1 lazy collect for cardinalities +
+    3 lazy collects for unique-sets, zero per-col eager DataFrame.select on the production path -> 4 collects, <= a small constant of select calls.
     """
     train, val, test = _synth(n_rows=5_000, n_cats=30, seed=7)
     cat_features = list(train.columns)
@@ -151,9 +150,8 @@ def test_drift_snapshot_single_collect():
     # Lazy path produces a small bounded constant of collects (4 nominal). Allow some slack for internal polars
     # LazyFrame.collect bookkeeping (e.g. schema access). Must be >= 1 (proves the lazy path is being used).
     assert 1 <= counts["collect"] <= 8, f"post-fix expected 1..8 LazyFrame.collect calls, got {counts['collect']} (regression toward per-col eager path?)"
-    # Eager DataFrame.select was the per-col vehicle in the pre-fix (3 selects + 2 joins per col). On 30 cols
-    # the pre-fix would hit ~90 select calls; the post-fix MUST stay well under 30 (linear with col count is a
-    # smoking-gun regression). Bound: 2*n_cols leaves room for any non-loop bookkeeping calls.
+    # Eager DataFrame.select was the per-col vehicle in the pre-fix (3 selects + 2 joins per col). On 30 cols the pre-fix would hit ~90 select calls; the post-fix
+    # MUST stay well under 30 (linear with col count is a smoking-gun regression). Bound: 2*n_cols leaves room for any non-loop bookkeeping calls.
     assert counts["df_select"] < 2 * len(cat_features), (
         f"post-fix should not call DataFrame.select per-column; got {counts['df_select']} calls on "
         f"{len(cat_features)} cols (legacy was 3*n_cols + 2 anti-joins per col)"
@@ -176,10 +174,9 @@ def test_biz_val_drift_snapshot_lazy_speedup():
     _legacy_drift_snapshot(train, val, test, cols[:2])
     _new_drift_snapshot(train, val, test, cols[:2])
 
-    # perf_counter (wall-clock), NOT process_time: both paths dispatch through polars' own internal
-    # Rust thread pool, so process_time (summing CPU-seconds across every thread) systematically
-    # inflates whichever side does more parallel work internally, independent of which is actually
-    # faster in real (wall-clock) time -- same class of issue as prange numba kernels.
+    # perf_counter (wall-clock), NOT process_time: both paths dispatch through polars' own internal Rust thread pool, so process_time (summing CPU-seconds across
+    # every thread) systematically inflates whichever side does more parallel work internally, independent of which is actually faster in real (wall-clock) time --
+    # same class of issue as prange numba kernels.
     def _wall(fn) -> float:
         """Wall seconds of one drift-snapshot call over every column."""
         t0 = time.perf_counter()
@@ -190,13 +187,11 @@ def test_biz_val_drift_snapshot_lazy_speedup():
     new_s = min(_wall(_new_drift_snapshot) for _ in range(3))
 
     ratio = new_s / max(legacy_s, 1e-9)
-    # 0.5 -> 0.75 (2026-08-15): this is still a real speedup below 1.0 (new IS faster than legacy),
-    # just not as large as the bench-of-record ~0.28 measured on a quiet machine -- under CI's own
-    # concurrent-shard contention, both paths' wall-clock times get squeezed toward each other
-    # (shared CPU competition compresses the RELATIVE gap between any two timed code paths measured
-    # back-to-back, even though both are individually slower). Observed ratio~0.53-0.76 across several
-    # CI runs, never above ~0.76 -- widened with headroom past that, not removed: a genuine regression
-    # to near-parity (ratio approaching 1.0, i.e. the lazy plan providing no real win) still fails.
+    # 0.5 -> 0.75 (2026-08-15): this is still a real speedup below 1.0 (new IS faster than legacy), just not as large as the bench-of-record ~0.28 measured on a quiet
+    # machine -- under CI's own concurrent-shard contention, both paths' wall-clock times get squeezed toward each other (shared CPU competition compresses the
+    # RELATIVE gap between any two timed code paths measured back-to-back, even though both are individually slower). Observed ratio~0.53-0.76 across several CI runs,
+    # never above ~0.76 -- widened with headroom past that, not removed: a genuine regression to near-parity (ratio approaching 1.0, i.e. the lazy plan providing no
+    # real win) still fails.
     assert (
         ratio <= 0.85
     ), f"drift-snapshot lazy plan regressed: new={new_s * 1000:.1f}ms legacy={legacy_s * 1000:.1f}ms ratio={ratio:.2f} (target<=0.85 under CI contention; bench-of-record ~0.28 on a quiet machine)"
@@ -205,12 +200,10 @@ def test_biz_val_drift_snapshot_lazy_speedup():
 def test_falls_back_to_polars_pre_when_live_frame_is_numeric_only(caplog):
     """The categorical cardinality/drift snapshot must survive a numeric-only live frame.
 
-    ``train_df`` reaching this helper can be the post-extensions frame, whose sklearn-bridge numeric gate
-    has already dropped every categorical column. Pre-fix the helper then found zero declared columns
-    present, logged a bare header with an EMPTY list (reading as "no categoricals" rather than "this check
-    did not run"), and silently skipped the val/test unseen-category drift warning it exists to emit --
-    the one that preempts the native XGB/CB IterativeDMatrix crash. It must use the polars-pre frames,
-    which still carry those columns.
+    ``train_df`` reaching this helper can be the post-extensions frame, whose sklearn-bridge numeric gate has already dropped every categorical column. Pre-fix the
+    helper then found zero declared columns present, logged a bare header with an EMPTY list (reading as "no categoricals" rather than "this check did not run"),
+    and silently skipped the val/test unseen-category drift warning it exists to emit -- the one that preempts the native XGB/CB IterativeDMatrix crash. It must use
+    the polars-pre frames, which still carry those columns.
     """
     import logging
 

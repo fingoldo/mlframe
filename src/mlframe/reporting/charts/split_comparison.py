@@ -1,9 +1,8 @@
 """Cross-split OVERFITTING panel: one model's headline metrics across train / val / test (+OOF), side by side.
 
-``compose_split_comparison_figure`` answers the first question a data scientist asks of any model -- "how big is the
-train-test gap?" -- which the per-split model card cannot show because it only ever describes ONE split in isolation.
-This view puts the splits next to each other: a grouped-bar panel of the task-appropriate headline metrics (one bar
-per split per metric), a delta table of the train->val, val->test and train->test change per metric, and a single
+``compose_split_comparison_figure`` answers the first question a data scientist asks of any model -- "how big is the train-test gap?" -- which the per-split
+model card cannot show because it only ever describes ONE split in isolation. This view puts the splits next to each other: a grouped-bar panel of the
+task-appropriate headline metrics (one bar per split per metric), a delta table of the train->val, val->test and train->test change per metric, and a single
 traffic-light OVERFIT verdict driven by the degradation on the headline discrimination metric.
 
 Classification headline: ROC_AUC / PR_AUC / ECE / Brier / KS. Regression headline: RMSE / MAE / R2 / bias. Metrics are
@@ -164,9 +163,8 @@ def _metrics_for_split(
 def _auc_gap_se(m_lo: Mapping[str, float], m_hi: Mapping[str, float]) -> float:
     """Standard error of a train-test AUC GAP under the null of equal AUCs, from each split's class counts.
 
-    A Mann-Whitney AUC has null variance ``(n_pos + n_neg + 1) / (12 * n_pos * n_neg)``; the two splits are
-    independent, so the gap's variance is their sum. Without this the fixed 0.03 AMBER line fires on pure noise at a
-    few hundred rows and stays silent at a genuine 0.02 gap on a million.
+    A Mann-Whitney AUC has null variance ``(n_pos + n_neg + 1) / (12 * n_pos * n_neg)``; the two splits are independent, so the gap's variance is their sum. Without
+    this the fixed 0.03 AMBER line fires on pure noise at a few hundred rows and stays silent at a genuine 0.02 gap on a million.
     """
     def _var(m):
         """Null variance of one split's AUC, or NaN when the class counts were not carried."""
@@ -339,7 +337,7 @@ def _delta_table_panel(
     # wrong answer from the green one: both assert a finding where none was measured.
     dot = {"green": "[GREEN]", "amber": "[AMBER]", "red": "[RED]", "unknown": "[NOT MEASURED]"}.get(verdict.color, "[NOT MEASURED]")
     lines: List[str] = [f"{dot} {verdict.label}", verdict.reason, ""]
-    header = f"{'metric':<9s}" + "".join(f"{a[:2]}->{b[:2]:<6s}" for a, b in transitions)
+    header = f"{'metric':<9s}" + "".join(f"{a[:2]}->{b[:2]}".ljust(8) for a, b in transitions)
     lines.append(header)
     for disp, key, _ in headline:
         cells: List[str] = []
@@ -405,9 +403,8 @@ def compose_split_comparison_figure(
     Parameters
     ----------
     per_split : mapping ``split_name -> entry``. Each entry is EITHER raw arrays
-        (``{"y_true": ..., "y_score": ...}`` for classification / ``{"y_true": ..., "y_pred": ...}`` for regression)
-        OR precomputed metrics (``{"metrics": {"ROC_AUC": ..., ...}}``). Canonical split names train/val/test/oof
-        order left-to-right; any other names append after. Missing splits simply do not appear.
+        (``{"y_true": ..., "y_score": ...}`` for classification / ``{"y_true": ..., "y_pred": ...}`` for regression) OR precomputed metrics (``{"metrics": {"ROC_AUC":
+        ..., ...}}``). Canonical split names train/val/test/oof order left-to-right; any other names append after. Missing splits simply do not appear.
     task : "classification"/"binary" -> ROC_AUC/PR_AUC/KS/ECE/Brier headline; "regression" -> R2/RMSE/MAE/bias.
     threshold : operating point passed through to the classification metric kernel (MCC confusion counts).
     subsample : per-split row cap before the metric pass (default 200k); metrics are stable well below it.

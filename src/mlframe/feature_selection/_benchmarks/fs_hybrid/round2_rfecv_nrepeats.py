@@ -1,9 +1,8 @@
 """Round-2 R2r-1 (now testable -- n_repeats surfaced): does the permutation n_repeats change the SELECTION?
 
-R2r-1 (variance-aware n_repeats early-stop) is a SPEED lever that is correctness-AFFECTING (fewer repeats -> noisier
-permutation importance -> possibly different ranking/selection). Discriminating test: fit RFECV(importance='permutation')
-at n_repeats in {2,3,5} and compare selection Jaccard + downstream AUC vs n_repeats=5. If selection is stable across
-repeat counts, an adaptive early-stop is SAFE (the importance ranking has already converged); if it drifts, the
+R2r-1 (variance-aware n_repeats early-stop) is a SPEED lever that is correctness-AFFECTING (fewer repeats -> noisier permutation importance -> possibly
+different ranking/selection). Discriminating test: fit RFECV(importance='permutation') at n_repeats in {2,3,5} and compare selection Jaccard + downstream AUC vs
+n_repeats=5. If selection is stable across repeat counts, an adaptive early-stop is SAFE (the importance ranking has already converged); if it drifts, the
 early-stop is risky and must be gated. make_dataset, 3 seeds.
 """
 from __future__ import annotations

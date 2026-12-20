@@ -1,12 +1,9 @@
-"""Regression test: ``greedy_backward_elimination`` / ``iterative_zero_importance_pruning`` must accept a
-polars ``DataFrame`` for ``X``, not just pandas.
+"""Regression test: ``greedy_backward_elimination`` / ``iterative_zero_importance_pruning`` must accept a polars ``DataFrame`` for ``X``, not just pandas.
 
-Both functions' internal ``_cv_score`` used to slice CV folds via ``X.iloc[idx]`` unconditionally, which
-raises ``AttributeError: 'DataFrame' object has no attribute 'iloc'`` on a polars frame. This went
-undetected while ``use_greedy_backward_elimination_fs``/``use_zero_importance_pruning_fs`` were opt-in
-(default False); the 2026-07-12 default-on flip surfaced it immediately via the suite's e2e conformal tests
-(the suite's pre-pipeline slot is polars-native and does not force a pandas conversion before the FS step).
-Fixed via a frame-library-agnostic ``_row_select`` helper (``hasattr(X, "iloc")`` dispatch, same pattern
+Both functions' internal ``_cv_score`` used to slice CV folds via ``X.iloc[idx]`` unconditionally, which raises ``AttributeError: 'DataFrame' object has no
+attribute 'iloc'`` on a polars frame. This went undetected while ``use_greedy_backward_elimination_fs``/``use_zero_importance_pruning_fs`` were opt-in (default
+False); the 2026-07-12 default-on flip surfaced it immediately via the suite's e2e conformal tests (the suite's pre-pipeline slot is polars-native and does not
+force a pandas conversion before the FS step). Fixed via a frame-library-agnostic ``_row_select`` helper (``hasattr(X, "iloc")`` dispatch, same pattern
 ``functional_adapters.py`` already used for column slicing).
 """
 

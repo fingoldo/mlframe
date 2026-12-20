@@ -1,12 +1,10 @@
 """biz_value test for the opt-in ``adaptive_alpha_grid`` mode of ``ewma_multi_alpha_features``.
 
 Rationale: the source trick (4th_santander-product-recommendation.md) hand-picks one fixed alpha set shared
-by every entity. Real populations mix low-volatility entities (a slowly-drifting persistent level, best
-tracked by a SMALL alpha that averages over more history) with high-volatility entities (a level that jumps
-around fast, best tracked by a LARGE alpha that reacts quickly) -- no single fixed alpha (or small shared
-set) is simultaneously optimal for both. ``adaptive_alpha_grid`` walk-forward-validates a grid PER ENTITY on
-that entity's own history and should therefore one-step-ahead-predict better than the best fixed alpha
-shared across the whole population.
+by every entity. Real populations mix low-volatility entities (a slowly-drifting persistent level, best tracked by a SMALL alpha that averages over more
+history) with high-volatility entities (a level that jumps around fast, best tracked by a LARGE alpha that reacts quickly) -- no single fixed alpha (or small
+shared set) is simultaneously optimal for both. ``adaptive_alpha_grid`` walk-forward-validates a grid PER ENTITY on that entity's own history and should
+therefore one-step-ahead-predict better than the best fixed alpha shared across the whole population.
 """
 
 from __future__ import annotations

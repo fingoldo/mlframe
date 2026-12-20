@@ -1,13 +1,10 @@
 """biz_value test for ``training.composite.SegmentRoutedEstimator``.
 
-The win: when a subset of engineered feature columns carries real signal for the MAJORITY of rows but is
-pure noise for a data-sparse segment (e.g. aggregate features computed from too little history to be
-meaningful, as in the AMEX <=2-statements case), a single global model fit on all rows learns to weight
-those columns heavily (since they're genuinely informative for most of the data) -- which then actively HURTS
-its ranking quality on the sparse segment, where those same columns are noise. A specialist model trained
-only on the sparse segment's rows, restricted to the small reliable feature subset, should rank that segment
-far better. ``SegmentRoutedEstimator`` should recover close to the specialist's own ranking quality via its
-rank-splice combination.
+The win: when a subset of engineered feature columns carries real signal for the MAJORITY of rows but is pure noise for a data-sparse segment (e.g. aggregate
+features computed from too little history to be meaningful, as in the AMEX <=2-statements case), a single global model fit on all rows learns to weight those
+columns heavily (since they're genuinely informative for most of the data) -- which then actively HURTS its ranking quality on the sparse segment, where those
+same columns are noise. A specialist model trained only on the sparse segment's rows, restricted to the small reliable feature subset, should rank that segment
+far better. ``SegmentRoutedEstimator`` should recover close to the specialist's own ranking quality via its rank-splice combination.
 """
 
 from __future__ import annotations
@@ -67,9 +64,8 @@ def test_biz_val_segment_routed_estimator_beats_global_model_within_sparse_segme
 
 
 def test_segment_routed_estimator_rank_splice_preserves_segment_score_multiset():
-    """The rank-splice combination must reuse the segment's own main-model score VALUES (only permuted),
-    not introduce the specialist's raw score scale -- this is what keeps the majority segment's global
-    calibration untouched."""
+    """The rank-splice combination must reuse the segment's own main-model score VALUES (only permuted), not introduce the specialist's raw score scale -- this is what
+    keeps the majority segment's global calibration untouched."""
     X, y, is_sparse = _make_sparse_segment_dataset(n=1000, seed=1)
     est = SegmentRoutedEstimator(
         main_estimator=Ridge(alpha=1.0),
@@ -118,9 +114,8 @@ def test_biz_val_segment_routed_estimator_auto_segment_column_matches_manual_pre
 
 
 def test_biz_val_segment_routed_estimator_auto_segment_discovers_sparse_segment_without_predicate():
-    """The core new capability: auto_segment_column discovers the sparse segment from a threshold alone (no
-    hand-written segment_predicate), and the routed specialist still beats the global model within it -- on a
-    held-out (out-of-sample) split, proving the discovered threshold generalizes."""
+    """The core new capability: auto_segment_column discovers the sparse segment from a threshold alone (no hand-written segment_predicate), and the routed specialist
+    still beats the global model within it -- on a held-out (out-of-sample) split, proving the discovered threshold generalizes."""
     X_train, y_train, _ = _make_sparse_segment_dataset(n=4000, seed=10)
     X_test, y_test, is_sparse_test = _make_sparse_segment_dataset(n=2000, seed=11)
 

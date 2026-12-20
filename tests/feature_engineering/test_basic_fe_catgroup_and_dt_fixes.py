@@ -11,12 +11,13 @@ import pytest
 
 
 def test_anchor_strictly_past_hides_own_label() -> None:
-    """04-F3: default mode leaks the anchor's own label; strictly_past=True does not and matches a hand-computed projection."""
+    """04-F3: strictly_past=False leaks the anchor's own label; strictly_past=True (the default) does not and matches a hand-computed projection."""
     from mlframe.feature_engineering.anchor import add_anchor_extrapolation_features
 
     label = np.array([1.0, np.nan, 3.0, np.nan, 7.0, np.nan])
     anchor = np.array([True, False, True, False, True, False])
-    leaky = add_anchor_extrapolation_features(label, anchor, K_slope=2)
+    # strictly_past=True became the default (the leak-free mode); the leaky mode is the explicit opt-out
+    leaky = add_anchor_extrapolation_features(label, anchor, K_slope=2, strictly_past=False)
     assert np.allclose(leaky["last_anchor_value"][anchor], label[anchor])
     strict = add_anchor_extrapolation_features(label, anchor, K_slope=2, strictly_past=True)
     last = strict["last_anchor_value"]
@@ -123,12 +124,12 @@ def test_bruteforce_drops_missing_target_rows() -> None:
 
 
 def test_cooccurrence_svd_dense_guard() -> None:
-    """04-F9: a contingency matrix above max_cells raises before allocating."""
+    """A contingency matrix above max_cells whose rank cannot be truncated raises before allocating; below it the dense path runs."""
     from mlframe.feature_engineering.cat_cooccurrence_svd import cat_cooccurrence_svd_fit
 
     X = pd.DataFrame({"a": np.arange(50), "b": np.arange(50)})
     with pytest.raises(ValueError, match="max_cells"):
-        cat_cooccurrence_svd_fit(X, "a", "b", max_cells=100)
+        cat_cooccurrence_svd_fit(X, "a", "b", n_components=50, max_cells=100)
     emb, _rec = cat_cooccurrence_svd_fit(X, "a", "b", max_cells=10_000)
     assert emb.shape[0] == 50
 

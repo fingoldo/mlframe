@@ -2,23 +2,15 @@
 columns before the sklearn-bridge pipeline.
 
 Pre-fix path (1M-row harness ``_profile_fuzz_1m`` with seed=11):
-1. Harness frame includes ``cat_mid`` (object dtype with values like
-   ``M03``) and ``emb`` (object dtype with list-of-float embeddings).
-2. The fuzz axes draw ``polynomial_degree=2``, so the sklearn-bridge
-   pipeline activates: median imputer + polynomial features.
-3. SimpleImputer(strategy="median") raised
-   ``ValueError: Cannot use median strategy with non-numeric data,
-   could not convert string to float: 'M03'``. (Fixed first by
-   wrapping in a ColumnTransformer.)
-4. With imputer wrapped, the non-numeric column then leaked to the
-   PolynomialFeatures step which raised
-   ``ValueError: The truth value of an array with more than one
-   element is ambiguous`` during its internal validation.
+1. Harness frame includes ``cat_mid`` (object dtype with values like ``M03``) and ``emb`` (object dtype with list-of-float embeddings).
+2. The fuzz axes draw ``polynomial_degree=2``, so the sklearn-bridge pipeline activates: median imputer + polynomial features.
+3. SimpleImputer(strategy="median") raised ``ValueError: Cannot use median strategy with non-numeric data, could not convert string to float: 'M03'``. (Fixed
+   first by wrapping in a ColumnTransformer.)
+4. With imputer wrapped, the non-numeric column then leaked to the PolynomialFeatures step which raised ``ValueError: The truth value of an array with more than
+   one element is ambiguous`` during its internal validation.
 
-Post-fix: ``apply_preprocessing_extensions`` filters its input frames
-to numeric-only columns BEFORE constructing the sklearn-bridge
-pipeline; non-numeric columns are logged at WARNING and dropped from
-all three splits. The sklearn-bridge contract is now explicit:
+Post-fix: ``apply_preprocessing_extensions`` filters its input frames to numeric-only columns BEFORE constructing the sklearn-bridge pipeline; non-numeric
+columns are logged at WARNING and dropped from all three splits. The sklearn-bridge contract is now explicit:
 "numeric only — encode strings upstream".
 """
 
@@ -47,9 +39,8 @@ def _make_mixed_frame(n: int = 200, seed: int = 0) -> pd.DataFrame:
 
 
 def test_polynomial_with_string_column_passes_string_through_no_crash() -> None:
-    """The polynomial-degree=2 path on a frame with cat_mid='M03' must
-    not raise. Pre-fix this surfaced as ``ValueError: The truth value
-    of an array with more than one element is ambiguous``."""
+    """The polynomial-degree=2 path on a frame with cat_mid='M03' must not raise. Pre-fix this surfaced as ``ValueError: The truth value of an array with more than one
+    element is ambiguous``."""
     df_train = _make_mixed_frame(200, seed=0)
     df_val = _make_mixed_frame(50, seed=1)
     df_test = _make_mixed_frame(50, seed=2)
@@ -80,8 +71,7 @@ def test_scaler_with_object_column_no_truth_value_error() -> None:
 
 def test_all_numeric_frame_unchanged_by_filter() -> None:
     """Baseline: a frame with no non-numeric columns must round-trip
-    unchanged through the filter. Avoids the filter regressing valid
-    pure-numeric callers."""
+    unchanged through the filter. Avoids the filter regressing valid pure-numeric callers."""
     df_train = pd.DataFrame(
         {
             "x0": np.random.default_rng(4).standard_normal(100),
@@ -92,8 +82,6 @@ def test_all_numeric_frame_unchanged_by_filter() -> None:
     out = apply_preprocessing_extensions(df_train.copy(), None, None, cfg, verbose=0)
     assert out is not None
     out_train = out[0]
-    # Polynomial degree=2 expands 2 cols to {x0, x1, x0^2, x0*x1, x1^2}
-    # (5 cols when interaction_only=False). The exact count depends on
-    # sklearn's PolynomialFeatures defaults; just assert it's >= the
-    # input count, i.e. the filter didn't strip valid numeric input.
+    # Polynomial degree=2 expands 2 cols to {x0, x1, x0^2, x0*x1, x1^2} (5 cols when interaction_only=False). The exact count depends on sklearn's PolynomialFeatures
+    # defaults; just assert it's >= the input count, i.e. the filter didn't strip valid numeric input.
     assert out_train.shape[1] >= 2

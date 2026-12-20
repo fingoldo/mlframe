@@ -1,10 +1,9 @@
 """biz_value test for ``feature_engineering.rolling_target_correlation_tracker``.
 
-The win: when the true best predictive feature SWITCHES partway through a time series (a regime change --
-feature "a" drives the target in the first half, feature "b" in the second), a STATIC one-time correlation
-computed once (over an initial window) picks feature "a" and sticks with it forever, going badly wrong once
-the regime switches. The rolling tracker recomputes the best feature on a trailing window and adapts,
-recovering the target far better across the full series.
+The win: when the true best predictive feature SWITCHES partway through a time series (a regime change -- feature "a" drives the target in the first half,
+feature "b" in the second), a STATIC one-time correlation computed once (over an initial window) picks feature "a" and sticks with it forever, going badly wrong
+once the regime switches. The rolling tracker recomputes the best feature on a trailing window and adapts, recovering the target far better across the full
+series.
 """
 
 from __future__ import annotations
@@ -53,9 +52,8 @@ def test_biz_val_rolling_target_correlation_tracker_beats_static_selection_mse()
 
 
 def test_rolling_target_correlation_tracker_only_uses_past_rows():
-    """The correlation driving row i's selection must be computable from rows strictly before i -- verify
-    by checking early rows (before min_periods trailing observations exist) are NaN, not leaking a
-    whole-series correlation into rows that shouldn't have one yet."""
+    """The correlation driving row i's selection must be computable from rows strictly before i -- verify by checking early rows (before min_periods trailing
+    observations exist) are NaN, not leaking a whole-series correlation into rows that shouldn't have one yet."""
     X, y = _make_regime_switch_dataset(n=500, seed=1)
     tracker = rolling_target_correlation_tracker(X, y, window=100, min_periods=50)
     assert tracker["dyn_target_corr_value"].iloc[:50].isna().all()

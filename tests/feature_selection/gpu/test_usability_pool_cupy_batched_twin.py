@@ -54,9 +54,8 @@ def test_a_refused_cushion_raises_without_allocating(monkeypatch):
 
 
 def test_an_oom_in_the_gpu_branch_notes_the_shared_cooldown(monkeypatch):
-    """GPU11-13 follow-up: score_pair_combos's "gpu" branch catches any _pair_combo_mi_cupy failure and falls
-    through to CPU; when that failure is an OutOfMemoryError (not the cushion-refusal RuntimeError, nor an
-    unrelated error), it must arm the shared cooldown for other call sites."""
+    """GPU11-13 follow-up: score_pair_combos's "gpu" branch catches any _pair_combo_mi_cupy failure and falls through to CPU; when that failure is an OutOfMemoryError
+    (not the cushion-refusal RuntimeError, nor an unrelated error), it must arm the shared cooldown for other call sites."""
     pytest.importorskip("cupy")
     import cupy as cp
     import mlframe.feature_selection.filters._fe_gpu_vram as vram_mod

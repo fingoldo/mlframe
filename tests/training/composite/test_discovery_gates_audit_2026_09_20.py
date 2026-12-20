@@ -1,10 +1,8 @@
 """Regression tests for the training-log audit 2026-09-20, discovery group.
 
-- ``DSC-02`` the honest-RMSE gate discarded the raw baseline's prediction vector, so no paired significance test on
-  a spec's gain was possible downstream.
-- ``DSC-01`` / ``DSC-03`` ``min_honest_gain_to_train`` was a constant with no relation to the noise of the gain it
-  filtered; a production run shipped 9 specs at gains of +0.002..+0.011 and warned about GPU non-determinism across
-  those same extra fits in the very next log line.
+- ``DSC-02`` the honest-RMSE gate discarded the raw baseline's prediction vector, so no paired significance test on a spec's gain was possible downstream.
+- ``DSC-01`` / ``DSC-03`` ``min_honest_gain_to_train`` was a constant with no relation to the noise of the gain it filtered; a production run shipped 9 specs at
+  gains of +0.002..+0.011 and warned about GPU non-determinism across those same extra fits in the very next log line.
 - ``DSC-04`` a zero-inflated target was routed to log / cbrt y-compressors whose convex inverse cannot reconstruct
   spread, and the collapse was only caught after full fits (2.6 and 5.6 minutes of GPU).
 """

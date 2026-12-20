@@ -1,17 +1,14 @@
 """Ten defects across the filters cluster, mostly of one shape: a shortcut that is right in one regime and
 silently wrong in another, with nothing in the output to tell them apart.
 
-The sharpest is the target cast. Three public entry points in `_conditional_gate_fe` did
-`np.asarray(y).astype(np.int64)` -- the continuous-target truncation trap `_y_encoding.py` exists to prevent.
-On a regression target in [0, 1) that collapses every row to class 0, so every MI reads exactly 0.0, the gate
-never fires, and the family emits zero features with no error. On a target in [0, 10) it is worse: MI is
-non-zero but measures a truncated target.
+The sharpest is the target cast. Three public entry points in `_conditional_gate_fe` did `np.asarray(y).astype(np.int64)` -- the continuous-target truncation
+trap `_y_encoding.py` exists to prevent. On a regression target in [0, 1) that collapses every row to class 0, so every MI reads exactly 0.0, the gate never
+fires, and the family emits zero features with no error. On a target in [0, 10) it is worse: MI is non-zero but measures a truncated target.
 
-Then two cache-identity defects that end in `_fit_identity_shortcut` -- "select everything" for a frame that was
-never scored -- one from a 10-cell content sample that an outlier clip preserves, one from an `id()`-derived key
-that CPython hands out again after a collection. Two additive epsilons in denominators that are then inverted
-and cubed. A "registered" flag set before the registration was attempted. A float32 sort key with thousands of
-ties per row. And a deadline check that no configuration could reach.
+Then two cache-identity defects that end in `_fit_identity_shortcut` -- "select everything" for a frame that was never scored -- one from a 10-cell content
+sample that an outlier clip preserves, one from an `id()`-derived key that CPython hands out again after a collection. Two additive epsilons in denominators
+that are then inverted and cubed. A "registered" flag set before the registration was attempted. A float32 sort key with thousands of ties per row. And a
+deadline check that no configuration could reach.
 """
 
 from __future__ import annotations
@@ -35,9 +32,8 @@ class TestAContinuousTargetIsNotTruncatedToClasses:
         """No module-boundary cast may reach for `np.asarray(y).astype(np.int64)` directly.
 
         Structural: a bare int64 cast and the encoder agree on already-dense integer codes, so the two are
-        indistinguishable on the classification path -- the divergence only shows on the targets the sibling
-        behavioural tests below cover. What this pins is that no THIRD boundary reintroduces the raw cast,
-        which no single call can demonstrate. Asserted on the parsed module rather than its text.
+        indistinguishable on the classification path -- the divergence only shows on the targets the sibling behavioural tests below cover. What this pins is that no
+        THIRD boundary reintroduces the raw cast, which no single call can demonstrate. Asserted on the parsed module rather than its text.
         """
         import ast
 
@@ -253,10 +249,9 @@ class TestTheKernelTuningDefaultsAreRetriedAndAnnounced:
     def test_a_transient_failure_does_not_latch_the_defaults_off(self, monkeypatch, caplog):
         """A registration that RAISES must leave the flag unset, so the next call retries.
 
-        Driven through the module's own reset hook rather than read out of its source: the flag used to be
-        assigned above the `try`, so one transient fault -- a locked file, a momentary import error --
-        disabled the shipped per-hardware kernel-tuning defaults for the entire process, silently, and every
-        later fit quietly ran on the fallback.
+        Driven through the module's own reset hook rather than read out of its source: the flag used to be assigned above the `try`, so one transient fault -- a locked
+        file, a momentary import error -- disabled the shipped per-hardware kernel-tuning defaults for the entire process, silently, and every later fit quietly ran on
+        the fallback.
         """
         import logging
 
@@ -324,30 +319,27 @@ class TestThePrunedCountSumKernelMatchesTheFullOne:
         """An unused fast variant delivers no speedup, and the discarded outputs are the whole point.
 
         Structural: both kernels return identical counts and sums -- the sibling above proves that -- so which
-        one the stable path calls is invisible in the OUTPUT and visible only in the work done. Asserted on
-        the parsed function.
+        one the stable path calls is invisible in the OUTPUT and visible only in the work done. Asserted on the parsed function.
         """
-        from mlframe.feature_selection.filters import _binned_numeric_agg_fe
+        from mlframe.feature_selection.filters import _binned_numeric_agg_moments
         from tests._source_ast import called_names, function_ast
 
-        fn = function_ast(_binned_numeric_agg_fe, "_per_cell_moments_stable")
+        fn = function_ast(_binned_numeric_agg_moments, "_per_cell_moments_stable")
         calls = called_names(fn)
         assert "_per_cell_count_sum_njit" in calls, f"the stable path is not calling the pruned kernel; calls={sorted(set(calls))}"
         assert "_per_cell_raw_moments_njit" not in calls, "the stable path still calls the full kernel and discards three of its outputs"
 
 
 def test_the_device_shuffle_keys_are_float64():
-    """float32 uniforms have ~1.68e7 grid points, so at n=600k each row carries ~10,700 tied keys whose relative
-    order `argsort` resolves by index -- a small positive correlation with the identity permutation, not a
-    uniform draw, and a different estimator from the CPU Fisher-Yates floor."""
+    """float32 uniforms have ~1.68e7 grid points, so at n=600k each row carries ~10,700 tied keys whose relative order `argsort` resolves by index -- a small positive
+    correlation with the identity permutation, not a uniform draw, and a different estimator from the CPU Fisher-Yates floor."""
     from mlframe.feature_selection.filters import _permutation_null_resident
 
     from tests._source_ast import module_ast
 
-    # Structural: this is a cupy path, so the observable difference needs a GPU AND n large enough for the
-    # float32 grid to collide (~1.68e7 points; at n=600k each row carries ~10,700 tied keys, which argsort
-    # resolves by index -- a small positive correlation with the identity permutation rather than a uniform
-    # draw). What is checkable everywhere is that the keys are drawn at float64.
+    # Structural: this is a cupy path, so the observable difference needs a GPU AND n large enough for the float32 grid to collide (~1.68e7 points; at n=600k each row
+    # carries ~10,700 tied keys, which argsort resolves by index -- a small positive correlation with the identity permutation rather than a uniform draw). What is
+    # checkable everywhere is that the keys are drawn at float64.
     tree = module_ast(_permutation_null_resident)
     dtypes = {
         kw.value.attr
@@ -361,17 +353,15 @@ def test_the_device_shuffle_keys_are_float64():
 
 
 def test_the_polynom_deadline_is_passed_explicitly_into_the_workers():
-    """`_fe_deadline`'s state is a `threading.local`, which crosses neither the loky process boundary nor the
-    big-stack sub-thread `_eval_one_pair` runs the impl on -- so the check was unreachable in EVERY
-    configuration, serial included, not only under `n_jobs > 1` as the module assumed."""
+    """`_fe_deadline`'s state is a `threading.local`, which crosses neither the loky process boundary nor the big-stack sub-thread `_eval_one_pair` runs the impl on --
+    so the check was unreachable in EVERY configuration, serial included, not only under `n_jobs > 1` as the module assumed."""
     from mlframe.feature_selection.filters import polynom_pair_fe
 
     from tests._source_ast import called_names, module_ast
 
-    # Structural: the deadline has to survive a loky process boundary AND the big-stack sub-thread the impl
-    # runs on, so observing it requires standing up both -- and the defect was that the check was unreachable
-    # in EVERY configuration, serial included, which is precisely why no behavioural test caught it.
-    # Both are NESTED functions, so they are unreachable via getattr and only visible in the parsed module.
+    # Structural: the deadline has to survive a loky process boundary AND the big-stack sub-thread the impl runs on, so observing it requires standing up both -- and
+    # the defect was that the check was unreachable in EVERY configuration, serial included, which is precisely why no behavioural test caught it. Both are NESTED
+    # functions, so they are unreachable via getattr and only visible in the parsed module.
     tree = module_ast(polynom_pair_fe)
     defs = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name.startswith("_eval_one_pair")}
     for fn_name in ("_eval_one_pair", "_eval_one_pair_impl"):
@@ -379,11 +369,10 @@ def test_the_polynom_deadline_is_passed_explicitly_into_the_workers():
         params = {a.arg for a in defs[fn_name].args.args} | {a.arg for a in defs[fn_name].args.kwonlyargs}
         assert "fe_deadline" in params, f"{fn_name} no longer accepts fe_deadline, so it cannot be forwarded across the boundary"
 
-    # The CONTRACT is that the worker re-publishes the deadline into its own execution context; which API
-    # does that is not the contract. `set_fe_deadline` was the original, and `fe_deadline_scope` replaced it
-    # (c42d20437) precisely because loky REUSES worker processes: a bare set leaks the budget into later
-    # fits that were given none, where the scope restores on exit. Accept either, and fail only if the
-    # worker re-publishes nothing at all -- which is what makes the check unreachable again.
+    # The CONTRACT is that the worker re-publishes the deadline into its own execution context; which API does that is not the contract. `set_fe_deadline` was the
+    # original, and `fe_deadline_scope` replaced it (c42d20437) precisely because loky REUSES worker processes: a bare set leaks the budget into later fits that were
+    # given none, where the scope restores on exit. Accept either, and fail only if the worker re-publishes nothing at all -- which is what makes the check
+    # unreachable again.
     _republishers = {"set_fe_deadline", "fe_deadline_scope"}
     _called = set(called_names(module_ast(polynom_pair_fe)))
     assert _republishers & _called, f"the worker re-establishes the deadline by none of {sorted(_republishers)}, so the check is unreachable again"
@@ -395,10 +384,9 @@ def test_the_target_encoding_moment_divisions_are_guarded():
     from mlframe.feature_selection.filters import _target_encoding_fe
     from tests._source_ast import module_ast
 
-    # Structural: `np.errstate` suppresses a WARNING, and a warning is not part of any return value -- the
-    # numbers are identical with and without it. What it prevents is a suite run under `-W error` hard-failing
-    # per fold per column on a zero-variance category, where `np.where` evaluates both branches and the dead
-    # one computes 0.0/0.0.
+    # Structural: `np.errstate` suppresses a WARNING, and a warning is not part of any return value -- the numbers are identical with and without it. What it prevents
+    # is a suite run under `-W error` hard-failing per fold per column on a zero-variance category, where `np.where` evaluates both branches and the dead one computes
+    # 0.0/0.0.
     guards = [
         node
         for node in ast.walk(module_ast(_target_encoding_fe))

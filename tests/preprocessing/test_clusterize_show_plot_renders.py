@@ -1,9 +1,8 @@
 """PREPROCESSING-10 regression test: clusterize's show_plot=True path must actually render the figure.
 
-The bug (fixed): the show_plot branch built the full matplotlib figure (scatter data, title, annotations)
-then immediately called plt.close(fig) without ever calling .show(), saving, or returning it -- so the
-default show_plot=True call produced no visible or persisted output at all, despite the docstring's
-"render a scatter plot of the clusters" promise.
+The bug (fixed): the show_plot branch built the full matplotlib figure (scatter data, title, annotations) then immediately called plt.close(fig) without ever
+calling .show(), saving, or returning it -- so the default show_plot=True call produced no visible or persisted output at all, despite the docstring's "render a
+scatter plot of the clusters" promise.
 """
 
 from __future__ import annotations

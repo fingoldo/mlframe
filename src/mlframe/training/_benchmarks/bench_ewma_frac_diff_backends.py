@@ -1,10 +1,7 @@
-"""Bench S46 / W4b: backend ladder for the EWMA and frac-diff-inverse
-recurrences in ``mlframe.training.composite_transforms``.
+"""Bench S46 / W4b: backend ladder for the EWMA and frac-diff-inverse recurrences in ``mlframe.training.composite_transforms``.
 
-Both kernels are LEFT-RECURRENT in row order: ``out[i] = f(out[i-1], ...)``.
-That rules out ``numba.prange`` over rows. The win comes from a BATCHED
-kernel ``(K, N)`` that runs K specs in parallel -- each spec's row
-recurrence stays serial but K parallel threads share the heavy lifting.
+Both kernels are LEFT-RECURRENT in row order: ``out[i] = f(out[i-1], ...)``. That rules out ``numba.prange`` over rows. The win comes from a BATCHED kernel
+``(K, N)`` that runs K specs in parallel -- each spec's row recurrence stays serial but K parallel threads share the heavy lifting.
 
 Variants:
 

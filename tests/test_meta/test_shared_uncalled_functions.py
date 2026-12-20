@@ -1,14 +1,11 @@
 """A module-level function with no production call site enforces nothing.
 
-A guard, a validator, a cleanup hook that nothing calls looks exactly like one that does: it is
-defined, it is tested, it appears in review. The only difference is that whatever it enforces is not
-enforced, and that difference shows up as the bug it was written to prevent rather than as anything
-pointing here. A test calling it is not a production call site, and neither is an `__all__` entry or
-a doctest -- that is how this class of dead control hides.
+A guard, a validator, a cleanup hook that nothing calls looks exactly like one that does: it is defined, it is tested, it appears in review. The only difference
+is that whatever it enforces is not enforced, and that difference shows up as the bug it was written to prevent rather than as anything pointing here. A test
+calling it is not a production call site, and neither is an `__all__` entry or a doctest -- that is how this class of dead control hides.
 
-Baselined rather than gated: this repo has a large existing set, and the number that matters is
-whether a NEW one appears. The baseline can only shrink -- an entry that gains a caller is drained
-on the next refresh.
+Baselined rather than gated: this repo has a large existing set, and the number that matters is whether a NEW one appears. The baseline can only shrink -- an
+entry that gains a caller is drained on the next refresh.
 
 `ignore` takes bare names for the shapes this check cannot judge and must not guess at: entry points
 the interpreter or a framework calls, and the lazy-module protocol.
@@ -28,7 +25,21 @@ _INTERPRETER_INVOKED = {"__getattr__", "__dir__", "main", "upgrade", "downgrade"
 
 #: Earlier CPU kernel versions of the sufficient-summary pair check, kept on purpose: the measured predecessors of `_pair_mi_block_cpu` stay in the module so a later sweep or a regression
 #: bisect can run them (see the profile record `audits/2026-10-22/profiles/_fe_sufficient_summary_pairs.md`).
-_KEPT_KERNEL_VERSIONS = {"_pair_mi_best_per_first", "_pair_mi_best_per_first_v1"}
+_KEPT_KERNEL_VERSIONS = {
+    "_pair_mi_best_per_first",
+    "_pair_mi_best_per_first_v1",
+    "_sorted_block_packed",  # the bootstrap walk's sorted block without the per-column tie counts; superseded by _sorted_block_counted, kept as its reference
+    "fused_extval_candidates",  # the external-value candidate kernel over a stacked (n_ext, n) copy; superseded by the address-table kernels, which tests compare against it
+    "fused_extval_candidates_tiled",  # the row-tiled address-table variant (10.9 ms against 7.3 for the staged default at 100000 x 125 x 6); rejected, kept not default
+    # the column-at-a-time tile kernels of _fast_host_ops, superseded by their row-inner versions (100000 x 168 of a 4000-column float32 matrix: 41.6 ms -> 13.5 ms); the tests compare the new ones against them
+    "_gather_rows_of_columns_njit",
+    "_scatter_columns_to_rows_njit",
+    "_tiled_transpose_njit",
+    "_tiled_transpose_rows_njit",
+    # the honest null's per-column host kernels, superseded by the tiled fallback codes and the column-grouped redo (0.2 -> 0.09 s and 1.02 -> 0.56 s per block); kept as their references
+    "_fallback_codes",
+    "_redo_accepted",
+}
 
 #: Documented public API: users call these, nothing inside the package has to. Each is exported (``__all__`` or a package
 #: re-export) and covered by tests of its own.
@@ -79,6 +90,9 @@ _PUBLIC_API = {
     # public DTW backend chooser; mlframe.signal re-exports only stdlib signal (name-shadow guard), so the surface is mlframe.signal.dtw, covered by
     # tests/signal_tests/test_dtw.py
     "dtw_dispatch",
+    # exported through the decision_curve module __all__ and the charts package re-export: the net-benefit curve and the row count it scores, covered by test_charts_decision_curve.py
+    "compute_net_benefit",
+    "effective_binary_n",
 }
 
 #: Re-exported from a package ``__init__`` (``from x import f`` or ``__all__``): the package's public surface for library
@@ -432,7 +446,6 @@ _REEXPORTED_PUBLIC_API = {
     "apply_sir_direction",
     "audit_target_maturity",
     "batch_mi_with_noise_gate_cupy_v1",
-    "bernstein_design",
     "best_on_calibration_mi",
     "bin_smooth",
     "braun_blanquet",
@@ -466,11 +479,9 @@ _REEXPORTED_PUBLIC_API = {
     "ensure_composite_collinear_tuning",
     "ensure_composite_corr_tuning",
     "ensure_per_member_tuning",
-    "fit_basis_mi",
     "fit_composite_similarity",
     "flatten_masked_multilabel_class_weights",
     "gap_fraction",
-    "gegenbauer_design",
     "generate_cat_pair_crosses",
     "generate_cat_triple_crosses",
     "generate_market_price",
@@ -485,7 +496,6 @@ _REEXPORTED_PUBLIC_API = {
     "hybrid_orth_mi_lasso_fe_with_recipes",
     "hybrid_orth_mi_meta_fe",
     "inf_heavy_float_series",
-    "jacobi_design",
     "jmim_score",
     "joint_synergy_mi",
     "ksg_mi_dispatch",
@@ -675,6 +685,7 @@ _TEST_UTILITIES = {
     "_discovery_cache_bytes_total",  # directory-walk ground truth the caching tests compare the incremental _total_bytes accumulator against
     # live-registry reader used by tests/training/composite/test_provenance_formula_coverage.py to check every transform has a formula and description
     "_registered_transform_names",
+    "clear_dependency_memos",  # forgets the per-process numba-cache dependency digests; test_numba_cache_cross_file_invalidation calls it after editing a dependency file in place
 }
 
 #: Superseded implementations kept as runnable references (REJECTED is not DELETED): each was replaced by a faster or
@@ -698,12 +709,19 @@ _KEPT_SUPERSEDED_REFERENCES = {
     "fe_column_blocks",  # the frame twin of ColumnArena.blocks (documented reading seam for frames larger than memory); test_fe_column_blocks pins it
     "masked_abs_spearman_many",  # version 1 of the batched masked Spearman; version 2 (presorted rows) is dispatched, test_eng_dedup_presorted_spearman compares them
     "_bspline_basis_values_numpy",  # the numpy twin kept as the test oracle of the compiled B-spline basis (test_bspline_basis_kernel)
+    "_many_level_hists",  # the cupy chain of the many-level tied bootstrap counts, replaced by the fused kernel of _bootstrap_many_levels_gpu; test_bootstrap_many_levels_fused_identity pins the kernel to it
+    "_order1_candidate_stats",  # the per-candidate order-1 floor stats, replaced by the flat one-pass build; test_order1_stats_flat_identity pins the flat form to it
 }
 
 #: Test-referenced kernels and oracles that have no production caller. Each one is compared by a named test, so deleting it would
 #: lose the reference the test checks the production twin against; restoring a caller would route production to a variant that
 #: was measured as slower, coarser or unsafe.
 _KEPT_TEST_REFERENCES = {
+    "clear_dependency_memos",  # drops the memoised dependency digests of the numba cache key; production never edits a source in place, tests/core/test_numba_cache_cross_file_invalidation.py does and calls it between edits
+    "packed_f32_argsort_v1",  # the unfused cupy expression the fused packed argsort replaced; test_packed_f32_argsort_equals_argsort compares the two orders
+    "ledger_rows",  # the row form of the lazy pair-rejection records; test_pair_rejection_lazy_row_equals_eager compares it with the eager rows
+    "median_pair_njit",  # the host twin of the device median_pair kernel; tests/feature_selection/gpu/test_fourier_axis_fit_gpu.py checks the two middle ranks against it
+    "heldout_moments_njit",  # the host twin of the device held-out moment sums; tests/feature_selection/gpu/test_heldout_gate_gpu.py compares the sums
     "precompute_heavy_tail_flags",  # the batched heavy-tail flags precompute; not connected to the fit yet (its own commit says so), test_heavy_tail_batch_flags pins its output
     "_hats",  # the dense hat basis of the pair sufficiency test; production builds the sparse twin (_hat_cells), test_pairs_sufficiency_sparse_bases compares the two element for element
     "_scan_freqs",  # the host scan grid of the Fourier refinement; production builds it on the device (_scan_freqs_dev), test_fourier_scan_freqs_device checks the values are equal
@@ -736,6 +754,9 @@ _KEPT_TEST_REFERENCES = {
     "_ordinal_pattern_ids_numpy",  # the numpy form of ordinal_pattern_ids, its reference in test_ordinal_pattern_fast_paths_equal
     "_operand_uplift_null_bar_reference",  # the serial reference of operand_uplift_null_bar (a fresh generator and a Python loop per call), kept for the equivalence test test_operand_uplift_null_bar_bank
     "_oof_gather_into_kernel",  # the elementwise kernel that writes the cast OOF gather into a caller-owned output in one launch; exercised by test_binagg_multi_gather and listed in the offline elementwise sources
+    "kernel_staged",  # the staged external-value candidate kernel's factory for the register-pressure registry (test_cuda_kernel_register_pressure); production launches it through fused_extval_candidates_staged
+    "kernel_flagged_small_classes",  # the int8-label instance of the flagged discrete-target KSG kernel, a registry factory like kernel_small_classes (production calls kernel_flagged with int8 labels)
+    "kernel_flagged_skip_small_classes",  # the int8-label instance of the KSG tie-skip kernel, a registry factory like kernel_flagged_small_classes (production calls kernel_flagged_skip with int8 labels)
     "kernel_small_classes",  # the int8-label instance of the discrete-target KSG kernel, a factory of its own because the register-pressure registry compiles one entry per factory (test_cuda_kernel_register_pressure)
 }
 
@@ -744,14 +765,19 @@ _KEPT_TEST_REFERENCES = {
 _KEPT_OPTIN_VARIANTS = {
     "fold_cell_moments_deterministic",  # the deterministic cell-moments kernel (no atomic accumulation), opt-in; test_cell_moments_deterministic
     "masked_cell_moments_deterministic",  # same, masked variant
+    "clear_blocked_sample_hashes",  # the fit-end release of the blocked-sample hash set of the unified FE gate; it IS called at the fit end, by NAME through the string registry _fit_scoped_release._RELEASERS, which this check cannot follow
     "clear_label_bits_cache",  # the fit-end release of the packed label blocks of the max-null kernel; it IS called at the fit end, by NAME through the string registry _fit_scoped_release._RELEASERS, which this check cannot follow; test_gpu_resource_audit_c
     "_extra_basis_peak_bytes",  # the host-byte estimate of the extra-basis family, built for a host-budget reservation that was rejected (2026-11-21, see the comment above the family)
     "reserves_host_block_budget",  # the decorator form of the host block budget; the reservation on the extra-basis family was rejected, the decorator stays tested (test_host_block_budget)
     "reset_host_block_budget",  # forgets the process-wide budget so the next use sizes it again; the tests and fits that need the current free RAM call it
+    "_score_pairs_main_loop_arrays",  # array form of the pair screen's admit / reject loop (860f2fe88), measured slower in the fit than the dict loop, kept off
 }
 
 #: Entry points of components that are built and tested but not yet called by the fit. Each one has a named consumer outside the fit and a stated next step; delete the entry when the fit calls it.
 _NOT_YET_WIRED = {
+    "_residual_and_curvature",  # the one-pass logistic residual and curvature of the accuracy-gate Newton step; the BLAS Newton path still forms them with array expressions, wiring it in would change their rounding order (kept, not deleted)
+    "draw_classes",  # the class-label draw of the unary-credit logit null, used only by _benchmarks/profiling/nvprof_unary_credit_null.py; wiring it into production would change the null's RNG draws (kept, not deleted)
+    "unit_interval",  # the [0, 1] rescale helper; pinned by tests/feature_selection/filters/test_safe_scale_guards_degenerate_denominators.py and test_safe_scale_unit_interval_nan.py; the min-max replay in hermite_fe does not use it yet
     "plan",  # the scheduling-problem solver of filters/_fe_plan (list scheduling + CP-SAT, bounds, validity check); consumed by _benchmarks/profiling/plan_from_ledger.py and test_fe_plan; the fit's stage scheduler adopts it in the next step of section 2a of the speed plan
 }
 
@@ -834,8 +860,7 @@ _RETAINED_KERNELS = {
     # bit-identity reference twins of the row-major count kernels (keep-all-kernels rule); parity pinned in
     # tests/feature_selection/discretization/test_multiselect_quantile_edges.py
     "_count_le_2d_njit_parallel",
-    # measured-rejected device permutation generator (slower than the host kernel at 99 x 2000); kept as the bit-identical parity reference, see its module
-    # docstring
+    # measured-rejected device permutation generator (slower than the host kernel at 99 x 2000); kept as the bit-identical parity reference, see its module docstring
     "device_permuted_y_batch",
     # reference twin of the tiled radix quantile kernel (keep-all-kernels rule); parity pinned in
     # tests/feature_selection/discretization/test_multiselect_quantile_edges.py
@@ -901,6 +926,8 @@ _RETAINED_KERNELS = {
     "smote_synthesize_vectorized",
     # gate for skipping the joint cat prep on linear-only runs; measured a net regression (25.05s to 32.48s), kept for future targeted opts
     "_models_need_pandas_cat_prep",
+    # version 1 of the packed float32 device argsort (keys built by cupy elementwise ops), replaced by the fused key-build / unpack kernels of 353ed9e70 (12.1 -> 8.1 ms at 32 x 100000)
+    "packed_f32_argsort_v1",
 }
 
 #: Error metric used by the benchmarks (``_benchmarks/``) and by its own unit test to compare an implementation against a
@@ -1022,8 +1049,7 @@ _SUPERSEDED = {
     # tests/feature_selection/filters/test_segmented_sse_fwl_parity.py
     "_segmented_sse",
     "grand_fused_pair_mi",  # unfused form of grand_fused_pair_mi_fused; equality pinned in tests/feature_selection/gpu/test_gpu_resident_fe.py
-    # per-stat form of _global_stats_all; equality pinned in
-    # tests/feature_selection/fe/test_binned_numeric_agg_fe.py::test_global_stats_all_matches_global_stat
+    # per-stat form of _global_stats_all; equality pinned in tests/feature_selection/fe/test_binned_numeric_agg_fe.py::test_global_stats_all_matches_global_stat
     "_global_stat",
     # scalar reference of the batched OLS solver; equality pinned in tests/training/composite/transforms/test_linear_residual_batched_ols.py
     "_linear_residual_fit_closed",

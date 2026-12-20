@@ -1,11 +1,8 @@
 """Champion-vs-challenger model governance comparison.
 
-Pure evaluation utilities that decide whether a challenger model is
-SIGNIFICANTLY better than the incumbent champion on a held-out set --
-not merely better by luck. Works for any two ``predict``-able
-estimators (composite-target or plain sklearn regressors /
-classifiers); no refit, no frame copy, no leakage assumptions beyond
-"the supplied (X, y) is held-out and neither model saw it".
+Pure evaluation utilities that decide whether a challenger model is SIGNIFICANTLY better than the incumbent champion on a held-out set -- not merely better by
+luck. Works for any two ``predict``-able estimators (composite-target or plain sklearn regressors / classifiers); no refit, no frame copy, no leakage
+assumptions beyond "the supplied (X, y) is held-out and neither model saw it".
 
 Design
 ------
@@ -17,22 +14,17 @@ Design
   the challenger had lower loss on that row, i.e. it is better). Pairing
   on the same rows removes between-row variance, giving far more power
   than comparing two independent score distributions.
-- The default test is a **paired bootstrap** on the mean loss
-  difference (resampling rows with replacement, ``n_boot`` times),
-  which makes no parametric assumption about the loss distribution and
-  naturally handles non-normal / heavy-tailed losses. A paired
-  ``t``-test and Wilcoxon signed-rank are available via ``test=`` for
-  callers who want a classical p-value.
+- The default test is a **paired bootstrap** on the mean loss difference (resampling rows with replacement, ``n_boot`` times), which makes no parametric
+  assumption about the loss distribution and naturally handles non-normal / heavy-tailed losses. A paired ``t``-test and Wilcoxon signed-rank are available via
+  ``test=`` for callers who want a classical p-value.
 - :func:`should_promote` layers a governance policy on top: require both
   statistical significance (``p < alpha``) AND a minimum practical
   effect (``delta >= min_effect`` on the score scale) before flagging a
   promotion -- avoids promoting a challenger that is significantly but
   trivially better.
 
-No frame copy: predictions are pulled via ``estimator.predict(X)`` (the
-estimator decides its own native frame handling); only small 1-D
-ndarrays of predictions / losses are materialised. ``X`` is never
-cloned, never down-converted.
+No frame copy: predictions are pulled via ``estimator.predict(X)`` (the estimator decides its own native frame handling); only small 1-D ndarrays of predictions
+/ losses are materialised. ``X`` is never cloned, never down-converted.
 """
 from __future__ import annotations
 
@@ -43,19 +35,15 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-# Lower-is-better metrics report a LOSS directly; higher-is-better
-# metrics ("accuracy", "r2") are converted to a per-row loss internally
-# and the reported *score* is flipped back so the public number reads
-# in its natural orientation.
+# Lower-is-better metrics report a LOSS directly; higher-is-better metrics ("accuracy", "r2") are converted to a per-row loss internally and the reported *score*
+# is flipped back so the public number reads in its natural orientation.
 _LOWER_IS_BETTER = {"rmse", "mse", "mae", "logloss"}
 _HIGHER_IS_BETTER = {"accuracy", "r2"}
 
 
 def _as_1d(a: Any) -> np.ndarray:
-    """Materialise a prediction / target carrier as a 1-D float ndarray
-    without copying a frame. Accepts ndarray, polars / pandas Series,
-    lists. For 2-D probability outputs (n, 2) we take the positive-class
-    column; (n, k>2) is rejected (use a custom metric for multiclass)."""
+    """Materialise a prediction / target carrier as a 1-D float ndarray without copying a frame. Accepts ndarray, polars / pandas Series, lists. For 2-D probability
+    outputs (n, 2) we take the positive-class column; (n, k>2) is rejected (use a custom metric for multiclass)."""
     arr = np.asarray(a)
     if arr.ndim == 2 and arr.shape[1] == 2:
         arr = arr[:, 1]
@@ -79,8 +67,7 @@ def _per_row_loss(y_true: np.ndarray, y_pred: np.ndarray, metric: str) -> np.nda
         p = np.clip(y_pred, eps, 1.0 - eps)
         return np.asarray(-(y_true * np.log(p) + (1.0 - y_true) * np.log(1.0 - p)))
     if metric == "r2":
-        # r2 has no clean per-row decomposition; use squared error as the
-        # paired loss and report r2 only as the aggregate score.
+        # r2 has no clean per-row decomposition; use squared error as the paired loss and report r2 only as the aggregate score.
         return np.asarray((y_true - y_pred) ** 2)
     raise ValueError(f"unknown metric {metric!r}; pass a callable for custom metrics")
 
@@ -105,9 +92,8 @@ def _resolve_loss(
     pred_b: np.ndarray,
     metric: Union[str, Callable],
 ) -> tuple[np.ndarray, np.ndarray, float, float]:
-    """Return (loss_a, loss_b, score_a, score_b). For a callable metric
-    the callable must accept (y_true, y_pred) and return a per-row loss
-    array (lower = better); the aggregate score is its mean."""
+    """Return (loss_a, loss_b, score_a, score_b). For a callable metric the callable must accept (y_true, y_pred) and return a per-row loss array (lower = better); the
+    aggregate score is its mean."""
     if callable(metric):
         loss_a = _as_1d(metric(y_true, pred_a)).astype(np.float64)
         loss_b = _as_1d(metric(y_true, pred_b)).astype(np.float64)
@@ -119,32 +105,20 @@ def _resolve_loss(
 
 
 def _paired_bootstrap_ci(diff: np.ndarray, n_boot: int, alpha: float, rng: np.random.Generator) -> tuple[float, float, float]:
-    """Percentile-bootstrap CI + two-sided p-value on the mean per-row
-    loss difference ``diff`` (positive mean => challenger better).
+    """Percentile-bootstrap CI + two-sided p-value on the mean per-row loss difference ``diff`` (positive mean => challenger better).
 
-    The p-value is the bootstrap analogue: 2x the smaller tail mass of
-    the resampled-mean distribution on the side of zero, i.e. how often
-    the resampled mean lands on the opposite side of 0 from the observed
-    mean. The tail count carries Davison-Hinkley add-one smoothing
-    ``(count + 1) / (n_boot + 1)``, matching
+    The p-value is the bootstrap analogue: 2x the smaller tail mass of the resampled-mean distribution on the side of zero, i.e. how often the resampled mean lands
+    on the opposite side of 0 from the observed mean. The tail count carries Davison-Hinkley add-one smoothing ``(count + 1) / (n_boot + 1)``, matching
     :func:`..discovery._eval_stats.bootstrap_gain_p_value`: a saturated
-    tail is a RESOLUTION limit of ``n_boot``, not evidence of
-    impossibility, and an exact 0.0 fed into Benjamini-Hochberg (or any
-    multiple-testing correction) reads as maximal significance with no
-    uncertainty. The returned p-value therefore has a floor of
-    ``2 / (n_boot + 1)`` (a two-sided doubling of the one-sided
-    ``1 / (n_boot + 1)`` floor); at ``n_boot=1000`` the smallest
-    reportable value is ~0.002, and it means "at or below the bootstrap
-    resolution", not "two in a thousand".
+    tail is a RESOLUTION limit of ``n_boot``, not evidence of impossibility, and an exact 0.0 fed into Benjamini-Hochberg (or any multiple-testing correction) reads
+    as maximal significance with no uncertainty. The returned p-value therefore has a floor of ``2 / (n_boot + 1)`` (a two-sided doubling of the one-sided ``1 /
+    (n_boot + 1)`` floor); at ``n_boot=1000`` the smallest reportable value is ~0.002, and it means "at or below the bootstrap resolution", not "two in a thousand".
 
-    Returns (ci_low, ci_high, p_value) on the loss-difference
-    scale (champion_loss - challenger_loss)."""
+    Returns (ci_low, ci_high, p_value) on the loss-difference scale (champion_loss - challenger_loss)."""
     n = diff.shape[0]
-    # Row-chunk the bootstrap: drawing the (n_boot, n) index matrix + the
-    # diff[idx] gather in one shot materialises two n_boot*n temporaries
-    # (~16 GB at n_boot=1000, n=1e6). numpy fills rng.integers row-major,
-    # so drawing the resamples in contiguous BLOCKS consumes the RNG stream
-    # in the EXACT same order as the monolithic call -> bit-identical means.
+    # Row-chunk the bootstrap: drawing the (n_boot, n) index matrix + the diff[idx] gather in one shot materialises two n_boot*n temporaries (~16 GB at n_boot=1000,
+    # n=1e6). numpy fills rng.integers row-major, so drawing the resamples in contiguous BLOCKS consumes the RNG stream in the EXACT same order as the monolithic call
+    # -> bit-identical means.
     boot_means = np.empty(n_boot, dtype=np.float64)
     block = 64
     for start in range(0, n_boot, block):
@@ -176,22 +150,17 @@ def compare_models(
     test: str = "bootstrap",
     random_state: Optional[int] = 0,
 ) -> Dict[str, Any]:
-    """Compare a fitted ``challenger`` against a fitted ``champion`` on a
-    held-out ``(X, y)`` and decide if the challenger is significantly
-    better.
+    """Compare a fitted ``challenger`` against a fitted ``champion`` on a held-out ``(X, y)`` and decide if the challenger is significantly better.
 
     Parameters
     ----------
     champion, challenger : fitted estimators
-        Anything with ``.predict(X)``; composite-target estimators,
-        sklearn pipelines, plain regressors / classifiers all work.
+        Anything with ``.predict(X)``; composite-target estimators, sklearn pipelines, plain regressors / classifiers all work.
     X, y : held-out data
-        Neither model must have seen these rows (no-leakage contract is
-        the caller's responsibility). ``X`` is passed straight to
-        ``predict`` -- never copied / down-converted.
+        Neither model must have seen these rows (no-leakage contract is the caller's responsibility). ``X`` is passed straight to ``predict`` -- never copied /
+        down-converted.
     metric : str | callable, default "rmse"
-        One of ``rmse / mse / mae / r2 / accuracy / logloss``, or a
-        callable ``(y_true, y_pred) -> per_row_loss`` (lower = better).
+        One of ``rmse / mse / mae / r2 / accuracy / logloss``, or a callable ``(y_true, y_pred) -> per_row_loss`` (lower = better).
     n_boot : int, default 1000
         Bootstrap resamples for the ``bootstrap`` test.
     alpha : float, default 0.05
@@ -204,15 +173,10 @@ def compare_models(
     Returns
     -------
     dict with keys
-        ``champion_score``, ``challenger_score`` (natural-orientation
-        scores), ``delta`` (challenger advantage, positive = better on
-        the metric), ``ci_low``, ``ci_high`` (CI on the loss-difference
-        scale, positive = challenger better), ``p_value`` (for the
-        bootstrap test, add-one smoothed and therefore never exactly
-        0.0; floor ``2 / (n_boot + 1)``, so ``n_boot`` must exceed
-        ``2 / alpha - 1`` for significance to be reachable at all),
-        ``challenger_wins`` (bool: p < alpha AND challenger actually
-        better), plus ``n``, ``metric``, ``test`` for provenance.
+        ``champion_score``, ``challenger_score`` (natural-orientation scores), ``delta`` (challenger advantage, positive = better on the metric), ``ci_low``,
+        ``ci_high`` (CI on the loss-difference scale, positive = challenger better), ``p_value`` (for the bootstrap test, add-one smoothed and therefore never exactly
+        0.0; floor ``2 / (n_boot + 1)``, so ``n_boot`` must exceed ``2 / alpha - 1`` for significance to be reachable at all), ``challenger_wins`` (bool: p < alpha AND
+        challenger actually better), plus ``n``, ``metric``, ``test`` for provenance.
     """
     y_true = _as_1d(y).astype(np.float64)
     pred_c = _as_1d(champion.predict(X)).astype(np.float64)
@@ -287,11 +251,8 @@ def should_promote(
     test: str = "bootstrap",
     random_state: Optional[int] = 0,
 ) -> Dict[str, Any]:
-    """Governance convenience: promote the challenger only when it is
-    BOTH statistically significant (``p < alpha``) AND clears a minimum
-    practical effect (``delta >= min_effect`` on the natural score
-    scale). Returns the full :func:`compare_models` dict augmented with
-    ``promote`` (bool) and ``reason`` (str)."""
+    """Governance convenience: promote the challenger only when it is BOTH statistically significant (``p < alpha``) AND clears a minimum practical effect (``delta >=
+    min_effect`` on the natural score scale). Returns the full :func:`compare_models` dict augmented with ``promote`` (bool) and ``reason`` (str)."""
     res = compare_models(
         champion,
         challenger,

@@ -1,10 +1,9 @@
 """biz_value: the cross-target ensemble OOF weight-estimation subsample preserves the blend weights.
 
-The honest-OOF stacking refit (K folds x ~dozen components on millions of rows) was the prod 4.5h hog.
-The NNLS / dummy-floor weights it estimates saturate far below millions of rows, so a group-aware
-subsample (whole groups kept) must give an ensemble RMSE within noise of the full-data weights while
-cutting the refit wall. Pins: (a) the subsample keeps WHOLE groups, (b) ensemble RMSE from subsample
-weights matches full within ~1%, (c) the subsample is strictly smaller (the speed lever).
+The honest-OOF stacking refit (K folds x ~dozen components on millions of rows) was the prod 4.5h hog. The NNLS / dummy-floor weights it estimates saturate far
+below millions of rows, so a group-aware subsample (whole groups kept) must give an ensemble RMSE within noise of the full-data weights while cutting the refit
+wall. Pins: (a) the subsample keeps WHOLE groups, (b) ensemble RMSE from subsample weights matches full within ~1%, (c) the subsample is strictly smaller (the
+speed lever).
 """
 
 from __future__ import annotations
@@ -90,9 +89,8 @@ def test_biz_val_oof_subsample_weights_match_full():
     fin = np.isfinite(oof_full).all(axis=1) & np.isfinite(y)
     rmse_full = float(np.sqrt(np.mean((oof_full[fin] @ w_full - y[fin]) ** 2)))
     rmse_sub = float(np.sqrt(np.mean((oof_full[fin] @ w_sub - y[fin]) ** 2)))
-    # The subsample weights, applied to the FULL OOF surface, must be within ~1% of the full weights'
-    # RMSE -- the components are near-interchangeable so the weight VECTORS may differ, but the blended
-    # surface they produce must not (RMSE-equivalence is the contract, not weight-identity).
+    # The subsample weights, applied to the FULL OOF surface, must be within ~1% of the full weights' RMSE -- the components are near-interchangeable so the weight
+    # VECTORS may differ, but the blended surface they produce must not (RMSE-equivalence is the contract, not weight-identity).
     assert rmse_sub <= rmse_full * 1.01, f"subsample weights regress RMSE: {rmse_sub} vs {rmse_full}"
     assert pos.size < groups.size  # the speed lever: fewer refit rows
 

@@ -20,9 +20,8 @@ from ._schema_version import CURRENT_SCHEMA_VERSION
 logger = logging.getLogger("mlframe.training.core._phase_train_one_target")
 
 
-# Weight schemas whose whole point is to down-weight older rows. On a temporal split these SUPERSEDE uniform
-# weighting rather than complementing it, so fitting both doubles the wall time to compare a model against one
-# built on an assumption the data has already contradicted.
+# Weight schemas whose whole point is to down-weight older rows. On a temporal split these SUPERSEDE uniform weighting rather than complementing it, so fitting
+# both doubles the wall time to compare a model against one built on an assumption the data has already contradicted.
 _RECENCY_SCHEMA_NAMES: frozenset = frozenset({"recency", "recency_weights", "time_decay", "exponential_decay"})
 
 
@@ -159,11 +158,9 @@ def _clone_model_with_sticky_flags(
 def _maybe_render_friend_graph(ctx, pre_pipeline, _unwrap_selector, cur_target_name, pre_pipeline_name) -> None:
     """Render the MRMR friend graph once per (target, pre_pipeline) when charts are enabled.
 
-    Routes through the reporting DSL (``ctx.reporting_config.plot_outputs``) so the same graph
-    is written as interactive plotly HTML and a static image with no bespoke plotting. Guarded
-    end-to-end -- a render failure must never affect training or the metadata write. The
-    per-(target, pp) latch in ``ctx.artifacts`` avoids re-rendering the weight-invariant graph
-    once per (model, weight) inner-loop iteration.
+    Routes through the reporting DSL (``ctx.reporting_config.plot_outputs``) so the same graph is written as interactive plotly HTML and a static image with no
+    bespoke plotting. Guarded end-to-end -- a render failure must never affect training or the metadata write. The per-(target, pp) latch in ``ctx.artifacts``
+    avoids re-rendering the weight-invariant graph once per (model, weight) inner-loop iteration.
     """
     try:
         selector = _unwrap_selector(pre_pipeline)
@@ -233,20 +230,16 @@ def _build_and_record_model_schema(
     }
     try:
         if target_type == _TargetTypes.MULTILABEL_CLASSIFICATION:
-            # Column count is invariant to row-subsetting, so this reads it off the FULL
-            # ``cur_target_values`` instead of gathering the (possibly ~millions-of-rows)
-            # train-index subset just to look at ``.shape[1]`` -- the prior code always
-            # materialised ``cur_target_values[_train_idx]`` (an O(n) copy) for every model,
-            # every target, even though only the MULTICLASS branch below actually needs the
-            # train-split VALUES (to count classes present in train).
+            # Column count is invariant to row-subsetting, so this reads it off the FULL ``cur_target_values`` instead of gathering the (possibly ~millions-of-rows)
+            # train-index subset just to look at ``.shape[1]`` -- the prior code always materialised ``cur_target_values[_train_idx]`` (an O(n) copy) for every model, every
+            # target, even though only the MULTICLASS branch below actually needs the train-split VALUES (to count classes present in train).
             _record["n_classes"] = int(cur_target_values.shape[1]) if hasattr(cur_target_values, "shape") and cur_target_values.ndim == 2 else None
             _record["multilabel_strategy"] = (
                 "native" if (hasattr(strategy, "supports_native_multilabel") and strategy.supports_native_multilabel) else "wrapper"
             )
         elif target_type == _TargetTypes.MULTICLASS_CLASSIFICATION:
-            # Unlike column count, the number of classes PRESENT IN TRAIN can legitimately
-            # differ from the full target (a rare class entirely held out by the split), so
-            # this one genuinely needs the train-subset values -- gather lazily, only here.
+            # Unlike column count, the number of classes PRESENT IN TRAIN can legitimately differ from the full target (a rare class entirely held out by the split), so this
+            # one genuinely needs the train-subset values -- gather lazily, only here.
             train_y = (
                 cur_target_values[_train_idx]
                 if isinstance(cur_target_values, (np.ndarray, pl.Series if pl is not None else ()))

@@ -1,11 +1,9 @@
 """Regression: the stacked-discovery OOF factories must pass ``extra_base_columns``
 through, so a multi-base spec's OOF comes from the SAME multi-base transform it represents.
 
-Both ``fit_stacked`` and ``fit_stacked_on_residual`` built the OOF
-``CompositeTargetEstimator`` with only ``base_column``, silently dropping
-``extra_base_columns`` -> a multi-base spec's OOF column came from a different (single-base)
-transform than the spec it feeds into pass-2 / the aggregate. The shared
-``_spec_base_columns`` helper now supplies the full base tuple to both.
+Both ``fit_stacked`` and ``fit_stacked_on_residual`` built the OOF ``CompositeTargetEstimator`` with only ``base_column``, silently dropping
+``extra_base_columns`` -> a multi-base spec's OOF column came from a different (single-base) transform than the spec it feeds into pass-2 / the aggregate. The
+shared ``_spec_base_columns`` helper now supplies the full base tuple to both.
 """
 
 from dataclasses import dataclass

@@ -21,6 +21,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 #: Hat functions per 1-D smooth, and per axis of the tensor smooth.
 HATS_1D = 20
@@ -30,7 +31,7 @@ FOLDS = 5
 RIDGE = 1e-3
 #: Rows used at most: a bigger frame is subsampled once (seeded), the statistics do not need more.
 MAX_ROWS = 20000
-#: A winner is an honest 1-D summary of the pair when its out-of-fold R^2 is within this share of the tensor smooth's (measured: exact winners lose -0.6 to 1.5 percent, a degraded one 86 percent).
+#: A winner is an honest 1-D summary of the pair when its out-of-fold MAE skill is within this share of the tensor smooth's (measured: exact winners lose -0.6 to 1.5 percent, a degraded one 86 percent).
 SUFFICIENCY_LOSS_MAX = 0.05
 #: A pair has an interaction when the tensor smooth beats the additive one by this paired t statistic of the absolute errors (about four standard errors) AND by this much MAE skill (measured on the weak F2, n = 20000:
 #: genuine pairs t 16 to 47 and skill gain 0.03 to 0.12, additive cross pairs and noise t -5 to 0 and skill gain -0.002 to 0; with R^2 the same split, t 15 to 36 against -4.4 to -1.8).
@@ -41,13 +42,14 @@ MIN_MI_RATIO_TO_TEST = 0.5
 
 
 def _rank01(x: np.ndarray) -> np.ndarray:
-    """Average-free rank of every row mapped into (0, 1); non-finite values count as the median."""
+    """Average rank (ties share one position) of every row mapped into (0, 1); non-finite values count as the median."""
     # Intentional float64: R^2 and t statistics of the sufficiency test
     x = np.asarray(x, dtype=np.float64)
     x = np.where(np.isfinite(x), x, np.nanmedian(x) if np.isfinite(x).any() else 0.0)
-    ranks = np.empty(x.size)
-    ranks[np.argsort(x, kind="stable")] = np.arange(x.size)
-    return ((ranks + 0.5) / x.size).astype(np.float32)
+    from scipy.stats import rankdata
+
+    ranks = rankdata(x, method="average") - 1.0
+    return np.asarray((ranks + 0.5) / x.size, dtype=np.float32)
 
 
 def _hats(u: np.ndarray, k: int) -> np.ndarray:
@@ -74,13 +76,24 @@ def _sparse_basis(n: int, columns: "list[np.ndarray]", weights: "list[np.ndarray
     return sparse.csr_matrix((data, indices, np.arange(0, n * per_row + 1, per_row)), shape=(n, width))
 
 
+def _g_basis(u_win: np.ndarray) -> Any:
+    """The design matrix of the 1-D smooth of the winner as a sparse matrix: an intercept and the ``HATS_1D`` hats (two touched per row)."""
+    n = u_win.size
+    fw, ww = _hat_cells(u_win, HATS_1D)
+    return _sparse_basis(n, [np.zeros(n, dtype=np.int64), 1 + fw, 2 + fw], [np.ones(n, dtype=np.float32), ww, np.float32(1.0) - ww], 1 + HATS_1D)
+
+
 def _bases(u_win: np.ndarray, u_a: np.ndarray, u_b: np.ndarray) -> dict:
     """The three design matrices of the test as sparse matrices: the 1-D smooth of the winner, the additive smooth of the two operands and their tensor smooth (the values of ``_hats`` stacked as before, without
     ever materialising the dense ``n x 100`` tensor)."""
-    n = u_win.size
+    return {"g": _g_basis(u_win), **_operand_bases(u_a, u_b)}
+
+
+def _operand_bases(u_a: np.ndarray, u_b: np.ndarray) -> dict:
+    """The additive and tensor design matrices of the two operands (the ``add`` and ``ten`` entries of :func:`_bases`)."""
+    n = u_a.size
     one = np.ones(n, dtype=np.float32)
     zero = np.zeros(n, dtype=np.int64)
-    fw, ww = _hat_cells(u_win, HATS_1D)
     fa, wa = _hat_cells(u_a, HATS_1D)
     fb, wb = _hat_cells(u_b, HATS_1D)
     ga, va = _hat_cells(u_a, HATS_2D)
@@ -90,7 +103,6 @@ def _bases(u_win: np.ndarray, u_a: np.ndarray, u_b: np.ndarray) -> dict:
     tensor_cols = [ca * HATS_2D + cb for ca, _ in cells_a for cb, _ in cells_b]
     tensor_w = [wa_ * wb_ for _, wa_ in cells_a for _, wb_ in cells_b]
     return {
-        "g": _sparse_basis(n, [zero, 1 + fw, 2 + fw], [one, ww, np.float32(1.0) - ww], 1 + HATS_1D),
         "add": _sparse_basis(n, [zero, 1 + fa, 2 + fa, 1 + HATS_1D + fb, 2 + HATS_1D + fb], [one, wa, np.float32(1.0) - wa, wb, np.float32(1.0) - wb], 1 + 2 * HATS_1D),
         "ten": _sparse_basis(n, tensor_cols, tensor_w, HATS_2D * HATS_2D),
     }
@@ -98,7 +110,8 @@ def _bases(u_win: np.ndarray, u_a: np.ndarray, u_b: np.ndarray) -> dict:
 
 def _solve_spd(matrix: np.ndarray, rhs: np.ndarray) -> np.ndarray:
     """Solve ``matrix @ w = rhs`` for the symmetric positive definite normal-equation matrix (a Gram matrix plus the ridge). The Cholesky route takes 0.11 ms for a 100 x 100 system; ``np.linalg.solve`` (LU) took 3 ms on
-    an idle 8-thread OpenBLAS and 13 ms inside a fit, where its threads contend with the other stages (15 solves of a pair's test were 0.19 of its 0.34 s). A matrix that is not numerically positive definite falls back to LU."""
+    an idle 8-thread OpenBLAS and 13 ms inside a fit, where its threads contend with the other stages (15 solves of a pair's test were 0.19 of its 0.34 s). A matrix that is not numerically positive definite falls back to LU.
+    """
     from scipy.linalg import LinAlgError, cho_factor, cho_solve
 
     try:
@@ -136,29 +149,35 @@ def _oof_errors(basis: np.ndarray, y: np.ndarray, folds: np.ndarray) -> "tuple[n
 def _paired_t(worse: np.ndarray, better: np.ndarray) -> float:
     """Paired t statistic of ``mean(worse - better)``; positive when ``better`` has the smaller out-of-fold error."""
     diff = worse - better
-    standard_error = float(diff.std()) / float(np.sqrt(diff.size))
-    mean = float(diff.mean())
+    return _paired_t_from_sums(float(diff.mean()), float(diff.std()), int(diff.size))
+
+
+def _paired_t_from_sums(mean: float, std: float, n: int) -> float:
+    """:func:`_paired_t` from the mean and the (population) standard deviation of the ``n`` paired differences."""
+    standard_error = std / float(np.sqrt(n))
     return mean / standard_error if standard_error > 1e-12 else mean * 1e12  # a constant difference is as significant as the sign says
 
 
-def pair_regression_stats(winner: np.ndarray, operand_a: np.ndarray, operand_b: np.ndarray, y: np.ndarray, *, seed: int = 0) -> dict:
+def pair_regression_stats(winner: Any, operand_a: np.ndarray, operand_b: np.ndarray, y: np.ndarray, *, seed: int = 0, winner_device: Any = None) -> dict:
     """Out-of-fold MAE skill (``skill_g``, ``skill_add``, ``skill_ten``) of the 1-D, additive and tensor smooths, the two paired statistics of the absolute errors (``t_g_vs_ten``, ``t_add_vs_ten``) and the secondary
     R^2 of the same models (``r2_*``); ``{}`` when the inputs cannot be modelled (fewer than 200 rows, a constant target).
 
-    ``winner``, ``operand_a``, ``operand_b`` and ``y`` are equally long vectors of continuous values; ``y`` is the continuous target (a class code works as a regression target for a binary problem)."""
+    ``winner``, ``operand_a``, ``operand_b`` and ``y`` are equally long vectors of continuous values; ``y`` is the continuous target (a class code works as a regression target for a binary problem).
+    ``winner`` may be a callable returning the host vector: it is called only when the host computes the winner's smooth. ``winner_device`` (the winner as a device vector) computes that smooth on the
+    device (``_pairs_sufficiency_gpu``), so the column is not copied back; the host route runs when the device one cannot.
+    """
     # Intentional float64: R^2 and t statistics of the sufficiency test
     y = np.asarray(y, dtype=np.float64)
     n = y.size
-    if n < 200 or not np.isfinite(y).all() or float(y.std()) <= 0.0:
+    if n < 200 or not all_finite(y) or float(y.std()) <= 0.0:
         return {}
     rng = np.random.default_rng(seed)
     rows = np.sort(rng.choice(n, MAX_ROWS, replace=False)) if n > MAX_ROWS else slice(None)
     y = y[rows]
     y = ((y - np.median(y)) / y.std()).astype(np.float32)
     folds = rng.permutation(y.size) % FOLDS
-    u_win, u_a, u_b = (_rank01(np.asarray(v)[rows]) for v in (winner, operand_a, operand_b))
-    bases = _bases(u_win, u_a, u_b)
-    errors = {name: _oof_errors(basis, y, folds) for name, basis in bases.items()}
+    u_a, u_b = (_rank01(np.asarray(v)[rows]) for v in (operand_a, operand_b))
+    errors = {name: _oof_errors(basis, y, folds) for name, basis in _operand_bases(u_a, u_b).items()}
     # Intentional float64: R^2 and t statistics of the sufficiency test
     mae_null = float(np.abs(y.astype(np.float64)).mean())
     # Intentional float64: R^2 and t statistics of the sufficiency test
@@ -167,9 +186,37 @@ def pair_regression_stats(winner: np.ndarray, operand_a: np.ndarray, operand_b: 
     for name, (absolute, squared) in errors.items():
         out[f"skill_{name}"] = 1.0 - float(absolute.mean()) / max(mae_null, 1e-300)
         out[f"r2_{name}"] = 1.0 - float(squared.mean()) / max(se_null, 1e-300)
-    out["t_g_vs_ten"] = _paired_t(errors["g"][0], errors["ten"][0])
+    g = None if winner_device is None else _g_on_device(winner_device, rows, y, folds, errors["ten"][0])
+    if g is None:
+        u_win = _rank01(np.asarray(winner() if callable(winner) else winner)[rows])
+        absolute, squared = _oof_errors(_g_basis(u_win), y, folds)
+        g = {"mae_g": float(absolute.mean()), "se_g": float(squared.mean()), "t_g_vs_ten": _paired_t(absolute, errors["ten"][0])}
+    out["skill_g"] = 1.0 - g["mae_g"] / max(mae_null, 1e-300)
+    out["r2_g"] = 1.0 - g["se_g"] / max(se_null, 1e-300)
+    out["t_g_vs_ten"] = g["t_g_vs_ten"]
     out["t_add_vs_ten"] = _paired_t(errors["add"][0], errors["ten"][0])
     return out
+
+
+def _g_on_device(winner_device: Any, rows: Any, y: np.ndarray, folds: np.ndarray, ten_abs: np.ndarray) -> "dict | None":
+    """The winner's smooth (``mae_g``, ``se_g``, ``t_g_vs_ten``) from its device column, or ``None`` when the device route cannot run (the caller then reads the host column)."""
+    try:
+        import cupy as cp
+
+        from ._pairs_sufficiency_gpu import device_rank01, g_errors_device
+
+        x = winner_device if isinstance(rows, slice) else winner_device[cp.asarray(rows)]
+        u_win = device_rank01(cp, x)
+        if u_win is None:
+            return None
+        return g_errors_device(cp, u_win, y, folds, ten_abs, HATS_1D, FOLDS, RIDGE)
+    except Exception as e:  # the host route gives the same statistics
+        import logging
+
+        from mlframe.utils.log_throttle import log_throttle
+
+        log_throttle(logging.getLogger(__name__), "pairs_sufficiency.device", logging.WARNING, "pair sufficiency test: the device route failed (%s: %s); the winner is read on the host", type(e).__name__, e)
+        return None
 
 
 def interaction_verdict(stats: dict) -> "tuple[bool, str]":

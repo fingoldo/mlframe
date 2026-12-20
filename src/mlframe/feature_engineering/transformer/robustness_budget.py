@@ -2,12 +2,10 @@
 
 Iter 75 mechanism. Adversarial agent's #3 ranked (cheapest).
 
-For each query row: inject N=16 small Gaussian perturbations (σ = 0.05 × per-feature std);
-re-predict each perturbed copy with baseline LGB; emit pred_mean / pred_std / pred_range / (binary)
-flip_rate.
+For each query row: inject N=16 small Gaussian perturbations (σ = 0.05 × per-feature std); re-predict each perturbed copy with baseline LGB; emit pred_mean /
+pred_std / pred_range / (binary) flip_rate.
 
-Captures within-baseline prediction stability under input noise — different axis of uncertainty than
-iter 69 (between-baseline disagreement).
+Captures within-baseline prediction stability under input noise — different axis of uncertainty than iter 69 (between-baseline disagreement).
 
 NO y_query needed. Leakage-free.
 """

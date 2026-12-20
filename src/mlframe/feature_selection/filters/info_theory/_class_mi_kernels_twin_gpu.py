@@ -156,8 +156,7 @@ def _kernel(cp: Any, name: str) -> Any:  # audit-exempt: duplicate_function_body
 def _joint_on_device(cp: Any, classes_x, classes_y, Ky: int, cells: int, n: int):
     """Count the joint class table of ``classes_x`` and ``classes_y`` on the device with the ``count_joint`` atomic kernel.
 
-    ``Ky`` is the number of y classes and ``cells`` the table size ``Kx * Ky``. Returns an int64 device array of ``cells``
-    counts, indexed as ``x * Ky + y``.
+    ``Ky`` is the number of y classes and ``cells`` the table size ``Kx * Ky``. Returns an int64 device array of ``cells`` counts, indexed as ``x * Ky + y``.
     """
     cx = cp.ascontiguousarray(cp.asarray(classes_x, dtype=cp.int64))
     cy = cp.ascontiguousarray(cp.asarray(classes_y, dtype=cp.int64))

@@ -86,9 +86,8 @@ def test_build_pre_pipelines_swaps_cv_param_selectors_to_timestamp_ordered_split
     for name in ("ForwardSelect", "GreedyBackwardElimination", "ZeroImportancePruning", "CascadeSelect"):
         assert isinstance(built[name].cv, TimestampOrderedSplit), name
         assert get_cv_policy(built[name]).kind == "temporal"
-    # ForwardSelect keeps its own default fold count: commit 604252129 moved the forward-selection default cv 5 -> 3
-    # (selector, forward_select.py, fs_params), and the wiring must honour that rather than overwrite it with 5.
-    # GreedyBackwardElimination has cv=None, so apply_cv_param supplies the 5-fold default.
+    # ForwardSelect keeps its own default fold count: commit 604252129 moved the forward-selection default cv 5 -> 3 (selector, forward_select.py, fs_params), and the
+    # wiring must honour that rather than overwrite it with 5. GreedyBackwardElimination has cv=None, so apply_cv_param supplies the 5-fold default.
     assert built["ForwardSelect"].cv.n_splits == 3 and built["GreedyBackwardElimination"].cv.n_splits == 5
 
 

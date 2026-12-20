@@ -2,11 +2,10 @@
 
 Run: ``python -m mlframe.reporting.charts._benchmarks.profile_spectral_embedding``
 
-The cost is the eigensolve. Below ``_DENSE_MAX_NODES`` a dense ``numpy.linalg.eigh`` (O(n^3)) computes the whole spectrum;
-above it, only the 3 smallest eigenvectors are needed, so ``scipy.sparse.linalg.eigsh(k=3, which='SA')`` on the sparse
-Laplacian avoids the full decomposition (k-smallest optimization). This harness times a few node counts and confirms the
-dense O(n^3) growth up to the threshold and the sparse-solver crossover above it; the only hot line is the eigensolve, and
-building the dense adjacency via the FE module's ``_dense_adjacency`` is O(edges) and dominated by the eigensolve.
+The cost is the eigensolve. Below ``_DENSE_MAX_NODES`` a dense ``numpy.linalg.eigh`` (O(n^3)) computes the whole spectrum; above it, only the 3 smallest
+eigenvectors are needed, so ``scipy.sparse.linalg.eigsh(k=3, which='SA')`` on the sparse Laplacian avoids the full decomposition (k-smallest optimization). This
+harness times a few node counts and confirms the dense O(n^3) growth up to the threshold and the sparse-solver crossover above it; the only hot line is the
+eigensolve, and building the dense adjacency via the FE module's ``_dense_adjacency`` is O(edges) and dominated by the eigensolve.
 
 Measured: n=100 10.2 ms (dense eigh), n=300 90.3 ms (dense eigh), n=1000 138.6 ms (sparse eigsh k=3), n=3000 617.8 ms
 (sparse eigsh k=3). The dense O(n^3) growth up to the threshold and the sparse-solver crossover above it are both visible;

@@ -2,11 +2,9 @@
 
 Source: dd_1st_pover-t-tests.md - permutation importance used not just to rank but to actually decide
 removal: "removed the ones for which we registered a score improvement" when shuffled/dropped. Distinct from
-mlframe's existing `RFECV` (drops the worst-RANKED feature per round by importance) and
-`unanimous_permutation_prune` (drops any feature permutation fails to improve in EVERY fold): this evaluates
-removing EACH remaining feature via fresh CV, removes whichever single removal most improves the mean CV
-score, and repeats until no remaining removal helps - a directly score-driven search rather than an
-importance-proxy or a fixed unanimity rule.
+mlframe's existing `RFECV` (drops the worst-RANKED feature per round by importance) and `unanimous_permutation_prune` (drops any feature permutation fails to
+improve in EVERY fold): this evaluates removing EACH remaining feature via fresh CV, removes whichever single removal most improves the mean CV score, and
+repeats until no remaining removal helps - a directly score-driven search rather than an importance-proxy or a fixed unanimity rule.
 """
 from __future__ import annotations
 
@@ -28,11 +26,9 @@ logger = logging.getLogger(__name__)
 class EliminationStep:
     """One accepted removal: what was dropped, the score it bought, and how many columns were left.
 
-    The sequence of these IS a ranking, and it is the only one this selector can produce. It removes the
-    column whose removal helps most, so the LAST column dropped is the most important of those dropped and
-    the survivors outrank all of them. Without the trace the selector reports a bare set, which makes it
-    unrankable and excludes it from every ranking metric the benchmark computes -- while the information
-    needed to rank it was computed and discarded on every round.
+    The sequence of these IS a ranking, and it is the only one this selector can produce. It removes the column whose removal helps most, so the LAST column dropped
+    is the most important of those dropped and the survivors outrank all of them. Without the trace the selector reports a bare set, which makes it unrankable and
+    excludes it from every ranking metric the benchmark computes -- while the information needed to rank it was computed and discarded on every round.
     """
 
     dropped: Any
@@ -43,17 +39,14 @@ class EliminationStep:
 def _cv_score(estimator, X: pd.DataFrame, y_arr: np.ndarray, folds, scoring: Callable[[np.ndarray, np.ndarray], float]) -> float:
     """``folds`` is a precomputed ``[(train_idx, test_idx), ...]`` list, not a CV splitter to call ``.split()`` on.
 
-    ``greedy_backward_elimination``'s O(d^2) removal search calls this once per remaining column per round, always
-    with the SAME row count (only columns change) - ``cv.split(X)`` reshuffles and re-derives the identical fold
-    index arrays every single call, pure wasted work since the row count (and therefore the split) never changes
-    across candidates. The caller now computes ``folds`` ONCE and passes it in; see ``greedy_backward_elimination``.
+    ``greedy_backward_elimination``'s O(d^2) removal search calls this once per remaining column per round, always with the SAME row count (only columns change) -
+    ``cv.split(X)`` reshuffles and re-derives the identical fold index arrays every single call, pure wasted work since the row count (and therefore the split)
+    never changes across candidates. The caller now computes ``folds`` ONCE and passes it in; see ``greedy_backward_elimination``.
     """
     row_select = (lambda idx: X.iloc[idx]) if hasattr(X, "iloc") else (lambda idx: X[idx])
-    # A pandas Series' bracket indexing is LABEL-based, not positional, once its index is no
-    # longer the default 0..n-1 RangeIndex (e.g. y_arr still carries an upstream row-filter's
-    # index) - the precomputed folds above are always plain 0..n-1 positional indices, so
-    # y_arr[train_idx] then raises KeyError / silently mis-selects rows on a non-default index.
-    # .iloc is positional regardless of the index, matching X's own row_select above.
+    # A pandas Series' bracket indexing is LABEL-based, not positional, once its index is no longer the default 0..n-1 RangeIndex (e.g. y_arr still carries an
+    # upstream row-filter's index) - the precomputed folds above are always plain 0..n-1 positional indices, so y_arr[train_idx] then raises KeyError / silently
+    # mis-selects rows on a non-default index. .iloc is positional regardless of the index, matching X's own row_select above.
     y_select = (lambda idx: y_arr.iloc[idx]) if hasattr(y_arr, "iloc") else (lambda idx: y_arr[idx])
     scores = []
     for train_idx, test_idx in folds:
@@ -73,10 +66,9 @@ def _cv_score_repeated(
 ) -> float:
     """Average ``_cv_score`` across the precomputed per-repeat fold sets in ``repeat_folds``.
 
-    Each repeat set was built from its own ``random_state`` (``seed_base + repeat_idx``) so the removal decision
-    reflects the score across several splits rather than a single noisy one; computed once by the caller (see
-    ``greedy_backward_elimination``) since the row count - and therefore every repeat's split - never changes
-    across the O(d^2) column-drop candidates.
+    Each repeat set was built from its own ``random_state`` (``seed_base + repeat_idx``) so the removal decision reflects the score across several splits rather
+    than a single noisy one; computed once by the caller (see ``greedy_backward_elimination``) since the row count - and therefore every repeat's split - never
+    changes across the O(d^2) column-drop candidates.
     """
     return float(np.mean([_cv_score(estimator, X, y_arr, folds, scoring) for folds in repeat_folds]))
 
@@ -121,33 +113,27 @@ def greedy_backward_elimination(
         A removal is accepted only if it improves the mean CV score by more than ``tol`` (default ``0.0``:
         any improvement counts).
     n_repeats
-        Opt-in seed-averaging: when ``> 1``, every removal decision (both the current baseline and each
-        candidate) averages ``_cv_score`` over ``n_repeats`` independently-shuffled ``KFold`` splits
-        (``n_splits`` taken from ``cv.get_n_splits()`` if ``cv`` is given, else 5) instead of a single CV
-        run, so a single noisy split can't wrongly keep a weak-but-real feature or drop a lucky noise
-        feature. Default ``1`` reproduces the original single-run behavior bit-for-bit (``cv`` is used as
-        given, and ``seed_base`` has no effect).
+        Opt-in seed-averaging: when ``> 1``, every removal decision (both the current baseline and each candidate) averages ``_cv_score`` over ``n_repeats``
+        independently-shuffled ``KFold`` splits (``n_splits`` taken from ``cv.get_n_splits()`` if ``cv`` is given, else 5) instead of a single CV run, so a single noisy
+        split can't wrongly keep a weak-but-real feature or drop a lucky noise feature. Default ``1`` reproduces the original single-run behavior bit-for-bit (``cv`` is
+        used as given, and ``seed_base`` has no effect).
     seed_base
-        First ``random_state`` used when ``n_repeats > 1``; repeat ``i`` uses ``seed_base + i``. Unused when
-        ``n_repeats == 1``.
+        First ``random_state`` used when ``n_repeats > 1``; repeat ``i`` uses ``seed_base + i``. Unused when ``n_repeats == 1``.
     return_trace
         When True, return ``(surviving, trace)``: ``trace`` is a tuple of the per-step records in the order they
         happened, for a caller that wants to see why each feature went. Default False returns the list alone.
     return_score
-        When True, the mean CV score of the SURVIVING set is appended as the last element of the result: ``(surviving, score)``, or
-        ``(surviving, trace, score)`` together with ``return_trace``. It exists when the trace is empty too (no removal helped), where the kept
-        set is still the full one and has a score.
+        When True, the mean CV score of the SURVIVING set is appended as the last element of the result: ``(surviving, score)``, or ``(surviving, trace, score)``
+        together with ``return_trace``. It exists when the trace is empty too (no removal helped), where the kept set is still the full one and has a score.
 
     Returns
     -------
     list
-        Surviving column identifiers (names for a DataFrame input, integer positions for a bare
-        ndarray input), in original order.
+        Surviving column identifiers (names for a DataFrame input, integer positions for a bare ndarray input), in original order.
     """
-    # Coerce to a plain ndarray ONCE so bare ``y_arr[idx]`` is unambiguously positional: a pd.Series ``y`` with a
-    # non-default (gapped) index - e.g. after an upstream row filter that didn't reset_index() - makes bare
-    # bracket indexing resolve train_idx/test_idx (KFold's 0-based POSITIONS) as LABELS instead, raising a
-    # spurious KeyError once the index has any gaps relative to a dense 0..n-1 range.
+    # Coerce to a plain ndarray ONCE so bare ``y_arr[idx]`` is unambiguously positional: a pd.Series ``y`` with a non-default (gapped) index - e.g. after an upstream
+    # row filter that didn't reset_index() - makes bare bracket indexing resolve train_idx/test_idx (KFold's 0-based POSITIONS) as LABELS instead, raising a spurious
+    # KeyError once the index has any gaps relative to a dense 0..n-1 range.
     y_arr = np.asarray(y)
     n = len(X)
 
@@ -197,12 +183,10 @@ def greedy_backward_elimination(
     trace: List[EliminationStep] = []
 
     while len(remaining) > min_features:
-        # The running maximum and the acceptance bar are SEPARATE. They used to be one variable, so each
-        # accepted candidate raised the bar for the ones after it: with ``tol > 0`` a later, better removal
-        # could be rejected for not beating the earlier one by ``tol``, and the feature actually dropped was
-        # whichever cleared the bar first rather than the argmax -- making the result depend on column order.
-        # ``tol`` is a minimum improvement over the CURRENT set, which is a property of the step, not a
-        # handicap applied between candidates.
+        # The running maximum and the acceptance bar are SEPARATE. They used to be one variable, so each accepted candidate raised the bar for the ones after it: with
+        # ``tol > 0`` a later, better removal could be rejected for not beating the earlier one by ``tol``, and the feature actually dropped was whichever cleared the bar
+        # first rather than the argmax -- making the result depend on column order. ``tol`` is a minimum improvement over the CURRENT set, which is a property of the
+        # step, not a handicap applied between candidates.
         best_candidate = None
         best_score = -np.inf
         for col in remaining:

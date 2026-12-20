@@ -1,26 +1,19 @@
-"""SVD latent-interaction embeddings (``feature_engineering.latent_interaction_svd``), applied at
-the same pre-encoding point as the other composite-FE steps.
+"""SVD latent-interaction embeddings (``feature_engineering.latent_interaction_svd``), applied at the same pre-encoding point as the other composite-FE steps.
 
-Unlike every other composite-FE module, this one consumes a SEPARATE auxiliary reference table
-(``auxiliary_events_df`` -- an entity x item interaction log, e.g. customer x product purchases)
-rather than columns already on train/val/test. The SVD basis is fit ONCE on the auxiliary table;
-row (entity) embeddings are then joined onto train/val/test by matching each row's ``group_ids``
-against the fitted basis's row-entity index. Entities absent from the auxiliary table (never
-interacted) get an all-zero embedding (the SVD-origin cold-start fallback, matching
-``FittedLatentInteractionSvd.transform_new_entities``'s own convention) plus
-``oov_weight_fraction=1.0``.
+Unlike every other composite-FE module, this one consumes a SEPARATE auxiliary reference table (``auxiliary_events_df`` -- an entity x item interaction log,
+e.g. customer x product purchases) rather than columns already on train/val/test. The SVD basis is fit ONCE on the auxiliary table; row (entity) embeddings are
+then joined onto train/val/test by matching each row's ``group_ids`` against the fitted basis's row-entity index. Entities absent from the auxiliary table
+(never interacted) get an all-zero embedding (the SVD-origin cold-start fallback, matching ``FittedLatentInteractionSvd.transform_new_entities``'s own
+convention) plus ``oov_weight_fraction=1.0``.
 
-Real fit-time state (the fitted TF-IDF/SVD basis itself): persisted directly onto ``metadata``
-(pickled with the rest of the model bundle, not JSON -- same precedent as ``extensions_pipeline``),
-so predict-time replay calls ``FittedLatentInteractionSvd.transform_new_entities`` on the SAME
-frozen basis without refitting. Predict-time callers must supply a FRESH ``auxiliary_events_df``
-(the entities being predicted' own recent interaction history) via the ``auxiliary_events_df`` kwarg
-threaded through ``predict_from_models``/``predict_from_suite``.
+Real fit-time state (the fitted TF-IDF/SVD basis itself): persisted directly onto ``metadata`` (pickled with the rest of the model bundle, not JSON -- same
+precedent as ``extensions_pipeline``), so predict-time replay calls ``FittedLatentInteractionSvd.transform_new_entities`` on the SAME frozen basis without
+refitting. Predict-time callers must supply a FRESH ``auxiliary_events_df`` (the entities being predicted' own recent interaction history) via the
+``auxiliary_events_df`` kwarg threaded through ``predict_from_models``/``predict_from_suite``.
 
-TEMPORAL-SCOPE: the SVD basis is fit ONCE, at train time, on whatever ``auxiliary_events_df`` the
-caller passes -- callers must scope that table to train-period interactions only (never leak
-val/test-period rows into the fit), matching the same causal-split discipline as every other
-composite-FE step; this module does no time-filtering of its own.
+TEMPORAL-SCOPE: the SVD basis is fit ONCE, at train time, on whatever ``auxiliary_events_df`` the caller passes -- callers must scope that table to train-period
+interactions only (never leak val/test-period rows into the fit), matching the same causal-split discipline as every other composite-FE step; this module does
+no time-filtering of its own.
 """
 from __future__ import annotations
 
@@ -79,8 +72,7 @@ def apply_latent_interaction_svd_composite_fe(
     metadata: Optional[dict] = None,
     verbose: int = 0,
 ) -> tuple:
-    """No-op unless ``config.latent_interaction_svd_row_entity``/``col_entity`` are both set AND
-    ``auxiliary_events_df``/``group_ids`` are available."""
+    """No-op unless ``config.latent_interaction_svd_row_entity``/``col_entity`` are both set AND ``auxiliary_events_df``/``group_ids`` are available."""
     row_entity = getattr(config, "latent_interaction_svd_row_entity", None)
     col_entity = getattr(config, "latent_interaction_svd_col_entity", None)
     if not row_entity or not col_entity or auxiliary_events_df is None or group_ids is None or train_df is None:
@@ -146,9 +138,8 @@ def replay_latent_interaction_svd_composite_fe(
     group_ids: Optional[np.ndarray],
     verbose: int = 0,
 ) -> Any:
-    """Predict-time replay: embeds group_ids' entities via the FROZEN fitted basis using a FRESH
-    ``auxiliary_events_df`` (the predict-time entities' own recent interaction history) --
-    ``transform_new_entities`` handles cold-start (never-seen) entities with an all-zero embedding."""
+    """Predict-time replay: embeds group_ids' entities via the FROZEN fitted basis using a FRESH ``auxiliary_events_df`` (the predict-time entities' own recent
+    interaction history) -- ``transform_new_entities`` handles cold-start (never-seen) entities with an all-zero embedding."""
     if df is None or group_ids is None or auxiliary_events_df is None:
         return df
     fitted: Optional[FittedLatentInteractionSvd] = metadata.get("latent_interaction_svd_fitted")

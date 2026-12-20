@@ -1,17 +1,13 @@
-"""Regression test (2026-07-10, wellbore py-spy profiling finding): the CPU-only loky worker
-initializer must be the SAME function object across every FE family that builds its own
-``LokyBackend``, not a per-family duplicate with an identical body.
+"""Regression test (2026-07-10, wellbore py-spy profiling finding): the CPU-only loky worker initializer must be the SAME function object across every FE family
+that builds its own ``LokyBackend``, not a per-family duplicate with an identical body.
 
-Why this matters: joblib/loky's ``get_reusable_executor`` keys pool reuse on the initializer
-FUNCTION REFERENCE (among other config). Two behaviourally-identical-but-distinct callables (e.g.
-``_step_pairmi.py``'s pair-MI sweep and ``polynom_pair_fe.py``'s polynomial-pair search each defining
-their own local ``disable_cuda_in_worker``-alike function) defeat pool reuse: loky treats them as
-DIFFERENT pool configurations and spawns a fresh 16-worker pool (process create + a full mlframe/numba
-re-import per worker) for each, even when a warm, config-identical CPU-only pool from moments earlier
-in the SAME fit is sitting idle. Profiling a production-representative wellbore fit (cProfile: 81.7% of
-wall-clock in thread-wait; py-spy sampling with subprocess+idle threads: 51.5% of samples parked in
-``multiprocessing.queues.get``) pointed squarely at this class of repeated-spawn overhead across the
-fit's several loky-using FE stages.
+Why this matters: joblib/loky's ``get_reusable_executor`` keys pool reuse on the initializer FUNCTION REFERENCE (among other config). Two
+behaviourally-identical-but-distinct callables (e.g. ``_step_pairmi.py``'s pair-MI sweep and ``polynom_pair_fe.py``'s polynomial-pair search each defining their
+own local ``disable_cuda_in_worker``-alike function) defeat pool reuse: loky treats them as DIFFERENT pool configurations and spawns a fresh 16-worker pool
+(process create + a full mlframe/numba re-import per worker) for each, even when a warm, config-identical CPU-only pool from moments earlier in the SAME fit is
+sitting idle. Profiling a production-representative wellbore fit (cProfile: 81.7% of wall-clock in thread-wait; py-spy sampling with subprocess+idle threads:
+51.5% of samples parked in ``multiprocessing.queues.get``) pointed squarely at this class of repeated-spawn overhead across the fit's several loky-using FE
+stages.
 
 This test pins the fix at the identity level: every module that builds a CPU-only ``LokyBackend`` must
 import and pass the ONE shared ``mlframe.feature_selection.filters._joblib_safe.disable_cuda_in_worker``

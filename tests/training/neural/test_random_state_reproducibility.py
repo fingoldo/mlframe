@@ -1,15 +1,11 @@
-"""F-06 regression: ``random_state`` parameter on PytorchLightningEstimator
-makes fits reproducible.
+"""F-06 regression: ``random_state`` parameter on PytorchLightningEstimator makes fits reproducible.
 
-Pre-fix two ``fit()`` calls on the same data produced different
-predictions because nothing seeded torch / numpy / DataLoader. Suite-
-level callers usually owned reproducibility; direct-API users had no
-canonical knob (sklearn convention is ``random_state``).
+Pre-fix two ``fit()`` calls on the same data produced different predictions because nothing seeded torch / numpy / DataLoader. Suite-level callers usually owned
+reproducibility; direct-API users had no canonical knob (sklearn convention is ``random_state``).
 
 Post-fix:
   * Same ``random_state`` + same data -> bit-identical predictions
-  * Different ``random_state`` + same data -> different predictions
-    (the seed actually does something)
+  * Different ``random_state`` + same data -> different predictions (the seed actually does something)
   * ``random_state=None`` (default) keeps the pre-fix non-deterministic
     behaviour: two fits give different predictions
 """
@@ -110,8 +106,7 @@ def _classifier_params(random_state=None):
 
 
 def test_regressor_same_random_state_yields_identical_predictions(regression_data):
-    """Two PytorchLightningRegressor fits with the same random_state on
-    the same data MUST produce bit-identical predictions."""
+    """Two PytorchLightningRegressor fits with the same random_state on the same data MUST produce bit-identical predictions."""
     r1 = PytorchLightningRegressor(**_regressor_params(random_state=12345))
     r1.fit(regression_data["X_train"], regression_data["y_train"])
     p1 = r1.predict(regression_data["X_test"])
@@ -125,8 +120,7 @@ def test_regressor_same_random_state_yields_identical_predictions(regression_dat
 
 def test_classifier_same_random_state_yields_identical_predictions(binary_data):
     """Same property for the classifier path (different random ops:
-    network init + dataloader shuffle + dropout; the label-encoding
-    side is deterministic by construction)."""
+    network init + dataloader shuffle + dropout; the label-encoding side is deterministic by construction)."""
     c1 = PytorchLightningClassifier(**_classifier_params(random_state=999))
     c1.fit(binary_data["X_train"], binary_data["y_train"])
     proba1 = c1.predict_proba(binary_data["X_test"])
@@ -141,8 +135,7 @@ def test_classifier_same_random_state_yields_identical_predictions(binary_data):
 def test_regressor_different_random_state_yields_different_predictions(regression_data):
     """Two fits with DIFFERENT seeds must produce DIFFERENT predictions
     (otherwise the seed had no effect). Use a small max|diff| > 0 check;
-    even a 1-epoch shallow MLP with different inits ends up at different
-    points so any nonzero diff confirms the seed plumbing works."""
+    even a 1-epoch shallow MLP with different inits ends up at different points so any nonzero diff confirms the seed plumbing works."""
     r1 = PytorchLightningRegressor(**_regressor_params(random_state=1))
     r1.fit(regression_data["X_train"], regression_data["y_train"])
     p1 = r1.predict(regression_data["X_test"])
@@ -156,11 +149,8 @@ def test_regressor_different_random_state_yields_different_predictions(regressio
 
 
 def test_random_state_none_preserves_legacy_nondeterministic_behaviour(regression_data):
-    """When random_state is None (default), two fits should produce
-    DIFFERENT predictions -- the pre-fix non-deterministic behaviour
-    is preserved for callers who manage their own seed externally.
-    This pins the contract so the default flip doesn't silently impose
-    determinism on existing pipelines."""
+    """When random_state is None (default), two fits should produce DIFFERENT predictions -- the pre-fix non-deterministic behaviour is preserved for callers who
+    manage their own seed externally. This pins the contract so the default flip doesn't silently impose determinism on existing pipelines."""
     r1 = PytorchLightningRegressor(**_regressor_params(random_state=None))
     r1.fit(regression_data["X_train"], regression_data["y_train"])
     p1 = r1.predict(regression_data["X_test"])

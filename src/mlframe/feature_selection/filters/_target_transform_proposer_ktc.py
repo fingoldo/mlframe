@@ -1,5 +1,6 @@
 """Kernel-tuning entry of the target-transform proposer: the ``(T, p)`` plug-in MI between the equal-width codes of every column and each transform's codes, the parallel njit pass
-``_proposer_scores_njit`` against the device twin ``proposer_scores_dev``, swept in every placement. The key is the row count; the sweep frame has 64 columns and 3 transforms."""
+``_proposer_scores_njit`` against the device twin ``proposer_scores_dev``, swept in every placement. The key is the row count; the sweep frame has 64 columns and 3 transforms.
+"""
 
 from __future__ import annotations
 

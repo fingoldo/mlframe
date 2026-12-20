@@ -1,11 +1,8 @@
 """Bit-identity guard for the vectorized count/frequency/cat-pair-cross replay.
 
-The transform-time replay functions used a per-row Python ``dict.get`` loop over
-the full test column; they were vectorized to resolve the lookup once per UNIQUE
-category/pair and broadcast via the inverse index (mirroring the already-
-vectorized fit side + _grouped_agg_fe._broadcast_lookup). These tests assert the
-vectorized output is BIT-IDENTICAL to an independent per-row reference across
-seen / unseen / NaN categories and both cat-pair encodings.
+The transform-time replay functions used a per-row Python ``dict.get`` loop over the full test column; they were vectorized to resolve the lookup once per
+UNIQUE category/pair and broadcast via the inverse index (mirroring the already-vectorized fit side + _grouped_agg_fe._broadcast_lookup). These tests assert the
+vectorized output is BIT-IDENTICAL to an independent per-row reference across seen / unseen / NaN categories and both cat-pair encodings.
 """
 
 from __future__ import annotations
@@ -136,9 +133,8 @@ def _ref_column_to_str(arr):
 
 
 def test_column_to_str_object_per_unique_canonicalises_not_per_row(monkeypatch):
-    """The object-column fast path canonicalises once per UNIQUE value, not per
-    row. Spy on ``canonical_group_token``: pre-fix (per-row loop) it fires len(arr)
-    times; post-fix it fires <= n_unique << n. Sensor fails on the per-row code."""
+    """The object-column fast path canonicalises once per UNIQUE value, not per row. Spy on ``canonical_group_token``: pre-fix (per-row loop) it fires len(arr) times;
+    post-fix it fires <= n_unique << n. Sensor fails on the per-row code."""
     import mlframe.feature_selection.filters._internals as _internals
     import mlframe.feature_selection.filters._target_encoding_fe as _te
 
@@ -165,9 +161,8 @@ def test_column_to_str_object_per_unique_canonicalises_not_per_row(monkeypatch):
 
 
 def test_column_to_str_bit_identical_across_dtypes_and_nan():
-    """Per-unique fast path is bit-identical to the per-row reference on
-    string / mixed-None-NaN / int / float / bool-in-object / all-NaN columns.
-    The bool-in-object case must take the gated-out per-row branch."""
+    """Per-unique fast path is bit-identical to the per-row reference on string / mixed-None-NaN / int / float / bool-in-object / all-NaN columns. The bool-in-object
+    case must take the gated-out per-row branch."""
     rng = np.random.default_rng(1)
     from mlframe.feature_selection.filters._target_encoding_fe import _column_to_str
 

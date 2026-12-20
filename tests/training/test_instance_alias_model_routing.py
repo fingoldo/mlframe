@@ -1,11 +1,8 @@
 """Instance-vs-alias routing parity for model-identity gates in the training core.
 
-mlframe accepts a model as a string alias ("cb", "mlp", ...) OR as an estimator
-INSTANCE (``CatBoostClassifier()``). Gates that identify a model by a bare
-``str(m).lower()`` / name-tuple membership test silently mis-route the instance
-(which stringifies to ``"<catboost...object at 0x..>"``). These tests pin the
-fixed behaviour: alias and instance route identically through the strategy
-registry. They FAIL on the pre-fix name-only checks.
+mlframe accepts a model as a string alias ("cb", "mlp", ...) OR as an estimator INSTANCE (``CatBoostClassifier()``). Gates that identify a model by a bare
+``str(m).lower()`` / name-tuple membership test silently mis-route the instance (which stringifies to ``"<catboost...object at 0x..>"``). These tests pin the
+fixed behaviour: alias and instance route identically through the strategy registry. They FAIL on the pre-fix name-only checks.
 """
 
 import sys
@@ -47,8 +44,7 @@ def test_is_neural_model_alias_and_instance_parity():
     for alias in ("mlp", "lstm", "gru", "rnn", "transformer", "ngb"):
         assert is_neural_model(alias) is True, alias
     assert is_neural_model("cb") is False
-    # Any estimator the registry classes as a neural/recurrent strategy must route True;
-    # mirror that by asserting isinstance-consistency with get_strategy.
+    # Any estimator the registry classes as a neural/recurrent strategy must route True; mirror that by asserting isinstance-consistency with get_strategy.
     from mlframe.training.strategies.neural import (
         NeuralNetStrategy,
         RecurrentModelStrategy,
@@ -59,9 +55,8 @@ def test_is_neural_model_alias_and_instance_parity():
 
 
 def test_cb_gpu_probe_fires_for_instance_like_alias():
-    """The CB-GPU task-type probe must run for a CatBoost INSTANCE in ``enabled_models``,
-    not only for the ``"cb"`` alias. Pre-fix the ``str(m).lower() in ("cb","catboost")``
-    gate missed the instance, silently forcing CB to CPU on a GPU host."""
+    """The CB-GPU task-type probe must run for a CatBoost INSTANCE in ``enabled_models``, not only for the ``"cb"`` alias. Pre-fix the ``str(m).lower() in
+    ("cb","catboost")`` gate missed the instance, silently forcing CB to CPU on a GPU host."""
     from mlframe.training.helpers import get_training_configs
 
     cb = pytest.importorskip("catboost")
@@ -93,8 +88,7 @@ def test_cb_gpu_probe_skipped_for_non_cb_suite():
 
 
 def test_fit_pipeline_has_cb_detects_instance():
-    """``_phase_fit_pipeline`` CB-native auto-flip + ordinal warning gate keys off a CB
-    presence check; an instance must be detected the same as the alias."""
+    """``_phase_fit_pipeline`` CB-native auto-flip + ordinal warning gate keys off a CB presence check; an instance must be detected the same as the alias."""
     from mlframe.training.strategies import is_catboost_model
 
     cb = pytest.importorskip("catboost")

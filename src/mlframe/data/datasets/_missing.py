@@ -1,20 +1,16 @@
 """Masking observed values after the link has consumed the complete ones.
 
-Missingness is applied to the emitted frame and to nothing else. The link reads complete values, the
-calibration bisects on complete values, and ``true_prob`` is the law relating complete values to the
-target. Masking afterwards leaves that law untouched and changes only what a method can see.
+Missingness is applied to the emitted frame and to nothing else. The link reads complete values, the calibration bisects on complete values, and ``true_prob``
+is the law relating complete values to the target. Masking afterwards leaves that law untouched and changes only what a method can see.
 
-That ordering is a decision, not an implementation detail, and it is the one that keeps the ceiling
-honest. If the mask were applied before the link, the recorded ``true_prob`` would be the law of a
-half-observed world, and the generator would have to say what a missing value contributes to a score --
-a question with no answer that is not itself a modelling choice. With the mask last, the recorded ceiling
-is the COMPLETE-data ceiling, which is exactly defined, and the observed-data ceiling is lower by an
-amount the generator does not claim to know. The truth record says so in a caveat instead of reporting a
-number nobody computed.
+That ordering is a decision, not an implementation detail, and it is the one that keeps the ceiling honest. If the mask were applied before the link, the
+recorded ``true_prob`` would be the law of a half-observed world, and the generator would have to say what a missing value contributes to a score -- a question
+with no answer that is not itself a modelling choice. With the mask last, the recorded ceiling is the COMPLETE-data ceiling, which is exactly defined, and the
+observed-data ceiling is lower by an amount the generator does not claim to know. The truth record says so in a caveat instead of reporting a number nobody
+computed.
 
-Sentinel values are never used. A masked cell is ``NaN``, and integer and categorical columns are widened
-to hold it rather than being given an out-of-range code: a ``-999`` in an integer column is a value some
-method will happily treat as a very small number, which turns a missingness bed into an outlier bed.
+Sentinel values are never used. A masked cell is ``NaN``, and integer and categorical columns are widened to hold it rather than being given an out-of-range
+code: a ``-999`` in an integer column is a value some method will happily treat as a very small number, which turns a missingness bed into an outlier bed.
 """
 
 from __future__ import annotations
@@ -35,9 +31,8 @@ __all__ = ["missing_mask", "apply_missingness"]
 def missing_mask(spec: MissingnessSpec, columns: Dict[str, np.ndarray], rate: float, rng: np.random.Generator) -> np.ndarray:
     """Return the boolean mask of rows whose value of ``spec.column`` is hidden.
 
-    Every mechanism hides the same EXPECTED share of rows, so a comparison between them is a comparison of
-    which rows went missing and never of how many. Without that, a bed would confound the mechanism with
-    the amount, and the amount is by far the stronger effect.
+    Every mechanism hides the same EXPECTED share of rows, so a comparison between them is a comparison of which rows went missing and never of how many. Without
+    that, a bed would confound the mechanism with the amount, and the amount is by far the stronger effect.
 
     Args:
         spec: The declaration.
@@ -74,12 +69,11 @@ def missing_mask(spec: MissingnessSpec, columns: Dict[str, np.ndarray], rate: fl
         # large, which is what makes the bias unidentifiable from the observed data.
         ordering = columns[spec.column]
 
-    # Deterministic top-share selection rather than a probability increasing in the driver. Both are
-    # legitimate MAR/MNAR mechanisms, but the deterministic one gives the stated rate exactly and makes the
-    # mechanism's shape unambiguous: everything above a quantile is gone, nothing below it is.
-    # An exact count, with ties at the cut broken by the stream: ``ordering >= quantile`` hid every tied row, so a binary or count driver with a large mass at its top
-    # value masked far more than the requested share. A missing value in the ordering column ranks lowest (it cannot be "large"), so it is not masked by this rule and
-    # does not turn the cut into NaN.
+    # Deterministic top-share selection rather than a probability increasing in the driver. Both are legitimate MAR/MNAR mechanisms, but the deterministic one gives
+    # the stated rate exactly and makes the mechanism's shape unambiguous: everything above a quantile is gone, nothing below it is. An exact count, with ties at the
+    # cut broken by the stream: ``ordering >= quantile`` hid every tied row, so a binary or count driver with a large mass at its top value masked far more than the
+    # requested share. A missing value in the ordering column ranks lowest (it cannot be "large"), so it is not masked by this rule and does not turn the cut into
+    # NaN.
     values = np.asarray(ordering, dtype=np.float64)
     key = np.where(np.isnan(values), -np.inf, values)
     n_hide = round(share * n)
@@ -108,8 +102,7 @@ def apply_missingness(
 
     Returns:
         ``(columns_with_holes, caveats)``. The caveats are the sentences the truth record has to carry:
-        each one names a column, its mechanism and its realised rate, and says that the recorded ceiling
-        is the complete-data one.
+        each one names a column, its mechanism and its realised rate, and says that the recorded ceiling is the complete-data one.
     """
     if not declarations:
         return columns, []

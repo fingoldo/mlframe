@@ -1,11 +1,10 @@
 """Regression: recurrent wrappers must SKIP (not crash) when feature selection empties the aux feature frame.
 
-When MRMR / RFECV / constant-column dropping removes every tabular column, the recurrent fit used to hand an
-``(n, 0)`` array to ``StandardScaler.fit``, which raises ``ValueError: Found array with 0 sample(s) (shape=(0, 0))``.
-The booster path was already guarded (``_trainer_train_and_evaluate`` + ``_training_loop._train_model_with_fallback``),
-but the recurrent fit at ``_phase_recurrent.train_recurrent_models`` bypasses both. The wrappers now mirror that
-0-feature skip: warn + leave ``self.model = None`` so ``predict`` raises ``NotFittedError`` and the suite degrades
-gracefully (the recurrent member is simply dropped from the ensemble) instead of aborting.
+When MRMR / RFECV / constant-column dropping removes every tabular column, the recurrent fit used to hand an ``(n, 0)`` array to ``StandardScaler.fit``, which
+raises ``ValueError: Found array with 0 sample(s) (shape=(0, 0))``. The booster path was already guarded (``_trainer_train_and_evaluate`` +
+``_training_loop._train_model_with_fallback``), but the recurrent fit at ``_phase_recurrent.train_recurrent_models`` bypasses both. The wrappers now mirror that
+0-feature skip: warn + leave ``self.model = None`` so ``predict`` raises ``NotFittedError`` and the suite degrades gracefully (the recurrent member is simply
+dropped from the ensemble) instead of aborting.
 
 SEQUENCE_ONLY carries its signal in ``sequences`` and runs fine with no aux features -- the guard must NOT fire there.
 """

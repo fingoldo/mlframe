@@ -1,6 +1,5 @@
-"""Coverage for inference.explainability.init_model_instance, previously untested (0% of the file's
-non-heavy-SHAP code was exercised). Only this function is targeted here -- compute_shap_on_cv needs a
-real fitted model + shap explainer and is out of scope for a cheap smoke test."""
+"""Coverage for inference.explainability.init_model_instance, previously untested (0% of the file's non-heavy-SHAP code was exercised). Only this function is
+targeted here -- compute_shap_on_cv needs a real fitted model + shap explainer and is out of scope for a cheap smoke test."""
 
 from __future__ import annotations
 

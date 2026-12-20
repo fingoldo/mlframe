@@ -1,10 +1,9 @@
 """A/B bench for favorize_unexplored: iterate cat_features directly vs candidate.items() + list-membership.
 
-OLD walked every key of each candidate dict and tested ``param in cat_features`` (a list -> O(len(cat_features))
-membership) for every param, including the many numeric CatBoost params the favorization ignores. NEW iterates
-the (typically short) ``cat_features`` list directly and pulls ``candidate.get(param)``, doing set-membership only
-on the cat values. Bit-identical (same first-occurrence-wins ordering, same multiplicative novelty factor, same
-favorized_items count gating normalize_probs).
+OLD walked every key of each candidate dict and tested ``param in cat_features`` (a list -> O(len(cat_features)) membership) for every param, including the many
+numeric CatBoost params the favorization ignores. NEW iterates the (typically short) ``cat_features`` list directly and pulls ``candidate.get(param)``, doing
+set-membership only on the cat values. Bit-identical (same first-occurrence-wins ordering, same multiplicative novelty factor, same favorized_items count gating
+normalize_probs).
 
 Run: CUDA_VISIBLE_DEVICES="" python bench_favorize_unexplored_cat_only_loop.py
 

@@ -2,59 +2,45 @@
 
 Layer 28 biz_value: PUSH HYBRID FE THROUGH SKLEARN ECOSYSTEM EDGE CASES.
 
-Layers 21-23 pinned standalone + auto-wired hybrid orthogonal-polynomial
-FE; Layer 14 pinned MRMR's generic sklearn-integration surface (clone /
+Layers 21-23 pinned standalone + auto-wired hybrid orthogonal-polynomial FE; Layer 14 pinned MRMR's generic sklearn-integration surface (clone /
 pickle / Pipeline / GridSearchCV / set_output / fit_transform / CV
 support stability) WITHOUT hybrid FE engaged. Layer 28 is the
 intersection: every Layer-14 contract must continue to hold when the
-``fe_hybrid_orth_*`` knobs are turned on. Modal production tabular
-pipelines combine MRMR (with FE) inside ``Pipeline`` + ``GridSearchCV``
+``fe_hybrid_orth_*`` knobs are turned on. Modal production tabular pipelines combine MRMR (with FE) inside ``Pipeline`` + ``GridSearchCV``
 + ``StandardScaler`` + downstream estimator, and the FE flip must NOT
 break that surface.
 
 Contracts pinned
 ----------------
 A. **GridSearchCV over FE hyperparameters**
-   ``GridSearchCV(MRMR, {'fe_hybrid_orth_enable': [False, True],
-   'fe_hybrid_orth_basis': ['hermite', 'chebyshev']}, cv=2).fit(X, y)``
-   on a quadratic-signal target completes WITHOUT crashing on any
-   candidate, ``cv_results_`` has 2x2=4 rows, and the search surfaces a
-   config that SOLVES the quadratic (best CV >= 0.95) far above the legacy
-   linear baseline. (The winner is NOT pinned on
-   ``fe_hybrid_orth_enable=True``: the univariate He_2 recovery is
-   default-on via ``fe_univariate_basis_enable``, so with
-   ``fe_hybrid_orth_pair_enable=False`` the master switch is inert and the
-   score is driven by the BASIS axis -- see the test's docstring.)
+   ``GridSearchCV(MRMR, {'fe_hybrid_orth_enable': [False, True], 'fe_hybrid_orth_basis': ['hermite', 'chebyshev']}, cv=2).fit(X, y)`` on a quadratic-signal target
+   completes WITHOUT crashing on any candidate, ``cv_results_`` has 2x2=4 rows, and the search surfaces a config that SOLVES the quadratic (best CV >= 0.95) far
+   above the legacy linear baseline. (The winner is NOT pinned on ``fe_hybrid_orth_enable=True``: the univariate He_2 recovery is default-on via
+   ``fe_univariate_basis_enable``, so with ``fe_hybrid_orth_pair_enable=False`` the master switch is inert and the score is driven by the BASIS axis -- see the
+   test's docstring.)
 
 B. **Pipeline with non-trivial downstream**
-   ``Pipeline([(MRMR(fe_hybrid_orth_enable=True), StandardScaler(),
-   LogisticRegression())])`` end-to-end on a quadratic-signal binary
+   ``Pipeline([(MRMR(fe_hybrid_orth_enable=True), StandardScaler(), LogisticRegression())])`` end-to-end on a quadratic-signal binary
    target: predict accuracy on held-out data clears 0.85. FE columns
    must flow through scaler + classifier without dtype / shape errors.
 
 C. **Cross-validation with hybrid FE**
-   ``cross_val_score`` on the same Pipeline returns 5 finite scores;
-   each fold's MRMR fit produces a non-empty ``hybrid_orth_features_``;
-   the recipe must be fit fresh per fold (no y-leakage from holdout
-   into fit-time scoring).
+   ``cross_val_score`` on the same Pipeline returns 5 finite scores; each fold's MRMR fit produces a non-empty ``hybrid_orth_features_``; the recipe must be fit
+   fresh per fold (no y-leakage from holdout into fit-time scoring).
 
 D. **Deep clone**
-   ``clone(clone(clone(m)))`` preserves all hybrid params bit-exactly
-   and produces an unfitted estimator. ``get_params`` round-trips
-   identically across three clone hops.
+   ``clone(clone(clone(m)))`` preserves all hybrid params bit-exactly and produces an unfitted estimator. ``get_params`` round-trips identically across three clone
+   hops.
 
 E. **set_output("pandas") with hybrid FE**
-   With ``fe_hybrid_orth_enable=True``, ``transform(X)`` returns a
-   DataFrame whose columns include the engineered names; the column
-   list matches ``get_feature_names_out()``; engineered names are
-   reachable downstream.
+   With ``fe_hybrid_orth_enable=True``, ``transform(X)`` returns a DataFrame whose columns include the engineered names; the column list matches
+   ``get_feature_names_out()``; engineered names are reachable downstream.
 
 F. **Regression target with hybrid + scaler**
    Same Pipeline shape but with continuous y and ``LinearRegression``:
    holdout R^2 on a quadratic regression target clears 0.85.
 
-NEVER xfail. If sklearn integration has rough edges, fix them on the
-spot.
+NEVER xfail. If sklearn integration has rough edges, fix them on the spot.
 """
 
 from __future__ import annotations
@@ -85,9 +71,7 @@ def _build_quadratic_binary(seed: int, n: int = 1500):
     """``y = sign(x1^2 - 1)`` binary target. He_2(x1) is the signal.
 
     Raw linear LogReg cannot solve it (E[y | x1] is symmetric in x1, so
-    any linear logit beats only by chance). With hybrid FE the He_2
-    column is engineered and a linear classifier on engineered + raw
-    columns solves the task.
+    any linear logit beats only by chance). With hybrid FE the He_2 column is engineered and a linear classifier on engineered + raw columns solves the task.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
@@ -106,9 +90,8 @@ def _build_quadratic_binary(seed: int, n: int = 1500):
 
 
 def _build_quadratic_regression(seed: int, n: int = 1500):
-    """Continuous ``y = x1^2 - 1 + small noise``. Linear regression on
-    raw x1 cannot solve it (cov(x1, x1^2) = 0 for standard normal x1);
-    with engineered He_2(x1) a linear regressor recovers the signal.
+    """Continuous ``y = x1^2 - 1 + small noise``. Linear regression on raw x1 cannot solve it (cov(x1, x1^2) = 0 for standard normal x1); with engineered He_2(x1) a
+    linear regressor recovers the signal.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
@@ -135,9 +118,8 @@ class TestGridSearchCVOverFEParams:
     """GridSearchCV over fe_hybrid_orth_* hyperparameters completes cleanly and surfaces a solving config."""
 
     def test_gridsearch_4_candidates_complete(self):
-        """2x2 grid over (fe_hybrid_orth_enable, fe_hybrid_orth_basis)
-        completes without crashing on any candidate; cv_results_ has 4
-        rows. Pipeline = MRMR -> LogReg (no scaler needed for the grid
+        """2x2 grid over (fe_hybrid_orth_enable, fe_hybrid_orth_basis) completes without crashing on any candidate; cv_results_ has 4 rows. Pipeline = MRMR -> LogReg (no
+        scaler needed for the grid
         contract: this scenario is about the search itself, not the
         downstream accuracy).
         """
@@ -174,25 +156,17 @@ class TestGridSearchCVOverFEParams:
         assert np.all(np.isfinite(grid.cv_results_["mean_test_score"])), f"non-finite mean_test_score among candidates: {grid.cv_results_['mean_test_score']}"
 
     def test_gridsearch_finds_config_that_solves_quadratic(self):
-        """GridSearch over the FE knobs MUST surface a config that solves the
-        quadratic via an engineered basis column, far above the legacy linear
-        baseline (raw LogReg on x1/x2 is symmetric in x1, so it only guesses).
+        """GridSearch over the FE knobs MUST surface a config that solves the quadratic via an engineered basis column, far above the legacy linear baseline (raw LogReg on
+        x1/x2 is symmetric in x1, so it only guesses).
 
         Contract note (why this is NOT pinned on ``fe_hybrid_orth_enable=True``):
-        the univariate orthogonal-basis FE that recovers the He_2 column is
-        DEFAULT-ON (``fe_univariate_basis_enable=True``, landed 2026-06-02),
-        independent of the heavy ``fe_hybrid_orth_enable`` master switch. That
-        master switch additionally gates ONLY the pair-CROSS-basis stage
-        (``_h_pair_enable = fe_hybrid_orth_pair_enable AND fe_hybrid_orth_enable``,
-        ``_mrmr_fit_impl.py``). This pipeline sets ``fe_hybrid_orth_pair_enable=
-        False``, so the master switch toggles nothing here: enable=False and
-        enable=True produce BIT-IDENTICAL CV scores (measured 0.9827==0.9827 for
-        hermite, 0.9087==0.9087 for chebyshev). The grid's score variance is
-        driven entirely by the BASIS axis -- hermite's degree-2 column is exactly
-        x1**2-1 (corr 1.00 with x1**2 -> CV 0.983) while chebyshev's saturated
-        ``p2cos1`` is a weaker quadratic proxy (corr -0.93 -> CV 0.909). Pinning
-        the winner to enable=True was the stale premise; the honest contract is
-        that SOME engineered config clears the legacy baseline by a wide margin.
+        the univariate orthogonal-basis FE that recovers the He_2 column is DEFAULT-ON (``fe_univariate_basis_enable=True``, landed 2026-06-02), independent of the
+        heavy ``fe_hybrid_orth_enable`` master switch. That master switch additionally gates ONLY the pair-CROSS-basis stage (``_h_pair_enable =
+        fe_hybrid_orth_pair_enable AND fe_hybrid_orth_enable``, ``_mrmr_fit_impl.py``). This pipeline sets ``fe_hybrid_orth_pair_enable= False``, so the master switch
+        toggles nothing here: enable=False and enable=True produce BIT-IDENTICAL CV scores (measured 0.9827==0.9827 for hermite, 0.9087==0.9087 for chebyshev). The
+        grid's score variance is driven entirely by the BASIS axis -- hermite's degree-2 column is exactly x1**2-1 (corr 1.00 with x1**2 -> CV 0.983) while chebyshev's
+        saturated ``p2cos1`` is a weaker quadratic proxy (corr -0.93 -> CV 0.909). Pinning the winner to enable=True was the stale premise; the honest contract is that
+        SOME engineered config clears the legacy baseline by a wide margin.
         """
         X, y = _build_quadratic_binary(seed=13, n=1500)
         pipe = Pipeline(
@@ -243,9 +217,7 @@ class TestGridSearchCVOverFEParams:
         ), f"Engineered FE must clear the legacy linear baseline by a wide margin on the quadratic; best={best_score:.4f}, legacy={legacy_score:.4f}"
 
     def test_gridsearch_best_estimator_serializes(self):
-        """Refit + pickle of the best estimator round-trips cleanly.
-        Production model-registry path: GridSearch -> pickle the best.
-        """
+        """Refit + pickle of the best estimator round-trips cleanly. Production model-registry path: GridSearch -> pickle the best."""
         import pickle  # nosec B403 -- test-only local pickle round-trip, never untrusted/network data
 
         X, y = _build_quadratic_binary(seed=42, n=1200)
@@ -324,9 +296,7 @@ class TestPipelineWithScalerAndClassifier:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_pipeline_predict_proba_finite(self, seed):
-        """predict_proba on held-out data returns finite, valid
-        probabilities (no NaN / inf from FE replay).
-        """
+        """predict_proba on held-out data returns finite, valid probabilities (no NaN / inf from FE replay)."""
         X, y = _build_quadratic_binary(seed=seed, n=1800)
         n_train = 1300
         Xtr, ytr = X.iloc[:n_train], y.iloc[:n_train]
@@ -382,18 +352,13 @@ class TestCrossValWithHybridFE:
         scores = cross_val_score(pipe, X, y, cv=cv, n_jobs=1)
         assert scores.shape == (5,), scores.shape
         assert np.all(np.isfinite(scores)), f"non-finite CV scores: {scores}"
-        # The pipeline solves the quadratic task on every fold -- mean
-        # accuracy must be solid even if some folds are noisier.
+        # The pipeline solves the quadratic task on every fold -- mean accuracy must be solid even if some folds are noisier.
         assert scores.mean() >= 0.80, f"cross_val_score mean {scores.mean():.3f} below 0.80 on quadratic signal with hybrid FE; per-fold: {scores}"
 
     def test_each_fold_fits_hybrid_recipes_fresh(self):
-        """Manual 5-fold loop: every fold's MRMR fit produces a non-
-        empty hybrid_orth_features_. Confirms the recipe builder runs
-        ON THE TRAINING SLICE of every fold (no shortcut that re-uses
-        a leaky fit from outside the fold). y-leakage from the
-        holdout slice into the recipe is structurally impossible
-        because recipes are pure functions of X, but we still pin
-        that the FE pipeline engaged on each fold's training data.
+        """Manual 5-fold loop: every fold's MRMR fit produces a non-empty hybrid_orth_features_. Confirms the recipe builder runs ON THE TRAINING SLICE of every fold (no
+        shortcut that re-uses a leaky fit from outside the fold). y-leakage from the holdout slice into the recipe is structurally impossible because recipes are pure
+        functions of X, but we still pin that the FE pipeline engaged on each fold's training data.
         """
         X, y = _build_quadratic_binary(seed=7, n=1800)
         kf = KFold(n_splits=5, shuffle=True, random_state=42)
@@ -410,16 +375,13 @@ class TestCrossValWithHybridFE:
             ), f"fold={fold_idx}: hybrid_orth_features_ empty on a quadratic signal; FE pipeline failed to engage on this fold's training slice"
             _per_fold_recipes.append(tuple(m.hybrid_orth_features_))
 
-        # Non-emptiness alone cannot demonstrate that the builder RESPONDS to the slice it was handed. An
-        # earlier version of this check asserted the five fold recipes must DIFFER, which is wrong: on a clean
-        # single-column quadratic signal every training slice should discover the same He_2 feature, and it
-        # does (all five return `('x1__He2',)`). Identical output there is the correct answer, not evidence of
-        # a leaky global fit -- and a global fit is not even reachable here, since the loop builds a fresh
-        # MRMR per fold.
+        # Non-emptiness alone cannot demonstrate that the builder RESPONDS to the slice it was handed. An earlier version of this check asserted the five fold recipes
+        # must DIFFER, which is wrong: on a clean single-column quadratic signal every training slice should discover the same He_2 feature, and it does (all five return
+        # `('x1__He2',)`). Identical output there is the correct answer, not evidence of a leaky global fit -- and a global fit is not even reachable here, since the loop
+        # builds a fresh MRMR per fold.
         #
-        # Demonstrate it directly instead: two disjoint slices whose signal lives in DIFFERENT columns must
-        # produce recipes naming those different columns. A builder ignoring the data it is given cannot do
-        # that.
+        # Demonstrate it directly instead: two disjoint slices whose signal lives in DIFFERENT columns must produce recipes naming those different columns. A builder
+        # ignoring the data it is given cannot do that.
         rng = np.random.default_rng(11)
         n_split = 1800
         half = n_split // 2
@@ -446,13 +408,9 @@ class TestCrossValWithHybridFE:
         assert any(name.startswith("c2__") for name in recipe_b), f"the c2-signal slice should engineer a c2 feature, got {recipe_b}"
 
     def test_no_y_leakage_across_folds(self):
-        """Permuting the target inside the holdout slice MUST NOT
-        change the recipe built on the training slice. Per Layer 23
-        we know transform() is y-independent; here we extend the
-        contract to fit time: refit MRMR on the same training slice
-        AFTER scrambling y outside the training slice and confirm
-        identical hybrid_orth_features_. (Trivial structurally - MRMR
-        fits on (Xtr, ytr) only - but pins the contract surface.)
+        """Permuting the target inside the holdout slice MUST NOT change the recipe built on the training slice. Per Layer 23 we know transform() is y-independent; here we
+        extend the contract to fit time: refit MRMR on the same training slice AFTER scrambling y outside the training slice and confirm identical
+        hybrid_orth_features_. (Trivial structurally - MRMR fits on (Xtr, ytr) only - but pins the contract surface.)
         """
         X, y = _build_quadratic_binary(seed=21, n=1500)
         kf = KFold(n_splits=5, shuffle=True, random_state=0)
@@ -520,9 +478,7 @@ class TestDeepClonePreserves:
         assert m3.fe_hybrid_orth_pair_max_degree == 3
 
     def test_three_deep_clone_after_fit_still_unfitted(self):
-        """Even after fitting the source, the deeply cloned descendants
-        remain unfitted. Layer 14's single-clone contract extended.
-        """
+        """Even after fitting the source, the deeply cloned descendants remain unfitted. Layer 14's single-clone contract extended."""
         X, y = _build_quadratic_binary(seed=1, n=800)
         m = _make_mrmr(
             fe_hybrid_orth_enable=True,
@@ -545,11 +501,8 @@ class TestDeepClonePreserves:
 
 @cache
 def _seed1_n1200_pandas_hybrid_fit():
-    """Cached ``(X, y, m, out)`` for the seed=1, n=1200 set_output(pandas)
-    hybrid fit + transform. Shared between
-    test_transform_returns_dataframe_when_hybrid_enabled and
-    test_engineered_column_values_finite, which both fit the identical
-    config on identical data. Nothing downstream mutates X/y/m/out in place.
+    """Cached ``(X, y, m, out)`` for the seed=1, n=1200 set_output(pandas) hybrid fit + transform. Shared between test_transform_returns_dataframe_when_hybrid_enabled
+    and test_engineered_column_values_finite, which both fit the identical config on identical data. Nothing downstream mutates X/y/m/out in place.
     """
     X, y = _build_quadratic_binary(seed=1, n=1200)
     m = _make_mrmr(
@@ -625,10 +578,8 @@ class TestRegressionWithHybridFE:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_regression_pipeline_r2_on_quadratic(self, seed):
-        """Continuous y = x1^2 - 1 + noise. Raw x1 gives R^2 ~ 0 for a
-        linear regressor (cov(x1, x1^2) = 0 for x1 ~ N(0, 1)). With
-        hybrid FE the He_2 column makes the linear fit recover the
-        signal.
+        """Continuous y = x1^2 - 1 + noise. Raw x1 gives R^2 ~ 0 for a linear regressor (cov(x1, x1^2) = 0 for x1 ~ N(0, 1)). With hybrid FE the He_2 column makes the
+        linear fit recover the signal.
         """
         X, y = _build_quadratic_regression(seed=seed, n=2000)
         n_train = 1500
@@ -661,8 +612,7 @@ class TestRegressionWithHybridFE:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_regression_pipeline_predict_finite(self, seed):
-        """Predict on held-out data returns finite values (no NaN /
-        inf bubbling from engineered cols)."""
+        """Predict on held-out data returns finite values (no NaN / inf bubbling from engineered cols)."""
         X, y = _build_quadratic_regression(seed=seed, n=1500)
         n_train = 1100
         Xtr, ytr = X.iloc[:n_train], y.iloc[:n_train]

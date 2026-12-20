@@ -1,10 +1,8 @@
 """Per-candidate bookkeeping helpers for the MRMR greedy screen.
 
-Carved out of ``evaluation.py`` (keeping that file under the 1k-LOC gate). These three functions are pure,
-self-contained leaf helpers (the only cross-module dependency is a lazy in-body import of the DCD prune-mask
-check, avoided at import time to keep this a dependency-free leaf); ``evaluation.py`` re-imports them so every
-existing ``from .evaluation import should_skip_candidate`` / ``handle_best_candidate`` / ``get_candidate_name``
-call site is unchanged.
+Carved out of ``evaluation.py`` (keeping that file under the 1k-LOC gate). These three functions are pure, self-contained leaf helpers (the only cross-module
+dependency is a lazy in-body import of the DCD prune-mask check, avoided at import time to keep this a dependency-free leaf); ``evaluation.py`` re-imports them
+so every existing ``from .evaluation import should_skip_candidate`` / ``handle_best_candidate`` / ``get_candidate_name`` call site is unchanged.
 """
 from __future__ import annotations
 
@@ -45,10 +43,8 @@ def should_skip_candidate(
     ``engineered_lineage``: optional ``{engineered_idx -> frozenset(parent_indices)}`` from the cat-FE step. When set, a k-way candidate is skipped if it
     combines an engineered column with one of its own parents (conditional MI degenerates and confidence gates waste budget). Legacy/numeric path leaves it ``None``.
 
-    ``dcd_state``: optional ``DCDState`` reference. When provided, a
-    candidate (single index OR k-way tuple) is skipped if its ``pool_pruned_mask``
-    bit is set per ``should_be_pruned`` semantics (a tuple of indices is
-    skipped iff ALL components pruned). Bit-stable when ``None``.
+    ``dcd_state``: optional ``DCDState`` reference. When provided, a candidate (single index OR k-way tuple) is skipped if its ``pool_pruned_mask`` bit is set per
+    ``should_be_pruned`` semantics (a tuple of indices is skipped iff ALL components pruned). Bit-stable when ``None``.
     """
 
     nexisting = 0

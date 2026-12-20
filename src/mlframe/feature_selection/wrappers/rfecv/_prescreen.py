@@ -11,6 +11,8 @@ import logging
 import numpy as np
 import pandas as pd
 
+from ._knobs import effective_knob
+
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
@@ -18,13 +20,11 @@ logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
 
 def _prescreen_mrmr(self, X, y, candidate_features):
     """Pre-screen to the top-K features by min-redundancy / max-relevance MI via ``MRMR``. Returns the kept features."""
-    _topk = getattr(self, "prescreen_top_k", None)
+    _topk = effective_knob(self, "prescreen_top_k")
     # mRMR pre-screening (TODO from pre-Wave-1 high-priority):
-    # use the existing ``mlframe.feature_selection.filters.mrmr.MRMR`` to
-    # pick the top-K features by min-redundancy / max-relevance MI ranking
-    # before the RFECV outer loop. Best when p >> n (e.g. p >= 5000).
-    # Cost: O(p^2) MRMR vs O(p * iter) backward elimination - net win
-    # when p >= 5000.
+    # use the existing ``mlframe.feature_selection.filters.mrmr.MRMR`` to pick the top-K features by min-redundancy / max-relevance MI ranking before the RFECV outer
+    # loop. Best when p >> n (e.g. p >= 5000).
+    # Cost: O(p^2) MRMR vs O(p * iter) backward elimination - net win when p >= 5000.
     try:
         from mlframe.feature_selection.filters.mrmr import MRMR
     except ImportError as exc:
@@ -51,16 +51,14 @@ def _prescreen_mrmr(self, X, y, candidate_features):
 
 def _prescreen_univariate_ht(self, X, y, candidate_features):
     """Pre-screen with in-tree univariate hypothesis tests and BY-FDR. Returns the kept features."""
-    _topk = getattr(self, "prescreen_top_k", None)
-    # L7 native impl: in-tree univariate hypothesis-test
-    # relevance scoring with BY-FDR correction. Backend selection per
+    _topk = effective_knob(self, "prescreen_top_k")
+    # L7 native impl: in-tree univariate hypothesis-test relevance scoring with BY-FDR correction. Backend selection per
     # (feature, target) dtype:
     #   binary target  + numeric  -> Mann-Whitney U
     #   multiclass     + numeric  -> Kruskal-Wallis H
     #   continuous     + numeric  -> Kendall tau-b
     #   any            + categorical -> Chi-squared independence
-    # Numba-compiled rank / U / H / tau kernels (cache=True). No external
-    # dependencies.
+    # Numba-compiled rank / U / H / tau kernels (cache=True). No external dependencies.
     if not isinstance(X, pd.DataFrame):
         log_throttle(logger, "rfecv_prescreen_univariate_needs_frame", logging.WARNING, "Prescreen='univariate_ht' needs pandas DataFrame; skipping.")
         return candidate_features
@@ -87,8 +85,8 @@ def _apply_prescreen(self, *, X, y, candidate_features):
       - callable(X, y) -> list : user-supplied prescreen returning the kept feature names/indices.
     Returns the kept feature names. Falls back to ``candidate_features`` (no-op) on error.
     """
-    _p = self.prescreen
-    _topk = getattr(self, "prescreen_top_k", None)
+    _p = effective_knob(self, "prescreen")
+    _topk = effective_knob(self, "prescreen_top_k")
     if callable(_p):
         try:
             _kept = list(_p(X[candidate_features] if isinstance(X, pd.DataFrame) else X, y))
@@ -98,7 +96,7 @@ def _apply_prescreen(self, *, X, y, candidate_features):
         # Keep only names the outer search offered: a stray name or an index would enter the fold universe (audit 15-F8).
         _offered = set(candidate_features)
         _kept = [f for f in _kept if f in _offered]
-        if _topk is not None and len(_kept) > _topk:
+        if _topk and len(_kept) > int(_topk):
             _kept = _kept[: int(_topk)]
         return _kept
     if isinstance(_p, str) and _p.lower() == "mrmr":
@@ -109,17 +107,15 @@ def _apply_prescreen(self, *, X, y, candidate_features):
     return candidate_features
 
 def _fold_universe_key(train_index) -> int:
-    """Stable key for a fold's train rows: hash of the contiguous int64 index bytes. Deterministic splitters yield
-    the same train_index on every ``cv.split`` call, so this matches between the upfront precompute and the fold
-    loop regardless of fold ORDER."""
+    """Stable key for a fold's train rows: hash of the contiguous int64 index bytes. Deterministic splitters yield the same train_index on every ``cv.split`` call, so
+    this matches between the upfront precompute and the fold loop regardless of fold ORDER."""
     return hash(np.ascontiguousarray(np.asarray(train_index), dtype=np.int64).tobytes())
 
 
 def _precompute_prescreen_fold_universes(self, *, X, y, groups, cv, full_features, verbose):
-    """Run the configured prescreen on EACH fold's train rows only (over the full pre-prescreen universe), returning
-    ``{train_index_key: frozenset(kept_features)}``. Computed once (n_folds prescreen passes) and reused across every
-    outer iteration since the splits are fixed. Returns None on any failure so scoring falls back to the global
-    (in-universe) estimate rather than crashing."""
+    """Run the configured prescreen on EACH fold's train rows only (over the full pre-prescreen universe), returning ``{train_index_key: frozenset(kept_features)}``.
+    Computed once (n_folds prescreen passes) and reused across every outer iteration since the splits are fixed. Returns None on any failure so scoring falls back
+    to the global (in-universe) estimate rather than crashing."""
     universes: dict = {}
     y_arr = np.asarray(y)
     try:

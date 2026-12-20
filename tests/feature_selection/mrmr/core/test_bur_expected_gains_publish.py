@@ -1,32 +1,22 @@
-"""Wave 9.1 loop-iter-26 regression: BUR additive bonus must publish
-into ``expected_gains[cand_idx]`` unconditionally.
+"""Wave 9.1 loop-iter-26 regression: BUR additive bonus must publish into ``expected_gains[cand_idx]`` unconditionally.
 
 Pre-fix at ``evaluation.py:610-611``:
   if expected_gains[cand_idx]:
       expected_gains[cand_idx] = current_gain
 
 This gate was wrong in two ways:
-1. On the dict-path (``expected_gains`` is a dict) the stopped_early
-   branch at line 575-577 leaves the key ABSENT. The ``if
-   expected_gains[cand_idx]:`` lookup then raised KeyError - silently
-   swallowed by the surrounding ``except Exception: pass``.
-2. On the ndarray-path (``expected_gains`` is preallocated to zeros)
-   the stopped_early entry stayed 0 (falsy), so the bonus publish
-   was skipped.
+1. On the dict-path (``expected_gains`` is a dict) the stopped_early branch at line 575-577 leaves the key ABSENT. The ``if expected_gains[cand_idx]:`` lookup
+   then raised KeyError - silently swallowed by the surrounding ``except Exception: pass``.
+2. On the ndarray-path (``expected_gains`` is preallocated to zeros) the stopped_early entry stayed 0 (falsy), so the bonus publish was skipped.
 
-In both branches, ``partial_gains[cand_idx]`` and the local
-``current_gain`` carried the BUR bonus correctly but the dense
-ranking vector did not. The confirmation loop's ``lexsort`` then
-ranked the BUR-bonus winner BELOW peers because ``expected_gains``
-reflected pre-bonus scores. BUR became a partial no-op.
+In both branches, ``partial_gains[cand_idx]`` and the local ``current_gain`` carried the BUR bonus correctly but the dense ranking vector did not. The
+confirmation loop's ``lexsort`` then ranked the BUR-bonus winner BELOW peers because ``expected_gains`` reflected pre-bonus scores. BUR became a partial no-op.
 
 Severity: P1. ``bur_lambda > 0`` is an explicit opt-in; users who
-turned it on assumed the bonus would affect ranking. It did not on the
-common stopped_early path.
+turned it on assumed the bonus would affect ranking. It did not on the common stopped_early path.
 
 Fix: publish unconditionally; raise on actual invariant breaks (KeyError
-/ IndexError from a missing preallocated slot); keep numerical-failure
-best-effort behaviour via ``logger.warning``.
+/ IndexError from a missing preallocated slot); keep numerical-failure best-effort behaviour via ``logger.warning``.
 """
 
 from __future__ import annotations
@@ -37,9 +27,7 @@ import pytest
 
 
 def test_mrmr_with_bur_runs_and_publishes():
-    """End-to-end smoke: MRMR with bur_lambda > 0 must complete without
-    silent BUR errors and produce a non-empty support.
-    """
+    """End-to-end smoke: MRMR with bur_lambda > 0 must complete without silent BUR errors and produce a non-empty support."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     rng = np.random.default_rng(0)

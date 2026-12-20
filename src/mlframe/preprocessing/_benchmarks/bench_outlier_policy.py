@@ -31,9 +31,8 @@ def _run(n_rows: int, n_features: int) -> None:
     df = pd.DataFrame({f"f{i}": rng.normal(0, 1, n_rows) for i in range(n_features)})
     apply_outlier_policy(df, _FakeLGBM())
     apply_outlier_policy(df, object())
-    # unwrap_pipeline path: recursion is O(1) (bounded depth-5 walk over a handful of attributes) and
-    # independent of n_rows/n_features -- included here mainly to document that cost, not because it's
-    # expected to show up materially in cumtime.
+    # unwrap_pipeline path: recursion is O(1) (bounded depth-5 walk over a handful of attributes) and independent of n_rows/n_features -- included here mainly to
+    # document that cost, not because it's expected to show up materially in cumtime.
     apply_outlier_policy(df, _FakePipeline(_FakeLGBM()), unwrap_pipeline=True)
     apply_outlier_policy(df, _FakePipeline(object()), unwrap_pipeline=True)
 

@@ -1,20 +1,16 @@
 """RFF matmul CPU-vs-GPU crossover bench.
 
-Closes the wave-23 deferral on `random_features.py:_should_use_gpu_rff`. The
-auto-dispatch consults `kernel_tuning_cache.lookup("rff_matmul", work=...)` for
-an HW-tuned crossover; this script populates that cache entry by timing
-CPU/GPU on a sweep of (N, d) shapes.
+Closes the wave-23 deferral on `random_features.py:_should_use_gpu_rff`. The auto-dispatch consults `kernel_tuning_cache.lookup("rff_matmul", work=...)` for an
+HW-tuned crossover; this script populates that cache entry by timing CPU/GPU on a sweep of (N, d) shapes.
 
 Run once on dev hardware (or per-machine in production):
     python -m mlframe.feature_engineering._benchmarks.bench_rff_matmul
 
 Result: writes a `work_threshold` entry to `kernel_tuning_cache` keyed by
-hw_fingerprint(). The auto-dispatch picks it up next call. Falls back to the
-prior placeholder (5_000_000 * 256) when the cache miss happens.
+hw_fingerprint(). The auto-dispatch picks it up next call. Falls back to the prior placeholder (5_000_000 * 256) when the cache miss happens.
 
-The bench measures actual numpy GEMM (CPU) vs cupy GEMM (GPU) for the RFF
-projection `X @ projection_matrix.T` on a sweep of work=N*d. Picks the
-smallest work value at which GPU wins by >=20%.
+The bench measures actual numpy GEMM (CPU) vs cupy GEMM (GPU) for the RFF projection `X @ projection_matrix.T` on a sweep of work=N*d. Picks the smallest work
+value at which GPU wins by >=20%.
 """
 from __future__ import annotations
 
@@ -70,8 +66,7 @@ def _bench_gpu(n: int, d: int, n_features: int, n_reps: int = 3) -> Optional[flo
 def calibrate(n_features: int = 256, n_reps: int = 3) -> Tuple[Optional[int], List[dict]]:
     """Sweep (N, d) shapes, return (work_threshold, sweep_log).
 
-    work_threshold = smallest N*d at which GPU is >=20% faster than CPU. None
-    when no GPU is available or GPU never wins on the sweep grid.
+    work_threshold = smallest N*d at which GPU is >=20% faster than CPU. None when no GPU is available or GPU never wins on the sweep grid.
     """
     sweep_shapes: List[Tuple[int, int]] = [
         (1000, 16), (1000, 64), (1000, 256),
@@ -115,10 +110,9 @@ def main() -> int:
     try:
         from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
         cache = KernelTuningCache.load_or_create()
-        # A single region with no axis-constraint keys applies uniformly across every (n, d) shape --
-        # this bench measures one scalar work_threshold crossover, not a per-shape sweep of distinct
-        # regions. cache.lookup("rff_matmul", ...) strips the declared axes' constraint keys and
-        # returns the rest of the region dict, i.e. {"work_threshold": ...} here.
+        # A single region with no axis-constraint keys applies uniformly across every (n, d) shape -- this bench measures one scalar work_threshold crossover, not a
+        # per-shape sweep of distinct regions. cache.lookup("rff_matmul", ...) strips the declared axes' constraint keys and returns the rest of the region dict, i.e.
+        # {"work_threshold": ...} here.
         cache.update("rff_matmul", axes=["work"], regions=[{"work_threshold": int(threshold)}])
         print("Cache updated. random_features._should_use_gpu_rff will use this value next call.")
         return 0

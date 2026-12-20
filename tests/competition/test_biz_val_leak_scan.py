@@ -14,12 +14,10 @@ from mlframe.competition.leak_scan import find_shifted_column_groups, sort_by_de
 def _make_leaky_dataset(n_pairs: int = 40, n_cols: int = 20, seed: int = 0):
     """Build a wide sparse frame with deliberately injected row-shift leak pairs.
 
-    For each pair, a base row of random values is scattered sparsely across ``n_cols``
-    columns (density ~30%), and its "shifted" partner is the same underlying values
-    shifted right by one column (row[i+1][j] = row[i][j-1]), sharing most of its
-    non-null positions with row i once column-shift is undone -- mirroring the
-    Santander-style row-shifted panel leak. Rows are then shuffled and interleaved with
-    unrelated filler rows so the scan must recover the pairing purely from density sort
+    For each pair, a base row of random values is scattered sparsely across ``n_cols`` columns (density ~30%), and its "shifted" partner is the same underlying
+    values shifted right by one column (row[i+1][j] = row[i][j-1]), sharing most of its non-null positions with row i once column-shift is undone -- mirroring the
+    Santander-style row-shifted panel leak. Rows are then shuffled and interleaved with unrelated filler rows so the scan must recover the pairing purely from
+    density sort
     + overlap, not from adjacency in the input.
     """
     rng = np.random.default_rng(seed)
@@ -95,12 +93,13 @@ def test_sort_by_density_leak_scan_basic_shapes():
 
 
 def test_sort_by_density_leak_scan_prepends_target_column():
-    """Passing target= adds one extra column to col_order beyond the frame's own columns."""
+    """Passing target= keeps col_order over df.columns only, so index 0 is df.columns[0] and the target is not listed."""
     df = pd.DataFrame({"a": [1.0, np.nan], "b": [np.nan, 2.0]})
     target = np.array([5.0, 6.0])
     out = sort_by_density_leak_scan(df, target=target)
-    # target column is included -> 3 columns considered even though df only has 2
-    assert out["col_order"].shape == (3,)
+    assert out["col_order"].shape == (2,)
+    assert set(out["col_order"].tolist()) == {0, 1}
+    assert out["col_density"].shape == (2,)
 
 
 def test_biz_val_leak_scan_recovers_injected_shift_pairs_high_recall_precision():
@@ -131,8 +130,7 @@ def test_biz_val_leak_scan_control_dataset_has_few_false_positives():
     n_rows = len(control)
     false_positive_rate = len(out["candidate_pairs"]) / n_rows
 
-    # measured (seed=1): 0 candidate pairs out of 120 rows on unstructured control data.
-    # threshold set generously above the measured 0 to tolerate seed variance.
+    # measured (seed=1): 0 candidate pairs out of 120 rows on unstructured control data. threshold set generously above the measured 0 to tolerate seed variance.
     assert false_positive_rate <= 0.05
 
 

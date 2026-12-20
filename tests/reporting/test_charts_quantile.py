@@ -1,8 +1,7 @@
 """Tests for ``mlframe.reporting.charts.quantile``.
 
-Covers all 5 panel tokens (RELIABILITY / PINBALL_BY_ALPHA /
-INTERVAL_BAND / WIDTH_DIST / PIT_HIST) + composer + token routing +
-matplotlib + plotly render smoke.
+Covers all 5 panel tokens (RELIABILITY / PINBALL_BY_ALPHA / INTERVAL_BAND / WIDTH_DIST / PIT_HIST) + composer + token routing + matplotlib + plotly render
+smoke.
 """
 
 from __future__ import annotations
@@ -129,8 +128,7 @@ class TestPanelTypes:
         spec = compose_quantile_figure(y, p, alphas, panels_template="WIDTH_DIST")
         panel = spec.panels[0][0]
         assert isinstance(panel, HistogramPanelSpec)
-        # Constant predictions -> width is the same everywhere (a single degenerate bin); the spec carries the
-        # pre-binned form, so values are O(bins), never length-n.
+        # Constant predictions -> width is the same everywhere (a single degenerate bin); the spec carries the pre-binned form, so values are O(bins), never length-n.
         assert panel.bin_centers is not None and panel.bin_width is not None
         assert len(panel.values) == len(panel.bin_centers)
         assert len(panel.values) < len(y)

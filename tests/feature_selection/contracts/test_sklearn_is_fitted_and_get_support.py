@@ -1,26 +1,16 @@
-"""Wave 9.1 loop-iter-43 regression: ``MRMR.__sklearn_is_fitted__``
-and ``MRMR.get_support`` must honour sklearn API contracts.
+"""Wave 9.1 loop-iter-43 regression: ``MRMR.__sklearn_is_fitted__`` and ``MRMR.get_support`` must honour sklearn API contracts.
 
-Pre-fix at ``mrmr.py:142`` the class declared only
-``BaseEstimator, TransformerMixin`` with no
-``__sklearn_is_fitted__``. ``check_is_fitted()`` fell back to its
-heuristic scanning for ANY trailing-underscore attr.
-``_mrmr_fit_impl`` sets ``feature_names_in_`` / ``n_features_in_``
-around line 241, but ``support_`` ~700 lines later at line 942 - so
-a fit() that crashed mid-screen left a half-fit instance that
-``check_is_fitted`` accepted but ``transform`` then refused with
-``NotFittedError``. Silent contract divergence; downstream gates
-saw "fitted" while transform refused.
+Pre-fix at ``mrmr.py:142`` the class declared only ``BaseEstimator, TransformerMixin`` with no ``__sklearn_is_fitted__``. ``check_is_fitted()`` fell back to its
+heuristic scanning for ANY trailing-underscore attr. ``_mrmr_fit_impl`` sets ``feature_names_in_`` / ``n_features_in_`` around line 241, but ``support_`` ~700
+lines later at line 942 - so a fit() that crashed mid-screen left a half-fit instance that ``check_is_fitted`` accepted but ``transform`` then refused with
+``NotFittedError``. Silent contract divergence; downstream gates saw "fitted" while transform refused.
 
 Also: ``MRMR`` exposed no ``get_support()``. Any SelectorMixin
-consumer (sklearn Pipeline introspection, RFECV, monitoring hooks)
-that expected the documented sklearn-selector API was broken.
+consumer (sklearn Pipeline introspection, RFECV, monitoring hooks) that expected the documented sklearn-selector API was broken.
 
 Fix at mrmr.py:1294 (class body):
-- ``__sklearn_is_fitted__`` returns ``hasattr(self, "support_") and
-  hasattr(self, "feature_names_in_")``.
-- ``get_support(indices=False)`` returns a boolean mask of length
-  ``n_features_in_`` (or indices when ``indices=True``).
+- ``__sklearn_is_fitted__`` returns ``hasattr(self, "support_") and hasattr(self, "feature_names_in_")``.
+- ``get_support(indices=False)`` returns a boolean mask of length ``n_features_in_`` (or indices when ``indices=True``).
 """
 
 from __future__ import annotations
@@ -53,9 +43,7 @@ def _fit_full():
 
 
 def test_check_is_fitted_rejects_partial_fit():
-    """A half-fit instance with feature_names_in_ but no support_
-    must FAIL check_is_fitted (pre-fix it passed silently).
-    """
+    """A half-fit instance with feature_names_in_ but no support_ must FAIL check_is_fitted (pre-fix it passed silently)."""
     from mlframe.feature_selection.filters.mrmr import MRMR
     from sklearn.utils.validation import check_is_fitted
     from sklearn.exceptions import NotFittedError
@@ -86,9 +74,7 @@ def test_get_support_boolean_mask():
 
 
 def test_get_support_indices_match_support_array():
-    """``get_support(indices=True)`` returns the same indices as
-    ``self.support_``.
-    """
+    """``get_support(indices=True)`` returns the same indices as ``self.support_``."""
     sel = _fit_full()
     idxs = sel.get_support(indices=True)
     assert set(int(i) for i in idxs) == set(int(i) for i in sel.support_)

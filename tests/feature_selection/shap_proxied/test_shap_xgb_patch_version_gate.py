@@ -1,11 +1,9 @@
 """Regression: the shap-XGB base_score workaround must NOT clobber the
 module-global ``float`` in shap's tree explainer on shap >= 0.52.
 
-shap 0.52 parses the XGBoost 2.x/3.x base_score array natively and uses
-``float`` as a numpy dtype (``np.asarray(base_score, dtype=float)``). The
-legacy workaround set ``shap.explainers._tree.float = _safe_float``, which
-turned that into ``dtype=<function _safe_float>`` and raised
-``TypeError: Cannot interpret ... as a data type`` for every TreeExplainer.
+shap 0.52 parses the XGBoost 2.x/3.x base_score array natively and uses ``float`` as a numpy dtype (``np.asarray(base_score, dtype=float)``). The legacy
+workaround set ``shap.explainers._tree.float = _safe_float``, which turned that into ``dtype=<function _safe_float>`` and raised ``TypeError: Cannot interpret
+... as a data type`` for every TreeExplainer.
 """
 
 import builtins
@@ -24,9 +22,8 @@ def test_patch_is_noop_on_shap_ge_052():
     """Patch is noop on shap ge 052."""
     from shap.explainers import _tree as _shap_tree
 
-    # shap's _tree module does not define a module-global ``float`` -- the legacy
-    # patch was what introduced one. So the invariant is: the patch must NOT
-    # leave a non-builtin ``float`` attribute behind on shap >= 0.52.
+    # shap's _tree module does not define a module-global ``float`` -- the legacy patch was what introduced one. So the invariant is: the patch must NOT leave a
+    # non-builtin ``float`` attribute behind on shap >= 0.52.
     had_attr = "float" in _shap_tree.__dict__
     saved_attr = _shap_tree.__dict__.get("float")
     try:
@@ -44,15 +41,12 @@ def test_patch_is_noop_on_shap_ge_052():
 
 @pytest.mark.skipif(_SHAP_VERSION >= (0, 52), reason="the patch is a no-op on shap >= 0.52 -- nothing to restore")
 def test_patch_restores_shap_tree_float_after_the_with_block():
-    """CI regression: a plain function call left ``shap.explainers._tree.float`` monkeypatched to
-    ``_safe_float`` for the rest of the process, so an unrelated LATER ``TreeExplainer`` construction on
-    a DIFFERENT model (LightGBM, not XGBoost -- reproduced live in
-    ``test_shap_proxy_treeshap_lightgbm.py::test_lightgbm_interaction_parity``) that happened to run in
-    the same pytest session hit shap's shared ``_tree`` module's now-patched ``float`` name and crashed
-    with ``AttributeError: 'TreeEnsemble' object has no attribute 'values'`` (``_safe_float`` is a plain
-    function, not a type, and something inside shap's tree-loading machinery needs ``float`` usable as a
-    numpy dtype). The context-manager form must restore (or remove) the name on exit so no later,
-    unrelated ``TreeExplainer`` call in the same process is affected."""
+    """CI regression: a plain function call left ``shap.explainers._tree.float`` monkeypatched to ``_safe_float`` for the rest of the process, so an unrelated LATER
+    ``TreeExplainer`` construction on a DIFFERENT model (LightGBM, not XGBoost -- reproduced live in
+    ``test_shap_proxy_treeshap_lightgbm.py::test_lightgbm_interaction_parity``) that happened to run in the same pytest session hit shap's shared ``_tree`` module's
+    now-patched ``float`` name and crashed with ``AttributeError: 'TreeEnsemble' object has no attribute 'values'`` (``_safe_float`` is a plain function, not a
+    type, and something inside shap's tree-loading machinery needs ``float`` usable as a numpy dtype). The context-manager form must restore (or remove) the name on
+    exit so no later, unrelated ``TreeExplainer`` call in the same process is affected."""
     from shap.explainers import _tree as _shap_tree
 
     had_attr_before = "float" in _shap_tree.__dict__

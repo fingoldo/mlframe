@@ -1,11 +1,9 @@
-"""cProfile harness for ``filters._orthogonal_tail_dependence_fe.tail_dependence_score`` (Layer 73,
-mrmr_audit_2026-07-20 fe_expansion.md).
+"""cProfile harness for ``filters._orthogonal_tail_dependence_fe.tail_dependence_score`` (Layer 73, mrmr_audit_2026-07-20 fe_expansion.md).
 
 Run: ``python -m mlframe.feature_selection._benchmarks.bench_tail_dependence_cprofile``
 
-Cost is dominated by ``n_perm`` independent shuffle-and-compare passes over the rank-uniformized
-pair (the permutation-null floor); each pass is O(n), so total cost is O(n_perm * n) plus the O(n
-log n) rank transform paid once.
+Cost is dominated by ``n_perm`` independent shuffle-and-compare passes over the rank-uniformized pair (the permutation-null floor); each pass is O(n), so total
+cost is O(n_perm * n) plus the O(n log n) rank transform paid once.
 """
 
 from __future__ import annotations

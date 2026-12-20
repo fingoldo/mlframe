@@ -47,13 +47,9 @@ class TestPackHRealBackends:
         self,
         heavy_tail_target: np.ndarray,
     ) -> None:
-        """2026-05-23 round-5 policy: kurt > 1.5 routes ALL three backends
-        to Huber, not MAE / L1. Pure L1 was triggering the "MAE-gradient-
-        is-noise" pathology on production TVT residuals (kurt=6.37 ->
-        CB es_best_iter=1, LGB es_best_iter=5). Huber's bounded-influence
-        loss retains a useful gradient on small residuals AND attenuates
-        outlier influence; pure L1 is reserved for explicit
-        ``target_quantile=0.5`` opt-in."""
+        """2026-05-23 round-5 policy: kurt > 1.5 routes ALL three backends to Huber, not MAE / L1. Pure L1 was triggering the "MAE-gradient-is-noise" pathology on
+        production TVT residuals (kurt=6.37 -> CB es_best_iter=1, LGB es_best_iter=5). Huber's bounded-influence loss retains a useful gradient on small residuals AND
+        attenuates outlier influence; pure L1 is reserved for explicit ``target_quantile=0.5`` opt-in."""
         from mlframe.training.core._phase_train_one_target import (
             _apply_loss_recommendation_in_place,
         )
@@ -136,12 +132,9 @@ class TestPackHRealBackends:
 
         Production policy is tiered on ``excess_kurt``:
             * kurt > 1.5  -> Huber
-            * kurt > 20.0 -> REVERTS to RMSE (Huber gradient collapses on
-              extreme tails -- booster ES at iter=0/1)
-        The earlier draft used contamination scale 30.0 which produced
-        kurt~61 and landed in the RMSE band, contradicting this test's
-        intent. Scale 3.0 keeps kurt~5 (squarely in the Huber band) so
-        the assertion exercises the Huber path it claims to.
+            * kurt > 20.0 -> REVERTS to RMSE (Huber gradient collapses on extreme tails -- booster ES at iter=0/1)
+        The earlier draft used contamination scale 30.0 which produced kurt~61 and landed in the RMSE band, contradicting this test's intent. Scale 3.0 keeps kurt~5
+        (squarely in the Huber band) so the assertion exercises the Huber path it claims to.
         """
         from mlframe.training.core._phase_train_one_target import (
             _apply_loss_recommendation_in_place,
@@ -165,9 +158,8 @@ class TestPackHRealBackends:
         cb_loss = models_params["cb"]["model"].get_params().get("loss_function")
         lgb_obj = models_params["lgb"]["model"].get_params().get("objective")
         xgb_obj = models_params["xgb"]["model"].get_params().get("objective")
-        # CB Huber needs a delta (scaled to the target's robust spread); a build may reject the string, so accept
-        # either the full Huber string OR an untouched default (graceful fallback when set_params rejected).
-        # LGB + XGB are required to be in their respective Huber variants since those are validated.
+        # CB Huber needs a delta (scaled to the target's robust spread); a build may reject the string, so accept either the full Huber string OR an untouched default
+        # (graceful fallback when set_params rejected). LGB + XGB are required to be in their respective Huber variants since those are validated.
         assert lgb_obj == "huber", f"lgb objective expected huber, got {lgb_obj!r}"
         assert xgb_obj == "reg:pseudohubererror", f"xgb objective expected reg:pseudohubererror, got {xgb_obj!r}"
         assert cb_loss in {f"Huber:delta={huber_delta_for(main):.6g}", "RMSE"}, f"cb loss_function expected Huber or default fallback, got {cb_loss!r}"

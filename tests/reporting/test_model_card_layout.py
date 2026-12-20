@@ -1,8 +1,7 @@
 """A collapsed grid column must not take a panel down with it.
 
-``col_width_ratios`` applies to the whole grid; there is no per-row spanning. The model card collapsed its
-third column to ~0 to widen a header whose row leaves that cell empty -- and the row BELOW puts a mini panel
-there, so "mini gain" rendered as a sliver with its legend wider than the panel. The invariant is stated
+``col_width_ratios`` applies to the whole grid; there is no per-row spanning. The model card collapsed its third column to ~0 to widen a header whose row leaves
+that cell empty -- and the row BELOW puts a mini panel there, so "mini gain" rendered as a sliver with its legend wider than the panel. The invariant is stated
 generally here because any builder reaching for the same trick lands in the same place.
 """
 

@@ -1,16 +1,10 @@
 """biz_val + unit tests for fixes landed 2026-05-12:
 
-1. ``RFECV.max_nfeatures`` now hard-caps the final selection (was
-   silently violated when the all-features baseline had the highest
-   CV score; the post-optimization argmax ignored max_nfeatures).
-2. ``RFECV.must_exclude`` works correctly with DataFrames (the
-   earlier "didn't exclude" observation was a TEST bug, not a
-   feature bug -- the test indexed ``df.columns`` with support
-   indices that are aligned with ``feature_names_in_`` AFTER the
-   exclusion).
-3. ``OptimumSearch.ScipyLocal`` / ``ScipyGlobal`` /
-   ``ExhaustiveDichotomic`` implemented (previously raised
-   ``NotImplementedError``).
+1. ``RFECV.max_nfeatures`` now hard-caps the final selection (was silently violated when the all-features baseline had the highest CV score; the
+   post-optimization argmax ignored max_nfeatures).
+2. ``RFECV.must_exclude`` works correctly with DataFrames (the earlier "didn't exclude" observation was a TEST bug, not a feature bug -- the test indexed
+   ``df.columns`` with support indices that are aligned with ``feature_names_in_`` AFTER the exclusion).
+3. ``OptimumSearch.ScipyLocal`` / ``ScipyGlobal`` / ``ExhaustiveDichotomic`` implemented (previously raised ``NotImplementedError``).
 
 Naming: ``test_biz_val_rfecv_<feature>_<scenario>`` and
 ``test_unit_rfecv_<helper>_<scenario>``.
@@ -52,9 +46,8 @@ def _support_to_indices(sel):
 
 
 def _support_to_names(sel):
-    """CORRECT way: map support_ through feature_names_in_ (not
-    through the original DataFrame.columns -- the two diverge when
-    must_exclude or other column-dropping options fire)."""
+    """CORRECT way: map support_ through feature_names_in_ (not through the original DataFrame.columns -- the two diverge when must_exclude or other column-dropping
+    options fire)."""
     return [sel.feature_names_in_[i] for i in _support_to_indices(sel)]
 
 
@@ -65,10 +58,8 @@ def _support_to_names(sel):
 
 @pytest.mark.parametrize("cap", [2, 3, 5])
 def test_biz_val_rfecv_max_nfeatures_hard_caps_final_selection(cap):
-    """``max_nfeatures=N`` must STRICTLY cap ``n_features_`` to <= N
-    on the final selection. Before the 2026-05-12 fix, the
-    all-features baseline could win the argmax even when ``cap``
-    was set; the final selection then violated the user's cap."""
+    """``max_nfeatures=N`` must STRICTLY cap ``n_features_`` to <= N on the final selection. Before the 2026-05-12 fix, the all-features baseline could win the argmax
+    even when ``cap`` was set; the final selection then violated the user's cap."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -110,9 +101,7 @@ def test_biz_val_rfecv_max_nfeatures_none_unconstrained():
 
 @pytest.mark.parametrize("rule", ["argmax", "one_se_max", "one_se_min"])
 def test_biz_val_rfecv_max_nfeatures_respected_across_selection_rules(rule):
-    """``max_nfeatures`` must be respected by ALL selection rules
-    (argmax / one_se_max / one_se_min). Parametrize over the 3
-    documented rules."""
+    """``max_nfeatures`` must be respected by ALL selection rules (argmax / one_se_max / one_se_min). Parametrize over the 3 documented rules."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -133,15 +122,12 @@ def test_biz_val_rfecv_max_nfeatures_respected_across_selection_rules(rule):
 
 
 # ---------------------------------------------------------------------------
-# Fix 2: must_exclude works correctly (verifies the actual contract,
-# guards against future regressions, AND documents the right way
-# to read selected names)
+# Fix 2: must_exclude works correctly (verifies the actual contract, guards against future regressions, AND documents the right way to read selected names)
 # ---------------------------------------------------------------------------
 
 
 def test_biz_val_rfecv_must_exclude_drops_named_column():
-    """``must_exclude=['x0']`` must drop x0 from ``feature_names_in_``
-    and therefore from any final ``support_``-derived selection."""
+    """``must_exclude=['x0']`` must drop x0 from ``feature_names_in_`` and therefore from any final ``support_``-derived selection."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -157,21 +143,17 @@ def test_biz_val_rfecv_must_exclude_drops_named_column():
         must_exclude=["x0"],
     )
     sel.fit(df, y)
-    # x0 must NOT appear in feature_names_in_ (it was dropped at fit
-    # entry; feature_names_in_ reflects post-drop columns).
+    # x0 must NOT appear in feature_names_in_ (it was dropped at fit entry; feature_names_in_ reflects post-drop columns).
     assert "x0" not in sel.feature_names_in_, f"must_exclude=['x0'] must drop x0 from feature_names_in_; got {sel.feature_names_in_}"
-    # Map support_ through feature_names_in_ (THE correct way; using
-    # df.columns instead would index the WRONG column because
-    # feature_names_in_ has one fewer entry than df).
+    # Map support_ through feature_names_in_ (THE correct way; using df.columns instead would index the WRONG column because feature_names_in_ has one fewer entry
+    # than df).
     selected = _support_to_names(sel)
     assert "x0" not in selected, f"must_exclude=['x0'] must keep x0 out of selection; got selected={selected}"
 
 
 def test_biz_val_rfecv_must_exclude_silently_ignored_on_numpy():
-    """``must_exclude`` requires a DataFrame input -- on numpy arrays
-    the flag is silently ignored. Document this contract; if the
-    behaviour ever changes (e.g. raising or normalizing), this test
-    detects it."""
+    """``must_exclude`` requires a DataFrame input -- on numpy arrays the flag is silently ignored. Document this contract; if the behaviour ever changes (e.g. raising
+    or normalizing), this test detects it."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -189,8 +171,7 @@ def test_biz_val_rfecv_must_exclude_silently_ignored_on_numpy():
     )
     # Must not raise even though x0 is a name and X is unnamed numpy.
     sel.fit(X_np, y)
-    # All original columns must be in feature_names_in_ (none were
-    # dropped -- must_exclude is silently a no-op on numpy).
+    # All original columns must be in feature_names_in_ (none were dropped -- must_exclude is silently a no-op on numpy).
     assert len(sel.feature_names_in_) == X_np.shape[1]
 
 
@@ -210,10 +191,8 @@ def test_biz_val_rfecv_must_exclude_silently_ignored_on_numpy():
     ],
 )
 def test_biz_val_rfecv_optimum_search_all_variants_complete(search_method):
-    """All 5 OptimumSearch enum values must produce a valid
-    ``support_`` without raising. Pre-fix only ExhaustiveRandom +
-    ModelBasedHeuristic worked; the other 3 raised
-    ``NotImplementedError``."""
+    """All 5 OptimumSearch enum values must produce a valid ``support_`` without raising. Pre-fix only ExhaustiveRandom + ModelBasedHeuristic worked; the other 3
+    raised ``NotImplementedError``."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -239,8 +218,7 @@ def test_biz_val_rfecv_optimum_search_all_variants_complete(search_method):
 
 
 def test_unit_helpers_suggest_dichotomic_probes_midpoint_when_empty():
-    """``_suggest_dichotomic`` with empty/single-evaluation history
-    probes the midpoint of the full feature range."""
+    """``_suggest_dichotomic`` with empty/single-evaluation history probes the midpoint of the full feature range."""
     from mlframe.feature_selection.wrappers._helpers import _suggest_dichotomic
 
     n_total = 20
@@ -251,22 +229,19 @@ def test_unit_helpers_suggest_dichotomic_probes_midpoint_when_empty():
 
 
 def test_unit_helpers_suggest_dichotomic_narrows_around_best():
-    """With history, dichotomic probes between best_evaluated N and
-    nearest unevaluated neighbour."""
+    """With history, dichotomic probes between best_evaluated N and nearest unevaluated neighbour."""
     from mlframe.feature_selection.wrappers._helpers import _suggest_dichotomic
 
     # best is at N=10 (score 0.8); 5 and 15 evaluated lower
     remaining = [3, 4, 6, 7, 8, 12, 13, 14, 17, 18]
     history = {5: 0.4, 10: 0.8, 15: 0.3}
     result = _suggest_dichotomic(remaining, history, n_total=20)
-    # Should probe near (5+10)/2 = 7 or (10+15)/2 = 12 -- both are
-    # in remaining.
+    # Should probe near (5+10)/2 = 7 or (10+15)/2 = 12 -- both are in remaining.
     assert result in {6, 7, 8, 12, 13}, f"dichotomic should probe around midpoint of [5,10] or [10,15]; got {result}"
 
 
 def test_unit_helpers_suggest_scipy_local_falls_back_on_short_history():
-    """``_suggest_scipy_local`` requires >= 3 evaluations to fit a
-    bracket; shorter history must fall back to dichotomic."""
+    """``_suggest_scipy_local`` requires >= 3 evaluations to fit a bracket; shorter history must fall back to dichotomic."""
     from mlframe.feature_selection.wrappers._helpers import _suggest_scipy_local
 
     remaining = list(range(1, 11))
@@ -277,22 +252,19 @@ def test_unit_helpers_suggest_scipy_local_falls_back_on_short_history():
 
 
 def test_unit_helpers_suggest_scipy_local_converges_to_peak():
-    """``_suggest_scipy_local`` with a clear single peak must
-    propose a probe NEAR that peak."""
+    """``_suggest_scipy_local`` with a clear single peak must propose a probe NEAR that peak."""
     from mlframe.feature_selection.wrappers._helpers import _suggest_scipy_local
 
     # Peak at N=5: history has scores forming an upside-down U.
     history = {1: 0.0, 3: 0.3, 5: 0.9, 7: 0.4, 9: 0.0}
     remaining = [2, 4, 6, 8, 10]
     result = _suggest_scipy_local(remaining, history, n_total=10)
-    # The proposed probe should be near the peak (5) -- 4 or 6
-    # are the closest unevaluated points.
+    # The proposed probe should be near the peak (5) -- 4 or 6 are the closest unevaluated points.
     assert result in {4, 6}, f"scipy_local should converge to peak neighbour; got {result}"
 
 
 def test_unit_helpers_suggest_scipy_global_falls_back_on_short_history():
-    """``_suggest_scipy_global`` requires >= 4 evaluations; shorter
-    history must fall back to dichotomic."""
+    """``_suggest_scipy_global`` requires >= 4 evaluations; shorter history must fall back to dichotomic."""
     from mlframe.feature_selection.wrappers._helpers import _suggest_scipy_global
 
     remaining = list(range(1, 11))
@@ -301,8 +273,7 @@ def test_unit_helpers_suggest_scipy_global_falls_back_on_short_history():
 
 
 def test_unit_helpers_suggest_scipy_global_finds_dominant_peak():
-    """``_suggest_scipy_global`` on a bimodal score curve must find
-    the DOMINANT peak, not a secondary one."""
+    """``_suggest_scipy_global`` on a bimodal score curve must find the DOMINANT peak, not a secondary one."""
     from mlframe.feature_selection.wrappers._helpers import _suggest_scipy_global
 
     # Bimodal: small peak at N=3 (0.5), dominant peak at N=8 (0.9)
@@ -314,8 +285,7 @@ def test_unit_helpers_suggest_scipy_global_finds_dominant_peak():
 
 
 def test_unit_helpers_suggest_dichotomic_handles_no_remaining():
-    """When ``remaining`` is empty, suggesters must return None
-    cleanly (no IndexError, no crash)."""
+    """When ``remaining`` is empty, suggesters must return None cleanly (no IndexError, no crash)."""
     from mlframe.feature_selection.wrappers._helpers import (
         _suggest_dichotomic,
         _suggest_scipy_local,

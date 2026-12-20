@@ -1,12 +1,10 @@
 """Unit + biz_value tests for the ``second_diff`` composite transform.
 
-``second_diff`` fits nothing: ``T = y - 2*b1 + b2`` with ``b1`` the lag-1 anchor
-(``base_prev``) and ``b2`` the lag-2 anchor (``base_prev2``), supplied as a
-``linear_residual_multi``-style ``(n, 2)`` base. It cancels the level AND linear
-drift of a doubly-integrated (I(2)) series that a single ``diff`` leaves trending.
+``second_diff`` fits nothing: ``T = y - 2*b1 + b2`` with ``b1`` the lag-1 anchor (``base_prev``) and ``b2`` the lag-2 anchor (``base_prev2``), supplied as a
+``linear_residual_multi``-style ``(n, 2)`` base. It cancels the level AND linear drift of a doubly-integrated (I(2)) series that a single ``diff`` leaves
+trending.
 
-biz_value assertion pins the measured win with margin (per CLAUDE.md): on a
-random-walk-of-random-walk (I(2)) synthetic the second-difference reconstruction
+biz_value assertion pins the measured win with margin (per CLAUDE.md): on a random-walk-of-random-walk (I(2)) synthetic the second-difference reconstruction
 RMSE crushes plain ``diff`` (measured ratio ~0.017; floor 0.10).
 """
 
@@ -213,10 +211,8 @@ def _rmse(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def _gen_i2(n: int, seed: int):
-    """Random-walk-of-random-walk (I(2)) level with an innovation driven by a
-    generalisable feature ``f``: the second difference IS ``innov`` = 0.6*f+noise,
-    which a base-agnostic downstream can predict; the first difference is still a
-    non-stationary random walk it cannot."""
+    """Random-walk-of-random-walk (I(2)) level with an innovation driven by a generalisable feature ``f``: the second difference IS ``innov`` = 0.6*f+noise, which a
+    base-agnostic downstream can predict; the first difference is still a non-stationary random walk it cannot."""
     r = np.random.default_rng(seed)
     f = r.standard_normal(n)
     innov = 0.6 * f + r.standard_normal(n) * 0.4

@@ -1,7 +1,6 @@
-"""FE_TRANSFORMER_A-2 related finding (2026-08-05 audit): ``multi_baseline_hard_row.py``'s
-``_fit_3baselines_predict`` fit 3 baselines on Xt and predicted on the SAME Xt (in-sample) -- the direct
-3-baseline-ensemble analogue of ``disagreement_band.py``'s own FE_TRANSFORMER_A-2 bug. Fixed by porting
-the identical inner-KFold(3) OOF pattern.
+"""FE_TRANSFORMER_A-2 related finding (2026-08-05 audit): ``multi_baseline_hard_row.py``'s ``_fit_3baselines_predict`` fit 3 baselines on Xt and predicted on the
+SAME Xt (in-sample) -- the direct 3-baseline-ensemble analogue of ``disagreement_band.py``'s own FE_TRANSFORMER_A-2 bug. Fixed by porting the identical
+inner-KFold(3) OOF pattern.
 """
 
 from __future__ import annotations
@@ -30,8 +29,7 @@ def _fit_3baselines_in_sample_reference(Xt, y_t, task, seed):
 
 
 def test_multi_baseline_hard_row_oof_differs_from_in_sample():
-    """The fix must change real numeric output, not just naming: OOF predictions must diverge from the
-    pre-fix in-sample predictions for all 3 baselines."""
+    """The fix must change real numeric output, not just naming: OOF predictions must diverge from the pre-fix in-sample predictions for all 3 baselines."""
     rng = np.random.default_rng(0)
     n, d = 200, 5
     X = rng.standard_normal((n, d)).astype(np.float32)

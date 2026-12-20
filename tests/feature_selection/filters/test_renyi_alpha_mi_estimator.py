@@ -1,8 +1,7 @@
 """Unit + biz_value coverage for the matrix-based Rényi alpha-entropy MI estimator (``_renyi_alpha.py``).
 
-Yu, Giraldo, Jenssen, Príncipe 2020 (IEEE TPAMI) -- opt-in via
-``estimator='renyi_alpha'`` in ``_mi_dispatch.py``'s ``score_pair_mi``. Contract tests
-mirror the routing-seam coverage pattern used for the other dispatcher-level
+Yu, Giraldo, Jenssen, Príncipe 2020 (IEEE TPAMI) -- opt-in via ``estimator='renyi_alpha'`` in ``_mi_dispatch.py``'s ``score_pair_mi``. Contract tests mirror the
+routing-seam coverage pattern used for the other dispatcher-level
 estimators (mixed_ksg/fastmi/genie): correctness on known cases here, dispatch
 routing in ``test_mi_dispatch_contract.py``.
 """
@@ -47,9 +46,8 @@ class TestEntropyPrimitive:
         assert np.isfinite(s) and s >= 0.0, f"entropy must be finite and >= 0, got {s}"
 
     def test_alpha_equal_one_raises_instead_of_zerodivisionerror(self):
-        """mrmr_audit_2026-07-20 B-8: alpha=1.0 is the entropy formula's mathematical singularity
-        (division by 1-alpha) -- pre-fix this raised an unexplained ZeroDivisionError deep inside the
-        function; post-fix it raises a clear ValueError naming the singularity."""
+        """mrmr_audit_2026-07-20 B-8: alpha=1.0 is the entropy formula's mathematical singularity (division by 1-alpha) -- pre-fix this raised an unexplained
+        ZeroDivisionError deep inside the function; post-fix it raises a clear ValueError naming the singularity."""
         rng = np.random.default_rng(0)
         K = _rbf_gram(rng.normal(size=(20, 1)))
         with pytest.raises(ValueError, match="singularity"):
@@ -156,10 +154,9 @@ class TestDispatcherRouting:
         assert np.isfinite(mi) and mi > 0.0
 
     def test_dispatcher_converts_bits_to_nats(self):
-        """mrmr_audit_2026-07-20 B-9: renyi_alpha_mi returns bits (this estimator's own module
-        convention), but score_pair_mi's documented contract is nats for EVERY estimator (matching
-        plug_in/mixed_ksg/fastmi/etc.). Pre-fix the dispatcher returned the raw bits value, a silent
-        ~1.4427x (1/ln(2)) inflation relative to every other estimator's units."""
+        """mrmr_audit_2026-07-20 B-9: renyi_alpha_mi returns bits (this estimator's own module convention), but score_pair_mi's documented contract is nats for EVERY
+        estimator (matching plug_in/mixed_ksg/fastmi/etc.). Pre-fix the dispatcher returned the raw bits value, a silent ~1.4427x (1/ln(2)) inflation relative to every
+        other estimator's units."""
         from mlframe.feature_selection.filters._mi_dispatch import score_pair_mi
         from mlframe.feature_selection.filters._renyi_alpha import renyi_alpha_mi
 
@@ -210,9 +207,8 @@ class TestDegenerateInputs:
         assert mi < 1e-6
 
     def test_nan_in_x_raises_rather_than_silently_poisoning(self):
-        """A NaN in x propagates into the Gram matrix's squared-distance computation as NaN; the
-        entropy/eigendecomposition must surface this as a non-finite result (not silently return a
-        plausible-looking finite number) so callers can detect the poisoned input."""
+        """A NaN in x propagates into the Gram matrix's squared-distance computation as NaN; the entropy/eigendecomposition must surface this as a non-finite result (not
+        silently return a plausible-looking finite number) so callers can detect the poisoned input."""
         rng = np.random.default_rng(21)
         n = 100
         x = rng.normal(size=n)
@@ -276,13 +272,11 @@ class TestDegenerateInputs:
         assert mi_1 == mi_2, "same random_state must give bit-identical results (same subsample indices)"
 
         mi_3 = renyi_alpha_mi(x, y, max_n=500, random_state=8)
-        # Different random_state -> generally a (slightly) different subsample -> not required to
-        # differ numerically, but must still be finite/valid.
+        # Different random_state -> generally a (slightly) different subsample -> not required to differ numerically, but must still be finite/valid.
         assert np.isfinite(mi_3)
 
     def test_alpha_zero_does_not_raise(self):
-        """alpha=0 (the Rényi 0-order / max-entropy limit, rank-degenerate case) must not raise --
-        only alpha=1.0 is the documented singularity."""
+        """alpha=0 (the Rényi 0-order / max-entropy limit, rank-degenerate case) must not raise -- only alpha=1.0 is the documented singularity."""
         rng = np.random.default_rng(25)
         n = 200
         x = rng.normal(size=n)

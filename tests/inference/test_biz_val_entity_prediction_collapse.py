@@ -1,8 +1,7 @@
 """biz_value test for ``inference.entity_prediction_collapse.collapse_predictions_by_group``.
 
-The win (6th_ieee-cis-fraud-detection.md): when the true label is genuinely an ENTITY-level property (e.g.
-fraud risk is a customer attribute, not independent per transaction) but a per-row model produces noisy,
-inconsistent predictions within the same entity, collapsing to a group statistic and broadcasting it back
+The win (6th_ieee-cis-fraud-detection.md): when the true label is genuinely an ENTITY-level property (e.g. fraud risk is a customer attribute, not independent
+per transaction) but a per-row model produces noisy, inconsistent predictions within the same entity, collapsing to a group statistic and broadcasting it back
 should recover a materially better score than the noisy per-row predictions.
 """
 
@@ -74,10 +73,9 @@ def test_collapse_predictions_by_group_invalid_stat_raises():
 
 
 def _make_mixed_reliability_dataset(n_entities: int, recent_per_entity: int, stale_per_entity: int, seed: int):
-    """Each entity has RECENT rows whose predictions track the true entity risk, and STALE rows that carry
-    no signal at all (pure noise unrelated to the label) -- e.g. predictions computed from an old feature
-    snapshot before something material changed for that customer. An unweighted mean lets the noisy stale
-    rows dilute the informative recent ones; a recency-weighted mean should down-weight the noise instead.
+    """Each entity has RECENT rows whose predictions track the true entity risk, and STALE rows that carry no signal at all (pure noise unrelated to the label) -- e.g.
+    predictions computed from an old feature snapshot before something material changed for that customer. An unweighted mean lets the noisy stale rows dilute the
+    informative recent ones; a recency-weighted mean should down-weight the noise instead.
     """
     rng = np.random.default_rng(seed)
     entity_risk = rng.uniform(0, 1, n_entities)

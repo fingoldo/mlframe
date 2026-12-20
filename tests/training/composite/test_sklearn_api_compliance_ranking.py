@@ -3,9 +3,8 @@
 - ``clone(est)`` round-trips (no learned state leaks into get_params).
 - ``predict`` before ``fit`` raises NotFittedError (check_is_fitted).
 - learned attributes end with a trailing underscore.
-- ``group`` is a keyword with a None default so ``clone(est).fit(X, y)`` is
-  reachable (and raises a clear error when group is omitted), while behavior
-  with an explicit group is unchanged.
+- ``group`` is a keyword with a None default so ``clone(est).fit(X, y)`` is reachable (and raises a clear error when group is omitted), while behavior with an
+  explicit group is unchanged.
 """
 
 from __future__ import annotations

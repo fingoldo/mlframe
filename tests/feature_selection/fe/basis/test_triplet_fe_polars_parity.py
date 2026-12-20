@@ -1,11 +1,10 @@
 """The hybrid_orth triplet FE stage must run on polars input, not just pandas.
 
-Before the matrix-native FE seam, ~23 FE families guarded on ``isinstance(X, pd.DataFrame)`` and SILENTLY SKIPPED on a
-polars frame -- so a polars-native suite ran with most of the FE arsenal disabled. The seam
-(``fe_decide_on_subsample`` + ``_fe_frame_ops``) makes the family run format-agnostically: it subsamples any frame to a
-pandas decision block, replays winners on the source frame via the (already format-agnostic) recipe path, and appends the
-engineered columns in the source framework. This pins that a polars fit engineers the SAME triplet columns as pandas and
-selects equivalently -- the fix must be a no-op on the selection, only removing the format restriction.
+Before the matrix-native FE seam, ~23 FE families guarded on ``isinstance(X, pd.DataFrame)`` and SILENTLY SKIPPED on a polars frame -- so a polars-native suite
+ran with most of the FE arsenal disabled. The seam (``fe_decide_on_subsample`` + ``_fe_frame_ops``) makes the family run format-agnostically: it subsamples any
+frame to a pandas decision block, replays winners on the source frame via the (already format-agnostic) recipe path, and appends the engineered columns in the
+source framework. This pins that a polars fit engineers the SAME triplet columns as pandas and selects equivalently -- the fix must be a no-op on the selection,
+only removing the format restriction.
 """
 
 import numpy as np

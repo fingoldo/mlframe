@@ -1,9 +1,7 @@
-"""RESIDENT UPLOAD (wave 10): ``_plugin_mi_classif_batch_cuda`` must upload the fit-constant ``y`` label
-vector ONCE across repeated calls with the SAME content (successive candidate-column chunks of one
-greedy/FE round), instead of a fresh ``cp.asarray`` every call. Proves the ``resident_operand`` adoption
-fix in ``_hermite_fe_mi.py`` engages, stays bit-identical to the pre-fix raw-upload path, AND that the
-SAME device object is handed back across calls -- which is what lets the downstream ``(id(y_gpu), y_min)``
-shift-cache in ``_plugin_mi_classif_batch_cuda_resident`` actually start hitting.
+"""RESIDENT UPLOAD (wave 10): ``_plugin_mi_classif_batch_cuda`` must upload the fit-constant ``y`` label vector ONCE across repeated calls with the SAME content
+(successive candidate-column chunks of one greedy/FE round), instead of a fresh ``cp.asarray`` every call. Proves the ``resident_operand`` adoption fix in
+``_hermite_fe_mi.py`` engages, stays bit-identical to the pre-fix raw-upload path, AND that the SAME device object is handed back across calls -- which is what
+lets the downstream ``(id(y_gpu), y_min)`` shift-cache in ``_plugin_mi_classif_batch_cuda_resident`` actually start hitting.
 """
 
 from __future__ import annotations
@@ -88,9 +86,8 @@ def test_plugin_mi_classif_batch_cuda_uploads_y_once_across_calls():
 
 
 def test_plugin_mi_classif_batch_cuda_shift_cache_hits_on_repeat_y():
-    """The resident y upload returns the SAME device object across calls, so the downstream
-    (id(y_gpu), y_min) shift-memo in _plugin_mi_classif_batch_cuda_resident actually engages on the
-    second call (pre-fix, id(y_gpu) changed every call so the shift-memo could never hit)."""
+    """The resident y upload returns the SAME device object across calls, so the downstream (id(y_gpu), y_min) shift-memo in _plugin_mi_classif_batch_cuda_resident
+    actually engages on the second call (pre-fix, id(y_gpu) changed every call so the shift-memo could never hit)."""
     import mlframe.feature_selection.filters._hermite_fe_mi as hfmi
 
     X1, y = _inputs(seed=3, n_classes=5)  # non-zero-based? labels are 0..4 so y_min==0 -- force a shift

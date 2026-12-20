@@ -1,9 +1,7 @@
 """Shared layout helpers for multi-panel target-type figures.
 
-Each multi-* compose function returns a FigureSpec whose panels grid is
-built by ``pack_panels``: takes a flat list of PanelSpec instances and
-arranges them into a 2-D grid with at most ``max_cols`` per row,
-padding the last row with ``None`` cells when needed.
+Each multi-* compose function returns a FigureSpec whose panels grid is built by ``pack_panels``: takes a flat list of PanelSpec instances and arranges them
+into a 2-D grid with at most ``max_cols`` per row, padding the last row with ``None`` cells when needed.
 """
 
 from __future__ import annotations
@@ -21,10 +19,9 @@ def pack_panels(
 ) -> Tuple[Tuple[Optional[PanelSpec], ...], ...]:
     """Pack a flat list of panels into a row-major grid.
 
-    Returns a tuple-of-tuples (rows x cols). The last row is padded with ``None`` so every row is equal-width, which
-    is why the element type is Optional: the renderers skip ``None`` cells. The annotation used to claim
-    non-optional panels while the function padded with ``None``, so mypy could not see the very case every renderer
-    guards against.
+    Returns a tuple-of-tuples (rows x cols). The last row is padded with ``None`` so every row is equal-width, which is why the element type is Optional: the
+    renderers skip ``None`` cells. The annotation used to claim non-optional panels while the function padded with ``None``, so mypy could not see the very case
+    every renderer guards against.
     """
     if not panels:
         return ()

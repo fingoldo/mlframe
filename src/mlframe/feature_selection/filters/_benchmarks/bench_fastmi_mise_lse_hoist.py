@@ -1,18 +1,13 @@
 """Bench: _mise_optimal_bandwidth LOO log-likelihood h-grid loop hoist.
 
-The MISE-optimal bandwidth grid search in ``_fastmi._mise_optimal_bandwidth``
-(the DEFAULT bandwidth for ``fastmi(..., bandwidth="mise")``) recomputed a full
-(N,N) ``log_k`` array, a ``log_k.max(axis=1)`` reduction, and a separate (N,N)
-``exp`` for each of ``n_grid`` bandwidths.
+The MISE-optimal bandwidth grid search in ``_fastmi._mise_optimal_bandwidth`` (the DEFAULT bandwidth for ``fastmi(..., bandwidth="mise")``) recomputed a full
+(N,N) ``log_k`` array, a ``log_k.max(axis=1)`` reduction, and a separate (N,N) ``exp`` for each of ``n_grid`` bandwidths.
 
-The row-max of ``log_k[i,j] = -0.5*sp[i,j]/h^2 - C(h)`` is attained at
-``argmin_j sp[i,j]`` for EVERY h (coeff is < 0), so ``dmin = sp.min(axis=1)``
-and the stabilising shift ``sp - dmin[:,None]`` are loop-invariant. Hoisting
-them collapses each iteration to one (N,N) exp + row-sum.
+The row-max of ``log_k[i,j] = -0.5*sp[i,j]/h^2 - C(h)`` is attained at ``argmin_j sp[i,j]`` for EVERY h (coeff is < 0), so ``dmin = sp.min(axis=1)`` and the
+stabilising shift ``sp - dmin[:,None]`` are loop-invariant. Hoisting them collapses each iteration to one (N,N) exp + row-sum.
 
-Identity gate: the SELECTED bandwidth (the function's only output) is
-bit-identical (the entropy/MI of the caller is a pure function of it). Verified
-== across seeds here.
+Identity gate: the SELECTED bandwidth (the function's only output) is bit-identical (the entropy/MI of the caller is a pure function of it). Verified == across
+seeds here.
 
 Run:
     CUDA_VISIBLE_DEVICES="" python bench_fastmi_mise_lse_hoist.py

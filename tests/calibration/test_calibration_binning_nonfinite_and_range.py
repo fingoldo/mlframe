@@ -1,8 +1,7 @@
 """Regression (wave6 P1/P2): the calibration binning njit kernels advertised "NaN-safe" but seeded min/max at
-(1.0, 0.0) and indexed the histogram with floor((p-min)*mult). A NaN prediction survived the min/max scan
-(NaN>max and NaN<min are both False), then floor(NaN) produced a garbage int64 index -> out-of-bounds write in a
-numba kernel with bounds-checking off. Out-of-[0,1] predictions were also mis-binned against the stale (1.0, 0.0)
-seed. Fix: drop non-finite predictions at the Python boundary, seed span from the data, and clamp the index.
+(1.0, 0.0) and indexed the histogram with floor((p-min)*mult). A NaN prediction survived the min/max scan (NaN>max and NaN<min are both False), then floor(NaN)
+produced a garbage int64 index -> out-of-bounds write in a numba kernel with bounds-checking off. Out-of-[0,1] predictions were also mis-binned against the
+stale (1.0, 0.0) seed. Fix: drop non-finite predictions at the Python boundary, seed span from the data, and clamp the index.
 """
 
 import numpy as np

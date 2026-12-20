@@ -1,8 +1,7 @@
 """Regression test for iter#80: lgb+hgb mixed-model on Polars+cat input.
 
-The iter#55 global cat-cast to pandas ``category`` made LGB happy but
-broke sklearn HGB whose ``pre_pipeline`` carries a category_encoders
-CatBoostEncoder step. The CatBoostEncoder + sklearn check_array chain
+The iter#55 global cat-cast to pandas ``category`` made LGB happy but broke sklearn HGB whose ``pre_pipeline`` carries a category_encoders CatBoostEncoder step.
+The CatBoostEncoder + sklearn check_array chain
 calls isnan on the cat column; categorical dtype trips::
 
     ufunc 'isnan' not supported for the input types, and the inputs
@@ -15,14 +14,11 @@ the polars-to-pandas conversion. LGB then trips::
     train and valid dataset categorical_feature do not match.
 
 Neither dtype satisfies both models. The fix is per-model dispatch:
-keep the shared df with cat_low as object so HGB's CatBoostEncoder
-sees what it was fitted on; in the LGB branch of the per-model loop
-cast cat_features to ``category`` only for LGB models.
+keep the shared df with cat_low as object so HGB's CatBoostEncoder sees what it was fitted on; in the LGB branch of the per-model loop cast cat_features to
+``category`` only for LGB models.
 
-Sensor test: a single suite call with ``mlframe_models=['lgb', 'hgb']``
-on a Polars frame containing cat_low must produce predictions for
-BOTH models. Pre-fix this returns an empty models_used list (both
-crashed and were caught by the outer try/except).
+Sensor test: a single suite call with ``mlframe_models=['lgb', 'hgb']`` on a Polars frame containing cat_low must produce predictions for BOTH models. Pre-fix
+this returns an empty models_used list (both crashed and were caught by the outer try/except).
 """
 
 from __future__ import annotations
@@ -46,9 +42,8 @@ from typing import Optional
 
 
 def _build_polars_frame_with_cat(n: Optional[int] = None, seed: int = 0):
-    # n=600 still exercises the iter#80 LGB-vs-HGB dtype-dispatch sensor path
-    # with cat_low present at meaningful cardinality (5 categories); the
-    # original n=3000 was suite-overkill for a code-path regression probe.
+    # n=600 still exercises the iter#80 LGB-vs-HGB dtype-dispatch sensor path with cat_low present at meaningful cardinality (5 categories); the original n=3000 was
+    # suite-overkill for a code-path regression probe.
     """Returns ``df`` (after 3 setup steps)."""
     if n is None:
         n = 600 if is_fast_mode() else 1200
@@ -88,10 +83,8 @@ def _run_suite_binary(df, models_list):
 def test_iter80_lgb_hgb_polars_cat_both_predict_succeed():
     """Both LGB and HGB must produce predictions on Polars+cat input.
 
-    Pre-fix LGB tripped ``categorical_feature do not match`` (cat_low
-    as object) AND HGB tripped ``isnan not supported`` (cat_low as
-    pandas category after iter#55 global cast). Per-model dispatch
-    feeds each the dtype it was fit on.
+    Pre-fix LGB tripped ``categorical_feature do not match`` (cat_low as object) AND HGB tripped ``isnan not supported`` (cat_low as pandas category after iter#55
+    global cast). Per-model dispatch feeds each the dtype it was fit on.
     """
     pytest.importorskip("lightgbm")
     pytest.importorskip("polars_ds")
@@ -115,10 +108,8 @@ def test_iter80_lgb_hgb_polars_cat_both_predict_succeed():
     assert (
         len(results["models_used"]) >= 2
     ), f"Expected both LGB and HGB to predict; got {results['models_used']}. Pre-fix one or both crashed silently (the iter#80 bug)."
-    # ``model_name`` format is ``<target_type>_<target_name>[_<pre_pipeline_cls>]``.
-    # LGB has no pre_pipeline -> bare base name; HGB has Pipeline pre_pipeline
-    # -> ``..._Pipeline`` suffix. Both must yield predictions plus a non-None
-    # ensemble (the strong cross-model signal).
+    # ``model_name`` format is ``<target_type>_<target_name>[_<pre_pipeline_cls>]``. LGB has no pre_pipeline -> bare base name; HGB has Pipeline pre_pipeline ->
+    # ``..._Pipeline`` suffix. Both must yield predictions plus a non-None ensemble (the strong cross-model signal).
     assert results["ensemble_predictions"] is not None, f"ensemble_predictions missing despite models_used={results['models_used']}"
     bare = [k for k in results["probabilities"] if k != "ensemble" and not k.endswith("_Pipeline")]
     suffixed = [k for k in results["probabilities"] if k.endswith("_Pipeline")]

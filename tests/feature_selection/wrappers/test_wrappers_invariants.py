@@ -9,9 +9,8 @@ Adds four families of tests beyond the existing functional suite:
 2. ``TestEvalFoldBehavior`` - integration-style sensors for inner-loop branches: empty-train guard (NaN fold score on collapsed
    train slice), per-fold seed determinism, must_include concatenation contract.
 
-3. ``TestRFECVProperties`` - hypothesis-based invariants over RFECV.fit output: support_ length / sum vs n_features_,
-   selected_features_per_nfeatures keys ⊆ checked_nfeatures, transform() output columns ⊆ input columns, refit determinism
-   on the same data + seed.
+3. ``TestRFECVProperties`` - hypothesis-based invariants over RFECV.fit output: support_ length / sum vs n_features_, selected_features_per_nfeatures keys ⊆
+   checked_nfeatures, transform() output columns ⊆ input columns, refit determinism on the same data + seed.
 
 4. ``TestParallelDeterminism`` - locks the n_jobs=1 vs n_jobs>1 bit-identity guarantee at the same ``random_state``. This is
    the scenario where the B023 closure-capture bug WOULD manifest if the default-arg fix were reverted.
@@ -210,8 +209,7 @@ class TestParallelDeterminism:
     @pytest.mark.slow
     @pytest.mark.parametrize("n_jobs", fast_subset([2, 4], n=1))
     def test_parallel_matches_sequential_single_thread_estimator(self, n_jobs):
-        """With ``LogisticRegression`` (single-threaded estimator), n_jobs=1 and n_jobs>1 must select the same features at
-        the same random_state."""
+        """With ``LogisticRegression`` (single-threaded estimator), n_jobs=1 and n_jobs>1 must select the same features at the same random_state."""
         X, y = _make_data(n_samples=100, n_features=8, n_informative=2, seed=7)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -243,9 +241,8 @@ class TestCoverageGaps:
 
     @pytest.mark.slow
     def test_swap_top_k_triggers_sffs_swap_pass(self, caplog):
-        """``swap_top_k > 0`` enters ``_sffs_swap_pass`` after the MBH loop converges. Sensor: the swap-summary log line
-        ('SFFS swap pass: N/M paired swaps accepted') must appear; the final selection has the same cardinality the swap
-        loop preserves (size is invariant under paired in/out)."""
+        """``swap_top_k > 0`` enters ``_sffs_swap_pass`` after the MBH loop converges. Sensor: the swap-summary log line ('SFFS swap pass: N/M paired swaps accepted') must
+        appear; the final selection has the same cardinality the swap loop preserves (size is invariant under paired in/out)."""
         import logging
 
         X, y = _make_data(n_samples=120, n_features=10, n_informative=3, seed=4)
@@ -288,9 +285,8 @@ class TestCoverageGaps:
         ids=lambda m: m.name if hasattr(m, "name") else str(m),
     )
     def test_scipy_search_methods_run_to_completion(self, method):
-        """Alternative optimisers ``ScipyLocal`` / ``ScipyGlobal`` cover the ``_suggest_scipy_local`` /
-        ``_suggest_scipy_global`` paths in ``_helpers.py``. Sensor: fit returns without raising, support_ is non-empty when
-        the optimiser converges to a non-zero N."""
+        """Alternative optimisers ``ScipyLocal`` / ``ScipyGlobal`` cover the ``_suggest_scipy_local`` / ``_suggest_scipy_global`` paths in ``_helpers.py``. Sensor: fit
+        returns without raising, support_ is non-empty when the optimiser converges to a non-zero N."""
         X, y = _make_data(n_samples=120, n_features=10, n_informative=3, seed=6)
         rfecv = _make_rfecv(top_predictors_search_method=method, max_refits=6, max_noimproving_iters=3)
         with warnings.catch_warnings():
@@ -325,9 +321,8 @@ class TestKnockoffEdgeCases:
             make_gaussian_knockoffs(X, random_state=0)
 
     def test_near_singular_sigma_emits_warning(self, caplog):
-        """When ``lam_min(Sigma) < 1e-4`` the warning at ``_helpers.py:118-126`` must fire so the operator knows knockoffs
-        won't help. Construct collinearity: 5 columns where the last 4 are near-exact copies of the first plus tiny
-        noise -> Sigma near-singular by construction."""
+        """When ``lam_min(Sigma) < 1e-4`` the warning at ``_helpers.py:118-126`` must fire so the operator knows knockoffs won't help. Construct collinearity: 5 columns
+        where the last 4 are near-exact copies of the first plus tiny noise -> Sigma near-singular by construction."""
         import logging
 
         rng = np.random.default_rng(0)
@@ -415,9 +410,8 @@ class TestSelectFeaturesFdrEdgeCases:
         assert got == ref, f"seed={seed} q={q}: vectorized selection diverged from the O(p^2) reference"
 
     def test_select_features_fdr_scans_w_a_constant_number_of_times(self):
-        """Complexity regression: the pre-fix O(p^2) implementation re-scanned W.values() once per candidate threshold.
-        The vectorized version reads W a fixed number of times regardless of p, and must return the same selection
-        as a plain dict over the same statistics."""
+        """Complexity regression: the pre-fix O(p^2) implementation re-scanned W.values() once per candidate threshold. The vectorized version reads W a fixed number of
+        times regardless of p, and must return the same selection as a plain dict over the same statistics."""
 
         class _CountingDict(dict):
             """Stand-in dict that counts how often each accessor is used."""

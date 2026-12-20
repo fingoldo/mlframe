@@ -1,24 +1,20 @@
 """Robust location estimators: redescending M-estimator mean + geometric median.
 
-From PZAD «Оценки среднего, вероятности и плотности» (Дьяконов 2020): the arithmetic
-mean is non-robust to outliers, the median is robust but (in >1D) ill-defined. The
-lecture's unifying tool is the minimum-contrast / M-estimator fixed point
+From PZAD «Оценки среднего, вероятности и плотности» (Дьяконов 2020): the arithmetic mean is non-robust to outliers, the median is robust but (in >1D)
+ill-defined. The lecture's unifying tool is the minimum-contrast / M-estimator fixed point
 
     a = sum_i x_i * xi(x_i - a) / sum_i xi(x_i - a)
 
-solved by iterative reweighting, where ``xi`` is a weight function that downweights
-points far from the current estimate. Meshalkin's Gaussian weight ``xi(z)=exp(-lam*z^2/2)``
-(Princeton 1972 robustness study) gives a smooth *redescending* estimator: extreme
-outliers get ~zero weight, so a heavy-tailed / contaminated sample is summarized by its
-bulk. We also provide Huber and Tukey-biweight weights.
+solved by iterative reweighting, where ``xi`` is a weight function that downweights points far from the current estimate. Meshalkin's Gaussian weight
+``xi(z)=exp(-lam*z^2/2)`` (Princeton 1972 robustness study) gives a smooth *redescending* estimator: extreme outliers get ~zero weight, so a heavy-tailed /
+contaminated sample is summarized by its bulk. We also provide Huber and Tukey-biweight weights.
 
 For the multivariate case the lecture points to the **geometric median** (spatial median /
 1-median / Torricelli point), the minimizer of ``sum_i ||x_i - a||`` computed by Weiszfeld's
 iteration ``a = sum_i x_i/||x_i-a|| / sum_i 1/||x_i-a||`` — rotation-invariant, reduces to the
 1-D median, and far more outlier-robust than the coordinate-wise mean.
 
-Both are reusable robust aggregators: a robust per-group summary feature, a robust ensemble
-combiner, or a robust centroid for embeddings.
+Both are reusable robust aggregators: a robust per-group summary feature, a robust ensemble combiner, or a robust centroid for embeddings.
 """
 
 from __future__ import annotations
@@ -27,6 +23,7 @@ import logging
 
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit, prange
 from mlframe.utils.env_flags import env_int
 
@@ -141,7 +138,7 @@ def _robust_mean_irls_parallel(x: np.ndarray, wcode: int, param: float, scale: f
 
 def _require_finite(x: np.ndarray, name: str) -> None:
     """Refuse NaN/inf: a NaN sorts to the end (biasing trimmed means) and propagates through the IRLS iterations (22-F44)."""
-    if not np.all(np.isfinite(x)):
+    if not all_finite(x):
         raise ValueError(f"{name}: input contains {int(np.count_nonzero(~np.isfinite(x)))} non-finite value(s); drop or impute them first.")
 
 

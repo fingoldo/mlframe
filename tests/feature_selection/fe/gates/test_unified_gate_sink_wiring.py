@@ -2,27 +2,21 @@
 
 WHY THIS LAYER
 --------------
-``_unified_fe_gate.local_mi_gate`` is the shared Tier-1 abs-MAD noise-floor gate
-(``raw_mi_noise_floor`` = med + k*MAD). W6 (commit ad75e9ff) instrumented the gate
-itself with a ``reject_sink`` callable so it records every abs-MAD floor kill into the
-FE rejection ledger under ``gate="marginal_uplift_floor"`` /
+``_unified_fe_gate.local_mi_gate`` is the shared Tier-1 abs-MAD noise-floor gate (``raw_mi_noise_floor`` = med + k*MAD). W6 (commit ad75e9ff) instrumented the
+gate itself with a ``reject_sink`` callable so it records every abs-MAD floor kill into the FE rejection ledger under ``gate="marginal_uplift_floor"`` /
 ``operator="unified_local_mi_gate"``. BUT its ~6 FE-family callers (target-encoding,
 count/freq/cat-num, missingness-indicator, ratio/delta, rare-category,
-conditional-residual, conditional-dispersion) did NOT pass the sink -- so for every
-candidate THOSE families dropped at the unified floor, the kill was silently
-un-recorded. This layer threads the sink (built exactly like the cluster-basis
-``_cb_reject_sink`` in ``_fit_impl_core``) through each family's caller chain.
+conditional-residual, conditional-dispersion) did NOT pass the sink -- so for every candidate THOSE families dropped at the unified floor, the kill was silently
+un-recorded. This layer threads the sink (built exactly like the cluster-basis ``_cb_reject_sink`` in ``_fit_impl_core``) through each family's caller chain.
 
 CONTRACTS PINNED
 ----------------
-* C1 (unit): each newly-wired family caller forwards a ``reject_sink`` to
-  ``local_mi_gate`` and the recorded kills carry ``gate="marginal_uplift_floor"`` +
-  ``operator="unified_local_mi_gate"`` + a negative margin. The kept (survivor) set is
-  BYTE-IDENTICAL with vs without the sink (recording must not change selection).
-* C2 (decisive biz_value, end-to-end): on a noisy pool that drives at least 2 of the
-  unified-gate FE families to a floor kill, ``MRMR.fit().fe_rejection_ledger_`` now
-  contains those families' ``marginal_uplift_floor`` kills (it did NOT before this
-  wiring), and ``explain_selection()`` can finger one such kill.
+* C1 (unit): each newly-wired family caller forwards a ``reject_sink`` to ``local_mi_gate`` and the recorded kills carry ``gate="marginal_uplift_floor"`` +
+  ``operator="unified_local_mi_gate"`` + a negative margin. The kept (survivor) set is BYTE-IDENTICAL with vs without the sink (recording must not change
+  selection).
+* C2 (decisive biz_value, end-to-end): on a noisy pool that drives at least 2 of the unified-gate FE families to a floor kill,
+  ``MRMR.fit().fe_rejection_ledger_`` now contains those families' ``marginal_uplift_floor`` kills (it did NOT before this wiring), and ``explain_selection()``
+  can finger one such kill.
 
 PURE ADDITIVE -- selection byte-identical; default-ON diagnostic. NEVER xfail.
 """
@@ -77,8 +71,7 @@ def _noisy_cat_pool(seed=0, n=600):
 
 
 def _gate_kill_pool(seed=0, n=600):
-    """enc_df with one informative + several noise columns and a NUMERIC raw_X
-    whose abs-MAD floor is positive -> the noise columns are floor-killed."""
+    """enc_df with one informative + several noise columns and a NUMERIC raw_X whose abs-MAD floor is positive -> the noise columns are floor-killed."""
     rng = np.random.default_rng(seed)
     sig = rng.standard_normal(n)
     y = (sig > 0).astype(np.int64)
@@ -93,8 +86,7 @@ def _gate_kill_pool(seed=0, n=600):
 
 
 def test_count_freq_gate_helper_records_floor_kill():
-    """count/freq/cat-num share ``_gate_enc`` -> ``local_mi_gate``; verify the
-    helper forwards the sink and the keep set is byte-identical."""
+    """count/freq/cat-num share ``_gate_enc`` -> ``local_mi_gate``; verify the helper forwards the sink and the keep set is byte-identical."""
     from mlframe.feature_selection.filters._count_freq_interaction_fe import _gate_enc
 
     enc, raw, y = _gate_kill_pool(1)
@@ -197,12 +189,10 @@ def test_rare_category_caller_records_floor_kill():
     n = 800
     sig = rng.standard_normal(n)
     y = (sig > 0).astype(np.int64)
-    # Categoricals with rare levels (drive is_rare/freq_band emitters) PLUS numeric
-    # noise columns so raw_X's abs-MAD floor is positive -> noise emitters get killed.
+    # Categoricals with rare levels (drive is_rare/freq_band emitters) PLUS numeric noise columns so raw_X's abs-MAD floor is positive -> noise emitters get killed.
     cat_cols = [f"cat{i}" for i in range(4)]
     data = {c: rng.integers(0, 40, size=n).astype(str) for c in cat_cols}
-    # Multiple informative numeric cols raise the abs-MAD floor (median MI) well
-    # above the rare/freq_band emitters' near-zero MI, so they are floor-killed.
+    # Multiple informative numeric cols raise the abs-MAD floor (median MI) well above the rare/freq_band emitters' near-zero MI, so they are floor-killed.
     for i in range(4):
         data[f"rstrong{i}"] = sig + (0.05 + 0.1 * i) * rng.standard_normal(n)
     df = pd.DataFrame(data)
@@ -227,8 +217,7 @@ def test_rare_category_caller_records_floor_kill():
 
 
 # ---------------------------------------------------------------------------
-# C2 DECISIVE biz_value: end-to-end via MRMR.fit -- 2+ families finger floor
-# kills in the ledger, invisible before this wiring; explain_selection fingers one.
+# C2 DECISIVE biz_value: end-to-end via MRMR.fit -- 2+ families finger floor kills in the ledger, invisible before this wiring; explain_selection fingers one.
 # ---------------------------------------------------------------------------
 
 
@@ -252,9 +241,8 @@ def _end_to_end_fit():
     fs = MRMR(
         verbose=0,
         n_workers=1,
-        # The families below are switched on to be observed being killed by the unified floor. A zero budget
-        # is the unconditional no-FE contract and outranks them, so no family ran and no gate fired at all -
-        # the assertion then reports the sink wiring as broken when nothing was ever wired through it.
+        # The families below are switched on to be observed being killed by the unified floor. A zero budget is the unconditional no-FE contract and outranks them, so no
+        # family ran and no gate fired at all - the assertion then reports the sink wiring as broken when nothing was ever wired through it.
         fe_max_steps=1,
         fe_local_mi_gate=True,
         fe_local_mi_gate_top_k=50,
@@ -277,8 +265,7 @@ def test_end_to_end_ledger_fingers_unified_floor_kills_two_families():
     assert (
         not floor.empty
     ), f"no unified abs-MAD floor kill recorded -- the sink wiring is not reaching the FE-family callers. gates seen={sorted(led['gate'].unique())}"
-    # The unified-gate operator label proves these came from local_mi_gate (not the
-    # pair-search marginal_uplift_floor), i.e. the newly-wired family callers.
+    # The unified-gate operator label proves these came from local_mi_gate (not the pair-search marginal_uplift_floor), i.e. the newly-wired family callers.
     uni = floor[floor["operator"] == "unified_local_mi_gate"]
     assert not uni.empty, "floor kills exist but none carry operator='unified_local_mi_gate'; the FE-family sink wiring did not fire"
     # Every unified floor kill is a genuine miss (negative margin).

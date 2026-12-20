@@ -1,12 +1,10 @@
 """Cost against quality: which arms are on the frontier, and which are paying for nothing.
 
-A leaderboard ranked on quality alone answers a question nobody has. Every arm here costs model fits, and
-the wrapper arms cost two orders of magnitude more than the filters -- so "best" without a cost axis
-silently recommends spending a thousand fits to buy a gain a reader might not accept at ten.
+A leaderboard ranked on quality alone answers a question nobody has. Every arm here costs model fits, and the wrapper arms cost two orders of magnitude more
+than the filters -- so "best" without a cost axis silently recommends spending a thousand fits to buy a gain a reader might not accept at ten.
 
-The frontier is computed on the two axes the pre-registration names: `n_model_fits`, which is deterministic
-and immune to machine load, and the paired advantage over `all-features`, which is the primary outcome. An
-arm is DOMINATED when another arm is at least as good and no more expensive; the dominating arm is named,
+The frontier is computed on the two axes the pre-registration names: `n_model_fits`, which is deterministic and immune to machine load, and the paired advantage
+over `all-features`, which is the primary outcome. An arm is DOMINATED when another arm is at least as good and no more expensive; the dominating arm is named,
 because "dominated" without a witness is an assertion rather than a finding.
 
 Two rules keep the table honest:
@@ -48,9 +46,8 @@ class ParetoPoint:
 def _mean_cost(records: Sequence[Dict[str, Any]], arm: str, scenario: str) -> Optional[float]:
     """Return the mean fits the ARM itself spent on one (arm, scenario), or ``None`` when unmeasured.
 
-    The arm's own fits, not the cell total. Every arm pays the same downstream panel, so a total puts a free
-    filter and an expensive one within a few fits of each other and the axis stops separating them. Records
-    written before the split carry only the total; those fall back to it, and the fallback is visible in the
+    The arm's own fits, not the cell total. Every arm pays the same downstream panel, so a total puts a free filter and an expensive one within a few fits of each
+    other and the axis stops separating them. Records written before the split carry only the total; those fall back to it, and the fallback is visible in the
     numbers rather than silent, because a filter then reads the panel's cost instead of zero.
     """
     values = [

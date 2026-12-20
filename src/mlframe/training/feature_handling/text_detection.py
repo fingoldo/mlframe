@@ -1,26 +1,19 @@
 """
 Multi-criteria text-vs-categorical detector with anti-UUID guards.
 
-Round-3 audits A10 + R2-21: the previous single-trigger
-``cat_text_cardinality_threshold > 300`` mis-classifies UUID / hash
-ID columns (UUID-v4 entropy ≈ 4.04 sat right at the prior 4.0
-threshold). The new multi-criteria heuristic + anti-UUID guard
-(min entropy 4.5, min mean tokens 2.0) catches text correctly AND
+Round-3 audits A10 + R2-21: the previous single-trigger ``cat_text_cardinality_threshold > 300`` mis-classifies UUID / hash ID columns (UUID-v4 entropy ≈ 4.04
+sat right at the prior 4.0 threshold). The new multi-criteria heuristic + anti-UUID guard (min entropy 4.5, min mean tokens 2.0) catches text correctly AND
 keeps ID columns out of TF-IDF.
 
 Triggers (any -> text):
   1. ``mean_chars >= 100`` -- definitely-long text
-  2. ``mean_chars >= 30`` AND ``mean_tokens >= 4`` -- medium with
-     enough tokens
-  3. ``unique_ratio >= 0.95`` AND ``mean_chars >= 15`` -- high-unique
-     and meaningful length
-  4. ``cardinality > 300`` AND ``mean_chars >= 30`` -- high-cardinality
-     legacy trigger (still matches the original pre-2026 heuristic
-     when the column has substance)
+  2. ``mean_chars >= 30`` AND ``mean_tokens >= 4`` -- medium with enough tokens
+  3. ``unique_ratio >= 0.95`` AND ``mean_chars >= 15`` -- high-unique and meaningful length
+  4. ``cardinality > 300`` AND ``mean_chars >= 30`` -- high-cardinality legacy trigger (still matches the original pre-2026 heuristic when the column has
+     substance)
 
 Anti-UUID guards (BOTH must hold for text classification):
-  * ``alphabet_entropy >= 4.5`` -- excludes hex (4.0), base32 (5.0
-    only if uniform), narrow alphabets
+  * ``alphabet_entropy >= 4.5`` -- excludes hex (4.0), base32 (5.0 only if uniform), narrow alphabets
   * ``mean_tokens >= 2.0`` -- IDs have no spaces
 
 User overrides:
@@ -28,9 +21,7 @@ User overrides:
   * ``explicit_categorical_columns`` -- always categorical.
   * ``skip_columns`` -- excluded from analysis entirely.
 
-The detector returns BOTH the text-column list AND a per-column
-decision trace so ``fhc.describe()`` can surface "why was this
-classified text".
+The detector returns BOTH the text-column list AND a per-column decision trace so ``fhc.describe()`` can surface "why was this classified text".
 """
 
 from __future__ import annotations
@@ -93,10 +84,8 @@ class TextDetectionDecision:
 
 
 def _shannon_entropy_of_chars(values: List[str]) -> float:
-    """Average Shannon entropy over the alphabet of all characters
-    used. UUID-v4 lowercase hex uses 16 symbols approximately
-    uniform -> H ≈ 4.0; English text uses ~50 symbols non-uniform
-    -> H ≈ 4.2-4.7 typically.
+    """Average Shannon entropy over the alphabet of all characters used. UUID-v4 lowercase hex uses 16 symbols approximately uniform -> H ≈ 4.0; English text uses ~50
+    symbols non-uniform -> H ≈ 4.2-4.7 typically.
 
     Empty input returns 0.0.
     """
@@ -116,8 +105,7 @@ def _shannon_entropy_of_chars(values: List[str]) -> float:
 def _column_stats(values: List[str]) -> Dict[str, float]:
     """Compute the metrics the multi-criteria detector reads.
 
-    NaN / None values excluded from char stats but counted toward
-    cardinality / non_null totals correctly.
+    NaN / None values excluded from char stats but counted toward cardinality / non_null totals correctly.
     """
     non_null_values = [v for v in values if v is not None and not (isinstance(v, float) and math.isnan(v))]
     non_null_count = len(non_null_values)
@@ -156,13 +144,10 @@ def _column_to_string_list(df: Any, column: str, max_sample: int) -> List[str]:
     """Polars / pandas -> list[str | None], capped at ``max_sample``.
     Unknown dtypes return empty (caller treats as non-string).
 
-    Sampling is via ``np.linspace`` rounded to int indices so the sampled rows are spread evenly
-    across the FULL column. Pre-fix the integer-step formula (``step = max(1, n // max_sample)``
-    then ``ser[::step][:max_sample]``) was either an exact stride OR silently truncated to the
-    front of the column - e.g. ``n=25_000``, ``max_sample=10_000`` gave ``step=2`` and consumed
-    only the first 20_000 rows, losing the trailing 20% of the column. For text vs UUID detection
-    that systematically biased the entropy / token statistics on append-only frames where
-    schema drift accumulates at the tail.
+    Sampling is via ``np.linspace`` rounded to int indices so the sampled rows are spread evenly across the FULL column. Pre-fix the integer-step formula (``step =
+    max(1, n // max_sample)`` then ``ser[::step][:max_sample]``) was either an exact stride OR silently truncated to the front of the column - e.g. ``n=25_000``,
+    ``max_sample=10_000`` gave ``step=2`` and consumed only the first 20_000 rows, losing the trailing 20% of the column. For text vs UUID detection that
+    systematically biased the entropy / token statistics on append-only frames where schema drift accumulates at the tail.
     """
     try:
         import polars as pl
@@ -173,11 +158,8 @@ def _column_to_string_list(df: Any, column: str, max_sample: int) -> List[str]:
                 try:
                     ser = ser.cast(pl.Utf8)
                 except Exception as _e_cast:
-                    # Pre-fix returned [] silently; the column then
-                    # silently reclassified as non-text and CatBoost may
-                    # later crash on long strings flowing through as
-                    # cat / pass-through. Log so operators see the
-                    # detection blind spot.
+                    # Pre-fix returned [] silently; the column then silently reclassified as non-text and CatBoost may later crash on long strings flowing through as cat /
+                    # pass-through. Log so operators see the detection blind spot.
                     import logging as _logging
                     _logging.getLogger(__name__).warning(
                         "text_detection: cannot cast column %r (dtype=%s) "
@@ -244,13 +226,10 @@ def detect_text_columns(
 ) -> Tuple[List[str], List[TextDetectionDecision]]:
     """Multi-criteria text detector.
 
-    Returns ``(text_columns, decisions)`` where ``decisions`` is a
-    list of :class:`TextDetectionDecision` -- one per evaluated
-    column -- so ``fhc.describe()`` can surface the per-column
-    rationale.
+    Returns ``(text_columns, decisions)`` where ``decisions`` is a list of :class:`TextDetectionDecision` -- one per evaluated column -- so ``fhc.describe()`` can
+    surface the per-column rationale.
 
-    ``candidate_columns`` defaults to all string-like columns in df.
-    ``config`` defaults to :class:`TextDetectionConfig` defaults.
+    ``candidate_columns`` defaults to all string-like columns in df. ``config`` defaults to :class:`TextDetectionConfig` defaults.
     """
     cfg = TextDetectionConfig() if config is None else config
     if candidate_columns is None:
@@ -290,10 +269,8 @@ def detect_text_columns(
             continue
 
         # Round-3 user-confirmation (TextDetectionConfig.respect_explicit_categorical_dtype):
-        # if column is already pl.Categorical / pl.Enum / pandas
-        # category, the user has signalled intent -- treat as cat
-        # regardless of cardinality. Heuristic only fires on raw
-        # strings.
+        # if column is already pl.Categorical / pl.Enum / pandas category, the user has signalled intent -- treat as cat regardless of cardinality. Heuristic only fires
+        # on raw strings.
         if cfg.respect_explicit_categorical_dtype and _is_explicit_categorical(df, col):
             decisions.append(TextDetectionDecision(
                 column=col, rule_name="explicit_categorical_dtype",
@@ -305,10 +282,8 @@ def detect_text_columns(
         stats = _column_stats(values)
 
         # Anti-UUID guard. UUIDs / hash IDs share TWO properties:
-        # low alphabet entropy (narrow alphabet, often hex) AND no
-        # whitespace (single-token strings). Real text usually fails
-        # AT LEAST ONE -- has spaces OR rich alphabet. So we filter
-        # only when BOTH ID-like signals fire.
+        # low alphabet entropy (narrow alphabet, often hex) AND no whitespace (single-token strings). Real text usually fails AT LEAST ONE -- has spaces OR rich alphabet.
+        # So we filter only when BOTH ID-like signals fire.
         is_uuid_like = stats["alphabet_entropy"] < cfg.min_alphabet_entropy and stats["mean_tokens"] < cfg.min_mean_tokens_for_text
         if is_uuid_like:
             decisions.append(TextDetectionDecision(
@@ -381,31 +356,24 @@ def detect_cat_columns_by_dtype(
 ) -> List[str]:
     """Return cat-like columns by explicit dtype signal.
 
-    Catches the columns a downstream cat handler (target_mean, WoE, m_estimate,
-    james_stein, loo) should operate on by default:
+    Catches the columns a downstream cat handler (target_mean, WoE, m_estimate, james_stein, loo) should operate on by default:
 
-    - **polars**: ``pl.Categorical``, ``pl.Enum``, and ``pl.String``/``pl.Utf8``
-      (strings get the cat treatment unless ``detect_text_columns`` has claimed
-      them; the caller passes the text-detected list via ``exclude_columns``).
-    - **pandas**: ``CategoricalDtype`` and ``object``/``string`` dtypes (same
-      string-vs-text exclusion rule via ``exclude_columns``).
+    - **polars**: ``pl.Categorical``, ``pl.Enum``, and ``pl.String``/``pl.Utf8`` (strings get the cat treatment unless ``detect_text_columns`` has claimed them; the
+      caller passes the text-detected list via ``exclude_columns``).
+    - **pandas**: ``CategoricalDtype`` and ``object``/``string`` dtypes (same string-vs-text exclusion rule via ``exclude_columns``).
 
-    Counterpart to ``detect_text_columns`` so callers passing
-    ``feature_handling_apply(candidate_cat_columns=None)`` get symmetric
-    auto-detection instead of the pre-2026-05-20 "empty cat list silently drops
-    every target-encoder handler" trap (docstring drift wave #4).
+    Counterpart to ``detect_text_columns`` so callers passing ``feature_handling_apply(candidate_cat_columns=None)`` get symmetric auto-detection instead of the
+    pre-2026-05-20 "empty cat list silently drops every target-encoder handler" trap (docstring drift wave #4).
 
-    Pure by-dtype: low-cardinality integer columns are NOT auto-promoted to cat
-    here -- that path needs configurable thresholds + false-positive tests, kept
-    as a separate follow-up. Caller can still pass an explicit list to override.
+    Pure by-dtype: low-cardinality integer columns are NOT auto-promoted to cat here -- that path needs configurable thresholds + false-positive tests, kept as a
+    separate follow-up. Caller can still pass an explicit list to override.
 
     Parameters
     ----------
     df : polars.DataFrame | pandas.DataFrame
         Input frame.
     exclude_columns : optional list
-        Names to skip (typically the result of ``detect_text_columns`` so a
-        text-promoted column doesn't also land in the cat list).
+        Names to skip (typically the result of ``detect_text_columns`` so a text-promoted column doesn't also land in the cat list).
 
     Returns
     -------

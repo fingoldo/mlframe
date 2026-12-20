@@ -1,9 +1,7 @@
 """PROP2: entropy_calibration_index (Miller-Madow default) must never go negative.
 
-A calibration index below its perfect-calibration floor of 0 is meaningless; the
-MM bias correction could push observed entropy above log(bins) on a genuinely
-calibrated (near-uniform) PIT, driving eci negative pre-fix. A truly miscalibrated
-input must still yield eci > 0.
+A calibration index below its perfect-calibration floor of 0 is meaningless; the MM bias correction could push observed entropy above log(bins) on a genuinely
+calibrated (near-uniform) PIT, driving eci negative pre-fix. A truly miscalibrated input must still yield eci > 0.
 """
 
 from __future__ import annotations

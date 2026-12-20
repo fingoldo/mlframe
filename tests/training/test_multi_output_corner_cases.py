@@ -1,7 +1,6 @@
 """Corner-case tests for multi-output (Session 5 Tier 2).
 
-Closes ~6 review-driven gaps from the Session 1/2 audits that weren't yet
-covered by existing test files.
+Closes ~6 review-driven gaps from the Session 1/2 audits that weren't yet covered by existing test files.
 
 Tests:
 - test_cb_multilogloss_rejects_float_target_with_clear_msg
@@ -33,11 +32,9 @@ from mlframe.training.configs import (
 
 
 def test_cb_multilogloss_accepts_int_targets_returns_NK():
-    """CB MultiLogloss accepts {0, 1} integer (N, K) targets and returns
-    (N, K) probabilities directly — no wrapper needed.
+    """CB MultiLogloss accepts {0, 1} integer (N, K) targets and returns (N, K) probabilities directly — no wrapper needed.
 
-    (Original audit claimed CB rejects float targets; empirically CB 1.2.10
-    accepts float too, but our dispatch path pre-casts to uint8 for safety.)
+    (Original audit claimed CB rejects float targets; empirically CB 1.2.10 accepts float too, but our dispatch path pre-casts to uint8 for safety.)
     """
     pytest.importorskip("catboost")
     from catboost import CatBoostClassifier
@@ -64,9 +61,8 @@ def test_cb_multilogloss_accepts_int_targets_returns_NK():
 
 
 def test_xgb_num_class_inference_survives_y_val_none():
-    """When no validation set is provided, ``configure_training_params``
-    must still compute ``num_class`` correctly from y_train alone (not
-    crash on ``np.concatenate([y_train, None, None])``)."""
+    """When no validation set is provided, ``configure_training_params`` must still compute ``num_class`` correctly from y_train alone (not crash on
+    ``np.concatenate([y_train, None, None])``)."""
     from mlframe.training.helpers import get_training_configs
 
     cfg = get_training_configs(
@@ -87,8 +83,7 @@ def test_xgb_num_class_inference_survives_y_val_none():
 
 
 def test_multilabel_K1_degenerate_metrics_ok():
-    """K=1 multilabel is degenerate (just a single binary label stored as
-    2-D). Numba metrics and canonicalizer should not crash."""
+    """K=1 multilabel is degenerate (just a single binary label stored as 2-D). Numba metrics and canonicalizer should not crash."""
     from mlframe.metrics.core import (
         hamming_loss,
         subset_accuracy,
@@ -121,8 +116,7 @@ def test_multilabel_K1_degenerate_metrics_ok():
 
 
 def test_splitting_stratify_2d_via_iterstrat_roundtrip():
-    """make_train_test_split with stratify_y of shape (N, K) routes through
-    iterstrat and preserves per-label frequencies within ±10%."""
+    """make_train_test_split with stratify_y of shape (N, K) routes through iterstrat and preserves per-label frequencies within ±10%."""
     pytest.importorskip("iterstrat")
     from mlframe.training.splitting import make_train_test_split
 
@@ -159,8 +153,7 @@ def test_splitting_stratify_2d_via_iterstrat_roundtrip():
 
 
 def test_splitting_stratify_1d_equivalent_to_sklearn():
-    """1-D stratify_y routes through sklearn StratifiedShuffleSplit —
-    preserves class ratios precisely."""
+    """1-D stratify_y routes through sklearn StratifiedShuffleSplit — preserves class ratios precisely."""
     from mlframe.training.splitting import make_train_test_split
 
     rng = np.random.default_rng(0)
@@ -191,15 +184,12 @@ def test_splitting_stratify_1d_equivalent_to_sklearn():
 
 
 def test_iterstrat_import_error_has_install_hint():
-    """When iterstrat is missing, make_train_test_split(stratify_y=2D) must
-    raise ImportError with a pip-install hint (not a cryptic failure).
+    """When iterstrat is missing, make_train_test_split(stratify_y=2D) must raise ImportError with a pip-install hint (not a cryptic failure).
 
-    Only the val_size=0 (test-only, 2-way) split still needs iterstrat: the combined
-    test+val (3-way) split routes through an njit port of iterstrat's own algorithm
-    (``_stratified_split_3way`` -> ``_iterative_stratification_njit``, ~50.8x faster)
-    that no longer depends on the package at all, falling back to the pure-Python
-    iterstrat path only if the njit kernel itself raises -- so with val_size>0 (the
-    default) this scenario no longer hits an ImportError, it just runs the fast path.
+    Only the val_size=0 (test-only, 2-way) split still needs iterstrat: the combined test+val (3-way) split routes through an njit port of iterstrat's own algorithm
+    (``_stratified_split_3way`` -> ``_iterative_stratification_njit``, ~50.8x faster) that no longer depends on the package at all, falling back to the pure-Python
+    iterstrat path only if the njit kernel itself raises -- so with val_size>0 (the default) this scenario no longer hits an ImportError, it just runs the fast
+    path.
     """
     from mlframe.training.splitting import make_train_test_split
 
@@ -234,9 +224,7 @@ def test_iterstrat_import_error_has_install_hint():
 
 
 def test_xgb_native_multilabel_kwargs_have_tree_method():
-    """When ``force_native_xgb_multilabel=True``, the native multilabel
-    kwargs include ``tree_method='hist'`` (required by XGB 3.x for
-    multi_output_tree)."""
+    """When ``force_native_xgb_multilabel=True``, the native multilabel kwargs include ``tree_method='hist'`` (required by XGB 3.x for multi_output_tree)."""
     from mlframe.training.strategies import XGBoostStrategy
 
     s = XGBoostStrategy()
@@ -258,8 +246,7 @@ def test_xgb_native_multilabel_kwargs_have_tree_method():
 
 
 def test_per_class_calibrator_tiny_calib_set():
-    """Calibration set smaller than n_classes. Each per-class calibrator
-    either fits or is skipped (None = identity); no crash."""
+    """Calibration set smaller than n_classes. Each per-class calibrator either fits or is skipped (None = identity); no crash."""
     from mlframe.training.trainer import _PerClassIsotonicCalibrator
 
     # Only 10 samples, 5 classes — some classes will have 0-2 samples

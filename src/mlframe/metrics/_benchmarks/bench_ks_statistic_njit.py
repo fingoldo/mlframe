@@ -1,14 +1,10 @@
 """Microbench: standalone njit speedup of ``ks_statistic``.
 
-The prior ``bench_ks_shared_sort.py`` confirmed sharing KS's sort with the
-AUC score-desc argsort is bit-identical but UNIMPLEMENTABLE (the AUC order
-lives inside the batched/GPU ``compute_batch_aucs`` and is never returned).
-That sort-sharing path is dead.
+The prior ``bench_ks_shared_sort.py`` confirmed sharing KS's sort with the AUC score-desc argsort is bit-identical but UNIMPLEMENTABLE (the AUC order lives
+inside the batched/GPU ``compute_batch_aucs`` and is never returned). That sort-sharing path is dead.
 
-This bench takes the OTHER path: keep KS's own ``np.argsort`` but fuse the
-two fancy-index gathers (``yt[order]`` + ``ys[order]``, each an N-length
-temporary) INTO the single-pass njit kernel by indexing through ``order``
-inside the loop. No temporaries, one pass.
+This bench takes the OTHER path: keep KS's own ``np.argsort`` but fuse the two fancy-index gathers (``yt[order]`` + ``ys[order]``, each an N-length temporary)
+INTO the single-pass njit kernel by indexing through ``order`` inside the loop. No temporaries, one pass.
 
 Variants:
   * ``numpy_current``  -- np.argsort + yt[order] + ys[order] + _ks_statistic_kernel

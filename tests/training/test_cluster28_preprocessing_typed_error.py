@@ -1,7 +1,6 @@
 """Cluster 28 regression: load_and_prepare_dataframe raises a typed error with a message, not a bare AssertionError (audit 2026-11-20, finding 28-F52).
 
-A bare assertion is stripped under ``python -O`` and carries no message. The loader must raise a TypeError that names the function and the type
-it received.
+A bare assertion is stripped under ``python -O`` and carries no message. The loader must raise a TypeError that names the function and the type it received.
 """
 
 import polars as pl

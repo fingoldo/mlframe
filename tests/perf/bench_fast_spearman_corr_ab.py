@@ -1,6 +1,5 @@
-"""iter70 A/B (REJECTED): scalar ``fast_spearman_corr`` -- dedicated 1-D rankdata + scalar
-reduction vs the current path that reshapes to (1,N) and routes through the 2-D batched
-``_spearmanr_batched_numpy`` (full axis-keepdims reductions on a single row).
+"""iter70 A/B (REJECTED): scalar ``fast_spearman_corr`` -- dedicated 1-D rankdata + scalar reduction vs the current path that reshapes to (1,N) and routes through
+the 2-D batched ``_spearmanr_batched_numpy`` (full axis-keepdims reductions on a single row).
 
 # bench-attempt-rejected (2026-06-14, iter70):
 #   * Isolated rankdata-only delta: 1-D ``method='average'`` vs 2-D ``axis=1,nan_policy='propagate'``
@@ -25,18 +24,15 @@ from __future__ import annotations
 import timeit
 import numpy as np
 
-# NOTE: importing ``scipy.stats.rankdata`` at top level THEN calling the
-# batched path (which lazy-imports rankdata + uses axis=1/nan_policy) segfaults
-# on this py3.14 store build (scipy/numpy ABI fragility). Import scipy.stats
-# fully ONCE up front and reuse the same callable everywhere.
+# NOTE: importing ``scipy.stats.rankdata`` at top level THEN calling the batched path (which lazy-imports rankdata + uses axis=1/nan_policy) segfaults on this
+# py3.14 store build (scipy/numpy ABI fragility). Import scipy.stats fully ONCE up front and reuse the same callable everywhere.
 import scipy.stats as _sps
 
 rankdata = _sps.rankdata
 
 
 def scalar_old(yt, yp):
-    # Lazy mlframe import: keeping it out of module scope lets the rankdata-only
-    # microbench run in a clean (numba-free) process without the segfault.
+    # Lazy mlframe import: keeping it out of module scope lets the rankdata-only microbench run in a clean (numba-free) process without the segfault.
     """Test helper: from mlframe.metrics.rank_correlation import _spearmanr_b...; YT = np.asarray(yt, dtype=np.float64).reshape(1, -1); YP = np.asarray(yp, dtype=np.float64).reshape(1, -1)."""
     from mlframe.metrics.rank_correlation import _spearmanr_batched_numpy
 

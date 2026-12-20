@@ -1,24 +1,19 @@
 """Chart specs for the benchmark, built through this repository's own renderer rather than beside it.
 
-Three figures, one per question a reader actually asks, and the form follows the question rather than the
-data's shape:
+Three figures, one per question a reader actually asks, and the form follows the question rather than the data's shape:
 
-* **Did it beat doing nothing, and by how much?** -- a signed horizontal bar per arm, sorted, with the
-  paired confidence interval on each bar and a zero line. Magnitude AND polarity, which is what a diverging
-  pair of colours is for; the interval is not optional, because a bar chosen for being longest reads as a
+* **Did it beat doing nothing, and by how much?** -- a signed horizontal bar per arm, sorted, with the paired confidence interval on each bar and a zero line.
+  Magnitude AND polarity, which is what a diverging pair of colours is for; the interval is not optional, because a bar chosen for being longest reads as a
   precise measurement without it.
-* **What did that cost?** -- cost against advantage as a scatter, with the frontier arms labelled inline.
-  Two measures on different scales never share an axis, so cost is the x axis and quality the y, never a
-  second y on the bar chart.
+* **What did that cost?** -- cost against advantage as a scatter, with the frontier arms labelled inline. Two measures on different scales never share an axis,
+  so cost is the x axis and quality the y, never a second y on the bar chart.
 * **How wide would the region of practical equivalence have to be?** -- the posterior CDF of the absolute
   pooled effect as a line per arm, so a reader applies their own threshold instead of arguing about ours.
 
-Colour is assigned by job and validated, not chosen. The signed bars use one blue and one red
-(``#1f77b4`` / ``#d62728``: adjacent CVD separation 21.1 under protanopia, 31.7 for normal vision). The
-line chart draws at most four arms in a fixed order that passes the same check -- tab10's orange and green
-are 0.7 apart under protanopia when adjacent, so the obvious "first four of the palette" order would have
-been unreadable to a red-green colourblind reader. Every series is also direct-labelled and dash-cycled, so
-identity never rests on colour alone.
+Colour is assigned by job and validated, not chosen. The signed bars use one blue and one red (``#1f77b4`` / ``#d62728``: adjacent CVD separation 21.1 under
+protanopia, 31.7 for normal vision). The line chart draws at most four arms in a fixed order that passes the same check -- tab10's orange and green are 0.7
+apart under protanopia when adjacent, so the obvious "first four of the palette" order would have been unreadable to a red-green colourblind reader. Every
+series is also direct-labelled and dash-cycled, so identity never rests on colour alone.
 """
 
 from __future__ import annotations
@@ -28,6 +23,7 @@ import os
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.reporting.spec import BarPanelSpec, FigureSpec, LinePanelSpec
 
@@ -123,8 +119,7 @@ def pareto_figure(
 ) -> Optional[FigureSpec]:
     """Cost against advantage, with the frontier arms labelled.
 
-    Cost and quality are different measures on different scales, so they get two axes of one scatter rather
-    than two y-scales on one bar chart.
+    Cost and quality are different measures on different scales, so they get two axes of one scatter rather than two y-scales on one bar chart.
     """
     from ._pareto import pareto_points
 
@@ -206,7 +201,7 @@ def rope_curve_figure(
     for arm in chosen:
         curve = rope_curve(scenario_effects(rows, arm=arm), radii=radii)
         masses = [mass for _, mass in curve]
-        if not np.all(np.isfinite(masses)):
+        if not all_finite(masses):
             logger.info("arm %s has too few scenarios for a pooled posterior; omitted from the ROPE curve", arm)
             continue
         xs.append(np.asarray([radius for radius, _ in curve], dtype=np.float64))

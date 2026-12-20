@@ -1,9 +1,8 @@
 """`cv_splits` was documented as an Iterable and consumed as one on every call.
 
-`_cv_score` is invoked at least twice -- once for the full model, once for the additive one -- and again twice
-per feature under `per_feature_report`. Handed the natural argument, `KFold(...).split(X)`, the generator was
-exhausted by the first call; every later call iterated nothing, `np.mean([])` returned NaN with only a
-suppressible RuntimeWarning, and the diagnostic's recommendation flipped from True to False with no error.
+`_cv_score` is invoked at least twice -- once for the full model, once for the additive one -- and again twice per feature under `per_feature_report`. Handed
+the natural argument, `KFold(...).split(X)`, the generator was exhausted by the first call; every later call iterated nothing, `np.mean([])` returned NaN with
+only a suppressible RuntimeWarning, and the diagnostic's recommendation flipped from True to False with no error.
 
 The discriminating assertion is the comparison between a generator and a list: pre-fix they disagree.
 """

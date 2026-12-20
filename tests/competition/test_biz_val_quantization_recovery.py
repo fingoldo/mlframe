@@ -2,12 +2,9 @@
 
 COMPETITION/EXPLORATORY USE ONLY -- see ``mlframe.competition`` package docstring.
 
-The win: a competition anonymizes an originally-integer field by scaling it by an
-unknown small denominator and adding tiny noise (``x = true_int * step + noise``).
-``detect_quantization_step`` should recover ``step`` tightly, and de-rounding
-(``round(x / step) * step``) should recover the true integer values with high exact-match
-accuracy -- letting downstream feature engineering treat the recovered values as clean
-integers instead of noisy scaled floats.
+The win: a competition anonymizes an originally-integer field by scaling it by an unknown small denominator and adding tiny noise (``x = true_int * step +
+noise``). ``detect_quantization_step`` should recover ``step`` tightly, and de-rounding (``round(x / step) * step``) should recover the true integer values with
+high exact-match accuracy -- letting downstream feature engineering treat the recovered values as clean integers instead of noisy scaled floats.
 """
 
 from __future__ import annotations
@@ -46,8 +43,7 @@ def test_biz_val_quantization_recovery_step_and_derounding_beat_raw_noise():
     exact_match_rate = float(np.mean(recovered_int == true_int))
     assert exact_match_rate > 0.95, f"de-rounding should recover >95% of true integers exactly, got {exact_match_rate:.4f}"
 
-    # de-rounding is a real win over using the raw noised value directly: MAE against the
-    # true (unscaled-back) target drops sharply once de-rounded.
+    # de-rounding is a real win over using the raw noised value directly: MAE against the true (unscaled-back) target drops sharply once de-rounded.
     raw_mae = float(np.mean(np.abs(x / true_step - true_int)))
     derounded_mae = float(np.mean(np.abs(recovered_int - true_int)))
     assert derounded_mae < raw_mae * 0.1, f"de-rounded MAE ({derounded_mae:.4f}) should be far below raw MAE ({raw_mae:.4f})"

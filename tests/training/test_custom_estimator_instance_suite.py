@@ -1,10 +1,9 @@
 """Generic estimator-instance support in ``train_mlframe_models_suite`` (E3 layer 1).
 
-Beyond the built-in string tags (cb/lgb/xgb/hgb/mlp/ngb/linear), ``mlframe_models`` may carry a
-sklearn-compatible estimator INSTANCE (or a ``(name, estimator)`` tuple). ``get_strategy`` dispatches
-instances MRO-based (composite/unknown -> LinearModelStrategy), ``configure_training_params`` builds a
-minimal ``dict(model=est)`` params entry, and the per-target loop keys ``models_params`` / ``strategy_by_model``
-by the entry object / ``id()``. This is the foundation E3 (distribution-driven estimator) trains on.
+Beyond the built-in string tags (cb/lgb/xgb/hgb/mlp/ngb/linear), ``mlframe_models`` may carry a sklearn-compatible estimator INSTANCE (or a ``(name,
+estimator)`` tuple). ``get_strategy`` dispatches instances MRO-based (composite/unknown -> LinearModelStrategy), ``configure_training_params`` builds a minimal
+``dict(model=est)`` params entry, and the per-target loop keys ``models_params`` / ``strategy_by_model`` by the entry object / ``id()``. This is the foundation
+E3 (distribution-driven estimator) trains on.
 """
 
 from __future__ import annotations

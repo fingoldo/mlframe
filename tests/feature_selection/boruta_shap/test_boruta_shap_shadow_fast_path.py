@@ -1,14 +1,12 @@
 """Regression test for the homogeneous-numeric fast path in ``create_shadow_features``.
 
-``create_shadow_features`` used ``X.apply(lambda col: _rng.permutation(col.values))`` -- one
-``_rng.permutation`` per column in column order, each wrapped in a pandas Series. When every
-column shares one numpy numeric dtype it now permutes a no-upcast 2-D ``to_numpy()`` buffer
-column-by-column instead (~1.9x), and falls back to a dtype-preserving dict loop otherwise.
+``create_shadow_features`` used ``X.apply(lambda col: _rng.permutation(col.values))`` -- one ``_rng.permutation`` per column in column order, each wrapped in a
+pandas Series. When every column shares one numpy numeric dtype it now permutes a no-upcast 2-D ``to_numpy()`` buffer column-by-column instead (~1.9x), and
+falls back to a dtype-preserving dict loop otherwise.
 
-Both paths must be BIT-IDENTICAL to the original ``.apply``: identical shadow values, identical
-per-column dtype, identical column order -- so the RNG stream (and every downstream hit) is
-unchanged. This test asserts that against the ``.apply`` reference for the float (fast path),
-int32 (fast path), and mixed/categorical (fallback path) regimes, all seeded identically.
+Both paths must be BIT-IDENTICAL to the original ``.apply``: identical shadow values, identical per-column dtype, identical column order -- so the RNG stream
+(and every downstream hit) is unchanged. This test asserts that against the ``.apply`` reference for the float (fast path), int32 (fast path), and
+mixed/categorical (fallback path) regimes, all seeded identically.
 """
 
 from __future__ import annotations

@@ -1,8 +1,7 @@
 """Tests for binary-classification curve panels (charts/binary.py).
 
 Covers: per-token panel spec types + title content (AUC/AP/KS), the vectorized
-THRESHOLD sweep parity vs a per-threshold sklearn reference (distinct AND tied
-scores), biz_value separability / F1-peak / gain-lift floors, and the decile
+THRESHOLD sweep parity vs a per-threshold sklearn reference (distinct AND tied scores), biz_value separability / F1-peak / gain-lift floors, and the decile
 table contract.
 """
 
@@ -345,9 +344,8 @@ def test_biz_val_separable_synthetic_high_ks():
 
 def test_biz_val_threshold_f1_peaks_near_analytic_optimum():
     """On a calibrated synthetic where P(y=1|score)=score, the F1-optimal threshold is the
-    classic ``2*pi/(1+pi)`` adjusted point; for a balanced symmetric design the F1 peak sits well
-    below 0.5 (recall-heavy region). We assert the argmax-F1 threshold is materially below 0.5,
-    where a regression that broke the cumulative-F1 would push the peak to the wrong end."""
+    classic ``2*pi/(1+pi)`` adjusted point; for a balanced symmetric design the F1 peak sits well below 0.5 (recall-heavy region). We assert the argmax-F1 threshold
+    is materially below 0.5, where a regression that broke the cumulative-F1 would push the peak to the wrong end."""
     rng = np.random.default_rng(5)
     n = 20000
     score = rng.random(n)

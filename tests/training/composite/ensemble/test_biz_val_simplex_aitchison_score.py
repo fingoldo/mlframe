@@ -1,9 +1,8 @@
 """biz_value: CompositeSimplexEstimator scores compositional predictions with the Aitchison metric by default.
 
-The inherited Euclidean R^2 is meaningless on the simplex (it ignores the constant-sum constraint and relative scale).
-``CompositeSimplexEstimator.score`` defaults to ``score_metric='aitchison'`` -- an R^2-style skill against the
-geometric-mean baseline using squared Aitchison distances. These tests pin that the default is Aitchison, that it
-rewards a genuinely-learnable compositional fit, and that the euclidean opt-out still returns the sklearn R^2.
+The inherited Euclidean R^2 is meaningless on the simplex (it ignores the constant-sum constraint and relative scale). ``CompositeSimplexEstimator.score``
+defaults to ``score_metric='aitchison'`` -- an R^2-style skill against the geometric-mean baseline using squared Aitchison distances. These tests pin that the
+default is Aitchison, that it rewards a genuinely-learnable compositional fit, and that the euclidean opt-out still returns the sklearn R^2.
 """
 
 from __future__ import annotations

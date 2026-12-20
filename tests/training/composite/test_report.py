@@ -1,11 +1,8 @@
 """Unit + biz_value tests for the unified composite explainability report.
 
-``composite_report(estimator, X=None, y=None, fmt=...)`` is pure orchestration
-over provenance / attribution / conformal helpers. The smoke tests assert each
-section renders + is non-empty; the no-data path (X=None) still renders the
-static sections; the biz_value test asserts the report for a fitted
-``linear_residual`` composite contains the formula, the base share, and the
-n_train.
+``composite_report(estimator, X=None, y=None, fmt=...)`` is pure orchestration over provenance / attribution / conformal helpers. The smoke tests assert each
+section renders + is non-empty; the no-data path (X=None) still renders the static sections; the biz_value test asserts the report for a fitted
+``linear_residual`` composite contains the formula, the base share, and the n_train.
 """
 
 from __future__ import annotations

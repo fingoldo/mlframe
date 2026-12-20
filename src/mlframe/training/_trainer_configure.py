@@ -1,9 +1,7 @@
 """``configure_training_params`` carved out of ``mlframe.training.trainer``.
 
-Bound back into the parent's namespace via re-export at the parent's
-module bottom so historical
-``from mlframe.training.trainer import configure_training_params``
-resolves transparently.
+Bound back into the parent's namespace via re-export at the parent's module bottom so historical ``from mlframe.training.trainer import
+configure_training_params`` resolves transparently.
 """
 from __future__ import annotations
 
@@ -96,32 +94,24 @@ from ._model_factories import (  # noqa: F401
 # ngboost is imported where an NGB model is built, not here (~4 s with sympy).
 
 
-# A5#4/#16 session-level memo for ``get_training_configs``. The function is called
-# twice per ``select_target`` invocation (CPU + GPU), and ``select_target`` runs
-# once per (target, pre_pipeline, model) in the suite -- ten targets x three
-# pre_pipelines x five models = 300 calls to ``get_training_configs`` per suite.
-# Most of those calls share identical ``config_params`` content because the
-# suite-level ``hyperparams_config.model_dump()`` is computed once and never
-# changes between targets; only ``subgroups`` may differ when per-target OD
-# filtering changes ``train_idx`` / ``val_idx``.
+# A5#4/#16 session-level memo for ``get_training_configs``. The function is called twice per ``select_target`` invocation (CPU + GPU), and ``select_target`` runs
+# once per (target, pre_pipeline, model) in the suite -- ten targets x three pre_pipelines x five models = 300 calls to ``get_training_configs`` per suite. Most
+# of those calls share identical ``config_params`` content because the suite-level ``hyperparams_config.model_dump()`` is computed once and never changes between
+# targets; only ``subgroups`` may differ when per-target OD filtering changes ``train_idx`` / ``val_idx``.
 #
-# The cache is capped via FIFO eviction at 16 entries to bound memory; in
-# practice 2-4 entries cover the canonical suite (CPU + GPU x at most a few
-# distinct ``subgroups`` shapes). Falls through to a direct call when the
-# kwargs contain unhashable values (callable scorers, large polars-categorical
-# dicts) so the contract stays "memo when safe; direct otherwise".
+# The cache is capped via FIFO eviction at 16 entries to bound memory; in practice 2-4 entries cover the canonical suite (CPU + GPU x at most a few distinct
+# ``subgroups`` shapes). Falls through to a direct call when the kwargs contain unhashable values (callable scorers, large polars-categorical dicts) so the
+# contract stays "memo when safe; direct otherwise".
 _GTC_CACHE_MAX = 16
 _GTC_CACHE: "dict[tuple, Any]" = {}
 # Guards _GTC_CACHE and its pin dict together: concurrent fits could otherwise evict a key between another
 # thread's insert into one dict and the other, leaving a pin without its entry or an entry without its pin.
 _GTC_CACHE_LOCK = threading.Lock()
-# Pins the exact ``subgroups`` object whose id() was folded into a live cache key, keyed by that same
-# key. CPython can reuse a freed object's id() for a brand-new, unrelated object -- without this pin, a
-# short-lived ``indexed_subgroups`` dict from one target being garbage-collected and a DIFFERENT
-# target's freshly-built dict landing at the same id() would produce a stale cache HIT mixing one
-# target's fairness-subgroup-derived calibration metric config into another target's result. Holding a
-# strong reference here for as long as the cache entry lives guarantees id() cannot be reused by
-# anything else while that entry is still a valid hit; evicted together with its cache entry below.
+# Pins the exact ``subgroups`` object whose id() was folded into a live cache key, keyed by that same key. CPython can reuse a freed object's id() for a
+# brand-new, unrelated object -- without this pin, a short-lived ``indexed_subgroups`` dict from one target being garbage-collected and a DIFFERENT target's
+# freshly-built dict landing at the same id() would produce a stale cache HIT mixing one target's fairness-subgroup-derived calibration metric config into another
+# target's result. Holding a strong reference here for as long as the cache entry lives guarantees id() cannot be reused by anything else while that entry is
+# still a valid hit; evicted together with its cache entry below.
 _GTC_CACHE_SUBGROUPS_PIN: "dict[tuple, Any]" = {}
 
 
@@ -147,13 +137,10 @@ from ._trainer_configure_helpers import (  # noqa: F401  -- carved helpers
 
 
 def _hashable_or_none(v: Any):
-    """Return ``v`` when it is hash-stable across calls (suitable for a dict key),
-    else ``None`` to signal the cache should bail out for this call.
+    """Return ``v`` when it is hash-stable across calls (suitable for a dict key), else ``None`` to signal the cache should bail out for this call.
 
-    Hash-stable: built-in immutables, tuples of hash-stable items, frozensets,
-    and ``type`` objects. ``id(v)`` is intentionally NOT used as a fallback --
-    two structurally-identical ``indexed_subgroups`` dicts built on different
-    calls would have different ``id()`` and defeat the memo on every call.
+    Hash-stable: built-in immutables, tuples of hash-stable items, frozensets, and ``type`` objects. ``id(v)`` is intentionally NOT used as a fallback -- two
+    structurally-identical ``indexed_subgroups`` dicts built on different calls would have different ``id()`` and defeat the memo on every call.
     """
     if v is None or isinstance(v, (bool, int, float, str, bytes)):
         return v
@@ -168,11 +155,9 @@ def _hashable_or_none(v: Any):
 
 
 def _get_training_configs_cached(**kwargs):
-    """Memoised wrapper for ``get_training_configs``. Falls through to a direct
-    call when the kwargs contain any value that ``_hashable_or_none`` cannot
-    safely hash (callable scorers, dicts, polars Series). The cache returns a
-    ``copy.deepcopy`` so callers can mutate the returned SimpleNamespace
-    without poisoning sibling-target entries.
+    """Memoised wrapper for ``get_training_configs``. Falls through to a direct call when the kwargs contain any value that ``_hashable_or_none`` cannot safely hash
+    (callable scorers, dicts, polars Series). The cache returns a ``copy.deepcopy`` so callers can mutate the returned SimpleNamespace without poisoning
+    sibling-target entries.
     """
     from .trainer import get_training_configs
     items: list[tuple[str, Any]] = []
@@ -181,14 +166,10 @@ def _get_training_configs_cached(**kwargs):
     for k in sorted(kwargs.keys()):
         v = kwargs[k]
         if k == "subgroups":
-            # ``indexed_subgroups`` is a dict-of-arrays per fairness recipe; key on
-            # ``id()`` here because within the suite loop the same dict object is
-            # reused across ``has_gpu`` flag toggles and across same-target sibling
-            # ``get_training_configs`` calls, so ``id()`` is stable enough for the
-            # 2-call CPU+GPU pair. ``None`` (default) stays a hash-stable sentinel.
-            # The object itself is pinned below (_GTC_CACHE_SUBGROUPS_PIN) so this
-            # id() cannot be silently reused by a different target's dict for as
-            # long as the resulting cache entry stays alive.
+            # ``indexed_subgroups`` is a dict-of-arrays per fairness recipe; key on ``id()`` here because within the suite loop the same dict object is reused across
+            # ``has_gpu`` flag toggles and across same-target sibling ``get_training_configs`` calls, so ``id()`` is stable enough for the 2-call CPU+GPU pair. ``None``
+            # (default) stays a hash-stable sentinel. The object itself is pinned below (_GTC_CACHE_SUBGROUPS_PIN) so this id() cannot be silently reused by a different
+            # target's dict for as long as the resulting cache entry stays alive.
             items.append((k, None if v is None else id(v)))
             _subgroups_obj = v
             continue
@@ -207,9 +188,8 @@ def _get_training_configs_cached(**kwargs):
         res = get_training_configs(**kwargs)
         _stored = copy.deepcopy(res)
         if len(_GTC_CACHE) >= _GTC_CACHE_MAX:
-            # FIFO eviction (Python dict insertion order). Cheap; the cache is small
-            # so an LRU dance via OrderedDict would add complexity without measurable
-            # gain at maxsize=16.
+            # FIFO eviction (Python dict insertion order). Cheap; the cache is small so an LRU dance via OrderedDict would add complexity without measurable gain at
+            # maxsize=16.
             _evicted_key = next(iter(_GTC_CACHE))
             _GTC_CACHE.pop(_evicted_key)
             _GTC_CACHE_SUBGROUPS_PIN.pop(_evicted_key, None)
@@ -319,13 +299,10 @@ def _resolve_training_configs(
     gpu_configs = _get_training_configs_cached(has_gpu=None, subgroups=indexed_subgroups, **config_params)
     _t_gpu_cfg = timer() - _t0_cfg
 
-    # Prefer caller-supplied size (typically computed on the Polars frame
-    # BEFORE pandas conversion via .estimated_size() -- O(cols), microseconds).
-    # Fall back to get_df_memory_consumption with deep=False -- O(cols) for
-    # pandas too. Explicit deep=False avoids the O(rows) deep scan that used
-    # to block this site for 3 minutes on frames with millions of unique
-    # object-column strings. pyutilz default stays deep=True (back-compat);
-    # mlframe opts out at this specific heuristic-only call site.
+    # Prefer caller-supplied size (typically computed on the Polars frame BEFORE pandas conversion via .estimated_size() -- O(cols), microseconds). Fall back to
+    # get_df_memory_consumption with deep=False -- O(cols) for pandas too. Explicit deep=False avoids the O(rows) deep scan that used to block this site for 3 minutes
+    # on frames with millions of unique object-column strings. pyutilz default stays deep=True (back-compat); mlframe opts out at this specific heuristic-only call
+    # site.
     _t0_mem = timer()
     if train_df_size_bytes is not None:
         train_df_size = float(train_df_size_bytes)
@@ -335,9 +312,8 @@ def _resolve_training_configs(
     data_size_gb = (train_df_size + val_df_size) / (1024**3)
     _t_mem = timer() - _t0_mem
 
-    # Skip expensive GPU probe (nvidia-smi subprocess ~0.5s, also pulls GPUtil
-    # ~50ms transitive distutils import) when GPU configs are unreachable. Three
-    # opt-out conditions, any one enough:
+    # Skip expensive GPU probe (nvidia-smi subprocess ~0.5s, also pulls GPUtil ~50ms transitive distutils import) when GPU configs are unreachable. Three opt-out
+    # conditions, any one enough:
     #   - prefer_gpu_configs=False (caller explicit opt-out)
     #   - cb_kwargs.task_type == "CPU" (CatBoost forced to CPU)
     #   - No GPU-eligible model in mlframe_models: no CatBoost AND
@@ -345,11 +321,9 @@ def _resolve_training_configs(
     #     because prefer_cpu_for_lightgbm=True by default and lgb GPU uses
     #     OpenCL, not the CUDA topology this probe reports.
     _t0_gpu = timer()
-    # ``cb_kwargs`` may be present-but-None (an explicit ``cb_kwargs=None`` in config_params),
-    # so ``dict.get(..., {})`` is not enough -- it only substitutes the default for a MISSING
-    # key, not for a present None value. Coerce to {} before the nested ``.get`` to avoid an
-    # AttributeError: 'NoneType' object has no attribute 'get' (observed on the binary-imbalanced
-    # edge-case path where the strategy left cb_kwargs unset to None).
+    # ``cb_kwargs`` may be present-but-None (an explicit ``cb_kwargs=None`` in config_params), so ``dict.get(..., {})`` is not enough -- it only substitutes the
+    # default for a MISSING key, not for a present None value. Coerce to {} before the nested ``.get`` to avoid an
+    # AttributeError: 'NoneType' object has no attribute 'get' (observed on the binary-imbalanced edge-case path where the strategy left cb_kwargs unset to None).
     _cb_kwargs = config_params.get("cb_kwargs") or {}
     cb_task_type = _cb_kwargs.get("task_type")
     cb_devices = _cb_kwargs.get("devices")
@@ -537,11 +511,10 @@ def _build_rfecv_and_models(
     # Add linear models (already filtered to only needed ones)
     models_params.update(linear_model_params)
 
-    # Generic estimator-instance path. Beyond the built-in string tags (cb/lgb/xgb/hgb/mlp/ngb/linear),
-    # ``mlframe_models`` may carry sklearn-compatible estimator INSTANCES or ``(name, estimator)`` tuples
-    # (``get_strategy`` already dispatches both, MRO-based). The per-target loop keys ``models_params`` and
-    # ``strategy_by_model`` by the entry object / ``id()``, so the entry itself is the key here. Mirror the
-    # minimal linear params shape (``dict(model=...)``); the training body reads every other key via ``.get``.
+    # Generic estimator-instance path. Beyond the built-in string tags (cb/lgb/xgb/hgb/mlp/ngb/linear), ``mlframe_models`` may carry sklearn-compatible estimator
+    # INSTANCES or ``(name, estimator)`` tuples (``get_strategy`` already dispatches both, MRO-based). The per-target loop keys ``models_params`` and
+    # ``strategy_by_model`` by the entry object / ``id()``, so the entry itself is the key here. Mirror the minimal linear params shape (``dict(model=...)``); the
+    # training body reads every other key via ``.get``.
     _configure_training_minimal_linear_params_shape(mlframe_models, metamodel_func, models_params)
     return models_params, cb_rfecv, lgb_rfecv, xgb_rfecv
 
@@ -600,12 +573,9 @@ def configure_training_params(
     # TrainingBehaviorConfig field; accepted here as a no-op so the caller's ``**effective_behavior_params`` splat (train_eval.py) doesn't fail with
     # 'unexpected keyword'. The cache bound is consumed in _pipeline_helpers via behavior_config attached to common_params.
     pre_pipeline_cache_max: int = 4,
-    # Catch-all for the rest of TrainingBehaviorConfig: train_eval.py splats every
-    # behavior field as **effective_behavior_params and most of them are consumed
-    # downstream via the behavior_config object attached to common_params, NOT via
-    # this signature. Without **_unused_behavior_kwargs every new behavior knob
-    # would break the splat with TypeError. Bind the splat catch-all so the suite
-    # stays forward-compatible with new TrainingBehaviorConfig fields.
+    # Catch-all for the rest of TrainingBehaviorConfig: train_eval.py splats every behavior field as **effective_behavior_params and most of them are consumed
+    # downstream via the behavior_config object attached to common_params, NOT via this signature. Without **_unused_behavior_kwargs every new behavior knob would
+    # break the splat with TypeError. Bind the splat catch-all so the suite stays forward-compatible with new TrainingBehaviorConfig fields.
     **_unused_behavior_kwargs,
 ) -> tuple[dict[str, Any], dict[str, Any], Any, Any, Any, Any, Any]:
     """Configure training parameters for all model types.
@@ -613,23 +583,17 @@ def configure_training_params(
     Parameters
     ----------
     mlframe_models : list, optional
-        List of model types to create. If None, all models are created.
-        Used for lazy model creation to save memory.
+        List of model types to create. If None, all models are created. Used for lazy model creation to save memory.
     linear_model_config : LinearModelConfig, optional
-        Configuration for linear models. If provided, applies shared settings
-        to all linear model types.
+        Configuration for linear models. If provided, applies shared settings to all linear model types.
     train_df_size_bytes : float, optional
-        Precomputed RAM usage of train_df in bytes (e.g. from Polars
-        ``.estimated_size()`` taken BEFORE pandas conversion). When
-        provided, skips the pandas ``memory_usage`` call entirely. The
-        value only feeds GPU-RAM-fit heuristics; Polars estimated_size
-        is accurate enough and O(cols).
+        Precomputed RAM usage of train_df in bytes (e.g. from Polars ``.estimated_size()`` taken BEFORE pandas conversion). When provided, skips the pandas
+        ``memory_usage`` call entirely. The value only feeds GPU-RAM-fit heuristics; Polars estimated_size is accurate enough and O(cols).
     val_df_size_bytes : float, optional
         Same as ``train_df_size_bytes`` for the validation split.
     """
-    # Lazy import of parent-resident helpers: ``.trainer`` re-imports
-    # this sibling at its bottom, so a top-level ``from .trainer
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.trainer`` re-imports this sibling at its bottom, so a top-level ``from .trainer import ...`` would create a hard
+    # cycle the meta-test flags.
     from .trainer import LINEAR_MODEL_TYPES
 
     # Helper for lazy model creation
@@ -680,8 +644,7 @@ def configure_training_params(
     # Linear models - only create variants that are needed
     linear_model_params: dict[Any, Any] = {}
     linear_models_needed = LINEAR_MODEL_TYPES & models_set if models_set else LINEAR_MODEL_TYPES
-    # Keys that have incompatible meanings between tree and linear models
-    # (e.g., learning_rate is float for trees but string schedule for linear SGD)
+    # Keys that have incompatible meanings between tree and linear models (e.g., learning_rate is float for trees but string schedule for linear SGD)
     linear_config_excluded_keys = {"learning_rate"}
     _configure_training_learning_rate_float_trees(linear_models_needed, config_params, linear_config_excluded_keys, linear_model_config, use_regression, _wrap_for_multilabel, metamodel_func, linear_model_params)
 

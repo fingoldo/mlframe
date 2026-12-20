@@ -1,11 +1,9 @@
 """biz_value test for ``training.composite.compute_row_level_then_average_predictions``.
 
-The win: when an entity's true label depends on a per-row INTERACTION pattern (fraction of child rows where
-``x1*x2 > 0``) rather than the child rows' marginal means, hand-aggregating child rows into per-entity mean
-features BEFORE modeling destroys that signal entirely (the mean of ``x1``/``x2`` separately carries no
-information about how often they share a sign). Training directly on the raw child rows (with the parent
-label broadcast down) and averaging the row-level model's predictions back to the entity level recovers the
-interaction-driven signal instead -- mirroring the Home Credit 3rd place's "skip aggregation, average
+The win: when an entity's true label depends on a per-row INTERACTION pattern (fraction of child rows where ``x1*x2 > 0``) rather than the child rows' marginal
+means, hand-aggregating child rows into per-entity mean features BEFORE modeling destroys that signal entirely (the mean of ``x1``/``x2`` separately carries no
+information about how often they share a sign). Training directly on the raw child rows (with the parent label broadcast down) and averaging the row-level
+model's predictions back to the entity level recovers the interaction-driven signal instead -- mirroring the Home Credit 3rd place's "skip aggregation, average
 predictions" technique.
 """
 
@@ -131,19 +129,16 @@ def _outlier_driven_auc_gap(seed: int) -> tuple[float, float]:
 
 
 def test_biz_val_row_level_agg_stats_max_beats_mean_for_outlier_driven_label():
-    """Home Credit 5th place's multi-stat extension: when an entity's true label depends on the PRESENCE of
-    a single extreme child row (not the average), max-aggregation of row-level OOF scores should recover it
-    far better than mean-aggregation, which dilutes one outlier among many normal rows.
+    """Home Credit 5th place's multi-stat extension: when an entity's true label depends on the PRESENCE of a single extreme child row (not the average),
+    max-aggregation of row-level OOF scores should recover it far better than mean-aggregation, which dilutes one outlier among many normal rows.
 
-    Averaged over 3 seeds, not single-shot: GradientBoostingRegressor's exact splits (and therefore this
-    AUC gap) aren't bit-identical across platforms/sklearn builds/CI-run-to-run despite a fixed
-    random_state, and a single seed's delta swung far more than a fixed floor could absorb (measured
-    0.2387 on one CI run, 0.1579 on another, both single-seed=0) -- the same class of variance already
-    seen and fixed the same way for the multitask_auxiliary_loss biz_val lock. Floor loosened 0.10 -> 0.08:
-    the 3-seed mean itself is not fully stable across CI runs either (measured 0.0986 with per-seed=
-    [0.1579, 0.0681, 0.0697] on one run, landing just under the 0.10 floor with ~0.001 headroom) -- 0.08
-    keeps real margin below the lowest 3-seed mean observed so far while still ruling out "max provides
-    no benefit on average"."""
+    Averaged over 3 seeds, not single-shot: GradientBoostingRegressor's exact splits (and therefore this AUC gap) aren't bit-identical across platforms/sklearn
+    builds/CI-run-to-run despite a fixed random_state, and a single seed's delta swung far more than a fixed floor could absorb (measured 0.2387 on one CI run,
+    0.1579 on another, both single-seed=0) -- the same class of variance already seen and fixed the same way for the multitask_auxiliary_loss biz_val lock. Floor
+    loosened 0.10 -> 0.08:
+    the 3-seed mean itself is not fully stable across CI runs either (measured 0.0986 with per-seed= [0.1579, 0.0681, 0.0697] on one run, landing just under the
+    0.10 floor with ~0.001 headroom) -- 0.08 keeps real margin below the lowest 3-seed mean observed so far while still ruling out "max provides no benefit on
+    average"."""
     deltas = []
     for seed in (0, 1, 2):
         auc_max, auc_mean = _outlier_driven_auc_gap(seed)
@@ -154,12 +149,10 @@ def test_biz_val_row_level_agg_stats_max_beats_mean_for_outlier_driven_label():
 
 
 def test_biz_val_row_level_low_confidence_flag_identifies_less_reliable_entities():
-    """Two entity populations, both averaging to the same class-1 prediction rate, but built from either
-    highly-agreeing rows (all children individually predictive) or highly-disagreeing rows (children carry
-    contradictory row-level signal, only the entity-level base rate is informative). The low-confidence flag
-    should concentrate almost entirely on the disagreeing population, and the flagged group's aggregate
-    prediction error should be materially worse than the unflagged group's -- proving the spread signal
-    identifies genuinely less-trustworthy group aggregates, not just noise."""
+    """Two entity populations, both averaging to the same class-1 prediction rate, but built from either highly-agreeing rows (all children individually predictive) or
+    highly-disagreeing rows (children carry contradictory row-level signal, only the entity-level base rate is informative). The low-confidence flag should
+    concentrate almost entirely on the disagreeing population, and the flagged group's aggregate prediction error should be materially worse than the unflagged
+    group's -- proving the spread signal identifies genuinely less-trustworthy group aggregates, not just noise."""
     rng = np.random.default_rng(3)
     n_per_group = 300
     k_rows = 20
@@ -241,11 +234,9 @@ def test_row_level_then_average_default_flag_off_is_bit_identical():
 
 
 def test_biz_val_row_level_then_average_feature_importance_identifies_informative_subset():
-    """A KNOWN subset of child-row features (``x1``, ``x2``) drives the true entity label via their
-    interaction; the remaining columns (``noise0``..``noise4``) are pure Gaussian noise carrying zero signal.
-    The opt-in ``return_row_feature_importance`` passthrough should rank the two informative features above
-    all five noise features -- proving the diagnostic surfaces WHICH row-level features actually drove the
-    aggregated OOF score, not just that the score moved."""
+    """A KNOWN subset of child-row features (``x1``, ``x2``) drives the true entity label via their interaction; the remaining columns (``noise0``..``noise4``) are
+    pure Gaussian noise carrying zero signal. The opt-in ``return_row_feature_importance`` passthrough should rank the two informative features above all five noise
+    features -- proving the diagnostic surfaces WHICH row-level features actually drove the aggregated OOF score, not just that the score moved."""
     rng = np.random.default_rng(11)
     n_entities = 400
     k_rows = 10
@@ -288,16 +279,13 @@ def test_biz_val_row_level_then_average_feature_importance_identifies_informativ
     precision = len(top_k & informative) / len(informative)
     assert precision == 1.0, f"expected top-{len(informative)} importance to be exactly {informative}, got {ranked}"
 
-    # Per-feature MEAN, not min/max: a GBM splits an x1*x2 interaction signal across many nodes, so
-    # individual noise features can still pick up moderate importance from spurious splits -- the ranking
-    # (asserted above) is the precise claim, this is a coarser magnitude sanity check on top of it.
+    # Per-feature MEAN, not min/max: a GBM splits an x1*x2 interaction signal across many nodes, so individual noise features can still pick up moderate importance
+    # from spurious splits -- the ranking (asserted above) is the precise claim, this is a coarser magnitude sanity check on top of it.
     informative_importance = importance_df.filter(pl.col("feature").is_in(list(informative)))["importance"].to_numpy()
     noise_importance = importance_df.filter(~pl.col("feature").is_in(list(informative)))["importance"].to_numpy()
-    # Floor loosened 1.5x -> 1.35x: same cross-platform GBM-split nondeterminism as the sibling test above --
-    # CI's Linux runners deterministically measured a 1.468x ratio (mean_informative=0.1850,
-    # mean_noise=0.1260), just under the old 1.5x floor. 1.35x keeps real margin below the observed value
-    # while the ranking assertion above (precision == 1.0) remains the precise claim this magnitude check
-    # only backs up.
+    # Floor loosened 1.5x -> 1.35x: same cross-platform GBM-split nondeterminism as the sibling test above -- CI's Linux runners deterministically measured a 1.468x
+    # ratio (mean_informative=0.1850, mean_noise=0.1260), just under the old 1.5x floor. 1.35x keeps real margin below the observed value while the ranking assertion
+    # above (precision == 1.0) remains the precise claim this magnitude check only backs up.
     assert informative_importance.mean() > noise_importance.mean() * 1.35, (
         f"expected informative-feature importance to clearly dominate noise on average, got "
         f"mean_informative={informative_importance.mean():.4f} vs mean_noise={noise_importance.mean():.4f}"

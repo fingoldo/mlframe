@@ -1,11 +1,10 @@
 """Local, checksummed cache of the real OpenML classification beds used by the round-4 real-data bench.
 
 The real leg of this harness never produced a result because `fetch_openml` is a run-time network dependency:
-one unreachable host turns the whole externally-valid comparison into "INCONCLUSIVE". This module splits the
-two concerns apart. `fill_cache` is the only function that touches the network; it downloads each dataset once
-and writes it as a compressed `.npz` plus a sidecar JSON carrying the SHA-256 of the payload. `load_cached` is
-pure local I/O: it verifies the checksum and refuses to hand back a file that does not match what was recorded,
-so a bench run is reproducible and offline.
+one unreachable host turns the whole externally-valid comparison into "INCONCLUSIVE". This module splits the two concerns apart. `fill_cache` is the only
+function that touches the network; it downloads each dataset once and writes it as a compressed `.npz` plus a sidecar JSON carrying the SHA-256 of the payload.
+`load_cached` is pure local I/O: it verifies the checksum and refuses to hand back a file that does not match what was recorded, so a bench run is reproducible
+and offline.
 
 Cache layout, one pair of files per dataset::
 

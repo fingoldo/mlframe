@@ -1,9 +1,8 @@
 """biz_value test for OrthogonalizedCompositeEstimator.
 
-The trick: under CONFOUNDING (base and a feature share a latent cause), the plain OLS
-base coefficient is biased; the Neyman-orthogonal / FWL estimate recovers the true
-causal coefficient. We assert the orthogonalized base coefficient is MUCH closer to the
-true value (bias >= 3x lower) and that OOS RMSE is no worse than the naive composite."""
+The trick: under CONFOUNDING (base and a feature share a latent cause), the plain OLS base coefficient is biased; the Neyman-orthogonal / FWL estimate recovers
+the true causal coefficient. We assert the orthogonalized base coefficient is MUCH closer to the true value (bias >= 3x lower) and that OOS RMSE is no worse
+than the naive composite."""
 
 from __future__ import annotations
 

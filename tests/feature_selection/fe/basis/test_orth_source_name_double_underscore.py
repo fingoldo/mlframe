@@ -1,14 +1,12 @@
 """D1 regression (2026-06-22): engineered-name -> SOURCE recovery must not mis-stem one-hot sources.
 
-The univariate / pair-cross orthogonal FE names engineered columns ``"{src}__{basis_code}{degree}"``.
-The pre-fix code recovered the source by ``name.split("__", 1)[0]`` -- which MISPARSES any raw input
-whose own name carries ``"__"`` (one-hot / dummy names like ``"city__NY"``): ``"city__NY__He2"`` was
-stemmed to ``"city"``, the per-source raw-MI baseline lookup MISSED, the uplift denominator collapsed
-to the ``1e-12`` floor, and EVERY such engineered column scored a spurious near-infinite uplift.
+The univariate / pair-cross orthogonal FE names engineered columns ``"{src}__{basis_code}{degree}"``. The pre-fix code recovered the source by
+``name.split("__", 1)[0]`` -- which MISPARSES any raw input whose own name carries ``"__"`` (one-hot / dummy names like ``"city__NY"``): ``"city__NY__He2"`` was
+stemmed to ``"city"``, the per-source raw-MI baseline lookup MISSED, the uplift denominator collapsed to the ``1e-12`` floor, and EVERY such engineered column
+scored a spurious near-infinite uplift.
 
 These tests pin the corrected behaviour:
-* the source is recovered against the KNOWN raw-column set (longest ``"{raw}__"`` prefix), so a
-  one-hot source ``"city__NY"`` is recovered intact;
+* the source is recovered against the KNOWN raw-column set (longest ``"{raw}__"`` prefix), so a one-hot source ``"city__NY"`` is recovered intact;
 * the uplift denominator therefore matches the column's own raw-MI baseline (NOT the 1e-12 floor);
 * normal (no-``"__"``) inputs are unchanged.
 """

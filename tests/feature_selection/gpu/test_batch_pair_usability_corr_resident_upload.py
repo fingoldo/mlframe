@@ -1,10 +1,8 @@
-"""RESIDENT UPLOAD (wave 10): ``batch_pair_usability_corr_cuda`` must upload the fit-constant ``y``/
-``operand_matrix`` ONCE across repeated calls with the SAME content -- e.g.
-``batch_pair_tail_concentration_rankaware``'s own two back-to-back dispatcher calls (pair-form gate, then
-single-form gate) on the SAME ``y``/``operand_matrix`` -- instead of a fresh ``numba.cuda.to_device`` every
-call. Proves the ``resident_operand`` adoption fix in ``batch_pair_usability_corr_gpu.py`` engages and
-stays bit-identical to the pre-fix raw-upload path. ``pair_a``/``pair_b``/``form_ids`` genuinely vary per
-call and stay raw uploads.
+"""RESIDENT UPLOAD (wave 10): ``batch_pair_usability_corr_cuda`` must upload the fit-constant ``y``/ ``operand_matrix`` ONCE across repeated calls with the SAME
+content -- e.g. ``batch_pair_tail_concentration_rankaware``'s own two back-to-back dispatcher calls (pair-form gate, then single-form gate) on the SAME
+``y``/``operand_matrix`` -- instead of a fresh ``numba.cuda.to_device`` every call. Proves the ``resident_operand`` adoption fix in
+``batch_pair_usability_corr_gpu.py`` engages and stays bit-identical to the pre-fix raw-upload path. ``pair_a``/``pair_b``/``form_ids`` genuinely vary per call
+and stay raw uploads.
 
 Only reachable via ``force_backend="cuda"`` (the un-forced dispatcher default is CPU on this dev host --
 see the module docstring), so these tests call ``batch_pair_usability_corr_cuda`` directly / force cuda.
@@ -50,9 +48,8 @@ def _inputs(n_pairs=40, n=500, n_operands=None, seed=0):
 
 @_gpu_only
 def test_batch_pair_usability_corr_cuda_uploads_y_and_operand_once_across_calls():
-    """Two calls with the SAME (y, operand_matrix) but DIFFERENT pair chunks/form_ids (mirrors the
-    pair-form-gate then single-form-gate calls inside batch_pair_tail_concentration_rankaware) must upload
-    the y-shaped and operand_matrix-shaped arrays via cp.asarray only ONCE each."""
+    """Two calls with the SAME (y, operand_matrix) but DIFFERENT pair chunks/form_ids (mirrors the pair-form-gate then single-form-gate calls inside
+    batch_pair_tail_concentration_rankaware) must upload the y-shaped and operand_matrix-shaped arrays via cp.asarray only ONCE each."""
     import cupy as cp
 
     y, operand_matrix, pair_a, pair_b = _inputs(seed=1)
@@ -143,12 +140,10 @@ def test_batch_pair_usability_corr_cuda_bit_identical_to_prefix_raw_path():
 
 @_gpu_only
 def test_rankaware_style_two_dispatcher_calls_share_one_resident_upload():
-    """batch_pair_tail_concentration_rankaware issues TWO dispatch_batch_pair_usability_corr calls (pair-form
-    gate, then single-form gate when single_corr is None) on the SAME y/operand_matrix. The un-forced
-    dispatcher default is CPU on this dev host (measured-correct per the module docstring) and
-    batch_pair_tail_concentration_rankaware does not expose a force_backend passthrough, so this test
-    reproduces its EXACT two-call sequence with force_backend="cuda" to exercise the real code path the
-    fix targets -- both calls must resolve to the SAME resident cache entries."""
+    """batch_pair_tail_concentration_rankaware issues TWO dispatch_batch_pair_usability_corr calls (pair-form gate, then single-form gate when single_corr is None) on
+    the SAME y/operand_matrix. The un-forced dispatcher default is CPU on this dev host (measured-correct per the module docstring) and
+    batch_pair_tail_concentration_rankaware does not expose a force_backend passthrough, so this test reproduces its EXACT two-call sequence with
+    force_backend="cuda" to exercise the real code path the fix targets -- both calls must resolve to the SAME resident cache entries."""
     from mlframe.feature_selection.filters._fe_resident_operands import _FE_RESIDENT_OPERANDS
     from mlframe.feature_selection.filters.batch_pair_usability_corr_gpu import dispatch_batch_pair_usability_corr
 

@@ -1,8 +1,7 @@
 """A model that did not run on a task must not be credited with a median result there.
 
-`mean_ranking` / `optimality_gap_ranking` filled missing cells with the task median, so a model that crashed or timed
-out on the two hardest tasks beat a model that ran everywhere and scored below median on them - and nothing in the
-result said which cells were imputed.
+`mean_ranking` / `optimality_gap_ranking` filled missing cells with the task median, so a model that crashed or timed out on the two hardest tasks beat a model
+that ran everywhere and scored below median on them - and nothing in the result said which cells were imputed.
 """
 
 from __future__ import annotations

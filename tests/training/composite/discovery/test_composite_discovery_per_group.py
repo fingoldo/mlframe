@@ -1,9 +1,8 @@
 """Regression tests for opt-in per-group/per-cluster composite discovery.
 
 Covers: per-group correctness (different groups discover different (base, transform) specs),
-small-group fallback to the global spec, leakage-safety (corrupting one group's rows never
-changes another group's discovered spec), and that ``per_group_discovery_enabled=False`` (the
-default) leaves ``fit`` byte-identical to a build with no per-group code at all.
+small-group fallback to the global spec, leakage-safety (corrupting one group's rows never changes another group's discovered spec), and that
+``per_group_discovery_enabled=False`` (the default) leaves ``fit`` byte-identical to a build with no per-group code at all.
 """
 
 from __future__ import annotations
@@ -19,10 +18,9 @@ from mlframe.training.configs import CompositeTargetDiscoveryConfig
 def _make_panel_df(seed: int = 0, n_a: int = 900, n_b: int = 900, n_c: int = 900, n_small: int = 200) -> pd.DataFrame:
     """3 large groups with genuinely different (base, transform) DGPs + 1 small group below the 500-row floor.
 
-    Group A: y additive in base_1 (y = base_1 + noise) -- base_2 is pure noise for A.
-    Group B: y additive in base_2 with a different slope (y = 3*base_2 + noise) -- base_1 is pure noise for B.
-    Group C: y is pure noise, unrelated to either base (no learnable structure).
-    Group D (small, n_small < 500): same DGP as A, but too few rows to run its own discovery.
+    Group A: y additive in base_1 (y = base_1 + noise) -- base_2 is pure noise for A. Group B: y additive in base_2 with a different slope (y = 3*base_2 + noise) --
+    base_1 is pure noise for B. Group C: y is pure noise, unrelated to either base (no learnable structure). Group D (small, n_small < 500): same DGP as A, but too
+    few rows to run its own discovery.
     """
     rng = np.random.default_rng(seed)
 
@@ -136,9 +134,8 @@ def test_per_group_discovery_disabled_by_default():
 
 
 def test_per_group_discovery_default_path_byte_identical_to_flag_off():
-    """The exact same fit() call, with per_group_discovery_enabled explicitly False vs the config
-    default, must produce byte-identical specs_ / report_ -- the opt-in flag changes nothing on the
-    default path."""
+    """The exact same fit() call, with per_group_discovery_enabled explicitly False vs the config default, must produce byte-identical specs_ / report_ -- the opt-in
+    flag changes nothing on the default path."""
     df = _make_panel_df(seed=4, n_a=300, n_b=300, n_c=300, n_small=100)
     base_kwargs = dict(
         enabled=True,
@@ -175,9 +172,8 @@ def test_per_group_route_spec_column_by_group_routes_each_row_to_its_own_group_s
     df = _make_panel_df(seed=5)
     disc = _fit_per_group(df, _fast_config())
 
-    # Pick a spec name that exists in BOTH group A's and group B's spec sets (transform diversity may
-    # differ, so guard for that -- if none overlaps, fall back to checking the routed column is finite
-    # only where a resolvable spec exists, which is still a meaningful behavioural check).
+    # Pick a spec name that exists in BOTH group A's and group B's spec sets (transform diversity may differ, so guard for that -- if none overlaps, fall back to
+    # checking the routed column is finite only where a resolvable spec exists, which is still a meaningful behavioural check).
     names_a = {s.name for s in disc.specs_by_group_.get("A", [])}
     names_b = {s.name for s in disc.specs_by_group_.get("B", [])}
     common = names_a & names_b

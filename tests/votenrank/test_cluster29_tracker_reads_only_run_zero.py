@@ -1,7 +1,6 @@
 """Audit 2026-11-20 finding 29-F22: a tracker directory for a later run is not read as run 0.
 
-It used to be parsed as run 0 and overwrite run 0's data. The test puts a run-1 directory in the tracker folder and checks it is named in
-a WARNING as skipped.
+It used to be parsed as run 0 and overwrite run 0's data. The test puts a run-1 directory in the tracker folder and checks it is named in a WARNING as skipped.
 """
 
 import logging

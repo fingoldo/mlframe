@@ -1,8 +1,7 @@
 """Tests for temporal-drift + adversarial-validation diagnostics (reporting/charts/drift.py).
 
-Each diagnostic ships: a unit test (shape / content), a biz_value test (a synthetic where the diagnostic MUST show a
-known verdict, asserted with a quantitative threshold 5-15% below the measured value), and a cProfile pass at a
-production-ish shape with the conclusion documented inline.
+Each diagnostic ships: a unit test (shape / content), a biz_value test (a synthetic where the diagnostic MUST show a known verdict, asserted with a quantitative
+threshold 5-15% below the measured value), and a cProfile pass at a production-ish shape with the conclusion documented inline.
 """
 
 from __future__ import annotations
@@ -35,8 +34,7 @@ def test_psi_matrix_shape_and_labels():
     matrix, rows, cols = drift.compute_psi_matrix(X, ts, n_time_buckets=8)
     assert matrix.shape == (5, 8)
     assert len(rows) == 5 and len(cols) == 8
-    # Bucket identity, then its support on a second line: PSI's noise floor scales as 1/n_bucket, so a cell value
-    # is unreadable without the count that produced it.
+    # Bucket identity, then its support on a second line: PSI's noise floor scales as 1/n_bucket, so a cell value is unreadable without the count that produced it.
     assert cols[0].startswith("t0") and cols[-1].startswith("t7")
     assert cols[0].splitlines()[1] == "(n=5,000)"
     # No drift in an iid frame: 10-bin PSI is bounded by finite-sample noise (~0.03 at 5k/bucket); stays under the
@@ -91,9 +89,8 @@ def test_psi_pandas_and_polars_columns():
 
 
 def test_biz_value_psi_flags_drifting_feature_after_cutpoint():
-    """A synthetic where feat0 mean-shifts after the midpoint MUST exceed PSI 0.25 in its later buckets, while a
-    stationary feat1 stays under 0.10. Measured peak feat0 PSI ~1.5+; floor set conservatively at 0.25 (the
-    industry 'significant drift' line) and feat1 ceiling at 0.10 (the 'stable' line)."""
+    """A synthetic where feat0 mean-shifts after the midpoint MUST exceed PSI 0.25 in its later buckets, while a stationary feat1 stays under 0.10. Measured peak feat0
+    PSI ~1.5+; floor set conservatively at 0.25 (the industry 'significant drift' line) and feat1 ceiling at 0.10 (the 'stable' line)."""
     rng = np.random.default_rng(7)
     n = 8000
     half = n // 2
@@ -161,9 +158,8 @@ def test_residual_vs_time_empty_is_annotation():
 
 
 def test_biz_value_residual_vs_time_detects_bias_drift():
-    """A model whose residual mean ramps from ~0 early to ~+3 late MUST show a late-bucket mean residual clearly
-    above zero while early buckets sit near zero. Measured late mean ~3.0; floor at +2.5 (>=15% margin); early
-    ceiling at 0.5."""
+    """A model whose residual mean ramps from ~0 early to ~+3 late MUST show a late-bucket mean residual clearly above zero while early buckets sit near zero. Measured
+    late mean ~3.0; floor at +2.5 (>=15% margin); early ceiling at 0.5."""
     rng = np.random.default_rng(21)
     n = 12000
     ts = np.arange(n)
@@ -196,9 +192,8 @@ def test_biz_value_residual_vs_time_detects_variance_drift():
 
 
 def test_cprofile_residual_vs_time_at_1e6_rows():
-    """cProfile residual_vs_time at n=1e6. Hot path is two weighted np.bincount passes (mean + second moment) +
-    one argsort for bucketing -- all O(n) C. No actionable speedup; argsort dominates and is irreducible for
-    equal-count time bucketing."""
+    """cProfile residual_vs_time at n=1e6. Hot path is two weighted np.bincount passes (mean + second moment) + one argsort for bucketing -- all O(n) C. No actionable
+    speedup; argsort dominates and is irreducible for equal-count time bucketing."""
     rng = np.random.default_rng(23)
     n = 1_000_000
     ts = np.arange(n)
@@ -306,9 +301,8 @@ def test_cusum_handles_nan_rows():
 
 
 def test_cusum_filters_nat_timestamps():
-    """REPORTING_B-8: a NaT datetime64 timestamp row must be filtered like a NaN residual row, not silently
-    kept and sorted to an arbitrary position by np.argsort. With n=20 rows and one NaT injected, the filtered
-    row count must be 19, not 20 (the pre-fix `mask &= mask` no-op for non-numeric dtypes kept it)."""
+    """REPORTING_B-8: a NaT datetime64 timestamp row must be filtered like a NaN residual row, not silently kept and sorted to an arbitrary position by np.argsort.
+    With n=20 rows and one NaT injected, the filtered row count must be 19, not 20 (the pre-fix `mask &= mask` no-op for non-numeric dtypes kept it)."""
     n = 20
     yt, yp = _resid_series(n, n, 1.0, 3)
     ts = np.array([np.datetime64("2024-01-01") + np.timedelta64(i, "D") for i in range(n)], dtype="datetime64[ns]")
@@ -374,10 +368,9 @@ def test_biz_value_cusum_detects_earlier_than_per_bucket_mean():
 
 
 def test_cprofile_cusum_at_1e6_rows():
-    """cProfile cusum_residual_drift at n=1e6. Hot path is one robust-stat pass (median + MAD) + one O(n) njit CUSUM
-    recurrence + the decimation slice -- all O(n). The MAD's np.median (an O(n) introselect) dominates; the CUSUM
-    recurrence is a single njit pass. No actionable speedup; the recurrence is inherently sequential and already
-    njit-compiled, and the median is irreducible C. Documented so a re-profile does not re-flag the median."""
+    """cProfile cusum_residual_drift at n=1e6. Hot path is one robust-stat pass (median + MAD) + one O(n) njit CUSUM recurrence + the decimation slice -- all O(n). The
+    MAD's np.median (an O(n) introselect) dominates; the CUSUM recurrence is a single njit pass. No actionable speedup; the recurrence is inherently sequential and
+    already njit-compiled, and the median is irreducible C. Documented so a re-profile does not re-flag the median."""
     yt, yp = _resid_series(1_000_000, 500_000, 1.0, 11)
     ts = np.arange(1_000_000)
     pr = cProfile.Profile()
@@ -453,9 +446,8 @@ def test_metric_over_time_decimates_to_max_vertices():
 
 
 def test_biz_value_metric_over_time_drops_in_bad_regime():
-    """A model that is informative in the first half of the series and pure-noise in the second MUST show its rolling
-    AUC drop from near-1.0 early to near-0.5 late. Measured early ~0.99 / late ~0.5; floors: early >= 0.85,
-    late <= 0.65, and early - late >= 0.2."""
+    """A model that is informative in the first half of the series and pure-noise in the second MUST show its rolling AUC drop from near-1.0 early to near-0.5 late.
+    Measured early ~0.99 / late ~0.5; floors: early >= 0.85, late <= 0.65, and early - late >= 0.2."""
     pd = pytest.importorskip("pandas")
     rng = np.random.default_rng(31)
     n = 6000
@@ -476,9 +468,8 @@ def test_biz_value_metric_over_time_drops_in_bad_regime():
 
 
 def test_cprofile_metric_over_time_at_1e6_rows():
-    """cProfile metric_over_time at n=1e6 (daily freq path). The byte-identical numpy fast path in
-    compute_ml_perf_by_time (argsort + run-length slices) dominates; the spec wrapper itself is O(buckets). No
-    actionable speedup in the wrapper -- per-bucket metric calls are the cost and live in evaluation.py (out of scope)."""
+    """cProfile metric_over_time at n=1e6 (daily freq path). The byte-identical numpy fast path in compute_ml_perf_by_time (argsort + run-length slices) dominates; the
+    spec wrapper itself is O(buckets). No actionable speedup in the wrapper -- per-bucket metric calls are the cost and live in evaluation.py (out of scope)."""
     pd = pytest.importorskip("pandas")
     rng = np.random.default_rng(33)
     n = 1_000_000
@@ -511,12 +502,10 @@ def test_adversarial_auc_shapes():
 
 
 def test_adversarial_auc_lgbm_n_jobs_not_unbounded(monkeypatch):
-    """adversarial_auc's diagnostic LGBMClassifier must not request n_jobs=-1 -- under any concurrent-
-    worker environment (CI xdist shards, several dev sessions at once) an unbounded thread pool here
-    causes severe CPU oversubscription that can block LightGBM's native booster-update call
-    indefinitely; pytest-timeout's thread-based method can't preempt a blocked native call, so this
-    silently hangs the whole worker instead of failing loudly. Regression test for that hang, pinned
-    at the config level since the symptom itself is an indefinite hang, not a wrong value."""
+    """adversarial_auc's diagnostic LGBMClassifier must not request n_jobs=-1 -- under any concurrent-worker environment (CI xdist shards, several dev sessions at
+    once) an unbounded thread pool here causes severe CPU oversubscription that can block LightGBM's native booster-update call indefinitely; pytest-timeout's
+    thread-based method can't preempt a blocked native call, so this silently hangs the whole worker instead of failing loudly. Regression test for that hang,
+    pinned at the config level since the symptom itself is an indefinite hang, not a wrong value."""
     lgb = pytest.importorskip("lightgbm")
     captured = {}
     real_init = lgb.LGBMClassifier.__init__
@@ -575,9 +564,8 @@ def test_adversarial_mismatched_columns_raises():
 
 
 def test_biz_value_adversarial_identical_distributions_auc_near_half():
-    """Identical train/test distributions MUST yield adversarial AUC ~0.5 (the classifier cannot tell them apart).
-    Measured ~0.50; assert within 0.5 +/- 0.07 (slightly wider than the spec's 0.05 to absorb fold-split noise on a
-    finite synthetic)."""
+    """Identical train/test distributions MUST yield adversarial AUC ~0.5 (the classifier cannot tell them apart). Measured ~0.50; assert within 0.5 +/- 0.07 (slightly
+    wider than the spec's 0.05 to absorb fold-split noise on a finite synthetic)."""
     pytest.importorskip("lightgbm")
     rng = np.random.default_rng(44)
     n, d = 6000, 6
@@ -589,9 +577,8 @@ def test_biz_value_adversarial_identical_distributions_auc_near_half():
 
 
 def test_biz_value_adversarial_shifted_feature_tops_importance():
-    """When exactly one feature is mean-shifted between train and test, adversarial AUC MUST be clearly > 0.7 AND
-    that feature MUST top the importance bar. Measured AUC ~0.95 with the shifted feature dominating; floor AUC 0.7
-    (>=15% below) and require the shifted feature at rank 1."""
+    """When exactly one feature is mean-shifted between train and test, adversarial AUC MUST be clearly > 0.7 AND that feature MUST top the importance bar. Measured
+    AUC ~0.95 with the shifted feature dominating; floor AUC 0.7 (>=15% below) and require the shifted feature at rank 1."""
     pytest.importorskip("lightgbm")
     rng = np.random.default_rng(45)
     n, d = 6000, 6
@@ -630,9 +617,8 @@ def test_cprofile_adversarial_subsample_bound():
 
 
 def test_frame_columns_honors_feature_names_for_dataframe():
-    """_frame_columns must RESTRICT + ORDER pulled columns to feature_names on a
-    DataFrame, not silently return every column. Pre-fix it ignored feature_names
-    for frames, so PSI / adversarial validation trained on id / target columns."""
+    """_frame_columns must RESTRICT + ORDER pulled columns to feature_names on a DataFrame, not silently return every column. Pre-fix it ignored feature_names for
+    frames, so PSI / adversarial validation trained on id / target columns."""
     pd = pytest.importorskip("pandas")
     df = pd.DataFrame({"a": [1.0, 2, 3], "b": [4.0, 5, 6], "id": [7.0, 8, 9]})
     cols, names = drift._frame_columns(df, ["a", "b"])
@@ -646,8 +632,7 @@ def test_frame_columns_honors_feature_names_for_dataframe():
 
 def test_adversarial_auc_respects_feature_subset():
     """adversarial_auc(feature_names=[...]) must only use the requested columns:
-    a perfectly-separating leak column NOT in feature_names must not be seen, so
-    the restricted AUC stays near chance while the unrestricted AUC is ~1."""
+    a perfectly-separating leak column NOT in feature_names must not be seen, so the restricted AUC stays near chance while the unrestricted AUC is ~1."""
     pytest.importorskip("lightgbm")
     pd = pytest.importorskip("pandas")
     rng = np.random.default_rng(7)
@@ -664,10 +649,9 @@ def test_adversarial_auc_respects_feature_subset():
 
 
 def test_adversarial_auc_reduced_trees_preserve_drift_signal():
-    """ADV_N_ESTIMATORS was lowered 200 -> 75 to cut the adversarial-separator fit ~2x (it trains 3x for CV + once for
-    importances). The adversarial AUC is a COARSE drift signal, so it must be preserved: across no-drift and drifted
-    synthetics the 75-tree AUC must stay within a small tolerance of the 200-tree AUC and NEVER flip the drift verdict
-    (AUC > 0.55). Also pins the top-drifter importance ranking is unchanged on a clearly-drifted feature."""
+    """ADV_N_ESTIMATORS was lowered 200 -> 75 to cut the adversarial-separator fit ~2x (it trains 3x for CV + once for importances). The adversarial AUC is a COARSE
+    drift signal, so it must be preserved: across no-drift and drifted synthetics the 75-tree AUC must stay within a small tolerance of the 200-tree AUC and NEVER
+    flip the drift verdict (AUC > 0.55). Also pins the top-drifter importance ranking is unchanged on a clearly-drifted feature."""
     import pandas as pd
     from mlframe.reporting.charts import drift
 

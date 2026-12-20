@@ -1,8 +1,7 @@
 """Regression tests for audits/full_audit_2026-07-21/feature_selection_wrappers.md findings W1-W9.
 
-P3's promised meta-validator (SearchConfig/FIConfig/RobustnessConfig field defaults must match
-RFECV.__init__'s flat defaults) is included here too, closing the "no validator exists anywhere"
-gap W4 flagged in _configs.py's own docstring claim.
+P3's promised meta-validator (SearchConfig/FIConfig/RobustnessConfig field defaults must match RFECV.__init__'s flat defaults) is included here too, closing the
+"no validator exists anywhere" gap W4 flagged in _configs.py's own docstring claim.
 """
 
 from __future__ import annotations
@@ -17,13 +16,10 @@ import pandas as pd
 def _suppress_noisy_logging_during_this_module():
     """Suppress WARNING-and-below logging while this module's tests run, then restore.
 
-    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching
-    ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a process-wide, manager-level
-    override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the
-    rest of this pytest-xdist worker's lifetime, silently swallowing every later test's
-    ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own
-    handler/level setup -- see the identical fix + incident writeup in
-    test_x_ml_correctness_meta_fixes.py.
+    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a
+    process-wide, manager-level override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the rest of this pytest-xdist worker's
+    lifetime, silently swallowing every later test's ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own handler/level setup -- see
+    the identical fix + incident writeup in test_x_ml_correctness_meta_fixes.py.
     """
     logging.disable(logging.CRITICAL)
     yield
@@ -76,8 +72,7 @@ def test_w2_aggregate_tree_run_weights_change_the_ranking():
     """W2 aggregate tree run weights change the ranking."""
     from mlframe.feature_selection.wrappers._helpers_importance_agg import aggregate_tree
 
-    # Feature "a": high importance in an EARLY run, near-zero in later runs.
-    # Feature "b": steady mid-level importance across all runs.
+    # Feature "a": high importance in an EARLY run, near-zero in later runs. Feature "b": steady mid-level importance across all runs.
     feature_importances = {
         "run1": {"a": 10.0, "b": 2.0},
         "run2": {"a": 0.1, "b": 2.1},
@@ -221,10 +216,9 @@ def test_w4_fi_config_votes_aggregation_default_matches_rfecv_init():
 
 
 def test_p3_config_defaults_match_rfecv_init_for_every_shared_field():
-    """The validator rfecv/_configs.py's own module docstring promises but never implemented.
-    Enumerates SearchConfig/FIConfig/RobustnessConfig fields and asserts each default equals
-    inspect.signature(RFECV.__init__)'s matching parameter default -- prevents recurrence of
-    W4-style drift for any future knob, not just votes_aggregation_method."""
+    """The validator rfecv/_configs.py's own module docstring promises but never implemented. Enumerates SearchConfig/FIConfig/RobustnessConfig fields and asserts each
+    default equals inspect.signature(RFECV.__init__)'s matching parameter default -- prevents recurrence of W4-style drift for any future knob, not just
+    votes_aggregation_method."""
     import inspect
 
     from mlframe.feature_selection.wrappers.rfecv import RFECV
@@ -314,24 +308,25 @@ def test_w5_fit_fold_forwards_fold_weights_to_dummy_score(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_w6_sffs_swap_pass_forwards_sample_weight(monkeypatch):
-    """W6 sffs swap pass threads the caller's sample_weight into every swap-evaluation cross_val_score call."""
+def test_w6_sffs_swap_pass_forwards_sample_weight():
+    """W6 sffs swap pass fits every swap-evaluation model with the caller's sample_weight (the rows of each training fold)."""
     from types import SimpleNamespace
 
-    import sklearn.model_selection as skms
     from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import StratifiedKFold
 
     from mlframe.feature_selection.wrappers.rfecv import _sffs as mod
 
-    real_cvs = skms.cross_val_score
     seen = []
 
-    def spy(estimator, X, y, **kwargs):
-        """Record the call and forward it to the real function."""
-        seen.append(kwargs)
-        return real_cvs(estimator, X, y, **kwargs)
+    class _RecordingLR(LogisticRegression):
+        """LogisticRegression that records the weights each fit receives."""
 
-    monkeypatch.setattr(skms, "cross_val_score", spy)
+        def fit(self, X, y, sample_weight=None):
+            """Record, then fit."""
+            seen.append(None if sample_weight is None else np.asarray(sample_weight).copy())
+            return super().fit(X, y, sample_weight=sample_weight)
+
     rng = np.random.default_rng(0)
     X = rng.normal(size=(120, 4))
     y = (X[:, 0] + 0.1 * rng.normal(size=120) > 0).astype(int)
@@ -339,15 +334,19 @@ def test_w6_sffs_swap_pass_forwards_sample_weight(monkeypatch):
     feats = ["f0", "f1", "f2", "f3"]
     fi = {"r0": {"f0": 1.0, "f1": 0.1, "f2": 0.2, "f3": 0.0}}
     self_ = SimpleNamespace(swap_top_k=1, _fit_sample_weight_=sw)
+    # the weighted trials score fold by fold (the scorer gets the test-fold weights too), so they take the resolved splitter the fit hands them
+    cv = StratifiedKFold(3)
 
     mod._sffs_swap_pass(
-        self_, X, y, LogisticRegression(max_iter=200), 3, "accuracy", 2, 0.5,
+        self_, X, y, _RecordingLR(max_iter=200), cv, "accuracy", 2, 0.5,
         {2: ["f1", "f2"]}, fi, feats, {2: 0.5}, {2: 0.0}, 0, 6,
     )
 
     assert seen, "the swap pass never evaluated a swap; the weight forwarding is untested"
-    for kwargs in seen:
-        np.testing.assert_array_equal(kwargs["params"]["sample_weight"], sw)
+    folds = [sw[train] for train, _ in cv.split(X, y)]
+    assert len(seen) == len(folds)
+    for got, want in zip(seen, folds):
+        np.testing.assert_array_equal(got, want)
 
 
 # ---------------------------------------------------------------------------

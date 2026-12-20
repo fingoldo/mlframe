@@ -1,7 +1,6 @@
 """Cluster 15 regression: _scaled_coef reports when std scaling is skipped for non-numeric data (audit 2026-11-20, finding 15-F14).
 
-The failure used to be swallowed with pass. It now logs a WARNING; the coefficients are returned unscaled, as before, and a numeric frame
-still scales.
+The failure used to be swallowed with pass. It now logs a WARNING; the coefficients are returned unscaled, as before, and a numeric frame still scales.
 """
 
 import logging

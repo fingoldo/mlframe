@@ -20,10 +20,11 @@ from typing import Any, Callable, Mapping, Optional, Sequence
 
 from .. import _stage_ledger as stage_ledger
 from .._fe_plan import plan
-from .._fe_plan._durations import StageDurationStore, get_store, stage_seconds
+from .._fe_plan._durations import StageDurationStore, get_store, stage_ram_frames, stage_seconds
 from .._fe_plan._machines import MachineFacts, StageSpec, build_stage_model, decision_rows, device_of, plan_waves, probe_machine
 from ._fe_stage_dispatch import StageDispatcher
 from ._fe_stage_dispatch import concurrent_scale
+from ._fe_stage_ram_watch import StageRamWatch
 from ._fe_stage_concurrency import STAGE_VRAM_WEIGHTS, STAGE_WEIGHTS, merge_stage_state, private_copy, run_stages_concurrently, snapshot
 
 logger = logging.getLogger(__name__)
@@ -94,6 +95,13 @@ def _slot_budgets(machines: Sequence[str], demands: Sequence[Mapping[str, float]
     return out
 
 
+def _reclaimable_bytes() -> int:
+    """The device bytes the fit holds and would give a dispatch (``device_reclaimable_bytes``), for the planner's log: the room the plan does not count."""
+    from .._fe_gpu_vram import device_reclaimable_bytes
+
+    return device_reclaimable_bytes()
+
+
 def _store_name(group: str, spec: StageSpec) -> str:
     """The store key of a stage: its group and name, plus its input placement when the inputs start on the device (a wall measured with resident inputs holds no upload, so it is kept apart)."""
     base = f"{group}:{spec.name}"
@@ -115,7 +123,8 @@ def run_planned_lanes(
 ) -> "list[Any] | None":
     """The results of ``lanes`` (in lane order) run on the plan of ``specs``, or ``None`` when no plan could be made (nothing ran).
 
-    A lane is called with a stand-in estimator and must keep its own state (the callers fold it in their fixed order). ``report`` receives the plan and the realized times."""
+    A lane is called with a stand-in estimator and must keep its own state (the callers fold it in their fixed order). ``report`` receives the plan and the realized times.
+    """
     names = [s.name for s in specs]
     if len(lanes) != len(specs) or len(set(names)) != len(names):
         raise ValueError("one spec with a distinct name per lane")
@@ -127,7 +136,15 @@ def run_planned_lanes(
             """The stage's planned wall from the store, a KTC prior or its reference."""
             return stage_seconds(_store_name(group, spec), kind, rows, cols, spec.reference_s, store=st)
 
-        model = build_stage_model(specs, fx, rows=rows, cols=cols, vram_rows=vram_rows, seconds=seconds)
+        def ram_frames(spec: StageSpec, kind: str) -> float:
+            """The frames of host RAM the stage is planned to hold: its measured peak from the store, else the spec's prior."""
+            return stage_ram_frames(_store_name(group, spec), kind, rows, cols, spec.ram_frames, store=st)[0]
+
+        def busy_share(spec: StageSpec, kind: str) -> "float | None":
+            """The share of a card's busy time the stage holds: measured, else none."""
+            return st.busy_share(_store_name(group, spec), kind, rows, cols)
+
+        model = build_stage_model(specs, fx, rows=rows, cols=cols, vram_rows=vram_rows, seconds=seconds, ram_frames=ram_frames, busy_share=busy_share)
         current = plan(model.instance, time_limit_s=PLAN_TIME_LIMIT_S)
     except Exception as exc:
         logger.warning("FE planner (%s): no plan (%s: %s); the earlier scheduler runs the stages", group, type(exc).__name__, exc)
@@ -145,7 +162,8 @@ def run_planned_lanes(
     order = [index[p.task] for p in sorted(current.placements.values(), key=lambda p: (p.start, index[p.task]))]
     planned_waves = [[names[i] for i in w] for w in plan_waves(list(current.placements.values()), names)]
     demands = [next((dict(m.demand) for m in by_task[n].modes if m.machine == machines[i]), {}) for i, n in enumerate(names)]
-    dispatcher = StageDispatcher(order, demands, model.instance.capacity)
+    dispatcher = StageDispatcher(order, demands, model.instance.capacity, durations=planned)
+    watch = StageRamWatch()
     budgets = _slot_budgets(machines, demands, model.instance.capacity)
 
     def timed(i: int, gate: bool) -> Callable[[Any], Any]:
@@ -157,16 +175,89 @@ def run_planned_lanes(
                 dispatcher.enter(i)
             t0 = time.time()
             p0 = time.perf_counter()
+            watch.start(i)
             try:
                 return lanes[i](holder)
             finally:
                 walls[i] = (t0, time.time())
                 durations[i] = time.perf_counter() - p0  # the wall from the monotonic clock: time.time() steps by ~15 ms on Windows and reads 0 for a short lane
+                watch.stop(i)
                 if gate:
                     dispatcher.leave(i)
 
         return run
 
+    with watch:
+        outs = _run_lanes(lanes, timed, runner, planned, specs, rows, machines, budgets, order)
+    cells_bytes = float(max(1, rows)) * float(max(1, cols)) * 4.0
+    peaks: "dict[str, float]" = {}
+    busy: "dict[str, float]" = {}
+    stages: "dict[str, dict[str, Any]]" = {}
+    wave_of = {n: w for w, wave in enumerate(planned_waves) for n in wave}
+    for i, n in enumerate(names):
+        t0, t1 = walls[i]
+        pl = placements[i]
+        kind = "cpu" if device_of(machines[i]) is None else "gpu"
+        st.record(_store_name(group, specs[i]), kind, durations.get(i, t1 - t0), rows, cols)
+        peak = watch.peak_bytes(i)
+        if peak is not None:
+            st.record_ram(_store_name(group, specs[i]), kind, peak / cells_bytes, rows, cols, alone=watch.alone(i))
+            peaks[n] = round(peak / 2**30, 2)
+        share = watch.busy_share(i)
+        if share is not None:
+            st.record_busy(_store_name(group, specs[i]), kind, share, rows, cols, alone=watch.alone(i))
+            busy[n] = round(share, 2)
+        stages[n] = {
+            "stage": n,
+            "machine": machines[i],
+            "planned_start": pl.start,
+            "planned_end": pl.end,
+            "realized_start": t0 - epoch0,
+            "realized_end": t1 - epoch0,
+            "source": sources.get(n, ""),
+            "ram_demand_gb": float(demands[i].get("ram", 0.0)) / 2**30,
+            "ram_peak_gb": None if peak is None else peak / 2**30,
+            "busy_planned": float(demands[i].get(next((r for r in demands[i] if r.startswith("busy")), ""), 0.0)),
+            "busy_measured": busy.get(n),
+        }
+        stage_ledger.record(f"fe_plan:{group}:{n}", t0, t1, device=machines[i], plan_machine=machines[i], planned_start=epoch0 + pl.start, planned_end=epoch0 + pl.end, wave=wave_of.get(n, 0))
+    if report is not None:
+        report.update(_plan_report(group, first, 0, stages, names, planned_waves, fx, rows, cols, vram_rows))
+        report["admitted"] = [names[i] for i in dispatcher.admitted]
+        report["waited"] = {names[i]: (round(sec, 2), why) for i, (sec, why) in dispatcher.waited.items()}
+    logger.info(
+        "FE planner (%s): planned waves %s on %s run without a barrier, planned makespan %.1f s (lower bound %.1f s, %s); room at plan time (GB): %s",
+        group,
+        planned_waves,
+        dict(zip(names, machines)),
+        first.makespan,
+        first.lower_bound,
+        first.status,
+        dict({k: round(float(v) / 2**30, 2) for k, v in model.instance.capacity.items() if k == "ram" or k.startswith("vram")}, reclaimable=round(_reclaimable_bytes() / 2**30, 2)),
+    )
+    logger.info("FE planner (%s): stages held at the dispatcher (seconds, what held them): %s", group, {names[i]: (round(sec, 1), why) for i, (sec, why) in dispatcher.waited.items() if sec >= 0.5})
+    logger.info(
+        "FE planner (%s): host RAM planned / measured per stage (GB): %s; card busy share planned / measured: %s; admitted out of the planned order: %s",
+        group,
+        {n: (round(float(demands[i].get("ram", 0.0)) / 2**30, 2), peaks.get(n)) for i, n in enumerate(names)},
+        {n: (stages[n]["busy_planned"], busy.get(n)) for n in names},
+        [names[i] for i in dispatcher.backfilled],
+    )
+    return outs
+
+
+def _run_lanes(
+    lanes: Sequence[Callable[[Any], Any]],
+    timed: Callable[[int, bool], Callable[[Any], Any]],
+    runner: Callable[..., Any],
+    planned: Sequence[float],
+    specs: Sequence[StageSpec],
+    rows: int,
+    machines: Sequence[str],
+    budgets: "list[int | None]",
+    order: Sequence[int],
+) -> "list[Any]":
+    """The lanes' results in lane order: on the concurrent executor behind the dispatcher, else (no executor, or one stage) one after the other in the planned order on this thread."""
     outs: "list[Any] | None" = None
     if len(lanes) > 1:
         outs = runner(
@@ -184,29 +275,6 @@ def run_planned_lanes(
             with _on_device(device_of(machines[i])):
                 outs.append((i, timed(i, False)(_Holder())))
         outs = [o for _, o in sorted(outs, key=lambda t: t[0])]
-    stages: "dict[str, dict[str, Any]]" = {}
-    wave_of = {n: w for w, wave in enumerate(planned_waves) for n in wave}
-    for i, n in enumerate(names):
-        t0, t1 = walls[i]
-        pl = placements[i]
-        kind = "cpu" if device_of(machines[i]) is None else "gpu"
-        st.record(_store_name(group, specs[i]), kind, durations.get(i, t1 - t0), rows, cols)
-        stages[n] = {
-            "stage": n,
-            "machine": machines[i],
-            "planned_start": pl.start,
-            "planned_end": pl.end,
-            "realized_start": t0 - epoch0,
-            "realized_end": t1 - epoch0,
-            "source": sources.get(n, ""),
-        }
-        stage_ledger.record(f"fe_plan:{group}:{n}", t0, t1, device=machines[i], plan_machine=machines[i], planned_start=epoch0 + pl.start, planned_end=epoch0 + pl.end, wave=wave_of.get(n, 0))
-    if report is not None:
-        report.update(_plan_report(group, first, 0, stages, names, planned_waves, fx, rows, cols, vram_rows))
-        report["admitted"] = [names[i] for i in dispatcher.admitted]
-        report["waited"] = {names[i]: (round(sec, 2), why) for i, (sec, why) in dispatcher.waited.items()}
-    logger.info("FE planner (%s): planned waves %s run without a barrier, planned makespan %.1f s (lower bound %.1f s, %s)", group, planned_waves, first.makespan, first.lower_bound, first.status)
-    logger.info("FE planner (%s): stages held at the dispatcher (seconds, what held them): %s", group, {names[i]: (round(sec, 1), why) for i, (sec, why) in dispatcher.waited.items() if sec >= 0.5})
     return outs
 
 

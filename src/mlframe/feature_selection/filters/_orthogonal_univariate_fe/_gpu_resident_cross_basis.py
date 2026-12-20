@@ -1,43 +1,35 @@
 """DEVICE-BORN orthogonal CROSS-BASIS FE candidate builder + resident MI uplift scorer.
 
-The orthogonal cross-basis FE families (pair / triplet / quadruplet / adaptive-arity) each build their
-engineered candidate matrix ENTIRELY ON THE HOST - ``h_a * h_b [* h_c [* h_d]]`` products of per-leg
-orthogonal-polynomial basis columns ``h = T_deg(z)`` - and then score the matrix by ``MI(col; y)`` via
-``mi_classif_batch_chunked``. Under ``MLFRAME_FE_GPU_STRICT`` that MI routes through the resident plug-in,
-so the WHOLE host product matrix is ``cp.asarray``-uploaded at ``_orth_mi_backends.py's `_mi_classif_batch` host-input `cp.asarray` upload site (dropped the exact line number, which had already gone stale)`` (H2D
-instrumentation of a 300k STRICT F2 fit: the cross-basis families are the dominant remaining Group-1
-single-site H2D - pair-cross ~112 MB, triplet ~32 MB, quadruplet ~20 MB, attributed to the
-``score_*_cross_basis_by_mi_uplift`` callers + the adaptive internal MI batch).
+The orthogonal cross-basis FE families (pair / triplet / quadruplet / adaptive-arity) each build their engineered candidate matrix ENTIRELY ON THE HOST -
+``h_a * h_b [* h_c [* h_d]]`` products of per-leg orthogonal-polynomial basis columns ``h = T_deg(z)`` - and then score the matrix by ``MI(col; y)`` via
+``mi_classif_batch_chunked``. Under ``MLFRAME_FE_GPU_STRICT`` that MI routes through the resident plug-in, so the WHOLE host product matrix is
+``cp.asarray``-uploaded at ``_orth_mi_backends.py's `_mi_classif_batch` host-input `cp.asarray` upload site (dropped the exact line number, which had already
+gone stale)`` (H2D instrumentation of a 300k STRICT F2 fit: the cross-basis families are the dominant remaining Group-1 single-site H2D - pair-cross ~112 MB,
+triplet ~32 MB, quadruplet ~20 MB, attributed to the ``score_*_cross_basis_by_mi_uplift`` callers + the adaptive internal MI batch).
 
-This module rebuilds the product matrix ON the device from the SMALL raw operand columns (uploaded once per
-fit via the resident-operand cache) and scores it with the SAME percentile-edge resident plug-in MI
-``_plugin_mi_classif_batch_cuda_resident`` the host STRICT path already uses (NO estimator switch), so the
-host (n, K) product matrix is never materialised/uploaded. It mirrors the committed device-born pattern of
-``_extra_fe_families_dispersion_resident`` / ``_resident_candidate_mi.gate_grid_mi_resident`` /
-``_binned_numeric_agg_resident``.
+This module rebuilds the product matrix ON the device from the SMALL raw operand columns (uploaded once per fit via the resident-operand cache) and scores it
+with the SAME percentile-edge resident plug-in MI ``_plugin_mi_classif_batch_cuda_resident`` the host STRICT path already uses (NO estimator switch), so the
+host (n, K) product matrix is never materialised/uploaded. It mirrors the committed device-born pattern of ``_extra_fe_families_dispersion_resident`` /
+``_resident_candidate_mi.gate_grid_mi_resident`` / ``_binned_numeric_agg_resident``.
 
 DEVICE BASIS LEGS (reuse the shipped kernels)
 ---------------------------------------------
-Each leg ``h = basis(x)_deg`` is evaluated on the device by the EXISTING batched basis evaluator
-``_gpu_resident_basis._gpu_evaluate_basis_matrix`` (the fused Clenshaw RawKernel + the per-basis preprocess),
-fed the resident raw operand column. The products are plain cupy elementwise (``h_a * h_b``), the leg-1 / lower
--arity baselines and the raw operands route through the SAME resident plug-in MI - so the uplift RATIO
-``engineered_mi / baseline_mi`` is internally consistent (both numerator and baseline on the SAME estimator;
-no EDGE/RANK switch, no host/device estimator mismatch that could flip selection).
+Each leg ``h = basis(x)_deg`` is evaluated on the device by the EXISTING batched basis evaluator ``_gpu_resident_basis._gpu_evaluate_basis_matrix`` (the fused
+Clenshaw RawKernel + the per-basis preprocess), fed the resident raw operand column. The products are plain cupy elementwise (``h_a * h_b``), the leg-1 / lower
+-arity baselines and the raw operands route through the SAME resident plug-in MI - so the uplift RATIO ``engineered_mi / baseline_mi`` is internally consistent
+(both numerator and baseline on the SAME estimator; no EDGE/RANK switch, no host/device estimator mismatch that could flip selection).
 
 PARITY (selection-equivalence hard gate)
 ----------------------------------------
-The host evaluates cheb/leg/herme by a FORWARD recurrence (``polyeval_dispatch`` -> njit) while the device
-uses BACKWARD Clenshaw; the two agree to ~1e-12 at the default low degrees (laguerre is forward on both ->
-bit-consistent). That ~1e-12 leg drift propagates through the products to ~1e-12 (relative) in the candidate
-columns - far below any selection threshold. The per-family parity test asserts BOTH legs of the contract:
+The host evaluates cheb/leg/herme by a FORWARD recurrence (``polyeval_dispatch`` -> njit) while the device uses BACKWARD Clenshaw; the two agree to ~1e-12 at
+the default low degrees (laguerre is forward on both -> bit-consistent). That ~1e-12 leg drift propagates through the products to ~1e-12 (relative) in the
+candidate columns - far below any selection threshold. The per-family parity test asserts BOTH legs of the contract:
 the device product matrix == the host product matrix within ~1e-12 AND the resident-scored selection (top
 winner / ranking) == the host selection. Per the residency mandate a wall-loss on this card is ACCEPTED.
 
 GATE: engages ONLY under ``fe_gpu_device_born_crossbasis_enabled`` (DEFAULT ON under
-``fe_gpu_strict_resident_enabled``, opt-out ``MLFRAME_FE_GPU_DEVICE_BORN_CROSSBASIS=0``). On ANY cupy error /
-no cupy / non-strict it returns ``None`` and the caller takes the EXACT host scorer (byte-identical default
-path untouched). NEVER ``free_all_blocks`` (mempool teardown owns that).
+``fe_gpu_strict_resident_enabled``, opt-out ``MLFRAME_FE_GPU_DEVICE_BORN_CROSSBASIS=0``). On ANY cupy error / no cupy / non-strict it returns ``None`` and the
+caller takes the EXACT host scorer (byte-identical default path untouched). NEVER ``free_all_blocks`` (mempool teardown owns that).
 """
 from __future__ import annotations
 
@@ -54,6 +46,7 @@ from .._ktc_fallback import selection_view
 import pandas as pd
 
 from mlframe.utils.log_throttle import log_throttle
+from .._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -100,32 +93,25 @@ def _operand_filled(X: pd.DataFrame, col: str) -> np.ndarray:
 
 
 def build_leg_product_matrix_gpu(cp: Any, X: pd.DataFrame, col_specs: Sequence[dict], *, basis: str = "auto", column_major: bool = False) -> Any:
-    """Build the cross-basis product matrix ON the device, one column per ``col_specs`` entry, in the GIVEN
-    order. Reproduces the host generators' per-cell body (``prod_i basis(x_i)_deg_i``) on device from resident
-    operand columns.
+    """Build the cross-basis product matrix ON the device, one column per ``col_specs`` entry, in the GIVEN order. Reproduces the host generators' per-cell body
+    (``prod_i basis(x_i)_deg_i``) on device from resident operand columns.
 
-    ``col_specs`` is a list of per-output dicts ``{"legs": [(col, degree), ...]}`` - the legs of each emitted
-    product column, in name order. The per-leg basis is routed EXACTLY as the host (``basis_route_by_moments``
-    under ``auto``) on the SAME mean-filled operand. A leg may instead be a 3-tuple ``(col, degree, basis)`` to
-    pin an EXPLICIT basis name (e.g. ``"laguerre"``) - used when the engineered column NAME already carries the
-    exact basis code the host generator chose (the univariate uplift scorer), so the device must reproduce THAT
-    basis rather than re-deriving it from moments (which can route differently). Returns an (n, K) cupy double
-    matrix whose columns are the device reconstructions; ``column_major=True`` returns the (K, n) block (the columns are its rows: what the edge select and the MI kernel read, written by the fused
-    launch with consecutive threads on consecutive rows of one output column, so no transpose follows).
+    ``col_specs`` is a list of per-output dicts ``{"legs": [(col, degree), ...]}`` - the legs of each emitted product column, in name order. The per-leg basis is
+    routed EXACTLY as the host (``basis_route_by_moments`` under ``auto``) on the SAME mean-filled operand. A leg may instead be a 3-tuple ``(col, degree, basis)``
+    to pin an EXPLICIT basis name (e.g. ``"laguerre"``) - used when the engineered column NAME already carries the exact basis code the host generator chose (the
+    univariate uplift scorer), so the device must reproduce THAT basis rather than re-deriving it from moments (which can route differently). Returns an (n, K) cupy
+    double matrix whose columns are the device reconstructions; ``column_major=True`` returns the (K, n) block (the columns are its rows: what the edge select and
+    the MI kernel read, written by the fused launch with consecutive threads on consecutive rows of one output column, so no transpose follows).
 
-    The per-leg operand and its polynomial recurrence run at ``_crit_np_dtype()`` - f32 under the default
-    ``MLFRAME_CRIT_DTYPE_RELAXED=1``, matching the host generators (_orth_pair_cross_fe.py /
-    _orthogonal_{triplet,quadruplet}_fe.py use the SAME dtype for their operand) - only the returned matrix's
-    CONTAINER is double; no extra precision is recovered by that final cast. Under relaxed mode this makes the
-    device/host match within ~5e-6 (measured worst case across families/bases/degrees: 2.52e-6, quadruplet
-    degree 2 - see test_device_born_cross_basis_parity.py), not the ~1e-12 that pure double arithmetic on
-    both sides would give (device backward-Clenshaw vs host forward recurrence delta) - set
-    MLFRAME_CRIT_DTYPE_RELAXED=0 to recover that tighter bound at the cost of the memory/bandwidth win relaxed
-    mode gives the wide candidate-generation loop on the host side.
+    The per-leg operand and its polynomial recurrence run at ``_crit_np_dtype()`` - f32 under the default ``MLFRAME_CRIT_DTYPE_RELAXED=1``, matching the host
+    generators (_orth_pair_cross_fe.py / _orthogonal_{triplet,quadruplet}_fe.py use the SAME dtype for their operand) - only the returned matrix's CONTAINER is
+    double; no extra precision is recovered by that final cast. Under relaxed mode this makes the device/host match within ~5e-6 (measured worst case across
+    families/bases/degrees: 2.52e-6, quadruplet degree 2 - see test_device_born_cross_basis_parity.py), not the ~1e-12 that pure double arithmetic on both sides
+    would give (device backward-Clenshaw vs host forward recurrence delta) - set MLFRAME_CRIT_DTYPE_RELAXED=0 to recover that tighter bound at the cost of the
+    memory/bandwidth win relaxed mode gives the wide candidate-generation loop on the host side.
 
-    Each distinct ``(col, basis, degree)`` basis leg is evaluated ONCE on the device (cache) and reused across
-    every product that references it (the host generators cache identically). The raw operand columns ride the
-    resident-operand cache so each distinct column uploads ONCE per fit. The candidate matrix itself is
+    Each distinct ``(col, basis, degree)`` basis leg is evaluated ONCE on the device (cache) and reused across every product that references it (the host generators
+    cache identically). The raw operand columns ride the resident-operand cache so each distinct column uploads ONCE per fit. The candidate matrix itself is
     device-born + transient (NOT cached)."""
     from .._fe_resident_operands import resident_operand
     from .._gpu_resident_basis import _gpu_evaluate_basis_matrix
@@ -162,9 +148,8 @@ def build_leg_product_matrix_gpu(cp: Any, X: pd.DataFrame, col_specs: Sequence[d
         h = _known_leg(cp, leg_cache, basis_of_col, key, robust_axis)
         if h is None:
             xf = basis_of_col[("_x", col)]
-            # dtype=None (not cp.float64): upload at xf's own dtype so the on-device polynomial
-            # recurrence runs at the SAME precision as the host's, matching under relaxed mode
-            # instead of silently upcasting past what the host ever computes with.
+            # dtype=None (not cp.float64): upload at xf's own dtype so the on-device polynomial recurrence runs at the SAME precision as the host's, matching under relaxed
+            # mode instead of silently upcasting past what the host ever computes with.
             xg = resident_operand(np.ascontiguousarray(xf), ("xbasis_op", col), dtype=None)
             # _gpu_evaluate_basis_matrix is BATCHED over (n, K) columns x degrees; here one column, one degree.
             cand, _meta = _gpu_evaluate_basis_matrix(
@@ -243,7 +228,8 @@ def _prefetch_legs(cp: Any, X: Any, col_specs: Sequence[dict], basis: str, basis
     """Evaluate every distinct ``(col, basis, degree)`` leg of ``col_specs`` before the products are formed, one batched ``_gpu_evaluate_basis_matrix`` call per degree.
 
     The per-leg path below made one call (about ten cupy operations) per leg, 4534 operations in a 30000 x 60 fit; the columns of a batch are independent (own preprocess, own recurrence),
-    so a leg's values do not depend on what else is in the call. A leg the batch cannot build is left for the per-leg path, which raises the same error as before."""
+    so a leg's values do not depend on what else is in the call. A leg the batch cannot build is left for the per-leg path, which raises the same error as before.
+    """
     from .._fe_resident_operands import resident_operand
     from .._gpu_resident_basis import _gpu_evaluate_basis_matrix
 
@@ -288,7 +274,8 @@ def _fused_leg_products(cp: Any, col_specs: Sequence[dict], leg_cache: dict, bas
     """The ``(n, K)`` (``(K, n)`` when ``column_major``) double product matrix in ONE launch, or ``None`` when the legs do not share a float dtype (the caller multiplies them one at a time).
 
     Every product of the per-leg loop was a ``prod * h`` cupy operation (about four thousand in a 30000 x 60 fit). Here the distinct legs are stacked once into a ``(legs, n)`` block and each
-    output cell multiplies its legs in the spec's order at the legs' own dtype (``acc = acc * v``, as the loop does), then widens to double: the same values bit for bit."""
+    output cell multiplies its legs in the spec's order at the legs' own dtype (``acc = acc * v``, as the loop does), then widens to double: the same values bit for bit.
+    """
     with _LEG_PRODUCT_KERNELS_LOCK:
         index_of: dict = {}
         leg_cols: list = []
@@ -334,9 +321,8 @@ def _fused_leg_products(cp: Any, col_specs: Sequence[dict], leg_cache: dict, bas
 
 
 def _resident_mi(cp, mat_gpu, y, nbins: int, column_major: bool = False) -> np.ndarray:
-    """Score per-column MI of an ALREADY-RESIDENT (n, K) cupy matrix through the SAME percentile-edge resident
-    plug-in MI the host STRICT ``_mi_classif_batch`` routes to (no estimator switch). Returns a host (K,) f64
-    array. The y label vector rides the resident-operand cache (uploaded once per fit) keyed identically to the
+    """Score per-column MI of an ALREADY-RESIDENT (n, K) cupy matrix through the SAME percentile-edge resident plug-in MI the host STRICT ``_mi_classif_batch`` routes
+    to (no estimator switch). Returns a host (K,) f64 array. The y label vector rides the resident-operand cache (uploaded once per fit) keyed identically to the
     host STRICT path's ``y_mi_classif`` role, so the baseline + engineered scoring share the SAME y device buffer."""
     from .._hermite_fe_mi import _plugin_mi_classif_batch_cuda_resident
     from .._fe_resident_operands import resident_operand
@@ -472,6 +458,7 @@ def _product_mi_blocked(cp: Any, raw_X: pd.DataFrame, specs: Sequence[dict], y: 
     return row
 
 
+@oom_resilient
 def product_mi_many_targets_resident(
     raw_X: pd.DataFrame, engineered_X: pd.DataFrame, ys: Sequence[Any], col_specs: Sequence[dict], *, nbins: int, basis: str = "auto"
 ) -> Optional[np.ndarray]:
@@ -491,10 +478,12 @@ def product_mi_many_targets_resident(
             return None
         return _product_mi_blocked_many(cp, raw_X, list(col_specs), list(ys), nbins, basis)
     except Exception as _exc:
+        reraise_oom(_exc)
         logger.debug("product_mi_many_targets_resident: GPU path failed (%s); host fallback", _exc)
         return None
 
 
+@oom_resilient
 def raw_and_product_mi_resident(
     raw_X: pd.DataFrame,
     engineered_X: pd.DataFrame,
@@ -507,13 +496,12 @@ def raw_and_product_mi_resident(
     """DEVICE-BORN twin of the two MI calls inside every ``score_*_cross_basis_by_mi_uplift``: the RAW baseline
     MI (``_mi_classif_batch(raw_X)``) and the ENGINEERED product-matrix MI (``mi_classif_batch_chunked``).
 
-    Rebuilds the engineered product matrix ON the device from the small resident operand columns (collapsing the
-    Host product-matrix upload at ``_orth_mi_backends.py's `_mi_classif_batch` host-input `cp.asarray` upload site (dropped the exact line number, which had already gone stale)``) and scores BOTH raw and engineered through the
-    SAME percentile-edge resident plug-in MI - so the uplift RATIO is internally consistent (no estimator
-    switch / no host-vs-device mismatch that could flip selection). Returns ``(raw_mi_map, eng_mi)`` where
-    ``raw_mi_map`` is ``{raw_col: mi}`` and ``eng_mi`` is the (K,) host double array in ``engineered_X.columns``
-    order, OR ``None`` on any cupy failure / no-cupy / unsupported basis so the caller falls back to the EXACT
-    host scorer (byte-identical default path untouched).
+    Rebuilds the engineered product matrix ON the device from the small resident operand columns (collapsing the Host product-matrix upload at
+    ``_orth_mi_backends.py's `_mi_classif_batch` host-input `cp.asarray` upload site (dropped the exact line number, which had already gone stale)``) and scores
+    BOTH raw and engineered through the SAME percentile-edge resident plug-in MI - so the uplift RATIO is internally consistent (no estimator switch / no
+    host-vs-device mismatch that could flip selection). Returns ``(raw_mi_map, eng_mi)`` where ``raw_mi_map`` is ``{raw_col: mi}`` and ``eng_mi`` is the (K,) host
+    double array in ``engineered_X.columns`` order, OR ``None`` on any cupy failure / no-cupy / unsupported basis so the caller falls back to the EXACT host scorer
+    (byte-identical default path untouched).
 
     ``col_specs`` aligns 1:1 with ``engineered_X.columns``: each entry is ``{"legs": [(col, degree), ...]}``."""
     from .._fe_usability_signal import _crit_np_dtype
@@ -532,19 +520,18 @@ def raw_and_product_mi_resident(
         if not crossbasis_device_chosen(len(raw_X), operands=(raw_X,)):
             return None  # the kernel-tuning entry says the host scorer is faster at this row count: the caller runs it
         eng_mi = _product_mi_blocked(cp, raw_X, list(col_specs), y, nbins, basis)
-        # RAW baseline through the SAME resident plug-in (uploaded once via the operand cache). The host scorer's
-        # _mi_classif_batch(raw_X) under STRICT already routes here; reproducing it keeps the baseline - and thus
-        # the uplift ratio + the abs-MI floor - selection-equivalent.
+        # RAW baseline through the SAME resident plug-in (uploaded once via the operand cache). The host scorer's _mi_classif_batch(raw_X) under STRICT already routes
+        # here; reproducing it keeps the baseline - and thus the uplift ratio + the abs-MI floor - selection-equivalent.
         raw_cols = list(raw_X.columns)
         from .._fe_usability_signal import _crit_np_dtype
         _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust; baseline matrix + resident cache share one dtype
         raw_np = np.ascontiguousarray(raw_X.to_numpy(dtype=_dt))
-        # DEVICE-ASSEMBLE the raw baseline from its per-column resident operands: each raw column is already
-        # uploaded once by the basis builders, so stacking the resident columns content-hits the cache and the
-        # whole (n, k) matrix never crosses H2D (vs the prior single whole-matrix upload, a distinct blob that
-        # never deduped). Column j is raw_X[raw_cols[j]] verbatim -> same bytes -> selection-identical.
+        # DEVICE-ASSEMBLE the raw baseline from its per-column resident operands: each raw column is already uploaded once by the basis builders, so stacking the resident
+        # columns content-hits the cache and the whole (n, k) matrix never crosses H2D (vs the prior single whole-matrix upload, a distinct blob that never deduped).
+        # Column j is raw_X[raw_cols[j]] verbatim -> same bytes -> selection-identical.
         raw_mi_map = _raw_baseline_mi(cp, raw_np, raw_cols, y, nbins, _dt)
         return raw_mi_map, eng_mi
     except Exception as _exc:
+        reraise_oom(_exc)
         log_throttle(logger, "_gpu_resident_cross_basis.raw_and_product_mi_resident", logging.WARNING, "raw_and_product_mi_resident: GPU path failed (%s); host fallback", _exc)
         return None

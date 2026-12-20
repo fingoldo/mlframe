@@ -1,17 +1,14 @@
-"""Round-4 A5-4 per_model_emit: does emitting a DIFFERENT feature set per downstream FAMILY beat the
-shared one-size-fits-all set ON SPLIT-SIGNAL data?
+"""Round-4 A5-4 per_model_emit: does emitting a DIFFERENT feature set per downstream FAMILY beat the shared one-size-fits-all set ON SPLIT-SIGNAL data?
 
-The production HybridSelector emits ONE `raw_selected_` set S consumed by every downstream model. Round-3
-validated "one-size-fits-all" only on the FE-saturated easy bed (everything at ceiling). On SPLIT-SIGNAL
-regimes (hard_synth, madelon) it is UNTESTED. Hypothesis: linear (logit) and tree (lgbm) downstreams want
-DIFFERENT sets -- logit benefits from the engineered/tprod interaction COLUMNS + a harder de-collinearized
-set (1 rep/cluster); lgbm tolerates redundancy and wants the RAW operands that built those products.
+The production HybridSelector emits ONE `raw_selected_` set S consumed by every downstream model. Round-3 validated "one-size-fits-all" only on the FE-saturated
+easy bed (everything at ceiling). On SPLIT-SIGNAL regimes (hard_synth, madelon) it is UNTESTED. Hypothesis: linear (logit) and tree (lgbm) downstreams want
+DIFFERENT sets -- logit benefits from the engineered/tprod interaction COLUMNS + a harder de-collinearized set (1 rep/cluster); lgbm tolerates redundancy and
+wants the RAW operands that built those products.
 
 Method (NO re-fit -- all sets derive from ONE fitted HybridSelector state per (bed, seed)):
   baseline  = shared S: every downstream scored on h.raw_selected_  (exactly the production behavior).
   per-family: each family gets ITS OWN set, derived from the stashed fi_ / members_ / cluster_of_ /
-              member_selections_ / _Xaug_ columns; each model scored on its set; the per-family MEAN is the
-              average of (logit on its set, lgbm on its set, knn on its set).
+              member_selections_ / _Xaug_ columns; each model scored on its set; the per-family MEAN is the average of (logit on its set, lgbm on its set, knn on its set).
 
 Per-family rules (2-3 each, all measured):
   LINEAR  L1 eng_decollin : S, force-add every engineered/tprod col that cleared the FI prescreen, then keep
@@ -80,9 +77,8 @@ def _knn_auc(Xtr, Xte, ytr, yte):
 
 
 class PerModelHybrid(HybridSelector):
-    """Hybrid that derives per-family feature sets from the fitted state (no re-fit). All helpers are pure
-    functions of fi_ / members_ / cluster_of_ / member_selections_ / _eng_rename / _tree_prod_* and the
-    augmented column list."""
+    """Hybrid that derives per-family feature sets from the fitted state (no re-fit). All helpers are pure functions of fi_ / members_ / cluster_of_ /
+    member_selections_ / _eng_rename / _tree_prod_* and the augmented column list."""
 
     # -------- introspection over the fitted state
     def _engineered_cols(self):
@@ -117,9 +113,8 @@ class PerModelHybrid(HybridSelector):
         cons = [self.fi_.get(self._top_fi_rep(r, cols), 0.0) for r, n in vc.items() if n >= 2]
         return float(np.median(cons)) if cons else float("-inf")
 
-    # The fitted state on split-signal beds (verified on hard_synth): the ONLY corr-cluster with >1 member is the
-    # redundant block; S already collapses it to one rep AND already carries every engineered col. So the genuine
-    # per-family divergence is NOT "force engineered / harder de-collinearize" (S already does both) but:
+    # The fitted state on split-signal beds (verified on hard_synth): the ONLY corr-cluster with >1 member is the redundant block; S already collapses it to one rep
+    # AND already carries every engineered col. So the genuine per-family divergence is NOT "force engineered / harder de-collinearize" (S already does both) but:
     #   * LINEAR / KNN are hurt by the single-vote NOISE leaks S admits under vote=1 -> they want a CLEANER set
     #     (consensus-only, or FI-floored single-vote) while still keeping the engineered interaction columns.
     #   * TREE tolerates noise + redundancy -> it can take S verbatim, or even the EXPANDED redundant copies + the
@@ -190,9 +185,8 @@ class PerModelHybrid(HybridSelector):
         """Control: the shared production selection S (lgbm on exactly what every model gets today)."""
         return list(self.raw_selected_)
 
-    # -------- KNN family (most noise/redundancy sensitive; wants the tightest clean de-collinearized set)
-    # Identical selection logic to set_linear_consensus_eng today (both want consensus-only + engineered);
-    # kept as a distinct name because the two families are conceptually separate call sites that may diverge.
+    # -------- KNN family (most noise/redundancy sensitive; wants the tightest clean de-collinearized set) Identical selection logic to set_linear_consensus_eng today
+    # (both want consensus-only + engineered); kept as a distinct name because the two families are conceptually separate call sites that may diverge.
     set_knn_consensus_clean = set_linear_consensus_eng
 
 
@@ -223,9 +217,8 @@ def run_bed(name, X, y, seed):
     base_knn = auc(_knn_auc, S)
     base_mean = round(float(np.mean([base_lgbm, base_logit, base_knn])), 4)
 
-    # per-family: each model on its own set. Picking the best per family from its candidate sets is NOT allowed
-    # (that would be test-set leakage). We FIX one rule per family a priori but report all rule AUCs so the
-    # reader sees the spread; the per-family MEAN uses the designated default rule per family:
+    # per-family: each model on its own set. Picking the best per family from its candidate sets is NOT allowed (that would be test-set leakage). We FIX one rule per
+    # family a priori but report all rule AUCs so the reader sees the spread; the per-family MEAN uses the designated default rule per family:
     #   linear -> L1 (consensus_eng), tree -> T1 (expand_operands), knn -> K1 (consensus_clean).
     pf_logit_L1 = auc(_logit_auc, L1)
     pf_logit_L2 = auc(_logit_auc, L2)

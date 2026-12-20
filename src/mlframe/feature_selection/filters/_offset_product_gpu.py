@@ -259,7 +259,8 @@ def scan_offset_products_gpu(U: Any, tasks: np.ndarray, yr: Any, ycodes: Any, ky
     """Score every task on the device; returns host ``(out_shift (T, 2), out_mi (T, 2, 1 + N_BASELINES))`` like the CPU scan, or ``None`` when it does not apply.
 
     ``U``: ``(m, nu, n)`` double (device or host); ``tasks``: ``(T, 4)`` ints ``(col_u, col_v, unary_u, unary_v)``; ``yr``: rank-scaled target; ``ycodes``: class codes in ``[0, ky)``;
-    ``clips``: ``(m, nu, 2)`` winsorisation bounds. ``None`` for a target with so many classes that the six joint histograms exceed the shared-memory budget or ``nb`` above 32."""
+    ``clips``: ``(m, nu, 2)`` winsorisation bounds. ``None`` for a target with so many classes that the six joint histograms exceed the shared-memory budget or ``nb`` above 32.
+    """
     import cupy as cp
 
     if nb > 32 or nb < 2 or _shared_bytes(nb, ky) > _SHARED_BUDGET:

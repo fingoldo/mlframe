@@ -1,15 +1,13 @@
 """Per-chart-type wall time for everything the suite renders.
 
-At the default settings a run draws hundreds of figures across dozens of chart types, and until now the only
-visible number was the total time of the phase that contained them. That is enough to know the report is slow
-and not enough to know WHICH chart to cap, cache or drop -- a production run spent longer on post-fit diagnostics
-than on the model fit itself, with no way to attribute it.
+At the default settings a run draws hundreds of figures across dozens of chart types, and until now the only visible number was the total time of the phase that
+contained them. That is enough to know the report is slow and not enough to know WHICH chart to cap, cache or drop -- a production run spent longer on post-fit
+diagnostics than on the model fit itself, with no way to attribute it.
 
-The key is derived from the output path -- the file stem with the backend tag and any numeric/hex disambiguator
-stripped -- rather than passed by each of the ~100 call sites. That means a chart drawn once per target appears
-as one row per target (``calibration_y_dummy`` and ``calibration_y_price`` stay separate). Collapsing those would
-mean guessing which part of a stem is the target name, and a wrong guess merges two genuinely different charts;
-the per-target rows sort next to each other anyway, so the cost of a family is still readable off the table.
+The key is derived from the output path -- the file stem with the backend tag and any numeric/hex disambiguator stripped -- rather than passed by each of the
+~100 call sites. That means a chart drawn once per target appears as one row per target (``calibration_y_dummy`` and ``calibration_y_price`` stay separate).
+Collapsing those would mean guessing which part of a stem is the target name, and a wrong guess merges two genuinely different charts; the per-target rows sort
+next to each other anyway, so the cost of a family is still readable off the table.
 
 Timings accumulate process-wide behind a lock (renders run on a thread pool), and are stamped into
 ``metadata["chart_timings"]`` plus logged as a table at the end of a suite.

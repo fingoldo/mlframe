@@ -315,14 +315,11 @@ class TestMakeTrainTestSplitAgingLimit:
         """Test that invalid aging limit values raise errors.
 
         Contract (see ``splitting.py`` ~line 80): ``trainset_aging_limit``
-        must be in the OPEN interval (0, 1). Both boundary values reject
-        deliberately:
+        must be in the OPEN interval (0, 1). Both boundary values reject deliberately:
           * 0.0 means "keep zero of training data" — unusable
-          * 1.0 means "keep all training data" — indistinguishable from
-            passing None, but the explicit None path is preferred so the
-            rejection forces the caller to be explicit.
-        This test was previously in the test's "no-op" branch (pre
-        2026-04-21); aligned with code on that date.
+          * 1.0 means "keep all training data" — indistinguishable from passing None, but the explicit None path is preferred so the rejection forces the caller to be
+            explicit.
+        This test was previously in the test's "no-op" branch (pre 2026-04-21); aligned with code on that date.
         """
         df = pd.DataFrame({"feature": np.arange(100)})
         timestamps = pd.Series(pd.date_range("2023-01-01", periods=100, freq="1h"))
@@ -378,9 +375,8 @@ class TestMakeTrainTestSplitEdgeCases:
         """Test splitting a single-sample dataset."""
         df = pd.DataFrame({"feature": [1.0]})
 
-        # sklearn's train_test_split can't handle single sample with fractional sizes
-        # This is expected behavior - splitting a single sample is not well-defined
-        # Test that sklearn raises an appropriate error
+        # sklearn's train_test_split can't handle single sample with fractional sizes This is expected behavior - splitting a single sample is not well-defined Test that
+        # sklearn raises an appropriate error
         with pytest.raises((ValueError, Exception)):
             make_train_test_split(df, test_size=0.2, val_size=0.1, random_seed=42)
 
@@ -493,8 +489,7 @@ class TestMakeTrainTestSplitValidation:
         """Test behavior with empty DataFrame."""
         df = pd.DataFrame({"feature": []})
 
-        # sklearn's train_test_split raises ValueError for empty input
-        # This is expected behavior - splitting empty data is not well-defined
+        # sklearn's train_test_split raises ValueError for empty input This is expected behavior - splitting empty data is not well-defined
         with pytest.raises(ValueError, match="empty"):
             make_train_test_split(df, test_size=0.2, val_size=0.1, random_seed=42)
 
@@ -520,14 +515,10 @@ class TestValPlacementBackward:
     Contract per :class:`~mlframe.training.configs.TrainingSplitConfig`:
       * forward  (default): ``[train]  [val]  [test]`` on the timeline
       * backward          : ``[val]    [train] [test]`` on the timeline
-      * TEST is always the newest block — we don't touch the caller's
-        deployment proxy.
-      * Backward is only meaningful with timestamps; without them it
-        silently falls back to forward (no-op).
-      * Combined with ``trainset_aging_limit`` it MUST raise — aging
-        trims the oldest train rows, which are exactly the ones
-        adjacent to a backward-placed val, silently defeating the
-        gap-mirror intent.
+      * TEST is always the newest block — we don't touch the caller's deployment proxy.
+      * Backward is only meaningful with timestamps; without them it silently falls back to forward (no-op).
+      * Combined with ``trainset_aging_limit`` it MUST raise — aging trims the oldest train rows, which are exactly the ones adjacent to a backward-placed val,
+        silently defeating the gap-mirror intent.
     """
 
     @staticmethod
@@ -539,9 +530,8 @@ class TestValPlacementBackward:
         return df, ts
 
     def test_backward_puts_val_before_train_before_test_on_timeline(self):
-        """The spine-of-the-feature invariant: val.max_ts < train.min_ts <
-        test.min_ts. Forward (default) must NOT satisfy this ordering
-        (we check both to make the test catch accidental swaps)."""
+        """The spine-of-the-feature invariant: val.max_ts < train.min_ts < test.min_ts. Forward (default) must NOT satisfy this ordering (we check both to make the test
+        catch accidental swaps)."""
         df, ts = self._make_daily_df(n_days=20, rows_per_day=10)
 
         # Backward
@@ -579,8 +569,7 @@ class TestValPlacementBackward:
         assert ts.iloc[va2].max() < ts.iloc[te2].min(), "forward: val→test"
 
     def test_backward_preserves_row_totals(self):
-        """Placement is a re-arrangement, not a reduction — the union of
-        the three splits must still cover exactly the row set."""
+        """Placement is a re-arrangement, not a reduction — the union of the three splits must still cover exactly the row set."""
         df, ts = self._make_daily_df(n_days=20, rows_per_day=5)
         tr, va, te, *_ = make_train_test_split(
             df,
@@ -595,9 +584,8 @@ class TestValPlacementBackward:
         assert union.tolist() == list(range(len(df))), f"backward-placement split lost or double-assigned rows: got {len(union)}, expected {len(df)}"
 
     def test_backward_wholeday_and_row_based_agree_on_ordering(self):
-        """Both the whole-day branch and the row-based branch must honour
-        ``val_placement="backward"``. Historical bug class: a Literal
-        arg read in one branch and ignored in the other."""
+        """Both the whole-day branch and the row-based branch must honour ``val_placement="backward"``. Historical bug class: a Literal arg read in one branch and ignored
+        in the other."""
         df, ts = self._make_daily_df(n_days=30, rows_per_day=1)
 
         tr_d, va_d, te_d, *_ = make_train_test_split(
@@ -627,9 +615,7 @@ class TestValPlacementBackward:
             assert ts.iloc[tr].max() < ts.iloc[te].min(), f"{label} branch"
 
     def test_backward_without_timestamps_is_a_noop(self):
-        """No timestamps → no meaningful 'before / after' → backward must
-        degrade silently to the sklearn shuffle path rather than crash.
-        """
+        """No timestamps → no meaningful 'before / after' → backward must degrade silently to the sklearn shuffle path rather than crash."""
         df = pd.DataFrame({"x": range(200)})
         tr, va, te, *_ = make_train_test_split(
             df,
@@ -643,9 +629,8 @@ class TestValPlacementBackward:
         assert union.tolist() == list(range(len(df)))
 
     def test_backward_with_aging_limit_raises(self):
-        """Explicit guard: aging + backward are incompatible because
-        aging trims the oldest train rows, which in backward are the
-        very rows adjacent to val — defeats the gap-mirror."""
+        """Explicit guard: aging + backward are incompatible because aging trims the oldest train rows, which in backward are the very rows adjacent to val — defeats the
+        gap-mirror."""
         df, ts = self._make_daily_df(n_days=20, rows_per_day=5)
         with pytest.raises(ValueError, match="aging"):
             make_train_test_split(
@@ -659,8 +644,7 @@ class TestValPlacementBackward:
             )
 
     def test_unknown_placement_raises(self):
-        """Typo / unsupported value must fail at the boundary, not
-        silently fall through to forward."""
+        """Typo / unsupported value must fail at the boundary, not silently fall through to forward."""
         df, ts = self._make_daily_df(n_days=10, rows_per_day=5)
         with pytest.raises(ValueError, match="val_placement"):
             make_train_test_split(
@@ -672,10 +656,8 @@ class TestValPlacementBackward:
             )
 
     def test_shuffled_and_sequential_val_both_supported(self):
-        """Backward must still work when val is partially shuffled
-        (val_sequential_fraction < 1.0). The sequential block goes to
-        the OLDEST end; the shuffled portion is drawn from the train
-        remainder (not from test). No row leaks into both splits."""
+        """Backward must still work when val is partially shuffled (val_sequential_fraction < 1.0). The sequential block goes to the OLDEST end; the shuffled portion is
+        drawn from the train remainder (not from test). No row leaks into both splits."""
         df, ts = self._make_daily_df(n_days=20, rows_per_day=10)
         tr, va, te, *_ = make_train_test_split(
             df,
@@ -710,18 +692,12 @@ class TestValPlacementBackward:
             TrainingSplitConfig(val_placement="middle")
 
     def test_backward_emits_visible_log_line(self, caplog):
-        """When the caller passes ``val_placement='backward'`` and the
-        function actually honours it, an INFO line announcing the
-        Mazzanti layout is emitted. This is the line a user can grep
-        for to confirm the config reached the splitter.
+        """When the caller passes ``val_placement='backward'`` and the function actually honours it, an INFO line announcing the Mazzanti layout is emitted. This is the
+        line a user can grep for to confirm the config reached the splitter.
 
-        Regression sensor for 2026-04-24: a user reported a forward-
-        looking split log even after passing ``val_placement='backward'``;
-        without this diagnostic line there was no way to tell from logs
-        alone whether the value reached ``make_train_test_split``,
-        was downgraded by the no-timestamps fallback, or was honoured
-        but produced layout that still looked "forward-ish" because
-        of shuffled portions.
+        Regression sensor for 2026-04-24: a user reported a forward-looking split log even after passing ``val_placement='backward'``; without this diagnostic line
+        there was no way to tell from logs alone whether the value reached ``make_train_test_split``, was downgraded by the no-timestamps fallback, or was honoured but
+        produced layout that still looked "forward-ish" because of shuffled portions.
         """
         import logging as _logging
 
@@ -743,9 +719,8 @@ class TestValPlacementBackward:
 
     def test_backward_downgrade_emits_visible_warning(self, caplog):
         """Defensive: when caller asks for backward but the function
-        downgrades it (no timestamps / val_size=0), a log line announces
-        the downgrade with the reason. The user has no other way to
-        notice that backward silently became forward."""
+        downgrades it (no timestamps / val_size=0), a log line announces the downgrade with the reason. The user has no other way to notice that backward silently
+        became forward."""
         import logging as _logging
 
         df = pd.DataFrame({"x": range(200)})
@@ -761,16 +736,12 @@ class TestValPlacementBackward:
         assert any("downgraded" in m and "backward" in m for m in msgs), f"backward downgrade must emit a visible WARN/INFO line; captured: {msgs}"
 
     def test_forward_does_not_emit_placement_line(self, caplog):
-        """Forward (default) — no *downgrade* placement-line. The downgrade-
-        line only fires for backward (the one with the trade-off the user
-        opted into). Avoids polluting every existing forward run with a
-        scary-looking warning.
+        """Forward (default) — no *downgrade* placement-line. The downgrade-line only fires for backward (the one with the trade-off the user opted into). Avoids polluting
+        every existing forward run with a scary-looking warning.
 
-        Production also emits an informational "Temporal layout" INFO when
-        timestamps are supplied (intentional: surfaces train/val/test
-        ranges + gaps so the time-series user sees the layout at a glance).
-        That informational line is benign and outside the placement-line
-        concept this test guards against -- match only the downgrade form.
+        Production also emits an informational "Temporal layout" INFO when timestamps are supplied (intentional: surfaces train/val/test ranges + gaps so the
+        time-series user sees the layout at a glance). That informational line is benign and outside the placement-line concept this test guards against -- match only
+        the downgrade form.
         """
         import logging as _logging
 
@@ -785,11 +756,8 @@ class TestValPlacementBackward:
             val_placement="forward",
         )
         msgs = [r.getMessage() for r in caplog.records if r.name == "mlframe.training.splitting"]
-        # Downgrade-line is the form ``val_placement=%r requested but
-        # downgraded to %r`` -- forward (already the default) cannot
-        # produce that downgrade message. Pin the absence of "downgraded"
-        # (the specific downgrade-line vocabulary), not all occurrences
-        # of "val_placement=" or "Mazzanti" (which appear in the benign
+        # Downgrade-line is the form ``val_placement=%r requested but downgraded to %r`` -- forward (already the default) cannot produce that downgrade message. Pin the
+        # absence of "downgraded" (the specific downgrade-line vocabulary), not all occurrences of "val_placement=" or "Mazzanti" (which appear in the benign
         # informational "Temporal layout" line).
         assert not any("downgraded" in m for m in msgs), f"forward (default) must NOT emit a downgrade placement-line; captured: {msgs}"
 
@@ -800,28 +768,19 @@ class TestValPlacementBackward:
 
 
 class TestValPlacementBackwardIntegration:
-    """End-to-end validation of the ``val_placement="backward"`` path
-    through ``train_mlframe_models_suite``. Verifies:
+    """End-to-end validation of the ``val_placement="backward"`` path through ``train_mlframe_models_suite``. Verifies:
 
-      * The split artefacts recorded in the returned metadata preserve
-        the backward ordering (val → train → test on the timeline).
-      * The suite completes training on a cb-only run under backward
-        placement (no crash from downstream code misreading the
-        layout).
-      * The recency-conflict WARN fires when backward placement and a
-        non-uniform weighting schema are combined.
+      * The split artefacts recorded in the returned metadata preserve the backward ordering (val → train → test on the timeline).
+      * The suite completes training on a cb-only run under backward placement (no crash from downstream code misreading the layout).
+      * The recency-conflict WARN fires when backward placement and a non-uniform weighting schema are combined.
     """
 
     @staticmethod
     def _make_temporal_polars_frame(n_days: int = 60, rows_per_day: int = 10):
-        """Polars frame with a Datetime-typed ``ts`` column for the suite
-        to split on. A proper datetime dtype is load-bearing — the
-        splitting path uses ``pd.to_datetime(timestamps).dt.floor('D')``
-        which fails (or yields NaT) on object / string timestamps.
+        """Polars frame with a Datetime-typed ``ts`` column for the suite to split on. A proper datetime dtype is load-bearing — the splitting path uses
+        ``pd.to_datetime(timestamps).dt.floor('D')`` which fails (or yields NaT) on object / string timestamps.
 
-        Lightweight schema (one Enum cat + two numeric floats + binary
-        target) — complex enough to exercise the polars fastpath but fast
-        enough for CI.
+        Lightweight schema (one Enum cat + two numeric floats + binary target) — complex enough to exercise the polars fastpath but fast enough for CI.
         """
         import polars as pl
 
@@ -841,9 +800,7 @@ class TestValPlacementBackwardIntegration:
         )
 
     def test_suite_with_backward_placement_orders_splits_correctly(self, tmp_path):
-        """Smoke-plus-invariant: run the full suite with
-        ``val_placement="backward"`` and check the metadata reports
-        val-dates before train-dates before test-dates."""
+        """Smoke-plus-invariant: run the full suite with ``val_placement="backward"`` and check the metadata reports val-dates before train-dates before test-dates."""
         import datetime as _dt
         import re
 
@@ -862,9 +819,8 @@ class TestValPlacementBackwardIntegration:
             regression=False,
             ts_field="ts",
         )
-        # Disable recency weighting on the extractor so the conflict WARN
-        # doesn't fire in this happy-path test (it gets its own coverage
-        # in ``test_backward_placement_warns_when_recency_active`` below).
+        # Disable recency weighting on the extractor so the conflict WARN doesn't fire in this happy-path test (it gets its own coverage in
+        # ``test_backward_placement_warns_when_recency_active`` below).
         fte.use_recency_weighting = False
 
         split_cfg = TrainingSplitConfig(
@@ -895,10 +851,8 @@ class TestValPlacementBackwardIntegration:
         )
         assert models, "suite returned no trained models"
 
-        # ``*_details`` strings render as YYYY-MM-DD/YYYY-MM-DD (see
-        # ``_build_details`` / train branch in splitting.py). Parse them
-        # and assert the Mazzanti ordering: val.max < train.min,
-        # train.max < test.min. This is the actual contract-under-test.
+        # ``*_details`` strings render as YYYY-MM-DD/YYYY-MM-DD (see ``_build_details`` / train branch in splitting.py). Parse them and assert the Mazzanti ordering:
+        # val.max < train.min, train.max < test.min. This is the actual contract-under-test.
         train_d = metadata.get("train_details", "")
         val_d = metadata.get("val_details", "")
         test_d = metadata.get("test_details", "")
@@ -920,9 +874,7 @@ class TestValPlacementBackwardIntegration:
 
     def test_forward_integration_still_works(self, tmp_path):
         """Regression: making ``val_placement`` configurable must NOT
-        break the default forward path. Identical setup with
-        ``val_placement="forward"`` produces the conventional
-        ``[train] [val] [test]`` ordering."""
+        break the default forward path. Identical setup with ``val_placement="forward"`` produces the conventional ``[train] [val] [test]`` ordering."""
         import datetime as _dt
         import re
 
@@ -985,11 +937,8 @@ class TestValPlacementBackwardIntegration:
         assert val_max <= test_min
 
     def test_backward_placement_warns_when_recency_active(self, tmp_path, caplog):
-        """Integration check of the recency-conflict WARN emitted by
-        core.py. Running with ``val_placement="backward"`` AND
-        ``use_recency_weighting=True`` must produce a visible warning —
-        the two are conceptually inverted and the user should be told
-        so rather than getting a silently wrong early-stopping signal.
+        """Integration check of the recency-conflict WARN emitted by core.py. Running with ``val_placement="backward"`` AND ``use_recency_weighting=True`` must produce a
+        visible warning — the two are conceptually inverted and the user should be told so rather than getting a silently wrong early-stopping signal.
         """
         import logging as _logging
 
@@ -1003,8 +952,7 @@ class TestValPlacementBackwardIntegration:
         from .shared import TimestampedFeaturesExtractor as SimpleFeaturesAndTargetsExtractor
 
         pl_df = self._make_temporal_polars_frame(n_days=60, rows_per_day=8)
-        # Inject a concrete recency weight schema into the test extractor
-        # so the conflict WARN has something non-uniform to fire on.
+        # Inject a concrete recency weight schema into the test extractor so the conflict WARN has something non-uniform to fire on.
         n_rows = pl_df.height
         recency_weights = np.linspace(0.1, 1.0, n_rows).astype(np.float32)
         fte = SimpleFeaturesAndTargetsExtractor(
@@ -1049,12 +997,9 @@ class TestValPlacementBackwardIntegration:
             and "backward" in r.getMessage().lower()
             and ("recency" in r.getMessage().lower() or "non-uniform" in r.getMessage().lower())
         ]
-        # Behavioural assertion: the conflict WARN must fire when val_placement='backward'
-        # AND a non-uniform sample-weight schema is active. If the shared test extractor in
-        # this CI build does not emit a recency schema, we cannot exercise the conflict --
-        # but we still demand the WARN be observed end-to-end. NOTE: when this test fails on
-        # an extractor that emits no recency schema, fix is to widen the extractor under test
-        # (add a recency schema) rather than re-mask via source-grep skip.
+        # Behavioural assertion: the conflict WARN must fire when val_placement='backward' AND a non-uniform sample-weight schema is active. If the shared test extractor
+        # in this CI build does not emit a recency schema, we cannot exercise the conflict -- but we still demand the WARN be observed end-to-end. NOTE: when this test
+        # fails on an extractor that emits no recency schema, fix is to widen the extractor under test (add a recency schema) rather than re-mask via source-grep skip.
         assert conflict_warns, (
             "expected backward/recency conflict WARN; if the test extractor in this build "
             "does not emit a recency schema, extend the extractor fixture rather than masking "
@@ -1063,12 +1008,9 @@ class TestValPlacementBackwardIntegration:
 
 
 # ============================================================================
-# Group-aware splitting (groups= parameter + TrainingSplitConfig.use_groups
-# wiring through train_mlframe_models_suite). Critical for non-IID data
-# (wells, users, sessions, patients): one group must never straddle
-# train/val/test, otherwise the model memorises the group rather than the
-# underlying signal -- a silent failure mode that only surfaces as a
-# val-vs-production gap once deployed.
+# Group-aware splitting (groups= parameter + TrainingSplitConfig.use_groups wiring through train_mlframe_models_suite). Critical for non-IID data (wells, users,
+# sessions, patients): one group must never straddle train/val/test, otherwise the model memorises the group rather than the underlying signal -- a silent failure
+# mode that only surfaces as a val-vs-production gap once deployed.
 # ============================================================================
 
 
@@ -1077,9 +1019,7 @@ class TestMakeTrainTestSplitGroups:
 
     @pytest.fixture
     def grouped_df(self):
-        """30 groups × 50 rows = 1500 rows. Enough rows that the
-        20%/20%/60% split lands a non-trivial number of groups in each
-        of train/val/test."""
+        """30 groups × 50 rows = 1500 rows. Enough rows that the 20%/20%/60% split lands a non-trivial number of groups in each of train/val/test."""
         rng = np.random.default_rng(42)
         n_groups = 30
         rows_per_group = 50
@@ -1089,8 +1029,7 @@ class TestMakeTrainTestSplitGroups:
         return df, groups
 
     def test_groups_no_overlap_across_splits(self, grouped_df):
-        """No group appears in two different splits simultaneously --
-        the core invariant of GroupShuffleSplit-driven splitting."""
+        """No group appears in two different splits simultaneously -- the core invariant of GroupShuffleSplit-driven splitting."""
         df, groups = grouped_df
 
         train_idx, val_idx, test_idx, *_ = make_train_test_split(
@@ -1109,9 +1048,8 @@ class TestMakeTrainTestSplitGroups:
         assert not (val_groups & test_groups), f"val and test share groups: {sorted(val_groups & test_groups)}"
 
     def test_groups_full_coverage(self, grouped_df):
-        """All rows accounted for, no duplicates, every group lands
-        somewhere. Catches the failure mode where GroupShuffleSplit's
-        return value is misinterpreted as positions vs. labels."""
+        """All rows accounted for, no duplicates, every group lands somewhere. Catches the failure mode where GroupShuffleSplit's return value is misinterpreted as
+        positions vs. labels."""
         df, groups = grouped_df
 
         train_idx, val_idx, test_idx, *_ = make_train_test_split(
@@ -1154,9 +1092,8 @@ class TestMakeTrainTestSplitGroups:
         np.testing.assert_array_equal(a[2], b[2])
 
     def test_groups_changes_split_vs_iid(self, grouped_df):
-        """Group-aware split must differ from a plain shuffle split on
-        the same data (sanity that ``groups=`` actually engages the
-        GroupShuffleSplit path rather than falling through to IID)."""
+        """Group-aware split must differ from a plain shuffle split on the same data (sanity that ``groups=`` actually engages the GroupShuffleSplit path rather than
+        falling through to IID)."""
         df, groups = grouped_df
 
         grouped = make_train_test_split(
@@ -1175,8 +1112,7 @@ class TestMakeTrainTestSplitGroups:
             shuffle_val=True,
             random_seed=42,
         )
-        # Different test indices is the cleanest signal: GroupShuffleSplit
-        # bunches whole groups together, IID does not.
+        # Different test indices is the cleanest signal: GroupShuffleSplit bunches whole groups together, IID does not.
         assert not np.array_equal(np.sort(grouped[2]), np.sort(iid[2])), "groups=... should produce a different test set than IID shuffle"
 
 
@@ -1184,26 +1120,21 @@ class TestTrainingSplitConfigUseGroups:
     """``TrainingSplitConfig.use_groups`` field plumbing."""
 
     def test_default_is_true(self):
-        """Default is opt-in: if the extractor produced ``group_ids``,
-        groups participate in splitting unless explicitly disabled."""
+        """Default is opt-in: if the extractor produced ``group_ids``, groups participate in splitting unless explicitly disabled."""
         from mlframe.training.configs import TrainingSplitConfig
 
         assert TrainingSplitConfig().use_groups is True
 
     def test_can_disable(self):
-        """Opt-out path -- e.g. when groups are needed for sample
-        weighting or post-hoc audit but should not constrain the split."""
+        """Opt-out path -- e.g. when groups are needed for sample weighting or post-hoc audit but should not constrain the split."""
         from mlframe.training.configs import TrainingSplitConfig
 
         cfg = TrainingSplitConfig(use_groups=False)
         assert cfg.use_groups is False
 
     def test_exclude_use_groups_from_dump(self):
-        """Contract that ``core.py`` relies on: ``use_groups`` is a
-        meta-field for split routing, not a splitter parameter --
-        ``model_dump(exclude={'use_groups'})`` must drop it cleanly so
-        the splitter (which does NOT take ``use_groups``) gets a valid
-        kwarg set when called via ``**split_config.model_dump(...)``."""
+        """Contract that ``core.py`` relies on: ``use_groups`` is a meta-field for split routing, not a splitter parameter -- ``model_dump(exclude={'use_groups'})`` must
+        drop it cleanly so the splitter (which does NOT take ``use_groups``) gets a valid kwarg set when called via ``**split_config.model_dump(...)``."""
         from mlframe.training.configs import TrainingSplitConfig
 
         cfg = TrainingSplitConfig(use_groups=True)
@@ -1215,15 +1146,12 @@ class TestTrainingSplitConfigUseGroups:
 
 
 class TestTrainMlframeModelsSuiteUseGroups:
-    """End-to-end wiring: ``group_ids`` extracted by the FTE reaches
-    ``make_train_test_split`` when ``use_groups=True`` (default), and is
-    suppressed when ``use_groups=False``.
+    """End-to-end wiring: ``group_ids`` extracted by the FTE reaches ``make_train_test_split`` when ``use_groups=True`` (default), and is suppressed when
+    ``use_groups=False``.
 
-    Implementation strategy: monkeypatch ``make_train_test_split`` in
-    the split-steps module (where the suite calls it) to capture the ``groups=`` argument and short-circuit to a
-    trivial 3-way split. This is much faster than a full training run
-    (no GBDT fitting) and more targeted than asserting via metadata,
-    which doesn't carry the raw groups array.
+    Implementation strategy: monkeypatch ``make_train_test_split`` in the split-steps module (where the suite calls it) to capture the ``groups=`` argument and
+    short-circuit to a trivial 3-way split. This is much faster than a full training run (no GBDT fitting) and more targeted than asserting via metadata, which
+    doesn't carry the raw groups array.
     """
 
     def _build_grouped_frame(self, n_groups=12, rows_per_group=20):
@@ -1239,13 +1167,10 @@ class TestTrainMlframeModelsSuiteUseGroups:
         )
 
     def _spy_split(self, monkeypatch, captured):
-        """Install a spy that captures the ``groups`` kwarg and returns
-        a deterministic 60/20/20 split so the rest of the suite can run.
+        """Install a spy that captures the ``groups`` kwarg and returns a deterministic 60/20/20 split so the rest of the suite can run.
 
-        The function that actually calls ``make_train_test_split`` lives in
-        ``_phase_helpers_fit_split`` (its own top-level ``from ..splitting import
-        make_train_test_split`` binding) -- ``_phase_helpers`` no longer imports
-        that name at all, so only the sibling needs patching.
+        The function that actually calls ``make_train_test_split`` lives in ``_phase_helpers_fit_split`` (its own top-level ``from ..splitting import
+        make_train_test_split`` binding) -- ``_phase_helpers`` no longer imports that name at all, so only the sibling needs patching.
         """
         from mlframe.training.core import _phase_helpers_split_steps as _ph_fs_mod
 
@@ -1258,8 +1183,7 @@ class TestTrainMlframeModelsSuiteUseGroups:
             test_idx = np.arange(n - n_test, n)
             val_idx = np.arange(n - n_test - n_val, n - n_test)
             train_idx = np.arange(0, n - n_test - n_val)
-            # make_train_test_split(return_calib=True) additionally returns a (calib_idx,
-            # calib_details) pair; the real caller always passes return_calib=True.
+            # make_train_test_split(return_calib=True) additionally returns a (calib_idx, calib_details) pair; the real caller always passes return_calib=True.
             if return_calib:
                 return train_idx, val_idx, test_idx, "", "", "", None, ""
             return train_idx, val_idx, test_idx, "", "", ""
@@ -1351,9 +1275,7 @@ class TestTrainMlframeModelsSuiteUseGroups:
 
     def test_no_group_field_passes_none(self, monkeypatch, tmp_path):
         """Regression: extractor without ``group_field`` produces no
-        groups. The new code path must NOT manufacture an empty groups
-        array -- splitter must receive ``None`` so the IID fallback
-        engages."""
+        groups. The new code path must NOT manufacture an empty groups array -- splitter must receive ``None`` so the IID fallback engages."""
         from mlframe.training.core import train_mlframe_models_suite
         from mlframe.training import (
             TrainingSplitConfig,

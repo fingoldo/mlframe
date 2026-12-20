@@ -20,6 +20,7 @@ import numpy as np
 
 from ._fe_usability_signal import _crit_np_dtype
 from ._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,7 @@ def prepare_columns(columns: "list[np.ndarray]") -> "tuple[list[np.ndarray], np.
     return kept, gm
 
 
+@oom_resilient
 def cat_num_block_device(
     inverse: np.ndarray, n_cats: int, fold_ids: np.ndarray, columns: "list[np.ndarray]", n_folds: int, smoothing: float, *, global_means: "np.ndarray | None" = None, dev_cache: "dict | None" = None, block_key: Any = None
 ) -> "Optional[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]":
@@ -91,6 +93,7 @@ def cat_num_block_device(
         resid = cp.where(valid, x - oof, 0.0).astype(crit)
         return cp.asnumpy(resid), cp.asnumpy(tot_s), cp.asnumpy(tot_c), gm
     except Exception as exc:  # no device / out of memory: the host fit answers
+        reraise_oom(exc)
         from mlframe.utils.log_throttle import log_throttle
 
         log_throttle(logger, "cat_num_interaction_gpu_unavailable", logging.WARNING, "cat x num device fit unavailable (%s: %s); the host fit runs per pair", type(exc).__name__, exc)
@@ -132,7 +135,8 @@ def _sweep_device(frame: Any, y: Any, cat: str, nums: "list[str]") -> np.ndarray
     from ._target_encoding_fe import _column_to_str, sorted_string_codes
 
     uniq, inverse = sorted_string_codes(_column_to_str(frame[cat]))
-    got = cat_num_block_device(inverse, int(uniq.shape[0]), _fold_ids(len(frame)), [frame[c].to_numpy() for c in nums], 5, 10.0)
+    from ._fe_frame_ops import fe_column_values
+    got = cat_num_block_device(inverse, int(uniq.shape[0]), _fold_ids(len(frame)), [fe_column_values(frame, c) for c in nums], 5, 10.0)
     if got is None:
         raise RuntimeError("cat_num_interaction_backend: the device path declined the sweep input")
     return np.asarray(got[0].T, dtype=np.float64)  # Intentional float64: comparison matrix

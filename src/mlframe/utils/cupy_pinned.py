@@ -11,12 +11,21 @@ Two problems with that default on a RAM-tight host:
 The policy wraps cupy's pinned allocator: requests above ``MLFRAME_PINNED_STAGING_MAX_MB`` and any failed allocation are
 reported as ``cudaErrorMemoryAllocation``, which makes cupy take its own synchronous-copy path. The default cap is 0: staging was slower at
 every measured size, so pinned memory is kept for sources that are page-locked from the start (no staging copy), where it can be faster.
+
+The synchronous copy does not always return at once: a pageable upload above about 2 MB waits until the GPU queue ahead of it has drained (2048 KB returned
+in 0.28 ms and 3072 KB in 603 ms behind 0.6 s of queued kernels; a pinned 16 MB upload returned in 1.4 ms). Staging everything did not pay at the fit level
+all the same: 100000 x 1000 warm cooled fits, cap 1024 MB against 0, took 149.6 / 147.5 s against 153.0 s (inside the run-to-run spread) with GPU
+utilisation 54.6 % against 57.1 % and 160-690 MB more host RAM at the low point, so the cap stays 0.
 """
 
 from __future__ import annotations
 
 import logging
 import threading
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import numpy as np
 
 from mlframe.utils.env_flags import env_int
 from mlframe.utils.warning_filters import install_filter_once
@@ -26,6 +35,7 @@ logger = logging.getLogger(__name__)
 _CUDA_ERROR_MEMORY_ALLOCATION = 2
 _installed = False
 _install_lock = threading.Lock()
+_PINNED_POOL: list = []  # the pinned pool of the policy and of the explicit buffers (one entry once made)
 
 
 def _make_pool(pinned_memory):
@@ -53,7 +63,7 @@ def _install_locked() -> None:
         logger.debug("pinned policy not installed: %s", e)
         return
     cap = env_int("MLFRAME_PINNED_STAGING_MAX_MB", 0, minimum=0) << 20
-    pool = _make_pool(pinned_memory)
+    pool = _pool(pinned_memory)
 
     def _alloc(nbytes: int):
         """Pinned block from the pool, or the out-of-memory status that sends cupy to its synchronous pageable copy."""
@@ -71,4 +81,35 @@ def _install_locked() -> None:
     _installed = True
 
 
-__all__ = ["install_pinned_policy"]
+def _pool(pinned_memory: Any) -> Any:
+    """The one pinned pool of the process (made on first use, under ``_install_lock`` for a first use outside the install)."""
+    if not _PINNED_POOL:
+        _PINNED_POOL.append(_make_pool(pinned_memory))
+    return _PINNED_POOL[0]
+
+
+def alloc_pinned(nbytes: int) -> Any:
+    """Page-locked host memory for a buffer its caller fills or reads itself (a staging buffer of its own, a D2H target), from the policy's pool and not subject to the staging cap.
+
+    The cap is for cupy's implicit staging copy of a pageable source (see the module docstring); with it installed ``cupy.cuda.alloc_pinned_memory`` and ``cupyx.empty_pinned`` go through the
+    capped allocator and failed for every request at the default cap of 0, so a deliberate page-locked buffer (the MDLP presort's, the resident materialise's double-buffered D2H) never got one.
+    Raises cupy's ``CUDARuntimeError`` when the memory cannot be locked."""
+    from cupy.cuda import pinned_memory
+
+    with _install_lock:
+        pool = _pool(pinned_memory)
+    return pool.malloc(int(nbytes))
+
+
+def empty_pinned(shape: "int | tuple[int, ...]", dtype: Any) -> "np.ndarray":
+    """``cupyx.empty_pinned(shape, dtype)`` from :func:`alloc_pinned`: a numpy array in page-locked memory whatever the staging policy."""
+    import numpy as np
+
+    dtype = np.dtype(dtype)
+    dims: tuple[int, ...] = (int(shape),) if isinstance(shape, (int, np.integer)) else tuple(int(s) for s in shape)
+    count = int(np.prod(dims)) if dims else 1
+    mem = alloc_pinned(max(1, count * dtype.itemsize))
+    return np.frombuffer(mem, dtype=dtype, count=count).reshape(dims)
+
+
+__all__ = ["alloc_pinned", "empty_pinned", "install_pinned_policy"]

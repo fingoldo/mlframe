@@ -1,7 +1,6 @@
 """mRMR benchmark runner.
 
-Captures wall-time (min/median/p95/std), per-stage memory (tracemalloc),
-counters, and arr2str collision census for each scenario across ``--runs`` runs.
+Captures wall-time (min/median/p95/std), per-stage memory (tracemalloc), counters, and arr2str collision census for each scenario across ``--runs`` runs.
 Optional pyinstrument profiling pass via ``--profile``.
 
 Usage
@@ -9,8 +8,7 @@ Usage
     python -m mlframe.feature_selection._benchmarks.bench_mrmr --scenarios all --tag pre-refactor
     python -m mlframe.feature_selection._benchmarks.bench_mrmr --scenarios n10k_p100_clf --runs 3 --profile
 
-The output JSON path is ``_results/<tag>_<git_sha>.json`` plus a
-``_results/MANIFEST.json`` recording capture environment for rotation policy.
+The output JSON path is ``_results/<tag>_<git_sha>.json`` plus a ``_results/MANIFEST.json`` recording capture environment for rotation policy.
 """
 from __future__ import annotations
 
@@ -32,8 +30,7 @@ from typing import Any
 
 import numpy as np
 
-# Imports of MRMR are deferred until inside _run_one() so that we can wipe the
-# numba __pycache__ before importing for a true cold-start measurement.
+# Imports of MRMR are deferred until inside _run_one() so that we can wipe the numba __pycache__ before importing for a true cold-start measurement.
 
 from . import _datasets
 
@@ -97,8 +94,7 @@ def _versions() -> dict[str, str]:
 def _wipe_numba_cache() -> None:
     """Wipe __pycache__ inside mlframe.feature_selection.* and any user numba cache.
 
-    Per the plan: must run before each tagged baseline so cross-module njit
-    compile times are honestly measured.
+    Per the plan: must run before each tagged baseline so cross-module njit compile times are honestly measured.
     """
     fs_root = Path(__file__).resolve().parents[1]
     for p in fs_root.rglob("__pycache__"):
@@ -109,8 +105,7 @@ def _wipe_numba_cache() -> None:
 
 
 def _stage_timer():
-    """Returns (record(name), get_breakdown()). record() captures wall time + RSS delta
-    against the previous boundary."""
+    """Returns (record(name), get_breakdown()). record() captures wall time + RSS delta against the previous boundary."""
     boundaries: list[tuple[str, float, int]] = []  # (name, t_s, mem_bytes_peak_so_far)
 
     def record(name: str) -> None:
@@ -303,8 +298,7 @@ def main() -> int:
         logger.info("wiping numba cache...")
         _wipe_numba_cache()
 
-    # Per-process numba cache dir on Windows to avoid file lock races during
-    # parallel hyperparameter search invoking this script concurrently.
+    # Per-process numba cache dir on Windows to avoid file lock races during parallel hyperparameter search invoking this script concurrently.
     if sys.platform == "win32":
         os.environ["NUMBA_CACHE_DIR"] = tempfile.mkdtemp(prefix="numba_bench_")
 

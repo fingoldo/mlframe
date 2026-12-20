@@ -1,10 +1,8 @@
 """Identity regression for the vectorised _ksg._count_within_eps (CPX7).
 
-The pre-fix implementation was a pure-Python loop issuing 2*N searchsorted
-calls per MI pair (the dominant cost in mixed_ksg_mi). The vectorised version
-issues two array-valued searchsorted calls. This pins bit-identity: same
-counts on continuous, tied, and edge inputs, and unchanged MI from
-mixed_ksg_mi. Also guards that the dead ColumnKNNCache stays removed.
+The pre-fix implementation was a pure-Python loop issuing 2*N searchsorted calls per MI pair (the dominant cost in mixed_ksg_mi). The vectorised version issues
+two array-valued searchsorted calls. This pins bit-identity: same counts on continuous, tied, and edge inputs, and unchanged MI from mixed_ksg_mi. Also guards
+that the dead ColumnKNNCache stays removed.
 """
 
 from __future__ import annotations

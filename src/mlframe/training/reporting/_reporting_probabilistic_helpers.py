@@ -25,11 +25,9 @@ from mlframe.metrics.core import compute_fairness_metrics, fast_roc_auc
 from ..phases import phase
 
 # _canonical_multilabel_y / _maybe_display + the
-# DEFAULT_* constants all live in ``_reporting``; that module imports us
-# from its bottom (after the helpers + constants are bound at module top),
-# so by the time Python resolves these names ``_reporting`` is partially
-# loaded and the symbols are already there. No circular-load failure,
-# AND a single source of truth (no constant duplication across siblings).
+# DEFAULT_* constants all live in ``_reporting``; that module imports us from its bottom (after the helpers + constants are bound at module top), so by the time
+# Python resolves these names ``_reporting`` is partially loaded and the symbols are already there. No circular-load failure, AND a single source of truth (no
+# constant duplication across siblings).
 from ._reporting_common import (
     _maybe_display,
     _style_with_caption,
@@ -38,9 +36,8 @@ from ._reporting_common import (
 if TYPE_CHECKING:
     pass
 
-# Share the parent module's logger (logging.getLogger returns the same object for a given name, so this is
-# identical to importing it) so the INFO-gate that guards the sklearn classification_report cost is controlled
-# from one place. classification_report itself is still accessed through the module below so callers can swap
+# Share the parent module's logger (logging.getLogger returns the same object for a given name, so this is identical to importing it) so the INFO-gate that guards
+# the sklearn classification_report cost is controlled from one place. classification_report itself is still accessed through the module below so callers can swap
 # the fallback at runtime.
 from mlframe.utils.log_throttle import log_throttle
 
@@ -53,9 +50,8 @@ _NOT_AGGREGATABLE = re.compile(r"(^|_)(p|pval|pvalue|p_value|dof|df)$|^base_rate
 def _aggregate_per_class_metrics(metrics: dict, per_class_blocks: list, supports: dict) -> None:
     """Write ``macro_<key>`` and, when real class supports exist, ``weighted_<key>`` for every per-class METRIC key.
 
-    Only metric keys: a mean of p-values, degrees of freedom or base rates is not a statistic (a "macro_HL_p" is not a
-    p-value), so ``_NOT_AGGREGATABLE`` keys stay per-class. ``weighted_*`` needs a support for every class; without
-    them it used to be the macro mean under another name, so it is simply not emitted.
+    Only metric keys: a mean of p-values, degrees of freedom or base rates is not a statistic (a "macro_HL_p" is not a p-value), so ``_NOT_AGGREGATABLE`` keys stay
+    per-class. ``weighted_*`` needs a support for every class; without them it used to be the macro mean under another name, so it is simply not emitted.
     """
     all_keys = set()
     for _, blk in per_class_blocks:
@@ -110,13 +106,9 @@ def _resolve_f1_opt_threshold(is_binary_positive: bool, y_true: Any, y_score: An
 def _report_probabilist_preds_none(preds, targets, probs, multilabel_dispatch_config, model):
     """Block of report_probabilistic_model_perf starting at ``if preds is None:``."""
     if preds is None:
-        # Multilabel target -> (N, K) probs, threshold
-        # each column independently; do NOT argmax (collapses to single class).
-        # Also treat object-dtype-of-arrays as 2-D (the
-        # ``pl.List`` -> pandas roundtrip). Without this, preds was
-        # computed via argmax (1-D class index) while targets stayed
-        # multilabel-indicator (2-D), and ``classification_report`` raised
-        # ``mix of multilabel-indicator and multiclass targets``.
+        # Multilabel target -> (N, K) probs, threshold each column independently; do NOT argmax (collapses to single class). Also treat object-dtype-of-arrays as 2-D (the
+        # ``pl.List`` -> pandas roundtrip). Without this, preds was computed via argmax (1-D class index) while targets stayed multilabel-indicator (2-D), and
+        # ``classification_report`` raised ``mix of multilabel-indicator and multiclass targets``.
         _targets_2d = (
             (isinstance(targets, np.ndarray) and targets.ndim == 2)
             or (isinstance(targets, pd.DataFrame))
@@ -134,11 +126,8 @@ def _report_probabilist_preds_none(preds, targets, probs, multilabel_dispatch_co
             from mlframe.training.helpers import _canonical_predict_proba_shape, _predict_from_probs
 
             probs = _canonical_predict_proba_shape(probs)
-            # Honour MultilabelDispatchConfig.per_label_thresholds when
-            # supplied: per-column decision threshold tuned for label
-            # imbalance (defaults to 0.5 across all labels otherwise).
-            # ``_predict_from_probs`` already broadcasts a scalar 0.5 vs
-            # accepts a (K,) vector -- same downstream shape (N, K).
+            # Honour MultilabelDispatchConfig.per_label_thresholds when supplied: per-column decision threshold tuned for label imbalance (defaults to 0.5 across all labels
+            # otherwise). ``_predict_from_probs`` already broadcasts a scalar 0.5 vs accepts a (K,) vector -- same downstream shape (N, K).
             _per_label_thr = (
                 multilabel_dispatch_config.per_label_thresholds
                 if (multilabel_dispatch_config is not None and multilabel_dispatch_config.per_label_thresholds is not None)
@@ -150,8 +139,7 @@ def _report_probabilist_preds_none(preds, targets, probs, multilabel_dispatch_co
                 threshold=_per_label_thr,
             )
         elif probs.shape[1] == 2:
-            # For binary classification, use threshold=0.5 on class 1 probability
-            # This ensures consistency with calibration metrics in fast_calibration_report
+            # For binary classification, use threshold=0.5 on class 1 probability This ensures consistency with calibration metrics in fast_calibration_report
             classes_ = model.classes_ if (model is not None and hasattr(model, "classes_")) else np.array([0, 1])
             preds = np.where(probs[:, 1] >= 0.5, classes_[1], classes_[0])
         else:
@@ -224,31 +212,24 @@ def _report_probabilist_pr_auc_alone_gpu(group_ids, classes, is_multilabel, targ
                 _y_true_NK = targets_arr  # already (N, K) binary
                 _y_score_NK = probs  # (N, K)
             elif len(classes) == 2:
-                # Binary: only class_id=1 is reported (loop skips id=0).
-                # Single column, no batching benefit, but the dispatcher
-                # auto-falls-back to CPU at small M anyway.
+                # Binary: only class_id=1 is reported (loop skips id=0). Single column, no batching benefit, but the dispatcher auto-falls-back to CPU at small M anyway.
                 _y_true_NK = (targets == classes[1]).astype(np.int8)[:, None]
                 _y_score_NK = probs[:, [1]]
             else:
                 # Multiclass: K columns, one-vs-rest.
-                # bench-attempt-rejected (_benchmarks/bench_report_one_hot.py): an
-                # arange-scatter one-hot loses here -- raw report labels need a
-                # label->col map first; with it, scatter=0.35x col_stack at n=100k/K=5.
+                # bench-attempt-rejected (_benchmarks/bench_report_one_hot.py): an arange-scatter one-hot loses here -- raw report labels need a label->col map first; with it,
+                # scatter=0.35x col_stack at n=100k/K=5.
                 _y_true_NK = np.column_stack([(targets == c).astype(np.int8) for c in classes])
                 _y_score_NK = probs
             roc_batch, pr_batch = compute_batch_aucs(_y_true_NK, _y_score_NK)
             _precomputed_aucs_per_class = [(float(roc_batch[j]), float(pr_batch[j])) for j in range(_y_score_NK.shape[1])]
         except (KeyboardInterrupt, MemoryError, SystemExit):
-            # Operator cancellation / true OOM MUST propagate -- the
-            # previous ``except Exception`` swallowed KI, leaving the
-            # suite running in a half-state with no way to interrupt it.
+            # Operator cancellation / true OOM MUST propagate -- the previous ``except Exception`` swallowed KI, leaving the suite running in a half-state with no way to
+            # interrupt it.
             raise
         except Exception as e:
-            # Any other failure -> fall back to per-class fast_aucs path.
-            # Broad-except is kept here because the fast path goes through
-            # numba which raises numba.errors.TypingError on shape/dtype
-            # mismatches, and that's a legitimate fall-back trigger; but
-            # KI / MemoryError / SystemExit are re-raised above.
+            # Any other failure -> fall back to per-class fast_aucs path. Broad-except is kept here because the fast path goes through numba which raises
+            # numba.errors.TypingError on shape/dtype mismatches, and that's a legitimate fall-back trigger; but KI / MemoryError / SystemExit are re-raised above.
             logger.debug("compute_batch_aucs precompute failed (%s); using per-class path.", e)
             _precomputed_aucs_per_class = None
     return _precomputed_aucs_per_class
@@ -271,8 +252,7 @@ def _report_probabilist_dropping_new_fields(y_score, y_true, class_metrics, roc_
         _y_true_arr = np.asarray(y_true).astype(np.int64, copy=False)
 
         _cm_block = fast_binary_confusion_metrics_block(_y_true_arr, _y_pred_thr)
-        # Avoid name collision: keep historical precision/recall/f1
-        # but stamp the rest of the confusion-derived block.
+        # Avoid name collision: keep historical precision/recall/f1 but stamp the rest of the confusion-derived block.
         for _k in (
             "accuracy",
             "balanced_accuracy",
@@ -295,17 +275,14 @@ def _report_probabilist_dropping_new_fields(y_score, y_true, class_metrics, roc_
         class_metrics["Spiegelhalter_Z"] = _pb_block["Spiegelhalter_Z"]
         class_metrics["Spiegelhalter_p"] = _pb_block["Spiegelhalter_p"]
 
-        # KS + Gini + Lift@10% are not in the confusion/probability
-        # blocks (they need sorted scores OR a closed-form on AUC).
+        # KS + Gini + Lift@10% are not in the confusion/probability blocks (they need sorted scores OR a closed-form on AUC).
         class_metrics["KS"] = ks_statistic(_y_true_arr, _y_score_arr)
         if np.isfinite(roc_auc):
             class_metrics["Gini"] = 2.0 * roc_auc - 1.0
         class_metrics["lift_at_10pct"] = lift_at_k(_y_true_arr, _y_score_arr, k_pct=10.0)
 
-        # Tier 2 additions: Hosmer-Lemeshow calibration
-        # chi-square + Accuracy Ratio. HL adds an actionable p-value
-        # for "model is miscalibrated" complementing Spiegelhalter Z;
-        # AR is the credit-risk convention name for 2*AUC-1.
+        # Tier 2 additions: Hosmer-Lemeshow calibration chi-square + Accuracy Ratio. HL adds an actionable p-value for "model is miscalibrated" complementing
+        # Spiegelhalter Z; AR is the credit-risk convention name for 2*AUC-1.
         try:
             from mlframe.metrics.core import accuracy_ratio, hosmer_lemeshow_test
 
@@ -337,14 +314,9 @@ def _report_probabilist_collapses_per_class_value(metrics, is_multilabel, classe
             _supports = {}
             if _yt_all is not None and _yt_all.ndim == 1:
                 for cid, _ in _per_class_blocks:
-                    # ``cid`` is the per-class block's ENUMERATE position
-                    # (0..K-1), but ``_yt_all`` holds the RAW target labels --
-                    # which are not label-encoded to 0..K-1. Counting
-                    # ``_yt_all == cid`` mis-weights any non-0-indexed integer
-                    # multiclass target (e.g. labels [1, 2, 3]): supports shift
-                    # by one and the highest label's count is lost, silently
-                    # corrupting every weighted_* aggregate. Count against the
-                    # actual class label at that position.
+                    # ``cid`` is the per-class block's ENUMERATE position (0..K-1), but ``_yt_all`` holds the RAW target labels -- which are not label-encoded to 0..K-1. Counting
+                    # ``_yt_all == cid`` mis-weights any non-0-indexed integer multiclass target (e.g. labels [1, 2, 3]): supports shift by one and the highest label's count is lost,
+                    # silently corrupting every weighted_* aggregate. Count against the actual class label at that position.
                     _label = classes[cid] if classes is not None and cid < len(classes) else cid
                     _supports[cid] = int(np.sum(_yt_all == _label))
             _aggregate_per_class_metrics(metrics, _per_class_blocks, _supports)
@@ -377,10 +349,9 @@ def _report_probabilist_identical_text_shape(is_multilabel, targets, preds, clas
         _y_true = np.asarray(targets).astype(np.int64) if not is_multilabel else None
         _y_pred = np.asarray(preds).astype(np.int64) if not is_multilabel else None
         if _y_true is not None and _y_pred is not None and _y_true.ndim == 1 and _y_pred.ndim == 1 and len(_y_true) == len(_y_pred):
-            # Remap raw integer labels to positions 0..K-1 against ``classes`` so the table carries one row PER class
-            # in label order with correct macro/weighted averages. Inferring nclasses from ``max(label)+1`` instead
-            # injects phantom 0-support rows for non-0-indexed labels (e.g. [1,2,3] -> a spurious class-0 row) which
-            # silently drag the macro average below sklearn's. Any label outside ``classes`` -> sklearn fallback.
+            # Remap raw integer labels to positions 0..K-1 against ``classes`` so the table carries one row PER class in label order with correct macro/weighted averages.
+            # Inferring nclasses from ``max(label)+1`` instead injects phantom 0-support rows for non-0-indexed labels (e.g. [1,2,3] -> a spurious class-0 row) which silently
+            # drag the macro average below sklearn's. Any label outside ``classes`` -> sklearn fallback.
             _label_to_pos = {int(c): i for i, c in enumerate(classes)} if classes is not None else None
             if _label_to_pos is not None and len(_label_to_pos) == len(classes):
                 _pos_true = np.array([_label_to_pos.get(int(v), -1) for v in _y_true], dtype=np.int64)
@@ -416,9 +387,8 @@ def _report_probabilist_identical_text_shape(is_multilabel, targets, preds, clas
         else:
             _cls_report_text = classification_report(targets, preds, zero_division=0, digits=report_ndigits)
     except (ValueError, TypeError, AttributeError) as _cls_err:
-        # Fall back to sklearn's classification_report when the njit-backed
-        # path can't handle the input shape / dtype. Narrow catch leaves
-        # programming bugs (KeyboardInterrupt, MemoryError) to propagate.
+        # Fall back to sklearn's classification_report when the njit-backed path can't handle the input shape / dtype. Narrow catch leaves programming bugs
+        # (KeyboardInterrupt, MemoryError) to propagate.
         logger.debug("fast classification_report fallback: %s", _cls_err)
         _cls_report_text = classification_report(targets, preds, zero_division=0, digits=report_ndigits)
     return _cls_report_text
@@ -447,14 +417,12 @@ def _report_probabilist_report_function_required(targets, probs, preds, report_n
                     try:
                         _ml_lines.append(f"\t{name}={val:.{report_ndigits}f}")
                     except (TypeError, ValueError):  # noqa: PERF203 - per-iteration fault isolation is intentional, not a hoisting candidate
-                        # val is non-numeric (str / dict / etc.); format
-                        # as-is rather than crashing the whole report.
+                        # val is non-numeric (str / dict / etc.); format as-is rather than crashing the whole report.
                         _ml_lines.append(f"\t{name}={val}")
                 logger.info("\n".join(_ml_lines))
     except (ImportError, AttributeError, ValueError, TypeError) as e:
-        # Narrow: import failures, missing attributes, sklearn metric input
-        # rejection. Anything else (programming bug) propagates so it is
-        # diagnosed at the call site instead of silently dropped.
+        # Narrow: import failures, missing attributes, sklearn metric input rejection. Anything else (programming bug) propagates so it is diagnosed at the call site
+        # instead of silently dropped.
         logger.debug("multilabel metrics registry skipped: %s", e)
 
 
@@ -505,9 +473,8 @@ def _report_probabilist_subgroups(
             if metrics is not None:
                 metrics.update(dict(fairness_report=fairness_report))
 
-        # Per-subgroup reliability + ECE: equal accuracy across groups does not imply equal calibration, so render a
-        # calibration-fairness figure per group feature for binary targets. Default-ON when charts are saved AND a
-        # plot DSL is active; a no-op for multiclass / when no plot dir is configured.
+        # Per-subgroup reliability + ECE: equal accuracy across groups does not imply equal calibration, so render a calibration-fairness figure per group feature for
+        # binary targets. Default-ON when charts are saved AND a plot DSL is active; a no-op for multiclass / when no plot dir is configured.
         if fairness_calibration_charts and plot_file and probs.shape[1] == 2:
             _render_fairness_calibration(
                 subgroups=subgroups,
@@ -523,18 +490,13 @@ def _report_probabilist_subgroups(
 def _predict_probs_if_missing(probs, model, df):
     """Compute class probabilities from the model when the caller did not supply them."""
     if probs is None:
-        # Lazy import avoids circular: trainer.py already imports from
-        # evaluation.py at module level.
+        # Lazy import avoids circular: trainer.py already imports from evaluation.py at module level.
         from mlframe.training.trainer import _predict_with_fallback
 
         try:
-            # _predict_with_fallback handles the CatBoost Polars-fastpath
-            # dispatcher miss ("No matching signature found") symmetrically
-            # with fit's fallback. Any OTHER error (model has no
-            # predict_proba, returns NotImplemented, or a non-CB TypeError)
-            # bubbles to the outer except and hits the predict() fallback
-            # path below -- with the same Polars fallback wrapping so we
-            # don't retry into the same dispatcher miss.
+            # _predict_with_fallback handles the CatBoost Polars-fastpath dispatcher miss ("No matching signature found") symmetrically with fit's fallback. Any OTHER error
+            # (model has no predict_proba, returns NotImplemented, or a non-CB TypeError) bubbles to the outer except and hits the predict() fallback path below -- with the
+            # same Polars fallback wrapping so we don't retry into the same dispatcher miss.
             probs = np.asarray(_predict_with_fallback(model, df, method="predict_proba"))
         except (AttributeError, TypeError, NotImplementedError):
             logger.warning(
@@ -547,13 +509,9 @@ def _predict_probs_if_missing(probs, model, df):
             if model is not None and hasattr(model, "classes_"):
                 n_classes = len(model.classes_)
                 # pre-fix
-                # ``np.searchsorted(classes_, preds_fallback)`` had two
-                # latent bugs: (a) sort-contract on classes_ was assumed
-                # but not asserted; (b) any preds_fallback value NOT in
-                # classes_ returned index == n_classes which IndexError'd
-                # on the subsequent ``probs[..., class_indices] = 1.0``.
-                # Use a dict lookup with explicit fallback to the first
-                # class for unseen predictions; WARN-log unseen counts.
+                # ``np.searchsorted(classes_, preds_fallback)`` had two latent bugs: (a) sort-contract on classes_ was assumed but not asserted; (b) any preds_fallback value NOT
+                # in classes_ returned index == n_classes which IndexError'd on the subsequent ``probs[..., class_indices] = 1.0``. Use a dict lookup with explicit fallback to
+                # the first class for unseen predictions; WARN-log unseen counts.
                 _class_to_idx = {c: i for i, c in enumerate(model.classes_)}
                 _unseen = 0
                 _class_indices_list = []

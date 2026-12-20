@@ -1,9 +1,8 @@
 """Batch 5: a failed freeze of the fit-time basis preprocess_params logs at WARNING.
 
-Each orthogonal hybrid entry point freezes the basis preprocessing of its selected columns so replay does not refit it.
-When the freeze fails, replay refits on the replay data instead, so the recipe is degraded. The test makes only the
-``return_params=True`` call of the basis evaluator raise, leaving the fit itself intact, and asserts the WARNING record.
-At DEBUG the same record is dropped by default logging, so these tests fail on the old code.
+Each orthogonal hybrid entry point freezes the basis preprocessing of its selected columns so replay does not refit it. When the freeze fails, replay refits on
+the replay data instead, so the recipe is degraded. The test makes only the ``return_params=True`` call of the basis evaluator raise, leaving the fit itself
+intact, and asserts the WARNING record. At DEBUG the same record is dropped by default logging, so these tests fail on the old code.
 """
 
 from __future__ import annotations

@@ -1,10 +1,9 @@
 """CatBoost-style ordered (row-level expanding) target encoding.
 
-The existing ``LeakageSafeEncoder`` with ``time_aware=True`` orders its FOLDS chronologically (shuffle=False
-KFold) but each row within a fold is still encoded from that fold's aggregate train statistics -- coarser
-than CatBoost's actual "ordered target statistics", which compute each row's encoding from a running
-EXPANDING statistic over only the rows strictly BEFORE it in a specified order. This module implements that
-true row-level expanding encoder: ``encoding_i = (running_target_sum_c + prior * smoothing) / (running_count_c
+The existing ``LeakageSafeEncoder`` with ``time_aware=True`` orders its FOLDS chronologically (shuffle=False KFold) but each row within a fold is still encoded
+from that fold's aggregate train statistics -- coarser than CatBoost's actual "ordered target statistics", which compute each row's encoding from a running
+EXPANDING statistic over only the rows strictly BEFORE it in a specified order. This module implements that true row-level expanding encoder: ``encoding_i =
+(running_target_sum_c + prior * smoothing) / (running_count_c
 + smoothing)``, computed causally as of row ``i`` -- a leak-free option natural for streaming/online data
 where K-fold isn't the right mental model at all.
 """
@@ -87,30 +86,22 @@ def ordered_target_encode(
     prior
         The global prior added for unseen/zero-count rows; defaults to the overall target mean.
     noise_std
-        Standard deviation of additive Gaussian noise applied to each TRAINING-row encoding (multiplied by
-        the encoding's own scale, i.e. relative noise: ``encoded * (1 + N(0, noise_std))``). Default ``0.0``
-        (no noise). The classic regularization companion to expanding-mean encoding: even with the leak-free
-        causal ordering, a model can still learn to exploit fine-grained encoding VALUE differences as a
-        near-identity proxy for the category itself on high-cardinality columns; injecting noise blurs that
-        without touching the underlying causal-ordering leakage guarantee.
+        Standard deviation of additive Gaussian noise applied to each TRAINING-row encoding (multiplied by the encoding's own scale, i.e. relative noise: ``encoded *
+        (1 + N(0, noise_std))``). Default ``0.0`` (no noise). The classic regularization companion to expanding-mean encoding: even with the leak-free causal ordering,
+        a model can still learn to exploit fine-grained encoding VALUE differences as a near-identity proxy for the category itself on high-cardinality columns;
+        injecting noise blurs that without touching the underlying causal-ordering leakage guarantee.
     noise_count_halflife
-        Optional opt-in schedule: when set (``> 0``), the EFFECTIVE noise std applied to a given row is
-        decayed by that row's own causal running observation count for its category, ``effective_std =
-        noise_std * 2 ** (-running_count / noise_count_halflife)`` -- a category's very first few occurrences
-        (running-count expanding-mean statistic still a near-random point estimate) get close to the full
-        ``noise_std``, while rows of a category that has already accumulated many prior observations (the
-        expanding mean is already a stable, low-variance estimate) get progressively less noise instead of
-        the same constant blur regardless of sample size. ``None`` (default) applies the constant ``noise_std``
-        uniformly, exactly as before -- bit-identical to omitting this parameter.
+        Optional opt-in schedule: when set (``> 0``), the EFFECTIVE noise std applied to a given row is decayed by that row's own causal running observation count for
+        its category, ``effective_std = noise_std * 2 ** (-running_count / noise_count_halflife)`` -- a category's very first few occurrences (running-count
+        expanding-mean statistic still a near-random point estimate) get close to the full ``noise_std``, while rows of a category that has already accumulated many
+        prior observations (the expanding mean is already a stable, low-variance estimate) get progressively less noise instead of the same constant blur regardless of
+        sample size. ``None`` (default) applies the constant ``noise_std`` uniformly, exactly as before -- bit-identical to omitting this parameter.
     causal_prior
-        Default ``False`` reproduces the original behaviour: ``global_prior`` is a single scalar (the
-        target's OVERALL mean, or the explicit ``prior`` override) computed over the FULL ``y`` array --
-        including rows that occur causally AFTER the row being encoded, since the smoothing term weighs a
-        category's low-count/early rows most heavily. Set ``True`` for a strictly zero-leakage prior: each
-        row instead uses the EXPANDING mean of ``y`` over only the rows strictly before it in ``order``
-        (row 0, with no prior rows at all, falls back to the explicit ``prior`` if given, else ``0.0``).
-        Mirrors CatBoost's own published "ordered target statistics" design, which also uses a single
-        global-average prior (not per-row causal) -- ``causal_prior=False`` is the reference behaviour;
+        Default ``False`` reproduces the original behaviour: ``global_prior`` is a single scalar (the target's OVERALL mean, or the explicit ``prior`` override)
+        computed over the FULL ``y`` array -- including rows that occur causally AFTER the row being encoded, since the smoothing term weighs a category's
+        low-count/early rows most heavily. Set ``True`` for a strictly zero-leakage prior: each row instead uses the EXPANDING mean of ``y`` over only the rows strictly
+        before it in ``order`` (row 0, with no prior rows at all, falls back to the explicit ``prior`` if given, else ``0.0``). Mirrors CatBoost's own published
+        "ordered target statistics" design, which also uses a single global-average prior (not per-row causal) -- ``causal_prior=False`` is the reference behaviour;
         ``causal_prior=True`` is a stricter, non-reference variant for callers who need the guarantee.
     random_state
         Seed or ``np.random.Generator`` for the noise draw. Ignored when ``noise_std == 0.0``.
@@ -174,14 +165,11 @@ def ordered_target_encode_batch(
 ) -> Dict[str, np.ndarray]:
     """Encode several category columns that share the same ``y``/``order`` in one shared sort pass.
 
-    When ``noise_std == 0.0`` this is bit-identical, column-by-column, to calling :func:`ordered_target_encode`
-    separately for each column with the same ``y``, ``order``, ``smoothing`` and ``prior`` -- but the causal
-    ``argsort`` of ``order`` and the global prior are computed exactly ONCE and reused across all columns,
-    instead of once per column. Real-world caller: ``categorical_powerset_concat``'s ``prune_against_target``
-    scores every generated composite column against the same ``(y, order)`` pair. When ``noise_std > 0.0`` each
-    column still gets independent, reproducible noise (via ``SeedSequence`` spawning), but the exact draws
-    differ from ``ordered_target_encode`` since a single ``random_state`` must fan out to N independent columns
-    rather than one.
+    When ``noise_std == 0.0`` this is bit-identical, column-by-column, to calling :func:`ordered_target_encode` separately for each column with the same ``y``,
+    ``order``, ``smoothing`` and ``prior`` -- but the causal ``argsort`` of ``order`` and the global prior are computed exactly ONCE and reused across all columns,
+    instead of once per column. Real-world caller: ``categorical_powerset_concat``'s ``prune_against_target`` scores every generated composite column against the
+    same ``(y, order)`` pair. When ``noise_std > 0.0`` each column still gets independent, reproducible noise (via ``SeedSequence`` spawning), but the exact draws
+    differ from ``ordered_target_encode`` since a single ``random_state`` must fan out to N independent columns rather than one.
 
     Parameters
     ----------
@@ -213,11 +201,9 @@ def ordered_target_encode_batch(
 
     if noise_std > 0.0:
         if isinstance(random_state, np.random.Generator):
-            # Spawn N independent child Generators directly from the caller's own bit stream (reproducible
-            # given the SAME Generator instance in the SAME state) instead of discarding it -- the previous
-            # `base_seed = None` path fed SeedSequence(None), which draws OS entropy and made every call
-            # non-reproducible whenever a caller passed their own Generator (an explicitly documented,
-            # accepted `random_state` type).
+            # Spawn N independent child Generators directly from the caller's own bit stream (reproducible given the SAME Generator instance in the SAME state) instead of
+            # discarding it -- the previous `base_seed = None` path fed SeedSequence(None), which draws OS entropy and made every call non-reproducible whenever a caller
+            # passed their own Generator (an explicitly documented, accepted `random_state` type).
             child_generators = random_state.spawn(len(categories_by_column))
         else:
             seed_sequences = np.random.SeedSequence(random_state).spawn(len(categories_by_column))

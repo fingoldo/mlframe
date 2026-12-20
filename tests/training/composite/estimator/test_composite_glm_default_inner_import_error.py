@@ -1,8 +1,7 @@
 """Regression test for TRAINING_COMPOSITE_CORE_B-8: ``_default_inner``'s lightgbm import guard.
 
-A broad ``except Exception`` around ``import lightgbm`` relabeled ANY failure (e.g. a broken
-native DLL or a version-incompatible binary) as "lightgbm not installed", masking the real
-error. The guard must catch only ``ImportError``.
+A broad ``except Exception`` around ``import lightgbm`` relabeled ANY failure (e.g. a broken native DLL or a version-incompatible binary) as "lightgbm not
+installed", masking the real error. The guard must catch only ``ImportError``.
 """
 
 from __future__ import annotations
@@ -46,9 +45,8 @@ def test_default_inner_missing_lightgbm_raises_clear_import_error() -> None:
 
 
 def test_default_inner_pins_random_state() -> None:
-    """TRAINING_COMPOSITE_CORE_B-6: _default_inner must pin random_state=0, matching the sibling
-    default-builder highlevel.py's _default_inner_estimator -- otherwise reproducibility is an implicit,
-    undocumented invariant of LightGBM's own unset default rather than an explicit contract."""
+    """TRAINING_COMPOSITE_CORE_B-6: _default_inner must pin random_state=0, matching the sibling default-builder highlevel.py's _default_inner_estimator -- otherwise
+    reproducibility is an implicit, undocumented invariant of LightGBM's own unset default rather than an explicit contract."""
     pytest.importorskip("lightgbm")
     model = glm_module._default_inner(family="poisson", tweedie_power=1.5)
     assert model.get_params()["random_state"] == 0

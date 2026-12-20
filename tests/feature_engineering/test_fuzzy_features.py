@@ -95,10 +95,9 @@ def _ridge_rmse(F, y, F_test, y_test, alpha=1e-2):
 
 
 def test_biz_val_fuzzy_partition_beats_hard_binning_and_raw_linear_on_smooth_target():
-    """The fuzzification win: on a SMOOTH nonlinear target, a linear model on soft fuzzy-partition memberships
-    interpolates across sets and beats (a) raw linear x and (b) hard one-hot binning with the SAME number of sets
-    (hard binning is piecewise-constant and jumps at edges; fuzzy is piecewise-smooth). Isolates the soft-vs-hard
-    membership effect: both binning models use n_sets features + Ridge, differing only in soft vs hard membership."""
+    """The fuzzification win: on a SMOOTH nonlinear target, a linear model on soft fuzzy-partition memberships interpolates across sets and beats (a) raw linear x
+    and (b) hard one-hot binning with the SAME number of sets (hard binning is piecewise-constant and jumps at edges; fuzzy is piecewise-smooth). Isolates the
+    soft-vs-hard membership effect: both binning models use n_sets features + Ridge, differing only in soft vs hard membership."""
     rng = np.random.default_rng(3)
     x = np.sort(rng.uniform(-3, 3, size=800))
     y = np.sin(1.5 * x) + 0.3 * x  # smooth nonlinear

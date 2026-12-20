@@ -1,23 +1,20 @@
 """Reference lines that bound the leaderboard, and the univariate filters it was missing.
 
-**The oracle pair.** `all-features` is the null hypothesis, which bounds a selector from one side: it
-answers "is selecting worth anything". Nothing bounded it from the other. `oracle-informative` hands the
-panel exactly the bed's declared answer key, and `all-except-informative` hands it everything BUT the key.
+**The oracle pair.** `all-features` is the null hypothesis, which bounds a selector from one side: it answers "is selecting worth anything". Nothing bounded it
+from the other. `oracle-informative` hands the panel exactly the bed's declared answer key, and `all-except-informative` hands it everything BUT the key.
 Together they turn every arm's number into a position between two measured endpoints instead of a raw
 score: an arm that matches the oracle has nothing left to gain on this bed, and one that scores no better
 than the complement has found nothing at all. Both need the truth, so they exist only on beds that declare
 one and are simply absent from a real bed rather than present and meaningless.
 
-Two P0 entries from the plan are deliberately NOT arms. `true-prob` and `shuffled-prob` replace the model's
-PREDICTION, not its inputs, so they cannot be expressed as a feature selection at all; the ceiling they
-stand for is already computed exactly by the dataset oracle, and the floor is the base rate every cell
+Two P0 entries from the plan are deliberately NOT arms. `true-prob` and `shuffled-prob` replace the model's PREDICTION, not its inputs, so they cannot be
+expressed as a feature selection at all; the ceiling they stand for is already computed exactly by the dataset oracle, and the floor is the base rate every cell
 records.
 
-**Univariate filters.** Permutation importance with the tail cut; the unsupervised prescreen (constant and
-all-null columns), which on most synthetic beds removes nothing and is kept because on the beds with a
-point mass it is the whole method; the near-noise univariate-AUC drop; a KSG mutual information, the one
-continuous-estimator member of the family; and the Mann-Whitney / Kruskal-Wallis / Kendall relevance table
-with Benjamini-Yekutieli control, scored by `-log10 p`.
+**Univariate filters.** Permutation importance with the tail cut; the unsupervised prescreen (constant and all-null columns), which on most synthetic beds
+removes nothing and is kept because on the beds with a point mass it is the whole method; the near-noise univariate-AUC drop; a KSG mutual information, the one
+continuous-estimator member of the family; and the Mann-Whitney / Kruskal-Wallis / Kendall relevance table with Benjamini-Yekutieli control, scored by `-log10
+p`.
 """
 
 from __future__ import annotations
@@ -76,8 +73,7 @@ class AllExceptInformativeArm(BaseArm):
 class PermutationTopKArm(BaseArm):
     """Permutation importance on a held-out slice of TRAIN, with the tail below `k` cut.
 
-    The slice comes out of the training rows, never the benchmark's honest holdout, so the arm cannot see
-    the rows it will be scored on.
+    The slice comes out of the training rows, never the benchmark's honest holdout, so the arm cannot see the rows it will be scored on.
     """
 
     name = "permutation-topk"

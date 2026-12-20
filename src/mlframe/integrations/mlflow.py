@@ -34,10 +34,9 @@ try:
 except ImportError as _exc:
     raise ImportError("mlframe.integrations.mlflow needs mlflow; install it with `pip install mlframe[mlflow]`.") from _exc
 
-# Matches ``scheme://user:password@`` prefixes so we can scrub them before
-# printing or logging exception text that bubbled up from mlflow.
-# The scheme may start only at a word boundary, so a long run of letters is scanned once instead of from every position (RDS2-1). The userinfo
-# runs to the last "@" before a "/" or whitespace, so a password that itself contains "@" is fully redacted (NET2-02).
+# Matches ``scheme://user:password@`` prefixes so we can scrub them before printing or logging exception text that bubbled up from mlflow. The scheme may start
+# only at a word boundary, so a long run of letters is scanned once instead of from every position (RDS2-1). The userinfo runs to the last "@" before a "/" or
+# whitespace, so a password that itself contains "@" is fully redacted (NET2-02).
 _USERINFO_RE = re.compile(r"(?i)(?<![a-z0-9+\-.])([a-z][a-z0-9+\-.]*://)[^/\s]*@")
 
 
@@ -92,9 +91,8 @@ def log_classification_report_to_mlflow(cr: dict, step: int, separate_metrics: S
 def embed_website_to_mlflow(url:str,fname:str="url",extension:str='.html',width:int=700,height:int=450)->None:
     """Creates a html file with desired url embedded to be shown nicely in MLFlow UI.
 
-    ``url`` is embedded verbatim into an ``<iframe>`` with no sanitization -- callers must pass only
-    internally-controlled URLs (e.g. a dashboard link the training pipeline itself generated), never
-    an untrusted/user-supplied string, since the MLflow UI artifact viewer will render it as-is.
+    ``url`` is embedded verbatim into an ``<iframe>`` with no sanitization -- callers must pass only internally-controlled URLs (e.g. a dashboard link the training
+    pipeline itself generated), never an untrusted/user-supplied string, since the MLflow UI artifact viewer will render it as-is.
 
     ``fname`` is the path of the file to write (relative to the working directory, or absolute when the caller chooses so). A ``..`` component is refused with
     ``ValueError``, so a name built from a run or experiment name cannot climb out of the directory; callers must still pass only an internally-controlled
@@ -136,8 +134,7 @@ def embed_website_to_mlflow(url:str,fname:str="url",extension:str='.html',width:
 
 def _search_runs_by_name(run_name, parent_run_id, experiment_name, experiment_id):
     """Runs matching ``run_name`` (and parent run id), scoped to the given experiment id, else experiment name, else the active experiment."""
-    # Escape embedded double-quotes/backslashes so user-controlled run_name can't
-    # break out of the mlflow DSL filter literal.
+    # Escape embedded double-quotes/backslashes so user-controlled run_name can't break out of the mlflow DSL filter literal.
     def _dsl_escape(s: object) -> str:
         """Escape backslashes and double-quotes so ``s`` is safe to embed inside an mlflow search-runs DSL string literal."""
         return str(s).replace("\\", "\\\\").replace('"', '\\"')
@@ -146,10 +143,9 @@ def _search_runs_by_name(run_name, parent_run_id, experiment_name, experiment_id
     if parent_run_id:
         filter_string += f' and tag.mlflow.parentRunId = "{_dsl_escape(parent_run_id)}"'
 
-    # Scope the LOOKUP by whichever identifier the caller gave. `experiment_id` was accepted and forwarded to
-    # `start_run` but never used here, so `get_or_create_mlflow_run(name, experiment_id="7")` searched the
-    # currently-ACTIVE experiment instead -- found nothing -- and created a fresh run every single call, which is
-    # the one thing a get-or-create must not do.
+    # Scope the LOOKUP by whichever identifier the caller gave. `experiment_id` was accepted and forwarded to `start_run` but never used here, so
+    # `get_or_create_mlflow_run(name, experiment_id="7")` searched the currently-ACTIVE experiment instead -- found nothing -- and created a fresh run every single
+    # call, which is the one thing a get-or-create must not do.
     if experiment_id:
         runs = mlflow.search_runs(experiment_ids=[str(experiment_id)], filter_string=filter_string, output_format="list")
     elif experiment_name:
@@ -185,14 +181,11 @@ def _start_run_with_retries(run_name, experiment_id, run_tags):
                     log_throttle(logger, "mlflow_run_already_active_no_handle", logging.WARNING, scrubbed)
             else:
                 log_throttle(logger, "mlflow_start_run_error", logging.ERROR, scrubbed)
-                # A bare `raise` here propagates the ORIGINAL (unscrubbed) exception -- any outer
-                # handler that logs str(e) on it (a common pattern) would leak the tracking-server
-                # userinfo credential `scrubbed` was computed specifically to hide. Raise a new
-                # exception carrying the scrubbed message instead. The original is NOT chained (`from None`): its
-                # message holds the raw credential, and a chained cause is printed with the traceback.
-                # type(e)(scrubbed) assumes a single-string-arg constructor, true for the vast
-                # majority of exception types but not guaranteed for an arbitrary third-party class
-                # mlflow might raise -- fall back to a plain RuntimeError if reconstruction fails.
+                # A bare `raise` here propagates the ORIGINAL (unscrubbed) exception -- any outer handler that logs str(e) on it (a common pattern) would leak the tracking-server
+                # userinfo credential `scrubbed` was computed specifically to hide. Raise a new exception carrying the scrubbed message instead. The original is NOT chained
+                # (`from None`): its message holds the raw credential, and a chained cause is printed with the traceback. type(e)(scrubbed) assumes a single-string-arg
+                # constructor, true for the vast majority of exception types but not guaranteed for an arbitrary third-party class mlflow might raise -- fall back to a plain
+                # RuntimeError if reconstruction fails.
                 try:
                     scrubbed_exc: BaseException = type(e)(scrubbed)
                 except Exception as _reconstruct_exc:
@@ -209,12 +202,10 @@ def _start_run_with_retries(run_name, experiment_id, run_tags):
 
 
 def get_or_create_mlflow_run(run_name: str, parent_run_id: Optional[str] = None, experiment_name: Optional[str] = None, experiment_id: Optional[str] = None, tags: Optional[dict] = None) -> Tuple[object, bool]:
-    """Tries to find a run by name within current mlflow experiment.
-    If not found, creates new one.
+    """Tries to find a run by name within current mlflow experiment. If not found, creates new one.
 
-    A newly created run is returned LIVE (it is the active run, so ``mlflow.log_*`` calls land on it); the caller ends it with
-    ``mlflow.end_run()``. It used to be ended before being returned, so the caller's handle was already closed (audit 25-F25).
-    A run found by name is returned as stored and is not made active.
+    A newly created run is returned LIVE (it is the active run, so ``mlflow.log_*`` calls land on it); the caller ends it with ``mlflow.end_run()``. It used to be
+    ended before being returned, so the caller's handle was already closed (audit 25-F25). A run found by name is returned as stored and is not made active.
     """
     if tags is None:
         tags = {}

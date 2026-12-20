@@ -1,29 +1,19 @@
 """Unified explainability report for a fitted ``CompositeTargetEstimator``.
 
-This is PURE ORCHESTRATION over helpers that already exist -- it assembles a
-single human-readable document from:
+This is PURE ORCHESTRATION over helpers that already exist -- it assembles a single human-readable document from:
 
-* the provenance formula + stakeholder description
-  (``provenance._format_transform_formulas``),
-* the fitted parameters (alpha / beta / the clip envelope) read off
-  ``estimator.fitted_params_``,
-* the base-vs-residual attribution share (``attribution.attribution_summary``,
-  only when an ``X`` is supplied),
-* the conformal / CQR calibration state (the per-alpha radius dicts the
-  estimator stores under ``_conformal_q_`` / ``_cqr_q_``),
-* a compact diagnostics summary (prediction range over the supplied ``X`` plus
-  the predict-time fallback / domain-violation rate from ``runtime_stats_``),
-* interval coverage when both ``X`` and ``y`` are given and a level is
-  calibrated.
+* the provenance formula + stakeholder description (``provenance._format_transform_formulas``),
+* the fitted parameters (alpha / beta / the clip envelope) read off ``estimator.fitted_params_``,
+* the base-vs-residual attribution share (``attribution.attribution_summary``, only when an ``X`` is supplied),
+* the conformal / CQR calibration state (the per-alpha radius dicts the estimator stores under ``_conformal_q_`` / ``_cqr_q_``),
+* a compact diagnostics summary (prediction range over the supplied ``X`` plus the predict-time fallback / domain-violation rate from ``runtime_stats_``),
+* interval coverage when both ``X`` and ``y`` are given and a level is calibrated.
 
-No recompute beyond a SINGLE ``predict(X)`` (reused for range, coverage, and
-fallback rate); no frame copy -- ``X`` is passed straight through to the
-estimator's own predict / attribution path, which only pulls the narrow base
-column. With ``X=None`` the static sections (provenance, fitted params,
-conformal state) still render so the report is useful for a cold-loaded model.
+No recompute beyond a SINGLE ``predict(X)`` (reused for range, coverage, and fallback rate); no frame copy -- ``X`` is passed straight through to the
+estimator's own predict / attribution path, which only pulls the narrow base column. With ``X=None`` the static sections (provenance, fitted params, conformal
+state) still render so the report is useful for a cold-loaded model.
 
-Output is Markdown by default; ``fmt="html"`` wraps the same content in a
-minimal HTML document (sections become ``<h2>`` headers, tables become real
+Output is Markdown by default; ``fmt="html"`` wraps the same content in a minimal HTML document (sections become ``<h2>`` headers, tables become real
 ``<table>``s) for embedding in a notebook / dashboard.
 """
 from __future__ import annotations
@@ -40,8 +30,7 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-# Headline fitted params shown first, in this fixed order, when present. Mirrors
-# the notebook repr's _HEADLINE_PARAM_KEYS so the report and the repr agree.
+# Headline fitted params shown first, in this fixed order, when present. Mirrors the notebook repr's _HEADLINE_PARAM_KEYS so the report and the repr agree.
 _HEADLINE_PARAM_KEYS: tuple[str, ...] = (
     "alpha", "beta", "alphas",
     "y_clip_low", "y_clip_high",
@@ -87,9 +76,8 @@ def _is_fitted(estimator: Any) -> bool:
 def _gather(estimator: Any, X: Any, y: Any) -> dict[str, Any]:
     """Collect every report fact in ONE pass (a single ``predict(X)``).
 
-    Returns a plain dict the renderers consume. Each optional fact is present
-    only when its inputs are; failures of an optional probe are swallowed (the
-    section degrades gracefully rather than the whole report raising).
+    Returns a plain dict the renderers consume. Each optional fact is present only when its inputs are; failures of an optional probe are swallowed (the section
+    degrades gracefully rather than the whole report raising).
     """
     transform_name = getattr(estimator, "transform_name", "?")
     target_col = getattr(estimator, "target_col", None)
@@ -314,8 +302,7 @@ def _render_markdown(facts: dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 
 def _md_table_to_html(lines: list[str], i: int) -> tuple[str, int]:
-    """Consume a contiguous Markdown table starting at ``lines[i]`` (header,
-    separator, rows) and return its ``<table>`` HTML + the next line index."""
+    """Consume a contiguous Markdown table starting at ``lines[i]`` (header, separator, rows) and return its ``<table>`` HTML + the next line index."""
     header = [c.strip() for c in lines[i].strip().strip("|").split("|")]
     j = i + 2  # skip header + separator row
     body: list[str] = []
@@ -329,8 +316,7 @@ def _md_table_to_html(lines: list[str], i: int) -> tuple[str, int]:
 
 
 def _render_html(facts: dict[str, Any]) -> str:
-    """Reuse the Markdown structure and translate it line-by-line to HTML so the
-    two formats can never drift in content (single source of facts)."""
+    """Reuse the Markdown structure and translate it line-by-line to HTML so the two formats can never drift in content (single source of facts)."""
     md = _render_markdown(facts)
     lines = md.split("\n")
     out: list[str] = []
@@ -366,27 +352,20 @@ def composite_report(
     Parameters
     ----------
     estimator
-        A :class:`CompositeTargetEstimator`. Fitted is strongly preferred; an
-        unfitted instance still renders the static config sections.
+        A :class:`CompositeTargetEstimator`. Fitted is strongly preferred; an unfitted instance still renders the static config sections.
     X
-        Optional predict-time feature frame (pandas / polars / ndarray). When
-        given, the report adds the base-vs-residual attribution share, the
-        prediction range, and the predict-time fallback rate -- via a SINGLE
-        ``predict(X)`` (no frame copy; only the narrow base column is pulled).
+        Optional predict-time feature frame (pandas / polars / ndarray). When given, the report adds the base-vs-residual attribution share, the prediction range, and
+        the predict-time fallback rate -- via a SINGLE ``predict(X)`` (no frame copy; only the narrow base column is pulled).
     y
-        Optional true target aligned with ``X``. When given alongside a
-        calibrated conformal / CQR level, the report adds an empirical
-        interval-coverage table.
+        Optional true target aligned with ``X``. When given alongside a calibrated conformal / CQR level, the report adds an empirical interval-coverage table.
     fmt
         ``"markdown"`` (default) or ``"html"``.
 
     Returns
     -------
     str
-        The rendered report. Sections: status header, provenance (formula +
-        stakeholder description), fitted parameters, base-vs-residual
-        attribution, conformal/CQR calibration (+ coverage when ``y`` given),
-        and diagnostics (prediction range + fallback rate).
+        The rendered report. Sections: status header, provenance (formula + stakeholder description), fitted parameters, base-vs-residual attribution, conformal/CQR
+        calibration (+ coverage when ``y`` given), and diagnostics (prediction range + fallback rate).
     """
     fmt_l = ("markdown" if fmt is None or fmt == "" else fmt).lower()
     if fmt_l not in ("markdown", "md", "html"):
@@ -413,10 +392,9 @@ def composite_value_report(
     net lift, and the count of groups where the composite is worse than the lag failsafe. See
     :func:`mlframe.training.composite._value_report.build_composite_value_report` for the full contract.
 
-    A normal composite run gates emission on the config toggle: when ``config`` is passed and
-    ``emit_composite_value_report`` is falsy, this returns ``None`` (the report is suppressed). The
-    returned dict carries the rendered ASCII text under ``report["markdown"]`` so a caller can log or
-    persist both the structured data and the human-readable block from one call.
+    A normal composite run gates emission on the config toggle: when ``config`` is passed and ``emit_composite_value_report`` is falsy, this returns ``None`` (the
+    report is suppressed). The returned dict carries the rendered ASCII text under ``report["markdown"]`` so a caller can log or persist both the structured data
+    and the human-readable block from one call.
     """
     if config is not None and not getattr(config, "emit_composite_value_report", True):
         return None

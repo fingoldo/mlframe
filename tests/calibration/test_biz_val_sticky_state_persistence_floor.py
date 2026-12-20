@@ -1,10 +1,9 @@
 """biz_value test for ``calibration.sticky_state_persistence_floor``.
 
 Source: dd_2nd_nasa-airport-config.md -- "Minimum Configuration Support ... a learned parameter enforcing a
-minimum predicted-probability floor for the currently active configuration ... 'one of the most important
-aspects of our final submission.'" A per-step classifier can transiently flicker to a wrong class on a single
-noisy row even when the true state is stable and unchanged on either side; flooring the active (previous
-step's) class's probability should smooth those isolated flickers away, recovering the true persistent state.
+minimum predicted-probability floor for the currently active configuration ... 'one of the most important aspects of our final submission.'" A per-step
+classifier can transiently flicker to a wrong class on a single noisy row even when the true state is stable and unchanged on either side; flooring the active
+(previous step's) class's probability should smooth those isolated flickers away, recovering the true persistent state.
 """
 
 from __future__ import annotations
@@ -90,9 +89,8 @@ def test_apply_sticky_state_persistence_floor_leaves_already_dominant_rows_uncha
 
 
 def test_apply_sticky_state_persistence_floor_scalar_and_uniform_vector_are_bit_identical():
-    """A ``(k,)`` floor vector with every entry equal to the same scalar must reproduce the original
-    scalar-floor code path bit-for-bit -- the per-class vector mode is opt-in and must not silently change
-    default (uniform) behavior."""
+    """A ``(k,)`` floor vector with every entry equal to the same scalar must reproduce the original scalar-floor code path bit-for-bit -- the per-class vector mode is
+    opt-in and must not silently change default (uniform) behavior."""
     rng = np.random.default_rng(2)
     probs = rng.dirichlet(np.ones(5), size=500)
     active = rng.integers(0, 5, size=500)
@@ -102,9 +100,9 @@ def test_apply_sticky_state_persistence_floor_scalar_and_uniform_vector_are_bit_
 
 
 def _make_sticky_and_volatile_class_mix(n: int, seed: int):
-    """Two-class sequence: class 0 is highly persistent (rare spontaneous transitions, 97%+ of steps), class 1
-    is volatile (transitions often once entered). Both classes get the same isolated-flicker noise rate, so a
-    single global floor tuned for overall accuracy is a genuine compromise between what each class needs."""
+    """Two-class sequence: class 0 is highly persistent (rare spontaneous transitions, 97%+ of steps), class 1 is volatile (transitions often once entered). Both
+    classes get the same isolated-flicker noise rate, so a single global floor tuned for overall accuracy is a genuine compromise between what each class needs.
+    """
     rng = np.random.default_rng(seed)
     switch_prob = {0: 0.01, 1: 0.4}
     true_state = np.zeros(n, dtype=int)
@@ -127,9 +125,8 @@ def _make_sticky_and_volatile_class_mix(n: int, seed: int):
         row[wrong] = 0.7
         probs[i] = row
 
-    # "active_class" is the previously-confirmed true state, i.e. the persistence-floor context signal --
-    # not recursively dependent on the model's own prior prediction, so optimize_persistence_floor(_per_class)
-    # can be applied directly per row.
+    # "active_class" is the previously-confirmed true state, i.e. the persistence-floor context signal -- not recursively dependent on the model's own prior
+    # prediction, so optimize_persistence_floor(_per_class) can be applied directly per row.
     active = np.empty(n, dtype=int)
     active[0] = true_state[0]
     active[1:] = true_state[:-1]
@@ -140,9 +137,8 @@ def test_biz_val_optimize_persistence_floor_per_class_beats_global_scalar_compro
     """Optimize persistence floor per class beats global scalar compromise."""
     true_state, probs, active = _make_sticky_and_volatile_class_mix(n=8000, seed=0)
 
-    # balanced accuracy weights both classes' recall equally regardless of the sticky class's ~40x higher
-    # prevalence -- this is what exposes the compromise: a plain accuracy metric would let the scalar sweep
-    # ignore the rare volatile class almost entirely.
+    # balanced accuracy weights both classes' recall equally regardless of the sticky class's ~40x higher prevalence -- this is what exposes the compromise: a plain
+    # accuracy metric would let the scalar sweep ignore the rare volatile class almost entirely.
     metric_fn = lambda yt, yp: float(balanced_accuracy_score(yt, yp))
 
     scalar_result = optimize_persistence_floor(probs, active, true_state, metric_fn, n_thresholds=30)

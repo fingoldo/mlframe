@@ -1,9 +1,9 @@
 """Device twin of the sorted walk of ``_bootstrap_rank_mi_njit`` for columns whose values are all distinct.
 
 Win axis: the host kernel sorts each column once and walks the sorted rows for all resamples (about 3 to 4 s for 105 columns, 10 resamples of 80000 rows). Here ``cupy.argsort`` orders all columns in one call and one
-thread per (column, resample) walks the sorted rows, emitting each row ``counts[row, resample]`` times into the equi-frequency slices of that resample and ending with the plug-in MI, the host walk step for step.
-It handles only fully distinct finite columns: a block of equal values of DIFFERENT rows is emitted in draw order by the host (``rowptr`` / ``poslist``), and that tie rule stays there. For a distinct column the
-repeats of one row are adjacent and of one class, so the draw order inside them cannot matter and the MI equals the host's (summed in double in the same order).
+block per (column, resample) walks the sorted rows in chunks, emitting each row ``counts[row, resample]`` times into the equi-frequency slices of that resample and ending with the plug-in MI, the host walk step for step.
+Columns with up to ``MAX_TIE_FRACTION`` ties are admitted: a run of equal values takes the bin of the draws before its first row (the tie rule of the rank binners), so no run is split across bins and the
+draw order inside it does not matter; columns above that tie share stay on the host walk.
 
 The kernel reads only integers (row ids, multiplicities, class codes, slice ends), so there is no ``{REAL}``; the MI sums are double.
 """
@@ -13,11 +13,12 @@ from __future__ import annotations
 import logging
 import os
 from contextlib import contextmanager
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
 
 from ._ktc_fallback import device_from_rows
+from ._oom_retry import oom_resilient, reraise_oom
 
 
 from ._raw_module_cache import RawModuleCache
@@ -38,55 +39,6 @@ _COLUMN_BLOCK = 256
 _SRC = render(r"""
 #define KMAX 16
 #define BMAX 32
-extern "C" __global__ void bootstrap_rank_walk(const int* __restrict__ ord, const unsigned char* __restrict__ tie, const int* __restrict__ counts, const int* __restrict__ ycode,
-                                               const int* __restrict__ cum, const int* __restrict__ lens, const int n, const int kc, const int B, const int nbins, const int ncls,
-                                               {ACC}* __restrict__ out, unsigned char* __restrict__ bad) {
-    const long long t = blockIdx.x * (long long)blockDim.x + threadIdx.x;
-    if (t >= (long long)kc * B) return;
-    const int j = (int)(t / B);
-    const int b = (int)(t - (long long)j * B);
-    const int* oj = ord + (long long)j * n;
-    long long hist[BMAX * KMAX];
-    for (int u = 0; u < nbins * ncls; ++u) hist[u] = 0;
-    const unsigned char* tj = tie + (long long)j * n;
-    int pos = 0, cur = 0;
-    for (int i = 0; i < n; ++i) {
-        // rows i .. last hold one value (``tie`` marks a row equal to the next sorted row); all their draws, repeats of a row included, take the bin of the run's
-        // first sorted position: the tie rule of the rank binners, so no run is split across bins and the draw order inside it does not matter
-        int last = i;
-        while (tj[last]) ++last;
-        int total = 0;
-        for (int r = i; r <= last; ++r) total += counts[(long long)oj[r] * B + b];
-        if (total > 0) {
-            while (pos >= cum[b * nbins + cur] && cur < nbins - 1) ++cur;
-            for (int r = i; r <= last; ++r) {
-                const int row = oj[r];
-                hist[cur * ncls + ycode[row]] += counts[(long long)row * B + b];
-            }
-            pos += total;
-        }
-        i = last;
-    }
-    bad[(long long)b * kc + j] = 0;
-    long long hx[BMAX], hy[KMAX];
-    for (int u = 0; u < nbins; ++u) hx[u] = 0;
-    for (int c = 0; c < ncls; ++c) hy[c] = 0;
-    for (int u = 0; u < nbins; ++u) for (int c = 0; c < ncls; ++c) { hx[u] += hist[u * ncls + c]; hy[c] += hist[u * ncls + c]; }
-    const int m = pos;
-    const {ACC} log_n = log(({ACC})m);
-    {ACC} mi = 0.0;
-    for (int u = 0; u < nbins; ++u) {
-        if (hx[u] == 0) continue;
-        const {ACC} log_hx = log(({ACC})hx[u]);
-        for (int c = 0; c < ncls; ++c) {
-            const long long nxy = hist[u * ncls + c];
-            if (nxy == 0 || hy[c] == 0) continue;
-            mi += (({ACC})nxy / ({ACC})m) * (log(({ACC})nxy) + log_n - log_hx - log(({ACC})hy[c]));
-        }
-    }
-    out[(long long)b * kc + j] = mi < 0.0 ? 0.0 : mi;
-}
-
 extern "C" __global__ void bootstrap_rank_walk_blocks(const int* __restrict__ ord, const unsigned char* __restrict__ tie, const int* __restrict__ counts_bt, const int* __restrict__ ycode,
                                                       const int* __restrict__ cum, const int n, const int kc, const int B, const int nbins, const int ncls, {ACC}* __restrict__ out) {
     // One block per (column, resample); the block walks the sorted rows in chunks of blockDim.x. The draws before a row are the exclusive prefix sum of the multiplicities along the sorted order, a run of
@@ -155,7 +107,118 @@ extern "C" __global__ void bootstrap_rank_walk_blocks(const int* __restrict__ or
 }
 """)
 
+# the sorted packed keys (column | value key | row): the row of each, whether the next key holds the same column and value (a tie), and the ties of each column counted with one atomic a warp
+# where the warp's keys lie in one column (the keys are sorted, so the first and last lane bound the warp's columns; Pascal has no __match_any_sync), one a tie otherwise
+_UNPACK_COUNT_SRC = r"""
+extern "C" __global__ void bootstrap_unpack_count(const unsigned long long* __restrict__ srt, const int row_bits, const long long total, int* __restrict__ ord,
+                                                  unsigned char* __restrict__ tie, int* __restrict__ n_equal) {
+    const int lane = threadIdx.x & 31;
+    const long long stride = (long long)gridDim.x * blockDim.x;
+    for (long long base = (long long)blockIdx.x * blockDim.x; base < total; base += stride) {
+        const long long i = base + threadIdx.x;
+        const bool in = i < total;
+        const unsigned long long s = in ? srt[i] : 0ull;
+        const bool t = in && i + 1 < total && (srt[i + 1] >> row_bits) == (s >> row_bits);
+        if (in) { ord[i] = (int)(s & ((1ull << row_bits) - 1ull)); tie[i] = (unsigned char)t; }
+        const int col = (int)(s >> (32 + row_bits));
+        const unsigned int ties = __ballot_sync(0xffffffffu, t);
+        const unsigned int active = __ballot_sync(0xffffffffu, in);
+        const int last = 31 - __clz(active);
+        const int col_last = __shfl_sync(0xffffffffu, col, last);
+        const int col_first = __shfl_sync(0xffffffffu, col, 0);
+        if (col_first == col_last) {
+            if (lane == 0 && ties != 0u) atomicAdd(&n_equal[col_first], __popc(ties));
+        } else if (t) {
+            atomicAdd(&n_equal[col], 1);
+        }
+    }
+}
+"""
 _MODULE = RawModuleCache(_SRC)
+_UNPACK_COUNT = RawModuleCache(_UNPACK_COUNT_SRC)
+_MONO_KEY = None
+_PACK_KEY = None
+_PACK_KEY_FLAG = None
+_UNPACK_KEY = None
+
+
+def _pack_key_kernel(cp):
+    """The elementwise kernel ``(width, n) float32 -> uint64``: value ``i`` (column ``i / n``, row ``i % n``) as ``column << (32 + row_bits) | mono << row_bits | row``, ``mono`` the
+    order-preserving key of :func:`_mono_key_kernel`. The shifts and ors of the cupy chain it replaces, in one launch."""
+    global _PACK_KEY
+    if _PACK_KEY is None:
+        _PACK_KEY = cp.ElementwiseKernel(
+            "raw float32 x, int64 n, int32 row_bits",
+            "uint64 key",
+            """
+            const unsigned long long col = (unsigned long long)(i / n), row = (unsigned long long)(i % n);
+            const unsigned int bits = __float_as_uint(x[i] + 0.0f);
+            const unsigned long long mono = (unsigned long long)((bits >> 31) == 1u ? ~bits : (bits | 0x80000000u));
+            key = (col << (32 + row_bits)) | (mono << row_bits) | row;
+            """,
+            "mlframe_bootstrap_pack_key",
+        )
+    return _PACK_KEY
+
+
+def _pack_key_flag_kernel(cp):
+    """:func:`_pack_key_kernel` that also sets ``nonfinite[column]`` to 1 for a column holding a non-finite value (the caller zeroes it; every writer stores the same 1): the finiteness test
+    of the block rides the packing pass instead of two launches of its own."""
+    global _PACK_KEY_FLAG
+    if _PACK_KEY_FLAG is None:
+        _PACK_KEY_FLAG = cp.ElementwiseKernel(
+            "raw float32 x, int64 n, int32 row_bits",
+            "uint64 key, raw int32 nonfinite",
+            """
+            const unsigned long long col = (unsigned long long)(i / n), row = (unsigned long long)(i % n);
+            const float v = x[i];
+            if (!isfinite(v)) nonfinite[col] = 1;
+            const unsigned int bits = __float_as_uint(v + 0.0f);
+            const unsigned long long mono = (unsigned long long)((bits >> 31) == 1u ? ~bits : (bits | 0x80000000u));
+            key = (col << (32 + row_bits)) | (mono << row_bits) | row;
+            """,
+            "mlframe_bootstrap_pack_key_flag",
+        )
+    return _PACK_KEY_FLAG
+
+
+def kernel_unpack_count(cp: Any, real: Any = None) -> Any:
+    """``bootstrap_unpack_count``; registry factory."""
+    return _UNPACK_COUNT.get(cp).get_function("bootstrap_unpack_count")
+
+
+def _unpack_key_kernel(cp):
+    """The elementwise kernel over the sorted packed keys: the row of each (its low ``row_bits``) and whether the next key holds the same column and value (a tie; the last key has none)."""
+    global _UNPACK_KEY
+    if _UNPACK_KEY is None:
+        _UNPACK_KEY = cp.ElementwiseKernel(
+            "raw uint64 srt, int32 row_bits, int64 total",
+            "int32 ord, uint8 tie",
+            """
+            const unsigned long long s = srt[i];
+            ord = (int)(s & ((1ull << row_bits) - 1ull));
+            tie = (i + 1 < total) ? (unsigned char)((srt[i + 1] >> row_bits) == (s >> row_bits)) : (unsigned char)0;
+            """,
+            "mlframe_bootstrap_unpack_key",
+        )
+    return _UNPACK_KEY
+
+
+def _mono_key_kernel(cp):
+    """The elementwise kernel ``float32 -> uint64``: the order-preserving integer key of ``x + 0.0`` (so -0.0 and +0.0 get one key): a negative float's bits inverted, a non-negative
+    one's with the sign bit set, zero-extended to 64 bits. The integer operations of the cupy chain it replaces, in one launch instead of about seven."""
+    global _MONO_KEY
+    if _MONO_KEY is None:
+        _MONO_KEY = cp.ElementwiseKernel(
+            "float32 x",
+            "uint64 mono",
+            """
+            const unsigned int bits = __float_as_uint(x + 0.0f);
+            mono = (unsigned long long)((bits >> 31) == 1u ? ~bits : (bits | 0x80000000u));
+            """,
+            "mlframe_bootstrap_mono_key",
+        )
+    return _MONO_KEY
 
 
 #: Device bytes one column of a block holds at its peak: the float32 block, the int64 argsort, the sorted copy, the int32 order and the walk's int32 table, per row.
@@ -191,27 +254,55 @@ def _ties_on_device() -> bool:
     return os.environ.get("MLFRAME_BOOTSTRAP_RANK_TIES_DEVICE", "1").strip().lower() in ("1", "true", "on", "yes")
 
 
-def _sorted_block_packed(cp, mono, width: int, n: int):
-    """``(ord32, tie)`` of a block of ``width`` columns of ``n`` rows (``mono`` the order-preserving 32-bit keys, as uint64) from ONE plain sort of packed 64-bit keys, or ``None`` when the column index, the value
-    key and the row index do not fit 64 bits together (the caller then argsorts).
+def _sorted_block_packed(cp, xd, width: int, n: int):
+    """``(ord32, tie)`` of a block ``xd`` of ``width`` float32 columns of ``n`` rows (column-major) from ONE plain sort of packed 64-bit keys, or ``None`` when the column index, the value key and the row
+    index do not fit 64 bits together (the caller then argsorts).
 
     The key is ``column | value key | row``: sorting it orders every column's rows by value with the row index in the low bits, so the permutation is read off the sorted keys, and the tie flags
     (a row equal to the next sorted row) come from the bits above the row index. ``argsort`` of the (column | value) keys needed a sort by key with values plus two gathers of the keys by the permutation;
-    this is one sort and shifts. A run of equal values is ordered by row index here and arbitrarily by the argsort; the walk is independent of the order inside a run (see the kernel), so the MI is the same."""
+    this is one sort and shifts. A run of equal values is ordered by row index here and arbitrarily by the argsort; the walk is independent of the order inside a run (see the kernel), so the MI is the same.
+    """
     row_bits = max(1, (int(n) - 1).bit_length())
     col_bits = max(1, (int(width) - 1).bit_length())
     if 32 + row_bits + col_bits > 64:
         return None
-    key = (cp.arange(width, dtype=cp.uint64)[:, None] << np.uint64(32 + row_bits)) | (mono << np.uint64(row_bits)) | cp.arange(n, dtype=cp.uint64)[None, :]
-    srt = device_sort(key.ravel())
+    total = int(width) * int(n)
+    key = cp.empty(total, dtype=cp.uint64)
+    _pack_key_kernel(cp)(cp.ascontiguousarray(xd), np.int64(n), np.int32(row_bits), key)  # one launch for the column, value-key and row fields
+    srt = device_sort(key, in_place=True)
     del key
-    ord32 = (srt & np.uint64((1 << row_bits) - 1)).astype(cp.int32).reshape(width, n)
-    upper = srt >> np.uint64(row_bits)
-    tie = cp.zeros(width * n, dtype=cp.uint8)
-    tie[:-1] = (upper[1:] == upper[:-1]).astype(cp.uint8)
-    return ord32, tie.reshape(width, n)
+    ord32 = cp.empty(total, dtype=cp.int32)
+    tie = cp.empty(total, dtype=cp.uint8)
+    _unpack_key_kernel(cp)(srt, np.int32(row_bits), np.int64(total), ord32, tie)  # one launch for the rows and the tie flags
+    return ord32.reshape(width, n), tie.reshape(width, n)
 
 
+def _sorted_block_counted(cp, xd, width: int, n: int):
+    """``(ord32, tie, flags)`` of :func:`_sorted_block_packed` with ``flags`` the int32 device vector ``[non-finite flag of each column, ties of each column]`` (``2 * width``) formed by the
+    packing and unpacking passes themselves: the block's ``isfinite().all()`` and ``tie.sum()`` launches are gone and the two vectors cross in one read. ``None`` as there."""
+    from pyutilz.performance.gpu_hw_launch import block_size_for
+
+    row_bits = max(1, (int(n) - 1).bit_length())
+    col_bits = max(1, (int(width) - 1).bit_length())
+    if 32 + row_bits + col_bits > 64:
+        return None
+    total = int(width) * int(n)
+    flags = cp.zeros(2 * int(width), dtype=cp.int32)
+    key = cp.empty(total, dtype=cp.uint64)
+    _pack_key_flag_kernel(cp)(cp.ascontiguousarray(xd), np.int64(n), np.int32(row_bits), key, flags)
+    srt = device_sort(key, in_place=True)
+    del key
+    ord32 = cp.empty(total, dtype=cp.int32)
+    tie = cp.empty(total, dtype=cp.uint8)
+    unpack = kernel_unpack_count(cp)
+    threads = block_size_for(unpack, work_items=total)
+    threads -= threads % 32  # whole warps: the tie count is aggregated a warp at a time
+    blocks = min(-(-total // threads), int(cp.cuda.Device().attributes["MultiProcessorCount"]) * 32)
+    unpack((blocks,), (threads,), (srt, np.int32(row_bits), np.int64(total), ord32, tie, flags[int(width) :]))
+    return ord32.reshape(width, n), tie.reshape(width, n), flags
+
+
+@oom_resilient
 def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(mi (B, k), done (k,) bool)``: the MI of every fully distinct finite column of ``arr`` ``(n, k)`` for the resamples of ``prep`` (from ``_resample_tables`` with the walk tables), the other columns left to the host.
 
@@ -241,15 +332,16 @@ def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.nda
             width = c1 - c0
             # (columns, rows) block built on the device by the coalesced tiled transpose; ONE sort of the whole block: the 64-bit key is the column index above the order-preserving key of the value
             # (-0.0 made +0.0 so equal values have equal keys), so the sorted array holds every column's sorted rows one after the other and the per-column sort launches are gone
-            xd = _transpose_to_cm(upload_block(cp, arr, c0, c1)) + np.float32(0.0)
-            finite = cp.isfinite(xd).all(axis=1)
-            bits = xd.view(cp.uint32)
-            mono = cp.where(bits >> 31 == 1, ~bits, bits | np.uint32(0x80000000)).astype(cp.uint64)
-            packed = _sorted_block_packed(cp, mono, width, n)
-            if packed is not None:
-                ord32, tie = packed
-                del mono
+            xd = _transpose_to_cm(upload_block(cp, arr, c0, c1))
+            cap = int(MAX_TIE_FRACTION * n if _ties_on_device() else 0)
+            counted = _sorted_block_counted(cp, xd, width, n)
+            if counted is not None:
+                ord32, tie, flags = counted
+                flags_host = cp.asnumpy(flags)  # the non-finite flags and the tie counts of the block in one read
+                ok = np.flatnonzero((flags_host[:width] == 0) & (flags_host[width:] <= cap))
             else:
+                finite = cp.isfinite(xd).all(axis=1)  # adding 0.0 below changes no value's finiteness
+                mono = _mono_key_kernel(cp)(xd)
                 keys = ((cp.arange(width, dtype=cp.uint64)[:, None] << np.uint64(32)) | mono).ravel()
                 del mono
                 order = device_argsort(keys)
@@ -258,9 +350,8 @@ def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.nda
                 tie = tie.reshape(width, n)
                 ord32 = (order.reshape(width, n) - (cp.arange(width, dtype=cp.int64) * n)[:, None]).astype(cp.int32)
                 del keys, order
-            n_equal = tie.sum(axis=1)
-            take = finite & (n_equal <= int(MAX_TIE_FRACTION * n if _ties_on_device() else 0))
-            ok = np.flatnonzero(cp.asnumpy(take))
+                n_equal = tie.sum(axis=1)
+                ok = np.flatnonzero(cp.asnumpy(finite & (n_equal <= cap)))
             if ok.size == 0:
                 continue
             # Intentional float64: device MI statistic matrix, same element type as the host array
@@ -270,6 +361,7 @@ def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.nda
             done[c0 + ok] = True
         return mi, done
     except Exception as exc:  # out of device memory or a driver fault: the host walk scores every column
+        reraise_oom(exc)
         logger.warning("device bootstrap rank walk failed (%s: %s); using the host walk", type(exc).__name__, exc)
         try:
             import cupy as _cp
@@ -368,7 +460,8 @@ DEVICE_WALK_FALLBACK_ROWS = 30_000
 
 def _bootstrap_walk_fallback_choice(n_samples: int) -> str:
     """Pre-sweep fallback: the device walk from ``DEVICE_WALK_FALLBACK_ROWS`` rows. Re-measured 2026-11-01 on the development GPU (105 columns, 10 resamples, min of 5): 30000 rows host 0.05 s / device 0.04 s,
-    100000 rows host 0.29 s / device 0.15 s. (The earlier note that the host walk won, 0.24 against 0.56 s, was taken under contention and does not reproduce.)"""
+    100000 rows host 0.29 s / device 0.15 s. (The earlier note that the host walk won, 0.24 against 0.56 s, was taken under contention and does not reproduce.)
+    """
     return device_from_rows(n_samples, DEVICE_WALK_FALLBACK_ROWS)
 
 

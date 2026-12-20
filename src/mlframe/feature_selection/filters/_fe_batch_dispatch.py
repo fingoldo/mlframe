@@ -76,8 +76,7 @@ def fe_batch_mi(
 ) -> np.ndarray:
     """Score candidate matrix ``X_cands`` (n, K) vs discrete ``y_codes`` by edge-binned plug-in MI on the
     dispatched backend. ``backend`` overrides the dispatch ("cpu"|"gpu"). A GPU run that raises falls back
-    to the (selection-identical) CPU path so a transient device error is never a correctness regression.
-    Returns a host (K,) MI array."""
+    to the (selection-identical) CPU path so a transient device error is never a correctness regression. Returns a host (K,) MI array."""
     X = np.asarray(X_cands)
     y_shape = getattr(y_codes, "shape", None)
     if y_shape is None:
@@ -98,10 +97,8 @@ def fe_batch_mi(
             _dt = _np.float32 if (fe_gpu_f32_enabled() or X.dtype == _np.float32) else _np.float64  # f32 opt-in: 2.2x, selection-equiv; a matrix that already is float32 is scored as such (no host up- and down-cast, half the upload)
             return multi_gpu_fe_batch_mi(X, y_codes, nbins, dtype=_dt)  # spreads across GPUs; single-GPU = 1 device
         except Exception as exc:
-            # Was a bare `except Exception: pass`
-            # with zero logging - on a genuine multi-GPU host, a cross-device resident-cache error (or any
-            # other GPU failure) silently defeated the whole multi-GPU speedup with no diagnostic trace,
-            # on the exact feature this subpackage exists to provide. The fallback itself stays
+            # Was a bare `except Exception: pass` with zero logging - on a genuine multi-GPU host, a cross-device resident-cache error (or any other GPU failure) silently
+            # defeated the whole multi-GPU speedup with no diagnostic trace, on the exact feature this subpackage exists to provide. The fallback itself stays
             # selection-identical (CPU path below); only the visibility changes.
             logger.warning(
                 "fe_batch_mi: multi_gpu_fe_batch_mi raised %s: %s; falling back to the CPU path (selection-identical).",

@@ -1,9 +1,8 @@
 """The honest RMSE gate must reuse honest-OOF's predictions when both measured the same rows, and only then.
 
-With group ids, honest-OOF fits a tiny model per spec on the screen rows and predicts the honest holdout; the gate then
-fitted the same models on the same rows again whenever both samples were under their caps, producing numbers identical
-to full precision. It now takes the cached prediction when the fit rows, eval rows and spec mask all match, and refits
-otherwise, so its verdicts cannot change.
+With group ids, honest-OOF fits a tiny model per spec on the screen rows and predicts the honest holdout; the gate then fitted the same models on the same rows
+again whenever both samples were under their caps, producing numbers identical to full precision. It now takes the cached prediction when the fit rows, eval
+rows and spec mask all match, and refits otherwise, so its verdicts cannot change.
 """
 
 from __future__ import annotations
@@ -23,8 +22,7 @@ _FEATS = ["base_full", "base_partial", "x1"]
 def _grouped_fit(monkeypatch=None, **cfg):
     """A grouped discovery where honest-OOF runs, optionally counting LightGBM trainings.
 
-    ``lightgbm.train`` is counted: the sklearn wrapper's fit goes through it, and so do the gates' shared-fold fits, which
-    call it directly.
+    ``lightgbm.train`` is counted: the sklearn wrapper's fit goes through it, and so do the gates' shared-fold fits, which call it directly.
     """
     counter = {"n": 0}
     if monkeypatch is not None:

@@ -1,47 +1,35 @@
 """Wave 49 (2026-05-20): global RNG mutation audit.
 
-Audit class: production code that calls random.seed(...) / np.random.seed(...) /
-torch.manual_seed(...) / cp.random.seed(...) and then uses the GLOBAL RNG --
-silently mutating the process-global stream and breaking caller's seed
-determinism.
+Audit class: production code that calls random.seed(...) / np.random.seed(...) / torch.manual_seed(...) / cp.random.seed(...) and then uses the GLOBAL RNG --
+silently mutating the process-global stream and breaking caller's seed determinism.
 
 1 P0 + 5 P1 + 2 P2 = 8 fixes applied:
 
   P0:
-    1. training/neural/ranker.py:465 (MLPRanker.fit)
-       torch.manual_seed + np.random.seed at fit() entry mutated globals; downstream
-       code already uses local np.random.default_rng(self.seed) + per-sampler seed,
-       so the global mutation added nothing but the bug. Removed both seed calls.
+    1. training/neural/ranker.py:465 (MLPRanker.fit) torch.manual_seed + np.random.seed at fit() entry mutated globals; downstream code already uses local
+       np.random.default_rng(self.seed) + per-sampler seed, so the global mutation added nothing but the bug. Removed both seed calls.
 
   P1:
-    2. feature_selection/filters/screen.py:951+ (screen_predictors finally)
-       Pre-fix: numpy state restored, numba+cupy leaked. Post-fix: restore both via
-       a captured os.urandom(8) reseed (high-entropy, indistinguishable downstream).
+    2. feature_selection/filters/screen.py:951+ (screen_predictors finally) Pre-fix: numpy state restored, numba+cupy leaked. Post-fix: restore both via a captured
+       os.urandom(8) reseed (high-entropy, indistinguishable downstream).
 
-    3. feature_selection/filters/screen.py:95+ (_preserve_global_numpy_rng_state)
-       Symmetric to #2 -- numba+cupy leaked through the context manager. Closed.
+    3. feature_selection/filters/screen.py:95+ (_preserve_global_numpy_rng_state) Symmetric to #2 -- numba+cupy leaked through the context manager. Closed.
 
-    4. utils/misc.py:12 (set_random_seed)
-       Documentation contract added: function INTENTIONALLY mutates globals; for
-       top-of-script setup only; library code must use local Generators.
+    4. utils/misc.py:12 (set_random_seed) Documentation contract added: function INTENTIONALLY mutates globals; for top-of-script setup only; library code must use
+       local Generators.
 
-    5. feature_selection/filters/cat_interactions.py:991 (_count_nfailed_joint_indep_prange)
-       cp.random.seed inside per-permutation loop -> cp.random.RandomState(seed)
-       local per-iter generator. Reproducibility preserved; caller's cupy stream
-       untouched.
+    5. feature_selection/filters/cat_interactions.py:991 (_count_nfailed_joint_indep_prange) cp.random.seed inside per-permutation loop ->
+       cp.random.RandomState(seed) local per-iter generator. Reproducibility preserved; caller's cupy stream untouched.
 
   P2:
-    6. feature_engineering/mps.py:600 (generate_market_price)
-       np.random.seed + np.random.* -> rng = np.random.default_rng(seed); rng.*.
+    6. feature_engineering/mps.py:600 (generate_market_price) np.random.seed + np.random.* -> rng = np.random.default_rng(seed); rng.*.
 
-    7. votenrank/iia_exp.py:36 (compute_iia)
-       Per-rep np.random.seed + np.random.shuffle -> per-rep np.random.default_rng(i).
+    7. votenrank/iia_exp.py:36 (compute_iia) Per-rep np.random.seed + np.random.shuffle -> per-rep np.random.default_rng(i).
 
 Verified clean (do not refactor):
   - metrics/core.py:252,325 -- np.random.RandomState(0).rand(...) is local.
   - training/_classif_helpers.py:319,349 -- local RandomState.
-  - feature_selection MRMR/RFECV/permutation/fleuret -- inside @njit kernels using
-    numba's per-thread RNG (not Python np.random global).
+  - feature_selection MRMR/RFECV/permutation/fleuret -- inside @njit kernels using numba's per-thread RNG (not Python np.random global).
   - feature_selection/filters/mrmr.py:946 -- comment confirms prior global removed.
 """
 
@@ -53,8 +41,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-# Use the on-disk src/ tree directly: pytest may resolve mlframe.* to a stale
-# build/lib/ copy, but the source-level audit must check the LIVE source.
+# Use the on-disk src/ tree directly: pytest may resolve mlframe.* to a stale build/lib/ copy, but the source-level audit must check the LIVE source.
 # tests/training/this_file.py -> ../../src/mlframe/
 MLFRAME_ROOT = Path(__file__).resolve().parent.parent.parent / "src" / "mlframe"
 
@@ -62,9 +49,8 @@ MLFRAME_ROOT = Path(__file__).resolve().parent.parent.parent / "src" / "mlframe"
 def _read(rel: str) -> str:
     """Read a source file under src/mlframe.
 
-    2026-05-22 monolith split compat: when ``feature_selection/filters/screen.py``
-    is requested, also append the ``_screen_predictors.py`` sibling so
-    source-pattern sensors for the relocated body still match.
+    2026-05-22 monolith split compat: when ``feature_selection/filters/screen.py`` is requested, also append the ``_screen_predictors.py`` sibling so source-pattern
+    sensors for the relocated body still match.
     """
     primary = (MLFRAME_ROOT / rel).read_text(encoding="utf-8")
     if rel == "feature_selection/filters/screen.py":
@@ -145,13 +131,10 @@ def _assert_np_state_equal(pre, post) -> None:
 # ---------------------------------------------------------------------------
 # _preserve_global_numpy_rng_state: the mechanism behind most of this audit class.
 #
-# Behavioural since 2026-09-03. Two tests here asserted that the lines
-# `_numba_restore_seed = None`, `_cp_restore_seed = None`, `_cp_module = None`,
-# `set_numba_random_seed(int(_numba_restore_seed))` and `_cp_module.random.seed(...)` appear in
-# screen.py. Every one of those survives a `finally:` that never runs, an exception path that
-# skips it, or a snapshot taken after the reseed rather than before -- and none of them says the
-# caller's stream comes back. The block is a context manager taking one argument, so there was
-# never anything stopping these from being driven.
+# Behavioural since 2026-09-03. Two tests here asserted that the lines `_numba_restore_seed = None`, `_cp_restore_seed = None`, `_cp_module = None`,
+# `set_numba_random_seed(int(_numba_restore_seed))` and `_cp_module.random.seed(...)` appear in screen.py. Every one of those survives a `finally:` that never
+# runs, an exception path that skips it, or a snapshot taken after the reseed rather than before -- and none of them says the caller's stream comes back. The
+# block is a context manager taking one argument, so there was never anything stopping these from being driven.
 # ---------------------------------------------------------------------------
 
 
@@ -168,9 +151,8 @@ def test_a_seeded_block_leaves_the_caller_s_numpy_stream_byte_identical() -> Non
 def test_an_UNSEEDED_block_also_restores_numpy() -> None:
     """The leak fix, and the reason it matters.
 
-    MRMR.fit consumes process-global np.random in places no per-call Generator covers, so an
-    unseeded fit used to advance the caller's MT19937 -- a second fit in the same process then saw
-    a shifted stream and drifted its selection. That was the run-order flakiness under xdist.
+    MRMR.fit consumes process-global np.random in places no per-call Generator covers, so an unseeded fit used to advance the caller's MT19937 -- a second fit in
+    the same process then saw a shifted stream and drifted its selection. That was the run-order flakiness under xdist.
     """
     np.random.seed(0)
     pre = np.random.get_state()
@@ -210,8 +192,7 @@ def test_the_seed_does_take_effect_inside_the_block() -> None:
 def test_numba_and_cupy_are_seeded_on_entry_and_moved_off_it_on_exit() -> None:
     """Neither exposes a portable get_state, so exit re-seeds them from fresh entropy instead.
 
-    Leaving them on the caller's requested seed would be the leak in a subtler form: every
-    downstream numba/cupy draw would then continue a stream this block chose.
+    Leaving them on the caller's requested seed would be the leak in a subtler form: every downstream numba/cupy draw would then continue a stream this block chose.
     """
     numba_seeds, cupy_seeds, _ = _drive_preserve(1234)
 
@@ -225,8 +206,7 @@ def test_numba_and_cupy_are_seeded_on_entry_and_moved_off_it_on_exit() -> None:
 
 
 def test_a_missing_cupy_is_not_an_error() -> None:
-    """CuPy is an optional dependency, and its legacy global generator fails to init on some
-    driver combinations. Neither may break a screen."""
+    """CuPy is an optional dependency, and its legacy global generator fails to init on some driver combinations. Neither may break a screen."""
     np.random.seed(0)
     pre = np.random.get_state()
 
@@ -240,10 +220,9 @@ def test_a_missing_cupy_is_not_an_error() -> None:
 def test_set_random_seed_does_mutate_the_process_global_rngs() -> None:
     """It is the one function here that is SUPPOSED to reseed the world.
 
-    Behavioural since 2026-09-03. This asserted that three phrases from the docstring
-    ("INTENTIONALLY mutates the process-global", "top-of-script / notebook setup", "NEVER call
-    this from inside fit()") appear in utils/misc.py. Prose in a file is not a contract; a
-    function that had stopped seeding anything would have passed unchanged.
+    Behavioural since 2026-09-03. This asserted that three phrases from the docstring ("INTENTIONALLY mutates the process-global", "top-of-script / notebook setup",
+    "NEVER call this from inside fit()") appear in utils/misc.py. Prose in a file is not a contract; a function that had stopped seeding anything would have passed
+    unchanged.
     """
     import random as _random
 
@@ -263,19 +242,17 @@ def test_set_random_seed_does_mutate_the_process_global_rngs() -> None:
 def test_no_library_code_calls_set_random_seed() -> None:
     """The other half of the docstring, made enforceable.
 
-    "NEVER call this from inside fit(), predict(), or any library code path" is the actual rule,
-    and the old test only checked that the sentence was written down. Reseeding the world from
-    inside library code breaks determinism for sibling code in the same process that already
-    seeded its own local Generator -- which is the entire audit class this file covers.
+    "NEVER call this from inside fit(), predict(), or any library code path" is the actual rule, and the old test only checked that the sentence was written down.
+    Reseeding the world from inside library code breaks determinism for sibling code in the same process that already seeded its own local Generator -- which is the
+    entire audit class this file covers.
 
     Scripts, notebooks and benchmark drivers are the intended callers, so they are exempt.
     """
     exempt = ("_benchmarks", "scripts", "examples", "notebooks")
 
-    # RFECV.fit reseeds the process-global streams from `random_state` so sub-estimators with random_state=None are reproducible
-    # inside the fit. The reseed is isolated by `RFECV.fit` being wrapped in `preserve_global_rng` (rfecv/__init__.py), which
-    # `test_rfecv_fit_leaves_the_callers_global_rng_untouched` drives; the call site is keyed by file, not line, so an unrelated
-    # edit above it does not break this sensor.
+    # RFECV.fit reseeds the process-global streams from `random_state` so sub-estimators with random_state=None are reproducible inside the fit. The reseed is
+    # isolated by `RFECV.fit` being wrapped in `preserve_global_rng` (rfecv/__init__.py), which `test_rfecv_fit_leaves_the_callers_global_rng_untouched` drives; the
+    # call site is keyed by file, not line, so an unrelated edit above it does not break this sensor.
     known_open = {"feature_selection/wrappers/rfecv/_fit.py"}
 
     offenders = []
@@ -336,13 +313,11 @@ def test_cat_interactions_uses_local_cupy_rng() -> None:
 def test_mps_generate_market_price_is_reproducible_from_its_own_seed() -> None:
     """A local Generator is only worth having if the seed still determines the output.
 
-    Behavioural since 2026-09-03. This asserted six exact call spellings -- `rng.normal(trend,
-    2.5)`, `rng.random() < 0.05`, `rng.choice([0.95, 1.05])` and friends -- which pin how the
-    series happens to be computed today rather than the two properties that matter: the caller's
-    global stream is untouched (the test below), and the same seed gives the same series.
+    Behavioural since 2026-09-03. This asserted six exact call spellings -- `rng.normal(trend, 2.5)`, `rng.random() < 0.05`, `rng.choice([0.95, 1.05])` and friends
+    -- which pin how the series happens to be computed today rather than the two properties that matter: the caller's global stream is untouched (the test below),
+    and the same seed gives the same series.
 
-    Without the second half, "stop touching the global RNG" is satisfied by ignoring the seed
-    altogether, and the function silently becomes irreproducible.
+    Without the second half, "stop touching the global RNG" is satisfied by ignoring the seed altogether, and the function silently becomes irreproducible.
     """
     from mlframe.feature_engineering.mps import generate_market_price
 
@@ -378,9 +353,8 @@ def _iia_table():
 def test_votenrank_iia_is_unaffected_by_the_global_stream() -> None:
     """compute_iia seeds per iteration; that seed must come from the iteration, not the process.
 
-    Behavioural since 2026-09-03. This asserted that `np.random.seed(i)` / `np.random.shuffle(...)`
-    is absent and `rng = np.random.default_rng(i)` / `rng.shuffle(models_order)` present -- neither
-    of which says the result stops depending on whatever the caller last seeded.
+    Behavioural since 2026-09-03. This asserted that `np.random.seed(i)` / `np.random.shuffle(...)` is absent and `rng = np.random.default_rng(i)` /
+    `rng.shuffle(models_order)` present -- neither of which says the result stops depending on whatever the caller last seeded.
     """
     table, weights = _iia_table()
     from mlframe.votenrank.iia_exp import compute_iia

@@ -1,15 +1,11 @@
 """report_probabilistic_model_perf -- moved out of _reporting.py.
 
-The ~520-line ``report_probabilistic_model_perf``
-function lives here so its parent module stays below the 1k-line
-monolith threshold. Behaviour preserved bit-for-bit; the symbol is
-re-exported from ``_reporting`` so existing
-``from mlframe.training._reporting import report_probabilistic_model_perf``
-imports continue to work.
+The ~520-line ``report_probabilistic_model_perf`` function lives here so its parent module stays below the 1k-line monolith threshold. Behaviour preserved
+bit-for-bit; the symbol is re-exported from ``_reporting`` so existing ``from mlframe.training._reporting import report_probabilistic_model_perf`` imports
+continue to work.
 
-The function lazy-imports helpers from ``_reporting`` (``_canonical_multilabel_y``,
-``_maybe_display``) inside the body to avoid the circular load with
-that module's own top-level imports.
+The function lazy-imports helpers from ``_reporting`` (``_canonical_multilabel_y``, ``_maybe_display``) inside the body to avoid the circular load with that
+module's own top-level imports.
 """
 
 from __future__ import annotations
@@ -27,11 +23,9 @@ except ImportError:
 
 
 # _canonical_multilabel_y / _maybe_display + the
-# DEFAULT_* constants all live in ``_reporting``; that module imports us
-# from its bottom (after the helpers + constants are bound at module top),
-# so by the time Python resolves these names ``_reporting`` is partially
-# loaded and the symbols are already there. No circular-load failure,
-# AND a single source of truth (no constant duplication across siblings).
+# DEFAULT_* constants all live in ``_reporting``; that module imports us from its bottom (after the helpers + constants are bound at module top), so by the time
+# Python resolves these names ``_reporting`` is partially loaded and the symbols are already there. No circular-load failure, AND a single source of truth (no
+# constant duplication across siblings).
 
 if TYPE_CHECKING:
     pass
@@ -45,10 +39,9 @@ from ._reporting_common import _slugify_class
 def _record_chart(metrics, name: str, base_path: str, error: "Exception | None" = None) -> None:
     """Register a rendered (or failed) chart in ``metrics["charts"]`` so the combined HTML index can find it.
 
-    Three default-ON families here wrote their files and returned without recording anything, so the charts were
-    absent from the combined report and from every chart-presence check -- and their failures were swallowed at
-    DEBUG with no ``failed`` entry either, making "the chart is missing because it broke" indistinguishable from
-    "the chart is missing because the family was off".
+    Three default-ON families here wrote their files and returned without recording anything, so the charts were absent from the combined report and from every
+    chart-presence check -- and their failures were swallowed at DEBUG with no ``failed`` entry either, making "the chart is missing because it broke"
+    indistinguishable from "the chart is missing because the family was off".
     """
     if not isinstance(metrics, dict):
         return
@@ -72,9 +65,8 @@ def _render_fairness_calibration(
 ) -> None:
     """Render a per-subgroup calibration-fairness figure per group feature (binary positive-class score).
 
-    For each fairness group feature, slice the per-row group labels for THIS split (``bins.loc[subset_index]``) and
-    compose the per-group reliability overlay + per-group ECE bar + max-min disparity gap. Failures are logged and
-    skipped per feature so one bad group feature never aborts the report.
+    For each fairness group feature, slice the per-row group labels for THIS split (``bins.loc[subset_index]``) and compose the per-group reliability overlay +
+    per-group ECE bar + max-min disparity gap. Failures are logged and skipped per feature so one bad group feature never aborts the report.
     """
     from mlframe.reporting.charts.fairness_calibration import (
         compose_fairness_calibration_figure,
@@ -151,10 +143,9 @@ def _render_calibration_by_feature(
 ) -> None:
     """Render per-feature calibration (reliability + ECE by feature quantile bin) for the top-importance features.
 
-    The top-1..2 features by ``model.feature_importances_`` are pulled from ``df`` as continuous columns; each yields
-    a small-multiples reliability figure + an ECE-vs-feature-bin line + the max-min "calibration heterogeneity"
-    metric. Non-numeric / missing columns and degenerate features are skipped per feature so one bad column never
-    aborts the report.
+    The top-1..2 features by ``model.feature_importances_`` are pulled from ``df`` as continuous columns; each yields a small-multiples reliability figure + an
+    ECE-vs-feature-bin line + the max-min "calibration heterogeneity" metric. Non-numeric / missing columns and degenerate features are skipped per feature so one
+    bad column never aborts the report.
     """
     from mlframe.reporting.charts.calibration_by_feature import (
         compose_calibration_by_feature_figure,

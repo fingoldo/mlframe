@@ -1,11 +1,9 @@
-"""Regression tests for the screen_predictors -> _confirm_predictor refactor and the two latent
-bugs it surfaced and fixed:
+"""Regression tests for the screen_predictors -> _confirm_predictor refactor and the two latent bugs it surfaced and fixed:
 
 1. ``_pool_warmup_noop`` was referenced in ``_screen_predictors.screen_predictors`` (joblib pool warmup
    on the ``n_workers>1`` path) but only defined in ``screen.py`` -> ``NameError`` whenever n_workers>1.
-2. ``evaluation.evaluate_candidate`` assigned the whole ``cached_confident_MIs[X]`` tuple
-   ``(gain, confidence)`` to ``direct_gain`` -> ``TypeError`` on the next ``direct_gain > 0`` if that
-   branch was ever reached.
+2. ``evaluation.evaluate_candidate`` assigned the whole ``cached_confident_MIs[X]`` tuple ``(gain, confidence)`` to ``direct_gain`` -> ``TypeError`` on the next
+   ``direct_gain > 0`` if that branch was ever reached.
 """
 
 from __future__ import annotations
@@ -64,10 +62,9 @@ def test_screen_predictors_n_workers_2_no_nameerror():
         baseline_npermutations=4,
         verbose=0,
     )
-    # Return arity grew when ``dcd_state`` (drift-and-conf-diagnostics) and later ``workers_pool``
-    # (2026-07-09, seed_workers_pool reuse fix) were threaded on as extra tail values. Accept the
-    # historical 10-tuple through the current 12-tuple so the regression sensor keeps catching the
-    # NameError it was written for, regardless of the screening tail width.
+    # Return arity grew when ``dcd_state`` (drift-and-conf-diagnostics) and later ``workers_pool`` (2026-07-09, seed_workers_pool reuse fix) were threaded on as extra
+    # tail values. Accept the historical 10-tuple through the current 12-tuple so the regression sensor keeps catching the NameError it was written for, regardless of
+    # the screening tail width.
     assert isinstance(out, tuple) and len(out) in (10, 11, 12)
 
 
@@ -125,11 +122,9 @@ def test_confirm_predictor_primitive_wired():
 def test_greedy_still_selects_signal_after_refactor():
     """End-to-end smoke: MRMR (greedy) recovers the x0+x1 signal post-refactor.
 
-    The signal may surface either as the raw features x0/x1 in ``support_`` OR,
-    when the FE layer is on, as a single engineered feature that combines them
-    (e.g. ``add(neg(x0),neg(x1))``) - greedy then prunes the now-redundant raw
-    columns. Both express the same recovered signal, so the contract checks the
-    union of raw + engineered references rather than raw ``support_`` alone.
+    The signal may surface either as the raw features x0/x1 in ``support_`` OR, when the FE layer is on, as a single engineered feature that combines them (e.g.
+    ``add(neg(x0),neg(x1))``) - greedy then prunes the now-redundant raw columns. Both express the same recovered signal, so the contract checks the union of raw +
+    engineered references rather than raw ``support_`` alone.
     """
     import re
 

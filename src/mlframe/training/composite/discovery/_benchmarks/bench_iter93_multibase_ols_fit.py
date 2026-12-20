@@ -3,10 +3,9 @@
 The per-fold OLS fit in the forward-stepwise CV loop (``forward_stepwise._cv_rmse_with_folds``,
 profiled cumtime ~1.2s on the 1M-driven REGRESSION discovery) spent its non-lstsq budget on
 (a) two redundant ``astype(float64)`` copies of an already-float64 trial buffer and (b) a full
-tall-matrix ``np.linalg.svd`` of the (n, K) scaled base just to read its singular VALUES for the
-multicollinearity cond gate. This bench A/Bs the shipped ``_linear_residual_multi_fit`` (Gram-based
-``eigvalsh`` cond, gated to recompute exact SVD within +-0.01% of the threshold; asarray views) vs
-the legacy SVD-cond + astype path reconstructed inline, at the screen working size.
+tall-matrix ``np.linalg.svd`` of the (n, K) scaled base just to read its singular VALUES for the multicollinearity cond gate. This bench A/Bs the shipped
+``_linear_residual_multi_fit`` (Gram-based ``eigvalsh`` cond, gated to recompute exact SVD within +-0.01% of the threshold; asarray views) vs the legacy
+SVD-cond + astype path reconstructed inline, at the screen working size.
 
 Run:
     CUDA_VISIBLE_DEVICES="" NUMBA_DISABLE_CUDA=1 \

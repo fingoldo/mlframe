@@ -53,9 +53,8 @@ unanswerable from the log, because the banner recorded ``lightgbm=4.6.0`` and no
 def native_library_fingerprints() -> Dict[str, str]:
     """``{distribution: "<file> <bytes>"}`` for each bundled native library, read from the distribution's file list.
 
-    Read through the metadata rather than by importing: the banner runs before the boosters are imported, and importing
-    them to describe them would change what the run has loaded. Size, not a hash: it separates two builds just as well
-    for a few microseconds instead of reading megabytes.
+    Read through the metadata rather than by importing: the banner runs before the boosters are imported, and importing them to describe them would change what the
+    run has loaded. Size, not a hash: it separates two builds just as well for a few microseconds instead of reading megabytes.
     """
     from importlib.metadata import PackageNotFoundError, distribution
 

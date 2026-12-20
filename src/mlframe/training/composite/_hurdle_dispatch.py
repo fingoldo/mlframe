@@ -1,18 +1,16 @@
 """Train a :class:`~mlframe.training.composite.hurdle.HurdleRegressor` alongside the suite's models on zero-inflated targets.
 
-A zero-inflated amount -- most rows exactly 0 because the event did not happen, the rest a skewed positive magnitude -- is
-the target shape the default regressors handle worst. A single model fit on ``log1p(y)`` puts most of its mass on one
-point and the inverse squeezes the rest back into a narrow band: on the synthetic hurdle case the plain log1p model
-predicted with 1.8% of the target's spread, matching a production run's collapsed ``target_total_charge`` models, while the
-hurdle kept 12.1% (``tests/training/composite/test_biz_val_hurdle_regressor.py``). Against a plain LightGBM on raw y, which
-does not collapse, the gain is smaller but consistent: better rank agreement on every seed tried, no negative amounts
-(the plain model predicted down to -177), equal RMSE (``test_biz_val_hurdle_suite.py``). The point-mass gate in composite
-discovery already refuses the curved y-transforms on such a target; this supplies the model that fits it instead.
+A zero-inflated amount -- most rows exactly 0 because the event did not happen, the rest a skewed positive magnitude -- is the target shape the default
+regressors handle worst. A single model fit on ``log1p(y)`` puts most of its mass on one point and the inverse squeezes the rest back into a narrow band: on the
+synthetic hurdle case the plain log1p model predicted with 1.8% of the target's spread, matching a production run's collapsed ``target_total_charge`` models,
+while the hurdle kept 12.1% (``tests/training/composite/test_biz_val_hurdle_regressor.py``). Against a plain LightGBM on raw y, which does not collapse, the
+gain is smaller but consistent: better rank agreement on every seed tried, no negative amounts (the plain model predicted down to -177), equal RMSE
+(``test_biz_val_hurdle_suite.py``). The point-mass gate in composite discovery already refuses the curved y-transforms on such a target; this supplies the model
+that fits it instead.
 
-Detection reads the target itself, not the analyzer's pathology strings: the atom must be the modal value, hold at least
-``ZERO_INFLATION_FRACTION_THRESHOLD`` of the train rows, and sit at the target's minimum (a hurdle's "no event" is the
-floor of the amount, never an interior value). One estimator is injected per distinct atom value and restricted to the
-targets that carry it, so it never trains on a target it was not chosen for.
+Detection reads the target itself, not the analyzer's pathology strings: the atom must be the modal value, hold at least ``ZERO_INFLATION_FRACTION_THRESHOLD``
+of the train rows, and sit at the target's minimum (a hurdle's "no event" is the floor of the amount, never an interior value). One estimator is injected per
+distinct atom value and restricted to the targets that carry it, so it never trains on a target it was not chosen for.
 """
 
 from __future__ import annotations
@@ -96,8 +94,7 @@ def _default_hurdle_halves() -> tuple[Any, Any]:
 
 
 def _scan_zero_inflation(target_by_type: Any, train_idx: Any) -> "tuple[dict[float, list[str]], dict[float, dict[str, int]]]":
-    """``({atom: [target names]}, {atom: {target: rows below the atom}})``; a point-mass target that does not qualify is
-    logged with the reason."""
+    """``({atom: [target names]}, {atom: {target: rows below the atom}})``; a point-mass target that does not qualify is logged with the reason."""
     from .._configs_base import TargetTypes
 
     by_atom: dict[float, list[str]] = {}

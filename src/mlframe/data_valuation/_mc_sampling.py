@@ -1,13 +1,10 @@
 """Monte-Carlo row-valuation engines: TMC-Shapley and MSR-Banzhaf over a caller-supplied utility.
 
-Both engines are model-agnostic (unlike :mod:`_knn_shapley`'s closed form) at the cost of one
-``utility_fn`` evaluation (typically "fit a model on these rows, return a validation metric") per
-sampled coalition/permutation prefix -- expensive for large ``n_rows``, since each evaluation is a
-retrain. Intended for small/medium ``n_rows`` or a stratified subsample (propagate values to the rest
-by nearest-neighbor imputation -- a caller-side concern, not implemented here). :func:`tmc_shapley`
-follows Ghorbani & Zou (ICML 2019); :func:`data_banzhaf` follows Wang & Jia (AISTATS 2023, see also
-``feature_selection/shap_proxied_fs/_shap_proxy_banzhaf.py`` for the same MSR estimator over a
-different -- feature-column, not row -- game).
+Both engines are model-agnostic (unlike :mod:`_knn_shapley`'s closed form) at the cost of one ``utility_fn`` evaluation (typically "fit a model on these rows,
+return a validation metric") per sampled coalition/permutation prefix -- expensive for large ``n_rows``, since each evaluation is a retrain. Intended for
+small/medium ``n_rows`` or a stratified subsample (propagate values to the rest by nearest-neighbor imputation -- a caller-side concern, not implemented here).
+:func:`tmc_shapley` follows Ghorbani & Zou (ICML 2019); :func:`data_banzhaf` follows Wang & Jia (AISTATS 2023, see also
+``feature_selection/shap_proxied_fs/_shap_proxy_banzhaf.py`` for the same MSR estimator over a different -- feature-column, not row -- game).
 """
 
 from __future__ import annotations
@@ -16,6 +13,8 @@ import logging
 from typing import Callable
 
 import numpy as np
+
+from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +38,7 @@ def tmc_shapley(
     consistently) -- each one is normally a full retrain, so this is expensive; document honestly to
     callers rather than hide the cost. ``n_jobs`` is accepted for API symmetry with
     :func:`data_banzhaf` but permutations run serially in v1 (each permutation's truncation point is
-    data-dependent, so batching would not bound peak retrain count predictably); kept as a documented
-    no-op rather than a silently-ignored kwarg surprise.
+    data-dependent, so batching would not bound peak retrain count predictably); kept as a documented no-op rather than a silently-ignored kwarg surprise.
 
     Returns ``(values, info)`` where ``info`` holds ``v_empty``, ``v_full``, ``n_permutations``,
     ``mean_truncation_position`` (diagnostic: how early truncation typically fires).
@@ -93,14 +91,12 @@ def data_banzhaf(
     Samples ``n_coalitions`` boolean masks over the ``n_rows`` players (each row included
     independently w.p. 0.5), evaluates ``utility_fn`` once per coalition, and estimates
     ``beta_j = mean(v | j in S) - mean(v | j not in S)`` -- every sampled coalition informs every
-    row's estimate (Wang & Jia 2023's MSR trick), unlike a fresh-sample-per-row scheme. ``n_jobs`` is
-    accepted for API symmetry but coalitions run serially in v1 (each is a full retrain; joblib
-    parallelism across ``utility_fn`` calls is a caller-side concern since retrains may already use
-    internal threading that would oversubscribe).
+    row's estimate (Wang & Jia 2023's MSR trick), unlike a fresh-sample-per-row scheme. ``n_jobs`` is accepted for API symmetry but coalitions run serially in v1
+    (each is a full retrain; joblib parallelism across ``utility_fn`` calls is a caller-side concern since retrains may already use internal threading that would
+    oversubscribe).
 
-    Returns ``(beta, info)`` with ``info`` holding ``n_coalitions``, ``v_mean``, ``v_std``, and
-    ``degenerate_rows`` (rows never/always sampled -- forced to ``beta=0``, guarded though unlikely at
-    ``n_coalitions >= 64``).
+    Returns ``(beta, info)`` with ``info`` holding ``n_coalitions``, ``v_mean``, ``v_std``, and ``degenerate_rows`` (rows never/always sampled -- forced to
+    ``beta=0``, guarded though unlikely at ``n_coalitions >= 64``).
     """
     v = np.empty(n_coalitions, dtype=np.float64)
     sum_in = np.zeros(n_rows, dtype=np.float64)
@@ -137,22 +133,18 @@ def data_banzhaf(
 def propagate_subsample_values(X_full: np.ndarray, X_subsample: np.ndarray, subsample_values: np.ndarray, *, k: int = 1, batch_full: int = 20_000) -> np.ndarray:
     """Extend a valuation computed on a stratified subsample to the full row set by nearest-neighbor imputation.
 
-    TMC/Banzhaf cost scales with ``n_rows`` (each coalition/permutation-step is a retrain), so applying
-    them to the full dataset can be prohibitive; callers instead value a stratified subsample and use
-    this helper to assign every OTHER row the mean value of its ``k`` nearest subsample neighbors
-    (euclidean, unscaled -- callers should standardize ``X_full``/``X_subsample`` upstream if columns
-    are on different scales, mirroring :func:`_knn_shapley.knn_shapley`'s own ``standardize`` contract).
-    For ``k=1`` a row that IS in the subsample keeps its own value exactly (its 0-distance nearest neighbor). For ``k>1`` it is
-    the mean over its ``k`` nearest subsample rows, itself included, so it is not returned unchanged (22-F35).
+    TMC/Banzhaf cost scales with ``n_rows`` (each coalition/permutation-step is a retrain), so applying them to the full dataset can be prohibitive; callers instead
+    value a stratified subsample and use this helper to assign every OTHER row the mean value of its ``k`` nearest subsample neighbors (euclidean, unscaled --
+    callers should standardize ``X_full``/``X_subsample`` upstream if columns are on different scales, mirroring :func:`_knn_shapley.knn_shapley`'s own
+    ``standardize`` contract). For ``k=1`` a row that IS in the subsample keeps its own value exactly (its 0-distance nearest neighbor). For ``k>1`` it is the mean
+    over its ``k`` nearest subsample rows, itself included, so it is not returned unchanged (22-F35).
 
     ``X_full`` is processed in chunks of ``batch_full`` rows (mirrors :func:`_knn_shapley.knn_shapley`'s
     own ``batch_val`` chunking): a naive single ``cdist(X_full, X_subsample)`` materializes an
     ``(n_full, n_subsample)`` distance matrix, which is impossible at production scale (measured:
-    500k full rows x 20k subsample rows needs 74.5 GiB, an outright crash) -- chunking bounds peak
-    memory to ``(batch_full, n_subsample)`` regardless of ``n_full``. Top-``k`` selection uses
-    ``np.argpartition`` (``O(n_subsample)``) instead of a full ``np.argsort`` (``O(n_subsample log
-    n_subsample)``) since only the unordered k-nearest SET matters here (the return value is their mean,
-    order-independent).
+    500k full rows x 20k subsample rows needs 74.5 GiB, an outright crash) -- chunking bounds peak memory to ``(batch_full, n_subsample)`` regardless of ``n_full``.
+    Top-``k`` selection uses ``np.argpartition`` (``O(n_subsample)``) instead of a full ``np.argsort`` (``O(n_subsample log n_subsample)``) since only the unordered
+    k-nearest SET matters here (the return value is their mean, order-independent).
     """
     from scipy.spatial.distance import cdist
 
@@ -169,8 +161,11 @@ def propagate_subsample_values(X_full: np.ndarray, X_subsample: np.ndarray, subs
 
             if propagate_use_resident(n_full, n_sub):
                 return nearest_neighbor_value_resident(X_full, X_subsample, subsample_values)
-        except Exception as e:  # nosec B110 - GPU path is opportunistic; any failure falls through to the host path below
-            logger.debug("GPU-resident nearest-neighbor value propagation failed, falling back to host path: %s", e)
+        except Exception as e:  # GPU path is opportunistic; any failure falls through to the (much slower) host path below
+            log_throttle(
+                logger, "mc_sampling.nn_value_resident", logging.WARNING,
+                "GPU-resident nearest-neighbor value propagation failed (%s: %s); falling back to the slow host path", type(e).__name__, e,
+            )
 
     out = np.empty(n_full, dtype=np.float64)
     for start in range(0, n_full, batch_full):
@@ -180,11 +175,9 @@ def propagate_subsample_values(X_full: np.ndarray, X_subsample: np.ndarray, subs
             nearest_k = np.arange(n_sub)[None, :].repeat(end - start, axis=0)
             out[start:end] = subsample_values[nearest_k].mean(axis=1)
         elif k_eff == 1:
-            # ``np.argmin`` is a direct O(n_subsample) reduction; ``np.argpartition`` solves the more
-            # general top-k selection problem and measured ~4x slower than cdist ITSELF at k=1 (the
-            # dominant caller: :func:`training_sample_weight_from_valuation`'s default propagate_k=1)
-            # -- profiled at n_full=2,000,000: 472s in argpartition vs 648s in cdist, roughly the same
-            # order despite doing conceptually less work.
+            # ``np.argmin`` is a direct O(n_subsample) reduction; ``np.argpartition`` solves the more general top-k selection problem and measured ~4x slower than cdist
+            # ITSELF at k=1 (the dominant caller: :func:`training_sample_weight_from_valuation`'s default propagate_k=1) -- profiled at n_full=2,000,000: 472s in argpartition
+            # vs 648s in cdist, roughly the same order despite doing conceptually less work.
             out[start:end] = subsample_values[np.argmin(D, axis=1)]
         else:
             nearest_k = np.argpartition(D, k_eff - 1, axis=1)[:, :k_eff]

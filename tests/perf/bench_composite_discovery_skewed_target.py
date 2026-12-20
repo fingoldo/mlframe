@@ -1,7 +1,5 @@
-"""iter69 profiling harness: CompositeTargetDiscovery on a SKEWED / heavy-tail
-target so the y-transform fits (Yeo-Johnson Brent scan, quantile_normal sort,
-signed_power skew-grid) get exercised heavily inside discovery + stability
-bootstrap. Stays under a minute via n=4000 + a handful of bootstrap runs.
+"""iter69 profiling harness: CompositeTargetDiscovery on a SKEWED / heavy-tail target so the y-transform fits (Yeo-Johnson Brent scan, quantile_normal sort,
+signed_power skew-grid) get exercised heavily inside discovery + stability bootstrap. Stays under a minute via n=4000 + a handful of bootstrap runs.
 """
 
 from __future__ import annotations
@@ -22,8 +20,7 @@ def build_df(n: int = 4000, seed: int = 11) -> pd.DataFrame:
     x_b = rng.normal(50.0, 10.0, n)
     x_c = rng.normal(0.0, 1.0, n)
     x_d = rng.uniform(-3.0, 3.0, n)
-    # Heavy-tailed, strongly right-skewed target -- the regime where YJ /
-    # quantile_normal / signed_power transforms get selected + refit per fold.
+    # Heavy-tailed, strongly right-skewed target -- the regime where YJ / quantile_normal / signed_power transforms get selected + refit per fold.
     raw = 1.5 * x_a + 2.5 * x_b - 0.8 * (x_c**2) + np.sin(x_d) + rng.normal(0.0, 1.5, n)
     y = np.exp(raw / raw.std() * 1.3)
     cols = {

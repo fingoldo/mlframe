@@ -2,9 +2,9 @@
 
 Its consumers are the conditional routing (`_orthogonal_routing_device`) and the adaptive-degree family (`_orthogonal_adaptive_degree_fe`, through its carved device module `_orthogonal_adaptive_degree_device`).
 
-Both families can build and score their (column, basis, degree) cells on the host (one vector per cell, stacked MI) or on the device (batched Clenshaw kernels, MI on the device). The device wins at
-every size measured on the development GPU, but a faster host or a slower card moves the crossover, so the choice is looked up per host from the kernel-tuning cache (sweep over the row count, fastest
-variant whose MI agrees with the host's), with the measured fallback ``n >= BASIS_CELLS_DEVICE_FALLBACK_ROWS``. ``MLFRAME_BASIS_CELLS_DEVICE=0|1`` forces the host or the device path.
+Both families can build and score their (column, basis, degree) cells on the host (one vector per cell, stacked MI) or on the device (batched Clenshaw kernels, MI on the device). The device is faster at
+every size measured on the development GPU (the sweep grid starts at 2000 rows), but a faster host or a slower card moves the crossover, so the choice is looked up per host from the kernel-tuning cache (sweep over the row count, fastest
+variant whose MI agrees with the host's), with the fallback ``n >= BASIS_CELLS_DEVICE_FALLBACK_ROWS`` (5000: below it the MI binning of the device and the host differ visibly, so the host path is kept even where the device is faster). ``MLFRAME_BASIS_CELLS_DEVICE=0|1`` forces the host or the device path.
 
 GPU-only: without cupy the sweep never runs, ``use_device_cells`` returns False.
 """
@@ -20,7 +20,7 @@ from ._ktc_fallback import device_from_rows, selection_view
 
 logger = logging.getLogger(__name__)
 
-#: Fallback crossover when the cache has no entry: the MI binning of the device (edge selection) and of the host differ visibly on frames of a few hundred rows; speed favours the device from 2000 rows.
+#: Fallback crossover when the cache has no entry: the MI binning of the device (edge selection) and of the host differ visibly on small frames; speed alone would favour the device from 2000 rows (the first sweep point), so 5000 is a deliberately conservative accuracy-first cut.
 BASIS_CELLS_DEVICE_FALLBACK_ROWS = 5_000
 _SWEEP_ROWS = [2_000, 5_000, 20_000, 100_000]
 _SWEEP_COLUMNS = 6

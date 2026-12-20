@@ -258,7 +258,8 @@ def _col_params_j(params, j):
 
 def replicate(XB, yB, QB, params, grid_fn, j, fname, cands, n_null, rng, stop_frac=None):
     """Gain of candidate `fname` over identity for column j on the held-out rows B (design QB), own permutation null for this single pair.
-    Returns (gain, p_value). With stop_frac the permutations stop as soon as the number of exceedances makes p <= stop_frac impossible (p then reported as 1.0)."""
+    Returns (gain, p_value). With stop_frac the permutations stop as soon as the number of exceedances makes p <= stop_frac impossible (p then reported as 1.0).
+    """
     n = XB.shape[0]
     x = XB[:, j].astype(np.float64)
     pj = _col_params_j(params, j)

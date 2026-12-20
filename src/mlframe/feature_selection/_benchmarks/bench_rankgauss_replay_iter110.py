@@ -1,18 +1,16 @@
 """iter110 bench: rankgauss replay (`apply_rankgauss`) at n=10M.
 
 Seam: `apply_rankgauss` / `generate_rankgauss_features` computed the average tie rank as `(lo + hi - 1)/2` with TWO full
-`np.searchsorted` sweeps (side="left" and side="right") over the test column. The two sweeps differ only where a test
-value exactly equals a fit value (a tie). For continuous data -- the canonical rank-Gauss input -- there are no exact
-ties, so `hi == lo` and the result is exactly `lo - 0.5`; the entire second sweep is wasted. `_avg_tie_rank` does one
-sweep, probes `fit_sorted[lo] == vals` to detect any tie, and only runs the exact two-sweep path when a tie actually
-exists -- bit-identical on BOTH continuous and tied/discrete inputs.
+`np.searchsorted` sweeps (side="left" and side="right") over the test column. The two sweeps differ only where a test value exactly equals a fit value (a tie).
+For continuous data -- the canonical rank-Gauss input -- there are no exact ties, so `hi == lo` and the result is exactly `lo - 0.5`; the entire second sweep is
+wasted. `_avg_tie_rank` does one sweep, probes `fit_sorted[lo] == vals` to detect any tie, and only runs the exact two-sweep path when a tie actually exists --
+bit-identical on BOTH continuous and tied/discrete inputs.
 
 Run (from worktree root, PYTHONPATH=src):
     python -m mlframe.feature_selection._benchmarks.bench_rankgauss_replay_iter110
 
-Result @10M (kernel-isolated, best-of-5, this host): avg_rank OLD two-sweep 27.70s -> NEW one-sweep 22.24s (~1.25x),
-bit-identical on continuous AND tied. End-to-end `apply_rankgauss` carries the same saving (the searchsorted sweeps
-dominate the replay).
+Result @10M (kernel-isolated, best-of-5, this host): avg_rank OLD two-sweep 27.70s -> NEW one-sweep 22.24s (~1.25x), bit-identical on continuous AND tied.
+End-to-end `apply_rankgauss` carries the same saving (the searchsorted sweeps dominate the replay).
 """
 from __future__ import annotations
 from typing import Any, cast
@@ -60,9 +58,8 @@ def main() -> None:
 if __name__ == "__main__":
     import sys
 
-    # Scoped to a standalone run, not module import time: process-wide poisoning (every later "import cupy" in
-    # THIS process fails) must not leak into another process that happens to import this file (pyutilz's
-    # kernel-tuning registry walks every _benchmarks module looking for @kernel_tuner-decorated functions - found
-    # live, when this exact pattern broke a kernel-tuning-cache refresh that needed real cupy).
+    # Scoped to a standalone run, not module import time: process-wide poisoning (every later "import cupy" in THIS process fails) must not leak into another process
+    # that happens to import this file (pyutilz's kernel-tuning registry walks every _benchmarks module looking for @kernel_tuner-decorated functions - found live,
+    # when this exact pattern broke a kernel-tuning-cache refresh that needed real cupy).
     cast(Any, sys.modules).setdefault("cupy", None)  # block cupy native import (py3.14 cold-import segfault under contention)
     main()

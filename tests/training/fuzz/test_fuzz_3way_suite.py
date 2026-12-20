@@ -1,13 +1,9 @@
 """Fix A — 3-wise (IPOG-style) covering suite for ``train_mlframe_models_suite``.
 
-Upgrade from the primary pairwise fuzz (``test_fuzz_suite.py``, 150 combos)
-to 3-way interaction coverage over a curated 15-axis subset. At 400
-combos we hit 100% triple coverage over the axes where 3-way bugs have
-historically lived (discovered by 2026-04 regressions in c0015 =
-polars_enum × onehot × MRMR).
+Upgrade from the primary pairwise fuzz (``test_fuzz_suite.py``, 150 combos) to 3-way interaction coverage over a curated 15-axis subset. At 400 combos we hit
+100% triple coverage over the axes where 3-way bugs have historically lived (discovered by 2026-04 regressions in c0015 = polars_enum × onehot × MRMR).
 
-This suite is INTENDED for nightly / pre-merge runs, not per-push CI —
-400 combos × ~50s each = ~5.5h serial, or ~45min with ``-n 8``.
+This suite is INTENDED for nightly / pre-merge runs, not per-push CI — 400 combos × ~50s each = ~5.5h serial, or ~45min with ``-n 8``.
 
 Axes covered (see ``_fuzz_combo._3WAY_AXES``):
 - input_type, n_rows, cat_feature_count, use_mrmr_fs, target_type
@@ -15,10 +11,8 @@ Axes covered (see ``_fuzz_combo._3WAY_AXES``):
 - custom_prep, categorical_encoding_cfg, scaler_name_cfg
 - inject_label_leak, inject_rank_deficient, inject_all_nan_col (Fix G)
 
-Axes in the pairwise suite but deliberately NOT in the triple set live
-in less-interaction-prone corners (e.g. ``use_robust_eval_metric_cfg``,
-``val_placement_cfg``) — every extra axis multiplies triples by
-C(N-1, 2), so restraint matters.
+Axes in the pairwise suite but deliberately NOT in the triple set live in less-interaction-prone corners (e.g. ``use_robust_eval_metric_cfg``,
+``val_placement_cfg``) — every extra axis multiplies triples by C(N-1, 2), so restraint matters.
 
 Invoke just like the pairwise suite but point at this file::
 
@@ -26,8 +20,7 @@ Invoke just like the pairwise suite but point at this file::
         --no-cov -p no:randomly -n 8
 
 Env:
-- ``FUZZ_3WAY_SEED`` — override ``master_seed`` for this suite
-  (independent of the pairwise suite's ``FUZZ_SEED``).
+- ``FUZZ_3WAY_SEED`` — override ``master_seed`` for this suite (independent of the pairwise suite's ``FUZZ_SEED``).
 - ``FUZZ_3WAY_TARGET`` — combo count (default 400).
 """
 
@@ -39,17 +32,11 @@ import traceback
 
 import pytest
 
-# Fuzz combos run hundreds of train_mlframe_models_suite iterations and are
-# deselected from the default test run; pass pytest --run-fuzz to include.
-# Also marked `slow` (3-way covering suite: ~400 combos, 45min-5.5h
-# wall-clock depending on -n) so explicit `-m slow` selectors include it.
-# IMPORTANT: both markers must live in a single list assignment - a
-# second `pytestmark = ...` further down would silently OVERWRITE this
-# one and lose the `fuzz` gate (the conftest `--run-fuzz` filter checks
-# the `fuzz` keyword), leading to surprising behaviour where the file's
-# tests run by default. Observed 2026-05-20 on S: when an earlier
-# duplicate `pytestmark = pytest.mark.slow` at line ~79 had nuked the
-# fuzz marker.
+# Fuzz combos run hundreds of train_mlframe_models_suite iterations and are deselected from the default test run; pass pytest --run-fuzz to include. Also marked
+# `slow` (3-way covering suite: ~400 combos, 45min-5.5h wall-clock depending on -n) so explicit `-m slow` selectors include it.
+# IMPORTANT: both markers must live in a single list assignment - a second `pytestmark = ...` further down would silently OVERWRITE this one and lose the `fuzz`
+# gate (the conftest `--run-fuzz` filter checks the `fuzz` keyword), leading to surprising behaviour where the file's tests run by default. Observed 2026-05-20 on
+# S: when an earlier duplicate `pytestmark = pytest.mark.slow` at line ~79 had nuked the fuzz marker.
 pytestmark = [pytest.mark.fuzz, pytest.mark.slow]
 
 from tests.training._fuzz_combo import (
@@ -69,8 +56,7 @@ from tests.training.shared import SimpleFeaturesAndTargetsExtractor
 from ._target_type import target_type_for_combo
 from tests.conftest import perf_time_budget
 
-# Import config/invariant helpers from the pairwise suite — they stay
-# in one place (DRY across pairwise + 3-way).
+# Import config/invariant helpers from the pairwise suite — they stay in one place (DRY across pairwise + 3-way).
 from .test_fuzz_suite import (
     _assert_prediction_invariants,
     _preprocessing_for_combo,
@@ -82,13 +68,9 @@ from .test_fuzz_suite import (
     _skip_if_deps_missing,
 )
 
-# 3-wise covering suite: 400 combos x ~50s = ~5.5h serial (~45min with -n 8).
-# Per the suite docstring it's intended for nightly / pre-merge, not per-push.
-# Both ``fuzz`` and ``slow`` markers live in the single ``pytestmark`` list
-# at the top of this module - DO NOT redeclare ``pytestmark`` here; doing
-# so silently overwrites the module-level list and breaks the --run-fuzz
-# gate. To run this file explicitly: ``pytest --run-fuzz tests/training/
-# test_fuzz_3way_suite.py``.
+# 3-wise covering suite: 400 combos x ~50s = ~5.5h serial (~45min with -n 8). Per the suite docstring it's intended for nightly / pre-merge, not per-push. Both
+# ``fuzz`` and ``slow`` markers live in the single ``pytestmark`` list at the top of this module - DO NOT redeclare ``pytestmark`` here; doing so silently
+# overwrites the module-level list and breaks the --run-fuzz gate. To run this file explicitly: ``pytest --run-fuzz tests/training/ test_fuzz_3way_suite.py``.
 
 _FUZZ_3WAY_SEED = int(os.environ.get("FUZZ_3WAY_SEED", "20260424"))
 _FUZZ_3WAY_TARGET = int(os.environ.get("FUZZ_3WAY_TARGET", "400"))
@@ -100,8 +82,7 @@ COMBOS_3WAY: list[FuzzCombo] = enumerate_combos_3way(
 
 @pytest.fixture(autouse=True)
 def _fuzz3way_cleanup():
-    """Same post-combo cleanup as the pairwise suite to prevent native
-    library state accumulation (SIGSEGV on long serial runs)."""
+    """Same post-combo cleanup as the pairwise suite to prevent native library state accumulation (SIGSEGV on long serial runs)."""
     yield
     try:
         import matplotlib.pyplot as plt
@@ -138,9 +119,8 @@ def _combo_param(combo: FuzzCombo):
 @pytest.mark.timeout(perf_time_budget(900))
 @pytest.mark.parametrize("combo", [_combo_param(c) for c in COMBOS_3WAY])
 def test_fuzz_3way_train_mlframe_models_suite(combo: FuzzCombo, tmp_path):
-    """Run the suite on one triple-coverage combo. Identical assertion
-    contract to the pairwise suite — we're sampling a different region
-    of the combo space, not using different checks."""
+    """Run the suite on one triple-coverage combo. Identical assertion contract to the pairwise suite — we're sampling a different region of the combo space, not using
+    different checks."""
     _skip_if_deps_missing(combo.models)
 
     df, target_col, _ = build_frame_for_combo(combo)
@@ -217,10 +197,8 @@ def test_fuzz_3way_train_mlframe_models_suite(combo: FuzzCombo, tmp_path):
 
 def test_3way_enumerator_covers_all_triples():
     """Invariant: ``enumerate_combos_3way`` must achieve full 3-way
-    coverage over ``_3WAY_AXES`` at the default target. If this
-    regresses, either ``_3WAY_AXES`` grew beyond what the current target
-    can cover, or the greedy picker is starving — raise the target or
-    prune an axis."""
+    coverage over ``_3WAY_AXES`` at the default target. If this regresses, either ``_3WAY_AXES`` grew beyond what the current target can cover, or the greedy picker
+    is starving — raise the target or prune an axis."""
     from tests.training._fuzz_combo import _all_axis_triples, _combo_triples
 
     required = _all_axis_triples()
@@ -228,7 +206,6 @@ def test_3way_enumerator_covers_all_triples():
     for c in COMBOS_3WAY:
         covered.update(_combo_triples(c))
     missing = required - covered
-    # Allow up to 0.1% uncovered (some triples can be unreachable due to
-    # canonical-key dedup / model-count interactions).
+    # Allow up to 0.1% uncovered (some triples can be unreachable due to canonical-key dedup / model-count interactions).
     tolerance = max(1, int(len(required) * 0.001))
     assert len(missing) <= tolerance, f"3-way coverage regressed: {len(missing)} triples uncovered (tolerance {tolerance}). First 5: {list(missing)[:5]}"

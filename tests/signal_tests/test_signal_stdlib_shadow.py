@@ -1,15 +1,11 @@
 """Regression: the ``mlframe.signal`` subpackage must not break stdlib ``signal``.
 
-When ``src/mlframe`` is on ``sys.path`` (e.g. a script whose cwd is inside the
-package) a bare ``import signal`` from anywhere in the process -- including
-stdlib ``multiprocessing.resource_tracker`` reached via joblib/loky during
-``import sklearn`` -- resolves to this subpackage instead of the standard
-library module. Historically that raised
-``AttributeError: module 'signal' has no attribute 'SIGINT'`` and broke
-``from mlframe.metrics import fast_calibration_report``.
+When ``src/mlframe`` is on ``sys.path`` (e.g. a script whose cwd is inside the package) a bare ``import signal`` from anywhere in the process -- including
+stdlib ``multiprocessing.resource_tracker`` reached via joblib/loky during ``import sklearn`` -- resolves to this subpackage instead of the standard library
+module. Historically that raised ``AttributeError: module 'signal' has no attribute 'SIGINT'`` and broke ``from mlframe.metrics import
+fast_calibration_report``.
 
-The subpackage now transparently re-exports stdlib ``signal``'s public names, so
-``signal.SIGINT`` keeps resolving even when this package wins the import.
+The subpackage now transparently re-exports stdlib ``signal``'s public names, so ``signal.SIGINT`` keeps resolving even when this package wins the import.
 """
 
 import os

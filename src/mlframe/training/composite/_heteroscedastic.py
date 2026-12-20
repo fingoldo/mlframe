@@ -6,26 +6,21 @@ models BOTH the conditional mean AND the conditional variance on the transform (
 
 Mean + variance method.
 
-- The mean is a :class:`CompositeTargetEstimator` fit as usual (all transform fit / inverse / base-extraction /
-  domain / clip / fallback machinery is reused verbatim -- NOT duplicated here). Its inner predicts the conditional
-  mean of ``T``; the wrapper inverts to y.
+- The mean is a :class:`CompositeTargetEstimator` fit as usual (all transform fit / inverse / base-extraction / domain / clip / fallback machinery is reused
+  verbatim -- NOT duplicated here). Its inner predicts the conditional mean of ``T``; the wrapper inverts to y.
 - The variance is estimated on the SAME ``T`` scale. Two backends, dispatched by availability:
-  - ``ngboost`` (preferred when installed): an ``NGBRegressor`` with a Normal distribution fit on ``T`` gives a
-    native per-row ``scale`` (predictive std of ``T``) from its second natural-gradient boosted head -- no separate
-    residual model. Used only when ``prefer_ngboost`` and the import succeeds.
+  - ``ngboost`` (preferred when installed): an ``NGBRegressor`` with a Normal distribution fit on ``T`` gives a native per-row ``scale`` (predictive std of ``T``)
+    from its second natural-gradient boosted head -- no separate residual model. Used only when ``prefer_ngboost`` and the import succeeds.
   - two-model fallback (always available): a SECOND regressor is fit on the LOG of the squared ``T``-residuals
     ``log(max(r^2, floor))`` of the mean model, so ``sigma_T = exp(0.5 * pred)`` is positive by construction and the
     log-scale target keeps the variance head well-behaved (NGBoost-style mean/variance split without the dependency).
-- Either backend's ``sigma_T`` is CALIBRATED by a single global factor ``c = sqrt(mean((r / sigma_T)^2))`` measured on
-  the fit residuals, which removes the log-chi-square bias of the two-model head (and re-centres NGBoost's scale) so a
-  central Gaussian interval is well-calibrated.
+- Either backend's ``sigma_T`` is CALIBRATED by a single global factor ``c = sqrt(mean((r / sigma_T)^2))`` measured on the fit residuals, which removes the
+  log-chi-square bias of the two-model head (and re-centres NGBoost's scale) so a central Gaussian interval is well-calibrated.
 
-Propagation to y. The predictive band on the ``T`` scale ``[T_hat - z*sigma_T, T_hat + z*sigma_T]`` (``z`` the Normal
-quantile for the requested coverage) is pushed through the SHARED transform inverse row-by-row, so the y-scale interval
-respects the (possibly nonlinear, monotone) transform exactly. The per-row predictive std on the y-scale is read off the
-inverted band as ``(y_hi - y_lo) / (2 z)`` -- for the additive-residual transforms (``linear_residual`` / ``diff``) the
-inverse is a pure per-row shift, so this reduces to ``sigma_T``; for ``ratio`` / ``logratio`` it correctly widens/narrows
-with the base.
+Propagation to y. The predictive band on the ``T`` scale ``[T_hat - z*sigma_T, T_hat + z*sigma_T]`` (``z`` the Normal quantile for the requested coverage) is
+pushed through the SHARED transform inverse row-by-row, so the y-scale interval respects the (possibly nonlinear, monotone) transform exactly. The per-row
+predictive std on the y-scale is read off the inverted band as ``(y_hi - y_lo) / (2 z)`` -- for the additive-residual transforms (``linear_residual`` /
+``diff``) the inverse is a pure per-row shift, so this reduces to ``sigma_T``; for ``ratio`` / ``logratio`` it correctly widens/narrows with the base.
 
 Surface: sklearn ``fit`` / ``predict`` (+ ``predict_std`` / ``predict_var`` / ``predict_interval``). ``predict`` returns the
 mean composite's clipped y-scale point prediction; the UQ methods add the predictive-variance layer on top.
@@ -74,8 +69,7 @@ class HeteroscedasticCompositeEstimator(RegressorMixin, BaseEstimator):
     Parameters
     ----------
     base_estimator
-        Unfitted inner prototype for the MEAN model, cloned into a :class:`CompositeTargetEstimator` (shared transform
-        machinery). Any sklearn regressor.
+        Unfitted inner prototype for the MEAN model, cloned into a :class:`CompositeTargetEstimator` (shared transform machinery). Any sklearn regressor.
     variance_estimator
         Unfitted inner prototype for the two-model VARIANCE head (fit on ``log`` squared T-residuals). Defaults to a
         clone of ``base_estimator`` when None. Ignored when the ngboost backend is active.
@@ -142,9 +136,8 @@ class HeteroscedasticCompositeEstimator(RegressorMixin, BaseEstimator):
     ) -> "HeteroscedasticCompositeEstimator":
         """Fit the mean composite plus the predictive-variance head on the T-scale.
 
-        The mean is a :class:`CompositeTargetEstimator`; the variance is either ngboost's native scale head (when the
-        inner is an ``NGBRegressor``) or a second regressor on the log squared T-residuals. A global calibration factor is
-        then fit on residuals. Returns ``self``.
+        The mean is a :class:`CompositeTargetEstimator`; the variance is either ngboost's native scale head (when the inner is an ``NGBRegressor``) or a second
+        regressor on the log squared T-residuals. A global calibration factor is then fit on residuals. Returns ``self``.
 
         X_cal, y_cal
             Optional HELD-OUT calibration rows (disjoint from ``X``/``y`` -- the caller's responsibility, mirroring

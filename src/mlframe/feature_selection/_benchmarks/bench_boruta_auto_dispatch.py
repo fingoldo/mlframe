@@ -1,13 +1,11 @@
 """Bench: BorutaShap importance_measure='auto' vs static 'gini' / 'permutation'.
 
-Compares the three drivers on the honest holdout (a LightGBM/Logistic/kNN-style model refit on the
-BorutaShap-selected features, scored on a held-out 30% never seen by the selector) across 5 synthetic
-beds x 3 seeds, spanning clean-large-n AND noisy-small-n/p. Reports the auto-chosen measure, honest
-holdout AUC, and selector wall per cell, plus a flip verdict.
+Compares the three drivers on the honest holdout (a LightGBM/Logistic/kNN-style model refit on the BorutaShap-selected features, scored on a held-out 30% never
+seen by the selector) across 5 synthetic beds x 3 seeds, spanning clean-large-n AND noisy-small-n/p. Reports the auto-chosen measure, honest holdout AUC, and
+selector wall per cell, plus a flip verdict.
 
-FLIP RULE (CLAUDE.md): make auto the default ONLY if it wins/ties the MAJORITY of cells on honest
-holdout AND does NOT pay the ~11x permutation cost on clean beds, REPLICATED across seeds. Else keep
-gini and commit this bench + the reject verdict (REJECTED != DELETED).
+FLIP RULE (CLAUDE.md): make auto the default ONLY if it wins/ties the MAJORITY of cells on honest holdout AND does NOT pay the ~11x permutation cost on clean
+beds, REPLICATED across seeds. Else keep gini and commit this bench + the reject verdict (REJECTED != DELETED).
 
 Run (host env):
   set CUDA_VISIBLE_DEVICES=  & set MLFRAME_NO_CUDA_AUTOCONFIG=1 & set MLFRAME_KEEP_BROKEN_CUPY=1
@@ -106,9 +104,8 @@ def main():
                   f"| perm {cell['permutation_auc']:.3f}/{cell['permutation_wall']:.1f}s "
                   f"| auto[{cell['auto_chosen']:11s}] {cell['auto_auc']:.3f}/{cell['auto_wall']:.1f}s", flush=True)
 
-    # Flip rule (CLAUDE.md "Variant defaults"): clean cells where auto==gini are trivially equal and must
-    # NOT count toward an accuracy flip; the flip must be earned on the NOISY beds (the only cells where auto
-    # routes differently), and per-bed REPLICATED across seeds -- a single lucky seed does not count.
+    # Flip rule (CLAUDE.md "Variant defaults"): clean cells where auto==gini are trivially equal and must NOT count toward an accuracy flip; the flip must be earned
+    # on the NOISY beds (the only cells where auto routes differently), and per-bed REPLICATED across seeds -- a single lucky seed does not count.
     clean_no_perm_cost = all(r["auto_chosen"] == "gini" for r in rows if r["bed"].startswith("clean"))
     noisy_beds = sorted({r["bed"] for r in rows if r["bed"].startswith("noisy")})
     per_bed_noisy_win = {}

@@ -65,10 +65,9 @@ def maybe_boost_mi_strata_for_heavy_tail(self, y_train: np.ndarray) -> None:
 def take_screen_matrix(self, df: Any, columns: Sequence[str], rows: np.ndarray) -> np.ndarray:
     """The screening feature matrix for ``rows``, reusing the one auto-base already gathered when it covers them.
 
-    Auto-base draws the same screening sample and gathers the same columns before ``fit`` does; ``fit`` only reorders the
-    rows when a time key is given. The stashed matrix is reused when the frame object and the column list are the same
-    and its rows are the same set, permuted into ``fit``'s order; anything else gathers from the frame as before. The
-    stash is released either way, since it can be a few hundred MB on a wide screen.
+    Auto-base draws the same screening sample and gathers the same columns before ``fit`` does; ``fit`` only reorders the rows when a time key is given. The stashed
+    matrix is reused when the frame object and the column list are the same and its rows are the same set, permuted into ``fit``'s order; anything else gathers from
+    the frame as before. The stash is released either way, since it can be a few hundred MB on a wide screen.
     """
     stash = getattr(self, "_screen_matrix_stash", None)
     self._screen_matrix_stash = None

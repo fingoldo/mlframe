@@ -6,21 +6,17 @@ separate (additive) effects. For a fitted model `f`, using partial-dependence fu
 
     H²_ij = Σ_k [ PD_ij(x_i^k, x_j^k) − PD_i(x_i^k) − PD_j(x_j^k) ]²  /  Σ_k PD_ij(x_i^k, x_j^k)²
 
-(all PD functions centred to mean 0 over the evaluation points). H² ≈ 0 means the joint effect is purely additive
-(``PD_ij = PD_i + PD_j``); H² ≈ 1 means the effect is almost entirely interaction (e.g. an XOR / product target with
-no main effects). H = sqrt(H²) ∈ [0, 1] when the estimate is well posed.
+(all PD functions centred to mean 0 over the evaluation points). H² ≈ 0 means the joint effect is purely additive (``PD_ij = PD_i + PD_j``); H² ≈ 1 means the
+effect is almost entirely interaction (e.g. an XOR / product target with no main effects). H = sqrt(H²) ∈ [0, 1] when the estimate is well posed.
 
-The ratio can exceed 1 on a real model: strong main effects sitting on a weak joint PD surface make the numerator
-larger than the denominator. That is a degenerate estimate, not maximal interaction, so it is reported as NaN rather
-than clamped to 1 - a clamp put an additive pair at the top of the interaction heatmap, which is exactly the pair a
-reader would then engineer an explicit interaction feature for.
+The ratio can exceed 1 on a real model: strong main effects sitting on a weak joint PD surface make the numerator larger than the denominator. That is a
+degenerate estimate, not maximal interaction, so it is reported as NaN rather than clamped to 1 - a clamp put an additive pair at the top of the interaction
+heatmap, which is exactly the pair a reader would then engineer an explicit interaction feature for.
 
-This is genuinely absent from sklearn (which has `partial_dependence` but no interaction statistic) and is only in
-niche packages (`artemis`, `sklearn-gbmi`); it is built here directly on the suite's existing
-`mlframe.reporting.charts.pdp_ice.compute_pdp` / `compute_pdp_2d` (so it inherits their efficient
-``grid``-predict-calls-independent-of-n contract). Distinct from mlframe's MI-based FE pair search (which finds raw
-feature pairs carrying joint signal about y): this quantifies interaction in an ALREADY-TRAINED model, and high-H²
-pairs are exactly the ones worth giving an explicit engineered interaction feature.
+This is genuinely absent from sklearn (which has `partial_dependence` but no interaction statistic) and is only in niche packages (`artemis`, `sklearn-gbmi`);
+it is built here directly on the suite's existing `mlframe.reporting.charts.pdp_ice.compute_pdp` / `compute_pdp_2d` (so it inherits their efficient
+``grid``-predict-calls-independent-of-n contract). Distinct from mlframe's MI-based FE pair search (which finds raw feature pairs carrying joint signal about
+y): this quantifies interaction in an ALREADY-TRAINED model, and high-H² pairs are exactly the ones worth giving an explicit engineered interaction feature.
 """
 
 from __future__ import annotations
@@ -101,9 +97,8 @@ def friedman_h_statistic(
     return _h_from_1d_pdps(model, X, i0, i1, p0, p1, xi, xj, grid=grid, sample=sample, seed=seed)
 
 
-# A pure interaction sits at a ratio of 1 up to PD-estimation noise, which on a sampled grid overshoots by well under a
-# percent; a clear excess is the degenerate case (main effects on a near-flat joint surface). Between the two the value
-# is clamped to 1 as before; past this bound it is reported as NaN.
+# A pure interaction sits at a ratio of 1 up to PD-estimation noise, which on a sampled grid overshoots by well under a percent; a clear excess is the degenerate
+# case (main effects on a near-flat joint surface). Between the two the value is clamped to 1 as before; past this bound it is reported as NaN.
 _H2_DEGENERATE_ABOVE = 1.05
 
 
@@ -137,10 +132,9 @@ def pairwise_interaction_strength(
 ) -> np.ndarray:
     """Symmetric ``(F, F)`` matrix of H-statistics over a list of ``F`` features (diagonal 0).
 
-    ``M[a, b]`` is :func:`friedman_h_statistic` for ``(features[a], features[b])`` - the pairs worth engineering an
-    explicit interaction feature for are the largest off-diagonal entries. Each feature's 1-D PDP is computed ONCE and
-    reused across all its pairs (only the ``F(F-1)/2`` 2-D surfaces are recomputed), so this is materially cheaper than
-    calling :func:`friedman_h_statistic` on every pair.
+    ``M[a, b]`` is :func:`friedman_h_statistic` for ``(features[a], features[b])`` - the pairs worth engineering an explicit interaction feature for are the largest
+    off-diagonal entries. Each feature's 1-D PDP is computed ONCE and reused across all its pairs (only the ``F(F-1)/2`` 2-D surfaces are recomputed), so this is
+    materially cheaper than calling :func:`friedman_h_statistic` on every pair.
     """
     f = list(features)
     F = len(f)

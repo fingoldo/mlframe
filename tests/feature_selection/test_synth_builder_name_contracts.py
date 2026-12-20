@@ -3,27 +3,19 @@
 Regression cover for three defects found in
 ``tests.feature_selection._synth.biz_val_synth``:
 
-1. ``_build_xor_redundant`` promised XOR and delivered a plain quadratic --
-   its body was byte-identical to ``_build_redundant_multi``
-   (``y = sign(x1^2 + 0.6*x2^2 - median)``, zero synergy). Nine call sites in
-   two MRMR biz_val files, including one paired with the synergy-aware ``cmim``
-   scorer, therefore claimed to exercise synergy while feeding a quadratic. It
-   is now ``_build_redundant_quadratic``. ``TestXorNamedBuildersReallyBuildXor``
-   makes the class of defect non-recurring: ANY builder in the module whose name
-   says "xor" must produce near-zero MARGINAL mutual information per operand and
-   a clearly non-zero JOINT -- the defining property of an XOR-like target.
+1. ``_build_xor_redundant`` promised XOR and delivered a plain quadratic -- its body was byte-identical to ``_build_redundant_multi`` (``y = sign(x1^2 +
+   0.6*x2^2 - median)``, zero synergy). Nine call sites in two MRMR biz_val files, including one paired with the synergy-aware ``cmim`` scorer, therefore claimed
+   to exercise synergy while feeding a quadratic. It is now ``_build_redundant_quadratic``. ``TestXorNamedBuildersReallyBuildXor`` makes the class of defect
+   non-recurring: ANY builder in the module whose name says "xor" must produce near-zero MARGINAL mutual information per operand and a clearly non-zero JOINT --
+   the defining property of an XOR-like target.
 
-2. ``signal_recovery_count`` built its regex from an UNESCAPED caller-supplied
-   prefix, so a prefix carrying regex metacharacters was interpreted instead of
+2. ``signal_recovery_count`` built its regex from an UNESCAPED caller-supplied prefix, so a prefix carrying regex metacharacters was interpreted instead of
    matched literally.
 
-3. The same function swallowed every exception from ``get_feature_names_out()``
-   under a bare ``except`` and silently fell back to the raw-index overlap --
-   the metric its own docstring calls UNDER-counting -- so a broken selector was
-   indistinguishable from a merely compact one.
+3. The same function swallowed every exception from ``get_feature_names_out()`` under a bare ``except`` and silently fell back to the raw-index overlap -- the
+   metric its own docstring calls UNDER-counting -- so a broken selector was indistinguishable from a merely compact one.
 
-Mutual information is measured with the production estimators
-(``mlframe.feature_selection.filters.info_theory``), never a local re-roll.
+Mutual information is measured with the production estimators (``mlframe.feature_selection.filters.info_theory``), never a local re-roll.
 """
 
 from __future__ import annotations
@@ -99,11 +91,9 @@ def _cmi_of(target_col: int, others: list, cols_bin: list, y_bin: np.ndarray, nb
 
 
 class TestXorNamedBuildersReallyBuildXor:
-    """A builder named "xor" must produce a target whose information about the
-    operands lives ONLY in their joint: near-zero marginal MI per operand,
-    clearly non-zero joint MI, and a much larger conditional MI once the
-    co-operands are conditioned on. This is exactly the property the old
-    ``_build_xor_redundant`` lacked while advertising it in its name."""
+    """A builder named "xor" must produce a target whose information about the operands lives ONLY in their joint: near-zero marginal MI per operand, clearly non-zero
+    joint MI, and a much larger conditional MI once the co-operands are conditioned on. This is exactly the property the old ``_build_xor_redundant`` lacked while
+    advertising it in its name."""
 
     def test_at_least_one_xor_named_builder_exists(self):
         """The guard is not vacuous: the module still exposes an XOR-named builder to check."""
@@ -137,16 +127,14 @@ class TestXorNamedBuildersReallyBuildXor:
 
 
 class TestSignalRecoveryCountEscapesPrefix:
-    """A caller-supplied prefix is DATA, not a pattern: metacharacters in it must
-    match literally. Before the fix, ``prefix="x."`` compiled to "x followed by
-    any character" and credited columns it never referenced."""
+    """A caller-supplied prefix is DATA, not a pattern: metacharacters in it must match literally. Before the fix, ``prefix="x."`` compiled to "x followed by any
+    character" and credited columns it never referenced."""
 
     def test_metacharacter_prefix_matches_literally(self):
         """prefix="x." credits only names literally containing "x.<digits>", never "x<digit><digits>".
 
-        Unescaped, ``"x." + r"(\\d+)"`` compiles to "x, any char, digits", so
-        ``"x79"`` wrongly yielded index 9 and ``"x93"`` index 3 -- both counted
-        as recovered signal columns that the selector never referenced.
+        Unescaped, ``"x." + r"(\\d+)"`` compiles to "x, any char, digits", so ``"x79"`` wrongly yielded index 9 and ``"x93"`` index 3 -- both counted as recovered
+        signal columns that the selector never referenced.
         """
 
         class _Sel:
@@ -184,8 +172,7 @@ class TestSignalRecoveryCountEscapesPrefix:
 
 
 class TestSignalRecoveryCountDoesNotSwallowErrors:
-    """A raising ``get_feature_names_out`` must surface, not degrade silently to
-    the raw-index overlap the docstring itself calls UNDER-counting."""
+    """A raising ``get_feature_names_out`` must surface, not degrade silently to the raw-index overlap the docstring itself calls UNDER-counting."""
 
     def test_raising_get_feature_names_out_propagates(self):
         """The selector's exception reaches the caller instead of being masked by a bare except."""
@@ -214,9 +201,8 @@ class TestSignalRecoveryCountDoesNotSwallowErrors:
 
 
 class TestRenamedBuilderIsNotXor:
-    """The renamed ``_build_redundant_quadratic`` says what it is: a quadratic
-    target over a near-duplicate candidate pool. Pinned so nobody re-labels it
-    "xor" without also changing the data."""
+    """The renamed ``_build_redundant_quadratic`` says what it is: a quadratic target over a near-duplicate candidate pool. Pinned so nobody re-labels it "xor" without
+    also changing the data."""
 
     def test_redundant_quadratic_has_visible_marginals_and_duplicates(self):
         """x1's marginal MI with y is clearly non-zero (so NOT XOR-like), and the x_dup_* columns are near-copies of x1."""

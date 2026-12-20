@@ -1,5 +1,4 @@
-"""Cross-model shadow-voting all-relevant selection (BorutaShap-B7): keeps signal, drops the model-specific
-noise leak that a single-model shadow gate admits."""
+"""Cross-model shadow-voting all-relevant selection (BorutaShap-B7): keeps signal, drops the model-specific noise leak that a single-model shadow gate admits."""
 
 from __future__ import annotations
 

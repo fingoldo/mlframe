@@ -1,17 +1,14 @@
-"""Extended polynom-pair optimizer A/B: harder synthetic targets x 4 polynomial bases (chebyshev/hermite/
-legendre/laguerre) x 4 variants (cma_batch, random_batch, numba_kernel, cupy_kernel). Extends
-bench_polynom_optimizer_variants_ab.py (which fixed basis=chebyshev) after the ncu-driven GPU kernel round.
-optuna/cma dropped -- already established strictly slower at parity in the 6x6 table.
+"""Extended polynom-pair optimizer A/B: harder synthetic targets x 4 polynomial bases (chebyshev/hermite/ legendre/laguerre) x 4 variants (cma_batch, random_batch,
+numba_kernel, cupy_kernel). Extends bench_polynom_optimizer_variants_ab.py (which fixed basis=chebyshev) after the ncu-driven GPU kernel round. optuna/cma
+dropped -- already established strictly slower at parity in the 6x6 table.
 
-Metrics per (variant, basis, case, seed): best MI over restarts, total wall, and TIME-TO-FIRST-BEST --
-the wall-clock offset at which the eventual best MI was FIRST reached (restart granularity: each restart's
-completion timestamp; a variant that finds the winner on restart 1 of 3 beats one that needs restart 3 even
-at equal final MI). Everything is persisted INCREMENTALLY to results/bench_polynom_optimizer_bases.json --
-rerunning skips already-computed combos, so results are never recomputed.
+Metrics per (variant, basis, case, seed): best MI over restarts, total wall, and TIME-TO-FIRST-BEST -- the wall-clock offset at which the eventual best MI was
+FIRST reached (restart granularity: each restart's completion timestamp; a variant that finds the winner on restart 1 of 3 beats one that needs restart 3 even
+at equal final MI). Everything is persisted INCREMENTALLY to results/bench_polynom_optimizer_bases.json -- rerunning skips already-computed combos, so results
+are never recomputed.
 
-bench-attempt-rejected (numba cuda.jit coder twin, 2026-07-15): a cuda.jit port of the folded-key qbin coder
-measured 12.59ms vs the RawKernel's 8.57ms (1.47x) on the 99401x617 timing twin -- the RawKernel > numba.cuda
-ladder holds on cc 8.9 as it did on cc 6.1; RawKernel stays the only shipped GPU coder.
+bench-attempt-rejected (numba cuda.jit coder twin, 2026-07-15): a cuda.jit port of the folded-key qbin coder measured 12.59ms vs the RawKernel's 8.57ms (1.47x)
+on the 99401x617 timing twin -- the RawKernel > numba.cuda ladder holds on cc 8.9 as it did on cc 6.1; RawKernel stays the only shipped GPU coder.
 """
 from typing import Any
 import json

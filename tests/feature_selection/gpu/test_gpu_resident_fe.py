@@ -1,9 +1,8 @@
 """Prototype validation for the GPU-resident FE candidate generation + MI (``_gpu_resident_fe``).
 
-Correctness gate: the on-device (cupy) candidate grid + single big-k MI must match the CPU (numpy +
-njit) path -- same candidate names, MI ranking, and values to fp round-off -- and both must rank the
-a**2/b-equivalent candidate top on an a**2/b target. Speed is exercised by a separate opt-in bench
-(not a hard timing assert, to stay non-flaky)."""
+Correctness gate: the on-device (cupy) candidate grid + single big-k MI must match the CPU (numpy + njit) path -- same candidate names, MI ranking, and values
+to fp round-off -- and both must rank the a**2/b-equivalent candidate top on an a**2/b target. Speed is exercised by a separate opt-in bench (not a hard timing
+assert, to stay non-flaky)."""
 
 from __future__ import annotations
 
@@ -24,9 +23,8 @@ _TOL = 64 * float(np.finfo(_crit_np_dtype()).eps)
 def _require_gpu():
     """Import cupy (skip if the package is missing) AND skip if no real CUDA device is present.
 
-    ``pytest.importorskip("cupy")`` alone only proves the package imports -- it stays green on a
-    host with cupy installed but no CUDA device, so every real-GPU test in this file routes through
-    this helper instead of a bare ``pytest.importorskip("cupy")``."""
+    ``pytest.importorskip("cupy")`` alone only proves the package imports -- it stays green on a host with cupy installed but no CUDA device, so every real-GPU test
+    in this file routes through this helper instead of a bare ``pytest.importorskip("cupy")``."""
     cp = pytest.importorskip("cupy")
     try:
         available = cp.cuda.runtime.getDeviceCount() >= 1
@@ -40,9 +38,8 @@ def _require_gpu():
 def _require_gpu():
     """Import cupy (skip if the package is missing) AND skip if no real CUDA device is present.
 
-    ``pytest.importorskip("cupy")`` alone only proves the package imports -- it stays green on a
-    host with cupy installed but no CUDA device, so every real-GPU test in this file routes through
-    this helper instead of a bare ``pytest.importorskip("cupy")``."""
+    ``pytest.importorskip("cupy")`` alone only proves the package imports -- it stays green on a host with cupy installed but no CUDA device, so every real-GPU test
+    in this file routes through this helper instead of a bare ``pytest.importorskip("cupy")``."""
     cp = pytest.importorskip("cupy")
     try:
         available = cp.cuda.runtime.getDeviceCount() >= 1
@@ -100,18 +97,15 @@ def test_gpu_resident_matches_cpu():
 def test_gpu_resident_chunked_matches_cpu():
     """Force MULTIPLE VRAM K-chunks and assert the concatenated chunked MI still matches the CPU path.
 
-    The precondition is stated against an explicit ``free_bytes`` rather than against the live device: the
-    resolver derives the chunk size from whatever VRAM happens to be free at that moment, so a literal
-    ``< 384`` failed on a large-VRAM card, or simply on a run where no sibling worktree session held a
-    context -- a false red on entirely correct code, and one that would have silently stopped exercising
-    the chunk boundary anyway.
+    The precondition is stated against an explicit ``free_bytes`` rather than against the live device: the resolver derives the chunk size from whatever VRAM
+    happens to be free at that moment, so a literal ``< 384`` failed on a large-VRAM card, or simply on a run where no sibling worktree session held a context -- a
+    false red on entirely correct code, and one that would have silently stopped exercising the chunk boundary anyway.
     """
     _require_gpu()
     from mlframe.feature_selection.filters._gpu_resident_fe import _gpu_k_chunk, gpu_resident_pair_candidate_mi
 
     a, b, y_codes = _ab_target(n=100_000)
-    # 64 MiB of budget at the f64 MI path's per-column footprint leaves room for far fewer than the full
-    # candidate set, so the chunked path is entered on any device.
+    # 64 MiB of budget at the f64 MI path's per-column footprint leaves room for far fewer than the full candidate set, so the chunked path is entered on any device.
     forced_chunk = _gpu_k_chunk(100_000, free_bytes=64 * 1024 * 1024)
     assert forced_chunk >= 1, f"the resolver returned {forced_chunk} columns per chunk"
     assert _gpu_k_chunk(100_000, free_bytes=64 * 1024 * 1024, max_cols=forced_chunk * 4) == forced_chunk, "the chunk size is not bounded by the VRAM budget, so this test cannot force more than one chunk"
@@ -136,8 +130,7 @@ def _target(a, b, kind):
 
 def test_cpu_path_edge_cases_no_nonfinite_escapes():
     """Operands with zeros + negatives exercise the safe-div y==0 branch, sqrt(|x|), smart-log shift
-    and reciproc-of-0 -- all dead in the uniform[1,5] tests. The scrub must leave NO NaN/inf and MI
-    finite + >= 0, at n below nbins too."""
+    and reciproc-of-0 -- all dead in the uniform[1,5] tests. The scrub must leave NO NaN/inf and MI finite + >= 0, at n below nbins too."""
     rng = np.random.default_rng(3)
     for n in (12, 2000):  # n=12 < nbins=20 (degenerate quantile binning)
         a = rng.uniform(-3, 3, n)
@@ -205,9 +198,8 @@ def test_chunk_invariance(monkeypatch):
 
 
 def test_gpu_resident_emits_replayable_recipe():
-    """The structured bridge: gpu_resident_pair_recipes must emit a real EngineeredRecipe (preset-
-    stamped, edge-pinned) whose transform() replays leak-free on RAW inputs and recovers a**2/b. This
-    is what makes the GPU output first-class for the production FE pipeline (not a flat string)."""
+    """The structured bridge: gpu_resident_pair_recipes must emit a real EngineeredRecipe (preset-stamped, edge-pinned) whose transform() replays leak-free on RAW
+    inputs and recovers a**2/b. This is what makes the GPU output first-class for the production FE pipeline (not a flat string)."""
     import pandas as pd
 
     from mlframe.feature_selection.filters._gpu_resident_fe import gpu_resident_pair_recipes
@@ -241,11 +233,10 @@ def test_gpu_resident_emits_replayable_recipe():
     replayed = np.asarray(apply_recipe(recipe, df), dtype=np.float64).ravel()
     assert np.all(np.isfinite(replayed))
     true = a**2 / np.where(b == 0, 1e-9, b)
-    # SELECTION-EQUIVALENCE via RANK correlation (not Pearson). The MI scorer bins equi-frequency
-    # (quantile/rank), so it is MONOTONE-INVARIANT: every monotone spelling of the a-b interaction --
-    # ``mul(sqr(a),reciproc(b))`` (= a**2/b), ``div(a,sqrt(b))`` (= sqrt(a**2/b)), ``mul(reciproc(a),sqrt(b))``
-    # (= 1/sqrt(a**2/b)) -- has the SAME partition, hence IDENTICAL MI (verified: all top-3 tie at MI 2.9957),
-    # and which one wins is a sub-ULP MI tie-break (a fused-kernel ~1e-15 reassociation flips it). All recover
+    # SELECTION-EQUIVALENCE via RANK correlation (not Pearson). The MI scorer bins equi-frequency (quantile/rank), so it is MONOTONE-INVARIANT: every monotone
+    # spelling of the a-b interaction -- ``mul(sqr(a),reciproc(b))`` (= a**2/b), ``div(a,sqrt(b))`` (= sqrt(a**2/b)), ``mul(reciproc(a),sqrt(b))`` (= 1/sqrt(a**2/b))
+    # -- has the SAME partition, hence IDENTICAL MI (verified: all top-3 tie at MI 2.9957), and which one wins is a sub-ULP MI tie-break (a fused-kernel ~1e-15
+    # reassociation flips it). All recover
     # the a**2/b signal; the winner is monotone-equivalent to a**2/b (|Spearman| = 1.0) but need not be LINEAR
     # in it (a/sqrt(b) gives Pearson ~0.97). Rank correlation is the selection-equivalent recovery metric here.
     rank = lambda v: np.argsort(np.argsort(v))
@@ -254,10 +245,9 @@ def test_gpu_resident_emits_replayable_recipe():
 
 
 def test_grand_fused_pair_mi_bit_identical_to_cpu():
-    """GRAND FUSION (GPU gen + GPU discretize + GPU noise-gate) must produce the EXACT noise-gated MI of
-    the full CPU path (gen -> discretize_2d_quantile_batch -> batch_mi_with_noise_gate). GPU discretize
-    is bit-identical to CPU (verified) and the GPU noise-gate is the bit-identical production twin, so the
-    fused pair-MI is bit-identical -- at ~20x the speed (CPU 54s vs GPU 2.8s at n=200k K=384)."""
+    """GRAND FUSION (GPU gen + GPU discretize + GPU noise-gate) must produce the EXACT noise-gated MI of the full CPU path (gen -> discretize_2d_quantile_batch ->
+    batch_mi_with_noise_gate). GPU discretize is bit-identical to CPU (verified) and the GPU noise-gate is the bit-identical production twin, so the fused pair-MI
+    is bit-identical -- at ~20x the speed (CPU 54s vs GPU 2.8s at n=200k K=384)."""
     _require_gpu()
     from mlframe.feature_selection.filters._gpu_resident_fe import _build_candidate_matrix, grand_fused_pair_mi
     from mlframe.feature_selection.filters.discretization import discretize_2d_quantile_batch
@@ -293,29 +283,32 @@ def test_grand_fused_pair_mi_bit_identical_to_cpu():
     assert int(np.argmax(gf)) == int(np.argmax(ref))
 
 
-def test_grand_fusion_fused_bit_identical_to_nonfused():
-    """GRAND FUSION (never materialise (n,K)): the fully-fused histogram path must produce the SAME
-    noise-gated MI as the non-fused grand_fused_pair_mi (same percentile edges -> same codes -> same
-    counts), so the FE selection is preserved while the (n,K) float/codes/disc/d_base are eliminated.
+@pytest.mark.parametrize("relaxed", ["0", "1"])
+def test_grand_fusion_fused_bit_identical_to_nonfused(relaxed, monkeypatch):
+    """GRAND FUSION (never materialise (n,K)): the fully-fused histogram path must produce the SAME noise-gated MI as the non-fused grand_fused_pair_mi (same
+    percentile edges -> same codes -> same counts), so the FE selection is preserved while the (n,K) float/codes/disc/d_base are eliminated.
 
     TOLERANCE (2026-07-13): the non-fused leg's ``use_su=False`` noise-gate now calls
-    ``batch_mi_with_noise_gate_cuda_resident`` directly with the discretized codes kept GPU-resident
-    (``d_disc_resident=``) instead of a D2H-then-H2D round trip through ``dispatch_batch_mi_with_noise_
-    gate_gpu`` -- see ``grand_fused_pair_mi``. That resident kernel reduces the MI entropy ON the device
-    (its own docstring: "GPU MI reproduces the CPU reduction order to fp round-off"), whereas the fused
-    kernel here still reduces via the CPU-bit-exact ``_mi_from_counts_cpu``/``_gate_from_mi`` -- so the two
-    no longer share the identical reduction order. Measured maxdiff 2.22e-16 (1 ULP) at n=40k/nbins=20/
+    ``batch_mi_with_noise_gate_cuda_resident`` directly with the discretized codes kept GPU-resident (``d_disc_resident=``) instead of a D2H-then-H2D round trip
+    through ``dispatch_batch_mi_with_noise_ gate_gpu`` -- see ``grand_fused_pair_mi``. That resident kernel reduces the MI entropy ON the device (its own docstring:
+    "GPU MI reproduces the CPU reduction order to fp round-off"), whereas the fused kernel here still reduces via the CPU-bit-exact
+    ``_mi_from_counts_cpu``/``_gate_from_mi`` -- so the two no longer share the identical reduction order. Measured maxdiff 2.22e-16 (1 ULP) at n=40k/nbins=20/
     nperm=25, seed=1 -- confirmed to be this FP-reduction-order difference, NOT a counts/selection
     regression: with ``use_su=True`` (which the resident kernel does not support, so it still takes the
-    old CPU-bit-exact route unchanged) maxdiff is 0.0 exactly. This mirrors the project's documented FE/
-    MRMR exception (selection-equivalence, not bit-identical MI, is the bar for GPU-resident entropy
-    reduction -- see e.g. ``_pairs_dispatch.py``'s resident gate, verified maxdiff ~1e-18 there). Argmax
-    match is still required (selection-bearing)."""
+    old CPU-bit-exact route unchanged) maxdiff is 0.0 exactly. This mirrors the project's documented FE/ MRMR exception (selection-equivalence, not bit-identical
+    MI, is the bar for GPU-resident entropy reduction -- see e.g. ``_pairs_dispatch.py``'s resident gate, verified maxdiff ~1e-18 there). Argmax match is still
+    required (selection-bearing).
+
+    CRIT DTYPE (2026-12-16): under the default ``MLFRAME_CRIT_DTYPE_RELAXED`` the non-fused leg returns its MI in float32 (the crit dtype; every value is a float32 number), while the fused kernel
+    returns double, so the two differ by the float32 rounding of the output (measured 5.4e-8 relative, argmax equal). Strict (``=0``) keeps the 1e-9 bar (measured 2.8e-14). Both modes are run.
+    """
     _require_gpu()
     from mlframe.feature_selection.filters._gpu_resident_fe import (
         grand_fused_pair_mi,
         grand_fused_pair_mi_fused,
     )
+
+    monkeypatch.setenv("MLFRAME_CRIT_DTYPE_RELAXED", relaxed)
 
     rng = np.random.default_rng(1)
     n = 40_000
@@ -340,18 +333,22 @@ def test_grand_fusion_fused_bit_identical_to_nonfused():
             _os.environ["MLFRAME_FE_GPU_GRAND_FUSION"] = prev
     _, fused = grand_fused_pair_mi_fused(a, b, yc, yc, fy, nbins=20, npermutations=25)
 
-    np.testing.assert_allclose(fused, nonfused, rtol=1e-9, atol=1e-12)
+    fused, nonfused = np.asarray(fused, dtype=np.float64), np.asarray(nonfused, dtype=np.float64)
+    if relaxed == "1":
+        # the non-fused MI is in the float32 crit dtype: each value is a float32 number, and the fused double values round to within one float32 step of it
+        np.testing.assert_array_equal(nonfused, nonfused.astype(np.float32).astype(np.float64))
+        np.testing.assert_allclose(fused, nonfused, rtol=2.0 * np.finfo(np.float32).eps, atol=1e-12)
+    else:
+        np.testing.assert_allclose(fused, nonfused, rtol=1e-9, atol=1e-12)
     assert int(np.argmax(fused)) == int(np.argmax(nonfused))
 
 
 def test_grand_fused_pair_mi_resident_gate_skips_d2h_then_h2d_round_trip():
-    """The non-fused fallback's ``use_su=False`` noise-gate must feed the resident (n, K) int8 disc codes
-    straight into ``batch_mi_with_noise_gate_cuda_resident`` via ``d_disc_resident=`` -- so the codes never
-    round-trip GPU -> host (``cp.asnumpy``) -> GPU (a re-upload the plain dispatcher's ``force_backend``
-    path used to pay). ``use_su=True`` is the documented exception (the resident kernel does not support
-    it, per its own docstring): it still D2Hs the codes eagerly through the unchanged fallback path. Counts
-    ``cp.asnumpy`` calls on int8 arrays (the disc codes' narrow dtype) to prove the round trip is gone for
-    ``use_su=False`` and unchanged (>=1) for ``use_su=True``."""
+    """The non-fused fallback's ``use_su=False`` noise-gate must feed the resident (n, K) int8 disc codes straight into ``batch_mi_with_noise_gate_cuda_resident`` via
+    ``d_disc_resident=`` -- so the codes never round-trip GPU -> host (``cp.asnumpy``) -> GPU (a re-upload the plain dispatcher's ``force_backend`` path used to
+    pay). ``use_su=True`` is the documented exception (the resident kernel does not support it, per its own docstring): it still D2Hs the codes eagerly through the
+    unchanged fallback path. Counts ``cp.asnumpy`` calls on int8 arrays (the disc codes' narrow dtype) to prove the round trip is gone for ``use_su=False`` and
+    unchanged (>=1) for ``use_su=True``."""
     _require_gpu()
     import cupy as cp
 
@@ -405,9 +402,8 @@ def test_grand_fused_pair_mi_resident_gate_skips_d2h_then_h2d_round_trip():
 
 
 def test_grand_fusion_falls_back_when_shared_hist_too_big():
-    """When the shared-mem histogram (P1*nbins*K_y int32) exceeds the device per-block limit, the fused
-    path must RAISE (so grand_fused_pair_mi catches it and uses the exact non-fused fallback) rather than
-    launch an oversized kernel. A huge nperm forces the overflow."""
+    """When the shared-mem histogram (P1*nbins*K_y int32) exceeds the device per-block limit, the fused path must RAISE (so grand_fused_pair_mi catches it and uses the
+    exact non-fused fallback) rather than launch an oversized kernel. A huge nperm forces the overflow."""
     _require_gpu()
     from mlframe.feature_selection.filters._gpu_resident_fe import grand_fused_pair_mi_fused
 
@@ -425,9 +421,8 @@ def test_grand_fusion_falls_back_when_shared_hist_too_big():
 
 
 def test_fused_generation_is_bit_equal_to_cupy_loop():
-    """The fused RawKernel generation must be BIT-EQUAL (maxdiff 0) to the cupy elementwise loop --
-    same ops, safe-div y==0 branch, nan_to_num. This is what lets it replace the loop with no result
-    change while being ~15x faster generation."""
+    """The fused RawKernel generation must be BIT-EQUAL (maxdiff 0) to the cupy elementwise loop -- same ops, safe-div y==0 branch, nan_to_num. This is what lets it
+    replace the loop with no result change while being ~15x faster generation."""
     cp = _require_gpu()
     from mlframe.feature_selection.filters._gpu_resident_fe import (
         _COMBOS,
@@ -446,8 +441,7 @@ def test_fused_generation_is_bit_equal_to_cupy_loop():
 
 
 def test_dispatch_routes_and_recovers():
-    """The size dispatcher returns the right shape/ranking on both legs (small-n CPU leg always; large-n
-    GPU leg when cupy present) and recovers a**2/b."""
+    """The size dispatcher returns the right shape/ranking on both legs (small-n CPU leg always; large-n GPU leg when cupy present) and recovers a**2/b."""
     from mlframe.feature_selection.filters._gpu_resident_fe import pair_candidate_mi_dispatch
 
     a, b, y_codes = _ab_target(n=20_000)  # below crossover -> CPU leg
@@ -459,9 +453,8 @@ def test_dispatch_routes_and_recovers():
 
 @pytest.mark.parametrize("seed", [0, 1])
 def test_gpu_discretize_codes_host_f64_bit_identical_to_cpu(seed, monkeypatch):
-    """With the EXACT f64 binning fallback (MLFRAME_FE_GPU_BINNING_DTYPE=float64) the GPU codes must be
-    BIT-IDENTICAL to the CPU discretize_2d_quantile_batch (maxdiff 0) -- np.percentile upcasts the float32
-    FE buffer to float64, so the f64 GPU path matches it exactly. This is the bit-exact fallback contract."""
+    """With the EXACT f64 binning fallback (MLFRAME_FE_GPU_BINNING_DTYPE=float64) the GPU codes must be BIT-IDENTICAL to the CPU discretize_2d_quantile_batch
+    (maxdiff 0) -- np.percentile upcasts the float32 FE buffer to float64, so the f64 GPU path matches it exactly. This is the bit-exact fallback contract."""
     _require_gpu()
     monkeypatch.setenv("MLFRAME_FE_GPU_BINNING_DTYPE", "float64")
     from mlframe.feature_selection.filters._gpu_resident_fe import (
@@ -483,11 +476,10 @@ def test_gpu_discretize_codes_host_f64_bit_identical_to_cpu(seed, monkeypatch):
 
 @pytest.mark.parametrize("seed", [0, 1])
 def test_gpu_discretize_codes_host_f32_default_selection_safe(seed):
-    """DEFAULT (native float32) binning: the FE candidate buffer is already float32, so binning it in f32
-    (no f64 up-cast, half the sort bandwidth) is the default. The acceptance bar is SELECTION-equivalence,
-    not bit-identity: f32 codes must agree with the CPU f64 codes to ~100% (measured 100.000% @ K=384,
-    n in {100k,300k,1M} on a GTX 1050 Ti) so the downstream noise-gate MI ranking -- and thus the FE
-    selection -- is preserved. Assert >=99.9% code agreement (selection-safe margin)."""
+    """DEFAULT (native float32) binning: the FE candidate buffer is already float32, so binning it in f32 (no f64 up-cast, half the sort bandwidth) is the default. The
+    acceptance bar is SELECTION-equivalence, not bit-identity: f32 codes must agree with the CPU f64 codes to ~100% (measured 100.000% @ K=384, n in {100k,300k,1M}
+    on a GTX 1050 Ti) so the downstream noise-gate MI ranking -- and thus the FE selection -- is preserved. Assert >=99.9% code agreement (selection-safe
+    margin)."""
     _require_gpu()
     from mlframe.feature_selection.filters._gpu_resident_fe import (
         _build_candidate_matrix,
@@ -509,10 +501,9 @@ def test_gpu_discretize_codes_host_f32_default_selection_safe(seed):
 
 @pytest.mark.parametrize("seed", [0, 1])
 def test_gpu_discretize_codes_host_k1_chunk_guard(seed, monkeypatch):
-    """A single-column (n, 1) candidate block must still bin bit-identically -- guards the cupy
-    cp.percentile(axis=0) single-column bug (wrong edges) that would corrupt a K==1 last chunk. Asserted
-    against the f64 fallback so it is a clean bit-identity check of the K==1 ravel guard (independent of
-    the default f32 edge round-off)."""
+    """A single-column (n, 1) candidate block must still bin bit-identically -- guards the cupy cp.percentile(axis=0) single-column bug (wrong edges) that would
+    corrupt a K==1 last chunk. Asserted against the f64 fallback so it is a clean bit-identity check of the K==1 ravel guard (independent of the default f32 edge
+    round-off)."""
     _require_gpu()
     monkeypatch.setenv("MLFRAME_FE_GPU_BINNING_DTYPE", "float64")
     from mlframe.feature_selection.filters._gpu_resident_fe import gpu_discretize_codes_host
@@ -526,11 +517,10 @@ def test_gpu_discretize_codes_host_k1_chunk_guard(seed, monkeypatch):
 
 
 def test_radix_select_edges_codes_bit_identical_to_percentile(monkeypatch):
-    """ROADMAP #2: the rank-EXACT sort-free radix-select quantile-edge path (MLFRAME_FE_GPU_RADIX_EDGES=1,
-    the default) must produce codes BIT-IDENTICAL (maxdiff 0) to the cp.percentile full-sort fallback
-    (=0), for BOTH binning dtypes and on heavy-tailed candidates -- it only replaces HOW the nbins-1
-    interior edges are computed (radix-select of the bracketing order statistics + cupy's exact 'linear'
-    interpolation), not the emit contract. This locks the exactness the production gate depends on."""
+    """ROADMAP #2: the rank-EXACT sort-free radix-select quantile-edge path (MLFRAME_FE_GPU_RADIX_EDGES=1, the default) must produce codes BIT-IDENTICAL (maxdiff 0) to
+    the cp.percentile full-sort fallback (=0), for BOTH binning dtypes and on heavy-tailed candidates -- it only replaces HOW the nbins-1 interior edges are
+    computed (radix-select of the bracketing order statistics + cupy's exact 'linear' interpolation), not the emit contract. This locks the exactness the production
+    gate depends on."""
     cp = _require_gpu()
     from mlframe.feature_selection.filters._gpu_resident_fe import _gpu_resident_discretize_codes
 
@@ -552,10 +542,9 @@ def test_radix_select_edges_codes_bit_identical_to_percentile(monkeypatch):
 
 
 def test_radix_with_extremes_bit_identical_to_separate_minmax(monkeypatch):
-    """The ``with_extremes=True`` fused radix path (min/max ride along as 2 extra exact order statistics in
-    the select kernel) must produce codes BIT-IDENTICAL to the separate Xd.min(axis=0)/Xd.max(axis=0) +
-    interior-only concatenate it replaces -- across normal, const, tied, binary, low-cardinality, subnormal,
-    and signed-zero columns (the edge-dedup/ndistinct logic is exact-value-sensitive at the extremes)."""
+    """The ``with_extremes=True`` fused radix path (min/max ride along as 2 extra exact order statistics in the select kernel) must produce codes BIT-IDENTICAL to the
+    separate Xd.min(axis=0)/Xd.max(axis=0) + interior-only concatenate it replaces -- across normal, const, tied, binary, low-cardinality, subnormal, and
+    signed-zero columns (the edge-dedup/ndistinct logic is exact-value-sensitive at the extremes)."""
     cp = _require_gpu()
     import mlframe.feature_selection.filters._fe_batched_mi as m
     import mlframe.feature_selection.filters._gpu_resident_select as gs
@@ -604,9 +593,8 @@ def test_radix_with_extremes_bit_identical_to_separate_minmax(monkeypatch):
 
 
 def test_radix_f64_v3_compaction_bit_identical_to_v2(monkeypatch):
-    """The candidate-compaction v3 fused f64 select+interp kernel must emit interior edges BIT-IDENTICAL to
-    v2 -- including columns that OVERFLOW the candidate cap (heavy ties concentrating a whole column into
-    one 16-bit key window force the in-kernel full-scan fallback) and const/binary/subnormal columns."""
+    """The candidate-compaction v3 fused f64 select+interp kernel must emit interior edges BIT-IDENTICAL to v2 -- including columns that OVERFLOW the candidate cap
+    (heavy ties concentrating a whole column into one 16-bit key window force the in-kernel full-scan fallback) and const/binary/subnormal columns."""
     cp = _require_gpu()
     import mlframe.feature_selection.filters._gpu_resident_select as gs
 
@@ -629,26 +617,36 @@ def test_radix_f64_v3_compaction_bit_identical_to_v2(monkeypatch):
     assert np.array_equal(e3, e2, equal_nan=True), "v3 compaction edges diverge from v2"
 
 
-def test_radix_f32_bsearch_variant_bit_identical_to_linear(monkeypatch):
-    """LEVER C: the binary-search window-match f32 radix-select variant (radix_select_f32_bsearch) must
-    produce codes BIT-IDENTICAL (maxdiff 0) to the base linear-scan radix_select_f32 -- it only replaces
-    HOW each row finds its rank window (linear scan -> branchless binary search over the sorted active-window
-    prefixes), not the order statistics. Stresses the ties/duplicates edge case (binary search must exact-
-    match a window prefix, not lower_bound onto a wrong slot) and all-equal columns alongside heavy-tailed
-    data. Both variants run via the radix edges path (MLFRAME_FE_GPU_RADIX_EDGES=1)."""
+def test_radix_f32_variants_bit_identical_to_linear(monkeypatch):
+    """Every f32 radix-select variant (``bsearch``: binary-search window match; ``v3``: per-rank parallel scan; ``v5``: the compaction kernel) produces codes
+    BIT-IDENTICAL (maxdiff 0) to the base linear-scan ``radix_select_f32``: they change how a row finds its rank window or how many rows a pass reads, not the order
+    statistics. Stresses ties/duplicates (a window prefix must match exactly) and all-equal columns alongside heavy-tailed data, on the radix edges path
+    (MLFRAME_FE_GPU_RADIX_EDGES=1). The override is set on the owning module ``_gpu_resident_select_kernels`` (a re-export alias would never reach the launch), and a spy
+    asserts the compaction launch runs for ``v5`` only."""
     cp = _require_gpu()
     from mlframe.feature_selection.filters import _gpu_resident_select as S
+    from mlframe.feature_selection.filters import _gpu_resident_select_kernels as SK
 
     monkeypatch.setenv("MLFRAME_FE_GPU_RADIX_EDGES", "1")
     rng = np.random.default_rng(11)
+    compaction_runs: list = []
+    real_v4 = S._launch_radix_f32_v4
+
+    def spy_v4(*a, **k):
+        """Record that the compaction kernel launched."""
+        ok = real_v4(*a, **k)
+        compaction_runs.append(ok)
+        return ok
+
+    monkeypatch.setattr(S, "_launch_radix_f32_v4", spy_v4)
 
     def _codes(cand, variant):
-        """Helper that codes."""
-        S._RADIX_F32_VARIANT_OVERRIDE = variant
-        try:
-            return S._gpu_resident_discretize_codes(cand, 20)
-        finally:
-            S._RADIX_F32_VARIANT_OVERRIDE = None
+        """Codes of ``cand`` with the f32 select forced to ``variant``; asserts whether the compaction kernel ran."""
+        compaction_runs.clear()
+        monkeypatch.setattr(SK, "_RADIX_F32_VARIANT_OVERRIDE", variant)
+        out = S._gpu_resident_discretize_codes(cand, 20)
+        assert any(compaction_runs) == (variant == "v5"), (variant, compaction_runs)
+        return out
 
     for n, K in ((10_000, 257), (100_000, 96), (40_000, 1)):
         for kind in ("heavy", "uniform", "ties", "allequal"):
@@ -663,18 +661,35 @@ def test_radix_f32_bsearch_variant_bit_identical_to_linear(monkeypatch):
                 if K > 1:
                     base[:, ::3] = 1.0  # mix all-equal + two-valued columns
             cand = cp.ascontiguousarray(cp.asarray(base))
-            cl = _codes(cand, "linear")
-            cb = _codes(cand, "bsearch")
-            md = int(cp.abs(cl.astype(cp.int64) - cb.astype(cp.int64)).max())
-            assert md == 0, f"n={n} K={K} {kind} bsearch vs linear radix code maxdiff={md}"
+            cl = _codes(cand, "linear").astype(cp.int64)
+            for variant in ("bsearch", "v3", "v5"):
+                md = int(cp.abs(cl - _codes(cand, variant).astype(cp.int64)).max())
+                assert md == 0, f"n={n} K={K} {kind} {variant} vs linear radix code maxdiff={md}"
+
+
+def test_order_statistics_route_runs_the_compaction_kernel_by_default(monkeypatch):
+    """``radix_order_statistics`` (the median and quantile route of the fit) launches the per-host variant through ``launch_radix_f32_select``: with no override and no
+    cache entry it is the compaction kernel, and its order statistics are a column sort's."""
+    cp = _require_gpu()
+    from mlframe.feature_selection.filters import _gpu_resident_radix_ktc as RK
+    from mlframe.feature_selection.filters import _gpu_resident_select as S
+
+    monkeypatch.setattr(RK, "_RADIX_F32_VARIANT_SPEC", None)
+    ran: list = []
+    real_v4 = S._launch_radix_f32_v4
+    monkeypatch.setattr(S, "_launch_radix_f32_v4", lambda *a, **k: ran.append(real_v4(*a, **k)) or ran[-1])
+    x = np.random.default_rng(3).standard_normal((30_001, 17)).astype(np.float32)
+    ranks = [0, 7, 15_000, 30_000]
+    got = cp.asnumpy(S.radix_order_statistics(cp.asarray(x), ranks))
+    assert ran == [True]
+    assert np.array_equal(got, np.sort(x, axis=0)[ranks])
 
 
 def test_gpu_pairs_fe_mi_matches_cpu_dispatch_analytic(monkeypatch):
-    """gpu_pairs_fe_mi (GPU binning + GPU observed-MI + analytic gate) must equal the production CPU
-    _dispatch_batch_mi_with_noise_gate on its analytic branch -- this is the selection-identity contract
-    for the size-gated FE GPU path (MLFRAME_FE_GPU_DISCRETIZE). n is above analytic_null_min_n so the CPU
-    dispatch takes the analytic route too. Uses the f64 binning fallback so the GPU codes are bit-identical
-    to the CPU discretize and the observed-MI equality is an exact contract (not f32 round-off dependent)."""
+    """gpu_pairs_fe_mi (GPU binning + GPU observed-MI + analytic gate) must equal the production CPU _dispatch_batch_mi_with_noise_gate on its analytic branch -- this
+    is the selection-identity contract for the size-gated FE GPU path (MLFRAME_FE_GPU_DISCRETIZE). n is above analytic_null_min_n so the CPU dispatch takes the
+    analytic route too. Uses the f64 binning fallback so the GPU codes are bit-identical to the CPU discretize and the observed-MI equality is an exact contract
+    (not f32 round-off dependent)."""
     _require_gpu()
     monkeypatch.setenv("MLFRAME_FE_GPU_BINNING_DTYPE", "float64")
     from mlframe.feature_selection.filters._gpu_resident_fe import _build_candidate_matrix, gpu_pairs_fe_mi
@@ -712,10 +727,9 @@ def test_gpu_pairs_fe_mi_matches_cpu_dispatch_analytic(monkeypatch):
     assert gpu is not None, "expected the analytic GPU branch to engage at n>=50k"
     gpu = np.asarray(gpu, dtype=np.float64)
     cpu = np.asarray(cpu, dtype=np.float64)
-    # Selection-equivalence, not bit-identity: the device-resident path computes the observed MI entropy ON the
-    # GPU (that is the residency win -- the (n,K) codes never leave the device), so its parallel reduction order
-    # differs from the CPU njit by ULP-level rounding (~4e-16 here). That can never flip the chi2 keep/reject or
-    # the argmax, so the gated MI vector agrees to full double precision and the same columns are kept + ranked.
+    # Selection-equivalence, not bit-identity: the device-resident path computes the observed MI entropy ON the GPU (that is the residency win -- the (n,K) codes
+    # never leave the device), so its parallel reduction order differs from the CPU njit by ULP-level rounding (~4e-16 here). That can never flip the chi2 keep/reject
+    # or the argmax, so the gated MI vector agrees to full double precision and the same columns are kept + ranked.
     np.testing.assert_allclose(gpu, cpu, rtol=1e-12, atol=1e-12)
     assert int(np.argmax(gpu)) == int(np.argmax(cpu))
     np.testing.assert_array_equal(gpu > 0.0, cpu > 0.0)  # identical keep/reject set
@@ -743,9 +757,8 @@ def test_gpu_pairs_fe_mi_returns_none_for_nonanalytic():
 
 
 def test_fused_bin_codes_bit_identical_to_per_column_searchsorted():
-    """The fused bin-codes RawKernel (_searchsorted_codes) must equal the per-column
-    cp.searchsorted(edges, col, side='right') it replaces -- BIT-IDENTICAL codes (maxdiff 0) at f32 AND
-    f64, on the SAME f64 edges. Guards the nvprof-driven fusion that removed the K int64->int32 cast-copies
+    """The fused bin-codes RawKernel (_searchsorted_codes) must equal the per-column cp.searchsorted(edges, col, side='right') it replaces -- BIT-IDENTICAL codes
+    (maxdiff 0) at f32 AND f64, on the SAME f64 edges. Guards the nvprof-driven fusion that removed the K int64->int32 cast-copies
     + K searchsorted launches (the value is promoted to f64 for the compare, matching cp.searchsorted)."""
     cp = _require_gpu()
     from mlframe.feature_selection.filters._gpu_resident_fe import _searchsorted_codes
@@ -764,13 +777,11 @@ def test_fused_bin_codes_bit_identical_to_per_column_searchsorted():
 
 @pytest.mark.parametrize("seed", [0, 1])
 def test_deferred_host_codes_bit_identical_to_eager(seed):
-    """DEFERRED host-codes D2H (MLFRAME_FE_GPU_DEFER_HOST_CODES, default ON when the resident handoff is
-    on) must be SELECTION-EQUIVALENT to the eager per-block fill: the host codes are produced unfilled and
-    the resident DEVICE codes kept, so a host-reading consumer materialises ``out`` lazily via
-    ``ensure_host_codes_filled`` -- which D2Hs the EXACT bytes the eager fill produced (maxdiff 0). This
-    removed the canonical fit's single largest D2H (1691 MB / 160 transfers @100k). Covers the FUSED
-    materialise producer leg AND the device-codes==host-codes invariant + fill idempotency. (The
-    binning-only gpu_discretize_codes_host leg stays eager -- direct callers read its host return.)
+    """DEFERRED host-codes D2H (MLFRAME_FE_GPU_DEFER_HOST_CODES, default ON when the resident handoff is on) must be SELECTION-EQUIVALENT to the eager per-block fill:
+    the host codes are produced unfilled and the resident DEVICE codes kept, so a host-reading consumer materialises ``out`` lazily via ``ensure_host_codes_filled``
+    -- which D2Hs the EXACT bytes the eager fill produced (maxdiff 0). This removed the canonical fit's single largest D2H (1691 MB / 160 transfers @100k). Covers
+    the FUSED materialise producer leg AND the device-codes==host-codes invariant + fill idempotency. (The binning-only gpu_discretize_codes_host leg stays eager --
+    direct callers read its host return.)
     """
     _require_gpu()
     import cupy as cp
@@ -813,10 +824,9 @@ def test_deferred_host_codes_bit_identical_to_eager(seed):
 
 def test_gpu_apply_prewarp_resolves_clenshaw_dict_after_carve():
     """Regression (Tier E carve 2026-06-22): ``_gpu_apply_prewarp`` lives in ``_gpu_resident_fe``
-    but the ``_PREWARP_CLENSHAW_GPU`` lookup table it reads was carved into ``_gpu_resident_basis``.
-    A bare-name reference left behind raised ``NameError`` on every Clenshaw-basis prewarp (hermite/
-    legendre/chebyshev/laguerre) -- a GPU-only path the parity suite never exercised. Pin that the
-    parent resolves the carved dict (qualified via the ``_grb`` re-export) so the NameError can't return."""
+    but the ``_PREWARP_CLENSHAW_GPU`` lookup table it reads was carved into ``_gpu_resident_basis``. A bare-name reference left behind raised ``NameError`` on every
+    Clenshaw-basis prewarp (hermite/ legendre/chebyshev/laguerre) -- a GPU-only path the parity suite never exercised. Pin that the parent resolves the carved dict
+    (qualified via the ``_grb`` re-export) so the NameError can't return."""
     cp = _require_gpu()
     from mlframe.feature_selection.filters._gpu_resident_fe import _gpu_apply_prewarp
     from mlframe.feature_selection.filters._gpu_resident_basis import _PREWARP_CLENSHAW_GPU
@@ -837,11 +847,10 @@ def test_gpu_apply_prewarp_resolves_clenshaw_dict_after_carve():
 
 
 def test_fe_materialise_cm_bit_identical(monkeypatch):
-    """Coalescing audit (2026-06-23): the COALESCED column-major fe_materialise (``fe_materialise_cm`` +
-    tv-transpose + result transpose-back, ~2x net) must be BIT-IDENTICAL (array_equal) to the row-major
-    ``fe_materialise`` kernel and return the SAME (n, K) row-major layout the downstream bin/D2H expect.
-    Covers all op-codes (0..8 incl. float64-promoted div/ratio_abs + nan-propagating max/min/signed),
-    zeros / negatives / +-inf operands, and K==1. The row-major kernel is the gated fallback."""
+    """Coalescing audit (2026-06-23): the COALESCED column-major fe_materialise (``fe_materialise_cm`` + tv-transpose + result transpose-back, ~2x net) must be
+    BIT-IDENTICAL (array_equal) to the row-major ``fe_materialise`` kernel and return the SAME (n, K) row-major layout the downstream bin/D2H expect. Covers all
+    op-codes (0..8 incl. float64-promoted div/ratio_abs + nan-propagating max/min/signed), zeros / negatives / +-inf operands, and K==1. The row-major kernel is the
+    gated fallback."""
     cp = _require_gpu()
     import mlframe.feature_selection.filters._gpu_resident_select as M
 

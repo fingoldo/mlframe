@@ -1,11 +1,10 @@
 """biz_value verdict-pin for the qual-19 REJECT of the cross-target ensemble residual-dedup default.
 
-Pins the measured outcome that flipping ``ct_ensemble_dedup_enabled`` ON does NOT improve honest-holdout test RMSE on a
-redundant pool -- it is neutral under NNLS stacking (the stacker already learns the optimal combined weight regardless
-of how near-duplicate members split it) and HARMFUL under uniform-mean ensembling (the redundant cluster's average is a
-lower-variance estimate of the shared signal, so pruning it raises variance). If a future change made dedup measurably
-beat the full pool here -- the precondition the project's majority-of-scenarios flip rule would need -- this test fails,
-flagging that the qual-19 REJECT (default OFF) should be re-examined.
+Pins the measured outcome that flipping ``ct_ensemble_dedup_enabled`` ON does NOT improve honest-holdout test RMSE on a redundant pool -- it is neutral under
+NNLS stacking (the stacker already learns the optimal combined weight regardless of how near-duplicate members split it) and HARMFUL under uniform-mean
+ensembling (the redundant cluster's average is a lower-variance estimate of the shared signal, so pruning it raises variance). If a future change made dedup
+measurably beat the full pool here -- the precondition the project's majority-of-scenarios flip rule would need -- this test fails, flagging that the qual-19
+REJECT (default OFF) should be re-examined.
 
 See bench: ``mlframe/training/_benchmarks/bench_ct_ensemble_residual_dedup_scenarios.py``.
 """

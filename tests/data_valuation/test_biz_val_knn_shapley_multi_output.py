@@ -1,11 +1,8 @@
-"""biz_val for KNN-Shapley across mlframe's full target-type matrix (see ``docs/MULTI_OUTPUT.md`` /
-``docs/MULTI_TARGET_REGRESSION.md``): multiclass classification (unchanged ``knn_shapley``), multilabel
-classification and multi-target regression (the new per-column-averaged wrappers in
-``_knn_shapley_multi_output.py``).
+"""biz_val for KNN-Shapley across mlframe's full target-type matrix (see ``docs/MULTI_OUTPUT.md`` / ``docs/MULTI_TARGET_REGRESSION.md``): multiclass classification
+(unchanged ``knn_shapley``), multilabel classification and multi-target regression (the new per-column-averaged wrappers in ``_knn_shapley_multi_output.py``).
 
-Same three-way train/val/test discipline as the other data_valuation biz_val tests: label/target noise
-injected only into TRAIN, valuation computed against a separate VAL split, effect measured on a
-held-out TEST split never touched by the valuation step.
+Same three-way train/val/test discipline as the other data_valuation biz_val tests: label/target noise injected only into TRAIN, valuation computed against a
+separate VAL split, effect measured on a held-out TEST split never touched by the valuation step.
 """
 
 from __future__ import annotations

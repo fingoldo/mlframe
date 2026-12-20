@@ -1,10 +1,9 @@
 """In-place multi-order-statistic selection for the quantile-edge kernels.
 
-``np.partition(col, kths)`` in numba runs one full quickselect per requested kth over the whole array, so a
-10-bin quantile edge set (~21 kths) costs ~21 O(n) passes per column. ``multiselect_inplace`` places every kth
-in ONE recursive pass: select the middle kth, then recurse into the left / right sub-ranges with only the kths
-that fall there (O(n log k)). The values at the kth positions are the exact order statistics, so any consumer
-reading only ``col[k]`` for ``k in kths`` is bit-identical to ``np.partition`` / ``np.sort``.
+``np.partition(col, kths)`` in numba runs one full quickselect per requested kth over the whole array, so a 10-bin quantile edge set (~21 kths) costs ~21 O(n)
+passes per column. ``multiselect_inplace`` places every kth in ONE recursive pass: select the middle kth, then recurse into the left / right sub-ranges with
+only the kths that fall there (O(n log k)). The values at the kth positions are the exact order statistics, so any consumer reading only ``col[k]`` for ``k in
+kths`` is bit-identical to ``np.partition`` / ``np.sort``.
 """
 from __future__ import annotations
 
@@ -63,9 +62,8 @@ def _partition_around_median(a: np.ndarray, left: int, h: int) -> tuple[int, int
 def multiselect_inplace(a: np.ndarray, kths: np.ndarray) -> None:
     """Rearrange NaN-free ``a`` in place so ``a[k]`` equals ``np.sort(a)[k]`` for every ``k`` in ``kths``.
 
-    ``kths`` must be sorted ascending, unique, within ``[0, len(a))``. Quickselect with median-of-three pivots
-    and a Hoare partition (tie-heavy columns split evenly); a per-kth iteration budget falls back to sorting the
-    remaining sub-range, which bounds the worst case at O(n log n) like introselect."""
+    ``kths`` must be sorted ascending, unique, within ``[0, len(a))``. Quickselect with median-of-three pivots and a Hoare partition (tie-heavy columns split
+    evenly); a per-kth iteration budget falls back to sorting the remaining sub-range, which bounds the worst case at O(n log n) like introselect."""
     n = a.shape[0]
     nk = kths.shape[0]
     if n < 2 or nk == 0:

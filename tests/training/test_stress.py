@@ -364,13 +364,9 @@ class TestEdgeCaseStress:
     def test_very_small_dataset(self, temp_data_dir, common_init_params):
         """Test with minimum viable dataset size.
 
-        ``train_mlframe_models_suite`` defaults to bucket-stratified
-        train/val/test splitting for regression targets (4 buckets via
-        sklearn's ``StratifiedShuffleSplit``). sklearn refuses the split
-        when ``test_size < n_classes`` (here 4). n=10 gave test_size=1
-        and crashed; bump to n=50 so default 0.1 test_size = 5 >= 4
-        bucket cardinality. Still "very small" -- the stress test floors
-        the suite codepath at the smallest dataset that survives default
+        ``train_mlframe_models_suite`` defaults to bucket-stratified train/val/test splitting for regression targets (4 buckets via sklearn's
+        ``StratifiedShuffleSplit``). sklearn refuses the split when ``test_size < n_classes`` (here 4). n=10 gave test_size=1 and crashed; bump to n=50 so default 0.1
+        test_size = 5 >= 4 bucket cardinality. Still "very small" -- the stress test floors the suite codepath at the smallest dataset that survives default
         stratification, which is what "minimum viable" means in practice.
         """
         np.random.seed(42)
@@ -580,9 +576,8 @@ class TestFileIOStress:
             result = save_mlframe_model(data, file_path, verbose=0)
             assert result is True
 
-        # Verify all files exist. Each save now also writes a sidecar
-        # ``.zst.meta.json`` (sha256 + metadata for verify-on-load), so each
-        # logical model is two files on disk.
+        # Verify all files exist. Each save now also writes a sidecar ``.zst.meta.json`` (sha256 + metadata for verify-on-load), so each logical model is two files on
+        # disk.
         files = os.listdir(tmpdir)
         zst_files = [f for f in files if f.endswith(".zst")]
         meta_files = [f for f in files if f.endswith(".zst.meta.json")]

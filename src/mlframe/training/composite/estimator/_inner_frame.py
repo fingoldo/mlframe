@@ -1,9 +1,8 @@
 """The frame a composite wrapper hands its inner model, in a flavour that model can read.
 
-The wrapper passes its inner model whatever frame it was given, on purpose: converting a large polars frame to pandas is
-a full copy, and most inner models read polars directly. Some cannot. LightGBM 4.6 under scikit-learn 1.8 raises on any
-polars frame (scikit-learn tries to set ``feature_names_in_``, which LightGBM exposes as a read-only property), so a
-composite target with a LightGBM inner failed to fit at all on the carrier the rest of the suite treats as first-class.
+The wrapper passes its inner model whatever frame it was given, on purpose: converting a large polars frame to pandas is a full copy, and most inner models read
+polars directly. Some cannot. LightGBM 4.6 under scikit-learn 1.8 raises on any polars frame (scikit-learn tries to set ``feature_names_in_``, which LightGBM
+exposes as a read-only property), so a composite target with a LightGBM inner failed to fit at all on the carrier the rest of the suite treats as first-class.
 
 Whether a library reads polars is asked of the installed build (``accepts_polars``, a cached child-process probe) rather
 than assumed, and a conversion only happens when the answer is no - that is, when the alternative is an exception. It is
@@ -47,8 +46,7 @@ def frame_for_inner(estimator: Any, X: Any) -> Any:
     Returns
     -------
     Any
-        ``X`` itself for a non-polars frame, a library that reads polars, or a library this module does not probe;
-        otherwise ``X.to_pandas()``.
+        ``X`` itself for a non-polars frame, a library that reads polars, or a library this module does not probe; otherwise ``X.to_pandas()``.
     """
     try:
         import polars as pl

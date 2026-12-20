@@ -1,15 +1,13 @@
 """Regression sensors for the serialization/inference audit findings (P1-1, P1-2, P2-1).
 
 Pre-fix issues:
-- P1-1: ``get_models_raw_predictions`` performed zero internal validation of its own -- a caller that
-  built ``trained_models``/``X`` without going through ``read_trained_models`` (skipping its
-  ``feature_names_in_``/``feature_names_`` check) got no protection against a column-order/name
-  mismatch, for any model type.
+- P1-1: ``get_models_raw_predictions`` performed zero internal validation of its own -- a caller that built ``trained_models``/``X`` without going through
+  ``read_trained_models`` (skipping its ``feature_names_in_``/``feature_names_`` check) got no protection against a column-order/name mismatch, for any model
+  type.
 - P1-2: ``_load_features_file``'s JSON-sidecar path (``features.json`` / ``features.dump.json``)
   bypassed sha256 verification entirely -- only the joblib fallback path was gated.
-- P2-1: ``read_trained_models``/``_load_features_file`` loaded via plain ``joblib.load``, which uses
-  the unrestricted stdlib unpickler -- no module/class allowlist, unlike ``training/io.py``'s
-  ``_SafeUnpickler`` used for training-side bundles.
+- P2-1: ``read_trained_models``/``_load_features_file`` loaded via plain ``joblib.load``, which uses the unrestricted stdlib unpickler -- no module/class
+  allowlist, unlike ``training/io.py``'s ``_SafeUnpickler`` used for training-side bundles.
 """
 
 from __future__ import annotations
@@ -47,9 +45,8 @@ class _FakeModelWrongFeatures:
 
 
 def test_get_models_raw_predictions_rejects_column_mismatch_without_read_trained_models():
-    """P1-1: a caller that builds trained_models/X directly (bypassing read_trained_models) must still
-    be protected -- get_models_raw_predictions itself must reject a model/X feature mismatch rather than
-    silently predicting on misaligned columns.
+    """P1-1: a caller that builds trained_models/X directly (bypassing read_trained_models) must still be protected -- get_models_raw_predictions itself must reject a
+    model/X feature mismatch rather than silently predicting on misaligned columns.
     """
     from mlframe.inference.predict import get_models_raw_predictions
 

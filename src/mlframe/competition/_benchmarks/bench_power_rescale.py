@@ -1,7 +1,6 @@
 """cProfile benchmark for the COMPETITION-ONLY power_rescale_to_target_sum / asymmetric_scale_by_sign.
 
-Not for production use — profiles Kaggle-only post-hoc rescaling utilities (mlframe.competition).
-Run directly: `python bench_power_rescale.py`.
+Not for production use — profiles Kaggle-only post-hoc rescaling utilities (mlframe.competition). Run directly: `python bench_power_rescale.py`.
 """
 
 from __future__ import annotations

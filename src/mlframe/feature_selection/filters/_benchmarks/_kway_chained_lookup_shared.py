@@ -1,7 +1,6 @@
 """Shared pre-fix reference implementation for the kway-chained-lookup bench cluster
 (``bench_kway_chained_lookup_unique.py`` / ``bench_kway_chained_lookup_njit_renumber.py``):
-independently duplicated across those scripts, consolidated here so a fix can't silently
-drift out of sync across copies.
+independently duplicated across those scripts, consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 

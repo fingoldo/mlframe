@@ -1,9 +1,7 @@
 """Split-metrics emitters carved out of ``_trainer_train_and_evaluate``.
 
-These two thin wrappers were previously nested closures inside
-``train_and_evaluate_model``; lifting them to module-level helpers (taking the
-needed locals explicitly) keeps the orchestration module under the 1k-LOC budget
-without changing behaviour. Imported + called from the parent.
+These two thin wrappers were previously nested closures inside ``train_and_evaluate_model``; lifting them to module-level helpers (taking the needed locals
+explicitly) keeps the orchestration module under the 1k-LOC budget without changing behaviour. Imported + called from the parent.
 """
 from __future__ import annotations
 

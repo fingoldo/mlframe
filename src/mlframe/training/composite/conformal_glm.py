@@ -1,11 +1,9 @@
 """Variance-scaled split-conformal prediction intervals for ``CompositeGLMEstimator``.
 
-The GLM composite predicts a positive mean ``mu_hat(x)`` on the original scale but
-carries no uncertainty band. For count / positive targets the residual spread GROWS
-with the mean (a Poisson with mean 50 scatters far more than one with mean 0.5), so a
-constant-width band (the Gaussian ``conformal.py`` recipe) badly mis-shapes the
-interval -- too wide near zero, too tight in the bulk. The right nonconformity score
-divides the residual by the family's standard deviation ``sqrt(V(mu_hat))``:
+The GLM composite predicts a positive mean ``mu_hat(x)`` on the original scale but carries no uncertainty band. For count / positive targets the residual spread
+GROWS with the mean (a Poisson with mean 50 scatters far more than one with mean 0.5), so a constant-width band (the Gaussian ``conformal.py`` recipe) badly
+mis-shapes the interval -- too wide near zero, too tight in the bulk. The right nonconformity score divides the residual by the family's standard deviation
+``sqrt(V(mu_hat))``:
 
     s_i = |y_i - mu_hat_i| / sqrt(V(mu_hat_i))
 
@@ -21,10 +19,9 @@ standard deviation::
 
     interval(x) = [ max(0, mu_hat(x) - Q * sqrt(V(mu_hat(x)))),  mu_hat(x) + Q * sqrt(V(mu_hat(x))) ]
 
-so the band is wider where ``mu_hat`` is larger (by construction) and clipped at 0 so
-it never claims a negative count / rate. Under exchangeability of the calibration and
-test rows this guarantees marginal coverage ``>= 1 - alpha`` for ANY mean model -- no
-distributional assumption beyond the variance-function shape used to normalise.
+so the band is wider where ``mu_hat`` is larger (by construction) and clipped at 0 so it never claims a negative count / rate. Under exchangeability of the
+calibration and test rows this guarantees marginal coverage ``>= 1 - alpha`` for ANY mean model -- no distributional assumption beyond the variance-function
+shape used to normalise.
 
 Design choices mirror ``conformal.py``:
 - Calibration MUST run on HELD-OUT rows the inner never trained on (the suite val
@@ -45,10 +42,8 @@ from numpy.typing import ArrayLike
 def _variance_function(mu: np.ndarray, family: str, tweedie_power: float) -> np.ndarray:
     """Family variance ``V(mu)``: Poisson ``mu``, Gamma ``mu^2``, Tweedie ``mu^p``.
 
-    ``mu`` is the GLM mean on the original scale (already floored positive by the
-    estimator). The returned variance is floored at a tiny epsilon so the std
-    ``sqrt(V)`` used to normalise residuals is never exactly zero (which would make
-    the standardized score blow up / divide-by-zero on a degenerate all-zero mean).
+    ``mu`` is the GLM mean on the original scale (already floored positive by the estimator). The returned variance is floored at a tiny epsilon so the std
+    ``sqrt(V)`` used to normalise residuals is never exactly zero (which would make the standardized score blow up / divide-by-zero on a degenerate all-zero mean).
     """
     mu = np.asarray(mu, dtype=np.float64).reshape(-1)
     if family == "poisson":
@@ -67,10 +62,8 @@ def standardized_conformal_quantile(
 ) -> float:
     """Finite-sample ``(1-alpha)`` quantile of the standardized scores ``|r| / std``.
 
-    Uses the conservative rank ``ceil((n+1)(1-alpha))`` (the smallest standardized
-    score that guarantees marginal coverage ``>= 1-alpha``); returns ``+inf`` when
-    that rank exceeds ``n`` (too few calibration points for the level) so the band is
-    valid-but-uninformative rather than silently under-covering -- the same tiny-n
+    Uses the conservative rank ``ceil((n+1)(1-alpha))`` (the smallest standardized score that guarantees marginal coverage ``>= 1-alpha``); returns ``+inf`` when
+    that rank exceeds ``n`` (too few calibration points for the level) so the band is valid-but-uninformative rather than silently under-covering -- the same tiny-n
     contract as the Gaussian ``conformal_quantile``.
     """
     r = np.abs(np.asarray(residuals, dtype=np.float64).reshape(-1))
@@ -93,14 +86,12 @@ def standardized_conformal_quantile(
 def calibrate_conformal_glm(self, X_cal: ArrayLike, y_cal: ArrayLike, alpha: float | Sequence[float] = 0.1) -> Any:
     """Fit the variance-scaled split-conformal radius from a HELD-OUT calibration set.
 
-    ``X_cal`` / ``y_cal`` MUST be rows the inner estimator did NOT train on (the suite
-    val split, or an OOF fold) -- conformal validity rests on the calibration rows
-    being exchangeable with the test rows, which in-sample rows are not.
+    ``X_cal`` / ``y_cal`` MUST be rows the inner estimator did NOT train on (the suite val split, or an OOF fold) -- conformal validity rests on the calibration
+    rows being exchangeable with the test rows, which in-sample rows are not.
 
     Computes the standardized score ``|y - mu_hat| / sqrt(V(mu_hat))`` (V = the family
-    variance function) on the calibration rows and stores its finite-sample
-    ``(1-alpha)`` quantile in ``self._glm_conformal_q_[round(alpha, 6)]``. ``alpha``
-    may be a scalar or an iterable of levels; each is calibrated and cached so
+    variance function) on the calibration rows and stores its finite-sample ``(1-alpha)`` quantile in ``self._glm_conformal_q_[round(alpha, 6)]``. ``alpha`` may be
+    a scalar or an iterable of levels; each is calibrated and cached so
     :func:`predict_interval_glm` can serve any pre-calibrated level cheaply. Returns
     ``self`` (sklearn-style).
     """
@@ -125,15 +116,11 @@ def calibrate_conformal_glm(self, X_cal: ArrayLike, y_cal: ArrayLike, alpha: flo
 
 
 def predict_interval_glm(self, X: ArrayLike, alpha: float = 0.1) -> tuple[np.ndarray, np.ndarray]:
-    """Return variance-scaled ``(lower, upper)`` original-scale intervals of marginal
-    coverage ``>= 1 - alpha``, with band width that GROWS with the predicted mean.
+    """Return variance-scaled ``(lower, upper)`` original-scale intervals of marginal coverage ``>= 1 - alpha``, with band width that GROWS with the predicted mean.
 
-    Requires a prior :func:`calibrate_conformal_glm` at this ``alpha`` (a clear error
-    otherwise -- the radius cannot be invented from train rows without breaking
-    conformal validity). The half-width is ``Q * sqrt(V(mu_hat(x)))`` (Q = the
-    calibrated standardized quantile, V = the family variance function), so larger
-    ``mu_hat`` => wider band. The lower bound is clipped at 0 so the interval never
-    claims a negative count / rate.
+    Requires a prior :func:`calibrate_conformal_glm` at this ``alpha`` (a clear error otherwise -- the radius cannot be invented from train rows without breaking
+    conformal validity). The half-width is ``Q * sqrt(V(mu_hat(x)))`` (Q = the calibrated standardized quantile, V = the family variance function), so larger
+    ``mu_hat`` => wider band. The lower bound is clipped at 0 so the interval never claims a negative count / rate.
     """
     key = round(float(alpha), 6)
     q = getattr(self, "_glm_conformal_q_", {}) or {}

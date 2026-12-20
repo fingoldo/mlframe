@@ -1,9 +1,7 @@
-"""``run_cat_interaction_step`` carved out of
-``mlframe.feature_selection.filters.cat_interactions``.
+"""``run_cat_interaction_step`` carved out of ``mlframe.feature_selection.filters.cat_interactions``.
 
-Re-imported at the parent's module bottom so historical
-``from mlframe.feature_selection.filters.cat_interactions import run_cat_interaction_step``
-resolves transparently.
+Re-imported at the parent's module bottom so historical ``from mlframe.feature_selection.filters.cat_interactions import run_cat_interaction_step`` resolves
+transparently.
 """
 from __future__ import annotations
 
@@ -15,6 +13,7 @@ import math
 from typing import Tuple, Any
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_usability_signal import _crit_np_dtype
 
 from ._fe_gpu_strict import _STRICT_MIN_CALL_P
@@ -39,14 +38,12 @@ def _cat_fe_auto_wants_gpu(n_samples: int, n_cols_eff: int) -> bool:
 def _quantile_bin_with_edges(raw: np.ndarray, n_bins: int) -> tuple:
     """Quantile-bin a 1-D numeric array into ``[0, n_bins)`` ordinal codes; return ``(codes, inner_edges)``.
 
-    ``inner_edges`` are the ``n_bins - 1`` interior quantile cut points (unique-deduped); the bin code is
-    ``np.searchsorted(inner_edges, value, side="right")`` - the EXACT convention ``categorize_dataset``'s
-    adaptive path uses (``_discretization_dataset.py``), so codes computed here at fit time are reproduced
+    ``inner_edges`` are the ``n_bins - 1`` interior quantile cut points (unique-deduped); the bin code is ``np.searchsorted(inner_edges, value, side="right")`` -
+    the EXACT convention ``categorize_dataset``'s adaptive path uses (``_discretization_dataset.py``), so codes computed here at fit time are reproduced
     byte-for-byte by the recipe replay at transform time from the stored edges (no train/serve skew).
 
-    Returns ``edges.size == 0`` for a constant / degenerate column (caller skips it: a 1-bin column carries
-    no interaction signal). NaN-bearing columns must be filtered out by the caller - this v1 edge scheme has
-    no dedicated NaN bin, so a NaN would ``searchsorted`` to the top real bin and silently corrupt the cross.
+    Returns ``edges.size == 0`` for a constant / degenerate column (caller skips it: a 1-bin column carries no interaction signal). NaN-bearing columns must be
+    filtered out by the caller - this v1 edge scheme has no dedicated NaN bin, so a NaN would ``searchsorted`` to the top real bin and silently corrupt the cross.
     """
     arr = np.asarray(raw, dtype=_crit_np_dtype())
     qs = np.linspace(0.0, 1.0, n_bins + 1)[1:-1]
@@ -68,19 +65,16 @@ def _quantile_bin_with_edges(raw: np.ndarray, n_bins: int) -> tuple:
 def enumerate_candidate_pairs(candidate_idxs_arr: np.ndarray, nbins: np.ndarray, max_combined: int) -> Tuple[np.ndarray, np.ndarray]:
     """Every unordered candidate pair whose combined cardinality clears the budget, in nested-loop order.
 
-    Module-level so a test can execute THIS code rather than a copy of it. The identity test that guards
-    the vectorisation used to hold two hand-copies side by side and import nothing from the package, so
-    dropping the ``< 2**31`` mask or the int64 cast from production left both of its cases green while a
-    46341x46341 pair was admitted and overflowed downstream int32 combined-code arithmetic.
+    Module-level so a test can execute THIS code rather than a copy of it. The identity test that guards the vectorisation used to hold two hand-copies side by side
+    and import nothing from the package, so dropping the ``< 2**31`` mask or the int64 cast from production left both of its cases green while a 46341x46341 pair
+    was admitted and overflowed downstream int32 combined-code arithmetic.
 
-    ``np.triu_indices`` enumerates every (ii, jj) pair in one call instead of a pure-Python nested loop
-    (~125K iterations at p~500), and the cardinality-budget filter is a single boolean mask over the whole
-    pair set rather than an if/continue per iteration. Selection is bit-identical to the loop: the SAME two
+    ``np.triu_indices`` enumerates every (ii, jj) pair in one call instead of a pure-Python nested loop (~125K iterations at p~500), and the cardinality-budget
+    filter is a single boolean mask over the whole pair set rather than an if/continue per iteration. Selection is bit-identical to the loop: the SAME two
     conditions gate the SAME pairs in the SAME row-major upper-triangle order.
 
-    ``nb_prod`` is computed in int64, NOT numpy's default-width product, so a wide-cardinality pair cannot
-    silently wrap before the ``>= 2**31`` overflow check gets to see it -- which is the whole point of that
-    guard, and load-bearing rather than cosmetic.
+    ``nb_prod`` is computed in int64, NOT numpy's default-width product, so a wide-cardinality pair cannot silently wrap before the ``>= 2**31`` overflow check gets
+    to see it -- which is the whole point of that guard, and load-bearing rather than cosmetic.
     """
     n_cand = len(candidate_idxs_arr)
     if n_cand < 2:
@@ -170,9 +164,8 @@ def run_cat_interaction_step(
 
     When the step adds no engineered columns (no pairs cleared the floor / all dropped by validation gates), returns the inputs unchanged with an empty ``CatFEState``.
     """
-    # Lazy import of parent-resident helpers: ``.predict`` re-imports
-    # this sibling at its bottom, so a top-level ``from .predict
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.predict`` re-imports this sibling at its bottom, so a top-level ``from .predict import ...`` would create a hard
+    # cycle the meta-test flags.
     st = _SimpleNamespace()  # long-lived locals of this function (see the stage helpers below)
     from ._cat_interactions_step_stages import _stage_candidates, _stage_confirm_pairs, _stage_materialise, _stage_pair_search, _stage_select_survivors
     st.state = CatFEState()
@@ -258,9 +251,8 @@ def _run_cat_interaction__step2_signal_detectable_top(cfg, st, pairs_a, pairs_b,
         _expand_seeds(list(st.selected_idx))
         _run_cat_interactio_phase_top_seeds_cheap(kway_results, pairs_a, st.selected_idx, verbose, _expand_seeds)
 
-        # Sort k-way results by joint_MI desc and cap by top_k_pairs.
-        # Secondary key on the var-index tuple so tied
-        # joint_MI doesn't make the surviving k-way set drift across runs.
+        # Sort k-way results by joint_MI desc and cap by top_k_pairs. Secondary key on the var-index tuple so tied joint_MI doesn't make the surviving k-way set drift
+        # across runs.
         kway_results.sort(key=lambda r: (-r[3], tuple(r[0]) if r and r[0] is not None else ()))
         kway_results = kway_results[: cfg.top_k_pairs]
         if verbose:
@@ -385,10 +377,9 @@ def _run_cat_interactio_transform_reproduces_identical_bin(cfg, numeric_raw_valu
     from mlframe.feature_selection.filters.cat_interactions import resolve_max_combined_nbins
 
     if cfg.include_numeric and numeric_raw_values:
-        # Cap the per-column bin count so a numeric x numeric pair fits the data-aware cardinality budget
-        # (``nbins**2 <= max_combined_nbins``); otherwise EVERY numeric pair is rejected by the per-pair
-        # ``nb_prod > max_combined`` gate and include_numeric silently produces nothing. ``floor(sqrt(budget))``
-        # keeps ~the densest grid the Paninski ceiling allows (>= 2 so a median-split threshold cross survives).
+        # Cap the per-column bin count so a numeric x numeric pair fits the data-aware cardinality budget (``nbins**2 <= max_combined_nbins``); otherwise EVERY numeric
+        # pair is rejected by the per-pair ``nb_prod > max_combined`` gate and include_numeric silently produces nothing. ``floor(sqrt(budget))`` keeps ~the densest grid
+        # the Paninski ceiling allows (>= 2 so a median-split threshold cross survives).
         _budget_for_numeric = resolve_max_combined_nbins(cfg, n_samples)
         _num_nbins = int(getattr(cfg, "numeric_nbins", 10))
         _num_nbins = max(2, min(_num_nbins, math.isqrt(int(_budget_for_numeric))))
@@ -397,7 +388,7 @@ def _run_cat_interactio_transform_reproduces_identical_bin(cfg, numeric_raw_valu
         _extra_nbins: list = []
         for _orig_idx, _raw in numeric_raw_values.items():
             _raw_arr = np.asarray(_raw, dtype=_crit_np_dtype())
-            if not np.isfinite(_raw_arr).all():
+            if not all_finite(_raw_arr):
                 # v1 skips NaN/inf-bearing numerics (the quantile-edge replay has no dedicated NaN bin).
                 state.high_cardinality_warnings.append((int(_orig_idx), -1))
                 continue
@@ -474,11 +465,8 @@ def _run_cat_interactio_usability_gpu_py_batch(cfg, _gpu_disabled, candidate_idx
     if cfg.backend == "gpu":
         if _gpu_disabled:
             raise RuntimeError("cat-FE: backend='gpu' requested but GPU is globally disabled " "(MLFRAME_DISABLE_GPU=1 / CUDA_VISIBLE_DEVICES=''). Set backend='cpu' or clear the opt-out.")
-        # Bare `import cupy` succeeds on broken CUDA installs (cupy-cuda12x
-        # against a CUDA-11 driver, renamed cublas/nvrtc DLLs, ...). Probe
-        # via is_gpu_available() which compiles a kernel and catches the
-        # RecursionError-loop that broken nvrtc DLLs trigger inside cupy's
-        # _get_softlink retry path.
+        # Bare `import cupy` succeeds on broken CUDA installs (cupy-cuda12x against a CUDA-11 driver, renamed cublas/nvrtc DLLs, ...). Probe via is_gpu_available() which
+        # compiles a kernel and catches the RecursionError-loop that broken nvrtc DLLs trigger inside cupy's _get_softlink retry path.
         from mlframe.feature_engineering.transformer import is_gpu_available
         if not is_gpu_available():
             raise RuntimeError("cat-FE: backend='gpu' requested but cupy/CUDA is not usable. " "Install cupy matching your CUDA toolkit, or set backend='cpu'.")
@@ -510,10 +498,9 @@ def _run_cat_interactio_kernel_costs_extra_ops(weights, n_samples, use_weights):
 def _run_cat_interactio_use_weights(use_weights, weights, data, candidate_idxs_arr, nbins, classes_y, dtype, marginal_mi_full):
     """Block of run_cat_interaction_step starting at ``if use_weights:``."""
     if use_weights:
-        # marginal_mi_full above was built entirely via
-        # the UNWEIGHTED _marginal_screen_njit - recompute it weighted now that use_weights is known True,
-        # so the joint-vs-marginal difference (II) is consistent regardless of which kernel/backend
-        # computes the joint term below. See _marginal_screen_weighted's docstring for the full rationale.
+        # marginal_mi_full above was built entirely via the UNWEIGHTED _marginal_screen_njit - recompute it weighted now that use_weights is known True, so the
+        # joint-vs-marginal difference (II) is consistent regardless of which kernel/backend computes the joint term below. See _marginal_screen_weighted's docstring for
+        # the full rationale.
         assert weights is not None  # use_weights=True only when weights was matched to n_samples above
         from mlframe.feature_selection.filters.cat_interactions import _marginal_screen_weighted
         candidate_mi = _marginal_screen_weighted(

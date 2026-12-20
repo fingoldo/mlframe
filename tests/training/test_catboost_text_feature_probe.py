@@ -1,8 +1,7 @@
 """One unusable text column must not cost the fit every other text column.
 
-A production run promoted five high-cardinality columns to ``text_features``; CatBoost raised
-``Dictionary size is 0`` after 40 seconds of fitting, and the handler dropped ALL FIVE and retried, so the
-model trained with no text features at all and nothing said the promotion had been undone.
+A production run promoted five high-cardinality columns to ``text_features``; CatBoost raised ``Dictionary size is 0`` after 40 seconds of fitting, and the
+handler dropped ALL FIVE and retried, so the model trained with no text features at all and nothing said the promotion had been undone.
 
 The handler also asserted the wrong cause -- "too few non-null samples" -- while the same run's log reported
 981,873 distinct values in one of those columns. Measured against the installed CatBoost, row counts do not
@@ -112,9 +111,8 @@ class TestTheFitSurvivesOneBadColumn:
 class TestTheUnigramRescue:
     """The root cause, and the remedy that keeps the columns instead of discarding them.
 
-    CatBoost's default text pipeline builds word BIGRAMS. A column whose rows hold a single token cannot
-    contribute one, so its dictionary comes out empty and the whole fit aborts. Unigrams fix it -- which means
-    the right response to the failure is to change the dictionary, not to drop the caller's text features.
+    CatBoost's default text pipeline builds word BIGRAMS. A column whose rows hold a single token cannot contribute one, so its dictionary comes out empty and the
+    whole fit aborts. Unigrams fix it -- which means the right response to the failure is to change the dictionary, not to drop the caller's text features.
     """
 
     def test_single_token_column_fails_by_default_and_fits_on_unigrams(self):

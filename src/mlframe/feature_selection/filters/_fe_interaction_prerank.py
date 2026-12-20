@@ -1,34 +1,28 @@
 """O(p*n) interaction-propensity pre-rank for the MRMR-FE synergy pool on WIDE frames.
 
-The synergy bootstrap (``_mrmr_fe_step_helpers.apply_synergy_bootstrap``) seeds the all-pairs joint-MI
-sweep with the raw numeric columns so PURE-interaction pairs (a*b, sign products, log(c)*sin(d)) - whose
-operands carry ~0 MARGINAL MI and so never screen in individually - get joint-MI screened. That sweep is
-O(p^2) and is hard-capped at ``fe_synergy_screen_max_features`` (default 250): historically, above the cap
-the bootstrap simply SKIPPED, so on a wide frame (p >> 250) a zero-marginal interaction was engineered as
-NOTHING. The cap can't be raised blindly - a full exhaustive sweep at p=10k is ~17 min on a GTX 1050 Ti
+The synergy bootstrap (``_mrmr_fe_step_helpers.apply_synergy_bootstrap``) seeds the all-pairs joint-MI sweep with the raw numeric columns so PURE-interaction
+pairs (a*b, sign products, log(c)*sin(d)) - whose operands carry ~0 MARGINAL MI and so never screen in individually - get joint-MI screened. That sweep is
+O(p^2) and is hard-capped at ``fe_synergy_screen_max_features`` (default 250): historically, above the cap the bootstrap simply SKIPPED, so on a wide frame (p
+>> 250) a zero-marginal interaction was engineered as NOTHING. The cap can't be raised blindly - a full exhaustive sweep at p=10k is ~17 min on a GTX 1050 Ti
 (bench 2026-06-18) - so we need to choose WHICH ~250 columns enter the sweep.
 
-Marginal MI is the WRONG ranking for this: a pure-interaction operand has ~0 marginal MI by construction
-(that is the whole reason the bootstrap exists), so ranking the pool by marginal MI drops exactly the
-operands we are hunting. The fix is an interaction-propensity score that detects a variable's propensity to
+Marginal MI is the WRONG ranking for this: a pure-interaction operand has ~0 marginal MI by construction (that is the whole reason the bootstrap exists), so
+ranking the pool by marginal MI drops exactly the operands we are hunting. The fix is an interaction-propensity score that detects a variable's propensity to
 participate in ANY interaction even when its linear marginal is zero - the classic interaction-screening
 idea (Fan-Kong-Li-Zhao 2015 "innovated interaction screening"; Hao-Zhang 2014): an interaction leaks into
 HIGHER MOMENTS of (x, y) even when the first-moment marginal is flat. The cheap, vectorised proxy here is
 
     score(x_j) = |corr(x_j^2, y)| + |corr(x_j, y^2)|              ("second_moment")
 
-which the H2 benchmark (n=8000, p=2000, 5 seeds, K=6 planted pure pair interactions) showed recovers the
-true operands into the top-250 at recall ~0.88 at realistic leakage L=0.1 (vs marginal-MI 0.68 and the m/p
-random baseline 0.12), at ~5s for p=10000 - 18x cheaper than the LightGBM split-frequency criterion that
-scored marginally higher. cond_resp_var (a first-moment bin-mean statistic) gave NO lift over marginal MI;
-distance correlation underperformed (it captures monotone dependence, not interaction leakage).
+which the H2 benchmark (n=8000, p=2000, 5 seeds, K=6 planted pure pair interactions) showed recovers the true operands into the top-250 at recall ~0.88 at
+realistic leakage L=0.1 (vs marginal-MI 0.68 and the m/p random baseline 0.12), at ~5s for p=10000 - 18x cheaper than the LightGBM split-frequency criterion
+that scored marginally higher. cond_resp_var (a first-moment bin-mean statistic) gave NO lift over marginal MI; distance correlation underperformed (it captures
+monotone dependence, not interaction leakage).
 
-IRREDUCIBLE FLOOR (do not paper over it): a PERFECTLY balanced zero-higher-moment interaction (exact 50/50
-XOR, operands independent of y in every moment) is information-theoretically invisible to ANY O(p)
-per-variable score - at L=0.0 every criterion sits at the random baseline. That measure-zero case can only
-be recovered by the exhaustive O(p^2) sweep itself; the pre-rank does not claim to find it. For realistic
-interactions with any higher-moment leakage (L>=0.1) the pre-rank lets the needle SURVIVE into the sweep
-where the old "skip past the cap" dropped it entirely.
+IRREDUCIBLE FLOOR (do not paper over it): a PERFECTLY balanced zero-higher-moment interaction (exact 50/50 XOR, operands independent of y in every moment) is
+information-theoretically invisible to ANY O(p) per-variable score - at L=0.0 every criterion sits at the random baseline. That measure-zero case can only be
+recovered by the exhaustive O(p^2) sweep itself; the pre-rank does not claim to find it. For realistic interactions with any higher-moment leakage (L>=0.1) the
+pre-rank lets the needle SURVIVE into the sweep where the old "skip past the cap" dropped it entirely.
 """
 from __future__ import annotations
 
@@ -43,18 +37,15 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
-# SOFT default budget (seconds) for the size-gated "auto" criterion when NO MRMR time budget is
-# threaded through (no max_runtime_mins / budget_seconds). The user explicitly rejected "fused
-# always" / unlimited: a WIDE 100k-column frame must NOT pay a full LightGBM fit by default. With
-# the measured ~113 cols/s @ n=8000, a 60s default crosses over near ~6.5k candidate columns - so
-# small/moderate p escalates to the high-recall ``fused``, wide p stays on the cheap second_moment.
+# SOFT default budget (seconds) for the size-gated "auto" criterion when NO MRMR time budget is threaded through (no max_runtime_mins / budget_seconds). The user
+# explicitly rejected "fused always" / unlimited: a WIDE 100k-column frame must NOT pay a full LightGBM fit by default. With the measured ~113 cols/s @ n=8000, a
+# 60s default crosses over near ~6.5k candidate columns - so small/moderate p escalates to the high-recall ``fused``, wide p stays on the cheap second_moment.
 # OVERRIDABLE: pass budget_seconds (the synergy wiring derives it from max_runtime_mins * 60).
 _AUTO_DEFAULT_BUDGET_SECONDS = 60.0
 
-# MEASURED CROSSOVER (default 60s budget, n=8000, this dev box GTX 1050 Ti host;): the
-# predicted gbm fit_seconds = 2.0 + p/cols_per_second crosses 60s at p ~= (60-2)*113 ~= 6554 cols
-# (cold-cache analytic fallback; the live gate uses the per-host kernel_tuning_cache value, so the
-# exact crossover is HW-calibrated). Verified by the crossover bench in test_fe_interaction_prerank:
+# MEASURED CROSSOVER (default 60s budget, n=8000, this dev box GTX 1050 Ti host;): the predicted gbm fit_seconds = 2.0 + p/cols_per_second crosses 60s at p ~=
+# (60-2)*113 ~= 6554 cols (cold-cache analytic fallback; the live gate uses the per-host kernel_tuning_cache value, so the exact crossover is HW-calibrated).
+# Verified by the crossover bench in test_fe_interaction_prerank:
 # auto picks "fused" below the crossover and "second_moment" above it. Recall holds: auto == fused
 # recall (~0.92 @ L=0.1) on a small frame, == second_moment recall (~0.88) on a wide frame.
 
@@ -114,8 +105,7 @@ def _second_moment_core(V: np.ndarray, V2: np.ndarray, yf: np.ndarray, classes: 
 
 
 def second_moment_propensity(values: np.ndarray, y: np.ndarray) -> np.ndarray:
-    """Interaction-propensity score per column of ``values`` (n, p): higher moments of x leak when the
-    linear marginal is flat.
+    """Interaction-propensity score per column of ``values`` (n, p): higher moments of x leak when the linear marginal is flat.
 
     ``values`` may be raw floats or quantile bin-codes (a monotone transform preserves the even/odd
     higher-moment structure the score exploits). The treatment of ``y`` depends on its cardinality:
@@ -133,11 +123,10 @@ def second_moment_propensity(values: np.ndarray, y: np.ndarray) -> np.ndarray:
     Works for EVERY target type: binary, nominal/ordinal multiclass, continuous regression, boolean, and
     NON-NUMERIC (string / object / pandas Categorical) class labels.
 
-    NB on the MRMR synergy-bootstrap path the target arrives ALREADY ordinal-encoded - ``categorize_dataset``
-    (filters/discretization) factorises every column, target included, before the FE step - so the wiring
-    always passes integer codes and the non-numeric branch below is a NO-OP there. The defensive factorise is
-    for DIRECT callers that score raw ``y`` before categorisation (e.g. the planned SIS front gate, which must
-    rank raw columns before discretising a 100k-wide frame); it is not a re-implementation of categorize.
+    NB on the MRMR synergy-bootstrap path the target arrives ALREADY ordinal-encoded - ``categorize_dataset`` (filters/discretization) factorises every column,
+    target included, before the FE step - so the wiring always passes integer codes and the non-numeric branch below is a NO-OP there. The defensive factorise is
+    for DIRECT callers that score raw ``y`` before categorisation (e.g. the planned SIS front gate, which must rank raw columns before discretising a 100k-wide
+    frame); it is not a re-implementation of categorize.
 
     O(K*n*p) for discrete (K = n_classes, small) / O(n*p) for continuous; fully vectorised."""
     return _second_moment_core(*_prep_values_y(values, y))
@@ -158,19 +147,16 @@ def _discrete_score_numpy_loop(V: np.ndarray, V2: np.ndarray, yf: np.ndarray, cl
 def gbm_split_propensity(values: np.ndarray, y: np.ndarray, num_boost_round: int = 100) -> np.ndarray:
     """LightGBM split-frequency importance per column - a COMPLEMENTARY interaction-propensity signal.
 
-    A pure-interaction operand carries ~0 marginal MI but a tree booster still SPLITS on it repeatedly
-    once a partner operand has been split (the interaction surfaces in the conditional structure), so its
-    split count is elevated even when its marginal correlation is flat. This is the criterion the H2 bench
-    found scored highest in isolation (recall ~0.92 at L=0.1) but at ~18x the cost of the 2nd-moment score
-    (one full booster fit). Used here only as one ingredient of the rank-fused criterion.
+    A pure-interaction operand carries ~0 marginal MI but a tree booster still SPLITS on it repeatedly once a partner operand has been split (the interaction
+    surfaces in the conditional structure), so its split count is elevated even when its marginal correlation is flat. This is the criterion the H2 bench found
+    scored highest in isolation (recall ~0.92 at L=0.1) but at ~18x the cost of the 2nd-moment score (one full booster fit). Used here only as one ingredient of the
+    rank-fused criterion.
 
-    REUSE-AUDIT RU-3 disposition: sharing this booster with the surrogate-GBM interaction seeder
-    (_mrmr_fe_step_helpers.apply_surrogate_gbm_seeder) was evaluated and NOT implemented - the two gbm fits
-    almost never co-occur: the seeder is opt-in OFF by default (fe_gbm_seeder_enable=False) and this fused
-    booster only fires when the size-gated 'auto' criterion picks 'fused' (small/moderate p; at wide p it
-    routes to second_moment and skips the gbm entirely). So a shared fit saves ~0 in the default config and
-    one ~16s fit (n=8k,p=2k) ONLY in the narrow seeder-ON + small-p overlap, against a cross-module refactor
-    that must preserve the seeder's OOF permuted-y self-gate. Revisit only if that overlap becomes common.
+    REUSE-AUDIT RU-3 disposition: sharing this booster with the surrogate-GBM interaction seeder (_mrmr_fe_step_helpers.apply_surrogate_gbm_seeder) was evaluated
+    and NOT implemented - the two gbm fits almost never co-occur: the seeder is opt-in OFF by default (fe_gbm_seeder_enable=False) and this fused booster only fires
+    when the size-gated 'auto' criterion picks 'fused' (small/moderate p; at wide p it routes to second_moment and skips the gbm entirely). So a shared fit saves ~0
+    in the default config and one ~16s fit (n=8k,p=2k) ONLY in the narrow seeder-ON + small-p overlap, against a cross-module refactor that must preserve the
+    seeder's OOF permuted-y self-gate. Revisit only if that overlap becomes common.
 
     Returns a length-p float array (split count per column); zeros if LightGBM is unavailable."""
     try:
@@ -202,10 +188,8 @@ def gbm_split_propensity(values: np.ndarray, y: np.ndarray, num_boost_round: int
         booster = lgb.train(params, ds, num_boost_round=num_boost_round)
         return booster.feature_importance(importance_type="split").astype(np.float64)  # Intentional float64: booster importance statistic output
     except Exception as exc:
-        # Was unlogged, unlike the adjacent (and
-        # reasonable) `import lightgbm` probe a few lines above - a genuine LightGBM bug (bad params, a
-        # degenerate label after class-collapse, an internal assertion) silently degraded the
-        # fused/gbm_splits interaction-propensity criterion to an all-zero ingredient with zero trace.
+        # Was unlogged, unlike the adjacent (and reasonable) `import lightgbm` probe a few lines above - a genuine LightGBM bug (bad params, a degenerate label after
+        # class-collapse, an internal assertion) silently degraded the fused/gbm_splits interaction-propensity criterion to an all-zero ingredient with zero trace.
         log_throttle(logger, "fe_prerank.gbm_train", logging.WARNING, "gbm_split_propensity: lgb.train/feature_importance failed; the gbm propensity ingredient is all-zero: %r", exc)
         return np.zeros(X.shape[1], dtype=np.float64)  # Intentional float64: accumulator or output buffer; statistic at float64
 
@@ -227,8 +211,7 @@ def fused_propensity(values: np.ndarray, y: np.ndarray, use_gbm: bool = True) ->
     helped over a single criterion): score = -(min over ingredients of the descending rank). Ingredients:
       * 2nd-moment propensity (always; the O(p*n) base),
       * marginal MI proxy via |corr(x, indicator)| summed over classes (cheap main-effect channel),
-      * gbm split-frequency (when ``use_gbm`` and LightGBM is importable; one booster fit, the strong
-        complementary interaction signal).
+      * gbm split-frequency (when ``use_gbm`` and LightGBM is importable; one booster fit, the strong complementary interaction signal).
     Higher returned score = more interesting (so it plugs into the same descending-sort selection)."""
     # Prepare V/V2/yf/classes ONCE and share with the second-moment core, instead of second_moment_propensity
     # re-deriving them internally and then fused re-deriving them AGAIN for the main-effect channel (~15% of the
@@ -266,9 +249,8 @@ def _resolve_auto_criterion(
     """Size-gate the "auto" criterion: choose the high-recall ``fused`` (one full LightGBM fit) when that
     fit is PREDICTED affordable for (n_rows, n_candidates), else the cheap ``second_moment``.
 
-    The predicted fit wall-time is HW-calibrated (measured-and-cached per host via the kernel_tuning_cache;
-    analytic fallback only on a cold cache) - NOT a magic constant. The budget is ``budget_seconds`` when
-    provided (the synergy wiring threads max_runtime_mins * 60 through), else the SOFT default
+    The predicted fit wall-time is HW-calibrated (measured-and-cached per host via the kernel_tuning_cache; analytic fallback only on a cold cache) - NOT a magic
+    constant. The budget is ``budget_seconds`` when provided (the synergy wiring threads max_runtime_mins * 60 through), else the SOFT default
     ``_AUTO_DEFAULT_BUDGET_SECONDS`` (keeps wide frames cheap; user rejected "fused always default").
 
     Returns ``(chosen_criterion, reason)``; the reason is logged + recorded for tests/diagnostics."""
@@ -304,17 +286,15 @@ def top_k_by_interaction_propensity(
     values: np.ndarray, y: np.ndarray, candidate_idx: Any, top_k: int,
     criterion: str = "auto", budget_seconds: Optional[float] = None,
 ) -> list[int]:
-    """Rank ``candidate_idx`` (column indices into ``values``) by an interaction-propensity score and return
-    the top ``top_k`` as a SORTED list of indices (deterministic; ties broken by ascending index so the
-    result is stable across runs). If ``top_k`` >= len(candidate_idx) all candidates are returned sorted.
+    """Rank ``candidate_idx`` (column indices into ``values``) by an interaction-propensity score and return the top ``top_k`` as a SORTED list of indices
+    (deterministic; ties broken by ascending index so the result is stable across runs). If ``top_k`` >= len(candidate_idx) all candidates are returned sorted.
 
     ``values`` is the full (n, n_cols) matrix; only the candidate columns are scored.
 
     ``criterion`` selects the ranking score:
-      * "auto" (DEFAULT): SIZE-GATED - use the high-recall ``fused`` when one LightGBM fit over the
-        candidate columns is PREDICTED affordable for (n_rows, n_candidates) within ``budget_seconds``
-        (or the soft default), else fall back to the cheap ``second_moment``. The cost prediction is
-        HW-calibrated (measured-and-cached per host); small/moderate p -> fused, wide p -> second_moment.
+      * "auto" (DEFAULT): SIZE-GATED - use the high-recall ``fused`` when one LightGBM fit over the candidate columns is PREDICTED affordable for (n_rows,
+        n_candidates) within ``budget_seconds`` (or the soft default), else fall back to the cheap ``second_moment``. The cost prediction is HW-calibrated
+        (measured-and-cached per host); small/moderate p -> fused, wide p -> second_moment.
       * "second_moment": O(p*n), the benched cheap base (recall ~0.88 @ L=0.1).
       * "fused": rank-fusion of 2nd-moment + marginal + gbm split-frequency (recall ~0.92 @ L<=0.1 when
         LightGBM is available, ~one full booster fit - forces the high-recall path regardless of size).

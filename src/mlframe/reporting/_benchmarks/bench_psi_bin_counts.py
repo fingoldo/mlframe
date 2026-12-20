@@ -1,8 +1,7 @@
 """Four ways to bin a column against ~10 quantile edges, for the PSI drift heatmap.
 
-``np.histogram`` sorts each slice before counting whenever the bins are non-uniform, and quantile edges
-never are -- that sort was 40% of the whole chart's runtime. This bench is what chose the replacement and
-what rejected the other two candidates, so a re-attempt starts from the measurement rather than the idea.
+``np.histogram`` sorts each slice before counting whenever the bins are non-uniform, and quantile edges never are -- that sort was 40% of the whole chart's
+runtime. This bench is what chose the replacement and what rejected the other two candidates, so a re-attempt starts from the measurement rather than the idea.
 """
 import time
 import numpy as np

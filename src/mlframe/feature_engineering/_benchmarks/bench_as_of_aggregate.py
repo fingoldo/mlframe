@@ -2,14 +2,12 @@
 
 Run: ``python -m mlframe.feature_engineering._benchmarks.bench_as_of_aggregate``
 
-Optimization history at n_entities=20,000 x 10 history rows: initial per-query pandas .mean()/.sum() slicing
-cost 8.7s; a cumsum+searchsorted rewrite for the sum/mean/count fast path cut this to 5.3s (1.6x). The
-remaining cost is the outer `groupby(entity_col).__iter__` Python loop, bounded by n_entities (not
-n_history_rows) -- one query per entity here means 20,000 loop iterations regardless of the inner vectorization.
-Closing that gap needs a fully cross-entity-vectorized rewrite (single global sort + per-entity boundary
-offsets via searchsorted on entity id, no Python-level per-entity loop at all) -- left as a documented,
-deliberate stopping point rather than a full rewrite, since this is a feature-engineering-cadence helper (not
-a per-fit hot loop) and the 1.6x win already ships.
+Optimization history at n_entities=20,000 x 10 history rows: initial per-query pandas .mean()/.sum() slicing cost 8.7s; a cumsum+searchsorted rewrite for the
+sum/mean/count fast path cut this to 5.3s (1.6x). The remaining cost is the outer `groupby(entity_col).__iter__` Python loop, bounded by n_entities (not
+n_history_rows) -- one query per entity here means 20,000 loop iterations regardless of the inner vectorization. Closing that gap needs a fully
+cross-entity-vectorized rewrite (single global sort + per-entity boundary offsets via searchsorted on entity id, no Python-level per-entity loop at all) -- left
+as a documented, deliberate stopping point rather than a full rewrite, since this is a feature-engineering-cadence helper (not a per-fit hot loop) and the 1.6x
+win already ships.
 """
 from __future__ import annotations
 

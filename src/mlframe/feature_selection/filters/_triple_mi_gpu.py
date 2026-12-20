@@ -21,6 +21,7 @@ from mlframe.utils.log_throttle import log_throttle
 
 from ._raw_module_cache import RawModuleCache
 from ._kernel_types import render
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +107,7 @@ def _strict_order_mask(p: int) -> np.ndarray:
     return (idx[:, None, None] < idx[None, :, None]) & (idx[None, :, None] < idx[None, None, :])
 
 
+@oom_resilient
 def triple_mi_gpu(codes: np.ndarray, y: np.ndarray, base: int, n_y: int) -> "tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None":
     """``(out_i, out_j, out_k, out_mi)`` as the host kernel returns them, or ``None`` when the device path does not apply (table too big for shared memory, codes wider than a byte, more than 16 classes, no cupy).
 
@@ -118,11 +120,13 @@ def triple_mi_gpu(codes: np.ndarray, y: np.ndarray, base: int, n_y: int) -> "tup
     try:
         import cupy as cp
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "triple_mi_gpu.cupy_unavailable", logging.WARNING, "device triple MI unavailable (%s); the host triple kernel runs", exc)
         return None
     try:
         return _triple_mi_device(cp, codes, y, base, n_y, p, n, n_cells)
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "triple_mi_gpu.launch_failed", logging.WARNING, "device triple MI failed (%s: %s); the host triple kernel runs", type(exc).__name__, exc)
         return None
 

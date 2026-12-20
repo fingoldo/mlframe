@@ -1,9 +1,8 @@
 """Near-collinear dedup of ``x_remaining`` without the (rows x features) float plane, for the lazy prebin path.
 
-The lazy prebin path pulls one sampled column at a time so the float matrix is never built, but the per-base dedup walked
-that matrix, so the path was switched off whenever dedup was on (the default). Here the pairwise correlations come from a
-Gram matrix accumulated over row blocks (``block x features`` float64 at a time), and every base's keep mask is the same
-left-to-right walk as ``near_collinear_keep_mask`` run on those correlations. A pair whose estimate lies within
+The lazy prebin path pulls one sampled column at a time so the float matrix is never built, but the per-base dedup walked that matrix, so the path was switched
+off whenever dedup was on (the default). Here the pairwise correlations come from a Gram matrix accumulated over row blocks (``block x features`` float64 at a
+time), and every base's keep mask is the same left-to-right walk as ``near_collinear_keep_mask`` run on those correlations. A pair whose estimate lies within
 ``_BAND`` of the threshold, or that touches a column with non-finite values (the walk masks rows per pair), is decided
 exactly: its two columns are pulled again and scored by ``_ref_pair_corr`` in float64 on the jointly finite rows, the
 arithmetic of the numba walk's borderline re-check. Exact decisions are memoised across bases.
@@ -14,6 +13,7 @@ from __future__ import annotations
 from typing import Any, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._collinear_numba import _ref_pair_corr
 from .screening import _extract_column_array
@@ -49,7 +49,7 @@ class StreamedCollinearity:
         finite = np.ones(f, dtype=bool)
         for j, c in enumerate(self._cols):
             col = np.asarray(_extract_column_array(df, c, rows=self._rows), dtype=np.float64)
-            finite[j] = bool(np.isfinite(col).all())
+            finite[j] = all_finite(col)
             means[j] = col.mean() if finite[j] else 0.0
         gram = np.zeros((f, f))
         step = _row_block(f)

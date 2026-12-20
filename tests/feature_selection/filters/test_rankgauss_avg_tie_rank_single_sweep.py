@@ -1,9 +1,8 @@
 """Regression sensor for iter110: rankgauss average-tie-rank uses ONE searchsorted sweep on continuous (untied) data.
 
-Pre-fix `apply_rankgauss` / `generate_rankgauss_features` always ran two `np.searchsorted` sweeps (side left + right) to
-form `(lo + hi - 1)/2`. On continuous data the two sweeps are identical, so the second was pure waste. `_avg_tie_rank`
-collapses to a single sweep + a cheap tie probe, falling back to the exact two-sweep path only when a real tie exists.
-The output is bit-identical on both continuous and tied inputs; this test pins (a) the single-sweep fast path on
+Pre-fix `apply_rankgauss` / `generate_rankgauss_features` always ran two `np.searchsorted` sweeps (side left + right) to form `(lo + hi - 1)/2`. On continuous
+data the two sweeps are identical, so the second was pure waste. `_avg_tie_rank` collapses to a single sweep + a cheap tie probe, falling back to the exact
+two-sweep path only when a real tie exists. The output is bit-identical on both continuous and tied inputs; this test pins (a) the single-sweep fast path on
 continuous data, (b) the two-sweep exact path on tied data, and (c) bit-identity against the reference on both.
 """
 

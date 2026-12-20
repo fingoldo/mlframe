@@ -36,7 +36,9 @@ from functools import lru_cache
 from typing import Any, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
+from ._knobs import effective_knob
 from ._one_se_band import band_half_width, split_rule_band
 
 logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
@@ -102,7 +104,7 @@ def futility_armed(self: Any) -> bool:
     """Whether the stop may run for this configuration at all (rule/feature_cost/max_nfeatures/special indices gates)."""
     if not getattr(self, "futility_stop", False):
         return False
-    rule = getattr(self, "n_features_selection_rule", "auto")
+    rule = effective_knob(self, "n_features_selection_rule", "auto")
     if rule not in FUTILITY_RULES:
         return False
     if getattr(self, "feature_cost", 0.0):
@@ -202,7 +204,7 @@ def futility_verdict(
         raise ValueError(f"anchor must be 'full' or 'pick'; got {anchor!r}")
     base = curve[anchor_n]
     k = int(base.size)
-    if k < 2 or not np.isfinite(base).all():
+    if k < 2 or not all_finite(base):
         return FutilityVerdict(False, "baseline has <2 finite folds")
     subs = [n for n in order if n != anchor_n and n > 0]
     m0 = means[anchor_n]
@@ -211,7 +213,7 @@ def futility_verdict(
     tcrit = _t_crit(k - 1, alpha)
     for n in subs:
         a = curve[n]
-        if a.size != k or not np.isfinite(a).all():
+        if a.size != k or not all_finite(a):
             return FutilityVerdict(False, "fold counts differ or NaN folds; paired test unavailable", n_evaluated=n_eval)
         d = a - base
         s = float(np.std(d, ddof=1) / math.sqrt(k))
@@ -266,7 +268,7 @@ def check_futility_stop(self: Any, state: Any, n_total: int, max_refits: Optiona
         remaining=remaining_iterations(self, state, n_total, max_refits, max_runtime_mins, elapsed_s),
         full_n=n_total,
         anchor=str(self.futility_anchor),
-        rule=str(self.n_features_selection_rule),
+        rule=str(effective_knob(self, "n_features_selection_rule")),
         mean_w=float(self.mean_perf_weight),
         std_w=float(self.std_perf_weight),
     )

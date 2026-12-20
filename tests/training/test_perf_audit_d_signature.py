@@ -2,9 +2,8 @@
 
 Audit D 2026-05-18:
 - P0-1 / P0-2: data_signature no longer full-materialises every column.
-- P0-3: ``_content_fingerprint_for_cache`` returns a fresh-per-call sentinel for nested dtypes
-  (List / Array / Struct) so two consecutive cache lookups with the same id() but different
-  content NEVER collide.
+- P0-3: ``_content_fingerprint_for_cache`` returns a fresh-per-call sentinel for nested dtypes (List / Array / Struct) so two consecutive cache lookups with the
+  same id() but different content NEVER collide.
 - P1-2: ``_row_order_fingerprint`` polars path catches inner reorders inside the first 256 rows.
 - P2-1: ``_PRE_PIPELINE_CACHE_MAX`` default bumped 4 → 8.
 
@@ -76,9 +75,8 @@ def test_row_order_fingerprint_polars_inner_reorder_changes_fingerprint() -> Non
 def test_uncachable_sentinel_cross_target_isolation() -> None:
     """P0-3: two frames containing List dtype columns must NEVER reuse each other's cache key.
 
-    Construct two polars frames with embedding columns (List(Float64)) but different content.
-    Both fingerprint calls should return SENTINEL tuples that compare UNEQUAL to each other --
-    so the cache key (which folds the fingerprint) cannot collide cross-target.
+    Construct two polars frames with embedding columns (List(Float64)) but different content. Both fingerprint calls should return SENTINEL tuples that compare
+    UNEQUAL to each other -- so the cache key (which folds the fingerprint) cannot collide cross-target.
     """
     df1 = pl.DataFrame({"emb": [[1.0, 2.0, 3.0]], "x": [1]})
     df2 = pl.DataFrame({"emb": [[4.0, 5.0, 6.0]], "x": [2]})

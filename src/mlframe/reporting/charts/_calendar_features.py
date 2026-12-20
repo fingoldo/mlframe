@@ -1,9 +1,8 @@
 """Detect features that are calendar encodings of the row timestamp (hour, day of month, weekday, month and their sin/cos).
 
-Drift charts bucket rows by time, and an adversarial check separates an earlier period from a later one; a calendar
-encoding of the timestamp differs between such groups by construction. A production PSI heatmap showed
-``job_posted_at_day_sin`` at PSI 5.6 in every bucket and ``job_posted_at_weekday_sin`` at 14.2, and the adversarial
-chart ranked the same columns as the top "drift drivers" of an AUC 0.985 -- all of it the calendar, none of it drift.
+Drift charts bucket rows by time, and an adversarial check separates an earlier period from a later one; a calendar encoding of the timestamp differs between
+such groups by construction. A production PSI heatmap showed ``job_posted_at_day_sin`` at PSI 5.6 in every bucket and ``job_posted_at_weekday_sin`` at 14.2, and
+the adversarial chart ranked the same columns as the top "drift drivers" of an AUC 0.985 -- all of it the calendar, none of it drift.
 Detection is by value, not by name: a feature whose values match one of those encodings (|corr| > 0.99 on a sample)
 is a calendar feature whatever it is called.
 """
@@ -64,9 +63,8 @@ def calendar_feature_names(frame: Any, timestamps: np.ndarray, feature_names: Op
     # The encodings are already computed on the non-missing rows; indexing them with the full-length mask again raised IndexError as soon as any
     # timestamp was NaT, and the caller swallowed it, so the calendar columns were silently kept.
     encodings = _calendar_encodings(ts_s[ok_t])
-    # Over a window shorter than the cycle (day of year / month across half a year) an encoding is just a monotone
-    # function of time, and matching it would flag any trending feature as "calendar". Keep only encodings that
-    # actually cycle within the window.
+    # Over a window shorter than the cycle (day of year / month across half a year) an encoding is just a monotone function of time, and matching it would flag any
+    # trending feature as "calendar". Keep only encodings that actually cycle within the window.
     t_num = ts_s[ok_t].astype("datetime64[s]").astype(np.int64).astype(np.float64)
     encodings = [e for e in encodings if np.ptp(e) > 0 and abs(float(np.corrcoef(e, t_num)[0, 1])) < 0.9]
     found: List[str] = []

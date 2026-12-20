@@ -31,8 +31,7 @@ def _fold_masks(n: int, n_splits: int, random_state: int) -> list:
     """``[(k, train mask, validation mask, training rows)]`` of the folds with at least 4 validation rows. They depend only on ``(n, n_splits, random_state)``:
     every column of a frame shares them, and drawing the permutation of the rows for each column cost 2.8 s of worker time in a warm 100k optimal_joint fit."""
     key = (n, n_splits, random_state)
-    # The lookup, the build and the store share one hold, so two threads missing on the same key build it once and the
-    # store cannot race a concurrent eviction.
+    # The lookup, the build and the store share one hold, so two threads missing on the same key build it once and the store cannot race a concurrent eviction.
     with _FOLD_MASKS_LOCK:
         hit = _FOLD_MASKS.get(key)
         if hit is not None:
@@ -83,7 +82,8 @@ def _optimal_joint_plan(x: np.ndarray, candidates: tuple, n_splits: int, base: s
 def _optimal_joint_best_m(plan: dict, y: np.ndarray, candidates: tuple, max_y_classes: int, fold_target: Any = None) -> Optional[int]:
     """The candidate bin count with the highest mean fold MI against ``y`` (the first one on a tie), or ``None`` when no candidate was scored by any fold.
 
-    ``fold_target(k, val_mask)`` may supply the binned validation target of fold ``k`` (shared between the columns that have the same folds); without it the target is binned here."""
+    ``fold_target(k, val_mask)`` may supply the binned validation target of fold ``k`` (shared between the columns that have the same folds); without it the target is binned here.
+    """
     fold_scores_by_M: "dict[int, list]" = {M: [] for M in candidates if M >= 2}
     for k, val_mask, cells in plan["folds"]:
         # val_y quantization (_plug_in_mi's np.quantile-based 10-bin regression target) depends only on val_y, not on M -> computed once per fold and reused for every candidate M.
@@ -158,14 +158,12 @@ def edges_optimal_joint(
 
     For each n_bins in ``candidates``:
       * Split (x, y) into ``n_splits`` folds.
-      * For each fold: compute quantile edges on TRAIN x, bin VAL x with those edges,
-        estimate I(X_val; y_val) via the standard plug-in histogram MI.
+      * For each fold: compute quantile edges on TRAIN x, bin VAL x with those edges, estimate I(X_val; y_val) via the standard plug-in histogram MI.
       * Score = mean fold MI.
     Pick the n_bins with highest score, return its edges built on the FULL data.
 
-    This is the OptimalJoint / "wrapper-style" method recommended for MRMR when
-    compute is not a bottleneck. ~K_candidates * n_splits times more expensive
-    than a single Freedman-Diaconis call.
+    This is the OptimalJoint / "wrapper-style" method recommended for MRMR when compute is not a bottleneck. ~K_candidates * n_splits times more expensive than a
+    single Freedman-Diaconis call.
 
     Args:
         x: the 1-D numeric column to bin.
@@ -175,11 +173,9 @@ def edges_optimal_joint(
         base: ``'quantile'`` or ``'uniform'`` edge placement within a candidate.
         random_state: fold-split RNG seed.
         max_y_classes: Cardinality cap forwarded to :func:`_bin_y_for_mi` for the internal
-            fold-scoring MI. Without this cap, an int/bool-dtype ``y`` with high cardinality (a
-            continuous target mistakenly int-typed - e.g. a timestamp or counter column) was
-            treated as one discrete class per distinct value: confirmed to SEGFAULT the process
-            (oversized ``(K_x, K_y)`` dense joint-count allocation in ``_plug_in_mi_njit``) at
-            n=50000 with ~50k unique int64 values. Same bug class as MDLP's ``max_y_classes``.
+            fold-scoring MI. Without this cap, an int/bool-dtype ``y`` with high cardinality (a continuous target mistakenly int-typed - e.g. a timestamp or counter column)
+            was treated as one discrete class per distinct value: confirmed to SEGFAULT the process (oversized ``(K_x, K_y)`` dense joint-count allocation in
+            ``_plug_in_mi_njit``) at n=50000 with ~50k unique int64 values. Same bug class as MDLP's ``max_y_classes``.
         plan_cache: an :class:`OptimalJointPlanCache` that keeps the target-independent plan of each column (folds, train edges, binned validation values) across calls with the
             same column and a different ``y``; the result is the same as without it.
 
@@ -194,10 +190,8 @@ def edges_optimal_joint(
     x = x if x.ndim == 1 else x.ravel()
     y = y if y.ndim == 1 else y.ravel()
     mask = np.isfinite(x)
-    # The mask used to check only x's finiteness - a
-    # NaN-y row with finite x survived and could propagate NaN into that fold's quantile edges via
-    # _bin_y_for_mi's np.quantile call. Fold y's finiteness into the mask too (only meaningful when y is
-    # float-dtype; an int/bool y is never NaN-capable).
+    # The mask used to check only x's finiteness - a NaN-y row with finite x survived and could propagate NaN into that fold's quantile edges via _bin_y_for_mi's
+    # np.quantile call. Fold y's finiteness into the mask too (only meaningful when y is float-dtype; an int/bool y is never NaN-capable).
     if y.dtype.kind == "f":
         mask &= np.isfinite(y)
     if not mask.all():  # nothing to drop: keep the caller's arrays, which a plan cache recognises by identity
@@ -222,14 +216,11 @@ def edges_optimal_joint(
     if best_M is None:
         best_M = _optimal_joint_best_m(plan, y, candidates, max_y_classes, fold_target)
     if best_M is None:
-        # No candidate M was ever scored by ANY fold - e.g. every candidate in ``candidates`` exceeds
-        # every fold's train size, or every fold/candidate combination produced degenerate (empty) train
-        # edges. The pre-fix code silently fell back to ``candidates[0]`` here UNVALIDATED by the CV
-        # search - when ``candidates[0] < 2`` (a caller passing e.g. ``candidates=(1, 1000)`` to probe a
-        # single-bin option) this returned EMPTY edges with no signal that the CV search never ran at
-        # all, exactly the MDLP silent-empty-output bug class. Fall back to the same Freedman-Diaconis
-        # path used for the too-small-n guard above - at least one principled, unconditional binning
-        # instead of an untested/possibly-invalid M.
+        # No candidate M was ever scored by ANY fold - e.g. every candidate in ``candidates`` exceeds every fold's train size, or every fold/candidate combination
+        # produced degenerate (empty) train edges. The pre-fix code silently fell back to ``candidates[0]`` here UNVALIDATED by the CV search - when ``candidates[0] < 2``
+        # (a caller passing e.g. ``candidates=(1, 1000)`` to probe a single-bin option) this returned EMPTY edges with no signal that the CV search never ran at all,
+        # exactly the MDLP silent-empty-output bug class. Fall back to the same Freedman-Diaconis path used for the too-small-n guard above - at least one principled,
+        # unconditional binning instead of an untested/possibly-invalid M.
         return cast(np.ndarray, _a().edges_freedman_diaconis(x, base=base))
     # Return edges built on full data at the winning M.
     return _optimal_joint_final_edges(plan, best_M)

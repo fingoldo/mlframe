@@ -76,9 +76,8 @@ def compute_conformal_locally_adaptive_features(
         else:
             Xt_s, Xq_s = Xt, Xq
         n = Xt_s.shape[0]
-        # tiny-train regime (n<4) empties h1 (n//2==0) or h2,
-        # then lgb.fit on empty raises opaquely and downstream sigma/quantile produce garbage.
-        # Return a zero-feature block matching the expected (Xq_s.shape[0], 5) shape.
+        # tiny-train regime (n<4) empties h1 (n//2==0) or h2, then lgb.fit on empty raises opaquely and downstream sigma/quantile produce garbage. Return a zero-feature
+        # block matching the expected (Xq_s.shape[0], 5) shape.
         if n < 4:
             return np.zeros((Xq_s.shape[0], n_features_out), dtype=np.float32)
         rng = np.random.default_rng(int(fold_seed))
@@ -107,9 +106,8 @@ def compute_conformal_locally_adaptive_features(
     def _make_df(feats):
         """Label the raw feature columns with ``column_prefix`` and cast to the requested output dtype.
 
-        Column names are derived from the ACTUAL ``alphas`` values (e.g. ``alpha=0.1`` ->
-        ``..._width_a10``), not a hardcoded 2-alpha assumption -- feats has ``len(alphas)`` width
-        columns followed by sigma_hat/pred/width_ratio, matching the shape ``_process`` returns.
+        Column names are derived from the ACTUAL ``alphas`` values (e.g. ``alpha=0.1`` -> ``..._width_a10``), not a hardcoded 2-alpha assumption -- feats has
+        ``len(alphas)`` width columns followed by sigma_hat/pred/width_ratio, matching the shape ``_process`` returns.
         """
         cols = {}
         for i, a in enumerate(alphas):

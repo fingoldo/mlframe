@@ -1,10 +1,9 @@
 """Regression: the LGB dataset-reuse shim aligns the eval_set frame's category dtype to train.
 
-LightGBM's categorical_feature="auto" re-detects categoricals from each frame's pandas dtypes independently, so a
-column that is category-dtype in train X but a DIFFERENT CategoricalDtype (different categories, or object) in the
-eval_set frame raised "train and valid dataset categorical_feature do not match" at fit (fuzz c0125). The shim now
-casts the (small) eval_set frame's categorical columns to the train frame's exact CategoricalDtype before building
-the val Dataset -- the train frame is never mutated.
+LightGBM's categorical_feature="auto" re-detects categoricals from each frame's pandas dtypes independently, so a column that is category-dtype in train X but a
+DIFFERENT CategoricalDtype (different categories, or object) in the eval_set frame raised "train and valid dataset categorical_feature do not match" at fit
+(fuzz c0125). The shim now casts the (small) eval_set frame's categorical columns to the train frame's exact CategoricalDtype before building the val Dataset --
+the train frame is never mutated.
 """
 
 from __future__ import annotations

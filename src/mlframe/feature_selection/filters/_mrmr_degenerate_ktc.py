@@ -4,6 +4,7 @@ swept in every placement. Both sides return a one-element int array (1 constant,
 from __future__ import annotations
 
 import numpy as np
+from numba import njit
 
 from ._ktc_entry import column_entry
 from ._mrmr_degenerate import _float_is_constant_kernel as _host_fn
@@ -36,8 +37,34 @@ def _sweep_inputs(dims: dict) -> tuple:
 _SPEC, _auto = column_entry(__name__, "float_is_constant_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=0.0, atol=0.0, salt=1)
 
 
+_PREFIX_ROWS = 256  # rows the host reads before the placement choice: a typical column shows two distinct values within its first few rows
+
+
+@njit(cache=True, nogil=True)
+def _differs_in_prefix(values: np.ndarray, limit: int) -> bool:
+    """True iff two different non-NaN values occur among the first ``limit`` entries (the column is then not constant, whatever follows)."""
+    first = np.nan
+    seen = False
+    for i in range(min(limit, values.shape[0])):
+        v = values[i]
+        if v != v:
+            continue
+        if not seen:
+            first = v
+            seen = True
+        elif v != first:
+            return True
+    return False
+
+
 def float_is_constant_auto(values: np.ndarray) -> bool:
-    """Whether the non-NaN entries of the float column are non-empty and equal, on the side the cache picks for the row count."""
+    """Whether the non-NaN entries of the float column are non-empty and equal, on the side the cache picks for the row count.
+
+    The sweep times the worst case (a constant column, read to its end), so the cache picks the device at 100000 rows; but almost every column is settled
+    by its first rows, where the host scan stops. Those are answered by the host from a prefix (microseconds), and only a column whose prefix is constant
+    goes to the placement the cache picks (a column upload and a read per column before: 4.1 s over the 1000 columns of a 100000 x 1000 fit's audit)."""
+    if isinstance(values, np.ndarray) and values.ndim == 1 and values.shape[0] > 0 and _differs_in_prefix(values, _PREFIX_ROWS):
+        return False
     return bool(_auto(values)[0])
 
 

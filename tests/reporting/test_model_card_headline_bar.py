@@ -1,10 +1,8 @@
 """The headline bar rescales unlike quantities onto one axis, so it must not imply they are commensurate.
 
-Bar LENGTH is a rescaled quality in [0, 1] -- an error metric is shown as ``1 - metric`` so long always
-reads as good. That makes the lengths comparable and the numbers unreadable, and it previously carried one
-grey reference line at 0.5 across all of them: 0.5 is chance for ROC_AUC and for KS and means nothing at all
-for a rescaled Brier, so a chance-level AUC bar sat level with a catastrophic ``1 - Brier`` and with the
-reference itself.
+Bar LENGTH is a rescaled quality in [0, 1] -- an error metric is shown as ``1 - metric`` so long always reads as good. That makes the lengths comparable and the
+numbers unreadable, and it previously carried one grey reference line at 0.5 across all of them: 0.5 is chance for ROC_AUC and for KS and means nothing at all
+for a rescaled Brier, so a chance-level AUC bar sat level with a catastrophic ``1 - Brier`` and with the reference itself.
 """
 
 from __future__ import annotations

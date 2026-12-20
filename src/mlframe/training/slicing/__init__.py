@@ -2,16 +2,11 @@
 
 Groups the slice-ES helpers used by the training loop:
 
-- ``_slice_helpers`` -- shard / slice construction (``build_slice_eval_sets``
-  producing ``SliceEvalSet`` shards over the validation set) + the
+- ``_slice_helpers`` -- shard / slice construction (``build_slice_eval_sets`` producing ``SliceEvalSet`` shards over the validation set) + the
   ``effective_patience`` scaling for K-shard early stopping.
-- ``_slice_pareto_plot`` -- the Pareto-frontier artifact
-  (``generate_pareto_artifact``) rendered when slice-ES is configured to
-  emit one.
+- ``_slice_pareto_plot`` -- the Pareto-frontier artifact (``generate_pareto_artifact``) rendered when slice-ES is configured to emit one.
 
-The public surface is re-exported here so existing
-``from mlframe.training.slicing import X`` import sites resolve from the
-documented package path.
+The public surface is re-exported here so existing ``from mlframe.training.slicing import X`` import sites resolve from the documented package path.
 """
 from __future__ import annotations
 

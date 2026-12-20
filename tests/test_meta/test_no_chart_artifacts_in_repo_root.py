@@ -1,14 +1,12 @@
 """No rendered chart may be tracked at the repository root.
 
-A test that renders to a bare filename instead of ``tmp_path`` writes into whatever the working directory
-happens to be, which for a pytest run is the repo root. The file then looks like an ordinary untracked
-change, and the next ``git add -A`` commits it. That is exactly how ``calibration.html`` reached master on
-2026-09-08 -- a 7-line plotly document, added by a commit about linter configuration, noticed only because
-a later run under a different plotly version rewrote it and the diff appeared again.
+A test that renders to a bare filename instead of ``tmp_path`` writes into whatever the working directory happens to be, which for a pytest run is the repo
+root. The file then looks like an ordinary untracked change, and the next ``git add -A`` commits it. That is exactly how ``calibration.html`` reached master on
+2026-09-08 -- a 7-line plotly document, added by a commit about linter configuration, noticed only because a later run under a different plotly version rewrote
+it and the diff appeared again.
 
-Two things are wrong with that and this gate covers the durable one: the artifact must not be tracked. The
-other half, finding the test that renders without ``tmp_path``, is a hunt through ~60 reporting tests and
-is tracked in audits/ci_review_2026-09-08/_TRACKER.md (X4). Until it is found, .gitignore keeps the file
+Two things are wrong with that and this gate covers the durable one: the artifact must not be tracked. The other half, finding the test that renders without
+``tmp_path``, is a hunt through ~60 reporting tests and is tracked in audits/ci_review_2026-09-08/_TRACKER.md (X4). Until it is found, .gitignore keeps the file
 out of ``git add`` and this gate keeps it out of the index.
 """
 
@@ -23,8 +21,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-# Formats a chart renderer emits. Data files (.json, .toml, .cfg) are deliberately absent: several are
-# legitimately tracked at the root.
+# Formats a chart renderer emits. Data files (.json, .toml, .cfg) are deliberately absent: several are legitimately tracked at the root.
 ARTIFACT_SUFFIXES = {".html", ".png", ".svg", ".pdf", ".jpg", ".jpeg", ".gif", ".webp"}
 
 
@@ -67,9 +64,8 @@ def test_gitignore_keeps_root_chart_artifacts_out_of_git_add():
 def test_any_stray_chart_artifact_in_the_root_is_at_least_unstageable():
     """A stray render is tolerable only while git refuses to stage it.
 
-    Some reporting test still writes into the working directory (see _TRACKER.md X4, the writer is not yet
-    found), so the root may legitimately hold one of these between runs. What must never be true again is
-    that such a file is stageable -- that is what put calibration.html into master via `git add -A`.
+    Some reporting test still writes into the working directory (see _TRACKER.md X4, the writer is not yet found), so the root may legitimately hold one of these
+    between runs. What must never be true again is that such a file is stageable -- that is what put calibration.html into master via `git add -A`.
     """
     stray = sorted(p.name for p in REPO_ROOT.iterdir() if p.is_file() and p.suffix.lower() in ARTIFACT_SUFFIXES)
     if not stray:

@@ -16,11 +16,10 @@ logger = logging.getLogger(__name__)
 def cap_early_stopping_clone(estimator: Any, deployed_model: Any, diag: dict) -> None:
     """Switch off native early stopping on the OOF clone and cap its rounds at the point the deployed model stopped at.
 
-    A model configured with native early stopping (LGB_GENERAL_PARAMS bakes in early_stopping_rounds for every "lgb"/"xgb" registry entry)
-    requires an eval_set at fit time; cross_val_predict's internal per-fold .fit(X_train, y_train) never supplies one, so every fold would
-    raise and the whole OOF computation would no-op. Only the CLONE is changed (the already-fit model is untouched) and its round count is
-    set from the deployed model's early-stopping point, so OOF predictions come from models as fitted as the shipped one. The applied budget
-    is recorded in ``diag["round_budget"]``.
+    A model configured with native early stopping (LGB_GENERAL_PARAMS bakes in early_stopping_rounds for every "lgb"/"xgb" registry entry) requires an eval_set at
+    fit time; cross_val_predict's internal per-fold .fit(X_train, y_train) never supplies one, so every fold would raise and the whole OOF computation would no-op.
+    Only the CLONE is changed (the already-fit model is untouched) and its round count is set from the deployed model's early-stopping point, so OOF predictions
+    come from models as fitted as the shipped one. The applied budget is recorded in ``diag["round_budget"]``.
     """
     try:
         if getattr(estimator, "early_stopping_rounds", None):

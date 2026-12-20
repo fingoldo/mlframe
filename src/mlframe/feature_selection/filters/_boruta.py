@@ -1,12 +1,10 @@
 """Boruta-style shadow-feature all-relevant selection.
 
-Distinct from ``null_importance_filter`` (which shuffles the TARGET to build a chance baseline for each
-feature's own importance) and from MRMR (a MINIMAL-redundant selector that deliberately drops correlated
-features once one representative is kept). Boruta instead answers "is this feature relevant AT ALL" (an
-ALL-relevant selector): it appends a per-column-shuffled "shadow" copy of every real feature, fits an
-importance function over several iterations, and confirms a real feature only when it repeatedly beats the
-best (max) shadow importance more often than chance - via a two-sided binomial test against p=0.5, per the
-original Boruta algorithm (Kursa & Rudnicki 2010).
+Distinct from ``null_importance_filter`` (which shuffles the TARGET to build a chance baseline for each feature's own importance) and from MRMR (a
+MINIMAL-redundant selector that deliberately drops correlated features once one representative is kept). Boruta instead answers "is this feature relevant AT
+ALL" (an ALL-relevant selector): it appends a per-column-shuffled "shadow" copy of every real feature, fits an importance function over several iterations, and
+confirms a real feature only when it repeatedly beats the best (max) shadow importance more often than chance - via a two-sided binomial test against p=0.5, per
+the original Boruta algorithm (Kursa & Rudnicki 2010).
 """
 from __future__ import annotations
 
@@ -41,12 +39,9 @@ def _resolve_undecided_features_for_round(resolved, hit_counts, rounds_run, n_fe
                 if result.pvalue < corrected_alpha:
                     resolved[j] = "confirmed" if hit_counts[j] / rounds_run > 0.5 else "rejected"
         elif correction == "bh":
-            # The BH step-up alone only controls the FDR
-            # across the SIMULTANEOUS per-feature tests within a single round; run every round at the
-            # nominal alpha and the repeated-testing-across-rounds inflation the "bonferroni" branch
-            # above explicitly guards against (dividing by rounds_run) goes uncorrected here. Scale the
-            # target alpha down by rounds_run the same way, so both branches control the same overall
-            # error budget across the whole multi-round procedure.
+            # The BH step-up alone only controls the FDR across the SIMULTANEOUS per-feature tests within a single round; run every round at the nominal alpha and the
+            # repeated-testing-across-rounds inflation the "bonferroni" branch above explicitly guards against (dividing by rounds_run) goes uncorrected here. Scale the
+            # target alpha down by rounds_run the same way, so both branches control the same overall error budget across the whole multi-round procedure.
             pvals = np.array([binomtest(int(hit_counts[j]), rounds_run, p=0.5, alternative="two-sided").pvalue for j in undecided])
             order = np.argsort(pvals)
             m = len(pvals)
@@ -71,10 +66,9 @@ def _resolve_feature_layout(X: Any, feature_names: Optional[Sequence[str]]) -> t
         cols = list(X.columns)
         n_features = len(cols)
         names = list(feature_names) if feature_names is not None else cols
-        # ``hasattr(X, "columns")`` also matches polars.DataFrame, which has no ``.reset_index()``
-        # / isn't accepted by ``pd.concat`` - only route through the pandas-specific shadow
-        # construction below for an actual pandas.DataFrame; every other columned frame type
-        # (polars, etc.) falls through to the dtype-agnostic numpy path, which needs no index.
+        # ``hasattr(X, "columns")`` also matches polars.DataFrame, which has no ``.reset_index()`` / isn't accepted by ``pd.concat`` - only route through the
+        # pandas-specific shadow construction below for an actual pandas.DataFrame; every other columned frame type (polars, etc.) falls through to the dtype-agnostic
+        # numpy path, which needs no index.
         is_pandas_frame = isinstance(X, pd.DataFrame)
     else:
         n_features = shape_of(X)[1]
@@ -90,10 +84,9 @@ def _final_decisions(hit_counts: np.ndarray, rounds_run: int, resolved: list, re
     decisions: List[str] = []
     for j, count in enumerate(hit_counts):
         if resolve_tentative:
-            # Any feature not resolved by the corrected per-round rule above stays "tentative" - unlike the
-            # single-shot mode, this never falls back to an UNcorrected end-of-run test, so it does not
-            # reintroduce the family-wise error-rate inflation (n_features simultaneous alpha=0.05 tests) that
-            # the correction across rounds AND features exists to control.
+            # Any feature not resolved by the corrected per-round rule above stays "tentative" - unlike the single-shot mode, this never falls back to an UNcorrected
+            # end-of-run test, so it does not reintroduce the family-wise error-rate inflation (n_features simultaneous alpha=0.05 tests) that the correction across rounds
+            # AND features exists to control.
             resolved_j = resolved[j]
             decisions.append(resolved_j if resolved_j is not None else "tentative")
             continue
@@ -129,51 +122,42 @@ def boruta_select(
     y
         ``(n_samples,)`` target array.
     importance_fn
-        ``importance_fn(X_with_shadows, y) -> (2 * n_features,)`` array of per-column importances for a
-        matrix that is ``X``'s columns followed by their shuffled shadow copies, in that order (real column
-        ``j`` at index ``j``, its shadow at index ``n_features + j``).
+        ``importance_fn(X_with_shadows, y) -> (2 * n_features,)`` array of per-column importances for a matrix that is ``X``'s columns followed by their shuffled shadow
+        copies, in that order (real column ``j`` at index ``j``, its shadow at index ``n_features + j``).
     feature_names
         Names for the real columns; inferred from ``X.columns`` if available, else ``f0, f1, ...``.
     n_iterations
-        Number of shadow-shuffle-and-refit rounds. Each round, a real feature "wins" if its importance beats
-        the max shadow importance that round.
+        Number of shadow-shuffle-and-refit rounds. Each round, a real feature "wins" if its importance beats the max shadow importance that round.
     alpha
-        Two-sided binomial-test significance level for confirming (win rate significantly > 0.5) or rejecting
-        (win rate significantly < 0.5) a feature; features that never reach significance in either direction
-        after ``n_iterations`` are ``"tentative"``.
+        Two-sided binomial-test significance level for confirming (win rate significantly > 0.5) or rejecting (win rate significantly < 0.5) a feature; features that
+        never reach significance in either direction after ``n_iterations`` are ``"tentative"``.
     random_state
         Seed for the per-iteration shadow shuffles.
     resolve_tentative
-        Opt-in (default ``False``, matching original single-shot behavior bit-for-bit). When ``True``, runs the
-        original Boruta multi-round rule instead of a one-shot test at the end: after EVERY round, each
-        still-undecided feature is re-tested against its cumulative hit count with a significance threshold
-        corrected for the repeated testing across rounds (and, for ``"bonferroni"``, across the remaining
-        undecided features too) - so a feature can be confirmed/rejected as soon as it is genuinely decided,
-        rather than only once at round ``n_iterations``, and the correction keeps the per-round repeated testing
-        from inflating the false-positive rate the way a naive per-round alpha=0.05 test would.
+        Opt-in (default ``False``, matching original single-shot behavior bit-for-bit). When ``True``, runs the original Boruta multi-round rule instead of a one-shot
+        test at the end: after EVERY round, each still-undecided feature is re-tested against its cumulative hit count with a significance threshold corrected for the
+        repeated testing across rounds (and, for ``"bonferroni"``, across the remaining undecided features too) - so a feature can be confirmed/rejected as soon as it
+        is genuinely decided, rather than only once at round ``n_iterations``, and the correction keeps the per-round repeated testing from inflating the false-positive
+        rate the way a naive per-round alpha=0.05 test would.
     correction
-        Multiple-testing correction used when ``resolve_tentative=True``: ``"bonferroni"`` (per-round alpha
-        divided by rounds-so-far times still-undecided features) or ``"bh"`` (Benjamini-Hochberg step-up across
-        the undecided features' p-values each round). Ignored when ``resolve_tentative=False``.
+        Multiple-testing correction used when ``resolve_tentative=True``: ``"bonferroni"`` (per-round alpha divided by rounds-so-far times still-undecided features) or
+        ``"bh"`` (Benjamini-Hochberg step-up across the undecided features' p-values each round). Ignored when ``resolve_tentative=False``.
     convergence_rounds
-        Opt-in early stop (only takes effect when ``resolve_tentative=True``): stop iterating once the confirmed
-        feature set has been unchanged for this many consecutive rounds AND every feature has a decision (no
-        remaining tentative), reclaiming the trailing ``importance_fn`` refits that no longer change the outcome.
-        ``None`` (default) runs the full ``n_iterations``.
+        Opt-in early stop (only takes effect when ``resolve_tentative=True``): stop iterating once the confirmed feature set has been unchanged for this many
+        consecutive rounds AND every feature has a decision (no remaining tentative), reclaiming the trailing ``importance_fn`` refits that no longer change the
+        outcome. ``None`` (default) runs the full ``n_iterations``.
 
     Returns
     -------
     dict
-        ``hit_counts`` ``(n_features,)`` int (rounds where the real feature beat max-shadow),
-        ``win_rate`` ``(n_features,)`` float, ``decision`` (list of ``"confirmed"``/``"rejected"``/``"tentative"``
-        per feature), ``feature_names`` (list), ``n_rounds_run`` (int, equals ``n_iterations`` unless
+        ``hit_counts`` ``(n_features,)`` int (rounds where the real feature beat max-shadow), ``win_rate`` ``(n_features,)`` float, ``decision`` (list of
+        ``"confirmed"``/``"rejected"``/``"tentative"`` per feature), ``feature_names`` (list), ``n_rounds_run`` (int, equals ``n_iterations`` unless
         ``convergence_rounds`` triggered an early stop).
     """
 
     import pandas as pd
 
-    # n_iterations<1 left the loop never running, producing a
-    # 0/0 NaN win_rate followed by an unhelpful `binomtest(count, 0, ...)` ValueError from scipy internals.
+    # n_iterations<1 left the loop never running, producing a 0/0 NaN win_rate followed by an unhelpful `binomtest(count, 0, ...)` ValueError from scipy internals.
     if n_iterations < 1:
         raise ValueError(f"boruta_select: n_iterations must be >= 1; got {n_iterations}")
 

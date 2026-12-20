@@ -1,11 +1,8 @@
-"""Unit + biz_value triad for the hinge / piecewise-linear change-point basis
-(backlog #11, 2026-06-09).
+"""Unit + biz_value triad for the hinge / piecewise-linear change-point basis (backlog #11, 2026-06-09).
 
-A hinge captures a SLOPE CHANGE at a data-dependent threshold
-``y = a*x + b*max(x - tau, 0)`` (pricing tiers / dose-response / saturation) --
-a signal shape the catalog cannot: ``numeric_rounding`` is piecewise-CONSTANT,
-the cubic B-spline rounds off a sharp kink at its FIXED quantile knots, and
-orth-poly needs a high degree + rings (Gibbs) around the kink.
+A hinge captures a SLOPE CHANGE at a data-dependent threshold ``y = a*x + b*max(x - tau, 0)`` (pricing tiers / dose-response / saturation) -- a signal shape the
+catalog cannot: ``numeric_rounding`` is piecewise-CONSTANT, the cubic B-spline rounds off a sharp kink at its FIXED quantile knots, and orth-poly needs a high
+degree + rings (Gibbs) around the kink.
 
 UNIT contracts:
 * breakpoint detection recovers a planted tau (held-out validated);
@@ -16,21 +13,15 @@ UNIT contracts:
 BIZ_VALUE contracts (the decisive ones -- the hinge leg is MONOTONE in x, hence
 MI-invariant, so its value is downstream linear usability, NOT MI -- exactly like
 RankGauss/isotonic):
-* SLOPE-CHANGE WIN: held-out Ridge R^2 of [x, hinge] BEATS raw x, best Chebyshev,
-  and best B-spline on the slope-change fixture;
-* SMOOTH COMPLEMENTARITY: on y = x^2 the hinge does NOT beat a degree-2 poly
-  (proves it is not a spline-clone / universal approximator).
+* SLOPE-CHANGE WIN: held-out Ridge R^2 of [x, hinge] BEATS raw x, best Chebyshev, and best B-spline on the slope-change fixture;
+* SMOOTH COMPLEMENTARITY: on y = x^2 the hinge does NOT beat a degree-2 poly (proves it is not a spline-clone / universal approximator).
 
-DEFAULT-PATH contracts (the operator is now DEFAULT-ON, 2026-06-09): the win must
-manifest with a plain ``MRMR()`` (no opt-in flag) and self-limit to zero columns
-on data without a slope change:
-* the hinge leg is MI-invariant so the greedy screen drops it, but the support-
-  finalisation HINGE-PROTECTION block RE-ADDS held-out-validated legs whose raw
+DEFAULT-PATH contracts (the operator is now DEFAULT-ON, 2026-06-09): the win must manifest with a plain ``MRMR()`` (no opt-in flag) and self-limit to zero
+columns on data without a slope change:
+* the hinge leg is MI-invariant so the greedy screen drops it, but the support-finalisation HINGE-PROTECTION block RE-ADDS held-out-validated legs whose raw
   source survived -> the win is delivered on the default transform output;
-* on pure noise / a purely linear column / a smooth y=x^2 the default path
-  retains ZERO hinge legs (no spurious columns on neutral data);
-* a cheap 3-cut SSE pre-check skips the full scan on no-kink columns so
-  default-on does not bloat wide / large-p fits.
+* on pure noise / a purely linear column / a smooth y=x^2 the default path retains ZERO hinge legs (no spurious columns on neutral data);
+* a cheap 3-cut SSE pre-check skips the full scan on no-kink columns so default-on does not bloat wide / large-p fits.
 """
 
 from __future__ import annotations
@@ -86,8 +77,7 @@ def test_detect_recovers_planted_breakpoint():
 
 
 def test_noise_admits_no_hinge():
-    """Pure-noise x vs noise y -> held-out tau-validation rejects the chance
-    breakpoint -> no hinge column."""
+    """Pure-noise x vs noise y -> held-out tau-validation rejects the chance breakpoint -> no hinge column."""
     from mlframe.feature_selection.filters._hinge_basis_fe import (
         _detect_hinge_breakpoints,
     )
@@ -103,9 +93,8 @@ def test_noise_admits_no_hinge():
 
 
 def test_recipe_replay_is_leak_safe_and_bit_exact():
-    """The hinge_basis recipe replays max(x-tau,0) / max(tau-x,0) / 1[x>tau]
-    bit-exactly from X alone (no y), survives pickle, and routes through the
-    apply_recipe dispatcher."""
+    """The hinge_basis recipe replays max(x-tau,0) / max(tau-x,0) / 1[x>tau] bit-exactly from X alone (no y), survives pickle, and routes through the apply_recipe
+    dispatcher."""
     from mlframe.feature_selection.filters.engineered_recipes import (
         apply_recipe,
     )
@@ -127,8 +116,7 @@ def test_recipe_replay_is_leak_safe_and_bit_exact():
 
 
 def test_recipe_replay_independent_of_y():
-    """Replay reads only X: a recipe built with one y replays identically on a
-    frame with a totally different target (proves no y leak)."""
+    """Replay reads only X: a recipe built with one y replays identically on a frame with a totally different target (proves no y leak)."""
     from mlframe.feature_selection.filters.engineered_recipes import (
         apply_recipe,
     )
@@ -243,10 +231,8 @@ def test_bad_side_raises():
 
 
 def test_biz_value_slope_change_beats_raw_cheby_spline():
-    """Held-out Ridge R^2 of [x, hinge] BEATS raw x, best Chebyshev, and best
-    B-spline on the slope-change fixture -- the hinge places the knot AT the
-    data-dependent slope change, while the spline's fixed quantile knots round
-    off the kink and Chebyshev rings around it."""
+    """Held-out Ridge R^2 of [x, hinge] BEATS raw x, best Chebyshev, and best B-spline on the slope-change fixture -- the hinge places the knot AT the data-dependent
+    slope change, while the spline's fixed quantile knots round off the kink and Chebyshev rings around it."""
     from mlframe.feature_selection.filters._hinge_basis_fe import (
         _detect_hinge_breakpoints,
     )
@@ -282,9 +268,8 @@ def test_biz_value_slope_change_beats_raw_cheby_spline():
 
 
 def test_biz_value_smooth_complementarity_loses_to_poly2():
-    """On a SMOOTH target y = x^2 the hinge must NOT beat a degree-2 poly --
-    proves it is a slope-change operator, not a spline-clone / universal
-    approximator (if it beat poly here the impl would be wrong)."""
+    """On a SMOOTH target y = x^2 the hinge must NOT beat a degree-2 poly -- proves it is a slope-change operator, not a spline-clone / universal approximator (if it
+    beat poly here the impl would be wrong)."""
     from mlframe.feature_selection.filters._hinge_basis_fe import (
         _detect_hinge_breakpoints,
     )
@@ -305,9 +290,8 @@ def test_biz_value_smooth_complementarity_loses_to_poly2():
 
 
 def test_cost_precheck_skips_no_kink_columns():
-    """The 3-cut SSE pre-check returns False (skip the full 24-cut scan) on
-    columns with NO slope change -- pure noise and a purely linear column --
-    so default-on does not bloat wide / large-p fits scanning every column."""
+    """The 3-cut SSE pre-check returns False (skip the full 24-cut scan) on columns with NO slope change -- pure noise and a purely linear column -- so default-on does
+    not bloat wide / large-p fits scanning every column."""
     from mlframe.feature_selection.filters._hinge_basis_fe import (
         _hinge_slope_change_plausible,
     )
@@ -322,9 +306,8 @@ def test_cost_precheck_skips_no_kink_columns():
 
 
 def test_cost_precheck_passes_genuine_kink():
-    """The pre-check returns True on a genuine slope-change column, so the full
-    scan + held-out tau-validation run and recover the breakpoint (the cost gate
-    never vetoes a column the full gate would admit)."""
+    """The pre-check returns True on a genuine slope-change column, so the full scan + held-out tau-validation run and recover the breakpoint (the cost gate never
+    vetoes a column the full gate would admit)."""
     from mlframe.feature_selection.filters._hinge_basis_fe import (
         _hinge_slope_change_plausible,
         _detect_hinge_breakpoints,
@@ -341,11 +324,9 @@ def test_cost_precheck_passes_genuine_kink():
 @pytest.mark.gpu
 @pytest.mark.skipif(not _need_cuda(), reason="no CUDA")
 def test_batched_detector_matches_percolumn_detector():
-    """Batched cross-column precheck (detect_hinge_breakpoints_gpu_batch) must find the SAME breakpoints
-    as the per-column detector across noise / linear / genuine-kink / near-zero-variance columns -- the
-    generate_hinge_features dispatcher picks whichever measured faster (K=1 per-column, K>=2 batch; see
-    _benchmarks/bench_hinge_batch_vs_percolumn.py), so both must agree exactly regardless of which the
-    caller lands on."""
+    """Batched cross-column precheck (detect_hinge_breakpoints_gpu_batch) must find the SAME breakpoints as the per-column detector across noise / linear /
+    genuine-kink / near-zero-variance columns -- the generate_hinge_features dispatcher picks whichever measured faster (K=1 per-column, K>=2 batch; see
+    _benchmarks/bench_hinge_batch_vs_percolumn.py), so both must agree exactly regardless of which the caller lands on."""
     import cupy as cp
 
     from mlframe.feature_selection.filters._hinge_detect_gpu_resident import (
@@ -401,22 +382,19 @@ def test_batched_detector_matches_percolumn_detector():
 
 
 # ---------------------------------------------------------------------------
-# INTEGRATION (DEFAULT path: hinge default-ON, retained where it wins,
-# self-limited to zero columns on data without a slope change)
+# INTEGRATION (DEFAULT path: hinge default-ON, retained where it wins, self-limited to zero columns on data without a slope change)
 # ---------------------------------------------------------------------------
 
 
 def _hinge_recipes(m):
-    """Hinge recipes the FE stage PRODUCED this fit (the produced-recipe ledger
-    records every recipe before the MI screen / dedup drop a subset)."""
+    """Hinge recipes the FE stage PRODUCED this fit (the produced-recipe ledger records every recipe before the MI screen / dedup drop a subset)."""
     return [r for r in (getattr(m, "_produced_recipes_", None) or []) if getattr(r, "kind", None) == "hinge_basis"]
 
 
 def _hinge_survivors(m):
-    """Hinge recipes that SURVIVED into support_ / get_feature_names_out (the
-    held-out-validated legs the HINGE-PROTECTION block re-added past the
-    MI-invariant screen drop), as selected columns or as the nested parents of a selected composite
-    (an escalated candidate built on two legs replays them inside itself, so their information is in the output)."""
+    """Hinge recipes that SURVIVED into support_ / get_feature_names_out (the held-out-validated legs the HINGE-PROTECTION block re-added past the MI-invariant screen
+    drop), as selected columns or as the nested parents of a selected composite (an escalated candidate built on two legs replays them inside itself, so their
+    information is in the output)."""
     eng = getattr(m, "_engineered_recipes_", None) or []
     if isinstance(eng, dict):
         eng = list(eng.values())
@@ -437,19 +415,16 @@ def _hinge_survivors(m):
 
 
 def test_default_is_on():
-    """fe_hinge_enable now defaults ON (the best variant is the default; the
-    win is no longer hidden behind an opt-in flag)."""
+    """fe_hinge_enable now defaults ON (the best variant is the default; the win is no longer hidden behind an opt-in flag)."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     assert MRMR().fe_hinge_enable is True
 
 
 def test_default_path_retains_hinge_on_slope_change():
-    """On a slope-change fixture, DEFAULT MRMR() (no opt-in flag) produces the
-    hinge legs AND RETAINS them in support_ -- the HINGE-PROTECTION block re-adds
-    the held-out-validated legs the MI-invariant greedy screen drops. This is
-    the core default-on fix: the win is delivered on the default path, not just
-    when a power user flips a flag."""
+    """On a slope-change fixture, DEFAULT MRMR() (no opt-in flag) produces the hinge legs AND RETAINS them in support_ -- the HINGE-PROTECTION block re-adds the
+    held-out-validated legs the MI-invariant greedy screen drops. This is the core default-on fix: the win is delivered on the default path, not just when a power
+    user flips a flag."""
     from mlframe.feature_selection.filters.mrmr import MRMR
     from mlframe.feature_selection.filters.engineered_recipes import apply_recipe
 
@@ -480,10 +455,8 @@ def test_default_path_retains_hinge_on_slope_change():
 
 
 def test_default_path_biz_value_win_through_transform():
-    """The decisive default-on contract: a DEFAULT MRMR().fit().transform() on
-    the slope-change fixture lifts held-out Ridge R^2 over the raw [x, b] frame
-    -- the hinge win is delivered through the ordinary transform output on the
-    default path (not only in an isolated micro-benchmark)."""
+    """The decisive default-on contract: a DEFAULT MRMR().fit().transform() on the slope-change fixture lifts held-out Ridge R^2 over the raw [x, b] frame -- the hinge
+    win is delivered through the ordinary transform output on the default path (not only in an isolated micro-benchmark)."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     rng = np.random.default_rng(2)
@@ -503,12 +476,9 @@ def test_default_path_biz_value_win_through_transform():
 
 @pytest.mark.parametrize("kind", ["noise", "linear"])
 def test_default_path_self_limits_no_spurious_hinge(kind):
-    """SELF-LIMITING: on data with NO exploitable slope change -- pure noise, a
-    purely linear column, and a smooth y=x^2 -- DEFAULT MRMR() retains ZERO
-    hinge legs in support_ (noise/linear are rejected at detection; the smooth
-    quadratic's leg is left out because its raw source is subsumed by the poly
-    child, so the self-limiting protection gate does not re-add it). Default-on
-    therefore adds no spurious columns on neutral data."""
+    """SELF-LIMITING: on data with NO exploitable slope change -- pure noise, a purely linear column, and a smooth y=x^2 -- DEFAULT MRMR() retains ZERO hinge legs in
+    support_ (noise/linear are rejected at detection; the smooth quadratic's leg is left out because its raw source is subsumed by the poly child, so the
+    self-limiting protection gate does not re-add it). Default-on therefore adds no spurious columns on neutral data."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     rng = np.random.default_rng(40 + len(kind))

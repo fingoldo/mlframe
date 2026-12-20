@@ -1,12 +1,10 @@
 """``last_k_distinct_states_with_durations``: per-row history of the last K distinct PRIOR state segments.
 
 Source: dd_3rd_nasa-airport-config.md -- "a loop walking backward through configuration-change events,
-recording each of the last 10 distinct configurations and how long (in minutes) each was active before the
-next change." Distinct from :func:`mlframe.feature_engineering.state_duration.time_since_state_change` (a
-binary-state, CURRENT-run-only feature): this handles an arbitrary categorical state alphabet and produces,
-per row, the K most recently COMPLETED distinct state segments (state code + dwell duration each) preceding
-the current position -- a compact "what were the last few regimes and how long did each last" feature block
-for any sticky-state/config-change time series.
+recording each of the last 10 distinct configurations and how long (in minutes) each was active before the next change." Distinct from
+:func:`mlframe.feature_engineering.state_duration.time_since_state_change` (a binary-state, CURRENT-run-only feature): this handles an arbitrary categorical
+state alphabet and produces, per row, the K most recently COMPLETED distinct state segments (state code + dwell duration each) preceding the current position --
+a compact "what were the last few regimes and how long did each last" feature block for any sticky-state/config-change time series.
 
 Backend: a single fused ``numba.njit`` pass per group using an O(1)-update circular buffer of the last K
 completed segments (no growing list, no per-group Python callback), reusing the existing
@@ -27,10 +25,9 @@ except ImportError:  # pragma: no cover - numba is a core mlframe dependency; ex
 
 
 def _collapse_short_dwells_numpy(codes_sorted: np.ndarray, starts: np.ndarray, ends: np.ndarray, min_dwell_duration: float) -> None:
-    """Mutate ``codes_sorted`` in place, relabeling brief runs (dwell < ``min_dwell_duration``) to the
-    state of an adjacent stable run, per group. Cascades: a merge can make a previously-fine run short
-    relative to its NEW neighbor's boundary, or expose a further short run, so each group re-scans until
-    no run in it is below threshold.
+    """Mutate ``codes_sorted`` in place, relabeling brief runs (dwell < ``min_dwell_duration``) to the state of an adjacent stable run, per group. Cascades: a merge
+    can make a previously-fine run short relative to its NEW neighbor's boundary, or expose a further short run, so each group re-scans until no run in it is below
+    threshold.
     """
     for g in range(starts.shape[0]):
         s, e = int(starts[g]), int(ends[g])
@@ -147,9 +144,8 @@ if _NUMBA_AVAILABLE:
                             changed = True
                     i = j
 
-    # Compiles the SAME function object defined above (the numpy fallback) rather than declaring a second
-    # identical body under a new name -- numba.njit accepts an existing function directly, so there is only
-    # ever one physical copy of this algorithm's source in the file.
+    # Compiles the SAME function object defined above (the numpy fallback) rather than declaring a second identical body under a new name -- numba.njit accepts an
+    # existing function directly, so there is only ever one physical copy of this algorithm's source in the file.
     _state_history_njit = numba.njit(cache=True)(_state_history_numpy)
     _causal_debounce_njit = numba.njit(cache=True)(_causal_debounce_numpy)
 
@@ -162,9 +158,8 @@ def last_k_distinct_states_with_durations(
     Parameters
     ----------
     state_codes
-        ``(n,)`` integer-coded categorical state per (entity, period) row (e.g. via ``pd.factorize``), in the
-        row order reflecting the entity's true chronological sequence (rows are grouped and re-sorted by
-        ``group_ids`` internally, sort your frame by time within each group before calling).
+        ``(n,)`` integer-coded categorical state per (entity, period) row (e.g. via ``pd.factorize``), in the row order reflecting the entity's true chronological
+        sequence (rows are grouped and re-sorted by ``group_ids`` internally, sort your frame by time within each group before calling).
     group_ids
         ``(n,)`` entity/group key aligned to ``state_codes``.
     k
@@ -173,15 +168,12 @@ def last_k_distinct_states_with_durations(
         Opt-in noise filter, ``None`` by default (bit-identical to the original behavior). When set, any
         run shorter than this many rows is treated as measurement flicker rather than a genuine regime
         change: it is relabeled to the state of an adjacent stable run BEFORE segmenting, so it never
-        produces its own spurious entry in the last-K history and never splits the surrounding stable
-        segment's dwell duration. Relabeling cascades within a group (a merge can expose or shorten a
-        further run) until no run in the group is below threshold. See ``causal_dwell``.
+        produces its own spurious entry in the last-K history and never splits the surrounding stable segment's dwell duration. Relabeling cascades within a group (a
+        merge can expose or shorten a further run) until no run in the group is below threshold. See ``causal_dwell``.
     causal_dwell
-        Only used with ``min_dwell_duration``. ``True`` (default): causal debounce -- a new state is adopted only
-        once it has lasted ``min_dwell_duration`` rows, so every row depends on earlier rows only and training
-        features match serving (audit 05-F9). ``False``: the legacy whole-group relabelling, which is NON-causal
-        (whether the current run is flicker depends on future rows); use it only for offline analysis, never to
-        build training features.
+        Only used with ``min_dwell_duration``. ``True`` (default): causal debounce -- a new state is adopted only once it has lasted ``min_dwell_duration`` rows, so
+        every row depends on earlier rows only and training features match serving (audit 05-F9). ``False``: the legacy whole-group relabelling, which is NON-causal
+        (whether the current run is flicker depends on future rows); use it only for offline analysis, never to build training features.
 
     Returns
     -------

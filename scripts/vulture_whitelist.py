@@ -1,24 +1,20 @@
 """Vulture whitelist: confirmed false positives, not to be re-flagged.
 
-Each entry below is a name vulture's static analysis cannot see is actually used --
-dynamic ``getattr`` dispatch, a framework-mandated callback/protocol signature, or an
-explicitly documented back-compat no-op. Verified by hand (2026-07-07 vulture sweep);
-adding a name here means "confirmed reviewed", not "silenced without looking".
+Each entry below is a name vulture's static analysis cannot see is actually used -- dynamic ``getattr`` dispatch, a framework-mandated callback/protocol
+signature, or an explicitly documented back-compat no-op. Verified by hand (2026-07-07 vulture sweep); adding a name here means "confirmed reviewed", not
+"silenced without looking".
 
-Format follows vulture's own ``--make-whitelist`` convention: a bare name as an
-expression statement counts as a "use" in vulture's model (an assignment does NOT --
-it creates a new binding instead of referencing an existing one).
+Format follows vulture's own ``--make-whitelist`` convention: a bare name as an expression statement counts as a "use" in vulture's model (an assignment does
+NOT -- it creates a new binding instead of referencing an existing one).
 
 This file is never imported by production code. Pass it alongside the real target on
 the vulture command line: ``vulture src/mlframe scripts/vulture_whitelist.py``.
 """
-# Every bare name below is intentionally undefined (vulture's own --make-whitelist convention
-# treats a bare-name expression statement as a "use"); this file is never imported or executed,
-# only parsed by vulture, so the undefined names are not bugs.
+# Every bare name below is intentionally undefined (vulture's own --make-whitelist convention treats a bare-name expression statement as a "use"); this file is
+# never imported or executed, only parsed by vulture, so the undefined names are not bugs.
 # mypy: ignore-errors
 
-# --- votenrank/leaderboard/leaderboard_impl.py: class-body imports invoked via
-# getattr(self, f"{method}_election") dynamic dispatch in elect_all(). ---
+# --- votenrank/leaderboard/leaderboard_impl.py: class-body imports invoked via getattr(self, f"{method}_election") dynamic dispatch in elect_all(). ---
 from mlframe.votenrank.leaderboard._rules import (
     baldwin_election,
     borda_election,
@@ -45,8 +41,7 @@ threshold_election
 
 # --- Framework-mandated / documented-no-op parameter names (unused-variable findings). ---
 
-# PyTorch Lightning Callback hook signature (on_validation_batch_end) --
-# dataloader_idx is part of the Lightning contract, not consumed by these callbacks.
+# PyTorch Lightning Callback hook signature (on_validation_batch_end) -- dataloader_idx is part of the Lightning contract, not consumed by these callbacks.
 dataloader_idx
 
 # pydantic BaseModel.model_post_init(self, __context) -- framework-mandated signature.
@@ -65,14 +60,11 @@ typingctx
 
 # Explicitly documented "retained for back-compat, no effect" parameters (each has an
 # in-file docstring/comment saying so -- see the referenced module for the full note).
-# NOTE: `array_size` (metrics/calibration/_calibration_metrics.py), `default_level`
-# (training/baselines/_dummy_report_type.py), `iter_means`/`iter_stds`
-# (training/_cv_aggregation.py select_from_pareto), and `cpt_test`/`cpt_n_permutations`
-# (feature_selection/filters/mrmr/_mrmr_class.py -- genuinely unimplemented D10 Conditional
-# Permutation Test scaffold, confirmed via _mrmr_setstate_defaults.py having NO legacy-pickle
-# entry for these, unlike the fe_hybrid_orth_lasso/elasticnet family below) are deliberately
-# NOT whitelisted -- each takes real distinct data / promises behavior the body never
-# delivers; left visible in vulture's output as an open follow-up rather than silenced.
+# NOTE: `array_size` (metrics/calibration/_calibration_metrics.py), `default_level` (training/baselines/_dummy_report_type.py), `iter_means`/`iter_stds`
+# (training/_cv_aggregation.py select_from_pareto), and `cpt_test`/`cpt_n_permutations` (feature_selection/filters/mrmr/_mrmr_class.py -- genuinely unimplemented
+# D10 Conditional Permutation Test scaffold, confirmed via _mrmr_setstate_defaults.py having NO legacy-pickle entry for these, unlike the
+# fe_hybrid_orth_lasso/elasticnet family below) are deliberately NOT whitelisted -- each takes real distinct data / promises behavior the body never delivers;
+# left visible in vulture's output as an open follow-up rather than silenced.
 fe_hybrid_orth_lasso_enable  # mrmr/_mrmr_class.py -- legacy pickle-compat only, see _mrmr_setstate_defaults.py
 fe_hybrid_orth_lasso_alpha
 fe_hybrid_orth_elasticnet_enable
@@ -107,11 +99,9 @@ _FE_MIN_FREE_RAM_GB
 _FE_PEAK_OVERHEAD_FACTOR
 _FE_VMEM_CACHE
 
-# --- feature_selection/filters/mrmr/_mrmr_class.py: MRMR __init__ binds every constructor
-# keyword onto self via a bulk ``for k, v in defaults.items(): setattr(self, k, v)`` loop
-# (sklearn-BaseEstimator convention) instead of one literal ``self.x = x`` per field, so
-# vulture cannot see any of these ~80 fe_*_enable FE-family toggle params are actually used.
-# (2026-07-31 vulture sweep) ---
+# --- feature_selection/filters/mrmr/_mrmr_class.py: MRMR __init__ binds every constructor keyword onto self via a bulk ``for k, v in defaults.items():
+# setattr(self, k, v)`` loop (sklearn-BaseEstimator convention) instead of one literal ``self.x = x`` per field, so vulture cannot see any of these ~80
+# fe_*_enable FE-family toggle params are actually used. (2026-07-31 vulture sweep) ---
 fe_binned_numeric_agg_enable
 fe_cat_num_interaction_enable
 fe_cat_pair_enable
@@ -181,11 +171,19 @@ seed_workers_pool  # feature_selection/filters/_screen_predictors.py -- already 
 # can import it from any of the three modules; vulture cannot see that intent from a plain import. ---
 _sha256_of_file
 
-# --- training/composite/ensemble/feature_stacking.py composite_predictions_as_feature: the parameter is a kept
-# no-op. The frame copy it used to guard is gone (the column is appended through ``append_column``, which shares
-# the existing blocks), but callers still pass it and a test pins that they may; the module comment says so at its
-# own definition. ---
+# --- training/composite/ensemble/feature_stacking.py composite_predictions_as_feature: the parameter is a kept no-op. The frame copy it used to guard is gone
+# (the column is appended through ``append_column``, which shares the existing blocks), but callers still pass it and a test pins that they may; the module
+# comment says so at its own definition. ---
 allow_large_frame_copy
 
 # --- MRMR constructor flag fe_offset_product_enable: read only through the estimator's parameter machinery (get_params / setstate defaults / fs_params), never as a name in a function body. ---
 fe_offset_product_enable
+
+# --- RFECV / MBHOptimizer constructor parameters kept for the sklearn get_params / set_params / clone contract and read only through it (signature compatibility), never as a name in the body. ---
+submit_dummy_to_optimizer
+convergence_tol
+init_design_size
+prescreen_top_k
+# --- imports kept in developer benchmark scripts moved from the top-level profiling/ tree (probe imports and unused aliases)
+composite_transforms
+sk_rmse

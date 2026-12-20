@@ -2,19 +2,16 @@
 
 The exhaustive-approx proxy is only tractable for ~10-25 columns. To apply it to wide data we first
 collapse correlated features into denoised "units": cluster by |correlation|, replace each cluster
-with one denoised representative (PC1 score / reliability-weighted mean of the standardized, sign-
-aligned members, noise variance ~ sigma^2/k), then run SHAP + the subset search on the UNITS
-(hundreds, not 10k). The model and TreeExplainer therefore never see the 10k raw columns - only the
-correlation matmul does, which is a single GPU/numba op.
+with one denoised representative (PC1 score / reliability-weighted mean of the standardized, sign-aligned members, noise variance ~ sigma^2/k), then run SHAP +
+the subset search on the UNITS (hundreds, not 10k). The model and TreeExplainer therefore never see the 10k raw columns - only the correlation matmul does,
+which is a single GPU/numba op.
 
-Clustering is unsupervised (no y) - the leakage firewall is the honest re-validation downstream,
-which retrains on the real MEMBER columns of the selected units. Aggregates are FIT-TIME ONLY (they
-drive ranking); the selector's final output is real member feature names, so ``transform`` stays a
-plain name-based subset and needs no recipe replay.
+Clustering is unsupervised (no y) - the leakage firewall is the honest re-validation downstream, which retrains on the real MEMBER columns of the selected
+units. Aggregates are FIT-TIME ONLY (they drive ranking); the selector's final output is real member feature names, so ``transform`` stays a plain name-based
+subset and needs no recipe replay.
 
 Correlation backend dispatch (fastest path by size + HW):
-  - dense GPU (cupy): standardized ``Z``; ``C = Z.T @ Z / n``; threshold -> edges. Used when
-    ``f <= max_dense_features`` and a CUDA device is present.
+  - dense GPU (cupy): standardized ``Z``; ``C = Z.T @ Z / n``; threshold -> edges. Used when ``f <= max_dense_features`` and a CUDA device is present.
   - dense CPU (numpy BLAS): same, when no GPU / cupy.
   - blocked (GPU or CPU): for very wide ``f`` the full ``f x f`` matrix would OOM, so correlation is
     streamed in feature-row blocks and only above-threshold edges are kept (never materialise f x f).
@@ -189,9 +186,8 @@ def cluster_correlated_features(
         # The GPU Gram matmul cannot run on this cupy/cuBLAS build; the blocked path reads ``use_gpu`` too.
         gpu = False
         use_gpu = False
-    # Small-f opt-out: even when CUDA is present, route the dense path to CPU if the GEMM is
-    # tiny relative to the GPU cold-init cost. Forced GPU (`use_gpu=True` explicit) honours the
-    # caller and skips this check.
+    # Small-f opt-out: even when CUDA is present, route the dense path to CPU if the GEMM is tiny relative to the GPU cold-init cost. Forced GPU (`use_gpu=True`
+    # explicit) honours the caller and skips this check.
     if gpu and use_gpu == "auto":
         if gpu_min_features is not None:
             gpu = f >= gpu_min_features
@@ -262,11 +258,8 @@ def build_unit_matrix(
         M = X[:, members]
         Z, _mean, _std, _signs = _standardize_align(M, 0)  # ref = first member
         w = _derive_weights(Z, weighting)
-        # when the combiner is non-linear,
-        # _derive_weights returns None for ALL of median/median_z/signed_max_abs/
-        # signed_l2_sum. The old ``np.median`` fallback silently collapsed
-        # signed_max_abs and signed_l2_sum to a plain median, diverging from the
-        # canonical _cluster_aggregate dispatch. Route them through the shared
+        # when the combiner is non-linear, _derive_weights returns None for ALL of median/median_z/signed_max_abs/ signed_l2_sum. The old ``np.median`` fallback silently
+        # collapsed signed_max_abs and signed_l2_sum to a plain median, diverging from the canonical _cluster_aggregate dispatch. Route them through the shared
         # row-reducer so the requested non-linear aggregator is actually applied.
         agg = _apply_nonlinear(Z, weighting) if w is None else (Z @ w)
         unit_cols.append(np.ascontiguousarray(agg, dtype=np.float64))  # Intentional float64: shap-proxy cluster unit aggregate; not the FE/MRMR path

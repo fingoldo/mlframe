@@ -1,13 +1,10 @@
 """sklearn fit/transform adapters over the FUNCTIONAL feature-selection utilities.
 
-``forward_select`` / ``greedy_backward_elimination`` / ``iterative_zero_importance_pruning`` /
-``cascade_select`` are plain functions that return a selected-column LIST (or a report dict for
-``cascade_select``), not sklearn estimators - unlike MRMR / BorutaShap / ShapProxiedFS / ACE, which
-already expose the fit/get_support/transform contract the training suite's pre-pipeline slot drives
-selectors through (see ``ace.ACESelector`` for the template this module mirrors). Each adapter here
-runs its wrapped function once in ``fit`` and materialises ``support_`` / ``selected_features_`` /
-``feature_names_in_`` in INPUT-column order so the suite can treat it exactly like the existing
-selectors.
+``forward_select`` / ``greedy_backward_elimination`` / ``iterative_zero_importance_pruning`` / ``cascade_select`` are plain functions that return a
+selected-column LIST (or a report dict for ``cascade_select``), not sklearn estimators - unlike MRMR / BorutaShap / ShapProxiedFS / ACE, which already expose
+the fit/get_support/transform contract the training suite's pre-pipeline slot drives selectors through (see ``ace.ACESelector`` for the template this module
+mirrors). Each adapter here runs its wrapped function once in ``fit`` and materialises ``support_`` / ``selected_features_`` / ``feature_names_in_`` in
+INPUT-column order so the suite can treat it exactly like the existing selectors.
 """
 from __future__ import annotations
 
@@ -32,8 +29,7 @@ def _is_classification_target(y: np.ndarray) -> bool:
     """Same low-cardinality heuristic as ``ace._default_estimator`` - integer/label y with a
     small number of unique values is treated as classification, everything else as regression.
 
-    Delegates to the shared ``_sklearn_defaults.is_classification_target`` (see that module for the
-    float-binary-target ambiguity warning).
+    Delegates to the shared ``_sklearn_defaults.is_classification_target`` (see that module for the float-binary-target ambiguity warning).
     """
     from mlframe.feature_selection._sklearn_defaults import is_classification_target
 
@@ -44,18 +40,14 @@ def _default_tree_estimator(y: np.ndarray, random_state: int = 0):
     """Task-appropriate RandomForest default, mirrors ``ace._default_estimator`` verbatim (both now
     delegate to the shared ``_sklearn_defaults.default_tree_estimator`` heuristic).
 
-    ``n_jobs=1``: this estimator is refit from scratch on every candidate/fold inside
-    forward_select/greedy_backward_elimination/iterative_zero_importance_pruning's search loops
-    (often hundreds of fits for a handful of candidate columns) -- spawning a fresh n_jobs=-1 thread
-    pool per fit adds thread-pool-creation overhead on every single fit and can stall for minutes
-    under nested-parallelism/thread-pool contention.
+    ``n_jobs=1``: this estimator is refit from scratch on every candidate/fold inside forward_select/greedy_backward_elimination/iterative_zero_importance_pruning's
+    search loops (often hundreds of fits for a handful of candidate columns) -- spawning a fresh n_jobs=-1 thread pool per fit adds thread-pool-creation overhead on
+    every single fit and can stall for minutes under nested-parallelism/thread-pool contention.
 
-    ``n_estimators=30`` (was 120): these fits only need to RANK candidates relative to each other, not
-    produce a final production-quality forest -- confirmed a full O(P^2) forward-selection sweep (P
-    candidate columns x cv folds x rounds, ~700+ fits on a 15-column fixture) at 120 trees took >300s
-    single-threaded even after the n_jobs fix above, well past this suite's <5s-per-biz_val-test budget.
-    30 trees is ~4x cheaper per fit and still gives a stable enough relative ranking for the search loop
-    to pick the same candidates (selection-equivalence, not the tree count, is the actual contract here)."""
+    ``n_estimators=30`` (was 120): these fits only need to RANK candidates relative to each other, not produce a final production-quality forest -- confirmed a full
+    O(P^2) forward-selection sweep (P candidate columns x cv folds x rounds, ~700+ fits on a 15-column fixture) at 120 trees took >300s single-threaded even after
+    the n_jobs fix above, well past this suite's <5s-per-biz_val-test budget. 30 trees is ~4x cheaper per fit and still gives a stable enough relative ranking for
+    the search loop to pick the same candidates (selection-equivalence, not the tree count, is the actual contract here)."""
     from mlframe.feature_selection._sklearn_defaults import default_tree_estimator
 
     return default_tree_estimator(y, random_state=random_state, n_estimators=30, n_jobs=1)
@@ -78,21 +70,17 @@ def _default_sklearn_scorer_name(y: np.ndarray) -> str:
 def _support_from_selected(feature_names: list, selected: list, positional: bool) -> np.ndarray:
     """Boolean support mask (input-column order) marking columns present in ``selected``.
 
-    ``forward_select`` / ``greedy_backward_elimination`` / ``iterative_zero_importance_pruning`` /
-    ``cascade_select`` address columns by NAME on a DataFrame input but by INTEGER POSITION on a
-    bare ndarray input (see their own docstrings: "ndarray (columns addressed by integer index)").
-    ``_finalize`` always builds ``feature_names`` as strings (``x{i}`` synthetic names for an
-    ndarray fit), so a positional ``selected`` (e.g. ``[0, 1, 4]``) must be resolved by INDEX, not
-    by string-matching "0" against "x0" - the latter always misses, silently zeroing out the
-    entire support mask (0 selected columns) for every ndarray-input fit.
+    ``forward_select`` / ``greedy_backward_elimination`` / ``iterative_zero_importance_pruning`` / ``cascade_select`` address columns by NAME on a DataFrame input
+    but by INTEGER POSITION on a bare ndarray input (see their own docstrings: "ndarray (columns addressed by integer index)"). ``_finalize`` always builds
+    ``feature_names`` as strings (``x{i}`` synthetic names for an ndarray fit), so a positional ``selected`` (e.g. ``[0, 1, 4]``) must be resolved by INDEX, not by
+    string-matching "0" against "x0" - the latter always misses, silently zeroing out the entire support mask (0 selected columns) for every ndarray-input fit.
 
     Which convention applies is decided by ``positional``, threaded down from ``_finalize``, which already
     knows: it built synthetic names exactly when the fit input had no ``columns``. It used to be INFERRED from
-    whether every entry of ``selected`` was an integer, which is also true of a DataFrame whose column LABELS
-    are integers. ``pd.DataFrame(columns=[2, 0, 1])`` then had ``selected = [2, 0]`` -- labels -- read as
-    positions 2 and 0, so ``transform`` handed the model columns ``1`` and ``2`` and ``selected_features_``
-    named the wrong features, silently. With non-contiguous labels (``columns=[10, 20, 30]``) the same line
-    raised ``IndexError: index 10 is out of bounds`` from inside ``fit``."""
+    whether every entry of ``selected`` was an integer, which is also true of a DataFrame whose column LABELS are integers. ``pd.DataFrame(columns=[2, 0, 1])`` then
+    had ``selected = [2, 0]`` -- labels -- read as positions 2 and 0, so ``transform`` handed the model columns ``1`` and ``2`` and ``selected_features_`` named the
+    wrong features, silently. With non-contiguous labels (``columns=[10, 20, 30]``) the same line raised ``IndexError: index 10 is out of bounds`` from inside
+    ``fit``."""
     if positional:
         mask = np.zeros(len(feature_names), dtype=bool)
         if selected:
@@ -105,15 +93,12 @@ def _support_from_selected(feature_names: list, selected: list, positional: bool
 def _numeric_view_for_selection(X):
     """Return an all-numeric view of ``X`` (same column order/names) for the tree-estimator-driven selection loop.
 
-    ``forward_select`` / ``greedy_backward_elimination`` / ``iterative_zero_importance_pruning`` / ``cascade_select``
-    all fit the estimator on raw candidate-column subsets of ``X`` - with the default ``_default_tree_estimator``
-    (plain sklearn RandomForest) this crashes with "could not convert string to float" on ANY non-numeric column,
-    e.g. a CatBoost-native categorical kept as a raw string (``skip_categorical_encoding=True``): caught live via a
-    fuzz combo where ``use_forward_select_fs`` (default-ON) silently dropped the whole cb model from the suite.
-    Ordinal-encode (``pd.factorize``) any non-numeric column so the default/any bare-numeric-only estimator can
-    consume it; a fully-numeric ``X`` is returned unchanged (no copy). Only affects the internal selection fit -
-    ``_finalize`` still reads column NAMES off the original ``X``, so the selected features returned to the caller
-    are unaffected.
+    ``forward_select`` / ``greedy_backward_elimination`` / ``iterative_zero_importance_pruning`` / ``cascade_select`` all fit the estimator on raw candidate-column
+    subsets of ``X`` - with the default ``_default_tree_estimator`` (plain sklearn RandomForest) this crashes with "could not convert string to float" on ANY
+    non-numeric column, e.g. a CatBoost-native categorical kept as a raw string (``skip_categorical_encoding=True``): caught live via a fuzz combo where
+    ``use_forward_select_fs`` (default-ON) silently dropped the whole cb model from the suite. Ordinal-encode (``pd.factorize``) any non-numeric column so the
+    default/any bare-numeric-only estimator can consume it; a fully-numeric ``X`` is returned unchanged (no copy). Only affects the internal selection fit -
+    ``_finalize`` still reads column NAMES off the original ``X``, so the selected features returned to the caller are unaffected.
     """
     import pandas as pd
 
@@ -128,9 +113,8 @@ def _numeric_view_for_selection(X):
             out[c] = np.where(codes < 0, np.nan, codes).astype(np.float64)
         return out
     if hasattr(X, "dtypes") and hasattr(X, "with_columns"):
-        # polars DataFrame: encoding must stay a polars frame (never bare np.asarray(X), which silently
-        # strips column names - forward_select/cascade_select need those to name candidate subsets, and
-        # dropping them was caught live as a correctness regression, not just a cosmetic type mismatch).
+        # polars DataFrame: encoding must stay a polars frame (never bare np.asarray(X), which silently strips column names - forward_select/cascade_select need those to
+        # name candidate subsets, and dropping them was caught live as a correctness regression, not just a cosmetic type mismatch).
         non_numeric = [c for c, dt in zip(X.columns, X.dtypes) if not dt.is_numeric()]
         if not non_numeric:
             return X
@@ -201,11 +185,9 @@ class _FunctionalSelectorBase(TransformerMixin, BaseEstimator):
         # ``positional`` comes from the fit input's own shape, not from the dtype of ``selected``: a frame with
         # integer column labels produces an all-integer ``selected`` that is NOT positional.
         self.support_ = _support_from_selected(names, selected, positional=not _is_frame)
-        # Derived from the RESOLVED mask (not `selected` directly): for a bare-ndarray fit,
-        # `selected` holds integer positions, not the synthetic "x{i}" names `names` uses - see
-        # _support_from_selected's docstring. Deriving from `names[support_]` keeps
-        # selected_features_ (get_feature_names_out's source) in the same naming convention as
-        # feature_names_in_ regardless of whether `selected` was positional or name-based.
+        # Derived from the RESOLVED mask (not `selected` directly): for a bare-ndarray fit, `selected` holds integer positions, not the synthetic "x{i}" names `names`
+        # uses - see _support_from_selected's docstring. Deriving from `names[support_]` keeps selected_features_ (get_feature_names_out's source) in the same naming
+        # convention as feature_names_in_ regardless of whether `selected` was positional or name-based.
         self.selected_features_ = [n for n, keep in zip(names, self.support_) if keep]
         t0 = getattr(self, "_fit_t0", None)
         log_selection(
@@ -375,10 +357,9 @@ class CascadeSelectSelector(_FunctionalSelectorBase):
             return clone(base_estimator)
 
         numeric_view = _numeric_view_for_selection(X)
-        # cascade_select requires a named-column DataFrame (Boruta/forward_select/RFECV all address
-        # columns by name internally) - a bare ndarray input must be wrapped with the SAME synthetic
-        # "x{i}" names ``_finalize`` uses, so the returned selection matches by name rather than
-        # raising/silently mismatching against ``_finalize``'s own naming convention.
+        # cascade_select requires a named-column DataFrame (Boruta/forward_select/RFECV all address columns by name internally) - a bare ndarray input must be wrapped
+        # with the SAME synthetic "x{i}" names ``_finalize`` uses, so the returned selection matches by name rather than raising/silently mismatching against
+        # ``_finalize``'s own naming convention.
         if not hasattr(numeric_view, "columns"):
             arr = np.asarray(numeric_view)
             numeric_view = pd.DataFrame(arr, columns=[f"x{i}" for i in range(arr.shape[1])])
@@ -390,9 +371,8 @@ class CascadeSelectSelector(_FunctionalSelectorBase):
         )
         self.cascade_result_ = result
         selected = result.get("final_selected") or []
-        # cascade_select saw the synthetic "x{i}" names, but ``_finalize`` resolves an ndarray fit's selection
-        # by POSITION (as the other adapters' functions return it), so map the names back to their positions.
-        # Passing the names straight through raised IndexError from ``mask[list(selected)]``.
+        # cascade_select saw the synthetic "x{i}" names, but ``_finalize`` resolves an ndarray fit's selection by POSITION (as the other adapters' functions return it),
+        # so map the names back to their positions. Passing the names straight through raised IndexError from ``mask[list(selected)]``.
         if not hasattr(X, "columns"):
             _pos = {str(c): i for i, c in enumerate(numeric_view.columns)}
             selected = [_pos[str(s)] for s in selected]

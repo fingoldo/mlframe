@@ -15,6 +15,7 @@ from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 from typing import Any, Callable
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._usability_greedy_clf_batched import cv_candidates_binary
 from ._usability_greedy_clf_gpu_resident import _C, _LOGLOSS_EPS, _NEWTON_MAX_ITER, _NEWTON_TOL
@@ -43,11 +44,12 @@ _NP = _NumpyNamespace()
 def cv_candidates_binary_host(pv: Callable[[int], np.ndarray], selected: "list[int]", cand_idx: "list[int]", folds: np.ndarray, n_folds: int, y_enc: np.ndarray) -> "dict[int, np.ndarray]":
     """``{candidate: per-fold validation logloss}`` of ``selected + [candidate]`` for every candidate, from one batched Newton fit per fold.
 
-    ``pv(i)`` returns the values of pool column ``i``; ``folds`` holds the fold id of every row; ``y_enc`` the 0/1 labels. Raises ``HostBatchedFallbackError`` when a fit is singular or does not converge."""
+    ``pv(i)`` returns the values of pool column ``i``; ``folds`` holds the fold id of every row; ``y_enc`` the 0/1 labels. Raises ``HostBatchedFallbackError`` when a fit is singular or does not converge.
+    """
     cols = [*selected, *cand_idx]
     # Intentional float64: the exact path fits in double and the Newton stop (1e-9 on the weights) needs it
     V = stack_columns([np.asarray(pv(i), dtype=np.float64) for i in cols])
-    if not np.isfinite(V).all():
+    if not all_finite(V):
         raise HostBatchedFallbackError("a candidate column holds a non-finite value: the exact per-candidate refit decides")
     sel_local = list(range(len(selected)))
     cand_local = list(range(len(selected), len(cols)))

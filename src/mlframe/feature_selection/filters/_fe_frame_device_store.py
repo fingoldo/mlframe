@@ -30,7 +30,9 @@ from typing import Any, Callable, cast
 import numpy as np
 
 from . import _fe_placement_ledger as _ledger
+from ._device_row_split import split_rows as _split_rows
 from ._fe_gpu_vram import staging_block_bytes
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -61,9 +63,11 @@ def _enabled() -> bool:
     return _mode() != "off"
 
 
+@oom_resilient
 def frame_fits(n_rows: int, n_cols: int, itemsize: int = 4) -> bool:
     """Whether a frame of ``n_rows`` x ``n_cols`` cells is served by the store: always with ``MLFRAME_FE_FRAME_STORE=1``, never with ``0``, and by default when the frame fits the store's budget
-    (with its margin, in the memory the card has free beyond the cushion and the next dispatch's headroom), so that the stored columns do not push each other out and the stage pools keep their room."""
+    (with its margin, in the memory the card has free beyond the cushion and the next dispatch's headroom), so that the stored columns do not push each other out and the stage pools keep their room.
+    """
     mode = _mode()
     if mode != "auto":
         return mode == "on"
@@ -74,6 +78,7 @@ def frame_fits(n_rows: int, n_cols: int, itemsize: int = 4) -> bool:
 
         return with_margin(int(n_rows) * int(n_cols) * int(itemsize)) <= _budget(cp)
     except Exception as exc:  # no device: nothing to store  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+        reraise_oom(exc)
         logger.debug("frame store size gate: no device (%s: %s)", type(exc).__name__, exc)
         return False
 
@@ -159,6 +164,62 @@ def _store_copies(group: "list[int]", copies: list, keys: list, owners: list, pr
             _ledger.note_evicted("frame_store", old_key, int(old[2].nbytes))
 
 
+def _adjacent_rows(arrs: "list[np.ndarray]", target: np.dtype) -> "np.ndarray | None":
+    """The ``(len(arrs), n)`` read-only view over the 1-D ``arrs`` when they are contiguous columns of ``target`` dtype laid end to end in memory (consecutive columns of a frame held in one block),
+    else ``None``: the group is then sent in one host-to-device copy without the host copy ``np.stack`` makes first (1000 columns of 100000 rows: 0.07 s against 0.16 s with the stack)."""
+    a0 = arrs[0]
+    if a0.dtype != target or not a0.flags.c_contiguous:
+        return None
+    step = a0.nbytes
+    base = a0.ctypes.data
+    for i, a in enumerate(arrs):
+        if a.dtype != target or a.shape != a0.shape or not a.flags.c_contiguous or a.ctypes.data != base + i * step:
+            return None
+    # every row of the view is the memory of one of ``arrs``, all alive while the caller holds them
+    return np.lib.stride_tricks.as_strided(a0, shape=(len(arrs), a0.size), strides=(step, a0.itemsize), writeable=False)
+
+
+def _host_group(cols: list, group: list, target: np.dtype) -> np.ndarray:
+    """The host ``(len(group), n)`` staging block of the columns ``group`` in ``target``: adjacent rows of one matrix as they are, columns of a row-major matrix by the tiled transpose, else a stack."""
+    host = _adjacent_rows([cols[j] for j in group], target)
+    if host is None and all(cols[j].dtype == target for j in group):
+        # columns of one row-major frame matrix go by the tiled transpose: np.stack of the strided views read a cache line per element (295 ms a group of a 100000 x 1000 fit)
+        from ._fast_host_ops import rows_of_columns
+
+        host = rows_of_columns([cols[j] for j in group])
+    if host is None:
+        host = np.stack([cols[j].astype(target, copy=False) for j in group])
+    return host
+
+
+def _upload_missing(cp: Any, missing: list, cols: list, targets: list, keys: list, owners: list, probes: list, out: list) -> None:
+    """Upload the columns ``missing`` in groups (neighbours of one shape and target dtype, up to the staging block size; a column alone may exceed it), one host-to-device copy a group, and store
+    their device copies (filling ``out``); each staging block goes back to the pool (only the stored columns hold device memory)."""
+    pool = _pool(cp)
+    block_limit = staging_block_bytes(cp, _BLOCK_BYTES)  # the cap, or a sixteenth of the room the pool has now when that is less
+    pos = 0
+    while pos < len(missing):
+        group = [missing[pos]]
+        pos += 1
+        size = cols[group[0]].size * targets[group[0]].itemsize
+        while pos < len(missing):
+            j = missing[pos]
+            if cols[j].shape != cols[group[0]].shape or targets[j] != targets[group[0]] or size + cols[j].size * targets[j].itemsize > block_limit:
+                break
+            group.append(j)
+            size += cols[j].size * targets[j].itemsize
+            pos += 1
+        with cp.cuda.using_allocator(pool.malloc):
+            host = _host_group(cols, group, targets[group[0]])
+            block = cp.asarray(host)  # one host-to-device copy for the group
+            del host
+            copies = _split_rows(cp, block)
+        del block
+        _store_copies(group, copies, keys, owners, probes, out, _budget(cp))
+        del copies
+        pool.free_all_blocks()
+
+
 def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any] | None" = None, lookup_only: bool = False) -> "list | None":
     """Device copies of the 1-D host ``columns`` (each a view of the frame's memory), in ``dtype`` (each column's own when ``None``), uploaded once per fit: the columns the store holds are returned
     as they are, the others go up in blocks and are stored. ``None`` when the store does not apply to these columns.
@@ -166,7 +227,8 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any
     ``tags`` (one hashable per column, e.g. ``(rows signature, column name)``) key the columns by what they ARE instead of where their memory sits: the frames of the stages of a fit are copies of one
     subsample, each with a memory of its own, and a tagged column is found again in any of them (the 257-point probe still has to agree).
 
-    ``lookup_only`` takes the columns the store holds and uploads nothing: ``None`` unless every column is stored (a caller whose columns may be copies that nothing else reads must not fill the store with them)."""
+    ``lookup_only`` takes the columns the store holds and uploads nothing: ``None`` unless every column is stored (a caller whose columns may be copies that nothing else reads must not fill the store with them).
+    """
     if not _enabled():
         return None
     try:
@@ -200,27 +262,7 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any
     for j in missing:
         if _ledger.was_evicted("frame_store", keys[j]):
             _ledger.note("frame_store", "reupload_after_evict", int(cols[j].size * targets[j].itemsize))
-    pos = 0
-    pool = _pool(cp)
-    block_limit = staging_block_bytes(cp, _BLOCK_BYTES)  # the cap, or a sixteenth of the room the pool has now when that is less
-    while pos < len(missing):
-        group = [missing[pos]]
-        pos += 1
-        size = cols[group[0]].size * targets[group[0]].itemsize
-        while pos < len(missing):
-            j = missing[pos]
-            if cols[j].shape != cols[group[0]].shape or targets[j] != targets[group[0]] or size + cols[j].size * targets[j].itemsize > block_limit:
-                break
-            group.append(j)
-            size += cols[j].size * targets[j].itemsize
-            pos += 1
-        with cp.cuda.using_allocator(pool.malloc):
-            block = cp.asarray(np.stack([cols[j].astype(targets[j], copy=False) for j in group]))  # one host-to-device copy for the group
-            copies = [block[r].copy() for r in range(len(group))]
-        del block
-        _store_copies(group, copies, keys, owners, probes, out, _budget(cp))
-        del copies
-        pool.free_all_blocks()  # the staging block is not kept: only the stored columns hold device memory
+    _upload_missing(cp, missing, cols, targets, keys, owners, probes, out)
     return out
 
 
@@ -238,7 +280,8 @@ def frame_matrix(frame: Any, names: Sequence[str], dtype: Any = None, rows: bool
 
         if not frame_fits(len(frame), frame.shape[1], np.dtype(dtype).itemsize if dtype is not None else 4):
             return None
-        views = [frame[c].to_numpy() for c in names]
+        from ._fe_frame_ops import fe_column_values
+        views = [fe_column_values(frame, c) for c in names]
     except Exception as exc:  # cupy missing, a name the frame lacks or a frame without a numpy view: the host path  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("frame store not used (%s: %s)", type(exc).__name__, exc)
         return None
@@ -309,7 +352,10 @@ def columns_of(block: np.ndarray) -> "tuple[Any, tuple, Any] | None":
 
 def select_columns(host: np.ndarray, idx: Any) -> np.ndarray:
     """``np.ascontiguousarray(host[:, idx])`` that stays registered: the copy is recorded under the names of the columns it holds."""
-    sub = np.ascontiguousarray(host[:, idx])
+    from ._fast_host_ops import take_columns
+
+    index = np.asarray(idx)
+    sub: np.ndarray = take_columns(host, index) if index.ndim == 1 and index.dtype.kind in "iu" else np.ascontiguousarray(host[:, idx])
     if _enabled():
         got = columns_of(host)
         if got is not None:
@@ -346,19 +392,35 @@ def matches_frame(columns: Sequence[np.ndarray], frame: Any, names: Sequence[Any
 def device_block(block: np.ndarray) -> Any:
     """The ``(n, w)`` device matrix of ``block``, a whole-height column slice of a registered host matrix, assembled from the stored device columns of the frame; ``None`` when the store does not apply
     (off, a block that is not a registered slice, a frame that changed): the caller uploads ``block``."""
+    return _device_block(block, rows=False)
+
+
+def device_block_rows(block: np.ndarray) -> Any:
+    """:func:`device_block` laid out ``(w, n)``, one contiguous row per column, as the column scans take it: the stored columns are stacked as rows (one coalesced copy each), where the ``(n, w)``
+    matrix was assembled and then transposed by a strided copy (22 ms a 84-column block of 100000 rows); an engineered block goes through the tiled transpose. ``None`` as for ``device_block``."""
+    return _device_block(block, rows=True)
+
+
+def _device_block(block: np.ndarray, rows: bool) -> Any:
+    """:func:`device_block` (``rows`` False) or :func:`device_block_rows` (``rows`` True)."""
     if not _enabled():
         return None
     got = columns_of(block)
     if got is None:
         from ._fe_cells_device import cells_block
 
-        return cells_block(block)  # a registered engineered matrix: its cells are built on the device from the stored raw columns
+        dev = cells_block(block)  # a registered engineered matrix: its cells are built on the device from the stored raw columns
+        if dev is None or not rows:
+            return dev
+        from ._gpu_resident_select_kernels import _transpose_to_cm
+
+        return _transpose_to_cm(dev)
     if block.shape[1] == 0:
         return None
     frame, names, dtype = got
     if not matches_frame([block[:, j] for j in range(block.shape[1])], frame, names):
         return None
-    return frame_matrix(frame, names, dtype)
+    return frame_matrix(frame, names, dtype, rows=rows)
 
 
 def upload_block(cp: Any, host: np.ndarray, c0: int, c1: int) -> Any:
@@ -404,10 +466,12 @@ def _release_under_pressure(bytes_wanted: int) -> int:
 
 
 def _register_pressure_release() -> None:
-    """Let the cushion check evict the store before it declines a dispatch."""
-    from ._fe_gpu_vram import register_pressure_release
+    """Let the cushion check evict the store before it declines a dispatch, and report what it holds (its columns and its pool's idle blocks)."""
+    from functools import partial
 
-    register_pressure_release("frame_store", _release_under_pressure)
+    from ._fe_gpu_vram import cache_held_bytes, register_pressure_release
+
+    register_pressure_release("frame_store", _release_under_pressure, partial(cache_held_bytes, _LOCK, _BYTES, _POOL))
 
 
 _register_pressure_release()

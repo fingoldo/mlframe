@@ -1,8 +1,7 @@
 """The post-hoc calibration wrapper lives under the bundle's ``.model``, not on the bundle itself.
 
-`entry.model = wrapped` is what training stamps, while the predict path tested `type(model_obj).__name__` - the bundle's
-own class - so every member answered "not calibrated", the mixed-calibration WARN could never fire, and a deployed
-reliability diagram diverged from each member's with nothing in the log.
+`entry.model = wrapped` is what training stamps, while the predict path tested `type(model_obj).__name__` - the bundle's own class - so every member answered
+"not calibrated", the mixed-calibration WARN could never fire, and a deployed reliability diagram diverged from each member's with nothing in the log.
 """
 
 from __future__ import annotations

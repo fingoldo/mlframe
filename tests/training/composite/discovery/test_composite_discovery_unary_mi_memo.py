@@ -1,10 +1,9 @@
 """Regression: the unary (``requires_base=False``) MI result is computed ONCE and reused bit-identically.
 
-A unary transform ignores the base column entirely, so ``MI(T_unary, X_full)`` and the resulting ``mi_gain`` are
-base-independent. ``eval_one_transform`` now memoises a unary's finished candidate on its sentinel context keyed by
-``transform_name`` (see ``_eval._eval_one_transform_impl`` + ``build_unary_base_context``), so a second call for the
-same unary -- the per-base fallback when the sentinel context is unavailable, or any re-dispatch -- returns the
-cached result without recomputing the (per-feature, full-X) MI.
+A unary transform ignores the base column entirely, so ``MI(T_unary, X_full)`` and the resulting ``mi_gain`` are base-independent. ``eval_one_transform`` now
+memoises a unary's finished candidate on its sentinel context keyed by ``transform_name`` (see ``_eval._eval_one_transform_impl`` +
+``build_unary_base_context``), so a second call for the same unary -- the per-base fallback when the sentinel context is unavailable, or any re-dispatch --
+returns the cached result without recomputing the (per-feature, full-X) MI.
 
 These tests pin BOTH halves of the contract:
 
@@ -215,7 +214,6 @@ def test_unary_memo_reduces_full_x_mi_calls(monkeypatch):
             y_screen=y,
             target_col="y",
         )
-    # Only the FIRST call computed MI(T_unary, X_full); the next (n_bases-1) hit the memo.
-    # The single computing call invokes _mi_to_target_prebinned exactly once (mi_t; mi_y_compare
-    # is unused here because valid_screen is full).
+    # Only the FIRST call computed MI(T_unary, X_full); the next (n_bases-1) hit the memo. The single computing call invokes _mi_to_target_prebinned exactly once
+    # (mi_t; mi_y_compare is unused here because valid_screen is full).
     assert calls["n"] == 1, f"expected one full-X MI call, got {calls['n']}"

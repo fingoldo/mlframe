@@ -1,18 +1,16 @@
 """Correctness test for ``training.neural.field_grouped_mlp.FieldGroupedMLPRegressor``.
 
 Source: 1st_kkbox-music-recommendation-challenge.md -- "Field-aware: inputs divided into user/song/context
-groups, high-level features extracted before concatenation." The hypothesized generalization benefit (field
-grouping structurally prevents spurious cross-field interactions, helping small-sample generalization versus
-a flat MLP) was tested directly and did NOT reproduce: across 6 independent synthetic configurations (varying
-field count, field size, and sample size, each with signal confined to WITHIN-field pairwise products and
-pure noise across fields), the field-grouped architecture's held-out R2 was consistently WORSE than a
-comparably-sized flat MLP's (e.g. seed 0: fg=-0.448 vs flat=-0.184; seed 1: fg=-0.683 vs flat=-0.523; seed 2:
-fg=-1.260 vs flat=-0.752) -- the flat MLP's extra representational flexibility outweighed the field-grouped
-model's narrower inductive bias at every tested capacity/sample-size combination. This is an HONEST NEGATIVE,
-documented rather than papered over with a cherry-picked synthetic: the architecture is implemented correctly
-(these tests pin its mechanics) and remains available as a tunable option (per CLAUDE.md's "rejected != deleted"
-convention) for callers who want the param-reduction/interpretability property regardless of the unproven
-generalization claim, but it is NOT validated as a net win and should not be assumed superior to a flat MLP.
+groups, high-level features extracted before concatenation." The hypothesized generalization benefit (field grouping structurally prevents spurious cross-field
+interactions, helping small-sample generalization versus a flat MLP) was tested directly and did NOT reproduce: across 6 independent synthetic configurations
+(varying field count, field size, and sample size, each with signal confined to WITHIN-field pairwise products and pure noise across fields), the field-grouped
+architecture's held-out R2 was consistently WORSE than a comparably-sized flat MLP's (e.g. seed 0: fg=-0.448 vs flat=-0.184; seed 1: fg=-0.683 vs flat=-0.523;
+seed 2:
+fg=-1.260 vs flat=-0.752) -- the flat MLP's extra representational flexibility outweighed the field-grouped model's narrower inductive bias at every tested
+capacity/sample-size combination. This is an HONEST NEGATIVE, documented rather than papered over with a cherry-picked synthetic: the architecture is
+implemented correctly (these tests pin its mechanics) and remains available as a tunable option (per CLAUDE.md's "rejected != deleted" convention) for callers
+who want the param-reduction/interpretability property regardless of the unproven generalization claim, but it is NOT validated as a net win and should not be
+assumed superior to a flat MLP.
 """
 
 from __future__ import annotations

@@ -36,11 +36,9 @@ def _fit_xgb(X, y, *, classification, n_estimators=40, max_depth=5, seed=0):
 def _shap_interaction_reference(model, X):
     """(n, P, P) interaction tensor + scalar base from the shap library (positive class for binary).
 
-    Raw ``shap.TreeExplainer`` construction MUST go through
-    ``_shap_proxy_explain._maybe_patch_shap_xgb_base_score`` on shap<0.52 -- see
-    test_shap_proxy_treeshap.py::_shap_reference for the full incident writeup (an unrestored
-    ``shap.explainers._tree.float`` patch otherwise leaks into whatever TreeExplainer runs next in
-    the same pytest-xdist worker).
+    Raw ``shap.TreeExplainer`` construction MUST go through ``_shap_proxy_explain._maybe_patch_shap_xgb_base_score`` on shap<0.52 -- see
+    test_shap_proxy_treeshap.py::_shap_reference for the full incident writeup (an unrestored ``shap.explainers._tree.float`` patch otherwise leaks into whatever
+    TreeExplainer runs next in the same pytest-xdist worker).
     """
     import shap
 
@@ -75,8 +73,7 @@ def test_interaction_kernel_symmetry_rowsum_parity(classification, max_depth):
     # EXACT symmetry.
     np.testing.assert_allclose(Phi, np.transpose(Phi, (0, 2, 1)), rtol=0, atol=1e-12)
 
-    # Row-sum identity: interaction rows sum to the main-effect SHAP values from the SAME kernel,
-    # and those match the shap library main-effect values.
+    # Row-sum identity: interaction rows sum to the main-effect SHAP values from the SAME kernel, and those match the shap library main-effect values.
     np.testing.assert_allclose(Phi.sum(axis=2), phi, rtol=0, atol=1e-10)
     from mlframe.feature_selection.shap_proxied_fs import _shap_proxy_explain as _spe
 
@@ -138,8 +135,7 @@ def test_compute_interaction_tensor_numba_matches_shap():
 
 
 def test_compute_interaction_tensor_routes_to_numba_on_wide_xgb():
-    """auto routes to the numba kernel for supported xgboost at/above the interaction crossover width,
-    and to shap for unsupported models / below the crossover."""
+    """auto routes to the numba kernel for supported xgboost at/above the interaction crossover width, and to shap for unsupported models / below the crossover."""
     from sklearn.ensemble import RandomForestClassifier
 
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
@@ -169,12 +165,10 @@ def test_compute_interaction_tensor_routes_to_numba_on_wide_xgb():
 def test_biz_val_interaction_kernel_faster_than_shap():
     """biz_value: the numba interaction kernel beats ``shap.shap_interaction_values`` where auto routes to it.
 
-    Auto sends LightGBM to the kernel: LightGBM has no native interaction predict, so shap runs its own
-    single-threaded C++ recurrence. xgboost is NOT compared here - shap hands xgboost interactions to
-    xgboost's multithreaded ``predict(pred_interactions=True)``, which on a release build is ~10x faster than
-    the kernel, so auto routes xgboost there (see test_auto_routes_xgboost_to_native_and_lightgbm_to_numba).
-    The kernel only ever won against xgboost on a slow dev build of xgboost, which is what made this test go
-    red on CI (0.02x) once it ran against a release wheel.
+    Auto sends LightGBM to the kernel: LightGBM has no native interaction predict, so shap runs its own single-threaded C++ recurrence. xgboost is NOT compared
+    here - shap hands xgboost interactions to xgboost's multithreaded ``predict(pred_interactions=True)``, which on a release build is ~10x faster than the kernel,
+    so auto routes xgboost there (see test_auto_routes_xgboost_to_native_and_lightgbm_to_numba). The kernel only ever won against xgboost on a slow dev build of
+    xgboost, which is what made this test go red on CI (0.02x) once it ran against a release wheel.
     """
     lgb = pytest.importorskip("lightgbm")
     import shap

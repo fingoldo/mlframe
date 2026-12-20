@@ -1,16 +1,12 @@
 """CPX12b bench: per-fold per-column train-edge binning vs batched-across-columns.
 
-The OOF MI scorer in ``_orthogonal_three_gate_mi_fe.py`` bins every (fold x column)
-pair with a scalar ``_bin_with_train_edges`` call: one ``np.quantile`` + two
-``np.searchsorted`` per column per fold. Sibling scorers batch the quantile across
-columns. The catch (documented FUTURE note): the OOF estimate must fit bin edges on
-TRAIN rows only (leakage-free K-fold), so the existing full-frame batched kernels
-are NOT a safe drop-in -- they quantile the WHOLE column (test rows leak into edges).
+The OOF MI scorer in ``_orthogonal_three_gate_mi_fe.py`` bins every (fold x column) pair with a scalar ``_bin_with_train_edges`` call: one ``np.quantile`` + two
+``np.searchsorted`` per column per fold. Sibling scorers batch the quantile across columns. The catch (documented FUTURE note): the OOF estimate must fit bin
+edges on TRAIN rows only (leakage-free K-fold), so the existing full-frame batched kernels are NOT a safe drop-in -- they quantile the WHOLE column (test rows
+leak into edges).
 
-This bench measures the leakage-PRESERVING batched alternative
-(``_bin_with_train_edges_batched``): for each fold, ``np.quantile(train_arr, qs,
-axis=0)`` once for ALL columns, then per-column ``searchsorted`` applied to the test
-rows -- identical edges to the scalar path, just vectorised across columns.
+This bench measures the leakage-PRESERVING batched alternative (``_bin_with_train_edges_batched``): for each fold, ``np.quantile(train_arr, qs, axis=0)`` once
+for ALL columns, then per-column ``searchsorted`` applied to the test rows -- identical edges to the scalar path, just vectorised across columns.
 
 Run:
     python -m mlframe.feature_selection.filters._benchmarks.bench_oof_three_gate_train_edge_binning

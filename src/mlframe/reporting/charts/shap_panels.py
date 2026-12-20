@@ -4,16 +4,14 @@ Two matplotlib-native panels off ONE explainer + ONE SHAP-value computation:
 
 * the beeswarm (summary) -- every feature's |SHAP| distribution, ranked top-down by mean |SHAP|
   so the model's headline drivers sit at the top;
-* the top-K dependence scatters PACKED INTO A GRID (>= ``DEPENDENCE_GRID_COLS`` panels per figure, not one
-  stacked figure per feature) -- each panel shows how that feature's value maps to its SHAP contribution and
-  carries an AUTO-INTERPRETATION in its title: the monotone direction (Spearman of value vs SHAP), the SHAP
-  impact range, and whether the curve is SMOOTH (a simple directional effect) or STEP/DISCONTINUOUS (a sharp
-  learned threshold, with the threshold value marked) or non-monotone (interaction / mixed effect).
+* the top-K dependence scatters PACKED INTO A GRID (>= ``DEPENDENCE_GRID_COLS`` panels per figure, not one stacked figure per feature) -- each panel shows how
+  that feature's value maps to its SHAP contribution and carries an AUTO-INTERPRETATION in its title: the monotone direction (Spearman of value vs SHAP), the SHAP
+  impact range, and whether the curve is SMOOTH (a simple directional effect) or STEP/DISCONTINUOUS (a sharp learned threshold, with the threshold value marked)
+  or non-monotone (interaction / mixed effect).
 
-Compute gate (``is_tree_model``): tree models get ``shap.TreeExplainer`` which is exact and fast
-(polynomial in tree size, independent of background size) -> a default-on diagnostic candidate.
-Non-tree models fall back to ``shap.KernelExplainer``, whose cost is O(n_background * 2^features-ish)
-sampling -- SLOW -- so it is OPT-IN (``allow_kernel=True``) and runs on a much smaller row cap.
+Compute gate (``is_tree_model``): tree models get ``shap.TreeExplainer`` which is exact and fast (polynomial in tree size, independent of background size) -> a
+default-on diagnostic candidate. Non-tree models fall back to ``shap.KernelExplainer``, whose cost is O(n_background * 2^features-ish) sampling -- SLOW -- so it
+is OPT-IN (``allow_kernel=True``) and runs on a much smaller row cap.
 
 Efficiency contract:
 * rows are subsampled to ``max_rows`` BEFORE any SHAP work, STRATIFIED to keep the high-|error| / tail
@@ -72,13 +70,11 @@ KERNEL_MAX_ROWS: int = 500
 # Dependence panels are packed into a grid (>= this many per figure) instead of one-per-figure stacked
 # vertically, so a top_k=6 run is ONE 2x3 figure rather than six stacked plots wasting screen height.
 DEPENDENCE_GRID_COLS: int = 2
-# A dependence curve is judged DISCONTINUOUS/STEP when the largest local jump in the value-sorted, smoothed
-# SHAP curve exceeds this fraction of the curve's overall SHAP range -- i.e. the model has a sharp threshold
-# in that feature rather than a gradual effect.
-# Visibility floor only: the jump must be a readable fraction of the SHAP range before it is worth calling a step
-# (a flat, noisy curve can produce a large z from nothing). Measured on the same synthetics: 0.058-0.062 for a real
-# step, 0.019-0.021 for a smooth curve. This was 0.33, which SMOOTHING makes unreachable -- a step spread over the
-# running-mean window never produces a single diff that large, so the step branch effectively never fired.
+# A dependence curve is judged DISCONTINUOUS/STEP when the largest local jump in the value-sorted, smoothed SHAP curve exceeds this fraction of the curve's
+# overall SHAP range -- i.e. the model has a sharp threshold in that feature rather than a gradual effect.
+# Visibility floor only: the jump must be a readable fraction of the SHAP range before it is worth calling a step (a flat, noisy curve can produce a large z from
+# nothing). Measured on the same synthetics: 0.058-0.062 for a real step, 0.019-0.021 for a smooth curve. This was 0.33, which SMOOTHING makes unreachable -- a
+# step spread over the running-mean window never produces a single diff that large, so the step branch effectively never fired.
 _STEP_JUMP_FRAC: float = 0.03
 # The real test: robust sigmas by which the largest jump exceeds the curve's own typical jump. Scale-free, so it
 # does not move with n the way the fraction rule did.
@@ -115,9 +111,8 @@ class ShapPanelsResult:
 def is_tree_model(model: Any) -> bool:
     """True iff ``model`` is a tree / GBDT estimator ``shap.TreeExplainer`` handles exactly and fast.
 
-    Drives the default gate: tree -> cheap exact explainer (default-on candidate); non-tree -> the
-    slow sampling KernelExplainer (opt-in). Detection walks the class MRO names (so wrapped / subclassed
-    estimators are caught) and also honours an explicit ``_is_tree`` marker an adapter may set.
+    Drives the default gate: tree -> cheap exact explainer (default-on candidate); non-tree -> the slow sampling KernelExplainer (opt-in). Detection walks the class
+    MRO names (so wrapped / subclassed estimators are caught) and also honours an explicit ``_is_tree`` marker an adapter may set.
     """
     if model is None:
         return False
@@ -136,17 +131,13 @@ _CATBOOST_MULTI_OUTPUT_LOSS_PREFIXES: tuple = (
 
 
 def _is_multi_output_catboost(model: Any) -> bool:
-    """True iff ``model`` is a CatBoost estimator trained with a multi-output leaf-value loss (MultiLogloss /
-    MultiCrossEntropy, the multilabel losses; MultiClass / MultiClassOneVsAll, the multiclass losses; MultiQuantile,
-    the quantile-regression loss; MultiRMSE, the native multi-target-regression loss -- these all carry one leaf
-    value per output (class / quantile alpha / regression target), the same N-values-per-leaf layout that crashes
-    shap's parser) -- see the caller for why shap's CatBoost parser crashes on these. Detected via
-    ``get_all_params()['loss_function']`` (present on every fitted CatBoost estimator); matched by PREFIX rather
-    than exact equality because CatBoost appends its own params to the loss string (e.g.
-    ``"MultiQuantile:alpha=0.1,0.5,0.9"``, caught live via a fuzz combo: quantile_regression target -- an exact-set
-    membership check would never match since the alpha suffix varies per model). Any lookup failure (non-CatBoost
-    model, unfitted, API drift) is treated as "not the risky case" so this never masks an unrelated model type as
-    tree/non-tree.
+    """True iff ``model`` is a CatBoost estimator trained with a multi-output leaf-value loss (MultiLogloss / MultiCrossEntropy, the multilabel losses; MultiClass /
+    MultiClassOneVsAll, the multiclass losses; MultiQuantile, the quantile-regression loss; MultiRMSE, the native multi-target-regression loss -- these all carry
+    one leaf value per output (class / quantile alpha / regression target), the same N-values-per-leaf layout that crashes shap's parser) -- see the caller for why
+    shap's CatBoost parser crashes on these. Detected via ``get_all_params()['loss_function']`` (present on every fitted CatBoost estimator); matched by PREFIX
+    rather than exact equality because CatBoost appends its own params to the loss string (e.g. ``"MultiQuantile:alpha=0.1,0.5,0.9"``, caught live via a fuzz combo:
+    quantile_regression target -- an exact-set membership check would never match since the alpha suffix varies per model). Any lookup failure (non-CatBoost model,
+    unfitted, API drift) is treated as "not the risky case" so this never masks an unrelated model type as tree/non-tree.
     """
     get_params = getattr(model, "get_all_params", None)
     if not callable(get_params):
@@ -162,9 +153,8 @@ def _is_multi_output_catboost(model: Any) -> bool:
 def _model_has_catboost_embedding_features(model: Any) -> bool:
     """True iff ``model`` is a fitted CatBoost estimator with one or more ``embedding_features``.
 
-    See the caller for why shap's own CatBoost Pool-rebuild path (which forwards only ``cat_features``) can't
-    carry these through safely. Any lookup failure (non-CatBoost model, unfitted, API drift) is treated as "not
-    the risky case", matching ``_is_multi_output_catboost``'s own fail-open convention.
+    See the caller for why shap's own CatBoost Pool-rebuild path (which forwards only ``cat_features``) can't carry these through safely. Any lookup failure
+    (non-CatBoost model, unfitted, API drift) is treated as "not the risky case", matching ``_is_multi_output_catboost``'s own fail-open convention.
     """
     get_indices = getattr(model, "get_embedding_feature_indices", None)
     if not callable(get_indices):
@@ -189,11 +179,10 @@ def _carrier_with_categoricals(X: Any) -> Any:
     """Return ``X`` with object/string columns cast to pandas 'category' dtype (a new frame via assign -- untouched
     numeric blocks are reused, so no whole-frame copy on a possibly-huge carrier; the caller's frame is not mutated).
 
-    ``shap.TreeExplainer`` runs the model's own ``predict`` internally, and LightGBM/other tree backends reject raw
-    object/string feature columns ("could not convert string to float" / "categorical_feature do not match") -- they
-    need 'category' dtype (the form they were trained on). Without this the ENTIRE SHAP panel was silently absent
-    (dispatcher broad-except) for any model trained with string categoricals (surfaced by the 300k fuzz-profile loop
-    on MRMR-engineered / string-cat combos). Non-pandas carriers and already-numeric/category columns are untouched.
+    ``shap.TreeExplainer`` runs the model's own ``predict`` internally, and LightGBM/other tree backends reject raw object/string feature columns ("could not
+    convert string to float" / "categorical_feature do not match") -- they need 'category' dtype (the form they were trained on). Without this the ENTIRE SHAP panel
+    was silently absent (dispatcher broad-except) for any model trained with string categoricals (surfaced by the 300k fuzz-profile loop on MRMR-engineered /
+    string-cat combos). Non-pandas carriers and already-numeric/category columns are untouched.
     """
     import pandas as pd
     if not isinstance(X, pd.DataFrame):
@@ -201,11 +190,10 @@ def _carrier_with_categoricals(X: Any) -> Any:
     obj_cols = [c for c in X.columns if not (X[c].dtype.kind in "iufb" or isinstance(X[c].dtype, pd.CategoricalDtype))]
     # An object column holding non-scalar elements (e.g. a materialized embedding column reaching pandas as a
     # list per row) makes pandas' Categorical factorize() raise "TypeError: unhashable type: 'numpy.ndarray'" --
-    # lists/arrays can't hash into the category-uniquing table. Drop such columns from the cast set (a single
-    # embedding vector isn't a meaningful category anyway); they stay object dtype and the SHAP call downstream
-    # either handles them natively (embedding_features) or fails on its own terms, same as any unsupported dtype.
-    # Only the first non-null values are inspected (a column of per-row vectors is non-scalar from its first row): walking every value of every object column
-    # of a 1M-row frame was ~10M Python isinstance calls (21-F14). A later non-scalar value still ends in the TypeError guard below.
+    # lists/arrays can't hash into the category-uniquing table. Drop such columns from the cast set (a single embedding vector isn't a meaningful category anyway);
+    # they stay object dtype and the SHAP call downstream either handles them natively (embedding_features) or fails on its own terms, same as any unsupported dtype.
+    # Only the first non-null values are inspected (a column of per-row vectors is non-scalar from its first row): walking every value of every object column of a
+    # 1M-row frame was ~10M Python isinstance calls (21-F14). A later non-scalar value still ends in the TypeError guard below.
     obj_cols = [c for c in obj_cols if not any(isinstance(v, (list, tuple, np.ndarray)) for v in X[c].dropna().iloc[:_NONSCALAR_PROBE_ROWS])]
     if not obj_cols:
         return X
@@ -214,16 +202,13 @@ def _carrier_with_categoricals(X: Any) -> Any:
 
 
 def _xgboost_base_score_patched_config_json(model: Any) -> Optional[str]:
-    """Return a corrected ``save_config()`` JSON string for an XGBoost model whose ``base_score`` is a
-    bracketed single-value array string (e.g. ``"[4.1309687E-1]"``), or ``None`` if this model isn't
-    XGBoost / isn't in that shape / any lookup fails.
+    """Return a corrected ``save_config()`` JSON string for an XGBoost model whose ``base_score`` is a bracketed single-value array string (e.g. ``"[4.1309687E-1]"``),
+    or ``None`` if this model isn't XGBoost / isn't in that shape / any lookup fails.
 
-    XGBoost 3.x's ``Booster.save_config()`` always emits ``base_score`` this way (reproduced directly: a
-    freshly-fit ``XGBClassifier`` on this xgboost version round-trips its config with the bracketed form
-    even right after ``load_config()`` is fed a plain scalar -- ``save_config()`` re-derives the array
-    form from the booster's own internal state every time, so mutating the booster in place cannot make
-    a LATER ``save_config()`` call return the scalar form). It is XGBoost's own on-disk representation,
-    not a corruption. See ``_construct_tree_explainer_with_xgb_base_score_shim`` for how this is actually
+    XGBoost 3.x's ``Booster.save_config()`` always emits ``base_score`` this way (reproduced directly: a freshly-fit ``XGBClassifier`` on this xgboost version
+    round-trips its config with the bracketed form even right after ``load_config()`` is fed a plain scalar -- ``save_config()`` re-derives the array form from the
+    booster's own internal state every time, so mutating the booster in place cannot make a LATER ``save_config()`` call return the scalar form). It is XGBoost's
+    own on-disk representation, not a corruption. See ``_construct_tree_explainer_with_xgb_base_score_shim`` for how this is actually
     used: a SCOPED monkeypatch of ``save_config`` around one ``shap.TreeExplainer(model)`` retry, not a
     persistent rewrite of the model.
     """
@@ -253,19 +238,15 @@ def _xgboost_base_score_patched_config_json(model: Any) -> Optional[str]:
 
 
 def _construct_tree_explainer_with_xgb_base_score_shim(model: Any) -> Any:
-    """``shap.TreeExplainer(model)``, retried once with a SCOPED, restored monkeypatch of the XGBoost
-    booster's ``save_config()`` if construction fails with the exact incompatibility between XGBoost
-    3.x's ``base_score`` config serialization (a bracketed single-value array string) and an
-    older/pinned shap build's ``XGBTreeModelLoader``, which does a bare
-    ``float(learner_model_param["base_score"])`` and raises ``ValueError: could not convert string to
+    """``shap.TreeExplainer(model)``, retried once with a SCOPED, restored monkeypatch of the XGBoost booster's ``save_config()`` if construction fails with the exact
+    incompatibility between XGBoost 3.x's ``base_score`` config serialization (a bracketed single-value array string) and an older/pinned shap build's
+    ``XGBTreeModelLoader``, which does a bare ``float(learner_model_param["base_score"])`` and raises ``ValueError: could not convert string to
     float: '[4.1309687E-1]'`` -- observed live (a real CI training run, XGBClassifier, both val and test
-    SHAP panels silently lost via the dispatcher's broad except). A newer shap build that already
-    tolerates or bypasses this (e.g. via ``ast.literal_eval`` or a UBJSON-based loader) never raises
-    here, so this shim only ever engages on the builds that need it.
+    SHAP panels silently lost via the dispatcher's broad except). A newer shap build that already tolerates or bypasses this (e.g. via ``ast.literal_eval`` or a
+    UBJSON-based loader) never raises here, so this shim only ever engages on the builds that need it.
 
-    Any other ``ValueError``, or an XGBoost model whose config isn't in the bracketed-single-value
-    shape ``_xgboost_base_score_patched_config_json`` expects, re-raises unchanged so the caller's
-    existing broad except still handles it (never masks an unrelated failure as "fixed").
+    Any other ``ValueError``, or an XGBoost model whose config isn't in the bracketed-single-value shape ``_xgboost_base_score_patched_config_json`` expects,
+    re-raises unchanged so the caller's existing broad except still handles it (never masks an unrelated failure as "fixed").
     """
     import shap  # required dep; the caller (shap_summary_and_dependence) already imports it too
 
@@ -311,9 +292,8 @@ def _as_frame_and_names(X: Any, feature_names: Optional[Sequence[str]]) -> Tuple
     return carrier, _coerce_float_2d(vals), names
 
 
-# How many times the row cap the score proxy is allowed to score. The proxy only has to FIND the extreme rows, and
-# the tail of a 10x pool is the tail of the data for this purpose; scoring all n rows to choose 8k of them was a
-# full-data inference pass inside a diagnostic whose whole cost story is the cap.
+# How many times the row cap the score proxy is allowed to score. The proxy only has to FIND the extreme rows, and the tail of a 10x pool is the tail of the data
+# for this purpose; scoring all n rows to choose 8k of them was a full-data inference pass inside a diagnostic whose whole cost story is the cap.
 _SCORE_PROXY_POOL_FACTOR: int = 10
 
 
@@ -332,9 +312,8 @@ def _pooled_score_proxy(model: Any, carrier: Any, n: int, cap: int, seed: int) -
 def _score_proxy(model: Any, carrier: Any, n: int) -> Optional[np.ndarray]:
     """A per-row magnitude proxy so the subsample keeps the tail rows (large |score| / |residual|).
 
-    Uses the model's own output (decision_function / predict_proba positive / predict) centred to its
-    median, so the extreme-magnitude rows -- the ones a beeswarm tail and the headline metrics care
-    about -- are force-kept. Returns ``None`` when no usable output (then the subsample is plain random).
+    Uses the model's own output (decision_function / predict_proba positive / predict) centred to its median, so the extreme-magnitude rows -- the ones a beeswarm
+    tail and the headline metrics care about -- are force-kept. Returns ``None`` when no usable output (then the subsample is plain random).
     """
     for attr in ("decision_function", "predict_proba", "predict"):
         fn = getattr(model, attr, None)
@@ -395,11 +374,9 @@ def _shap_values_2d(sv: Any) -> np.ndarray:
 def _spearman(x: np.ndarray, y: np.ndarray) -> float:
     """Spearman rank correlation of ``x`` vs ``y``; 0.0 when either side is constant / degenerate.
 
-    Rank-based so it reports the MONOTONE direction of the feature-value -> SHAP relationship regardless of
-    curvature -- a smooth saturating curve still reads near +/-1, which is exactly the directional read wanted.
-    Ties are AVERAGE-ranked (the shared helper): the ordinal ranks this used to compute depended on row order, so a
-    low-cardinality feature reported a different number after a shuffle and could disagree with the sibling panel
-    that always average-ranked.
+    Rank-based so it reports the MONOTONE direction of the feature-value -> SHAP relationship regardless of curvature -- a smooth saturating curve still reads near
+    +/-1, which is exactly the directional read wanted. Ties are AVERAGE-ranked (the shared helper): the ordinal ranks this used to compute depended on row order,
+    so a low-cardinality feature reported a different number after a shuffle and could disagree with the sibling panel that always average-ranked.
     """
     return spearman(x, y, degenerate=0.0)
 
@@ -418,11 +395,10 @@ class _DepInterp:
 def _interpret_dependence(feat_vals: np.ndarray, shap_vals: np.ndarray) -> _DepInterp:
     """Classify a feature's SHAP-vs-value curve: monotone direction, impact range, and SMOOTH vs STEP shape.
 
-    Robust by construction (never raises): drops non-finite pairs, skips the verdict below ``_MIN_INTERP_POINTS``.
-    Sorts SHAP by feature value and smooths with a small running mean (de-noises the scatter so a real threshold
-    stands out from per-point jitter); a STEP/discontinuity is the largest local first-difference of that smoothed
-    curve exceeding ``_STEP_JUMP_FRAC`` of the overall SHAP range. A near +/-1 Spearman with NO dominant jump is a
-    simple directional effect (smooth monotone); a dominant jump means the model learned a sharp threshold there.
+    Robust by construction (never raises): drops non-finite pairs, skips the verdict below ``_MIN_INTERP_POINTS``. Sorts SHAP by feature value and smooths with a
+    small running mean (de-noises the scatter so a real threshold stands out from per-point jitter); a STEP/discontinuity is the largest local first-difference of
+    that smoothed curve exceeding ``_STEP_JUMP_FRAC`` of the overall SHAP range. A near +/-1 Spearman with NO dominant jump is a simple directional effect (smooth
+    monotone); a dominant jump means the model learned a sharp threshold there.
     """
     fv = np.asarray(feat_vals, dtype=np.float64).ravel()
     sv = np.asarray(shap_vals, dtype=np.float64).ravel()
@@ -451,10 +427,9 @@ def _interpret_dependence(feat_vals: np.ndarray, shap_vals: np.ndarray) -> _DepI
     others = np.delete(diffs, jmax) if diffs.size > 1 else diffs
     med = float(np.median(others)) if others.size else 0.0
     mad = float(np.median(np.abs(others - med))) if others.size else 0.0
-    # How far the largest jump stands out from the curve's OWN roughness, in robust sigmas (1.4826 * MAD estimates
-    # sigma for a normal). Measured on synthetic step vs smooth dependences at n = 500 / 2k / 8k: a real step scores
-    # 13.8-21.6 and a smooth tanh 4.0-5.9, both stable across n -- which is exactly the stability the fixed
-    # fraction-of-range rule lacked.
+    # How far the largest jump stands out from the curve's OWN roughness, in robust sigmas (1.4826 * MAD estimates sigma for a normal). Measured on synthetic step vs
+    # smooth dependences at n = 500 / 2k / 8k: a real step scores 13.8-21.6 and a smooth tanh 4.0-5.9, both stable across n -- which is exactly the stability the
+    # fixed fraction-of-range rule lacked.
     jump_z = (max_jump - med) / (1.4826 * mad) if mad > 0 else float("inf")
 
     if jump_z >= _STEP_JUMP_Z and jump_frac >= _STEP_JUMP_FRAC:
@@ -486,9 +461,8 @@ def _skipped_result(reason: str, plot_file: Optional[str], plot_outputs: Optiona
                     kind: str = "none") -> "ShapPanelsResult":
     """A skipped ``ShapPanelsResult`` that also WRITES the reason to the requested path.
 
-    Every skip path used to return the reason on the dataclass only, so the rendered report showed an absent panel
-    and no way to tell "not requested" from "could not be computed". Routing them all through one constructor means
-    a new skip cannot forget the notice.
+    Every skip path used to return the reason on the dataclass only, so the rendered report showed an absent panel and no way to tell "not requested" from "could
+    not be computed". Routing them all through one constructor means a new skip cannot forget the notice.
     """
     return ShapPanelsResult(
         [],
@@ -503,8 +477,7 @@ def _skipped_result(reason: str, plot_file: Optional[str], plot_outputs: Optiona
 def _write_skip_notice(reason: str, plot_file: Optional[str], plot_outputs: Optional[str]) -> List[str]:
     """Write a one-line "why there is no SHAP panel" figure to the requested path; returns the files written.
 
-    Without this the skip is invisible in the rendered report: the panel is simply not there, which reads the same
-    as a panel nobody asked for.
+    Without this the skip is invisible in the rendered report: the panel is simply not there, which reads the same as a panel nobody asked for.
     """
     if not plot_file or plt is None:
         return []
@@ -527,9 +500,8 @@ _SAVE_PAD_INCHES = 0.15
 def _save_figure(fig: Any, base: str, plot_outputs: Optional[str], dpi: Optional[int] = None) -> List[str]:
     """Save ``fig`` to ``base`` honouring the format(s) in ``plot_outputs`` (matplotlib raster/vector only).
 
-    ``plot_outputs`` is the project plot-output DSL (e.g. ``"matplotlib[png]"``); shap panels are
-    matplotlib-native, so only matplotlib raster/vector formats are emitted (plotly clauses are ignored
-    -- there is no plotly beeswarm). When ``plot_outputs`` is empty a single ``.png`` is written.
+    ``plot_outputs`` is the project plot-output DSL (e.g. ``"matplotlib[png]"``); shap panels are matplotlib-native, so only matplotlib raster/vector formats are
+    emitted (plotly clauses are ignored -- there is no plotly beeswarm). When ``plot_outputs`` is empty a single ``.png`` is written.
     """
     formats = _matplotlib_formats(plot_outputs)
     written: List[str] = []
@@ -539,9 +511,8 @@ def _save_figure(fig: Any, base: str, plot_outputs: Optional[str], dpi: Optional
     for fmt in formats:
         path = f"{root}.{fmt}"
         try:
-            # Same crop and pixel density the FigureSpec renderer uses (``renderers/matplotlib.py``). These
-            # images sit beside its output in one report, and a different pad or DPI shows up as a visibly
-            # different text weight and a tighter crop on otherwise identical-looking charts.
+            # Same crop and pixel density the FigureSpec renderer uses (``renderers/matplotlib.py``). These images sit beside its output in one report, and a different pad or
+            # DPI shows up as a visibly different text weight and a tighter crop on otherwise identical-looking charts.
             fig.savefig(ensure_parent_dir(path), bbox_inches="tight", pad_inches=_SAVE_PAD_INCHES, **({"dpi": dpi} if dpi is not None and dpi > 0 else {}))
             written.append(path)
         except Exception as save_err:
@@ -600,15 +571,13 @@ def _dependence_grid_figs(
 ) -> List[Any]:
     """Build grouped dependence-grid figure(s): each panel scatters a feature's value vs its SHAP, auto-annotated.
 
-    Replaces the prior one-figure-per-feature stack with a packed grid (``max_cols`` per row). The per-panel title
-    carries the auto-interpretation from :func:`_interpret_dependence` (direction / impact / smooth-vs-step), so the
-    reader gets the conclusion without eyeballing every curve. Robust: a feature with too few finite points is still
-    drawn (scatter) but labelled "no verdict"; never raises.
+    Replaces the prior one-figure-per-feature stack with a packed grid (``max_cols`` per row). The per-panel title carries the auto-interpretation from
+    :func:`_interpret_dependence` (direction / impact / smooth-vs-step), so the reader gets the conclusion without eyeballing every curve. Robust: a feature with
+    too few finite points is still drawn (scatter) but labelled "no verdict"; never raises.
     """
     if plt is None or len(cols) == 0:
         return []
-    # All requested panels go in ONE figure by default (a top_k of 4-6 is a clean 2x2 / 2x3); callers wanting a
-    # hard cap per figure pass ``panels_per_fig``.
+    # All requested panels go in ONE figure by default (a top_k of 4-6 is a clean 2x2 / 2x3); callers wanting a hard cap per figure pass ``panels_per_fig``.
     chunk = panels_per_fig if panels_per_fig is not None and panels_per_fig > 0 else len(cols)
     figs: List[Any] = []
     for start in range(0, len(cols), chunk):
@@ -663,9 +632,8 @@ def shap_summary_and_dependence(
 ) -> ShapPanelsResult:
     """Beeswarm + top-K dependence plots off ONE explainer / ONE SHAP-value computation.
 
-    Tree models use the exact fast ``shap.TreeExplainer`` (default-on candidate). Non-tree models need
-    the slow sampling ``shap.KernelExplainer`` and run only when ``allow_kernel=True`` (and on the much
-    smaller ``kernel_max_rows`` / ``kernel_background`` caps). Rows are subsampled to ``max_rows`` first,
+    Tree models use the exact fast ``shap.TreeExplainer`` (default-on candidate). Non-tree models need the slow sampling ``shap.KernelExplainer`` and run only when
+    ``allow_kernel=True`` (and on the much smaller ``kernel_max_rows`` / ``kernel_background`` caps). Rows are subsampled to ``max_rows`` first,
     stratified to keep the high-|score-proxy| tail. Returns a :class:`ShapPanelsResult`; a degenerate /
     skipped input returns a result with ``skipped`` set and empty figures (best-effort diagnostic).
 
@@ -707,17 +675,14 @@ def shap_summary_and_dependence(
                 explainer = _construct_tree_explainer_with_xgb_base_score_shim(model)
                 shap_values = explainer(X_sample, check_additivity=False)
         except Exception as _shap_exc:
-            # Tree-SHAP on categorical / text / non-pandas frames is fragile across shap + backend versions. shap runs
-            # the model's OWN predict internally, so the carrier must be in the exact form each backend expects: shap
-            # may float-convert a string-categorical column (ValueError "could not convert string to float"); LightGBM
-            # raises on a category-set mismatch ("categorical_feature do not match"); CatBoost raises its own
-            # CatBoostError on a polars String / text feature column ("Unsupported data type String for a numerical
-            # feature column"). The carrier is cast to 'category' upstream, which fixes the common pandas-categorical
-            # cases (validated on LightGBM / XGBoost / CatBoost), but text features and polars-String carriers are
-            # genuinely out of SHAP's scope here. Rather than let ANY backend error raise into the dispatcher's broad
-            # except (a noisy ERROR + a vanished panel with no reason), degrade to a clean skip carrying the cause --
-            # this is a best-effort VISUAL diagnostic, never fatal. Broad ``except Exception`` is deliberate: the
-            # backends raise library-specific error types (CatBoostError etc.), not a common base beyond Exception.
+            # Tree-SHAP on categorical / text / non-pandas frames is fragile across shap + backend versions. shap runs the model's OWN predict internally, so the carrier must
+            # be in the exact form each backend expects: shap may float-convert a string-categorical column (ValueError "could not convert string to float"); LightGBM raises
+            # on a category-set mismatch ("categorical_feature do not match"); CatBoost raises its own CatBoostError on a polars String / text feature column ("Unsupported
+            # data type String for a numerical feature column"). The carrier is cast to 'category' upstream, which fixes the common pandas-categorical cases (validated on
+            # LightGBM / XGBoost / CatBoost), but text features and polars-String carriers are genuinely out of SHAP's scope here. Rather than let ANY backend error raise
+            # into the dispatcher's broad except (a noisy ERROR + a vanished panel with no reason), degrade to a clean skip carrying the cause -- this is a best-effort VISUAL
+            # diagnostic, never fatal. Broad ``except Exception`` is deliberate: the backends raise library-specific error types (CatBoostError etc.), not a common base
+            # beyond Exception.
             logger.debug("Tree-SHAP explain failed (%s: %s) -- skipping the panel with the cause carried in skipped=", type(_shap_exc).__name__, _shap_exc)
             return _skipped_result(
                 f"tree SHAP unavailable for this feature frame ({type(_shap_exc).__name__}: {str(_shap_exc)[:80]})",
@@ -760,20 +725,17 @@ def _catboost_unsupported_skip(
 ) -> Optional[ShapPanelsResult]:
     """Skip result for CatBoost models whose leaf layout or embedding features make shap's TreeExplainer crash natively; ``None`` when supported."""
     if tree and _is_multi_output_catboost(model):
-        # shap's CatBoost tree parser (shap/explainers/_tree.py TreeEnsemble.get_trees) assumes ONE scalar leaf
-        # value per tree and rebuilds the binary-index arrays (children_left/children_right/...) via a `2**counter`
-        # size formula derived from len(leaf_values). Any CatBoost loss whose leaf_values are a FLAT list of
-        # n_leaves*n_outputs entries (multiple values per leaf) breaks that formula -- confirmed for MultiLogloss/
-        # MultiCrossEntropy (multilabel; caught live via a fuzz combo: models=('cb',) target=multilabel_classification)
-        # AND for MultiClass/MultiClassOneVsAll (multiclass, one leaf value per class -- caught live via a separate
-        # fuzz combo: models=('cb','lgb') target=multiclass_classification, cat_feature_count=15) AND for
+        # shap's CatBoost tree parser (shap/explainers/_tree.py TreeEnsemble.get_trees) assumes ONE scalar leaf value per tree and rebuilds the binary-index arrays
+        # (children_left/children_right/...) via a `2**counter` size formula derived from len(leaf_values). Any CatBoost loss whose leaf_values are a FLAT list of
+        # n_leaves*n_outputs entries (multiple values per leaf) breaks that formula -- confirmed for MultiLogloss/ MultiCrossEntropy (multilabel; caught live via a fuzz
+        # combo: models=('cb',) target=multilabel_classification) AND for MultiClass/MultiClassOneVsAll (multiclass, one leaf value per class -- caught live via a
+        # separate fuzz combo: models=('cb','lgb') target=multiclass_classification, cat_feature_count=15) AND for
         # MultiQuantile (quantile regression, one leaf value per alpha -- caught live via a third fuzz combo:
         # models=('cb','lgb','linear','xgb') target=quantile_regression) AND for MultiRMSE (native multi-target
         # regression, one leaf value per target -- caught live via a fourth fuzz combo:
-        # models=('cb','hgb','lgb','linear','mlp') target=multi_target_regression). All four produce
-        # malformed/wrongly-sized child-index arrays; SingleTree.__init__ then walks them and reads out of bounds,
-        # crashing the WHOLE PROCESS with a native access violation before any Python-catchable exception, so this
-        # must be caught BEFORE shap.TreeExplainer(model) is ever constructed. Skip rather than risk the crash.
+        # models=('cb','hgb','lgb','linear','mlp') target=multi_target_regression). All four produce malformed/wrongly-sized child-index arrays; SingleTree.__init__ then
+        # walks them and reads out of bounds, crashing the WHOLE PROCESS with a native access violation before any Python-catchable exception, so this must be caught
+        # BEFORE shap.TreeExplainer(model) is ever constructed. Skip rather than risk the crash.
         return _skipped_result(
             "CatBoost multi-output (MultiLogloss/MultiCrossEntropy/MultiClass/MultiClassOneVsAll/MultiQuantile/"
             "MultiRMSE) leaf values are not supported by shap's TreeExplainer CatBoost parser -- constructing it "
@@ -781,14 +743,11 @@ def _catboost_unsupported_skip(
             plot_file, plot_outputs,
         )
     if tree and _model_has_catboost_embedding_features(model):
-        # shap's own CatBoost path (shap/explainers/_tree.py TreeExplainer.shap_values) rebuilds a fresh
-        # ``catboost.Pool(X, cat_features=self.model.cat_feature_indices)`` -- it forwards ONLY cat_features,
-        # never embedding_features. A model fit with embedding_features then gets its embedding column fed back
-        # to CatBoost as a plain NUMERIC feature, which cannot convert a Python list to float: a clean
-        # CatBoostError in isolation, but a native access violation under some data/threading conditions (caught
-        # live via a fuzz combo: models=('cb','hgb','linear','xgb') target=binary_classification, an emb_0
-        # embedding column present, crash inside shap's TreeExplainer -> CatBoost Pool._init). Must be caught
-        # BEFORE shap.TreeExplainer(model) is ever called with the embedding column present. Skip rather than
+        # shap's own CatBoost path (shap/explainers/_tree.py TreeExplainer.shap_values) rebuilds a fresh ``catboost.Pool(X, cat_features=self.model.cat_feature_indices)``
+        # -- it forwards ONLY cat_features, never embedding_features. A model fit with embedding_features then gets its embedding column fed back to CatBoost as a plain
+        # NUMERIC feature, which cannot convert a Python list to float: a clean CatBoostError in isolation, but a native access violation under some data/threading
+        # conditions (caught live via a fuzz combo: models=('cb','hgb','linear','xgb') target=binary_classification, an emb_0 embedding column present, crash inside
+        # shap's TreeExplainer -> CatBoost Pool._init). Must be caught BEFORE shap.TreeExplainer(model) is ever called with the embedding column present. Skip rather than
         # risk the crash -- shap has no supported way to carry embedding_features through its own Pool rebuild.
         return _skipped_result(
             "CatBoost model has embedding_features -- shap's TreeExplainer CatBoost parser rebuilds its own Pool "

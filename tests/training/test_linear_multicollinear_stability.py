@@ -10,18 +10,14 @@ Root cause: 25 features with documented near-perfect collinearity (``Z~=TVT_prev
 |corr|=0.957) + unregularised OLS + float32 columns -> condition number > 1e8 ->
 catastrophic coefficient cancellation.
 
-Fix shipped 2026-05-18: ``_build_linear_regressor`` returns ``Ridge(alpha=1e-3)`` instead
-of bare ``LinearRegression``. alpha=1e-3 is numerically OLS on well-conditioned
-matrices (relative prediction delta < 1e-5) and stable on ill-conditioned.
+Fix shipped 2026-05-18: ``_build_linear_regressor`` returns ``Ridge(alpha=1e-3)`` instead of bare ``LinearRegression``. alpha=1e-3 is numerically OLS on
+well-conditioned matrices (relative prediction delta < 1e-5) and stable on ill-conditioned.
 
 This test pins the contract:
-1. ``create_linear_model("linear", ...)`` on a near-singular feature matrix
-   stays bounded (max coefficient absolute < 100x feature std).
-2. Predictions on an out-of-distribution test slice stay within 5x the
-   in-distribution train MAE -- previously 40x.
-3. On a well-conditioned feature matrix, predictions match an explicit
-   ``LinearRegression`` fit to <1e-3 relative tolerance (proving the flip
-   does not regress well-conditioned cases).
+1. ``create_linear_model("linear", ...)`` on a near-singular feature matrix stays bounded (max coefficient absolute < 100x feature std).
+2. Predictions on an out-of-distribution test slice stay within 5x the in-distribution train MAE -- previously 40x.
+3. On a well-conditioned feature matrix, predictions match an explicit ``LinearRegression`` fit to <1e-3 relative tolerance (proving the flip does not regress
+   well-conditioned cases).
 """
 
 from __future__ import annotations

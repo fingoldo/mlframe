@@ -1,13 +1,10 @@
 """Microbench: vectorized factorize-gather replay for ``apply_cat_triple_cross``
 vs the prior per-row ``mapping.get((a, b, c))`` Python loop.
 
-``apply_cat_triple_cross`` is the transform-time replay of a cat x cat x cat
-triple cross (Layer 94). The prior code looped over every test row doing a
-Python dict lookup on a freshly-built ``(val_a, val_b, val_c)`` tuple -- O(n)
-interpreted-Python work + n tuple allocations + n dict probes. The vectorized
-path factorizes the three columns (O(n) hashtable, no sort), packs a joint key,
-resolves the lookup ONCE per distinct cell, and gathers -- so the Python work
-is O(distinct cells) not O(n). Bit-identical to the per-row loop.
+``apply_cat_triple_cross`` is the transform-time replay of a cat x cat x cat triple cross (Layer 94). The prior code looped over every test row doing a Python
+dict lookup on a freshly-built ``(val_a, val_b, val_c)`` tuple -- O(n) interpreted-Python work + n tuple allocations + n dict probes. The vectorized path
+factorizes the three columns (O(n) hashtable, no sort), packs a joint key, resolves the lookup ONCE per distinct cell, and gathers -- so the Python work is
+O(distinct cells) not O(n). Bit-identical to the per-row loop.
 
 Run:
   CUDA_VISIBLE_DEVICES="" PYTHONPATH=<worktree>/src python bench_cat_triple_apply_replay.py
@@ -76,6 +73,8 @@ def main():
             old = _old_apply(test, "a", "b", "c", mapping, **kw)
             new = apply_cat_triple_cross(test, "a", "b", "c", mapping, **kw)
             identical = np.array_equal(old, new)
+            if not identical:
+                raise AssertionError(f"apply_cat_triple_cross differs from the old path at n={n} card={card} enc={enc}")
 
             reps = 3 if n >= 1_000_000 else 7
             best_old = min(_time(lambda: _old_apply(test, "a", "b", "c", mapping, **kw)) for _ in range(reps))

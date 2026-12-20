@@ -1,19 +1,15 @@
 """Shared stratified row-subsampling for the feature-engineering subsamplers (R1, 2026-06-18).
 
-The FE pair-MI sweep (``_feature_engineering_pairs._pairs_core``), the polynom-pair CMA-ES
-inner search (``polynom_pair_fe``) and the pure-form-retention pool/CV builder
-(``_fe_pure_form_retention``) all lower the row count before the (expensive) screen via a PLAIN
-uniform ``rng.choice(n, size, replace=False)``. Uniform draws ignore the target distribution:
+The FE pair-MI sweep (``_feature_engineering_pairs._pairs_core``), the polynom-pair CMA-ES inner search (``polynom_pair_fe``) and the pure-form-retention
+pool/CV builder (``_fe_pure_form_retention``) all lower the row count before the (expensive) screen via a PLAIN uniform ``rng.choice(n, size, replace=False)``.
+Uniform draws ignore the target distribution:
 
-  * CLASSIFICATION with a rare class - at a small ``size`` a uniform draw can omit ALL rows of a
-    1%-frequency class, so the MI / linear-usability screen never sees the class the engineered
-    feature is meant to separate.
-  * REGRESSION with a heavy-tailed / skewed target - uniform under-represents the tails, exactly
-    the region a nonlinear pair form is most likely to be usable for.
+  * CLASSIFICATION with a rare class - at a small ``size`` a uniform draw can omit ALL rows of a 1%-frequency class, so the MI / linear-usability screen never
+    sees the class the engineered feature is meant to separate.
+  * REGRESSION with a heavy-tailed / skewed target - uniform under-represents the tails, exactly the region a nonlinear pair form is most likely to be usable for.
 
-``stratified_subsample_idx`` is a drop-in replacement that returns SORTED row indices (mirroring
-the ``np.sort(rng.choice(...))`` the call sites already used) with target-aware allocation, and
-degrades gracefully (single class / constant y / size>=n) back to a uniform / full-index draw.
+``stratified_subsample_idx`` is a drop-in replacement that returns SORTED row indices (mirroring the ``np.sort(rng.choice(...))`` the call sites already used)
+with target-aware allocation, and degrades gracefully (single class / constant y / size>=n) back to a uniform / full-index draw.
 """
 from __future__ import annotations
 
@@ -25,6 +21,8 @@ import numpy as np
 from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_dtype
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
+from mlframe._numba_lcg import umuladd
 
 _logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
@@ -43,23 +41,19 @@ _FE_STRATIFY_REG_BINS: int = 10
 
 
 # ---------------------------------------------------------------------------------------------------
-# NUMBA KERNELS (R2). Deterministic per-call inline-LCG RNG (thread-safe: no process-global
-# np.random state, so concurrent joblib-threading callers cannot clobber each other's stream). Exact
-# bit-match to the numpy version is NOT required (the
-# default flips to ON anyway) - the kernels only guarantee DETERMINISM (same seed+inputs -> same
-# indices across runs/processes) and the SAME stratification GUARANTEES: per-class proportional with
-# >=min(2,count)/class (classification), proportional across y-quantile bins preserving the tails
-# (regression). Repo policy keeps the pure-numpy version below as a FALLBACK (non-numeric clf labels
-# are factorised to codes before the kernel; any unsupported / degenerate case routes to numpy).
+# NUMBA KERNELS (R2). Deterministic per-call inline-LCG RNG (thread-safe: no process-global np.random state, so concurrent joblib-threading callers cannot clobber
+# each other's stream). Exact bit-match to the numpy version is NOT required (the default flips to ON anyway) - the kernels only guarantee DETERMINISM (same
+# seed+inputs -> same indices across runs/processes) and the SAME stratification GUARANTEES: per-class proportional with >=min(2,count)/class (classification),
+# proportional across y-quantile bins preserving the tails (regression). Repo policy keeps the pure-numpy version below as a FALLBACK (non-numeric clf labels are
+# factorised to codes before the kernel; any unsupported / degenerate case routes to numpy).
 # ---------------------------------------------------------------------------------------------------
 
 
 @njit(cache=True, nogil=True)
 def _partial_fisher_yates(members, k, lcg_seed):
-    """Draw ``k`` distinct elements from ``members`` via a partial Fisher-Yates shuffle driven by a
-    per-call inline LCG (thread-safe: no process-global ``np.random`` state, so concurrent threading
-    callers cannot clobber each other's stream). Deterministic for a fixed ``lcg_seed`` + inputs. For
-    ``k >= len(members)`` the whole array is returned.
+    """Draw ``k`` distinct elements from ``members`` via a partial Fisher-Yates shuffle driven by a per-call inline LCG (thread-safe: no process-global ``np.random``
+    state, so concurrent threading callers cannot clobber each other's stream). Deterministic for a fixed ``lcg_seed`` + inputs. For ``k >= len(members)`` the whole
+    array is returned.
     """
     m = members.copy()
     nm = m.shape[0]
@@ -67,7 +61,7 @@ def _partial_fisher_yates(members, k, lcg_seed):
         return m
     state = np.uint64(lcg_seed) | np.uint64(1)
     for i in range(k):
-        state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+        state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
         j = i + int(state >> np.uint64(33)) % (nm - i)
         tmp = m[i]
         m[i] = m[j]
@@ -79,8 +73,7 @@ def _partial_fisher_yates(members, k, lcg_seed):
 def _strat_clf_kernel(codes, n_classes, size, n, seed):
     """Per-class proportional allocation with a >=min(2,count) per-class floor (classification).
 
-    ``codes`` are integer class codes in ``[0, n_classes)``. Deterministic for a fixed ``seed`` and
-    inputs. Returns the (unsorted) drawn row indices.
+    ``codes`` are integer class codes in ``[0, n_classes)``. Deterministic for a fixed ``seed`` and inputs. Returns the (unsorted) drawn row indices.
     """
     counts = np.zeros(n_classes, dtype=np.int64)
     for i in range(n):
@@ -126,9 +119,8 @@ def _strat_clf_kernel(codes, n_classes, size, n, seed):
 def _strat_reg_kernel(bin_ids, n_bins, size, n, seed):
     """Proportional draw across precomputed quantile-bin ids (regression). Tails preserved.
 
-    ``bin_ids`` map each row to a bin in ``[0, n_bins)`` (the dedicated NaN/inf bin included). Each
-    NON-EMPTY bin gets a >=1 floor so the tails are never wholly dropped. Deterministic for a fixed
-    ``seed``. Returns the (unsorted) drawn row indices.
+    ``bin_ids`` map each row to a bin in ``[0, n_bins)`` (the dedicated NaN/inf bin included). Each NON-EMPTY bin gets a >=1 floor so the tails are never wholly
+    dropped. Deterministic for a fixed ``seed``. Returns the (unsorted) drawn row indices.
     """
     counts = np.zeros(n_bins, dtype=np.int64)
     for i in range(n):
@@ -187,6 +179,7 @@ def _derive_seed(rng) -> int:
 _DEVICE_STRATIFY_MIN_N = 200_000
 
 
+@oom_resilient
 def _device_regression_bins(y_arr: np.ndarray, finite: np.ndarray) -> "tuple[np.ndarray, int] | None":
     """Contiguous stratum codes ``[0, n_bins)`` of a continuous target (quantile bins over its finite values, one extra stratum for non-finite rows), computed
     on the device and returned as ``(host int64 codes, n_bins)`` - the same partition the host branch builds (bit-identical quantile edges, ``digitize`` ==
@@ -215,6 +208,7 @@ def _device_regression_bins(y_arr: np.ndarray, finite: np.ndarray) -> "tuple[np.
         n_bins = int(present.sum())
         return np.ascontiguousarray(cp.asnumpy(remap[ids]), dtype=np.int64), n_bins
     except Exception as e:
+        reraise_oom(e)
         _logger.warning("device stratification bins failed, using the host path: %s", e)
         return None
 
@@ -245,8 +239,7 @@ def _regression_stratified_idx(rng, y_arr, size, n):
             if idx.shape[0] == 0:
                 return None
             return idx
-    # Quantile bins over the FINITE values; non-finite rows form their own stratum so they
-    # are still representable (and never crash the digitize).
+    # Quantile bins over the FINITE values; non-finite rows form their own stratum so they are still representable (and never crash the digitize).
     yv = y_arr
     edges = np.quantile(yv[finite], np.linspace(0.0, 1.0, _FE_STRATIFY_REG_BINS + 1))
     edges = np.unique(edges)
@@ -277,17 +270,14 @@ def stratified_subsample_idx(rng: np.random.Generator, y: np.ndarray, size: int,
     Parameters
     ----------
     rng : np.random.Generator
-        Seeded generator; all randomness (per-stratum draws + the degenerate uniform fallback)
-        is taken from it so the subsample is reproducible from the caller's seed.
+        Seeded generator; all randomness (per-stratum draws + the degenerate uniform fallback) is taken from it so the subsample is reproducible from the caller's seed.
     y : array-like
-        1D target. Classification labels (any hashable/int dtype) for ``is_clf=True``; a continuous
-        array for ``is_clf=False``.
+        1D target. Classification labels (any hashable/int dtype) for ``is_clf=True``; a continuous array for ``is_clf=False``.
     size : int
         Target subsample size. ``size >= n`` (or ``size <= 0``) returns ``np.arange(n)`` (no draw).
     is_clf : bool
-        ``True`` -> per-class PROPORTIONAL allocation with a guaranteed ``min(2, count)`` per class
-        (so a rare class is never wholly dropped). ``False`` -> proportional draw across
-        ``_FE_STRATIFY_REG_BINS`` y-quantile bins (preserves the tails).
+        ``True`` -> per-class PROPORTIONAL allocation with a guaranteed ``min(2, count)`` per class (so a rare class is never wholly dropped). ``False`` -> proportional
+        draw across ``_FE_STRATIFY_REG_BINS`` y-quantile bins (preserves the tails).
 
     Returns
     -------
@@ -297,16 +287,14 @@ def stratified_subsample_idx(rng: np.random.Generator, y: np.ndarray, size: int,
 
     Robustness
     ----------
-    A single class, a constant / all-non-finite continuous y, or any unexpected error falls back to
-    a plain uniform draw (``np.sort(rng.choice(n, size, replace=False))``) so the helper can ALWAYS
-    stand in for the legacy uniform site without raising.
+    A single class, a constant / all-non-finite continuous y, or any unexpected error falls back to a plain uniform draw (``np.sort(rng.choice(n, size,
+    replace=False))``) so the helper can ALWAYS stand in for the legacy uniform site without raising.
 
     Dispatch
     --------
-    When numba is available and ``y`` is representable as integer codes (classification) / numeric
-    quantile bins (regression), the deterministic ``@njit`` kernels (``_strat_clf_kernel`` /
-    ``_strat_reg_kernel``) do the per-stratum draw; otherwise the pure-numpy path below runs. Both
-    honour the SAME stratification guarantees; the njit path is seeded deterministically from ``rng``.
+    When numba is available and ``y`` is representable as integer codes (classification) / numeric quantile bins (regression), the deterministic ``@njit`` kernels
+    (``_strat_clf_kernel`` / ``_strat_reg_kernel``) do the per-stratum draw; otherwise the pure-numpy path below runs. Both honour the SAME stratification
+    guarantees; the njit path is seeded deterministically from ``rng``.
     """
     y_arr = np.asarray(y).ravel()
     n = y_arr.shape[0]
@@ -320,20 +308,17 @@ def stratified_subsample_idx(rng: np.random.Generator, y: np.ndarray, size: int,
 
     try:
         if is_clf:
-            # Per-class proportional allocation, guaranteeing min(2, count) rows per class so a
-            # rare class is never wholly dropped. Factorise to int codes (handles non-numeric labels)
-            # so the njit kernel can consume them.
+            # Per-class proportional allocation, guaranteeing min(2, count) rows per class so a rare class is never wholly dropped. Factorise to int codes (handles
+            # non-numeric labels) so the njit kernel can consume them.
             classes, inv = np.unique(y_arr, return_inverse=True)
             n_classes = classes.shape[0]
             if n_classes <= 1:
                 return _uniform()
-            # HIGH-CARDINALITY GUARD: the per-class ``min(2, count)`` floor guarantees a rare class is
-            # never wholly dropped, but when the label is (near-)continuous / very high cardinality the
-            # floors alone SUM TO ~n - the "subsample" then returns ~n rows and silently DEFEATS the
-            # screen subsample (a 998327-row "30k" draw returned 998327 rows in the wellbore-shape repro).
-            # When the floored minimum cannot fit the budget, stratification is meaningless: fall back to a
-            # plain uniform draw of exactly ``size`` rows (a target with more distinct labels than the row
-            # budget is effectively continuous). ``inv`` is already computed, so the floor sum is O(n) cheap.
+            # HIGH-CARDINALITY GUARD: the per-class ``min(2, count)`` floor guarantees a rare class is never wholly dropped, but when the label is (near-)continuous / very
+            # high cardinality the floors alone SUM TO ~n - the "subsample" then returns ~n rows and silently DEFEATS the screen subsample (a 998327-row "30k" draw returned
+            # 998327 rows in the wellbore-shape repro). When the floored minimum cannot fit the budget, stratification is meaningless: fall back to a plain uniform draw of
+            # exactly ``size`` rows (a target with more distinct labels than the row budget is effectively continuous). ``inv`` is already computed, so the floor sum is O(n)
+            # cheap.
             _cnts = np.bincount(inv.astype(np.int64, copy=False), minlength=n_classes)
             _floor_total = int(np.minimum(_cnts, 2).sum())
             if _floor_total > size:
@@ -372,14 +357,11 @@ _FE_STRATIFY_REG_TAIL_IQR_RATIO: float = 6.0
 def resolve_shared_fe_subsample_idx(y: np.ndarray, n_rows: int, size: int, *, is_clf: bool, stratify_knob: object, random_seed: Optional[int]) -> np.ndarray | None:
     """Resolve the ONE shared FE subsample row-index set for a whole fit (the single reused draw).
 
-    The FE screen / pair-search / polynom / permutation-null floors all bound their cost by row
-    subsampling, and were historically drawing the subsample INDEPENDENTLY (different seeds / per-pair
-    draws) - wasteful re-sampling and inconsistent (stages saw different rows). This produces ONE draw
-    per fit, reproducible from ``random_seed``, so every consumer SLICES the SAME rows instead of
-    re-drawing. The permutation-null floors then ride the SAME ``size`` as the candidates they gate, so
-    the floor (a chance-max MI threshold whose scale is ~1/n) is the matched estimator for the screened
-    candidates - not the historically full-n floor that was both the large-n cost / OOM source and a
-    looser threshold than the subsampled candidates it gated.
+    The FE screen / pair-search / polynom / permutation-null floors all bound their cost by row subsampling, and were historically drawing the subsample
+    INDEPENDENTLY (different seeds / per-pair draws) - wasteful re-sampling and inconsistent (stages saw different rows). This produces ONE draw per fit,
+    reproducible from ``random_seed``, so every consumer SLICES the SAME rows instead of re-drawing. The permutation-null floors then ride the SAME ``size`` as the
+    candidates they gate, so the floor (a chance-max MI threshold whose scale is ~1/n) is the matched estimator for the screened candidates - not the historically
+    full-n floor that was both the large-n cost / OOM source and a looser threshold than the subsampled candidates it gated.
 
     Returns ``None`` when ``n_rows <= size`` (nothing to subsample -> consumers use full n, byte-identical
     to legacy small-n behaviour) or on any failure. Otherwise SORTED int64 indices, ~``size`` long.
@@ -396,10 +378,9 @@ def resolve_shared_fe_subsample_idx(y: np.ndarray, n_rows: int, size: int, *, is
             return stratified_subsample_idx(rng, np.asarray(y), size, is_clf=is_clf)
         return np.sort(rng.choice(n, size=size, replace=False)).astype(np.int64, copy=False)
     except Exception as exc:
-        # A silent None here makes every downstream FE/MI consumer run at FULL n - a ~33x cost blow-up at
-        # n~1M that is invisible in a profile (it just looks slow). Log at WARNING so a failure in the
-        # (group-aware / stratified) resolve is diagnosable instead of a mystery full-n screen. Still fall
-        # back (best-effort optimisation), but never silently.
+        # A silent None here makes every downstream FE/MI consumer run at FULL n - a ~33x cost blow-up at n~1M that is invisible in a profile (it just looks slow). Log at
+        # WARNING so a failure in the (group-aware / stratified) resolve is diagnosable instead of a mystery full-n screen. Still fall back (best-effort optimisation),
+        # but never silently.
         _logger.warning("resolve_shared_fe_subsample_idx failed; FE screen will run at FULL n (no subsample): %r", exc, exc_info=True)
         return None
 
@@ -407,11 +388,9 @@ def resolve_shared_fe_subsample_idx(y: np.ndarray, n_rows: int, size: int, *, is
 def _resolve_fe_subsample_stratify(stratify_knob, y, *, is_clf: bool) -> bool:
     """Resolve the tri-state ``fe_subsample_stratify`` knob to a concrete bool for a fit.
 
-    ``True`` / ``False`` are returned verbatim (explicit user intent). ``None`` (the DEFAULT)
-    triggers the auto-ON heuristic: stratify only when a uniform subsample would plausibly LOSE
-    target structure - a small minimum-class fraction (classification) or a heavy-tailed / skewed
-    target (regression). Otherwise OFF, so the common dense-class / well-behaved-target path stays
-    byte-identical to the legacy uniform draw. Any error in the heuristic -> OFF (legacy)."""
+    ``True`` / ``False`` are returned verbatim (explicit user intent). ``None`` (the DEFAULT) triggers the auto-ON heuristic: stratify only when a uniform subsample
+    would plausibly LOSE target structure - a small minimum-class fraction (classification) or a heavy-tailed / skewed target (regression). Otherwise OFF, so the
+    common dense-class / well-behaved-target path stays byte-identical to the legacy uniform draw. Any error in the heuristic -> OFF (legacy)."""
     if stratify_knob is True:
         return True
     if stratify_knob is False:

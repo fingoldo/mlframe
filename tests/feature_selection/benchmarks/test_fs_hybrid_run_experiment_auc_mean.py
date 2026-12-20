@@ -1,6 +1,5 @@
-"""FS_BENCHMARKS_B-2: row["auc_mean"] was gated on any(aucs.values()) instead of
-any(v is not None for v in aucs.values()); if one model produces a legitimate AUC of exactly 0.0 while
-the others failed (None), the truthy check misfires and the real result is silently dropped as None."""
+"""FS_BENCHMARKS_B-2: row["auc_mean"] was gated on any(aucs.values()) instead of any(v is not None for v in aucs.values()); if one model produces a legitimate AUC
+of exactly 0.0 while the others failed (None), the truthy check misfires and the real result is silently dropped as None."""
 
 from __future__ import annotations
 

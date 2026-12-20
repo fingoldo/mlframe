@@ -1,9 +1,7 @@
 """Unit tests for `training.feature_drift_report` public API.
 
-Pre-existing `test_feature_drift_auto_action_e2e.py` exercises the auto-action
-wiring via a full suite call. This file pins the unit-level contracts of the
-two sklearn-MLP override translators and `compute_feature_distribution_drift`
-(numeric z-score) + `compute_categorical_drift_psi` directly.
+Pre-existing `test_feature_drift_auto_action_e2e.py` exercises the auto-action wiring via a full suite call. This file pins the unit-level contracts of the two
+sklearn-MLP override translators and `compute_feature_distribution_drift` (numeric z-score) + `compute_categorical_drift_psi` directly.
 """
 
 from __future__ import annotations
@@ -59,9 +57,7 @@ def test_translate_mlp_activation_relu_routes_to_torch_relu():
 
 
 def test_translate_mlp_activation_identity_collapses_to_linear():
-    # Per docstring: identity activation MUST set nlayers=1 and zero the
-    # dropout sources to keep the network honestly linear (prod TVT
-    # 2026-05-22 regression).
+    # Per docstring: identity activation MUST set nlayers=1 and zero the dropout sources to keep the network honestly linear (prod TVT 2026-05-22 regression).
     """Translate mlp activation identity collapses to linear."""
     pytest.importorskip("torch")
     import torch
@@ -110,8 +106,7 @@ def test_translate_recurrent_hidden_layer_sizes_to_mlp_hidden_sizes():
 
 
 def test_translate_recurrent_activation_recorded_as_untranslated():
-    # Recurrent cells have hard-coded gate activations; the translator
-    # documents this and records the skip rather than silently fabricating.
+    # Recurrent cells have hard-coded gate activations; the translator documents this and records the skip rather than silently fabricating.
     """Translate recurrent activation recorded as untranslated."""
     out = translate_sklearn_mlp_overrides_to_recurrent_config_kwargs({"activation": "relu"})
     assert "__untranslated__" in out
@@ -166,8 +161,7 @@ def test_numeric_drift_shifted_mean_appears_in_candidates():
 
 
 def test_numeric_drift_constant_train_column_nan_z():
-    # A constant feature has no drift signal; the function must yield
-    # NaN z without crashing.
+    # A constant feature has no drift signal; the function must yield NaN z without crashing.
     """Numeric drift constant train column nan z."""
     train = pd.DataFrame({"const": np.full(500, 7.0), "v": np.linspace(0, 1, 500)})
     val = pd.DataFrame({"const": np.full(100, 7.0), "v": np.linspace(0.5, 1.5, 100)})
@@ -250,9 +244,8 @@ def test_categorical_psi_shifted_distribution_flagged():
 
 
 def test_categorical_psi_new_category_in_val_treated_as_positive_psi():
-    # A category present only in val (never seen in train) is exactly the
-    # silent-prod-failure case PSI is meant to surface. Confirm the
-    # implementation routes it to a finite POSITIVE PSI (not nan, not 0).
+    # A category present only in val (never seen in train) is exactly the silent-prod-failure case PSI is meant to surface. Confirm the implementation routes it to a
+    # finite POSITIVE PSI (not nan, not 0).
     """Categorical psi new category in val treated as positive psi."""
     train = pd.DataFrame({"cat": ["a"] * 500 + ["b"] * 500})
     val = pd.DataFrame({"cat": ["new_cat"] * 200 + ["a"] * 100})  # all-new
@@ -291,8 +284,7 @@ def _drift_frames(seed: int = 0):
 
 
 def _strip_target_specific(report: dict) -> dict:
-    """The target-invariant slice of a drift report (everything but the
-    FI-weighted aggregate / override / threshold scalar)."""
+    """The target-invariant slice of a drift report (everything but the FI-weighted aggregate / override / threshold scalar)."""
     return {
         "per_feature": report["per_feature"],
         "drift_candidates": report["drift_candidates"],
@@ -302,9 +294,8 @@ def _strip_target_specific(report: dict) -> dict:
 
 
 def test_drift_zstats_cache_is_bit_identical_to_fresh_recompute():
-    """A 3-target run on shared frames: the cached invariant (per-feature z,
-    candidates, categorical PSI) for targets 2..N must EQUAL a from-scratch
-    recompute. Pins cached == fresh -- the cache must never change the output."""
+    """A 3-target run on shared frames: the cached invariant (per-feature z, candidates, categorical PSI) for targets 2..N must EQUAL a from-scratch recompute. Pins
+    cached == fresh -- the cache must never change the output."""
     import mlframe.training.feature_drift_report as fdr
 
     train, val, test = _drift_frames(seed=1)
@@ -372,8 +363,7 @@ def test_drift_zstats_cache_is_bit_identical_to_fresh_recompute():
 
 
 def test_drift_cache_isolates_distinct_frames():
-    """Different frame CONTENT must not collide: a second frame set yields its
-    own stats, never the first set's cached entry."""
+    """Different frame CONTENT must not collide: a second frame set yields its own stats, never the first set's cached entry."""
     import mlframe.training.feature_drift_report as fdr
 
     fdr._DRIFT_INVARIANT_CACHE.clear()
@@ -433,8 +423,7 @@ def test_categorical_columns_logs_on_select_dtypes_failure(caplog):
 
 
 def test_is_unhashable_object_column_logs_on_to_numpy_failure(caplog):
-    """A to_numpy() failure during the unhashable-object probe must be logged, not silently
-    treated as "hashable" with no trace."""
+    """A to_numpy() failure during the unhashable-object probe must be logged, not silently treated as "hashable" with no trace."""
     import logging
 
     import mlframe.training.feature_drift_report as fdr

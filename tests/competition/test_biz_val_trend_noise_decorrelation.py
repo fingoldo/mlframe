@@ -1,7 +1,6 @@
 """biz_value test for mlframe.competition.trend_noise_decorrelation.inject_noise_and_recenter.
 
-COMPETITION / EXPLORATORY ONLY — see the module docstring for why this trick
-must never be used in production.
+COMPETITION / EXPLORATORY ONLY — see the module docstring for why this trick must never be used in production.
 """
 
 from __future__ import annotations
@@ -44,13 +43,10 @@ def _make_segments(
 def _adversarial_auc(segments: np.ndarray, is_test: np.ndarray) -> float:
     """Adversarial-validation AUC from mean/median location features.
 
-    Deliberately restricted to location features (mean/median) rather than
-    spread/peak features (std/min/max) because that is exactly what the real
-    trick targets: it destroys the non-stationary trend contaminating
-    mean/quantile-based location features while leaving peak/volatility
-    features (dominated by the injected peaks) largely untouched. A linear
-    model is used (not a deep ensemble) so near-chance separability reads out
-    as AUC close to 0.5 rather than small-sample tree-overfit noise.
+    Deliberately restricted to location features (mean/median) rather than spread/peak features (std/min/max) because that is exactly what the real trick targets:
+    it destroys the non-stationary trend contaminating mean/quantile-based location features while leaving peak/volatility features (dominated by the injected
+    peaks) largely untouched. A linear model is used (not a deep ensemble) so near-chance separability reads out as AUC close to 0.5 rather than small-sample
+    tree-overfit noise.
     """
     feats = np.column_stack(
         [

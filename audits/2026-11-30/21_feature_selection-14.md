@@ -11,3 +11,5 @@ Scope: 45 files of the feature_selection/filters slice (mi_greedy*, missingness,
 - The `except Exception` sites found by grep are mostly logged, best-effort, GPU-to-host fallbacks (`_modular_codes_gpu`, `_conditional_maxt_gpu`, `_step_pairs_prevalence`). I did not find one that hides a failure on a default path.
 - No global `np.random.seed` calls, and no mutable default arguments, turned up in the grep over this slice.
 - The remaining files were not read in full. This report does not clear them.
+
+- 21-F1: FIXED. k>63 signature now packs 63-column chunks via the njit bitpack and folds the words with a vectorised multiply-xor mix (no Python per-row loop, deterministic); docstring no longer claims unambiguous. Tests: tests/feature_selection/filters/test_missingness_pattern_wide_signature.py

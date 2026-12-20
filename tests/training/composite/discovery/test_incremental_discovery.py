@@ -1,9 +1,7 @@
 """Tests for warm-start / incremental discovery on appended data.
 
-``incremental_discovery_check`` decides, given a prior discovery result (kept
-specs + the ``data_signature`` they were fit on) and a NEW appended frame,
-whether the prior specs still hold (REUSE -- skip the full re-screen) or the
-DGP drifted (REDISCOVER -- run a full ``fit``).
+``incremental_discovery_check`` decides, given a prior discovery result (kept specs + the ``data_signature`` they were fit on) and a NEW appended frame, whether
+the prior specs still hold (REUSE -- skip the full re-screen) or the DGP drifted (REDISCOVER -- run a full ``fit``).
 
 Coverage
 --------
@@ -13,11 +11,9 @@ Unit:
   * empty new frame -> force full discovery.
   * decision dataclass shape (per-spec gains, surviving counts, signatures).
 biz_value:
-  * appended data under the SAME DGP keeps the prior specs (spec equality)
-    AND is much cheaper than a full re-discovery (re-score count is a small
-    fraction of the full (base x transform) candidate count).
-  * a DGP SHIFT (the base->y relationship inverts on the appended rows)
-    triggers a full re-discovery instead of silently reusing stale specs.
+  * appended data under the SAME DGP keeps the prior specs (spec equality) AND is much cheaper than a full re-discovery (re-score count is a small fraction of the
+    full (base x transform) candidate count).
+  * a DGP SHIFT (the base->y relationship inverts on the appended rows) triggers a full re-discovery instead of silently reusing stale specs.
 """
 
 from __future__ import annotations
@@ -44,8 +40,7 @@ _FEATURES = ["TVT_prev", "x1", "x2", "x3"]
 def _same_dgp(n: int, seed: int) -> pd.DataFrame:
     """Strong autoregressive signal: y depends linearly on TVT_prev + features.
 
-    Same data-generating process for any seed -- only the noise draw differs,
-    so specs found on one draw stay valid on another draw of the same DGP.
+    Same data-generating process for any seed -- only the noise draw differs, so specs found on one draw stay valid on another draw of the same DGP.
     """
     rng = np.random.default_rng(seed)
     base = rng.normal(loc=10.0, scale=3.0, size=n)
@@ -57,16 +52,14 @@ def _same_dgp(n: int, seed: int) -> pd.DataFrame:
 
 
 def _shifted_dgp(n: int, seed: int) -> pd.DataFrame:
-    """A genuinely different DGP: y no longer follows the prior base->residual
-    structure. The linear_residual(TVT_prev) spec fit on ``_same_dgp`` data no
-    longer opens up the residual here, so its re-scored MI gain decays."""
+    """A genuinely different DGP: y no longer follows the prior base->residual structure. The linear_residual(TVT_prev) spec fit on ``_same_dgp`` data no longer opens
+    up the residual here, so its re-scored MI gain decays."""
     rng = np.random.default_rng(seed)
     base = rng.normal(loc=10.0, scale=3.0, size=n)
     x1 = rng.normal(size=n)
     x2 = rng.normal(size=n)
     x3 = rng.normal(size=n)
-    # y is pure independent noise w.r.t. base + features: no residual structure
-    # for any (base, transform) spec to exploit.
+    # y is pure independent noise w.r.t. base + features: no residual structure for any (base, transform) spec to exploit.
     y = rng.normal(scale=5.0, size=n)
     return pd.DataFrame({"TVT_prev": base, "x1": x1, "x2": x2, "x3": x3, "TVT": y})
 
@@ -176,16 +169,11 @@ class TestIncrementalUnit:
 class TestIncrementalBizValue:
     """Groups tests covering incremental biz value."""
     def test_biz_val_same_dgp_reuses_specs_and_is_cheaper(self) -> None:
-        """Appended data under the SAME DGP: prior specs stay valid (spec
-        equality) AND the incremental check is much cheaper than a full
-        re-discovery.
+        """Appended data under the SAME DGP: prior specs stay valid (spec equality) AND the incremental check is much cheaper than a full re-discovery.
 
-        Cost proxy: ``n_rescored`` (one cheap MI re-score per kept spec) vs the
-        full screen's per-(base, transform) candidate count -- the full path
-        evaluates ``len(report())`` candidates (>= bases x transforms). The
-        re-score count must be a small fraction of that. Measured: ~3-5
-        re-scores vs ~40-60 full candidates (>= 8x fewer); floor at 3x to
-        absorb registry-size variation.
+        Cost proxy: ``n_rescored`` (one cheap MI re-score per kept spec) vs the full screen's per-(base, transform) candidate count -- the full path evaluates
+        ``len(report())`` candidates (>= bases x transforms). The re-score count must be a small fraction of that. Measured: ~3-5 re-scores vs ~40-60 full candidates
+        (>= 8x fewer); floor at 3x to absorb registry-size variation.
         """
         df = _same_dgp(2000, seed=0)
         cfg = _cfg()
@@ -223,17 +211,15 @@ class TestIncrementalBizValue:
         )
 
     def test_biz_val_dgp_shift_triggers_rediscovery(self) -> None:
-        """A DGP shift on the appended rows decays the prior specs' MI gain
-        below ``eps_mi_gain`` -> the check must REFUSE reuse and signal a full
-        re-discovery (never silently replay stale specs)."""
+        """A DGP shift on the appended rows decays the prior specs' MI gain below ``eps_mi_gain`` -> the check must REFUSE reuse and signal a full re-discovery (never
+        silently replay stale specs)."""
         df = _same_dgp(2000, seed=0)
         cfg = _cfg()
         disc, sig = _fit_prior(df, cfg)
         assert disc.specs_, "prior fit must find specs"
 
-        # The appended frame's rows follow a different DGP that destroys the
-        # base->residual structure the specs exploit. We point the check at the
-        # SHIFTED frame (the new regime) to detect the drift.
+        # The appended frame's rows follow a different DGP that destroys the base->residual structure the specs exploit. We point the check at the SHIFTED frame (the new
+        # regime) to detect the drift.
         shifted = _shifted_dgp(2000, seed=11)
         dec = incremental_discovery_check(
             disc.specs_,

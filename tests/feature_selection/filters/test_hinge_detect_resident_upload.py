@@ -1,7 +1,6 @@
-"""RESIDENT UPLOAD (wave 10, 2026-07-13): ``detect_hinge_breakpoints_gpu`` previously re-uploaded the
-FIT-CONSTANT target ``y`` via a raw ``cp.asarray`` on every candidate column call (the candidate column
-``x`` itself is genuinely fresh per call and stays raw). ``y`` now routes through ``resident_operand`` so
-repeated calls on the SAME target share ONE device buffer.
+"""RESIDENT UPLOAD (wave 10, 2026-07-13): ``detect_hinge_breakpoints_gpu`` previously re-uploaded the FIT-CONSTANT target ``y`` via a raw ``cp.asarray`` on every
+candidate column call (the candidate column ``x`` itself is genuinely fresh per call and stays raw). ``y`` now routes through ``resident_operand`` so repeated
+calls on the SAME target share ONE device buffer.
 
 Skips when cupy is unavailable (CI without a GPU)."""
 
@@ -89,9 +88,8 @@ def test_resident_y_bit_identical_to_fresh_upload():
 
 
 def test_bit_identical_vs_resident_cache_disabled(monkeypatch):
-    """MLFRAME_FE_RESIDENT_OPERANDS=0 reproduces the EXACT pre-fix raw-upload behavior (resident_operand
-    always does a fresh cp.asarray, never touching the cache). The fix's output must be bit-identical to
-    that baseline."""
+    """MLFRAME_FE_RESIDENT_OPERANDS=0 reproduces the EXACT pre-fix raw-upload behavior (resident_operand always does a fresh cp.asarray, never touching the cache). The
+    fix's output must be bit-identical to that baseline."""
     n = 6000
     x, y = _hinge_data(n, seed=4)
 

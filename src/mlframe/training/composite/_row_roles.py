@@ -1,11 +1,10 @@
 """Which consumer read which named row set, and in what role: a ledger for split-role contracts.
 
-Several defects compared numbers measured on the rows that had chosen them: the "never-touched" honest holdout both
-dropped specs and reported the survivors' gain, the composite-vs-raw verdict was decided on the val split discovery had
-selected on, and the discovery chart mixed test rows into a train-time diagnostic. Each consumer that reads a named row
-set notes it here with its role (``fit``, ``select``, ``report``, ``verdict``, ``plot``); a contract test checks that the
-roles never collide. The ledger records nothing unless ``MLFRAME_ROW_ROLE_LEDGER=1`` or a test sets ``_FORCED``, so
-production pays one boolean check per annotated call.
+Several defects compared numbers measured on the rows that had chosen them: the "never-touched" honest holdout both dropped specs and reported the survivors'
+gain, the composite-vs-raw verdict was decided on the val split discovery had selected on, and the discovery chart mixed test rows into a train-time diagnostic.
+Each consumer that reads a named row set notes it here with its role (``fit``, ``select``, ``report``, ``verdict``, ``plot``); a contract test checks that the
+roles never collide. The ledger records nothing unless ``MLFRAME_ROW_ROLE_LEDGER=1`` or a test sets ``_FORCED``, so production pays one boolean check per
+annotated call.
 """
 
 from __future__ import annotations

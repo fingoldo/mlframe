@@ -1,10 +1,9 @@
 """Bit-identity regression for the Y,Z-entropy hoist in the CPU CMI loop (``_cmi_cuda._cpu_cmi_loop``).
 
-The wellbore MRMR greedy redundancy routes every candidate through ``_cpu_cmi_loop`` (the GPU-CMI
-fallback). The hoist computes the round-fixed H(Z)/(Y,Z) terms once and reuses ``classes_yz`` per
-candidate, cutting the per-candidate melts from four to two. It MUST be bit-identical to the
-un-hoisted ``conditional_mi`` recompute path (MLFRAME_CMI_YZ_HOIST=0). Fails on pre-hoist code only
-if the recompute path is silently changed; guards the hoist against a future numeric drift.
+The wellbore MRMR greedy redundancy routes every candidate through ``_cpu_cmi_loop`` (the GPU-CMI fallback). The hoist computes the round-fixed H(Z)/(Y,Z) terms
+once and reuses ``classes_yz`` per candidate, cutting the per-candidate melts from four to two. It MUST be bit-identical to the un-hoisted ``conditional_mi``
+recompute path (MLFRAME_CMI_YZ_HOIST=0). Fails on pre-hoist code only if the recompute path is silently changed; guards the hoist against a future numeric
+drift.
 """
 
 from __future__ import annotations
@@ -55,9 +54,8 @@ def test_hoist_bit_identical(seed, p):
 
 @pytest.mark.parametrize("seed", range(6))
 def test_pruned_melts_bit_identical_wellbore_shape(seed):
-    """Wasted-work prune of the per-candidate melts (2026-07): ``_cmi_one_fixed_yz`` now uses the freqs-only
-    ``_entropy_xz_fused`` / ``_entropy_x_onto_classes`` kernels (no discarded length-n ``final_classes`` /
-    ``classes_yz.copy()``) instead of full ``merge_vars``. Must stay bit-identical to the un-hoisted
+    """Wasted-work prune of the per-candidate melts (2026-07): ``_cmi_one_fixed_yz`` now uses the freqs-only ``_entropy_xz_fused`` / ``_entropy_x_onto_classes``
+    kernels (no discarded length-n ``final_classes`` / ``classes_yz.copy()``) instead of full ``merge_vars``. Must stay bit-identical to the un-hoisted
     ``conditional_mi`` recompute path at the real redundancy shape: n=30k screen subsample, |Z|=1, larger nbins,
     a candidate pool spanning the serial/prange threshold. Fails if a future edit reintroduces numeric drift into
     the pruned melts (they were 1.33-1.65x faster than the merge_vars path: bench_cmi_pruned_melts.py)."""

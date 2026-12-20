@@ -6,10 +6,9 @@ mass -> corr(interaction_mass, honest-proxy) should be clearly NEGATIVE; then ad
 bias-corrector feature to recover synergy. Falsification gate: |corr| < 0.1 -> too weak to recover.
 
 RESULT (this script, seed 0): corr is POSITIVE and non-trivial -- xor2 pearson +0.49 / spearman +0.51;
-base +0.33 / +0.32. Wrong sign. TreeSHAP distributes an interaction's effect into the MAIN-effect values
-of its operands, so the additive proxy already absorbs synergy and OVER-credits interaction-complete
-subsets (honest_loss > proxy_loss). S2's "down-correct to recover synergy" premise is backwards for a
-TreeSHAP proxy -> idea REJECTED (the cheap-test prevented implementing a wrong-premise corrector feature).
+base +0.33 / +0.32. Wrong sign. TreeSHAP distributes an interaction's effect into the MAIN-effect values of its operands, so the additive proxy already absorbs
+synergy and OVER-credits interaction-complete subsets (honest_loss > proxy_loss). S2's "down-correct to recover synergy" premise is backwards for a TreeSHAP
+proxy -> idea REJECTED (the cheap-test prevented implementing a wrong-premise corrector feature).
 """
 from __future__ import annotations
 import os, warnings

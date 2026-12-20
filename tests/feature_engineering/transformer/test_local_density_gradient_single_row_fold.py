@@ -1,7 +1,6 @@
-"""FE_TRANSFORMER_B-8: k_eff = min(k_neighbors, Xt_s.shape[0]-1) can reach 0 on a single-row train fold;
-downstream q_dists[:, k_eff - 1] would then be q_dists[:, -1], a Python negative-index wraparound instead
-of a raise, silently producing a numerically-extreme, uninformative log_density with no warning. A
-single-row fold must instead return neutral (zero) features with a warning logged.
+"""FE_TRANSFORMER_B-8: k_eff = min(k_neighbors, Xt_s.shape[0]-1) can reach 0 on a single-row train fold; downstream q_dists[:, k_eff - 1] would then be q_dists[:,
+-1], a Python negative-index wraparound instead of a raise, silently producing a numerically-extreme, uninformative log_density with no warning. A single-row
+fold must instead return neutral (zero) features with a warning logged.
 """
 
 from __future__ import annotations

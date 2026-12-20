@@ -1,17 +1,13 @@
 """CPX20 bench: O(n*K^2) -> O(n*K log K) for LRAP + label-ranking-loss kernels.
 
-The OLD kernels (`_lrap_kernel`, `_ranking_loss_kernel`) rescan all K labels
-for every true label (LRAP) / do an O(K^2) true-x-false pair double-loop
-(ranking-loss). Both are quadratic in K. The NEW kernels presort each row's
-scores ONCE (descending) and compute ranks / mis-ordered-pair counts in a
-single forward pass with tie-group handling matching the 0.5 convention.
+The OLD kernels (`_lrap_kernel`, `_ranking_loss_kernel`) rescan all K labels for every true label (LRAP) / do an O(K^2) true-x-false pair double-loop
+(ranking-loss). Both are quadratic in K. The NEW kernels presort each row's scores ONCE (descending) and compute ranks / mis-ordered-pair counts in a single
+forward pass with tie-group handling matching the 0.5 convention.
 
 Run:  python -m mlframe.metrics._benchmarks.bench_multilabel_ranking_presort_cpx20
 
-Both OLD (copied verbatim from _multilabel_extras.py) and NEW kernels are
-defined inline so this is a real A/B against the actual prior code, not a
-from-memory rewrite. Identity is checked exact (==) on random/tied/edge
-inputs before timing.
+Both OLD (copied verbatim from _multilabel_extras.py) and NEW kernels are defined inline so this is a real A/B against the actual prior code, not a from-memory
+rewrite. Identity is checked exact (==) on random/tied/edge inputs before timing.
 """
 from __future__ import annotations
 
@@ -25,9 +21,8 @@ from mlframe.metrics._multilabel_extras import (
     _ranking_loss_kernel_sorted as _ranking_loss_new,
 )
 
-# _lrap_new has no dedicated prod name (the presort LRAP kernel IS _lrap_kernel's replacement candidate,
-# but prod hasn't adopted a presort LRAP dispatcher the way it has for ranking-loss) -- kept as the only
-# remaining locally-defined kernel in this bench.
+# _lrap_new has no dedicated prod name (the presort LRAP kernel IS _lrap_kernel's replacement candidate, but prod hasn't adopted a presort LRAP dispatcher the way
+# it has for ranking-loss) -- kept as the only remaining locally-defined kernel in this bench.
 import numba
 
 NJIT = dict(fastmath=False, cache=True, nogil=True)
@@ -37,11 +32,9 @@ NJIT = dict(fastmath=False, cache=True, nogil=True)
 def _lrap_new(y_true, scores):
     """LRAP via per-row descending-score sort + single forward pass.
 
-    Sort the row by descending score. Walk it in tie-groups (runs of equal
-    score): every label in a group shares the same overall rank (cumulative
-    count incl. the whole group) and the same tp_rank (cumulative true count
-    incl. the whole group) -- exactly what the OLD `score[j] >= sk` rescan
-    computes. Each true label in the group then adds tp_rank/rank.
+    Sort the row by descending score. Walk it in tie-groups (runs of equal score): every label in a group shares the same overall rank (cumulative count incl. the
+    whole group) and the same tp_rank (cumulative true count incl. the whole group) -- exactly what the OLD `score[j] >= sk` rescan computes. Each true label in the
+    group then adds tp_rank/rank.
     """
     n, K = y_true.shape
     total = 0.0

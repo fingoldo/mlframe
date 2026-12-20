@@ -18,13 +18,11 @@ logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
 
 def _safe_restore(action: Callable[[], Any], description: str) -> None:
-    """Run a single ``fit()``-finally restore action, swallowing any exception it raises into a debug
-    log line instead of letting a failed restore mask the fit's real outcome (success or a genuine
-    error) or abort the remaining restores. Replaces 11 near-identical
-    ``try: ... except Exception as e: logger.debug("suppressed in _mrmr_class.py:<N>: %s", e)`` blocks
-    that each hardcoded their own source line number - numbers which drifted out of sync with the
-    actual line on every subsequent edit, silently giving false diagnostics forever once stale.
-    ``description`` is a short human-readable label instead, which cannot go stale the same way."""
+    """Run a single ``fit()``-finally restore action, swallowing any exception it raises into a debug log line instead of letting a failed restore mask the fit's real
+    outcome (success or a genuine error) or abort the remaining restores. Replaces 11 near-identical ``try: ... except Exception as e: logger.debug("suppressed in
+    _mrmr_class.py:<N>: %s", e)`` blocks that each hardcoded their own source line number - numbers which drifted out of sync with the actual line on every
+    subsequent edit, silently giving false diagnostics forever once stale. ``description`` is a short human-readable label instead, which cannot go stale the same
+    way."""
     try:
         action()
     except Exception as exc:  # nosec B110 - a restore-step failure must never break/mask the fit's real outcome
@@ -113,10 +111,9 @@ class _MRMRFitBodyBlocksMixin:
                 # NaN corr (constant sample / mismatched length) is treated as "cannot confirm" -> refuse.
                 _ycorr_ok = _measured_corr is not None and abs(_measured_corr) >= _ycorr_thr
             else:
-                # The user asked for the y-correlation safety gate (thr > 0) but the cached entry is the
-                # legacy bool format with no prior y-sample to check against - we cannot confirm the new
-                # target matches the one that produced the cached identity selection. Refuse the shortcut
-                # and run a full fit rather than emit a selection that never saw this y.
+                # The user asked for the y-correlation safety gate (thr > 0) but the cached entry is the legacy bool format with no prior y-sample to check against - we cannot
+                # confirm the new target matches the one that produced the cached identity selection. Refuse the shortcut and run a full fit rather than emit a selection that
+                # never saw this y.
                 _ycorr_ok = False
         return _measured_corr, _ycorr_ok
 
@@ -188,16 +185,13 @@ class _MRMRFitBodyBlocksMixin:
                     and len(self.support_) == X.shape[1]
                     and len(getattr(self, "_engineered_features_", []) or []) == 0
                 )
-                # Store (is_id, y_sample) so a later candidate hit can apply the y-correlation gate
-                # (A1-06): the "prior identity implies new identity" assumption only holds for a target
-                # correlated with the one that produced this entry. y_sample is a deterministic strided
-                # numeric sample (cheap; never the full y). The value stays back-compatible: legacy bool
-                # readers still see truthiness, and the read path below handles both bool and tuple.
+                # Store (is_id, y_sample) so a later candidate hit can apply the y-correlation gate (A1-06): the "prior identity implies new identity" assumption only holds for a
+                # target correlated with the one that produced this entry. y_sample is a deterministic strided numeric sample (cheap; never the full y). The value stays
+                # back-compatible: legacy bool readers still see truthiness, and the read path below handles both bool and tuple.
                 with _MRMR_IDENTITY_FP_LOCK:
                     identity_cache_put(_cache_dict, _x_fp, (bool(_is_id), _mrmr_y_corr_sample(y) if _is_id else None))
                 if _is_id:
-                    # Remember which (X, y) fingerprint THIS instance's own real fit produced, so a
-                    # later self-refit on the identical pair defers to _fit_impl's precise same-instance
+                    # Remember which (X, y) fingerprint THIS instance's own real fit produced, so a later self-refit on the identical pair defers to _fit_impl's precise same-instance
                     # shortcuts instead of the coarse cross-target identity-shortcut above.
                     self._own_last_identity_fp_ = _x_fp
                     logger.info(

@@ -1,9 +1,8 @@
 """A horizontal bar chart must name the same axis the same way on both backends.
 
-``BarPanelSpec.xlabel`` names the VALUE and ``ylabel`` the CATEGORY regardless of orientation -- that is what
-every horizontal-bar builder in ``charts/`` passes and what matplotlib draws. The plotly branch swapped them,
-so six chart types labelled their value axis "subgroup" / "model" / "metric" in the HTML report while the PNG
-built from the same spec read correctly. A report whose meaning depends on the backend is a defect on its own.
+``BarPanelSpec.xlabel`` names the VALUE and ``ylabel`` the CATEGORY regardless of orientation -- that is what every horizontal-bar builder in ``charts/`` passes
+and what matplotlib draws. The plotly branch swapped them, so six chart types labelled their value axis "subgroup" / "model" / "metric" in the HTML report while
+the PNG built from the same spec read correctly. A report whose meaning depends on the backend is a defect on its own.
 """
 
 from __future__ import annotations

@@ -1,9 +1,8 @@
 """The pre-commit mypy hook runs through py_ci_shared.mypy_gate with a file floor derived from the measured source count.
 
-A bare `python -m mypy` passes on exit status alone, so a run that aborts inside a stub or silently narrows its scope looks
-clean. The floor must sit between 85% and 100% of the files mypy checks (mypy_gate reported 1668 on 2026-09-25; the count
-below is every `.py` under src/mlframe outside the excluded benchmark/profiling trees). Re-measure with
-`python -m py_ci_shared.mypy_gate src/mlframe` when the tree moves out of the band.
+A bare `python -m mypy` passes on exit status alone, so a run that aborts inside a stub or silently narrows its scope looks clean. The floor must sit between
+85% and 100% of the files mypy checks (mypy_gate reported 1668 on 2026-09-25; the count below is every `.py` under src/mlframe outside the excluded
+benchmark/profiling trees). Re-measure with `python -m py_ci_shared.mypy_gate src/mlframe` when the tree moves out of the band.
 """
 
 from __future__ import annotations

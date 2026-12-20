@@ -1,9 +1,7 @@
 """Two disk-path predict contracts.
 
-PRD-10: a `model_names` filter matching nothing fell back to loading every model - a different, unrequested
-prediction served on a WARN.
-PRD-09: the suite-wide ensemble labelled at a fixed 0.5 with a strict `>`, while the per-target ensemble beside it
-used the tuned threshold and `>=`.
+PRD-10: a `model_names` filter matching nothing fell back to loading every model - a different, unrequested prediction served on a WARN. PRD-09: the suite-wide
+ensemble labelled at a fixed 0.5 with a strict `>`, while the per-target ensemble beside it used the tuned threshold and `>=`.
 """
 
 from __future__ import annotations

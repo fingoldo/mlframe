@@ -1,18 +1,15 @@
 """Regression: ``_mrmr_instance_state_size_bytes`` walks EVERY instance attribute, not a stale allowlist.
 
-Pre-fix the estimator walked a hardcoded attribute tuple (``mi_scores_``, ``_selectors_``,
-``_engineered_features_``, ``ranking_``, ``support_``, ``selected_features_``). Audited (grepped the
-whole ``feature_selection/filters`` tree): MRMR never assigns ``mi_scores_``, ``_selectors_``, or
-``ranking_`` ANYWHERE, and ``selected_features_`` is assigned only by OTHER selector classes (ace.py,
-boruta_shap, hybrid_selector.py, shap_proxied_fs, rfecv), never MRMR. So on a REALISTIC fitted MRMR
-instance -- whose actual large fit-time state lives in differently-named attributes such as
-``_engineered_continuous_``, ``fe_rejection_ledger_``, ``mrmr_gains_`` -- the old estimator returned
-~0, making the ``fit_cache_max_mb`` LRU eviction loop a no-op (it never saw the cache as "over budget").
+Pre-fix the estimator walked a hardcoded attribute tuple (``mi_scores_``, ``_selectors_``, ``_engineered_features_``, ``ranking_``, ``support_``,
+``selected_features_``). Audited (grepped the whole ``feature_selection/filters`` tree): MRMR never assigns ``mi_scores_``, ``_selectors_``, or ``ranking_``
+ANYWHERE, and ``selected_features_`` is assigned only by OTHER selector classes (ace.py, boruta_shap, hybrid_selector.py, shap_proxied_fs, rfecv), never MRMR.
+So on a REALISTIC fitted MRMR instance -- whose actual large fit-time state lives in differently-named attributes such as ``_engineered_continuous_``,
+``fe_rejection_ledger_``, ``mrmr_gains_`` -- the old estimator returned ~0, making the ``fit_cache_max_mb`` LRU eviction loop a no-op (it never saw the cache as
+"over budget").
 
-This module pins: (a) the OLD attribute-list approach genuinely returns 0 on a realistic instance shape
-(documents the bug was real), (b) the NEW generic ``vars(instance)`` walk correctly picks up ndarray /
-dict-of-ndarray / list-of-ndarray state under ANY attribute name, and (c) the estimate is a plausible
-match to the true summed ``.nbytes`` on a large known fixture.
+This module pins: (a) the OLD attribute-list approach genuinely returns 0 on a realistic instance shape (documents the bug was real), (b) the NEW generic
+``vars(instance)`` walk correctly picks up ndarray / dict-of-ndarray / list-of-ndarray state under ANY attribute name, and (c) the estimate is a plausible match
+to the true summed ``.nbytes`` on a large known fixture.
 """
 
 from __future__ import annotations
@@ -51,9 +48,8 @@ def _legacy_estimator(instance) -> int:
 
 
 class _RealisticFittedMRMR:
-    """Mimics the state a real MRMR.fit() actually leaves on the instance -- large arrays under names
-    the old allowlist never covered, plus a small ``support_`` (the only allowlisted name MRMR really
-    assigns, but tiny -- a boolean mask over the input feature count)."""
+    """Mimics the state a real MRMR.fit() actually leaves on the instance -- large arrays under names the old allowlist never covered, plus a small ``support_`` (the
+    only allowlisted name MRMR really assigns, but tiny -- a boolean mask over the input feature count)."""
 
     def __init__(self, n_features: int = 50, n_rows: int = 20_000, n_engineered: int = 30):
         # MRMR does assign support_, but it is a tiny boolean mask -- not the dominant footprint.
@@ -125,3 +121,24 @@ def test_generic_walk_never_raises_on_pathological_attributes():
     inst = _Pathological()
     n = _mrmr_instance_state_size_bytes(inst)
     assert n >= np.zeros(10).nbytes + np.zeros(5).nbytes
+
+
+def test_tuple_and_scalar_items_add_nothing_and_arrays_beside_them_still_count():
+    """Rejection-ledger tuples, strings and numbers are skipped before the attribute lookup; arrays in the same list, tuple or dict still count, and an object with an int ``nbytes`` counts."""
+
+    class _Sized:
+        """An object that reports its own byte size."""
+
+        nbytes = 77
+
+    class _Inst:
+        """A fitted-state stand-in mixing records with arrays."""
+
+        def __init__(self):
+            self.records = [("a", "b", 0.1)] * 1000 + [np.zeros(4), _Sized()]
+            self.pair = (np.zeros(3), "tag", 5, None, True, 1.5)
+            self.table = {"x": ("t",), "y": np.zeros(2)}
+            self.name = "mrmr"
+            self.count = 3
+
+    assert _mrmr_instance_state_size_bytes(_Inst()) == np.zeros(4).nbytes + 77 + np.zeros(3).nbytes + np.zeros(2).nbytes

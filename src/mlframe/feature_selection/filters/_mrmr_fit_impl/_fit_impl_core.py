@@ -1,15 +1,11 @@
 """``MRMR._fit_impl`` main fit body for ``mlframe.feature_selection.filters.mrmr``.
 
-Split out of ``mrmr.py`` to keep the parent below the 1k-line monolith
-threshold. ``_fit_impl`` is bound back onto the ``MRMR`` class at the
-parent's module bottom, so call sites that invoke ``self._fit_impl(...)``
-continue to work unchanged.
+Split out of ``mrmr.py`` to keep the parent below the 1k-line monolith threshold. ``_fit_impl`` is bound back onto the ``MRMR`` class at the parent's module
+bottom, so call sites that invoke ``self._fit_impl(...)`` continue to work unchanged.
 
-Heavy lifting: signature/cache key build, content-hash short-circuit,
-sub-sample loop, FE-step orchestration, MI ranking and the per-fold
-selection. Many helpers (logger, signature hashing, target coercion)
-live in the parent and are imported lazily inside this body to avoid the
-``mrmr -> _mrmr_fit_impl -> mrmr`` import cycle.
+Heavy lifting: signature/cache key build, content-hash short-circuit, sub-sample loop, FE-step orchestration, MI ranking and the per-fold selection. Many
+helpers (logger, signature hashing, target coercion) live in the parent and are imported lazily inside this body to avoid the ``mrmr -> _mrmr_fit_impl -> mrmr``
+import cycle.
 """
 
 from __future__ import annotations
@@ -25,9 +21,8 @@ from mlframe.utils.log_throttle import log_throttle  # noqa: F401 - kept as a fa
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
 
-# _pgn_raw_budget re-exported from the ``_assign_support`` sub-split (Tier F) for backward-compat
-# direct imports (e.g. tests/feature_selection/filters/test_mrmr_pgn_engineered_budget.py) that
-# import it from this module's own namespace.
+# _pgn_raw_budget re-exported from the ``_assign_support`` sub-split (Tier F) for backward-compat direct imports (e.g.
+# tests/feature_selection/filters/test_mrmr_pgn_engineered_budget.py) that import it from this module's own namespace.
 from ._assign_support import _pgn_raw_budget  # noqa: F401 - re-exported facade name, imported directly by tests/test_mrmr_pgn_engineered_budget.py
 
 # Above this many bytes of nullable-column data, densify masked columns one-per-``assign`` instead of all at once
@@ -76,10 +71,13 @@ def _fit_impl_scoped(self, X: pd.DataFrame | np.ndarray, y: pd.DataFrame | pd.Se
     from .. import _fe_execution_log as _xlog
 
     self._exec_log_mark = _xlog.mark()  # ``fe_execution_log_`` is the log from here to the end of this fit
+    self._residual_rescue_raws_ = set()  # the raw columns the residual rescue admitted in this fit (``_residual_rescue_stage``): the parsimony pass judges them again
     self.unary_forms_, self.unary_forms_tied_, self._unary_credit_soft_ = {}, {}, set()  # the unary forms the credit detects in this fit (``_fe_unary_credit``); the credit passes add to them
     self._unary_credit_done_key_ = None  # the (columns, target) of the last credit pass of this fit: an identical second pass is skipped
     self._unary_credit_form_objs_ = {}  # the forms the credit calls of this fit found: a later call does not test a column whose form still stands
     self._target_transform_cache_ = None  # the target-transform search runs once per fit (``_target_transform_record``)
+    # The raw-drop verdicts and their subsumers belong to one fit: a refit on other data that inherited them kept raws out of the rescue pools for children it never built.
+    self._raw_redundancy_dropped_, self._raw_redundancy_subsumers_, self._residual_rescue_pruned_raw_, self._redundancy_emptied_raw_ = set(), {}, [], False
     start_background_prewarm()  # one-time numba warmups overlap the first stages instead of stalling the middle of the first fit
     # a frame built from a 2-D array has its float columns strided in memory: made contiguous once here, every later per-column pass is 2-15 times cheaper (a 300000 x 500 fit: 207-219 s -> 158-168 s)
     from .._fast_host_ops import column_contiguous_frame

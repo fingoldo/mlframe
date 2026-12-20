@@ -34,9 +34,8 @@ def mask_signature(mask: np.ndarray) -> str:
 class TargetRows:
     """One label mask applied to the suite's split.
 
-    ``idx[name]`` is the split's index array narrowed to labelled rows (global positions, order kept); ``pos[name]``
-    the positions inside that split's array that survive, so ``split_idx[pos[name]] == idx[name]``. A split the suite
-    does not have is absent from both.
+    ``idx[name]`` is the split's index array narrowed to labelled rows (global positions, order kept); ``pos[name]`` the positions inside that split's array that
+    survive, so ``split_idx[pos[name]] == idx[name]``. A split the suite does not have is absent from both.
     """
 
     signature: str
@@ -45,8 +44,7 @@ class TargetRows:
     pos: Mapping[str, np.ndarray] = field(repr=False)
     n_labelled: Mapping[str, int]
     n_total: Mapping[str, int]
-    # Splits this target does without: too few labelled rows there. A dropped val trains with no val (no early stopping),
-    # a dropped calib skips calibration.
+    # Splits this target does without: too few labelled rows there. A dropped val trains with no val (no early stopping), a dropped calib skips calibration.
     dropped: frozenset = frozenset()
 
     def labelled_share(self, split: str) -> Optional[float]:

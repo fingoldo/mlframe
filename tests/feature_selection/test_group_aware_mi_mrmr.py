@@ -67,9 +67,8 @@ def test_group_aware_demotes_the_leak_feature():
 
 
 def test_group_aware_off_is_noop_and_warns_group_ignored():
-    """With ``strict_groups=False``: groups are ignored (group-naive), ``groups_ignored_=True`` + the
-    warn-only fallback fires (the default flipped to ``strict_groups=True`` -> raise at finding #20;
-    this test exercises the explicit opt-out)."""
+    """With ``strict_groups=False``: groups are ignored (group-naive), ``groups_ignored_=True`` + the warn-only fallback fires (the default flipped to
+    ``strict_groups=True`` -> raise at finding #20; this test exercises the explicit opt-out)."""
     X, y, groups = _panel(2)
     with warnings.catch_warnings(record=True) as rec:
         warnings.simplefilter("always")
@@ -104,10 +103,9 @@ def test_no_harm_single_group_matches_group_naive():
 
 def test_group_aware_keeps_sign_flipping_within_group_signal():
     """biz_value (the case a global-then-DEMEAN approach DROPS but the per-group MI kernel KEEPS): a feature whose
-    within-group slope FLIPS sign across groups still has high per-group MI in EVERY group, so group-aware MRMR retains
-    it. (A demean guard subtracts the group mean and would see ~0 residual association; per-group MI is sign-blind and
-    keeps it. Global MI is also sign-blind, so this pins group-aware as NO-HARM on the sign-flip case, not a regression
-    -- the strictly-better-than-demean claim itself is unit-pinned in ``test_group_mi_kernel.py``.)"""
+    within-group slope FLIPS sign across groups still has high per-group MI in EVERY group, so group-aware MRMR retains it. (A demean guard subtracts the group mean
+    and would see ~0 residual association; per-group MI is sign-blind and keeps it. Global MI is also sign-blind, so this pins group-aware as NO-HARM on the
+    sign-flip case, not a regression -- the strictly-better-than-demean claim itself is unit-pinned in ``test_group_mi_kernel.py``.)"""
     rng = np.random.default_rng(11)
     G, per = 160, 40
     groups = np.repeat(np.arange(G), per)

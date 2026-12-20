@@ -1,7 +1,6 @@
-"""MODELS-11 (2026-08-05 audit): several broad ``except Exception`` handlers across the models cluster
-logged only at DEBUG, inconsistent with sibling broad-excepts in the same package that log at WARNING --
-a real bug in the guarded code could go unnoticed. ``plot_search_state``'s plt.show/pause failure path is
-one of the fixed sites; this test pins it now logs at WARNING.
+"""MODELS-11 (2026-08-05 audit): several broad ``except Exception`` handlers across the models cluster logged only at DEBUG, inconsistent with sibling
+broad-excepts in the same package that log at WARNING -- a real bug in the guarded code could go unnoticed. ``plot_search_state``'s plt.show/pause failure path
+is one of the fixed sites; this test pins it now logs at WARNING.
 """
 
 from __future__ import annotations

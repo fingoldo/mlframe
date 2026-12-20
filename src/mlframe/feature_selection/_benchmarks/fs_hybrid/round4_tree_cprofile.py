@@ -1,9 +1,8 @@
 """Round-4: cProfile the tree-member overhead in HybridSelector.fit (per the per-feature cProfile rule).
 
-Confirms the tree member is not a hidden hotspot: prints the cumulative time of _tree_signals (the shallow GBM fit +
-trees_to_dataframe co-occurrence count) and _admit_tree_products as a share of total fit. The product columns also
-feed the single shared FI pass, so the only NEW cost is the one shallow GBM fit + the pair-count loop -- expected
-to be a small fraction of the member fits (MRMR/shap/boruta dominate).
+Confirms the tree member is not a hidden hotspot: prints the cumulative time of _tree_signals (the shallow GBM fit + trees_to_dataframe co-occurrence count) and
+_admit_tree_products as a share of total fit. The product columns also feed the single shared FI pass, so the only NEW cost is the one shallow GBM fit + the
+pair-count loop -- expected to be a small fraction of the member fits (MRMR/shap/boruta dominate).
 """
 from __future__ import annotations
 import os, sys, cProfile, pstats, io

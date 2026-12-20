@@ -141,15 +141,13 @@ def test_pid_synergy_bonus_changes_selection():
 
 
 def test_cmi_perm_stop_fires_in_live_fit_and_prunes_candidates():
-    """``cmi_perm_stop=True`` must drive the wired CMI-permutation stop INSIDE a live fit: the kernel is consulted from
-    ``evaluation.evaluate_candidate`` and forces ``>=1`` conditionally-insignificant candidate's gain to 0 -- the
-    selection-affecting mechanism. The no-stop default never consults the kernel.
+    """``cmi_perm_stop=True`` must drive the wired CMI-permutation stop INSIDE a live fit: the kernel is consulted from ``evaluation.evaluate_candidate`` and forces
+    ``>=1`` conditionally-insignificant candidate's gain to 0 -- the selection-affecting mechanism. The no-stop default never consults the kernel.
 
-    The over-specified ``support_ changes`` proxy is intentionally NOT asserted here: at the tractable suite size
-    (n<=1500, single-process) MRMR's Fleuret/redundancy pass already drops conditionally-redundant near-duplicates with
-    the stop OFF, so the FINAL support is unchanged -- a fact the sibling ``test_biz_val_filters_mrmr_research_knobs_wired
-    .py`` measures and documents (``identical support_ on both synthetics``). The real wiring contract is that the stop
-    is reached and fires; the kernel's own discrimination win is pinned by ``test_cmi_permutation_stop_kernel_*`` above.
+    The over-specified ``support_ changes`` proxy is intentionally NOT asserted here: at the tractable suite size (n<=1500, single-process) MRMR's
+    Fleuret/redundancy pass already drops conditionally-redundant near-duplicates with the stop OFF, so the FINAL support is unchanged -- a fact the sibling
+    ``test_biz_val_filters_mrmr_research_knobs_wired .py`` measures and documents (``identical support_ on both synthetics``). The real wiring contract is that the
+    stop is reached and fires; the kernel's own discrimination win is pinned by ``test_cmi_permutation_stop_kernel_*`` above.
     """
     from mlframe.feature_selection.filters import _cmi_perm_stop as _cm
 

@@ -1,9 +1,8 @@
 """biz_value test for ``feature_engineering.holiday_calendar_features.holiday_calendar_features``.
 
 Source: av_top3_mini_datahack_timeseries2016.md -- Christmas Eve sales ~70x median attributed to "Christmas
-Sales"/"Year end sales adjustment"; av_top3_xtreme_mlhack_datafest2017.md -- Spanish holiday binary flags plus
-a days-since-last-holiday metric. A generic day-of-week feature carries essentially no information about
-WHICH specific calendar date a demand spike lands on; the holiday/eve flags should.
+Sales"/"Year end sales adjustment"; av_top3_xtreme_mlhack_datafest2017.md -- Spanish holiday binary flags plus a days-since-last-holiday metric. A generic
+day-of-week feature carries essentially no information about WHICH specific calendar date a demand spike lands on; the holiday/eve flags should.
 """
 
 from __future__ import annotations

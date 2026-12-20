@@ -10,8 +10,7 @@ import numpy as np
 import pandas as pd
 import polars as pl
 
-# .utils re-exports from this module; defer the filter_existing import
-# to call sites (line 110, 114) to break the cycle.
+# .utils re-exports from this module; defer the filter_existing import to call sites (line 110, 114) to break the cycle.
 
 logger = logging.getLogger(__name__)
 
@@ -84,26 +83,18 @@ def _process_special_values(
                 if fill_func_name is None:
                     raise ValueError("fill_func_name is required for Polars DataFrames when fill_value is provided")
                 if fill_func_name == "replace":
-                    # For infinities: only ±inf are replaced. Gate to cs.float()
-                    # rather than cs.numeric() because integer columns cannot
-                    # hold ±inf (storage-wise impossible) AND polars 1.x raises
-                    # ``InvalidOperationError: conversion from f64 to i32
-                    # failed ... for [inf, -inf]`` if the replace touches an
-                    # integer column - it tries to cast the search values
-                    # down to the column dtype, which is undefined for inf.
-                    # NaN is preserved here (.replace does not touch NaN);
-                    # callers that also want NaN filled should run
-                    # ``process_nans`` first.
+                    # For infinities: only ±inf are replaced. Gate to cs.float() rather than cs.numeric() because integer columns cannot hold ±inf (storage-wise impossible) AND
+                    # polars 1.x raises ``InvalidOperationError: conversion from f64 to i32 failed ... for [inf, -inf]`` if the replace touches an integer column - it tries to cast
+                    # the search values down to the column dtype, which is undefined for inf. NaN is preserved here (.replace does not touch NaN); callers that also want NaN filled
+                    # should run ``process_nans`` first.
                     df = df.with_columns(cs.float().replace([float("inf"), float("-inf")], fill_value))
                 else:
                     df = df.with_columns(getattr(cs.numeric(), fill_func_name)(fill_value))
             else:
-                # Restrict pandas fill to numeric columns -- mirrors the polars cs.numeric() gate.
-                # Unrestricted df.fillna(0.0) raises on Categorical columns
-                # ("Cannot setitem on a Categorical with a new category").
+                # Restrict pandas fill to numeric columns -- mirrors the polars cs.numeric() gate. Unrestricted df.fillna(0.0) raises on Categorical columns ("Cannot setitem on a
+                # Categorical with a new category").
                 num_cols = df.select_dtypes(include="number").columns  # type: ignore[union-attr]  # is_polars bool flag already excludes the pl.DataFrame arm here
-                # Fill a shallow copy: assigning into the caller's frame changed the train/val frame the caller still held, which the polars
-                # branch never did (audit 27-F9).
+                # Fill a shallow copy: assigning into the caller's frame changed the train/val frame the caller still held, which the polars branch never did (audit 27-F9).
                 df = pd.DataFrame.copy(df, deep=False)
                 if "NaN" in kind or "null" in kind:
                     df[num_cols] = df[num_cols].fillna(fill_value)
@@ -145,13 +136,9 @@ def _scan_special_values(is_polars, expr_func, df, drop_columns, kind):
         if drop_columns:
             # For constant column detection
             if "numeric" in kind:
-                # Numeric constants: min == max would miss all-NaN columns
-                # (``NaN == NaN`` is False under IEEE-754 semantics, so the
-                # comparison silently treats an all-NaN column as non-constant
-                # and leaves it in the frame). Use ``nunique(dropna=False)``
-                # which counts NaN as its own bucket: pure-NaN -> 1, mixed
-                # NaN+value -> 2+, all-equal numeric -> 1. Matches the polars
-                # branch which treats all-NaN columns as constant.
+                # Numeric constants: min == max would miss all-NaN columns (``NaN == NaN`` is False under IEEE-754 semantics, so the comparison silently treats an all-NaN column
+                # as non-constant and leaves it in the frame). Use ``nunique(dropna=False)`` which counts NaN as its own bucket: pure-NaN -> 1, mixed NaN+value -> 2+, all-equal
+                # numeric -> 1. Matches the polars branch which treats all-NaN columns as constant.
                 constant_cols = [col for col in df.select_dtypes(include="number").columns if df[col].nunique(dropna=False) <= 1]
             else:
                 # Categorical constants: n_unique == 1
@@ -275,18 +262,14 @@ def get_categorical_columns(df: pl.DataFrame | pd.DataFrame, include_string: boo
         List of categorical column names
     """
     if isinstance(df, pl.DataFrame):
-        # Function-local import: strategies imports from utils, so a top-level
-        # import here would form a strategies->utils->strategies cycle at module load.
+        # Function-local import: strategies imports from utils, so a top-level import here would form a strategies->utils->strategies cycle at module load.
         from .strategies import get_polars_cat_columns
         if include_string:
             return get_polars_cat_columns(df)
         else:
-            # Also include pl.Enum (instance-level dtype, doesn't
-            # compare ``== pl.Categorical``). Without it, CB confidence
-            # model receives pl.Enum cat columns as numeric features and
-            # raises ``Unsupported data type Enum(...) for a numerical
-            # feature column``. Surfaced default-seed c0043 / c0049 / c0050
-            # (hgb / pl.Enum cat columns + confidence_analysis_cfg=True).
+            # Also include pl.Enum (instance-level dtype, doesn't compare ``== pl.Categorical``). Without it, CB confidence model receives pl.Enum cat columns as numeric
+            # features and raises ``Unsupported data type Enum(...) for a numerical feature column``. Surfaced default-seed c0043 / c0049 / c0050 (hgb / pl.Enum cat columns +
+            # confidence_analysis_cfg=True).
             return [name for name, dtype in df.schema.items() if dtype == pl.Categorical or (hasattr(pl, "Enum") and isinstance(dtype, pl.Enum))]
     elif isinstance(df, pd.DataFrame):
         # Function-local import (see note above) -- breaks strategies↔utils cycle.
@@ -296,11 +279,9 @@ def get_categorical_columns(df: pl.DataFrame | pd.DataFrame, include_string: boo
         else:
             return list(df.select_dtypes(include=["category"]).columns)
     else:
-        # A bare ndarray (or any other non-DataFrame carrier) has no column names/dtypes to inspect --
-        # e.g. a pre_pipeline that outputs numpy (sklearn's default array output) reaches confidence-
-        # analysis with a transformed ndarray test split. No categorical columns are determinable
-        # without frame metadata, so return empty rather than crash (fuzz c0097: 'numpy.ndarray' object
-        # has no attribute 'select_dtypes').
+        # A bare ndarray (or any other non-DataFrame carrier) has no column names/dtypes to inspect -- e.g. a pre_pipeline that outputs numpy (sklearn's default array
+        # output) reaches confidence-analysis with a transformed ndarray test split. No categorical columns are determinable without frame metadata, so return empty
+        # rather than crash (fuzz c0097: 'numpy.ndarray' object has no attribute 'select_dtypes').
         return []
 
 
@@ -319,23 +300,17 @@ def remove_constant_columns(df: pl.DataFrame | pd.DataFrame, verbose: int = 1) -
         - Numeric columns: where min == max
         - Non-numeric columns: where n_unique == 1
 
-    Duplicates ``pyutilz.data.polarslib.drop_constant_columns`` (canonical
-    implementation upstream). Kept in-tree for the mlframe-internal pandas
-    code path and the polars eq_missing variant; consolidation requires an
-    upstream pyutilz PR + version pin, deferred to that follow-up.
+    Duplicates ``pyutilz.data.polarslib.drop_constant_columns`` (canonical implementation upstream). Kept in-tree for the mlframe-internal pandas code path and the
+    polars eq_missing variant; consolidation requires an upstream pyutilz PR + version pin, deferred to that follow-up.
     """
     is_polars = isinstance(df, pl.DataFrame)
 
     if is_polars:
-        # Process numeric columns (min == max). For an all-NULL numeric column
-        # both min() and max() return None, and plain `None == None` in polars
-        # is `null` (not True) -> the column slips past `min == max`. Use
-        # `eq_missing` which treats null==null as True, collapsing "constant"
-        # and "all-null" into one check without an OR branch. Same cost as
-        # `min == max` alone (~1ms on 600k x 6; eq_missing is actually
+        # Process numeric columns (min == max). For an all-NULL numeric column both min() and max() return None, and plain `None == None` in polars is `null` (not True)
+        # -> the column slips past `min == max`. Use `eq_missing` which treats null==null as True, collapsing "constant" and "all-null" into one check without an OR
+        # branch. Same cost as `min == max` alone (~1ms on 600k x 6; eq_missing is actually
         # marginally cheaper than the | null_count variant). Discovered
-        # Surfaced by a pandas->parquet->polars + inject_degenerate combo
-        # -> robust_scale crashed on NoneType-NoneType).
+        # Surfaced by a pandas->parquet->polars + inject_degenerate combo -> robust_scale crashed on NoneType-NoneType).
         df = _process_special_values(
             df=df,
             expr_func=lambda: cs.numeric().min().eq_missing(cs.numeric().max()),
@@ -353,22 +328,14 @@ def remove_constant_columns(df: pl.DataFrame | pd.DataFrame, verbose: int = 1) -
             verbose=verbose,
         )
     else:
-        # Pandas: match Polars semantics (min==max for numeric; n_unique==1 for others).
-        # Per-column loop measured faster than df.agg(['min','max']).
+        # Pandas: match Polars semantics (min==max for numeric; n_unique==1 for others). Per-column loop measured faster than df.agg(['min','max']).
         numeric_cols = df.select_dtypes(include="number").columns  # type: ignore[union-attr]  # is_polars bool flag already excludes the pl.DataFrame arm here
-        # perf: fuse the per-column min/max into ONE numpy
-        # ``nanmin``/``nanmax`` pass over the raw ndarray instead of pandas
-        # ``Series.min()`` + ``Series.max()`` (two reductions, each with pandas
-        # per-call dispatch + nan-masking overhead) PLUS a third
-        # ``Series.isna().all()`` scan for the all-NaN case. ``nanmin``/``nanmax``
-        # ignore NaN exactly like pandas min/max, AND return NaN iff the column
-        # is all-NaN -- so ``nanmin == nanmax`` catches the constant case and the
-        # ``nan == nan`` (both NaN) check catches the all-NaN case in the same two
-        # reductions, dropping the separate ``isna().all()`` pass. Bit-identical
-        # to the prior (constant) + (all-NaN) union across const/all-NaN/mixed-NaN/
-        # int/inf columns. Bench 200k x 200 (10% const, 10% all-NaN): 170.8ms ->
-        # 43.1ms (3.96x). Falls back to the pandas reductions if ``to_numpy()``
-        # yields a non-numeric (object) array that numpy nan-reductions reject.
+        # perf: fuse the per-column min/max into ONE numpy ``nanmin``/``nanmax`` pass over the raw ndarray instead of pandas ``Series.min()`` + ``Series.max()`` (two
+        # reductions, each with pandas per-call dispatch + nan-masking overhead) PLUS a third ``Series.isna().all()`` scan for the all-NaN case. ``nanmin``/``nanmax``
+        # ignore NaN exactly like pandas min/max, AND return NaN iff the column is all-NaN -- so ``nanmin == nanmax`` catches the constant case and the ``nan == nan``
+        # (both NaN) check catches the all-NaN case in the same two reductions, dropping the separate ``isna().all()`` pass. Bit-identical to the prior (constant) +
+        # (all-NaN) union across const/all-NaN/mixed-NaN/ int/inf columns. Bench 200k x 200 (10% const, 10% all-NaN): 170.8ms -> 43.1ms (3.96x). Falls back to the pandas
+        # reductions if ``to_numpy()`` yields a non-numeric (object) array that numpy nan-reductions reject.
         constant_num_cols = []
         for col in numeric_cols:
             arr = df[col].to_numpy()
@@ -377,8 +344,7 @@ def remove_constant_columns(df: pl.DataFrame | pd.DataFrame, verbose: int = 1) -
                 continue
             try:
                 with warnings.catch_warnings():
-                    # nanmin/nanmax warn "All-NaN slice encountered" on all-NaN
-                    # columns -- that's the intended constant-detection case here.
+                    # nanmin/nanmax warn "All-NaN slice encountered" on all-NaN columns -- that's the intended constant-detection case here.
                     warnings.simplefilter("ignore", RuntimeWarning)
                     mn = np.nanmin(arr)
                     mx = np.nanmax(arr)
@@ -419,59 +385,39 @@ def batch_scan_constants_and_inf_polars(
 ) -> dict:
     """Single-pass polars scan for constant + infinite-bearing column detection.
 
-    Replaces three separate ``df.select(...)`` passes (one each for
-    ``cs.numeric().is_infinite().sum()``, ``cs.numeric().min().eq_missing(max())``
-    and ``cs.by_dtype(String, Categorical).n_unique() == 1``) with a single
-    ``df.select(...)`` that bundles every aggregation. polars' query planner
-    can fuse the scans into one data sweep, which materially helps when the
-    frame is wide (post-polars-ds-pipeline + polynomial features can push
-    column counts into the thousands). A profile attributed 60.7s
-    cumulative across the three sequential ``_process_special_values``
-    calls in ``preprocess_dataframe``; the combined query is ~1.15x faster
-    on synthetic 200k x 205 frames and proportionally larger on real-world
-    wide post-pipeline frames where the constant-overhead per scan
-    dominates.
+    Replaces three separate ``df.select(...)`` passes (one each for ``cs.numeric().is_infinite().sum()``, ``cs.numeric().min().eq_missing(max())`` and
+    ``cs.by_dtype(String, Categorical).n_unique() == 1``) with a single ``df.select(...)`` that bundles every aggregation. polars' query planner can fuse the scans
+    into one data sweep, which materially helps when the frame is wide (post-polars-ds-pipeline + polynomial features can push column counts into the thousands). A
+    profile attributed 60.7s cumulative across the three sequential ``_process_special_values`` calls in ``preprocess_dataframe``; the combined query is ~1.15x
+    faster on synthetic 200k x 205 frames and proportionally larger on real-world wide post-pipeline frames where the constant-overhead per scan dominates.
 
     Returns a dict with keys:
-      * ``constant_numeric``: list[str] of numeric column names with min==max
-        (treating null==null as constant, so all-null numeric columns count).
-        Only populated when ``detect_constant_numeric=True``.
-      * ``constant_nonnumeric``: list[str] of string/categorical columns with
-        ``n_unique == 1``. Only populated when ``detect_constant_nonnumeric=True``.
-      * ``inf_counts``: dict[str, int] mapping numeric column name -> count of
-        +/-inf rows. Only populated when ``detect_inf=True``. Filtered to
-        columns with count > 0.
+      * ``constant_numeric``: list[str] of numeric column names with min==max (treating null==null as constant, so all-null numeric columns count). Only populated
+        when ``detect_constant_numeric=True``.
+      * ``constant_nonnumeric``: list[str] of string/categorical columns with ``n_unique == 1``. Only populated when ``detect_constant_nonnumeric=True``.
+      * ``inf_counts``: dict[str, int] mapping numeric column name -> count of +/-inf rows. Only populated when ``detect_inf=True``. Filtered to columns with count
+        > 0.
 
-    Empty (zero-detection-flag) requests still return the dict skeleton so
-    callers can unconditionally read the keys.
+    Empty (zero-detection-flag) requests still return the dict skeleton so callers can unconditionally read the keys.
 
-    bench-attempt-rejected (cross-stage fusion): feeding this scan's min/max
-    into ``_select_scalable_numeric_columns`` (the scaler-boundary stat sweep)
-    to share one pass was rejected -- the two run on DIFFERENT frames. This
-    scan runs in ``preprocess_dataframe`` (which then drops constant cols,
-    replaces inf with 0.0, casts float32) and the scalable check runs later on
-    the post-split train frame; reusing stale stats would alter the selected
-    scalable-column set (selection-altering, forbidden). The intra-function
-    fusion stays inside each sweep instead.
+    bench-attempt-rejected (cross-stage fusion): feeding this scan's min/max into ``_select_scalable_numeric_columns`` (the scaler-boundary stat sweep) to share one
+    pass was rejected -- the two run on DIFFERENT frames. This scan runs in ``preprocess_dataframe`` (which then drops constant cols, replaces inf with 0.0, casts
+    float32) and the scalable check runs later on the post-split train frame; reusing stale stats would alter the selected scalable-column set (selection-altering,
+    forbidden). The intra-function fusion stays inside each sweep instead.
     """
     out: dict = {"constant_numeric": [], "constant_nonnumeric": [], "inf_counts": {}}
     if not isinstance(df, pl.DataFrame) or cs is None:
         return out
     exprs = []
-    # Prefix-based parsing on result row: unique per kind so a real column
-    # named ``foo`` cannot collide with our scan output. The prefixes use an
-    # ``__mlf__`` marker that cannot clash with any sane real column name.
+    # Prefix-based parsing on result row: unique per kind so a real column named ``foo`` cannot collide with our scan output. The prefixes use an ``__mlf__`` marker
+    # that cannot clash with any sane real column name.
     _PFX_INF = "__mlf_inf__"
     _PFX_CN = "__mlf_cn__"
     _PFX_CS = "__mlf_cs__"
-    # perf: cache ``cs.numeric()`` so it's constructed once
-    # instead of up to 3 times across the inf+min+max expressions. The
-    # downstream selector ops (is_infinite, sum, min, max, eq_missing)
-    # all derive from the cached selector. Saves ~0.5us per call site
-    # in selector dispatch overhead. Bench c0013-shape 100k x 30 frame:
-    # 23.2ms -> 23.0ms (1.01x; selector-build is a tiny slice of total
-    # cost, the polars internal sweep dominates). Shipped anyway because
-    # there's no downside and the code is shorter.
+    # perf: cache ``cs.numeric()`` so it's constructed once instead of up to 3 times across the inf+min+max expressions. The downstream selector ops (is_infinite,
+    # sum, min, max, eq_missing) all derive from the cached selector. Saves ~0.5us per call site in selector dispatch overhead. Bench c0013-shape 100k x 30 frame:
+    # 23.2ms -> 23.0ms (1.01x; selector-build is a tiny slice of total cost, the polars internal sweep dominates). Shipped anyway because there's no downside and the
+    # code is shorter.
     num_sel = cs.numeric() if (detect_inf or detect_constant_numeric) else None
     if detect_inf:
         assert num_sel is not None  # guaranteed by the ``detect_inf or detect_constant_numeric`` construction above
@@ -480,17 +426,10 @@ def batch_scan_constants_and_inf_polars(
         assert num_sel is not None  # guaranteed by the ``detect_inf or detect_constant_numeric`` construction above
         exprs.append(num_sel.min().eq_missing(num_sel.max()).name.prefix(_PFX_CN))
     if detect_constant_nonnumeric:
-        # bench-attempt-rejected: tried replacing
-        # ``n_unique() == 1`` with ``min().eq_missing(max())`` to avoid
-        # the hashset build for the constant-string detection. Bench at
-        # 100k x 30 (15 num + 15 low-card cats / strings): 0.77x
-        # REGRESSION on the low-cardinality categorical case (n_unique
-        # on a Categorical with ~8 unique values is a dict-lookup-fast
-        # path; min/max requires scanning all 100k values to find the
-        # lex extremes). Only wins on high-cardinality string cols
-        # (1.30x). The Categorical fast-path beats the min/max scan on
-        # the common cat_feature_count axis (low cardinality), so kept
-        # n_unique here.
+        # bench-attempt-rejected: tried replacing ``n_unique() == 1`` with ``min().eq_missing(max())`` to avoid the hashset build for the constant-string detection. Bench
+        # at 100k x 30 (15 num + 15 low-card cats / strings): 0.77x REGRESSION on the low-cardinality categorical case (n_unique on a Categorical with ~8 unique values is
+        # a dict-lookup-fast path; min/max requires scanning all 100k values to find the lex extremes). Only wins on high-cardinality string cols (1.30x). The Categorical
+        # fast-path beats the min/max scan on the common cat_feature_count axis (low cardinality), so kept n_unique here.
         exprs.append((cs.by_dtype(pl.String, pl.Categorical).n_unique() == 1).name.prefix(_PFX_CS))
     if not exprs:
         return out
@@ -521,7 +460,6 @@ __all__ = [
     "get_numeric_columns",
     "get_categorical_columns",
     "remove_constant_columns",
-    # filter_existing lives in .utils (lazy-imported here to break a cycle); not a
-    # module-level attribute of _nan_processing, so it must not be in this __all__.
+    # filter_existing lives in .utils (lazy-imported here to break a cycle); not a module-level attribute of _nan_processing, so it must not be in this __all__.
     "batch_scan_constants_and_inf_polars",
 ]

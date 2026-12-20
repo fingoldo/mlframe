@@ -17,8 +17,7 @@ def load_metadata_file(metadata_file: str, kind: str, caller: str) -> Any:
     Every kind, ``joblib`` included, needs a matching sha256 sidecar unless ``MLFRAME_ALLOW_UNVERIFIED_PICKLE`` opts in (DESER-07: joblib metadata
     used to load before any check).
     """
-    # One read: the digest is checked against these bytes and the same bytes are unpickled, so a payload swapped on disk
-    # between the check and the load cannot pass.
+    # One read: the digest is checked against these bytes and the same bytes are unpickled, so a payload swapped on disk between the check and the load cannot pass.
     try:
         with open(metadata_file, "rb") as f:
             raw = f.read()

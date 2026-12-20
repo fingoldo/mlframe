@@ -5,9 +5,8 @@ Run: python -m mlframe.feature_selection.shap_proxied_fs._benchmarks.profile_cor
 Two measurements per the gt_02 plan sec 4 step 4:
   1. Isolated ``least_core_allocation`` LP cost across k in {10, 20, 30} players x n_coalitions in
      {256, 512, 1024} (the cost driver is n_coalitions x O(n) proxy-loss evals + one HiGHS LP).
-  2. End-to-end ``ShapProxiedFS.fit`` wall, ``refine_mode="core"`` vs ``"greedy"``, on a fixture sized
-     to produce k~17 winning members -- the gt_02 target: core wall <= greedy wall (greedy pays k^2
-     honest FITS across its stage-2b single-drop rounds; core pays sampled proxy evals + ONE honest fit).
+  2. End-to-end ``ShapProxiedFS.fit`` wall, ``refine_mode="core"`` vs ``"greedy"``, on a fixture sized to produce k~17 winning members -- the gt_02 target: core
+     wall <= greedy wall (greedy pays k^2 honest FITS across its stage-2b single-drop rounds; core pays sampled proxy evals + ONE honest fit).
 """
 from __future__ import annotations
 from typing import Any, cast

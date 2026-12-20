@@ -1,11 +1,9 @@
 """The kernel-tuning init retry budget must count consecutive failures, not failures forever.
 
-`get_kernel_tuning_cache` retries a failing `KernelTuningCache()` construction three times rather than
-latching on the first fault, because the realistic causes (a concurrently-rewritten tuning JSON, a Windows
-file lock, a transient nvidia-smi fault) are momentary. But `_INIT_ATTEMPTS` was a monotone process-lifetime
-counter reset only by `_reset_for_tests()`, so three UNRELATED faults hours apart exhausted a budget sized
-for one persistent breakage -- and every one of the package's kernel-tuning dispatch sites then fell back to
-hardcoded defaults for the rest of the process, which is exactly what the retry exists to prevent.
+`get_kernel_tuning_cache` retries a failing `KernelTuningCache()` construction three times rather than latching on the first fault, because the realistic causes
+(a concurrently-rewritten tuning JSON, a Windows file lock, a transient nvidia-smi fault) are momentary. But `_INIT_ATTEMPTS` was a monotone process-lifetime
+counter reset only by `_reset_for_tests()`, so three UNRELATED faults hours apart exhausted a budget sized for one persistent breakage -- and every one of the
+package's kernel-tuning dispatch sites then fell back to hardcoded defaults for the rest of the process, which is exactly what the retry exists to prevent.
 """
 
 from __future__ import annotations

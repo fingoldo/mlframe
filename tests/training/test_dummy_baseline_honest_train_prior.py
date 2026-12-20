@@ -2,9 +2,8 @@
 HONEST no-skill floor fit on the TRAIN marginal only (never the eval split's own class
 marginal). The eval-distribution reference is surfaced separately as ``oracle_prior``.
 
-Guards against the eval-peek foot-gun where ``prior`` / ``most_frequent`` were built from
-``_prior_from(val_y)`` / ``_prior_from(test_y)`` -- a label-informed, optimistic floor the
-model itself never saw.
+Guards against the eval-peek foot-gun where ``prior`` / ``most_frequent`` were built from ``_prior_from(val_y)`` / ``_prior_from(test_y)`` -- a label-informed,
+optimistic floor the model itself never saw.
 """
 
 from __future__ import annotations

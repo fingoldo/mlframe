@@ -1,18 +1,13 @@
 """Isolated bench: per-class post-hoc calibration METHOD for the multiclass / multilabel path.
 
-The production multi-output calibrator (``_PerClassIsotonicCalibrator`` in
-``training/_calibration_models.py``, reached from ``training/evaluation.post_calibrate_model``
-for any ``(N, K!=2)`` probability matrix) now defaults to ``method="sigmoid"``; that default was
-chosen from this bench and the file stays as a re-runnable check (01-F5).
-Isotonic is a free-form monotone step map: on SMALL calibration folds it interpolates the
-training calibration and overfits, generalising worse on held-out data than the 2-parameter
-Platt/sigmoid map. The binary path CHOOSES between sigmoid and isotonic
-(``pick_best_calibrator``). This bench measures honest held-out mean-per-class ECE for
-``method='isotonic'`` vs ``method='sigmoid'``.
+The production multi-output calibrator (``_PerClassIsotonicCalibrator`` in ``training/_calibration_models.py``, reached from
+``training/evaluation.post_calibrate_model`` for any ``(N, K!=2)`` probability matrix) now defaults to ``method="sigmoid"``; that default was chosen from this
+bench and the file stays as a re-runnable check (01-F5). Isotonic is a free-form monotone step map: on SMALL calibration folds it interpolates the training
+calibration and overfits, generalising worse on held-out data than the 2-parameter Platt/sigmoid map. The binary path CHOOSES between sigmoid and isotonic
+(``pick_best_calibrator``). This bench measures honest held-out mean-per-class ECE for ``method='isotonic'`` vs ``method='sigmoid'``.
 
 Metric: mean over classes of held-out ECE (10 equal-width bins) of the calibrated one-vs-rest
-probability column. Calibrator fit on a CALIB slice, scored on a DISJOINT held-out slice.
-Lower is better. 5 synthetic scenarios x 3 seeds.
+probability column. Calibrator fit on a CALIB slice, scored on a DISJOINT held-out slice. Lower is better. 5 synthetic scenarios x 3 seeds.
 
 Run: python -m mlframe.calibration._benchmarks.bench_per_class_method_isotonic_vs_sigmoid [--out PATH.json]
 (no file is written unless --out is given, 01-F7)
@@ -79,8 +74,7 @@ def _fit_sigmoid(p: Any, y: Any) -> Any:
 
 def _scenario(name: str, rng: Any, n: int, K: int) -> Any:
     """Return (scores_NK, labels_N) where scores are MISCALIBRATED multiclass probs."""
-    # True latent logits; produce a label, then a DISTORTED score matrix simulating an
-    # over/under-confident base model.
+    # True latent logits; produce a label, then a DISTORTED score matrix simulating an over/under-confident base model.
     W = rng.normal(size=(K, 4))
     Xf = rng.normal(size=(n, 4))
     logits = Xf @ W.T

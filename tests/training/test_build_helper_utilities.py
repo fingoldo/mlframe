@@ -53,10 +53,8 @@ def test_init_defaults_preserves_user_values():
     p, r, m = _initialize_training_defaults(user_p, user_r, user_m)
     assert p is user_p
     assert r is user_r
-    # ``mrmr_kwargs`` is shallow-merged with the function's defaults
-    # (``fe_max_steps`` / ``verbose`` / ``max_runtime_mins`` / ``n_workers``)
-    # so the user value takes priority but the other defaults fill in. The
-    # returned dict carries the user's value plus the gap-filled defaults.
+    # ``mrmr_kwargs`` is shallow-merged with the function's defaults (``fe_max_steps`` / ``verbose`` / ``max_runtime_mins`` / ``n_workers``) so the user value takes
+    # priority but the other defaults fill in. The returned dict carries the user's value plus the gap-filled defaults.
     assert m["n_workers"] == 99
     assert "fe_max_steps" in m
     assert "max_runtime_mins" in m
@@ -154,9 +152,8 @@ def _inner_rfecv(selector):
 
 
 def test_build_pre_pipelines_rfecv_merge():
-    # The suite-level overrides apply ``leakage_corr_threshold`` /
-    # ``mbh_adaptive_threshold`` to the RFECV instance via setattr; we need a
-    # real attribute-settable stand-in rather than a bare string.
+    # The suite-level overrides apply ``leakage_corr_threshold`` / ``mbh_adaptive_threshold`` to the RFECV instance via setattr; we need a real attribute-settable
+    # stand-in rather than a bare string.
     """Build pre pipelines rfecv merge."""
     class _FakeRFECV:
         """Groups tests covering fake r f e c v."""
@@ -223,9 +220,8 @@ def test_build_pre_pipelines_custom():
         mrmr_kwargs={},
         custom_pre_pipelines={"my_pca": dummy},
     )
-    # Custom pre-pipelines are cloned before insertion (see test_fs5_*
-    # contract); the inserted instance is a clone, not the original. Verify
-    # the right shape lands in the output rather than object identity.
+    # Custom pre-pipelines are cloned before insertion (see test_fs5_* contract); the inserted instance is a clone, not the original. Verify the right shape lands in
+    # the output rather than object identity.
     assert any(isinstance(p, DummyTrans) for p in pipes)
     assert "my_pca " in names
 

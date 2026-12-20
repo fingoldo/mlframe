@@ -1,12 +1,9 @@
 """Unit + biz_value coverage for ``mlframe.training.pipeline._categorical_composite_fe``.
 
-The underlying tricks (``categorical_powerset_concat`` / ``auto_concat_categorical_groups``)
-already have their own biz_value tests at the function level
-(``tests/feature_engineering/test_biz_val_categorical_powerset_concat.py`` /
-``test_biz_val_categorical_group_concat.py``). This file covers what's NEW here: the suite-wiring
-layer (schema alignment across train/val/test, the opt-in/no-op gate, the source-column safety
-cap, and predict-time replay producing byte-identical composite columns from persisted metadata) --
-plus one biz_value test proving the WIRED module (not just the isolated trick) recovers a
+The underlying tricks (``categorical_powerset_concat`` / ``auto_concat_categorical_groups``) already have their own biz_value tests at the function level
+(``tests/feature_engineering/test_biz_val_categorical_powerset_concat.py`` / ``test_biz_val_categorical_group_concat.py``). This file covers what's NEW here:
+the suite-wiring layer (schema alignment across train/val/test, the opt-in/no-op gate, the source-column safety cap, and predict-time replay producing
+byte-identical composite columns from persisted metadata) -- plus one biz_value test proving the WIRED module (not just the isolated trick) recovers a
 pairwise-only signal a raw-columns-only baseline can't.
 """
 
@@ -112,11 +109,9 @@ def test_replay_categorical_composite_fe_noop_without_persisted_metadata():
 
 
 def test_biz_val_categorical_composite_wiring_recovers_pairwise_signal():
-    """The composite columns this module GENERATES (via its public apply/replay API, not the raw
-    trick functions directly) must let a linear model recover a target that's a pure function of the
-    (a, b) PAIR -- structureless along either marginal, so a raw-columns-only one-hot baseline is
-    a spurious marginal correlation (finite-sample coin-flip imbalance per level, not real signal)
-    while the wired composite recovers the mapping exactly. Thresholds set from measured values
+    """The composite columns this module GENERATES (via its public apply/replay API, not the raw trick functions directly) must let a linear model recover a target
+    that's a pure function of the (a, b) PAIR -- structureless along either marginal, so a raw-columns-only one-hot baseline is a spurious marginal correlation
+    (finite-sample coin-flip imbalance per level, not real signal) while the wired composite recovers the mapping exactly. Thresholds set from measured values
     across seeds 5-7 (raw: 0.687-0.74; composite: 1.0 every time) with headroom on both sides."""
     rng = np.random.default_rng(5)
     n = 3000

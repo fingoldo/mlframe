@@ -26,6 +26,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
@@ -645,7 +646,7 @@ def honest_validated_null_columns_fused_dev(
     yc_all_h = np.asarray(y_codes, dtype=np.int64)
     perms_h = np.asarray(perms, dtype=np.int64)
     C = int(n_classes_total)
-    if not np.isfinite(raw).all() or (yr_all_h < 0).any() or (yr_all_h >= C).any() or (yc_all_h < 0).any() or (yc_all_h >= C).any():
+    if not all_finite(raw) or (yr_all_h < 0).any() or (yr_all_h >= C).any() or (yc_all_h < 0).any() or (yc_all_h >= C).any():
         return None
     n = raw.shape[0]
     P, k = perms_h.shape[0], int(length_of(is_cont))

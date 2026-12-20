@@ -1,15 +1,13 @@
 """Incremental margin cache: parity + speedup tests for beam_search / greedy_forward.
 
-Beam / greedy expand candidate subsets by one feature at a time. The ``_Evaluator``
-now caches the per-subset margin vector so each (parent, +j) child is scored by a
-single O(n) vector add instead of recomputing ``phi[:, full_subset].sum(axis=1)``.
+Beam / greedy expand candidate subsets by one feature at a time. The ``_Evaluator`` now caches the per-subset margin vector so each (parent, +j) child is scored
+by a single O(n) vector add instead of recomputing ``phi[:, full_subset].sum(axis=1)``.
 Tests pin:
 
   - bit-identical top-N vs the prior reduce-from-scratch path (float64 round-off);
   - the incremental key insertion preserves sorted-tuple invariant;
-  - on a regime where beam fires (width=50, max_card=12), incremental wall is
-    materially faster than the prior implementation (run-once smoke; speedup
-    factor is captured but not bit-pinned to avoid bench flakiness).
+  - on a regime where beam fires (width=50, max_card=12), incremental wall is materially faster than the prior implementation (run-once smoke; speedup factor is
+    captured but not bit-pinned to avoid bench flakiness).
 """
 
 from __future__ import annotations

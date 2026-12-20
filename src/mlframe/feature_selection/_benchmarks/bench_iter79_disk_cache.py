@@ -1,9 +1,8 @@
 """iter79 bench: disk cache hit/miss A/B at compact-C3 scale.
 
-Measures the OOF-SHAP wall-clock saving on the second fit when the cache is enabled. Compact-C3
-(width=2000, n_rows=4000) keeps the bench under the 180 s budget while still putting OOF-SHAP at
-several seconds per fit so the hit/miss delta is unambiguous. The chosen-subset bit-identity check
-is the strictest gate: if any post-cache stage drifts the cache is wrong.
+Measures the OOF-SHAP wall-clock saving on the second fit when the cache is enabled. Compact-C3 (width=2000, n_rows=4000) keeps the bench under the 180 s budget
+while still putting OOF-SHAP at several seconds per fit so the hit/miss delta is unambiguous. The chosen-subset bit-identity check is the strictest gate: if any
+post-cache stage drifts the cache is wrong.
 
 Run:  python -m mlframe.feature_selection._benchmarks.bench_iter79_disk_cache
 """

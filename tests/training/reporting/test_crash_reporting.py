@@ -1,9 +1,7 @@
 """Unit tests for mlframe.training.crash_reporting.
 
-Covers the single public symbol ``enable_crash_reporting`` (no other ``def``-level public
-helpers in the module). Exercises idempotency, the Windows-only SetErrorMode path,
-the cross-platform faulthandler wiring, and the failure-tolerance contract (the toggle
-must never raise; it only ever returns True/False).
+Covers the single public symbol ``enable_crash_reporting`` (no other ``def``-level public helpers in the module). Exercises idempotency, the Windows-only
+SetErrorMode path, the cross-platform faulthandler wiring, and the failure-tolerance contract (the toggle must never raise; it only ever returns True/False).
 """
 
 from __future__ import annotations
@@ -17,9 +15,8 @@ import pytest
 
 @pytest.fixture
 def crash_reporting_module():
-    """Re-import the module fresh with the snapshot+restore pattern so the
-    module-level ``_ENABLED`` flag does not leak across tests. Per CLAUDE.md
-    test-pollution rules, snapshot and restore rather than del-from-sys.modules.
+    """Re-import the module fresh with the snapshot+restore pattern so the module-level ``_ENABLED`` flag does not leak across tests. Per CLAUDE.md test-pollution
+    rules, snapshot and restore rather than del-from-sys.modules.
     """
     import mlframe.training.crash_reporting as cr
 
@@ -42,8 +39,7 @@ def test_enable_returns_bool(crash_reporting_module):
 def test_enable_idempotent_second_call_short_circuits(crash_reporting_module, monkeypatch):
     """Second invocation must return True without doing work again — `_ENABLED` guard.
 
-    Wire faulthandler.enable to a counter so we can assert it was invoked at most once
-    across two ``enable_crash_reporting`` calls.
+    Wire faulthandler.enable to a counter so we can assert it was invoked at most once across two ``enable_crash_reporting`` calls.
     """
     cr = crash_reporting_module
 
@@ -112,8 +108,7 @@ def test_enable_falls_back_to_fd_2_when_stream_has_no_fileno(crash_reporting_mod
         """Record."""
         invocations.append(file)
         if file != 2 and not isinstance(file, int):
-            # The first call (with the broken stream) raised UnsupportedOperation in
-            # the .fileno() check path; here we make the SECOND call (with fd=2) succeed.
+            # The first call (with the broken stream) raised UnsupportedOperation in the .fileno() check path; here we make the SECOND call (with fd=2) succeed.
             raise io.UnsupportedOperation("no fileno")
 
     import faulthandler
@@ -190,9 +185,8 @@ def test_enable_calls_seterrormode_on_windows(crash_reporting_module, monkeypatc
 
 
 def test_enable_skips_seterrormode_off_windows(crash_reporting_module, monkeypatch):
-    """When ``sys.platform != 'win32'`` the SetErrorMode branch must not run. We can
-    simulate non-Windows by patching sys.platform; the test passes if no AttributeError
-    on ``ctypes.windll`` ever surfaces (which would happen on Linux if the branch ran).
+    """When ``sys.platform != 'win32'`` the SetErrorMode branch must not run. We can simulate non-Windows by patching sys.platform; the test passes if no
+    AttributeError on ``ctypes.windll`` ever surfaces (which would happen on Linux if the branch ran).
     """
     cr = crash_reporting_module
     monkeypatch.setattr(sys, "platform", "linux")

@@ -1,7 +1,6 @@
 """Direct unit coverage for ``_fe_linear_explainability.raws_linearly_explain_y`` (mrmr_audit_2026-07-20
 test_coverage.md #11). Only exercised transitively via full MRMR fits before this file -- pins the
-regression R^2 threshold, the classification always-False contract, and the degenerate-input
-best-effort-False fallback directly."""
+regression R^2 threshold, the classification always-False contract, and the degenerate-input best-effort-False fallback directly."""
 
 from __future__ import annotations
 
@@ -12,8 +11,7 @@ from mlframe.feature_selection.filters._fe_linear_explainability import raws_lin
 
 
 class TestRegressionKnownLinearSignal:
-    """A cleanly linear regression target must be recovered as 'linearly explained' (True); a
-    genuinely nonlinear target must not."""
+    """A cleanly linear regression target must be recovered as 'linearly explained' (True); a genuinely nonlinear target must not."""
 
     def test_clean_linear_target_returns_true(self):
         """y = 2*a + 3*b + tiny noise -- a plain linear fit should trivially clear the default threshold."""
@@ -26,8 +24,7 @@ class TestRegressionKnownLinearSignal:
         assert raws_linearly_explain_y(X, pd.Series(y)) is True
 
     def test_nonlinear_target_returns_false(self):
-        """y = sin(a) * b (genuinely nonlinear interaction) -- a plain linear fit should NOT clear
-        the threshold, so nonlinear FE passes must still run."""
+        """y = sin(a) * b (genuinely nonlinear interaction) -- a plain linear fit should NOT clear the threshold, so nonlinear FE passes must still run."""
         rng = np.random.default_rng(1)
         n = 500
         a = rng.uniform(-3, 3, n)
@@ -47,8 +44,7 @@ class TestRegressionKnownLinearSignal:
 
 
 class TestClassificationAlwaysFalse:
-    """Classification targets always return False regardless of how linearly-separable the raws are
-    -- the R^2-style shortcut is regression-only by construction."""
+    """Classification targets always return False regardless of how linearly-separable the raws are -- the R^2-style shortcut is regression-only by construction."""
 
     def test_binary_classification_returns_false_even_when_linearly_separable(self):
         """A perfectly linearly-separable binary target must still return False (operators must run)."""
@@ -70,8 +66,7 @@ class TestClassificationAlwaysFalse:
 
 
 class TestDegenerateInputsReturnFalse:
-    """Best-effort contract: any failure/degenerate input returns False (run the passes -- correctness
-    over the optimisation), never raises."""
+    """Best-effort contract: any failure/degenerate input returns False (run the passes -- correctness over the optimisation), never raises."""
 
     def test_non_dataframe_x_returns_false(self):
         """A raw ndarray X (not a DataFrame) returns False without raising."""

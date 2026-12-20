@@ -6,6 +6,7 @@ from __future__ import annotations
 import time
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from tt_b2_core import build_candidates, inv_margin
 
@@ -97,7 +98,7 @@ def heldout_orig_rmse(des: Des, y: np.ndarray, cands: dict, names: list, n_smear
     for k in names:
         f, inv = cands[k][0], cands[k][1]
         z = f(y)
-        if not np.all(np.isfinite(z)):
+        if not all_finite(z):
             out[k] = np.inf
             continue
         w = des.P @ z[ia]
@@ -111,7 +112,7 @@ def heldout_orig_rmse(des: Des, y: np.ndarray, cands: dict, names: list, n_smear
             if k == "reciprocal":
                 hi = min(hi, float(za.max()) / 2)
             sm = np.mean(inv(np.clip(zt[:, None] + q[None, :], lo, hi)), axis=1)
-            if np.all(np.isfinite(sm)):
+            if all_finite(sm):
                 val = float(np.sqrt(np.mean((sm - y[ibs]) ** 2)))
                 break
         out[k] = val
@@ -144,7 +145,7 @@ def paired_gate(des: Des, y: np.ndarray, cands: dict, pick: str, rng, max_rows: 
             if k == "reciprocal":
                 hi = min(hi, float(za.max()) / 2)
             sm = np.mean(inv(np.clip(zt[:, None] + q[None, :], lo, hi)), axis=1)
-            if np.all(np.isfinite(sm)):
+            if all_finite(sm):
                 pr = sm
                 break
         if pr is None:

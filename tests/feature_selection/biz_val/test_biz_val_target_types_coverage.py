@@ -1,7 +1,6 @@
 """biz_val coverage: FS effectiveness across ALL supported mlframe target types.
 
-Q2 coverage dimension. The existing FS biz_val suite locks in signal recovery /
-noise rejection for BINARY and REGRESSION (+ some MULTICLASS). This file extends
+Q2 coverage dimension. The existing FS biz_val suite locks in signal recovery / noise rejection for BINARY and REGRESSION (+ some MULTICLASS). This file extends
 the same behavioral floor to the target types that were UNTESTED:
 
     * MULTICLASS (>2 exclusive classes)
@@ -12,10 +11,9 @@ the same behavioral floor to the target types that were UNTESTED:
 
 mlframe ``TargetTypes`` (src/mlframe/training/configs.py) enumerates REGRESSION,
 BINARY_CLASSIFICATION, MULTICLASS_CLASSIFICATION, MULTILABEL_CLASSIFICATION,
-LEARNING_TO_RANK, QUANTILE_REGRESSION, MULTI_TARGET_REGRESSION. COUNT/Poisson and
-ORDINAL are not first-class enum members -- they ride on REGRESSION-shaped y -- so
-they are exercised here as the data SHAPES a user feeds, validating that the
-selector's information-theoretic relevance still recovers the generating columns.
+LEARNING_TO_RANK, QUANTILE_REGRESSION, MULTI_TARGET_REGRESSION. COUNT/Poisson and ORDINAL are not first-class enum members -- they ride on REGRESSION-shaped y
+-- so they are exercised here as the data SHAPES a user feeds, validating that the selector's information-theoretic relevance still recovers the generating
+columns.
 
 Selector x target-type SUPPORT + EFFECTIVENESS matrix (measured here):
 
@@ -28,16 +26,12 @@ Selector x target-type SUPPORT + EFFECTIVENESS matrix (measured here):
     multioutput(2D) | recovers {x0,x1}       | recovers {x0,x1} (default multioutput_strategy='union')
 
 MEASURED floor (5 seeds, no-FE fast preset, n=700, 2 signal + 6 noise):
-    every target type recovers BOTH signal columns on 5/5 seeds (sig=2/2);
-    single-target types leak 0 noise; 2D targets leak <=1 noise/seed.
+    every target type recovers BOTH signal columns on 5/5 seeds (sig=2/2); single-target types leak 0 noise; 2D targets leak <=1 noise/seed.
 Floors below are pinned ~10-15% under those measured values (majority-of-seeds).
 
-Multi-output (2D y) FS via RFECV works out of the box: ``multioutput_strategy``
-defaults to ``'union'`` and fits one single-target
-RFECV per output column and aggregates the per-column ``support_`` (OR / AND).
-Set ``multioutput_strategy=None`` to opt OUT and restore the historical clear
-``NotImplementedError`` so a caller who wants the hard failure on 2D y gets an
-actionable message rather than a cryptic sklearn crash.
+Multi-output (2D y) FS via RFECV works out of the box: ``multioutput_strategy`` defaults to ``'union'`` and fits one single-target RFECV per output column and
+aggregates the per-column ``support_`` (OR / AND). Set ``multioutput_strategy=None`` to opt OUT and restore the historical clear ``NotImplementedError`` so a
+caller who wants the hard failure on 2D y gets an actionable message rather than a cryptic sklearn crash.
 """
 
 from __future__ import annotations
@@ -52,9 +46,8 @@ warnings.filterwarnings("ignore")
 
 
 # ---------------------------------------------------------------------------
-# Tiny signal+noise fixtures: 2 true signal cols (x0, x1) + 6 pure-noise.
-# Target is built from x0+x1 (or per-label / per-output from x0, x1) so the
-# generating set is exactly {0, 1} for every target type.
+# Tiny signal+noise fixtures: 2 true signal cols (x0, x1) + 6 pure-noise. Target is built from x0+x1 (or per-label / per-output from x0, x1) so the generating set
+# is exactly {0, 1} for every target type.
 # ---------------------------------------------------------------------------
 
 N = 700
@@ -96,9 +89,8 @@ def make_target(seed: int, kind: str):
         o1 = xs[:, 1] + 0.3 * rng.normal(size=N)
         y = pd.DataFrame(np.column_stack([o0, o1]), columns=["o0", "o1"])
     elif kind == "ltr":
-        # Learning-to-rank target: graded relevance labels (0..4) rising with x0+x1. MRMR's MI
-        # estimator treats the relevance grade as the target (it does not consume query groups),
-        # so signal recovery is governed by the graded label exactly as for an ordinal target.
+        # Learning-to-rank target: graded relevance labels (0..4) rising with x0+x1. MRMR's MI estimator treats the relevance grade as the target (it does not consume
+        # query groups), so signal recovery is governed by the graded label exactly as for an ordinal target.
         y = pd.Series(np.digitize(score, np.quantile(score, [0.2, 0.4, 0.6, 0.8])).astype(int), name="relevance")
     else:  # pragma: no cover - guard
         raise ValueError(kind)
@@ -108,14 +100,11 @@ def make_target(seed: int, kind: str):
 def _make_mrmr(seed: int):
     """Lightest deterministic no-FE MRMR (mirrors conftest.make_fast_mrmr base).
 
-    FE is OFF so the SELECTED set is RAW columns -- with FE on, MRMR would
-    engineer e.g. ``mul(exp(x0),exp(x1))`` and leave ``support_`` (raw) empty
-    even though it captured the signal. The no-FE preset is the correct lens for
-    a raw signal-recovery / noise-rejection assertion.
+    FE is OFF so the SELECTED set is RAW columns -- with FE on, MRMR would engineer e.g. ``mul(exp(x0),exp(x1))`` and leave ``support_`` (raw) empty even though it
+    captured the signal. The no-FE preset is the correct lens for a raw signal-recovery / noise-rejection assertion.
 
-    ``strict_groups=False`` opts back into the legacy warn-only group-naive fallback (its default
-    flipped to True at finding #20); this helper is used by tests that deliberately exercise
-    ``groups=`` on the LtR warn-only contract.
+    ``strict_groups=False`` opts back into the legacy warn-only group-naive fallback (its default flipped to True at finding #20); this helper is used by tests that
+    deliberately exercise ``groups=`` on the LtR warn-only contract.
     """
     from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -164,9 +153,8 @@ def _mrmr_recovery(kind: str, seed: int):
 
 @pytest.mark.parametrize("kind", _ALL_KINDS)
 def test_biz_val_mrmr_recovers_signal_all_target_types(kind):
-    """MRMR recovers BOTH generating columns {x0, x1} on the MAJORITY of seeds
-    for every supported target type. Measured: 5/5 seeds recover 2/2; floor is
-    >=2 recovered on >=4/5 seeds (~10% under measured)."""
+    """MRMR recovers BOTH generating columns {x0, x1} on the MAJORITY of seeds for every supported target type. Measured: 5/5 seeds recover 2/2; floor is >=2 recovered
+    on >=4/5 seeds (~10% under measured)."""
     recs = [_mrmr_recovery(kind, s)[0] for s in range(5)]
     n_full = sum(r >= N_SIGNAL for r in recs)
     assert n_full >= 4, f"MRMR on {kind}: expected >=2/2 signal recovered on >=4/5 seeds; per-seed recovered={recs}"
@@ -174,8 +162,7 @@ def test_biz_val_mrmr_recovers_signal_all_target_types(kind):
 
 @pytest.mark.parametrize("kind", _SINGLE_TARGET)
 def test_biz_val_mrmr_rejects_noise_single_target(kind):
-    """On single-target types MRMR leaks ZERO noise columns (measured 0/seed on
-    5/5). Floor: total noise across 5 seeds <= 2 (loose, but measured is 0)."""
+    """On single-target types MRMR leaks ZERO noise columns (measured 0/seed on 5/5). Floor: total noise across 5 seeds <= 2 (loose, but measured is 0)."""
     total_noise = sum(_mrmr_recovery(kind, s)[1] for s in range(5))
     assert total_noise <= 2, f"MRMR on {kind}: expected ~0 noise leakage across 5 seeds; got {total_noise}"
 
@@ -189,10 +176,8 @@ def test_biz_val_mrmr_rejects_noise_multi_target_2d(kind):
 
 
 # ===========================================================================
-# Learning-to-rank: graded relevance + query groups. MRMR accepts ``groups`` for
-# API compat but does NOT consume them (MI is per-row); the relevance label drives
-# selection, so signal recovery must hold WITH groups passed -- and the
-# groups-not-consumed contract (warn-only, or raise under strict_groups) must hold.
+# Learning-to-rank: graded relevance + query groups. MRMR accepts ``groups`` for API compat but does NOT consume them (MI is per-row); the relevance label drives
+# selection, so signal recovery must hold WITH groups passed -- and the groups-not-consumed contract (warn-only, or raise under strict_groups) must hold.
 # ===========================================================================
 
 
@@ -206,9 +191,8 @@ def _ltr_design_with_query_groups(seed: int, n_queries: int = 40):
 
 
 def test_biz_val_mrmr_ltr_recovers_signal_with_query_groups():
-    """MRMR on an LtR target (graded relevance + query groups) recovers BOTH signal cols and rejects
-    noise, with ``groups=qid`` passed. The query groups are accepted-but-ignored, so recovery is driven
-    by the relevance grade -- it must match the ordinal floor. Measured: 5/5 seeds recover 2/2, 0 noise."""
+    """MRMR on an LtR target (graded relevance + query groups) recovers BOTH signal cols and rejects noise, with ``groups=qid`` passed. The query groups are
+    accepted-but-ignored, so recovery is driven by the relevance grade -- it must match the ordinal floor. Measured: 5/5 seeds recover 2/2, 0 noise."""
     n_full, total_noise = 0, 0
     for s in range(5):
         df, y, qid = _ltr_design_with_query_groups(s)
@@ -253,9 +237,8 @@ def test_mrmr_ltr_groups_accepted_but_not_consumed_contract():
 
 
 def test_biz_val_mrmr_accepts_2d_y_shape():
-    """Contract pin: MRMR.fit accepts a 2D ``y`` (DataFrame) for multilabel /
-    multi-output WITHOUT raising, and produces a non-trivial selection. This is
-    the capability RFECV lacks (see the GAP xfails below)."""
+    """Contract pin: MRMR.fit accepts a 2D ``y`` (DataFrame) for multilabel / multi-output WITHOUT raising, and produces a non-trivial selection. This is the
+    capability RFECV lacks (see the GAP xfails below)."""
     for kind in _MULTI_TARGET:
         df, y = make_target(0, kind)
         assert getattr(y, "ndim", 1) == 2
@@ -297,9 +280,8 @@ def test_biz_val_mrmr_multioutput_strategy_validation():
 
 
 def _multioutput_target_from_cols(seed: int, sig_a: int, sig_b: int):
-    """A 2D 'union' target whose two columns are driven by features ``sig_a``/``sig_b``.
-    The X design is identical to ``make_target`` (8 columns) so two such targets share the
-    same ``(strategy, n_features)`` while differing only in WHICH features carry the signal."""
+    """A 2D 'union' target whose two columns are driven by features ``sig_a``/``sig_b``. The X design is identical to ``make_target`` (8 columns) so two such targets
+    share the same ``(strategy, n_features)`` while differing only in WHICH features carry the signal."""
     rng, df, _ = _design(seed)
     xa = df.iloc[:, sig_a].to_numpy()
     xb = df.iloc[:, sig_b].to_numpy()
@@ -310,10 +292,9 @@ def _multioutput_target_from_cols(seed: int, sig_a: int, sig_b: int):
 
 
 def test_biz_val_mrmr_multioutput_refit_does_not_replay_stale_support():
-    """Two different-CONTENT multioutput fits on the SAME instance that share an identical
-    ``(strategy, n_features)`` must each recover THEIR OWN signal columns -- the second fit must
-    not in-object-skip-replay the first fit's ``support_``. The signature for this path is ``None``
-    by construction, so the single-target skip check can never spuriously match it."""
+    """Two different-CONTENT multioutput fits on the SAME instance that share an identical ``(strategy, n_features)`` must each recover THEIR OWN signal columns -- the
+    second fit must not in-object-skip-replay the first fit's ``support_``. The signature for this path is ``None`` by construction, so the single-target skip check
+    can never spuriously match it."""
     sel = _make_mrmr(0)
     df1, y1 = _multioutput_target_from_cols(0, sig_a=0, sig_b=1)
     sel.fit(df1, y1)
@@ -348,10 +329,8 @@ def _make_rfecv(estimator):
 
 @pytest.mark.slow
 def test_biz_val_rfecv_multiclass_accepts_and_keeps_signal():
-    """RFECV accepts a multiclass (>2) target via a LogisticRegression estimator
-    and KEEPS both signal columns in its support_ (it may also keep noise --
-    argmax on a tiny n is permissive, so we assert signal-retention, not noise
-    rejection, here)."""
+    """RFECV accepts a multiclass (>2) target via a LogisticRegression estimator and KEEPS both signal columns in its support_ (it may also keep noise -- argmax on a
+    tiny n is permissive, so we assert signal-retention, not noise rejection, here)."""
     from sklearn.linear_model import LogisticRegression
 
     df, y = make_target(0, "multiclass")
@@ -363,9 +342,8 @@ def test_biz_val_rfecv_multiclass_accepts_and_keeps_signal():
 
 @pytest.mark.slow
 def test_biz_val_rfecv_ordinal_as_regression_recovers_signal():
-    """ORDINAL target treated as continuous (Ridge): RFECV recovers exactly the
-    signal set {x0, x1} (measured) -- ordinal levels carry the x0+x1 ordering
-    linearly, so RFE prunes all 6 noise columns."""
+    """ORDINAL target treated as continuous (Ridge): RFECV recovers exactly the signal set {x0, x1} (measured) -- ordinal levels carry the x0+x1 ordering linearly, so
+    RFE prunes all 6 noise columns."""
     from sklearn.linear_model import Ridge
 
     _rng, df, xs = _design(0)
@@ -379,10 +357,8 @@ def test_biz_val_rfecv_ordinal_as_regression_recovers_signal():
 
 @pytest.mark.slow
 def test_biz_val_rfecv_count_poisson_accepts():
-    """COUNT/Poisson target via PoissonRegressor: RFECV runs and retains the
-    signal. Noise rejection is WEAK on a count target at this n (argmax keeps the
-    full set), so this pins acceptance + signal-retention only -- the weakness is
-    documented in the matrix, not asserted away."""
+    """COUNT/Poisson target via PoissonRegressor: RFECV runs and retains the signal. Noise rejection is WEAK on a count target at this n (argmax keeps the full set),
+    so this pins acceptance + signal-retention only -- the weakness is documented in the matrix, not asserted away."""
     from sklearn.linear_model import PoissonRegressor
 
     rng, df, xs = _design(0)
@@ -396,16 +372,14 @@ def test_biz_val_rfecv_count_poisson_accepts():
 
 # ===========================================================================
 # RFECV -- 2D y (multilabel / multi-output) via opt-in multioutput_strategy.
-# Capability closed: fit one single-target RFECV per output column and union
-# the per-column support_. DEFAULT 'union' just works; None opts out to the clear
+# Capability closed: fit one single-target RFECV per output column and union the per-column support_. DEFAULT 'union' just works; None opts out to the clear
 # NotImplementedError -- both pinned in the last two tests below.
 # ===========================================================================
 
 
 @pytest.mark.slow
 def test_biz_val_rfecv_multilabel_recovers_signal():
-    """multioutput_strategy='union' on a 2D multilabel y recovers BOTH generating
-    columns {x0, x1}: one single-target RFECV per label, support_ OR-aggregated."""
+    """multioutput_strategy='union' on a 2D multilabel y recovers BOTH generating columns {x0, x1}: one single-target RFECV per label, support_ OR-aggregated."""
     from sklearn.linear_model import LogisticRegression
 
     df, y = make_target(0, "multilabel")
@@ -419,8 +393,7 @@ def test_biz_val_rfecv_multilabel_recovers_signal():
 
 @pytest.mark.slow
 def test_biz_val_rfecv_multioutput_recovers_signal():
-    """multioutput_strategy='union' on a 2D multi-target regression y recovers
-    BOTH generating columns {x0, x1} via per-target RFECV + OR-aggregation."""
+    """multioutput_strategy='union' on a 2D multi-target regression y recovers BOTH generating columns {x0, x1} via per-target RFECV + OR-aggregation."""
     from sklearn.linear_model import Ridge
 
     df, y = make_target(0, "multioutput")
@@ -434,9 +407,8 @@ def test_biz_val_rfecv_multioutput_recovers_signal():
 
 @pytest.mark.slow
 def test_biz_val_rfecv_multioutput_intersect_is_subset_of_union():
-    """'intersect' (AND) keeps only features selected for EVERY output, so it is
-    a subset of the 'union' (OR) selection on the same fixture -- precision vs
-    recall. Pins both aggregation modes against silent regression."""
+    """'intersect' (AND) keeps only features selected for EVERY output, so it is a subset of the 'union' (OR) selection on the same fixture -- precision vs recall.
+    Pins both aggregation modes against silent regression."""
     from sklearn.linear_model import Ridge
 
     df, y = make_target(0, "multioutput")
@@ -452,8 +424,7 @@ def test_biz_val_rfecv_multioutput_intersect_is_subset_of_union():
 
 
 def test_biz_val_rfecv_multioutput_strategy_validation():
-    """An invalid multioutput_strategy is rejected at construction with a clear
-    ValueError, not deferred to a cryptic fit-time crash."""
+    """An invalid multioutput_strategy is rejected at construction with a clear ValueError, not deferred to a cryptic fit-time crash."""
     from sklearn.linear_model import Ridge
     from mlframe.feature_selection.wrappers import RFECV
 
@@ -462,9 +433,8 @@ def test_biz_val_rfecv_multioutput_strategy_validation():
 
 
 def test_biz_val_rfecv_2d_y_default_handles_multioutput():
-    """Pin the FRIENDLY DEFAULT: a bare RFECV.fit on 2D y just works -- multioutput_strategy
-    defaults to 'union', so it fits one single-target RFECV per output column and unions the
-    support_, recovering the generating signal without the caller opting in."""
+    """Pin the FRIENDLY DEFAULT: a bare RFECV.fit on 2D y just works -- multioutput_strategy defaults to 'union', so it fits one single-target RFECV per output column
+    and unions the support_, recovering the generating signal without the caller opting in."""
     from sklearn.linear_model import LogisticRegression
 
     df, y = make_target(0, "multilabel")
@@ -476,8 +446,7 @@ def test_biz_val_rfecv_2d_y_default_handles_multioutput():
 
 
 def test_biz_val_rfecv_2d_y_none_opts_out_to_raise():
-    """Opt-OUT contract: multioutput_strategy=None explicitly restores the historical clear
-    NotImplementedError on 2D y (for a caller who wants the hard failure)."""
+    """Opt-OUT contract: multioutput_strategy=None explicitly restores the historical clear NotImplementedError on 2D y (for a caller who wants the hard failure)."""
     from sklearn.linear_model import LogisticRegression
 
     df, y = make_target(0, "multilabel")

@@ -1,30 +1,20 @@
-"""Layer 34: COUNT / FREQUENCY encoding + CATEGORICAL x NUMERIC
-interaction via OOF target-mean residual.
+"""Layer 34: COUNT / FREQUENCY encoding + CATEGORICAL x NUMERIC interaction via OOF target-mean residual.
 
-Sibling to ``_target_encoding_fe`` (Layer 33): same production-grade
-discipline (recipe-based replay, no y at transform time, default OFF in
-``MRMR``), targeting the next two categorical patterns that show up in
-production tabular pipelines:
+Sibling to ``_target_encoding_fe`` (Layer 33): same production-grade discipline (recipe-based replay, no y at transform time, default OFF in ``MRMR``),
+targeting the next two categorical patterns that show up in production tabular pipelines:
 
-* **Count encoding** ``count_encode(X, cat_col)``: replace each row's
-  category with the integer count of occurrences seen at fit time.
-  Captures the "rare vs frequent identifier" signal (a user / sku /
-  region seen 5 times is meaningfully different from one seen 5000
-  times). No y reference at fit OR replay; cleanly leakage-free.
+* **Count encoding** ``count_encode(X, cat_col)``: replace each row's category with the integer count of occurrences seen at fit time. Captures the "rare vs
+  frequent identifier" signal (a user / sku / region seen 5 times is meaningfully different from one seen 5000 times). No y reference at fit OR replay; cleanly
+  leakage-free.
 
-* **Frequency encoding** ``frequency_encode(X, cat_col)``: same lookup
-  scaled by 1 / n_samples. Equivalent up to affine scaling for tree
-  models but distinct for linear models that consume it raw.
+* **Frequency encoding** ``frequency_encode(X, cat_col)``: same lookup scaled by 1 / n_samples. Equivalent up to affine scaling for tree models but distinct for
+  linear models that consume it raw.
 
-* **Cat x Num interaction** ``cat_num_interaction(X, y, cat_col, num_col,
-  n_folds, smoothing)``: per-row residual
+* **Cat x Num interaction** ``cat_num_interaction(X, y, cat_col, num_col, n_folds, smoothing)``: per-row residual
   ``num_col[i] - mean(num_col | cat_col = X[cat_col][i], OOF)`` with
-  Micci-Barreca shrinkage. "Deviation from group norm" is a strong
-  production signal: a price that's 2 sigma above its category's mean
-  predicts very differently from one that's at the mean. K-fold OOF
-  protects against leakage exactly the same way the Layer 33 mean-of-y
-  encoder does (each row's per-cell mean is computed from rows in folds
-  other than its own).
+  Micci-Barreca shrinkage. "Deviation from group norm" is a strong production signal: a price that's 2 sigma above its category's mean predicts very differently
+  from one that's at the mean. K-fold OOF protects against leakage exactly the same way the Layer 33 mean-of-y encoder does (each row's per-cell mean is computed
+  from rows in folds other than its own).
 
 The recipe payloads (``count_encoded``, ``frequency_encoded``,
 ``cat_num_residual``) are deterministic functions of X alone at replay:
@@ -34,9 +24,8 @@ The recipe payloads (``count_encoded``, ``frequency_encoded``,
 * cat_num_residual: ``{lookup: dict[str, float], global_mean: float,
                        smoothing: float, num_col: str}``
 
-Unseen categories at transform map to ``default`` (count / freq) or
-``global_mean`` for residual subtraction (matches the Layer 33 unseen-
-category contract: no NaN propagation, no KeyError).
+Unseen categories at transform map to ``default`` (count / freq) or ``global_mean`` for residual subtraction (matches the Layer 33 unseen-category contract: no
+NaN propagation, no KeyError).
 """
 
 from __future__ import annotations
@@ -91,8 +80,7 @@ def engineered_name_freq(col: str) -> str:
 def engineered_name_cat_num_residual(cat_col: str, num_col: str) -> str:
     """Stable engineered name for the cat x num residual column.
 
-    ``{num}__resid_by__{cat}`` reads as "deviation of num from its
-    cat-conditional mean", matching the underlying signal semantics.
+    ``{num}__resid_by__{cat}`` reads as "deviation of num from its cat-conditional mean", matching the underlying signal semantics.
     """
     return f"{num_col}__resid_by__{cat_col}"
 
@@ -109,11 +97,9 @@ def count_encode_fit(
     Returns
     -------
     enc_df : pd.DataFrame
-        Shape (n, len(cat_cols)), columns named ``{col}__count``. Per-row
-        integer count of occurrences in the fit set.
+        Shape (n, len(cat_cols)), columns named ``{col}__count``. Per-row integer count of occurrences in the fit set.
     recipes : dict
-        ``{col: {"lookup": {category: int_count}, "default": 0}}``.
-        Replay-only payload (no y reference).
+        ``{col: {"lookup": {category: int_count}, "default": 0}}``. Replay-only payload (no y reference).
     """
     if len(X) == 0:
         raise ValueError("count_encode_fit: X is empty")
@@ -126,8 +112,7 @@ def count_encode_fit(
         cats = _column_to_str(X[col])
         unique_cats, inverse = sorted_string_codes(cats)
         counts = np.bincount(inverse, minlength=unique_cats.size)
-        # Per-row count: inverse maps each row to its category code; counts
-        # is the per-category count. counts[inverse] is one int per row.
+        # Per-row count: inverse maps each row to its category code; counts is the per-category count. counts[inverse] is one int per row.
         row_counts = counts[inverse].astype(np.int64, copy=False)
         encoded_cols[engineered_name_count(col)] = row_counts
         lookup = {str(unique_cats[c]): int(counts[c]) for c in range(unique_cats.shape[0])}
@@ -172,10 +157,8 @@ def frequency_encode_fit(
 def apply_count_encoding(
     X_test: pd.DataFrame, col: str, recipe: dict,
 ) -> np.ndarray:
-    """Replay count encoding from the stored lookup. Unseen categories map
-    to ``recipe['default']`` (default 0). NaN values map to ``"__nan__"``
-    which is itself a category in the lookup if seen at fit; otherwise
-    falls back to default."""
+    """Replay count encoding from the stored lookup. Unseen categories map to ``recipe['default']`` (default 0). NaN values map to ``"__nan__"`` which is itself a
+    category in the lookup if seen at fit; otherwise falls back to default."""
     if "lookup" not in recipe:
         raise KeyError(f"apply_count_encoding: recipe for col {col!r} is missing 'lookup'.")
     if not isinstance(X_test, pd.DataFrame):
@@ -185,13 +168,10 @@ def apply_count_encoding(
     default: int = int(recipe.get("default", 0))
     if cats.size == 0:
         return np.empty(0, dtype=np.int64)
-    # Resolve int(lookup.get(...)) once per DISTINCT category and gather by code.
-    # pd.factorize is an O(n) HASHTABLE pass (no sort) - measured ~6-8x faster
-    # than both the per-row dict.get loop and an np.unique(sort)-based map on
-    # object/string columns (np.unique sorts Python strings in interpreted code,
-    # which is SLOWER than the dict loop). Bit-identical to the per-row loop
-    # (same lookup+default per distinct key). _column_to_str maps NaN -> "__nan__"
-    # (a real key), so pd.factorize never emits its -1 NaN sentinel here.
+    # Resolve int(lookup.get(...)) once per DISTINCT category and gather by code. pd.factorize is an O(n) HASHTABLE pass (no sort) - measured ~6-8x faster than both
+    # the per-row dict.get loop and an np.unique(sort)-based map on object/string columns (np.unique sorts Python strings in interpreted code, which is SLOWER than
+    # the dict loop). Bit-identical to the per-row loop (same lookup+default per distinct key). _column_to_str maps NaN -> "__nan__" (a real key), so pd.factorize
+    # never emits its -1 NaN sentinel here.
     codes, uniques = pd.factorize(cats)
     vals = np.array([int(lookup.get(u, default)) for u in uniques], dtype=np.int64)
     return np.asarray(vals[codes])
@@ -199,8 +179,7 @@ def apply_count_encoding(
 def apply_frequency_encoding(
     X_test: pd.DataFrame, col: str, recipe: dict,
 ) -> np.ndarray:
-    """Replay frequency encoding from the stored lookup. Unseen categories
-    map to ``recipe['default']`` (default 0.0)."""
+    """Replay frequency encoding from the stored lookup. Unseen categories map to ``recipe['default']`` (default 0.0)."""
     if "lookup" not in recipe:
         raise KeyError(f"apply_frequency_encoding: recipe for col {col!r} is missing 'lookup'.")
     if not isinstance(X_test, pd.DataFrame):
@@ -210,10 +189,8 @@ def apply_frequency_encoding(
     default: float = float(recipe.get("default", 0.0))
     if cats.size == 0:
         return np.empty(0, dtype=np.float64)  # Intentional float64: the fit column is float64, replay must match it
-    # Vectorized replay: pd.factorize (O(n) hashtable, no sort) + one
-    # float(lookup.get(...)) per distinct category, gathered by code. ~6-8x over
-    # the per-row loop; bit-identical. See apply_count_encoding for why factorize
-    # beats both an np.unique(sort) map on string columns and an njit gather.
+    # Vectorized replay: pd.factorize (O(n) hashtable, no sort) + one float(lookup.get(...)) per distinct category, gathered by code. ~6-8x over the per-row loop;
+    # bit-identical. See apply_count_encoding for why factorize beats both an np.unique(sort) map on string columns and an njit gather.
     codes, uniques = pd.factorize(cats)
     vals = np.array([float(lookup.get(u, default)) for u in uniques], dtype=np.float64)  # Intentional float64: replay equals the float64 fit column
     return np.asarray(vals[codes])
@@ -223,19 +200,13 @@ def apply_frequency_encoding(
 # ---------------------------------------------------------------------------
 #
 # The signal: ``num_col - E[num_col | cat_col]``. A row whose numeric
-# value deviates from its category's typical numeric value carries
-# information that neither raw column has alone - e.g. a high price
-# in a "luxury" category is normal; the same price in a "budget"
-# category is anomalous and often predictive. This mirrors the
-# Layer 33 OOF mean-of-y discipline but conditions on cat to compute a
-# per-cell mean of num (not of y), then subtracts that mean from the row's
-# own num value.
+# value deviates from its category's typical numeric value carries information that neither raw column has alone - e.g. a high price in a "luxury" category is
+# normal; the same price in a "budget" category is anomalous and often predictive. This mirrors the Layer 33 OOF mean-of-y discipline but conditions on cat to
+# compute a per-cell mean of num (not of y), then subtracts that mean from the row's own num value.
 #
-# Note re: ``y`` parameter - y is NOT consumed for the residual
-# expression; it appears only as the OOF FOLD KEY (each row is assigned
-# a fold from a y-stratified split when available, else random). The
-# recipe stores ONLY the full-data per-category mean of num, so
-# transform() is a pure function of (X[cat], X[num]) - no y dependency.
+# Note re: ``y`` parameter - y is NOT consumed for the residual expression; it appears only as the OOF FOLD KEY (each row is assigned a fold from a y-stratified
+# split when available, else random). The recipe stores ONLY the full-data per-category mean of num, so transform() is a pure function of (X[cat], X[num]) - no y
+# dependency.
 
 def cat_num_interaction_fit(
     X: pd.DataFrame,
@@ -260,25 +231,20 @@ def cat_num_interaction_fit(
     X : DataFrame
         Must contain both ``cat_col`` and ``num_col``.
     y : ndarray
-        NOT used to derive fold assignment (this docstring
-        used to claim a stratified-when-binary fold split that the implementation never performs - fold
-        assignment is always a plain ``rng.permutation(n)``, regardless of ``y``'s dtype/cardinality; a
-        plain random split is a valid, safe OOF scheme here since the leak target is ``num_col``, not
-        ``y``). Referenced only for a length-equality validation check; not consumed into the residual
-        expression.
+        NOT used to derive fold assignment (this docstring used to claim a stratified-when-binary fold split that the implementation never performs - fold assignment is
+        always a plain ``rng.permutation(n)``, regardless of ``y``'s dtype/cardinality; a plain random split is a valid, safe OOF scheme here since the leak target is
+        ``num_col``, not ``y``). Referenced only for a length-equality validation check; not consumed into the residual expression.
     cat_col, num_col : str
     n_folds : int, default 5
     smoothing : float, default 10.0
-        Micci-Barreca shrinkage of the per-category mean of num toward the
-        global mean of num. ``alpha = smoothing``: a category needs ~alpha
-        rows before its raw per-cell mean dominates the prior.
+        Micci-Barreca shrinkage of the per-category mean of num toward the global mean of num. ``alpha = smoothing``: a category needs ~alpha rows before its raw
+        per-cell mean dominates the prior.
     random_state : int, default 0
     fold_ids, cats, unique_cats, inverse, n_cats, fold_rows : optional
         Precomputed values a Cartesian-product caller (``cat_num_interaction_with_recipes``) already holds:
-        ``fold_ids`` depends only on ``(len(X), n_folds, random_state)``, ``cats``/``unique_cats``/``inverse``/
-        ``n_cats`` only on ``cat_col``; both are identical across every ``num_col`` a caller iterates for the
-        same ``cat_col``. Pass them to skip the redundant permutation / ``np.unique`` recompute; ``None``
-        (the default) recomputes exactly as before, so standalone callers are unaffected.
+        ``fold_ids`` depends only on ``(len(X), n_folds, random_state)``, ``cats``/``unique_cats``/``inverse``/ ``n_cats`` only on ``cat_col``; both are identical
+        across every ``num_col`` a caller iterates for the same ``cat_col``. Pass them to skip the redundant permutation / ``np.unique`` recompute; ``None`` (the
+        default) recomputes exactly as before, so standalone callers are unaffected.
 
     Returns
     -------
@@ -292,8 +258,7 @@ def cat_num_interaction_fit(
     Raises
     ------
     ValueError
-        On invalid ``n_folds``, empty X, length mismatch, or num_col not
-        numeric.
+        On invalid ``n_folds``, empty X, length mismatch, or num_col not numeric.
     """
     if n_folds < 2:
         raise ValueError(f"n_folds must be >= 2; got {n_folds}")
@@ -310,11 +275,8 @@ def cat_num_interaction_fit(
     num_vals = num_vals.astype(_crit_np_dtype(), copy=False)
     n = len(X)
 
-    # NaN handling for the numeric column: rows with NaN num contribute
-    # nothing to the per-cell mean (they're skipped in the sum/cnt
-    # accumulators) AND their residual output stays 0.0 (no deviation
-    # information available; the per-cell mean would have to be the
-    # row's own num to make it 0 anyway). Mirrors the apply path.
+    # NaN handling for the numeric column: rows with NaN num contribute nothing to the per-cell mean (they're skipped in the sum/cnt accumulators) AND their residual
+    # output stays 0.0 (no deviation information available; the per-cell mean would have to be the row's own num to make it 0 anyway). Mirrors the apply path.
     finite_mask = np.isfinite(num_vals)
     global_mean = float(num_vals[finite_mask].mean()) if finite_mask.any() else 0.0
 
@@ -353,12 +315,10 @@ def cat_num_interaction_fit(
         rows = fold_rows[f]
         oof_pred[rows] = cell_means_fold[inv_arr[rows]]
 
-    # Residual: num - OOF per-cell mean. Rows with NaN num get residual 0
-    # (no information available for them).
+    # Residual: num - OOF per-cell mean. Rows with NaN num get residual 0 (no information available for them).
     residual = np.where(finite_mask, num_vals - oof_pred, 0.0).astype(_crit_np_dtype(), copy=False)
 
-    # Full-data lookup for transform-time replay (smoothed per-category mean
-    # of num computed on the entire training set).
+    # Full-data lookup for transform-time replay (smoothed per-category mean of num computed on the entire training set).
     full_sum, full_cnt = fold_cell_sum_cnt(inv_arr, num64, fold64, -1, n_cats, valid=finite_mask, trusted_codes=True)
     lookup: dict[str, float] = {}
     for cat_idx in range(n_cats):
@@ -383,8 +343,7 @@ def apply_cat_num_residual(
 ) -> np.ndarray:
     """Replay cat x num residual: ``X[num] - lookup.get(X[cat], global_mean)``.
 
-    Unseen categories use ``global_mean`` (subtracting the unconditional
-    mean of num is the natural fallback). NaN num rows emit 0.0 residual.
+    Unseen categories use ``global_mean`` (subtracting the unconditional mean of num is the natural fallback). NaN num rows emit 0.0 residual.
     """
     for key in ("lookup", "global_mean"):
         if key not in recipe:
@@ -414,9 +373,8 @@ def apply_cat_num_residual(
 # ---------------------------------------------------------------------------
 
 def _gate_enc(enc_df, y, raw_X, mi_gate, mi_gate_top_k, reject_sink=None):
-    """Tier-1 local MI floor over an ``enc_df`` of engineered columns. Returns
-    the (possibly pruned) ``enc_df`` keeping only columns that clear the raw-
-    baseline noise floor (top-K by MI). No-op when ``mi_gate`` is False."""
+    """Tier-1 local MI floor over an ``enc_df`` of engineered columns. Returns the (possibly pruned) ``enc_df`` keeping only columns that clear the raw-baseline noise
+    floor (top-K by MI). No-op when ``mi_gate`` is False."""
     if not mi_gate or enc_df is None or enc_df.empty:
         return enc_df
     from ._unified_fe_gate import local_mi_gate
@@ -436,9 +394,8 @@ def count_encode_with_recipes(
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe]]:
     """Append ``{col}__count`` columns to X and emit one recipe per col.
 
-    When ``mi_gate=True`` (and ``y`` supplied) the emitted columns are filtered
-    by the Tier-1 local MI floor (Layer 91): drop columns whose ``MI(col; y)``
-    is below the raw-baseline noise floor, keep top-``mi_gate_top_k``.
+    When ``mi_gate=True`` (and ``y`` supplied) the emitted columns are filtered by the Tier-1 local MI floor (Layer 91): drop columns whose ``MI(col; y)`` is below
+    the raw-baseline noise floor, keep top-``mi_gate_top_k``.
     """
     from .engineered_recipes import build_count_encoded_recipe
 
@@ -522,9 +479,7 @@ def cat_num_interaction_with_recipes(
     mi_gate_top_k: Optional[int] = None,
     reject_sink: Optional[Callable[..., None]] = None,
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe]]:
-    """Append ``{num}__resid_by__{cat}`` columns for the Cartesian product
-    of ``cat_cols`` x ``num_cols`` (only valid combinations: cat in X,
-    num in X and numeric).
+    """Append ``{num}__resid_by__{cat}`` columns for the Cartesian product of ``cat_cols`` x ``num_cols`` (only valid combinations: cat in X, num in X and numeric).
 
     ``mi_gate=True`` applies the Tier-1 local MI floor (Layer 91) over the
     Cartesian residual pool (which is O(|cat| * |num|) and the most
@@ -569,7 +524,8 @@ def cat_num_interaction_with_recipes(
                 block = list(num_cols[b0 : b0 + BLOCK_COLUMNS])
                 missing = [c for c in block if c not in _prepared]
                 if missing:
-                    _prepared.update(zip(missing, zip(*prepare_columns([X[c].to_numpy() for c in missing]))))
+                    from ._fe_frame_ops import fe_column_values
+                    _prepared.update(zip(missing, zip(*prepare_columns([fe_column_values(X, c) for c in missing]))))
                 wide = [_prepared[c][0] for c in block]
                 gms = np.array([_prepared[c][1] for c in block], dtype=np.float64)  # Intentional float64: the host fit's global means
                 got = cat_num_block_device(inverse, n_cats, fold_ids, wide, int(n_folds), float(smoothing), global_means=gms, dev_cache=_dev_blocks, block_key=b0)

@@ -1,8 +1,7 @@
 """biz_value test for ``feature_engineering.leakage_safe_aggregate``.
 
-The win: a naive whole-history aggregate that accidentally includes rows AT OR AFTER the prediction cutoff
-can leak the label through post-event data (a real, repeatedly-reported bug per the source writeups) --
-producing a suspiciously high train AUC that will NOT generalize. ``leakage_safe_aggregate`` must exclude
+The win: a naive whole-history aggregate that accidentally includes rows AT OR AFTER the prediction cutoff can leak the label through post-event data (a real,
+repeatedly-reported bug per the source writeups) -- producing a suspiciously high train AUC that will NOT generalize. ``leakage_safe_aggregate`` must exclude
 those rows and produce the honest (much lower, chance-level) feature instead.
 """
 

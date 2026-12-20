@@ -1,10 +1,8 @@
 """Unit + biz_value coverage for ``mlframe.training.pipeline._ma_crossover_composite_fe``.
 
-The underlying trick (``ma_crossover_features``) already has its own biz_value test at the function
-level, given precomputed moving averages. This file covers what's NEW here: computing those moving
-averages (per-entity if group_ids is available, else global) before feeding them to the function --
-plus one biz_value test proving the WIRED module (which builds the MAs itself) recovers a
-trend-reversal signal a raw single-window MA can't.
+The underlying trick (``ma_crossover_features``) already has its own biz_value test at the function level, given precomputed moving averages. This file covers
+what's NEW here: computing those moving averages (per-entity if group_ids is available, else global) before feeding them to the function -- plus one biz_value
+test proving the WIRED module (which builds the MAs itself) recovers a trend-reversal signal a raw single-window MA can't.
 """
 
 from __future__ import annotations
@@ -111,11 +109,9 @@ def test_replay_ma_crossover_composite_fe_noop_without_persisted_metadata():
 
 
 def test_biz_val_ma_crossover_composite_wiring_detects_trend_reversal():
-    """Each entity's series has a trend-reversal point (uptrend -> downtrend) at a random location;
-    the label is "has this entity's series already reversed by the CURRENT row". A raw single-value
-    feature (the series' own level) carries little of this regime information (level alone doesn't
-    reveal direction), but the wired vote_sum crossover feature (computed from MAs this module
-    builds itself) tracks the current trend direction directly."""
+    """Each entity's series has a trend-reversal point (uptrend -> downtrend) at a random location; the label is "has this entity's series already reversed by the
+    CURRENT row". A raw single-value feature (the series' own level) carries little of this regime information (level alone doesn't reveal direction), but the wired
+    vote_sum crossover feature (computed from MAs this module builds itself) tracks the current trend direction directly."""
     rng = np.random.default_rng(3)
     n_groups = 40
     rows_per_group = 60

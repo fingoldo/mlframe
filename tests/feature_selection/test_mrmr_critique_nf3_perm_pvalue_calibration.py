@@ -3,13 +3,11 @@
 N-F3 worried the full-budget denominator overstates confidence on early-break pile-ups. Calibration evidence
 (bench_nf3_perm_pvalue_calibration.py) shows it cannot flip a selection decision, because of a structural invariant:
 
-  get_fleuret_criteria_confidence breaks early ONLY when nfailed >= max_failed (fleuret.py:299), and parallel_fleuret then
-  zeroes the candidate's gain (fleuret.py:123). So whenever nchecked < npermutations (the only case full_budget changes the
-  denominator), the candidate is ALREADY rejected; whenever it is kept, nchecked == npermutations so full_budget == nchecked
-  and the surfaced p is identical either way.
+  get_fleuret_criteria_confidence breaks early ONLY when nfailed >= max_failed (fleuret.py:299), and parallel_fleuret then zeroes the candidate's gain
+  (fleuret.py:123). So whenever nchecked < npermutations (the only case full_budget changes the denominator), the candidate is ALREADY rejected; whenever it is
+  kept, nchecked == npermutations so full_budget == nchecked and the surfaced p is identical either way.
 
-These tests pin that invariant so a future change to the early-break condition (that could make full_budget engage on a KEPT
-candidate) trips here.
+These tests pin that invariant so a future change to the early-break condition (that could make full_budget engage on a KEPT candidate) trips here.
 """
 
 import numpy as np

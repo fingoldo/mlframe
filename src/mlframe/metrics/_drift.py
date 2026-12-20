@@ -1,8 +1,7 @@
 """Distributional / drift metrics for the mlframe training suite.
 
-Used to compare prediction (or feature) distributions across train,
-val, test - the canonical sanity check that "the model in val is
-the same kind of model that lands in test".
+Used to compare prediction (or feature) distributions across train, val, test - the canonical sanity check that "the model in val is the same kind of model that
+lands in test".
 
 Public API (re-exported from ``mlframe.metrics.core``):
     * ``population_stability_index``  - PSI (banking standard)
@@ -31,17 +30,12 @@ def _safe_quantile_bins(
 ) -> np.ndarray:
     """Quantile-based bin edges from a reference sample.
 
-    Returns ``nbins+1`` edges; left/right are -inf / +inf so out-of-range
-    drift samples still bin. Falls back to equal-width edges when the
-    reference is too constant for quantile binning (otherwise the
-    pd.qcut-style "Bin edges must be unique" failure mode would surface).
+    Returns ``nbins+1`` edges; left/right are -inf / +inf so out-of-range drift samples still bin. Falls back to equal-width edges when the reference is too
+    constant for quantile binning (otherwise the pd.qcut-style "Bin edges must be unique" failure mode would surface).
 
-    When the reference quantiles collapse to a single bin (a near-constant
-    reference), the bins are instead derived from the UNION of the reference
-    and ``fallback_sample`` (the drift/target sample): a real shift in the
-    target lands in its own bin so PSI/KL/JS detect it, instead of the whole
-    union collapsing to one bin and silently reporting "no drift" (=0)
-    regardless of how far the target moved.
+    When the reference quantiles collapse to a single bin (a near-constant reference), the bins are instead derived from the UNION of the reference and
+    ``fallback_sample`` (the drift/target sample): a real shift in the target lands in its own bin so PSI/KL/JS detect it, instead of the whole union collapsing to
+    one bin and silently reporting "no drift" (=0) regardless of how far the target moved.
     """
     finite = p_sample[np.isfinite(p_sample)]
     if finite.size == 0:
@@ -53,21 +47,15 @@ def _safe_quantile_bins(
     edges[-1] = np.inf
     # Collapse duplicate edges (constant region in the reference).
     edges = np.unique(edges)
-    # A near-constant reference yields a grid whose only finite interior edge sits
-    # at the constant value, so EVERY reference sample piles into one bin and a
-    # shifted target (binned on the same grid) lands in that SAME bin -> PSI/KL/JS
-    # == 0, a silent false "no drift". The collapse shows up either as too few
-    # unique edges OR as a grid with no interior split that the reference straddles
-    # (one populated bin). Re-grid on the pooled ref+target support in that case.
+    # A near-constant reference yields a grid whose only finite interior edge sits at the constant value, so EVERY reference sample piles into one bin and a shifted
+    # target (binned on the same grid) lands in that SAME bin -> PSI/KL/JS == 0, a silent false "no drift". The collapse shows up either as too few unique edges OR as
+    # a grid with no interior split that the reference straddles (one populated bin). Re-grid on the pooled ref+target support in that case.
     interior = edges[np.isfinite(edges)]
     ref_spread = float(finite.max() - finite.min())
-    ref_collapsed = ref_spread <= 0.0 or interior.size < 1 or float(np.ptp(np.unique(finite))) == 0.0
+    ref_collapsed = ref_spread <= 0.0 or interior.size < 1
     if edges.shape[0] < 3 or ref_collapsed:
-        # Reference too constant to bin against itself. Re-bin on the pooled
-        # ref+target support so a shifted target still occupies a distinct bin
-        # (a single-bin grid would force PSI/KL/JS to 0 -- a silent false
-        # "no drift"). Only when even the pooled support is constant do we
-        # genuinely have no signal and degenerate to one bin.
+        # Reference too constant to bin against itself. Re-bin on the pooled ref+target support so a shifted target still occupies a distinct bin (a single-bin grid would
+        # force PSI/KL/JS to 0 -- a silent false "no drift"). Only when even the pooled support is constant do we genuinely have no signal and degenerate to one bin.
         if fallback_sample is not None:
             fb = np.asarray(fallback_sample)
             fb = fb[np.isfinite(fb)]
@@ -75,11 +63,8 @@ def _safe_quantile_bins(
                 pooled = np.concatenate([finite, fb])
                 pooled_edges = np.unique(np.quantile(pooled, qs))
                 if pooled_edges.shape[0] < 3:
-                    # Quantiles still collapse (e.g. a bimodal pooled support: a
-                    # constant reference plus a shifted spike gives only two
-                    # distinct quantile levels). Fall back to splitting at the
-                    # midpoints between the distinct pooled VALUES so every mode
-                    # lands in its own bin and the shift is detectable.
+                    # Quantiles still collapse (e.g. a bimodal pooled support: a constant reference plus a shifted spike gives only two distinct quantile levels). Fall back to
+                    # splitting at the midpoints between the distinct pooled VALUES so every mode lands in its own bin and the shift is detectable.
                     uniq_vals = np.unique(pooled)
                     if uniq_vals.shape[0] >= 2:
                         mids = 0.5 * (uniq_vals[:-1] + uniq_vals[1:])
@@ -95,12 +80,10 @@ def _safe_quantile_bins(
 def _bin_counts(x: np.ndarray, edges: np.ndarray) -> np.ndarray:
     """Counts per bin defined by ``edges`` (length nbins+1), plus ONE trailing bin for the non-finite rows.
 
-    ``np.histogram`` silently drops NaN/inf, and every caller renormalises to 1 afterwards, so a target window in which
-    half the predictions had become NaN reported PSI 0.0 ("no significant change") - the most serious drift there is
-    looked like none. The non-finite mass is its own category here, so a change in that rate is a change in the
-    distribution. When neither side has non-finite rows the extra bin is empty on both sides and every divergence
-    below is unchanged (PSI clamps both to ``eps`` and gets a zero term, KL/JS skip a zero bin, the bias corrections
-    count only occupied bins).
+    ``np.histogram`` silently drops NaN/inf, and every caller renormalises to 1 afterwards, so a target window in which half the predictions had become NaN reported
+    PSI 0.0 ("no significant change") - the most serious drift there is looked like none. The non-finite mass is its own category here, so a change in that rate is
+    a change in the distribution. When neither side has non-finite rows the extra bin is empty on both sides and every divergence below is unchanged (PSI clamps
+    both to ``eps`` and gets a zero term, KL/JS skip a zero bin, the bias corrections count only occupied bins).
     """
     xx = np.asarray(x)
     finite = np.isfinite(xx) if xx.dtype.kind == "f" else np.ones(xx.shape, dtype=bool)
@@ -141,23 +124,17 @@ def population_stability_index(
         0.10 <= PSI < 0.25 => moderate shift, investigate
         PSI >= 0.25  => major shift, model likely degraded
 
-    Uses quantile bins from the REFERENCE distribution (so reference is
-    uniformly populated across bins by construction); target is binned
-    against the SAME edges. Empty bins are clamped to ``eps`` to avoid
-    log(0).
+    Uses quantile bins from the REFERENCE distribution (so reference is uniformly populated across bins by construction); target is binned against the SAME edges.
+    Empty bins are clamped to ``eps`` to avoid log(0).
 
-    EPS CAVEAT: when the target empties a bin the reference populated (or vice versa), that bin's PSI
-    term is ``(p - q) * log(p / q)`` with one side at the ``eps`` floor, so the DEFAULT ``eps=1e-4``
-    MATERIALLY drives the reported PSI for such a bin -- a different eps (1e-3 vs 1e-6) can shift the
-    total by an order of magnitude. PSI on a sample with empty/near-empty bins is therefore eps-sensitive
-    and not directly comparable across runs that used a different eps; coarsen ``nbins`` or fix ``eps``
-    explicitly when comparing PSI values.
+    EPS CAVEAT: when the target empties a bin the reference populated (or vice versa), that bin's PSI term is ``(p - q) * log(p / q)`` with one side at the ``eps``
+    floor, so the DEFAULT ``eps=1e-4`` MATERIALLY drives the reported PSI for such a bin -- a different eps (1e-3 vs 1e-6) can shift the total by an order of
+    magnitude. PSI on a sample with empty/near-empty bins is therefore eps-sensitive and not directly comparable across runs that used a different eps; coarsen
+    ``nbins`` or fix ``eps`` explicitly when comparing PSI values.
     """
-    # iter608: dropped the unconditional ``dtype=np.float64`` cast.
-    # ``_safe_quantile_bins`` / ``_bin_counts`` already produce float64
-    # outputs internally; the input arrays only need to be ndarray (any
-    # numeric dtype) for those helpers + the kernel's dispatch. Bench
-    # nbins=10..50: PSI 1.29-3.09x across (f64, f32, mixed) dtype pairs.
+    # iter608: dropped the unconditional ``dtype=np.float64`` cast. ``_safe_quantile_bins`` / ``_bin_counts`` already produce float64 outputs internally; the input
+    # arrays only need to be ndarray (any numeric dtype) for those helpers + the kernel's dispatch. Bench nbins=10..50: PSI 1.29-3.09x across (f64, f32, mixed) dtype
+    # pairs.
     ref = np.asarray(reference)
     tgt = np.asarray(target)
     if ref.size == 0 or tgt.size == 0:
@@ -196,17 +173,15 @@ def kl_divergence(
     Non-symmetric: KL(P||Q) != KL(Q||P). The convention here is "how
     surprising is the target under the reference distribution".
 
-    When ``pre_binned=True`` the inputs are taken as already-normalised
-    probability vectors (e.g. multinomial parameters); when False they
-    are binned into ``nbins`` quantile bins of the reference first.
+    When ``pre_binned=True`` the inputs are taken as already-normalised probability vectors (e.g. multinomial parameters); when False they are binned into ``nbins``
+    quantile bins of the reference first.
 
     The binned plug-in KL is positively biased in finite samples: the empirical histograms over-resolve the two
     distributions so KL_hat(P||Q) sits well above the true value (and stays clearly positive even when P and Q are
-    drawn from the SAME distribution, where the truth is 0). The leading 1/n term is a sum of two Miller-Madow
-    entropy-bias contributions -- ``(Kp-1)/(2 np)`` from the empirical -H(P) plus ``(Kq-1)/(2 nq)`` from the cross
-    term -H(P, Q_hat), where Kp/Kq are the occupied-bin counts and np/nq the sample sizes. ``bias_correction=True``
-    (default) subtracts that floor and clamps at 0; pass ``bias_correction=False`` for the legacy plug-in. The
-    correction needs integer counts + sample sizes, so it only applies on the binned path (``pre_binned=False``).
+    drawn from the SAME distribution, where the truth is 0). The leading 1/n term is a sum of two Miller-Madow entropy-bias contributions -- ``(Kp-1)/(2 np)`` from
+    the empirical -H(P) plus ``(Kq-1)/(2 nq)`` from the cross term -H(P, Q_hat), where Kp/Kq are the occupied-bin counts and np/nq the sample sizes.
+    ``bias_correction=True`` (default) subtracts that floor and clamps at 0; pass ``bias_correction=False`` for the legacy plug-in. The correction needs integer
+    counts + sample sizes, so it only applies on the binned path (``pre_binned=False``).
     """
     p = np.asarray(target)
     q = np.asarray(reference)
@@ -234,10 +209,9 @@ def _kl_mm_bias(
     """Miller-Madow leading-order bias of the binned plug-in KL: (Kp-1)/(2 np) + (Kq-1)/(2 nq).
 
     HEURISTIC: only the ``-H(P)`` term is a textbook Miller-Madow entropy-bias correction. The cross
-    term ``-H(P, Q_hat)`` does not have a clean closed-form MM bias (its bias depends on the joint P/Q
-    occupancy, not just Kq); the ``(Kq-1)/(2 nq)`` piece is a same-form APPROXIMATION applied by analogy,
-    not an exact second-order correction. It removes the bulk of the finite-sample inflation but is not
-    guaranteed unbiased -- treat ``bias_correction=True`` as a strong heuristic, not an exact debiaser.
+    term ``-H(P, Q_hat)`` does not have a clean closed-form MM bias (its bias depends on the joint P/Q occupancy, not just Kq); the ``(Kq-1)/(2 nq)`` piece is a
+    same-form APPROXIMATION applied by analogy, not an exact second-order correction. It removes the bulk of the finite-sample inflation but is not guaranteed
+    unbiased -- treat ``bias_correction=True`` as a strong heuristic, not an exact debiaser.
     """
     kp = float(np.count_nonzero(pc)); kq = float(np.count_nonzero(qc))
     bias = 0.0
@@ -257,20 +231,15 @@ def js_divergence(
 
     JS(P || Q) = 0.5 * KL(P || M) + 0.5 * KL(Q || M), M = (P + Q) / 2.
 
-    Symmetric, bounded in [0, log 2] (natural log) - the user-friendly
-    cousin of KL. Use over KL when comparing two empirical distributions
-    of comparable nature (e.g. train vs val predictions).
+    Symmetric, bounded in [0, log 2] (natural log) - the user-friendly cousin of KL. Use over KL when comparing two empirical distributions of comparable nature
+    (e.g. train vs val predictions).
 
-    Symmetry note: when ``pre_binned=False`` we bin both samples against
-    quantile edges computed from the POOLED reference+target set. Binning
-    against only the reference would break symmetry
-    (js(a,b) != js(b,a)) because the bin edges depend on which sample is
-    the reference.
+    Symmetry note: when ``pre_binned=False`` we bin both samples against quantile edges computed from the POOLED reference+target set. Binning against only the
+    reference would break symmetry (js(a,b) != js(b,a)) because the bin edges depend on which sample is the reference.
 
-    JS equals the mutual information I(L; B) between the sample-label L in {P, Q} and the bin B, so the binned
-    plug-in is the same positively-biased MI plug-in: even when P and Q come from the SAME distribution (true JS=0)
-    JS_hat sits clearly above 0, the bias growing as the bin count rises and the sample shrinks. ``bias_correction=
-    True`` (default) subtracts the expected same-distribution plug-in value ``(K-1)/8 * (1/np + 1/nq)`` (K = occupied pooled bins; equals the
+    JS equals the mutual information I(L; B) between the sample-label L in {P, Q} and the bin B, so the binned plug-in is the same positively-biased MI plug-in:
+    even when P and Q come from the SAME distribution (true JS=0) JS_hat sits clearly above 0, the bias growing as the bin count rises and the sample shrinks.
+    ``bias_correction= True`` (default) subtracts the expected same-distribution plug-in value ``(K-1)/8 * (1/np + 1/nq)`` (K = occupied pooled bins; equals the
     Miller-Madow MI floor ``(K-1)/(2 N)`` for equal sample sizes) and clamps at 0; pass ``bias_correction=False`` for the legacy plug-in. The correction needs the
     raw counts + sample sizes, so it only applies on the binned path (``pre_binned=False``).
     """
@@ -308,10 +277,9 @@ def js_divergence(
 def _wasserstein_1d_fused(a_s: np.ndarray, b_s: np.ndarray) -> float:
     """Fused merge of two pre-sorted arrays -> W1 = sum |F_a - F_b| * delta in one O(na+nb) pass.
 
-    Replaces the numpy ``concatenate+sort`` of the merged support plus two ``searchsorted`` scans.
-    Equivalent by construction: at each consecutive merged support point the right-side empirical CDFs
-    are the running counts ``i/na`` and ``j/nb`` after consuming all entries <= the current support value
-    (ties handled by the two inner while-loops), exactly as ``searchsorted(side='right')`` would yield.
+    Replaces the numpy ``concatenate+sort`` of the merged support plus two ``searchsorted`` scans. Equivalent by construction: at each consecutive merged support
+    point the right-side empirical CDFs are the running counts ``i/na`` and ``j/nb`` after consuming all entries <= the current support value (ties handled by the
+    two inner while-loops), exactly as ``searchsorted(side='right')`` would yield.
     """
     na = a_s.size
     nb = b_s.size
@@ -352,20 +320,15 @@ def _finite_pair(a: np.ndarray, b: np.ndarray, name: str) -> tuple[np.ndarray, n
 def wasserstein_1d(reference: np.ndarray, target: np.ndarray) -> float:
     """1-D Wasserstein-1 distance (earth mover's distance).
 
-    For 1-D distributions, EMD equals the integral of the absolute
-    difference between empirical CDFs:
+    For 1-D distributions, EMD equals the integral of the absolute difference between empirical CDFs:
         W1 = sum_i |F_P(x_i) - F_Q(x_i)| * (x_{i+1} - x_i)
     over the merged sorted support.
 
     Numpy implementation via merge + cumsum (O((n+m) log(n+m))).
     """
-    # bench-attempt-rejected (iter614, 2026-05-31): tried dropping the
-    # upfront ``dtype=np.float64`` cast for int reference / target.
-    # Result REGRESSED 0.71-0.82x at n=1k..50k -- int dtype slows down
-    # np.sort + np.searchsorted (bitwise compares are slower than
-    # SIMD-friendly float64 ops), and the final ``/ size`` produces
-    # float64 anyway. The upfront cast wins because it lets the entire
-    # sort+searchsorted chain run on SIMD float64. Don't re-try.
+    # bench-attempt-rejected (iter614, 2026-05-31): tried dropping the upfront ``dtype=np.float64`` cast for int reference / target. Result REGRESSED 0.71-0.82x at
+    # n=1k..50k -- int dtype slows down np.sort + np.searchsorted (bitwise compares are slower than SIMD-friendly float64 ops), and the final ``/ size`` produces
+    # float64 anyway. The upfront cast wins because it lets the entire sort+searchsorted chain run on SIMD float64. Don't re-try.
     a = np.asarray(reference, dtype=np.float64)
     b = np.asarray(target, dtype=np.float64)
     if a.size == 0 or b.size == 0:
@@ -413,10 +376,8 @@ def ks_distribution_distance(
 
     KS_dist = max_x |F_P(x) - F_Q(x)|
 
-    Distinct from ``ks_statistic`` in ``_classification_extras.py``,
-    which is the discrimination KS between class-conditional CDFs of a
-    classifier's score. This one compares two arbitrary samples - the
-    standard drift / population-distribution sanity check.
+    Distinct from ``ks_statistic`` in ``_classification_extras.py``, which is the discrimination KS between class-conditional CDFs of a classifier's score. This one
+    compares two arbitrary samples - the standard drift / population-distribution sanity check.
     """
     a = np.asarray(reference, dtype=np.float64)
     b = np.asarray(target, dtype=np.float64)

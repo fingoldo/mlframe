@@ -1,6 +1,5 @@
-"""Shared array-coercion helpers for training.composite estimator modules: independently
-duplicated across those modules, consolidated here so a fix can't silently drift out of sync
-across copies.
+"""Shared array-coercion helpers for training.composite estimator modules: independently duplicated across those modules, consolidated here so a fix can't silently
+drift out of sync across copies.
 """
 from __future__ import annotations
 

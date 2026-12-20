@@ -1,8 +1,7 @@
 """Ctrl+C during a fit must stop the suite, not read as a model failure.
 
-CatBoost catches whatever a python-side custom metric raises and re-raises it as ``CatBoostError``, so an interrupt
-inside ``ICE.evaluate`` reached the trainer as an ordinary model error: with ``continue_on_model_failure`` the suite
-moved on to the next model instead of stopping.
+CatBoost catches whatever a python-side custom metric raises and re-raises it as ``CatBoostError``, so an interrupt inside ``ICE.evaluate`` reached the trainer
+as an ordinary model error: with ``continue_on_model_failure`` the suite moved on to the next model instead of stopping.
 """
 
 from __future__ import annotations

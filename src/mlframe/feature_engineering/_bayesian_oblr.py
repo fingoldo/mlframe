@@ -1,8 +1,6 @@
-"""``online_bayesian_linear_regression``, carved out of ``bayesian.py`` (X_EFFICIENCY_ARCHITECTURE-1
-fix, mrmr_audit_2026-07-22) to clear the repo's enforced hard 1000-LOC CI gate (that file was 1001
-lines). Behaviour preserved bit-for-bit; ``bayesian.py`` re-exports this function so every existing
-``from mlframe.feature_engineering.bayesian import online_bayesian_linear_regression`` import keeps
-working unchanged.
+"""``online_bayesian_linear_regression``, carved out of ``bayesian.py`` (X_EFFICIENCY_ARCHITECTURE-1 fix, mrmr_audit_2026-07-22) to clear the repo's enforced hard
+1000-LOC CI gate (that file was 1001 lines). Behaviour preserved bit-for-bit; ``bayesian.py`` re-exports this function so every existing ``from
+mlframe.feature_engineering.bayesian import online_bayesian_linear_regression`` import keeps working unchanged.
 """
 from __future__ import annotations
 
@@ -13,11 +11,9 @@ import numpy as np
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 
-# Duplicated (not imported) from ``bayesian.py`` to avoid a module-import cycle: that module
-# re-exports ``online_bayesian_linear_regression`` (this file's public function) from its own
-# bottom, so importing ``_NUMBA_AVAILABLE``/the njit kernels back from it here would make the two
-# modules import each other. The njit kernels below are used only by this file's
-# ``online_bayesian_linear_regression``, so they moved here wholesale rather than staying split.
+# Duplicated (not imported) from ``bayesian.py`` to avoid a module-import cycle: that module re-exports ``online_bayesian_linear_regression`` (this file's public
+# function) from its own bottom, so importing ``_NUMBA_AVAILABLE``/the njit kernels back from it here would make the two modules import each other. The njit
+# kernels below are used only by this file's ``online_bayesian_linear_regression``, so they moved here wholesale rather than staying split.
 try:
     import numba as _numba
 
@@ -34,13 +30,11 @@ if _NUMBA_AVAILABLE:
     def _oblr_inner(y_arr, X_arr, prior_precision, noise_sigma, out_pred_mean, out_pred_var, out_log_marg):
         """Recursive Bayesian linear regression (NIG-conjugate) forward pass over one contiguous segment.
 
-        Maintains a Gaussian posterior ``N(mu, Sigma)`` over the regression coefficients, initialised from an
-        isotropic prior ``Sigma_0 = I / prior_precision``. At each step: predicts ``y_t`` from ``x_t @ mu`` with
-        variance ``x_t @ Sigma @ x_t + noise_var`` (one-step-ahead predictive), then -- if ``y_t`` is finite -- applies
-        a Kalman-gain-style rank-1 update (``Sx = Sigma @ x_t``, gain ``K = Sx / pred_var``, ``mu += K * innovation``,
-        ``Sigma -= outer(K, Sx)``), equivalent to the recursive least-squares / conjugate-Bayes update for fixed noise
-        variance. NaN ``y_t`` skips the update (predict-only). Writes per-row predictive mean, predictive variance,
-        and incremental log-marginal-likelihood (log-evidence contribution of that row) into the output arrays.
+        Maintains a Gaussian posterior ``N(mu, Sigma)`` over the regression coefficients, initialised from an isotropic prior ``Sigma_0 = I / prior_precision``. At each
+        step: predicts ``y_t`` from ``x_t @ mu`` with variance ``x_t @ Sigma @ x_t + noise_var`` (one-step-ahead predictive), then -- if ``y_t`` is finite -- applies a
+        Kalman-gain-style rank-1 update (``Sx = Sigma @ x_t``, gain ``K = Sx / pred_var``, ``mu += K * innovation``, ``Sigma -= outer(K, Sx)``), equivalent to the
+        recursive least-squares / conjugate-Bayes update for fixed noise variance. NaN ``y_t`` skips the update (predict-only). Writes per-row predictive mean,
+        predictive variance, and incremental log-marginal-likelihood (log-evidence contribution of that row) into the output arrays.
         """
         n, k = X_arr.shape
         mu = np.zeros(k, dtype=np.float64)
@@ -91,9 +85,8 @@ if _NUMBA_AVAILABLE:
     def _oblr_groups_parallel(y_sorted, X_sorted, starts, ends, prior_precision, noise_sigma, out_pm, out_pv, out_lm):
         """Parallel group driver for ``_oblr_inner``: ``numba.prange`` over independent groups, each group serial internally.
 
-        Same parallelisation strategy as ``_bocpd_groups_parallel`` -- groups are independent regression problems, so
-        the recursive (sequential-in-time) OBLR update runs within each ``prange`` iteration while iterations
-        themselves scale across cores, each writing a disjoint output slice. Selected over the serial driver by
+        Same parallelisation strategy as ``_bocpd_groups_parallel`` -- groups are independent regression problems, so the recursive (sequential-in-time) OBLR update
+        runs within each ``prange`` iteration while iterations themselves scale across cores, each writing a disjoint output slice. Selected over the serial driver by
         ``dispatch_recursion_backend`` once group count / total work is large enough to amortise thread-spawn cost.
         """
         for g in _numba.prange(starts.size):
@@ -113,17 +106,14 @@ def online_bayesian_linear_regression(
 ) -> dict:
     """Recursive Bayesian linear regression (NIG conjugate).
 
-    Streaming online updates of the posterior over slope+intercept of
-    ``y ~ X @ beta + noise``. Closed-form (no MCMC), O(k^2) per step.
+    Streaming online updates of the posterior over slope+intercept of ``y ~ X @ beta + noise``. Closed-form (no MCMC), O(k^2) per step.
     Returns dict with:
     * ``predictive_mean`` — one-step predictive mean ``X[t] @ E[beta]``
     * ``predictive_var`` — predictive variance (depends on row, not const)
     * ``log_marginal_lik`` — incremental log-evidence per row
 
-    Use cases: finance beta tracking (slope drift over time), dose-
-    response slope, ad-spend elasticity by day, sensor calibration
-    coefficients. Distinct from KF on (k=1, X=ones): general case with
-    multiple features and slope-uncertainty as a per-row feature.
+    Use cases: finance beta tracking (slope drift over time), dose-response slope, ad-spend elasticity by day, sensor calibration coefficients. Distinct from KF on
+    (k=1, X=ones): general case with multiple features and slope-uncertainty as a per-row feature.
     """
     if not (prior_precision > 0.0):
         raise ValueError(
@@ -143,9 +133,8 @@ def online_bayesian_linear_regression(
     def _run(idx_seg: np.ndarray) -> None:
         """Run the OBLR recursion over one segment, dispatching to the njit ``_oblr_inner`` kernel when available.
 
-        Falls back to an equivalent pure-NumPy Sherman-Morrison-style covariance update when numba is unavailable.
-        Used for the ``group_ids is None`` path and as the no-numba group fallback; the numba-group path routes
-        through ``_oblr_groups_serial``/``_oblr_groups_parallel`` instead.
+        Falls back to an equivalent pure-NumPy Sherman-Morrison-style covariance update when numba is unavailable. Used for the ``group_ids is None`` path and as the
+        no-numba group fallback; the numba-group path routes through ``_oblr_groups_serial``/``_oblr_groups_parallel`` instead.
         """
         idx = np.ascontiguousarray(idx_seg, dtype=np.int64)
         if idx.size == 0:

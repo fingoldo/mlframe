@@ -56,15 +56,10 @@ def _hybrid_orth_family_variants_group3(
             _copula_n_bins = int(getattr(
                 self, "fe_hybrid_orth_copula_n_bins", 20,
             ))
-            # Copula MI on rank-uniformised data is less biased than the
-            # plug-in on raw values (the rank transform flattens the
-            # marginal so the bias-correcting Miller-Madow term works on
-            # a uniform target); the gates calibrated for Layer 21 plug-in
-            # (1.05 / 0.1) are too tight here - copula MI lift on a
-            # cubic-in-x signal is typically 1.00-1.05x because rank(x)
-            # already captures the monotone structure, leaving only the
-            # non-monotone residual to lift. 0.95 / 0.05 matches the
-            # Layer 65 KSG calibration for the same reason.
+            # Copula MI on rank-uniformised data is less biased than the plug-in on raw values (the rank transform flattens the marginal so the bias-correcting Miller-Madow
+            # term works on a uniform target); the gates calibrated for Layer 21 plug-in (1.05 / 0.1) are too tight here - copula MI lift on a cubic-in-x signal is typically
+            # 1.00-1.05x because rank(x) already captures the monotone structure, leaving only the non-monotone residual to lift. 0.95 / 0.05 matches the Layer 65 KSG
+            # calibration for the same reason.
             _copula_min_uplift = 0.95
             _copula_min_abs_mi_frac = 0.05
             _X_before_copula_cols = list(X.columns)
@@ -100,27 +95,22 @@ def _hybrid_orth_family_variants_group3(
                 "MRMR.fit hybrid_orth copula-MI FE raised %s: %s; " "continuing without copula-MI columns.",
                 type(_copula_exc).__name__,
                 _copula_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
             record_family_failure(self, "hybrid_orth_copula_MI", _copula_exc)
-    _ret_hybrid_orth_family_variants_group3_part3 = _hybrid_orth_family_variants_group3_part3(_fe_family_on, _y_np, self, X, _hybrid_orth_pre_recipes, verbose)
-    if _ret_hybrid_orth_family_variants_group3_part3[0]:
-        return _ret_hybrid_orth_family_variants_group3_part3[1]
+    return _hybrid_orth_family_variants_group3_part3(_fe_family_on, _y_np, self, X, _hybrid_orth_pre_recipes, verbose)
 
 
 def _hybrid_orth_family_variants_group3_part3(
     _fe_family_on: Any, _y_np: Any, self: Any, X: Any, _hybrid_orth_pre_recipes: Any, verbose: Any,
-) -> tuple[Any, ...]:
-    """Extracted block of ``_hybrid_orth_family_variants_group3`` (part 3); returns the names the caller still uses."""
-    # Layer 67 — DISTANCE-CORRELATION ranking for the hybrid
-    # orth-poly FE (independent opt-in; does NOT require
-    # fe_hybrid_orth_enable). Szekely-Rizzo dCor is the only non-MI
-    # dependence measure in the layer family - ``dCor == 0`` iff X and Y
-    # are independent on ANY relationship (Pearson lacks this iff
-    # guarantee). Naive dCor is O(n^2); the working sample is capped at
-    # n=500 via deterministic random subsample. Engineered VALUES bit-equal
-    # to Layer 21 -> recipes reuse the ``orth_univariate`` kind.
+) -> Any:
+    """Extracted block of ``_hybrid_orth_family_variants_group3`` (part 3); returns the (possibly column-augmented) ``X``."""
+    # Layer 67 — DISTANCE-CORRELATION ranking for the hybrid orth-poly FE (independent opt-in; does NOT require fe_hybrid_orth_enable). Szekely-Rizzo dCor is the only
+    # non-MI dependence measure in the layer family - ``dCor == 0`` iff X and Y are independent on ANY relationship (Pearson lacks this iff guarantee). Naive dCor is
+    # O(n^2); the working sample is capped at n=500 via deterministic random subsample. Engineered VALUES bit-equal to Layer 21 -> recipes reuse the
+    # ``orth_univariate`` kind.
     if _fe_family_on("fe_hybrid_orth_dcor_enable", False):
         # Format-agnostic since the matrix-native FE seam (see triplet stage): skip-guard removed, runs on polars/pandas.
         try:
@@ -153,12 +143,8 @@ def _hybrid_orth_family_variants_group3_part3(
             _dcor_n_sample = int(getattr(
                 self, "fe_hybrid_orth_dcor_n_sample", 500,
             ))
-            # dCor on raw x already captures non-monotone structure
-            # (Hermite poly basis tracks the same dependence dCor
-            # detects), so engineered/baseline uplift on a single
-            # source is typically near 1.0; the 0.95 / 0.05 floor
-            # matches the Layer 65 / 66 calibration for the same
-            # reason.
+            # dCor on raw x already captures non-monotone structure (Hermite poly basis tracks the same dependence dCor detects), so engineered/baseline uplift on a single
+            # source is typically near 1.0; the 0.95 / 0.05 floor matches the Layer 65 / 66 calibration for the same reason.
             _dcor_min_uplift = 0.95
             _dcor_min_abs_mi_frac = 0.05
             _X_before_dcor_cols = list(X.columns)
@@ -195,30 +181,22 @@ def _hybrid_orth_family_variants_group3_part3(
                 "MRMR.fit hybrid_orth dCor FE raised %s: %s; " "continuing without dCor columns.",
                 type(_dcor_exc).__name__,
                 _dcor_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
             record_family_failure(self, "hybrid_orth_dCor", _dcor_exc)
-    _ret_hybrid_orth_family_variants_group3_part2 = _hybrid_orth_family_variants_group3_part2(_fe_family_on, _y_np, self, X, _hybrid_orth_pre_recipes, verbose)
-    if _ret_hybrid_orth_family_variants_group3_part2[0]:
-        return True, (_ret_hybrid_orth_family_variants_group3_part2[1])
-    return False, None
+    return _hybrid_orth_family_variants_group3_part2(_fe_family_on, _y_np, self, X, _hybrid_orth_pre_recipes, verbose)
 
 
 def _hybrid_orth_family_variants_group3_part2(
     _fe_family_on: Any, _y_np: Any, self: Any, X: Any, _hybrid_orth_pre_recipes: Any, verbose: Any,
-) -> tuple[Any, ...]:
-    """Extracted block of ``_hybrid_orth_family_variants_group3`` (part 2); returns the names the caller still uses."""
-    # Layer 71 — HSIC ranking for hybrid orth-poly FE
-    # (independent opt-in; does NOT require fe_hybrid_orth_enable).
-    # Kernel-based dependence measure with the universal HSIC == 0 iff
-    # independent guarantee under a characteristic kernel (Gaussian RBF
-    # with median-heuristic bandwidth). Complementary to Layer 67 dCor:
-    # HSIC operates at a kernel-chosen length SCALE, wins on sharp local
-    # non-linearities and high-frequency oscillation. Naive HSIC is
-    # O(n^2); the working sample is capped at n=500 via deterministic
-    # random subsample. Engineered VALUES bit-equal to Layer 21 ->
-    # recipes reuse the ``orth_univariate`` kind.
+) -> Any:
+    """Extracted block of ``_hybrid_orth_family_variants_group3`` (part 2); returns the (possibly column-augmented) ``X``."""
+    # Layer 71 — HSIC ranking for hybrid orth-poly FE (independent opt-in; does NOT require fe_hybrid_orth_enable). Kernel-based dependence measure with the universal
+    # HSIC == 0 iff independent guarantee under a characteristic kernel (Gaussian RBF with median-heuristic bandwidth). Complementary to Layer 67 dCor:
+    # HSIC operates at a kernel-chosen length SCALE, wins on sharp local non-linearities and high-frequency oscillation. Naive HSIC is O(n^2); the working sample is
+    # capped at n=500 via deterministic random subsample. Engineered VALUES bit-equal to Layer 21 -> recipes reuse the ``orth_univariate`` kind.
     if _fe_family_on("fe_hybrid_orth_hsic_enable", False):
         # Format-agnostic since the matrix-native FE seam (see triplet stage): skip-guard removed, runs on polars/pandas.
         try:
@@ -254,12 +232,8 @@ def _hybrid_orth_family_variants_group3_part2(
             _hsic_n_sample = int(getattr(
                 self, "fe_hybrid_orth_hsic_n_sample", 500,
             ))
-            # Same calibration as Layers 65 / 66 / 67: HSIC on raw x
-            # already captures non-linear structure (the polynomial
-            # basis tracks the same dependence the RBF kernel
-            # detects), so engineered/baseline uplift on a single
-            # source typically sits near 1.0; 0.95 / 0.05 floor
-            # keeps genuine borderline wins.
+            # Same calibration as Layers 65 / 66 / 67: HSIC on raw x already captures non-linear structure (the polynomial basis tracks the same dependence the RBF kernel
+            # detects), so engineered/baseline uplift on a single source typically sits near 1.0; 0.95 / 0.05 floor keeps genuine borderline wins.
             _hsic_min_uplift = 0.95
             _hsic_min_abs_mi_frac = 0.05
             _X_before_hsic_cols = list(X.columns)
@@ -297,27 +271,21 @@ def _hybrid_orth_family_variants_group3_part2(
                 "MRMR.fit hybrid_orth HSIC FE raised %s: %s; " "continuing without HSIC columns.",
                 type(_hsic_exc).__name__,
                 _hsic_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
             record_family_failure(self, "hybrid_orth_HSIC", _hsic_exc)
-    _ret_hybrid_orth_family_variants_group3_part1 = _hybrid_orth_family_variants_group3_part1(_fe_family_on, _y_np, self, X, _hybrid_orth_pre_recipes, verbose)
-    if _ret_hybrid_orth_family_variants_group3_part1[0]:
-        return True, (_ret_hybrid_orth_family_variants_group3_part1[1])
-    return False, None
+    return _hybrid_orth_family_variants_group3_part1(_fe_family_on, _y_np, self, X, _hybrid_orth_pre_recipes, verbose)
 
 
 def _hybrid_orth_family_variants_group3_part1(
     _fe_family_on: Any, _y_np: Any, self: Any, X: Any, _hybrid_orth_pre_recipes: Any, verbose: Any,
-) -> tuple[Any, ...]:
-    """Extracted block of ``_hybrid_orth_family_variants_group3`` (part 1); returns the names the caller still uses."""
-    # Layer 72 — JMIM (Bennasar 2015) redundancy-aware ranking
-    # for hybrid orth-poly FE (independent opt-in; does NOT require
-    # fe_hybrid_orth_enable). Each engineered candidate is scored by
-    # ``min over X_j in S of I((X_cand, X_j); Y)`` where S is the raw
-    # source column pool. Selection: same two-gate rule as Layers 65 /
-    # 66 / 67 / 71. Engineered VALUES bit-equal to Layer 21 -> recipes
-    # reuse the ``orth_univariate`` kind.
+) -> Any:
+    """Extracted block of ``_hybrid_orth_family_variants_group3`` (part 1); returns the (possibly column-augmented) ``X``."""
+    # Layer 72 — JMIM (Bennasar 2015) redundancy-aware ranking for hybrid orth-poly FE (independent opt-in; does NOT require fe_hybrid_orth_enable). Each engineered
+    # candidate is scored by ``min over X_j in S of I((X_cand, X_j); Y)`` where S is the raw source column pool. Selection: same two-gate rule as Layers 65 / 66 / 67
+    # / 71. Engineered VALUES bit-equal to Layer 21 -> recipes reuse the ``orth_univariate`` kind.
     if _fe_family_on("fe_hybrid_orth_jmim_enable", False):
         # Format-agnostic since the matrix-native FE seam (see triplet stage): skip-guard removed, runs on polars/pandas.
         try:
@@ -350,8 +318,7 @@ def _hybrid_orth_family_variants_group3_part1(
             _jmim_n_bins = int(getattr(
                 self, "fe_hybrid_orth_jmim_n_bins", 10,
             ))
-            # Same calibration as Layers 65 / 66 / 67 / 71: 0.95 /
-            # 0.05 floor keeps genuine borderline wins.
+            # Same calibration as Layers 65 / 66 / 67 / 71: 0.95 / 0.05 floor keeps genuine borderline wins.
             _jmim_min_uplift = 0.95
             _jmim_min_abs_mi_frac = 0.05
             _X_before_jmim_cols = list(X.columns)
@@ -387,31 +354,24 @@ def _hybrid_orth_family_variants_group3_part1(
                 "MRMR.fit hybrid_orth JMIM FE raised %s: %s; " "continuing without JMIM columns.",
                 type(_jmim_exc).__name__,
                 _jmim_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
             record_family_failure(self, "hybrid_orth_JMIM", _jmim_exc)
-    # Layer 73 — Total Correlation (Watanabe 1960) multivariate-
-    # redundancy ranking for hybrid orth-poly FE (independent opt-in; does
-    # NOT require fe_hybrid_orth_enable). Each engineered candidate is
-    # scored by the FULL-ORDER joint shared information delta against the
-    # current support union with y. Selection: same absolute floor as
-    # Layers 65 / 66 / 67 / 71 / 72. Engineered VALUES bit-equal to Layer
-    # 21 -> recipes reuse the ``orth_univariate`` kind.
+    # Layer 73 — Total Correlation (Watanabe 1960) multivariate-redundancy ranking for hybrid orth-poly FE (independent opt-in; does NOT require
+    # fe_hybrid_orth_enable). Each engineered candidate is scored by the FULL-ORDER joint shared information delta against the current support union with y.
+    # Selection: same absolute floor as Layers 65 / 66 / 67 / 71 / 72. Engineered VALUES bit-equal to Layer 21 -> recipes reuse the ``orth_univariate`` kind.
     X = _stage_tc(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose)
-    # Layer 74 — CMIM (Conditional Mutual Information
-    # Maximisation, Fleuret 2004) redundancy-aware ranking for hybrid
-    # orth-poly FE (independent opt-in; does NOT require
-    # fe_hybrid_orth_enable). Each engineered candidate is scored by the
-    # WORST-CASE conditional MI against EACH selected support member
+    # Layer 74 — CMIM (Conditional Mutual Information Maximisation, Fleuret 2004) redundancy-aware ranking for hybrid orth-poly FE (independent opt-in; does NOT
+    # require fe_hybrid_orth_enable). Each engineered candidate is scored by the WORST-CASE conditional MI against EACH selected support member
     # individually: ``min_j CMI(X_cand; Y | X_j)``. Companion to JMIM
-    # (Layer 72): CMIM penalises redundancy via the conditioning
-    # operator while JMIM rewards complementarity via the joint MI.
+    # (Layer 72): CMIM penalises redundancy via the conditioning operator while JMIM rewards complementarity via the joint MI.
     # Selection: same absolute floor as Layers 65 / 66 / 67 / 71 / 72 /
     # 73. Engineered VALUES bit-equal to Layer 21 -> recipes reuse the
     # ``orth_univariate`` kind.
 
-    return True, (X)
+    return X
 
 
 def _stage_tc(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose):
@@ -448,8 +408,7 @@ def _stage_tc(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose):
             _tc_n_bins = int(getattr(
                 self, "fe_hybrid_orth_tc_n_bins", 10,
             ))
-            # Same calibration as Layers 65 / 66 / 67 / 71 / 72: 0.95 /
-            # 0.05 floor keeps genuine borderline wins.
+            # Same calibration as Layers 65 / 66 / 67 / 71 / 72: 0.95 / 0.05 floor keeps genuine borderline wins.
             _tc_min_uplift = 0.95
             _tc_min_abs_mi_frac = 0.05
             _X_before_tc_cols = list(X.columns)
@@ -485,6 +444,7 @@ def _stage_tc(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose):
                 "MRMR.fit hybrid_orth TC FE raised %s: %s; " "continuing without TC columns.",
                 type(_tc_exc).__name__,
                 _tc_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 

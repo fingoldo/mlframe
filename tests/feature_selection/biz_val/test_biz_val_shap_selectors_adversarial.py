@@ -1,9 +1,8 @@
 """biz_val coverage for the SHAP-based selectors (``ShapProxiedFS`` + ``BorutaShap``) across target types and adversarial cases.
 
-Both selectors are reached through the registry (``registry.get(name).instantiate(**kw)``) -- the same surface the training suite
-uses. Both default ``classification=True``; ``ShapProxiedFS(classification=True)`` RAISES on a non-binary target ("supports binary
-targets only; got N classes"), so regression and graded targets MUST pass ``classification=False``. ``BorutaShap`` does not raise on
-multiclass but is exercised here only on binary + regression per the matrix.
+Both selectors are reached through the registry (``registry.get(name).instantiate(**kw)``) -- the same surface the training suite uses. Both default
+``classification=True``; ``ShapProxiedFS(classification=True)`` RAISES on a non-binary target ("supports binary targets only; got N classes"), so regression and
+graded targets MUST pass ``classification=False``. ``BorutaShap`` does not raise on multiclass but is exercised here only on binary + regression per the matrix.
 
 Selected columns are read via ``selected_features_`` (probed: both expose ``selected_features_``, ``support_``, ``get_support`` and a
 sklearn-style ``transform`` whose columns equal ``selected_features_``).
@@ -11,11 +10,10 @@ sklearn-style ``transform`` whose columns equal ``selected_features_``).
 Floors are measure-then-pinned with 5-15% headroom and asserted on a MAJORITY of seeds (the SHAP selectors are high-variance; a single
 unlucky seed has repeatedly misled). Measured dev runs (seeds 0/1/2):
 
-  SPFS binary/reg/graded n=1500 + n=10000: recovers all 3 informative, 0 noise admitted.
-  SPFS exact-duplicate: internal SU clustering collapses the duplicate -> keeps exactly one of the pair (never both).
-  SPFS confounder: drops the correlated-but-non-causal column, keeps both genuine signals.
-  BorutaShap binary/reg n=1500 (n_trials=20): keeps both/all informative; admits a handful of noise (<=4 of the pool).
-  BorutaShap exact-duplicate: keeps one signal copy; does NOT explode to keeping the whole pool.
+  SPFS binary/reg/graded n=1500 + n=10000: recovers all 3 informative, 0 noise admitted. SPFS exact-duplicate: internal SU clustering collapses the duplicate ->
+  keeps exactly one of the pair (never both). SPFS confounder: drops the correlated-but-non-causal column, keeps both genuine signals. BorutaShap binary/reg
+  n=1500 (n_trials=20): keeps both/all informative; admits a handful of noise (<=4 of the pool). BorutaShap exact-duplicate: keeps one signal copy; does NOT
+  explode to keeping the whole pool.
 """
 
 from __future__ import annotations
@@ -224,10 +222,9 @@ def test_biz_val_spfs_exact_duplicate_collapsed_to_one():
 
 @pytest.mark.slow
 def test_biz_val_boruta_exact_duplicate_measured_behavior():
-    """BorutaShap has NO internal correlation clustering: its shadow-importance test scores each column independently, so an
-    exact duplicate of a signal column can legitimately survive alongside the original (both look genuinely important vs the
-    shadow null). We measure-and-pin the TRUE behaviour: it keeps at least one of the pair (does not lose the signal) and
-    does NOT collapse to zero. Asserted on a majority of seeds."""
+    """BorutaShap has NO internal correlation clustering: its shadow-importance test scores each column independently, so an exact duplicate of a signal column can
+    legitimately survive alongside the original (both look genuinely important vs the shadow null). We measure-and-pin the TRUE behaviour: it keeps at least one of
+    the pair (does not lose the signal) and does NOT collapse to zero. Asserted on a majority of seeds."""
     results = []
     for seed in SEEDS:
         X, y = _make(seed, 1500, "binary")
@@ -258,9 +255,8 @@ def _holdout_auc(X, y, columns):
 @pytest.mark.slow
 @pytest.mark.parametrize("seed", SEEDS)
 def test_biz_val_spfs_confounder_retains_genuine_signals(seed):
-    """A confounder column ``conf`` is correlated with ``inf0`` but does NOT enter the target (only inf0 + inf1 do). The
-    genuine signals must be retained. ShapProxiedFS additionally drops the non-causal ``conf`` (measured); we pin the
-    load-bearing property -- genuine signals retained."""
+    """A confounder column ``conf`` is correlated with ``inf0`` but does NOT enter the target (only inf0 + inf1 do). The genuine signals must be retained.
+    ShapProxiedFS additionally drops the non-causal ``conf`` (measured); we pin the load-bearing property -- genuine signals retained."""
     rng = np.random.default_rng(seed)
     n = 1500
     inf = rng.normal(size=(n, 2))

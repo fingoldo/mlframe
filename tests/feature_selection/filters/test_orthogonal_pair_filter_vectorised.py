@@ -28,7 +28,7 @@ def test_vectorised_upper_triangle_selection_equals_the_loop(monkeypatch):
     m[5, 6] = m[6, 5] = 1.0
     m[7, 8] = m[8, 7] = 0.8
     names = [f"c{i}" for i in range(p)]
-    monkeypatch.setattr(diff_fe, "cached_dense_finite_corr_matrix", lambda X, cols, dtype=None: (names, m))
+    monkeypatch.setattr(diff_fe, "cached_dense_finite_corr_matrix", lambda X, cols, dtype=None, exact_above=None: (names, m))
     got = diff_fe.detect_correlated_pairs(pd.DataFrame({n: np.zeros(3) for n in names}), names, corr_threshold=0.8, max_pairs=10_000)
     ref = [(names[i], names[j], c) for i, j, c in _loop_pairs(m, 0.8)]
     ref.sort(key=lambda t: t[2], reverse=True)

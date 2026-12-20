@@ -1,9 +1,8 @@
 """Selection-equivalence parity for the resident-GPU order-2 pooled-max joint-MI permutation-null floor.
 
-``_permutation_null_pair_resident.pooled_pair_permutation_null_joint_mi_floor_cupy`` is the device twin of the
-CPU njit ``_permutation_null.pooled_pair_permutation_null_joint_mi_floor``. The floor is the 0.95-quantile of a
-RANDOM permutation null, so the contract is SELECTION-EQUIVALENCE, not byte-identity: the device RNG stream
-differs from numpy's (acceptable), but
+``_permutation_null_pair_resident.pooled_pair_permutation_null_joint_mi_floor_cupy`` is the device twin of the CPU njit
+``_permutation_null.pooled_pair_permutation_null_joint_mi_floor``. The floor is the 0.95-quantile of a RANDOM permutation null, so the contract is
+SELECTION-EQUIVALENCE, not byte-identity: the device RNG stream differs from numpy's (acceptable), but
 
   * the floor must be reproducible per seed,
   * the device floor must track the host floor closely enough that the gate decision ``pair_mi >= floor`` is

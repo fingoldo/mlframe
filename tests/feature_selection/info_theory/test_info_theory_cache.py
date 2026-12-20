@@ -1,14 +1,10 @@
 """B4 regression: ``conditional_mi`` cache key handling across all four combos.
 
-Pre-B4 the function reused a single ``key`` local across four cache
-branches. The legacy code happened to be safe because each branch
-overwrites ``key`` before reading it -- but a future edit could trivially
-break that invariant (e.g. adding a new branch that reads stale ``key``).
+Pre-B4 the function reused a single ``key`` local across four cache branches. The legacy code happened to be safe because each branch overwrites ``key`` before
+reading it -- but a future edit could trivially break that invariant (e.g. adding a new branch that reads stale ``key``).
 
-After B4 the four branches each own a separate local. This test enumerates
-all four ``(can_use_x_cache, can_use_y_cache)`` truth assignments and pins
-down which keys land in ``entropy_cache`` so the next refactor can't
-quietly change the contract.
+After B4 the four branches each own a separate local. This test enumerates all four ``(can_use_x_cache, can_use_y_cache)`` truth assignments and pins down which
+keys land in ``entropy_cache`` so the next refactor can't quietly change the contract.
 """
 
 from __future__ import annotations

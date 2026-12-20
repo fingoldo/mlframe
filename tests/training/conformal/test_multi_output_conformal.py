@@ -6,15 +6,11 @@ Unit tests:
 - uncalibrated predict_interval raises RuntimeError
 - single-row predict yields (1, K)
 - wrong-K calibration target raises
-- failed (all-NaN) column gets a degenerate band (lower == upper) and does not
-  break the rectangular (n, K) output
+- failed (all-NaN) column gets a degenerate band (lower == upper) and does not break the rectangular (n, K) output
 
 biz_value:
-- on a 3-output target with INDEPENDENT per-column scales, the EMPIRICAL
-  per-column coverage on a fresh test set is >= 1 - alpha for EVERY column.
-  This is the conformal guarantee the feature exists to deliver; a regression
-  that pooled one radius or mis-sliced columns would drop a column below the
-  floor.
+- on a 3-output target with INDEPENDENT per-column scales, the EMPIRICAL per-column coverage on a fresh test set is >= 1 - alpha for EVERY column. This is the
+  conformal guarantee the feature exists to deliver; a regression that pooled one radius or mis-sliced columns would drop a column below the floor.
 """
 
 from __future__ import annotations
@@ -30,8 +26,7 @@ from mlframe.training.composite.multi_output import CompositeMultiOutputEstimato
 
 
 def _make_xy(n, seed=0):
-    """3-output target; columns have DIFFERENT scales + noise so a single pooled
-    radius would mis-cover at least one column."""
+    """3-output target; columns have DIFFERENT scales + noise so a single pooled radius would mis-cover at least one column."""
     rng = np.random.default_rng(seed)
     X = pd.DataFrame(
         {
@@ -129,9 +124,8 @@ def test_calibrate_wrong_k_raises():
 
 
 def test_failed_column_gives_degenerate_band():
-    """An all-NaN output column is recorded as a failed column (constant
-    fallback, no inner estimator); its conformal band is degenerate (lower ==
-    upper) and does not break the rectangular (n, K) output."""
+    """An all-NaN output column is recorded as a failed column (constant fallback, no inner estimator); its conformal band is degenerate (lower == upper) and does not
+    break the rectangular (n, K) output."""
     rng = np.random.default_rng(3)
     n = 400
     X = pd.DataFrame({"f0": rng.standard_normal(n), "f1": rng.standard_normal(n)})
@@ -159,13 +153,10 @@ def test_failed_column_gives_degenerate_band():
 
 
 def test_biz_val_multioutput_conformal_per_column_coverage():
-    """On a 3-output target with INDEPENDENT per-column scales, the empirical
-    coverage on a fresh test set must be >= 1 - alpha for EVERY column.
+    """On a 3-output target with INDEPENDENT per-column scales, the empirical coverage on a fresh test set must be >= 1 - alpha for EVERY column.
 
-    Measured ~0.90-0.95 per column at alpha=0.1; floor set at 0.85 (5pp margin
-    below the 0.90 nominal to absorb finite-sample noise). A regression that
-    pooled one shared radius would push the widest-noise column (y2, sigma=5)
-    below the floor while over-covering the tight column (y0, sigma=0.3)."""
+    Measured ~0.90-0.95 per column at alpha=0.1; floor set at 0.85 (5pp margin below the 0.90 nominal to absorb finite-sample noise). A regression that pooled one
+    shared radius would push the widest-noise column (y2, sigma=5) below the floor while over-covering the tight column (y0, sigma=0.3)."""
     alpha = 0.1
     est, _, _ = _fit_estimator(n=2000, seed=0)
     X_cal, y_cal = _make_xy(2000, seed=1)
@@ -178,7 +169,6 @@ def test_biz_val_multioutput_conformal_per_column_coverage():
     assert list(enumerate(per_col))
     for k, cov in enumerate(per_col):
         assert cov >= 0.85, f"column {k} coverage {cov:.3f} below floor 0.85 (nominal {1 - alpha})"
-    # And each column's band width tracks its own noise scale (the per-column
-    # point of independent calibration): widest-noise column has the widest band.
+    # And each column's band width tracks its own noise scale (the per-column point of independent calibration): widest-noise column has the widest band.
     widths = (upper - lower).mean(axis=0)
     assert widths[2] > widths[1] > widths[0], f"band widths {widths} should grow with per-column noise scale"

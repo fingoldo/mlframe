@@ -44,3 +44,23 @@ def test_second_target_reuses_the_blocks_and_gets_its_own_residual():
     assert not np.allclose(r1, r2)
     # the residual of the second target is the projection of y2 off q0, as a fresh computation gives it
     np.testing.assert_allclose(r2, y2 - q2 @ (q2.T @ y2), atol=5e-4)
+
+
+def test_another_form_set_of_the_same_partner_reads_no_second_residual():
+    """The residual does not depend on the forms: a second form set of the same column, mains, basis and target copies no residual back and returns the same values."""
+    from mlframe.feature_selection.filters._gpu_strict_fe import residency_audit
+    from mlframe.feature_selection.filters._unary_credit_stats import candidate_forms
+
+    rng = np.random.default_rng(1)
+    n = 3000
+    x = rng.uniform(0.5, 3.0, n)
+    mains = [rng.uniform(0.5, 3.0, n)]
+    basis = np.column_stack([np.cos((j + 1) * mains[0]) for j in range(5)])
+    forms = candidate_forms(x)
+    y = rng.normal(size=n)
+    _, r1, _ = D.design_arrays_device(x, y, mains, basis, forms[:3])
+    with residency_audit() as rep:
+        _, r2, _ = D.design_arrays_device(x, y, mains, basis, forms[3:6])
+    assert len(D._DESIGN_MEMO) == 2  # two designs: the blocks differ
+    np.testing.assert_array_equal(r1, r2)
+    assert "credit_residual_host" not in rep.tagged, rep.tagged

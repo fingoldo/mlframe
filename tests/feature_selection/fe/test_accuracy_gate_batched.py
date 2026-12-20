@@ -71,9 +71,8 @@ def test_batched_uplifts_keep_the_same_columns_as_the_host_probe(seed):
 
 @needs_device
 def test_batched_uplifts_match_the_host_probe_in_strict_float64(monkeypatch):
-    """CUDA.md section 10 item 6: GPU equals CPU for both REAL types. ``MLFRAME_CRIT_DTYPE_RELAXED=0`` forces the
-    strict float64 branch (the default relaxed branch is float32, covered by the other tests in this file since
-    every column here already casts through ``_crit_np_dtype()``)."""
+    """CUDA.md section 10 item 6: GPU equals CPU for both REAL types. ``MLFRAME_CRIT_DTYPE_RELAXED=0`` forces the strict float64 branch (the default relaxed branch is
+    float32, covered by the other tests in this file since every column here already casts through ``_crit_np_dtype()``)."""
     monkeypatch.setenv("MLFRAME_CRIT_DTYPE_RELAXED", "0")
     srcs, engs, y = _frame()
     got = B.batched_uplifts_for_pairs(srcs, engs, [f"s{i}" for i in range(len(srcs))], y, seed=0)
@@ -94,9 +93,8 @@ def test_batched_uplifts_match_the_host_probe_in_strict_float64(monkeypatch):
 
 @needs_device
 def test_streamed_blocks_match_the_unblocked_call(monkeypatch):
-    """CUDA.md section 10 item 6: streamed equals unblocked. Forcing a 1-design block (worst-case streaming) must
-    give the SAME uplift as the natural (large) block derived from free VRAM, at a block boundary that falls
-    inside a base column shared by two candidates (``base_of`` repeats an index)."""
+    """CUDA.md section 10 item 6: streamed equals unblocked. Forcing a 1-design block (worst-case streaming) must give the SAME uplift as the natural (large) block
+    derived from free VRAM, at a block boundary that falls inside a base column shared by two candidates (``base_of`` repeats an index)."""
     srcs, engs, y = _frame(n=1500, k=6)
     base_of = [0, 0, 1, 1, 2, 2]  # two candidates share each base, so a 1-design block still crosses a shared base
     unblocked = B.batched_uplift(srcs[:3], engs, y, folds=list(_kfold_pairs(y, n_splits=5, seed=0)), base_of=base_of)
@@ -163,3 +161,16 @@ def test_arrays_cut_to_the_probe_draw_give_the_uplifts_of_the_full_arrays():
     assert whole is not None and cut is not None
     np.testing.assert_array_equal(np.isnan(whole), np.isnan(cut))
     np.testing.assert_allclose(cut[~np.isnan(cut)], whole[~np.isnan(whole)], rtol=0, atol=0)
+
+
+@needs_device
+def test_crit_dtype_kernel_converges_and_tracks_host():
+    """The kernel's per-row work runs in the crit dtype: every design must still converge (a NaN sends the candidate to the 26 ms host probe) and stay within 1e-3 of the double host uplift."""
+    from mlframe.feature_selection.filters import _fe_accuracy_gate_batched as G
+
+    srcs, engs, y = G._make_gate_batch_inputs({"n_designs": 64})
+    dev = G._gate_batch_device_variant(srcs, engs, y)
+    assert dev is not None, "the device variant declined on a host with a usable device"
+    host = G._gate_batch_host_variant(srcs, engs, y)
+    assert not np.isnan(dev).any()
+    np.testing.assert_allclose(dev, host, rtol=0, atol=1e-3)

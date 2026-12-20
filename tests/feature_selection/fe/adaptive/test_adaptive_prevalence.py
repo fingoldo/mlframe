@@ -1,14 +1,12 @@
 """Guarded-adaptive fe_min_pair_mi_prevalence="auto" (hardcoded-threshold conversion).
 
-See MRMR_HARDCODED_THRESHOLDS_BENCH.md. "auto" keeps the 1.05 prevalence ratio bar but applies it to
-the MILLER-MADOW-DEBIASED pair MI (analytic finite-sample joint-MI bias subtracted), with an
-under-sample guard (skip the debias for pairs whose rows-per-occupied-joint-cell is below
-fe_confirm_undersample_rows_per_cell) so the tiny-n regime -- where the bias is unreliable and
-over-tightening feeds the synergy-rescue path -- degrades to the proven fixed bar instead of harming.
+See MRMR_HARDCODED_THRESHOLDS_BENCH.md. "auto" keeps the 1.05 prevalence ratio bar but applies it to the MILLER-MADOW-DEBIASED pair MI (analytic finite-sample
+joint-MI bias subtracted), with an under-sample guard (skip the debias for pairs whose rows-per-occupied-joint-cell is below
+fe_confirm_undersample_rows_per_cell) so the tiny-n regime -- where the bias is unreliable and over-tightening feeds the synergy-rescue path -- degrades to the
+proven fixed bar instead of harming.
 
 Measured: on a bilinear `a*b` target at n=8000 the fixed 1.05 admits noise pairs that leave a linear
-model at ~0.195 test MAE, while "auto" drops them and reaches ~0.052; on the additive-only / heavy-
-tail targets "auto" does not degrade vs 1.05.
+model at ~0.195 test MAE, while "auto" drops them and reaches ~0.052; on the additive-only / heavy-tail targets "auto" does not degrade vs 1.05.
 """
 
 from __future__ import annotations
@@ -54,9 +52,8 @@ def test_auto_prevalence_no_mean_harm_on_bilinear_multiseed():
     single-draw comparison is dominated by noise -- measured per-seed "auto" can win big (seed 2:
     0.209->0.050) or lose (seed 0: 0.051->0.112). The ROBUST, non-flaky claim is the MEAN across
     seeds: "auto" must not WORSEN the average vs the fixed 1.05 bar (measured 5-seed mean
-    1.05=0.140 vs auto=0.112, i.e. a ~20% mean improvement + lower variance). We pin no-mean-harm
-    with margin rather than the noisy per-draw win. The global np.random is pinned per seed so the
-    two bars see the same FE state."""
+    1.05=0.140 vs auto=0.112, i.e. a ~20% mean improvement + lower variance). We pin no-mean-harm with margin rather than the noisy per-draw win. The global
+    np.random is pinned per seed so the two bars see the same FE state."""
     n = 8000
     bil = lambda a, b, c, d, e, f: 3.0 * (a - 0.5) * (b - 0.5) + 0.5 * c + f / 5.0
     fixed, auto = [], []
@@ -94,9 +91,8 @@ def test_auto_prevalence_does_not_harm_additive():
 @pytest.mark.slow
 @pytest.mark.timeout(1800)
 def test_auto_synergy_prevalence_runs_and_no_harm_additive():
-    """fe_synergy_min_prevalence="auto" shares the prevalence MM-debias mechanism (verified to give the
-    same multi-seed mean win on bilinear as fe_min_pair_mi_prevalence="auto"); here we pin that it is
-    accepted, fits, and does not degrade the additive target vs the fixed 1.5 default."""
+    """fe_synergy_min_prevalence="auto" shares the prevalence MM-debias mechanism (verified to give the same multi-seed mean win on bilinear as
+    fe_min_pair_mi_prevalence="auto"); here we pin that it is accepted, fits, and does not degrade the additive target vs the fixed 1.5 default."""
     n = 6000
     rng = np.random.default_rng(0)
     a, b, c, d, e, f = (rng.random(n) for _ in range(6))

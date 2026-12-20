@@ -1,7 +1,6 @@
-"""display_estimator_name strips internal dataset-reuse / eval-scaling shim suffixes so they never leak into logs or
-chart titles. The composite y-scale wrap-pass logs/chart title, the ``inner=`` log, and the train_eval start log all
-route the estimator class name through this helper (prod TVT 2026-07: 'LGBMRegressorWithDatasetReuse' leaked back into
-those five sites)."""
+"""display_estimator_name strips internal dataset-reuse / eval-scaling shim suffixes so they never leak into logs or chart titles. The composite y-scale wrap-pass
+logs/chart title, the ``inner=`` log, and the train_eval start log all route the estimator class name through this helper (prod TVT 2026-07:
+'LGBMRegressorWithDatasetReuse' leaked back into those five sites)."""
 
 from __future__ import annotations
 

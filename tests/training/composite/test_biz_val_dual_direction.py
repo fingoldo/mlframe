@@ -1,11 +1,10 @@
 """biz_value test for ``training.composite.dual_direction.DualDirectionCompositeEstimator``.
 
 Synthetic: ``y = shape(x1) * scale(x2) + noise`` -- a multiplicative interaction between two feature groups
-(the LANL "shape-normalized target * scale prediction" pattern). A single linear model predicting ``y`` directly
-from ``[x1, x2]`` cannot represent a multiplicative interaction (Ridge only fits additive/linear combinations of
-its inputs), so it is systematically biased; the dual-direction estimator factors the problem into two additive
-sub-problems (predict ``scale`` from ``x2`` directly; predict the ratio-transformed shape from ``x1``), each of
-which Ridge CAN represent, recovering the product cleanly.
+(the LANL "shape-normalized target * scale prediction" pattern). A single linear model predicting ``y`` directly from ``[x1, x2]`` cannot represent a
+multiplicative interaction (Ridge only fits additive/linear combinations of its inputs), so it is systematically biased; the dual-direction estimator factors
+the problem into two additive sub-problems (predict ``scale`` from ``x2`` directly; predict the ratio-transformed shape from ``x1``), each of which Ridge CAN
+represent, recovering the product cleanly.
 """
 
 from __future__ import annotations
@@ -76,11 +75,9 @@ def test_dual_direction_predict_before_fit_raises():
 
 
 def test_biz_val_dual_direction_oof_scale_score_diagnoses_weak_vs_strong_scale_relationship():
-    """``oof_scale_score_`` is meant as a post-hoc diagnostic of the scale stage alone -- a caller should be
-    able to trust it to flag a scale sub-model too weak to support the shape*scale decomposition, without
-    re-running ``cross_val_predict`` themselves. Proves it is actually INFORMATIVE (not just present) by
-    checking it correctly separates a clean scale relationship from one drowned in noise the scale features
-    cannot explain, reproducibly across seeds.
+    """``oof_scale_score_`` is meant as a post-hoc diagnostic of the scale stage alone -- a caller should be able to trust it to flag a scale sub-model too weak to
+    support the shape*scale decomposition, without re-running ``cross_val_predict`` themselves. Proves it is actually INFORMATIVE (not just present) by checking it
+    correctly separates a clean scale relationship from one drowned in noise the scale features cannot explain, reproducibly across seeds.
     """
     for seed in range(3):
         df_clean, y_clean, scale_clean = _make_shape_scale_dataset(n=3000, seed=seed, scale_noise=0.0)

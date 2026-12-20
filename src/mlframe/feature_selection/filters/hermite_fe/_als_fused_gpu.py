@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.feature_selection.filters._kernel_types import render
 from mlframe.feature_selection.filters._raw_module_cache import RawModuleCache
@@ -235,7 +236,7 @@ def als_sweep_fused(cp: Any, Ba: Any, Bb: Any, yc: Any, iters: int) -> Optional[
         solve(cb)
         matvec_stats((_STAT_BLOCKS,), (256,), (bb, cb, g, stats_g, nn))  # launch-ok: the kernels keep one partial per warp in shared arrays of 8 rows, so the block is exactly 8 warps
     host = cp.asnumpy(coef)
-    if not np.all(np.isfinite(host)):
+    if not all_finite(host):
         return None
     # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
     return np.ascontiguousarray(host[:d], dtype=np.float64), np.ascontiguousarray(host[d:], dtype=np.float64)

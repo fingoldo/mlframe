@@ -1,11 +1,9 @@
 """Regression: in explain_models, nclasses was only assigned inside the per-fold
-`if max_test_ind < L:` branch. When the FINAL TimeSeries fold has no OOS rows that branch is
-skipped on the last iteration, leaving nclasses unbound/stale at the show_custom_calibration_plot
-call. The fix derives nclasses once from the stacked probs (probs.shape[1]) before that call.
+`if max_test_ind < L:` branch. When the FINAL TimeSeries fold has no OOS rows that branch is skipped on the last iteration, leaving nclasses unbound/stale at
+the show_custom_calibration_plot call. The fix derives nclasses once from the stacked probs (probs.shape[1]) before that call.
 
-These sensors reproduce the do_ts_oos accumulation behaviourally: folds contribute (or skip) OOS
-probs, and the stacked-probs nclasses derivation stays correct regardless of which fold contributed
-the rows -- including when the final / leading folds contribute none."""
+These sensors reproduce the do_ts_oos accumulation behaviourally: folds contribute (or skip) OOS probs, and the stacked-probs nclasses derivation stays correct
+regardless of which fold contributed the rows -- including when the final / leading folds contribute none."""
 
 from __future__ import annotations
 
@@ -13,11 +11,9 @@ import numpy as np
 
 
 def _per_fold_then_stacked(folds: list[np.ndarray | None]):
-    """Reproduce the explain_models do_ts_oos accumulation: each TS fold either contributes OOS
-    probs (and the per-fold ``nclasses = probs.shape[1]`` assignment fires) or contributes none
-    (the ``if max_test_ind < L`` branch is skipped, leaving the per-fold nclasses stale/unbound).
-    After the loop the fix re-derives nclasses from the STACKED probs. Returns
-    (per_fold_nclasses, stacked_nclasses)."""
+    """Reproduce the explain_models do_ts_oos accumulation: each TS fold either contributes OOS probs (and the per-fold ``nclasses = probs.shape[1]`` assignment fires)
+    or contributes none (the ``if max_test_ind < L`` branch is skipped, leaving the per-fold nclasses stale/unbound). After the loop the fix re-derives nclasses
+    from the STACKED probs. Returns (per_fold_nclasses, stacked_nclasses)."""
     per_fold_nclasses = None  # pre-fix: read at plot time even if the final fold skipped the branch
     collected = []
     for fold in folds:

@@ -1,15 +1,12 @@
 """Identity pin for the conditional-permutation strata-array hoist.
 
-The optimization materialises the per-stratum index arrays ONCE before the
-permutation loop (instead of rebuilding each ``arr`` from a Python list via
+The optimization materialises the per-stratum index arrays ONCE before the permutation loop (instead of rebuilding each ``arr`` from a Python list via
 ``np.asarray`` on every permutation). It is bit-identical by construction:
-``rng.permutation`` sees the SAME int64 arrays in the SAME dict-iteration order,
-so the RNG draw sequence -> the null distribution -> (observed, p_value) are all
-unchanged.
+``rng.permutation`` sees the SAME int64 arrays in the SAME dict-iteration order, so the RNG draw sequence -> the null distribution -> (observed, p_value) are
+all unchanged.
 
-This test reconstructs the pre-optimization reference inline (the per-permutation
-``np.asarray`` rebuild) and asserts the live function reproduces it EXACTLY across
-several shapes / seeds / stratum counts, including a case with singleton strata.
+This test reconstructs the pre-optimization reference inline (the per-permutation ``np.asarray`` rebuild) and asserts the live function reproduces it EXACTLY
+across several shapes / seeds / stratum counts, including a case with singleton strata.
 """
 
 from __future__ import annotations

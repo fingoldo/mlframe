@@ -1,10 +1,9 @@
 """Bands and change points were drawn one plotly API call at a time.
 
-Each of ``add_vrect`` / ``add_trace`` / ``add_annotation`` re-validates its whole growing collection on
-every call, so a per-item loop is super-quadratic across the three together. The audit filed this as a
-latent shape defect because today's callers pass one or two bands -- but a regime chart is exactly the
-thing that grows with the data, and measured on this panel: 2 spans 82ms, 20 spans 737ms, 100 spans 14.3s,
-300 spans 150.8s. Batched, the same figures cost 39ms / 111ms / 207ms / 601ms.
+Each of ``add_vrect`` / ``add_trace`` / ``add_annotation`` re-validates its whole growing collection on every call, so a per-item loop is super-quadratic across
+the three together. The audit filed this as a latent shape defect because today's callers pass one or two bands -- but a regime chart is exactly the thing that
+grows with the data, and measured on this panel: 2 spans 82ms, 20 spans 737ms, 100 spans 14.3s, 300 spans 150.8s. Batched, the same figures cost 39ms / 111ms /
+207ms / 601ms.
 """
 
 from __future__ import annotations
@@ -37,9 +36,8 @@ def _elapsed(spec) -> float:
 def test_the_markers_cost_a_constant_number_of_plotly_calls(kind):
     """The property, counted rather than timed.
 
-    Each per-item ``add_*`` re-validates its whole growing collection, so the defect is the CALL COUNT
-    growing with the marker count. Counting it is deterministic; a wall-clock assertion in a suite that
-    runs under ``-n 4`` measures core contention as much as the renderer.
+    Each per-item ``add_*`` re-validates its whole growing collection, so the defect is the CALL COUNT growing with the marker count. Counting it is deterministic;
+    a wall-clock assertion in a suite that runs under ``-n 4`` measures core contention as much as the renderer.
     """
     import plotly.graph_objects as go
 

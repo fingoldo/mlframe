@@ -1,15 +1,11 @@
 """Leaf helper for the ensemble winner-selection rule.
 
-Holds ``_ENSEMBLE_RANK_METRIC_CANDIDATES`` plus ``_read_ensemble_metric`` and
-``_choose_ensemble_flavour``. Lives in its own module so callers in
-``_phase_train_one_target`` and ``_phase_train_one_target_ensembling`` can
-both top-level import without forming an import cycle through the parent
-``_phase_train_one_target`` (which historically housed these helpers and
-required a lazy in-function import from the ensembling sibling).
+Holds ``_ENSEMBLE_RANK_METRIC_CANDIDATES`` plus ``_read_ensemble_metric`` and ``_choose_ensemble_flavour``. Lives in its own module so callers in
+``_phase_train_one_target`` and ``_phase_train_one_target_ensembling`` can both top-level import without forming an import cycle through the parent
+``_phase_train_one_target`` (which historically housed these helpers and required a lazy in-function import from the ensembling sibling).
 
-Parent ``_phase_train_one_target`` re-exports the names at its bottom so
-historical ``from ._phase_train_one_target import _choose_ensemble_flavour``
-imports keep resolving.
+Parent ``_phase_train_one_target`` re-exports the names at its bottom so historical ``from ._phase_train_one_target import _choose_ensemble_flavour`` imports
+keep resolving.
 """
 from __future__ import annotations
 
@@ -22,24 +18,20 @@ from mlframe.utils.log_throttle import log_throttle
 logger = logging.getLogger("mlframe.training.core._phase_train_one_target")
 
 
-# Per-(split, metric, direction) candidates probed in order to rank ensemble flavours. ``oof.*`` is the only honest
-# selection surface (cross_val_predict held-out signal, never used for ES); ``val.*`` is the back-compat fallback for
-# single-fold suites that did not stamp OOF; ``test.*`` is the last resort (selecting on it biases downstream test
-# metrics optimistic -- emits a one-time WARN).
+# Per-(split, metric, direction) candidates probed in order to rank ensemble flavours. ``oof.*`` is the only honest selection surface (cross_val_predict held-out
+# signal, never used for ES); ``val.*`` is the back-compat fallback for single-fold suites that did not stamp OOF; ``test.*`` is the last resort (selecting on it
+# biases downstream test metrics optimistic -- emits a one-time WARN).
 #
-# The list is TASK-AWARE because the report path stamps DIFFERENT metric keys per task: classification ensembles carry
-# ``ice`` / ``roc_auc`` / ``pr_auc`` / ``brier_loss`` (nested under class 1 for binary), regression carries ``RMSE`` /
-# ``MAE`` / ``R2`` -- and NEITHER stamps the legacy ``integral_error`` key. Probing only ``integral_error`` / ``rmse``
-# silently matched nothing on a classification run and fell through to the deterministic first-flavour ('arithm')
-# fallback every time, ignoring the genuinely best-calibrated flavour. Within each split the calibration metric is
-# tried first (most decision-relevant), then ranking AUC, then the regression losses; the first family any candidate
-# exposes wins, so a single list serves both tasks without a task flag. ``integral_error`` / lowercase ``rmse`` are
-# retained for back-compat with callers / fixtures that stamp those exact keys (``_read_ensemble_metric`` matches keys
-# case-insensitively so production ``RMSE`` resolves the ``rmse`` candidate).
-# roc_auc is probed FIRST: bench_ensemble_chooser_rank_metric shows ranking flavours by OOF discrimination beats
-# calibration-first on honest held-out test ROC-AUC in 21/21 synthetic cells (mean +0.0024, up to +0.010 low-signal).
-# ICE-first picked median/harm (well-calibrated, weaker-discriminating); AUC-first picks arithm. Calibration keys
-# (ice/brier) retained AFTER as tie-breakers; per-flavour post-hoc calibration handles the calibration axis separately.
+# The list is TASK-AWARE because the report path stamps DIFFERENT metric keys per task: classification ensembles carry ``ice`` / ``roc_auc`` / ``pr_auc`` /
+# ``brier_loss`` (nested under class 1 for binary), regression carries ``RMSE`` / ``MAE`` / ``R2`` -- and NEITHER stamps the legacy ``integral_error`` key.
+# Probing only ``integral_error`` / ``rmse`` silently matched nothing on a classification run and fell through to the deterministic first-flavour ('arithm')
+# fallback every time, ignoring the genuinely best-calibrated flavour. Within each split the calibration metric is tried first (most decision-relevant), then
+# ranking AUC, then the regression losses; the first family any candidate exposes wins, so a single list serves both tasks without a task flag. ``integral_error``
+# / lowercase ``rmse`` are retained for back-compat with callers / fixtures that stamp those exact keys (``_read_ensemble_metric`` matches keys case-insensitively
+# so production ``RMSE`` resolves the ``rmse`` candidate). roc_auc is probed FIRST: bench_ensemble_chooser_rank_metric shows ranking flavours by OOF
+# discrimination beats calibration-first on honest held-out test ROC-AUC in 21/21 synthetic cells (mean +0.0024, up to +0.010 low-signal). ICE-first picked
+# median/harm (well-calibrated, weaker-discriminating); AUC-first picks arithm. Calibration keys (ice/brier) retained AFTER as tie-breakers; per-flavour post-hoc
+# calibration handles the calibration axis separately.
 _CLASSIFICATION_METRICS = (
     ("roc_auc", "higher"),
     ("pr_auc", "higher"),
@@ -64,34 +56,28 @@ def _build_rank_candidates():
 _ENSEMBLE_RANK_METRIC_CANDIDATES = _build_rank_candidates()
 
 
-# CONSIDERED AND REJECTED: excluding the rank-fusion flavours (rank_average, rrf -- see ``RANK_FUSION_METHODS``)
-# from the probability-metric probes. A rank blend's output is a normalised rank with a uniform marginal, so its
-# Brier / log-loss / ICE are not the same quantity a probabilistic blend's are: a production run showed rank_average
-# at test Brier 23.14% against 20.75% for every other flavour, which reads as "worse calibrated" when the values
-# simply mean something else. Excluding it there would nonetheless REMOVE a candidate the caller explicitly asked
-# for, and a rank blend that genuinely wins is a real result worth keeping -- a chooser that quietly narrows its own
-# field is worse than one that ranks on an imperfect scale. The probe order makes it near-moot in practice: roc_auc
-# is tried FIRST and is rank-invariant, so a calibration key only ever decides a run where no candidate exposes an
-# AUC at all. Status quo stands -- every flavour competes on every metric, and a rank blend chosen on a calibration
-# metric is an accepted, documented outcome rather than a bug.
+# CONSIDERED AND REJECTED: excluding the rank-fusion flavours (rank_average, rrf -- see ``RANK_FUSION_METHODS``) from the probability-metric probes. A rank
+# blend's output is a normalised rank with a uniform marginal, so its Brier / log-loss / ICE are not the same quantity a probabilistic blend's are: a production
+# run showed rank_average at test Brier 23.14% against 20.75% for every other flavour, which reads as "worse calibrated" when the values simply mean something
+# else. Excluding it there would nonetheless REMOVE a candidate the caller explicitly asked for, and a rank blend that genuinely wins is a real result worth
+# keeping -- a chooser that quietly narrows its own field is worse than one that ranks on an imperfect scale. The probe order makes it near-moot in practice:
+# roc_auc is tried FIRST and is rank-invariant, so a calibration key only ever decides a run where no candidate exposes an AUC at all. Status quo stands -- every
+# flavour competes on every metric, and a rank blend chosen on a calibration metric is an accepted, documented outcome rather than a bug.
 
 
 def _read_ensemble_metric(ens_result, split: str, metric: str):
     """Read ``ens_result.metrics[split][metric]`` (or nested int-keyed dict 1) returning float or None.
 
-    The metric layout produced by ``train_and_evaluate_model`` is ``model.metrics[split]`` where the value is either a
-    flat dict (regression) or a ``{1: {...}}`` class-indexed nested dict (binary / multiclass classification). For
-    classifier metrics nested under class 1 the read drills one level; otherwise the flat lookup wins. The lookup is
-    case-insensitive so the production regression key ``RMSE`` resolves the lowercase ``rmse`` candidate. Any access /
-    type error returns ``None`` so the chooser silently skips the flavour.
+    The metric layout produced by ``train_and_evaluate_model`` is ``model.metrics[split]`` where the value is either a flat dict (regression) or a ``{1: {...}}``
+    class-indexed nested dict (binary / multiclass classification). For classifier metrics nested under class 1 the read drills one level; otherwise the flat lookup
+    wins. The lookup is case-insensitive so the production regression key ``RMSE`` resolves the lowercase ``rmse`` candidate. Any access / type error returns
+    ``None`` so the chooser silently skips the flavour.
     """
     try:
-        # ``score_ensemble``'s values are the raw ``train_and_evaluate_model`` return -- a 4-tuple of
-        # ``(entry_namespace, train_df, val_df, test_df)`` -- not a bare namespace. A tuple has no
-        # ``.metrics``, so every probe returned None and the chooser fell back to the first-emitted
-        # flavour on a run whose metrics were all present and printed. The sibling model-list builder
-        # already documents and performs this unwrap; doing it here too means any caller handing over
-        # score_ensemble's output verbatim gets a metric-driven winner rather than an arbitrary one.
+        # ``score_ensemble``'s values are the raw ``train_and_evaluate_model`` return -- a 4-tuple of ``(entry_namespace, train_df, val_df, test_df)`` -- not a bare
+        # namespace. A tuple has no ``.metrics``, so every probe returned None and the chooser fell back to the first-emitted flavour on a run whose metrics were all
+        # present and printed. The sibling model-list builder already documents and performs this unwrap; doing it here too means any caller handing over score_ensemble's
+        # output verbatim gets a metric-driven winner rather than an arbitrary one.
         if isinstance(ens_result, tuple) and ens_result:
             ens_result = ens_result[0]
         _m = getattr(ens_result, "metrics", None)
@@ -142,23 +128,18 @@ def _choose_ensemble_flavour_and_surface(ensembles_dict: dict, rank_metric_candi
 
     Pick the winning ensemble flavour key from ``score_ensemble``'s return dict.
 
-    ``score_ensemble`` returns ``{flavour_name: ens_result}`` for every candidate it evaluated; the
-    suite has no native "winner" concept so we rank by the first metric family any candidate exposes,
-    in the task-aware ``_ENSEMBLE_RANK_METRIC_CANDIDATES`` probe order (classification calibration /
-    AUC keys then regression losses, each across oof -> val -> test), respecting per-metric direction
-    (AUC / R2 higher-is-better, the rest lower-is-better). ``" conf"``-suffixed entries (confident-
-    subset variants of each flavour) are skipped here -- they reuse the parent flavour's preds on a
-    different subset and aren't independent candidates. ``_diversity`` is a side-channel report stamped
-    by ``score_ensemble`` rather than an ensemble; skip it too.
+    ``score_ensemble`` returns ``{flavour_name: ens_result}`` for every candidate it evaluated; the suite has no native "winner" concept so we rank by the first
+    metric family any candidate exposes, in the task-aware ``_ENSEMBLE_RANK_METRIC_CANDIDATES`` probe order (classification calibration / AUC keys then regression
+    losses, each across oof -> val -> test), respecting per-metric direction (AUC / R2 higher-is-better, the rest lower-is-better). ``" conf"``-suffixed entries
+    (confident-subset variants of each flavour) are skipped here -- they reuse the parent flavour's preds on a different subset and aren't independent candidates.
+    ``_diversity`` is a side-channel report stamped by ``score_ensemble`` rather than an ensemble; skip it too.
 
     Return values:
       - ``None`` only when ``ensembles_dict`` is empty / not-a-dict / contains zero non-skip candidates.
-      - First-emitted flavour name (deterministic via ``ensembling_methods`` insertion order) when at
-        least one candidate exists but NONE expose any of the canonical ranking metrics. A WARN log
-        line is emitted in this fallback path so an operator grepping the suite log for
-        ``no candidate exposed`` can distinguish a fallback win from a metric-driven win.
-      - Otherwise the flavour name whose ranking metric scored best per
-        ``_ENSEMBLE_RANK_METRIC_CANDIDATES``.
+      - First-emitted flavour name (deterministic via ``ensembling_methods`` insertion order) when at least one candidate exists but NONE expose any of the canonical
+        ranking metrics. A WARN log line is emitted in this fallback path so an operator grepping the suite log for ``no candidate exposed`` can distinguish a fallback
+        win from a metric-driven win.
+      - Otherwise the flavour name whose ranking metric scored best per ``_ENSEMBLE_RANK_METRIC_CANDIDATES``.
     """
     if not isinstance(ensembles_dict, dict) or not ensembles_dict:
         return None, None
@@ -191,9 +172,8 @@ def _choose_ensemble_flavour_and_surface(ensembles_dict: dict, rank_metric_candi
                 _scored.sort(key=lambda kv: (-kv[1], kv[0]))
             # The module-top comment promises a "one-time WARN at first use" of the test.* fallback because using the honest test split for model selection biases every subsequent test-set metric optimistic. Surface that WARN so production runs reaching this branch are visible in the suite log.
             if _split == "val":
-                # Val is the surface every member early-stopped on, so picking the winning flavour there is picking on a
-                # biased number; it is also the DEFAULT path, because OOF is only stamped when oof_n_splits >= 2 (off by
-                # default). compare_ensembles warns in exactly this situation - so does the suite now.
+                # Val is the surface every member early-stopped on, so picking the winning flavour there is picking on a biased number; it is also the DEFAULT path, because OOF
+                # is only stamped when oof_n_splits >= 2 (off by default). compare_ensembles warns in exactly this situation - so does the suite now.
                 log_throttle(
                     logger,
                     "ensemble_chooser_val_split_fallback",

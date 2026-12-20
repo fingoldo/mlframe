@@ -1,19 +1,15 @@
 """Four handlers changed the answer and said so only at debug level -- or not at all.
 
-* The marginal-MI re-add probe returns `True` on failure, re-injecting a screening-confirmed but
-  statistically untested raw column. The permissive policy is defensible; reverting the gate to its
-  pre-fix behaviour on a debug line per candidate is not, because that gate exists precisely because
-  coarse-binning plug-in MI upward-biases pure-noise columns.
-* The subsumption discriminator's OUTER handler blanket-excluded every candidate raw from the re-attach
-  set on one exception, while the inner per-candidate handler retains on error -- opposite polarities,
-  both at debug, with no way to tell from the logs which had fired.
-* `_route_basis` returned the hardcoded string "hermite" on any exception, freezing the WRONG basis into
-  the persisted recipe. `transform()` replays that recipe, so train-time and serve-time features diverge
-  for that leg, and the code's own comment described the defect before logging it at debug.
-* The GPU CMI kernel's handler logged the literal string "suppressed: %s" -- naming neither the kernel,
-  the fallback, nor the shape -- so a cupy import error, a kernel-shape miss, GPU contention and a real
-  numeric regression were indistinguishable afterwards. The CPU recomputation keeps the answer correct,
-  which is exactly why a real regression would never be noticed.
+* The marginal-MI re-add probe returns `True` on failure, re-injecting a screening-confirmed but statistically untested raw column. The permissive policy is
+  defensible; reverting the gate to its pre-fix behaviour on a debug line per candidate is not, because that gate exists precisely because coarse-binning plug-in
+  MI upward-biases pure-noise columns.
+* The subsumption discriminator's OUTER handler blanket-excluded every candidate raw from the re-attach set on one exception, while the inner per-candidate
+  handler retains on error -- opposite polarities, both at debug, with no way to tell from the logs which had fired.
+* `_route_basis` returned the hardcoded string "hermite" on any exception, freezing the WRONG basis into the persisted recipe. `transform()` replays that
+  recipe, so train-time and serve-time features diverge for that leg, and the code's own comment described the defect before logging it at debug.
+* The GPU CMI kernel's handler logged the literal string "suppressed: %s" -- naming neither the kernel, the fallback, nor the shape -- so a cupy import error, a
+  kernel-shape miss, GPU contention and a real numeric regression were indistinguishable afterwards. The CPU recomputation keeps the answer correct, which is
+  exactly why a real regression would never be noticed.
 """
 
 from __future__ import annotations
@@ -58,9 +54,8 @@ def _handlers(path: pathlib.Path) -> list:
 def _emits(path: pathlib.Path, phrase: str) -> bool:
     """True when ``phrase`` appears in a string literal the module can actually emit.
 
-    A predicate rather than a set the caller then tests membership on: the assertion is about what the module
-    SAYS, and phrasing it as `phrase in <something derived from read_text>` is the shape that cannot tell an
-    emitted message from a comment -- which is the very confusion these helpers exist to remove.
+    A predicate rather than a set the caller then tests membership on: the assertion is about what the module SAYS, and phrasing it as `phrase in <something derived
+    from read_text>` is the shape that cannot tell an emitted message from a comment -- which is the very confusion these helpers exist to remove.
     """
     return any(phrase in lit for lit in _literals(path))
 
@@ -68,9 +63,8 @@ def _emits(path: pathlib.Path, phrase: str) -> bool:
 def _literals(path: pathlib.Path) -> set:
     """Every string literal in the module, from its parsed AST.
 
-    Not a substring search over the raw text: that matches a phrase sitting in a COMMENT just as happily as
-    one in an emitted message, so "this warning is produced" and "this warning is described in a note above
-    the handler" become indistinguishable -- and several of these sites carry exactly such a note.
+    Not a substring search over the raw text: that matches a phrase sitting in a COMMENT just as happily as one in an emitted message, so "this warning is produced"
+    and "this warning is described in a note above the handler" become indistinguishable -- and several of these sites carry exactly such a note.
     """
     return {n.value for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
 

@@ -1,8 +1,7 @@
 """Quick-model factory + scoring methods for BaselineDiagnostics.
 
-Carved out of ``baseline_diagnostics`` via method-rebinding (W10E pattern). The
-functions here are bound onto :class:`BaselineDiagnostics` at the parent module's
-bottom; ``self`` stays the first arg so identity and behaviour are preserved.
+Carved out of ``baseline_diagnostics`` via method-rebinding (W10E pattern). The functions here are bound onto :class:`BaselineDiagnostics` at the parent
+module's bottom; ``self`` stays the first arg so identity and behaviour are preserved.
 """
 from __future__ import annotations
 
@@ -13,9 +12,7 @@ import pandas as pd
 
 
 def _make_quick_model(self, target_type: str, init_score: np.ndarray | None = None, n_jobs: int = -1):
-    """Build a fresh quick LightGBM model. Lazy import keeps the
-    diagnostic optional - if LightGBM is unavailable the whole
-    component will skip with a clear error."""
+    """Build a fresh quick LightGBM model. Lazy import keeps the diagnostic optional - if LightGBM is unavailable the whole component will skip with a clear error."""
     try:
         import lightgbm as lgb
     except ImportError as exc:  # pragma: no cover - environment-specific
@@ -68,19 +65,15 @@ def _fit_quick_and_score(
 ) -> tuple[float, np.ndarray]:
     """Fit quick LightGBM on a holdout split, return ``(metric, fi_array)``.
 
-    FI is taken from the LightGBM model.feature_importances_ aligned
-    to ``feature_cols`` order. Holdout = simple 80/20 random split
-    seeded by ``config.random_state``. The diagnostic is meant to
-    be cheap, not robust: a single fold is sufficient to surface
-    dominant features at percentage-point resolution.
+    FI is taken from the LightGBM model.feature_importances_ aligned to ``feature_cols`` order. Holdout = simple 80/20 random split seeded by
+    ``config.random_state``. The diagnostic is meant to be cheap, not robust: a single fold is sufficient to surface dominant features at percentage-point
+    resolution.
     """
     from sklearn.model_selection import train_test_split
     from .diagnostics import _compute_metric
 
-    # Single train_test_split that includes init_score when present;
-    # this guarantees the (X_tr, y_tr, init_score_tr) triple stays
-    # row-aligned even with stratify=y on binary, where two
-    # separate split calls would produce different shuffles.
+    # Single train_test_split that includes init_score when present; this guarantees the (X_tr, y_tr, init_score_tr) triple stays row-aligned even with stratify=y on
+    # binary, where two separate split calls would produce different shuffles.
     n = len(X)
     if columns is not None:
         # Column-subset mode (32-F14): ``X`` is the FULL frame and ``columns`` the ones to fit on. Rows are split by index and each side is taken with ONE
@@ -128,18 +121,15 @@ def _fit_quick_and_score(
         if usable:
             fit_kwargs["categorical_feature"] = usable
     if init_score_tr is not None:
-        # LightGBM accepts init_score for both regression and binary via fit();
-        # it's the per-row additive baseline (raw scale for regression, logit
-        # scale for binary).
+        # LightGBM accepts init_score for both regression and binary via fit(); it's the per-row additive baseline (raw scale for regression, logit scale for binary).
         fit_kwargs["init_score"] = init_score_tr
 
     model.fit(X_tr, y_tr, **fit_kwargs)
 
     if target_type == "binary_classification":
         if init_score_va_local is not None:
-            # Booster trained on residual logit; predict_proba alone returns
-            # sigmoid(tree_output) and MISSES the init_score offset. Use
-            # raw_score=True to get the tree margin, add init_score, then sigmoid manually.
+            # Booster trained on residual logit; predict_proba alone returns sigmoid(tree_output) and MISSES the init_score offset. Use raw_score=True to get the tree margin,
+            # add init_score, then sigmoid manually.
             try:
                 tree_logit = np.asarray(
                     model.predict(X_va, raw_score=True),
@@ -149,12 +139,10 @@ def _fit_quick_and_score(
                     model.booster_.predict(X_va, raw_score=True),
                 ).reshape(-1)
             full_logit = tree_logit + np.asarray(init_score_va_local).reshape(-1)
-            # Numerically safe sigmoid. np.where evaluates BOTH branches eagerly (no short-circuit),
-            # so a large-magnitude full_logit overflows np.exp() in whichever branch np.where ends
-            # up discarding for that element (e.g. exp(full_logit) overflows for large positive
-            # full_logit even though the >=0 branch is the one actually selected there) -- the
-            # SELECTED value is always the safe, non-overflowing one, so this is spurious, not a
-            # real correctness issue; suppressed rather than left to spam CI's warning summary.
+            # Numerically safe sigmoid. np.where evaluates BOTH branches eagerly (no short-circuit), so a large-magnitude full_logit overflows np.exp() in whichever branch
+            # np.where ends up discarding for that element (e.g. exp(full_logit) overflows for large positive full_logit even though the >=0 branch is the one actually
+            # selected there) -- the SELECTED value is always the safe, non-overflowing one, so this is spurious, not a real correctness issue; suppressed rather than left to
+            # spam CI's warning summary.
             with np.errstate(over="ignore"):
                 y_pred = np.where(
                     full_logit >= 0,
@@ -166,9 +154,8 @@ def _fit_quick_and_score(
     else:
         y_pred = model.predict(X_va)
         if init_score_va_local is not None:
-            # LightGBM regression predict adds init_score back in recent
-            # versions. We add it explicitly to stay version-agnostic; if
-            # double-added the test would catch a 2x deviation from y_va.
+            # LightGBM regression predict adds init_score back in recent versions. We add it explicitly to stay version-agnostic; if double-added the test would catch a 2x
+            # deviation from y_va.
             y_pred = y_pred + init_score_va_local
 
     metric_val = _compute_metric(np.asarray(y_va), np.asarray(y_pred), metric_name)

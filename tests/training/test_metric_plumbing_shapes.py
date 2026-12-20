@@ -2,9 +2,8 @@
 
 Both symptoms came from a SHAPE the reader did not handle, not from a missing value:
 
-- ``_choose_ensemble_flavour`` probed 9 metrics across 3 splits for 7 flavours and matched none, so the winning
-  ensemble was picked by dict-insertion order instead of by quality. ``score_ensemble`` returns the raw
-  ``(namespace, train_df, val_df, test_df)`` tuple, and a tuple has no ``.metrics``.
+- ``_choose_ensemble_flavour`` probed 9 metrics across 3 splits for 7 flavours and matched none, so the winning ensemble was picked by dict-insertion order
+  instead of by quality. ``score_ensemble`` returns the raw ``(namespace, train_df, val_df, test_df)`` tuple, and a tuple has no ``.metrics``.
 - the cross-target verdict printed ``best_model=-`` for a binary target. ``_entry_metric`` read
   ``metrics[split][name]`` but classification metrics live one level deeper, under the class key.
 
@@ -102,10 +101,9 @@ class TestTheEntryMetricReader:
 class TestRankFusionCompetesOnEveryMetric:
     """A rank blend is NOT excluded from the calibration probes, and that is a deliberate decision.
 
-    Its output is a normalised rank, so its Brier is not the same quantity a probabilistic blend's is -- the
-    production run showed rank_average at 23.14% against 20.75% for everything else. Excluding it would remove a
-    candidate the caller asked for, so the chooser keeps ranking it and the tradeoff is documented at the top of
-    ``_ensemble_chooser``. This test pins the decision so a future "fix" has to argue with it rather than assume it.
+    Its output is a normalised rank, so its Brier is not the same quantity a probabilistic blend's is -- the production run showed rank_average at 23.14% against
+    20.75% for everything else. Excluding it would remove a candidate the caller asked for, so the chooser keeps ranking it and the tradeoff is documented at the
+    top of ``_ensemble_chooser``. This test pins the decision so a future "fix" has to argue with it rather than assume it.
     """
 
     def test_a_rank_blend_can_win_on_a_calibration_metric(self):

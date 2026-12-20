@@ -1,10 +1,9 @@
 """D-flip bench harness: measure FS levers across scenarios before flipping any default (Workstream D).
 
-Per the accuracy-first variant-default rule, a surfaced FS lever (D-surface) is flipped default-ON ONLY
-after a multi-scenario x multi-seed win on the honest holdout -- and additive stages must be benched in
-COMBINATION, not by independent per-lever wins. This script is that measurement harness: it runs a fixed
-scenario suite x seeds for {baseline, each variant-slot lever, greedy-combined config} and reports the
-honest-holdout downstream metric per config, so the flip decision is made on numbers, not assumption.
+Per the accuracy-first variant-default rule, a surfaced FS lever (D-surface) is flipped default-ON ONLY after a multi-scenario x multi-seed win on the honest
+holdout -- and additive stages must be benched in COMBINATION, not by independent per-lever wins. This script is that measurement harness: it runs a fixed
+scenario suite x seeds for {baseline, each variant-slot lever, greedy-combined config} and reports the honest-holdout downstream metric per config, so the flip
+decision is made on numbers, not assumption.
 
 Committed per REJECTED!=DELETED: re-running this is how a future agent re-validates a flip. It does NOT
 change any default by itself -- it only prints/saves the deltas. Run:
@@ -16,11 +15,10 @@ Full run (--seeds 5, 3 scenarios, Ridge downstream; JSON: tests/perf/results/dfl
   high_cardinality : all levers ~neutral (+/-0.0002).
   synergistic_pair : jmim ALONE +0.197 R^2; su ALONE -0.040 (HURTS); su+jmim COMBINED -0.018 (HURTS).
   noisy_wide       : all levers ~neutral.
-VERDICT -> NO DEFAULT FLIP. su (mi_normalization) hurts on synergy and is neutral elsewhere; jmim wins only
-1/3 scenarios (never a majority, though it never hurts); su+jmim combined HURTS (su drags jmim down -- a
-real negative interaction). Per the accuracy-first rule (flip only on a COMBINED majority win) none qualify.
-The levers remain valuable OPT-INs (surfaced as first-class fields in D-surface); defaults are unchanged.
-Re-run this bench to re-validate before reconsidering any flip (REJECTED!=DELETED).
+VERDICT -> NO DEFAULT FLIP. su (mi_normalization) hurts on synergy and is neutral elsewhere; jmim wins only 1/3 scenarios (never a majority, though it never
+hurts); su+jmim combined HURTS (su drags jmim down -- a real negative interaction). Per the accuracy-first rule (flip only on a COMBINED majority win) none
+qualify. The levers remain valuable OPT-INs (surfaced as first-class fields in D-surface); defaults are unchanged. Re-run this bench to re-validate before
+reconsidering any flip (REJECTED!=DELETED).
 """
 
 from __future__ import annotations

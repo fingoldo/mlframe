@@ -1,9 +1,8 @@
 """Bench: float64 fast-path in _normalize_binary_labels vs the legacy np.unique path.
 
-The bootstrap-ECE loop (honest_diagnostics) casts labels to float64 ONCE, so every resample's
-``y_true_f64[idx]`` reaches _normalize_binary_labels as float64 and used to hit the np.unique O(n log n)
-sort. This bench times the OLD float path (reconstructed verbatim) vs the NEW njit single-pass scan,
-isolated and in a representative resample loop, and asserts ECE bit-identity.
+The bootstrap-ECE loop (honest_diagnostics) casts labels to float64 ONCE, so every resample's ``y_true_f64[idx]`` reaches _normalize_binary_labels as float64
+and used to hit the np.unique O(n log n) sort. This bench times the OLD float path (reconstructed verbatim) vs the NEW njit single-pass scan, isolated and in a
+representative resample loop, and asserts ECE bit-identity.
 
 Run: python -m mlframe.calibration._benchmarks.bench_normalize_binary_labels_f64
 """

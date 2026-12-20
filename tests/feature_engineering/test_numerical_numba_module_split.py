@@ -1,12 +1,8 @@
-"""Wave 107 (2026-05-21): split feature_engineering/numerical.py
-(1597 lines) into numerical.py (now 865 lines) + new
-_numerical_numba.py (785 lines).
+"""Wave 107 (2026-05-21): split feature_engineering/numerical.py (1597 lines) into numerical.py (now 865 lines) + new _numerical_numba.py (785 lines).
 
 Moved: compute_numerical_aggregates_numba (~348 lines) +
-_make_compute_moments_slope_mi / compute_moments_slope_mi (~388 lines).
-NUMBA_NJIT_PARAMS mirrored on the sibling; _EMPTY_FLOAT32 imported
-back so the parent's compute_mutual_info_regression default arg
-resolves.
+_make_compute_moments_slope_mi / compute_moments_slope_mi (~388 lines). NUMBA_NJIT_PARAMS mirrored on the sibling; _EMPTY_FLOAT32 imported back so the parent's
+compute_mutual_info_regression default arg resolves.
 """
 
 from __future__ import annotations

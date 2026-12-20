@@ -10,6 +10,7 @@ from typing import (
 )
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from sklearn.base import clone
 
@@ -56,9 +57,7 @@ logger = logging.getLogger(__name__)
 
 
 def _pp_is_fitted(pp: Any) -> bool:
-    """True iff every non-trivial step of ``pp`` is fitted (lazy import of the
-    pipeline-helper check to avoid an import cycle at module load).
-    """
+    """True iff every non-trivial step of ``pp`` is fitted (lazy import of the pipeline-helper check to avoid an import cycle at module load)."""
     try:
         from mlframe.training.pipeline.shared import is_fitted as _is_fitted
     except ImportError as _exc:  # pragma: no cover - defensive; treat as unfitted
@@ -102,8 +101,7 @@ def _transform_pair_via(
     # fold's own train rows, like an unfitted pipeline; unsupervised steps (scalers, imputers) keep the cheap reuse.
     if _pp_is_fitted(pp) and not (refit_supervised and y_train is not None and _has_supervised_selection(pp)):
         return pp.transform(subset_to_fit_columns(X_train, pp)), pp.transform(subset_to_fit_columns(X_holdout, pp))
-    # Unfitted pre_pipeline: fit a clone on the train slice (leak-free) and
-    # reuse it for both slices so the OOF lives in the deployed space.
+    # Unfitted pre_pipeline: fit a clone on the train slice (leak-free) and reuse it for both slices so the OOF lives in the deployed space.
     pp_fit = clone(pp)
     try:
         pp_fit.fit(X_train, y_train)
@@ -116,10 +114,9 @@ def _transform_pair_via(
 def _transform_pair_cached(memo: dict | None, pp: Any, X_train: Any, X_holdout: Any, *, y_train: Any = None, refit_supervised: bool = False) -> tuple[Any, Any]:
     """:func:`_transform_pair_via`, reusing the result for other components that hold the same fitted pipeline.
 
-    Components built from one strategy share a single fitted ``pre_pipeline`` object, and every one of them re-ran the
-    same transform over the same fold slices: on the composite integration suite half of all transform calls repeated
-    an earlier one. Within one fold (``memo`` is per fold) a fitted pipeline gives the same output for the same slices, so
-    the pair is computed once. An unfitted pipeline is fit as a fold clone per component and is never shared.
+    Components built from one strategy share a single fitted ``pre_pipeline`` object, and every one of them re-ran the same transform over the same fold slices: on
+    the composite integration suite half of all transform calls repeated an earlier one. Within one fold (``memo`` is per fold) a fitted pipeline gives the same
+    output for the same slices, so the pair is computed once. An unfitted pipeline is fit as a fold clone per component and is never shared.
     """
     if memo is None or pp is None or not _pp_is_fitted(pp):
         # refit_supervised is forwarded here too: the memoised branch below forwards it, and dropping it on the uncached path gave
@@ -148,8 +145,7 @@ def _transform_via(pp: Any, X: Any) -> Any:
 def derive_seeds(random_state: int, components: Sequence[str]) -> dict[str, int]:
     """Derive deterministic per-component seeds from a master seed.
 
-    Delegates to the canonical :func:`mlframe.core.helpers.derive_seed` per component; returns a dict
-    mapping each component name to an int in ``[0, 2**31 - 1)``.
+    Delegates to the canonical :func:`mlframe.core.helpers.derive_seed` per component; returns a dict mapping each component name to an int in ``[0, 2**31 - 1)``.
 
     Why: threading one ``random_state`` through several randomness sources (MI sampling, tiny-model CV split, OOF holdout split, bootstrap CI) correlates them (an "easy" MI sample coincides with an "easy" CV split); independent sub-seeds break that while staying reproducible (same master seed -> same sub-seeds).
 
@@ -232,7 +228,7 @@ def _is_monotone_nondecreasing(arr: np.ndarray) -> bool:
     except Exception as exc:
         log_throttle(logger, "__init__._is_monotone_nondecreasing", logging.WARNING, "_is_monotone_nondecreasing: float cast failed, non-numeric column: %s", exc)
         return False
-    if not np.all(np.isfinite(af)):
+    if not all_finite(af):
         return False
     return bool(np.all(np.diff(af) >= 0))
 
@@ -256,7 +252,7 @@ def _maybe_pass_sample_weight(
     import inspect as _inspect
     if sw is not None and len(sw) != len(y):
         raise ValueError(f"_maybe_pass_sample_weight: sample_weight length {len(sw)} != y length {len(y)}")
-    if sw is not None and not np.isfinite(np.asarray(sw, dtype=np.float64)).all():
+    if sw is not None and not all_finite(np.asarray(sw, dtype=np.float64)):
         raise ValueError("_maybe_pass_sample_weight: sample_weight has non-finite entries")
     if eval_set is None:
         # No eval data (small folds skip the carve): an early-stopping clone would raise, so train the deployed model's
@@ -308,9 +304,8 @@ def _rows_of(arr: Any, rows: np.ndarray, valid: np.ndarray) -> np.ndarray | None
 def _refit_fold_params(transform: Any, spec: dict, y: np.ndarray, base: np.ndarray, groups: np.ndarray | None, sample_weight: np.ndarray | None) -> dict:
     """The transform's params refit on one fold's train rows, with the fold's groups and weights where the fit takes them.
 
-    Refit without them, a grouped transform raised and the fold reused the full-train params (fit on rows that include
-    this fold's holdout, the optimism the refit exists to remove), and a weighted fit ran unweighted. A refit that still
-    fails falls back to the full-train params at WARNING, naming the transform.
+    Refit without them, a grouped transform raised and the fold reused the full-train params (fit on rows that include this fold's holdout, the optimism the refit
+    exists to remove), and a weighted fit ran unweighted. A refit that still fails falls back to the full-train params at WARNING, naming the transform.
     """
     try:
         return dict(call_transform(transform, "fit", y, base, groups=groups, sample_weight=sample_weight))
@@ -326,9 +321,8 @@ def _refit_fold_params(transform: Any, spec: dict, y: np.ndarray, base: np.ndarr
 def _plain_oof_splitter(kfold: int, random_state: int, component_specs: Sequence[Any]) -> Any:
     """The OOF splitter without a time or group signal: contiguous blocks when any component is recurrent, else shuffled.
 
-    A recurrent component (EWMA / rolling / frac-diff state) scored on a shuffled fold runs its recursion over rows
-    scattered across the series, so its OOF error means nothing and its weight is biased. Contiguous blocks keep row
-    adjacency for it; on unordered rows they are as good as any other partition.
+    A recurrent component (EWMA / rolling / frac-diff state) scored on a shuffled fold runs its recursion over rows scattered across the series, so its OOF error
+    means nothing and its weight is biased. Contiguous blocks keep row adjacency for it; on unordered rows they are as good as any other partition.
     """
     from mlframe.training.composite.discovery.shared import make_discovery_splitter
 
@@ -389,9 +383,8 @@ from ._oof_external import _compute_oof_with_external_holdout  # re-exported; ca
 
 
 def _outer_oof_split(n_train: int, kfold: int, random_state: int, component_specs, group_ids, time_monotone: bool):
-    """Fold iterator of the K-fold OOF: forward-walking on monotone time, GroupKFold when groups can fill every fold,
-    else the plain splitter. Group-aware because a shuffled K-fold lets one group's rows span refit-train and holdout,
-    inflating the OOF surface the NNLS weights and the dummy-floor gate consume."""
+    """Fold iterator of the K-fold OOF: forward-walking on monotone time, GroupKFold when groups can fill every fold, else the plain splitter. Group-aware because a
+    shuffled K-fold lets one group's rows span refit-train and holdout, inflating the OOF surface the NNLS weights and the dummy-floor gate consume."""
     idx = np.arange(n_train)
     if time_monotone:
         from sklearn.model_selection import TimeSeriesSplit
@@ -494,12 +487,9 @@ def _oof_holdout_predictions_with_rows(
             logger.debug("compute_oof_holdout_predictions: cache HIT for key=%r", _full_key)
             return tuple(_hit) if len(_hit) == 4 else (*_hit, None)  # the external path caches 3-tuples
 
-    # Forward-walking K-fold OOF. When kfold>1 AND time_ordering is
-    # monotone (rows already in time order), use TimeSeriesSplit -- K expanding-
-    # window folds whose holdouts are FUTURE blocks, covering K slices instead of
-    # one trailing slice while staying past-only. A NON-monotone time signal
-    # cannot be forward-walked without sorting the OOF frame, so it still
-    # downgrades to the single trailing-slice path (with a loud warn).
+    # Forward-walking K-fold OOF. When kfold>1 AND time_ordering is monotone (rows already in time order), use TimeSeriesSplit -- K expanding-window folds whose
+    # holdouts are FUTURE blocks, covering K slices instead of one trailing slice while staying past-only. A NON-monotone time signal cannot be forward-walked without
+    # sorting the OOF frame, so it still downgrades to the single trailing-slice path (with a loud warn).
     _time_monotone = time_ordering is not None and _is_monotone_nondecreasing(time_ordering)
     if int(kfold) > 1 and time_ordering is not None and not _time_monotone:
         logger.warning(
@@ -520,11 +510,8 @@ def _oof_holdout_predictions_with_rows(
 
     # External honest holdout (caller-supplied val frame). Skip the train-tail split entirely: fit each component clone on the FULL train, predict on the external frame, return the parallel y column the caller supplied. Defends against AR(1) train-tail distribution mismatch.
     if external_holdout_X is not None and external_holdout_y is not None and len(external_holdout_y) > 0:
-        # external_holdout_base_per_spec is intentionally NOT forwarded: the
-        # CompositeTargetEstimator wrapper re-extracts its base column from
-        # external_holdout_X at predict time, so a parallel holdout-base dict
-        # is unused. The public param is retained for back-compat (callers may
-        # still pass it) but has no effect.
+        # external_holdout_base_per_spec is intentionally NOT forwarded: the CompositeTargetEstimator wrapper re-extracts its base column from external_holdout_X at
+        # predict time, so a parallel holdout-base dict is unused. The public param is retained for back-compat (callers may still pass it) but has no effect.
         return (*_compute_oof_with_external_holdout(
             component_models=component_models,
             component_names=component_names,
@@ -560,12 +547,8 @@ def _composite_fold_holdout_preds(inner, spec, base_train_full_per_spec, X_stack
     valid = transform.domain_check(y_stack, base_stack)
     if valid.sum() < 10:
         raise ValueError("too few valid rows after domain filter")
-    # Re-fit the transform params on THIS fold's train
-    # rows so alpha/beta/MAD do not see the held-out fold
-    # (spec["fitted_params"] were fit on the FULL train, incl.
-    # this fold's holdout -> mild OOF optimism). Fall back to
-    # the global params when the transform cannot 1-D-refit
-    # (e.g. multi-base needs the K-column matrix).
+    # Re-fit the transform params on THIS fold's train rows so alpha/beta/MAD do not see the held-out fold (spec["fitted_params"] were fit on the FULL train, incl.
+    # this fold's holdout -> mild OOF optimism). Fall back to the global params when the transform cannot 1-D-refit (e.g. multi-base needs the K-column matrix).
     _g_fold = _rows_of(group_ids, fold_train_idx, valid)
     _fold_params = _refit_fold_params(transform, spec, y_stack[valid], base_stack[valid], _g_fold, _rows_of(sample_weight, fold_train_idx, valid))
     t_stack = call_transform(transform, "forward", y_stack[valid], base_stack[valid], _fold_params, groups=_g_fold)
@@ -650,9 +633,8 @@ def _oof_holdout_predic_fold_train_idx_fold(_kf_split, train_X, y_train_full, co
     """Block of _oof_holdout_predictions_with_rows starting at ``for fold_train_idx, fold_holdout_idx in _kf_split:``."""
     fold_train_idx: Any = None
     fold_holdout_idx: Any = None
-    # Hoisted out of the per-fold loop below: ``group_ids`` is a function parameter that never changes across
-    # folds, so recasting it with ``np.asarray`` once per fold (both call sites further down used to do this
-    # independently) repeated the same conversion ``kfold`` times for nothing.
+    # Hoisted out of the per-fold loop below: ``group_ids`` is a function parameter that never changes across folds, so recasting it with ``np.asarray`` once per fold
+    # (both call sites further down used to do this independently) repeated the same conversion ``kfold`` times for nothing.
     _g_arr_all = None if group_ids is None else np.asarray(group_ids)
     for fold_train_idx, fold_holdout_idx in _kf_split:
         # Sub-frame views by index; fit/predict inlined per fold.
@@ -679,7 +661,7 @@ def _oof_holdout_predic_fold_train_idx_fold(_kf_split, train_X, y_train_full, co
                         random_state, _g_arr_all, n_train,
                     )
                 preds = np.asarray(preds).reshape(-1).astype(np.float64)
-                if not np.all(np.isfinite(preds)):
+                if not all_finite(preds):
                     raise ValueError("non-finite holdout predictions")
                 fold_cols[name] = preds
             except Exception as exc:  # noqa: PERF203 -- per-iteration fault isolation is intentional, not a hoisting candidate
@@ -870,7 +852,7 @@ def _oof_holdout_predic_model_name_spec_zip(component_models, component_names, c
                 )
                 preds = inner_clone.predict(X_holdout_t)
             preds = np.asarray(preds).reshape(-1).astype(np.float64)
-            if not np.all(np.isfinite(preds)):
+            if not all_finite(preds):
                 raise ValueError("non-finite holdout predictions")  # NaN preds on holdout -- exclude from ensemble
             holdout_cols.append(preds)
             surviving_names.append(name)

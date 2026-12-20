@@ -13,6 +13,7 @@ import functools
 import math
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit, prange
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 
@@ -206,7 +207,7 @@ def oof_fold_gains_batch(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarra
         logger.debug("oof_fold_gains_batch: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     coef = sol / sc
-    if not np.isfinite(coef).all():
+    if not all_finite(coef):
         return None
     mae = np.empty((F, folds))
     for f0, ii in enumerate(idx):

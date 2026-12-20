@@ -1,9 +1,8 @@
 """biz_value test for ``feature_engineering.select_significant_lags``.
 
-The win: on a known generating process with direct dependence at exactly lags 1 and 7 (an AR-like series
-skipping lags 2-6), the top-2 PACF-ranked candidates should recover exactly ``{1, 7}`` -- the true generating
-lags -- rather than a guessed fixed grid. A white-noise control series (no true lag structure) should flag
-close to the expected ~5% false-positive rate, not a large fraction of lags.
+The win: on a known generating process with direct dependence at exactly lags 1 and 7 (an AR-like series skipping lags 2-6), the top-2 PACF-ranked candidates
+should recover exactly ``{1, 7}`` -- the true generating lags -- rather than a guessed fixed grid. A white-noise control series (no true lag structure) should
+flag close to the expected ~5% false-positive rate, not a large fraction of lags.
 """
 
 from __future__ import annotations
@@ -48,10 +47,9 @@ def test_select_significant_lags_invalid_alpha_raises():
 def test_biz_val_select_significant_lags_per_group_consensus_recovers_both_lags():
     """Panel with two entities of genuinely different AR structure: group A driven by lag 3, group B by lag 7.
 
-    Pooling both entities into one global series (the default, group-blind mode) washes out one entity's
-    lag structure whenever the other entity's coefficient/variance dominates the pooled PACF -- exactly the
-    under/over-fitting failure the per-group consensus mode exists to avoid. The per-group mode must recover
-    BOTH true generating lags {3, 7}; the global-only mode on the same pooled data must miss at least one.
+    Pooling both entities into one global series (the default, group-blind mode) washes out one entity's lag structure whenever the other entity's
+    coefficient/variance dominates the pooled PACF -- exactly the under/over-fitting failure the per-group consensus mode exists to avoid. The per-group mode must
+    recover BOTH true generating lags {3, 7}; the global-only mode on the same pooled data must miss at least one.
     """
     rng = np.random.default_rng(42)
     n_per_group = 4000

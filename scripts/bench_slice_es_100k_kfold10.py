@@ -1,19 +1,16 @@
 """Serious bench: n=100k, KFold(10), regression + binary classification, CB/XGB/LGB.
 
-Regression metrics: RMSE, MAE, MaxError (worst-case absolute residual).
-Classification metrics: ROC AUC, ICE (Integral Calibration Error from mlframe.metrics).
+Regression metrics: RMSE, MAE, MaxError (worst-case absolute residual). Classification metrics: ROC AUC, ICE (Integral Calibration Error from mlframe.metrics).
 
 For each (model, task) we run three ES configs across 10 paired folds:
   - baseline (no slice ES)
   - slice-stable mean   (K=5 temporal shards, aggregate=mean)
   - slice-stable t-LCB  (K=5 temporal shards, aggregate=t_lcb conf=0.9)
 
-The KFold split shuffles 100k rows once with seed=0; within each fold's training portion
-we carve a 10% temporal-trailing val for ES. The temporal val ordering (row index) is what
-``source="temporal"`` shards on. Each fold gives one paired observation per config; paired
-Wilcoxon over 10 folds tests whether the slice configurations differ from baseline on the
-test fold metric. JSON results land in ``benchmarks/slice_es_100k_kfold10.json`` incrementally
-so partial results survive crashes.
+The KFold split shuffles 100k rows once with seed=0; within each fold's training portion we carve a 10% temporal-trailing val for ES. The temporal val ordering
+(row index) is what ``source="temporal"`` shards on. Each fold gives one paired observation per config; paired Wilcoxon over 10 folds tests whether the slice
+configurations differ from baseline on the test fold metric. JSON results land in ``src/mlframe/_benchmarks/slice_es_100k_kfold10.json`` incrementally so
+partial results survive crashes.
 """
 from __future__ import annotations
 
@@ -92,12 +89,10 @@ def _gen_regression(n: int = 100_000, d: int = 15, seed: int = 0) -> tuple:
 def _gen_regression_drift(n: int = 100_000, d: int = 15, seed: int = 0) -> tuple:
     """Concept-drift regression: Y(X) gradually changes along the row order.
 
-    Train rows (early) follow ``y = f_early(X) + noise``; test rows (late) follow
-    ``y = f_late(X) + noise`` with a smooth interpolation in between. The interpolation
-    weight on each row's signal shifts coefficients of two informative features by 100%
-    across the dataset's length. This is the setup the user hypothesised would surface
-    slice-stable value: temporal shards of val see different (X, y) conditionals, and
-    late-iter overfit on the dominant early-regime hurts test (which is the late regime).
+    Train rows (early) follow ``y = f_early(X) + noise``; test rows (late) follow ``y = f_late(X) + noise`` with a smooth interpolation in between. The
+    interpolation weight on each row's signal shifts coefficients of two informative features by 100% across the dataset's length. This is the setup the user
+    hypothesised would surface slice-stable value: temporal shards of val see different (X, y) conditionals, and late-iter overfit on the dominant early-regime
+    hurts test (which is the late regime).
     """
     rng = np.random.default_rng(seed)
     X = rng.normal(0, 1, (n, d)).astype(np.float32)
@@ -267,8 +262,7 @@ def _fit_and_score(
                         extra_eval_sets=extra_eval_sets)
     elif model == "xgb":
         m = xgb.XGBRegressor if task in ("regr", "regr_drift") else xgb.XGBClassifier
-        # XGB sklearn API: callbacks via constructor (not fit kwargs in 2.x).
-        # verbose_eval=0 / verbosity=0 don't silence the per-iter eval_set log on .fit(eval_set=...);
+        # XGB sklearn API: callbacks via constructor (not fit kwargs in 2.x). verbose_eval=0 / verbosity=0 don't silence the per-iter eval_set log on .fit(eval_set=...);
         # only ``verbose=False`` on fit does. We pass it via fit_params below.
         booster = m(n_estimators=1000, learning_rate=0.05, max_depth=6, verbosity=0,
                      random_state=seed, tree_method="hist", n_jobs=-1, early_stopping_rounds=None,
@@ -323,7 +317,7 @@ def main():
     seed = 0
 
     Path("benchmarks").mkdir(exist_ok=True)
-    out_path = Path("benchmarks/slice_es_100k_kfold10.json")
+    out_path = Path("src/mlframe/_benchmarks/slice_es_100k_kfold10.json")
 
     print(f"=== n={n_rows}, KFold({n_folds}), {n_folds} paired folds per (model, task, config) ===")
     print("Generating data once (regression + drift + classification)...")

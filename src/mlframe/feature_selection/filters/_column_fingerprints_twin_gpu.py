@@ -1,9 +1,8 @@
 """GPU twin of ``_numba_utils_root_decision.column_fingerprints``: two independent 64-bit FNV-1a style lanes per column of an integer matrix.
 
 Kernel ``column_fingerprints_dev``: one thread per column walks the rows in order, so each column sees its values exactly as the host loop does, and the
-fingerprints equal the host's bit for bit. The matrix is row-major, so adjacent threads read adjacent columns of one row and the loads coalesce. The
-kernel is integer-only (no real arithmetic), so no ``{REAL}`` placeholder is needed. Block size from ``threads_for``. Returns ``None`` without a usable
-CUDA device.
+fingerprints equal the host's bit for bit. The matrix is row-major, so adjacent threads read adjacent columns of one row and the loads coalesce. The kernel is
+integer-only (no real arithmetic), so no ``{REAL}`` placeholder is needed. Block size from ``threads_for``. Returns ``None`` without a usable CUDA device.
 """
 
 from __future__ import annotations

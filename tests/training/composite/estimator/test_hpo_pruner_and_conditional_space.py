@@ -1,12 +1,10 @@
 """Unit + biz_value tests for ``optimize_composite``'s Optuna pruner and define-by-run conditional search space.
 
-Both were genuine gaps (confirmed by reuse-check): the Optuna backend created a study with no ``pruner=``
-(defaulting to ``NopPruner``, never early-stopping an unpromising trial) and sampled a flat, unconditional
-``inner_spaces`` dict every trial (no branching on already-sampled values). Pruning ships OPT-IN
-(``pruner=None`` by default), not default-on: ``bench_hpo_pruner.py`` measured the default ``MedianPruner``
-cutting wall time ~45% but WORSENING ``selection_score`` on that scenario (early-fold noise varies across
-candidates enough that pruning on a partial running mean isn't a fair cross-candidate comparison) -- a real
-"no tradeoff optimizations" case per CLAUDE.md, so it stays opt-in with the tradeoff documented.
+Both were genuine gaps (confirmed by reuse-check): the Optuna backend created a study with no ``pruner=`` (defaulting to ``NopPruner``, never early-stopping an
+unpromising trial) and sampled a flat, unconditional ``inner_spaces`` dict every trial (no branching on already-sampled values). Pruning ships OPT-IN
+(``pruner=None`` by default), not default-on: ``bench_hpo_pruner.py`` measured the default ``MedianPruner`` cutting wall time ~45% but WORSENING
+``selection_score`` on that scenario (early-fold noise varies across candidates enough that pruning on a partial running mean isn't a fair cross-candidate
+comparison) -- a real "no tradeoff optimizations" case per CLAUDE.md, so it stays opt-in with the tradeoff documented.
 """
 
 from __future__ import annotations
@@ -64,8 +62,7 @@ def test_pruner_defaults_to_disabled_completes_every_trial():
     )
     assert res.backend == "optuna"
     assert np.isfinite(res.selection_score)
-    # No pruner= passed -> defaults to None (disabled) -> optuna.pruners.NopPruner() -> every trial completes
-    # and is logged, exactly n_trials of them.
+    # No pruner= passed -> defaults to None (disabled) -> optuna.pruners.NopPruner() -> every trial completes and is logged, exactly n_trials of them.
     assert len(res.trials) == 10
 
 
@@ -86,9 +83,8 @@ def test_pruner_auto_enables_median_pruner_may_prune_some_trials():
     )
     assert res.backend == "optuna"
     assert np.isfinite(res.selection_score)
-    # Under an explicit "auto" MedianPruner a pruned trial raises optuna.TrialPruned before _evaluate appends to
-    # trials_log -- so completed trials logged can be <= n_trials, not necessarily exactly n_trials.
-    # optuna's MedianPruner never prunes its first 5 (startup) trials, so at least those are logged.
+    # Under an explicit "auto" MedianPruner a pruned trial raises optuna.TrialPruned before _evaluate appends to trials_log -- so completed trials logged can be <=
+    # n_trials, not necessarily exactly n_trials. optuna's MedianPruner never prunes its first 5 (startup) trials, so at least those are logged.
     assert 5 <= len(res.trials) <= 10
 
 
@@ -121,12 +117,10 @@ def test_biz_val_pruner_reduces_completed_folds():
     logged to completion must be strictly LESS than the no-pruner baseline (real wasted-work elimination).
 
     NOTE: this does NOT also assert the winning ``selection_score`` stays as good or better -- a separate,
-    larger-scale wall-time A/B (``_benchmarks/bench_hpo_pruner.py``) found a real counter-example where the
-    default MedianPruner WORSENED selection_score (comparing partial per-fold running means across candidates
-    with genuinely different fold-to-fold variance isn't always a fair comparison), which is exactly why pruning
-    ships opt-in (``pruner=None`` by default) rather than default-on -- see that benchmark's docstring for the
-    full numbers. This test only pins the wasted-work-elimination mechanism itself, not a selection-quality
-    guarantee the honest benchmark already disproved as a universal claim.
+    larger-scale wall-time A/B (``_benchmarks/bench_hpo_pruner.py``) found a real counter-example where the default MedianPruner WORSENED selection_score (comparing
+    partial per-fold running means across candidates with genuinely different fold-to-fold variance isn't always a fair comparison), which is exactly why pruning
+    ships opt-in (``pruner=None`` by default) rather than default-on -- see that benchmark's docstring for the full numbers. This test only pins the
+    wasted-work-elimination mechanism itself, not a selection-quality guarantee the honest benchmark already disproved as a universal claim.
     """
     X, y = _make_diff_data(n=1200, seed=1)
     n_trials, cv = 20, 5
@@ -162,11 +156,9 @@ def test_biz_val_pruner_reduces_completed_folds():
         random_state=0,
     )
 
-    # A pruned trial contributes no COMPLETE trial log entry from a full n_trials worth of un-pruned CV, but
-    # optuna still counts a pruned trial toward n_trials -- so completed trials logged can be fewer than n_trials
-    # under pruning (pruned trials still ran partial folds but were never appended to trials_log by _evaluate
-    # since the TrialPruned exception propagates before _evaluate returns). This directly proves early folds were
-    # skipped for at least one trial.
+    # A pruned trial contributes no COMPLETE trial log entry from a full n_trials worth of un-pruned CV, but optuna still counts a pruned trial toward n_trials -- so
+    # completed trials logged can be fewer than n_trials under pruning (pruned trials still ran partial folds but were never appended to trials_log by _evaluate since
+    # the TrialPruned exception propagates before _evaluate returns). This directly proves early folds were skipped for at least one trial.
     assert len(res_pruned.trials) < len(res_no_prune.trials), (
         f"expected pruning to abandon at least one trial before its final fold (fewer completed trials logged), "
         f"got pruned={len(res_pruned.trials)} no_prune={len(res_no_prune.trials)}"
@@ -202,11 +194,9 @@ def test_biz_val_pruning_stats_reports_positive_wallclock_saved():
     """The whole point of exposing ROI: a user weighing pruning's selection-quality risk (documented on
     ``optimize_composite``'s ``pruner=`` param) needs to see the actual payoff, not just a trial count.
 
-    Search space includes deliberately bad, slow-to-fail candidates (``max_depth`` swept very high on a tiny
-    single-feature dataset overfits catastrophically on early folds) alongside cheap good ones, so an aggressive
-    MedianPruner abandons the bad candidates after fold 1 instead of paying for every remaining fold -- and
-    ``pruning_stats`` must quantify that saving as a strictly positive number of seconds, not just report a
-    trial count.
+    Search space includes deliberately bad, slow-to-fail candidates (``max_depth`` swept very high on a tiny single-feature dataset overfits catastrophically on
+    early folds) alongside cheap good ones, so an aggressive MedianPruner abandons the bad candidates after fold 1 instead of paying for every remaining fold -- and
+    ``pruning_stats`` must quantify that saving as a strictly positive number of seconds, not just report a trial count.
     """
     X, y = _make_diff_data(n=2000, seed=3)
     n_trials, cv = 24, 6
@@ -279,21 +269,18 @@ def test_conditional_inner_space_fn_used_when_provided():
     )
     assert res.backend == "optuna"
     assert "max_depth" in res.inner_params
-    # leaf_bonus_depth is conditionally sampled -- it must NEVER be treated as a required top-level inner param
-    # (max_depth is already the effective combined value), confirming the conditional branch was actually taken
-    # for at least some trials without breaking the result contract.
+    # leaf_bonus_depth is conditionally sampled -- it must NEVER be treated as a required top-level inner param (max_depth is already the effective combined value),
+    # confirming the conditional branch was actually taken for at least some trials without breaking the result contract.
     depths = {t[1]["max_depth"] for t in res.trials}
     assert len(depths) >= 1
     assert np.isfinite(res.selection_score)
 
 
 def test_biz_val_conditional_space_explores_wider_effective_range_than_flat_space():
-    """The flat static space caps max_depth at [1, 6]; the conditional space can reach up to 8 (6 + bonus 2) when
-    ``use_leaf_bonus`` fires -- a range no flat ``inner_spaces`` mapping in this call could express, since the
-    bonus is only defined conditionally on another sampled value. ``pruner=None`` here: a trial that happened to
-    sample the bonus branch could otherwise be pruned before its resolved params are ever logged, which would
-    make this assertion about search-SPACE expressiveness entangled with (and flaky under) pruning behaviour --
-    a separate concern already covered by the pruner tests above."""
+    """The flat static space caps max_depth at [1, 6]; the conditional space can reach up to 8 (6 + bonus 2) when ``use_leaf_bonus`` fires -- a range no flat
+    ``inner_spaces`` mapping in this call could express, since the bonus is only defined conditionally on another sampled value. ``pruner=None`` here: a trial that
+    happened to sample the bonus branch could otherwise be pruned before its resolved params are ever logged, which would make this assertion about search-SPACE
+    expressiveness entangled with (and flaky under) pruning behaviour -- a separate concern already covered by the pruner tests above."""
     X, y = _make_diff_data(n=800, seed=2)
     res = optimize_composite(
         X,

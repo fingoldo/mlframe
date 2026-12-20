@@ -1,9 +1,8 @@
 """A member with non-finite predictions must not reach the blend.
 
-Measured before the fix: three good members plus one all-NaN member gave `kept [0, 1, 2, 3] excluded []` (every
-`tot_mae > threshold` comparison against NaN is False), and `combine_probs(..., "arithm")` then returned NaN for every
-row - the documented "NaN/inf fallback to arithmetic mean" was itself `np.mean` over the NaN-bearing stack. Downstream
-`combined[:, 1] >= threshold` is False on a NaN row, so the whole target was classified 0 with nothing in the log.
+Measured before the fix: three good members plus one all-NaN member gave `kept [0, 1, 2, 3] excluded []` (every `tot_mae > threshold` comparison against NaN is
+False), and `combine_probs(..., "arithm")` then returned NaN for every row - the documented "NaN/inf fallback to arithmetic mean" was itself `np.mean` over the
+NaN-bearing stack. Downstream `combined[:, 1] >= threshold` is False on a NaN row, so the whole target was classified 0 with nothing in the log.
 """
 
 from __future__ import annotations

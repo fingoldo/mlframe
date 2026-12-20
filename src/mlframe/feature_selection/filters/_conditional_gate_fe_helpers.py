@@ -8,28 +8,10 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 
-# The gate-grid build kernels live in a sibling (file-size carve only); re-exported here because the parent
-# is their only caller and `_conditional_gate_fe._gate_select_grid_njit` is the name benchmarks reference.
-
-ROW_ARGMAX_PREFIX = "argmax"
-CONDITIONAL_GATE_PREFIX = "gate"
-
-GATE_MODES = ("select", "mask")
-
-# Quantile grid for the tau scan: skip the extreme tails (a tau at q<=0.05 / q>=0.95 leaves one branch nearly empty, so the
-# gate degenerates to a single column already on the raw list). 17 interior quantiles is enough to land near a true tau.
-_TAU_QUANTILES = tuple(np.round(np.linspace(0.1, 0.9, 17), 4))
-
-# Margin the engineered column's MI must beat its operand baseline by (mirrors _pairwise_modular_fe._MIN_MARGIN). Below it the
-# selector can already recover the signal from a raw / cheap-op column, so the engineered column adds no genuine structure.
-_MIN_MARGIN = 0.02
-
-# Absolute floor the engineered MI must clear ABOVE the permutation-null band (not just `> null_hi`); mirrors _pairwise_modular_fe._MIN_NULL_MARGIN.
-# Guards the cardinality-inflation false positive on a few-class y (a ~10-bin regression/quantized target), where a select/mask column's
-# plug-in MI can sit ~0.01 nats above a z=3 null on noise; a true regime/argmax hit clears the null by a wide margin.
-_MIN_NULL_MARGIN = 0.05
-
-
+# The gate-grid build kernels live in a sibling (file-size carve only); re-exported here because the parent is their only caller and
+# `_conditional_gate_fe._gate_select_grid_njit` is the name benchmarks reference. Quantile grid for the tau scan: skip the extreme tails (a tau at q<=0.05 /
+# q>=0.95 leaves one branch nearly empty, so the gate degenerates to a single column already on the raw list). 17 interior quantiles is enough to land near a true
+# tau. The margins / prefixes / modes live in ``_conditional_gate_fe`` and ``_conditional_gate_naming`` (single source of truth).
 _TAU_QUANTILES = tuple(np.round(np.linspace(0.1, 0.9, 17), 4))
 
 
@@ -38,10 +20,8 @@ def _scan_gate_column(gate_cols, arrs, operand_cols, _add):
     from mlframe.feature_selection.filters._fe_deadline import fe_deadline_passed, warn_deadline_truncation
 
     for _gi, cgate in enumerate(gate_cols):
-        # Optional-enrichment wall-clock budget: stop the O(k_gate * k_operand^2) gate sweep once
-        # MRMR.fit's deadline passes; flush whatever candidates are already queued and return the hits
-        # found so far. No-op without a budget (mirrors the orth-univariate/pair-cross/extra-basis
-        # generators' internal deadline check).
+        # Optional-enrichment wall-clock budget: stop the O(k_gate * k_operand^2) gate sweep once MRMR.fit's deadline passes; flush whatever candidates are already queued
+        # and return the hits found so far. No-op without a budget (mirrors the orth-univariate/pair-cross/extra-basis generators' internal deadline check).
         if fe_deadline_passed():
             warn_deadline_truncation("conditional_gate", len(gate_cols) - _gi, len(gate_cols))
             break

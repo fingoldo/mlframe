@@ -38,7 +38,7 @@ def _one_hot(length: int, position: int) -> np.ndarray:
 
 def nonpoly_cell(basis: str, z: np.ndarray, degree: int, params: "Mapping[str, Any] | None") -> np.ndarray:
     """The degree-``degree`` cell of the non-polynomial ``basis`` at the preprocessed axis ``z``; ``ValueError`` for a degree with no cell."""
-    from ..bases import _pade_eval_njit, _rbf_eval_kernel_njit, _sigmoid_eval_kernel_njit
+    from ..bases import _pade_eval_njit, _rbf_cell_njit, _sigmoid_cell_njit
 
     d = int(degree)
     if d < 1:
@@ -58,12 +58,12 @@ def nonpoly_cell(basis: str, z: np.ndarray, degree: int, params: "Mapping[str, A
             raise ValueError(f"{basis} has {MAX_CENTRE_DEGREE} centres; no cell of degree {d}")
         if params is None:
             raise ValueError(f"{basis} needs the fitted centres / thresholds")
-        c = _one_hot(d, d - 1)
+        # the one-hot cell is the single centre d-1: the packed evaluators would compute d exponentials and weight all but one by zero
         if basis == "rbf":
-            # Intentional float64: the njit evaluators accumulate in double
-            return np.asarray(_rbf_eval_kernel_njit(zc, c, np.ascontiguousarray(params["centres"], dtype=np.float64), float(params["bandwidth"])))
-        # Intentional float64: the njit evaluators accumulate in double
-        return np.asarray(_sigmoid_eval_kernel_njit(zc, c, np.ascontiguousarray(params["thresholds"], dtype=np.float64), float(params["slope"])))
+            # Intentional float64: the stored params are doubles
+            return np.asarray(_rbf_cell_njit(zc, float(np.asarray(params["centres"], dtype=np.float64)[d - 1]), float(params["bandwidth"])))
+        # Intentional float64: the stored params are doubles
+        return np.asarray(_sigmoid_cell_njit(zc, float(np.asarray(params["thresholds"], dtype=np.float64)[d - 1]), float(params["slope"])))
     raise KeyError(basis)
 
 

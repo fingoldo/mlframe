@@ -1,42 +1,30 @@
 """Regression metrics for ``mlframe.metrics.core`` -- numba-accelerated drop-ins for sklearn.
 
-Split out from ``core.py`` to keep that file below the 1k-line monolith
-threshold. Behaviour preserved bit-for-bit; every moved symbol is
-re-exported from ``core`` so existing
-``from mlframe.metrics.core import fast_mean_squared_error`` (and the
-other moved names) imports continue to work.
+Split out from ``core.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; every moved symbol is re-exported from
+``core`` so existing ``from mlframe.metrics.core import fast_mean_squared_error`` (and the other moved names) imports continue to work.
 
 What lives here:
-  - 1-D unweighted seq/par kernels: ``_fast_mae_*``, ``_fast_mse_*``,
-    ``_fast_max_error_seq``, ``_fast_r2_score_*``, ``_fast_r2_variance_seq``.
-  - 1-D weighted seq/par kernels: ``_fast_mae_weighted_*``,
-    ``_fast_mse_weighted_*``, ``_fast_r2_score_weighted_*``.
+  - 1-D unweighted seq/par kernels: ``_fast_mae_*``, ``_fast_mse_*``, ``_fast_max_error_seq``, ``_fast_r2_score_*``, ``_fast_r2_variance_seq``.
+  - 1-D weighted seq/par kernels: ``_fast_mae_weighted_*``, ``_fast_mse_weighted_*``, ``_fast_r2_score_weighted_*``.
   - Multioutput aggregation helpers: ``_aggregate_multioutput``, ``_to_2d``.
-  - Public wrappers: ``fast_mean_absolute_error``,
-    ``fast_mean_squared_error``, ``fast_root_mean_squared_error``,
-    ``fast_max_error``, ``fast_r2_score``.
-  - Fused 2-pass block: ``_fused_regression_pass1_*``,
-    ``_fused_regression_pass2_*``, ``fast_regression_metrics_block``.
+  - Public wrappers: ``fast_mean_absolute_error``, ``fast_mean_squared_error``, ``fast_root_mean_squared_error``, ``fast_max_error``, ``fast_r2_score``.
+  - Fused 2-pass block: ``_fused_regression_pass1_*``, ``_fused_regression_pass2_*``, ``fast_regression_metrics_block``.
 
 Speedups vs sklearn at N=1M:
   MAE   17x  | MSE   15x  | RMSE  same as MSE | max_error 6x | R2 23x
 Speedup of the fused block vs 4 separate kernel calls:
   N=10k: 3.3x | N=500k: 2.8x | N=5M: 3.4x.
 
-sklearn input-validation overhead dominates these tiny reductions: at
-N=1M, sklearn's ``mean_absolute_error`` takes 12 ms while the numba
-kernel does the same work in ~1.5 ms (8x). Adding parallel=True drops
-it further to 0.7 ms (17x over sklearn).
+sklearn input-validation overhead dominates these tiny reductions: at N=1M, sklearn's ``mean_absolute_error`` takes 12 ms while the numba kernel does the same
+work in ~1.5 ms (8x). Adding parallel=True drops it further to 0.7 ms (17x over sklearn).
 
 Full sklearn signature support:
   - 1-D and 2-D ``y_true`` / ``y_pred`` (multioutput).
   - ``sample_weight`` (1-D weights, broadcast across outputs).
-  - ``multioutput`` in ``'raw_values'``, ``'uniform_average'``, an
-    array of per-output weights, or (R² only) ``'variance_weighted'``.
+  - ``multioutput`` in ``'raw_values'``, ``'uniform_average'``, an array of per-output weights, or (R² only) ``'variance_weighted'``.
 
-1-D unweighted is the fastest path (single numba kernel call). 2-D
-multioutput loops per column inside Python (M is typically small).
-Weighted variants use a separate numba kernel.
+1-D unweighted is the fastest path (single numba kernel call). 2-D multioutput loops per column inside Python (M is typically small). Weighted variants use a
+separate numba kernel.
 """
 from __future__ import annotations
 
@@ -62,9 +50,8 @@ _MAX_ERROR_PAR_THRESHOLD: int = env_int("MLFRAME_MAX_ERROR_PAR_THRESHOLD", 50000
 def _check_weights_length(w: np.ndarray, y_true) -> None:
     """Raise when ``sample_weight`` does not have one entry per row of ``y_true``.
 
-    The kernels index the weight array with bounds checking off, so a short weight vector read past its buffer and returned garbage.
-    Plain Python, called from the wrappers: ``length_of`` is not numba-typable, so the njit decorator this function once carried made every weighted
-    call fail to compile.
+    The kernels index the weight array with bounds checking off, so a short weight vector read past its buffer and returned garbage. Plain Python, called from the
+    wrappers: ``length_of`` is not numba-typable, so the njit decorator this function once carried made every weighted call fail to compile.
     """
     n = int(length_of(y_true))
     if w.shape[0] != n:
@@ -161,8 +148,7 @@ def _fast_r2_score_seq(y_true: np.ndarray, y_pred: np.ndarray) -> float:
         ss_res += d_res * d_res
         ss_tot += d_tot * d_tot
     if ss_tot == 0.0:
-        # sklearn convention for constant y_true: 1.0 for a perfect fit (ss_res==0), else 0.0 -- NOT a flat
-        # 0.0 always, which silently returns 0.0 even for a perfect fit.
+        # sklearn convention for constant y_true: 1.0 for a perfect fit (ss_res==0), else 0.0 -- NOT a flat 0.0 always, which silently returns 0.0 even for a perfect fit.
         return 1.0 if ss_res == 0.0 else 0.0
     return 1.0 - ss_res / ss_tot
 
@@ -323,9 +309,8 @@ def _aggregate_multioutput(values: np.ndarray, multioutput) -> Union[float, np.n
     - array-like -> ``np.average(values, weights=multioutput)``.
     - other strings / inputs -> ValueError.
     """
-    # Type check FIRST: ``multioutput == "raw_values"`` on an ndarray
-    # broadcasts and raises 'ambiguous truth value'. Handle the
-    # array-weights path before any string compare.
+    # Type check FIRST: ``multioutput == "raw_values"`` on an ndarray broadcasts and raises 'ambiguous truth value'. Handle the array-weights path before any string
+    # compare.
     if isinstance(multioutput, (np.ndarray, list, tuple)):
         return float(np.average(values, weights=np.asarray(multioutput, dtype=np.float64)))
     if multioutput == "raw_values":
@@ -362,8 +347,7 @@ def fast_mean_absolute_error(
 
     Faster than sklearn (17× at N=1M) while supporting the full sklearn
     signature: ``sample_weight`` (1-D, broadcast across outputs) and
-    ``multioutput`` in ``{'raw_values', 'uniform_average'}`` or an
-    array of per-output weights.
+    ``multioutput`` in ``{'raw_values', 'uniform_average'}`` or an array of per-output weights.
     """
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(np.asarray(y_true), dtype=np.float64)
@@ -406,8 +390,7 @@ def fast_mean_squared_error(
     sample_weight: np.ndarray | None = None,
     multioutput: Union[str, np.ndarray] = "uniform_average",
 ) -> float | np.ndarray:
-    """Drop-in for ``sklearn.metrics.mean_squared_error``. 15× faster at
-    N=1M with full sample_weight + multioutput support."""
+    """Drop-in for ``sklearn.metrics.mean_squared_error``. 15× faster at N=1M with full sample_weight + multioutput support."""
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(np.asarray(y_true), dtype=np.float64)
     yp = np.ascontiguousarray(np.asarray(y_pred), dtype=np.float64)
@@ -451,9 +434,8 @@ def fast_root_mean_squared_error(
 ) -> float | np.ndarray:
     """Drop-in for ``sklearn.metrics.root_mean_squared_error``.
 
-    Computes per-output RMSE = sqrt(MSE) BEFORE aggregating
-    (``raw_values`` returns per-output RMSEs; ``uniform_average``
-    averages them after sqrt). Matches sklearn's behaviour exactly.
+    Computes per-output RMSE = sqrt(MSE) BEFORE aggregating (``raw_values`` returns per-output RMSEs; ``uniform_average`` averages them after sqrt). Matches
+    sklearn's behaviour exactly.
     """
     if isinstance(multioutput, str) and multioutput == "raw_values":
         per_out_mse = fast_mean_squared_error(
@@ -478,9 +460,8 @@ def fast_max_error(
 ) -> float | np.ndarray:
     """Drop-in for ``sklearn.metrics.max_error``. ~6× faster at N=1M.
 
-    sklearn's ``max_error`` raises on multioutput input; we extend with
-    ``multioutput`` support (default ``'uniform_average'`` returns the mean of the
-    per-output maxima, like every sibling regression metric; ``'raw_values'`` returns the per-output max). ``sample_weight`` does NOT apply to max-error (max is max).
+    sklearn's ``max_error`` raises on multioutput input; we extend with ``multioutput`` support (default ``'uniform_average'`` returns the mean of the per-output
+    maxima, like every sibling regression metric; ``'raw_values'`` returns the per-output max). ``sample_weight`` does NOT apply to max-error (max is max).
     """
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(np.asarray(y_true), dtype=np.float64)
@@ -522,9 +503,7 @@ def fast_r2_score(
     sample_weight: np.ndarray | None = None,
     multioutput: Union[str, np.ndarray] = "uniform_average",
 ) -> float | np.ndarray:
-    """Drop-in for ``sklearn.metrics.r2_score``. 23× faster at N=1M with
-    full sample_weight + multioutput support, including
-    ``'variance_weighted'`` aggregation."""
+    """Drop-in for ``sklearn.metrics.r2_score``. 23× faster at N=1M with full sample_weight + multioutput support, including ``'variance_weighted'`` aggregation."""
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(np.asarray(y_true), dtype=np.float64)
     yp = np.ascontiguousarray(np.asarray(y_pred), dtype=np.float64)
@@ -577,30 +556,20 @@ def fast_r2_score(
 
 # ---------- fused MAE / RMSE / MaxError / R^2 (single-pass over data) ----------
 #
-# 4 separate ``fast_*`` kernel calls hit RAM 4-5 times for the same
-# (y_true, y_pred) arrays. The regression-reporting block at
-# ``_reporting.py:report_regression_model_perf`` always computes ALL FOUR
-# of these on the same arrays at the same call site, so fusing them into
-# a single 2-pass kernel (1 pass for sum_abs/sum_sqr/max_abs/sum_y, 1 pass
-# for centred SS_tot) gives the same numeric result with 2.3-3.4x speedup.
-# A single-pass Welford fold (``_fused_regression_welford_*``) is also
-# implemented but ran SLOWER e2e at N=10M (the serial-dependency per-element
-# division beats the saved sequential memory read on this HW) -- see the
-# bench-attempt-rejected note at the dispatch site; the two-pass path stays
-# default. The Welford kernels are kept for re-test on bandwidth-bound HW.
+# 4 separate ``fast_*`` kernel calls hit RAM 4-5 times for the same (y_true, y_pred) arrays. The regression-reporting block at
+# ``_reporting.py:report_regression_model_perf`` always computes ALL FOUR of these on the same arrays at the same call site, so fusing them into a single 2-pass
+# kernel (1 pass for sum_abs/sum_sqr/max_abs/sum_y, 1 pass for centred SS_tot) gives the same numeric result with 2.3-3.4x speedup. A single-pass Welford fold
+# (``_fused_regression_welford_*``) is also implemented but ran SLOWER e2e at N=10M (the serial-dependency per-element division beats the saved sequential memory
+# read on this HW) -- see the bench-attempt-rejected note at the dispatch site; the two-pass path stays default. The Welford kernels are kept for re-test on
+# bandwidth-bound HW.
 #
 # Numerical notes:
-# - SS_tot is the CENTRED sum-of-squares, NOT the algebraic identity
-#   ``sum_y_sq - n*y_mean^2`` -- that identity catastrophically cancels
-#   on float64 when y has a large mean (y_mean=11500 produced 250-unit
-#   drift in R^2 vs sklearn).
-# - max_abs reduction inside ``numba.prange`` is RACY -- numba's auto-
-#   reduction only handles SUM-style ops safely. We use the explicit
-#   per-thread-accumulator pattern (one array slot per thread, serial
-#   reduce after the parallel block).
-# - The parallel kernel falls back to a sequential variant below
-#   ``_PARALLEL_REDUCTION_THRESHOLD`` rows (the parallel kernel's per-
-#   thread setup overhead would dominate the work otherwise).
+# - SS_tot is the CENTRED sum-of-squares, NOT the algebraic identity ``sum_y_sq - n*y_mean^2`` -- that identity catastrophically cancels on float64 when y has a
+#   large mean (y_mean=11500 produced 250-unit drift in R^2 vs sklearn).
+# - max_abs reduction inside ``numba.prange`` is RACY -- numba's auto-reduction only handles SUM-style ops safely. We use the explicit per-thread-accumulator
+#   pattern (one array slot per thread, serial reduce after the parallel block).
+# - The parallel kernel falls back to a sequential variant below ``_PARALLEL_REDUCTION_THRESHOLD`` rows (the parallel kernel's per-thread setup overhead would
+#   dominate the work otherwise).
 #
 # Bench (``mlframe.metrics._benchmarks.bench_fused_regression_metrics``):
 #   N=10k:   sep=0.10ms  fused=0.03ms (3.3x)  max_diff=0
@@ -612,10 +581,8 @@ def fast_r2_score(
 def _fused_regression_pass1_seq(y_true: np.ndarray, y_pred: np.ndarray):
     """Pass 1 of the fused regression-metrics kernel (sequential).
 
-    Returns ``(sum_abs_err, sum_sqr_err, max_abs_err, sum_y_true)`` so
-    the caller can derive MAE / RMSE / MaxError and the y_true mean from
-    a single walk over both arrays. SS_tot for R^2 lands in a stable
-    second pass once the mean is known.
+    Returns ``(sum_abs_err, sum_sqr_err, max_abs_err, sum_y_true)`` so the caller can derive MAE / RMSE / MaxError and the y_true mean from a single walk over both
+    arrays. SS_tot for R^2 lands in a stable second pass once the mean is known.
     """
     n = y_true.shape[0]
     sum_abs = 0.0
@@ -635,14 +602,11 @@ def _fused_regression_pass1_seq(y_true: np.ndarray, y_pred: np.ndarray):
 
 @numba.njit(**NUMBA_NJIT_PARAMS, parallel=True)
 def _fused_regression_pass1_par(y_true: np.ndarray, y_pred: np.ndarray, n_threads: int):
-    """Pass 1 of the fused regression-metrics kernel (parallel, per-thread
-    accumulators). See module-level rationale on the racy ``max`` reduction
-    -- this is the explicit per-thread pattern that sidesteps it.
+    """Pass 1 of the fused regression-metrics kernel (parallel, per-thread accumulators). See module-level rationale on the racy ``max`` reduction -- this is the
+    explicit per-thread pattern that sidesteps it.
 
-    ``n_threads`` is passed in rather than fetched via
-    ``numba.get_num_threads()`` inside the kernel so the @njit-cache
-    persists across runs (ctypes calls block caching with the
-    "Cannot cache compiled function" NumbaWarning).
+    ``n_threads`` is passed in rather than fetched via ``numba.get_num_threads()`` inside the kernel so the @njit-cache persists across runs (ctypes calls block
+    caching with the "Cannot cache compiled function" NumbaWarning).
     """
     n = y_true.shape[0]
     chunk_size = (n + n_threads - 1) // n_threads
@@ -686,13 +650,9 @@ def _fused_regression_pass1_par(y_true: np.ndarray, y_pred: np.ndarray, n_thread
 def _fused_regression_welford_seq(y_true: np.ndarray, y_pred: np.ndarray):
     """Single-pass fused regression kernel (sequential).
 
-    Returns ``(sum_abs_err, sum_sqr_err, max_abs_err, ss_tot)`` where
-    ``ss_tot`` is the centred sum-of-squares of ``y_true`` computed via
-    Welford's online algorithm in the SAME walk -- no separate second
-    pass over ``y_true``. Welford is numerically stable (no large-mean
-    cancellation), so this matches the prior two-pass centred SS to FP
-    reduction-order (~1e-13), not the catastrophically-cancelling
-    ``sum_y_sq - n*mean^2`` identity the module docstring warns against.
+    Returns ``(sum_abs_err, sum_sqr_err, max_abs_err, ss_tot)`` where ``ss_tot`` is the centred sum-of-squares of ``y_true`` computed via Welford's online algorithm
+    in the SAME walk -- no separate second pass over ``y_true``. Welford is numerically stable (no large-mean cancellation), so this matches the prior two-pass
+    centred SS to FP reduction-order (~1e-13), not the catastrophically-cancelling ``sum_y_sq - n*mean^2`` identity the module docstring warns against.
     """
     n = y_true.shape[0]
     sum_abs = 0.0
@@ -718,10 +678,8 @@ def _fused_regression_welford_seq(y_true: np.ndarray, y_pred: np.ndarray):
 def _fused_regression_welford_par(y_true: np.ndarray, y_pred: np.ndarray, n_threads: int):
     """Single-pass fused regression kernel (parallel, per-thread Welford).
 
-    Per-thread (count, mean, M2) accumulators are combined serially via
-    Chan's parallel variance-combine formula, sidestepping both the
-    second pass over ``y_true`` and the racy in-prange reduction. See
-    ``_fused_regression_welford_seq`` for the numerical-stability note.
+    Per-thread (count, mean, M2) accumulators are combined serially via Chan's parallel variance-combine formula, sidestepping both the second pass over ``y_true``
+    and the racy in-prange reduction. See ``_fused_regression_welford_seq`` for the numerical-stability note.
     """
     n = y_true.shape[0]
     chunk_size = (n + n_threads - 1) // n_threads
@@ -812,16 +770,12 @@ def fast_regression_metrics_block(
 ) -> Dict[str, float]:
     """Compute MAE / RMSE / MaxError / R^2 from a single fused pass.
 
-    Returns a dict ``{"MAE": ..., "RMSE": ..., "MaxError": ..., "R2": ...}``.
-    Drop-in replacement for the 4 separate ``fast_*`` calls used by the
-    regression reporting block; 2.3-3.4x faster across the typical
-    ``n in {10k, 500k, 5M}`` regime.
+    Returns a dict ``{"MAE": ..., "RMSE": ..., "MaxError": ..., "R2": ...}``. Drop-in replacement for the 4 separate ``fast_*`` calls used by the regression
+    reporting block; 2.3-3.4x faster across the typical ``n in {10k, 500k, 5M}`` regime.
 
-    1-D input only (the report-side call site always passes 1-D arrays
-    via ``squeeze``). For 2-D / multioutput regression the caller should
-    fall through to the per-output ``fast_*`` helpers; multioutput
-    aggregation has a non-trivial dispatch and the speedup of fusing one
-    target's pass doesn't compose cleanly across outputs.
+    1-D input only (the report-side call site always passes 1-D arrays via ``squeeze``). For 2-D / multioutput regression the caller should fall through to the
+    per-output ``fast_*`` helpers; multioutput aggregation has a non-trivial dispatch and the speedup of fusing one target's pass doesn't compose cleanly across
+    outputs.
     """
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(np.asarray(y_true), dtype=np.float64)
@@ -834,16 +788,14 @@ def fast_regression_metrics_block(
         )
     n = yt.shape[0]
     if n == 0:
-        # NaN, not 0.0: zero error is the best possible MAE/RMSE/MaxError, so an empty split would win any min()
-        # selection it entered. The per-metric fast_* helpers raise instead; this block feeds reporting, where one
-        # empty split must show up as missing rather than abort the whole report.
+        # NaN, not 0.0: zero error is the best possible MAE/RMSE/MaxError, so an empty split would win any min() selection it entered. The per-metric fast_* helpers raise
+        # instead; this block feeds reporting, where one empty split must show up as missing rather than abort the whole report.
         return {"MAE": np.nan, "RMSE": np.nan, "MaxError": np.nan, "R2": np.nan}
     use_par = n >= _PARALLEL_REDUCTION_THRESHOLD
-    # bench-attempt-rejected (2026-06-14): folding pass2 into pass1 via Welford (_fused_regression_welford_*)
-    # was slower e2e at N=10M -- separate-process A/B 25.8ms->29.2ms (min), 40.8ms->56.4ms (median). The 10M
-    # serial-dependency `delta/cnt` divisions cost more than the second sequential 80MB read this two-pass
-    # kernel does (memory bandwidth is cheap here). See _benchmarks/bench_fused_regression_welford.py. The
-    # initial standalone bench reading 1.6-1.8x was a warm-order artifact; trust the separate-process number.
+    # bench-attempt-rejected (2026-06-14): folding pass2 into pass1 via Welford (_fused_regression_welford_*) was slower e2e at N=10M -- separate-process A/B
+    # 25.8ms->29.2ms (min), 40.8ms->56.4ms (median). The 10M serial-dependency `delta/cnt` divisions cost more than the second sequential 80MB read this two-pass
+    # kernel does (memory bandwidth is cheap here). See _benchmarks/bench_fused_regression_welford.py. The initial standalone bench reading 1.6-1.8x was a warm-order
+    # artifact; trust the separate-process number.
     if use_par:
         sum_abs, sum_sqr, max_abs, sum_y = _fused_regression_pass1_par(yt, yp, numba.get_num_threads())
         y_mean = sum_y / n

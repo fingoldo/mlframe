@@ -1,19 +1,15 @@
 """biz_value: ``EarlyStoppingWrapper`` gives early-stopping to models that lack it natively.
 
-The wrapper drives ``partial_fit`` and snapshots the best-validation model. Native-ES boosters
-(lgb/xgb/cb/HGB) and the neural estimators (lightning callback) are covered elsewhere; this file pins
-the GENERIC non-native path across EVERY sklearn estimator that exposes ``partial_fit`` -- both
-classifiers and regressors -- asserting the measurable guarantee that makes ES safe to ship:
+The wrapper drives ``partial_fit`` and snapshots the best-validation model. Native-ES boosters (lgb/xgb/cb/HGB) and the neural estimators (lightning callback)
+are covered elsewhere; this file pins the GENERIC non-native path across EVERY sklearn estimator that exposes ``partial_fit`` -- both classifiers and regressors
+-- asserting the measurable guarantee that makes ES safe to ship:
 
-  * the restored ``best_model_`` is at least as good on held-out val as the fully-iterated model
-    (classifier: accuracy not lower; regressor: RMSE not higher) -- ES must never ship a worse model
-    than running every iteration, and
-  * a deterministic headline win on a constant-LR overshoot regime, where the best snapshot strictly
-    beats the degraded final-iteration weights.
+  * the restored ``best_model_`` is at least as good on held-out val as the fully-iterated model (classifier: accuracy not lower; regressor: RMSE not higher) --
+    ES must never ship a worse model than running every iteration, and
+  * a deterministic headline win on a constant-LR overshoot regime, where the best snapshot strictly beats the degraded final-iteration weights.
 
-The estimator list is discovered dynamically from ``sklearn.utils.all_estimators`` so new partial_fit
-models are covered automatically; data-incompatible estimators (e.g. count-only NB on signed features,
-meta-estimators needing constructor args) are skipped, not silently passed.
+The estimator list is discovered dynamically from ``sklearn.utils.all_estimators`` so new partial_fit models are covered automatically; data-incompatible
+estimators (e.g. count-only NB on signed features, meta-estimators needing constructor args) are skipped, not silently passed.
 """
 
 from __future__ import annotations
@@ -74,9 +70,8 @@ def _partial_fit_estimators(kind: str):
             est = Est()
         except Exception:  # nosec B112 -- best-effort skip of one iteration on a non-fatal error; the test's own assertions are unaffected
             continue  # needs constructor args (meta-estimator) -> not in scope.
-        # Pin random_state so the wrapper's internal clone and the test's separate "full-run" clone
-        # share ONE deterministic trajectory -- otherwise (default random_state=None) they get different
-        # inits and the best-val-vs-final comparison is between two unrelated models.
+        # Pin random_state so the wrapper's internal clone and the test's separate "full-run" clone share ONE deterministic trajectory -- otherwise (default
+        # random_state=None) they get different inits and the best-val-vs-final comparison is between two unrelated models.
         if "random_state" in est.get_params():
             est.set_params(random_state=0)
         out[name] = est
@@ -98,16 +93,13 @@ _DATA_SHAPE_SKIP = (ValueError, IndexError)
 
 def _fit_es(base_model, X, y):
     """Run the wrapper, retrying on non-negative-feature estimators (count NB) with |X|. Returns the fitted
-    wrapper + the (possibly abs'd) X actually used. Raises ``pytest.skip`` only when EVERY attempt failed with
-    an expected data-shape incompatibility (see ``_DATA_SHAPE_SKIP``); any UNEXPECTED exception propagates so a
-    genuine wrapper regression fails the test rather than degrading into a green-by-skip run."""
+    wrapper + the (possibly abs'd) X actually used. Raises ``pytest.skip`` only when EVERY attempt failed with an expected data-shape incompatibility (see
+    ``_DATA_SHAPE_SKIP``); any UNEXPECTED exception propagates so a genuine wrapper regression fails the test rather than degrading into a green-by-skip run."""
     last_exc = None
     for X_try in (X, np.abs(X)):
-        # patience > max_iter (and monotonic detector off) so ES evaluates the WHOLE iteration curve: its
-        # val-argmax snapshot is then provably >= the fully-iterated model on the SAME val fold. With a
-        # truncating patience ES may legitimately stop before a later-peaking iterate (that is the patience
-        # trade-off, not a loss), so the no-loss guarantee is only meaningful over the full curve -- this
-        # mirrors the warm-start sibling's correct full-curve design.
+        # patience > max_iter (and monotonic detector off) so ES evaluates the WHOLE iteration curve: its val-argmax snapshot is then provably >= the fully-iterated model
+        # on the SAME val fold. With a truncating patience ES may legitimately stop before a later-peaking iterate (that is the patience trade-off, not a loss), so the
+        # no-loss guarantee is only meaningful over the full curve -- this mirrors the warm-start sibling's correct full-curve design.
         es = EarlyStoppingWrapper(
             clone(base_model),
             patience=81,

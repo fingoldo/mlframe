@@ -29,9 +29,8 @@ def _run_with_name(n_years: int, n_calls: int) -> None:
 
 
 def _run_multi_country(n_years: int, n_calls: int, n_countries: int) -> None:
-    # Opt-in multi-region blend path: each extra country in the list rebuilds/looks-up its own calendar and
-    # OR-reduces into the combined `any_*` columns -- cost should scale roughly linearly in n_countries since
-    # the underlying per-country calendar build is itself lru_cache'd (see `_cached_holiday_dates`).
+    # Opt-in multi-region blend path: each extra country in the list rebuilds/looks-up its own calendar and OR-reduces into the combined `any_*` columns -- cost
+    # should scale roughly linearly in n_countries since the underlying per-country calendar build is itself lru_cache'd (see `_cached_holiday_dates`).
     dates = pd.Series(pd.date_range("2000-01-01", periods=365 * n_years, freq="D"))
     countries = ["US", "CA", "GB", "DE", "AU"][:n_countries]
     for _ in range(n_calls):

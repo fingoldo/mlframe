@@ -1,22 +1,18 @@
 """``NeighborAggregateFeatures``: OOF-safe k-nearest-neighbor aggregation of arbitrary columns.
 
-Source ideas: Home Credit 1st-place's ``neighbors_target_mean_500`` (mean TARGET of the 500 nearest
-neighbors, defined by a small set of strong continuous raw features) -- the single highest-importance
-feature in that competition; and Optiver Realized Volatility 1st-place's neighbor aggregation of
+Source ideas: Home Credit 1st-place's ``neighbors_target_mean_500`` (mean TARGET of the 500 nearest neighbors, defined by a small set of strong continuous raw
+features) -- the single highest-importance feature in that competition; and Optiver Realized Volatility 1st-place's neighbor aggregation of
 realized-volatility/size across similar time-ids/stock-ids (360 of ~600 features, the main score driver).
 
-Distinct from :mod:`nn_oof_target_mean`, which embeds rows via 3 FITTED BASELINE MODELS (LGB depth-3,
-LGB depth-5, Ridge/LogReg) before running kNN, and aggregates only the target with a fixed 3-stat bundle.
-This module instead runs kNN directly on a caller-chosen RAW feature subset (matching Phil's literal
-mechanism and Optiver's stock/time-id similarity aggregation, and avoiding a 3-model-fit cost per fold when
-the caller already trusts a raw feature subset as the similarity space) and aggregates ANY caller-specified
-column(s) -- not just the target -- which is what Optiver's "aggregate RV/size across similar ids" case
-needs and ``nn_oof_target_mean`` cannot do.
+Distinct from :mod:`nn_oof_target_mean`, which embeds rows via 3 FITTED BASELINE MODELS (LGB depth-3, LGB depth-5, Ridge/LogReg) before running kNN, and
+aggregates only the target with a fixed 3-stat bundle. This module instead runs kNN directly on a caller-chosen RAW feature subset (matching Phil's literal
+mechanism and Optiver's stock/time-id similarity aggregation, and avoiding a 3-model-fit cost per fold when the caller already trusts a raw feature subset as
+the similarity space) and aggregates ANY caller-specified column(s) -- not just the target -- which is what Optiver's "aggregate RV/size across similar ids"
+case needs and ``nn_oof_target_mean`` cannot do.
 
 Leakage discipline mirrors ``nn_oof_target_mean``'s two modes:
-* Mode A (``X_query=None``): per outer fold (from ``splitter``), the kNN index is built ONLY on the fold's
-  train rows; each val row's neighbor stats are computed from train-row values only -- no val row ever sees
-  its own value or a neighbor computed from itself.
+* Mode A (``X_query=None``): per outer fold (from ``splitter``), the kNN index is built ONLY on the fold's train rows; each val row's neighbor stats are
+  computed from train-row values only -- no val row ever sees its own value or a neighbor computed from itself.
 * Mode B (``X_query`` given): a single index over the full ``X_train``, queried by ``X_query`` (a genuinely
   held-out set, e.g. the real test set at inference time).
 
@@ -61,12 +57,10 @@ def _aggregate_one(
     column_prefix: str,
     distance_weighted: bool = False,
 ) -> dict[str, np.ndarray]:
-    """Find each query row's kNN in ``X_index``, then for every (column, k, stat) combo compute the stat
-    over the neighbors' values of that column.
+    """Find each query row's kNN in ``X_index``, then for every (column, k, stat) combo compute the stat over the neighbors' values of that column.
 
-    ``distance_weighted``: additionally emit a ``{prefix}_{col}_k{k}_wmean`` column per (column, k) --
-    an inverse-distance-weighted mean (closer neighbors contribute more) instead of the plain unweighted
-    mean. Opt-in; existing columns/values are unchanged (bit-identical) when False.
+    ``distance_weighted``: additionally emit a ``{prefix}_{col}_k{k}_wmean`` column per (column, k) -- an inverse-distance-weighted mean (closer neighbors
+    contribute more) instead of the plain unweighted mean. Opt-in; existing columns/values are unchanged (bit-identical) when False.
     """
     k_max = min(max(k_values), X_index.shape[0])
     neighbor_dists, neighbor_idx = knn_search(X_index, X_query, k_max)  # (n_q, k_max) each
@@ -121,16 +115,14 @@ def compute_neighbor_aggregate_features(
     k_values
         Neighbor-count values to emit stats for (default ``(5, 10, 20, 40)``).
     stats
-        Which aggregate stats to emit per (column, k): any of ``"mean"``, ``"std"``, ``"median"``,
-        ``"min"``, ``"max"`` (default ``("mean", "std")``).
+        Which aggregate stats to emit per (column, k): any of ``"mean"``, ``"std"``, ``"median"``, ``"min"``, ``"max"`` (default ``("mean", "std")``).
     standardize
         Robust-scale ``X_train``/``X_query`` before the kNN search (default True) -- puts features on
         comparable scales so no single raw-unit feature dominates the neighbor distance.
     distance_weighted
-        When True, additionally emit an inverse-distance-weighted mean (``{prefix}_{col}_k{k}_wmean``)
-        per (column, k) -- closer neighbors contribute more than farther ones within the same k-window,
-        instead of every neighbor counting equally as in the plain ``"mean"`` stat. Opt-in (default
-        False): the existing ``stats``-driven columns are computed identically either way.
+        When True, additionally emit an inverse-distance-weighted mean (``{prefix}_{col}_k{k}_wmean``) per (column, k) -- closer neighbors contribute more than farther
+        ones within the same k-window, instead of every neighbor counting equally as in the plain ``"mean"`` stat. Opt-in (default False): the existing ``stats``-driven
+        columns are computed identically either way.
 
     Returns
     -------

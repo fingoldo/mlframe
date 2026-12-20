@@ -1,8 +1,7 @@
 """Unit tests for the shared MonotonicDeclineStopper detector.
 
-Covers the exact streak contract: climb -> peak -> N consecutive strict declines fires;
-bounce-up resets; plateau resets; new global best resets; min vs max mode; disabled;
-NaN/inf no-op; latched stop.
+Covers the exact streak contract: climb -> peak -> N consecutive strict declines fires; bounce-up resets; plateau resets; new global best resets; min vs max
+mode; disabled; NaN/inf no-op; latched stop.
 """
 
 from __future__ import annotations
@@ -105,9 +104,8 @@ def test_nan_inf_are_noop() -> None:
 def test_nan_inf_logs_once(caplog) -> None:
     """Regression test for audit F6: a non-finite score used to be a fully silent no-op.
 
-    Before the fix, feeding NaN/inf produced zero diagnostic signal that anything was wrong -- a run scoring
-    NaN on every iteration looked identical to ordinary non-convergence. Verify a warning fires exactly once
-    (rate-limited), not once per non-finite call.
+    Before the fix, feeding NaN/inf produced zero diagnostic signal that anything was wrong -- a run scoring NaN on every iteration looked identical to ordinary
+    non-convergence. Verify a warning fires exactly once (rate-limited), not once per non-finite call.
     """
     import logging
 

@@ -29,8 +29,7 @@ def test_byte_estimator_counts_dominant_arrays():
     """Byte estimator counts dominant arrays."""
     inst = _ToyMRMRInstance(n_features=2000)
     n = _mrmr_instance_state_size_bytes(inst)
-    # mi_scores_ (16k) + _engineered_features_ (128k) + ranking_ (16k) + 50 selector arrays x 512B
-    # gives a lower bound around 175 KB. Use a conservative floor.
+    # mi_scores_ (16k) + _engineered_features_ (128k) + ranking_ (16k) + 50 selector arrays x 512B gives a lower bound around 175 KB. Use a conservative floor.
     assert n >= 16_000 + 128_000 + 16_000, f"byte estimator must walk the major state attributes; got {n}"
 
 

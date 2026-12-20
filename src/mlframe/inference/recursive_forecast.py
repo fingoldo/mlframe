@@ -3,14 +3,12 @@
 Source: 5th_m5-forecasting-accuracy.md -- "I also used the predicted value to predict the next (eg lag_7)."
 
 mlframe's existing multi-step forecasters (``training._direct_horizon_bucket_forecaster.DirectHorizonBucketForecaster``,
-``training.composite.direct_multi_horizon.DirectMultiHorizonEnsemble``) DELIBERATELY avoid this pattern --
-both cite the classic recursive-forecasting failure mode (single-step prediction error compounds across
-steps, since step 2's "ground truth" lag input is actually step 1's already-imperfect prediction). This
-utility exists for the genuinely narrower case the source describes: when a short lag (e.g. ``lag_7``) is
-NOT actually available at forecast time (true future ground truth doesn't exist yet, unlike a backtest where
-it's tempting to use it), recursion is the only way to populate that feature at all -- not a preference, a
-necessity. Use the DIRECT forecasters above whenever the lag CAN be avoided or replaced with an
-origin-time-only feature; reach for this only when it genuinely can't.
+``training.composite.direct_multi_horizon.DirectMultiHorizonEnsemble``) DELIBERATELY avoid this pattern -- both cite the classic recursive-forecasting failure
+mode (single-step prediction error compounds across steps, since step 2's "ground truth" lag input is actually step 1's already-imperfect prediction). This
+utility exists for the genuinely narrower case the source describes: when a short lag (e.g. ``lag_7``) is NOT actually available at forecast time (true future
+ground truth doesn't exist yet, unlike a backtest where it's tempting to use it), recursion is the only way to populate that feature at all -- not a preference,
+a necessity. Use the DIRECT forecasters above whenever the lag CAN be avoided or replaced with an origin-time-only feature; reach for this only when it
+genuinely can't.
 """
 from __future__ import annotations
 
@@ -39,12 +37,10 @@ def recursive_multi_step_forecast(
     n_steps
         Number of forecast steps.
     lag_feature_name
-        Column in ``initial_features`` that gets overwritten with the PREVIOUS step's prediction at every
-        step after the first.
+        Column in ``initial_features`` that gets overwritten with the PREVIOUS step's prediction at every step after the first.
     update_features_fn
-        ``update_features_fn(features, previous_predictions, step) -> updated_features`` -- caller-supplied
-        hook for any OTHER per-step feature updates beyond the recursive lag itself (e.g. advancing a
-        "days-since" counter); receives the frame with ``lag_feature_name`` already updated.
+        ``update_features_fn(features, previous_predictions, step) -> updated_features`` -- caller-supplied hook for any OTHER per-step feature updates beyond the
+        recursive lag itself (e.g. advancing a "days-since" counter); receives the frame with ``lag_feature_name`` already updated.
 
     Returns
     -------
@@ -81,12 +77,10 @@ def diagnose_error_accumulation(
 ) -> Dict[str, Any]:
     """Opt-in diagnostic: measure how much recursive-forecast error COMPOUNDS across the horizon.
 
-    Runs ``recursive_multi_step_forecast`` on a validation window with KNOWN future targets, then reports
-    the per-step error growth curve -- optionally against an "oracle" baseline that uses the TRUE (not
-    self-predicted) lag at every step, i.e. the best-case, non-recursive error floor for the same model at
-    that step. The gap between recursive error and the oracle floor isolates exactly how much of the error
-    is compounding-induced rather than irreducible model noise, so a caller can pick a horizon beyond which
-    to switch to a direct multi-output model instead of trusting the recursive feedback loop further.
+    Runs ``recursive_multi_step_forecast`` on a validation window with KNOWN future targets, then reports the per-step error growth curve -- optionally against an
+    "oracle" baseline that uses the TRUE (not self-predicted) lag at every step, i.e. the best-case, non-recursive error floor for the same model at that step. The
+    gap between recursive error and the oracle floor isolates exactly how much of the error is compounding-induced rather than irreducible model noise, so a caller
+    can pick a horizon beyond which to switch to a direct multi-output model instead of trusting the recursive feedback loop further.
 
     Parameters
     ----------
@@ -94,21 +88,18 @@ def diagnose_error_accumulation(
         ``(n_steps, n_rows)`` ground-truth values for each forecast step (only available in a backtest /
         validation window -- this diagnostic is for offline trustworthy-horizon calibration, not live use).
     oracle_lag_values
-        ``(n_steps, n_rows)`` TRUE (ground-truth) value of ``lag_feature_name`` at each step, i.e. what a
-        non-recursive direct-forecast baseline would see with perfect hindsight. When omitted, only the
-        recursive error curve and its own growth ratio (relative to step 1) are reported.
+        ``(n_steps, n_rows)`` TRUE (ground-truth) value of ``lag_feature_name`` at each step, i.e. what a non-recursive direct-forecast baseline would see with perfect
+        hindsight. When omitted, only the recursive error curve and its own growth ratio (relative to step 1) are reported.
     accumulation_threshold
-        A step is flagged as no-longer-trustworthy once recursive MSE exceeds ``accumulation_threshold``
-        times the oracle MSE at that step (or, with no oracle, ``accumulation_threshold`` times step-1's
-        recursive MSE).
+        A step is flagged as no-longer-trustworthy once recursive MSE exceeds ``accumulation_threshold`` times the oracle MSE at that step (or, with no oracle,
+        ``accumulation_threshold`` times step-1's recursive MSE).
 
     Returns
     -------
     dict
-        ``recursive_predictions`` ``(n_steps, n_rows)``, ``recursive_mse`` ``(n_steps,)``,
-        ``growth_ratio`` ``(n_steps,)`` (recursive MSE relative to step 1), ``oracle_mse`` (``(n_steps,)``
-        or ``None``), ``trustworthy_horizon`` (int -- number of leading steps, 1-indexed, that stay within
-        ``accumulation_threshold``; equals ``n_steps`` if the threshold is never crossed).
+        ``recursive_predictions`` ``(n_steps, n_rows)``, ``recursive_mse`` ``(n_steps,)``, ``growth_ratio`` ``(n_steps,)`` (recursive MSE relative to step 1),
+        ``oracle_mse`` (``(n_steps,)`` or ``None``), ``trustworthy_horizon`` (int -- number of leading steps, 1-indexed, that stay within ``accumulation_threshold``;
+        equals ``n_steps`` if the threshold is never crossed).
     """
     if true_targets.shape != (n_steps, len(initial_features)):
         raise ValueError(f"diagnose_error_accumulation: true_targets shape {true_targets.shape} must be (n_steps={n_steps}, n_rows={len(initial_features)})")

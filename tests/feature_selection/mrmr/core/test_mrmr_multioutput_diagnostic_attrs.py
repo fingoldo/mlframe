@@ -1,11 +1,8 @@
-"""Regression test: multi-output (union/intersect) fits must populate the same diagnostic
-attribute surface as single-target fits.
+"""Regression test: multi-output (union/intersect) fits must populate the same diagnostic attribute surface as single-target fits.
 
-``_fit_multioutput`` returns before the legacy single-fit body runs, so ``degenerate_columns_``,
-``provenance_``, ``fe_provenance_``, and ``fe_rejection_ledger_`` (all documented public
-fitted attributes) used to simply never be set on a multi-output-fitted estimator -- any
-downstream code reading them (e.g. a report generator that unconditionally does
-``mrmr.degenerate_columns_``) raised ``AttributeError``, but only for 2D-y fits.
+``_fit_multioutput`` returns before the legacy single-fit body runs, so ``degenerate_columns_``, ``provenance_``, ``fe_provenance_``, and
+``fe_rejection_ledger_`` (all documented public fitted attributes) used to simply never be set on a multi-output-fitted estimator -- any downstream code reading
+them (e.g. a report generator that unconditionally does ``mrmr.degenerate_columns_``) raised ``AttributeError``, but only for 2D-y fits.
 """
 
 from __future__ import annotations
@@ -62,8 +59,7 @@ def test_multioutput_fit_populates_fe_provenance(strategy):
     m = _fast(multioutput_strategy=strategy).fit(X, Y2)
     assert hasattr(m, "fe_provenance_")
     assert isinstance(m.fe_provenance_, pd.DataFrame)
-    # multi-output aggregation never unions engineered features (raw-only per the docstring),
-    # so every row's origin must be "raw".
+    # multi-output aggregation never unions engineered features (raw-only per the docstring), so every row's origin must be "raw".
     if len(m.fe_provenance_):
         assert set(m.fe_provenance_["origin"].unique()) == {"raw"}
 

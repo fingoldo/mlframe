@@ -2,23 +2,18 @@
 
 Bug history that motivated these tests:
 
-* 2026-04-18: CatBoost's Polars fastpath rejects certain categorical layouts
-  with cryptic errors like ``TypeError: No matching signature found`` or
-  ``Unsupported data type Categorical for a ... feature column``. We built a
-  fallback in ``_train_model_with_fallback`` that on those errors converts
-  polars -> pandas and retries. The fallback was never end-to-end-tested;
-  downstream bugs kept surfacing in production that would have been caught
+* 2026-04-18: CatBoost's Polars fastpath rejects certain categorical layouts with cryptic errors like ``TypeError: No matching signature found`` or
+  ``Unsupported data type Categorical for a ... feature column``. We built a fallback in ``_train_model_with_fallback`` that on those errors converts polars ->
+  pandas and retries. The fallback was never end-to-end-tested; downstream bugs kept surfacing in production that would have been caught
   by a simple mock-backed test:
 
-    - 2026-04-19 morning: text-feature columns still pd.Categorical on retry,
-      CatBoost rejected "dtype 'category' but not in cat_features list".
+    - 2026-04-19 morning: text-feature columns still pd.Categorical on retry, CatBoost rejected "dtype 'category' but not in cat_features list".
     - 2026-04-19 night:   ``prepare_df_for_catboost`` rebuilt every
       pd.Categorical column via ``astype(str).astype("category")``, taking
       minutes per high-cardinality text column — production hang.
 
-Those are *orchestration* bugs (wrong ordering / wrong filter), not
-unit-level issues. The tests below run the full fallback with a stub model
-so we can assert end-to-end invariants.
+Those are *orchestration* bugs (wrong ordering / wrong filter), not unit-level issues. The tests below run the full fallback with a stub model so we can assert
+end-to-end invariants.
 """
 
 from __future__ import annotations
@@ -35,17 +30,15 @@ from mlframe.training.trainer import _train_model_with_fallback
 
 @pytest.fixture(autouse=True)
 def _direct_fit_path(monkeypatch):
-    """These tests exercise the polars -> pandas fallback of the DIRECT ``model.fit(X, y)`` call, with stub models that
-    take ``(X, y)``. They used to reach it only because building a CatBoost Pool from their frame failed: the frame
-    carries a polars Categorical TEXT feature, which CatBoost rejected -- and which occasionally corrupted memory and
-    killed the test process. Text features now reach CatBoost as strings, the Pool builds, and the trainer would call
-    ``fit(pool)``; Pool reuse is switched off here so the path under test is the one these tests were written for."""
+    """These tests exercise the polars -> pandas fallback of the DIRECT ``model.fit(X, y)`` call, with stub models that take ``(X, y)``. They used to reach it only
+    because building a CatBoost Pool from their frame failed: the frame carries a polars Categorical TEXT feature, which CatBoost rejected -- and which occasionally
+    corrupted memory and killed the test process. Text features now reach CatBoost as strings, the Pool builds, and the trainer would call ``fit(pool)``; Pool reuse
+    is switched off here so the path under test is the one these tests were written for."""
     monkeypatch.setattr("mlframe.training.cb._cb_pool._cb_reuse_capable", lambda: False)
 
 # ---------------------------------------------------------------------------
-# Fake CatBoost: raises Polars-style TypeError on the first fit, succeeds on
-# the second. Records every fit invocation so tests can inspect what ended
-# up being passed to the retry.
+# Fake CatBoost: raises Polars-style TypeError on the first fit, succeeds on the second. Records every fit invocation so tests can inspect what ended up being
+# passed to the retry.
 # ---------------------------------------------------------------------------
 
 
@@ -77,9 +70,8 @@ def _eval_has_missing_sentinel(fit_params):
 class FakeCatBoost:
     """Minimal stand-in for a CatBoostClassifier used by the fallback path.
 
-    The class name is ``FakeCatBoost`` but ``_train_model_with_fallback``
-    gates the fallback on the *model_type_name* argument string, so the
-    test passes ``"CatBoostClassifier"`` explicitly — no pyx import needed.
+    The class name is ``FakeCatBoost`` but ``_train_model_with_fallback`` gates the fallback on the *model_type_name* argument string, so the test passes
+    ``"CatBoostClassifier"`` explicitly — no pyx import needed.
     """
 
     def __init__(self):
@@ -87,8 +79,7 @@ class FakeCatBoost:
         self.fit_error_first_call: Exception = TypeError("No matching signature found")
 
     def fit(self, X, y, **fit_params):
-        # Record a snapshot of what arrived: types, dtypes of text columns,
-        # cat_features list, eval_set shape.
+        # Record a snapshot of what arrived: types, dtypes of text columns, cat_features list, eval_set shape.
         """Fit."""
         snapshot = {
             "X_type": type(X).__name__,
@@ -113,8 +104,7 @@ class FakeCatBoost:
 
 
 # ---------------------------------------------------------------------------
-# Fixture: a small Polars frame with a mix of cat and text columns,
-# structurally matching the production case that triggered the bugs.
+# Fixture: a small Polars frame with a mix of cat and text columns, structurally matching the production case that triggered the bugs.
 # ---------------------------------------------------------------------------
 
 
@@ -122,9 +112,8 @@ class FakeCatBoost:
 def polars_frame_with_text_cats() -> tuple[pl.DataFrame, pl.DataFrame, list[str], list[str]]:
     """Build train/val polars frames + cat/text feature lists.
 
-    'skills_text' mimics the production high-cardinality auto-promoted
-    text column. It's pl.Categorical dtype on the polars side, which is
-    what triggers the pandas-path hang before the 2026-04-19 fix.
+    'skills_text' mimics the production high-cardinality auto-promoted text column. It's pl.Categorical dtype on the polars side, which is what triggers the
+    pandas-path hang before the 2026-04-19 fix.
     """
     rng = np.random.default_rng(0)
     n_train, n_val = 500, 100
@@ -180,8 +169,7 @@ def test_fallback_triggers_on_polars_typeerror(polars_frame_with_text_cats):
 
 
 def test_fallback_converts_train_df_to_pandas(polars_frame_with_text_cats):
-    """After the fallback, the retry must be invoked with a pandas
-    DataFrame, not the original Polars one."""
+    """After the fallback, the retry must be invoked with a pandas DataFrame, not the original Polars one."""
     train_df, val_df, cat, text = polars_frame_with_text_cats
     train_target = np.arange(train_df.height) % 2
     val_target = np.arange(val_df.height) % 2
@@ -199,15 +187,13 @@ def test_fallback_converts_train_df_to_pandas(polars_frame_with_text_cats):
     first, retry = model.calls
     assert first["X_type"] == "DataFrame"  # polars DataFrame
     assert retry["X_type"] == "DataFrame"  # pandas DataFrame (same class name)
-    # Distinguish via the cat-features contract: pandas retry must receive
-    # the same list; no silent in-place mutation.
+    # Distinguish via the cat-features contract: pandas retry must receive the same list; no silent in-place mutation.
     assert retry["cat_features"] == cat
 
 
 def test_fallback_decategorizes_text_columns_before_retry(polars_frame_with_text_cats):
     """REGRESSION SENSOR for the 2026-04-19 morning bug:
-    text columns must NOT be pd.Categorical at retry time — otherwise
-    CatBoost rejects "dtype 'category' but not in cat_features list".
+    text columns must NOT be pd.Categorical at retry time — otherwise CatBoost rejects "dtype 'category' but not in cat_features list".
     """
     train_df, val_df, cat, text = polars_frame_with_text_cats
     train_target = np.arange(train_df.height) % 2
@@ -232,9 +218,7 @@ def test_fallback_decategorizes_text_columns_before_retry(polars_frame_with_text
 
 
 def test_fallback_rewrites_eval_set_to_pandas(polars_frame_with_text_cats):
-    """The eval_set must be rewritten to pandas form too — otherwise CB
-    will hit the same fastpath rejection on val and re-crash.
-    """
+    """The eval_set must be rewritten to pandas form too — otherwise CB will hit the same fastpath rejection on val and re-crash."""
     train_df, val_df, cat, text = polars_frame_with_text_cats
     train_target = np.arange(train_df.height) % 2
     val_target = np.arange(val_df.height) % 2
@@ -291,9 +275,8 @@ def test_fallback_passes_when_polars_fastpath_succeeds(polars_frame_with_text_ca
 
 
 def test_fallback_ignored_for_non_catboost_models(polars_frame_with_text_cats):
-    """The fallback only applies to CatBoost. Other backends (XGB, LGB,
-    MLP, ...) must not trigger the polars->pandas conversion even if they
-    raise a similar-looking TypeError.
+    """The fallback only applies to CatBoost. Other backends (XGB, LGB, MLP, ...) must not trigger the polars->pandas conversion even if they raise a similar-looking
+    TypeError.
     """
     train_df, _val_df, cat, text = polars_frame_with_text_cats
     train_target = np.arange(train_df.height) % 2
@@ -314,10 +297,8 @@ def test_fallback_ignored_for_non_catboost_models(polars_frame_with_text_cats):
 
 
 def test_fallback_without_eval_set_still_retries(polars_frame_with_text_cats):
-    """``fit_params`` may arrive without an ``eval_set`` (e.g. when no val
-    split is configured). The fallback must still trigger and retry with
-    the pandas-converted train_df — the eval_set rewrite path should
-    gracefully no-op, not crash on missing key.
+    """``fit_params`` may arrive without an ``eval_set`` (e.g. when no val split is configured). The fallback must still trigger and retry with the pandas-converted
+    train_df — the eval_set rewrite path should gracefully no-op, not crash on missing key.
     """
     train_df, _val_df, cat, text = polars_frame_with_text_cats
     train_target = np.arange(train_df.height) % 2
@@ -336,9 +317,7 @@ def test_fallback_without_eval_set_still_retries(polars_frame_with_text_cats):
 
 
 def test_fallback_retry_failure_propagates(polars_frame_with_text_cats):
-    """If the pandas retry ALSO fails, the failure must propagate up —
-    we must not silently swallow errors from the retry path.
-    """
+    """If the pandas retry ALSO fails, the failure must propagate up — we must not silently swallow errors from the retry path."""
     train_df, val_df, cat, text = polars_frame_with_text_cats
     train_target = np.arange(train_df.height) % 2
     val_target = np.arange(val_df.height) % 2
@@ -369,18 +348,15 @@ def test_fallback_retry_failure_propagates(polars_frame_with_text_cats):
 # ---------------------------------------------------------------------------
 # Post-fail schema-dump diagnostic
 # ---------------------------------------------------------------------------
-# 2026-04-19 incident: CB 1.2.10 Polars fastpath raised "TypeError: No
-# matching signature found". Root cause (verified 2026-04-21 on CB 1.2.10
+# 2026-04-19 incident: CB 1.2.10 Polars fastpath raised "TypeError: No matching signature found". Root cause (verified 2026-04-21 on CB 1.2.10
 # + polars 1.40): nullable Categorical cat_features trigger the dispatch
-# miss; pl.Enum WITHOUT nulls fits the fastpath just fine. The pre-fit
-# "Enum will crash CB" warning was removed on 2026-04-21 as empirically
-# incorrect; only the post-fail schema dump remains.
+# miss; pl.Enum WITHOUT nulls fits the fastpath just fine. The pre-fit "Enum will crash CB" warning was removed on 2026-04-21 as empirically incorrect; only the
+# post-fail schema dump remains.
 
 
 def test_polars_schema_diagnostic_flags_nullable_cat_culprit():
-    """The post-fail schema dump must surface nullable cat_features (the
-    actual culprit for CB 1.2.10's 'No matching signature found') in its
-    header, not buried in the per-column list."""
+    """The post-fail schema dump must surface nullable cat_features (the actual culprit for CB 1.2.10's 'No matching signature found') in its header, not buried in the
+    per-column list."""
     from mlframe.training.trainer import _polars_schema_diagnostic
 
     df = pl.DataFrame(
@@ -399,9 +375,8 @@ def test_polars_schema_diagnostic_flags_nullable_cat_culprit():
 
 
 def test_polars_schema_diagnostic_enum_reported_but_not_flagged():
-    """pl.Enum without nulls is compatible with CB 1.2.10 fastpath
-    (verified empirically). Dump should mention it for visibility but
-    NOT claim it's the cause of the dispatch miss."""
+    """pl.Enum without nulls is compatible with CB 1.2.10 fastpath (verified empirically). Dump should mention it for visibility but NOT claim it's the cause of the
+    dispatch miss."""
     from mlframe.training.trainer import _polars_schema_diagnostic
 
     enum_dt = pl.Enum(["red", "green", "blue"])
@@ -420,9 +395,8 @@ def test_polars_schema_diagnostic_enum_reported_but_not_flagged():
 
 
 def test_polars_schema_diagnostic_handles_empty_cat_features():
-    """Schema diagnostic must produce a usable dump even when cat_features
-    is None/empty — operators may need to see it to rule out unexpected
-    dtype mixes on text or numeric columns."""
+    """Schema diagnostic must produce a usable dump even when cat_features is None/empty — operators may need to see it to rule out unexpected dtype mixes on text or
+    numeric columns."""
     from mlframe.training.trainer import _polars_schema_diagnostic
 
     df = pl.DataFrame(
@@ -432,16 +406,13 @@ def test_polars_schema_diagnostic_handles_empty_cat_features():
         }
     )
     dump = _polars_schema_diagnostic(df, cat_features=None, text_features=None)
-    # Even without any categoricals, the diagnostic must not crash and
-    # must at least report shape.
+    # Even without any categoricals, the diagnostic must not crash and must at least report shape.
     assert "5" in dump or "shape" in dump.lower() or "×" in dump
 
 
 def test_polars_schema_diagnostic_never_raises():
-    """Error path safety: the helper runs inside an `except` block after
-    CB's fit crashed. If the helper itself crashed, the operator would
-    lose the original CB error AND the diagnostic. It must always
-    return a string, even on malformed inputs.
+    """Error path safety: the helper runs inside an `except` block after CB's fit crashed. If the helper itself crashed, the operator would lose the original CB error
+    AND the diagnostic. It must always return a string, even on malformed inputs.
     """
     from mlframe.training.trainer import _polars_schema_diagnostic
 
@@ -455,35 +426,24 @@ def test_polars_schema_diagnostic_never_raises():
 # ---------------------------------------------------------------------------
 # Stale cat_features regression — 2026-04-19 incident (round 6)
 # ---------------------------------------------------------------------------
-# Production symptom: the Polars fastpath orchestration in
-# `train_mlframe_models_suite` used to build
+# Production symptom: the Polars fastpath orchestration in `train_mlframe_models_suite` used to build
 #   _cat_features = cat_features_polars or cat_features or []
-# The `cat_features_polars` list was captured early in Phase 3 BEFORE the
-# text-promotion step removed 4 high-cardinality text columns from cats.
-# Those 4 were later cast pl.Categorical -> pl.String for CatBoost's text
-# fastpath. But because of the `or` short-circuit, the stale 13-column
-# cats list was passed to CB.fit(cat_features=...). CatBoost 1.2.10's
-# `_set_features_order_data_polars_categorical_column` is a fused cpdef
-# with NO overload for pl.String, so it raised "No matching signature
-# found" — and the old one-line warning truncated the error, so nobody
-# could tell WHICH column caused it until the new diagnostic landed.
+# The `cat_features_polars` list was captured early in Phase 3 BEFORE the text-promotion step removed 4 high-cardinality text columns from cats. Those 4 were
+# later cast pl.Categorical -> pl.String for CatBoost's text fastpath. But because of the `or` short-circuit, the stale 13-column cats list was passed to
+# CB.fit(cat_features=...). CatBoost 1.2.10's `_set_features_order_data_polars_categorical_column` is a fused cpdef with NO overload for pl.String, so it raised
+# "No matching signature found" — and the old one-line warning truncated the error, so nobody could tell WHICH column caused it until the new diagnostic landed.
 #
-# Primary fix: use `cat_features` (the post-promotion, dedup'd list) in
-# core.py:1935. Defensive fix: `_filter_polars_cat_features_by_dtype`
-# drops any cat_feature whose runtime dtype in the DF is not Categorical
-# /Enum, so even if someone reintroduces the short-circuit bug, CB won't
-# get a malformed list — the filter drops the mismatch and warns.
+# Primary fix: use `cat_features` (the post-promotion, dedup'd list) in core.py:1935. Defensive fix: `_filter_polars_cat_features_by_dtype` drops any cat_feature
+# whose runtime dtype in the DF is not Categorical /Enum, so even if someone reintroduces the short-circuit bug, CB won't get a malformed list — the filter drops
+# the mismatch and warns.
 
 
 class TestFilterPolarsCatFeaturesByDtype:
-    """Sensor for the defensive runtime filter that prevents the
-    2026-04-19 'No matching signature found' prod incident from recurring.
-    """
+    """Sensor for the defensive runtime filter that prevents the 2026-04-19 'No matching signature found' prod incident from recurring."""
 
     def test_drops_string_columns_declared_as_cat(self, caplog):
-        """The exact prod shape: a column in cat_features is actually
-        pl.String in the DataFrame (was cast from Categorical for text
-        fastpath). Filter must drop it and WARN."""
+        """The exact prod shape: a column in cat_features is actually pl.String in the DataFrame (was cast from Categorical for text fastpath). Filter must drop it and
+        WARN."""
         import logging
         from mlframe.training.core import _filter_polars_cat_features_by_dtype
 
@@ -500,8 +460,7 @@ class TestFilterPolarsCatFeaturesByDtype:
         assert any("skills_text" in m and "String" in m for m in warns), warns
 
     def test_keeps_categorical_columns(self, caplog):
-        """Happy path: all cat_features are pl.Categorical -> all kept,
-        no warning (runs on every CB fit, false positives would spam)."""
+        """Happy path: all cat_features are pl.Categorical -> all kept, no warning (runs on every CB fit, false positives would spam)."""
         import logging
         from mlframe.training.core import _filter_polars_cat_features_by_dtype
 
@@ -518,10 +477,8 @@ class TestFilterPolarsCatFeaturesByDtype:
         assert not warns, f"Unexpected warning on clean Categorical cats: {[r.message for r in warns]}"
 
     def test_keeps_enum_columns(self, caplog):
-        """pl.Enum on some CB builds has a dispatch overload and on others
-        fails the same way as String. We keep Enum in the list (let CB
-        decide) and NOT warn — that's the upstream Enum hypothesis's
-        territory, not ours."""
+        """pl.Enum on some CB builds has a dispatch overload and on others fails the same way as String. We keep Enum in the list (let CB decide) and NOT warn — that's the
+        upstream Enum hypothesis's territory, not ours."""
         import logging
         from mlframe.training.core import _filter_polars_cat_features_by_dtype
 
@@ -537,8 +494,7 @@ class TestFilterPolarsCatFeaturesByDtype:
 
     def test_silently_skips_missing_columns(self):
         """Defensive: a cat_feature name that's not in the DF columns is
-        silently dropped (not the helper's job to raise — CB would
-        error with a different, clearer message anyway)."""
+        silently dropped (not the helper's job to raise — CB would error with a different, clearer message anyway)."""
         from mlframe.training.core import _filter_polars_cat_features_by_dtype
 
         df = pl.DataFrame({"a": pl.Series("a", ["x"] * 3).cast(pl.Categorical)})
@@ -554,9 +510,7 @@ class TestFilterPolarsCatFeaturesByDtype:
         assert _filter_polars_cat_features_by_dtype(df, None) == []
 
     def test_all_string_returns_empty_not_none(self, caplog):
-        """All cat_features are wrong-dtype -> return empty list
-        (not None). Callers wrap with `if _valid_cat:` so empty is safe
-        but None would crash."""
+        """All cat_features are wrong-dtype -> return empty list (not None). Callers wrap with `if _valid_cat:` so empty is safe but None would crash."""
         import logging
         from mlframe.training.core import _filter_polars_cat_features_by_dtype
 
@@ -572,9 +526,7 @@ class TestFilterPolarsCatFeaturesByDtype:
         assert out is not None
 
     def test_numeric_column_in_cat_features_also_dropped(self, caplog):
-        """Same dispatcher miss on numeric — probe the boundary beyond
-        String. If someone mistakenly declares a Float column as a
-        cat_feature, the filter must drop it."""
+        """Same dispatcher miss on numeric — probe the boundary beyond String. If someone mistakenly declares a Float column as a cat_feature, the filter must drop it."""
         import logging
         from mlframe.training.core import _filter_polars_cat_features_by_dtype
 
@@ -594,22 +546,16 @@ class TestFilterPolarsCatFeaturesByDtype:
 # ---------------------------------------------------------------------------
 # _predict_with_fallback — symmetric Polars → pandas fallback at predict time
 # ---------------------------------------------------------------------------
-# Production 2026-04-19 log: after fit fell back to pandas and succeeded,
-# predict_proba(val_polars_df) hit the SAME
-# ``_set_features_order_data_polars_categorical_column`` dispatcher miss.
-# The old fallback in evaluation.py:513 caught the TypeError and retried
-# with model.predict(df) — on the same pl.DataFrame. Not a fallback; a
-# retry into the same hole.
+# Production 2026-04-19 log: after fit fell back to pandas and succeeded, predict_proba(val_polars_df) hit the SAME
+# ``_set_features_order_data_polars_categorical_column`` dispatcher miss. The old fallback in evaluation.py:513 caught the TypeError and retried with
+# model.predict(df) — on the same pl.DataFrame. Not a fallback; a retry into the same hole.
 #
-# Fix: _predict_with_fallback wraps predict/predict_proba with a proper
-# polars→pandas retry on CB Polars-fastpath dispatcher miss. Non-CB
-# models, non-polars inputs, and unrelated TypeErrors propagate unchanged.
+# Fix: _predict_with_fallback wraps predict/predict_proba with a proper polars→pandas retry on CB Polars-fastpath dispatcher miss. Non-CB models, non-polars
+# inputs, and unrelated TypeErrors propagate unchanged.
 
 
 class _FakeCBPredict:
-    """CatBoost-like model that rejects pl.DataFrame with the exact prod
-    TypeError but succeeds on pd.DataFrame. Records every call so tests
-    can count retries."""
+    """CatBoost-like model that rejects pl.DataFrame with the exact prod TypeError but succeeds on pd.DataFrame. Records every call so tests can count retries."""
 
     def __init__(self, feature_names=None, cat_idx=None, text_idx=None):
         self._feat_names = feature_names or []
@@ -659,10 +605,8 @@ def _make_predict_polars_df(n=20):
 
 
 class TestRecoverCBFeatureNames:
-    """_recover_cb_feature_names extracts cat/text feature column names
-    from the fitted CB model so _predict_with_fallback can call
-    prepare_df_for_catboost with matching args — without the caller
-    (evaluation code) having to know them."""
+    """_recover_cb_feature_names extracts cat/text feature column names from the fitted CB model so _predict_with_fallback can call prepare_df_for_catboost with
+    matching args — without the caller (evaluation code) having to know them."""
 
     def test_recovers_names_from_indices(self):
         """Recovers names from indices."""
@@ -691,8 +635,7 @@ class TestRecoverCBFeatureNames:
 
     def test_silently_skips_invalid_indices(self):
         """Defensive: if stored indices point beyond feature_names_
-        (shouldn't happen, but possible with a partially-loaded model),
-        return what we can — don't raise."""
+        (shouldn't happen, but possible with a partially-loaded model), return what we can — don't raise."""
         from mlframe.training._predict_guards import _recover_cb_feature_names
 
         m = _FakeCBPredict(
@@ -708,17 +651,13 @@ class TestRecoverCBFeatureNames:
 class TestPredictWithFallback:
     """Sensor suite for _predict_with_fallback.
 
-    The prod incident (2026-04-19): after fit pandas-fallback succeeded,
-    predict_proba on a Polars val_df hit the same dispatcher miss and
-    the existing except block retried with predict() on the same
-    pl.DataFrame — another dispatch miss. Tests below lock in the
-    correct behavior:
+    The prod incident (2026-04-19): after fit pandas-fallback succeeded, predict_proba on a Polars val_df hit the same dispatcher miss and the existing except block
+    retried with predict() on the same pl.DataFrame — another dispatch miss. Tests below lock in the correct behavior:
     1. Polars TypeError → pandas fallback → retry succeeds
     2. Non-polars TypeError → propagate unchanged
     3. Non-CB model TypeError → propagate unchanged
     4. Unrelated TypeError text → propagate unchanged
-    5. AttributeError (no predict_proba) → propagate (evaluation caller
-       handles it with its own predict() fallback)
+    5. AttributeError (no predict_proba) → propagate (evaluation caller handles it with its own predict() fallback)
     6. Happy path: no error → single call, no fallback
     """
 
@@ -742,8 +681,7 @@ class TestPredictWithFallback:
         assert any("Polars fastpath rejected" in m for m in warns), warns
 
     def test_predict_method_also_gets_fallback(self):
-        """Same wrap for .predict() as for .predict_proba() — the 2026-04-19
-        bug manifested in both methods."""
+        """Same wrap for .predict() as for .predict_proba() — the 2026-04-19 bug manifested in both methods."""
         from mlframe.training.trainer import _predict_with_fallback
 
         m = _FakeCBPredict(feature_names=["c1", "c2"], cat_idx=[0], text_idx=[1])
@@ -771,9 +709,7 @@ class TestPredictWithFallback:
         assert len(m.calls) == 1
 
     def test_non_catboost_typeerror_propagates(self):
-        """A TypeError from a non-CB model is a real bug, not a dispatch
-        miss — must bubble up, not be swallowed by the CB-specific
-        fallback path."""
+        """A TypeError from a non-CB model is a real bug, not a dispatch miss — must bubble up, not be swallowed by the CB-specific fallback path."""
         from mlframe.training.trainer import _predict_with_fallback
 
         class OtherModel:
@@ -788,8 +724,7 @@ class TestPredictWithFallback:
             _predict_with_fallback(m, df, method="predict")
 
     def test_non_polars_input_typeerror_propagates(self):
-        """TypeError on a non-Polars input is not the dispatcher miss —
-        bubble up (otherwise we'd spuriously retry on unrelated type bugs)."""
+        """TypeError on a non-Polars input is not the dispatcher miss — bubble up (otherwise we'd spuriously retry on unrelated type bugs)."""
         from mlframe.training.trainer import _predict_with_fallback
 
         class CBLike:
@@ -805,9 +740,7 @@ class TestPredictWithFallback:
             _predict_with_fallback(m, df, method="predict")
 
     def test_unrelated_typeerror_propagates(self):
-        """A TypeError from CB on a polars DF but with a different
-        message (e.g. schema shape mismatch) is NOT the dispatcher miss
-        — must propagate unchanged."""
+        """A TypeError from CB on a polars DF but with a different message (e.g. schema shape mismatch) is NOT the dispatcher miss — must propagate unchanged."""
         from mlframe.training.trainer import _predict_with_fallback
 
         class CBLike2:
@@ -823,9 +756,8 @@ class TestPredictWithFallback:
             _predict_with_fallback(m, df, method="predict")
 
     def test_attributeerror_propagates_for_outer_fallback(self):
-        """The outer evaluation.py fallback relies on AttributeError (model
-        without predict_proba) propagating, so it can retry via predict().
-        The wrapper must NOT eat AttributeError."""
+        """The outer evaluation.py fallback relies on AttributeError (model without predict_proba) propagating, so it can retry via predict(). The wrapper must NOT eat
+        AttributeError."""
         from mlframe.training.trainer import _predict_with_fallback
 
         class NoProba:
@@ -842,10 +774,8 @@ class TestPredictWithFallback:
 
 
 def test_cb_fallback_warning_emits_schema_dump_on_rejection(polars_frame_with_text_cats, caplog):
-    """End-to-end: when the CB Polars fastpath rejects (simulated via
-    FakeCatBoost's first-call TypeError), the fallback path must emit a
-    WARNING containing the schema dump. This is the sensor for the
-    2026-04-19 incident where the old one-line warning was unactionable.
+    """End-to-end: when the CB Polars fastpath rejects (simulated via FakeCatBoost's first-call TypeError), the fallback path must emit a WARNING containing the schema
+    dump. This is the sensor for the 2026-04-19 incident where the old one-line warning was unactionable.
     """
     import logging
 

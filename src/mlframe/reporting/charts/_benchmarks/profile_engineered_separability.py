@@ -2,17 +2,15 @@
 
 Run: ``python -m mlframe.reporting.charts._benchmarks.profile_engineered_separability``
 
-The only length-n work is ``separability_score``: two passes over n computing per-class means and the pooled within-
-class 2x2 scatter. This bench A/Bs the njit reduction against an equivalent numpy masked-reduction at n in {100k, 1M},
-confirms numerical agreement, then cProfiles the panel builder at 1M.
+The only length-n work is ``separability_score``: two passes over n computing per-class means and the pooled within-class 2x2 scatter. This bench A/Bs the njit
+reduction against an equivalent numpy masked-reduction at n in {100k, 1M}, confirms numerical agreement, then cProfiles the panel builder at 1M.
 
 Verdict (best-of-3 walltime, this box):
   n=  100000  njit=   1.45 ms  numpy=   5.56 ms  speedup=3.8x  close=True
   n= 1000000  njit=  14.17 ms  numpy=  55.89 ms  speedup=3.9x  close=True
-The njit two-pass reduction fuses the per-class accumulation and avoids the numpy path's boolean-mask gathers +
-intermediate ``column_stack`` allocations, so it is ~3.8-3.9x faster and agrees with numpy to < 1e-9. No further
-actionable speedup -- two passes over n is the floor for mean + pooled-covariance. The panel additionally subsamples to
-5000 rows before plotting, so end-to-end the kernel cost is negligible.
+The njit two-pass reduction fuses the per-class accumulation and avoids the numpy path's boolean-mask gathers + intermediate ``column_stack`` allocations, so it
+is ~3.8-3.9x faster and agrees with numpy to < 1e-9. No further actionable speedup -- two passes over n is the floor for mean + pooled-covariance. The panel
+additionally subsamples to 5000 rows before plotting, so end-to-end the kernel cost is negligible.
 """
 
 from __future__ import annotations

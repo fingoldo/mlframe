@@ -1,15 +1,13 @@
 """`local_density` must not saturate on ordinary high-dimensional coordinates.
 
-The density is `k / r^d` where `r` is the distance to the k-th neighbour. Guarding the division with an
-additive `+ 1e-12` puts an ABSOLUTE floor under a denominator whose scale is arbitrary: `r^d` falls off
-geometrically in `d`, so at `d=8, r=0.01` the true density of 1e17 came back as 9.999e12 -- a 99.99% error,
-with every dense row saturating onto the same value and the feature losing all variation precisely where it
-is most informative. Clamping to the smallest positive normal instead engages only on a genuine underflow.
+The density is `k / r^d` where `r` is the distance to the k-th neighbour. Guarding the division with an additive `+ 1e-12` puts an ABSOLUTE floor under a
+denominator whose scale is arbitrary: `r^d` falls off geometrically in `d`, so at `d=8, r=0.01` the true density of 1e17 came back as 9.999e12 -- a 99.99%
+error, with every dense row saturating onto the same value and the feature losing all variation precisely where it is most informative. Clamping to the smallest
+positive normal instead engages only on a genuine underflow.
 
-The degenerate case the guard exists for is still covered: duplicate reference points, and query rows whose
-coordinates were non-finite and were mapped to the origin, both give `r == 0`, and must come back finite
-rather than as `inf` or a division warning. (Non-finite REFERENCE rows never reach the division -- they are
-dropped before the tree is built.)
+The degenerate case the guard exists for is still covered: duplicate reference points, and query rows whose coordinates were non-finite and were mapped to the
+origin, both give `r == 0`, and must come back finite rather than as `inf` or a division warning. (Non-finite REFERENCE rows never reach the division -- they
+are dropped before the tree is built.)
 """
 
 from __future__ import annotations
@@ -27,8 +25,7 @@ def _grid(d: int, spacing: float, n: int = 64):
 
     The function takes `d` from the coordinate width, so the embedding IS how the dimension is set.
 
-    The k-th neighbour distance is then a known multiple of `spacing`, so the expected density is exact
-    rather than approximate.
+    The k-th neighbour distance is then a known multiple of `spacing`, so the expected density is exact rather than approximate.
     """
     coords = np.zeros((n, d))
     coords[:, 0] = np.arange(n) * spacing
@@ -81,12 +78,10 @@ def test_non_finite_query_coordinates_still_give_a_finite_density():
 def test_idw_still_weights_by_distance_at_fine_coordinate_scales():
     """The sibling of the density bug, found by the check written to catch that one.
 
-    `inverse_distance_weighted_aggregate` guarded its weights with `1.0 / (d**power + 1e-12)`. `d**power`
-    falls off geometrically, so at power=4 the pad already dominates by d=1e-3, and it dominates UNEVENLY
-    across a row: near neighbours whose d**power sits under the pad collapse onto one weight while farther
-    ones keep theirs. Measured on distances (1, 2, 5, 9) * 1e-4 at power=4, the old weights came out
-    [0.282, 0.282, 0.266, 0.170] -- an almost unweighted average -- against the true
-    [0.940, 0.059, 0.0015, 0.0001]. The nearest neighbour's influence had been given away entirely.
+    `inverse_distance_weighted_aggregate` guarded its weights with `1.0 / (d**power + 1e-12)`. `d**power` falls off geometrically, so at power=4 the pad already
+    dominates by d=1e-3, and it dominates UNEVENLY across a row: near neighbours whose d**power sits under the pad collapse onto one weight while farther ones keep
+    theirs. Measured on distances (1, 2, 5, 9) * 1e-4 at power=4, the old weights came out [0.282, 0.282, 0.266, 0.170] -- an almost unweighted average -- against
+    the true [0.940, 0.059, 0.0015, 0.0001]. The nearest neighbour's influence had been given away entirely.
     """
     # Two reference points, one much nearer the query than the other, at a fine coordinate scale.
     scale = 1e-4

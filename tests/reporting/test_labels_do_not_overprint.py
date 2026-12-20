@@ -1,10 +1,8 @@
 """Capping the NUMBER of labels is not the same as making them readable.
 
-Both renderers already limited how many point labels they drew, and both still printed those labels on top
-of each other whenever the points they name are close together: a spectral embedding whose nodes collapse
-into one region, and the low-probability corner of a reliability diagram. Nothing compared two labels to
-each other. The halo makes the result read as a smudge rather than a clip, which is why it looked minor and
-was in fact unreadable.
+Both renderers already limited how many point labels they drew, and both still printed those labels on top of each other whenever the points they name are close
+together: a spectral embedding whose nodes collapse into one region, and the low-probability corner of a reliability diagram. Nothing compared two labels to
+each other. The halo makes the result read as a smudge rather than a clip, which is why it looked minor and was in fact unreadable.
 """
 
 from __future__ import annotations

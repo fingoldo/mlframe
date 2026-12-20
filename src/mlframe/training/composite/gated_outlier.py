@@ -1,21 +1,17 @@
 """``GatedOutlierEstimator`` -- classifier gate + regression blend for zero-inflated/point-mass targets.
 
-Source idea (``1st_elo-merchant-category-recommendation.md``): many production targets are a mixture of a
-degenerate point mass (a "no purchase"/"no claim"/exact-zero row) and a continuous distribution elsewhere
-(spend amount, claim size, demand). Fitting one regressor across both regimes pulls its predictions toward
-the point-mass value on the continuous rows and away from it on the point-mass rows -- the classic
-zero-inflated-regression failure mode. This estimator instead trains a binary classifier for
-"is this row the point mass" and a regressor on the non-point-mass rows only, then blends at predict time via
-``p * point_mass_value + (1-p) * regressor.predict(X)`` where ``p`` is the classifier's predicted probability.
+Source idea (``1st_elo-merchant-category-recommendation.md``): many production targets are a mixture of a degenerate point mass (a "no purchase"/"no
+claim"/exact-zero row) and a continuous distribution elsewhere (spend amount, claim size, demand). Fitting one regressor across both regimes pulls its
+predictions toward the point-mass value on the continuous rows and away from it on the point-mass rows -- the classic zero-inflated-regression failure mode.
+This estimator instead trains a binary classifier for "is this row the point mass" and a regressor on the non-point-mass rows only, then blends at predict time
+via ``p * point_mass_value + (1-p) * regressor.predict(X)`` where ``p`` is the classifier's predicted probability.
 
-Distinct from :class:`mlframe.training.composite.estimator.CompositeTargetEstimator`, which reversibly
-transforms a continuous target end-to-end (no discrete/continuous mixture, no classifier); and distinct from
-``mlframe.training.composite._moe_gate``'s :class:`MoeSelectionGate`, which routes between precomputed expert
-PREDICTIONS post-hoc rather than fitting the mixture itself. ``glm.py``'s Tweedie option handles zero-inflated
-*positive-continuous* targets via a single GLM's compound-Poisson-Gamma likelihood -- a real alternative when a
-Tweedie deviance is appropriate, but it doesn't generalize past that one distributional family the way an
-explicit classifier + regressor split does (e.g. discrete point mass at any value, or a categorical secondary
-model instead of a constant).
+Distinct from :class:`mlframe.training.composite.estimator.CompositeTargetEstimator`, which reversibly transforms a continuous target end-to-end (no
+discrete/continuous mixture, no classifier); and distinct from ``mlframe.training.composite._moe_gate``'s :class:`MoeSelectionGate`, which routes between
+precomputed expert PREDICTIONS post-hoc rather than fitting the mixture itself. ``glm.py``'s Tweedie option handles zero-inflated *positive-continuous* targets
+via a single GLM's compound-Poisson-Gamma likelihood -- a real alternative when a Tweedie deviance is appropriate, but it doesn't generalize past that one
+distributional family the way an explicit classifier + regressor split does (e.g. discrete point mass at any value, or a categorical secondary model instead of
+a constant).
 """
 from __future__ import annotations
 
@@ -38,31 +34,24 @@ class GatedOutlierEstimator(RegressorMixin, BaseEstimator):
     Parameters
     ----------
     regressor
-        sklearn-compatible regressor prototype (``fit(X, y)`` / ``predict(X)``), cloned at fit time and
-        fit ONLY on rows where the target is not the point-mass value.
+        sklearn-compatible regressor prototype (``fit(X, y)`` / ``predict(X)``), cloned at fit time and fit ONLY on rows where the target is not the point-mass value.
     classifier
-        sklearn-compatible probabilistic classifier prototype (``fit(X, y)`` / ``predict_proba(X)``), cloned
-        at fit time and fit on the full training set against the binary point-mass indicator. Defaults to
-        ``LogisticRegression(max_iter=1000)`` when None.
+        sklearn-compatible probabilistic classifier prototype (``fit(X, y)`` / ``predict_proba(X)``), cloned at fit time and fit on the full training set against the
+        binary point-mass indicator. Defaults to ``LogisticRegression(max_iter=1000)`` when None.
     point_mass_value
-        The degenerate target value (e.g. ``0.0`` for "no purchase"). Rows with ``y == point_mass_value``
-        (within ``point_mass_atol``) form the classifier's positive class and are excluded from the
-        regressor's training rows.
+        The degenerate target value (e.g. ``0.0`` for "no purchase"). Rows with ``y == point_mass_value`` (within ``point_mass_atol``) form the classifier's positive
+        class and are excluded from the regressor's training rows.
     point_mass_atol
-        Absolute tolerance for matching ``point_mass_value`` (handles float target noise around an exact
-        value, e.g. ``0.0``).
+        Absolute tolerance for matching ``point_mass_value`` (handles float target noise around an exact value, e.g. ``0.0``).
     blend_value
-        The value blended in for the point-mass probability mass at predict time. Defaults to
-        ``point_mass_value`` itself (the natural zero-inflated case); pass a different constant, or a fitted
-        secondary estimator's prediction via a custom subclass, for a "gate to a different regime" case.
+        The value blended in for the point-mass probability mass at predict time. Defaults to ``point_mass_value`` itself (the natural zero-inflated case); pass a
+        different constant, or a fitted secondary estimator's prediction via a custom subclass, for a "gate to a different regime" case.
     calibrate_classifier
-        If True, wrap ``classifier`` in ``sklearn.calibration.CalibratedClassifierCV`` before fitting. The
-        blend at predict time is ``p * blend_value + (1-p) * regressor.predict(X)`` -- unlike a hard
-        classification use of ``p``, every prediction error is directly proportional to how mis-calibrated
-        ``p`` is, so classifiers whose raw ``predict_proba`` is a poor probability estimate (tree ensembles
-        are the classic case: overconfident near 0/1, underconfident mid-range) hurt blend MSE even when
-        their ranking/AUC is fine. Off by default (bit-identical to the prior behavior); opt in when the
-        chosen classifier is known to be poorly calibrated.
+        If True, wrap ``classifier`` in ``sklearn.calibration.CalibratedClassifierCV`` before fitting. The blend at predict time is ``p * blend_value + (1-p) *
+        regressor.predict(X)`` -- unlike a hard classification use of ``p``, every prediction error is directly proportional to how mis-calibrated ``p`` is, so
+        classifiers whose raw ``predict_proba`` is a poor probability estimate (tree ensembles are the classic case: overconfident near 0/1, underconfident mid-range)
+        hurt blend MSE even when their ranking/AUC is fine. Off by default (bit-identical to the prior behavior); opt in when the chosen classifier is known to be
+        poorly calibrated.
     calibration_method
         ``CalibratedClassifierCV`` method when ``calibrate_classifier=True`` (``"sigmoid"`` or ``"isotonic"``).
     calibration_cv
@@ -116,9 +105,8 @@ class GatedOutlierEstimator(RegressorMixin, BaseEstimator):
             self._constant_proba_ = None
             fit_kwargs = {"sample_weight": sample_weight} if sample_weight is not None else {}
             if self.calibrate_classifier:
-                # Wrap AFTER cloning the raw prototype so the calibrator's internal cross-validation fits
-                # fresh, unfitted clones of it -- fitting self.classifier_ first would leak the full training
-                # set into every fold's base estimator.
+                # Wrap AFTER cloning the raw prototype so the calibrator's internal cross-validation fits fresh, unfitted clones of it -- fitting self.classifier_ first would
+                # leak the full training set into every fold's base estimator.
                 self.classifier_ = CalibratedClassifierCV(self.classifier_, method=self.calibration_method, cv=self.calibration_cv)
             self.classifier_.fit(X, is_point_mass, **fit_kwargs)
 

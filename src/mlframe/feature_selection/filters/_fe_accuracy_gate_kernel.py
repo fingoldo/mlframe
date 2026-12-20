@@ -15,9 +15,10 @@ Design, against the rules of CUDA.md section 3:
 * reductions are warp shuffles into a per-warp shared slot, then one thread folds the warps, with a barrier between the write and the read; the fold order is fixed, so a rerun gives the same bits;
 * the held-out AUC is the Mann-Whitney count ``(#{s+ > s-} + 0.5 * #{s+ == s-}) / (n+ * n-)``, which is the mid-rank quantity ``fast_roc_auc`` returns, counted over the fold's scores held in
   shared memory;
-* ``{REAL}`` is the type of the values read (the crit dtype) and ``{ACC}`` the accumulator of every sum and of the objective, so a float32 project dtype still sums in double;
-* the standardised values round through ``{REAL}`` exactly as the host probe's cast to the frame dtype does, and the zero-spread rule is the host's (a deviation at or below
-  ``10 * eps * max(|mean|, 1)`` becomes 1.0);
+* ``{REAL}`` is the type of the values read (the crit dtype), ``{CALC}`` the type of the per-row work (standardisation, the logistic, the gradient and Hessian terms, the line-search loss,
+  the held-out scores; the crit dtype too) and ``{ACC}`` the accumulator of every sum, the moments, the objective and the Newton solve (double). Double per-row math ran the GTX 1050 Ti at
+  1/32 rate; the per-row terms now differ from the host probe in the last float32 bits, and the bar is the unchanged kept set (``test_accuracy_gate_batched``). The zero-spread rule is the
+  host's (a deviation at or below ``10 * eps * max(|mean|, 1)`` becomes 1.0);
 * block size 128 (four warps, a power of two for the tree fold of the warp slots); shared memory is fixed and small: the moments, the gradient, the Hessian, the step, the weights, the warp
   slots and the held-out scores.
 
@@ -77,6 +78,11 @@ __device__ __forceinline__ {ACC} block_sum({ACC} v, {ACC}* slots) {
     return total;
 }
 
+// One standardised design value in the per-row type: the value read, less the training mean, over the training spread (the moments themselves are accumulated in {ACC}).
+__device__ __forceinline__ {CALC} std_val(const {REAL} x, const {ACC} mean, const {ACC} sd) {
+    return (({CALC})x - ({CALC})mean) / ({CALC})sd;
+}
+
 extern "C" __global__
 void gate_logistic_auc(
     const {REAL}* __restrict__ designs,
@@ -95,7 +101,7 @@ void gate_logistic_auc(
 
     __shared__ {ACC} mean_s[MAXK], sd_s[MAXK], grad_s[MAXP], hess_s[MAXP * MAXP], step_s[MAXP], w_s[MAXP];
     __shared__ {ACC} slots[WARPS + 1], scal_s[4];
-    __shared__ {ACC} va_score[MAXVA];
+    __shared__ {CALC} va_score[MAXVA];
     __shared__ signed char va_label[MAXVA];
     __shared__ int va_n;
 
@@ -148,22 +154,21 @@ void gate_logistic_auc(
         for (int a = 0; a < p; ++a) { g[a] = 0.0; for (int b = 0; b <= a; ++b) h[TRI(a, b)] = 0.0; }
         for (long long i = threadIdx.x; i < n; i += NTHREADS) {
             if (fold_of[i] == fold) continue;
-            {ACC} x[MAXP];
-            {ACC} z = 0.0;
+            {CALC} x[MAXP];
+            {CALC} z = ({CALC})0;
             for (int j = 0; j < k; ++j) {
-                {ACC} v = (({ACC})col0[(size_t)j * n + i] - mean_s[j]) / sd_s[j];
-                if (round_real) v = ({ACC})({REAL})v;
+                const {CALC} v = std_val(col0[(size_t)j * n + i], mean_s[j], sd_s[j]);
                 x[j] = v;
-                z += v * w_s[j];
+                z += v * ({CALC})w_s[j];
             }
-            x[k] = 1.0;
-            z += w_s[k];
-            const {ACC} mu = 1.0 / (1.0 + exp(-z));
-            const {ACC} r = mu - ({ACC})yv[i];
-            const {ACC} sw = mu * (1.0 - mu);
+            x[k] = ({CALC})1;
+            z += ({CALC})w_s[k];
+            const {CALC} mu = ({CALC})1 / (({CALC})1 + exp(-z));
+            const {CALC} r = mu - ({CALC})yv[i];
+            const {CALC} sw = mu * (({CALC})1 - mu);
             for (int a = 0; a < p; ++a) {
-                g[a] += x[a] * r;
-                for (int b = 0; b <= a; ++b) h[TRI(a, b)] += x[a] * x[b] * sw;
+                g[a] += ({ACC})(x[a] * r);
+                for (int b = 0; b <= a; ++b) h[TRI(a, b)] += ({ACC})(x[a] * x[b] * sw);
             }
         }
         for (int a = 0; a < p; ++a) {
@@ -227,14 +232,10 @@ void gate_logistic_auc(
             {ACC} s = 0.0;
             for (long long i = threadIdx.x; i < n; i += NTHREADS) {
                 if (fold_of[i] == fold) continue;
-                {ACC} z = 0.0;
-                for (int j = 0; j < k; ++j) {
-                    {ACC} v = (({ACC})col0[(size_t)j * n + i] - mean_s[j]) / sd_s[j];
-                    if (round_real) v = ({ACC})({REAL})v;
-                    z += v * (w_s[j] - t * step_s[j]);
-                }
-                z += w_s[k] - t * step_s[k];
-                s += ((z > 0.0) ? (z + log1p(exp(-z))) : log1p(exp(z))) - ({ACC})yv[i] * z;
+                {CALC} z = ({CALC})0;
+                for (int j = 0; j < k; ++j) z += std_val(col0[(size_t)j * n + i], mean_s[j], sd_s[j]) * ({CALC})(w_s[j] - t * step_s[j]);
+                z += ({CALC})(w_s[k] - t * step_s[k]);
+                s += ({ACC})(((z > ({CALC})0) ? (z + log1p(exp(-z))) : log1p(exp(z))) - ({CALC})yv[i] * z);
             }
             const {ACC} loss = block_sum(s, slots);
             if (threadIdx.x == 0) {
@@ -244,7 +245,8 @@ void gate_logistic_auc(
             }
             __syncthreads();
             const {ACC} f_new = scal_s[2];
-            if (isfinite(f_new) && f_new <= f_cur + 1e-11 * fabs(f_cur)) { accepted = 1; f_cur = f_new; break; }
+            // the slack of the decrease test: the host's 1e-11 relative in 64-bit; float32 per-row terms put noise near 1e-9 relative on the summed loss, so 1e-6 there
+            if (isfinite(f_new) && f_new <= f_cur + ((sizeof({CALC}) == 4) ? 1e-6 : 1e-11) * fabs(f_cur)) { accepted = 1; f_cur = f_new; break; }
             t *= 0.5;
         }
         if (!accepted) break;
@@ -259,21 +261,17 @@ void gate_logistic_auc(
         return;
     }
 
-    if (threadIdx.x == 0) {
-        int m = 0;
-        for (long long i = 0; i < n; ++i) {
-            if (fold_of[i] != fold) continue;
-            {ACC} z = w_s[k];
-            for (int j = 0; j < k; ++j) {
-                {ACC} v = (({ACC})col0[(size_t)j * n + i] - mean_s[j]) / sd_s[j];
-                if (round_real) v = ({ACC})({REAL})v;
-                z += v * w_s[j];
-            }
-            va_score[m] = 1.0 / (1.0 + exp(-z));
-            va_label[m] = (({ACC})yv[i] > 0.5) ? 1 : 0;
-            ++m;
-        }
-        va_n = m;
+    // every thread scores its own held-out rows and claims slots through a shared counter: the slot order varies from run to run, the AUC does not (it is a sum of 0, 0.5 and 1 over
+    // the positive/negative pairs, exact in 64-bit arithmetic in any order)
+    if (threadIdx.x == 0) va_n = 0;
+    __syncthreads();
+    for (long long i = threadIdx.x; i < n; i += NTHREADS) {
+        if (fold_of[i] != fold) continue;
+        {CALC} z = ({CALC})w_s[k];
+        for (int j = 0; j < k; ++j) z += std_val(col0[(size_t)j * n + i], mean_s[j], sd_s[j]) * ({CALC})w_s[j];
+        const int slot = atomicAdd(&va_n, 1);
+        va_score[slot] = ({CALC})1 / (({CALC})1 + exp(-z));
+        va_label[slot] = (({ACC})yv[i] > 0.5) ? 1 : 0;
     }
     __syncthreads();
 
@@ -282,11 +280,11 @@ void gate_logistic_auc(
     for (int a = threadIdx.x; a < m; a += NTHREADS) {
         if (!va_label[a]) continue;
         npos += 1.0;
-        const {ACC} sa = va_score[a];
+        const {CALC} sa = va_score[a];
         {ACC} acc = 0.0;
         for (int b = 0; b < m; ++b) {
             if (va_label[b]) continue;
-            const {ACC} sb = va_score[b];
+            const {CALC} sb = va_score[b];
             acc += (sa > sb) ? 1.0 : ((sa == sb) ? 0.5 : 0.0);
         }
         u += acc;
@@ -304,13 +302,16 @@ _MODULES: dict = {}
 _LOCK = threading.Lock()
 
 
-def kernel(cp: Any, real: Any) -> Any:
-    """The fused probe kernel compiled for the value type ``real`` (one module per type, built once and cached)."""
-    key = np.dtype(real).str
+def kernel(cp: Any, real: Any, calc: Any = None) -> Any:
+    """The fused probe kernel compiled for the value type ``real`` and the per-row type ``calc`` (``real`` when ``None``; one module per pair, built once and cached)."""
+    calc = real if calc is None else calc
+    key = (np.dtype(real).str, np.dtype(calc).str)
     with _LOCK:
         mod = _MODULES.get(key)
         if mod is None:
-            src = render(_SRC_TEMPLATE, real=real)
+            from ._kernel_types import ctype_of
+
+            src = render(_SRC_TEMPLATE, real=real).replace("{CALC}", ctype_of(calc))
             src = src.replace("__MAXK__", str(MAX_K)).replace("__WARPS__", str(_WARPS)).replace("__MAXVA__", str(MAX_VA)).replace("__BLOCK__", str(BLOCK))
             mod = _MODULES[key] = cp.RawModule(code=src, options=("-std=c++11",))
         return mod.get_function("gate_logistic_auc")

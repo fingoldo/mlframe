@@ -1,14 +1,10 @@
-"""Direct behavioural tests for the FE held-out accuracy gate
-(``_fe_accuracy_gate.measure_feature_uplift`` / ``keep_engineered_over_source``).
+"""Direct behavioural tests for the FE held-out accuracy gate (``_fe_accuracy_gate.measure_feature_uplift`` / ``keep_engineered_over_source``).
 
-The gate was default-ON and consumed only by ``_mrmr_fit_impl`` but had ZERO
-direct tests (gaps_fe_masking-03). It also shipped a fail-open/fail-closed
+The gate was default-ON and consumed only by ``_mrmr_fit_impl`` but had ZERO direct tests (gaps_fe_masking-03). It also shipped a fail-open/fail-closed
 CONTRADICTION: ``keep_engineered_over_source``'s docstring promises "Fail-open
-(True) on degenerate input" yet a probe exception (or any degenerate path)
-returned ``0.0`` -> ``0.0 >= threshold`` is False -> the candidate was silently
-DROPPED (fail-CLOSED). The fix makes every can't-measure path return ``None``
-(the fail-open sentinel); these tests pin both the genuine win/redundant
-decisions AND the fail-open / fail-closed contract.
+(True) on degenerate input" yet a probe exception (or any degenerate path) returned ``0.0`` -> ``0.0 >= threshold`` is False -> the candidate was silently
+DROPPED (fail-CLOSED). The fix makes every can't-measure path return ``None`` (the fail-open sentinel); these tests pin both the genuine win/redundant decisions
+AND the fail-open / fail-closed contract.
 """
 
 from __future__ import annotations
@@ -92,10 +88,8 @@ def test_shape_mismatch_returns_none_and_keeps():
 
 # ------------------------------------------------------------- MNAR -> fail-CLOSED
 def test_missing_source_is_fail_closed():
-    # >2% non-finite in the raw source: the signal may live in the NaN pattern
-    # (MNAR) which the dropna'd probe cannot assess -> a transform of it must NOT
-    # out-rank the raw column. This is a DELIBERATE fail-closed (distinct from the
-    # exception/degenerate fail-open).
+    # >2% non-finite in the raw source: the signal may live in the NaN pattern (MNAR) which the dropna'd probe cannot assess -> a transform of it must NOT out-rank
+    # the raw column. This is a DELIBERATE fail-closed (distinct from the exception/degenerate fail-open).
     """Missing source is fail closed."""
     rng = np.random.default_rng(5)
     src = rng.standard_normal(2000)
@@ -108,29 +102,22 @@ def test_missing_source_is_fail_closed():
 # ----------------------------------------------- exception path -> fail-OPEN (regression)
 @pytest.mark.parametrize("newton", ["0", "1"])
 def test_probe_exception_is_fail_open(monkeypatch, newton):
-    """A probe-internal exception must KEEP the candidate (fail-open), NOT drop it.
-    Pre-fix the except branch returned 0.0 -> keep returned False (fail-closed),
+    """A probe-internal exception must KEEP the candidate (fail-open), NOT drop it. Pre-fix the except branch returned 0.0 -> keep returned False (fail-closed),
     silently evicting a candidate whenever the probe raised."""
     src, eng, y = _quadratic_problem()
 
-    import sklearn.linear_model as _lm
+    from mlframe.feature_selection.filters import _fe_accuracy_gate_newton_ktc as _newton_ktc
+    from mlframe.feature_selection.filters import _linear_probes
 
-    class _Boom(_lm.LogisticRegression):
-        """Groups tests covering Boom."""
-        def fit(self, *a, **k):
-            """Helper that fit."""
-            raise RuntimeError("simulated probe failure")
-
-    from mlframe.feature_selection.filters import _fe_accuracy_gate_newton as _newton
-
-    def _newton_boom(*a, **k):
-        """Newton fit raising like the sklearn stand-in."""
+    def _boom(*a, **k):
+        """A probe fit that raises."""
         raise RuntimeError("simulated probe failure")
 
+    # the bindings the probe reads: both fit routes import the KTC Newton entry at call time, and the fallback fit is ScaledLogistic
     monkeypatch.setenv("MLFRAME_GATE_NEWTON", newton)
     monkeypatch.setattr(gate, "measure_feature_uplift", measure_feature_uplift)
-    monkeypatch.setattr("sklearn.linear_model.LogisticRegression", _Boom)
-    monkeypatch.setattr(_newton, "fit_logistic_ridge_newton", _newton_boom)
+    monkeypatch.setattr(_newton_ktc, "fit_logistic_ridge_newton_auto", _boom)
+    monkeypatch.setattr(_linear_probes.ScaledLogistic, "fit", _boom)
 
     up = measure_feature_uplift(src, eng, y, classification=True)
     assert up is None, "a probe exception must surface as None (the fail-open sentinel)"
@@ -145,10 +132,9 @@ def test_infer_classification_basic():
 
 
 def test_bin_y_for_class_mi_string_labels_do_not_crash():
-    """Regression test: string class labels (e.g. 'A'..'E') used to raise ``ValueError: invalid literal
-    for int() with base 10`` from a bare ``arr.astype(np.int64)`` on non-numeric dtype -- numpy tries to
-    parse each label as a decimal integer literal. Reproduced live via
-    ``TestMultiClass.test_string_label_5class`` (MRMR(verbose=0).fit(X, y_vals) with 5 string labels)."""
+    """Regression test: string class labels (e.g. 'A'..'E') used to raise ``ValueError: invalid literal for int() with base 10`` from a bare ``arr.astype(np.int64)``
+    on non-numeric dtype -- numpy tries to parse each label as a decimal integer literal. Reproduced live via ``TestMultiClass.test_string_label_5class``
+    (MRMR(verbose=0).fit(X, y_vals) with 5 string labels)."""
     y = np.array(["A", "B", "C", "D", "E", "A", "B", "C"])
     codes = bin_y_for_class_mi(y)
     assert codes.dtype == np.int64
@@ -169,15 +155,14 @@ def test_bin_y_for_class_mi_numeric_classification_unchanged():
 # ------------------------------------------------------ baseline-CV sibling cache
 @pytest.mark.parametrize("newton", ["0", "1"])
 def test_sibling_baseline_cv_is_cached_and_equivalent(monkeypatch, newton):
-    """Wave 13 finding #1: several engineered SIBLINGS derived from the same raw source
-    (x__He2, x__He3, x__T2, x__L2, ...) share an IDENTICAL X_base/y/seed, so the
-    ``_score(X_base)`` CV baseline is deterministic across sibling calls and must be
-    computed ONCE, not refit from scratch for every sibling. This pins (1) the cached
-    result is bit-identical to an uncached computation and (2) the sklearn baseline
-    fit ``Ridge.fit``/``LogisticRegression.fit`` on ``X_base`` is invoked far fewer times
-    across 4 siblings sharing one base than the naive 4x."""
-    import sklearn.linear_model as _lm
-    from mlframe.feature_selection.filters import _fe_accuracy_gate_newton as _newton
+    """Wave 13 finding #1: several engineered SIBLINGS derived from the same raw source (x__He2, x__He3, x__T2, x__L2, ...) share an IDENTICAL X_base/y/seed, so the
+    ``_score(X_base)`` CV baseline is deterministic across sibling calls and must be computed ONCE, not refit from scratch for every sibling. This pins (1) the
+    cached result is bit-identical to an uncached computation and (2) the sklearn baseline fit on ``X_base`` is invoked far fewer times across 4 siblings sharing
+    one base than the naive 4x.
+
+    A fit is counted where the probe makes it: the KTC Newton entry (both routes import it at call time) or the L-BFGS fallback of ScaledLogistic."""
+    from mlframe.feature_selection.filters import _fe_accuracy_gate_newton_ktc as _newton
+    from mlframe.feature_selection.filters import _linear_probes
 
     monkeypatch.setenv("MLFRAME_GATE_NEWTON", newton)
     gate._BASELINE_CV_MEMO.clear()
@@ -195,8 +180,8 @@ def test_sibling_baseline_cv_is_cached_and_equivalent(monkeypatch, newton):
     ]
 
     fit_calls = {"n": 0}
-    _orig_fit = _lm.LogisticRegression.fit
-    _orig_newton = _newton.fit_logistic_ridge_newton
+    _orig_fit = _linear_probes.ScaledLogistic._minimise
+    _orig_newton = _newton.fit_logistic_ridge_newton_auto
 
     def _counting_fit(self, *a, **k):
         """Counting fit."""
@@ -209,8 +194,8 @@ def test_sibling_baseline_cv_is_cached_and_equivalent(monkeypatch, newton):
         return _orig_newton(*a, **k)
 
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(_lm.LogisticRegression, "fit", _counting_fit)
-        mp.setattr(_newton, "fit_logistic_ridge_newton", _counting_newton)
+        mp.setattr(_linear_probes.ScaledLogistic, "_minimise", _counting_fit)
+        mp.setattr(_newton, "fit_logistic_ridge_newton_auto", _counting_newton)
         ups_cached = [measure_feature_uplift(X_base, eng, y, classification=True, seed=0) for eng in siblings]
     calls_cached = fit_calls["n"]
 
@@ -218,8 +203,8 @@ def test_sibling_baseline_cv_is_cached_and_equivalent(monkeypatch, newton):
     fit_calls["n"] = 0
     ups_uncached = []
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(_lm.LogisticRegression, "fit", _counting_fit)
-        mp.setattr(_newton, "fit_logistic_ridge_newton", _counting_newton)
+        mp.setattr(_linear_probes.ScaledLogistic, "_minimise", _counting_fit)
+        mp.setattr(_newton, "fit_logistic_ridge_newton_auto", _counting_newton)
         for eng in siblings:
             gate._BASELINE_CV_MEMO.clear()
             ups_uncached.append(measure_feature_uplift(X_base, eng, y, classification=True, seed=0))
@@ -230,9 +215,8 @@ def test_sibling_baseline_cv_is_cached_and_equivalent(monkeypatch, newton):
         assert a is not None and b is not None
         assert a == pytest.approx(b, abs=1e-12), "cached sibling baseline must be bit-identical to uncached"
 
-    # 10-fold CV: uncached does 2 fits/fold (X_aug + X_base) x 10 folds x 4 siblings = 80.
-    # cached does 2 fits/fold for sibling 1 (populates the cache) then 1 fit/fold (X_aug only)
-    # for the remaining 3 siblings = 10*2 + 3*10*1 = 50 -- a real reduction, not just a memo no-op.
+    # 10-fold CV: uncached does 2 fits/fold (X_aug + X_base) x 10 folds x 4 siblings = 80. cached does 2 fits/fold for sibling 1 (populates the cache) then 1 fit/fold
+    # (X_aug only) for the remaining 3 siblings = 10*2 + 3*10*1 = 50 -- a real reduction, not just a memo no-op.
     assert calls_cached < calls_uncached, (calls_cached, calls_uncached)
     gate._BASELINE_CV_MEMO.clear()
 

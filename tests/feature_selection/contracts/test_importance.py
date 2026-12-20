@@ -6,8 +6,7 @@ Public surface (per the U16 audit finding):
   - ``show_shap_beeswarm_plot`` (smoke-test only — depends on SHAP + a model with TreeExplainer support)
   - ``explain_top_feature_importances``
 
-Tests prefer behavioral assertions (per memory ``feedback_behavioral_tests``) — no
-``inspect.getsource``-string checks.
+Tests prefer behavioral assertions (per memory ``feedback_behavioral_tests``) — no ``inspect.getsource``-string checks.
 """
 
 from __future__ import annotations
@@ -74,8 +73,8 @@ def test_compute_permutation_one_row_per_feature():
 def test_compute_permutation_biz_value_signal_ranks_top():
     """biz_value: signal column must rank #1 by importances_mean (post-sort).
 
-    The function sorts by (importances_mean - 0.2 * importances_std) descending, so the
-    top row is the strongest feature. This is the actual production contract."""
+    The function sorts by (importances_mean - 0.2 * importances_std) descending, so the top row is the strongest feature. This is the actual production contract.
+    """
     X, y, cols = _build_signal_dataset(n=400, n_noise=5, seed=42)
     model = LinearRegression().fit(X, y)
     out = compute_permutation_importances(model, X, y, columns=cols, n_repeats=5, random_state=0)
@@ -105,8 +104,7 @@ def test_compute_permutation_deterministic_with_random_state():
 
 
 def test_compute_permutation_filters_zero_mean_zero_std():
-    """Module-level filter ``~((mean == 0) & (std == 0))`` drops rows where the model
-    learned the feature is purely useless. Verify the filter actually runs on a
+    """Module-level filter ``~((mean == 0) & (std == 0))`` drops rows where the model learned the feature is purely useless. Verify the filter actually runs on a
     contrived case: a perfectly-constant column that no model gains from."""
     n = 200
     rng = np.random.default_rng(0)
@@ -127,8 +125,7 @@ def test_compute_permutation_filters_zero_mean_zero_std():
 
 
 def test_plot_feature_importance_returns_sorted_pd_dataframe():
-    """plot_feature_importance returns a pd.DataFrame indexed by feature name, with a
-    single column ``fi`` sorted descending."""
+    """plot_feature_importance returns a pd.DataFrame indexed by feature name, with a single column ``fi`` sorted descending."""
     plt.close("all")
     fi = np.array([0.2, 0.7, 0.05, 0.4])
     cols = ["a", "b", "c", "d"]
@@ -196,8 +193,7 @@ def test_plot_feature_importance_no_log_when_log_fi_false(caplog):
 def _capture_barh_xerr(monkeypatch):
     """Spy on Axes.barh so we can inspect the xerr it actually receives.
 
-    plot_feature_importance closes its figure before returning, so the rendered
-    BarContainer is not retrievable afterwards; capturing the draw call is the
+    plot_feature_importance closes its figure before returning, so the rendered BarContainer is not retrievable afterwards; capturing the draw call is the
     behavioral proxy for "the std reached the bars as error whiskers".
     """
     import matplotlib.axes as _maxes
@@ -219,9 +215,8 @@ def _capture_barh_xerr(monkeypatch):
 def test_plot_feature_importance_renders_xerr_whiskers_when_std_given(monkeypatch, tmp_path):
     """When importances_std is supplied, the FI bars get an xerr error bar (whiskers).
 
-    On pre-fix code plot_feature_importance has no importances_std parameter, so
-    passing it raises TypeError; and even threaded, the barh call carried no xerr,
-    so seen['xerr'] would be None. This test catches both."""
+    On pre-fix code plot_feature_importance has no importances_std parameter, so passing it raises TypeError; and even threaded, the barh call carried no xerr, so
+    seen['xerr'] would be None. This test catches both."""
     plt.close("all")
     fi = np.array([0.2, 0.7, 0.05, 0.4, 0.1])
     std = np.array([0.05, 0.30, 0.01, 0.10, 0.02])

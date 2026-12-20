@@ -1,41 +1,29 @@
 """Layer 62 biz_value: BOOTSTRAP-STABLE MI ranking for hybrid orth-poly FE.
 
-Validates the new ``score_features_by_bootstrap_mi`` /
-``hybrid_orth_mi_bootstrap_fe`` introduced 2026-05-31 (sibling module
-``_orthogonal_bootstrap_mi_fe``): rank candidates by the lower edge of a
-95 % CI on uplift (``mean - 1.96 * std``) across B bootstrap subsamples
-rather than a single point estimate. Selection-stability win: borderline
-noise candidates whose point-estimate ranking flips in/out across runs
-get a wide CI and a small LCB, dropping out of the top-K.
+Validates the new ``score_features_by_bootstrap_mi`` / ``hybrid_orth_mi_bootstrap_fe`` introduced 2026-05-31 (sibling module ``_orthogonal_bootstrap_mi_fe``):
+rank candidates by the lower edge of a 95 % CI on uplift (``mean - 1.96 * std``) across B bootstrap subsamples rather than a single point estimate.
+Selection-stability win: borderline noise candidates whose point-estimate ranking flips in/out across runs get a wide CI and a small LCB, dropping out of the
+top-K.
 
 What the contract classes pin
 -----------------------------
 
-* ``TestStableSignalRetained``: when ``y = sign(x1^2 - 1)``, ``x1__He2``
-  is a STABLE high-MI signal; across bootstraps its uplift_lcb stays
-  well above the noise floor.
+* ``TestStableSignalRetained``: when ``y = sign(x1^2 - 1)``, ``x1__He2`` is a STABLE high-MI signal; across bootstraps its uplift_lcb stays well above the noise
+  floor.
 
-* ``TestNoiseSuppressed``: noise basis columns have wide CIs (high std)
-  and their uplift_lcb sits at or below the noise floor; they do NOT
-  enter the bootstrap top-K. Cross-check: the point-estimate ranking
-  on the SAME frame admits at least one such noise column into its
-  top-K (showing the bootstrap delivers genuine extra filtering).
+* ``TestNoiseSuppressed``: noise basis columns have wide CIs (high std) and their uplift_lcb sits at or below the noise floor; they do NOT enter the bootstrap
+  top-K. Cross-check: the point-estimate ranking on the SAME frame admits at least one such noise column into its top-K (showing the bootstrap delivers genuine
+  extra filtering).
 
-* ``TestBootstrapVsPointEstimateDiffer``: on a borderline frame the
-  bootstrap-selected support and the point-estimate-selected support
-  are NOT equal -- specifically, the bootstrap support is a subset
-  AND it drops at least one high-variance (wide-CI) column.
+* ``TestBootstrapVsPointEstimateDiffer``: on a borderline frame the bootstrap-selected support and the point-estimate-selected support are NOT equal --
+  specifically, the bootstrap support is a subset AND it drops at least one high-variance (wide-CI) column.
 
-* ``TestDefaultDisabledByteIdentical``: default
-  ``fe_hybrid_orth_bootstrap_enable=False`` leaves
-  ``hybrid_orth_features_`` empty (legacy behaviour preserved).
+* ``TestDefaultDisabledByteIdentical``: default ``fe_hybrid_orth_bootstrap_enable=False`` leaves ``hybrid_orth_features_`` empty (legacy behaviour preserved).
 
-* ``TestEnableAppendsEngineered``: turning the flag on appends at least
-  one engineered column on a clean signal frame.
+* ``TestEnableAppendsEngineered``: turning the flag on appends at least one engineered column on a clean signal frame.
 
-* ``TestPickleAndClone``: sklearn ``clone`` preserves the 3 ctor params;
-  ``pickle`` preserves the appended ``hybrid_orth_features_`` AND the
-  ``orth_univariate`` recipes round-trip.
+* ``TestPickleAndClone``: sklearn ``clone`` preserves the 3 ctor params; ``pickle`` preserves the appended ``hybrid_orth_features_`` AND the ``orth_univariate``
+  recipes round-trip.
 
 NEVER xfail. NEVER mask bugs via runtime workarounds.
 
@@ -97,9 +85,7 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 
 
 def _build_quadratic_signal(seed: int, n: int = 2000, n_noise: int = 5):
-    """y = sign(x1^2 - 1). ``x1__He2`` is the stable high-MI winner;
-    noise columns at degree 2/3 should have wide CIs.
-    """
+    """y = sign(x1^2 - 1). ``x1__He2`` is the stable high-MI winner; noise columns at degree 2/3 should have wide CIs."""
     rng = np.random.default_rng(int(seed))
     x1 = rng.standard_normal(n)
     cols: dict = {"x1": x1}
@@ -111,11 +97,8 @@ def _build_quadratic_signal(seed: int, n: int = 2000, n_noise: int = 5):
 
 
 def _build_borderline_signal(seed: int, n: int = 1500, n_noise: int = 8):
-    """Weak quadratic signal with high noise on top, plus many noise
-    columns. The point estimate frequently includes a noise He_3 column
-    in the top-K (boosted by sample-dependent tail flukes); the bootstrap
-    LCB suppresses it because the same column has very different MI in
-    different subsamples.
+    """Weak quadratic signal with high noise on top, plus many noise columns. The point estimate frequently includes a noise He_3 column in the top-K (boosted by
+    sample-dependent tail flukes); the bootstrap LCB suppresses it because the same column has very different MI in different subsamples.
     """
     rng = np.random.default_rng(int(seed))
     x1 = rng.standard_normal(n)
@@ -123,20 +106,17 @@ def _build_borderline_signal(seed: int, n: int = 1500, n_noise: int = 8):
     for k in range(n_noise):
         cols[f"noise_{k}"] = rng.standard_normal(n)
     X = pd.DataFrame(cols)
-    # Lower-amplitude quadratic so the He_2 winner is materially above
-    # noise but not by an extreme margin -- a regime where MI variance
-    # actually matters for selection.
+    # Lower-amplitude quadratic so the He_2 winner is materially above noise but not by an extreme margin -- a regime where MI variance actually matters for
+    # selection.
     y = ((x1**2 + 0.6 * rng.standard_normal(n)) > 1.0).astype(int)
     return X, pd.Series(y)
 
 
 @cache
 def _bootstrap_enabled_fit(seed: int):
-    """Cached ``(X, y, m)`` for the default bootstrap-enabled fit
-    (n_boot=10, sample_fraction=0.8, degrees=(2,3), hermite, top_k=3)
-    shared between test_enable_appends_at_least_one_he2 (all SEEDS) and
-    test_pickle_roundtrip_preserves_bootstrap_recipes (fixed seed=42,
-    a member of SEEDS). Nothing downstream mutates X/y/m in place.
+    """Cached ``(X, y, m)`` for the default bootstrap-enabled fit (n_boot=10, sample_fraction=0.8, degrees=(2,3), hermite, top_k=3) shared between
+    test_enable_appends_at_least_one_he2 (all SEEDS) and test_pickle_roundtrip_preserves_bootstrap_recipes (fixed seed=42, a member of SEEDS). Nothing downstream
+    mutates X/y/m in place.
     """
     X, y = _build_quadratic_signal(seed, n=2000)
     m = _make_mrmr(
@@ -175,8 +155,7 @@ class TestStableSignalRetained:
             sample_fraction=0.8,
             seed=seed,
         )
-        # The He_2(x1) row must be present and its uplift_lcb must be
-        # materially positive AND ABOVE every noise column's uplift_lcb.
+        # The He_2(x1) row must be present and its uplift_lcb must be materially positive AND ABOVE every noise column's uplift_lcb.
         target_row = scores[scores["engineered_col"] == "x1__He2"]
         assert not target_row.empty, f"seed={seed}: x1__He2 missing from score table; got {list(scores['engineered_col'])}"
         x1_he2_lcb = float(target_row["uplift_lcb"].iloc[0])
@@ -218,10 +197,8 @@ class TestNoiseSuppressed:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_noise_lcb_smaller_than_mean(self, seed):
-        """Every noise column's std must be strictly positive (the
-        bootstrap captures genuine MI sampling variance), so its
-        uplift_lcb is STRICTLY BELOW its uplift_mean. This is the
-        mechanical property that drives the noise-suppression win.
+        """Every noise column's std must be strictly positive (the bootstrap captures genuine MI sampling variance), so its uplift_lcb is STRICTLY BELOW its uplift_mean.
+        This is the mechanical property that drives the noise-suppression win.
         """
         score_boot, _, _ = _import_bootstrap_fe()
         gen, _, _ = _import_point_estimate_fe()
@@ -237,13 +214,11 @@ class TestNoiseSuppressed:
         )
         noise_rows = scores[scores["engineered_col"].str.startswith("noise_")]
         assert not noise_rows.empty, f"seed={seed}: expected noise basis columns in score table"
-        # At least one noise basis column must have strictly positive
-        # uplift std (genuine bootstrap variance, not numeric zero).
+        # At least one noise basis column must have strictly positive uplift std (genuine bootstrap variance, not numeric zero).
         assert (
             noise_rows["uplift_std"] > 1e-6
         ).any(), f"seed={seed}: all noise basis columns have zero uplift_std; bootstrap did not produce a non-degenerate CI."
-        # By construction LCB = mean - 1.96 * std, so wherever std > 0 the
-        # LCB is strictly below the mean.
+        # By construction LCB = mean - 1.96 * std, so wherever std > 0 the LCB is strictly below the mean.
         wide_ci = noise_rows[noise_rows["uplift_std"] > 1e-6]
         assert (wide_ci["uplift_lcb"] < wide_ci["uplift_mean"]).all(), (
             f"seed={seed}: noise rows with positive std must have "
@@ -253,9 +228,7 @@ class TestNoiseSuppressed:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_bootstrap_winners_no_noise_below_signal(self, seed):
-        """On a clean He_2 signal, no noise column should outrank x1__He2
-        in the bootstrap LCB ordering.
-        """
+        """On a clean He_2 signal, no noise column should outrank x1__He2 in the bootstrap LCB ordering."""
         score_boot, _, _ = _import_bootstrap_fe()
         gen, _, _ = _import_point_estimate_fe()
         X, y = _build_quadratic_signal(seed)
@@ -268,8 +241,7 @@ class TestNoiseSuppressed:
             sample_fraction=0.8,
             seed=seed,
         )
-        # First row in sorted-by-uplift_lcb order must be x1__He2 OR a
-        # transform of x1 (degree 3 also captures the symmetry).
+        # First row in sorted-by-uplift_lcb order must be x1__He2 OR a transform of x1 (degree 3 also captures the symmetry).
         first = scores.iloc[0]["engineered_col"]
         assert first.startswith("x1__"), f"seed={seed}: top bootstrap LCB winner {first!r} is not an x1 basis column; noise leaked to the top of the ranking."
 
@@ -283,12 +255,8 @@ class TestBootstrapVsPointEstimateDiffer:
     """On a borderline frame, the bootstrap support is a strict subset of the point-estimate support."""
 
     def test_bootstrap_topk_drops_noise_point_estimate_keeps(self):
-        """The headline biz_value (raw-ranking level): on a borderline
-        frame the bootstrap LCB top-K and the point-estimate top-K
-        select DIFFERENT sets, and the bootstrap top-K drops at least
-        one noise column the point-estimate top-K kept. Operates at the
-        raw ranking level so the gates (MAD floor etc.) don't mask the
-        comparison.
+        """The headline biz_value (raw-ranking level): on a borderline frame the bootstrap LCB top-K and the point-estimate top-K select DIFFERENT sets, and the bootstrap
+        top-K drops at least one noise column the point-estimate top-K kept. Operates at the raw ranking level so the gates (MAD floor etc.) don't mask the comparison.
         """
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             generate_univariate_basis_features,
@@ -323,14 +291,11 @@ class TestBootstrapVsPointEstimateDiffer:
             bt_noise = {c for c in bt_top if c.startswith("noise_")}
             if pt_noise - bt_noise:
                 boot_drops_noise += 1
-            # Bonus: bootstrap should also PROMOTE the true x1__He2
-            # signal more reliably than point estimate.
+            # Bonus: bootstrap should also PROMOTE the true x1__He2 signal more reliably than point estimate.
             if "x1__He2" in bt_top and "x1__He2" not in pt_top:
                 boot_promotes_signal += 1
-        # Contract floors -- robust against MI estimator noise without
-        # becoming a tautology. Selection diverges on most seeds; noise
-        # gets dropped on most seeds; signal-promotion is the cleanest
-        # win and must fire on at least one seed.
+        # Contract floors -- robust against MI estimator noise without becoming a tautology. Selection diverges on most seeds; noise gets dropped on most seeds;
+        # signal-promotion is the cleanest win and must fire on at least one seed.
         assert (
             divergent_seeds >= 5
         ), f"bootstrap and point-estimate top-5 were IDENTICAL on {8 - divergent_seeds} of 8 borderline seeds; selection-stability claim violated."
@@ -456,9 +421,7 @@ class TestPickleAndClone:
         added_before = list(getattr(m, "hybrid_orth_features_", []) or [])
         added_after = list(getattr(m2, "hybrid_orth_features_", []) or [])
         assert added_before == added_after, f"pickle changed hybrid_orth_features_: before={added_before}, after={added_after}"
-        # All bootstrap-stage recipes are ``orth_univariate`` -- the
-        # engineered VALUES are bit-equal to Layer 21, only the selection
-        # rule differs.
+        # All bootstrap-stage recipes are ``orth_univariate`` -- the engineered VALUES are bit-equal to Layer 21, only the selection rule differs.
         recipes_before = (
             {r.name: r for r in getattr(m, "_engineered_recipes_", {}).values() if getattr(r, "kind", None) == "orth_univariate"}
             if isinstance(getattr(m, "_engineered_recipes_", None), dict)
@@ -530,13 +493,10 @@ class TestRecipeReplay:
 
 
 class TestSortedGatherGate:
-    """The bootstrap loop sorts the resample indices before the wide
-    (sample_n, n_eng) gather (cache-locality win, ~6-7x on this function's
-    self-time; the scorers now sort each column once instead). MI uses equi-frequency argsort binning whose tie-breaking is
-    POSITIONAL, so the sort is bit-identical ONLY when a matrix's columns are
-    all-distinct (continuous); on tied/discrete columns reordering rows shifts
-    MI ~1e-3 and drifts selection. ``_all_columns_distinct`` gates the sort per
-    column. These pin the bit-identity invariants."""
+    """The bootstrap loop sorts the resample indices before the wide (sample_n, n_eng) gather (cache-locality win, ~6-7x on this function's self-time; the scorers now
+    sort each column once instead). MI uses equi-frequency argsort binning whose tie-breaking is POSITIONAL, so the sort is bit-identical ONLY when a matrix's
+    columns are all-distinct (continuous); on tied/discrete columns reordering rows shifts MI ~1e-3 and drifts selection. ``_all_columns_distinct`` gates the sort
+    per column. These pin the bit-identity invariants."""
 
     @pytest.mark.parametrize("dtype", [np.float32, np.float64])
     def test_bootstrap_rank_mi_equals_the_gather_path_bit_for_bit_ties_included(self, dtype):
@@ -589,13 +549,11 @@ class TestSortedGatherGate:
             assert np.array_equal(got[b], np.asarray(_mi_classif_batch(X[idx], y[idx], nbins=10), dtype=np.float64))
 
     def test_sorted_gather_bit_identical_on_continuous(self, monkeypatch):
-        """The optimisation's safety invariant: on all-distinct columns the MI
-        from a sorted resample equals the MI from the unsorted resample."""
+        """The optimisation's safety invariant: on all-distinct columns the MI from a sorted resample equals the MI from the unsorted resample."""
         import os
 
-        # monkeypatch (not a bare os.environ.setdefault) so this auto-restores at test teardown --
-        # a raw setdefault here left CUDA_VISIBLE_DEVICES="" poisoned for the rest of the pytest
-        # worker's process, silently defeating unrelated GPU-availability tests sharing the worker.
+        # monkeypatch (not a bare os.environ.setdefault) so this auto-restores at test teardown -- a raw setdefault here left CUDA_VISIBLE_DEVICES="" poisoned for the
+        # rest of the pytest worker's process, silently defeating unrelated GPU-availability tests sharing the worker.
         if "CUDA_VISIBLE_DEVICES" not in os.environ:
             monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (

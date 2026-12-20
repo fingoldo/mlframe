@@ -7,8 +7,7 @@ into a single module-level helper `_coerce_cat_dtype_for_lgb_xgb`.
 Behaviour preserved bit-for-bit:
   - LGB (pandas path only) -> .assign(**{col: astype("category")})
   - XGB pandas path -> same
-  - XGB polars path -> .with_columns([pl.col(c).cast(pl.Categorical)]) for
-    pl.String / pl.Utf8 / LargeString columns
+  - XGB polars path -> .with_columns([pl.col(c).cast(pl.Categorical)]) for pl.String / pl.Utf8 / LargeString columns
   - Models from other families (HGB / linear / CB) pass through untouched
 """
 

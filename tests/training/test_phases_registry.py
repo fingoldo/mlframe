@@ -1,10 +1,8 @@
 """Unit tests for `training.phases` registry helpers.
 
-Covers the production phase registry (`reset_phase_registry`, `record_phase`,
-`phase_snapshot`, `phase_ram_snapshot`, `format_phase_summary`, `phase`).
-Pre-existing `test_phases_phases.py` exercises a different `phases` module
-(validate_input_columns / dataset_reuse_cache_key); the registry helpers had
-no direct test coverage.
+Covers the production phase registry (`reset_phase_registry`, `record_phase`, `phase_snapshot`, `phase_ram_snapshot`, `format_phase_summary`, `phase`).
+Pre-existing `test_phases_phases.py` exercises a different `phases` module (validate_input_columns / dataset_reuse_cache_key); the registry helpers had no
+direct test coverage.
 """
 
 from __future__ import annotations
@@ -26,8 +24,7 @@ from mlframe.training.phases import (
 
 @pytest.fixture(autouse=True)
 def _isolate_registry():
-    # Snapshot+restore semantics: clear before each test, clear after so
-    # parallel test files do not see leaked phase rows.
+    # Snapshot+restore semantics: clear before each test, clear after so parallel test files do not see leaked phase rows.
     """Isolate registry."""
     reset_phase_registry()
     yield
@@ -38,9 +35,8 @@ def _isolate_registry():
 def fake_phase_timer(monkeypatch):
     """Replace the phase registry's wall-clock timer with a strictly-increasing fake clock.
 
-    The ``phase`` context manager brackets each block with ``_timer()`` at entry and exit; a fake clock that
-    advances 1.0 per read makes recorded durations deterministic (one tick per ``_timer`` call) instead of
-    relying on flaky ``time.sleep`` to coax a measurable elapsed wall-time."""
+    The ``phase`` context manager brackets each block with ``_timer()`` at entry and exit; a fake clock that advances 1.0 per read makes recorded durations
+    deterministic (one tick per ``_timer`` call) instead of relying on flaky ``time.sleep`` to coax a measurable elapsed wall-time."""
     import mlframe.training.phases as phases_mod
 
     counter = {"t": 0.0}
@@ -122,9 +118,8 @@ def test_format_phase_summary_truncates_to_top_n():
     for i in range(20):
         record_phase(f"phase_{i:02d}", float(i + 1))
     out = format_phase_summary(top=5)
-    # Count the DATA rows rather than the whole block: the summary also carries a header, separators and a
-    # footnote saying the column does not sum (phases nest), and pinning a total line count made the test fail
-    # on the footnote rather than on the truncation it is about.
+    # Count the DATA rows rather than the whole block: the summary also carries a header, separators and a footnote saying the column does not sum (phases nest), and
+    # pinning a total line count made the test fail on the footnote rather than on the truncation it is about.
     _data_rows = [ln for ln in out.splitlines() if ln.startswith("phase_")]
     assert len(_data_rows) == 5
     # Top entry must be the largest total.
@@ -155,8 +150,7 @@ def test_phase_contextmanager_records_duration(fake_phase_timer):
 
 
 def test_phase_contextmanager_records_on_exception(fake_phase_timer):
-    # On an in-block exception, the phase must STILL be recorded with a
-    # finite duration so the operator can see which phase crashed.
+    # On an in-block exception, the phase must STILL be recorded with a finite duration so the operator can see which phase crashed.
     """Phase contextmanager records on exception."""
     with pytest.raises(ValueError):
         with phase("crash_test"):
@@ -226,8 +220,7 @@ def test_phase_registry_thread_safety():
 
 
 def test_phase_registry_thread_safety_same_name():
-    # 4 threads all writing the SAME name must accumulate without lost
-    # increments (lock around totals + counts).
+    # 4 threads all writing the SAME name must accumulate without lost increments (lock around totals + counts).
     """Phase registry thread safety same name."""
     def worker():
         """Worker."""

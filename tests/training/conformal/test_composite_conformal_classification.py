@@ -1,8 +1,6 @@
-"""Unit + biz_value tests for conformal prediction SETS on
-``CompositeClassificationEstimator`` (LAC + APS split-conformal).
+"""Unit + biz_value tests for conformal prediction SETS on ``CompositeClassificationEstimator`` (LAC + APS split-conformal).
 
-Coverage contract: with a held-out calibration set the true label lands in the
-returned set with marginal probability ``>= 1 - alpha``; set size shrinks where
+Coverage contract: with a held-out calibration set the true label lands in the returned set with marginal probability ``>= 1 - alpha``; set size shrinks where
 the model is confident.
 """
 
@@ -135,8 +133,7 @@ def test_biz_val_marginal_coverage_holds(score, alpha):
 
 # -- biz_value: set size shrinks as confidence grows ------------------------
 def test_biz_val_set_size_shrinks_with_confidence():
-    """Confident rows (high max-proba) get strictly smaller sets than the
-    uncertain rows -- the core adaptivity win of conformal sets."""
+    """Confident rows (high max-proba) get strictly smaller sets than the uncertain rows -- the core adaptivity win of conformal sets."""
     est, X, y, sl_cal, sl_te = _fit_multiclass(sep=2.0, seed=5)
     est.calibrate_conformal_set(X[sl_cal], y[sl_cal], alpha=0.1, score="aps")
     proba = est.predict_proba(X[sl_te])

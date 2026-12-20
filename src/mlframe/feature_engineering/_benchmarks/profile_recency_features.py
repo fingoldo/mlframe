@@ -10,9 +10,8 @@ Covers the three primitives added for the dunnhumby weighted-scheme lecture:
 Also A/Bs the serial vs prange KDE kernel across n_groups to justify the dispatch
 threshold ``_KDE_PARALLEL_MIN_GROUPS``. Warms numba before timing (first call JITs).
 
-Note on cProfile: numba njit bodies are mis-attributed to the Python caller frame and
-deep-stack pandas/sklearn timings inflate ~10x; use the wall-time A/B numbers below,
-not cProfile ``tottime``, for the optimization verdict.
+Note on cProfile: numba njit bodies are mis-attributed to the Python caller frame and deep-stack pandas/sklearn timings inflate ~10x; use the wall-time A/B
+numbers below, not cProfile ``tottime``, for the optimization verdict.
 """
 
 from __future__ import annotations

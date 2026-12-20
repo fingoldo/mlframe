@@ -1,8 +1,7 @@
 """Build a graph FROM ordinary tabular columns so the graph features apply to plain float/categorical datasets.
 
-`graph_features` needs an edge list, but a normal (X, y) table has none. This module constructs one from the data
-itself, covering the three tabular situations the SNA lecture's examples map onto (slide 3 "интернет-магазин —
-связь по одинаковым купленным товарам"; slide 20 affiliation networks):
+`graph_features` needs an edge list, but a normal (X, y) table has none. This module constructs one from the data itself, covering the three tabular situations
+the SNA lecture's examples map onto (slide 3 "интернет-магазин — связь по одинаковым купленным товарам"; slide 20 affiliation networks):
 
 - FLOAT columns -> ``knn_graph_edges``: link each row to its k nearest neighbours in feature space (a similarity
   graph). Feeding this to ``graph_neighbor_aggregate`` gives a label-propagation / graph-smoothed target feature;
@@ -118,11 +117,9 @@ def shared_attribute_edges(
         mem = members if t is None else members[np.argsort(t[members], kind="stable")]  # ascending time within the group
         t_mem = t[mem] if t is not None else np.empty(0, dtype=np.float64)
         if t is not None:
-            # STRICTLY earlier by timestamp VALUE, not by position in the sort. Slicing at the row's own position linked rows
-            # sharing an identical timestamp as if one were in the other's past -- and day-granularity
-            # timestamps are the common case for a transactions or affiliation table, so a group at times
-            # [5, 5, 5] had its third row aggregating two contemporaneous labels through a feature the module
-            # documents as past-only. The sibling ``knn_graph_edges`` in this file already uses the strict
+            # STRICTLY earlier by timestamp VALUE, not by position in the sort. Slicing at the row's own position linked rows sharing an identical timestamp as if one were in
+            # the other's past -- and day-granularity timestamps are the common case for a transactions or affiliation table, so a group at times [5, 5, 5] had its third row
+            # aggregating two contemporaneous labels through a feature the module documents as past-only. The sibling ``knn_graph_edges`` in this file already uses the strict
             # value comparison; this matches it.
             hi_idx = np.searchsorted(t_mem, t_mem, side="left")
             lo_idx = np.zeros(m, dtype=np.int64) if max_neighbours is None else np.maximum(0, hi_idx - max_neighbours)

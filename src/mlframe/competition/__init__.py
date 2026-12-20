@@ -1,23 +1,15 @@
 """COMPETITION-ONLY utilities (Kaggle-specific tricks), not for production use.
 
-This subpackage holds exploratory/leaderboard-hunting tricks (data de-anonymization,
-leak exploitation, competition-specific reverse engineering) that are useful for
-Kaggle-style competitions but explicitly inapplicable or harmful in real production
-ML systems (see ``MLFRAME_IDEAS_competitions.md``).
+This subpackage holds exploratory/leaderboard-hunting tricks (data de-anonymization, leak exploitation, competition-specific reverse engineering) that are
+useful for Kaggle-style competitions but explicitly inapplicable or harmful in real production ML systems (see ``MLFRAME_IDEAS_competitions.md``).
 
-Nothing here is imported by any production mlframe module, and nothing here is
-re-exported from ``mlframe``'s top-level ``__init__.py``. Import explicitly from
+Nothing here is imported by any production mlframe module, and nothing here is re-exported from ``mlframe``'s top-level ``__init__.py``. Import explicitly from
 ``mlframe.competition.<module>`` when doing competition/exploratory work.
 
-Every public entry point below (a function or class actually invoked to run a
-trick, as opposed to a plain result/dataclass container) is patched in place so
-its FIRST call/instantiation in a process emits a one-time ``UserWarning`` --
-this catches accidental production wiring at runtime, not just at code review,
-without every one of the 16 trick modules needing to re-implement its own
-warning banner. The patch is applied directly to the callable's home module
-attribute (not just the name re-exported here), so it fires regardless of
-whether a caller imports via ``mlframe.competition.X`` or
-``mlframe.competition.<module>.X``.
+Every public entry point below (a function or class actually invoked to run a trick, as opposed to a plain result/dataclass container) is patched in place so
+its FIRST call/instantiation in a process emits a one-time ``UserWarning`` -- this catches accidental production wiring at runtime, not just at code review,
+without every one of the 16 trick modules needing to re-implement its own warning banner. The patch is applied directly to the callable's home module attribute
+(not just the name re-exported here), so it fires regardless of whether a caller imports via ``mlframe.competition.X`` or ``mlframe.competition.<module>.X``.
 """
 
 from __future__ import annotations

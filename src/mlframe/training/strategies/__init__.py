@@ -15,8 +15,7 @@ from typing import Any, Dict, Optional, Tuple, TYPE_CHECKING
 
 logger = logging.getLogger(__name__)
 
-# Pre-compiled slug pattern (MEMORY.md: pre-compile regex at module level).
-# Only allow alnum, dash, underscore; everything else collapses to a single "_".
+# Pre-compiled slug pattern (MEMORY.md: pre-compile regex at module level). Only allow alnum, dash, underscore; everything else collapses to a single "_".
 _SLUG_PATTERN = re.compile(r"[^A-Za-z0-9_-]+")
 
 if TYPE_CHECKING:
@@ -43,15 +42,10 @@ def _polars_categorical_dtypes():
 def is_polars_categorical(dtype) -> bool:
     """Check whether a Polars dtype is categorical/string.
 
-    Also accepts ``pl.Enum`` -- a fixed-domain categorical type whose
-    instance-level dtype object doesn't compare equal to the class-level
-    entry in ``_polars_categorical_dtypes()``. Round-9 probe (2026-04-19)
-    found this gap: HGBStrategy's cardinality cast branch was keyed off
-    ``dtype == pl.Categorical`` and silently skipped Enum columns,
-    treating them as numeric and breaking categorical semantics
-    downstream. Same class of bug we already fixed once in
-    ``_auto_detect_feature_types`` (round 4). Fix it at the source here
-    so every Strategy subclass inherits the correct detection.
+    Also accepts ``pl.Enum`` -- a fixed-domain categorical type whose instance-level dtype object doesn't compare equal to the class-level entry in
+    ``_polars_categorical_dtypes()``. Round-9 probe (2026-04-19) found this gap: HGBStrategy's cardinality cast branch was keyed off ``dtype == pl.Categorical`` and
+    silently skipped Enum columns, treating them as numeric and breaking categorical semantics downstream. Same class of bug we already fixed once in
+    ``_auto_detect_feature_types`` (round 4). Fix it at the source here so every Strategy subclass inherits the correct detection.
     """
     if dtype in _polars_categorical_dtypes():
         return True
@@ -101,8 +95,7 @@ MODEL_STRATEGIES: Dict[str, ModelPipelineStrategy] = {
     # HistGradientBoosting
     "hgb": _HGB_STRATEGY,
     "histgradientboosting": _HGB_STRATEGY,  # alias
-    # Composite registry entries (_trainer_configure.py): inner estimator is the suite's default LGBM,
-    # so the tree-model preprocessing pipeline is the correct fit.
+    # Composite registry entries (_trainer_configure.py): inner estimator is the suite's default LGBM, so the tree-model preprocessing pipeline is the correct fit.
     "gated_outlier": _TREE_STRATEGY,
     "bagging": _TREE_STRATEGY,
     "composite_classification": _TREE_STRATEGY,
@@ -124,9 +117,8 @@ MODEL_STRATEGIES: Dict[str, ModelPipelineStrategy] = {
     "gru": _RECURRENT_STRATEGY,
     "rnn": _RECURRENT_STRATEGY,
     "transformer": _RECURRENT_STRATEGY,
-    # is_neural_model() below already recognizes the generic "recurrent" alias; without a matching
-    # MODEL_STRATEGIES entry, get_strategy("recurrent") fell through to the unknown-alias branch
-    # (warns + mis-routes to TreeModelStrategy) even though is_neural_model("recurrent") reported True.
+    # is_neural_model() below already recognizes the generic "recurrent" alias; without a matching MODEL_STRATEGIES entry, get_strategy("recurrent") fell through to
+    # the unknown-alias branch (warns + mis-routes to TreeModelStrategy) even though is_neural_model("recurrent") reported True.
     "recurrent": _RECURRENT_STRATEGY,
 }
 
@@ -147,9 +139,8 @@ def get_strategy(model_name: Any) -> ModelPipelineStrategy:
         model_name: String alias, estimator instance, or ``(name, estimator)`` tuple identifying the model.
 
     Returns:
-        ModelPipelineStrategy instance for the model type.
-        Defaults to TreeModelStrategy for unknown string aliases (with warning)
-        and LinearModelStrategy for unregistered estimator classes.
+        ModelPipelineStrategy instance for the model type. Defaults to TreeModelStrategy for unknown string aliases (with warning) and LinearModelStrategy for
+        unregistered estimator classes.
     """
     import warnings
 
@@ -208,9 +199,8 @@ def _hgb_classes():
 def _strategy_of_halves(estimator: Any) -> "ModelPipelineStrategy | None":
     """The strategy of a two-part estimator (``classifier`` + ``regressor``, as ``HurdleRegressor``) whose halves agree.
 
-    ``HurdleRegressor`` wraps two LightGBM models by default, and the linear fallback gave it a linear model's
-    preprocessing (scaling, one-hot) it does not need. A half left as None is the estimator's own default, which for
-    ``HurdleRegressor`` is HistGradientBoosting.
+    ``HurdleRegressor`` wraps two LightGBM models by default, and the linear fallback gave it a linear model's preprocessing (scaling, one-hot) it does not need. A
+    half left as None is the estimator's own default, which for ``HurdleRegressor`` is HistGradientBoosting.
     """
     if not (hasattr(estimator, "classifier") and hasattr(estimator, "regressor")):
         return None
@@ -246,8 +236,7 @@ def _known_strategy(estimator: Any) -> "ModelPipelineStrategy | None":
 def _strategy_for_estimator(estimator: Any) -> ModelPipelineStrategy:
     """MRO-based dispatch from an estimator instance to a Strategy.
 
-    Unknown classes fall back to :class:`LinearModelStrategy` (scaler-requiring)
-    with a WARNING log line.
+    Unknown classes fall back to :class:`LinearModelStrategy` (scaler-requiring) with a WARNING log line.
     """
     strategy = _known_strategy(estimator)
     if strategy is None:
@@ -295,13 +284,11 @@ def _resolve_model_spec(
           * estimator instance: ``key`` is ``type(entry).__name__``.
           * ``(name, estimator)`` tuple: ``key`` is ``_slugify(name)``.
     used_keys:
-        Optional mutable set of already-issued keys. Duplicates are disambiguated
-        by appending ``_2``, ``_3`` suffixes.
+        Optional mutable set of already-issued keys. Duplicates are disambiguated by appending ``_2``, ``_3`` suffixes.
 
     Returns
     -------
-    Tuple of metadata key, estimator instance (or ``None`` for string aliases),
-    and resolved strategy.
+    Tuple of metadata key, estimator instance (or ``None`` for string aliases), and resolved strategy.
     """
     if used_keys is None:
         used_keys = set()
@@ -337,9 +324,8 @@ def _quiet_instance_strategy(entry: Any):
 def is_catboost_model(entry: Any) -> bool:
     """True if ``entry`` (alias str, estimator instance, or ``(name, est)`` tuple) is a CatBoost model.
 
-    Routes via the strategy registry so an estimator INSTANCE (``CatBoostClassifier()``)
-    is classified the same as the ``"cb"`` / ``"catboost"`` aliases. A bare ``str(m).lower()``
-    membership test mis-routes the instance (it stringifies to ``"<catboost...object at 0x..>"``).
+    Routes via the strategy registry so an estimator INSTANCE (``CatBoostClassifier()``) is classified the same as the ``"cb"`` / ``"catboost"`` aliases. A bare
+    ``str(m).lower()`` membership test mis-routes the instance (it stringifies to ``"<catboost...object at 0x..>"``).
     """
     if isinstance(entry, str):
         return entry.lower() in ("cb", "catboost")

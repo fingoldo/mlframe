@@ -1,7 +1,6 @@
 """Numeric bug-sweep regression tests (fix-agent #7).
 
-Covers edge-case / correctness fixes across calibration, metrics, arrays, ewma, stats,
-feature_engineering/mps, and postcalibration.
+Covers edge-case / correctness fixes across calibration, metrics, arrays, ewma, stats, feature_engineering/mps, and postcalibration.
 """
 
 from __future__ import annotations
@@ -58,8 +57,7 @@ class TestEwma:
         rss_after = proc.memory_info().rss
         delta_mb = (rss_after - rss_before) / (1024**2)
         assert out.shape == (n,)
-        # Old O(n^2) implementation would allocate 10_000_000_000 float64s (~75 GB).
-        # Generous 50 MB headroom covers numba transient buffers / Python overhead.
+        # Old O(n^2) implementation would allocate 10_000_000_000 float64s (~75 GB). Generous 50 MB headroom covers numba transient buffers / Python overhead.
         assert delta_mb < 50, f"unexpected memory growth: {delta_mb:.1f} MB"
 
 
@@ -102,8 +100,7 @@ class TestCalibrationPITEdges:
 class TestPostcalibrationClip:
     """Groups tests covering TestPostcalibrationClip."""
     def test_vstack_clips_out_of_range(self):
-        # postcalibration imports a heavy dependency chain (report_model_perf etc.) that
-        # may not be available in every environment; skip cleanly rather than fail.
+        # postcalibration imports a heavy dependency chain (report_model_perf etc.) that may not be available in every environment; skip cleanly rather than fail.
         """Vstack clips out of range."""
         postcal = pytest.importorskip("mlframe.calibration.post")
         BinaryPostCalibrator = postcal.BinaryPostCalibrator
@@ -246,10 +243,8 @@ class TestMPS:
         prices = np.array([1.0, 2.0, 3.0, 4.0, 5.0], dtype=np.float64)
         positions = np.array([1, 1, 1, 1, 1], dtype=np.int64)
         out = compute_area_profits(prices, positions)
-        # First position's profit uses prices[end+1] for closed runs.
-        # Since the run extends to the final bar, tail profits are 0 (no closing price),
-        # but early indices should still see the run close at the last available bar where
-        # positions still match — per implementation, full-tail runs get 0. Assert finite:
+        # First position's profit uses prices[end+1] for closed runs. Since the run extends to the final bar, tail profits are 0 (no closing price), but early indices
+        # should still see the run close at the last available bar where positions still match — per implementation, full-tail runs get 0. Assert finite:
         assert np.all(np.isfinite(out))
 
     def test_closed_run_profit(self):
@@ -279,8 +274,7 @@ class TestStats:
 
         from mlframe.core.stats import get_tukey_fences_multiplier_for_quantile
 
-        # With sd_sigma=None, get_sd_for_dist_percentage is called — bug was passing
-        # dist_kwargs as a literal kwarg. Different df should give different results.
+        # With sd_sigma=None, get_sd_for_dist_percentage is called — bug was passing dist_kwargs as a literal kwarg. Different df should give different results.
         res_small_df = get_tukey_fences_multiplier_for_quantile(quantile=0.25, sd_sigma=None, nonoutlying_dist_percentage=0.95, dist=t_dist, df=df)
         res_large_df = get_tukey_fences_multiplier_for_quantile(quantile=0.25, sd_sigma=None, nonoutlying_dist_percentage=0.95, dist=t_dist, df=df + 100)
         assert np.isfinite(res_small_df)

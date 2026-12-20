@@ -27,11 +27,8 @@ warnings.filterwarnings("ignore")
 def _scenario_A_anchor_best(n: int = 1500, seed: int = 0):
     """Anchor is genuinely the strongest member of its cluster.
 
-    Cluster = anchor (high SNR) + 2 noisier siblings. All share the same
-    latent; anchor has the lowest noise so its CMI with y is highest.
-    Aggregate (PC1 / mean_z) of noisy + clean members is *worse* than
-    the clean anchor alone because the aggregate inherits the noisy
-    siblings' variance.
+    Cluster = anchor (high SNR) + 2 noisier siblings. All share the same latent; anchor has the lowest noise so its CMI with y is highest. Aggregate (PC1 / mean_z)
+    of noisy + clean members is *worse* than the clean anchor alone because the aggregate inherits the noisy siblings' variance.
 
     Expected: ``branch == "none"`` — no swap fires.
     """
@@ -61,31 +58,23 @@ def _scenario_B_member_best(n: int = 2500, seed: int = 0):
     than the anchor that the greedy loop happens to pick first.
 
     Setup:
-      - ``other`` is the strongest standalone predictor (selected first
-        because its coefficient on y is the largest).
-      - ``noisy_anchor`` borrows redundant ``other`` signal so its
-        UNCONDITIONAL MI with y is inflated, while its CMI conditional
-        on ``other`` is moderate (the inflation is conditioned away).
-        This is the exact "wrong anchor" pattern Layer 45 targets: a
-        feature wins the greedy round on pure MI but isn't actually
-        the cluster's best representative for y.
-      - ``clean_member`` is a near-perfect copy of the latent — its
-        unconditional MI with y is LOWER (no ``other``-leak), but its
-        conditional CMI is HIGHER once ``other`` is conditioned out.
+      - ``other`` is the strongest standalone predictor (selected first because its coefficient on y is the largest).
+      - ``noisy_anchor`` borrows redundant ``other`` signal so its UNCONDITIONAL MI with y is inflated, while its CMI conditional on ``other`` is moderate (the
+        inflation is conditioned away). This is the exact "wrong anchor" pattern Layer 45 targets: a feature wins the greedy round on pure MI but isn't actually the
+        cluster's best representative for y.
+      - ``clean_member`` is a near-perfect copy of the latent — its unconditional MI with y is LOWER (no ``other``-leak), but its conditional CMI is HIGHER once
+        ``other`` is conditioned out.
       - A third sibling ties them into a cluster of size >= 3.
 
     Expected: greedy picks ``other`` first, then ``noisy_anchor`` as
-    the next-best on raw MI. Cluster forms around ``noisy_anchor``.
-    Layer 45 then evaluates each member's CMI given Selected − {anchor}
-    = {other} and finds ``clean_member`` dominates -> member-swap fires.
+    the next-best on raw MI. Cluster forms around ``noisy_anchor``. Layer 45 then evaluates each member's CMI given Selected − {anchor} = {other} and finds
+    ``clean_member`` dominates -> member-swap fires.
     """
     rng = np.random.default_rng(int(seed))
     latent = rng.standard_normal(n)
     other = rng.standard_normal(n)
-    # noisy_anchor: half-latent + half-other -> inflated unconditional
-    # MI with y (because y depends on both other and latent), but once
-    # ``other`` is in Selected, the conditional MI drops to just the
-    # noisier latent component.
+    # noisy_anchor: half-latent + half-other -> inflated unconditional MI with y (because y depends on both other and latent), but once ``other`` is in Selected, the
+    # conditional MI drops to just the noisier latent component.
     noisy_anchor = 0.7 * latent + 0.7 * other + 0.4 * rng.standard_normal(n)
     # clean_member: a cleaner copy of latent only.
     clean_member = latent + 0.05 * rng.standard_normal(n)
@@ -104,10 +93,8 @@ def _scenario_B_member_best(n: int = 2500, seed: int = 0):
 
 
 def _scenario_C_aggregate_best(n: int = 1500, seed: int = 0):
-    """Three near-duplicates of a single latent — the classic Layer
-    42/43 fixture. PC1 of the three dupes is a denoised average that
-    beats every individual member's CMI. Expected: ``branch ==
-    "aggregate"``.
+    """Three near-duplicates of a single latent — the classic Layer 42/43 fixture. PC1 of the three dupes is a denoised average that beats every individual member's
+    CMI. Expected: ``branch == "aggregate"``.
     """
     rng = np.random.default_rng(int(seed))
     latent = rng.standard_normal(n)
@@ -181,11 +168,9 @@ def _fit_mrmr(X, y, *, swap_method="auto"):
 
 @cache
 def _scenario_C_pca_pc1_fit():
-    """Cached fitted MRMR for ``_fit_mrmr(_scenario_C_aggregate_best(), swap_method="pca_pc1")``.
-    Shared between test_aggregate_branch_still_fires_on_three_dups and
-    test_aggregate_swap_records_branch_field -- both fit the identical
-    (default-seeded) scenario-C data with the identical config. Nothing
-    downstream mutates the fitted estimator in place.
+    """Cached fitted MRMR for ``_fit_mrmr(_scenario_C_aggregate_best(), swap_method="pca_pc1")``. Shared between test_aggregate_branch_still_fires_on_three_dups and
+    test_aggregate_swap_records_branch_field -- both fit the identical (default-seeded) scenario-C data with the identical config. Nothing downstream mutates the
+    fitted estimator in place.
     """
     X, y = _scenario_C_aggregate_best()
     return _fit_mrmr(X, y, swap_method="pca_pc1")
@@ -193,12 +178,9 @@ def _scenario_C_pca_pc1_fit():
 
 @cache
 def _scenario_C_default_npermutations20_fit():
-    """Cached fitted MRMR for the plain ``MRMR(..., full_npermutations=20, ...)``
-    config on ``_scenario_C_aggregate_best()``. Shared between
-    test_layer41_cluster_anchors_names_present and
-    test_transform_still_deterministic_with_layer45 -- both build the
-    identical config on the identical default-seeded data. Nothing
-    downstream mutates the fitted estimator in place.
+    """Cached fitted MRMR for the plain ``MRMR(..., full_npermutations=20, ...)`` config on ``_scenario_C_aggregate_best()``. Shared between
+    test_layer41_cluster_anchors_names_present and test_transform_still_deterministic_with_layer45 -- both build the identical config on the identical
+    default-seeded data. Nothing downstream mutates the fitted estimator in place.
     """
     from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -219,16 +201,12 @@ class TestLayer45_ScenarioA_NoSwap:
     """Scenario A: the anchor genuinely dominates its cluster, so no member-swap fires."""
 
     def test_anchor_best_no_swap_fires(self):
-        """Scenario A: the anchor genuinely dominates; no swap_log
-        entries written. ``n_swaps == 0`` and no aggregate column is
-        added to support_/feature_names_out.
-        """
+        """Scenario A: the anchor genuinely dominates; no swap_log entries written. ``n_swaps == 0`` and no aggregate column is added to support_/feature_names_out."""
         X, y = _scenario_A_anchor_best()
         m = _fit_mrmr(X, y)
         int((m.dcd_ or {}).get("n_swaps", 0))
-        # The contract: either no swap fires, or if a swap does fire
-        # it's NOT a member-swap that demotes the genuinely-best anchor.
-        # We tolerate aggregate-swap (denoising) but not member-swap.
+        # The contract: either no swap fires, or if a swap does fire it's NOT a member-swap that demotes the genuinely-best anchor. We tolerate aggregate-swap (denoising)
+        # but not member-swap.
         swap_log = (m.dcd_ or {}).get("swap_log", [])
         member_swaps = [e for e in swap_log if e.get("branch") == "member"]
         assert not member_swaps, "Scenario A (anchor genuinely best) must not fire a member-swap branch; got " + repr(member_swaps)
@@ -238,24 +216,18 @@ class TestLayer45_ScenarioB_MemberSwap:
     """Scenario B: a cluster member's CMI beats the greedily-picked anchor's, so a member-swap fires."""
 
     def test_member_branch_fires_when_member_dominates(self):
-        """Scenario B: a member's CMI > anchor's. With ``swap_method``
-        set to a non-aggregate-preferring method (uses pca_pc1 but on
-        a fixture where aggregate underperforms cleanest member), the
-        member-swap branch must fire AT LEAST once across runs we
-        sweep — or no swap fires (still better than wrong-anchor).
+        """Scenario B: a member's CMI > anchor's. With ``swap_method`` set to a non-aggregate-preferring method (uses pca_pc1 but on a fixture where aggregate
+        underperforms cleanest member), the member-swap branch must fire AT LEAST once across runs we sweep — or no swap fires (still better than wrong-anchor).
 
-        Critically, when ``branch == "member"``, the swap_log entry has
-        an empty ``aggregate_name`` and ``new_col_idx`` is an ORIGINAL
-        feature index (< pre-swap p), not a freshly-appended one.
+        Critically, when ``branch == "member"``, the swap_log entry has an empty ``aggregate_name`` and ``new_col_idx`` is an ORIGINAL feature index (< pre-swap p), not
+        a freshly-appended one.
         """
         X, y = _scenario_B_member_best()
         m = _fit_mrmr(X, y)
         swap_log = (m.dcd_ or {}).get("swap_log", [])
         # Filter to member-swap entries.
         member_entries = [e for e in swap_log if e.get("branch") == "member"]
-        # Either at least one member-swap fires (the desired Layer 45
-        # behaviour on this fixture), or - if none does - no aggregate
-        # swap demotes a better member either.
+        # Either at least one member-swap fires (the desired Layer 45 behaviour on this fixture), or - if none does - no aggregate swap demotes a better member either.
         if not member_entries:
             known_gap(
                 "(KG-5) end-to-end fit on scenario B forms no member swap (swap_log empty); the member branch is pinned by the direct evaluate_swap_candidate tests",
@@ -271,9 +243,7 @@ class TestLayer45_ScenarioB_MemberSwap:
             ), f"member-swap must only fire when member CMI > anchor CMI; got {entry}"
 
     def test_commit_swap_member_branch_updates_state_correctly(self):
-        """Drive the full ``evaluate_swap_candidate`` -> ``commit_swap``
-        flow on a hand-rigged noisy-anchor + clean-members fixture and
-        verify the post-commit state:
+        """Drive the full ``evaluate_swap_candidate`` -> ``commit_swap`` flow on a hand-rigged noisy-anchor + clean-members fixture and verify the post-commit state:
           - swap_log records the member branch with empty aggregate_name
           - selected_vars contains the member index (anchor replaced)
           - the new anchor is unpruned, old anchor is pruned
@@ -399,11 +369,8 @@ class TestLayer45_ScenarioC_AggregateSwap:
     """Scenario C: 3 near-duplicates -- the aggregate (PC1) branch still fires, preserving L42/L43."""
 
     def test_aggregate_branch_still_fires_on_three_dups(self):
-        """Scenario C: 3 near-duplicates. PC1 is a denoised average
-        that strictly beats every individual member's CMI. The
-        aggregate-swap branch must still fire (existing L42/L43
-        behaviour preserved) and the swap_log entry must record
-        ``branch == "aggregate"``.
+        """Scenario C: 3 near-duplicates. PC1 is a denoised average that strictly beats every individual member's CMI. The aggregate-swap branch must still fire (existing
+        L42/L43 behaviour preserved) and the swap_log entry must record ``branch == "aggregate"``.
         """
         m = _scenario_C_pca_pc1_fit()
         swap_log = (m.dcd_ or {}).get("swap_log", [])
@@ -415,9 +382,7 @@ class TestLayer45_ScenarioC_AggregateSwap:
             assert entry["aggregate_name"].startswith("_dcd_pc1_"), f"aggregate entry must carry _dcd_pc1_ name; got {entry}"
 
     def test_aggregate_swap_records_branch_field(self):
-        """Every aggregate-swap entry written to swap_log must include
-        ``branch == "aggregate"`` for downstream auditability.
-        """
+        """Every aggregate-swap entry written to swap_log must include ``branch == "aggregate"`` for downstream auditability."""
         m = _scenario_C_pca_pc1_fit()
         swap_log = (m.dcd_ or {}).get("swap_log", [])
         assert len(swap_log) > 0
@@ -435,11 +400,8 @@ class TestLayer45_DirectDecision:
     """Direct unit tests of evaluate_swap_candidate, bypassing screen_predictors."""
 
     def test_evaluate_returns_member_branch_when_member_dominates_aggregate(self):
-        """Directly drive ``evaluate_swap_candidate`` on a hand-crafted
-        state where one member has strictly higher CMI than every other
-        candidate. The returned ``SwapDecision`` must have
-        ``branch == "member"``, ``new_col_idx`` pointing at the dominant
-        member, and ``aggregate_name == ""``.
+        """Directly drive ``evaluate_swap_candidate`` on a hand-crafted state where one member has strictly higher CMI than every other candidate. The returned
+        ``SwapDecision`` must have ``branch == "member"``, ``new_col_idx`` pointing at the dominant member, and ``aggregate_name == ""``.
         """
         from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
             DCDState,
@@ -511,16 +473,14 @@ class TestLayer45_DirectDecision:
         state.member_to_anchor[3] = 1
         state.pool_pruned_mask[2] = True
         state.pool_pruned_mask[3] = True
-        # No conditioning context (S_minus_anchor empty) so MI is
-        # unconditional — clean copies will dominate the noisy anchor.
+        # No conditioning context (S_minus_anchor empty) so MI is unconditional — clean copies will dominate the noisy anchor.
         decision = evaluate_swap_candidate(
             state,
             anchor=1,
             selected_vars=[1],
             target_y=np.array([0], dtype=np.int64),
         )
-        # Either a member-swap or an aggregate-swap must fire. If the
-        # member-swap fires, its new_col_idx is one of {2, 3}.
+        # Either a member-swap or an aggregate-swap must fire. If the member-swap fires, its new_col_idx is one of {2, 3}.
         assert decision.accept, (
             f"Expected the gate to fire on noisy-anchor + clean-members "
             f"fixture; got accept=False, "
@@ -538,10 +498,7 @@ class TestLayer45_DirectDecision:
             ), f"member-swap requires member_rel > anchor_rel * 1.05; got member={decision.member_relevance}, anchor={decision.anchor_relevance_in_ctx}"
 
     def test_evaluate_returns_none_branch_when_anchor_dominates(self):
-        """When the anchor's CMI strictly dominates every member's and
-        the aggregate's, ``evaluate_swap_candidate`` returns
-        ``accept=False`` with ``branch="none"``.
-        """
+        """When the anchor's CMI strictly dominates every member's and the aggregate's, ``evaluate_swap_candidate`` returns ``accept=False`` with ``branch="none"``."""
         from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
             DCDState,
             evaluate_swap_candidate,
@@ -615,11 +572,8 @@ class TestLayer45_DirectDecision:
             selected_vars=[1],
             target_y=np.array([0], dtype=np.int64),
         )
-        # When anchor genuinely dominates, the result is NOT accepted as
-        # a member-swap. Either accept=False (branch="none") or accept=True
-        # via the aggregate branch if averaging helps; the contract is
-        # only that no MEMBER-swap can fire when anchor strictly beats
-        # every member.
+        # When anchor genuinely dominates, the result is NOT accepted as a member-swap. Either accept=False (branch="none") or accept=True via the aggregate branch if
+        # averaging helps; the contract is only that no MEMBER-swap can fire when anchor strictly beats every member.
         if decision.accept and decision.branch == "member":
             pytest.fail(
                 f"member-swap fired even though anchor dominates: anchor_rel={decision.anchor_relevance_in_ctx}, member_rel={decision.member_relevance}"
@@ -635,10 +589,8 @@ class TestLayer45_Regression:
     """Layer 45's member-swap addition must not regress the Layers 41-44 DCD contracts."""
 
     def test_layer42_three_dups_threshold2_still_fires_swap(self):
-        """L42 contract: ``dcd_cluster_size_threshold=2`` on the 3-dups
-        fixture fires >= 1 swap. Layer 45's member-swap branch is
-        additive, so this assertion must still hold (either via
-        aggregate or member branch).
+        """L42 contract: ``dcd_cluster_size_threshold=2`` on the 3-dups fixture fires >= 1 swap. Layer 45's member-swap branch is additive, so this assertion must still
+        hold (either via aggregate or member branch).
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -661,9 +613,7 @@ class TestLayer45_Regression:
         assert "cluster_anchors_names" in m.dcd_, "L41 contract: cluster_anchors_names must be in dcd_ summary"
 
     def test_layer44_auto_pool_unchanged(self):
-        """L44 contract: the auto bake-off pool is still the 7-element
-        superset.
-        """
+        """L44 contract: the auto bake-off pool is still the 7-element superset."""
         from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
             _AUTO_METHOD_CANDIDATES,
         )
@@ -679,9 +629,7 @@ class TestLayer45_Regression:
         }
 
     def test_transform_still_deterministic_with_layer45(self):
-        """The transform must remain deterministic with Layer 45
-        active, regardless of which branch fired.
-        """
+        """The transform must remain deterministic with Layer 45 active, regardless of which branch fired."""
         X, _y, m = _scenario_C_default_npermutations20_fit()
         Xt1 = np.asarray(m.transform(X), dtype=np.float64)
         Xt2 = np.asarray(m.transform(X), dtype=np.float64)

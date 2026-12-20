@@ -35,9 +35,8 @@ from mlframe.metrics.core import (
 )
 from pyutilz.pythonlib import get_human_readable_set_size
 
-# _reporting imports us from its bottom (after constants + helpers are
-# bound at module top), so by the time Python resolves these names
-# ``_reporting`` is partially loaded and the symbols are already there.
+# _reporting imports us from its bottom (after constants + helpers are bound at module top), so by the time Python resolves these names ``_reporting`` is
+# partially loaded and the symbols are already there.
 from mlframe.utils.env_flags import env_flag
 
 from .._reporting_common import (
@@ -73,31 +72,21 @@ def report_regression_model_perf(
     n_features: int | None = None,
     plot_outputs: str | None = None,
     plot_dpi: int | None = None,
-    # Per-row weights for the headline MAE/RMSE/R2 metrics (the ones with a genuine weighted
-    # kernel: fast_mean_absolute_error / fast_root_mean_squared_error / fast_r2_score all accept
-    # sample_weight). MaxError has no weighted variant anywhere (matches sklearn's own
-    # max_error, which is likewise unweighted) and stays unweighted regardless. The 8 "extended"
-    # metrics (MBE/MAPE_mean/SMAPE/wMAPE/CV_RMSE/NSE/Pearson/ExplainedVariance) have no weighted
-    # kernel implementation anywhere in the codebase today, so they ALSO stay unweighted even
-    # when sample_weight is supplied -- see the fast-path branch below for exactly which metrics
-    # this affects. When set, the fast fused-block path is skipped (the fused kernel has no
-    # weighted variant) in favour of the individual weighted fast_* calls.
+    # Per-row weights for the headline MAE/RMSE/R2 metrics (the ones with a genuine weighted kernel: fast_mean_absolute_error / fast_root_mean_squared_error /
+    # fast_r2_score all accept sample_weight). MaxError has no weighted variant anywhere (matches sklearn's own max_error, which is likewise unweighted) and stays
+    # unweighted regardless. The 8 "extended" metrics (MBE/MAPE_mean/SMAPE/wMAPE/CV_RMSE/NSE/Pearson/ExplainedVariance) have no weighted kernel implementation
+    # anywhere in the codebase today, so they ALSO stay unweighted even when sample_weight is supplied -- see the fast-path branch below for exactly which metrics
+    # this affects. When set, the fast fused-block path is skipped (the fused kernel has no weighted variant) in favour of the individual weighted fast_* calls.
     sample_weight: np.ndarray | None = None,
     # audit-followup #2: train-y envelope for the collapse sensor.
-    # When supplied, the sensor's linear-extrapolation branch additionally
-    # checks pred range against the TRAIN-y range, not just the in-batch
-    # target range. Catches OOD-extrapolation that lands within the
-    # in-batch target envelope but far outside what the model was trained
-    # to produce.
+    # When supplied, the sensor's linear-extrapolation branch additionally checks pred range against the TRAIN-y range, not just the in-batch target range. Catches
+    # OOD-extrapolation that lands within the in-batch target envelope but far outside what the model was trained to produce.
     y_train_min: float | None = None,
     y_train_max: float | None = None,
     y_train_std: float | None = None,
-    # audit batch: precomputed MASE naive-MAE scale + the
-    # seasonality used to compute it. When both are set, the report
-    # stamps a MASE value into the metrics dict. ``naive_mae`` MUST be
-    # computed on the train-fold ONLY via the same seasonality, e.g.
-    # ``mlframe.metrics.core._naive_mae_kernel(y_train, seasonality)``,
-    # so the test/val MASE is honestly scaled against the train baseline.
+    # audit batch: precomputed MASE naive-MAE scale + the seasonality used to compute it. When both are set, the report stamps a MASE value into the metrics dict.
+    # ``naive_mae`` MUST be computed on the train-fold ONLY via the same seasonality, e.g. ``mlframe.metrics.core._naive_mae_kernel(y_train, seasonality)``, so the
+    # test/val MASE is honestly scaled against the train baseline.
     mase_naive_mae: float | None = None,
     mase_seasonality: int | None = None,
     reporting_config: Any = None,
@@ -106,8 +95,7 @@ def report_regression_model_perf(
     """
     Generate a detailed performance report for regression models.
 
-    Computes and optionally displays MAE, RMSE, MaxError, R^2 metrics,
-    scatter plots of predictions vs actuals, and fairness analysis.
+    Computes and optionally displays MAE, RMSE, MaxError, R^2 metrics, scatter plots of predictions vs actuals, and fairness analysis.
 
     Parameters
     ----------
@@ -205,42 +193,21 @@ def report_regression_model_perf(
 
 def _is_t_scale_composite_chart_name(model_name: Any) -> bool:
     """Whether ``model_name`` marks a T-scale composite chart, which the chart stage skips (the y-scale chart comes from the wrap pass)."""
-    # Composite-target reports compute MAE/RMSE/R2 on the T-scale
-    # residual (e.g. T = cbrt(y) - alpha*X for monres-cbrt-X), not
-    # on raw y. The numbers look unrelated to leaderboard quality
-    # and the scatter / residual-hist plots on T-space carry no
-    # useful information for the operator (the y-scale wrap pass
-    # emits its own ``[CompositeTargetEstimator] y-scale metrics``
-    # log block which IS comparable to raw-target reports).
-    # Default behaviour: skip the chart + per-target log block
-    # entirely for composite targets, emit one short line pointing
-    # at the y-scale source.
+    # Composite-target reports compute MAE/RMSE/R2 on the T-scale residual (e.g. T = cbrt(y) - alpha*X for monres-cbrt-X), not on raw y. The numbers look unrelated to
+    # leaderboard quality and the scatter / residual-hist plots on T-space carry no useful information for the operator (the y-scale wrap pass emits its own
+    # ``[CompositeTargetEstimator] y-scale metrics`` log block which IS comparable to raw-target reports).
+    # Default behaviour: skip the chart + per-target log block entirely for composite targets, emit one short line pointing at the y-scale source.
     #
-    # Detection: parse the embedded canonical composite target name
-    # via ``is_composite_target_name`` -- it recognises the
-    # registry-defined ``{target}-{transform_short}-{base}`` form
-    # for every known transform (and the legacy double-underscore
-    # variant). Robust against label-format drift; previously the
-    # gate was a ``"MTRESID="`` substring check that missed the
-    # ``MTRESID/MRTS=...`` combined-label form and let a misleading
-    # T-scale chart (R^2 = -44M observed in prod on a heavy-kurt
-    # addres composite) render. Token-name fallback retained so a
-    # caller emitting the MTRESID tag with a non-canonical target
-    # column (custom user composite) still hits the skip path.
-    # Override via env MLFRAME_KEEP_T_SCALE_COMPOSITE_REPORTS=1.
-    # the prior detector
-    # ``_has_mtresid_token OR is_composite_target_name(token)`` was
-    # over-broad. ``is_composite_target_name`` matches the COMPOSITE
-    # TARGET NAME (e.g. ``TVT-spline-TVT_prev``) which appears in
-    # BOTH T-scale charts (model_name contains MTRESID=) AND
-    # y-scale wrap-pass charts (model_name contains MTTR=).
-    # Combining the two predicates with OR accidentally skipped the
-    # y-scale charts too -- exactly the charts the operator wants
-    # to see for prediction-quality assessment on composite targets.
+    # Detection: parse the embedded canonical composite target name via ``is_composite_target_name`` -- it recognises the registry-defined
+    # ``{target}-{transform_short}-{base}`` form for every known transform (and the legacy double-underscore variant). Robust against label-format drift; previously
+    # the gate was a ``"MTRESID="`` substring check that missed the ``MTRESID/MRTS=...`` combined-label form and let a misleading T-scale chart (R^2 = -44M observed
+    # in prod on a heavy-kurt addres composite) render. Token-name fallback retained so a caller emitting the MTRESID tag with a non-canonical target column (custom
+    # user composite) still hits the skip path. Override via env MLFRAME_KEEP_T_SCALE_COMPOSITE_REPORTS=1. the prior detector ``_has_mtresid_token OR
+    # is_composite_target_name(token)`` was over-broad. ``is_composite_target_name`` matches the COMPOSITE TARGET NAME (e.g. ``TVT-spline-TVT_prev``) which appears in
+    # BOTH T-scale charts (model_name contains MTRESID=) AND y-scale wrap-pass charts (model_name contains MTTR=). Combining the two predicates with OR accidentally
+    # skipped the y-scale charts too -- exactly the charts the operator wants to see for prediction-quality assessment on composite targets.
     #
-    # Fix: only the MTRESID label-substring marks a T-scale chart.
-    # The composite-target-name token by itself is NOT a T-scale
-    # marker (y-scale charts have it too).
+    # Fix: only the MTRESID label-substring marks a T-scale chart. The composite-target-name token by itself is NOT a T-scale marker (y-scale charts have it too).
     _model_name_str = str(model_name)
     return "MTRESID" in _model_name_str
 
@@ -345,22 +312,14 @@ def _report_regression_chart_stage(
     # Split the long title into three pieces.
     # - ``header_str``: split / model_name + [features/rows] -> figure SUPTITLE
     # - ``metrics_str``: MAE / RMSE / MaxError / R2 -> scatter (left) title
-    # - residual hypothesis (formerly tacked onto scatter) -> moved
-    #   entirely to the histogram (middle) panel by
-    #   ``plot_residual_diagnostics``.
+    # - residual hypothesis (formerly tacked onto scatter) -> moved entirely to the histogram (middle) panel by ``plot_residual_diagnostics``.
     n_cols = n_features if n_features is not None else (len(columns) if columns is not None and len(columns) > 0 else 0)
     nfeatures = f"{n_cols:_}F/" if n_cols > 0 else ""
     _is_t_scale_composite_chart = _is_t_scale_composite_chart_name(model_name)
-    # user pushback: a T-scale chart is useless to the
-    # operator -- they need a y-scale chart for THIS model that's
-    # comparable to raw-target charts. The y-scale chart for
-    # composite models is emitted by ``_phase_composite_wrapping``
-    # after the wrap pass (which has access to the wrapped predict()
-    # returning y-scale + the raw y target). HERE we just skip the
-    # T-scale residual chart (which is the only thing computable
-    # from the data this function sees).
-    # Override via env MLFRAME_KEEP_T_SCALE_COMPOSITE_REPORTS=1
-    # (kept for debugging the T-scale residual distribution).
+    # user pushback: a T-scale chart is useless to the operator -- they need a y-scale chart for THIS model that's comparable to raw-target charts. The y-scale chart
+    # for composite models is emitted by ``_phase_composite_wrapping`` after the wrap pass (which has access to the wrapped predict() returning y-scale + the raw y
+    # target). HERE we just skip the T-scale residual chart (which is the only thing computable from the data this function sees). Override via env
+    # MLFRAME_KEEP_T_SCALE_COMPOSITE_REPORTS=1 (kept for debugging the T-scale residual distribution).
     if _is_t_scale_composite_chart and not env_flag("MLFRAME_KEEP_T_SCALE_COMPOSITE_REPORTS"):
         logger.info(
             "%s %s: T-scale chart skipped here; y-scale chart for this " "model is emitted by [CompositeTargetEstimator] wrap-pass.",
@@ -370,14 +329,9 @@ def _report_regression_chart_stage(
         return True
     _scale_tag = " [T-scale residual]" if _is_t_scale_composite_chart else ""
     header_str = report_title + " " + model_name + f" [{nfeatures}{get_human_readable_set_size(len(targets))} rows]" + _scale_tag
-    # audit batch: token-based regression title.
-    # The legacy hardcoded "MAE/RMSE/MaxError/R2" string is now a
-    # special case of the token loop. The renderable token set is
-    # DEFAULT_REGRESSION_TITLE_TOKENS (defined below); callers can
-    # override via reporting_config.regression_title_metrics_tokens.
-    # Keeping the historical 4 tokens AS-IS in the default means no
-    # operator-visible change on existing charts; new tokens (RMSLE,
-    # SMAPE, Spearman, MBE, Pearson, MAPE_mean, MdAPE) opt-in.
+    # audit batch: token-based regression title. The legacy hardcoded "MAE/RMSE/MaxError/R2" string is now a special case of the token loop. The renderable token set
+    # is DEFAULT_REGRESSION_TITLE_TOKENS (defined below); callers can override via reporting_config.regression_title_metrics_tokens. Keeping the historical 4 tokens
+    # AS-IS in the default means no operator-visible change on existing charts; new tokens (RMSLE, SMAPE, Spearman, MBE, Pearson, MAPE_mean, MdAPE) opt-in.
     _reg_tokens, _render_regression_token = _regression_title_tokens(
         reporting_config=reporting_config,
         MAE=MAE,
@@ -523,20 +477,15 @@ def _report_regression_mo_step2_frags_render_regression(
     _frags = [_render_regression_token(t) for t in _reg_tokens]
     metrics_str = " ".join(f for f in _frags if f)
     if _is_t_scale_composite_chart:
-        # Make the scale obvious in the metric block too -- a glance
-        # at the chart should not let RMSE=6 on T-space register as
-        # "competitive with leaderboard" when y-scale RMSE may be 100x.
+        # Make the scale obvious in the metric block too -- a glance at the chart should not let RMSE=6 on T-space register as "competitive with leaderboard" when y-scale
+        # RMSE may be 100x.
         metrics_str = f"(T-scale) {metrics_str}"
     # ``title`` retained for the (deprecated) print-report path that still concatenates everything for stdout. Charts use the split.
     title = header_str + "\n " + metrics_str  # noqa: F841 -- see comment above
 
-    # For (N, K) multilabel-as-regression
-    # targets the scatter plot below would do
-    # ``np.argsort(preds[idx])`` on a 2-D array (which sorts rows
-    # element-wise instead of by-row), then ``plt.scatter`` would
-    # emit K overlapping point clouds with no visual separation.
-    # Skip the plot when targets are 2-D -- title metrics already
-    # carry the per-output-aggregated MAE/RMSE/R2.
+    # For (N, K) multilabel-as-regression targets the scatter plot below would do ``np.argsort(preds[idx])`` on a 2-D array (which sorts rows element-wise instead of
+    # by-row), then ``plt.scatter`` would emit K overlapping point clouds with no visual separation. Skip the plot when targets are 2-D -- title metrics already carry
+    # the per-output-aggregated MAE/RMSE/R2.
     _is_multioutput = (st.targets_arr.ndim > 1 and st.targets_arr.shape[1] > 1) or (st.preds_arr.ndim > 1 and st.preds_arr.shape[1] > 1)
     _report_regression__carry_per_output_aggregated(
         _is_multioutput,
@@ -572,35 +521,26 @@ def _report_regression_mo_step1_st_targets_arr(st, mase_naive_mae, model_name, _
             )
             from mlframe.metrics.regression import fast_rmspe, fast_logcosh_loss
 
-            # RMSLE only on non-negative targets; otherwise NaN is the right
-            # signal (the metric isn't defined and the kernel warns).
+            # RMSLE only on non-negative targets; otherwise NaN is the right signal (the metric isn't defined and the kernel warns).
             if (st.targets_arr >= 0).all() and (st.preds_arr >= 0).all():
                 _ext_RMSLE = fast_rmsle(st.targets_arr, st.preds_arr)
             _ext_MdAPE = fast_mdape(st.targets_arr, st.preds_arr)
             _ext_Spearman = fast_spearman_corr(st.targets_arr, st.preds_arr)
-            # Kendall + C-index are O(N log N) (scipy fallback for N>5000);
-            # cap at 50k rows to bound the report cost - above that they
-            # dominate the whole evaluation pass.
+            # Kendall + C-index are O(N log N) (scipy fallback for N>5000); cap at 50k rows to bound the report cost - above that they dominate the whole evaluation pass.
             if st.targets_arr.shape[0] <= 50_000:
                 _ext_Kendall = fast_kendall_tau(st.targets_arr, st.preds_arr)
-                # C-index is NOT (tau_b + 1) / 2 once preds carry ties (common for tree-ensemble
-                # scores): tau-b's denominator is the geometric mean of pairs-not-tied-in-targets
-                # and pairs-not-tied-in-preds, while the C-index denominator is pairs-not-tied-in-
-                # targets alone -- the two formulas only coincide in the fully tie-free case. Call
-                # fast_concordance_index directly (its own O(N log N) Fenwick-tree kernel, same
-                # complexity class as fast_kendall_tau's scipy fallback, so no perf regression).
+                # C-index is NOT (tau_b + 1) / 2 once preds carry ties (common for tree-ensemble scores): tau-b's denominator is the geometric mean of pairs-not-tied-in-targets
+                # and pairs-not-tied-in-preds, while the C-index denominator is pairs-not-tied-in-targets alone -- the two formulas only coincide in the fully tie-free case. Call
+                # fast_concordance_index directly (its own O(N log N) Fenwick-tree kernel, same complexity class as fast_kendall_tau's scipy fallback, so no perf regression).
                 _ext_Cindex = fast_concordance_index(st.targets_arr, st.preds_arr)
-            # Huber loss: delta=1.0 default (callers can override via
-            # ReportingConfig in a future iteration). Pure 1-pass kernel.
+            # Huber loss: delta=1.0 default (callers can override via ReportingConfig in a future iteration). Pure 1-pass kernel.
             _ext_Huber = fast_huber_loss(st.targets_arr, st.preds_arr, delta=1.0)
             # RMSPE (Rossmann metric): scale-free squared-relative error over non-zero targets. LogCosh: overflow-safe
             # smooth loss. Both are (y_true, y_pred)-only kernels, so they slot in beside the other non-fused extras.
             st._ext_RMSPE = fast_rmspe(st.targets_arr, st.preds_arr)
             st._ext_LogCosh = fast_logcosh_loss(st.targets_arr, st.preds_arr)
-            # MASE: only when the caller pre-supplied the train-fold naive-MAE
-            # scale (we don't have the full y_train array here, only summary
-            # stats). Scale is MAE_naive(y_train, seasonality); the caller
-            # MUST compute it on TRAIN ONLY to keep the scaling honest.
+            # MASE: only when the caller pre-supplied the train-fold naive-MAE scale (we don't have the full y_train array here, only summary stats). Scale is
+            # MAE_naive(y_train, seasonality); the caller MUST compute it on TRAIN ONLY to keep the scaling honest.
             if mase_naive_mae is not None and mase_naive_mae > 0:
                 st._ext_MASE = float(np.mean(np.abs(st.targets_arr - st.preds_arr))) / float(mase_naive_mae)
         except (ValueError, TypeError, FloatingPointError) as _ext_err:
@@ -640,14 +580,9 @@ def _report_regression__carry_per_output_aggregated(
     else:
         _audit = _residual_audit  # reuse pre-computed audit
 
-        # When ReportingConfig.plot_outputs is set
-        # (default ``"plotly[html,png]"``), bypass the inline
-        # matplotlib block and route through the FigureSpec / DSL
-        # pipeline so plotly + matplotlib emit per the user's
-        # config. The DSL builder lives at
-        # ``mlframe/reporting/charts/regression.py``. The audit-failure
-        # (``_audit is None``) case routes through the spec path too --
-        # the composer renders without an audit (the hist Normal overlay
+        # When ReportingConfig.plot_outputs is set (default ``"plotly[html,png]"``), bypass the inline matplotlib block and route through the FigureSpec / DSL pipeline so
+        # plotly + matplotlib emit per the user's config. The DSL builder lives at ``mlframe/reporting/charts/regression.py``. The audit-failure (``_audit is None``) case
+        # routes through the spec path too -- the composer renders without an audit (the hist Normal overlay
         # + hypothesis text are simply omitted), so a failed audit no
         # longer downgrades the chart to the extension-less legacy save.
         from mlframe.training.reporting._reporting_regression._carry_plots import _render_per_output_plots
@@ -657,25 +592,18 @@ def _report_regression__carry_per_output_aggregated(
 def _report_regression__print_report(print_report, model_name, report_title, MAE, report_ndigits, RMSE, MaxError, R2, _residual_audit, _audit_log_enabled):
     """Block of report_regression_model_perf starting at ``if print_report:``."""
     if print_report:
-        # Route through logger so file handlers (e.g.
-        # pyutilz.logginglib.init_logging) capture the report block.
-        # Pre-fix: bare print() bypassed the logging system entirely
-        # -> cell output ok but file handler not. Operators using
-        # init_logging in jupyter notebooks lost the metric blocks
-        # from on-disk logs.
+        # Route through logger so file handlers (e.g. pyutilz.logginglib.init_logging) capture the report block.
+        # Pre-fix: bare print() bypassed the logging system entirely -> cell output ok but file handler not. Operators using init_logging in jupyter notebooks lost the
+        # metric blocks from on-disk logs.
         from mlframe.training._format import format_metric as _fmt
 
         # Annotate composite-target reports as T-scale. Composite targets carry ``MTRESID=`` in the model_name (stamped by ``select_target``); this indicates the printed metrics live on the RESIDUAL scale, not the raw y-scale. The wrap pass separately emits y-scale numbers via ``[CompositeTargetEstimator] ... y-scale metrics:`` so the operator can compare apples-to-apples with raw-target reports.
         # Same predicate as the chart-skip gate (one definition, 41-F42): only the ``MTRESID`` token marks a T-scale chart; the composite-target NAME is on y-scale charts too.
         _is_t_scale_composite = _is_t_scale_composite_chart_name(model_name)
-        # a composite target's MAE/RMSE/R2 are in the
-        # residual/composite scale, NOT the original-target scale, so they are
-        # NOT comparable to the raw-target leaderboard. The user requires that
-        # NO composite-scale number ever reaches the log/chart -- only the
-        # original (y) scale. We therefore SUPPRESS the numeric metric line
-        # for composite targets here; the y-scale metrics for the same model
-        # are emitted by the [CompositeTargetEstimator] wrap-pass. (The
-        # T-scale chart is already skipped upstream by the MTRESID gate.)
+        # a composite target's MAE/RMSE/R2 are in the residual/composite scale, NOT the original-target scale, so they are NOT comparable to the raw-target leaderboard.
+        # The user requires that NO composite-scale number ever reaches the log/chart -- only the original (y) scale. We therefore SUPPRESS the numeric metric line for
+        # composite targets here; the y-scale metrics for the same model are emitted by the [CompositeTargetEstimator] wrap-pass. (The T-scale chart is already skipped
+        # upstream by the MTRESID gate.)
         if _is_t_scale_composite:
             _report_lines = [
                 report_title + " " + model_name,
@@ -686,12 +614,9 @@ def _report_regression__print_report(print_report, model_name, report_title, MAE
                 ),
             ]
         else:
-            # One-line metrics in the log block.
-            # Reuses the SAME ``metrics_str`` formula the chart title carries
-            # (``MAE=... RMSE=... MaxError=... R2=...`` separated by spaces) so
-            # the log line is immediately searchable / regex-friendly and the
-            # chart + log show the same string. Previous layout emitted 4
-            # separate ``MAE: ...`` lines, padding production logs needlessly.
+            # One-line metrics in the log block. Reuses the SAME ``metrics_str`` formula the chart title carries (``MAE=... RMSE=... MaxError=... R2=...`` separated by
+            # spaces) so the log line is immediately searchable / regex-friendly and the chart + log show the same string. Previous layout emitted 4 separate ``MAE: ...``
+            # lines, padding production logs needlessly.
             _metrics_one_line = (
                 f"MAE={_fmt(MAE, report_ndigits)}"
                 f" RMSE={_fmt(RMSE, report_ndigits)}"
@@ -702,21 +627,16 @@ def _report_regression__print_report(print_report, model_name, report_title, MAE
                 report_title + " " + model_name,
                 _metrics_one_line,
             ]
-        # Residual-audit VERDICT TEXT is gated on the suite flag.
-        # The audit is still computed above (so the chart panels stay
-        # populated); only the multi-line text block here is suppressed when
-        # ``behavior_config.report_residual_audit=False``. Also suppressed for
-        # composite targets: the audit residuals are on the composite scale.
+        # Residual-audit VERDICT TEXT is gated on the suite flag. The audit is still computed above (so the chart panels stay populated); only the multi-line text block
+        # here is suppressed when ``behavior_config.report_residual_audit=False``. Also suppressed for composite targets: the audit residuals are on the composite scale.
         if _residual_audit is not None and _audit_log_enabled and not _is_t_scale_composite:
             from mlframe.training.targets import (
                 format_residual_audit_report as _fmt_residual_audit,
             )
 
             _report_lines.append(_fmt_residual_audit(_residual_audit))
-        # Single multi-line logger.info call so the file handler picks
-        # up one record per report block (vs N records for the original
-        # per-line prints). Cell renderers join multiline messages
-        # cleanly under one record.
+        # Single multi-line logger.info call so the file handler picks up one record per report block (vs N records for the original per-line prints). Cell renderers join
+        # multiline messages cleanly under one record.
         logger.info("\n".join(_report_lines))
 
 

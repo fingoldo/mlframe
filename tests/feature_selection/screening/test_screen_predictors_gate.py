@@ -1,10 +1,9 @@
 """Unit coverage for ``_screen_predictors_gate.py``'s ``compute_selection_gate`` / ``build_dcd_state``.
 
-X_TEST_COVERAGE_QUALITY-5 fix (mrmr_audit_2026-07-22): this module had zero test references anywhere
-in the suite despite implementing the core greedy screen's accept/reject decision (absolute floor,
-relative-to-first floor, Miller-Madow cardinality-bias correction, maxT-FDR floor) and the Dynamic
-Cluster Discovery state constructor. Both are pure functions w.r.t. their explicit arguments (per the
-module's own docstring), so they are directly unit-testable without a full ``MRMR.fit()``.
+X_TEST_COVERAGE_QUALITY-5 fix (mrmr_audit_2026-07-22): this module had zero test references anywhere in the suite despite implementing the core greedy screen's
+accept/reject decision (absolute floor, relative-to-first floor, Miller-Madow cardinality-bias correction, maxT-FDR floor) and the Dynamic Cluster Discovery
+state constructor. Both are pure functions w.r.t. their explicit arguments (per the module's own docstring), so they are directly unit-testable without a full
+``MRMR.fit()``.
 """
 
 from __future__ import annotations
@@ -93,9 +92,8 @@ def test_cardinality_bias_correction_not_applied_to_joints():
 
 
 def test_relative_to_first_floor_rejects_trailing_noise():
-    """From the 2nd selected feature onward, a gain far below ``min_relevance_gain_relative_to_first``
-    times the max corrected gain among already-accepted predictors fails, even if it clears the
-    absolute floor."""
+    """From the 2nd selected feature onward, a gain far below ``min_relevance_gain_relative_to_first`` times the max corrected gain among already-accepted predictors
+    fails, even if it clears the absolute floor."""
     predictors = [{"gain": 0.20, "indices": (0,)}]
     passes, _ = compute_selection_gate(
         **_base_kwargs(
@@ -110,8 +108,7 @@ def test_relative_to_first_floor_rejects_trailing_noise():
 
 
 def test_relative_to_first_floor_accepts_comparable_signal():
-    """A candidate whose gain is comparable to the strongest already-selected predictor clears the
-    relative floor."""
+    """A candidate whose gain is comparable to the strongest already-selected predictor clears the relative floor."""
     predictors = [{"gain": 0.20, "indices": (0,)}]
     passes, _ = compute_selection_gate(
         **_base_kwargs(
@@ -132,8 +129,7 @@ def test_relative_floor_uses_max_not_first_when_correction_active():
         {"gain": 0.30, "indices": (0,)},  # weaker first pick
         {"gain": 0.60, "indices": (1,)},  # stronger second pick
     ]
-    # 50% of the max (0.60) = 0.30; a candidate at 0.25 must fail even though it would pass
-    # against the first predictor's own 0.30 * 0.5 = 0.15 floor.
+    # 50% of the max (0.60) = 0.30; a candidate at 0.25 must fail even though it would pass against the first predictor's own 0.30 * 0.5 = 0.15 floor.
     passes, _ = compute_selection_gate(
         **_base_kwargs(
             best_gain=0.25,
@@ -147,9 +143,8 @@ def test_relative_floor_uses_max_not_first_when_correction_active():
 
 
 def test_fdr_gain_floor_rejects_below_chance_ceiling():
-    """The maxT-FDR floor compares the candidate's cached MARGINAL MI (not the conditional gain) against
-    a permutation-null chance ceiling for order-1 single candidates; a marginal MI below it fails even
-    when the (possibly conditioning-inflated) conditional gain would otherwise pass."""
+    """The maxT-FDR floor compares the candidate's cached MARGINAL MI (not the conditional gain) against a permutation-null chance ceiling for order-1 single
+    candidates; a marginal MI below it fails even when the (possibly conditioning-inflated) conditional gain would otherwise pass."""
     passes, _ = compute_selection_gate(
         **_base_kwargs(
             best_gain=0.20,  # clears the absolute floor on its own
@@ -163,8 +158,7 @@ def test_fdr_gain_floor_rejects_below_chance_ceiling():
 
 
 def test_fdr_gain_floor_ignored_for_joint_candidates():
-    """The FDR floor only applies to single-index (order-1) candidates; a multi-index candidate is
-    unaffected regardless of ``cached_MIs`` contents."""
+    """The FDR floor only applies to single-index (order-1) candidates; a multi-index candidate is unaffected regardless of ``cached_MIs`` contents."""
     passes, _ = compute_selection_gate(
         **_base_kwargs(
             best_gain=0.50,
@@ -189,8 +183,7 @@ def test_build_dcd_state_returns_none_when_not_enabled():
 
 
 def test_build_dcd_state_falls_back_to_none_on_init_failure(monkeypatch):
-    """DCD is an opt-in accelerator: any exception constructing the state must fall back to ``None``
-    (legacy path), never propagate."""
+    """DCD is an opt-in accelerator: any exception constructing the state must fall back to ``None`` (legacy path), never propagate."""
     import mlframe.feature_selection.filters._dynamic_cluster_discovery as dcd_mod
 
     def _raiser(**kwargs):

@@ -1,10 +1,8 @@
 """Numerical-stability regression test for ``bayesian_alpha_fit``.
 
-Pre-fix the OLS step used ``np.linalg.inv(XtX)``; a near-constant ``base`` makes ``XtX``
-ill-conditioned (cond ~1e16) WITHOUT being exactly singular, so ``inv`` did not raise the
-``LinAlgError`` that routes to the degenerate fallback. It instead returned a (X'X)^-1 with
-~1e13 diagonal entries, exploding the posterior variances and yielding a meaningless
-alpha_mean. The lstsq pseudo-inverse keeps the inverse bounded.
+Pre-fix the OLS step used ``np.linalg.inv(XtX)``; a near-constant ``base`` makes ``XtX`` ill-conditioned (cond ~1e16) WITHOUT being exactly singular, so ``inv``
+did not raise the ``LinAlgError`` that routes to the degenerate fallback. It instead returned a (X'X)^-1 with ~1e13 diagonal entries, exploding the posterior
+variances and yielding a meaningless alpha_mean. The lstsq pseudo-inverse keeps the inverse bounded.
 """
 
 from __future__ import annotations

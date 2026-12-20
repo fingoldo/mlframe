@@ -185,9 +185,8 @@ def _modules(cp: Any, real: str) -> tuple:
 
 
 def column_draw_stats_dev(partialled: tuple, q: np.ndarray, r: np.ndarray, curvature: np.ndarray, gate: np.ndarray, seed: int) -> Any:
-    """``draw(k, signs=None)`` -> ``(max_gains (k,), omnibus (k,))`` as host double arrays, the device version of the batch draw of
-    ``_test_column``. ``partialled`` is ``_partialled(forms, x, q)`` (host). ``signs`` (``(n, k)`` of +-1) is given by the parity test, else the
-    card draws the signs with the fused generator."""
+    """``draw(k, signs=None)`` -> ``(max_gains (k,), omnibus (k,))`` as host double arrays, the device version of the batch draw of ``_test_column``. ``partialled`` is
+    ``_partialled(forms, x, q)`` (host). ``signs`` (``(n, k)`` of +-1) is given by the parity test, else the card draws the signs with the fused generator."""
     import cupy as cp
     from ._fe_gpu_batch._devices import crit_float_dtype
     # Intentional float64: statistic kept in double precision for the selection comparison
@@ -196,10 +195,9 @@ def column_draw_stats_dev(partialled: tuple, q: np.ndarray, r: np.ndarray, curva
     # Intentional float64: statistic kept in double precision for the selection comparison
     NP = np.float32 if real == "float" else np.float64
 
-    # Intentional float64: the null maxima and the omnibus are compared with float64 observed shares and p-values
-    # only the identity and the gated forms enter the device products: the ungated columns were multiplied and never read (the GEMM is FP64,
-    # the GeForce card runs it at 1/32 of the single rate, so its cost is the column count), and the compacted layout makes the gated
-    # forms contiguous for the reduction (gate_idx becomes arange)
+    # Intentional float64: the null maxima and the omnibus are compared with float64 observed shares and p-values only the identity and the gated forms enter the
+    # device products: the ungated columns were multiplied and never read (the GEMM is FP64, the GeForce card runs it at 1/32 of the single rate, so its cost is the
+    # column count), and the compacted layout makes the gated forms contiguous for the reduction (gate_idx becomes arange)
     gate_b = np.asarray(gate, dtype=bool)
     keep = np.concatenate([[0], 1 + np.flatnonzero(gate_b)]).astype(np.int64)
     # the host partials are float64: one upload of all candidate columns, then the gated gather and the criterion-type cast run on the card

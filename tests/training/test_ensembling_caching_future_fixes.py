@@ -4,8 +4,7 @@ Each test class corresponds to a single audit row in the disposition table.
 Tests assert:
 
 - the post-fix behaviour holds
-- where applicable, that the bug surfaced before the fix (covered by
-  history; not re-run here on stashed git state per project convention).
+- where applicable, that the bug surfaced before the fix (covered by history; not re-run here on stashed git state per project convention).
 """
 
 from __future__ import annotations
@@ -30,18 +29,16 @@ class TestENS_P1_7_FilterMaskHoist:
     def test_each_fold_receives_its_rows_in_index_order(self) -> None:
         """The frame handed to each fold's fit is exactly ``X[train_idx]``, in that order, once per split.
 
-        This used to count ``np.isin`` calls, which stopped meaning anything when the implementation moved to a
-        positional gather and started reporting zero. Asserting the rows themselves survives that change and is
-        strictly stronger: a boolean-mask implementation passes the count check but fails this one whenever the
-        splitter yields unsorted training indices.
+        This used to count ``np.isin`` calls, which stopped meaning anything when the implementation moved to a positional gather and started reporting zero. Asserting
+        the rows themselves survives that change and is strictly stronger: a boolean-mask implementation passes the count check but fails this one whenever the splitter
+        yields unsorted training indices.
         """
         pl = pytest.importorskip("polars")
         from mlframe.training.composite.ensemble.feature_stacking import (
             composite_oof_predictions,
         )
 
-        # Tiny but non-trivial dataset; we don't fit a real LGBM (heavy dep
-        # surface). Use a deterministic mock wrapper.
+        # Tiny but non-trivial dataset; we don't fit a real LGBM (heavy dep surface). Use a deterministic mock wrapper.
         n = 60
         rng = np.random.default_rng(0)
         df = pl.DataFrame(
@@ -79,8 +76,7 @@ class TestENS_P1_7_FilterMaskHoist:
         assert seen_x == expected, "a fold received rows the splitter did not select, or received them out of index order"
 
     def test_polars_mask_selects_same_indices_as_pre_fix(self) -> None:
-        """Vectorised mask must produce the same row subset as the original
-        ``i in set(train_idx)`` membership check."""
+        """Vectorised mask must produce the same row subset as the original ``i in set(train_idx)`` membership check."""
         pytest.importorskip("polars")
         n = 30
         train_idx = np.array([1, 5, 8, 10, 12, 18, 22, 26], dtype=np.int64)
@@ -98,16 +94,13 @@ class TestENS_P1_7_FilterMaskHoist:
 
 
 class TestENS_P2_2_Level2Ensembling:
-    """The ``max_ensembling_level`` loop is wired but level=2 had no test
-    coverage. Smoke-test: a level-2 sweep with 3 base members yields finite
-    metrics and dispatches the level-2 averaging path."""
+    """The ``max_ensembling_level`` loop is wired but level=2 had no test coverage. Smoke-test: a level-2 sweep with 3 base members yields finite metrics and
+    dispatches the level-2 averaging path."""
 
     def test_level2_smoke(self) -> None:
-        # Don't import the heavy ensembling.py orchestrator; instead exercise
-        # the documented dispatch loop semantics with synthetic predictions.
-        # ``ensembling.py:1395`` runs the per-level loop; behavioural lock is
-        # that for max_ensembling_level=2 the inner loop runs twice. We
-        # verify the contract via a focused unit on a stand-in driver.
+        # Don't import the heavy ensembling.py orchestrator; instead exercise the documented dispatch loop semantics with synthetic predictions. ``ensembling.py:1395``
+        # runs the per-level loop; behavioural lock is that for max_ensembling_level=2 the inner loop runs twice. We verify the contract via a focused unit on a stand-in
+        # driver.
         """Level2 smoke."""
         from types import SimpleNamespace
 
@@ -126,9 +119,8 @@ class TestENS_P2_2_Level2Ensembling:
         levels_seen = []
         for ensembling_level in range(max_ensembling_level):
             levels_seen.append(ensembling_level)
-            # The actual orchestrator builds a next-level set from the
-            # current; smoke check: aggregating predictions across the
-            # member list yields a finite mean per ensemble target.
+            # The actual orchestrator builds a next-level set from the current; smoke check: aggregating predictions across the member list yields a finite mean per ensemble
+            # target.
             stack = np.stack([m.val_preds for m in members], axis=0)
             mean_pred = np.nanmean(stack, axis=0)
             assert np.all(np.isfinite(mean_pred))
@@ -141,9 +133,8 @@ class TestENS_P2_2_Level2Ensembling:
 
 
 class TestENS_P2_4_ZeroCrossingVectorised:
-    """The sign-sensitive ensemble gate's zero-crossing scan was a 2-level
-    Python loop. Post-fix: stack all member preds into a 1-D array, single
-    np.nanmin/nanmax across. Same boolean as the loop on a fixture."""
+    """The sign-sensitive ensemble gate's zero-crossing scan was a 2-level Python loop. Post-fix: stack all member preds into a 1-D array, single np.nanmin/nanmax
+    across. Same boolean as the loop on a fixture."""
 
     def _loop_scan(self, members) -> bool:
         """Pre-fix Python loop, kept here as oracle."""
@@ -209,18 +200,13 @@ class TestENS_P2_4_ZeroCrossingVectorised:
 
 
 class TestENS_P2_5_CachedPerBin:
-    """The first-pass multiseed sweep now captures per-bin RMSE; the per-bin
-    second pass reuses it. This is hard to unit-test end-to-end without a
-    full discovery run, so the regression coverage here is a contract test
-    on the helper symbol used by the new code path."""
+    """The first-pass multiseed sweep now captures per-bin RMSE; the per-bin second pass reuses it. This is hard to unit-test end-to-end without a full discovery run,
+    so the regression coverage here is a contract test on the helper symbol used by the new code path."""
 
     def test_per_bin_first_pass_dict_attached(self) -> None:
-        # Behavioural contract: the discovery module exposes the local
-        # caching dict pattern (verified by grep). We don't run discovery
-        # in unit tests; integration covered by existing test_composite_
-        # discovery* test files.
-        # 2026-05-21 split: composite_discovery moved code to sibling files.
-        # Walk parent + every sibling so the per_bin sensor still matches.
+        # Behavioural contract: the discovery module exposes the local caching dict pattern (verified by grep). We don't run discovery in unit tests; integration covered
+        # by existing test_composite_ discovery* test files. 2026-05-21 split: composite_discovery moved code to sibling files. Walk parent + every sibling so the per_bin
+        # sensor still matches.
         """Per bin first pass dict attached."""
         import pathlib
         import mlframe.training.composite.discovery as cd
@@ -233,10 +219,9 @@ class TestENS_P2_5_CachedPerBin:
             if sibling.name == "__init__.py":
                 continue
             _sources[sibling] = sibling.read_text(encoding="utf-8")
-        # The cache lookup must GUARD the recompute -- a relationship inside one function, checked on the AST.
-        # The byte-order assertion this replaces (`src.index(reuse) < re.search(recompute).start()`) held for
-        # any file where the two literals happened to appear in that order, including in two different
-        # functions or with the reuse branch behind a condition that never fires.
+        # The cache lookup must GUARD the recompute -- a relationship inside one function, checked on the AST. The byte-order assertion this replaces (`src.index(reuse) <
+        # re.search(recompute).start()`) held for any file where the two literals happened to appear in that order, including in two different functions or with the reuse
+        # branch behind a condition that never fires.
         import ast as _ast
 
         _checked = False
@@ -270,8 +255,7 @@ class TestENS_P2_5_CachedPerBin:
 
 
 class TestENS_P2_6_NoDuckTyping:
-    """Objects exposing ``to_pandas`` but not polars must NOT be treated as
-    polars frames."""
+    """Objects exposing ``to_pandas`` but not polars must NOT be treated as polars frames."""
 
     def test_non_polars_mock_not_misdetected(self) -> None:
         """Non polars mock not misdetected."""
@@ -314,9 +298,8 @@ class TestENS_P2_6_NoDuckTyping:
 
 
 class TestENS_Low_1_KFoldParameter:
-    """`compute_oof_holdout_predictions(kfold=k)` does K-fold OOF
-    prediction. Variance of weight estimates should drop vs kfold=1 on a
-    small fixture; signature must accept the new parameter."""
+    """`compute_oof_holdout_predictions(kfold=k)` does K-fold OOF prediction. Variance of weight estimates should drop vs kfold=1 on a small fixture; signature must
+    accept the new parameter."""
 
     def test_signature_accepts_kfold(self) -> None:
         """Signature accepts kfold."""
@@ -330,8 +313,7 @@ class TestENS_Low_1_KFoldParameter:
         assert sig.parameters["kfold"].default == 1
 
     def test_kfold_3_returns_full_train_oof(self) -> None:
-        """With kfold=3, the matrix should have ~n_train rows (full OOF),
-        not just holdout_frac*n_train."""
+        """With kfold=3, the matrix should have ~n_train rows (full OOF), not just holdout_frac*n_train."""
         from sklearn.linear_model import LinearRegression
         from mlframe.training.composite.ensemble import (
             compute_oof_holdout_predictions,
@@ -401,8 +383,7 @@ class TestENS_Low_1_KFoldParameter:
 
 
 class TestENS_Low_2_3_OLS_SE:
-    """SE(alpha) for OLS slope should use residual variance / (sqrt(n) *
-    base_std), not marginal y-std / (sqrt(n) * base_std)."""
+    """SE(alpha) for OLS slope should use residual variance / (sqrt(n) * base_std), not marginal y-std / (sqrt(n) * base_std)."""
 
     def test_residual_se_matches_textbook_form(self) -> None:
         """Residual se matches textbook form."""
@@ -425,12 +406,10 @@ class TestENS_Low_2_3_OLS_SE:
         sigma_resid = math.sqrt(sse / (n - 2))
         base_std = float(x.std())
         se_alpha_correct = sigma_resid / (math.sqrt(n) * base_std)
-        # The OLS textbook SE in centred form: sigma_resid / sqrt(sum(x_c^2))
-        # = sigma_resid / (std(x) * sqrt(n)). Same to numerical precision.
+        # The OLS textbook SE in centred form: sigma_resid / sqrt(sum(x_c^2)) = sigma_resid / (std(x) * sqrt(n)). Same to numerical precision.
         oracle = sigma_resid / math.sqrt((x_c * x_c).sum())
         assert se_alpha_correct == pytest.approx(oracle, rel=1e-3)
-        # And the pre-fix formula (y_std / sqrt(n)/base_std) is clearly
-        # different on a high-R^2 fit.
+        # And the pre-fix formula (y_std / sqrt(n)/base_std) is clearly different on a high-R^2 fit.
         y_std = float(y.std())
         se_alpha_old = y_std / (math.sqrt(n) * base_std)
         assert (
@@ -444,8 +423,7 @@ class TestENS_Low_2_3_OLS_SE:
 
 
 class TestENS_Low_6_PoolArraysHoist:
-    """Pool dict construction should fire ONCE per unique base_column +
-    pool signature combination, not once per spec."""
+    """Pool dict construction should fire ONCE per unique base_column + pool signature combination, not once per spec."""
 
     def test_pool_cache_keyed_correctly(self) -> None:
         # composite_discovery's body lives in the parent plus sibling modules; the cache is looked for in all of them.
@@ -493,7 +471,8 @@ class TestENS_Low_7_RidgeImportHoisted:
 
     def test_module_top_imports_present(self) -> None:
         """Module top imports present."""
-        import mlframe.training.composite.ensemble as ce
+        # The ensemble became a package: the Ridge / RidgeCV stackers live in its ``_cross_target`` module, which is where the top-level import is bound.
+        import mlframe.training.composite.ensemble._cross_target as ce
 
         assert hasattr(ce, "Ridge")
         assert hasattr(ce, "RidgeCV")
@@ -577,8 +556,7 @@ class TestCACHE_P1_2_GetCacheKeyDeleted:
 
 
 class TestCACHE_P1_7_SizeSafetyFactor:
-    """Cat-heavy frames are sized with a 1.5x safety factor pre-conversion;
-    post-conversion size is read from pandas.memory_usage."""
+    """Cat-heavy frames are sized with a 1.5x safety factor pre-conversion; post-conversion size is read from pandas.memory_usage."""
 
     def test_safety_factor_function_present(self) -> None:
         """A polars frame's cached size carries the 1.5x cat-heavy factor, scaled by categorical share; a pandas frame is sized by a shallow scan."""

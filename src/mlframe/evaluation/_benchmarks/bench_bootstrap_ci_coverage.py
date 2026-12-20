@@ -1,30 +1,25 @@
 """Empirical coverage bench: percentile vs BCa bootstrap CI on skewed sampling distributions.
 
-The percentile bootstrap CI (Efron) silently UNDER-COVERS when the metric's sampling distribution is
-skewed and/or bounded -- the canonical cases being ROC-AUC near 1.0 (left-skewed, capped at 1.0) and
-Pearson correlation r (skewed, bounded in [-1, 1]). BCa (bias-corrected and accelerated, Efron 1987)
-corrects for both median bias (z0) and skew (acceleration via jackknife), recovering close-to-nominal
-coverage. This bench MEASURES that gap empirically.
+The percentile bootstrap CI (Efron) silently UNDER-COVERS when the metric's sampling distribution is skewed and/or bounded -- the canonical cases being ROC-AUC
+near 1.0 (left-skewed, capped at 1.0) and Pearson correlation r (skewed, bounded in [-1, 1]). BCa (bias-corrected and accelerated, Efron 1987) corrects for both
+median bias (z0) and skew (acceleration via jackknife), recovering close-to-nominal coverage. This bench MEASURES that gap empirically.
 
 Method (no analytic shortcuts): for each (scenario, master-seed) cell we run MANY Monte-Carlo trials.
-Each trial draws a FRESH sample from a population with a KNOWN true metric value, computes a nominal-95%
-bootstrap CI by both methods, and records whether the CI contains the true value. Empirical coverage is
-``hits / trials``; the better method is the one whose coverage is closest to 0.95 (we report the absolute
+Each trial draws a FRESH sample from a population with a KNOWN true metric value, computes a nominal-95% bootstrap CI by both methods, and records whether the
+CI contains the true value. Empirical coverage is ``hits / trials``; the better method is the one whose coverage is closest to 0.95 (we report the absolute
 miscoverage gap ``|coverage - 0.95|``).
 
-Scenarios (both have a known closed-form / high-precision true value), chosen in the SMALL-n / high-value
-regime where the percentile interval's documented skew deficiency actually bites (at large n / mid-value the
-sampling distribution is near-symmetric and both methods are ~nominal -- so a fair test of the BCa advantage
-must probe the skewed regime, not pad the count with near-symmetric cells):
+Scenarios (both have a known closed-form / high-precision true value), chosen in the SMALL-n / high-value regime where the percentile interval's documented skew
+deficiency actually bites (at large n / mid-value the sampling distribution is near-symmetric and both methods are ~nominal -- so a fair test of the BCa
+advantage must probe the skewed regime, not pad the count with near-symmetric cells):
   - auc_097: binary problem with population AUC ~0.97 at n=150 (strongly left-skewed, capped at 1.0).
   - corr_090: bivariate-normal Pearson r with rho=0.90 at n=40 (strongly skewed, Fisher-z curvature).
 
 Run:
     python -m mlframe.evaluation._benchmarks.bench_bootstrap_ci_coverage
 
-The verdict rule was "flip the default method to bca if BCa is closer to nominal on the majority of (scenario x seed)
-cells". bootstrap_metric already defaults to "bca", so the flip is in place; the iteration log is
-tests/perf/results/_loop_iter_log.md (audit 07-F7).
+The verdict rule was "flip the default method to bca if BCa is closer to nominal on the majority of (scenario x seed) cells". bootstrap_metric already defaults
+to "bca", so the flip is in place; the iteration log is tests/perf/results/_loop_iter_log.md (audit 07-F7).
 """
 from __future__ import annotations
 
@@ -56,8 +51,7 @@ def _draw_auc_sample(rng: np.random.Generator, n: int, sep: float = _AUC_SEP) ->
 
 
 def _fast_auc(y: np.ndarray, s: np.ndarray) -> float:
-    # Mann-Whitney U via rankdata; matches roc_auc_score, no sklearn dep in the hot loop.
-    # Average ties.
+    # Mann-Whitney U via rankdata; matches roc_auc_score, no sklearn dep in the hot loop. Average ties.
     ranks = stats.rankdata(s, method="average")
     pos = y == 1
     n_pos = int(pos.sum())

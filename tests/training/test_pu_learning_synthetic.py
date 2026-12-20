@@ -2,14 +2,11 @@
 
 Mirrors the production drift pattern from the Upwork-jobs-hired dataset:
 - True P(y=1|x) ≈ 0.40 across the whole timeline
-- Most months: only positives observed (positive-only / "biased") because
-  the data source only surfaces hired jobs and never lists the rest
-- A handful of "unbiased" months: both classes observed (because all
-  active job uids were captured)
+- Most months: only positives observed (positive-only / "biased") because the data source only surfaces hired jobs and never lists the rest
+- A handful of "unbiased" months: both classes observed (because all active job uids were captured)
 
-The graph the user shared shows ~98% positive-rate from 2018 to 2021Q3,
-~40% positive-rate during 2021Q4-2022Q1 (unbiased window), then ~98%
-again until very recently. The same shape is reproduced synthetically:
+The graph the user shared shows ~98% positive-rate from 2018 to 2021Q3, ~40% positive-rate during 2021Q4-2022Q1 (unbiased window), then ~98% again until very
+recently. The same shape is reproduced synthetically:
 
     rate
     1.0  ████████████████████████  ──────────────────────────  ████████████
@@ -26,12 +23,9 @@ Test invariants:
    - ``auto``: picks one of the above by data size.
 3. Discrimination (ROC-AUC) doesn't catastrophically drop relative to naive.
 
-Why this test matters: in the user's production regime (~4% unbiased
-data) the proxy classifier needed by Elkan-Noto is severely class-skewed
-on s, and pure Elkan-Noto without proxy balancing fails. The wrapper's
-default ``balance_proxy=True`` plus the option to fall back to simpler
-strategies (`unbiased_only`, `importance_weighted`) make the wrapper
-useful in the realistic regime — this test pins each.
+Why this test matters: in the user's production regime (~4% unbiased data) the proxy classifier needed by Elkan-Noto is severely class-skewed on s, and pure
+Elkan-Noto without proxy balancing fails. The wrapper's default ``balance_proxy=True`` plus the option to fall back to simpler strategies (`unbiased_only`,
+`importance_weighted`) make the wrapper useful in the realistic regime — this test pins each.
 """
 
 from __future__ import annotations
@@ -49,11 +43,9 @@ from mlframe.training.pu_learning import (
 from tests.conftest import is_fast_mode
 
 
-# Pin global RNG state per-test. HistGradientBoostingClassifier passes
-# ``random_state=0`` through to its own RNG, but sklearn internals (subsampling,
-# tie-breaking in some estimators) can still touch the numpy global stream;
-# pytest-randomly reseeds that stream per-test, which made the statistical
-# tolerance bands on ``elkan_noto`` / ``prior_shift_correction`` flake.
+# Pin global RNG state per-test. HistGradientBoostingClassifier passes ``random_state=0`` through to its own RNG, but sklearn internals (subsampling, tie-breaking
+# in some estimators) can still touch the numpy global stream; pytest-randomly reseeds that stream per-test, which made the statistical tolerance bands on
+# ``elkan_noto`` / ``prior_shift_correction`` flake.
 @pytest.fixture(autouse=True)
 def _stable_global_rng():
     """Stable global rng."""
@@ -77,8 +69,7 @@ def _gen_temporal_pu_dataset(
 ):
     """Build a synthetic timeline that matches the user's graph shape.
 
-    Returns dict with X, y_true, month, is_unbiased, y_observed,
-    visible_mask, true_prior.
+    Returns dict with X, y_true, month, is_unbiased, y_observed, visible_mask, true_prior.
     """
     rng = np.random.default_rng(seed)
 
@@ -127,8 +118,7 @@ def _gen_temporal_pu_dataset(
 def synthetic_pu():
     """Module-scoped fixture: train (everything except last unbiased month)
     + TEST (last unbiased month, fully labeled)."""
-    # Fast mode: 12k rows is the smallest size that still produces a stable PU
-    # estimator signal (drops fixture wallclock from ~20s to ~3s).
+    # Fast mode: 12k rows is the smallest size that still produces a stable PU estimator signal (drops fixture wallclock from ~20s to ~3s).
     n_total = 12_000 if is_fast_mode() else 80_000
     data = _gen_temporal_pu_dataset(
         n_total=n_total,
@@ -161,9 +151,7 @@ def synthetic_pu():
 
 
 def test_synthetic_data_shape_resembles_user_graph(synthetic_pu):
-    """Train should look ~98% positive (biased dominates); TEST should
-    look ~40% positive (unbiased month). This is the very pattern the
-    user described."""
+    """Train should look ~98% positive (biased dominates); TEST should look ~40% positive (unbiased month). This is the very pattern the user described."""
     train_pos_rate = synthetic_pu["y_train_observed"].mean()
     test_pos_rate = synthetic_pu["y_test_true"].mean()
 
@@ -172,8 +160,7 @@ def test_synthetic_data_shape_resembles_user_graph(synthetic_pu):
 
 
 def test_unbiased_subset_has_enough_positives(synthetic_pu):
-    """For c-estimation to be stable we need plenty of unbiased
-    positives in train. Default fixture sizing should give ~1k+."""
+    """For c-estimation to be stable we need plenty of unbiased positives in train. Default fixture sizing should give ~1k+."""
     ub = synthetic_pu["is_unbiased_train"]
     n_ub_pos = int((ub & (synthetic_pu["y_train_true"] == 1)).sum())
     assert n_ub_pos >= 100, f"need >=100 unbiased positives for c-estimation; got {n_ub_pos}"
@@ -195,8 +182,7 @@ def _naive_test_metrics(synthetic_pu, base_factory):
 
 
 def test_naive_classifier_is_miscalibrated(synthetic_pu):
-    """The naive classifier overestimates P(y=1) on TEST because train
-    is biased toward positives. This is the failure mode."""
+    """The naive classifier overestimates P(y=1) on TEST because train is biased toward positives. This is the failure mode."""
     m = _naive_test_metrics(synthetic_pu, lambda: HistGradientBoostingClassifier(max_iter=200, random_state=0))
     true_prior = synthetic_pu["true_prior"]
     # Naive mean prediction must be markedly above the true 0.40 prior.
@@ -215,17 +201,13 @@ def test_naive_classifier_is_miscalibrated(synthetic_pu):
     ],
 )
 def test_strategy_recovers_calibration_on_test(strategy, synthetic_pu):
-    """Each strategy should produce mean predicted prob much closer to
-    the true 0.40 prior than the naive baseline (which sits ~0.88).
+    """Each strategy should produce mean predicted prob much closer to the true 0.40 prior than the naive baseline (which sits ~0.88).
 
-    The looseness of the bound is per-strategy: unbiased_only is best,
-    elkan_noto is worst (still beats naive by a large margin).
+    The looseness of the bound is per-strategy: unbiased_only is best, elkan_noto is worst (still beats naive by a large margin).
 
-    Fast mode shrinks the fixture to 12k rows -> ~160 unbiased positives,
-    which is below the proxy/Saerens calibration-recovery floor (the
-    estimate's std is ~0.5/sqrt(160) ~ 0.04 BEFORE the strategy amplifies
-    it). The tolerances below are calibrated for the prod regime (80k
-    rows, ~1.4k unbiased pos); they don't make sense in fast mode.
+    Fast mode shrinks the fixture to 12k rows -> ~160 unbiased positives, which is below the proxy/Saerens calibration-recovery floor (the estimate's std is
+    ~0.5/sqrt(160) ~ 0.04 BEFORE the strategy amplifies it). The tolerances below are calibrated for the prod regime (80k rows, ~1.4k unbiased pos); they don't make
+    sense in fast mode.
     """
     if is_fast_mode():
         pytest.skip(
@@ -251,9 +233,8 @@ def test_strategy_recovers_calibration_on_test(strategy, synthetic_pu):
     true_prior = synthetic_pu["true_prior"]
     distance = abs(pu_mean - true_prior)
 
-    # Per-strategy tolerance — unbiased_only and prior_shift_correction
-    # should both be tight (within ~10pp of true prior); elkan_noto is
-    # noisy in the small-unbiased-subset regime so gets more slack.
+    # Per-strategy tolerance — unbiased_only and prior_shift_correction should both be tight (within ~10pp of true prior); elkan_noto is noisy in the
+    # small-unbiased-subset regime so gets more slack.
     tolerance = {
         "unbiased_only": 0.10,
         "prior_shift_correction": 0.10,
@@ -274,12 +255,10 @@ def test_strategy_recovers_calibration_on_test(strategy, synthetic_pu):
     ],
 )
 def test_strategy_lowers_brier_vs_naive(strategy, synthetic_pu):
-    """Headline win: every strategy must reduce TEST Brier loss vs naive
-    by a meaningful margin. This is what calibration recovery buys.
+    """Headline win: every strategy must reduce TEST Brier loss vs naive by a meaningful margin. This is what calibration recovery buys.
 
-    Skipped in fast mode -- see test_strategy_recovers_calibration_on_test
-    for the rationale (the Brier delta minimums below are calibrated for
-    the prod-scale fixture, not the 12k-row fast-mode shrink).
+    Skipped in fast mode -- see test_strategy_recovers_calibration_on_test for the rationale (the Brier delta minimums below are calibrated for the prod-scale
+    fixture, not the 12k-row fast-mode shrink).
     """
     if strategy == "elkan_noto" and is_fast_mode():
         pytest.skip("elkan_noto's proxy classifier needs the full unbiased subset (>=1k pos/neg) to estimate c reliably; fast mode skipped.")
@@ -323,13 +302,10 @@ def test_strategy_lowers_brier_vs_naive(strategy, synthetic_pu):
     ],
 )
 def test_strategy_preserves_or_improves_auc(strategy, synthetic_pu):
-    """Discrimination shouldn't catastrophically drop. We allow a 5pp
-    AUC slack relative to naive — strategies trade some AUC for
-    calibration but shouldn't tank.
+    """Discrimination shouldn't catastrophically drop. We allow a 5pp AUC slack relative to naive — strategies trade some AUC for calibration but shouldn't tank.
 
-    Skipped for elkan_noto in fast mode: small unbiased subset makes
-    proxy g(x)/c noisy and the clipped recovered probabilities can
-    drop AUC > 5pp even when the strategy is implemented correctly.
+    Skipped for elkan_noto in fast mode: small unbiased subset makes proxy g(x)/c noisy and the clipped recovered probabilities can drop AUC > 5pp even when the
+    strategy is implemented correctly.
     """
     if strategy == "elkan_noto" and is_fast_mode():
         pytest.skip("elkan_noto needs the full unbiased subset to keep AUC; fast-mode shrink violates the 5pp slack legitimately.")
@@ -361,10 +337,8 @@ def test_strategy_preserves_or_improves_auc(strategy, synthetic_pu):
 def test_auto_picks_unbiased_only_when_subset_large_enough(synthetic_pu):
     """With "large enough" unbiased pos+neg counts auto picks unbiased_only.
 
-    Fast mode (12k total rows) only produces ~160 unbiased positives so we
-    pass the threshold explicitly rather than relying on the prod default of
-    1000 -- the test exercises the AUTO-DISPATCH contract, not the threshold
-    value itself.
+    Fast mode (12k total rows) only produces ~160 unbiased positives so we pass the threshold explicitly rather than relying on the prod default of 1000 -- the test
+    exercises the AUTO-DISPATCH contract, not the threshold value itself.
     """
     ub = synthetic_pu["is_unbiased_train"]
     y_train_obs = synthetic_pu["y_train_observed"]
@@ -386,8 +360,7 @@ def test_auto_picks_unbiased_only_when_subset_large_enough(synthetic_pu):
 
 
 def test_auto_falls_back_to_importance_weighted_when_subset_small():
-    """Smaller fixture: only a handful of unbiased rows → auto picks
-    importance_weighted."""
+    """Smaller fixture: only a handful of unbiased rows → auto picks importance_weighted."""
     rng = np.random.default_rng(0)
     n = 5000
     X = rng.standard_normal((n, 6)).astype(np.float32)
@@ -507,15 +480,13 @@ def test_unfitted_raises():
     from sklearn.exceptions import NotFittedError
 
     pu = PULearningWrapper(base_estimator=LogisticRegression())
-    # NotFittedError is the canonical sklearn signal; RuntimeError is the
-    # legacy shape kept for narrative compatibility.
+    # NotFittedError is the canonical sklearn signal; RuntimeError is the legacy shape kept for narrative compatibility.
     with pytest.raises((NotFittedError, RuntimeError), match="not fitted"):
         pu.predict_proba(np.zeros((5, 4)))
 
 
 def test_prior_shift_uses_provided_true_prior(synthetic_pu):
-    """When true_prior is explicitly provided, the wrapper uses it
-    rather than estimating from the unbiased subset."""
+    """When true_prior is explicitly provided, the wrapper uses it rather than estimating from the unbiased subset."""
     pu = PULearningWrapper(
         base_estimator=HistGradientBoostingClassifier(max_iter=50, random_state=0),
         strategy="prior_shift_correction",

@@ -1,17 +1,17 @@
 """``align_feature_direction``: flip sign of negatively-target-oriented features before pooling.
 
 Source: 4th_santander-customer-transaction-prediction.md -- "I reversed features which had individual AUC
-less than .5 - the idea was to get all features sorted similarly against target to help boosting." Boosting
-splits are per-feature-threshold and orientation-agnostic in principle, but techniques that POOL features
-together (a long-format melt across many independently-modeled columns, a composite mean/sum across a feature
-block, a shared-embedding model) implicitly assume a consistent orientation -- a feature negatively correlated
-with the target contributes the WRONG sign to a pooled aggregate unless flipped first.
+less than .5 - the idea was to get all features sorted similarly against target to help boosting." Boosting splits are per-feature-threshold and
+orientation-agnostic in principle, but techniques that POOL features together (a long-format melt across many independently-modeled columns, a composite
+mean/sum across a feature block, a shared-embedding model) implicitly assume a consistent orientation -- a feature negatively correlated with the target
+contributes the WRONG sign to a pooled aggregate unless flipped first.
 """
 from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 FlipSpec = Union[int, Tuple[str, float, int]]  # int: plain sign flip; ("fold", center, sign): non-monotonic fold transform
@@ -31,12 +31,10 @@ if _HAVE_NUMBA:
     def _midranks_one_column_njit(Xt, order_t, ranks, j):  # pragma: no cover - compiled body is invisible to coverage
         """Average ranks for column ``j``, averaging within each tie block of its sorted order.
 
-        Split out of the ``prange`` body deliberately. numba's parfor pass builds a CFG for everything inside
-        a ``prange`` loop, and the nested ``while`` scan below defeats it on CPython 3.9-3.11 -- the pass dies
-        with "Cannot add edge as dest node N not in nodes {...}" out of ``_replace_loop_access_indices``.
-        CPython 3.12+ emits bytecode it happens to cope with, so this compiled locally and broke only in CI.
-        A plain ``njit`` callee is compiled by the normal pipeline instead, which handles the loop fine, and
-        the outer ``prange`` still parallelises across columns.
+        Split out of the ``prange`` body deliberately. numba's parfor pass builds a CFG for everything inside a ``prange`` loop, and the nested ``while`` scan below
+        defeats it on CPython 3.9-3.11 -- the pass dies with "Cannot add edge as dest node N not in nodes {...}" out of ``_replace_loop_access_indices``. CPython 3.12+
+        emits bytecode it happens to cope with, so this compiled locally and broke only in CI. A plain ``njit`` callee is compiled by the normal pipeline instead, which
+        handles the loop fine, and the outer ``prange`` still parallelises across columns.
         """
         n = Xt.shape[1]
         i = 0
@@ -54,8 +52,7 @@ if _HAVE_NUMBA:
     def _midranks_from_order_njit(Xt, order_t):  # pragma: no cover - compiled body is invisible to coverage
         """Average ranks per column, walking each column's sorted order and averaging within each tie block.
 
-        Both inputs are TRANSPOSED to ``(n_cols, n_rows)`` so each column's scan is contiguous; measured 1.4x
-        over the column-major form at (50k, 200) and (200k, 100).
+        Both inputs are TRANSPOSED to ``(n_cols, n_rows)`` so each column's scan is contiguous; measured 1.4x over the column-major form at (50k, 200) and (200k, 100).
         """
         p, n = Xt.shape
         ranks = np.empty((p, n), dtype=np.float64)
@@ -67,18 +64,15 @@ if _HAVE_NUMBA:
 def _midranks(X: np.ndarray) -> np.ndarray:
     """Per-column 1-based AVERAGE ranks, the tie handling ``roc_auc_score`` itself uses.
 
-    Ranks used to come straight off ``np.argsort`` with no tie correction, so within any tied block the rank a
-    row received was decided by its position in the input rather than by its value. On a binary indicator, a
-    count column with a large zero mass, or any low-cardinality feature, the Mann-Whitney sum over positives
-    then landed on either side of 0.5 essentially at random -- and the caller turns that into a sign flip, or
-    reports the resulting per-fold churn as if it measured sampling noise. A genuinely constant column has a
-    true AUC of exactly 0.5 and got whatever the positive rows' positions dictated.
+    Ranks used to come straight off ``np.argsort`` with no tie correction, so within any tied block the rank a row received was decided by its position in the input
+    rather than by its value. On a binary indicator, a count column with a large zero mass, or any low-cardinality feature, the Mann-Whitney sum over positives then
+    landed on either side of 0.5 essentially at random -- and the caller turns that into a sign flip, or reports the resulting per-fold churn as if it measured
+    sampling noise. A genuinely constant column has a true AUC of exactly 0.5 and got whatever the positive rows' positions dictated.
 
-    Correct AND faster than what it replaces: one unstable ``np.argsort`` plus one linear tie-block pass per
-    column, parallel over columns, measured 1.42x / 1.46x / 1.12x over the old untied ranks at (50k, 200),
-    (200k, 100) and (500k, 50), and bit-identical to ``scipy.stats.rankdata(X, axis=0)``, which is itself 1.4x
-    slower again. Sort stability is not needed: averaging within a tie block makes the result independent of
-    how the block was ordered (verified identical against ``kind="stable"``, which costs 4.3x more).
+    Correct AND faster than what it replaces: one unstable ``np.argsort`` plus one linear tie-block pass per column, parallel over columns, measured 1.42x / 1.46x /
+    1.12x over the old untied ranks at (50k, 200), (200k, 100) and (500k, 50), and bit-identical to ``scipy.stats.rankdata(X, axis=0)``, which is itself 1.4x slower
+    again. Sort stability is not needed: averaging within a tie block makes the result independent of how the block was ordered (verified identical against
+    ``kind="stable"``, which costs 4.3x more).
     """
     xt = np.ascontiguousarray(X.T)
     order_t = np.ascontiguousarray(np.argsort(xt, axis=1))
@@ -92,12 +86,10 @@ def _midranks(X: np.ndarray) -> np.ndarray:
 def batch_univariate_auc(X: np.ndarray, y_arr: np.ndarray) -> np.ndarray:
     """Per-column univariate AUC against a binary target, for the WHOLE ``(n_rows, n_cols)`` matrix at once.
 
-    A per-column ``sklearn.roc_auc_score`` loop pays heavy per-call overhead (``type_of_target`` validation,
-    ``label_binarize``, ``array_api_compat`` wrapping) that's identical/redundant across every column --
-    measured as the dominant cProfile cost at n_cols=500. AUC has a closed-form rank-based formula
-    (Mann-Whitney U statistic): ``auc = (sum_of_ranks_among_positives - n_pos*(n_pos+1)/2) / (n_pos*n_neg)``.
-    Computing ranks for the whole matrix in one vectorized ``np.argsort(axis=0)`` pass, instead of one
-    sklearn call per column, replaces N heavyweight Python-level calls with a single C-level batch op.
+    A per-column ``sklearn.roc_auc_score`` loop pays heavy per-call overhead (``type_of_target`` validation, ``label_binarize``, ``array_api_compat`` wrapping)
+    that's identical/redundant across every column -- measured as the dominant cProfile cost at n_cols=500. AUC has a closed-form rank-based formula (Mann-Whitney U
+    statistic): ``auc = (sum_of_ranks_among_positives - n_pos*(n_pos+1)/2) / (n_pos*n_neg)``. Computing ranks for the whole matrix in one vectorized
+    ``np.argsort(axis=0)`` pass, instead of one sklearn call per column, replaces N heavyweight Python-level calls with a single C-level batch op.
     """
     y_arr = np.asarray(y_arr)
     classes = np.unique(y_arr)
@@ -108,17 +100,14 @@ def batch_univariate_auc(X: np.ndarray, y_arr: np.ndarray) -> np.ndarray:
     n_pos = int(is_pos.sum())
     n_neg = len(y_arr) - n_pos
     if n_pos == 0 or n_neg == 0:
-        # A single-class y makes AUC undefined (n_pos*n_neg == 0). Pre-fix this divided silently,
-        # producing inf/nan AUCs (RuntimeWarning, not raised) that then compare False against 0.5
-        # everywhere, so callers silently treated every column as "no flip needed" instead of
-        # erroring.
+        # A single-class y makes AUC undefined (n_pos*n_neg == 0). Pre-fix this divided silently, producing inf/nan AUCs (RuntimeWarning, not raised) that then compare
+        # False against 0.5 everywhere, so callers silently treated every column as "no flip needed" instead of erroring.
         raise ValueError(f"batch_univariate_auc: y_arr is single-class (n_pos={n_pos}, n_neg={n_neg}); AUC is undefined. Filter to a genuinely two-class y before calling.")
 
-    if not np.isfinite(X).all():
-        # A non-finite cell sorts LAST under argsort and so receives the maximal rank. A column whose
-        # missingness correlates with the positive class then scores a spuriously high AUC, and the sign
-        # decision downstream is made on it. Refuse rather than answer wrongly, matching the single-class guard
-        # above and ``batch_mutual_information``, which rejects non-finite input too.
+    if not all_finite(X):
+        # A non-finite cell sorts LAST under argsort and so receives the maximal rank. A column whose missingness correlates with the positive class then scores a
+        # spuriously high AUC, and the sign decision downstream is made on it. Refuse rather than answer wrongly, matching the single-class guard above and
+        # ``batch_mutual_information``, which rejects non-finite input too.
         raise ValueError("batch_univariate_auc: X contains non-finite values; a NaN sorts last and takes the maximal rank, inflating that column's AUC. Drop or impute them before calling.")
 
     ranks = _midranks(X)
@@ -129,11 +118,10 @@ def batch_univariate_auc(X: np.ndarray, y_arr: np.ndarray) -> np.ndarray:
 def _best_fold_point(x: np.ndarray, y_arr: np.ndarray, n_candidates: int) -> Tuple[float, float]:
     """Search candidate fold centers (quantiles of ``x``) for the one whose ``|x - c|`` best separates ``y_arr``.
 
-    A U/inverted-U relationship (e.g. both tails of ``x`` push the same direction, the middle the other way) has
-    linear AUC near 0.5 -- a monotonic sign flip can never recover it, because no single sign orients the whole
-    column consistently. Folding around the right center turns it into a monotonic "distance from center" signal
-    that DOES have a strong linear-AUC-detectable direction, and is stable to reapply on unseen rows (unlike
-    e.g. a spline fit) since only a single scalar center needs to be stored.
+    A U/inverted-U relationship (e.g. both tails of ``x`` push the same direction, the middle the other way) has linear AUC near 0.5 -- a monotonic sign flip can
+    never recover it, because no single sign orients the whole column consistently. Folding around the right center turns it into a monotonic "distance from center"
+    signal that DOES have a strong linear-AUC-detectable direction, and is stable to reapply on unseen rows (unlike e.g. a spline fit) since only a single scalar
+    center needs to be stored.
     """
     candidates = np.quantile(x, np.linspace(0.05, 0.95, n_candidates))
     best_auc = 0.5
@@ -153,9 +141,8 @@ def _best_fold_point(x: np.ndarray, y_arr: np.ndarray, n_candidates: int) -> Tup
 def batch_mutual_information(X: np.ndarray, y_arr: np.ndarray, random_state: int = 0) -> np.ndarray:
     """Per-column mutual information against a binary target, for the whole ``(n_rows, n_cols)`` matrix at once.
 
-    Unlike ``batch_univariate_auc`` (a monotonic-relationship detector -- AUC is a rank statistic, blind to
-    any relationship that isn't consistently increasing or decreasing), MI captures ANY statistical dependence,
-    including non-monotonic ones (U-shaped, inverted-U, multi-modal) where AUC sits near 0.5 despite the column
+    Unlike ``batch_univariate_auc`` (a monotonic-relationship detector -- AUC is a rank statistic, blind to any relationship that isn't consistently increasing or
+    decreasing), MI captures ANY statistical dependence, including non-monotonic ones (U-shaped, inverted-U, multi-modal) where AUC sits near 0.5 despite the column
     carrying real signal.
     """
     from mlframe.feature_selection.filters.shared import ksg_mi_columns
@@ -188,14 +175,12 @@ def align_feature_direction(
     use_mutual_information
         Opt-in (default ``False``, behavior bit-identical to the plain AUC-sign path when omitted). When
         ``True``, columns whose linear AUC is near-chance (``|auc - 0.5| < mi_near_chance_gap`` -- exactly
-        the columns a plain sign flip would treat as noise) are re-screened with ``batch_mutual_information``.
-        A column with MI ``>= mi_relevance_threshold`` is genuinely informative despite near-chance linear AUC
-        -- almost always a non-monotonic relationship a sign flip cannot fix -- so instead of a sign flip it's
+        the columns a plain sign flip would treat as noise) are re-screened with ``batch_mutual_information``. A column with MI ``>= mi_relevance_threshold`` is
+        genuinely informative despite near-chance linear AUC -- almost always a non-monotonic relationship a sign flip cannot fix -- so instead of a sign flip it's
         replaced by ``sign * |x - center|`` for a ``center`` chosen (via ``_best_fold_point``) to maximize that
         folded feature's own linear-AUC separation. The fold is only applied if it beats the original AUC gap.
     mi_near_chance_gap
-        Only columns within this AUC distance of 0.5 are eligible for MI re-screening (avoids wasted MI calls
-        on already-well-oriented linear columns).
+        Only columns within this AUC distance of 0.5 are eligible for MI re-screening (avoids wasted MI calls on already-well-oriented linear columns).
     mi_relevance_threshold
         Minimum MI (nats) for a near-chance column to be treated as a genuine non-monotonic relationship.
     fold_n_candidates
@@ -209,11 +194,9 @@ def align_feature_direction(
     Returns
     -------
     tuple
-        ``(aligned_df, flip_signs)`` -- ``aligned_df`` is ``df`` (shallow copy) with flipped/folded columns
-        transformed; ``flip_signs`` maps each column to either an ``int`` (``+1``/``-1``, the sign applied) or,
-        only when ``use_mutual_information=True`` folded a column, a ``("fold", center, sign)`` tuple -- store
-        this and reapply via ``apply_feature_direction`` at inference/test time (never recompute on test rows,
-        which would leak the test target).
+        ``(aligned_df, flip_signs)`` -- ``aligned_df`` is ``df`` (shallow copy) with flipped/folded columns transformed; ``flip_signs`` maps each column to either an
+        ``int`` (``+1``/``-1``, the sign applied) or, only when ``use_mutual_information=True`` folded a column, a ``("fold", center, sign)`` tuple -- store this and
+        reapply via ``apply_feature_direction`` at inference/test time (never recompute on test rows, which would leak the test target).
     """
     cols = list(columns) if columns is not None else list(df.select_dtypes(include=[np.number]).columns)
     y_arr = np.asarray(y)
@@ -281,21 +264,18 @@ def check_feature_direction_stability(
 ) -> Dict[str, Dict[str, object]]:
     """Opt-in: verify each column's AUC-direction sign is stable across K stratified folds.
 
-    ``align_feature_direction`` computes the sign from ONE full-data AUC estimate. For a feature whose true
-    AUC is close to 0.5 (near-chance), that single estimate is itself noisy -- a different sample could just
-    as easily have produced an AUC on the other side of 0.5, flipping the sign the wrong way. Such a feature's
+    ``align_feature_direction`` computes the sign from ONE full-data AUC estimate. For a feature whose true AUC is close to 0.5 (near-chance), that single estimate
+    is itself noisy -- a different sample could just as easily have produced an AUC on the other side of 0.5, flipping the sign the wrong way. Such a feature's
     "alignment" is not trustworthy: downstream pooling would be flipping a coin, not correcting a real bias.
 
-    This re-estimates the per-column sign on each of ``n_folds`` stratified folds (each large enough to be a
-    meaningful resample, small enough that a genuinely strong direction stays stable) and flags columns whose
-    fold-level sign disagrees with the majority sign in ANY fold.
+    This re-estimates the per-column sign on each of ``n_folds`` stratified folds (each large enough to be a meaningful resample, small enough that a genuinely
+    strong direction stays stable) and flags columns whose fold-level sign disagrees with the majority sign in ANY fold.
 
     Returns
     -------
     dict
-        ``{column: {"full_sign": int, "fold_signs": List[int], "n_sign_flips": int, "stable": bool,
-        "mean_fold_auc": float}}``. ``stable=False`` means at least one fold's AUC crossed 0.5 relative to the
-        majority direction -- treat that column's flip in ``align_feature_direction``'s output as unreliable.
+        ``{column: {"full_sign": int, "fold_signs": List[int], "n_sign_flips": int, "stable": bool, "mean_fold_auc": float}}``. ``stable=False`` means at least one
+        fold's AUC crossed 0.5 relative to the majority direction -- treat that column's flip in ``align_feature_direction``'s output as unreliable.
     """
     from sklearn.model_selection import StratifiedKFold
 

@@ -1,9 +1,7 @@
 """Shared synthetic-data helpers for training tests.
 
-These helpers replace ad-hoc local `_make_*` factories scattered across many
-test modules. They use `numpy.random.default_rng(seed)` so callers never touch
-the legacy global numpy RNG state (which the root conftest resets to 0 between
-tests). Re-exported as fixtures from tests/training/conftest.py.
+These helpers replace ad-hoc local `_make_*` factories scattered across many test modules. They use `numpy.random.default_rng(seed)` so callers never touch the
+legacy global numpy RNG state (which the root conftest resets to 0 between tests). Re-exported as fixtures from tests/training/conftest.py.
 """
 
 from __future__ import annotations
@@ -22,8 +20,7 @@ def make_simple_classification_data(
 ):
     """Return (df_with_target, feature_names, cat_features, y) for binary classification.
 
-    Uses a deterministic local Generator; does not mutate `np.random` global state.
-    The first `n_informative` features drive a logistic decision boundary; the
+    Uses a deterministic local Generator; does not mutate `np.random` global state. The first `n_informative` features drive a logistic decision boundary; the
     remaining are pure noise. No categorical features in the simple synthetic.
     """
     rng = np.random.default_rng(seed)
@@ -117,17 +114,15 @@ def make_sklearn_classification_df(
 ):
     """Wrap ``sklearn.datasets.make_classification`` and return a DataFrame.
 
-    Centralises the very common pattern ``X, y = make_classification(...); X_df = pd.DataFrame(X, columns=[f"f{i}" ...])``
-    that recurs 30+ times across ``tests/feature_selection``. Returns ``(X_df, y, feature_names)``; tests that need
-    the raw ndarray can still pull ``X_df.to_numpy()``. Kwargs mirror the sklearn names so existing call sites
-    migrate by signature renaming only. The ``column_prefix`` knob keeps the pre-existing ``f0..fN`` / ``feature_0..N``
-    naming conventions intact.
+    Centralises the very common pattern ``X, y = make_classification(...); X_df = pd.DataFrame(X, columns=[f"f{i}" ...])`` that recurs 30+ times across
+    ``tests/feature_selection``. Returns ``(X_df, y, feature_names)``; tests that need the raw ndarray can still pull ``X_df.to_numpy()``. Kwargs mirror the sklearn
+    names so existing call sites migrate by signature renaming only. The ``column_prefix`` knob keeps the pre-existing ``f0..fN`` / ``feature_0..N`` naming
+    conventions intact.
 
     Default-kwargs divergence vs sklearn (verify before migrating asserting-on-seed-specific-values tests):
-    ``n_clusters_per_class=1`` here (sklearn default is 2) and ``class_sep=1.0`` here (matches sklearn). Sites that
-    were relying on sklearn's ``n_clusters_per_class=2`` default produce different (X, y) under the builder default
-    and must pass ``n_clusters_per_class=2`` explicitly. Symptom: tests asserting per-feature behaviour (knockoff W
-    signs, MI floors, recall on informative features) flip from pass to fail post-migration.
+    ``n_clusters_per_class=1`` here (sklearn default is 2) and ``class_sep=1.0`` here (matches sklearn). Sites that were relying on sklearn's
+    ``n_clusters_per_class=2`` default produce different (X, y) under the builder default and must pass ``n_clusters_per_class=2`` explicitly. Symptom: tests
+    asserting per-feature behaviour (knockoff W signs, MI floors, recall on informative features) flip from pass to fail post-migration.
     """
     from sklearn.datasets import make_classification
 
@@ -184,10 +179,9 @@ def make_informative_noise_classification(
 ):
     """Hand-built informative+noise dataset (no sklearn dependency).
 
-    Replicates the recurring ``simple_classification_data`` / ``high_dimensional_data`` /
-    ``imbalanced_classification_data`` pattern from ``tests/feature_selection/conftest.py``: the first ``n_informative``
-    cols drive a sign-of-linear-combination label, the remaining ``n_noise`` cols are pure standard-normal noise. Uses
-    a local Generator -- never touches the global numpy RNG. Returns ``(X_df, y, informative_indices)``.
+    Replicates the recurring ``simple_classification_data`` / ``high_dimensional_data`` / ``imbalanced_classification_data`` pattern from
+    ``tests/feature_selection/conftest.py``: the first ``n_informative`` cols drive a sign-of-linear-combination label, the remaining ``n_noise`` cols are pure
+    standard-normal noise. Uses a local Generator -- never touches the global numpy RNG. Returns ``(X_df, y, informative_indices)``.
     """
     rng = np.random.default_rng(seed)
     X_informative = rng.standard_normal(size=(n_samples, n_informative))

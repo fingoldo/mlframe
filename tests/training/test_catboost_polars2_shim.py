@@ -31,3 +31,18 @@ def test_the_shim_is_installed_exactly_when_polars_lacks_get_categories() -> Non
     assert installed == polars_lacks_get_categories()
     assert install_catboost_polars2_shim() == installed
     assert catboost.Pool.__dict__.get("_mlframe_polars2_categorical_shim", False) == installed
+
+
+def test_the_shim_is_applied_when_catboost_is_imported_after_training() -> None:
+    """Importing mlframe.training leaves catboost unimported; a later ``import catboost`` gets the patched Pool (polars 2 forced in the child)."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys; import mlframe.training._catboost_polars2_shim as S; S.polars_lacks_get_categories = lambda: True; "
+        "import mlframe.training; before = 'catboost' in sys.modules; import catboost; "
+        "print(before, catboost.Pool.__dict__.get('_mlframe_polars2_categorical_shim', False))"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=600)
+    assert done.returncode == 0, done.stderr[-400:]
+    assert done.stdout.split()[-2:] == ["False", "True"]

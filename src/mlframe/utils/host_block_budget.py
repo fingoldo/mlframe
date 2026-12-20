@@ -94,8 +94,8 @@ def _default_total() -> int:
     if raw:
         try:
             return int(float(raw) * 1024 * 1024)
-        except ValueError:
-            logger.warning("MLFRAME_HOST_BLOCK_BUDGET_MB=%r is not a number; using the default", raw)
+        except (ValueError, OverflowError):
+            logger.warning("MLFRAME_HOST_BLOCK_BUDGET_MB=%r is not a finite number; using the default", raw)
     try:
         import psutil
 
@@ -128,7 +128,8 @@ _F = TypeVar("_F", bound=Callable[..., Any])
 def reserves_host_block_budget(estimate: "Callable[..., int]") -> "Callable[[_F], _F]":
     """Decorator: the call holds ``estimate(*args, **kwargs)`` bytes of the shared host block budget while it runs, so a family that builds a large frame of candidate columns does not run next to others doing the same.
 
-    ``estimate`` gets the call's own arguments and returns the bytes the call keeps alive at its peak (an upper bound is fine: a request above the whole budget runs alone)."""
+    ``estimate`` gets the call's own arguments and returns the bytes the call keeps alive at its peak (an upper bound is fine: a request above the whole budget runs alone).
+    """
 
     def decorate(fn: _F) -> _F:
         """Wrap ``fn``."""

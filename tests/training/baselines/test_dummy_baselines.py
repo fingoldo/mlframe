@@ -1,13 +1,9 @@
 """Tests for ``mlframe.training.dummy_baselines``.
 
 Coverage targets the 21 defenses (D1-D21) from plan v3 round-3 audit:
-per-target dispatcher, TS detection (ACF + step-size + monotonicity
-gate), per-group leakage diagnostics, strongest-pick non-degeneracy +
-paired-bootstrap robustness, per-cell metric isolation, LTR group
-sanity, multi-output regression, headline log_loss for classification,
-n_repeats variance, polars/pandas/dtype variants, JSON serialization
-with NaN scrubbing, deterministic per-target seed, and the operator
-contract verdict-line output.
+per-target dispatcher, TS detection (ACF + step-size + monotonicity gate), per-group leakage diagnostics, strongest-pick non-degeneracy + paired-bootstrap
+robustness, per-cell metric isolation, LTR group sanity, multi-output regression, headline log_loss for classification, n_repeats variance, polars/pandas/dtype
+variants, JSON serialization with NaN scrubbing, deterministic per-target seed, and the operator contract verdict-line output.
 """
 
 from __future__ import annotations
@@ -47,10 +43,8 @@ def cfg():
 def reg_data(sample_regression_data):
     """Train/val/test slabs derived from the shared session-scoped regression fixture.
 
-    Migrated from an inline ``_make_*`` block to the shared ``sample_regression_data``
-    fixture so the synthesis happens once per session instead of per test. The slab
-    shape (n=500/100/100, single x column + cat) is preserved so existing assertions
-    keep firing.
+    Migrated from an inline ``_make_*`` block to the shared ``sample_regression_data`` fixture so the synthesis happens once per session instead of per test. The
+    slab shape (n=500/100/100, single x column + cat) is preserved so existing assertions keep firing.
     """
     df, _feature_names, y = sample_regression_data
     rng = np.random.default_rng(0)
@@ -58,8 +52,7 @@ def reg_data(sample_regression_data):
     tr_slice = slice(0, 500)
     va_slice = slice(500, 600)
     te_slice = slice(600, 700)
-    # Project onto a single-x + cat schema (the dummy-baselines tests don't depend
-    # on the 10 features of the shared regression fixture, just the y-distribution).
+    # Project onto a single-x + cat schema (the dummy-baselines tests don't depend on the 10 features of the shared regression fixture, just the y-distribution).
     train_x = df["feature_0"].to_numpy()[tr_slice]
     val_x = df["feature_0"].to_numpy()[va_slice]
     test_x = df["feature_0"].to_numpy()[te_slice]
@@ -231,9 +224,8 @@ class TestDispatcher:
 class TestHeadlineLogLoss:
     """Groups tests covering headline log loss."""
     def test_constant_classifiers_have_auc_eq_half(self, binary_data, cfg):
-        """All constant-prediction classifiers (prior/most_frequent/all_zeros/
-        all_ones) collapse to AUC=0.5 by construction → AUC cannot
-        discriminate them, so log_loss must be the headline."""
+        """All constant-prediction classifiers (prior/most_frequent/all_zeros/ all_ones) collapse to AUC=0.5 by construction → AUC cannot discriminate them, so log_loss
+        must be the headline."""
         rep = compute_dummy_baselines(config=cfg, **binary_data)
         assert "val_AUC" in rep.table.columns
         names = [n for n in ("prior", "most_frequent", "all_zeros", "all_ones") if n in rep.table.index]
@@ -260,8 +252,7 @@ class TestHeadlineLogLoss:
 class TestPerGroupLeakage:
     """Groups tests covering per group leakage."""
     def test_high_cardinality_skipped(self, cfg):
-        """D1 cardinality cap: cat with n_unique > 0.5*n_train (row-id-like)
-        must be skipped — it would silently overfit to perfect train predictions."""
+        """D1 cardinality cap: cat with n_unique > 0.5*n_train (row-id-like) must be skipped — it would silently overfit to perfect train predictions."""
         rng = np.random.default_rng(0)
         n_tr = 200
         # Make 'cat' a row-identifier (n_unique == n_train >> 0.5 * n_train)
@@ -643,9 +634,8 @@ class TestHelpers:
         """Normalize timestamps datetime."""
         ts = pd.date_range("2024-01-01", periods=10, freq="D")
         out = _normalize_timestamps(ts)
-        # Behavioural: a 10-element pandas datetime range must round-trip to a 10-element numeric-or-datetime
-        # carrier whose ordering still ascends (the canonical post-normalize property the dummy-baseline ACF /
-        # seasonality detector depends on). is_not_None alone passed even if normalize silently scrambled order.
+        # Behavioural: a 10-element pandas datetime range must round-trip to a 10-element numeric-or-datetime carrier whose ordering still ascends (the canonical
+        # post-normalize property the dummy-baseline ACF / seasonality detector depends on). is_not_None alone passed even if normalize silently scrambled order.
         assert out is not None, "_normalize_timestamps returned None on a non-None pandas DatetimeIndex"
         assert len(out) == 10, f"length mismatch: got {len(out)} vs expected 10"
         arr = np.asarray(out)
@@ -664,9 +654,8 @@ class TestVerdictFormat:
         """Verdict line under three lines default."""
         rep = compute_dummy_baselines(config=cfg, **reg_data)
         text = rep.format_text()
-        # Operator Contract guarantee 1: ≤ 2 verdict lines + optional plot path.
-        # Header is 1 line; verdict is 1 line. Plot path optional.
-        # Total should be ≤ 4 lines for non-multi-output.
+        # Operator Contract guarantee 1: ≤ 2 verdict lines + optional plot path. Header is 1 line; verdict is 1 line. Plot path optional. Total should be ≤ 4 lines for
+        # non-multi-output.
         n_lines = len([line for line in text.split("\n") if line.strip()])
         assert n_lines <= 4, f"Verdict text too verbose ({n_lines} lines):\n{text}"
 
@@ -677,9 +666,7 @@ class TestVerdictFormat:
         assert "[DUMMY_BASELINES]" in text
 
     def test_default_level_debug_promotes_full_table(self, reg_data, cfg):
-        """format_text's own docstring promises the full baseline table at
-        default_level='DEBUG'; this pins that it's actually delivered, not
-        just accepted-and-ignored."""
+        """format_text's own docstring promises the full baseline table at default_level='DEBUG'; this pins that it's actually delivered, not just accepted-and-ignored."""
         rep = compute_dummy_baselines(config=cfg, **reg_data)
         info_text = rep.format_text(default_level="INFO")
         debug_text = rep.format_text(default_level="DEBUG")
@@ -735,9 +722,8 @@ class TestSuiteEndSummary:
     def test_a_thin_but_real_lift_is_not_called_below_dummy(self, md):
         """EGFDU lift = dummy/model = 12.50/12.40 = 1.008: the model WINS, just not by the 1.5x bar.
 
-        This case used to emit BEST_MODEL_BELOW_DUMMY, which states the opposite of the measurement and
-        sends the reader looking for a label-encoding bug that is not there. A production run showed it at
-        lift=1.34x. The shortfall is real and still warned about -- under a token that describes it.
+        This case used to emit BEST_MODEL_BELOW_DUMMY, which states the opposite of the measurement and sends the reader looking for a label-encoding bug that is not
+        there. A production run showed it at lift=1.34x. The shortfall is real and still warned about -- under a token that describes it.
         """
         text = format_suite_end_summary(
             md,
@@ -943,9 +929,8 @@ class TestBootstrapCI:
 class TestStatsmodelsFallback:
     """Groups tests covering statsmodels fallback."""
     def test_acf_period_detection_unaffected_by_missing_statsmodels(self, monkeypatch):
-        """ACF period detection no longer depends on statsmodels (it uses mlframe's numpy FFT ACF, because a
-        statsmodels/pandas version clash raised a TypeError the old ImportError guard missed): with statsmodels
-        unimportable it still runs and still finds a genuine period (D17)."""
+        """ACF period detection no longer depends on statsmodels (it uses mlframe's numpy FFT ACF, because a statsmodels/pandas version clash raised a TypeError the old
+        ImportError guard missed): with statsmodels unimportable it still runs and still finds a genuine period (D17)."""
         from mlframe.training.baselines import dummy as db
 
         # Monkey-patch the import to raise ImportError.
@@ -991,8 +976,7 @@ class TestAllNaNValTarget:
         )
         # Header must surface n_val_finite=0
         assert rep.n_val_finite == 0
-        # Strongest may pick from test fallback or be None.
-        # Crucially, must not crash.
+        # Strongest may pick from test fallback or be None. Crucially, must not crash.
 
     def test_both_splits_all_nan_returns_empty_report(self, cfg):
         """Both splits all nan returns empty report."""
@@ -1021,8 +1005,7 @@ class TestAllNaNValTarget:
 class TestTSPredictionRules:
     """Groups tests covering t s prediction rules."""
     def test_naive_lag7_uses_train_tail(self, cfg):
-        """naive_lag7 should produce constant prediction = y_train[-7]
-        (or appropriate cycle), differs from `mean` baseline."""
+        """naive_lag7 should produce constant prediction = y_train[-7] (or appropriate cycle), differs from `mean` baseline."""
         rng = np.random.default_rng(0)
         n_tr, n_va, n_te = 400, 80, 80
         ts_tr = pd.date_range("2020-01-01", periods=n_tr, freq="D")
@@ -1068,8 +1051,7 @@ class TestTSPredictionRules:
 class TestNRepeatsVariance:
     """Groups tests covering n repeats variance."""
     def test_stratified_baseline_runs_with_n_repeats(self, binary_data, cfg):
-        """stratified baseline averages over n_repeats=20 by default;
-        verify it runs cleanly + appears in the table."""
+        """stratified baseline averages over n_repeats=20 by default; verify it runs cleanly + appears in the table."""
         rep = compute_dummy_baselines(config=cfg, **binary_data)
         assert "stratified" in rep.table.index
         # Metric should be finite (averaged over multiple seeds).
@@ -1147,8 +1129,7 @@ class TestPolarsMultilabel:
 class TestPairedBootstrap:
     """Groups tests covering paired bootstrap."""
     def test_paired_bootstrap_emits_delta_and_p(self, cfg):
-        """On strongly-seasonal series, strongest TS baseline should beat
-        runner-up convincingly (P ≈ 1.0); paired_bootstrap dict populated."""
+        """On strongly-seasonal series, strongest TS baseline should beat runner-up convincingly (P ≈ 1.0); paired_bootstrap dict populated."""
         rng = np.random.default_rng(0)
         n_tr, n_va, n_te = 400, 80, 80
         n = n_tr + n_va + n_te
@@ -1180,8 +1161,7 @@ class TestPairedBootstrap:
         assert paired["p_strongest_beats"] >= 0.5
 
     def test_tie_annotation_skips_overlay_plot(self, cfg, tmp_path):
-        """When two baselines are statistically indistinguishable, plot
-        should be suppressed (D2)."""
+        """When two baselines are statistically indistinguishable, plot should be suppressed (D2)."""
         rng = np.random.default_rng(0)
         # Pure noise → mean and median should be ~equivalent → tie likely.
         n_tr, n_va, n_te = 500, 100, 100
@@ -1291,8 +1271,7 @@ class TestPlotPathSlugify:
 class TestSklearnVersionAssertion:
     """Groups tests covering sklearn version assertion."""
     def test_sklearn_version_check_passes(self):
-        """Module load already enforces sklearn >= 1.0 via assert.
-        This test simply confirms the module imported cleanly."""
+        """Module load already enforces sklearn >= 1.0 via assert. This test simply confirms the module imported cleanly."""
         from mlframe.training.baselines import dummy as db
         import sklearn
 
@@ -1339,8 +1318,7 @@ class TestNumbaAcceleration:
     def test_multilabel_macro_log_loss_finite(self, multilabel_data, cfg):
         """Numba-accelerated path must produce finite, plausible values."""
         rep = compute_dummy_baselines(config=cfg, **multilabel_data)
-        # Macro log-loss should be in (0, ln(2)) range for binary-per-label
-        # with random data — typically near ln(2) ≈ 0.693.
+        # Macro log-loss should be in (0, ln(2)) range for binary-per-label with random data — typically near ln(2) ≈ 0.693.
         from sklearn.metrics import log_loss
 
         macro = rep.table["val_log_loss_macro"].dropna()
@@ -1357,11 +1335,8 @@ class TestNumbaAcceleration:
 
 
 class TestNumbaBootstrapKernelsEquivalence:
-    """Numba kernels for paired_bootstrap_rmse / mae and bootstrap_ci must
-    produce results statistically equivalent to the Python+sklearn loop
-    (different RNG → different individual resample indices, but
-    distributional equivalence: same point estimate ± small sampling
-    margin on the resample distribution moments)."""
+    """Numba kernels for paired_bootstrap_rmse / mae and bootstrap_ci must produce results statistically equivalent to the Python+sklearn loop (different RNG →
+    different individual resample indices, but distributional equivalence: same point estimate ± small sampling margin on the resample distribution moments)."""
 
     def test_paired_bootstrap_rmse_distribution_matches_sklearn(self):
         """Paired bootstrap rmse distribution matches sklearn."""
@@ -1394,9 +1369,8 @@ class TestNumbaBootstrapKernelsEquivalence:
             deltas_sk.append(r1 - r2)
         deltas_sk = np.asarray(deltas_sk)
 
-        # Both should agree on directional sign + median is approximately equal
-        # to the population delta. Numba uses LCG; sklearn uses pcg64 — exact
-        # match impossible but distribution moments align tightly.
+        # Both should agree on directional sign + median is approximately equal to the population delta. Numba uses LCG; sklearn uses pcg64 — exact match impossible but
+        # distribution moments align tightly.
         pop_delta = float(np.sqrt(mean_squared_error(y, p1))) - float(np.sqrt(mean_squared_error(y, p2)))
         # Both medians within 5% of population delta (sample size = 2000)
         med_n = float(np.median(deltas_numba))
@@ -1436,8 +1410,7 @@ class TestNumbaBootstrapKernelsEquivalence:
             samples_sk.append(float(np.sqrt(mean_squared_error(y[idx], p[idx]))))
         samples_sk = np.asarray(samples_sk)
 
-        # Different RNGs → exact distribution differs but moments align.
-        # Both should center near the population RMSE.
+        # Different RNGs → exact distribution differs but moments align. Both should center near the population RMSE.
         pop_rmse = float(np.sqrt(mean_squared_error(y, p)))
         assert abs(float(np.mean(samples_numba)) - pop_rmse) / pop_rmse < 0.05
         assert abs(float(np.mean(samples_sk)) - pop_rmse) / pop_rmse < 0.05
@@ -1446,8 +1419,7 @@ class TestNumbaBootstrapKernelsEquivalence:
         assert 0.7 < std_ratio < 1.3, f"std ratio {std_ratio} outside [0.7, 1.3]"
 
     def test_paired_bootstrap_mae_finite_and_directional(self):
-        """MAE-paired-bootstrap kernel produces finite deltas with
-        correct directional sign on a clear-winner case."""
+        """MAE-paired-bootstrap kernel produces finite deltas with correct directional sign on a clear-winner case."""
         from mlframe.training.baselines.dummy import (
             _NUMBA_AVAILABLE,
             _numba_paired_bootstrap_mae,
@@ -1465,8 +1437,7 @@ class TestNumbaBootstrapKernelsEquivalence:
         assert np.mean(deltas < 0) > 0.95
 
     def test_paired_bootstrap_logloss_binary_directional(self):
-        """Binary log-loss paired-bootstrap kernel produces finite
-        deltas with correct directional sign on a clear-winner case."""
+        """Binary log-loss paired-bootstrap kernel produces finite deltas with correct directional sign on a clear-winner case."""
         from mlframe.training.baselines.dummy import (
             _NUMBA_AVAILABLE,
             _numba_paired_bootstrap_logloss_binary,
@@ -1506,8 +1477,7 @@ class TestNumbaBootstrapKernelsEquivalence:
 
 
 class TestNumbaJITWarmup:
-    """JIT warmup compiles all kernels eagerly so the first
-    multi_output_regression call doesn't pay the 6-10s cold-start cost."""
+    """JIT warmup compiles all kernels eagerly so the first multi_output_regression call doesn't pay the 6-10s cold-start cost."""
 
     def test_warmup_is_idempotent_and_returns_silently(self):
         """Warmup is idempotent and returns silently."""
@@ -1529,9 +1499,7 @@ class TestNumbaJITWarmup:
 
 
 class TestLTRPopularityBaseline:
-    """LTR popularity baseline activates only when ``doc_ids_*`` are
-    supplied (FTE protocol extension; standard LTR carries only
-    ``group_ids`` = qid)."""
+    """LTR popularity baseline activates only when ``doc_ids_*`` are supplied (FTE protocol extension; standard LTR carries only ``group_ids`` = qid)."""
 
     def test_popularity_emitted_when_doc_ids_provided(self, ltr_data, cfg):
         """Popularity emitted when doc ids provided."""
@@ -1570,8 +1538,7 @@ class TestLTRPopularityBaseline:
         assert "popularity_diagnostics" not in rep.extras
 
     def test_popularity_handles_cold_start_docs(self, ltr_data, cfg):
-        """Val/test docs not seen in train → score = 0 (cold-start).
-        Diagnostic surfaces cold_start_pct."""
+        """Val/test docs not seen in train → score = 0 (cold-start). Diagnostic surfaces cold_start_pct."""
         np.random.default_rng(0)
         n_tr, n_va, n_te = (
             len(ltr_data["train_y"]),
@@ -1596,14 +1563,11 @@ class TestLTRPopularityBaseline:
 
 
 class TestQuantileAlphasAutoPickup:
-    """``train_mlframe_models_suite`` pulls ``quantile_alphas`` from
-    ``QuantileRegressionConfig.alphas`` so the operator doesn't restate
-    them per call. End-to-end via direct compute_dummy_baselines call
-    using the same alphas list."""
+    """``train_mlframe_models_suite`` pulls ``quantile_alphas`` from ``QuantileRegressionConfig.alphas`` so the operator doesn't restate them per call. End-to-end via
+    direct compute_dummy_baselines call using the same alphas list."""
 
     def test_quantile_alphas_consumed_when_provided(self, cfg):
-        """Verify the per-α dispatcher fires when alphas is provided
-        (mirrors the suite-level auto-pickup behavior)."""
+        """Verify the per-α dispatcher fires when alphas is provided (mirrors the suite-level auto-pickup behavior)."""
         rng = np.random.default_rng(0)
         n = 500
         y = rng.normal(0, 1, n)
@@ -1624,8 +1588,7 @@ class TestQuantileAlphasAutoPickup:
         assert rep.extras.get("quantile_alphas") == [0.1, 0.5, 0.9]
 
     def test_quantile_falls_back_to_regression_path_when_no_alphas(self, cfg):
-        """Without quantile_alphas, quantile_regression target still
-        runs through the regression dispatcher (RMSE/MAE)."""
+        """Without quantile_alphas, quantile_regression target still runs through the regression dispatcher (RMSE/MAE)."""
         rng = np.random.default_rng(0)
         n = 500
         y = rng.normal(0, 1, n)
@@ -1645,17 +1608,14 @@ class TestQuantileAlphasAutoPickup:
 
 
 # ---------------------------------------------------------------------
-# Auto-dropped high-card cat re-attachment for per_group_mean
-# (use_text_features=False path — well_id with 600+ unique values gets
-# stripped from tree-model frames but should still flow into
-# dummy_baselines per_group_mean diagnostic).
+# Auto-dropped high-card cat re-attachment for per_group_mean (use_text_features=False path — well_id with 600+ unique values gets stripped from tree-model frames
+# but should still flow into dummy_baselines per_group_mean diagnostic).
 # ---------------------------------------------------------------------
 
 
 class TestAugmentWithDroppedHighCardCols:
-    """Direct unit tests for the _augment_with_dropped_high_card_cols helper
-    in mlframe.training.core. The helper re-attaches pre-drop column data
-    to OD-filtered frames, sliced by train_od_idx / val_od_idx masks."""
+    """Direct unit tests for the _augment_with_dropped_high_card_cols helper in mlframe.training.core. The helper re-attaches pre-drop column data to OD-filtered
+    frames, sliced by train_od_idx / val_od_idx masks."""
 
     def _import_helper(self):
         """Import helper."""
@@ -1754,18 +1714,15 @@ class TestAugmentWithDroppedHighCardCols:
 
 
 class TestPerGroupOnDroppedHighCardCol:
-    """End-to-end via compute_dummy_baselines: when caller passes a high-
-    card cat column directly (simulating what core.py does after re-
-    attachment), per_group_mean baseline appears in the table and beats
-    `mean` on group-structured synthetic data."""
+    """End-to-end via compute_dummy_baselines: when caller passes a high-card cat column directly (simulating what core.py does after re-attachment), per_group_mean
+    baseline appears in the table and beats `mean` on group-structured synthetic data."""
 
     def test_per_group_mean_on_high_card_cat(self, cfg):
         """Per group mean on high card cat."""
         rng = np.random.default_rng(0)
         n_groups = 600
         n_tr, n_va, n_te = 4000, 500, 500
-        # Synthesize y = group_offset[group_id] + noise so per_group_mean
-        # has strong signal vs constant baselines.
+        # Synthesize y = group_offset[group_id] + noise so per_group_mean has strong signal vs constant baselines.
         group_offsets = rng.normal(0, 5, size=n_groups)
         group_id_tr = rng.integers(0, n_groups, n_tr)
         group_id_va = rng.integers(0, n_groups, n_va)
@@ -1806,8 +1763,7 @@ class TestPerGroupOnDroppedHighCardCol:
             cat_features=["well_id"],
             config=cfg,
         )
-        # per_group_mean should be in the table (cardinality cap = 0.5*n_train
-        # = 2000; well_id has 600 unique << 2000, so it passes the gate).
+        # per_group_mean should be in the table (cardinality cap = 0.5*n_train = 2000; well_id has 600 unique << 2000, so it passes the gate).
         per_group_rows = [str(idx) for idx in rep.table.index if "per_group" in str(idx)]
         assert per_group_rows, f"per_group_mean missing on high-card group key; got {list(rep.table.index)}"
         # And it should be the strongest (group structure dominates over mean/median).

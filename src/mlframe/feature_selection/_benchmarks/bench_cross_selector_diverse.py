@@ -1,20 +1,14 @@
-"""BROAD validation of cluster-medoid pre-reduction for wrapper selectors
-(audit integration-defaults-3), across DIVERSE datasets -- to decide whether it
-is SAFE (never materially hurts OOS AUC) and USEFUL (speedup) enough to default
-ON. Uses sklearn RFECV as the wrapper proxy + expand=True (keep whole cluster
-when its medoid is selected) per the product decision.
+"""BROAD validation of cluster-medoid pre-reduction for wrapper selectors (audit integration-defaults-3), across DIVERSE datasets -- to decide whether it is SAFE
+(never materially hurts OOS AUC) and USEFUL (speedup) enough to default ON. Uses sklearn RFECV as the wrapper proxy + expand=True (keep whole cluster when its
+medoid is selected) per the product decision.
 
 Datasets:
-  * synthetic make_classification with varying n_redundant / n_repeated /
-    class_sep / imbalance (realistic correlated redundancy),
-  * a hand-built RISK case: a cluster whose y-signal lives in a NON-medoid
-    member (expand=True should still keep it),
-  * real bundled sklearn datasets (breast_cancer, wine->binary, digits->even/odd)
-    which have genuine correlation structure.
+  * synthetic make_classification with varying n_redundant / n_repeated / class_sep / imbalance (realistic correlated redundancy),
+  * a hand-built RISK case: a cluster whose y-signal lives in a NON-medoid member (expand=True should still keep it),
+  * real bundled sklearn datasets (breast_cancer, wine->binary, digits->even/odd) which have genuine correlation structure.
 
-For each: RFECV on full X vs RFECV on cluster medoids (corr_threshold=0.9) then
-expand support back. Reports OOS AUC delta (reduced - full) and speedup. SAFE iff
-AUC delta >= ~ -0.01 everywhere; USEFUL iff speedup > 1 on correlated data.
+For each: RFECV on full X vs RFECV on cluster medoids (corr_threshold=0.9) then expand support back. Reports OOS AUC delta (reduced - full) and speedup. SAFE
+iff AUC delta >= ~ -0.01 everywhere; USEFUL iff speedup > 1 on correlated data.
 """
 from __future__ import annotations
 from typing import Any
@@ -74,8 +68,7 @@ def _run(name, X, y, seed=0) -> Any:
 
 
 def _risk_case(n=2000, seed=0):
-    # A cluster of near-duplicates where the y-signal lives in a NON-medoid
-    # member (a slightly-off member carries the label). expand=True must keep it.
+    # A cluster of near-duplicates where the y-signal lives in a NON-medoid member (a slightly-off member carries the label). expand=True must keep it.
     rng = np.random.default_rng(seed)
     base = rng.standard_normal(n)
     cols = {f"dup{i}": base + 0.03 * rng.standard_normal(n) for i in range(5)}

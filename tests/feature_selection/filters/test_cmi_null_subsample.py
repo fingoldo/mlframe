@@ -1,10 +1,9 @@
 """Pins for the 2026-07-03 raw-drop CMI/perm-null row-cap (``MLFRAME_CMI_NULL_MAX_ROWS``).
 
-The raw-operand redundancy ``_excess_and_floor`` estimates the observed CMI AND the conditional-permutation
-null on a strided subsample of cand/y/z together, so the returned (cmi, floor, excess) stay mutually
-consistent while the ~25-perm within-stratum null on a full-1M raw stops dominating. These pins assert the
-cap is applied, is opt-out-able, and yields a decision consistent with the full-n estimate (the perm-null is
-an explicitly random null -> selection-equivalence, not byte-identity).
+The raw-operand redundancy ``_excess_and_floor`` estimates the observed CMI AND the conditional-permutation null on a strided subsample of cand/y/z together, so
+the returned (cmi, floor, excess) stay mutually consistent while the ~25-perm within-stratum null on a full-1M raw stops dominating. These pins assert the cap
+is applied, is opt-out-able, and yields a decision consistent with the full-n estimate (the perm-null is an explicitly random null -> selection-equivalence, not
+byte-identity).
 """
 
 from __future__ import annotations
@@ -40,8 +39,7 @@ def test_excess_and_floor_subsample_keeps_drop_decision(monkeypatch):
 
 
 def test_excess_and_floor_cap_actually_subsamples(monkeypatch):
-    """With the cap set below n, the perm-null path must see the reduced row count (proven by capturing the
-    array length _conditional_perm_null receives)."""
+    """With the cap set below n, the perm-null path must see the reduced row count (proven by capturing the array length _conditional_perm_null receives)."""
     m = importlib.import_module(MOD)
     monkeypatch.setattr(m, "_CMI_NULL_MAX_ROWS", 50000)  # the module reads the cap into one constant at import: set it there, no reload
     seen = {}

@@ -1,10 +1,9 @@
 """Regression: the p>=n FP-control cap must CHARGE engineered survivors against the ceiling.
 
 Bug (fixed): inside ``_fit_impl`` the p>=n raw-feature budget read the engineered count from a local
-``n_engineered_out`` that is not bound until much later in the function, so ``"n_engineered_out" in dir()``
-was always False and the engineered count silently degraded to 0. The raw budget was therefore the FULL
-ceiling ``max(20, p//3)`` regardless of how many engineered features already reached the output, so the p>=n
-total (raw + engineered) could exceed the documented ``max(20, p//3)`` FP-control ceiling.
+``n_engineered_out`` that is not bound until much later in the function, so ``"n_engineered_out" in dir()`` was always False and the engineered count silently
+degraded to 0. The raw budget was therefore the FULL ceiling ``max(20, p//3)`` regardless of how many engineered features already reached the output, so the
+p>=n total (raw + engineered) could exceed the documented ``max(20, p//3)`` FP-control ceiling.
 
 The fix reads the engineered count straight off ``self._engineered_recipes_`` (populated by the main sweep,
 available at the cap site) via the pure ``_pgn_raw_budget(ceiling, n_engineered)`` helper.
@@ -12,9 +11,8 @@ available at the cap site) via the pure ``_pgn_raw_budget(ceiling, n_engineered)
 Two legs:
   (a) UNIT -- the pure budget helper subtracts the engineered count from the ceiling (floored at 0). This is
       the exact arithmetic the bug got wrong (it used ``n_engineered=0`` unconditionally).
-  (b) END-TO-END -- a real MRMR fit in the p>=n regime keeps ``n_features_`` within ``max(20, p//3)`` even
-      when engineered features are produced. Engineered survivors are counted toward the ceiling, never
-      allowed to push the total past it.
+  (b) END-TO-END -- a real MRMR fit in the p>=n regime keeps ``n_features_`` within ``max(20, p//3)`` even when engineered features are produced. Engineered
+      survivors are counted toward the ceiling, never allowed to push the total past it.
 """
 
 from __future__ import annotations
@@ -28,9 +26,8 @@ from mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_core import _pgn
 
 
 def test_pgn_raw_budget_charges_engineered_against_ceiling():
-    """The raw budget = ceiling - n_engineered, floored at 0. With engineered features present the raw
-    budget is STRICTLY smaller than the ceiling -- the exact behaviour the pre-fix ``n_engineered=0`` path
-    lost (it returned the full ceiling regardless, letting raw+engineered exceed it)."""
+    """The raw budget = ceiling - n_engineered, floored at 0. With engineered features present the raw budget is STRICTLY smaller than the ceiling -- the exact
+    behaviour the pre-fix ``n_engineered=0`` path lost (it returned the full ceiling regardless, letting raw+engineered exceed it)."""
     # No engineered features: raw budget is the full ceiling.
     assert _pgn_raw_budget(20, 0) == 20
     # Engineered features consume budget: raw budget shrinks by exactly that count.
@@ -47,9 +44,8 @@ def test_pgn_raw_budget_charges_engineered_against_ceiling():
 
 
 def test_pgn_total_respects_ceiling_with_engineered_features():
-    """End-to-end p>=n fit: the produced total (``n_features_`` = raw support + engineered) never exceeds the
-    ``max(20, p//3)`` FP-control ceiling, even on a fit that yields engineered features. Guards against the
-    engineered count silently degrading to 0 and over-allocating the raw budget."""
+    """End-to-end p>=n fit: the produced total (``n_features_`` = raw support + engineered) never exceeds the ``max(20, p//3)`` FP-control ceiling, even on a fit that
+    yields engineered features. Guards against the engineered count silently degrading to 0 and over-allocating the raw budget."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     rng = np.random.default_rng(0)

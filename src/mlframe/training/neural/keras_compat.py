@@ -1,9 +1,7 @@
 """Keras/TensorFlow compatibility wrappers.
 
-TensorFlow is an optional dependency. This module imports cleanly without it,
-but any instantiation of `build_keras_mlp` or `KerasCompatibleMLP` raises
-ImportError directing the user either to install tensorflow+scikeras or to use
-the PyTorch-Lightning-based `mlframe.training.neural.flat.generate_mlp`.
+TensorFlow is an optional dependency. This module imports cleanly without it, but any instantiation of `build_keras_mlp` or `KerasCompatibleMLP` raises
+ImportError directing the user either to install tensorflow+scikeras or to use the PyTorch-Lightning-based `mlframe.training.neural.flat.generate_mlp`.
 """
 
 from __future__ import annotations
@@ -60,9 +58,8 @@ def build_keras_mlp(
     )
     layers.append(BatchNormalization())
     layers.append(Dropout(dropout_rate))
-    # The block above is hidden layer 1 of num_layers; this loop adds the remaining num_layers-1 so the
-    # total hidden-layer count matches the parameter (pre-fix this ran num_layers times, building
-    # num_layers+1 hidden layers total).
+    # The block above is hidden layer 1 of num_layers; this loop adds the remaining num_layers-1 so the total hidden-layer count matches the parameter (pre-fix this
+    # ran num_layers times, building num_layers+1 hidden layers total).
     for _ in range(num_layers - 1):
         layers.append(
             Dense(
@@ -121,10 +118,8 @@ class KerasCompatibleMLP(RegressorMixin, BaseEstimator):
         self.verbose = verbose
 
     def __getstate__(self) -> dict:
-        # A live Keras ``Sequential`` is not reliably dill/joblib-picklable (it
-        # carries TF graph + optimizer state that the generic pickle path mangles).
-        # Serialise it structurally via get_config() + get_weights() and rebuild in
-        # __setstate__ so a fitted KerasCompatibleMLP round-trips with identical predictions.
+        # A live Keras ``Sequential`` is not reliably dill/joblib-picklable (it carries TF graph + optimizer state that the generic pickle path mangles). Serialise it
+        # structurally via get_config() + get_weights() and rebuild in __setstate__ so a fitted KerasCompatibleMLP round-trips with identical predictions.
         state = self.__dict__.copy()
         model = state.pop("model_", None)
         if model is not None:

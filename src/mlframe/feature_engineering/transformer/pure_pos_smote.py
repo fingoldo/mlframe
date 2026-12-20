@@ -81,7 +81,7 @@ def compute_pure_pos_smote_features(
     y_train_f = np.asarray(y_train, dtype=np.float32).ravel()
 
     def _process(Xt: np.ndarray, Xq: np.ndarray, y_t: np.ndarray, fold_seed: int) -> np.ndarray:
-        """Synthesize SMOTE points for the positive class, then compute per-query kth-nearest-neighbour distances to the augmented positive set and to the negative set, plus their log-ratio (a signed proximity-to-positive-vs-negative gap); returns all-zero features when either class has fewer than 2 train rows."""
+        """Synthesize SMOTE points for the positive class, then compute per-query kth-nearest-neighbour distances to the augmented positive set and to the negative set, plus their log-ratio (a signed proximity-to-positive-vs-negative gap); returns NaN features when either class has fewer than 2 train rows."""
         if standardize:
             from sklearn.preprocessing import RobustScaler
             scaler = RobustScaler().fit(Xt)

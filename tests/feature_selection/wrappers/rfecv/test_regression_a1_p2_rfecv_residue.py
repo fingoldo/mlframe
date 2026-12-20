@@ -84,8 +84,7 @@ def test_fs_wrappers_5_transform_polars_self_destruct_only_on_internally_owned()
 
 
 def test_A1_13_x_hash_full_content_no_collision_after_outlier_clip():
-    """Two X frames that differ only at non-strided positions must produce DIFFERENT signatures
-    so the skip-retrain shortcut cannot replay the wrong fit."""
+    """Two X frames that differ only at non-strided positions must produce DIFFERENT signatures so the skip-retrain shortcut cannot replay the wrong fit."""
     rng = np.random.default_rng(0)
     n, p = 200, 5
     X1 = pd.DataFrame(rng.normal(size=(n, p)), columns=[f"f{i}" for i in range(p)])

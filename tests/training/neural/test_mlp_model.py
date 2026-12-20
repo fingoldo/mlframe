@@ -223,9 +223,8 @@ class TestMLPTorchModelUnpackBatch:
 
         batch = "invalid"
 
-        # TypeError is the correct class for a type-mismatch (str is neither
-        # dict nor a 2/3-tuple); test previously asserted ValueError but the
-        # implementation raises TypeError, which is the Pythonic choice.
+        # TypeError is the correct class for a type-mismatch (str is neither dict nor a 2/3-tuple); test previously asserted ValueError but the implementation raises
+        # TypeError, which is the Pythonic choice.
         with pytest.raises(TypeError, match="Unexpected batch format"):
             model._unpack_batch(batch)
 
@@ -426,8 +425,7 @@ class TestMLPTorchModelPredictStep:
             warnings.simplefilter("always")
             predictions = model.predict_step(batch, batch_idx=0)
 
-            # May issue warning (implementation-dependent)
-            # Just ensure it doesn't crash
+            # May issue warning (implementation-dependent) Just ensure it doesn't crash
             assert predictions is not None
 
 

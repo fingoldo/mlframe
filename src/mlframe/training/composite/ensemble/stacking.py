@@ -148,10 +148,9 @@ def stacking_aware_gate(
 ) -> tuple[list[str], dict[str, float]]:
     """NNLS-weight-based gate: keep only transforms whose stacking weight clears ``min_weight``.
 
-    LEAKAGE CONTRACT (audit3): ``transform_predictions`` MUST be OUT-OF-FOLD predictions (the stacking-weight
-    NNLS is fit against ``y_train``, so in-fold predictions would let an over-fit transform earn a spurious
-    weight and pass the gate). Callers are responsible for passing OOF preds; this gate does no OOF split
-    itself. Audited callers comply -- keep it that way.
+    LEAKAGE CONTRACT (audit3): ``transform_predictions`` MUST be OUT-OF-FOLD predictions (the stacking-weight NNLS is fit against ``y_train``, so in-fold
+    predictions would let an over-fit transform earn a spurious weight and pass the gate). Callers are responsible for passing OOF preds; this gate does no OOF
+    split itself. Audited callers comply -- keep it that way.
 
     Parameters
     ----------
@@ -186,8 +185,7 @@ def stacking_aware_gate(
     try:
         w, _ = nnls(X[finite_rows], y[finite_rows])
     except (ValueError, RuntimeError, np.linalg.LinAlgError) as exc:
-        # NNLS can fail on degenerate / rank-deficient designs; uniform fallback so
-        # the caller is never starved of survivors.
+        # NNLS can fail on degenerate / rank-deficient designs; uniform fallback so the caller is never starved of survivors.
         logger.warning("stacking_aware_gate: NNLS failed (%s); gate disabled, all %d transforms kept.", exc, len(names))
         uniform = {n: 1.0 / len(names) for n in names}
         return list(names), uniform
@@ -216,12 +214,10 @@ def auto_aware_gate(
     """Auto-select between :func:`stacking_aware_gate` (NNLS) and :func:`shapley_aware_gate` by measuring
     pool redundancy first, instead of requiring the caller to pick a gate up front.
 
-    gt_05's biz_val (``test_biz_val_shapley_gate_prunes_where_nnls_flips``) measured NNLS's kept-set
-    Jaccard stability collapsing under a duplicate-heavy pool while Shapley's symmetry axiom kept it
-    stable -- but Shapley costs ``n_permutations`` extra coalition evaluations that NNLS doesn't need,
-    so unconditionally always running Shapley pays that cost even on a pool with no redundancy to
-    stabilize against. This reuses the SAME ``max_off_diagonal_correlation`` diagnostic this module
-    already documents (its own "measure-first protocol" comment above) as the auto-gate's decision
+    gt_05's biz_val (``test_biz_val_shapley_gate_prunes_where_nnls_flips``) measured NNLS's kept-set Jaccard stability collapsing under a duplicate-heavy pool while
+    Shapley's symmetry axiom kept it stable -- but Shapley costs ``n_permutations`` extra coalition evaluations that NNLS doesn't need, so unconditionally always
+    running Shapley pays that cost even on a pool with no redundancy to stabilize against. This reuses the SAME ``max_off_diagonal_correlation`` diagnostic this
+    module already documents (its own "measure-first protocol" comment above) as the auto-gate's decision
     signal: at pairwise prediction correlation above ``redundancy_threshold`` (default 0.8, the
     convention already used elsewhere in this file), route to the redundancy-stable Shapley gate;
     below it, the cheaper NNLS gate has no collinearity problem to correct for.
@@ -251,21 +247,17 @@ def shapley_aware_gate(
     min_weight: float = 0.05,
     **engine_kwargs,
 ) -> tuple[list[str], dict[str, float]]:
-    """Shapley-value-based gate: keep only transforms whose (clipped, normalised) Shapley value clears
-    ``min_weight``. Same input/output contract as :func:`stacking_aware_gate` (mirror it exactly so
-    callers can switch gates via config alone) -- the difference is purely in HOW the weight is derived:
-    NNLS regression coefficients (unstable under collinearity: near-duplicate transforms can get an
-    arbitrary all-or-nothing split) vs a Shapley value (symmetry axiom: near-duplicates share credit
-    equally, so pruning by value is stable under redundancy). See gt_05 research doc for the motivation.
+    """Shapley-value-based gate: keep only transforms whose (clipped, normalised) Shapley value clears ``min_weight``. Same input/output contract as
+    :func:`stacking_aware_gate` (mirror it exactly so callers can switch gates via config alone) -- the difference is purely in HOW the weight is derived:
+    NNLS regression coefficients (unstable under collinearity: near-duplicate transforms can get an arbitrary all-or-nothing split) vs a Shapley value (symmetry
+    axiom: near-duplicates share credit equally, so pruning by value is stable under redundancy). See gt_05 research doc for the motivation.
 
-    LEAKAGE CONTRACT: identical to ``stacking_aware_gate`` -- ``transform_predictions`` MUST be
-    out-of-fold predictions; this gate does no OOF split itself.
+    LEAKAGE CONTRACT: identical to ``stacking_aware_gate`` -- ``transform_predictions`` MUST be out-of-fold predictions; this gate does no OOF split itself.
 
-    ``engine_kwargs`` forwards to :func:`mlframe.votenrank.shapley_blend.shapley_model_values` (e.g.
-    ``n_permutations``, ``rng``, ``estimator``). Imported lazily (function-local) to sidestep any
-    import-cycle risk between ``training.composite`` and ``votenrank`` (``votenrank`` already imports
-    FROM ``training.composite.ensemble.stacking`` in ``correlation_diversity_ablation.py``, so a
-    module-level import here could deadlock a partially-initialized module at import time).
+    ``engine_kwargs`` forwards to :func:`mlframe.votenrank.shapley_blend.shapley_model_values` (e.g. ``n_permutations``, ``rng``, ``estimator``). Imported lazily
+    (function-local) to sidestep any import-cycle risk between ``training.composite`` and ``votenrank`` (``votenrank`` already imports FROM
+    ``training.composite.ensemble.stacking`` in ``correlation_diversity_ablation.py``, so a module-level import here could deadlock a partially-initialized module
+    at import time).
     """
     if not transform_predictions:
         return [], {}

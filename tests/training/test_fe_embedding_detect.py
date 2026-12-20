@@ -1,7 +1,6 @@
 """Regression: ``_auto_detect_feature_types`` must recognise
-``pl.Array(...)`` (polars>=0.20 fixed-size embedding dtype) and
-``pl.List(pl.Int*)`` (quantized 8-bit / 16-bit embeddings) as
-embedding columns, not just ``pl.List(pl.Float32/Float64)``.
+``pl.Array(...)`` (polars>=0.20 fixed-size embedding dtype) and ``pl.List(pl.Int*)`` (quantized 8-bit / 16-bit embeddings) as embedding columns, not just
+``pl.List(pl.Float32/Float64)``.
 """
 
 from __future__ import annotations

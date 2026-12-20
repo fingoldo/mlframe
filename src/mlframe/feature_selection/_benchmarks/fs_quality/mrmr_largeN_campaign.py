@@ -41,10 +41,9 @@ HONEST METRICS (per variant, scenario, n, seed)
 
 BOUNDED COMPUTE
 ---------------
-total MRMR.fit calls = variants(3) x scenarios(2: reg+clf) x n-values(2: 20k,100k) x p-values(1) x seeds(15) = 180 fits.
-At ~1-3 min per n=100k fit the full campaign is ~3-6 h wall -- inside the authorized <8 h budget. Each cell is checkpointed (below), so a
-crash/kill loses at most ONE cell. p is fixed at 300 (the harder many-feature regime) rather than swept, to keep the fit count bounded;
-re-run with FULL_P_SWEEP=1 to also cover p=150 (doubles to 360 fits / ~6-12 h).
+total MRMR.fit calls = variants(3) x scenarios(2: reg+clf) x n-values(2: 20k,100k) x p-values(1) x seeds(15) = 180 fits. At ~1-3 min per n=100k fit the full
+campaign is ~3-6 h wall -- inside the authorized <8 h budget. Each cell is checkpointed (below), so a crash/kill loses at most ONE cell. p is fixed at 300 (the
+harder many-feature regime) rather than swept, to keep the fit count bounded; re-run with FULL_P_SWEEP=1 to also cover p=150 (doubles to 360 fits / ~6-12 h).
 
 CHECKPOINT / RESUME
 -------------------

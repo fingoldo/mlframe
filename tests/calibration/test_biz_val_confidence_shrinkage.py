@@ -1,9 +1,8 @@
 """biz_value test for ``calibration.compute_oof_confidence`` / ``apply_confidence_shrinkage``.
 
-The win: in a multi-output ranking scenario (e.g. per-product recommendation scores), outputs with genuinely
-NO discriminative power can still occasionally emit spuriously high raw scores by chance, competing on equal
-footing with genuinely-informative outputs and hurting top-K accuracy. Shrinking low-OOF-confidence outputs
-toward a neutral value before ranking should measurably improve top-1 accuracy.
+The win: in a multi-output ranking scenario (e.g. per-product recommendation scores), outputs with genuinely NO discriminative power can still occasionally emit
+spuriously high raw scores by chance, competing on equal footing with genuinely-informative outputs and hurting top-K accuracy. Shrinking low-OOF-confidence
+outputs toward a neutral value before ranking should measurably improve top-1 accuracy.
 """
 
 from __future__ import annotations
@@ -70,10 +69,9 @@ def test_biz_val_confidence_shrinkage_per_segment_beats_global_when_reliability_
     """A single output whose discriminative power genuinely differs by subpopulation (e.g. one geo where the
     model works well, one where it's near-random). A global scalar confidence averages the two segments
     together: it either under-shrinks the unreliable segment (letting its noise pollute ranking/decisions)
-    or over-shrinks the reliable one (destroying real signal) -- there is no single global ratio that is
-    correct for both. Per-segment confidence should shrink each subpopulation by its own true reliability,
-    producing predictions that correlate much better with the true labels (segment-wise) than the
-    global-scalar shrinkage does.
+    or over-shrinks the reliable one (destroying real signal) -- there is no single global ratio that is correct for both. Per-segment confidence should shrink each
+    subpopulation by its own true reliability, producing predictions that correlate much better with the true labels (segment-wise) than the global-scalar shrinkage
+    does.
     """
     rng = np.random.default_rng(1)
     n_per_segment = 3000
@@ -94,12 +92,10 @@ def test_biz_val_confidence_shrinkage_per_segment_beats_global_when_reliability_
     preds = {"out": oof_pred}
     labels = {"out": oof_label}
 
-    # min_confidence set above the noisy segment's small sampling-noise wobble around 1.0 (its true ratio), so
-    # the noisy segment gets hard-zero weight (fully neutralized) rather than a near-zero residual weight.
-    # max_confidence is fixed explicitly (rather than left to default to "the max confidence observed"), since
-    # with only a single output that default would trivially equal whatever confidence is passed in and give
-    # every call full weight regardless of shrinkage logic -- an external anchor (e.g. a known best-output
-    # confidence from a wider multi-output system) is the realistic setting this feature targets anyway.
+    # min_confidence set above the noisy segment's small sampling-noise wobble around 1.0 (its true ratio), so the noisy segment gets hard-zero weight (fully
+    # neutralized) rather than a near-zero residual weight. max_confidence is fixed explicitly (rather than left to default to "the max confidence observed"), since
+    # with only a single output that default would trivially equal whatever confidence is passed in and give every call full weight regardless of shrinkage logic --
+    # an external anchor (e.g. a known best-output confidence from a wider multi-output system) is the realistic setting this feature targets anyway.
     min_confidence = 1.1
     max_confidence = 3.0
 
@@ -134,17 +130,15 @@ def test_biz_val_confidence_shrinkage_per_segment_beats_global_when_reliability_
         return float(np.var(shrunk[noisy_mask]))
 
     def _reliable_segment_mse(shrunk: np.ndarray) -> float:
-        # Brier-style calibration error against the true 0/1 label -- unlike Pearson correlation (invariant
-        # to any positive-weight affine shrink), this DOES penalize partial shrinkage: pulling a genuinely
-        # informative prediction toward the neutral value moves it away from the true label and raises MSE.
+        # Brier-style calibration error against the true 0/1 label -- unlike Pearson correlation (invariant to any positive-weight affine shrink), this DOES penalize
+        # partial shrinkage: pulling a genuinely informative prediction toward the neutral value moves it away from the true label and raises MSE.
         """Returns ``float(np.mean((shrunk[reliable_mask] - oof_label[reliable_mask]) ** 2))`` (after 1 setup step)."""
         reliable_mask = segment_ids == "reliable"
         return float(np.mean((shrunk[reliable_mask] - oof_label[reliable_mask]) ** 2))
 
-    # the global scalar is dragged down by the noisy segment, partially shrinking away the reliable segment's
-    # real signal (its shrunk predictions drift toward the neutral value and away from the true labels,
-    # relative to per-segment shrinkage, which leaves the reliable segment's full-confidence predictions
-    # untouched since its own per-segment confidence clears ``min_confidence`` on its own merits).
+    # the global scalar is dragged down by the noisy segment, partially shrinking away the reliable segment's real signal (its shrunk predictions drift toward the
+    # neutral value and away from the true labels, relative to per-segment shrinkage, which leaves the reliable segment's full-confidence predictions untouched since
+    # its own per-segment confidence clears ``min_confidence`` on its own merits).
     global_reliable_mse = _reliable_segment_mse(global_shrunk)
     per_segment_reliable_mse = _reliable_segment_mse(per_segment_shrunk)
     assert per_segment_reliable_mse < global_reliable_mse - 0.01, (
@@ -152,9 +146,8 @@ def test_biz_val_confidence_shrinkage_per_segment_beats_global_when_reliability_
         f"per_segment_mse={per_segment_reliable_mse:.4f} global_mse={global_reliable_mse:.4f}"
     )
 
-    # the noisy segment should be fully collapsed to the neutral value under per-segment shrinkage (variance
-    # ~0), whereas the global scalar (a blend > min_confidence) leaves some of the noisy segment's spurious
-    # spread intact.
+    # the noisy segment should be fully collapsed to the neutral value under per-segment shrinkage (variance ~0), whereas the global scalar (a blend > min_confidence)
+    # leaves some of the noisy segment's spurious spread intact.
     global_noisy_var = _noisy_segment_variance(global_shrunk)
     per_segment_noisy_var = _noisy_segment_variance(per_segment_shrunk)
     assert per_segment_noisy_var < 1e-12

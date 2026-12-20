@@ -1,21 +1,15 @@
 """Selection-equivalence gate for the GPU-RESIDENT classification usability greedy.
 
-The CPU classification branch of ``usability_greedy`` scores K-fold CV-logloss of a
-``StandardScaler -> LogisticRegression(max_iter=200)``. ``_usability_greedy_clf_gpu_resident``
-ports that resident: a strictly-convex L2 Newton (C=1.0, intercept unpenalised) on the
-per-column standardised design reaches the SAME unique optimum sklearn's lbfgs finds, so
-the per-fold CV-logloss -- and the committed feature set -- match. This pins:
+The CPU classification branch of ``usability_greedy`` scores K-fold CV-logloss of a ``StandardScaler -> LogisticRegression(max_iter=200)``.
+``_usability_greedy_clf_gpu_resident`` ports that resident: a strictly-convex L2 Newton (C=1.0, intercept unpenalised) on the per-column standardised design
+reaches the SAME unique optimum sklearn's lbfgs finds, so the per-fold CV-logloss -- and the committed feature set -- match. This pins:
 
-  * BINARY selection-equivalence: the resident twin (and the flag-on dispatch) select the
-    SAME feature list as the flag-off CPU LogisticRegression greedy across seeds / signal
-    regimes. THIS IS THE BAR (selection-equivalence, not byte-identity).
-  * MULTICLASS deferral: sklearn's default multinomial is fit by lbfgs in the symmetric
-    (rank-deficient-Hessian) coefficient space; a resident Newton there hits a singular
-    Hessian and a reduced re-parametrisation flips near-tie CV-logloss selections, so the
-    twin returns ``None`` for >2 classes and the dispatch falls back to the EXACT CPU path
-    (identical selection).
-  * RESIDENCY: under a flag-on greedy the candidate value matrix uploads ONCE and there is
-    NO per-candidate bulk D2H (the contract; audited by transfer size).
+  * BINARY selection-equivalence: the resident twin (and the flag-on dispatch) select the SAME feature list as the flag-off CPU LogisticRegression greedy across
+    seeds / signal regimes. THIS IS THE BAR (selection-equivalence, not byte-identity).
+  * MULTICLASS deferral: sklearn's default multinomial is fit by lbfgs in the symmetric (rank-deficient-Hessian) coefficient space; a resident Newton there hits a
+    singular Hessian and a reduced re-parametrisation flips near-tie CV-logloss selections, so the twin returns ``None`` for >2 classes and the dispatch falls back
+    to the EXACT CPU path (identical selection).
+  * RESIDENCY: under a flag-on greedy the candidate value matrix uploads ONCE and there is NO per-candidate bulk D2H (the contract; audited by transfer size).
 """
 
 from __future__ import annotations
@@ -161,10 +155,9 @@ def test_an_oom_past_the_cushion_check_notes_the_shared_cooldown(monkeypatch):
 def test_multiclass_defers_to_cpu():
     """>2 classes: the resident twin returns None and the dispatch falls back to the exact CPU selection.
 
-    Re-confirmed with fresh evidence (2026-06-28, sklearn 1.8.0): sklearn's symmetric multinomial basis
-    yields a singular Newton Hessian (unpenalised-intercept null -> NaN), and a non-singular reduced
-    (C-1) basis converges to a different L2 optimum that flips 9/24 multiclass selections by the gauge
-    alone. See the >2-class guard's evidence block in ``_usability_greedy_clf_gpu_resident``.
+    Re-confirmed with fresh evidence (2026-06-28, sklearn 1.8.0): sklearn's symmetric multinomial basis yields a singular Newton Hessian (unpenalised-intercept null
+    -> NaN), and a non-singular reduced (C-1) basis converges to a different L2 optimum that flips 9/24 multiclass selections by the gauge alone. See the >2-class
+    guard's evidence block in ``_usability_greedy_clf_gpu_resident``.
     """
     from mlframe.feature_selection.filters._usability_aware_selection import usability_greedy
     from mlframe.feature_selection.filters._usability_greedy_clf_gpu_resident import (
@@ -212,8 +205,7 @@ def test_residency_one_matrix_h2d_no_per_candidate_d2h():
     r40 = _audit(40)
     # ZERO per-candidate bulk D2H in both.
     assert len(r12.bulk_d2h) == 0 and len(r40.bulk_d2h) == 0
-    # Bulk H2D is constant w.r.t. pool size (one value matrix + the same one-time setup uploads),
-    # i.e. nothing scales per-candidate.
+    # Bulk H2D is constant w.r.t. pool size (one value matrix + the same one-time setup uploads), i.e. nothing scales per-candidate.
     assert len(r12.bulk_h2d) == len(r40.bulk_h2d)
     # The single largest bulk H2D is the value matrix and it GROWS with P (12 -> 40 cols).
     assert max(r40.bulk_h2d) > max(r12.bulk_h2d)

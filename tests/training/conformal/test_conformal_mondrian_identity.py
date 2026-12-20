@@ -1,9 +1,7 @@
-"""CPX29 regression: calibrate_conformal_mondrian factorize+argsort block-slicing
-must yield the same per-group {label: radius} dict (and None global fallback) as the
-pre-optimization ``residuals[g == u]`` masked sweep, across alphas and label dtypes.
+"""CPX29 regression: calibrate_conformal_mondrian factorize+argsort block-slicing must yield the same per-group {label: radius} dict (and None global fallback) as
+the pre-optimization ``residuals[g == u]`` masked sweep, across alphas and label dtypes.
 
-Pins the optimization that replaced the O(G*n)-per-alpha boolean-mask loop with a single
-factorize + stable argsort grouping (8-37x measured; see
+Pins the optimization that replaced the O(G*n)-per-alpha boolean-mask loop with a single factorize + stable argsort grouping (8-37x measured; see
 src/mlframe/training/composite/_benchmarks/bench_cpx29_conformal_mondrian.py).
 """
 
@@ -16,8 +14,7 @@ from mlframe.training.composite import conformal as conf
 
 
 class _Stub:
-    """Minimal CompositeTargetEstimator surface the function reads: an
-    ``estimator_`` presence flag and a ``predict`` returning fixed y_pred."""
+    """Minimal CompositeTargetEstimator surface the function reads: an ``estimator_`` presence flag and a ``predict`` returning fixed y_pred."""
 
     def __init__(self, y_pred):
         self.estimator_ = object()
@@ -29,8 +26,7 @@ class _Stub:
 
 
 def _old_mondrian(residuals, g, alphas):
-    """The pre-CPX29 reference (git HEAD): per-alpha loop over sorted unique groups,
-    each slicing residuals with a fresh ``g == u`` boolean mask."""
+    """The pre-CPX29 reference (git HEAD): per-alpha loop over sorted unique groups, each slicing residuals with a fresh ``g == u`` boolean mask."""
     uniq = [u for u in np.unique(g)]
     out = {}
     for a in alphas:
@@ -81,8 +77,7 @@ def test_mondrian_block_slicing_matches_masked_sweep(n, n_groups, seed):
 
 
 def test_mondrian_tiny_group_falls_back_to_global():
-    """A singleton group cannot certify alpha=0.1 (rank ceil((1+1)*0.9)=2 > 1 -> inf),
-    so its radius must take the finite pooled global radius, not stay +inf."""
+    """A singleton group cannot certify alpha=0.1 (rank ceil((1+1)*0.9)=2 > 1 -> inf), so its radius must take the finite pooled global radius, not stay +inf."""
     y_pred = np.zeros(11, dtype=np.float64)
     y_true = np.arange(11, dtype=np.float64)  # residuals 0..10, all finite
     groups = np.array([0] * 10 + [1], dtype=np.int64)  # group 1 is a singleton

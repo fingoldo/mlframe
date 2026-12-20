@@ -1,16 +1,12 @@
 """Per-model immediate y-scale emit for composite targets.
 
-A composite (e.g. ``TVT-diff-TVT_prev``) is a TRANSFORM of the original
-target; the inner model's raw predictions are in the residual/composite
-scale. Without this hook the operator sees NO per-model feedback for
-composites until end-of-target (the T-scale chart is skipped + the T-scale
-metric numbers are suppressed by upstream guards). The hook wraps the
-freshly-fit inner in CompositeTargetEstimator and emits a TEST-split
-y-scale chart + log line right after the fit, in the ORIGINAL target scale.
+A composite (e.g. ``TVT-diff-TVT_prev``) is a TRANSFORM of the original target; the inner model's raw predictions are in the residual/composite scale. Without
+this hook the operator sees NO per-model feedback for composites until end-of-target (the T-scale chart is skipped + the T-scale metric numbers are suppressed
+by upstream guards). The hook wraps the freshly-fit inner in CompositeTargetEstimator and emits a TEST-split y-scale chart + log line right after the fit, in
+the ORIGINAL target scale.
 
-The wrap is idempotent (a second call on an already-wrapped entry reuses
-it without rebuilding) so the end-of-target wrap-pass remains a safe
-fallback for the full train/val/test metrics block + watchdog.
+The wrap is idempotent (a second call on an already-wrapped entry reuses it without rebuilding) so the end-of-target wrap-pass remains a safe fallback for the
+full train/val/test metrics block + watchdog.
 """
 
 from __future__ import annotations
@@ -101,8 +97,7 @@ def test_per_model_emit_is_idempotent_on_already_wrapped_entry() -> None:
     )
     assert isinstance(entry.model, CompositeTargetEstimator)
     wrapped_first = entry.model
-    # Second call: must NOT rebuild the wrapper (the end-of-target pass
-    # also re-runs and should idempotently no-op the wrap step).
+    # Second call: must NOT rebuild the wrapper (the end-of-target pass also re-runs and should idempotently no-op the wrap step).
     emit_per_model_composite_y_scale_test(
         entry=entry,
         composite_spec=spec,
@@ -169,8 +164,7 @@ def test_per_model_emit_saves_val_and_test_perfplots_at_the_model_prefix(tmp_pat
 def test_per_model_chart_is_plotted_on_the_original_target_scale(monkeypatch) -> None:
     """The chart must receive ORIGINAL-scale targets and predictions, not the transformed (T-scale) ones.
 
-    Here y ~ 11500 while the diff target the inner model learns is y - base ~ 0 +- 5, so the scale of what the chart
-    is handed is unambiguous.
+    Here y ~ 11500 while the diff target the inner model learns is y - base ~ 0 +- 5, so the scale of what the chart is handed is unambiguous.
     """
     import mlframe.training.evaluation as ev
 

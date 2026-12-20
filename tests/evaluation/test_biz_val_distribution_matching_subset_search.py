@@ -1,11 +1,10 @@
 """biz_value test for ``evaluation.distribution_matching_subset_search.distribution_matching_subset_search``.
 
 Source: 1st_lanl-earthquake-prediction.md -- "sampling 10 full earthquakes multiple times (up to 10k times) on
-train, comparing the average KS statistic of all selected features on the sampled earthquakes to the feature
-distributions in full test." On a synthetic where each block's true relationship (slope) depends on that
-block's own feature regime, a downstream model trained on a KS-distribution-matched block subset should
-generalize far better to a target distribution than one trained on a naive (unmatched) random block subset --
-mismatched blocks carry a systematically WRONG relationship for the target regime, not just extra noise.
+train, comparing the average KS statistic of all selected features on the sampled earthquakes to the feature distributions in full test." On a synthetic where
+each block's true relationship (slope) depends on that block's own feature regime, a downstream model trained on a KS-distribution-matched block subset should
+generalize far better to a target distribution than one trained on a naive (unmatched) random block subset -- mismatched blocks carry a systematically WRONG
+relationship for the target regime, not just extra noise.
 """
 
 from __future__ import annotations
@@ -87,9 +86,8 @@ def test_biz_val_greedy_swap_beats_random_at_equal_budget():
     """A/B: "greedy_swap" vs "random" at the SAME total evaluation budget (n_trials), same seed, same synthetic.
 
     Measured (20 seeds x n_trials in {50, 100, 300, 1000}, scratch A/B script): greedy_swap's mean best-found
-    KS statistic was 11.7-31.1% lower than random's, and downstream RMSE 11.1-36.1% lower, at EVERY tested
-    budget -- a decisive, consistent win, which is why "greedy_swap" became the default search_strategy. This
-    test pins a single representative budget (n_trials=100) with thresholds set below the measured margins.
+    KS statistic was 11.7-31.1% lower than random's, and downstream RMSE 11.1-36.1% lower, at EVERY tested budget -- a decisive, consistent win, which is why
+    "greedy_swap" became the default search_strategy. This test pins a single representative budget (n_trials=100) with thresholds set below the measured margins.
     """
     train_df = _make_regime_dependent_blocks(n_blocks_total=30, rows_per_block=40, seed=0)
 
@@ -140,10 +138,9 @@ def _make_correlated_blocks(n_blocks: int, rows_per_block: int, block_offset: in
 
 
 def _make_decorrelated_decoy_blocks(n_blocks: int, rows_per_block: int, block_offset: int, seed: int) -> pd.DataFrame:
-    """ "decoy" blocks: x and y are drawn from INDEPENDENT latent factors -- each marginal individually looks
-    just like the target's (same z + noise construction per column), but the joint/correlation structure is
-    destroyed (x,y uncorrelated here vs strongly correlated in the target). Per-feature KS cannot tell these
-    apart from the "good" blocks; only a joint/multivariate check can.
+    """"decoy" blocks: x and y are drawn from INDEPENDENT latent factors -- each marginal individually looks just like the target's (same z + noise construction per
+    column), but the joint/correlation structure is destroyed (x,y uncorrelated here vs strongly correlated in the target). Per-feature KS cannot tell these apart
+    from the "good" blocks; only a joint/multivariate check can.
     """
     rng = np.random.default_rng(seed)
     rows = []
@@ -158,11 +155,10 @@ def _make_decorrelated_decoy_blocks(n_blocks: int, rows_per_block: int, block_of
 
 
 def test_biz_val_distribution_matching_subset_search_joint_energy_catches_correlation_mismatch():
-    """A block subset can match every feature's marginal (near-zero per-feature KS, same as a genuinely good
-    subset) while having a completely different joint correlation structure -- per-feature KS is blind to
-    this by construction (it only ever looks at one column at a time). ``joint_distance_mode="energy"`` scores
-    the full standardized feature vector at once and should clearly separate the two, while the default
-    (univariate-only) scoring should NOT -- proving the new mode catches a real gap the old one misses.
+    """A block subset can match every feature's marginal (near-zero per-feature KS, same as a genuinely good subset) while having a completely different joint
+    correlation structure -- per-feature KS is blind to this by construction (it only ever looks at one column at a time). ``joint_distance_mode="energy"`` scores
+    the full standardized feature vector at once and should clearly separate the two, while the default (univariate-only) scoring should NOT -- proving the new mode
+    catches a real gap the old one misses.
     """
     good_df = _make_correlated_blocks(n_blocks=10, rows_per_block=60, block_offset=0, seed=0)
     decoy_df = _make_decorrelated_decoy_blocks(n_blocks=10, rows_per_block=60, block_offset=1000, seed=1)
@@ -195,9 +191,8 @@ def test_biz_val_distribution_matching_subset_search_joint_energy_catches_correl
     good_joint = score(good_df, "energy")
     decoy_joint = score(decoy_df, "energy")
 
-    # Measured: good_univariate=0.0362, decoy_univariate=0.0455 (nearly indistinguishable -- univariate-only
-    # scoring WRONGLY treats the decorrelated decoy as an equally good match). good_joint=0.0385,
-    # decoy_joint=0.1661 (~4.3x higher -- the joint mode CORRECTLY flags the decoy as a much worse match).
+    # Measured: good_univariate=0.0362, decoy_univariate=0.0455 (nearly indistinguishable -- univariate-only scoring WRONGLY treats the decorrelated decoy as an
+    # equally good match). good_joint=0.0385, decoy_joint=0.1661 (~4.3x higher -- the joint mode CORRECTLY flags the decoy as a much worse match).
     assert decoy_univariate < good_univariate * 2.0, (
         f"expected the decoy's univariate (per-feature KS) score to be nearly as good as the genuine match's, "
         f"proving marginal-only checks are blind to the correlation mismatch -- got decoy={decoy_univariate:.4f} good={good_univariate:.4f}"

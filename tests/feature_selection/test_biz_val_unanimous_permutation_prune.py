@@ -1,11 +1,9 @@
 """biz_value test for ``feature_selection.unanimous_permutation_prune.unanimous_permutation_prune``.
 
-The win (2nd_ieee-cis-fraud-detection.md, and this idea's own critique -- "more conservative than
-mean-importance thresholding"): a regime-dependent feature can have a NEGATIVE average permutation importance
-across walk-forward CV folds (it's actively costly in most regimes) while still being genuinely, strongly
-useful in at least one regime/fold. A naive mean-importance threshold (drop if mean < 0) WRONGLY discards
-such a feature. The unanimous criterion only prunes when permuting IMPROVED the score in EVERY fold -- a
-feature that helps in even one fold survives -- so it correctly retains this feature where the naive
+The win (2nd_ieee-cis-fraud-detection.md, and this idea's own critique -- "more conservative than mean-importance thresholding"): a regime-dependent feature can
+have a NEGATIVE average permutation importance across walk-forward CV folds (it's actively costly in most regimes) while still being genuinely, strongly useful
+in at least one regime/fold. A naive mean-importance threshold (drop if mean < 0) WRONGLY discards such a feature. The unanimous criterion only prunes when
+permuting IMPROVED the score in EVERY fold -- a feature that helps in even one fold survives -- so it correctly retains this feature where the naive
 mean-threshold baseline would not.
 """
 
@@ -33,9 +31,8 @@ def _make_regime_reversing_dataset(n: int, seed: int):
     regime_feature = rng.normal(size=n)
     y = 2.0 * stable_feature + 0.3 * rng.standard_normal(n)
 
-    # regime_feature is strongly useful in the EARLY minority regime but its effect REVERSES sign for the
-    # majority later regime -- a single linear fit can't capture the sign flip, so in later folds permuting
-    # it away actively helps (negative importance), even though it mattered a lot early on.
+    # regime_feature is strongly useful in the EARLY minority regime but its effect REVERSES sign for the majority later regime -- a single linear fit can't capture
+    # the sign flip, so in later folds permuting it away actively helps (negative importance), even though it mattered a lot early on.
     early = np.arange(n) < n // 5
     late = ~early
     y[early] += 4.0 * regime_feature[early]
@@ -83,14 +80,11 @@ def _make_mostly_noise_one_spurious_fold_dataset(n: int, seed: int):
     y = 2.0 * real_feature + 0.15 * rng.standard_normal(n)
     y = y.copy()
 
-    # noise_feature carries a spurious relationship to y ONLY in the earliest chunk (indices [0, n//6)),
-    # which is part of every fold's TRAIN set under TimeSeriesSplit -- so Ridge learns a small nonzero
-    # coefficient for it everywhere, and in every fold whose VALIDATION window lacks that relationship,
-    # permuting it away correctly IMPROVES held-out RMSE (negative importance, unanimity-eligible for
-    # pruning). Injecting the SAME relationship into the third fold's own validation window (indices
-    # [3*n//6, 4*n//6)) makes the learned coefficient briefly correct THERE, so permuting it away hurts
-    # (positive importance) -- one spurious fold blocking strict unanimity even though the feature is
-    # genuinely noise everywhere else.
+    # noise_feature carries a spurious relationship to y ONLY in the earliest chunk (indices [0, n//6)), which is part of every fold's TRAIN set under TimeSeriesSplit
+    # -- so Ridge learns a small nonzero coefficient for it everywhere, and in every fold whose VALIDATION window lacks that relationship, permuting it away correctly
+    # IMPROVES held-out RMSE (negative importance, unanimity-eligible for pruning). Injecting the SAME relationship into the third fold's own validation window
+    # (indices [3*n//6, 4*n//6)) makes the learned coefficient briefly correct THERE, so permuting it away hurts (positive importance) -- one spurious fold blocking
+    # strict unanimity even though the feature is genuinely noise everywhere else.
     train_leak = slice(0, n // 6)
     spurious_val_fold = slice(3 * n // 6, 4 * n // 6)
     y[train_leak] += 4.0 * noise_feature[train_leak]

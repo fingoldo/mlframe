@@ -1,8 +1,7 @@
 """Region-adaptive fitting must fit only each region's winner on the full region, and produce the same spec.
 
-Every candidate fitted the full region after its OOF folds and every non-winning fit was discarded; the default
-``linear_residual`` was also fitted up front. The candidates now return only their OOF score and the winner is fitted
-once per region.
+Every candidate fitted the full region after its OOF folds and every non-winning fit was discarded; the default ``linear_residual`` was also fitted up front.
+The candidates now return only their OOF score and the winner is fitted once per region.
 """
 
 from __future__ import annotations

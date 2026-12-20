@@ -2,29 +2,21 @@
 
 Consolidated verbatim from test_biz_value_mrmr_layer34.py (per audit finding test_code_quality-16).
 
-Validates the three new categorical FE kernels introduced 2026-05-31 as
-companions to Layer 33's k-fold target encoding:
+Validates the three new categorical FE kernels introduced 2026-05-31 as companions to Layer 33's k-fold target encoding:
 
-* **Count encoding**: y depends on cat_user_id's count (rare users
-  behave differently from frequent ones). The count-encoded column gives
-  LogReg a numeric signal it cannot otherwise see from the object dtype.
+* **Count encoding**: y depends on cat_user_id's count (rare users behave differently from frequent ones). The count-encoded column gives LogReg a numeric
+  signal it cannot otherwise see from the object dtype.
 
-* **Frequency encoding**: same as count but scaled by 1 / n_samples;
-  verify it ALSO works (equivalent up to affine for LogReg).
+* **Frequency encoding**: same as count but scaled by 1 / n_samples; verify it ALSO works (equivalent up to affine for LogReg).
 
-* **Cat x num interaction (OOF residual)**: y depends on the deviation
-  of ``price`` from its category mean. The residual feature
-  ``price__resid_by__cat`` captures the deviation; raw LogReg on price +
-  cat (without the interaction) cannot consume the object cat column.
+* **Cat x num interaction (OOF residual)**: y depends on the deviation of ``price`` from its category mean. The residual feature ``price__resid_by__cat``
+  captures the deviation; raw LogReg on price + cat (without the interaction) cannot consume the object cat column.
 
-* **No leakage**: ``apply_*`` paths take no y -- shuffled y at transform
-  time gives bit-identical output.
+* **No leakage**: ``apply_*`` paths take no y -- shuffled y at transform time gives bit-identical output.
 
-* **Pickle / clone**: recipes survive both round-trips; transform output
-  matches bit-exactly.
+* **Pickle / clone**: recipes survive both round-trips; transform output matches bit-exactly.
 
-* **Default disabled byte-identical**: with all three master switches
-  OFF, MRMR.transform output is identical to a vanilla instance.
+* **Default disabled byte-identical**: with all three master switches OFF, MRMR.transform output is identical to a vanilla instance.
 
 NEVER xfail. Real LogReg AUC numbers.
 """
@@ -63,12 +55,9 @@ from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtyp
 def _build_count_signal(seed: int, n: int = 4000):
     """y depends on cat_user_id's count of occurrences.
 
-    A long-tailed Zipf-like distribution of user_id (a handful of "heavy"
-    users with thousands of rows, a long tail of rare singletons).
-    P(y=1) is a sigmoid function of log(count) -- rare users have
-    P(y=1) ~ 0.1, heavy users P(y=1) ~ 0.9. The cat_user_id column
-    itself is object-dtype so vanilla LogReg cannot consume it; the
-    count-encoded column unlocks the signal cleanly.
+    A long-tailed Zipf-like distribution of user_id (a handful of "heavy" users with thousands of rows, a long tail of rare singletons). P(y=1) is a sigmoid
+    function of log(count) -- rare users have P(y=1) ~ 0.1, heavy users P(y=1) ~ 0.9. The cat_user_id column itself is object-dtype so vanilla LogReg cannot consume
+    it; the count-encoded column unlocks the signal cleanly.
     """
     rng = np.random.default_rng(seed)
     # Build a Zipf-like user distribution: 8 heavy users + 200 rare singletons.
@@ -107,12 +96,9 @@ def _build_count_signal(seed: int, n: int = 4000):
 def _build_cat_num_residual_signal(seed: int, n: int = 4000):
     """y depends on (price - mean_price | category).
 
-    20 categories, each with its own price mean uniformly drawn in
-    [10, 110]. Per-row price is the category mean plus N(0, 10) noise.
-    y = 1 iff residual > 0 (price above its category mean). Raw LogReg
-    on (price + cat) cannot see the residual because cat is object;
-    even one-hot cat + price is roughly the same -- only the explicit
-    residual feature captures the signal as a single numeric column.
+    20 categories, each with its own price mean uniformly drawn in [10, 110]. Per-row price is the category mean plus N(0, 10) noise. y = 1 iff residual > 0 (price
+    above its category mean). Raw LogReg on (price + cat) cannot see the residual because cat is object; even one-hot cat + price is roughly the same -- only the
+    explicit residual feature captures the signal as a single numeric column.
     """
     rng = np.random.default_rng(seed)
     levels = [f"CAT_{i:02d}" for i in range(20)]
@@ -242,8 +228,7 @@ class TestCatNumInteractionKernel:
             smoothing=1.0,
             random_state=0,
         )
-        # Each category's stored lookup mean should be close to its construction mean
-        # (small smoothing, n_c large -> approx raw mean).
+        # Each category's stored lookup mean should be close to its construction mean (small smoothing, n_c large -> approx raw mean).
         assert means_map.items()
         for c, mu in means_map.items():
             assert abs(recipe["lookup"][c] - mu) < 2.0, f"lookup[{c}]={recipe['lookup'][c]:.3f} far from true mu={mu}"
@@ -253,9 +238,9 @@ class TestCatNumInteractionKernel:
             assert abs(residual[mask].mean()) < 3.0
 
     def test_apply_cat_num_residual_vectorized_matches_scalar_loop(self):
-        """Pin the factorize-vectorized replay against a reference per-row scalar loop across NaN, unseen-cat,
-        and empty edges. Fails on the pre-iter109 code only if the loop is reintroduced with different numerics;
-        its real job is to guarantee the vectorized gather stays bit-identical to the dict.get-per-row semantics."""
+        """Pin the factorize-vectorized replay against a reference per-row scalar loop across NaN, unseen-cat, and empty edges. Fails on the pre-iter109 code only if the
+        loop is reintroduced with different numerics; its real job is to guarantee the vectorized gather stays bit-identical to the dict.get-per-row semantics.
+        """
         from mlframe.feature_selection.filters._count_freq_interaction_fe import (
             apply_cat_num_residual,
         )
@@ -398,8 +383,7 @@ class TestCatNumResidualAUCLift:
         X, y = _build_cat_num_residual_signal(seed)
         X_tr, y_tr, X_ho, y_ho = _train_holdout_split(X, y, seed=seed)
 
-        # Baseline: numeric cols only (price + noise); cat dropped because
-        # LogReg cannot consume object dtype.
+        # Baseline: numeric cols only (price + noise); cat dropped because LogReg cannot consume object dtype.
         auc_raw = _logreg_auc(X_tr, y_tr, X_ho, y_ho)
 
         residual_tr, recipe = cat_num_interaction_fit(
@@ -686,9 +670,8 @@ class TestDefaultDisabledByteIdentical:
         assert m.cat_num_interaction_features_ == []
 
     def test_transform_unchanged_when_disabled(self):
-        """With all three master switches OFF, transform output is
-        bit-identical to a fresh instance with the same params -- the
-        Layer 34 knobs are no-ops when the masters are False."""
+        """With all three master switches OFF, transform output is bit-identical to a fresh instance with the same params -- the Layer 34 knobs are no-ops when the masters
+        are False."""
         X, y = _build_count_signal(seed=7)
         X_tr, y_tr, X_ho, _y_ho = _train_holdout_split(X, y, seed=7)
         m1 = _make_mrmr(fe_ntop_features=3)

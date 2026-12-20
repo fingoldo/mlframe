@@ -61,9 +61,8 @@ def _kernel(cp: Any, name: str) -> Any:  # audit-exempt: duplicate_function_body
 
 
 def stratum_margins_dev(x_codes: Any, y_codes: Any, s_codes: Any, n_s: Any, n_x: Any, n_y: Any) -> Any:
-    """Device twin of the per-stratum contingency margins. Counts (stratum, x) and (stratum, y) pairs on the GPU and returns host int64 arrays
-    of shape (n_s, n_x)
-    and (n_s, n_y), or None without CUDA.
+    """Device twin of the per-stratum contingency margins. Counts (stratum, x) and (stratum, y) pairs on the GPU and returns host int64 arrays of shape (n_s, n_x) and
+    (n_s, n_y), or None without CUDA.
     """
     try:
         import cupy as cp

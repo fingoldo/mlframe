@@ -236,9 +236,8 @@ class TestSigmoid:
 
     @pytest.mark.fast
     def test_biz_sigmoid_recovers_threshold(self):
-        # y = step at x > median; sigmoid with centred threshold beats raw x.
-        # Plug-in MI on raw x for a perfect step at the median already separates the quantile bins perfectly,
-        # so the win is modest -- assert sigmoid >= 0.85x raw (i.e. parity or better).
+        # y = step at x > median; sigmoid with centred threshold beats raw x. Plug-in MI on raw x for a perfect step at the median already separates the quantile bins
+        # perfectly, so the win is modest -- assert sigmoid >= 0.85x raw (i.e. parity or better).
         """Biz sigmoid recovers threshold."""
         rng = np.random.default_rng(0)
         n = 1000

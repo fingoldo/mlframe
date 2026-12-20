@@ -1,14 +1,12 @@
 """biz_value test for "KNN as a diverse first-level metafeature generator" (2nd_otto-group-product-
 classification.md's "never underestimate nearest neighbours algorithm" recommendation).
 
-This idea is a documented base-learner-set recommendation, not a new mechanism -- the actual validation tool
-is `mlframe.votenrank.correlation_diversity_ablation.diversity_ablation_report` (built earlier this session).
-This test demonstrates the recommendation concretely using EXISTING mlframe tooling: on a target with genuine
-local/nonlinear structure (a spatial decision boundary a KNN's neighborhood-averaging captures differently
-than tree/linear models), a KNN's OOF predictions -- despite being individually the WORST of the three
-candidate models by log-loss -- get correctly flagged as low-correlation-but-lower-accuracy AND confirmed via
-ablation to genuinely improve a blend of the other models, validating the source's claim in mlframe's own
-existing quantitative framework.
+This idea is a documented base-learner-set recommendation, not a new mechanism -- the actual validation tool is
+`mlframe.votenrank.correlation_diversity_ablation.diversity_ablation_report` (built earlier this session). This test demonstrates the recommendation concretely
+using EXISTING mlframe tooling: on a target with genuine local/nonlinear structure (a spatial decision boundary a KNN's neighborhood-averaging captures
+differently than tree/linear models), a KNN's OOF predictions -- despite being individually the WORST of the three candidate models by log-loss -- get correctly
+flagged as low-correlation-but-lower-accuracy AND confirmed via ablation to genuinely improve a blend of the other models, validating the source's claim in
+mlframe's own existing quantitative framework.
 """
 
 from __future__ import annotations
@@ -47,8 +45,7 @@ def test_biz_val_knn_flagged_as_diverse_lower_accuracy_and_genuinely_improves_bl
     oof_preds = {"rf": rf_oof, "lr": lr_oof, "knn": knn_oof}
     individual_scores = {name: -_log_loss(y, pred) for name, pred in oof_preds.items()}
 
-    # KNN must genuinely be the worst individual model for this to be a real test of the "diverse but
-    # weaker" claim, not a coincidence.
+    # KNN must genuinely be the worst individual model for this to be a real test of the "diverse but weaker" claim, not a coincidence.
     assert individual_scores["knn"] < individual_scores["rf"], "expected KNN to be individually weaker than RF for this to test the diversity claim"
 
     report = diversity_ablation_report(oof_preds, individual_scores, y, _log_loss, correlation_threshold=0.85, higher_score_is_better=True)

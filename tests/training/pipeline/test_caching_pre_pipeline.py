@@ -1,9 +1,7 @@
 """Regression tests for the pre-pipeline LRU cache (fix P0 _pre_pipeline_cache_*).
 
-Pre-fix: cache keyed by ``(id(train_df), id(val_df), pipeline_signature)``
-collided across targets because the suite's per-target loop kept the same
-``filtered_train_df`` object alive while ``train_target`` varied. Post-fix
-the key carries a content fingerprint of train_df / val_df / train_target
+Pre-fix: cache keyed by ``(id(train_df), id(val_df), pipeline_signature)`` collided across targets because the suite's per-target loop kept the same
+``filtered_train_df`` object alive while ``train_target`` varied. Post-fix the key carries a content fingerprint of train_df / val_df / train_target
 + a target name, so target-2 cannot serve target-1's fit-transform.
 """
 
@@ -24,9 +22,8 @@ from mlframe.training.pipeline._pipeline_helpers import (
 
 
 def _make_pipeline() -> Pipeline:
-    """A structurally identical pipeline across both fake fits so the
-    only thing that distinguishes the two cache keys is the target /
-    target name. If the cache cross-confuses, fix is broken."""
+    """A structurally identical pipeline across both fake fits so the only thing that distinguishes the two cache keys is the target / target name. If the cache
+    cross-confuses, fix is broken."""
     return Pipeline(
         steps=[
             ("imp", SimpleImputer(strategy="mean")),
@@ -107,8 +104,7 @@ def test_pre_pipeline_cache_hits_when_inputs_match():
         train_target=y.to_numpy(),
         target_name="t",
     )
-    # Cache entry is (train_out, val_out, fitted_pipeline) since the 2026-05-16
-    # fit-state-transfer fix; first two slots remain the sentinel.
+    # Cache entry is (train_out, val_out, fitted_pipeline) since the 2026-05-16 fit-state-transfer fix; first two slots remain the sentinel.
     assert hit is not None
     assert hit[0] == sentinel[0]
     assert hit[1] == sentinel[1]

@@ -3,14 +3,11 @@
 Contract under test:
   * The report is always stamped (selector_name=None for the ordinary / no-FS branch).
   * For MRMR / RFECV / BorutaShap branches, ``selector_name`` matches the class.
-  * ``kept_features`` reflects the post-FS surviving feature set; ``dropped_features`` is the
-    pre-fit complement.
+  * ``kept_features`` reflects the post-FS surviving feature set; ``dropped_features`` is the pre-fit complement.
   * ``selector_params_hash`` is stable per (selector, params) and differs when params change.
-  * Per-selector score / reason fields surface the selector's natural attribute, or ``None`` when
-    the selector exposes neither.
+  * Per-selector score / reason fields surface the selector's natural attribute, or ``None`` when the selector exposes neither.
 
-Tested via the helper directly (unit-level) plus an end-to-end smoke that asserts the key lands
-on metadata when the suite trains with use_mrmr_fs=True.
+Tested via the helper directly (unit-level) plus an end-to-end smoke that asserts the key lands on metadata when the suite trains with use_mrmr_fs=True.
 """
 
 from __future__ import annotations

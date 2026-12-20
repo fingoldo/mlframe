@@ -1,12 +1,8 @@
 """Tests for ``mlframe.reporting.charts.temporal``.
 
-The legacy ``build_temporal_audit_spec`` rendered only the kept-bins
-line, silently dropping the Pelt change-points, the per-segment mean
-steps, and the sparse/dropped-bin markers. These tests pin PARITY with
-the full matplotlib ``plot_target_over_time`` artifact: change-points
-must surface (as shaded spans), segment means as a step series, dropped
-bins as a faded marker series, and the time axis must be flagged
-(``x_is_time``).
+The legacy ``build_temporal_audit_spec`` rendered only the kept-bins line, silently dropping the Pelt change-points, the per-segment mean steps, and the
+sparse/dropped-bin markers. These tests pin PARITY with the full matplotlib ``plot_target_over_time`` artifact: change-points must surface (as shaded spans),
+segment means as a step series, dropped bins as a faded marker series, and the time axis must be flagged (``x_is_time``).
 """
 
 from __future__ import annotations

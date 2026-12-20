@@ -1,9 +1,8 @@
 """biz_value test for ``calibration.group_bias_correction`` (``fit_group_bias_correction``, ``apply_group_bias_correction``).
 
-The win (5th_m5-forecasting-accuracy.md): a model can be well-calibrated ON AVERAGE while systematically
-over/under-predicting for specific segments (opposite-direction biases that cancel in the global mean). A
-single global correction factor can't fix this (the average bias is ~1.0), but a per-group correction
-recovers accuracy for every segment.
+The win (5th_m5-forecasting-accuracy.md): a model can be well-calibrated ON AVERAGE while systematically over/under-predicting for specific segments
+(opposite-direction biases that cancel in the global mean). A single global correction factor can't fix this (the average bias is ~1.0), but a per-group
+correction recovers accuracy for every segment.
 """
 
 from __future__ import annotations
@@ -105,9 +104,8 @@ def test_fit_group_bias_correction_shrinkage_k_none_is_bit_identical_to_prior_be
 
 
 def _make_mixed_group_size_dataset(seed: int):
-    """Large groups with REAL, stable bias; tiny groups with only NOISE (no true bias) that a naive
-    per-group fit will overfit. Ground truth: large groups need correction; tiny groups should NOT be
-    corrected away from 1.0 because their "bias" is pure validation noise.
+    """Large groups with REAL, stable bias; tiny groups with only NOISE (no true bias) that a naive per-group fit will overfit. Ground truth: large groups need
+    correction; tiny groups should NOT be corrected away from 1.0 because their "bias" is pure validation noise.
     """
     rng = np.random.default_rng(seed)
 

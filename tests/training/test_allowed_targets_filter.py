@@ -1,18 +1,14 @@
 """Sensor: SimpleFeaturesAndTargetsExtractor must honour the ``allowed_targets``
 filter promised by its docstring.
 
-Pre-fix shape (docstring-drift audit P1 #1): the subclass __init__ accepted
-``allowed_targets`` but silently swallowed it -- the kwarg was NOT forwarded to
-``super().__init__()``, never stored on self, and never read by ``build_targets``.
-A caller writing
+Pre-fix shape (docstring-drift audit P1 #1): the subclass __init__ accepted ``allowed_targets`` but silently swallowed it -- the kwarg was NOT forwarded to
+``super().__init__()``, never stored on self, and never read by ``build_targets``. A caller writing
     SimpleFeaturesAndTargetsExtractor(classification_targets=["a","b","c"],
                                       allowed_targets=["a"])
 expecting filtering got all three targets trained.
 
-Post-fix: super().__init__() receives allowed_targets, the base class stores it via
-store_params_in_object, and build_targets filters target_by_type to keep only allowed
-names + WARNs on names that didn't match any built target (catches typos in the
-allowlist).
+Post-fix: super().__init__() receives allowed_targets, the base class stores it via store_params_in_object, and build_targets filters target_by_type to keep
+only allowed names + WARNs on names that didn't match any built target (catches typos in the allowlist).
 """
 
 from __future__ import annotations
@@ -82,8 +78,7 @@ def test_allowed_targets_typo_warns(caplog):
 
 
 def test_allowed_targets_drops_target_type_with_no_match():
-    """When the allowlist matches zero names in a target_type bucket, that bucket
-    is excluded entirely from target_by_type (instead of an empty dict slot)."""
+    """When the allowlist matches zero names in a target_type bucket, that bucket is excluded entirely from target_by_type (instead of an empty dict slot)."""
     df = _build_df()
     df["reg_y"] = np.random.default_rng(0).normal(size=len(df))
     fte = SimpleFeaturesAndTargetsExtractor(
@@ -101,8 +96,7 @@ def test_allowed_targets_drops_target_type_with_no_match():
 
 
 def test_allowed_targets_stored_on_self():
-    """super().__init__ now stores self.allowed_targets via store_params_in_object.
-    Verify attribute exists for downstream introspection."""
+    """super().__init__ now stores self.allowed_targets via store_params_in_object. Verify attribute exists for downstream introspection."""
     fte = SimpleFeaturesAndTargetsExtractor(
         classification_targets=["a"],
         allowed_targets=["a"],

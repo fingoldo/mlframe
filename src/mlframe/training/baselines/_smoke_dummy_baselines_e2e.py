@@ -4,8 +4,7 @@ Verifies:
 1. dummy_baselines block fires inside the per-target loop
 2. metadata['dummy_baselines'] is populated
 3. format_text verdict line lands in INFO log
-4. Suite-end summary emits cross-target verdict + WARN tokens when
-   model lift is below threshold
+4. Suite-end summary emits cross-target verdict + WARN tokens when model lift is below threshold
 """
 
 from __future__ import annotations
@@ -31,16 +30,13 @@ def main() -> int:
     """End-to-end smoke test: synthesize a per-group target and confirm dummy-baseline features (incl. high-cardinality group columns dropped from tree frames) still flow through correctly."""
     rng = np.random.default_rng(0)
     n = 5000
-    # Synthesize a per-group target so per_group_mean has signal; high-card
-    # group_id (n_unique=600) gets auto-dropped from tree-model frames but
-    # should still flow into dummy_baselines per_group_mean via the new
-    # _augment_with_dropped_high_card_cols path.
+    # Synthesize a per-group target so per_group_mean has signal; high-card group_id (n_unique=600) gets auto-dropped from tree-model frames but should still flow
+    # into dummy_baselines per_group_mean via the new _augment_with_dropped_high_card_cols path.
     n_groups = 600
     group_id = rng.integers(0, n_groups, size=n)
     group_offsets = rng.normal(0, 5, size=n_groups)
-    # Polars input keeps group_id_str as pl.String -> it survives to the
-    # high-card auto-drop step (n_unique=600 > threshold=300 -> drop).
-    # On pandas input the pipeline ordinal-encodes strings to int64 first.
+    # Polars input keeps group_id_str as pl.String -> it survives to the high-card auto-drop step (n_unique=600 > threshold=300 -> drop). On pandas input the pipeline
+    # ordinal-encodes strings to int64 first.
     import polars as pl
     df = pl.DataFrame({
         "x1": rng.normal(size=n).astype("float32"),
@@ -64,10 +60,8 @@ def main() -> int:
             verbose=1,
             dummy_baselines_config=DummyBaselinesConfig(),
             baseline_diagnostics_config=BaselineDiagnosticsConfig(enabled=False),
-            # Match the user's well-log config: use_text_features=False routes
-            # high-card text-like cols (group_id_str:600 unique) into the
-            # auto_high_card_drop path that dummy_baselines now re-attaches
-            # for per_group_mean diagnostic.
+            # Match the user's well-log config: use_text_features=False routes high-card text-like cols (group_id_str:600 unique) into the auto_high_card_drop path that
+            # dummy_baselines now re-attaches for per_group_mean diagnostic.
             feature_types_config=FeatureTypesConfig(use_text_features=False),
         )
     except Exception as e:

@@ -1,31 +1,21 @@
 """
-Sensor tests for ``mlframe.training.lgb_shim`` -- the Dataset-reuse shim
-that wraps ``LGBMClassifier`` / ``LGBMRegressor`` so that consecutive
-``.fit()`` calls on the same feature matrix don't rebuild the
-``lightgbm.Dataset`` (binning + histogram setup) from scratch.
+Sensor tests for ``mlframe.training.lgb_shim`` -- the Dataset-reuse shim that wraps ``LGBMClassifier`` / ``LGBMRegressor`` so that consecutive ``.fit()`` calls
+on the same feature matrix don't rebuild the ``lightgbm.Dataset`` (binning + histogram setup) from scratch.
 
-Mirror of ``test_xgb_dmatrix_reuse_shim.py``. The shim exists because
-our PR for ``Dataset`` support in LightGBM's sklearn wrapper is pending
-acceptance upstream; until it lands we route through this shim.
+Mirror of ``test_xgb_dmatrix_reuse_shim.py``. The shim exists because our PR for ``Dataset`` support in LightGBM's sklearn wrapper is pending acceptance
+upstream; until it lands we route through this shim.
 
 What's tested
 -------------
-1. **API parity with LGBMClassifier** -- drop-in replacement: same
-   ``get_params()``, ``set_params()``, ``predict``, ``predict_proba``,
-   ``feature_importances_``, ``feature_names_in_``, sklearn ``clone()``
-   round-trip.
-2. **Dataset cache** -- second fit on the same DataFrame reuses the
-   cached Dataset; second fit on a different DataFrame misses; cache
-   resets on clone.
-3. **In-place swaps** -- ``set_label(y)`` and ``set_weight(w)`` mutate
-   the cached Dataset without rebuild.
-4. **Predict parity** -- predictions from the shim match predictions
-   from a vanilla LGBMClassifier trained on the same data, within a
-   small numerical tolerance (model determinism on the same seed).
+1. **API parity with LGBMClassifier** -- drop-in replacement: same ``get_params()``, ``set_params()``, ``predict``, ``predict_proba``, ``feature_importances_``,
+   ``feature_names_in_``, sklearn ``clone()`` round-trip.
+2. **Dataset cache** -- second fit on the same DataFrame reuses the cached Dataset; second fit on a different DataFrame misses; cache resets on clone.
+3. **In-place swaps** -- ``set_label(y)`` and ``set_weight(w)`` mutate the cached Dataset without rebuild.
+4. **Predict parity** -- predictions from the shim match predictions from a vanilla LGBMClassifier trained on the same data, within a small numerical tolerance
+   (model determinism on the same seed).
 5. **Regressor variant** -- same parity tests for ``LGBMRegressorWithDatasetReuse``.
 
-Run-time budget: each test trains on ~500 rows x 5 cols x 5 trees, so
-the whole suite finishes in seconds -- fine for CI.
+Run-time budget: each test trains on ~500 rows x 5 cols x 5 trees, so the whole suite finishes in seconds -- fine for CI.
 """
 
 import warnings
@@ -38,8 +28,7 @@ pytest.importorskip("lightgbm")
 import lightgbm as lgb
 from lightgbm import LGBMClassifier, LGBMRegressor
 
-# Module under test -- import lazily so tests collect fine when shim
-# isn't ready yet (e.g. during initial TDD).
+# Module under test -- import lazily so tests collect fine when shim isn't ready yet (e.g. during initial TDD).
 try:
     from mlframe.training.lgb_shim import (
         LGBMClassifierWithDatasetReuse,
@@ -66,14 +55,10 @@ pytestmark = pytest.mark.skipif(
 def _isolate_lgb_module_cache():
     """Clear the module-level Dataset cache before and after every test.
 
-    Several fixtures in this file (``small_classification_data`` /
-    ``small_regression_data``) deliberately use the same fixed seed and shape, so
-    their X content -- and therefore its content-fingerprint cache key -- is
-    IDENTICAL across different test functions. Without this isolation, the
-    module-level cache (which survives sklearn.clone(), unlike the old
-    instance-only cache) would let one test's cached train Dataset leak into an
-    unrelated later test via a same-X, different-y collision, producing a
-    hard-to-diagnose order-dependent failure.
+    Several fixtures in this file (``small_classification_data`` / ``small_regression_data``) deliberately use the same fixed seed and shape, so their X content --
+    and therefore its content-fingerprint cache key -- is IDENTICAL across different test functions. Without this isolation, the module-level cache (which survives
+    sklearn.clone(), unlike the old instance-only cache) would let one test's cached train Dataset leak into an unrelated later test via a same-X, different-y
+    collision, producing a hard-to-diagnose order-dependent failure.
     """
     from mlframe.training.lgb_shim import _lgb_cache_clear
 
@@ -120,8 +105,7 @@ _QUIET_LGB = dict(verbosity=-1, min_child_samples=2, min_data_in_bin=1)
 
 
 class TestLGBClassifierShimAPIParity:
-    """Shim must look like LGBMClassifier to all callers -- sklearn clone,
-    feature importance, predict, predict_proba, etc."""
+    """Shim must look like LGBMClassifier to all callers -- sklearn clone, feature importance, predict, predict_proba, etc."""
 
     def test_subclass_of_LGBMClassifier(self):
         """Subclass of l g b m classifier."""
@@ -193,9 +177,8 @@ class TestLGBClassifierShimAPIParity:
         X, y = small_classification_data
         m = LGBMClassifierWithDatasetReuse(n_estimators=5, **_QUIET_LGB)
         m.fit(X, y)
-        # LGB exposes both n_features_ and n_features_in_; the shim
-        # mirrors LGB sklearn by setting _n_features (read by both
-        # n_features_ and the n_features_in_ property in newer versions).
+        # LGB exposes both n_features_ and n_features_in_; the shim mirrors LGB sklearn by setting _n_features (read by both n_features_ and the n_features_in_ property
+        # in newer versions).
         assert m.n_features_in_ == X.shape[1]
 
 
@@ -205,10 +188,7 @@ class TestLGBClassifierShimAPIParity:
 
 
 class TestLGBClassifierShimPredictParity:
-    """The shim must produce IDENTICAL predictions to a vanilla
-    LGBMClassifier under the same hyperparameters and seed -- within
-    floating-point tolerance.
-    """
+    """The shim must produce IDENTICAL predictions to a vanilla LGBMClassifier under the same hyperparameters and seed -- within floating-point tolerance."""
 
     @pytest.mark.parametrize("seed", [0, 1, 42])
     def test_proba_matches_vanilla_lgbmclassifier(self, small_classification_data, seed):
@@ -243,8 +223,7 @@ class TestLGBClassifierShimPredictParity:
 
 
 class TestLGBDatasetReuse:
-    """The cache must hit on identical X and miss on different X.
-    Cache is per-instance (cleared by sklearn.clone)."""
+    """The cache must hit on identical X and miss on different X. Cache is per-instance (cleared by sklearn.clone)."""
 
     def test_first_fit_builds_dataset_and_caches(self, small_classification_data):
         """First fit builds dataset and caches."""
@@ -263,8 +242,7 @@ class TestLGBDatasetReuse:
         m.fit(X, y)
         first_id = id(m._cached_train_dataset)
 
-        # Second fit on the same X must reuse -- Dataset instance
-        # identity preserved.
+        # Second fit on the same X must reuse -- Dataset instance identity preserved.
         m.fit(X, y)
         second_id = id(m._cached_train_dataset)
         assert first_id == second_id, "Dataset was rebuilt on second fit with same X -- cache miss"
@@ -308,9 +286,8 @@ class TestLGBDatasetReuse:
         assert dval.num_data() == len(y_val)
 
     def test_categorical_feature_change_misses_cache(self, small_classification_data):
-        """Cache key must include categorical_feature -- changing it
-        between fits MUST miss the cache, otherwise LGB would silently
-        produce wrong splits using stale binning."""
+        """Cache key must include categorical_feature -- changing it between fits MUST miss the cache, otherwise LGB would silently produce wrong splits using stale
+        binning."""
         X, y = small_classification_data
         m = LGBMClassifierWithDatasetReuse(n_estimators=3, **_QUIET_LGB)
         # First fit: no categorical features.
@@ -328,9 +305,8 @@ class TestLGBDatasetReuse:
 
 
 class TestLGBShimSetLabelSetWeight:
-    """Public extras: ``.set_label(y)`` / ``.set_weight(w)`` mutate the
-    cached Dataset in place, no rebuild. Tested by checking the
-    Dataset instance identity stays the same."""
+    """Public extras: ``.set_label(y)`` / ``.set_weight(w)`` mutate the cached Dataset in place, no rebuild. Tested by checking the Dataset instance identity stays the
+    same."""
 
     def test_set_weight_mutates_in_place(self, small_classification_data):
         """Set weight mutates in place."""
@@ -376,10 +352,8 @@ class TestLGBShimSetLabelSetWeight:
         self,
         small_classification_data,
     ):
-        """Most valuable use case: second fit with same X but new
-        sample_weight reuses the cached Dataset and just swaps weight
-        in place. This is the same prod-log scenario the XGB shim
-        targets (uniform -> recency on the same train_df)."""
+        """Most valuable use case: second fit with same X but new sample_weight reuses the cached Dataset and just swaps weight in place. This is the same prod-log
+        scenario the XGB shim targets (uniform -> recency on the same train_df)."""
         X, y = small_classification_data
         m = LGBMClassifierWithDatasetReuse(n_estimators=3, **_QUIET_LGB)
 
@@ -408,9 +382,7 @@ class TestLGBReuseCapability:
         assert isinstance(result, bool)
 
     def test_capability_true_on_modern_lightgbm(self):
-        # lightgbm >= 3.x has set_label/set_weight on Dataset --
-        # the test environment installs a modern version, so this
-        # should be True.
+        # lightgbm >= 3.x has set_label/set_weight on Dataset -- the test environment installs a modern version, so this should be True.
         """Capability true on modern lightgbm."""
         assert lgb_dataset_reuse_capable() is True
 
@@ -498,13 +470,9 @@ class TestLGBShimEdgeCases:
         )
 
     def test_eval_set_bare_tuple_normalised(self, small_classification_data):
-        """mlframe (and some vanilla LGBM sklearn paths) pass a bare
-        ``(X_val, y_val)`` 2-tuple instead of ``[(X_val, y_val)]``
-        for the single-eval-set case. Without normalisation, iterating
-        over the bare tuple would yield X_val first and y_val second,
-        and the unpack would destructure X_val's column NAMES into
-        (X, y) -- silently feeding ``np.str_('col_name')`` into the
-        LabelEncoder. Lock in the normalisation."""
+        """mlframe (and some vanilla LGBM sklearn paths) pass a bare ``(X_val, y_val)`` 2-tuple instead of ``[(X_val, y_val)]`` for the single-eval-set case. Without
+        normalisation, iterating over the bare tuple would yield X_val first and y_val second, and the unpack would destructure X_val's column NAMES into (X, y) --
+        silently feeding ``np.str_('col_name')`` into the LabelEncoder. Lock in the normalisation."""
         X, y = small_classification_data
         X_val = X.iloc[:100].copy()
         y_val = y[:100]
@@ -518,9 +486,7 @@ class TestLGBShimEdgeCases:
         assert dval.num_data() == len(y_val)
 
     def test_no_warnings_on_repeat_fit(self, small_classification_data):
-        """Repeated .fit() must not spam UserWarning / FutureWarning
-        from our shim layer (LGB itself may emit notices -- those aren't
-        ours)."""
+        """Repeated .fit() must not spam UserWarning / FutureWarning from our shim layer (LGB itself may emit notices -- those aren't ours)."""
         X, y = small_classification_data
         m = LGBMClassifierWithDatasetReuse(n_estimators=3, **_QUIET_LGB)
         m.fit(X, y)
@@ -537,13 +503,10 @@ class TestLGBShimEdgeCases:
 
 
 class TestLGBShimIntegrationWithMlframeSuite:
-    """Suite-level tests that the shim is wired into
-    ``_configure_lightgbm_params`` and that the toggle controls dispatch.
-    """
+    """Suite-level tests that the shim is wired into ``_configure_lightgbm_params`` and that the toggle controls dispatch."""
 
     def test_configure_lightgbm_uses_shim_when_toggle_on(self):
-        """``_configure_lightgbm_params`` must instantiate the shim, not
-        vanilla LGBMClassifier, when the toggle is on (default)."""
+        """``_configure_lightgbm_params`` must instantiate the shim, not vanilla LGBMClassifier, when the toggle is on (default)."""
         from mlframe.training.trainer import (
             USE_LGB_DATASET_REUSE_SHIM,
             _lgb_classifier_cls,
@@ -560,10 +523,8 @@ class TestLGBShimIntegrationWithMlframeSuite:
         assert reg is LGBMRegressorWithDatasetReuse
 
     def test_configure_lightgbm_falls_back_to_vanilla_when_toggle_off(self, monkeypatch):
-        """Flipping ``USE_LGB_DATASET_REUSE_SHIM`` to False must restore
-        vanilla LightGBM -- proves the toggle is the single switching
-        point and a future revert (after upstream PR lands) is one
-        flag-flip away.
+        """Flipping ``USE_LGB_DATASET_REUSE_SHIM`` to False must restore vanilla LightGBM -- proves the toggle is the single switching point and a future revert (after
+        upstream PR lands) is one flag-flip away.
         """
         from mlframe.training import trainer as tr_mod
 
@@ -578,32 +539,23 @@ class TestLGBShimIntegrationWithMlframeSuite:
 
 
 # =====================================================================
-# 9. Source-level checks: shim cache hand-off across sklearn.clone()
-#    in core.py's strategy/weight-schema loop
+# 9. Source-level checks: shim cache hand-off across sklearn.clone() in core.py's strategy/weight-schema loop
 # =====================================================================
 
 
 class TestLGBShimCacheHandoffInCoreLoop:
-    """Mirror of the XGB hand-off tests. Ensures core.py's strategy loop
-    transfers the LGB Dataset cache forward (template -> cloned) and
-    backward (cloned -> template) so the cache survives the
-    sklearn.clone() that happens between weight-schema iterations.
+    """Mirror of the XGB hand-off tests. Ensures core.py's strategy loop transfers the LGB Dataset cache forward (template -> cloned) and backward (cloned -> template)
+    so the cache survives the sklearn.clone() that happens between weight-schema iterations.
     """
 
     def test_core_loop_forward_transfers_dataset_cache_to_clone(self, small_classification_data):
-        """Behaviourally verify the forward-transfer helper used by core.py's
-        weight-schema loop: ``_forward_dataset_reuse_cache(src=template,
-        dst=clone)`` copies the LGB Dataset cache (``_cached_train_dataset``
-        / ``_cached_val_datasets``) from a fitted template onto a fresh
-        sklearn.clone() so the next weight-schema iteration's shim hits
-        set_label / set_weight in place instead of rebuilding the binned
-        Dataset. Drop the helper (or omit the LGB attrs from
-        ``_DATASET_REUSE_CACHE_ATTRS``) and this test fails -- shim runs
-        but produces no reuse, a silent perf regression.
+        """Behaviourally verify the forward-transfer helper used by core.py's weight-schema loop: ``_forward_dataset_reuse_cache(src=template, dst=clone)`` copies the LGB
+        Dataset cache (``_cached_train_dataset`` / ``_cached_val_datasets``) from a fitted template onto a fresh sklearn.clone() so the next weight-schema iteration's
+        shim hits set_label / set_weight in place instead of rebuilding the binned Dataset. Drop the helper (or omit the LGB attrs from ``_DATASET_REUSE_CACHE_ATTRS``)
+        and this test fails -- shim runs but produces no reuse, a silent perf regression.
 
-        ``_cached_val_datasets`` (plural) is a dict keyed by val content
-        signature -- multi-slot, not a single pointer -- so a multi-eval-set
-        fit doesn't only ever cache the LAST entry.
+        ``_cached_val_datasets`` (plural) is a dict keyed by val content signature -- multi-slot, not a single pointer -- so a multi-eval-set fit doesn't only ever
+        cache the LAST entry.
         """
         from sklearn.base import clone
         from mlframe.training.core._phase_train_one_target import (
@@ -611,9 +563,8 @@ class TestLGBShimCacheHandoffInCoreLoop:
             _forward_dataset_reuse_cache,
         )
 
-        # LGB-specific cache attrs MUST be inside the shared tuple so the
-        # generic forward helper carries them across clone(). If somebody
-        # drops them, dataset reuse silently dies for the LGB shim.
+        # LGB-specific cache attrs MUST be inside the shared tuple so the generic forward helper carries them across clone(). If somebody drops them, dataset reuse
+        # silently dies for the LGB shim.
         for _attr in ("_cached_train_dataset", "_cached_val_datasets"):
             assert (
                 _attr in _DATASET_REUSE_CACHE_ATTRS
@@ -630,17 +581,14 @@ class TestLGBShimCacheHandoffInCoreLoop:
         assert len(template._cached_val_datasets) == 1
 
         cloned = clone(template)
-        # sklearn.clone() yields a virgin instance -- precondition for the test
-        # to be meaningful.
+        # sklearn.clone() yields a virgin instance -- precondition for the test to be meaningful.
         assert cloned._cached_train_dataset is None
         assert len(cloned._cached_val_datasets) == 0
 
         # The forward-transfer helper invoked by core.py.
         _forward_dataset_reuse_cache(template, cloned)
 
-        # Same Dataset instance forwarded by reference -- the in-place
-        # set_label / set_weight path on the next .fit() would then hit
-        # the cached, prebinned dataset.
+        # Same Dataset instance forwarded by reference -- the in-place set_label / set_weight path on the next .fit() would then hit the cached, prebinned dataset.
         assert cloned._cached_train_dataset is template._cached_train_dataset, (
             "forward helper failed to propagate _cached_train_dataset -- "
             "clone got None / different obj; next iteration's shim will "
@@ -649,9 +597,8 @@ class TestLGBShimCacheHandoffInCoreLoop:
         assert cloned._cached_val_datasets == template._cached_val_datasets, "forward helper failed to propagate _cached_val_datasets"
 
     def test_lgb_shim_factory_is_invoked_from_configure_lightgbm(self, monkeypatch):
-        """``_configure_lightgbm_params`` must dispatch through ``_lgb_classifier_cls`` /
-        ``_lgb_regressor_cls`` so the shim toggle is the single switching point. We swap both
-        factories with recording stubs and assert the appropriate one fires for each branch."""
+        """``_configure_lightgbm_params`` must dispatch through ``_lgb_classifier_cls`` / ``_lgb_regressor_cls`` so the shim toggle is the single switching point. We swap
+        both factories with recording stubs and assert the appropriate one fires for each branch."""
         from mlframe.training import trainer as tr_mod
 
         calls = {"classifier": 0, "regressor": 0}
@@ -706,11 +653,9 @@ class TestLGBShimCacheHandoffInCoreLoop:
         assert calls["regressor"] == 1
         assert isinstance(out["model"], _StubRegressor)
 
-        # NOTE: docstring at trainer.py:1113 references USE_LGB_DATASET_REUSE_SHIM as a
-        # module-level revert toggle, but the symbol is not currently bound at the top of
-        # trainer.py (only mentioned in docstrings + _model_factories.py comments). The factory
-        # dispatch above is the substantive contract; if you wire the toggle constant in, add
-        # ``assert hasattr(tr_mod, "USE_LGB_DATASET_REUSE_SHIM")`` here.
+        # NOTE: docstring at trainer.py:1113 references USE_LGB_DATASET_REUSE_SHIM as a module-level revert toggle, but the symbol is not currently bound at the top of
+        # trainer.py (only mentioned in docstrings + _model_factories.py comments). The factory dispatch above is the substantive contract; if you wire the toggle
+        # constant in, add ``assert hasattr(tr_mod, "USE_LGB_DATASET_REUSE_SHIM")`` here.
 
 
 # =====================================================================
@@ -723,9 +668,8 @@ class TestLGBShimPickleAndCacheLifecycle:
 
       ERROR ... ctypes objects containing pointers cannot be pickled
 
-    A constructed lightgbm.Dataset has the same shape of issue: it
-    holds a ctypes pointer (``self.handle``) to the C++ Dataset handle.
-    The shim's __getstate__ must strip cache attrs before pickle.
+    A constructed lightgbm.Dataset has the same shape of issue: it holds a ctypes pointer (``self.handle``) to the C++ Dataset handle. The shim's __getstate__ must
+    strip cache attrs before pickle.
     """
 
     def test_joblib_dump_load_round_trip(
@@ -733,8 +677,7 @@ class TestLGBShimPickleAndCacheLifecycle:
         small_classification_data,
         tmp_path,
     ):
-        """Full joblib round-trip -- the exact call path mlframe.training.io
-        uses (``joblib.dump`` / ``joblib.load``)."""
+        """Full joblib round-trip -- the exact call path mlframe.training.io uses (``joblib.dump`` / ``joblib.load``)."""
         import joblib
 
         X, y = small_classification_data
@@ -763,11 +706,8 @@ class TestLGBShimPickleAndCacheLifecycle:
         assert loaded._cached_train_key is None
 
     def test_getstate_strips_cache_pointers(self, small_classification_data):
-        """Unit-level: ``__getstate__`` must return a dict whose cache
-        pointer attrs are ``None`` regardless of whether the live
-        instance holds a populated cache. The key attrs are nulled too
-        (a key without its Dataset would silently "hit" stale data on
-        load)."""
+        """Unit-level: ``__getstate__`` must return a dict whose cache pointer attrs are ``None`` regardless of whether the live instance holds a populated cache. The key
+        attrs are nulled too (a key without its Dataset would silently "hit" stale data on load)."""
         X, y = small_classification_data
         m = LGBMClassifierWithDatasetReuse(n_estimators=3, **_QUIET_LGB)
         m.fit(X, y)
@@ -781,18 +721,14 @@ class TestLGBShimPickleAndCacheLifecycle:
             assert (
                 state.get(_attr) is None
             ), f"__getstate__ must null {_attr!r} before pickling -- the lightgbm.Dataset holds ctypes pointers that can't be serialised."
-        # Multi-slot val cache: __getstate__ strips it to an EMPTY dict (not None -- the
-        # attribute is always a dict, see _init_cache), same rationale (unpicklable ctypes
+        # Multi-slot val cache: __getstate__ strips it to an EMPTY dict (not None -- the attribute is always a dict, see _init_cache), same rationale (unpicklable ctypes
         # pointers inside the Dataset values).
         assert state.get("_cached_val_datasets") == {}, "__getstate__ must empty _cached_val_datasets before pickling"
-        # But the LIVE instance's cache is untouched -- getstate must
-        # not have mutated ``self.__dict__`` as a side effect.
+        # But the LIVE instance's cache is untouched -- getstate must not have mutated ``self.__dict__`` as a side effect.
         assert m._cached_train_dataset is not None
 
     def test_setstate_initialises_cache_attrs_when_missing(self):
-        """Loading a saved model from a pre-shim era (no cache attrs in
-        the pickled dict) must still produce a valid instance with
-        initialised cache attrs."""
+        """Loading a saved model from a pre-shim era (no cache attrs in the pickled dict) must still produce a valid instance with initialised cache attrs."""
         m = LGBMClassifierWithDatasetReuse(n_estimators=3, **_QUIET_LGB)
 
         # Simulate an ancient state dict that lacked the cache attrs.
@@ -811,8 +747,7 @@ class TestLGBShimPickleAndCacheLifecycle:
         assert m2._cached_val_datasets == {}
 
     def test_clear_cache_releases_dataset(self, small_classification_data):
-        """``clear_cache()`` must drop all cache references so the C++
-        Dataset memory can be reclaimed."""
+        """``clear_cache()`` must drop all cache references so the C++ Dataset memory can be reclaimed."""
         X, y = small_classification_data
         m = LGBMClassifierWithDatasetReuse(n_estimators=3, **_QUIET_LGB)
         m.fit(X, y)
@@ -824,8 +759,7 @@ class TestLGBShimPickleAndCacheLifecycle:
         assert len(m._cached_val_datasets) == 0
 
     def test_fit_after_clear_cache_rebuilds(self, small_classification_data):
-        """After ``clear_cache()`` + a new ``fit()``, the cache repopulates
-        -- clear is a reset, not a permanent disable."""
+        """After ``clear_cache()`` + a new ``fit()``, the cache repopulates -- clear is a reset, not a permanent disable."""
         X, y = small_classification_data
         m = LGBMClassifierWithDatasetReuse(n_estimators=3, **_QUIET_LGB)
         m.fit(X, y)
@@ -839,8 +773,7 @@ class TestLGBShimPickleAndCacheLifecycle:
         assert rebuilt is not before, "the rebuilt cache must be a fresh dataset, not the dropped one"
 
     def test_regressor_shim_also_pickles(self, small_regression_data, tmp_path):
-        """Regressor variant has the same pickle contract as the
-        classifier -- the ``_DatasetReuseMixin`` override is shared."""
+        """Regressor variant has the same pickle contract as the classifier -- the ``_DatasetReuseMixin`` override is shared."""
         import joblib
 
         X, y = small_regression_data
@@ -866,19 +799,15 @@ class TestLGBShimPickleAndCacheLifecycle:
 
 
 class TestCoreAutoClearsLGBShimCacheAtStrategyEnd:
-    """The auto-clear hook in core.py is duck-typed via
-    ``getattr(est, 'clear_cache', None)`` -- so the LGB shim's
-    ``clear_cache()`` is picked up alongside the XGB shim's. These
-    tests pin down that the LGB shim implements the contract correctly.
+    """The auto-clear hook in core.py is duck-typed via ``getattr(est, 'clear_cache', None)`` -- so the LGB shim's ``clear_cache()`` is picked up alongside the XGB
+    shim's. These tests pin down that the LGB shim implements the contract correctly.
     """
 
     def test_shim_clear_cache_preserves_booster(self, small_classification_data):
         """After ``clear_cache()``, the model must STILL be usable for
         predict: ``_Booster`` is a separate attribute attached at fit
-        end, NOT part of the cache. The cache is fit-only scratchpad
-        -- clear releases Dataset memory but keeps the trained booster
-        intact. This is the invariant that makes auto-clear safe at
-        strategy-iter end.
+        end, NOT part of the cache. The cache is fit-only scratchpad -- clear releases Dataset memory but keeps the trained booster intact. This is the invariant that
+        makes auto-clear safe at strategy-iter end.
         """
         X, y = small_classification_data
         m = LGBMClassifierWithDatasetReuse(n_estimators=3, **_QUIET_LGB)
@@ -888,8 +817,7 @@ class TestCoreAutoClearsLGBShimCacheAtStrategyEnd:
         m.clear_cache()
         # Cache attrs wiped.
         assert m._cached_train_dataset is None
-        # But Booster intact, predict still works + produces the SAME
-        # probabilities (predict is deterministic given the Booster).
+        # But Booster intact, predict still works + produces the SAME probabilities (predict is deterministic given the Booster).
         probs_after = m.predict_proba(X)
         np.testing.assert_allclose(probs_after, probs_before, atol=1e-9)
 

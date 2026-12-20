@@ -1,10 +1,8 @@
 """Bench: pre-sort base score vector ONCE + O(n) counting-gather per bootstrap
 resample, vs a full np.argsort of the resampled vector every iteration.
 
-fast_roc_auc_unstable is called per bootstrap resample (1000x) and re-argsorts
-the n-length resampled score vector each time -> 1000x O(n log n). Pre-argsort
-the base ONCE, then build each resample's descending order via an O(n) counting
-sort over the precomputed base rank. Bit-identical on tie-free float64 scores
+fast_roc_auc_unstable is called per bootstrap resample (1000x) and re-argsorts the n-length resampled score vector each time -> 1000x O(n log n). Pre-argsort
+the base ONCE, then build each resample's descending order via an O(n) counting sort over the precomputed base rank. Bit-identical on tie-free float64 scores
 (GATE on all-distinct); tied/discrete base routes to the exact argsort path.
 
 Run: python -m mlframe.metrics._benchmarks.bench_bootstrap_auc_presort

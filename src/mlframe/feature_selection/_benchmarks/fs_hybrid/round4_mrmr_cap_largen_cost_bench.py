@@ -1,8 +1,7 @@
 """Task C bench: large-n COST of fe_synergy_screen_max_features=250 (was 60).
 
-At p~200: cap=60 SKIPS the O(p^2) synergy joint-MI sweep (200>60); cap=250 ENABLES
-it (200<=250). So minimal vs medium here isolates the synergy-sweep wall-time as a
-function of n. Bench MRMR.fit wall-time at p=200 across n in {5000,20000,100000}.
+At p~200: cap=60 SKIPS the O(p^2) synergy joint-MI sweep (200>60); cap=250 ENABLES it (200<=250). So minimal vs medium here isolates the synergy-sweep wall-time
+as a function of n. Bench MRMR.fit wall-time at p=200 across n in {5000,20000,100000}.
 
 Frugal: n_jobs=2, one fit per (n,cap). The frame has a genuine zero-marginal synergy
 pair (x0*x1) so the bootstrap has something real to find at cap=250.

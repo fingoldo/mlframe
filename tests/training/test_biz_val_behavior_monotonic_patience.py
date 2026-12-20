@@ -1,10 +1,8 @@
-"""C1/C2: ``TrainingBehaviorConfig.monotonic_decline_patience`` is the canonical off-switch and must
-THREAD through to the boosters -- None disables the monotonic strict-decline stop so the booster trains
-its full iteration cap.
+"""C1/C2: ``TrainingBehaviorConfig.monotonic_decline_patience`` is the canonical off-switch and must THREAD through to the boosters -- None disables the monotonic
+strict-decline stop so the booster trains its full iteration cap.
 
-The config field exists and defaults to 20; setting it to None must reach the lgb / xgb shim ``.fit()``
-kwarg (and the CatBoost ``callback_params``) so the stop is fully disabled. This pins the missing off-switch
-the adversarial review flagged.
+The config field exists and defaults to 20; setting it to None must reach the lgb / xgb shim ``.fit()`` kwarg (and the CatBoost ``callback_params``) so the stop
+is fully disabled. This pins the missing off-switch the adversarial review flagged.
 """
 
 from __future__ import annotations

@@ -1,22 +1,19 @@
 """A/B: bare numpy ufunc vs an njit-wrapped ``lambda x: np.<ufunc>(x)`` for every unary-transform-registry
 entry that was a bare ufunc (``create_unary_transformations`` in ``feature_engineering.py``).
 
-``njit_functions_dict`` (in ``_internals.py``) can only wrap a plain Python function -- decorating a bare
-ufunc directly (e.g. ``njit(np.cos)``) raises ``TypeError: The decorated object is not a function`` at
-decoration time, silently swallowed by the registry's best-effort ``except: pass``, so every bare-ufunc
-registry entry was NEVER actually jitted. Wrapping in a 1-line lambda lets numba compile it (numba lowers
-most numpy ufunc calls inside a jitted body as intrinsics) -- but a jitted wrapper is not automatically
-faster than numpy's already-vectorized C loop, so each entry needs an actual A/B before converting.
+``njit_functions_dict`` (in ``_internals.py``) can only wrap a plain Python function -- decorating a bare ufunc directly (e.g. ``njit(np.cos)``) raises
+``TypeError: The decorated object is not a function`` at decoration time, silently swallowed by the registry's best-effort ``except: pass``, so every bare-ufunc
+registry entry was NEVER actually jitted. Wrapping in a 1-line lambda lets numba compile it (numba lowers most numpy ufunc calls inside a jitted body as
+intrinsics) -- but a jitted wrapper is not automatically faster than numpy's already-vectorized C loop, so each entry needs an actual A/B before converting.
 
 Run: ``python -m mlframe.feature_selection._benchmarks.bench_unary_transform_njit_wrap``
 
 Verdict (2026-07-16, median-of-50, warm dispatcher, n in {1e3, 3e4, 1e5}): CONVERTED (>=1.02x, consistent
 across sizes) -- ``sign`` (numpy float64 sign has an unexpectedly slow path, ~18x), ``tanh`` (~1.8-2.7x),
-``neg``/``rint``/``cbrt``/``arccos``/``arctan``/``cosh``/``arcsinh`` (~1.02-1.13x). REJECTED (flat-to-
-regressing, 0.6-0.99x) -- ``abs``/``sin``/``exp``/``cos``/``tan``/``sinh``/``arcsin``/``arccosh``/
-``arctanh``: numpy's C loop already wins; the njit wrapper only adds a dispatch layer. ``erf``/``gammaln``
-(scipy.special) fail njit compilation entirely (no numba-scipy extension) and cannot be converted at all.
-All conversions verified bit-identical or ~1 ULP FP-reorder (``cbrt``/``tanh``) on a 200k-row fuzz.
+``neg``/``rint``/``cbrt``/``arccos``/``arctan``/``cosh``/``arcsinh`` (~1.02-1.13x). REJECTED (flat-to-regressing, 0.6-0.99x) --
+``abs``/``sin``/``exp``/``cos``/``tan``/``sinh``/``arcsin``/``arccosh``/ ``arctanh``: numpy's C loop already wins; the njit wrapper only adds a dispatch layer.
+``erf``/``gammaln`` (scipy.special) fail njit compilation entirely (no numba-scipy extension) and cannot be converted at all. All conversions verified
+bit-identical or ~1 ULP FP-reorder (``cbrt``/``tanh``) on a 200k-row fuzz.
 """
 from __future__ import annotations
 

@@ -31,7 +31,7 @@ def _release_basis_memo() -> int:
     return freed
 
 
-register_cache_releaser(_release_basis_memo)
+register_cache_releaser(_release_basis_memo, rebuild_cost=2)  # a rebuild is a device pass over every source column and its read-back
 
 
 def _basis_memo_key(X: pd.DataFrame, cols: Any, degrees: Any, basis: str, dedup: bool, thr: float, y: Any, routing: str) -> "tuple | None":
@@ -51,9 +51,18 @@ def _basis_memo_key(X: pd.DataFrame, cols: Any, degrees: Any, basis: str, dedup:
 
     try:
         names = list(cols) if cols is not None else [c for c in X.columns if fe_column_is_numeric(X, c)]
+        from .._column_content_hash import frame_column_hashes
+
+        floats = [c for c in names if c in X.columns and X[c].dtype.kind == "f"] if X.columns.is_unique else []
+        col_hashes = frame_column_hashes(X, floats) if floats else None  # on the device when the frame store holds the columns
+        by_name = {} if col_hashes is None else dict(zip(floats, col_hashes))
         h = new_hash()
         for c in names:
             h.update(str(c).encode())
+            if c in by_name:
+                h.update(b"col128")
+                h.update(np.ascontiguousarray(by_name[c]).view(np.uint8).data)
+                continue
             arr = np.ascontiguousarray(fe_column_values(X, c))
             if arr.dtype == object or arr.dtype.kind not in "biufc":
                 # A categorical / string / object column has no byte view (it made the whole key fail, so a call whose ``cols`` listed one never reached the memo): hash its values.

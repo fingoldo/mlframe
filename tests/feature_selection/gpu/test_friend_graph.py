@@ -1,10 +1,8 @@
 """Tests for the MRMR friend-graph post-analysis (compute + prune + render).
 
 Covers, per the project rule (unit + biz_value + cProfile per feature):
-* unit/behavioral: classification of a redundant "universal soldier" hub, edge
-  weights matching the plug-in MI estimator, ADC arrow direction, layout;
-* biz_value: pruning removes the redundant hub, keeps the true predictors, and
-  never drops both cause and effect;
+* unit/behavioral: classification of a redundant "universal soldier" hub, edge weights matching the plug-in MI estimator, ADC arrow direction, layout;
+* biz_value: pruning removes the redundant hub, keeps the true predictors, and never drops both cause and effect;
 * cProfile: the edge pass is dominated by the information-theory kernels;
 * render smoke: a NetworkPanelSpec renders + saves on both reporting backends.
 """
@@ -28,10 +26,8 @@ from mlframe.feature_selection.filters.friend_graph import (
 def _redundant_hub_dataset(n=8000, seed=11):
     """Build the canonical "universal soldier" scenario.
 
-    Four independent predictors ``p1..p4`` each encode a label-relevant part ``u``
-    and a noise part ``v``. The target is the majority of the ``u`` parts, so each
-    predictor carries unique target information. The hub ``G`` is the sum of the
-    ``v`` (noise) parts: correlated with every predictor, but independent of the
+    Four independent predictors ``p1..p4`` each encode a label-relevant part ``u`` and a noise part ``v``. The target is the majority of the ``u`` parts, so each
+    predictor carries unique target information. The hub ``G`` is the sum of the ``v`` (noise) parts: correlated with every predictor, but independent of the
     target. ``G`` is the redundant aggregator the friend graph must flag red.
 
     Returns ``(data, nbins, target_indices, names, selected_vars, hub_idx)``.
@@ -67,8 +63,7 @@ def test_classifies_redundant_hub_red_and_predictors_green():
     assert degree[hub] == 4
     assert all(e.a == hub or e.b == hub for e in g.edges)
 
-    # The hub carries almost no target information itself, while its neighbors carry
-    # substantial unique target information beyond it -- the red criterion.
+    # The hub carries almost no target information itself, while its neighbors carry substantial unique target information beyond it -- the red criterion.
     assert by_name["G"].relevance < 0.01
     assert by_name["G"].neighbors_unique_target > by_name["G"].relevance
 
@@ -115,8 +110,7 @@ def test_edge_weights_match_plugin_mi():
 
 
 def test_adc_arrow_points_to_more_explained_node():
-    # B is a deterministic low-entropy function of high-entropy A, so A explains B
-    # almost fully (I/H(B) ~ 1) while B explains little of A: the arrow is A -> B.
+    # B is a deterministic low-entropy function of high-entropy A, so A explains B almost fully (I/H(B) ~ 1) while B explains little of A: the arrow is A -> B.
     """Adc arrow points to more explained node."""
     rng = np.random.default_rng(0)
     n = 4000
@@ -159,8 +153,7 @@ def test_biz_value_prune_removes_hub_keeps_predictors():
     assert hub not in pruned
     assert all(i in pruned for i in (0, 1, 2, 3))
     assert g.pruned == ["G"]
-    # The removal reason names the predictors that justified dropping the hub, and
-    # those predictors are protected -- cause and effect are never dropped together.
+    # The removal reason names the predictors that justified dropping the hub, and those predictors are protected -- cause and effect are never dropped together.
     assert "G" in reasons
     assert any(p in reasons["G"] for p in ("p1", "p2", "p3", "p4"))
     assert len(pruned) == len(sel) - 1
@@ -203,8 +196,7 @@ def test_cprofile_edge_pass_dominated_by_info_theory(capsys):
     import cProfile
     import pstats
 
-    # A moderate graph: ~30 features (one hub linking many), to exercise the O(k^2)
-    # edge pass. The hotspot must be the info-theory kernels, not Python overhead.
+    # A moderate graph: ~30 features (one hub linking many), to exercise the O(k^2) edge pass. The hotspot must be the info-theory kernels, not Python overhead.
     rng = np.random.default_rng(2)
     n = 3000
     k = 30
@@ -224,9 +216,8 @@ def test_cprofile_edge_pass_dominated_by_info_theory(capsys):
     stats = pstats.Stats(prof).sort_stats("cumulative")
     stats.print_stats(15)
     out = capsys.readouterr().out
-    # Profile recorded the build; the edge pass dominates (the MI kernels are
-    # @njit so cProfile attributes time to the build frame / numba dispatcher
-    # rather than info_theory line-by-line, hence the build-frame assertion).
+    # Profile recorded the build; the edge pass dominates (the MI kernels are @njit so cProfile attributes time to the build frame / numba dispatcher rather than
+    # info_theory line-by-line, hence the build-frame assertion).
     assert out.strip()
     assert "friend_graph" in out
 
@@ -250,10 +241,9 @@ def test_render_smoke_both_backends(tmp_path, dsl):
 
 
 def test_figurespec_hovertext_exposes_inf_fs_centrality():
-    """P2 wiring gap (mrmr_audit_2026-07-20): the Inf-FS centrality score reached ``to_meta()`` and
-    ``low_centrality`` but never the rendered plot's ``NetworkPanelSpec`` hovertext -- a viewer of the
-    figure had no way to see per-node centrality without also reading the metadata JSON. Pins that the
-    hub node's hovertext now carries its (nonzero) centrality value."""
+    """P2 wiring gap (mrmr_audit_2026-07-20): the Inf-FS centrality score reached ``to_meta()`` and ``low_centrality`` but never the rendered plot's
+    ``NetworkPanelSpec`` hovertext -- a viewer of the figure had no way to see per-node centrality without also reading the metadata JSON. Pins that the hub node's
+    hovertext now carries its (nonzero) centrality value."""
     data, nbins, tgt, names, sel, hub_idx = _redundant_hub_dataset(n=3000, seed=7)
     g = build_friend_graph(sel, data, nbins, tgt, feature_names=names, seed=1)
     spec = friend_graph_to_figurespec(g, title="Friend graph test")
@@ -268,19 +258,13 @@ def test_figurespec_hovertext_exposes_inf_fs_centrality():
 @skip_under_numba_disabled_jit
 def test_pairwise_mi_edge_cached_marginals_bit_identical():
     """iter469: pairwise_mi_edge(h_a, h_b) must equal the full-mi() path
-    bit-for-bit. The cached-marginals path recovers MI as
-    H(a)+H(b)-H(a,b) (1 merge_vars) instead of mi()'s 3 merge_vars; the
-    marginals are exactly what build_friend_graph already computed via
-    _node_entropy, so the edge weight -- and therefore the significance-floor
-    keep/drop decision and the whole graph topology -- is unchanged. This
-    pins the equivalence so a future mi()/merge_vars refactor can't silently
-    diverge the two paths.
+    bit-for-bit. The cached-marginals path recovers MI as H(a)+H(b)-H(a,b) (1 merge_vars) instead of mi()'s 3 merge_vars; the marginals are exactly what
+    build_friend_graph already computed via _node_entropy, so the edge weight -- and therefore the significance-floor keep/drop decision and the whole graph
+    topology -- is unchanged. This pins the equivalence so a future mi()/merge_vars refactor can't silently diverge the two paths.
 
-    Skipped under NUMBA_DISABLE_JIT=1: same class as test_joint_entropy_2var_byte_identical --
-    bit-identity between two independently-computed-but-compiled paths is only a meaningful
-    contract when both sides are actually compiled; interpreted execution can legitimately land
-    a few ULPs apart (confirmed live: 1.3863219320537121 vs 1.3863219320537117, ~4e-16) with no
-    effect on the significance-floor decision this test protects.
+    Skipped under NUMBA_DISABLE_JIT=1: same class as test_joint_entropy_2var_byte_identical -- bit-identity between two independently-computed-but-compiled paths is
+    only a meaningful contract when both sides are actually compiled; interpreted execution can legitimately land a few ULPs apart (confirmed live:
+    1.3863219320537121 vs 1.3863219320537117, ~4e-16) with no effect on the significance-floor decision this test protects.
     """
     from mlframe.feature_selection.filters.friend_graph import (
         pairwise_mi_edge,

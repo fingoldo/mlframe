@@ -4,8 +4,7 @@ Covers:
 - ``supports_native_ranking`` flag is True for CB/XGB/LGB, False for HGB/Linear
 - ``get_ranker_objective_kwargs`` returns library-correct kwargs
 - XGB ``rank:map`` auto-fallback to ``rank:ndcg`` when y.max()>1 (graded)
-- Pre-fit input prep: CB requires contiguous group rows, LGB needs per-query
-  sizes, XGB takes per-row qid
+- Pre-fit input prep: CB requires contiguous group rows, LGB needs per-query sizes, XGB takes per-row qid
 - ``fit_ranker`` + ``predict_ranker_scores`` end-to-end on synthetic data
 - HGB / Linear / unknown strategy raises NotImplementedError
 """
@@ -43,8 +42,7 @@ from mlframe.training.strategies import (
 def synthetic_ranking_data():
     """1000-row synthetic LTR set: 100 queries x 10 docs, graded relevance 0..3.
 
-    First feature is informative; rest are noise. Strong learning signal so
-    NDCG@10 >> random for any working ranker.
+    First feature is informative; rest are noise. Strong learning signal so NDCG@10 >> random for any working ranker.
     """
     rng = np.random.default_rng(42)
     n_queries = 100

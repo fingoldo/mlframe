@@ -1,13 +1,11 @@
 """Bench: single-thread polynomial-eval register recurrence vs. legacy per-degree-allocation form.
 
-The single-thread njit evaluators (_legval_njit / _chebval_njit / _lagval_njit / _hermeval_njit)
-in hermite_fe/__init__.py are the n<50k dispatch path -- i.e. the dominant CMA-ES inner-search
-path for the default max_degree<=4. The LEGACY form allocates a fresh ``np.empty(n)`` per degree
-step (k=2..nc-1) plus an initial ``x.copy()``, and makes multiple passes over the array.
+The single-thread njit evaluators (_legval_njit / _chebval_njit / _lagval_njit / _hermeval_njit) in hermite_fe/__init__.py are the n<50k dispatch path -- i.e.
+the dominant CMA-ES inner-search path for the default max_degree<=4. The LEGACY form allocates a fresh ``np.empty(n)`` per degree step (k=2..nc-1) plus an
+initial ``x.copy()``, and makes multiple passes over the array.
 
-The NEW form mirrors the already-shipped *_parallel variants: a single pass over i with the
-Horner-style recurrence carried in scalar registers (p_prev/p_curr), no per-degree heap
-allocation. Bit-identical by construction (same recurrence, same per-element op order).
+The NEW form mirrors the already-shipped *_parallel variants: a single pass over i with the Horner-style recurrence carried in scalar registers (p_prev/p_curr),
+no per-degree heap allocation. Bit-identical by construction (same recurrence, same per-element op order).
 
 Run:
   CUDA_VISIBLE_DEVICES="" python -m mlframe.feature_selection.filters.hermite_fe._benchmarks.bench_polyeval_single_thread_register

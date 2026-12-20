@@ -3,12 +3,10 @@
 Every other bed here is binary, which quietly restricts what the suite can conclude. Three kinds, sharing
 one structure so that the only thing varying is the target:
 
-* **multiclass** -- each class depends on a different rotation of the same weights, so the answer key is
-  the UNION over classes. A filter that scores one column against one binarised label is answering a
-  different question and will find one class's columns.
-* **ordinal** -- the same weights, one latent axis, ordered cut points. The answer key is identical for
-  every class, which is exactly what separates this from the case above: a method that does well here and
-  badly there is failing on class STRUCTURE, not on class count.
+* **multiclass** -- each class depends on a different rotation of the same weights, so the answer key is the UNION over classes. A filter that scores one column
+  against one binarised label is answering a different question and will find one class's columns.
+* **ordinal** -- the same weights, one latent axis, ordered cut points. The answer key is identical for every class, which is exactly what separates this from
+  the case above: a method that does well here and badly there is failing on class STRUCTURE, not on class count.
 * **count** -- a Poisson mean. Heteroscedastic by construction, since a Poisson's variance is its mean, so
   a scorer assuming constant variance is mis-weighted on the largest rows.
 
@@ -79,10 +77,9 @@ def ordinal_spec(n_classes: int = 4, n_noise: int = 26, n_samples: int = 6000, s
 def count_spec(n_noise: int = 26, n_samples: int = 6000, seed: int = 0) -> DatasetSpec:
     """Return the count bed: a Poisson mean, heteroscedastic because a Poisson's variance is its mean.
 
-    The link scale is smaller than the other two beds use, and that is not a difficulty knob. An
-    exponential mean turns a score of three into a mean of twenty, so the same scale that gives a sensible
-    class balance gives counts in the hundreds; the scale here is what keeps the counts in the range a
-    count column actually takes.
+    The link scale is smaller than the other two beds use, and that is not a difficulty knob. An exponential mean turns a score of three into a mean of twenty, so
+    the same scale that gives a sensible class balance gives counts in the hundreds; the scale here is what keeps the counts in the range a count column actually
+    takes.
     """
     return _bed(
         "count_poisson",

@@ -1,8 +1,6 @@
-"""Regression tests for the polynomial auto-tune behaviour in
-``PolynomialFeatureExpander``. Each test covers one auto-tune tier: flip
-interaction_only, decrement degree, full-skip. The expander must never
-raise on cap exceedance -- the user's explicit decision (audit
-disposition 2026-05-16) was "auto-tune, not ValueError".
+"""Regression tests for the polynomial auto-tune behaviour in ``PolynomialFeatureExpander``. Each test covers one auto-tune tier: flip interaction_only, decrement
+degree, full-skip. The expander must never raise on cap exceedance -- the user's explicit decision (audit disposition 2026-05-16) was "auto-tune, not
+ValueError".
 """
 
 from __future__ import annotations
@@ -44,8 +42,7 @@ def test_cap_zero_disables_autotune():
 def test_tier1_flip_interaction_only_when_full_exceeds_cap(caplog):
     """When degree=2, interaction_only=False would exceed cap but interaction-only fits:
     expect interaction_only flipped to True. ``n=20, degree=2``:
-    full = C(20,1)+C(21,2) = 20+210=230; interaction = C(20,1)+C(20,2) = 20+190=210.
-    Set cap=215 so the full path overshoots but interaction-only path fits.
+    full = C(20,1)+C(21,2) = 20+210=230; interaction = C(20,1)+C(20,2) = 20+190=210. Set cap=215 so the full path overshoots but interaction-only path fits.
     """
     n_features = 20
     X = _make_X(40, n_features)
@@ -67,10 +64,8 @@ def test_tier1_flip_interaction_only_when_full_exceeds_cap(caplog):
 
 
 def test_tier2_decrement_degree_when_interaction_still_exceeds(caplog):
-    """When interaction-only at degree=3 still busts the cap but degree=2 fits: expect
-    degree decremented. ``n=20, degree=3, interaction_only=True``:
-    interaction-3 = C(20,1)+C(20,2)+C(20,3) = 20+190+1140=1350.
-    interaction-2 = 210. Cap between 211 and 1350.
+    """When interaction-only at degree=3 still busts the cap but degree=2 fits: expect degree decremented. ``n=20, degree=3, interaction_only=True``:
+    interaction-3 = C(20,1)+C(20,2)+C(20,3) = 20+190+1140=1350. interaction-2 = 210. Cap between 211 and 1350.
     """
     n_features = 20
     X = _make_X(40, n_features)
@@ -92,9 +87,7 @@ def test_tier2_decrement_degree_when_interaction_still_exceeds(caplog):
 
 
 def test_tier3_full_skip_when_degree1_exceeds_cap(caplog):
-    """When even degree=1 (which is just identity n_features) exceeds the cap: expect full skip.
-    ``n=100, cap=50``: degree=1 projects to 100, > 50, so skip entirely.
-    """
+    """When even degree=1 (which is just identity n_features) exceeds the cap: expect full skip. ``n=100, cap=50``: degree=1 projects to 100, > 50, so skip entirely."""
     n_features = 100
     X = _make_X(20, n_features)
     cap = 50

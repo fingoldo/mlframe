@@ -1,9 +1,7 @@
 """Small top-level helpers for the _mrmr_fe_step FE-step package.
 
-_non_numeric_column_indices and _synergy_bootstrap_can_supply_pool were top-level
-helpers of the former _mrmr_fe_step.py monolith; _step_core._run_fe_step imports them
-from here, and the package __init__ re-exports both so historical
-from ..._mrmr_fe_step import _non_numeric_column_indices paths keep resolving.
+_non_numeric_column_indices and _synergy_bootstrap_can_supply_pool were top-level helpers of the former _mrmr_fe_step.py monolith; _step_core._run_fe_step
+imports them from here, and the package __init__ re-exports both so historical from ..._mrmr_fe_step import _non_numeric_column_indices paths keep resolving.
 """
 from __future__ import annotations
 
@@ -19,10 +17,8 @@ logger = logging.getLogger(__name__)
 def _non_numeric_column_indices(X, cols) -> set:
     """Positional indices of columns in ``X`` whose dtype is not numeric.
 
-    The pair / synergy FE operands index positionally into ``X``; a string /
-    categorical column reaching the numeric basis transforms raises, so callers
-    subtract these indices from the operand pool. Returns an empty set when the
-    dtype of ``X`` cannot be inspected (array input -> already all-numeric).
+    The pair / synergy FE operands index positionally into ``X``; a string / categorical column reaching the numeric basis transforms raises, so callers subtract
+    these indices from the operand pool. Returns an empty set when the dtype of ``X`` cannot be inspected (array input -> already all-numeric).
     """
     idx: set = set()
     try:

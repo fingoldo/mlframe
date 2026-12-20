@@ -1,5 +1,6 @@
 """Kernel-tuning entry of ``_pid_decomposition._mi_x_pair_y_njit`` (plug-in ``I({X_1, X_2}; Y)`` of a count tensor): host njit against the device twin, swept in every
-placement. The tensor travels flat with its three extents; the key is the cell count, and the device refuses a tensor above one block's shared memory (the host answers)."""
+placement. The tensor travels flat with its three extents; the key is the cell count, and the device refuses a tensor above one block's shared memory (the host answers).
+"""
 
 from __future__ import annotations
 

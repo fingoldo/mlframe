@@ -36,9 +36,7 @@ def _render_per_output_plots(plot_outputs, plot_file, reporting_config, targets,
             panels_template=_regression_panels,
         )
     else:
-        # Legacy matplotlib-only path. Kept for callers that
-        # still want axes injection (e.g. notebooks composing
-        # the chart into a larger figure).
+        # Legacy matplotlib-only path. Kept for callers that still want axes injection (e.g. notebooks composing the chart into a larger figure).
         #
         # Extremes-preserving subsample so the MaxError point quoted in the title (and the axis-anchoring
         # range endpoints) are actually plotted; a uniform draw silently drops exactly those points.
@@ -60,14 +58,10 @@ def _render_per_output_plots(plot_outputs, plot_file, reporting_config, targets,
         idx = idx[np.argsort(_preds_arr[idx])]
 
         # Two-panel figure: scatter | residuals histogram.
-        # removed the "Residuals vs predicted"
-        # panel; its heteroscedasticity diagnostic (spearman
+        # removed the "Residuals vs predicted" panel; its heteroscedasticity diagnostic (spearman
         # of |resid|, y_hat) now lands inside the scatter
-        # title. The remaining two panels each get ~50% wider
-        # at the same total figsize.
-        # constrained_layout cached solver state -- ~13s saved
-        # vs tight_layout per-chart on multi-chart reports.
-        # Honour plot_dpi when caller set it.
+        # title. The remaining two panels each get ~50% wider at the same total figsize. constrained_layout cached solver state -- ~13s saved vs tight_layout per-chart on
+        # multi-chart reports. Honour plot_dpi when caller set it.
         _reg_subplots_kwargs: dict[str, Any] = dict(
             figsize=(figsize[0] * 3 / 2, figsize[1]),
             layout="constrained",
@@ -77,16 +71,11 @@ def _render_per_output_plots(plot_outputs, plot_file, reporting_config, targets,
         fig, axes = plt.subplots(1, 2, **_reg_subplots_kwargs)
         ax_scatter, ax_hist = axes
 
-        # y=1.02 puts the suptitle ABOVE the
-        # axes region so constrained_layout auto-extends the
-        # top margin. Previously y=0.995 placed the suptitle
-        # inside the axes row, causing collision with the
-        # multiline subplot titles (hist panel carries a
-        # 2-line title for hypothesis + suggested loss).
+        # y=1.02 puts the suptitle ABOVE the axes region so constrained_layout auto-extends the top margin. Previously y=0.995 placed the suptitle inside the axes row,
+        # causing collision with the multiline subplot titles (hist panel carries a 2-line title for hypothesis + suggested loss).
         fig.suptitle(header_str, fontsize=11, y=1.02)
 
-        # Scatter title: metrics + Spearman/heteroscedasticity diagnostic
-        # (moved from the dropped 3rd panel so the signal stays visible).
+        # Scatter title: metrics + Spearman/heteroscedasticity diagnostic (moved from the dropped 3rd panel so the signal stays visible).
         _scatter_title = metrics_str
         if _audit is not None:
             _het_marker = "(!) heteroscedastic" if _audit.hetero_significant else "homoscedastic"
@@ -113,9 +102,7 @@ def _render_per_output_plots(plot_outputs, plot_file, reporting_config, targets,
         ax_scatter.legend(loc="best", fontsize=8, framealpha=0.7)
 
         if _audit is not None:
-            # The residual-diagnostics helper now needs ONLY the hist
-            # axis; passing ax_resid_vs_pred=None silences the legacy
-            # 3rd-panel render path.
+            # The residual-diagnostics helper now needs ONLY the hist axis; passing ax_resid_vs_pred=None silences the legacy 3rd-panel render path.
             _plot_residual_diagnostics(
                 targets,
                 preds,
@@ -140,8 +127,7 @@ def _render_per_output_plots(plot_outputs, plot_file, reporting_config, targets,
                 ".tiff",
                 ".webp",
             ):
-                # Resolved, not concatenated: a flat name lands beside the png/ directory the rest of
-                # the run writes into.
+                # Resolved, not concatenated: a flat name lands beside the png/ directory the rest of the run writes into.
                 from mlframe.reporting.renderers.save import resolve_output_path
 
                 _save_path = resolve_output_path(plot_file, "matplotlib", "png")

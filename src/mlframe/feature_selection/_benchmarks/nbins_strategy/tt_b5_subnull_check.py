@@ -1,5 +1,6 @@
 """Does the null computed on a row subsample, rescaled by n_sub/n, reproduce the full-row null?  n=100000, 3 data seeds, B=100 draws on both sides (so the 95 % quantile is
-not dominated by 40-draw noise).  TARGET: tau(full) vs tau(sub 50000 rows, scaled).  FEATURE: median over columns of tau(full) vs tau(sub), and agreement of the accepted columns."""
+not dominated by 40-draw noise).  TARGET: tau(full) vs tau(sub 50000 rows, scaled).  FEATURE: median over columns of tau(full) vs tau(sub), and agreement of the accepted columns.
+"""
 import warnings
 import numpy as np
 warnings.simplefilter("ignore", category=FutureWarning); warnings.simplefilter("ignore", category=DeprecationWarning)

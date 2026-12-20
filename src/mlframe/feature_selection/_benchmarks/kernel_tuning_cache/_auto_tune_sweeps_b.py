@@ -1,10 +1,7 @@
-"""Group-B sweep + ensure functions carved out of
-``mlframe.feature_selection._benchmarks.kernel_tuning_cache.auto_tune``.
+"""Group-B sweep + ensure functions carved out of ``mlframe.feature_selection._benchmarks.kernel_tuning_cache.auto_tune``.
 
-Holds the cat_fe_perm_kernel + rmse_partial_sum + unary_elementwise +
-rff_matmul + knn_hnsw_crossover + discretize_2d_array sweeps and their
-public ``ensure_*_tuning`` wrappers. Re-imported at the parent's module
-bottom so historical ``from
+Holds the cat_fe_perm_kernel + rmse_partial_sum + unary_elementwise + rff_matmul + knn_hnsw_crossover + discretize_2d_array sweeps and their public
+``ensure_*_tuning`` wrappers. Re-imported at the parent's module bottom so historical ``from
 mlframe.feature_selection._benchmarks.kernel_tuning_cache.auto_tune
 import ensure_rff_matmul_tuning`` resolves transparently.
 """
@@ -21,13 +18,11 @@ logger = logging.getLogger(__name__)
 
 
 def _run_sweep_cat_fe_perm_kernel(n_iters: int = 3) -> list[dict]:
-    """Find ``crossover_n``: smallest n_samples where the GPU permutation
-    kernel beats the CPU njit equivalent for a given n_perms. Source
-    default is 1_000_000; live HW may be 2-5x off.
+    """Find ``crossover_n``: smallest n_samples where the GPU permutation kernel beats the CPU njit equivalent for a given n_perms. Source default is 1_000_000; live
+    HW may be 2-5x off.
     """
-    # Lazy import of parent-resident helpers: ``.predict`` re-imports
-    # this sibling at its bottom, so a top-level ``from .predict
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.predict`` re-imports this sibling at its bottom, so a top-level ``from .predict import ...`` would create a hard
+    # cycle the meta-test flags.
     from .auto_tune import _cuda_available_or_skip
     try:
         from mlframe.feature_selection.filters.cat_interactions import (
@@ -144,9 +139,8 @@ def _run_sweep_cat_fe_perm_kernel(n_iters: int = 3) -> list[dict]:
     return cast("list[dict]", regions)
 def ensure_cat_fe_perm_kernel_tuning(force: bool = False) -> Optional[list[dict]]:
     """SUPERSEDED: ``cat_fe_perm_kernel`` has migrated to the ``pyutilz.performance.kernel_tuning``
-    registry (see ``cli.py``'s ``_refresh_via_new_registry`` / ``refresh-cat-fe-perm``). See
-    ``ensure_batch_pair_mi_tuning``'s docstring for why calling this legacy sweep directly is dangerous
-    (same cache-key-shadowing failure mode) -- raises instead of running.
+    registry (see ``cli.py``'s ``_refresh_via_new_registry`` / ``refresh-cat-fe-perm``). See ``ensure_batch_pair_mi_tuning``'s docstring for why calling this legacy
+    sweep directly is dangerous (same cache-key-shadowing failure mode) -- raises instead of running.
     """
     raise RuntimeError(
         "ensure_cat_fe_perm_kernel_tuning is superseded by the pyutilz.performance.kernel_tuning "
@@ -155,13 +149,11 @@ def ensure_cat_fe_perm_kernel_tuning(force: bool = False) -> Optional[list[dict]
         "pyutilz.performance.kernel_tuning.tune_spec instead."
     )
 def _run_sweep_rmse_partial_sum(n_iters: int = 5) -> list[dict]:
-    """Sweep BLOCK_N in {64, 128, 256, 512, 1024} for the numba.cuda RMSE
-    partial-sum kernel. Returns regions of the form
-    ``{n_samples_max, n_cols_max, block_n, wall_ms}``.
+    """Sweep BLOCK_N in {64, 128, 256, 512, 1024} for the numba.cuda RMSE partial-sum kernel. Returns regions of the form ``{n_samples_max, n_cols_max, block_n,
+    wall_ms}``.
     """
-    # Lazy import of parent-resident helpers: ``.predict`` re-imports
-    # this sibling at its bottom, so a top-level ``from .predict
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.predict`` re-imports this sibling at its bottom, so a top-level ``from .predict import ...`` would create a hard
+    # cycle the meta-test flags.
     from .auto_tune import _cuda_available_or_skip
     try:
         from mlframe.metrics.core import (
@@ -246,9 +238,8 @@ def _run_sweep_rmse_partial_sum(n_iters: int = 5) -> list[dict]:
     })
     return cast("list[dict]", regions)
 def ensure_rmse_partial_sum_tuning(force: bool = False) -> Optional[list[dict]]:
-    # Lazy import of parent-resident helpers: ``.predict`` re-imports
-    # this sibling at its bottom, so a top-level ``from .predict
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.predict`` re-imports this sibling at its bottom, so a top-level ``from .predict import ...`` would create a hard
+    # cycle the meta-test flags.
     from .auto_tune import _shared_cache
     cache = _shared_cache()
     if cache is None:
@@ -277,12 +268,9 @@ def ensure_rmse_partial_sum_tuning(force: bool = False) -> Optional[list[dict]]:
             )
     return cast("list[dict]", regions)
 def _run_sweep_unary_elementwise(n_iters: int = 5) -> list[dict]:
-    """Find ``min_cells``: smallest n_samples at which cupy elementwise
-    (sqrt / log1p / abs) beats numpy. Source default 500_000.
-    """
-    # Lazy import of parent-resident helpers: ``.predict`` re-imports
-    # this sibling at its bottom, so a top-level ``from .predict
-    # import ...`` would create a hard cycle the meta-test flags.
+    """Find ``min_cells``: smallest n_samples at which cupy elementwise (sqrt / log1p / abs) beats numpy. Source default 500_000."""
+    # Lazy import of parent-resident helpers: ``.predict`` re-imports this sibling at its bottom, so a top-level ``from .predict import ...`` would create a hard
+    # cycle the meta-test flags.
     from .auto_tune import _cuda_available_or_skip
     if not _cuda_available_or_skip("unary_elementwise"):
         return []
@@ -348,9 +336,8 @@ def _run_sweep_unary_elementwise(n_iters: int = 5) -> list[dict]:
     }]
 def ensure_unary_elementwise_tuning(force: bool = False) -> Optional[list[dict]]:
     """SUPERSEDED: ``unary_elementwise`` has migrated to the ``pyutilz.performance.kernel_tuning``
-    registry (see ``cli.py``'s ``_refresh_via_new_registry`` / ``refresh-unary-elementwise``). See
-    ``ensure_batch_pair_mi_tuning``'s docstring for why calling this legacy sweep directly is dangerous
-    (same cache-key-shadowing failure mode) -- raises instead of running.
+    registry (see ``cli.py``'s ``_refresh_via_new_registry`` / ``refresh-unary-elementwise``). See ``ensure_batch_pair_mi_tuning``'s docstring for why calling this
+    legacy sweep directly is dangerous (same cache-key-shadowing failure mode) -- raises instead of running.
     """
     raise RuntimeError(
         "ensure_unary_elementwise_tuning is superseded by the pyutilz.performance.kernel_tuning "
@@ -359,13 +346,11 @@ def ensure_unary_elementwise_tuning(force: bool = False) -> Optional[list[dict]]
         "pyutilz.performance.kernel_tuning.tune_spec instead."
     )
 def _run_sweep_rff_matmul(n_iters: int = 3) -> list[dict]:
-    """Find ``work_threshold``: smallest ``work = n * d * n_features`` at
-    which the cupy matmul path beats numpy for RFF. Source default
+    """Find ``work_threshold``: smallest ``work = n * d * n_features`` at which the cupy matmul path beats numpy for RFF. Source default
     5_000_000 * 256.
     """
-    # Lazy import of parent-resident helpers: ``.predict`` re-imports
-    # this sibling at its bottom, so a top-level ``from .predict
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.predict`` re-imports this sibling at its bottom, so a top-level ``from .predict import ...`` would create a hard
+    # cycle the meta-test flags.
     from .auto_tune import _cuda_available_or_skip
     if not _cuda_available_or_skip("rff_matmul"):
         return []
@@ -427,8 +412,7 @@ def _run_sweep_rff_matmul(n_iters: int = 3) -> list[dict]:
     if not rows:
         return []
     if crossover_work is None:
-        # GPU never won in the swept axis -> stamp a very large threshold so
-        # the consumer keeps using CPU until refreshed on faster HW.
+        # GPU never won in the swept axis -> stamp a very large threshold so the consumer keeps using CPU until refreshed on faster HW.
         crossover_work = max(r["work"] for r in rows) * 10
     return [{
         "work_max": None,
@@ -436,9 +420,8 @@ def _run_sweep_rff_matmul(n_iters: int = 3) -> list[dict]:
     }]
 def ensure_rff_matmul_tuning(force: bool = False) -> Optional[list[dict]]:
     """SUPERSEDED: ``rff_matmul`` has migrated to the ``pyutilz.performance.kernel_tuning`` registry
-    (see ``cli.py``'s ``_refresh_via_new_registry`` / ``refresh-rff-matmul``). See
-    ``ensure_batch_pair_mi_tuning``'s docstring for why calling this legacy sweep directly is dangerous
-    (same cache-key-shadowing failure mode) -- raises instead of running.
+    (see ``cli.py``'s ``_refresh_via_new_registry`` / ``refresh-rff-matmul``). See ``ensure_batch_pair_mi_tuning``'s docstring for why calling this legacy sweep
+    directly is dangerous (same cache-key-shadowing failure mode) -- raises instead of running.
     """
     raise RuntimeError(
         "ensure_rff_matmul_tuning is superseded by the pyutilz.performance.kernel_tuning registry "
@@ -447,13 +430,11 @@ def ensure_rff_matmul_tuning(force: bool = False) -> Optional[list[dict]]:
         "pyutilz.performance.kernel_tuning.tune_spec instead."
     )
 def _run_sweep_knn_hnsw_crossover(n_iters: int = 3) -> list[dict]:
-    """Find ``n_threshold``: smallest ``n_subset`` at which hnswlib ANN
-    beats sklearn brute/ball_tree kNN for a given d. Requires hnswlib
-    package; gracefully skip if unavailable.
+    """Find ``n_threshold``: smallest ``n_subset`` at which hnswlib ANN beats sklearn brute/ball_tree kNN for a given d. Requires hnswlib package; gracefully skip if
+    unavailable.
     """
-    # Lazy import of parent-resident helpers: ``.predict`` re-imports
-    # this sibling at its bottom, so a top-level ``from .predict
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.predict`` re-imports this sibling at its bottom, so a top-level ``from .predict import ...`` would create a hard
+    # cycle the meta-test flags.
     from .auto_tune import _hnswlib_importable
     if not _hnswlib_importable():
         logger.info(
@@ -527,8 +508,7 @@ def _run_sweep_knn_hnsw_crossover(n_iters: int = 3) -> list[dict]:
             "d_max": int(d),
             "n_threshold": int(cross),
         })
-    # Catch-all: largest-d crossover (HNSW gain grows with d, so the
-    # largest-d crossover is the most pessimistic safe default).
+    # Catch-all: largest-d crossover (HNSW gain grows with d, so the largest-d crossover is the most pessimistic safe default).
     largest_d = max(d_axis)
     regions.append({
         "n_subset_max": None,
@@ -537,18 +517,13 @@ def _run_sweep_knn_hnsw_crossover(n_iters: int = 3) -> list[dict]:
     })
     return cast("list[dict]", regions)
 def ensure_knn_hnsw_crossover_tuning(force: bool = False) -> Optional[list[dict]]:
-    """Return cached regions for ``knn_hnsw_crossover``. CPU-only sweep
-    (no CUDA gate); requires the ``hnswlib`` package. When hnswlib is
-    missing this returns an empty list AND logs an info line; the
-    ``ensure_X_tuning`` symbol is still exported so the API surface is
-    uniform (per task constraint)."""
-    # Lazy import of parent-resident helpers: ``.predict`` re-imports
-    # this sibling at its bottom, so a top-level ``from .predict
-    # import ...`` would create a hard cycle the meta-test flags.
+    """Return cached regions for ``knn_hnsw_crossover``. CPU-only sweep (no CUDA gate); requires the ``hnswlib`` package. When hnswlib is missing this returns an empty
+    list AND logs an info line; the ``ensure_X_tuning`` symbol is still exported so the API surface is uniform (per task constraint)."""
+    # Lazy import of parent-resident helpers: ``.predict`` re-imports this sibling at its bottom, so a top-level ``from .predict import ...`` would create a hard
+    # cycle the meta-test flags.
     from .auto_tune import _shared_cache
     cache = _shared_cache()
-    # Allow CPU-only hosts: the sweep is CPU-only, but _shared_cache
-    # gates on is_cuda_available. Fall back to a direct cache create here.
+    # Allow CPU-only hosts: the sweep is CPU-only, but _shared_cache gates on is_cuda_available. Fall back to a direct cache create here.
     if cache is None:
         try:
             from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
@@ -585,13 +560,9 @@ def ensure_knn_hnsw_crossover_tuning(force: bool = False) -> Optional[list[dict]
             )
     return cast("list[dict]", regions)
 def _run_sweep_discretize_2d_array(n_iters: int = 3) -> list[dict]:
-    """Find ``min_cells``: smallest ``arr_size = n_rows * n_cols`` at
-    which ``discretize_2d_array_cuda`` beats the CPU njit equivalent.
-    Source default 500_000.
-    """
-    # Lazy import of parent-resident helpers: ``.predict`` re-imports
-    # this sibling at its bottom, so a top-level ``from .predict
-    # import ...`` would create a hard cycle the meta-test flags.
+    """Find ``min_cells``: smallest ``arr_size = n_rows * n_cols`` at which ``discretize_2d_array_cuda`` beats the CPU njit equivalent. Source default 500_000."""
+    # Lazy import of parent-resident helpers: ``.predict`` re-imports this sibling at its bottom, so a top-level ``from .predict import ...`` would create a hard
+    # cycle the meta-test flags.
     from .auto_tune import _cuda_available_or_skip
     if not _cuda_available_or_skip("discretize_2d_array"):
         return []
@@ -665,17 +636,15 @@ def _run_sweep_discretize_2d_array(n_iters: int = 3) -> list[dict]:
     if not measured:
         return []
     if crossover_size is None:
-        # GPU never won; pin to a size larger than max measured so CPU
-        # path stays selected until a re-tune on faster HW.
+        # GPU never won; pin to a size larger than max measured so CPU path stays selected until a re-tune on faster HW.
         crossover_size = max(n_rows * n_cols for n_rows, n_cols in grid) * 10
     return [{
         "arr_size_max": None,
         "min_cells": int(crossover_size),
     }]
 def ensure_discretize_2d_array_tuning(force: bool = False) -> Optional[list[dict]]:
-    # Lazy import of parent-resident helpers: ``.predict`` re-imports
-    # this sibling at its bottom, so a top-level ``from .predict
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.predict`` re-imports this sibling at its bottom, so a top-level ``from .predict import ...`` would create a hard
+    # cycle the meta-test flags.
     from .auto_tune import _shared_cache
     cache = _shared_cache()
     if cache is None:
@@ -710,11 +679,10 @@ def ensure_discretize_2d_array_tuning(force: bool = False) -> Optional[list[dict
 def _run_sweep_fe_mi_split(n_iters: int = 3) -> list[dict]:
     """Sweep ``(n_samples, k)`` for the fused FE MI kernel's single-vs-split-N launch choice.
 
-    ``binned_mi_from_values_gpu`` fuses bin+hist+MI into one block-per-column launch, which starves a
-    low-SM card when K is narrow and n large; the ``mi_hist_split`` variant segments the n rows across
-    S blocks/column. The single-vs-split crossover is HW-specific (SM count + atomic throughput); the
-    hardcoded ``k < 48 and n >= 262144`` was a 6-SM GTX 1050 Ti point. This measures both paths per cell
-    (forced via ``MLFRAME_FE_MI_SPLIT``) and returns ``backend_choice`` in ``{"single","split"}``.
+    ``binned_mi_from_values_gpu`` fuses bin+hist+MI into one block-per-column launch, which starves a low-SM card when K is narrow and n large; the
+    ``mi_hist_split`` variant segments the n rows across S blocks/column. The single-vs-split crossover is HW-specific (SM count + atomic throughput); the hardcoded
+    ``k < 48 and n >= 262144`` was a 6-SM GTX 1050 Ti point. This measures both paths per cell (forced via ``MLFRAME_FE_MI_SPLIT``) and returns ``backend_choice``
+    in ``{"single","split"}``.
     """
     import os
     import time as _time
@@ -802,8 +770,7 @@ def ensure_fe_mi_split_tuning(force: bool = False) -> Optional[list[dict]]:
     return cast("list[dict]", regions)
 
 
-# Register rmse_partial_sum (CUDA block-size tuning) with the unified registry --
-# discovery only; the dispatch reads its regions via the cache. tuner = the
+# Register rmse_partial_sum (CUDA block-size tuning) with the unified registry -- discovery only; the dispatch reads its regions via the cache. tuner = the
 from mlframe.utils.gpu_sync import synchronize_gpu_if_available
 # compute-only _run_sweep_rmse_partial_sum (no self-update).
 from pyutilz.performance.kernel_tuning.registry import kernel_tuner as _ktuner

@@ -1,8 +1,7 @@
 """Behavioral invariants locking in the outputs the rejected PERF#2/#5 attempts had to preserve.
 
-PERF#2 (within-bin shuffle) and PERF#5 (fused bin_predictions nanmean) were both benchmarked and
-REJECTED (the alternatives were bit-identical but slower). These tests pin the current production
-behavior so any future re-attempt must remain bit-identical.
+PERF#2 (within-bin shuffle) and PERF#5 (fused bin_predictions nanmean) were both benchmarked and REJECTED (the alternatives were bit-identical but slower).
+These tests pin the current production behavior so any future re-attempt must remain bit-identical.
 """
 
 from __future__ import annotations

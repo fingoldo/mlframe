@@ -1,12 +1,10 @@
 """``stochastic_bandit_selection``: adaptive-weighted random-subset feature selection.
 
 Source: 2nd_mercedes-benz-greener-manufacturing.md - iterative process: randomly sample small feature
-subsets weighted by an adaptive probability vector; if CV score beats a moving average, increase weight of
-those features (and vice versa); promote features whose weight crosses a threshold into a permanent
-"top_feats" pool; repeat for many epochs; final feature set = epoch achieving best CV. A multi-armed-bandit-
-style alternative to MRMR/RFECV's deterministic greedy search: cheap per-epoch (a small random subset + one
-quick low-complexity model fit), useful when the feature-target relationship is noisy enough that greedy
-elimination can get stuck in a locally-good-but-globally-suboptimal subset.
+subsets weighted by an adaptive probability vector; if CV score beats a moving average, increase weight of those features (and vice versa); promote features
+whose weight crosses a threshold into a permanent "top_feats" pool; repeat for many epochs; final feature set = epoch achieving best CV. A
+multi-armed-bandit-style alternative to MRMR/RFECV's deterministic greedy search: cheap per-epoch (a small random subset + one quick low-complexity model fit),
+useful when the feature-target relationship is noisy enough that greedy elimination can get stuck in a locally-good-but-globally-suboptimal subset.
 """
 from __future__ import annotations
 
@@ -47,16 +45,13 @@ def _stochastic_bandit_selection_core(
     moving_average_window: int,
     random_state: int,
 ) -> Tuple[List[str], List[str]]:
-    """Shared search loop. Returns ``(best_subset, locked_in_feats)`` - the single-seed public API only
-    exposes ``best_subset``; the multi-seed ensemble mode (``stochastic_bandit_selection_ensemble``) also
-    needs each run's permanently locked-in "top_feats" pool to compute cross-seed stability.
+    """Shared search loop. Returns ``(best_subset, locked_in_feats)`` - the single-seed public API only exposes ``best_subset``; the multi-seed ensemble mode
+    (``stochastic_bandit_selection_ensemble``) also needs each run's permanently locked-in "top_feats" pool to compute cross-seed stability.
     """
     if cv is None:
-        # Seed from the caller's own random_state (was a literal 0, ignoring it entirely) - otherwise
-        # every epoch's candidate subset is scored against the EXACT SAME 3 folds regardless of
-        # random_state, so two "independent" seeds (including every per-seed run inside
-        # stochastic_bandit_selection_ensemble) only ever vary in their subset draws, silently
-        # undercounting fold-variance as a source of cross-seed disagreement.
+        # Seed from the caller's own random_state (was a literal 0, ignoring it entirely) - otherwise every epoch's candidate subset is scored against the EXACT SAME 3
+        # folds regardless of random_state, so two "independent" seeds (including every per-seed run inside stochastic_bandit_selection_ensemble) only ever vary in their
+        # subset draws, silently undercounting fold-variance as a source of cross-seed disagreement.
         cv = KFold(n_splits=3, shuffle=True, random_state=random_state)
     rng = np.random.default_rng(random_state)
 
@@ -145,13 +140,12 @@ def stochastic_bandit_selection(
     n_epochs
         Number of random-subset trials.
     cv
-        sklearn-style CV splitter; defaults to ``KFold(n_splits=3, shuffle=True, random_state=0)``.
+        sklearn-style CV splitter; defaults to ``KFold(n_splits=3, shuffle=True, random_state=random_state)``.
     up_factor, down_factor
         Multiplicative weight adjustment applied to every feature in a subset that beat/missed the running
         moving-average baseline.
     lock_in_threshold
-        A feature whose weight (relative to the initial uniform weight) exceeds this is always included in
-        every subsequent subset (the source's "top_feats" pool).
+        A feature whose weight (relative to the initial uniform weight) exceeds this is always included in every subsequent subset (the source's "top_feats" pool).
     moving_average_window
         Number of recent epoch scores averaged into the baseline a new epoch's score is compared against.
     random_state

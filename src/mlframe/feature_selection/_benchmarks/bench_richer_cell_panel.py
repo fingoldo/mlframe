@@ -1,7 +1,6 @@
-"""Does the FULL ``compute_numaggs`` 53-stat panel per cell beat the lean mean/std/skew/kurt set, and at what
-cost? Measures (a) OOS value on a quantile-shape-driven target where the rich panel (which carries q0.1..q0.9,
-entropy, hurst, mode stats) should have an edge, and (b) the per-fit timing of the vectorised bincount path
-(all cells at once) vs the per-cell compute_numaggs loop.
+"""Does the FULL ``compute_numaggs`` 53-stat panel per cell beat the lean mean/std/skew/kurt set, and at what cost? Measures (a) OOS value on a
+quantile-shape-driven target where the rich panel (which carries q0.1..q0.9, entropy, hurst, mode stats) should have an edge, and (b) the per-fit timing of the
+vectorised bincount path (all cells at once) vs the per-cell compute_numaggs loop.
 
 Answers the open questions: is the richer panel worth wiring; is the array return (compute_numaggs already
 returns np.ndarray) a non-issue; and how much does the per-cell loop cost vs the vectorised moments.

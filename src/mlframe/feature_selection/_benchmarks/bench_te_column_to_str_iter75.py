@@ -1,7 +1,6 @@
 """iter75 A/B: _column_to_str per-unique factorize fast path vs per-row loop.
 
-OLD = the pre-fix per-row implementation, reconstructed verbatim here (the only
-changed function is _column_to_str; everything it calls is unchanged), wired in
+OLD = the pre-fix per-row implementation, reconstructed verbatim here (the only changed function is _column_to_str; everything it calls is unchanged), wired in
 by monkeypatching the live module. Identity + paired timing at n=200k.
 """
 import time

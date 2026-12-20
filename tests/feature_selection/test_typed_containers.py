@@ -15,11 +15,16 @@ from mlframe.feature_selection.filters import _numba_utils_typed_containers as t
 _FILTERS = Path(tc.__file__).parent
 
 
+def _type_of(obj):
+    """The numba type of a typed container; with the interpreter switch on (``Dict.empty`` is then a plain ``dict``) its Python class."""
+    return type(obj) if numba.config.DISABLE_JIT else numba.typeof(obj)
+
+
 def test_the_dict_is_the_type_the_kernels_were_compiled_for():
     """``typeof`` of a helper-made dict equals that of ``Dict.empty(unicode, float64)``, so no kernel signature changes."""
     made = tc.new_unicode_f64_dict()
     reference = Dict.empty(key_type=types.unicode_type, value_type=types.float64)
-    assert numba.typeof(made) == numba.typeof(reference)
+    assert _type_of(made) == _type_of(reference)
     tc.set_unicode_f64(made, "a,b", 1.5)
     tc.set_unicode_f64(made, "a,b", 2.5)
     assert dict(made.items()) == {"a,b": 2.5}
@@ -33,16 +38,17 @@ def test_the_lists_are_the_types_the_kernels_were_compiled_for():
     inferred64.append(c64)
     inferred32.append(c32)
     cases = (
-        (tc.new_f64_c_list, [c64], numba.typeof(inferred64)),
-        (tc.new_f32_c_list, [c32], numba.typeof(inferred32)),
-        (tc.new_f64_a_list, [np.arange(8.0)[::2], c64], numba.typeof(List.empty_list(types.Array(types.float64, 1, "A")))),
-        (tc.new_f32_a_list, [c32[::2], c32], numba.typeof(List.empty_list(types.Array(types.float32, 1, "A")))),
+        (tc.new_f64_c_list, [c64], numba.typeof(inferred64).dtype),
+        (tc.new_f32_c_list, [c32], numba.typeof(inferred32).dtype),
+        # numba.typeof cannot type an EMPTY list, so the explicit A-layout element types are spelled out
+        (tc.new_f64_a_list, [np.arange(8.0)[::2], c64], types.Array(types.float64, 1, "A")),
+        (tc.new_f32_a_list, [c32[::2], c32], types.Array(types.float32, 1, "A")),
     )
     for factory, arrays, expected in cases:
         made = factory()
         for a in arrays:
             tc.append_array(made, a)
-        assert numba.typeof(made) == expected
+        assert numba.typeof(made).dtype == expected
         assert len(made) == len(arrays)
         for got, want in zip(made, arrays):
             np.testing.assert_array_equal(got, want)
@@ -73,7 +79,7 @@ def test_a_dict_filled_in_a_kernel_equals_one_filled_from_python():
     """Same type, same items, same order, same float64 values as the Python-side fill it replaces."""
     made = tc.typed_dict_from(_MEMO)
     ref = _reference_dict(_MEMO)
-    assert numba.typeof(made) == numba.typeof(ref)
+    assert _type_of(made) == _type_of(ref)
     assert list(made.items()) == list(ref.items()) == list(_MEMO.items())
     assert len(tc.typed_dict_from(None)) == 0 and len(tc.typed_dict_from({})) == 0
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import re
-from typing import Any
+from typing import Any, Optional
 
 from time import perf_counter
 
@@ -35,7 +35,28 @@ def _raw_sources(name: str, raw_cols: "frozenset[str]") -> "frozenset[str]":
     engineered operands that no longer exist as recipes, so the name is the one reliable record of the sources."""
     if name in raw_cols:
         return frozenset({name})
+    rff = _rff_sources(name, raw_cols)
+    if rff:
+        return rff
     return frozenset(tok for tok in _TOKEN_SPLIT.split(name) if tok in raw_cols)
+
+
+def _rff_sources(name: str, raw_cols: "frozenset[str]") -> "frozenset[str]":
+    """The sources of a random-Fourier column ``rff__<c1>_<c2>..._<ck>__<idx>``: the block joins the column names with ``_``, which the names themselves may hold
+    (``rff__rel_0_rel_1__3``), so the block is split back into raw names by the first segmentation that uses only raw columns. Empty for any other name."""
+    if not name.startswith("rff__") or name.count("__") < 2:
+        return frozenset()
+    parts = name[len("rff__") : name.rindex("__")].split("_")
+    # ends[i]: a list of raw names covering parts[:i], or None when no segmentation exists
+    ends: "list[Optional[list[str]]]" = [[]] + [None] * len(parts)
+    for i in range(1, len(parts) + 1):
+        for j in range(i):
+            head = ends[j]
+            if head is not None and "_".join(parts[j:i]) in raw_cols:
+                ends[i] = [*head, "_".join(parts[j:i])]
+                break
+    found = ends[len(parts)]
+    return frozenset(found) if found else frozenset()
 
 
 def _is_refinement(sources: "frozenset[str]", design_sources: "list[frozenset[str]]") -> bool:
@@ -181,7 +202,8 @@ def _pool_values(X, column, engineered_recipes, apply_recipe) -> np.ndarray:
 def _exact_copies_of_raws(design: dict, raw_cols) -> "list[str]":
     """Engineered design columns whose values equal a raw design column element for element (``a__mod_7`` for a column in [0, 7) is ``a`` itself).
 
-    Judged against a design that holds its own copy, the raw column looks redundant and goes, leaving the output with the copy under a name that says nothing; the copy is the column to drop."""
+    Judged against a design that holds its own copy, the raw column looks redundant and goes, leaving the output with the copy under a name that says nothing; the copy is the column to drop.
+    """
     raw_values = {name: np.asarray(v) for name, v in design.items() if name in raw_cols}
     copies: "list[str]" = []
     for name, v in design.items():
@@ -237,7 +259,8 @@ def _unsupported_columns(self, design: dict, y, raw_cols, residual_rescue) -> "l
     of the design, it does not lower the held-out squared residual at all (free-form effects, t <= 0): an engineered column fitted to noise (``sub(sqrt(c),sqrt(d))`` on two unrelated columns)
     does not, nor does a column whose held-out gain is a chance-positive sliver (below ``fe_residual_rescue_min_relative_gain`` of the target variance, the floor admission uses: one of 50 near-copies of a latent is positive half the time). The bar is deliberately not significance: on a small sample or a weak signal no single column is significant, and removing the weak useful ones would lower the out-of-sample fit. A raw OPERAND of a selected engineered column is pruned (``fe_drop_redundant_raw_operands``) unless it improves the held-out fit of a LINEAR model on the other columns significantly and by
     at least ``fe_residual_rescue_operand_min_linear_gain`` of the target variance: the engineered column already carries the operand's nonlinear effect, so what the operand can still add is a
-    private linear term (``10*a`` beside ``add(exp(a), ...)``), which only the linear fit sees. Pruned columns leave the design before the next one is judged. An engineered column that is an exact copy of a raw design column is pruned first, so the raw column is never judged against its own copy."""
+    private linear term (``10*a`` beside ``add(exp(a), ...)``), which only the linear fit sees. Pruned columns leave the design before the next one is judged. An engineered column that is an exact copy of a raw design column is pruned first, so the raw column is never judged against its own copy.
+    """
     from .._residual_rescue_fe import MIN_ROWS
 
     if getattr(self, "redundancy_policy", "emit_both") != "drop" or len(y) < MIN_ROWS:  # too few rows: no evidence is not evidence of no gain
@@ -382,6 +405,8 @@ def _admit_pool_columns(self, X, y, admitted, cols, selected_vars, engineered_re
             if _is_group_leak_raw(X, name, np.asarray(y).ravel()):
                 continue
             selected_vars.append(col_index[name])
+            # admitted for its held-out gain given the design of this pass; a later pass can drop the columns that gain was measured beside, so it is judged again there
+            getattr(self, "_residual_rescue_raws_", set()).add(name)
         else:
             continue
         names.append(name)

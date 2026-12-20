@@ -1,11 +1,9 @@
 """Prebin-matrix cache: bit-identity + behaviour + size-gate + biz_value.
 
-``_prebin_feature_columns`` turns the small screen-sized float feature matrix into an int16/int32
-bin-code matrix via per-column ``np.quantile`` + ``np.searchsorted`` (O(n*F*log n)). The codes are
-a DETERMINISTIC function of (matrix bytes, nbins) only, so a second discovery on the same data +
-sample + nbins but a different config recomputes the identical codes. ``PrebinCache`` (cache.py)
-keys those codes by a content hash so the second run skips the binning and reuses bit-identical
-codes.
+``_prebin_feature_columns`` turns the small screen-sized float feature matrix into an int16/int32 bin-code matrix via per-column ``np.quantile`` +
+``np.searchsorted`` (O(n*F*log n)). The codes are a DETERMINISTIC function of (matrix bytes, nbins) only, so a second discovery on the same data + sample +
+nbins but a different config recomputes the identical codes. ``PrebinCache`` (cache.py) keys those codes by a content hash so the second run skips the binning
+and reuses bit-identical codes.
 
 These tests pin the full contract:
 
@@ -128,9 +126,8 @@ def test_lru_eviction_caps_entry_count():
 def test_biz_val_a_repeat_prebin_is_served_from_the_cache():
     """biz_value: a re-prebin of the same matrix is served from the cache instead of re-binning.
 
-    A cache hit is a discrete event, and the cache counts them, so this asserts the count rather than a
-    3x wall-clock floor. The floor was a false red under xdist contention (a single scheduling stall
-    landing on the cached arm inverts a two-arm ratio) and said nothing about WHY a call was fast.
+    A cache hit is a discrete event, and the cache counts them, so this asserts the count rather than a 3x wall-clock floor. The floor was a false red under xdist
+    contention (a single scheduling stall landing on the cached arm inverts a two-arm ratio) and said nothing about WHY a call was fast.
     """
     cache = get_prebin_cache()
     cache.clear()

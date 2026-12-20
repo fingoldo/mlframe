@@ -1,9 +1,8 @@
 """biz_value + integration tests for PAIRWISE INTEGER-LATTICE FE wired into MRMR.
 
-The detector recovers a target that is a function of a hidden COMMON DIVISOR (gcd(a,b) -- shared factor), its dual
-lcm(a,b), or a bit-level co-occurrence (a & b) of integer columns -- structure smooth/arithmetic/modular ops cannot
-express (gcd is number-theoretic, non-smooth, non-monotone). XOR is excluded as redundant with the modular operator.
-Wired into MRMR behind ``fe_integer_lattice_enable`` (default ON, wide-frame validated) with a column-count budget guard.
+The detector recovers a target that is a function of a hidden COMMON DIVISOR (gcd(a,b) -- shared factor), its dual lcm(a,b), or a bit-level co-occurrence (a &
+b) of integer columns -- structure smooth/arithmetic/modular ops cannot express (gcd is number-theoretic, non-smooth, non-monotone). XOR is excluded as
+redundant with the modular operator. Wired into MRMR behind ``fe_integer_lattice_enable`` (default ON, wide-frame validated) with a column-count budget guard.
 
 Contracts pinned (measured, never xfail):
 
@@ -36,7 +35,9 @@ from mlframe.feature_selection.filters._integer_lattice_fe import (
 )
 from mlframe.feature_selection.filters.engineered_recipes import apply_recipe
 
-pytestmark = pytest.mark.timeout(1800)  # untimed biz_val real-fit tier: surface a hang fast (global --timeout=600 is a coarse backstop). Raised 60->150->300: CI runners are shared 2-vCPU boxes under -n auto xdist contention with up to ~20 pytest shards running concurrently -- real (non-hung) fits legitimately exceeded 150s there under full-matrix load, causing spurious timeout failures unrelated to any actual hang; 300s still catches a genuine hang well before the 600s global backstop.
+pytestmark = pytest.mark.timeout(
+    1800
+)  # untimed biz_val real-fit tier: surface a hang fast (global --timeout=600 is a coarse backstop). Raised 60->150->300: CI runners are shared 2-vCPU boxes under -n auto xdist contention with up to ~20 pytest shards running concurrently -- real (non-hung) fits legitimately exceeded 150s there under full-matrix load, causing spurious timeout failures unrelated to any actual hang; 300s still catches a genuine hang well before the 600s global backstop.
 
 
 def _build_gcd_target(seed: int, n: int = 4000):
@@ -60,6 +61,7 @@ def _build_gcd_target(seed: int, n: int = 4000):
 
 class TestPrototypeDirect:
     """Groups tests covering TestPrototypeDirect."""
+
     def test_detects_gcd_shared_factor(self):
         """Detects gcd shared factor."""
         X, y = _build_gcd_target(7)
@@ -81,6 +83,7 @@ class TestPrototypeDirect:
 
 class TestRecipeReplay:
     """Groups tests covering TestRecipeReplay."""
+
     def test_recipe_replay_bit_identical(self):
         """Recipe replay bit identical."""
         X, y = _build_gcd_target(1)
@@ -113,8 +116,33 @@ class TestRecipeReplay:
             np.testing.assert_array_equal(apply_recipe(r, X), apply_recipe(r2, X))
 
 
+def _carries_lattice(m) -> list:
+    """Output columns that ARE a lattice feature or are built on one. A composite such as ``min(prewarp(extra),invsquared(il_gcd__a__b))`` is a legitimate
+    output (held-out AUC 1.0, the same as ``il_gcd__a__b`` alone; in-sample MI 0.535 against 0.400, the better-binned form), and the ``*_features_`` rosters list
+    standalone output columns only, so the roster is empty there by contract."""
+    recipes = {r.name: r for r in (getattr(m, "_engineered_recipes_", None) or [])}
+
+    def uses(name: str, depth: int = 0) -> bool:
+        """Whether ``name`` is an il_ column or a recipe whose sources reach one."""
+        if str(name).startswith("il_"):
+            return True
+        r = recipes.get(name)
+        return bool(r) and depth < 4 and any(uses(s, depth + 1) for s in r.src_names)
+
+    return [c for c in m.get_feature_names_out() if uses(str(c))]
+
+
+def _held_out_auc(m) -> float:
+    """Held-out logistic AUC of the selection on an independent draw of the fixture."""
+    X, y = _build_gcd_target(7, n=4000)
+    Xt, yt = _build_gcd_target(8, n=4000)
+    clf = LogisticRegression(max_iter=3000).fit(m.transform(X).to_numpy(), y)
+    return float(roc_auc_score(yt, clf.predict_proba(m.transform(Xt).to_numpy())[:, 1]))
+
+
 class TestMRMRIntegration:
     """Groups tests covering TestMRMRIntegration."""
+
     def test_opt_out_is_no_op(self):
         """The opt-out (fe_integer_lattice_enable=False) must stay a byte-identical no-op for legacy/replay."""
         from mlframe.feature_selection.filters.mrmr import MRMR
@@ -132,25 +160,24 @@ class TestMRMRIntegration:
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _build_gcd_target(7, n=4000)
-        m = MRMR(max_runtime_mins=2)
+        # No deadline: on a 3-core CPU host the fit takes ~100 s alone, and a 2-minute budget cut it short under load (one run lost the gcd feature, AUC 0.94).
+        m = MRMR(max_runtime_mins=None)
         assert bool(getattr(m, "fe_integer_lattice_enable", False)) is True, "fe_integer_lattice_enable must default to True (the validated ON default)."
         m.fit(X, pd.Series(y, name="y"))
-        out = m.transform(X.iloc[:500])
-        il_cols = [c for c in out.columns if str(c).startswith("il_")]
-        assert il_cols, f"default-ON MRMR did not select an integer-lattice feature; selected={list(out.columns)}"
+        assert _carries_lattice(m), f"default-ON MRMR did not select an integer-lattice feature; selected={list(m.get_feature_names_out())}"
+        assert _held_out_auc(m) >= 0.99
 
     def test_enabled_selects_gcd_feature_and_replays(self):
         """Enabled selects gcd feature and replays."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _build_gcd_target(7, n=4000)
-        m = MRMR(fe_integer_lattice_enable=True, max_runtime_mins=2)
+        m = MRMR(fe_integer_lattice_enable=True, max_runtime_mins=None)  # no deadline, see test_default_on_detects_gcd_signal
         m.fit(X, pd.Series(y, name="y"))
-        il = list(getattr(m, "integer_lattice_features_", []) or [])
-        assert len(il) >= 1, "integer-lattice enabled but produced no engineered columns."
+        il_cols = _carries_lattice(m)
+        assert il_cols, f"MRMR did not select any integer-lattice feature; selected={list(m.get_feature_names_out())}"
+        assert _held_out_auc(m) >= 0.99
         out = m.transform(X.iloc[:500])
-        il_cols = [c for c in out.columns if str(c).startswith("il_")]
-        assert il_cols, f"MRMR did not select any integer-lattice feature; selected={list(out.columns)}"
         out2 = m.transform(X.iloc[:500])
         for c in il_cols:
             np.testing.assert_array_equal(out[c].to_numpy(), out2[c].to_numpy())
@@ -204,6 +231,7 @@ class TestMRMRIntegration:
 
 class TestBizValue:
     """Groups tests covering TestBizValue."""
+
     def test_biz_val_integer_lattice_end_to_end_auc_lift(self):
         """MRMR(fe_integer_lattice_enable=True) recovers gcd(a,b)>=3, raw columns can't.
 
@@ -284,6 +312,7 @@ class TestIntegerLatticeTargetTypeRobustness:
         # The 30s budget catches a hang in the lattice operator, not numba's first-call compilation, which alone took 70s in a fresh
         # process (evaluate_gain is not disk-cached). An untimed fit on a slice of the same frame compiles the same signatures first.
         from sklearn.base import clone
+
         clone(m).fit(df.iloc[:150], y.iloc[:150])
         t0 = time.time()
         m.fit(df, y)

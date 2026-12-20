@@ -1,35 +1,26 @@
 """Wave 39 (2026-05-20): empty-input edge cases.
 
-Audit class: operations that assume nonempty input but silently produce NaN,
-return wrong-shape outputs, raise opaque errors, or pass garbage through when
-given an empty DataFrame / empty numpy array / empty post-filter result.
+Audit class: operations that assume nonempty input but silently produce NaN, return wrong-shape outputs, raise opaque errors, or pass garbage through when given
+an empty DataFrame / empty numpy array / empty post-filter result.
 
 6 P2 findings, all real, all fixed:
 
-  1. metrics/core.py:1536 -- show_calibration_plot calls np.min/np.max on
-     freqs_predicted which calibration_binning may return empty (single-class
-     preds, all-NaN preds, sparse-hits filter). Opaque ValueError aborts the
-     calibration plot.
+  1. metrics/core.py:1536 -- show_calibration_plot calls np.min/np.max on freqs_predicted which calibration_binning may return empty (single-class preds, all-NaN
+     preds, sparse-hits filter). Opaque ValueError aborts the calibration plot.
 
-  2. estimators/custom.py:472 -- clip_to_quantiles calls np.quantile on an
-     unguarded user-supplied array; numpy>=1.22 raises IndexError on empty.
+  2. estimators/custom.py:472 -- clip_to_quantiles calls np.quantile on an unguarded user-supplied array; numpy>=1.22 raises IndexError on empty.
 
-  3. feature_engineering/timeseries.py:723 -- compute_splitting_stats calls
-     window_df[subvar].iloc[0]/iloc[-1] without guarding the empty-window case
-     reachable via upstream isfinite filter.
+  3. feature_engineering/timeseries.py:723 -- compute_splitting_stats calls window_df[subvar].iloc[0]/iloc[-1] without guarding the empty-window case reachable
+     via upstream isfinite filter.
 
-  4. feature_selection/wrappers/_rfecv.py:2366 -- n_features_bootstrap_ci_ with
-     n_bootstrap<=0 produces empty choices_arr, then int(np.median([])) raises
+  4. feature_selection/wrappers/_rfecv.py:2366 -- n_features_bootstrap_ci_ with n_bootstrap<=0 produces empty choices_arr, then int(np.median([])) raises
      ValueError after RuntimeWarning.
 
-  5. feature_engineering/transformer/conformal_locally_adaptive.py:58,74 --
-     tiny-train regime (n<4) empties h1 or h2; lgb.fit on empty raises opaquely
-     and downstream sigma/quantile produce garbage.
+  5. feature_engineering/transformer/conformal_locally_adaptive.py:58,74 -- tiny-train regime (n<4) empties h1 or h2; lgb.fit on empty raises opaquely and
+     downstream sigma/quantile produce garbage.
 
-  6. training/feature_handling/target_encoders.py:222-223,238 -- _compute_prior
-     receives caller-supplied y (via fit / _loo_encode) which can be empty;
-     np.mean/np.median return NaN + RuntimeWarning, weighted-median y[order[-1]]
-     raises IndexError.
+  6. training/feature_handling/target_encoders.py:222-223,238 -- _compute_prior receives caller-supplied y (via fit / _loo_encode) which can be empty;
+     np.mean/np.median return NaN + RuntimeWarning, weighted-median y[order[-1]] raises IndexError.
 """
 
 from __future__ import annotations
@@ -87,8 +78,7 @@ def test_rfecv_n_features_bootstrap_ci_zero_bootstrap_no_crash() -> None:
     """n_bootstrap=0 must not raise; returns (n, n, n) fallback."""
     from mlframe.feature_selection.wrappers.rfecv import RFECV
 
-    # Construct a minimally-populated RFECV without actually fitting; we only need
-    # cv_results_ + n_features_ for the bootstrap method's no-crash path.
+    # Construct a minimally-populated RFECV without actually fitting; we only need cv_results_ + n_features_ for the bootstrap method's no-crash path.
     rf = RFECV.__new__(RFECV)
     rf.cv_results_ = {
         "nfeatures": [5, 10, 15],
@@ -178,9 +168,8 @@ def test_conformal_locally_adaptive_guards_tiny_train() -> None:
 def test_target_encoders_compute_prior_guards_empty_y() -> None:
     """An empty ``y`` yields a 0.0 no-evidence prior instead of NaN or IndexError.
 
-    Exercised rather than grepped: np.mean/np.median of an empty array return NaN with a
-    RuntimeWarning, and the weighted branch indexes into ``y`` and would raise IndexError, so calling
-    it is both a stronger check and immune to the helper moving between modules.
+    Exercised rather than grepped: np.mean/np.median of an empty array return NaN with a RuntimeWarning, and the weighted branch indexes into ``y`` and would raise
+    IndexError, so calling it is both a stronger check and immune to the helper moving between modules.
     """
     import numpy as np
 

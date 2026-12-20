@@ -1,8 +1,7 @@
 """biz_value + unit tests for ``evaluation.leak_scan.scan_temporal_leak``.
 
-The win: on a mix of one genuinely split-leaking column and several clean, split-independent columns, the
-scanner ranks the leaking column first with a correlation far above threshold, while every clean column
-scores near zero and stays unflagged — a concrete detection test, not just a shape/smoke check.
+The win: on a mix of one genuinely split-leaking column and several clean, split-independent columns, the scanner ranks the leaking column first with a
+correlation far above threshold, while every clean column scores near zero and stays unflagged — a concrete detection test, not just a shape/smoke check.
 """
 
 from __future__ import annotations
@@ -84,9 +83,8 @@ def test_biz_val_scan_temporal_leak_detects_planted_leak_among_many_clean_featur
 
 
 def _make_derived_only_leak_data(n: int, seed: int):
-    """A Home-Credit-style leak: two raw date-like columns that individually look clean, whose DIFFERENCE
-    reconstructs the split-defining clock (e.g. ``application_date`` and ``account_open_date``, both drawn
-    from a wide, split-independent range, but their gap was used to draw the train/test cutoff).
+    """A Home-Credit-style leak: two raw date-like columns that individually look clean, whose DIFFERENCE reconstructs the split-defining clock (e.g.
+    ``application_date`` and ``account_open_date``, both drawn from a wide, split-independent range, but their gap was used to draw the train/test cutoff).
     """
     rng = np.random.default_rng(seed)
     split_labels = rng.integers(0, 10, size=n)
@@ -136,10 +134,9 @@ def test_biz_val_scan_temporal_leak_derived_diff_detects_leak_invisible_to_raw_c
 
 
 def test_scan_temporal_leak_binary_split_labels_matches_tie_aware_spearman():
-    """COMPETITION_EVALUATION-4 (2026-08-05 audit): _rank_columns skips tie-averaging, yet split_labels is
-    documented as possibly "a binary train=0/test=1 indicator" -- maximal tie density. Reproduced a ~0.13
-    absolute (~15% relative) systematic inflation vs scipy.stats.spearmanr's tie-aware result. Pins that the
-    scanner's correlation now matches scipy's tie-aware Spearman to machine precision on binary split_labels."""
+    """COMPETITION_EVALUATION-4 (2026-08-05 audit): _rank_columns skips tie-averaging, yet split_labels is documented as possibly "a binary train=0/test=1 indicator"
+    -- maximal tie density. Reproduced a ~0.13 absolute (~15% relative) systematic inflation vs scipy.stats.spearmanr's tie-aware result. Pins that the scanner's
+    correlation now matches scipy's tie-aware Spearman to machine precision on binary split_labels."""
     from scipy.stats import spearmanr
 
     rng = np.random.default_rng(0)

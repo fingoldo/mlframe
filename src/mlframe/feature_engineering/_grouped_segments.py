@@ -1,9 +1,7 @@
-"""``iter_group_segments``: the shared group-sort/segment primitive both ``grouped.py`` and
-``grouped_rank.py`` build on. Carved into its own dependency-free module (monolith split,
-CLAUDE.md "sibling re-export" convention) specifically so those two siblings can each depend on
-THIS module without depending on each other -- ``grouped.py`` re-exports ``per_group_rank``/
-``per_group_sliding_window`` from ``grouped_rank.py``, so a ``grouped_rank -> grouped`` import
-back would create an import cycle.
+"""``iter_group_segments``: the shared group-sort/segment primitive both ``grouped.py`` and ``grouped_rank.py`` build on. Carved into its own dependency-free
+module (monolith split, CLAUDE.md "sibling re-export" convention) specifically so those two siblings can each depend on THIS module without depending on each
+other -- ``grouped.py`` re-exports ``per_group_rank``/ ``per_group_sliding_window`` from ``grouped_rank.py``, so a ``grouped_rank -> grouped`` import back would
+create an import cycle.
 """
 
 from __future__ import annotations
@@ -30,10 +28,8 @@ __all__ = ["iter_group_segments", "HAS_NUMBA", "njit"]
 def _stable_counting_segments_int(g, gmin, span):
     """Stable counting sort of integer group ids in O(n + span).
 
-    Returns ``(sort_idx, starts, ends)`` identical to
-    ``np.argsort(g, kind="stable")`` + boundary detection: rows are ordered by
-    ``(group_id, original_index)``, so within-group original order is preserved.
-    Only valid for integer keys with a bounded ``span`` (the caller gates on RAM).
+    Returns ``(sort_idx, starts, ends)`` identical to ``np.argsort(g, kind="stable")`` + boundary detection: rows are ordered by ``(group_id, original_index)``, so
+    within-group original order is preserved. Only valid for integer keys with a bounded ``span`` (the caller gates on RAM).
     """
     n = g.shape[0]
     counts = np.zeros(span + 1, dtype=np.int64)
@@ -69,13 +65,11 @@ def iter_group_segments(
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Sort + segment by group_id.
 
-    Returns ``(sort_idx, starts, ends)`` such that for each group
-    ``i``, the rows in the sorted order are ``sort_idx[starts[i]:ends[i]]``.
-    Within each group the ORIGINAL row order is preserved (stable sort).
+    Returns ``(sort_idx, starts, ends)`` such that for each group ``i``, the rows in the sorted order are ``sort_idx[starts[i]:ends[i]]``. Within each group the
+    ORIGINAL row order is preserved (stable sort).
 
-    O(n log n) time, O(n) memory. Standalone (callers that need the
-    raw indices for custom iteration use this directly without
-    paying for the ``per_group_apply`` callback machinery).
+    O(n log n) time, O(n) memory. Standalone (callers that need the raw indices for custom iteration use this directly without paying for the ``per_group_apply``
+    callback machinery).
 
     Null group ids (float NaN, ``None``/``pd.NA`` in object keys) form ONE explicit group: NaN != NaN would otherwise
     split every NaN row into its own singleton group, and ``None`` mixed with strings makes the sort raise TypeError.
@@ -91,11 +85,10 @@ def iter_group_segments(
             np.empty(0, dtype=np.intp),
             np.empty(0, dtype=np.intp),
         )
-    # Integer keys with a bounded value span use an O(n) stable counting sort instead of the
-    # O(n log n) ``argsort(kind="stable")``; this is the shared bottleneck of every per-group helper
-    # here (47-100x on the segmentation step @10M, see _benchmarks/bench_group_sort.py). The output is
-    # bit-identical (rows ordered by (group_id, original_index)). Gated on ``span <= 4n + 1M`` so the
-    # ``span+1`` counts array stays RAM-safe; sparse / huge-span / non-integer keys keep the argsort path.
+    # Integer keys with a bounded value span use an O(n) stable counting sort instead of the O(n log n) ``argsort(kind="stable")``; this is the shared bottleneck of
+    # every per-group helper here (47-100x on the segmentation step @10M, see _benchmarks/bench_group_sort.py). The output is bit-identical (rows ordered by
+    # (group_id, original_index)). Gated on ``span <= 4n + 1M`` so the ``span+1`` counts array stays RAM-safe; sparse / huge-span / non-integer keys keep the argsort
+    # path.
     if HAS_NUMBA and np.issubdtype(g.dtype, np.integer) and n > 1:
         gmin = int(g.min())
         span = int(g.max()) - gmin

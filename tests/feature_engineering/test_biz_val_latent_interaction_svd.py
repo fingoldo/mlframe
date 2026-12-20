@@ -1,9 +1,8 @@
 """biz_value test for ``feature_engineering.latent_interaction_features``.
 
-The win: when entities and items share a true block/cluster structure (entities interact mostly with items
-in their own latent cluster), the SVD embedding of the (entity x item) interaction matrix should recover that
-cluster structure well enough for a downstream classifier to predict an entity's true cluster far better than
-a majority-class baseline -- the whole point of using latent factors as tabular features.
+The win: when entities and items share a true block/cluster structure (entities interact mostly with items in their own latent cluster), the SVD embedding of
+the (entity x item) interaction matrix should recover that cluster structure well enough for a downstream classifier to predict an entity's true cluster far
+better than a majority-class baseline -- the whole point of using latent factors as tabular features.
 """
 
 from __future__ import annotations
@@ -70,8 +69,7 @@ def test_latent_interaction_features_time_decay_downweights_stale_events():
     row_emb_decay, _ = latent_interaction_features(
         events_df, "entity", "item", n_components=1, use_tfidf=False, time_col="t", time_decay_half_life=10.0, reference_time=100.0
     )
-    # with a short half-life, entity "a"'s stale (t=0) interaction with item "x" should be nearly zeroed out,
-    # changing its embedding relative to the no-decay version.
+    # with a short half-life, entity "a"'s stale (t=0) interaction with item "x" should be nearly zeroed out, changing its embedding relative to the no-decay version.
     assert not np.allclose(row_emb_no_decay.loc["a"].to_numpy(), row_emb_decay.loc["a"].to_numpy())
 
 
@@ -95,10 +93,9 @@ def test_latent_interaction_features_return_fitted_default_unchanged():
 def test_biz_val_latent_interaction_features_transfers_to_disjoint_held_out_entities():
     """A basis fit on a TRAIN entity population should embed a DISJOINT test entity population usefully.
 
-    Entities never seen at fit time are transformed via ``transform_new_entities`` on the frozen item
-    vocabulary/SVD basis (no refitting), and a classifier trained ONLY on the train embeddings must predict
-    the true cluster of the held-out entities far better than a majority-class baseline -- the point of a
-    frozen basis is that it generalizes to a disjoint population, not just to the fit sample.
+    Entities never seen at fit time are transformed via ``transform_new_entities`` on the frozen item vocabulary/SVD basis (no refitting), and a classifier trained
+    ONLY on the train embeddings must predict the true cluster of the held-out entities far better than a majority-class baseline -- the point of a frozen basis is
+    that it generalizes to a disjoint population, not just to the fit sample.
     """
     events_df, entity_cluster, n_entities = _make_clustered_interactions(seed=0)
     rng = np.random.default_rng(7)
@@ -135,9 +132,8 @@ def test_biz_val_latent_interaction_features_oov_items_fall_back_to_origin():
     """An entity whose interactions are ENTIRELY with items unseen at fit time gets an all-zero embedding.
 
     That's the documented OOV fallback (mirrors ``FittedTfidfSvdEntityEmbedding``'s OOV-fraction diagnostic):
-    with zero known-vocabulary signal the frozen SVD basis has nothing to project, so the entity lands at the
-    origin with ``oov_weight_fraction == 1.0`` flagging the embedding as unreliable, rather than crashing or
-    silently returning a misleading nonzero vector.
+    with zero known-vocabulary signal the frozen SVD basis has nothing to project, so the entity lands at the origin with ``oov_weight_fraction == 1.0`` flagging
+    the embedding as unreliable, rather than crashing or silently returning a misleading nonzero vector.
     """
     events_df, _, _ = _make_clustered_interactions(seed=0)
     _, _, fitted = latent_interaction_features(events_df, "entity", "item", n_components=8, use_tfidf=True, return_fitted=True)
@@ -163,9 +159,8 @@ def test_latent_interaction_features_transform_new_entities_partial_oov():
 
 
 def test_latent_interaction_features_transform_new_entities_empty_events_returns_empty_frame():
-    """A predict-time batch whose entities have ZERO interaction history yet (a legitimate cold-start
-    scenario, not a caller error) must return an empty-but-correctly-shaped DataFrame rather than
-    crashing inside TfidfTransformer.transform on a 0-sample matrix."""
+    """A predict-time batch whose entities have ZERO interaction history yet (a legitimate cold-start scenario, not a caller error) must return an
+    empty-but-correctly-shaped DataFrame rather than crashing inside TfidfTransformer.transform on a 0-sample matrix."""
     events_df, _, _ = _make_clustered_interactions(seed=0)
     _, _, fitted = latent_interaction_features(events_df, "entity", "item", n_components=8, use_tfidf=True, return_fitted=True)
 

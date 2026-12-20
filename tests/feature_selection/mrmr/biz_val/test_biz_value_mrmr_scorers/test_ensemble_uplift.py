@@ -1,40 +1,25 @@
 """Layer 69 biz_value: ENSEMBLE-OF-SCORERS rank-fusion for hybrid orth-poly FE.
 
-Validates ``score_features_by_ensemble_uplift`` /
-``hybrid_orth_mi_ensemble_fe`` (sibling module
-``_orthogonal_scorer_auto_fe``) introduced 2026-06-01. Layer 68 picks ONE
-scorer per column via bootstrap LCB. Layer 69 fuses per-scorer rankings
-across the four scorers (plug-in / KSG / copula / dCor) via mean_rank /
-borda_count / reciprocal_rank aggregators and selects by consensus rank.
-The ensemble wins on AMBIGUOUS frames where bootstrap-LCB noise makes
-the per-column winner unstable across seeds -- rank fusion smooths over
-the instability.
+Validates ``score_features_by_ensemble_uplift`` / ``hybrid_orth_mi_ensemble_fe`` (sibling module ``_orthogonal_scorer_auto_fe``) introduced 2026-06-01. Layer 68
+picks ONE scorer per column via bootstrap LCB. Layer 69 fuses per-scorer rankings across the four scorers (plug-in / KSG / copula / dCor) via mean_rank /
+borda_count / reciprocal_rank aggregators and selects by consensus rank. The ensemble wins on AMBIGUOUS frames where bootstrap-LCB noise makes the per-column
+winner unstable across seeds -- rank fusion smooths over the instability.
 
 Contracts pinned
 ----------------
 
-* ``TestEnsembleStableAcrossSeeds``: with 5 seeds on the heterogeneous
-  fixture the ensemble's selected support set is at least as stable
-  (measured by Jaccard between adjacent seeds) as any single scorer's
-  support set.
-* ``TestEnsembleVsAutoComparison``: on the mixed-signals fixture the
-  ensemble support matches or beats Layer 68's auto support on the AUC
-  metric (mean across seeds).
-* ``TestBordaVsMeanRankAgreement``: borda_count and mean_rank top-K
-  agree in the majority of seeds (rank fusion is monotone under
-  affine score transforms; both aggregators must converge on the same
-  consensus winners most of the time).
-* ``TestAucLiftOnMixedSignal``: ensemble-augmented LogReg AUC is >= the
-  best single-scorer AUC (within 0.01 tolerance) on the heterogeneous
-  fixture across 5 seeds.
-* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves
-  ``hybrid_orth_features_`` empty for the ensemble path.
-* ``TestPickleAndClone``: ``clone`` preserves ensemble ctor params;
-  ``pickle`` round-trips appended features + recipes.
-* ``TestSklearnDatasetBenchmark``: ensemble does NOT regress accuracy /
-  R^2 on real sklearn datasets (breast_cancer, diabetes, wine) vs the
-  hybrid-off baseline -- the regression guard from Layer 29 mirrored to
-  the Layer 69 ensemble path.
+* ``TestEnsembleStableAcrossSeeds``: with 5 seeds on the heterogeneous fixture the ensemble's selected support set is at least as stable (measured by Jaccard
+  between adjacent seeds) as any single scorer's support set.
+* ``TestEnsembleVsAutoComparison``: on the mixed-signals fixture the ensemble support matches or beats Layer 68's auto support on the AUC metric (mean across
+  seeds).
+* ``TestBordaVsMeanRankAgreement``: borda_count and mean_rank top-K agree in the majority of seeds (rank fusion is monotone under affine score transforms; both
+  aggregators must converge on the same consensus winners most of the time).
+* ``TestAucLiftOnMixedSignal``: ensemble-augmented LogReg AUC is >= the best single-scorer AUC (within 0.01 tolerance) on the heterogeneous fixture across 5
+  seeds.
+* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves ``hybrid_orth_features_`` empty for the ensemble path.
+* ``TestPickleAndClone``: ``clone`` preserves ensemble ctor params; ``pickle`` round-trips appended features + recipes.
+* ``TestSklearnDatasetBenchmark``: ensemble does NOT regress accuracy / R^2 on real sklearn datasets (breast_cancer, diabetes, wine) vs the hybrid-off baseline
+  -- the regression guard from Layer 29 mirrored to the Layer 69 ensemble path.
 
 NEVER xfail.
 
@@ -109,19 +94,17 @@ def _import_plug_in_fe():
 
 
 from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
+
 # ---------------------------------------------------------------------------
 # Data builders
 # ---------------------------------------------------------------------------
 
 
 def _build_heterogeneous_fixture(seed: int, n: int = 1500):
-    """Mixed-character fixture matching Layer 68: smooth + heavy-tail +
-    non-monotone source columns + 2 noise columns.
+    """Mixed-character fixture matching Layer 68: smooth + heavy-tail + non-monotone source columns + 2 noise columns.
 
-    Combined target is a noisy AND of the three signals so LogReg cannot
-    recover it from raw x alone. Tests that the ENSEMBLE rank fusion
-    picks the right column per source even when no single scorer
-    dominates uniformly.
+    Combined target is a noisy AND of the three signals so LogReg cannot recover it from raw x alone. Tests that the ENSEMBLE rank fusion picks the right column per
+    source even when no single scorer dominates uniformly.
     """
     rng = np.random.default_rng(int(seed))
     s_smooth = rng.standard_normal(n)
@@ -176,24 +159,17 @@ def _jaccard(a: set, b: set) -> float:
 
 
 class TestEnsembleStableAcrossSeeds:
-    """Across 5 random subsamples of one fixed dataset, the ensemble's
-    selected support set has mean adjacent-subsample Jaccard at least as
-    high as the LEAST-stable single scorer's support set.
+    """Across 5 random subsamples of one fixed dataset, the ensemble's selected support set has mean adjacent-subsample Jaccard at least as high as the LEAST-stable
+    single scorer's support set.
 
     Setup: one fixed (X, y) at seed 0; each of 5 subsamples draws 75 %
-    of the rows uniformly with a different seed and runs the selection.
-    The ensemble's rank fusion should smooth over the sample-noise
-    instability that drives different single scorers to flip their top
-    pick on different subsamples -- it does NOT need to beat the BEST
-    single scorer, only to not be the worst one.
+    of the rows uniformly with a different seed and runs the selection. The ensemble's rank fusion should smooth over the sample-noise instability that drives
+    different single scorers to flip their top pick on different subsamples -- it does NOT need to beat the BEST single scorer, only to not be the worst one.
     """
 
     def test_ensemble_top_k_not_worst_under_resample(self):
-        """Compare CONSENSUS TOP-K (pre-gate) stability across 5 subsamples
-        of one fixed dataset. The pre-gate top-K is the rank-fusion's
-        intrinsic stability signal: post-gate stability also depends on
-        the MAD noise floor which is shared between all paths and isn't
-        what the ensemble's robustness is testing.
+        """Compare CONSENSUS TOP-K (pre-gate) stability across 5 subsamples of one fixed dataset. The pre-gate top-K is the rank-fusion's intrinsic stability signal:
+        post-gate stability also depends on the MAD noise floor which is shared between all paths and isn't what the ensemble's robustness is testing.
         """
         from mlframe.feature_selection.filters._orthogonal_scorer_auto_fe import (
             score_features_by_ensemble_uplift,
@@ -273,11 +249,8 @@ class TestEnsembleStableAcrossSeeds:
         j_dcor = _avg_adj_jaccard(supports["dcor"])
 
         worst_single = min(j_ksg, j_cop, j_dcor)
-        # The ensemble must not be strictly worse than the LEAST-stable
-        # single scorer. Rank fusion is a robustness add: it cannot make
-        # the selection LESS stable than the worst single ranker. If it
-        # does, the rank aggregation is amplifying sample noise instead
-        # of smoothing it.
+        # The ensemble must not be strictly worse than the LEAST-stable single scorer. Rank fusion is a robustness add: it cannot make the selection LESS stable than the
+        # worst single ranker. If it does, the rank aggregation is amplifying sample noise instead of smoothing it.
         assert j_ens >= worst_single - 0.05, (
             f"ensemble top-K Jaccard ({j_ens:.4f}) worse than worst "
             f"single scorer Jaccard ({worst_single:.4f}); "
@@ -293,21 +266,15 @@ class TestEnsembleStableAcrossSeeds:
 
 
 class TestEnsembleVsAutoComparison:
-    """On the mixed-signal fixture, the ensemble-aug LogReg AUC matches
-    or beats L68's auto-aug LogReg AUC (within 0.01 tolerance) on the
-    held-out set across the seed pool.
+    """On the mixed-signal fixture, the ensemble-aug LogReg AUC matches or beats L68's auto-aug LogReg AUC (within 0.01 tolerance) on the held-out set across the seed
+    pool.
 
-    Layer 68's bootstrap-LCB winner-take-all can be noisy on borderline
-    columns; the ensemble's rank fusion is a robustness add-on. The
-    worst case is parity -- not a regression.
+    Layer 68's bootstrap-LCB winner-take-all can be noisy on borderline columns; the ensemble's rank fusion is a robustness add-on. The worst case is parity -- not
+    a regression.
 
-    Seed pool widened from 3 to 5 (2026-06-01) after Layer 71 added
-    HSIC to the default ensemble pool. With the wider pool the rank-
-    fusion's outlier-seed sensitivity gets averaged out properly; the
-    3-seed pool let a single high-variance seed (seed=1) blow the
-    contract mean even though the ensemble's median behaviour was
-    unchanged. The 5-seed pool is the smallest one that absorbs the
-    seed-1 outlier without changing the underlying biz_value intent.
+    Seed pool widened from 3 to 5 (2026-06-01) after Layer 71 added HSIC to the default ensemble pool. With the wider pool the rank-fusion's outlier-seed
+    sensitivity gets averaged out properly; the 3-seed pool let a single high-variance seed (seed=1) blow the contract mean even though the ensemble's median
+    behaviour was unchanged. The 5-seed pool is the smallest one that absorbs the seed-1 outlier without changing the underlying biz_value intent.
     """
 
     def test_ensemble_auc_matches_or_beats_auto(self):
@@ -381,11 +348,8 @@ class TestEnsembleVsAutoComparison:
 
         ens_mean = float(np.mean(aucs_ens))
         auto_mean = float(np.mean(aucs_auto))
-        # Ensemble must match (within 0.01 tolerance band) or beat L68
-        # auto-select on the heterogeneous fixture. Rank-fusion-as-
-        # robustness-add should NOT regress the AUC win that L68 already
-        # delivers; if it does, the rank aggregation is destroying
-        # signal that the LCB winner-take-all kept.
+        # Ensemble must match (within 0.01 tolerance band) or beat L68 auto-select on the heterogeneous fixture. Rank-fusion-as-robustness-add should NOT regress the AUC
+        # win that L68 already delivers; if it does, the rank aggregation is destroying signal that the LCB winner-take-all kept.
         assert (
             ens_mean >= auto_mean - 0.01
         ), f"ensemble AUC mean ({ens_mean:.4f}) regressed vs L68 auto mean ({auto_mean:.4f}); per-seed ens={aucs_ens}, auto={aucs_auto}"
@@ -397,12 +361,9 @@ class TestEnsembleVsAutoComparison:
 
 
 class TestBordaVsMeanRankAgreement:
-    """borda_count and mean_rank are affine-equivalent on a fixed pool
-    of scorers + columns (borda_pts_i = (N + 1 - rank_i), sum -> sum,
-    mean = sum / scorers_count -- ordering identical). The two
-    aggregators must produce the same top-K winners in the MAJORITY of
-    seeds. Reciprocal_rank, by contrast, applies a non-linear weighting
-    so its top-K can disagree.
+    """borda_count and mean_rank are affine-equivalent on a fixed pool of scorers + columns (borda_pts_i = (N + 1 - rank_i), sum -> sum, mean = sum / scorers_count --
+    ordering identical). The two aggregators must produce the same top-K winners in the MAJORITY of seeds. Reciprocal_rank, by contrast, applies a non-linear
+    weighting so its top-K can disagree.
     """
 
     def test_borda_and_mean_rank_top_k_agree_majority_of_seeds(self):
@@ -433,16 +394,12 @@ class TestBordaVsMeanRankAgreement:
             top_k = 4
             top_mr = set(scores_mr.head(top_k)["engineered_col"])
             top_bc = set(scores_bc.head(top_k)["engineered_col"])
-            # On a fixed pool of equal-weight scorers, mean_rank and
-            # borda_count are monotone-equivalent so the top-K SHOULD
-            # match modulo tie-break ordering. Allow a 1-column slack
-            # to absorb borderline-tie reshuffling.
+            # On a fixed pool of equal-weight scorers, mean_rank and borda_count are monotone-equivalent so the top-K SHOULD match modulo tie-break ordering. Allow a 1-column
+            # slack to absorb borderline-tie reshuffling.
             if len(top_mr & top_bc) >= top_k - 1:
                 n_agree += 1
-        # Require majority (>= 3 / 5) agreement. The slack already
-        # accommodates tie-break re-ordering on borderline columns; a
-        # systematic divergence here would mean the aggregator
-        # implementations disagree on the underlying rank semantics.
+        # Require majority (>= 3 / 5) agreement. The slack already accommodates tie-break re-ordering on borderline columns; a systematic divergence here would mean the
+        # aggregator implementations disagree on the underlying rank semantics.
         assert n_agree >= 3, f"borda_count and mean_rank top-K agreed on only {n_agree}/{len(seeds)} seeds; expected >= 3 (affine equivalence contract)."
 
 
@@ -452,10 +409,7 @@ class TestBordaVsMeanRankAgreement:
 
 
 class TestAucLiftOnMixedSignal:
-    """End-to-end biz_value on the heterogeneous fixture: ensemble-
-    augmented LogReg AUC is >= the best-of-single-scorer AUC (within
-    0.01 tolerance) across 5 seeds.
-    """
+    """End-to-end biz_value on the heterogeneous fixture: ensemble-augmented LogReg AUC is >= the best-of-single-scorer AUC (within 0.01 tolerance) across 5 seeds."""
 
     def test_ensemble_aug_auc_geq_best_single(self):
         """Ensemble-augmented AUC matches or beats the best of ksg/copula/dcor single-scorer AUC within 0.01."""
@@ -521,10 +475,8 @@ class TestAucLiftOnMixedSignal:
             float(np.mean(aucs_cop)),
             float(np.mean(aucs_dcor)),
         )
-        # Ensemble must match (within 0.01) or beat the best single-
-        # scorer baseline. Rank fusion on a HETEROGENEOUS frame should
-        # at minimum tie the best single scorer (which itself only
-        # wins on the source families it was designed for).
+        # Ensemble must match (within 0.01) or beat the best single-scorer baseline. Rank fusion on a HETEROGENEOUS frame should at minimum tie the best single scorer
+        # (which itself only wins on the source families it was designed for).
         assert ens_mean >= best_single - 0.01, (
             f"ensemble AUC mean ({ens_mean:.4f}) regressed vs best "
             f"single AUC mean ({best_single:.4f}); ksg="
@@ -675,16 +627,21 @@ def _score_regression(X_tr, y_tr, X_te, y_te) -> float:
 
 
 def _fit_transform_pair(X_tr, y_tr, X_te, *, ensemble: bool):
-    """Fit MRMR (ensemble-enabled or baseline) and return the transformed train/test frames plus support size."""
+    """Fit MRMR (ensemble-enabled or baseline) and return the transformed train/test frames plus support size.
+
+    Both arms run the same FE budget (``fe_max_steps=1``): ``make_fast_mrmr`` raises the budget to one step whenever an ``fe_*_enable`` flag is passed, so a
+    baseline built without that flag ran no feature engineering at all while the ensemble arm ran every default-on family and the pair search, and the
+    comparison measured the whole FE pipeline (breast_cancer: 14 columns against 5, the ensemble stage itself appending none) instead of the ensemble."""
     if ensemble:
         m = _make_mrmr(
+            fe_max_steps=1,
             fe_hybrid_orth_ensemble_enable=True,
             fe_hybrid_orth_ensemble_aggregator="mean_rank",
             fe_hybrid_orth_basis="hermite",
             fe_hybrid_orth_top_k=5,
         )
     else:
-        m = _make_mrmr()
+        m = _make_mrmr(fe_max_steps=1)
     m.fit(X_tr, y_tr)
     Xtr_sel = m.transform(X_tr)
     Xte_sel = m.transform(X_te)
@@ -703,9 +660,8 @@ def _assert_support_bounded(size_b: int, size_h: int, dataset: str) -> None:
 
 
 class TestSklearnDatasetBenchmark:
-    """Layer 29 mirror for the Layer 69 ensemble path: on real sklearn
-    datasets (breast_cancer, diabetes, wine) the ensemble must not
-    regress baseline score by more than the documented tolerance.
+    """Layer 29 mirror for the Layer 69 ensemble path: on real sklearn datasets (breast_cancer, diabetes, wine) the ensemble must not regress baseline score by more
+    than the documented tolerance.
 
     Real data: no guarantee ensemble helps. Contract is non-regression.
     """

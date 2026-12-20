@@ -1,8 +1,7 @@
 """§8.5 Caching test coverage gaps -- regression tests for previously uncovered cache code.
 
 Sibling F4 (test_audit_2026_05_16_f4_caching.py) already covers:
-  * P0 precompute stubs raise (test_precompute_dummy_baselines_raises_notimplementederror /
-    test_precompute_composite_target_specs_raises_notimplementederror /
+  * P0 precompute stubs raise (test_precompute_dummy_baselines_raises_notimplementederror / test_precompute_composite_target_specs_raises_notimplementederror /
     test_precompute_all_only_fills_stats_slot)
   * FH-INMEMKEY-ID-RECYCLE (test_feature_cache_purge_by_df_token_drops_matching_entries) -- this
     partially covers the §8.5 P2 stale-id finding too.
@@ -45,16 +44,14 @@ def test_reset_session_yields_distinct_session_ids():
         t.start()
     for t in threads:
         t.join()
-    # ``reset_session`` mutates a process-wide singleton -- under thread interleaving, the LAST
-    # writer wins and prior captures see WHATEVER token was current at their capture point. We
-    # only assert that AT LEAST one distinct id appeared (the alternative -- all four threads
-    # somehow caught the exact same id -- would only happen if reset_session was a no-op).
+    # ``reset_session`` mutates a process-wide singleton -- under thread interleaving, the LAST writer wins and prior captures see WHATEVER token was current at their
+    # capture point. We only assert that AT LEAST one distinct id appeared (the alternative -- all four threads somehow caught the exact same id -- would only happen
+    # if reset_session was a no-op).
     assert len(set(seen)) >= 2, f"reset_session must rotate the session id across concurrent calls; got {seen}"
 
 
 def test_current_session_returns_same_token_within_session():
-    """Within a single session (no intervening reset_session()), repeated ``current_session()`` calls
-    return the same token instance."""
+    """Within a single session (no intervening reset_session()), repeated ``current_session()`` calls return the same token instance."""
     from mlframe.training.feature_handling.fingerprint import current_session, reset_session
 
     reset_session()
@@ -70,9 +67,8 @@ def test_current_session_returns_same_token_within_session():
 
 
 def test_compute_model_input_fingerprint_distinguishes_float32_vs_float64():
-    """A schema differing only in float precision (Float32 vs Float64) must yield a DIFFERENT
-    fingerprint so cached models trained on one dtype don't accidentally serve predictions on the
-    other."""
+    """A schema differing only in float precision (Float32 vs Float64) must yield a DIFFERENT fingerprint so cached models trained on one dtype don't accidentally
+    serve predictions on the other."""
     import pandas as pd
     from mlframe.training.utils import compute_model_input_fingerprint
 
@@ -84,8 +80,7 @@ def test_compute_model_input_fingerprint_distinguishes_float32_vs_float64():
 
 
 def test_compute_model_input_fingerprint_stable_across_calls():
-    """Two calls with identical inputs must produce the same hash (canonical JSON sort_keys means
-    the hash doesn't depend on Python's dict ordering)."""
+    """Two calls with identical inputs must produce the same hash (canonical JSON sort_keys means the hash doesn't depend on Python's dict ordering)."""
     import pandas as pd
     from mlframe.training.utils import compute_model_input_fingerprint
 
@@ -114,9 +109,8 @@ def _signature_with_dist_version(monkeypatch, mod, cfg, dist, version):
 
 
 def test_discovery_config_signature_changes_when_catboost_minor_bumps(monkeypatch):
-    """The version tuple folded into the discovery cache signature MUST include catboost (and
-    lightgbm). A bumped catboost minor version must produce a different signature so the cache
-    doesn't replay specs from a prior major.minor."""
+    """The version tuple folded into the discovery cache signature MUST include catboost (and lightgbm). A bumped catboost minor version must produce a different
+    signature so the cache doesn't replay specs from a prior major.minor."""
     from mlframe.training.core import _phase_composite_discovery as mod
 
     class _DummyCfg:
@@ -149,10 +143,9 @@ def test_discovery_config_signature_changes_when_lightgbm_minor_bumps(monkeypatc
 
 
 def test_feature_cache_release_invalidates_then_realloc_misses():
-    """After ``purge_by_df_token``, a freshly-built InMemoryKey at the same df_token must MISS the
-    cache (not replay the stale entry). Sibling F4's
-    test_feature_cache_purge_by_df_token_drops_matching_entries covers the drop. Here we extend
-    that with a follow-up get_or_compute call that must hit the recompute branch, not the cache."""
+    """After ``purge_by_df_token``, a freshly-built InMemoryKey at the same df_token must MISS the cache (not replay the stale entry). Sibling F4's
+    test_feature_cache_purge_by_df_token_drops_matching_entries covers the drop. Here we extend that with a follow-up get_or_compute call that must hit the
+    recompute branch, not the cache."""
     from mlframe.training.feature_handling.cache import FeatureCache
     from mlframe.training.feature_handling.fingerprint import InMemoryKey
     from mlframe.training.feature_handling.config import CacheConfig
@@ -179,8 +172,7 @@ def test_feature_cache_release_invalidates_then_realloc_misses():
 
 
 def test_feature_cache_ram_max_gb_evicts_oldest_lru_when_over_cap():
-    """A tiny ``ram_max_gb`` cap forces LRU eviction once cumulative entry sizes exceed it.
-    Inserting >cap entries asserts the oldest entry is dropped first."""
+    """A tiny ``ram_max_gb`` cap forces LRU eviction once cumulative entry sizes exceed it. Inserting >cap entries asserts the oldest entry is dropped first."""
     from mlframe.training.feature_handling.cache import FeatureCache
     from mlframe.training.feature_handling.fingerprint import InMemoryKey
     from mlframe.training.feature_handling.config import CacheConfig

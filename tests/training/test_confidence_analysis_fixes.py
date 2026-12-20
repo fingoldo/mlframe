@@ -1,19 +1,12 @@
-"""Regression guards for three pre-existing confidence_analysis bugs
-exposed by the fuzz-suite sweep on 2026-04-26 (Session 7 batch 5):
+"""Regression guards for three pre-existing confidence_analysis bugs exposed by the fuzz-suite sweep on 2026-04-26 (Session 7 batch 5):
 
-* c0056 (cb+hgb+xgb pl_nullable n=5000): CB Pool crashed on ``text_0``
-  AND ``emb_0`` columns because confidence_analysis caller (HGB/XGB)
-  doesn't pass text_features / embedding_features in fit_params, and
-  the polars-side auto-detect didn't cover ``pl.Utf8`` / ``pl.List``
-  / ``pl.Array`` / ``pl.Struct``.
-* c0081 (hgb+lgb pandas n=300): degenerate confidence_targets — all
-  identical → CB raises "All train targets are equal".
-* c0088 (cb+hgb+xgb pandas n=600): CB CPU fallback hung past the
-  pytest timeout because ``confidence_model_kwargs`` has no
-  ``iterations`` cap → defaults to 1000 boosting rounds.
+* c0056 (cb+hgb+xgb pl_nullable n=5000): CB Pool crashed on ``text_0`` AND ``emb_0`` columns because confidence_analysis caller (HGB/XGB) doesn't pass
+  text_features / embedding_features in fit_params, and the polars-side auto-detect didn't cover ``pl.Utf8`` / ``pl.List`` / ``pl.Array`` / ``pl.Struct``.
+* c0081 (hgb+lgb pandas n=300): degenerate confidence_targets — all identical → CB raises "All train targets are equal".
+* c0088 (cb+hgb+xgb pandas n=600): CB CPU fallback hung past the pytest timeout because ``confidence_model_kwargs`` has no ``iterations`` cap → defaults to 1000
+  boosting rounds.
 
-Each test exercises ``run_confidence_analysis`` directly with the
-minimal trigger condition. Faster than running the full fuzz combo.
+Each test exercises ``run_confidence_analysis`` directly with the minimal trigger condition. Faster than running the full fuzz combo.
 """
 
 from __future__ import annotations
@@ -32,8 +25,7 @@ from mlframe.training.trainer import run_confidence_analysis
 
 
 def test_confidence_analysis_drops_polars_utf8_columns(caplog):
-    """Polars Utf8 column without explicit text_features must be
-    auto-dropped from the confidence Pool, not crash CB."""
+    """Polars Utf8 column without explicit text_features must be auto-dropped from the confidence Pool, not crash CB."""
     rng = np.random.default_rng(0)
     n = 200
     test_df = pl.DataFrame(
@@ -46,8 +38,7 @@ def test_confidence_analysis_drops_polars_utf8_columns(caplog):
     test_probs = rng.uniform(size=(n, 2))
     test_probs /= test_probs.sum(axis=1, keepdims=True)
 
-    # Pass text_features=None to simulate the HGB/XGB call site where
-    # fit_params doesn't carry text_features.
+    # Pass text_features=None to simulate the HGB/XGB call site where fit_params doesn't carry text_features.
     result = run_confidence_analysis(
         test_df=test_df,
         test_target=test_target,
@@ -126,9 +117,7 @@ def test_confidence_analysis_drops_polars_array_columns():
 
 
 def test_confidence_analysis_pandas_object_dtype_still_dropped():
-    """Pre-existing pandas-side handler still works (regression guard
-    for the earlier 2026-04-28 fix). Object-dtype text column must
-    drop."""
+    """Pre-existing pandas-side handler still works (regression guard for the earlier 2026-04-28 fix). Object-dtype text column must drop."""
     rng = np.random.default_rng(0)
     n = 200
     test_df = pd.DataFrame(
@@ -162,8 +151,7 @@ def test_confidence_analysis_pandas_object_dtype_still_dropped():
 
 
 def test_confidence_analysis_skips_when_targets_all_equal(caplog):
-    """When all confidence_targets are identical, skip with WARN
-    (CB rejects the fit otherwise: "All train targets are equal")."""
+    """When all confidence_targets are identical, skip with WARN (CB rejects the fit otherwise: "All train targets are equal")."""
     rng = np.random.default_rng(0)
     n = 100
     test_df = pd.DataFrame(
@@ -189,8 +177,7 @@ def test_confidence_analysis_skips_when_targets_all_equal(caplog):
 
 
 def test_confidence_analysis_runs_when_targets_have_two_values():
-    """The skip threshold is n_unique < 2; with exactly 2 unique
-    values the fit proceeds normally."""
+    """The skip threshold is n_unique < 2; with exactly 2 unique values the fit proceeds normally."""
     rng = np.random.default_rng(0)
     n = 100
     test_df = pd.DataFrame(
@@ -256,8 +243,7 @@ def test_confidence_analysis_default_iterations_cap():
 
 
 def test_confidence_analysis_caller_can_override_iterations_cap():
-    """If the caller explicitly passes iterations / early_stopping_rounds,
-    the explicit value wins over the new defaults."""
+    """If the caller explicitly passes iterations / early_stopping_rounds, the explicit value wins over the new defaults."""
     rng = np.random.default_rng(0)
     n = 200
     test_df = pd.DataFrame(
@@ -307,16 +293,12 @@ def test_confidence_analysis_completes_within_time_budget():
 
 def test_confidence_analysis_accepts_iterations_synonym():
     """Regression (fuzz c0002, 2026-05-31): a caller passing the CatBoost
-    iteration-budget under a synonym spelling (``n_estimators`` /
-    ``num_boost_round`` / ``num_trees``) must not collide with the
-    function's internal ``iterations`` default.
+    iteration-budget under a synonym spelling (``n_estimators`` / ``num_boost_round`` / ``num_trees``) must not collide with the function's internal ``iterations``
+    default.
 
-    Pre-fix ``run_confidence_analysis`` did
-    ``confidence_model_kwargs.setdefault("iterations", 200)`` unconditionally;
-    when the caller already supplied ``n_estimators`` CatBoost raised
-    ``only one of the parameters iterations, n_estimators, num_boost_round,
-    num_trees should be initialized`` and the whole confidence pass crashed.
-    The guard now skips the default when ANY synonym is already present.
+    Pre-fix ``run_confidence_analysis`` did ``confidence_model_kwargs.setdefault("iterations", 200)`` unconditionally; when the caller already supplied
+    ``n_estimators`` CatBoost raised ``only one of the parameters iterations, n_estimators, num_boost_round, num_trees should be initialized`` and the whole
+    confidence pass crashed. The guard now skips the default when ANY synonym is already present.
     """
     rng = np.random.default_rng(0)
     n = 200
@@ -340,7 +322,6 @@ def test_confidence_analysis_accepts_iterations_synonym():
             verbose=False,
         )
         assert result is not None, f"confidence fit crashed on synonym {synonym!r}"
-        # The caller-supplied budget wins uncontested; no `iterations` key
-        # was injected to shadow it.
+        # The caller-supplied budget wins uncontested; no `iterations` key was injected to shadow it.
         params = result.get_params()
         assert params.get(synonym) == 25 or params.get("iterations") == 25, f"caller {synonym}=25 was not honoured; params={params}"

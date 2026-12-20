@@ -1,11 +1,8 @@
 """Regression tests for behavior-config flag propagation.
 
-These tests defend against the class of bug where a flag declared on
-``TrainingBehaviorConfig`` reaches ``configure_training_params`` but then
-fails to alter the actual model it is supposed to control. Weaker
-"config-passthrough" tests (e.g. that the config value reaches the
-configuration function) do NOT catch this — the flag must demonstrably
-change what the downstream model is built/fit with.
+These tests defend against the class of bug where a flag declared on ``TrainingBehaviorConfig`` reaches ``configure_training_params`` but then fails to alter
+the actual model it is supposed to control. Weaker "config-passthrough" tests (e.g. that the config value reaches the configuration function) do NOT catch this
+— the flag must demonstrably change what the downstream model is built/fit with.
 
 Level 2 tests (targeted):
     Flipping ``prefer_calibrated_classifiers`` must change
@@ -14,9 +11,8 @@ Level 2 tests (targeted):
     - LGBM fit_params['eval_metric']  (injected vs absent)
 
 Level 3 test (matrix invariant):
-    Any future flag that changes a tree-model eval_metric will trip the
-    parametric sweep below, which asserts that the classification
-    eval_metrics differ between the two values of the flag.
+    Any future flag that changes a tree-model eval_metric will trip the parametric sweep below, which asserts that the classification eval_metrics differ between
+    the two values of the flag.
 """
 
 from __future__ import annotations
@@ -149,17 +145,14 @@ def test_cb_classifier_eval_metric_differs_with_flag():
 
 
 # ---------------------------------------------------------------------------
-# Level 3 — matrix-invariant: flipping the flag changes eval_metric for EVERY
-# classification model that claims to support calibration
+# Level 3 — matrix-invariant: flipping the flag changes eval_metric for EVERY classification model that claims to support calibration
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("model_key", fast_subset(["cb", "xgb", "lgb"], representative="cb"))
 def test_calibration_flag_differentiates_classifier(model_key):
-    """For each supported classifier, prefer_calibrated_classifiers=True vs
-    False must produce a different eval_metric (either on the model or in
-    fit_params). This is the invariant that catches silent no-op
-    regressions like the 2026-04-15 refactor.
+    """For each supported classifier, prefer_calibrated_classifiers=True vs False must produce a different eval_metric (either on the model or in fit_params). This is
+    the invariant that catches silent no-op regressions like the 2026-04-15 refactor.
     """
     rng = np.random.default_rng(42)
     n = 60

@@ -1,6 +1,4 @@
-"""Round-trip + downstream-AUROC smoke tests for the scaler list the user
-specified in the Audit #02 plan. Kept dependency-light (no torch chain).
-"""
+"""Round-trip + downstream-AUROC smoke tests for the scaler list the user specified in the Audit #02 plan. Kept dependency-light (no torch chain)."""
 
 from __future__ import annotations
 

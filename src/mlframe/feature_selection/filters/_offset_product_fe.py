@@ -21,6 +21,7 @@ import logging
 from typing import TYPE_CHECKING, Callable, Optional, cast, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_frame_ops import fe_frame_from_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import pandas as pd
@@ -189,7 +190,8 @@ def synergy_pairs(
     xs: "list[np.ndarray]", rows: np.ndarray, codes: np.ndarray, ky: int, min_synergy: float = SYNERGY_MIN, q: "Optional[list[np.ndarray]]" = None
 ) -> "list[tuple[int, int]]":
     """Column pairs whose joint MI with the target exceeds the larger marginal MI by more than ``min_synergy``: the only pairs a shifted product can help (the shifted forms carry no
-    information beyond the joint distribution of the two columns). Costs one bincount per pair on the scan rows, a few ms against the scan's O(unary pairs) passes."""
+    information beyond the joint distribution of the two columns). Costs one bincount per pair on the scan rows, a few ms against the scan's O(unary pairs) passes.
+    """
     q = q if q is not None else [quantile_codes(x[rows], N_MI_BINS) for x in xs]
     marg = [_mm_mi(c, N_MI_BINS, codes, ky) for c in q]
     return [
@@ -206,13 +208,14 @@ def _unary_rows(x: np.ndarray, name: str, rows: np.ndarray, funcs: "dict[str, Ca
 
 def _winner_standard_error(u: np.ndarray, v: np.ndarray, yr: np.ndarray, codes: np.ndarray, ky: int, clip_u: np.ndarray, clip_v: np.ndarray) -> float:
     """Standard error of the odd-row MI gain of the shifted product ``(u + s) (v + t)`` over the strongest of its own shift-free baselines (``u*v``, ``u+v``, ``u``, ``v``, the least-squares
-    weighted sum), by the paired delta-method error of ``_fe_gain_stats.paired_gain_se``; bin edges come from the even rows. ``inf`` when the shifts cannot be fitted."""
+    weighted sum), by the paired delta-method error of ``_fe_gain_stats.paired_gain_se``; bin edges come from the even rows. ``inf`` when the shifts cannot be fitted.
+    """
     sh = np.empty(4)
     ols2_shift(u, v, yr, 0, 2, clip_u[0], clip_u[1], clip_v[0], clip_v[1], sh)
-    if not np.isfinite(sh[:2]).all():
+    if not all_finite(sh[:2]):
         return float("inf")
     feats = [(u + sh[0]) * (v + sh[1]), u * v, u + v, u, v]
-    if np.isfinite(sh[2:]).all():
+    if all_finite(sh[2:]):
         feats.append(sh[2] * u + sh[3] * v)
     even = np.arange(len(u)) % 2 == 0
     y_odd = codes[~even]
@@ -224,7 +227,8 @@ def _scan_all(
     xs: "list[np.ndarray]", funcs: "dict[str, Callable]", unaries: Sequence[str], rows: np.ndarray, tasks: np.ndarray, yr: np.ndarray, codes: np.ndarray, ky: int, anchors: "list[float]"
 ) -> "tuple[np.ndarray, np.ndarray]":
     """``(out_mi, clips)`` of the scan over the pooled columns ``xs``: the fused CUDA path with device-built inputs when the kernel tuning cache (or, untuned, the strict-resident GPU mode) says
-    so, else the njit/prange kernel on host-built inputs. A ``None`` from the device path, or any device failure, falls back to the host path (same selection)."""
+    so, else the njit/prange kernel on host-built inputs. A ``None`` from the device path, or any device failure, falls back to the host path (same selection).
+    """
     try:
         from .._benchmarks.kernel_tuning_cache.dispatch import lookup_offset_scan_backend
         from ._gpu_strict_fe import fe_gpu_strict_resident_enabled
@@ -290,7 +294,7 @@ def _offset_product_candidate(X, new_cols, cols, xs, unaries, funcs, unary_prese
     qv = clips[slot[j], b]
     shifts = np.empty(4)
     ols2_shift(u, v, yr_full, 0, 1, qu[0], qu[1], qv[0], qv[1], shifts)
-    if not np.isfinite(shifts[:2]).all():
+    if not all_finite(shifts[:2]):
         return None
     col = _product(u, v, shifts[0], shifts[1], fills[0], fills[1])
     lo, hi = np.quantile(col[rows], _OUTPUT_CLIP_Q)

@@ -1,9 +1,8 @@
 """Labels stamped above a panel must not all share one height.
 
-Every vspan label and every vline label was placed at ``y=1, yref="y domain", yanchor="bottom"`` -- the same
-horizontal line just above the plot area. Two adjacent regimes, or two change points a few pixels apart,
-printed on top of each other. A regime chart exists to show adjacent regimes, so this is the normal case
-rather than an edge one.
+Every vspan label and every vline label was placed at ``y=1, yref="y domain", yanchor="bottom"`` -- the same horizontal line just above the plot area. Two
+adjacent regimes, or two change points a few pixels apart, printed on top of each other. A regime chart exists to show adjacent regimes, so this is the normal
+case rather than an edge one.
 
 There are two vline code paths (a datetime-safe shape and plotly's own ``add_vline``) and both are covered:
 the second was missed by the first version of the fix and still stacked its labels.
@@ -36,9 +35,8 @@ def _label_shifts(fig, prefix: str):
 def test_adjacent_regime_labels_do_not_share_one_height():
     """Bands whose labels would land on each other must go on different rows.
 
-    The rows are chosen by MEASUREMENT now, not by alternating on the index, so the fixture has to put the
-    bands close enough that their labels really do collide -- ``regime_0`` is about 0.6 data units wide on
-    this axis, so bands a third of a unit apart overlap and bands two units apart do not.
+    The rows are chosen by MEASUREMENT now, not by alternating on the index, so the fixture has to put the bands close enough that their labels really do collide --
+    ``regime_0`` is about 0.6 data units wide on this axis, so bands a third of a unit apart overlap and bands two units apart do not.
     """
     spans = tuple((i * 0.3, i * 0.3 + 0.25, c, 0.15, f"regime_{i}") for i, c in enumerate(COLORS))
     shifts = _label_shifts(PlotlyRenderer().render(_panel(vspans=spans)), "regime_")

@@ -1,29 +1,24 @@
 """Benchmark: knn-MI auto-downgrade (G8) -- full-fit wall of knn vs the budget-downgraded bin path.
 
-The Kraskov estimator runs one per-column sweep per (base, transform) work item; on a moderate
-screen it is orders of magnitude slower than bin-MI. ``knn_mi_auto_downgrade`` (default ON,
-``knn_mi_budget_seconds=600``) probes one column's real cost and downgrades knn -> bin for the fit
-when the extrapolated sweep exceeds the budget, logging a WARNING.
+The Kraskov estimator runs one per-column sweep per (base, transform) work item; on a moderate screen it is orders of magnitude slower than bin-MI.
+``knn_mi_auto_downgrade`` (default ON, ``knn_mi_budget_seconds=600``) probes one column's real cost and downgrades knn -> bin for the fit when the extrapolated
+sweep exceeds the budget, logging a WARNING.
 
 Measured on this machine (n=20_000 rows, 10 features, 2 bases x 6 transforms, screening="mi"):
 
     mi_estimator="knn", downgrade disabled : 21.86 s / fit
     mi_estimator="knn", budget=5s (fires)  :  7.00 s / fit  -> 3.1x speedup
 
-An earlier docstring claimed 59.9x from an unverified estimate written before the benchmark was
-actually run; the real number above supersedes it. 3.1x still clears the budget-downgrade's purpose
-(bounding worst-case knn sweep cost), just far more modestly than the unverified guess implied.
+An earlier docstring claimed 59.9x from an unverified estimate written before the benchmark was actually run; the real number above supersedes it. 3.1x still
+clears the budget-downgrade's purpose (bounding worst-case knn sweep cost), just far more modestly than the unverified guess implied.
 
-The downgraded fit selects with bin-MI numerics (documented semantic change under the budget; the
-warning names the knob to keep knn: raise ``knn_mi_budget_seconds`` or set
-``knn_mi_auto_downgrade=False``).
+The downgraded fit selects with bin-MI numerics (documented semantic change under the budget; the warning names the knob to keep knn: raise
+``knn_mi_budget_seconds`` or set ``knn_mi_auto_downgrade=False``).
 
-Cross-transform T-side neighbor caching was investigated and REJECTED as infeasible with the
-sklearn estimator: Kraskov radii live in the per-pair JOINT (x_j, T) space, T differs per transform,
-and ``mutual_info_regression`` injects seeded jitter internally with no tree-injection API -- a
-re-implementation would not be bit-identical and could alter selection. The sound reuse seams are
-already wired (per-fit ``_per_feat_y_knn_full`` hoist, per-valid-mask ``_mi_y_compare_memo``, and
-the honest-holdout per-(base, mask) ``mi_y`` memo added alongside this bench).
+Cross-transform T-side neighbor caching was investigated and REJECTED as infeasible with the sklearn estimator: Kraskov radii live in the per-pair JOINT (x_j,
+T) space, T differs per transform, and ``mutual_info_regression`` injects seeded jitter internally with no tree-injection API -- a re-implementation would not
+be bit-identical and could alter selection. The sound reuse seams are already wired (per-fit ``_per_feat_y_knn_full`` hoist, per-valid-mask
+``_mi_y_compare_memo``, and the honest-holdout per-(base, mask) ``mi_y`` memo added alongside this bench).
 
 Run: python -m mlframe.training.composite.discovery._benchmarks.bench_knn_mi_downgrade
 """

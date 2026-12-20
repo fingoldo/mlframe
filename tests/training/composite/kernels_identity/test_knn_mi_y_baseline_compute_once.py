@@ -1,17 +1,15 @@
 """iter96 regression: per-base knn ``mi_y`` baseline is computed ONCE, not re-swept per base candidate.
 
-On the knn path (``mi_estimator='knn'``) the per-base baseline ``MI(y, X_remaining)`` was re-run for EVERY base
-candidate, each call running the Kraskov kNN estimator once per remaining feature column. Since
-per-column ``MI(y, x_j)`` is base-INVARIANT, this was ``n_bases`` redundant per-column sweeps. The fix computes the
-per-feature vector ONCE (``_mi_per_feature_knn``) and aggregates over each base's surviving (base-dropped, dedup-kept)
-original-column indices -- bit-identical to the per-base ``_mi_to_target`` call.
+On the knn path (``mi_estimator='knn'``) the per-base baseline ``MI(y, X_remaining)`` was re-run for EVERY base candidate, each call running the Kraskov kNN
+estimator once per remaining feature column. Since per-column ``MI(y, x_j)`` is base-INVARIANT, this was ``n_bases`` redundant per-column sweeps. The fix
+computes the per-feature vector ONCE (``_mi_per_feature_knn``) and aggregates over each base's surviving (base-dropped, dedup-kept) original-column indices --
+bit-identical to the per-base ``_mi_to_target`` call.
 
 Pins BOTH sides:
 * **bit-identity** -- the compute-once aggregate equals the per-base ``_mi_to_target`` recompute element-for-element,
   for mean AND sum, across interior / first / last drop indices.
-* **compute-once** -- a spy on ``_mi_per_feature_knn`` over a full discovery fit asserts the knn baseline column
-  sweep runs ONCE for the shared feature columns, not ``n_bases`` times. FAILS on pre-fix code (per-base recompute
-  multiplies the column-sweep call count by the base count).
+* **compute-once** -- a spy on ``_mi_per_feature_knn`` over a full discovery fit asserts the knn baseline column sweep runs ONCE for the shared feature columns,
+  not ``n_bases`` times. FAILS on pre-fix code (per-base recompute multiplies the column-sweep call count by the base count).
 """
 
 from __future__ import annotations
@@ -73,9 +71,8 @@ def test_knn_mi_per_feature_matches_single_column_calls() -> None:
 def test_discovery_fit_knn_baseline_sweeps_columns_once() -> None:
     """compute-once sensor: a full knn-path discovery fit must NOT re-sweep the shared feature columns per base.
 
-    Spy on ``_mi_per_feature_knn``. The per-base baseline ``MI(y, X_remaining)`` is the single largest
-    block of column sweeps on the knn path; pre-fix it ran once PER base candidate (n_bases full sweeps of the shared
-    columns), post-fix once total. We assert the observed baseline-sweep call count is far below the pre-fix
+    Spy on ``_mi_per_feature_knn``. The per-base baseline ``MI(y, X_remaining)`` is the single largest block of column sweeps on the knn path; pre-fix it ran once
+    PER base candidate (n_bases full sweeps of the shared columns), post-fix once total. We assert the observed baseline-sweep call count is far below the pre-fix
     n_bases * (n_features) lower bound. FAILS on pre-fix code (per-base recompute).
     """
     pd = pytest.importorskip("pandas")
@@ -122,9 +119,8 @@ def test_discovery_fit_knn_baseline_sweeps_columns_once() -> None:
     finally:
         fit_mod._mi_per_feature_knn = orig
 
-    # Compute-once contract: the knn per-feature baseline vector is built EXACTLY ONCE for the whole base sweep
-    # (then aggregated per base via cheap index-exclusion). Pre-fix code computed the baseline via a per-base
-    # ``_mi_to_target`` recompute and never called ``_mi_per_feature_knn`` at all -> calls == 0 -> this assertion is
+    # Compute-once contract: the knn per-feature baseline vector is built EXACTLY ONCE for the whole base sweep (then aggregated per base via cheap index-exclusion).
+    # Pre-fix code computed the baseline via a per-base ``_mi_to_target`` recompute and never called ``_mi_per_feature_knn`` at all -> calls == 0 -> this assertion is
     # red. A future revert to per-base recompute likewise drops the call to 0.
     assert calls["n"] == 1, (
         f"expected the knn baseline vector to be computed ONCE; observed {calls['n']} _mi_per_feature_knn calls "

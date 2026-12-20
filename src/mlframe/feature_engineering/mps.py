@@ -39,12 +39,9 @@ import polars as pl
 from os.path import exists
 
 class _LazyModule:
-    """Transparent lazy proxy: imports the wrapped module on first attribute
-    access. Keeps matplotlib + plotly (~0.5s combined) off the eager import
-    path -- this module is pulled in via ``feature_engineering.__init__`` on
-    any feature-selection import, yet both are only needed by its plotting
-    helpers. (Type annotations here are strings via ``from __future__ import
-    annotations``, so ``plt.Figure`` / ``go.Figure`` never trigger the proxy.)
+    """Transparent lazy proxy: imports the wrapped module on first attribute access. Keeps matplotlib + plotly (~0.5s combined) off the eager import path -- this
+    module is pulled in via ``feature_engineering.__init__`` on any feature-selection import, yet both are only needed by its plotting helpers. (Type annotations
+    here are strings via ``from __future__ import annotations``, so ``plt.Figure`` / ``go.Figure`` never trigger the proxy.)
     """
 
     def __init__(self, name: str):
@@ -91,10 +88,9 @@ def _index_state(idx):  # pragma: no cover
 def _trade_count(prev_pos, new_pos):  # pragma: no cover
     """Number of trades executed when switching from ``prev_pos`` to ``new_pos`` (0, 1, or 2)."""
     # Number of trades executed when switching prev_pos -> new_pos.
-    # Critical: continuing the same non-zero position is ZERO trades. The previous version
-    # returned 1 in that branch (closing-previous counted but the opening was skipped via `pass`),
-    # which charged a phantom transaction cost every bar while a position was held and biased
-    # the DP toward churning out of profitable long/short holds.
+    # Critical: continuing the same non-zero position is ZERO trades. The previous version returned 1 in that branch (closing-previous counted but the opening was
+    # skipped via `pass`), which charged a phantom transaction cost every bar while a position was held and biased the DP toward churning out of profitable long/short
+    # holds.
     if prev_pos == new_pos:
         return 0
     trades = 0
@@ -127,8 +123,7 @@ def compute_area_profits(prices: np.ndarray, positions: np.ndarray) -> np.ndarra
     n_pos = positions.shape[0]
     profits = np.zeros(n_prices, dtype=prices.dtype)
 
-    # We will find consecutive runs of the same non-zero position,
-    # for each run, compute profit = prices[end+1] - prices[start] (or reverse if short)
+    # We will find consecutive runs of the same non-zero position, for each run, compute profit = prices[end+1] - prices[start] (or reverse if short)
 
     # For index i in run, profit[i] = profit of run from prices[i]
 
@@ -222,7 +217,7 @@ def _mps_dp_forward(prices: np.ndarray, deltas: np.ndarray, tc: float, tc_mode_i
 
 
 def _left_shift_positions(positions: np.ndarray, shift: int) -> np.ndarray:  # pragma: no cover
-    """Shift positions ``shift`` steps left; the vacated tail takes the last shifted position (audit 24-F15), then backfills zeros."""
+    """Shift positions ``shift`` steps left; the vacated (right) tail takes the last shifted position, then zeros are backfilled leftwards."""
     positions[:-shift] = positions[shift:]
     # The vacated tail takes the last shifted position explicitly; it used to keep the stale pre-shift values (audit 24-F15).
     if shift < positions.size:
@@ -248,15 +243,14 @@ def find_best_mps_sequence(
         tc_mode_is_fraction: True for fraction-of-price costs, False for fixed costs.
         optimize_consecutive_regions: If True, zero (flat) positions are backfilled from the neighbouring non-zero positions, right then left.
         shift: Shift the reconstructed positions this many steps to the LEFT (positions[:-shift] = positions[shift:]),
-            backfilling the vacated left tail from the first remaining value -- use to compensate for a known
-            signal-availability lag (e.g. positions decided from data only available `shift` steps after the
-            interval they'd apply to). 0 (default) leaves positions unshifted.
+            the vacated RIGHT tail takes the last shifted position and zeros are then backfilled leftwards -- use to compensate for a known signal-availability lag (e.g.
+            positions decided from data only available `shift` steps after the interval they'd apply to). 0 (default) leaves positions unshifted.
         dtype: Floating dtype of the internal profit arrays.
 
     Returns:
         Tuple of ``(positions, profits)``: ``positions`` is an int8 array of length n-1 with values -1, 0, 1 for the position held on
         interval t->t+1, and ``profits`` is a float array of length n (sized to ``raw_prices``, as ``compute_area_profits`` returns it; the final element is 0 and callers
-        that want one value per interval use ``profits[:-1]``) with per-interval profit (after transaction costs).
+        that want one value per interval use ``profits[:-1]``) with the GROSS per-interval profit (price move / price; transaction costs shape the chosen positions but are not subtracted here).
     """
     if shift < 0:
         # numba njit exception messages must be compile-time constants -- no f-string/dynamic value here.
@@ -344,9 +338,8 @@ def find_maximum_profit_system(
     prices: 1D array-like of closing prices
     tc: transaction cost (fraction-of-price if tc_mode='fraction', else fixed currency)
     tc_mode: 'fraction' or 'fixed'
-    shift: shift the reconstructed positions this many steps to the LEFT (backfilling the vacated left tail),
-        forwarded to find_best_mps_sequence -- use to compensate for a known signal-availability lag. 0
-        (default) leaves positions unshifted.
+    shift: shift the reconstructed positions this many steps to the LEFT (the vacated right tail repeats the last position),
+        forwarded to find_best_mps_sequence -- use to compensate for a known signal-availability lag. 0 (default) leaves positions unshifted.
     returns: dict with keys 'positions', 'profits'
 
     prices = np.array([100.0, 101.5, 100.0, 99.0, 100.5, 102.0, 101.0])
@@ -596,8 +589,7 @@ def show_mps_regions(
 ) -> dict:
     """Compute (or reuse) the optimal MPS position sequence, annotate the title with profit-quantile stats, and optionally plot it.
 
-    Returns a dict with ``profit_quantile`` / ``max_profit`` plus the ``find_maximum_profit_system`` result keys
-    (``positions`` / ``profits``) merged in.
+    Returns a dict with ``profit_quantile`` / ``max_profit`` plus the ``find_maximum_profit_system`` result keys (``positions`` / ``profits``) merged in.
     """
     profits = None
     profit_quantile_value = None
@@ -619,11 +611,8 @@ def show_mps_regions(
     if show_chart:
 
         fig = plot_positions(prices=prices, raw_prices=raw_prices, positions=positions, profits=profits, figsize=figsize, use_plotly=use_plotly, title=title)
-        # Skip fig.show() on the non-interactive matplotlib Agg backend
-        # (CI / pytest / headless scripts pin Agg) to avoid the
-        # "FigureCanvasAgg is non-interactive, and thus cannot be shown"
-        # UserWarning. Plotly figures keep show() (browser-routed; no
-        # backend coupling).
+        # Skip fig.show() on the non-interactive matplotlib Agg backend (CI / pytest / headless scripts pin Agg) to avoid the "FigureCanvasAgg is non-interactive, and
+        # thus cannot be shown" UserWarning. Plotly figures keep show() (browser-routed; no backend coupling).
         if use_plotly:
             fig.show()
         else:
@@ -636,10 +625,8 @@ def show_mps_regions(
 
 def generate_market_price(n_days: int=100, base_price: float=100.0, trend: float=0.1, start_date: datetime=datetime(2024, 1, 1), base_volume: int=5000, random_seed: int = 42) -> tuple[Any, np.ndarray, np.ndarray]:  # noqa: DTZ001 -- synthetic demo price series, a naive calendar date is the right default here
     """Generate a synthetic daily (dates, prices, volumes) series with trend, mean reversion, occasional news-event jumps, and volume that spikes on big price moves. For demos/tests, not real market data."""
-    # switch to local Generator instead of mutating the
-    # global RNG (which broke determinism for any sibling code running in the
-    # same process). Falls back to entropy-seeded Generator when random_seed
-    # is None per the standard default_rng contract.
+    # switch to local Generator instead of mutating the global RNG (which broke determinism for any sibling code running in the same process). Falls back to
+    # entropy-seeded Generator when random_seed is None per the standard default_rng contract.
     rng = np.random.default_rng(random_seed)
 
     # Create date range
@@ -690,8 +677,7 @@ def safely_compute_mps(f: str, **kwargs: Any) -> Any:
         if res is not None and len(res) > 0:
             return res
     except Exception:
-        # print -> logger.exception so traceback is preserved
-        # and the message stops mixing with stdout.
+        # print -> logger.exception so traceback is preserved and the message stops mixing with stdout.
         logger.exception("Error processing MPS file %s", f)
     return None
 
@@ -726,9 +712,8 @@ def compute_mps_targets(
 ) -> Optional[pl.DataFrame]:
     """Compute per-instrument MPS optimal positions/profits as a target frame, from a parquet path or a pre-loaded polars frame.
 
-    Groups rows by ``group_field``, smooths ``price_field`` (SMA or EWM) to derive the price series the DP optimizes over
-    while keeping the raw price for profit realisation, then concatenates each group's :func:`find_best_mps_sequence`
-    output (dropping the last, positionless timestamp) into one long-format target frame.
+    Groups rows by ``group_field``, smooths ``price_field`` (SMA or EWM) to derive the price series the DP optimizes over while keeping the raw price for profit
+    realisation, then concatenates each group's :func:`find_best_mps_sequence` output (dropping the last, positionless timestamp) into one long-format target frame.
     """
     if fo_df is None:
         if fpath is None:
@@ -778,9 +763,8 @@ def compute_mps_targets(
 
     non_empty_dfs = [el for el in targets_dfs if el is not None and len(el) > 0]
     if not non_empty_dfs:
-        # Every group was skipped (all-null price history, or <2 rows after smoothing) -- pl.concat([]) raises,
-        # which would break this function's own Optional[pl.DataFrame] contract for a public, directly-callable
-        # function (safely_compute_mps's broad except Exception masks this for ITS callers, but a caller of
-        # compute_mps_targets directly does not get that safety net).
+        # Every group was skipped (all-null price history, or <2 rows after smoothing) -- pl.concat([]) raises, which would break this function's own
+        # Optional[pl.DataFrame] contract for a public, directly-callable function (safely_compute_mps's broad except Exception masks this for ITS callers, but a caller
+        # of compute_mps_targets directly does not get that safety net).
         return None
     return cast(pl.DataFrame, pl.concat(non_empty_dfs))

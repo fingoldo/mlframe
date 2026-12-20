@@ -1,10 +1,8 @@
 """Cheap sanity tests for the shap_proxied_fs bench scripts.
 
-Asserts the bench modules import cleanly (the entire iter21-23 rabbit hole started because the
-scaling bench was producing single-seed numbers; we now have multi-seed aggregation + a noise-pool
-diagnosis sweep, and we want CI to keep the modules buildable). Also exercises the pure-Python
-aggregation helpers on a tiny synthetic case so a refactor that breaks the mean/std contract gets
-caught without paying for a real fit."""
+Asserts the bench modules import cleanly (the entire iter21-23 rabbit hole started because the scaling bench was producing single-seed numbers; we now have
+multi-seed aggregation + a noise-pool diagnosis sweep, and we want CI to keep the modules buildable). Also exercises the pure-Python aggregation helpers on a
+tiny synthetic case so a refactor that breaks the mean/std contract gets caught without paying for a real fit."""
 
 from __future__ import annotations
 

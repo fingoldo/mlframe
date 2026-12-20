@@ -1,8 +1,7 @@
 """Leaderboard ranking stability under injected missing values.
 
-Repeatedly punches random NaN holes into a leaderboard's score table, re-ranks it with several
-aggregation methods, and measures the Spearman correlation between each noisy ranking and the
-clean-table ranking - quantifies how robust a ranking method is to incomplete benchmark data.
+Repeatedly punches random NaN holes into a leaderboard's score table, re-ranks it with several aggregation methods, and measures the Spearman correlation
+between each noisy ranking and the clean-table ranking - quantifies how robust a ranking method is to incomplete benchmark data.
 """
 from __future__ import annotations
 
@@ -25,37 +24,38 @@ from mlframe._output_paths import ensure_parent_dir
 def spearman_exp(lb: Leaderboard, num_repeats: int, exp_range: Sequence[float], top_k: int = 7) -> dict[str, Any]:
     """Measure per-method Spearman correlation between clean and NaN-corrupted rankings across ``exp_range`` missingness fractions, averaged over ``num_repeats`` random corruption draws."""
     res_corrs = []
+    # The clean reference ranking: the unmodified table, not the first (possibly noised) entry of exp_range (audit 29-F8).
+    # It does not depend on the repeat, so it is computed once.
+    clean_ranks = lb.rank_all(
+        use_methods={
+            "mean": {"mean_type": ["arithmetic"]},
+            "minimax": {"score_type": ["winning_votes"]},
+            "copeland": {"slice_type": ["difference"]},
+            "optimality_gap": {"gamma": [95]},
+        }
+    )
+    # Column-major flat positions of the cells that currently hold a score: new NaNs are drawn only from these, so the injected
+    # fraction of the non-NaN cells is exactly the requested one even on an already partial table.
+    valid_positions = np.flatnonzero(~lb.table.isna().to_numpy().ravel(order="F"))
 
     with tqdm(total=num_repeats * len(exp_range)) as pbar:
         for repeat_idxs in range(num_repeats):
             ranks = []
             tables = []
-            # Local Generator seeded per repeat so the experiment is reproducible instead of
-            # depending on the mutable process-global np.random state.
+            # Local Generator seeded per repeat so the experiment is reproducible instead of depending on the mutable process-global np.random state.
             rng = np.random.default_rng(repeat_idxs)
-            # The clean reference ranking: the unmodified table, not the first (possibly noised) entry of exp_range (audit 29-F8).
-            clean_ranks = lb.rank_all(
-                use_methods={
-                    "mean": {"mean_type": ["arithmetic"]},
-                    "minimax": {"score_type": ["winning_votes"]},
-                    "copeland": {"slice_type": ["difference"]},
-                    "optimality_gap": {"gamma": [95]},
-                }
-            )
 
             for nan_number in exp_range:
-                nan_number = round(nan_number * lb.table.count().sum())
+                nan_number = round(nan_number * valid_positions.size)
                 table_nan = lb.table.copy()
 
                 nan_idxs_prod = rng.choice(
-                    table_nan.shape[0] * table_nan.shape[1],
+                    valid_positions,
                     size=nan_number,
                     replace=False,
                 )
-                # Vectorized single-shot NaN write instead of a per-cell Python-loop .iloc assignment;
-                # idx % n_rows / idx // n_rows is a column-major (Fortran-order) flat index, matching
-                # np.unravel_index(..., order="F"). .mask() (not a .values write) sidesteps any
-                # view-vs-copy ambiguity from the underlying block manager.
+                # Vectorized single-shot NaN write instead of a per-cell Python-loop .iloc assignment; idx % n_rows / idx // n_rows is a column-major (Fortran-order) flat index,
+                # matching np.unravel_index(..., order="F"). .mask() (not a .values write) sidesteps any view-vs-copy ambiguity from the underlying block manager.
                 rows, cols = np.unravel_index(nan_idxs_prod, table_nan.shape, order="F")
                 nan_mask = np.zeros(table_nan.shape, dtype=bool)
                 nan_mask[rows, cols] = True
@@ -148,11 +148,11 @@ def create_exp_pic(exp_range: list[float], exp_res: dict[str, Any], filename: st
             style="method",
             data=df,
             linewidth=5,
-            ci=100,
+            errorbar=("ci", 100),
         )
 
         plt.yticks(fontsize=20)
-        plt.xticks(range(0, 21, 5), fontsize=20)
+        plt.xticks(np.linspace(min(exp_range), max(exp_range), 5), fontsize=20)
         plt.ylabel("$\\rho$", fontsize=30)
         plt.xlabel("Missing values (%)", fontsize=25)
         plt.grid()

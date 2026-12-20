@@ -2,14 +2,12 @@
 relation among observed columns, via candidate enumeration + summary statistics.
 
 Source: 5th_home-credit-default-risk.md -- recovering an interest rate from ``Annuity, Amount, CNT_PAYMENT``
-via the compound-interest formula: enumerate a discrete candidate set (multiples of 6 months for the unknown
-duration), compute summary stats (min/max/mean/median) of the values consistent with the observed columns,
-then (OOF, against a partially-labeled historical subset) train a supervised model to disambiguate. The
-candidate-generation/constraint-check is inherently domain-specific (a different closed-form relation per
-use case), but the ENUMERATE-THEN-SUMMARIZE machinery is fully generic: given any per-row constraint
-predicate over a candidate grid, this produces the summary-stat features directly usable by any downstream
-model (including mlframe's existing OOF/CV training machinery -- the "disambiguation" half needs no new code,
-just training on these features against whatever partially-labeled ground truth exists).
+via the compound-interest formula: enumerate a discrete candidate set (multiples of 6 months for the unknown duration), compute summary stats
+(min/max/mean/median) of the values consistent with the observed columns, then (OOF, against a partially-labeled historical subset) train a supervised model to
+disambiguate. The candidate-generation/constraint-check is inherently domain-specific (a different closed-form relation per use case), but the
+ENUMERATE-THEN-SUMMARIZE machinery is fully generic: given any per-row constraint predicate over a candidate grid, this produces the summary-stat features
+directly usable by any downstream model (including mlframe's existing OOF/CV training machinery -- the "disambiguation" half needs no new code, just training on
+these features against whatever partially-labeled ground truth exists).
 """
 from __future__ import annotations
 
@@ -35,25 +33,20 @@ def latent_parameter_recovery_features(
     df
         Frame with the OBSERVED columns the closed-form relation depends on.
     candidate_grid
-        Discrete hypothesis values for the hidden parameter to test (e.g. multiples of 6 for a duration in
-        months).
+        Discrete hypothesis values for the hidden parameter to test (e.g. multiples of 6 for a duration in months).
     constraint_fn
-        ``constraint_fn(df, candidate_value) -> (n,) float array`` -- returns, for the given candidate value,
-        a per-row RESIDUAL of the closed-form relation (0 = the candidate exactly reproduces the observed
-        columns under the relation; nonzero = inconsistent). E.g. for a compound-interest annuity relation,
-        ``constraint_fn`` computes the annuity implied by ``candidate_value`` months and returns
-        ``implied_annuity - observed_annuity``.
+        ``constraint_fn(df, candidate_value) -> (n,) float array`` -- returns, for the given candidate value, a per-row RESIDUAL of the closed-form relation (0 = the
+        candidate exactly reproduces the observed columns under the relation; nonzero = inconsistent). E.g. for a compound-interest annuity relation, ``constraint_fn``
+        computes the annuity implied by ``candidate_value`` months and returns ``implied_annuity - observed_annuity``.
     tolerance
         A candidate is "consistent" with a row when ``abs(constraint_fn(df, candidate)) <= tolerance``.
     column_prefix
         Output column-name prefix.
     weight_fn
-        Optional ``weight_fn(df, candidate_value) -> (n,) float array`` of nonnegative PRIOR PLAUSIBILITY
-        weights for that candidate (e.g. a prior density over the hidden generative parameter). When given,
-        every constraint-satisfying candidate is no longer treated as equally likely: ``mean``/``median`` are
-        weighted by ``weight_fn``, and candidates with weight <= 0 are excluded from all summary stats
-        (a rejection, not just a down-weighting). ``None`` (default) reproduces the original uniform-weight
-        behavior bit-for-bit -- this is a strictly opt-in extension.
+        Optional ``weight_fn(df, candidate_value) -> (n,) float array`` of nonnegative PRIOR PLAUSIBILITY weights for that candidate (e.g. a prior density over the
+        hidden generative parameter). When given, every constraint-satisfying candidate is no longer treated as equally likely: ``mean``/``median`` are weighted by
+        ``weight_fn``, and candidates with weight <= 0 are excluded from all summary stats (a rejection, not just a down-weighting). ``None`` (default) reproduces the
+        original uniform-weight behavior bit-for-bit -- this is a strictly opt-in extension.
 
     Returns
     -------
@@ -90,10 +83,9 @@ def _uniform_summary(df: pd.DataFrame, grid_arr: np.ndarray, consistency: np.nda
         col_max = np.nanmax(masked_grid, axis=1)
         col_mean = np.nanmean(masked_grid, axis=1)
 
-    # np.nanmedian routes through numpy.ma (masked-array) internals -- measured as the dominant cost (22.5s
-    # of 77s cProfile total at n=200000/grid=500). A plain np.sort already pushes NaN to the end of each row
-    # (numpy's documented ascending-sort NaN convention), so the median of the CONSISTENT values is just the
-    # middle element(s) of that sorted row, addressable by n_candidates alone -- no masked-array machinery.
+    # np.nanmedian routes through numpy.ma (masked-array) internals -- measured as the dominant cost (22.5s of 77s cProfile total at n=200000/grid=500). A plain
+    # np.sort already pushes NaN to the end of each row (numpy's documented ascending-sort NaN convention), so the median of the CONSISTENT values is just the middle
+    # element(s) of that sorted row, addressable by n_candidates alone -- no masked-array machinery.
     sorted_grid = np.sort(masked_grid, axis=1)
     row_idx = np.arange(n)
     mid_low = np.clip((n_candidates - 1) // 2, 0, None)

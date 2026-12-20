@@ -16,7 +16,8 @@ def _identity(values):
 
 def _setup(kind: str, n: int = 6000, seed: int = 0):
     """Raw leaves ``c`` (informative) and ``e`` (noise) plus a candidate column and the target. ``degraded``: the target depends on ``c`` only and the candidate is ``c`` made
-    noisy by ``e`` on half of the rows (less information than ``c``, nothing beyond it). ``genuine``: the target is the parity of both leaves and the candidate is their sum modulo 8."""
+    noisy by ``e`` on half of the rows (less information than ``c``, nothing beyond it). ``genuine``: the target is the parity of both leaves and the candidate is their sum modulo 8.
+    """
     rng = np.random.default_rng(seed)
     c = rng.integers(0, 8, n)
     e = rng.integers(0, 8, n)

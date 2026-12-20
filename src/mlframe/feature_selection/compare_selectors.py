@@ -1,24 +1,18 @@
 """Read-only diagnostic comparison of feature selectors.
 
-``compare_selectors(X, y, selectors=...)`` is a single-call convenience report
-that fits (or accepts pre-fitted) feature selectors - MRMR, RFECV, BorutaShap,
-ShapProxiedFS, HybridSelector, or any sklearn-style selector exposing a support
-accessor - aligns each one's selected support on a common feature index, and
+``compare_selectors(X, y, selectors=...)`` is a single-call convenience report that fits (or accepts pre-fitted) feature selectors - MRMR, RFECV, BorutaShap,
+ShapProxiedFS, HybridSelector, or any sklearn-style selector exposing a support accessor - aligns each one's selected support on a common feature index, and
 emits three orthogonal views:
 
 * an ``agreement`` matrix (features x selectors, boolean kept/not),
 * pairwise ``jaccard`` overlaps between every pair of selectors,
 * a ``consensus`` column = "picked by k of n" count per feature.
 
-This is PURELY a display over already-computed selector decisions. It changes
-no selection logic and mutates no selector. ``HybridSelector`` already COMBINES
-its members into one decision and stashes the per-member name-lists at
-``member_selections_`` but never surfaces them; this report is the orthogonal,
-read-only consumer of exactly that data - it DISPLAYS per-member disagreement,
-it does NOT use it to change any decision.
+This is PURELY a display over already-computed selector decisions. It changes no selection logic and mutates no selector. ``HybridSelector`` already COMBINES
+its members into one decision and stashes the per-member name-lists at ``member_selections_`` but never surfaces them; this report is the orthogonal, read-only
+consumer of exactly that data - it DISPLAYS per-member disagreement, it does NOT use it to change any decision.
 
-Selectors that are unavailable (not installed / failed to fit) are skipped with
-a recorded note rather than aborting the whole report.
+Selectors that are unavailable (not installed / failed to fit) are skipped with a recorded note rather than aborting the whole report.
 """
 
 from __future__ import annotations
@@ -62,9 +56,8 @@ def extract_selected(selector: Any, feature_names: Sequence[str]) -> List[str]:
     Tries accessors in order of reliability: get_feature_names_out -> selected_features_ ->
     boolean/index support_ (paired with feature_names_in_) -> BorutaShap.accepted.
 
-    The returned names are NOT intersected with ``feature_names``: a selector that ran with feature
-    engineering enabled (MRMR with FE) answers ``get_feature_names_out()`` with ENGINEERED names that do
-    not exist in ``feature_names_in_``, and this function passes them through. The caller decides what to
+    The returned names are NOT intersected with ``feature_names``: a selector that ran with feature engineering enabled (MRMR with FE) answers
+    ``get_feature_names_out()`` with ENGINEERED names that do not exist in ``feature_names_in_``, and this function passes them through. The caller decides what to
     do with them -- :func:`compare_selectors` intersects, while :func:`support_mask_from_selector` raises.
 
     Args:
@@ -122,24 +115,20 @@ _extract_selected = extract_selected
 def support_mask_from_selector(selector: Any, feature_names: Sequence[str]) -> np.ndarray:
     """Return a boolean support mask over ``feature_names`` for a fitted ``selector``.
 
-    Unlike :func:`extract_selected`, which returns whatever names the selector reports, this maps every
-    reported name back to its position in ``feature_names`` and REFUSES to silently drop one it cannot
-    place. That matters for selectors run with feature engineering (MRMR with FE enabled), whose
-    ``get_feature_names_out()`` answers with engineered names absent from ``feature_names_in_``: a name-set
-    intersection would quietly shrink the support and understate the selector's size, so the mismatch is
-    raised instead.
+    Unlike :func:`extract_selected`, which returns whatever names the selector reports, this maps every reported name back to its position in ``feature_names`` and
+    REFUSES to silently drop one it cannot place. That matters for selectors run with feature engineering (MRMR with FE enabled), whose ``get_feature_names_out()``
+    answers with engineered names absent from ``feature_names_in_``: a name-set intersection would quietly shrink the support and understate the selector's size, so
+    the mismatch is raised instead.
 
-    ``support_`` given as integer indices (MRMR records ``np.int64`` positions in greedy-selection order,
-    not a boolean mask) is handled by :func:`extract_selected`'s own index branch before this function
-    sees names.
+    ``support_`` given as integer indices (MRMR records ``np.int64`` positions in greedy-selection order, not a boolean mask) is handled by
+    :func:`extract_selected`'s own index branch before this function sees names.
 
     Args:
         selector: A fitted selector accepted by :func:`extract_selected`.
         feature_names: The feature index to align on; defines the mask's length and column order.
 
     Returns:
-        A 1-D boolean ``np.ndarray`` of length ``len(feature_names)``, True where the selector kept
-        that feature.
+        A 1-D boolean ``np.ndarray`` of length ``len(feature_names)``, True where the selector kept that feature.
 
     Raises:
         ValueError: if ``feature_names`` contains duplicates, or if the selector reports a name that is
@@ -199,8 +188,7 @@ class SelectorComparison:
         shown = cons.index if max_features is None else cons.index[:max_features]
         mat = self.agreement.loc[shown]
         cols = list(mat.columns)
-        # Pull numpy arrays once and index positionally; per-cell pandas ``.at`` /
-        # Series scalar lookups (``_get_value``) dominated the report wall time.
+        # Pull numpy arrays once and index positionally; per-cell pandas ``.at`` / Series scalar lookups (``_get_value``) dominated the report wall time.
         mat_vals = mat.to_numpy()
         feat_index = list(mat.index)
         cons_vals = cons.reindex(feat_index).to_numpy()
@@ -246,20 +234,16 @@ def compare_selectors(
         X: feature frame; its columns define the common feature index for alignment.
         y: target, only needed when ``fit`` triggers fitting of un-fitted selectors.
         selectors: sequence of selector instances, or a name->selector mapping.
-            Each may be pre-fitted (its support is read as-is) or un-fitted
-            (fitted on ``(X, y)`` when ``fit`` allows). Any selector exposing one
-            of get_feature_names_out / selected_features_ / support_ / accepted works.
+            Each may be pre-fitted (its support is read as-is) or un-fitted (fitted on ``(X, y)`` when ``fit`` allows). Any selector exposing one of get_feature_names_out /
+            selected_features_ / support_ / accepted works.
         fit: if True, fit every selector; if False, never fit (read pre-fitted state,
-            skip un-fitted ones with a note); if None (default), fit only selectors
-            that are not already fitted.
+            skip un-fitted ones with a note); if None (default), fit only selectors that are not already fitted.
         fit_kwargs: extra kwargs forwarded to each ``selector.fit``.
 
     Returns:
-        SelectorComparison with .agreement (feature x selector bool matrix),
-        .jaccard (pairwise overlaps), .consensus (picked-by-k-of-n), and .skipped.
+        SelectorComparison with .agreement (feature x selector bool matrix), .jaccard (pairwise overlaps), .consensus (picked-by-k-of-n), and .skipped.
 
-    No selector is mutated beyond an explicit ``fit`` you authorise; selection
-    logic is untouched. Unavailable/failing selectors are skipped, not fatal.
+    No selector is mutated beyond an explicit ``fit`` you authorise; selection logic is untouched. Unavailable/failing selectors are skipped, not fatal.
     """
     if selectors is None:
         raise ValueError("compare_selectors requires a non-empty `selectors` sequence or mapping")

@@ -1,8 +1,6 @@
 """cProfile harness for ``mlframe.training.dummy_baselines``.
 
-Runs realistic-shape inputs through ``compute_dummy_baselines`` and
-dumps the top-N cumulative-time entries per target_type so hotspots
-can be optimised.
+Runs realistic-shape inputs through ``compute_dummy_baselines`` and dumps the top-N cumulative-time entries per target_type so hotspots can be optimised.
 
 Usage::
 
@@ -12,24 +10,17 @@ Usage::
 
 Findings (2026-05-10, n_train=1M wall-time WITHOUT cProfile overhead):
 
-- regression_ts: 0.95s (linear_extrap + ACF + per_group + 4 constants + 2
-  rolling)
+- regression_ts: 0.95s (linear_extrap + ACF + per_group + 4 constants + 2 rolling)
 - regression_no_ts: 0.75s (4 constants + per_group)
-- binary: 1.18s (sklearn log_loss / roc_auc dominate; vectorisable but
-  marginal at this scale)
-- 5M-row × 5-target extrapolation: ~25s -- inside the 30-120s plan
-  budget.
+- binary: 1.18s (sklearn log_loss / roc_auc dominate; vectorisable but marginal at this scale)
+- 5M-row × 5-target extrapolation: ~25s -- inside the 30-120s plan budget.
 
-cProfile attribution inflates pandas-internal call timings by ~13x
-(e.g. ``pd.Series.nunique`` shows 1.4s in cProfile vs 0.8ms in standalone
-microbench). The apparent "hotspots" in the profile output are NOT real
-hotspots — they are attribution artefacts. Standalone wall-time
-measurement (without ``cProfile.enable()``) is the authoritative cost.
+cProfile attribution inflates pandas-internal call timings by ~13x (e.g. ``pd.Series.nunique`` shows 1.4s in cProfile vs 0.8ms in standalone microbench). The
+apparent "hotspots" in the profile output are NOT real hotspots — they are attribution artefacts. Standalone wall-time measurement (without
+``cProfile.enable()``) is the authoritative cost.
 
-linear_extrap already caps the tail at 10_000 rows so its polyfit is
-<1ms regardless of n_train; closed-form OLS replacement was measured
-3x faster in microbench but saves <1ms in practice — skipped per
-"measure perf BEFORE applying optimization" rule.
+linear_extrap already caps the tail at 10_000 rows so its polyfit is <1ms regardless of n_train; closed-form OLS replacement was measured 3x faster in
+microbench but saves <1ms in practice — skipped per "measure perf BEFORE applying optimization" rule.
 """
 
 from __future__ import annotations

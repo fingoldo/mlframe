@@ -1,25 +1,21 @@
 """Benchmark: early pruning of the base x transform grid via ``max_base_candidates`` (G3).
 
-Measures a full ``CompositeTargetDiscovery.fit`` (screening="mi", bin estimator) on a synthetic
-frame with a LONG explicit base-candidate list, capped vs uncapped. Each extra base multiplies the
-per-(base, transform) MI screen, so the cap's win scales with the pruned fraction.
+Measures a full ``CompositeTargetDiscovery.fit`` (screening="mi", bin estimator) on a synthetic frame with a LONG explicit base-candidate list, capped vs
+uncapped. Each extra base multiplies the per-(base, transform) MI screen, so the cap's win scales with the pruned fraction.
 
-Measured on this machine (n=20_000 rows, 12 explicit bases + 8 noise features, 8 transforms,
-Windows / python 3.14), after fixing a truncation bug where the MI-ranked candidate list was
-computed but never sliced to ``[:cap]`` on the success path (only the fallback path truncated,
-so the cap silently did nothing until this fix):
+Measured on this machine (n=20_000 rows, 12 explicit bases + 8 noise features, 8 transforms, Windows / python 3.14), after fixing a truncation bug where the
+MI-ranked candidate list was computed but never sliced to ``[:cap]`` on the success path (only the fallback path truncated, so the cap silently did nothing
+until this fix):
 
     uncapped (12 bases)            : 19.99 s / fit, 3 specs
     max_base_candidates=3          :  5.62 s / fit, 3 specs   -> 3.56x speedup
     selection: the capped run kept the same top specs (the signal-carrying bases rank first).
 
 Why the within-pair-loop early-abort / streaming top-k (G3(b)) is NOT implemented (unsound):
-* ``apply_fdr_control_to_candidates`` is a Benjamini-Hochberg pass over the FULL family of per-spec
-  bootstrap p-values -- dropping evaluations once ``top_k_after_mi`` is "filled" changes the family
-  size and therefore every adjusted p-value, altering selection.
-* ``mi_gain`` of a pair is unknown before its evaluation and admits no cheap admissible upper bound
-  (it depends on the fitted transform's T), so there is no provably-safe streaming cutoff: any
-  early stop can discard a pair that would have ranked into the top-k.
+* ``apply_fdr_control_to_candidates`` is a Benjamini-Hochberg pass over the FULL family of per-spec bootstrap p-values -- dropping evaluations once
+  ``top_k_after_mi`` is "filled" changes the family size and therefore every adjusted p-value, altering selection.
+* ``mi_gain`` of a pair is unknown before its evaluation and admits no cheap admissible upper bound (it depends on the fitted transform's T), so there is no
+  provably-safe streaming cutoff: any early stop can discard a pair that would have ranked into the top-k.
 The sound early pruning is therefore at the BASE level, before the pair loop -- which this cap does.
 
 Run: python -m mlframe.training.composite.discovery._benchmarks.bench_base_candidate_cap

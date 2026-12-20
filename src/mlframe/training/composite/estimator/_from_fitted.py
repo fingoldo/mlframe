@@ -27,10 +27,9 @@ def _reconstruct_t_train(
 ) -> np.ndarray | None:
     """The exact train T when the inputs to recompute it are here, so the clip envelope matches ``fit()``; else None.
 
-    A unary transform needs y alone (a zeros base placeholder is ignored by the adapter). A base-dependent one needs the
-    train base (``base_train``, the calibration range callers already pass), and a grouped one its train groups. Without
-    them the caller keeps the ``+/-10 * std(y)`` proxy, which is far off for scaled or offset residuals: +/-48 against a
-    true [-0.17, 0.18] for asinh_residual, and not even centred for ratio's [0.6, 4.8].
+    A unary transform needs y alone (a zeros base placeholder is ignored by the adapter). A base-dependent one needs the train base (``base_train``, the calibration
+    range callers already pass), and a grouped one its train groups. Without them the caller keeps the ``+/-10 * std(y)`` proxy, which is far off for scaled or
+    offset residuals: +/-48 against a true [-0.17, 0.18] for asinh_residual, and not even centred for ratio's [0.6, 4.8].
     """
     n = y_train.shape[0]
     if transform.requires_base and (base_train is None or shape_of(base_train)[0] != n):
@@ -55,11 +54,8 @@ def _reconstruct_t_train(
 
 def _inherit_feature_names(instance: Any, fitted_inner: Any) -> None:
     """Copy the inner model's feature names onto the wrapper and stamp the wrapper-level feature count."""
-    # Inherit feature_names_in_ from the already-fitted inner so the
-    # predict-side column-subset fallback can resolve the wrapper's expected
-    # columns; without it the wrapper is fed the post-extensions pca/svd-only
-    # frame while its inner was trained on the raw-plus-extension frame, and
-    # CatBoost raises a feature-name mismatch.
+    # Inherit feature_names_in_ from the already-fitted inner so the predict-side column-subset fallback can resolve the wrapper's expected columns; without it the
+    # wrapper is fed the post-extensions pca/svd-only frame while its inner was trained on the raw-plus-extension frame, and CatBoost raises a feature-name mismatch.
     _inner_names = getattr(fitted_inner, "feature_names_in_", None)
     if _inner_names is None:
         _inner_names = getattr(fitted_inner, "feature_names_", None)
@@ -67,10 +63,8 @@ def _inherit_feature_names(instance: Any, fitted_inner: Any) -> None:
         try:
             instance.feature_names_in_ = list(_inner_names)
         except TypeError as _names_err:
-            # Slotted / read-only inner instance rejected the assignment. Surface
-            # so the operator sees this rather than waiting for the CatBoost
-            # ``At position 0 should be feature with name x0 (found pca0)`` crash
-            # at predict time which doesn't trace back to this propagation step.
+            # Slotted / read-only inner instance rejected the assignment. Surface so the operator sees this rather than waiting for the CatBoost ``At position 0 should be
+            # feature with name x0 (found pca0)`` crash at predict time which doesn't trace back to this propagation step.
             logger.warning(
                 "CompositeEstimator: failed to propagate inner.feature_names_in_ "
                 "onto wrapper (%s); predict-time may raise feature-name mismatch "
@@ -79,11 +73,9 @@ def _inherit_feature_names(instance: Any, fitted_inner: Any) -> None:
                 type(fitted_inner).__name__,
                 len(list(_inner_names)),
             )
-    # Stamp the wrapper-level feature count so ``n_features_in_`` is
-    # consistent with ``feature_names_in_``. ``from_fitted_inner`` does not
-    # support grouped transforms (no group_column arg), so the inner's
-    # feature count already equals what the wrapper exposes; prefer the
-    # inherited name list when present, else the inner's scalar.
+    # Stamp the wrapper-level feature count so ``n_features_in_`` is consistent with ``feature_names_in_``. ``from_fitted_inner`` does not support grouped transforms
+    # (no group_column arg), so the inner's feature count already equals what the wrapper exposes; prefer the inherited name list when present, else the inner's
+    # scalar.
     _ffi_names = getattr(instance, "feature_names_in_", None)
     if _ffi_names is not None:
         instance._n_features_in_wrapper = len(_ffi_names)
@@ -121,8 +113,7 @@ def from_fitted_inner(
         group_column=group_column,
         recurrence_continuation=recurrence_continuation,
     )
-    # Validate we can lookup the transform up-front so a typo
-    # surfaces here, not on first predict.
+    # Validate we can lookup the transform up-front so a typo surfaces here, not on first predict.
     get_transform(transform_name)
 
     y_train = np.asarray(y_train).reshape(-1).astype(np.float64)
@@ -134,24 +125,16 @@ def from_fitted_inner(
         y_train_median = float(np.median(y_train[finite]))
         y_clip_low, y_clip_high = _y_train_clip_bounds(y_train[finite])
 
-    # T-scale clip bounds. This route has no direct T_train (caller passed
-    # y_train + params). For UNARY transforms (``requires_base=False``: log_y,
-    # cbrt_y, yeo_johnson_y, quantile_normal_y, y_quantile_clip) the T-scale
-    # is a fitted function of y ALONE, so T_train is OFFSET from 0; a symmetric
-    # ``+/-10*std(y)`` band centered at 0 mis-centers it and clips the
-    # in-distribution T_hat flat. The unary forward needs no base, so we
-    # reconstruct the EXACT T_train via ``transform.forward(y, zeros, params)``
-    # and apply the same MAD envelope the .fit() path uses (median(T)+/-10*MAD,
-    # widened to the observed [T_min, T_max]). For BASE-dependent transforms
-    # base is unavailable here, so we keep the conservative ``+/-10*y_std``
-    # proxy -- correct because the additive-residual cores (diff /
-    # linear_residual) have T centered near 0 by OLS construction.
-    # The gate counts FINITE values (``finite.sum()``), mirroring .fit(); using
-    # ``finite.size`` let a mostly-NaN y_train estimate the band from ~2 points.
+    # T-scale clip bounds. This route has no direct T_train (caller passed y_train + params). For UNARY transforms (``requires_base=False``: log_y, cbrt_y,
+    # yeo_johnson_y, quantile_normal_y, y_quantile_clip) the T-scale is a fitted function of y ALONE, so T_train is OFFSET from 0; a symmetric ``+/-10*std(y)`` band
+    # centered at 0 mis-centers it and clips the in-distribution T_hat flat. The unary forward needs no base, so we reconstruct the EXACT T_train via
+    # ``transform.forward(y, zeros, params)`` and apply the same MAD envelope the .fit() path uses (median(T)+/-10*MAD, widened to the observed [T_min, T_max]). For
+    # BASE-dependent transforms base is unavailable here, so we keep the conservative ``+/-10*y_std`` proxy -- correct because the additive-residual cores (diff /
+    # linear_residual) have T centered near 0 by OLS construction. The gate counts FINITE values (``finite.sum()``), mirroring .fit(); using ``finite.size`` let a
+    # mostly-NaN y_train estimate the band from ~2 points.
     t_clip_low, t_clip_high = float("-inf"), float("inf")
-    # Discovery stamps the exact T-train envelope into the spec (it has the base column there). Prefer it: the y_std proxy
-    # below assumes T lives on y's scale, false for SCALED residuals (quantile_residual divides by a per-bin IQR), where it
-    # clipped every test row to one bound and turned the prediction into a constant.
+    # Discovery stamps the exact T-train envelope into the spec (it has the base column there). Prefer it: the y_std proxy below assumes T lives on y's scale, false
+    # for SCALED residuals (quantile_residual divides by a per-bin IQR), where it clipped every test row to one bound and turned the prediction into a constant.
     _env_lo = transform_fitted_params.get("t_train_envelope_low") if hasattr(transform_fitted_params, "get") else None
     _env_hi = transform_fitted_params.get("t_train_envelope_high") if hasattr(transform_fitted_params, "get") else None
     if _env_lo is not None and _env_hi is not None and np.isfinite(_env_lo) and np.isfinite(_env_hi) and _env_hi >= _env_lo:

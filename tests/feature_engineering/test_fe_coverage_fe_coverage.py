@@ -1,8 +1,7 @@
 """§8.2 FE test coverage gaps -- regression tests for previously uncovered FE code paths.
 
-Each test corresponds to one §8.2 finding. Sibling F1 tests already cover the P0 OOF leakage
-(test_leakage_safe_encoder_time_aware_no_shuffle / external splitter) and the P1 WoE-prior /
-P1 polynomial-dim findings; this file focuses on the rest.
+Each test corresponds to one §8.2 finding. Sibling F1 tests already cover the P0 OOF leakage (test_leakage_safe_encoder_time_aware_no_shuffle / external
+splitter) and the P1 WoE-prior / P1 polynomial-dim findings; this file focuses on the rest.
 """
 
 from __future__ import annotations
@@ -22,11 +21,9 @@ from tests.conftest import fast_subset
 
 
 def test_fhc_seed_uses_first_sorted_model_kind(monkeypatch):
-    """The single-shot FHC seed call resolves ``model_kind`` from ``sorted_mlframe_models[0]``. We
-    intercept ``feature_handling_apply`` and assert the call-time ``model_kind`` matches the first
-    sorted entry -- a regression sentinel for heterogeneous suites where mixing tree / linear /
-    neural families means the chosen model_kind drives the validation contract for ALL family
-    members downstream."""
+    """The single-shot FHC seed call resolves ``model_kind`` from ``sorted_mlframe_models[0]``. We intercept ``feature_handling_apply`` and assert the call-time
+    ``model_kind`` matches the first sorted entry -- a regression sentinel for heterogeneous suites where mixing tree / linear / neural families means the chosen
+    model_kind drives the validation contract for ALL family members downstream."""
     pl = pytest.importorskip("polars")
     from mlframe.training.core import _phase_train_one_target as mod
     from mlframe.training.feature_handling.config import FeatureHandlingConfig
@@ -78,9 +75,8 @@ def test_fhc_seed_uses_first_sorted_model_kind(monkeypatch):
 
 @pytest.mark.parametrize("niterations", fast_subset([5, 25]))
 def test_pysr_niterations_round_trips_through_pysr_params(niterations):
-    """The PySR stage's ``niterations`` knob is plumbed through ``pysr_params``. Round-tripping the
-    value through the config is the cheap construction-time sentry -- a true convergence assertion
-    is gated by the PySR/julia runtime which is unsuitable for fast suites."""
+    """The PySR stage's ``niterations`` knob is plumbed through ``pysr_params``. Round-tripping the value through the config is the cheap construction-time sentry -- a
+    true convergence assertion is gated by the PySR/julia runtime which is unsuitable for fast suites."""
     from mlframe.training.configs import PreprocessingExtensionsConfig
 
     cfg = PreprocessingExtensionsConfig(pysr_enabled=True, pysr_params={"niterations": niterations})
@@ -94,8 +90,7 @@ def test_pysr_niterations_round_trips_through_pysr_params(niterations):
 
 
 def test_custom_handler_falls_back_when_transformer_fit_rejects_y(caplog):
-    """A transformer whose ``fit`` signature lacks ``y`` raises TypeError when y is passed; the
-    handler must catch this, log a WARN, and retry with just X."""
+    """A transformer whose ``fit`` signature lacks ``y`` raises TypeError when y is passed; the handler must catch this, log a WARN, and retry with just X."""
     from mlframe.training.feature_handling.custom_handler import CustomHandler
     from mlframe.training.feature_handling.handlers import CustomParams
 
@@ -134,9 +129,8 @@ def test_custom_handler_falls_back_when_transformer_fit_rejects_y(caplog):
 
 
 def test_polynomial_projected_over_5000_emits_memory_warn(caplog):
-    """When ``projected > 5000`` the expander emits a memory-budget WARN with the explicit MB
-    estimate (we assert the line is present and the resulting transform shape matches the
-    projected count)."""
+    """When ``projected > 5000`` the expander emits a memory-budget WARN with the explicit MB estimate (we assert the line is present and the resulting transform shape
+    matches the projected count)."""
     from mlframe.training.feature_handling.polynomial import (
         PolynomialFeatureExpander,
         _projected_output_cols,

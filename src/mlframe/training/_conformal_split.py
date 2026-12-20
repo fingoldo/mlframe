@@ -2,19 +2,16 @@
 
 Conformal validity needs the calib/conformal rows to be exchangeable with test at the right
 UNIT: rows (iid), time-blocks (temporal), or whole groups (grouped). Carving a random 5% on a
-temporal/grouped frame leaks. This module cuts two disjoint sub-slices out of the train indices
-honoring the structure (see ``_conformal_finalize.infer_split_structure``), so the calib slice
-fits the recalibration map and the conformal slice scores the recalibrated predictor on rows the
-model never saw -- with a purge gap for temporal recurrences and whole-group assignment for groups.
+temporal/grouped frame leaks. This module cuts two disjoint sub-slices out of the train indices honoring the structure (see
+``_conformal_finalize.infer_split_structure``), so the calib slice fits the recalibration map and the conformal slice scores the recalibrated predictor on rows
+the model never saw -- with a purge gap for temporal recurrences and whole-group assignment for groups.
 
 Pure integer-index math (no frame copy); the splitter passes the carved indices to its
 format-native ``.iloc``/``.filter`` at the call site. Returns ``(train_fit, calib, conformal)``.
 
-NOT YET WIRED into production. The four public carvers here are imported only by
-``tests/training/conformal/test_conformal_split_carving.py``; the production split path is
-``splitting.make_train_test_split`` -> ``_split_helpers._carve_calib_from_train``, which carves a calib slice
-and no conformal slice. ``TrainingSplitConfig.conformal_size`` refuses a non-zero value for that reason -- see
-its comment in ``_preprocessing_configs.py``.
+NOT YET WIRED into production. The four public carvers here are imported only by ``tests/training/conformal/test_conformal_split_carving.py``; the production
+split path is ``splitting.make_train_test_split`` -> ``_split_helpers._carve_calib_from_train``, which carves a calib slice and no conformal slice.
+``TrainingSplitConfig.conformal_size`` refuses a non-zero value for that reason -- see its comment in ``_preprocessing_configs.py``.
 """
 
 from __future__ import annotations
@@ -73,9 +70,8 @@ def carve_calib_conformal_temporal(
     """Forward-walk carve: oldest rows fit, then calib, then the most-recent conformal block.
 
     Timeline within train: ``[ fit | purge | calib | purge | conformal ]`` (most recent = conformal,
-    so the conformal residuals reflect predicting the near-future edge). ``time_values`` orders the
-    rows when ``train_idx`` is not already chronological; ``purge`` rows are dropped at each block
-    boundary to kill windowed-label / autocorrelation leakage (Lopez de Prado).
+    so the conformal residuals reflect predicting the near-future edge). ``time_values`` orders the rows when ``train_idx`` is not already chronological; ``purge``
+    rows are dropped at each block boundary to kill windowed-label / autocorrelation leakage (Lopez de Prado).
     """
     idx = np.asarray(train_idx)
     n = idx.size
@@ -89,10 +85,9 @@ def carve_calib_conformal_temporal(
     _check_nonzero_floor(calib_frac, conformal_frac, n_calib, n_conf, n, "row")
     purge = max(0, int(purge))
     # Lay out from the most-recent end backwards: conformal | purge | calib | purge | fit.
-    # Each purge is charged only when the slice it separates is NON-EMPTY. `_resolve_counts` collapses a
-    # non-positive fraction to 0, so charging unconditionally discarded 2 * purge of the most recent train rows
-    # for boundaries that do not exist: `carve_calib_conformal_temporal(train_idx, 0.0, 0.0, purge=100)` returned
-    # a fit slice missing its 200 newest rows, with empty calib and conformal and no error.
+    # Each purge is charged only when the slice it separates is NON-EMPTY. `_resolve_counts` collapses a non-positive fraction to 0, so charging unconditionally
+    # discarded 2 * purge of the most recent train rows for boundaries that do not exist: `carve_calib_conformal_temporal(train_idx, 0.0, 0.0, purge=100)` returned a
+    # fit slice missing its 200 newest rows, with empty calib and conformal and no error.
     conf_start = n - n_conf
     calib_stop = conf_start - (purge if n_conf else 0)
     calib_start = calib_stop - n_calib
@@ -131,10 +126,8 @@ def carve_calib_conformal_grouped(
         raise ValueError(f"calib+conformal groups ({n_g_calib}+{n_g_conf}) leave no fit groups out of {g}")
     rng = np.random.default_rng(seed)
     perm = uniq[rng.permutation(g)]
-    conf_groups = set(perm[:n_g_conf].tolist())
-    calib_groups = set(perm[n_g_conf : n_g_conf + n_g_calib].tolist())
-    is_conf = np.array([gv in conf_groups for gv in groups])
-    is_calib = np.array([gv in calib_groups for gv in groups])
+    is_conf = np.isin(groups, perm[:n_g_conf])
+    is_calib = np.isin(groups, perm[n_g_conf : n_g_conf + n_g_calib])
     is_fit = ~(is_conf | is_calib)
     return np.sort(idx[is_fit]), np.sort(idx[is_calib]), np.sort(idx[is_conf])
 

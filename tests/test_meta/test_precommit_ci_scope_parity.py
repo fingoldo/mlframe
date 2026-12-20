@@ -1,16 +1,12 @@
 """Meta-test: pre-commit's src-scoped vs tests-scoped hook regexes must partition, not gap/overlap.
 
-Found 2026-07-17 (repeatedly, across black-filtered/bandit/interrogate/codespell): the src-scoped
-local hooks' ``exclude:`` regex and the corresponding CI job's ``source-path:``/``check-path:``
-scoping were hand-maintained comments claiming "must match CI" with nothing enforcing it -- a
-tests/-only commit silently skipped both the src-scoped hook (excluded) AND had no tests-scoped
-hook to catch it (didn't exist yet), so tests/ went completely unchecked locally and in CI for
-these four tools until each gap was found and fixed one at a time. Now that a tests-scoped
-sibling hook exists for each of the four, THIS test asserts the src-hook's ``exclude`` and the
-tests-hook's ``files`` regex partition a representative file cleanly: a src/mlframe file matches
-exactly the src-scoped hook, a tests/ file matches exactly the tests-scoped hook -- neither a gap
-(matched by neither) nor an overlap (matched by both, which would just be wasted double-work but
-still worth catching since it signals the regexes have drifted from their intended scope).
+Found 2026-07-17 (repeatedly, across black-filtered/bandit/interrogate/codespell): the src-scoped local hooks' ``exclude:`` regex and the corresponding CI job's
+``source-path:``/``check-path:`` scoping were hand-maintained comments claiming "must match CI" with nothing enforcing it -- a tests/-only commit silently
+skipped both the src-scoped hook (excluded) AND had no tests-scoped hook to catch it (didn't exist yet), so tests/ went completely unchecked locally and in CI
+for these four tools until each gap was found and fixed one at a time. Now that a tests-scoped sibling hook exists for each of the four, THIS test asserts the
+src-hook's ``exclude`` and the tests-hook's ``files`` regex partition a representative file cleanly: a src/mlframe file matches exactly the src-scoped hook, a
+tests/ file matches exactly the tests-scoped hook -- neither a gap (matched by neither) nor an overlap (matched by both, which would just be wasted double-work
+but still worth catching since it signals the regexes have drifted from their intended scope).
 """
 
 from __future__ import annotations
@@ -22,11 +18,9 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-# (src-scoped hook id, tests-scoped hook id) pairs that are meant to jointly cover the whole repo.
-# Pairs are named by hook id where that is unique, and by the hook's `name:` where it is not. The ruff
-# pair needs the latter: three hooks share the id `ruff` (blocking src, blocking tests, and a manual-stage
-# auto-fixer), so an id-keyed lookup silently resolves to whichever came last, which is why the
-# highest-traffic gate in the repo was the one pair this check did not cover.
+# (src-scoped hook id, tests-scoped hook id) pairs that are meant to jointly cover the whole repo. Pairs are named by hook id where that is unique, and by the
+# hook's `name:` where it is not. The ruff pair needs the latter: three hooks share the id `ruff` (blocking src, blocking tests, and a manual-stage auto-fixer),
+# so an id-keyed lookup silently resolves to whichever came last, which is why the highest-traffic gate in the repo was the one pair this check did not cover.
 PAIRED_HOOKS = [
     ("black-filtered-blocking", "black-filtered-tests-blocking"),
     ("bandit-blocking", "bandit-tests-blocking"),
@@ -42,10 +36,9 @@ TESTS_SAMPLE = "tests/training/test_trainer.py"
 def _load_precommit_hooks() -> dict:
     """Maps a hook's `name:` -- and its id, where that id is unambiguous -- to its config dict.
 
-    Keying on id alone loses hooks: `ruff` is declared three times from the same upstream repo (blocking
-    over src, blocking over tests, and a manual-stage auto-fixer), so an id-keyed dict keeps only the last.
-    Names are unique and are what the pair list uses for those; ids stay available for the hooks that have
-    no explicit name.
+    Keying on id alone loses hooks: `ruff` is declared three times from the same upstream repo (blocking over src, blocking over tests, and a manual-stage
+    auto-fixer), so an id-keyed dict keeps only the last. Names are unique and are what the pair list uses for those; ids stay available for the hooks that have no
+    explicit name.
     """
     with open(REPO_ROOT / ".pre-commit-config.yaml", encoding="utf-8") as f:
         config = yaml.safe_load(f)
@@ -79,11 +72,10 @@ def _entry_scopes(hook: dict) -> list[str]:
 def _hook_matches(hook: dict, path: str) -> bool:
     """Whether pre-commit would run this hook against ``path``.
 
-    Mirrors pre-commit's own matching semantics for a filename-taking hook: a file must match ``files`` (default
-    match-all) AND must NOT match ``exclude`` (default match-nothing). A ``pass_filenames: false`` hook is matched
-    instead against the paths its ``entry`` names, because that is what decides its scope: the two ruff gates moved to
-    that shape on 2026-09-23 so they would scan the whole tree like CI does, and a regex-only reading of them reports
-    both hooks as covering every file.
+    Mirrors pre-commit's own matching semantics for a filename-taking hook: a file must match ``files`` (default match-all) AND must NOT match ``exclude`` (default
+    match-nothing). A ``pass_filenames: false`` hook is matched instead against the paths its ``entry`` names, because that is what decides its scope: the two ruff
+    gates moved to that shape on 2026-09-23 so they would scan the whole tree like CI does, and a regex-only reading of them reports both hooks as covering every
+    file.
     """
     scopes = _entry_scopes(hook)
     if scopes:

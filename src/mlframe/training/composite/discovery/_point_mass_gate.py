@@ -1,24 +1,20 @@
 """Curved y-compressors cannot reconstruct the spread of a target that is mostly one value.
 
-When a large fraction of ``y`` sits on a single value -- the canonical case being a zero-inflated amount, where the
-event simply did not happen for most rows -- a curved unary transform maps that whole mass onto one point in T. A
-regression model then predicts close to that point for most rows, and the CONVEX inverse squeezes what little spread
-the T-scale predictions had back into a narrow band. The reconstructed prediction is near-constant, which is not a
-modelling failure the fit can recover from: it is what the transform pair does to a point mass.
+When a large fraction of ``y`` sits on a single value -- the canonical case being a zero-inflated amount, where the event simply did not happen for most rows --
+a curved unary transform maps that whole mass onto one point in T. A regression model then predicts close to that point for most rows, and the CONVEX inverse
+squeezes what little spread the T-scale predictions had back into a narrow band. The reconstructed prediction is near-constant, which is not a modelling failure
+the fit can recover from: it is what the transform pair does to a point mass.
 
-A production run demonstrated it twice on ``target_total_charge`` (median 0, mean 85.65, so more than half the rows
-were exactly 0):
+A production run demonstrated it twice on ``target_total_charge`` (median 0, mean 85.65, so more than half the rows were exactly 0):
 
     [regression-collapse-sensor:std-collapse] ... target_total_charge-logY  pred_std=6.44 (1.8% of target_std=349)
     [regression-collapse-sensor:std-collapse] ... target_total_charge-cbrtY pred_std=4.49 (1.3% of target_std=349)
 
-The collapse sensor caught both -- after 2.6 and 5.6 minutes of GPU each. The point mass is visible in the target's
-own summary statistics before discovery starts, so the check belongs here, mirroring the left-skew gate in
-``_skew_gate.py`` that already refuses right-tail compressors on the wrong-shaped target.
+The collapse sensor caught both -- after 2.6 and 5.6 minutes of GPU each. The point mass is visible in the target's own summary statistics before discovery
+starts, so the check belongs here, mirroring the left-skew gate in ``_skew_gate.py`` that already refuses right-tail compressors on the wrong-shaped target.
 
-Only the curved compressors are refused. Clipping-style transforms (``y_quantile_clip``) keep a piecewise-linear
-inverse and survive a point mass fine -- in the same production run that one was the single composite of the three
-that beat raw y.
+Only the curved compressors are refused. Clipping-style transforms (``y_quantile_clip``) keep a piecewise-linear inverse and survive a point mass fine -- in the
+same production run that one was the single composite of the three that beat raw y.
 """
 
 from __future__ import annotations

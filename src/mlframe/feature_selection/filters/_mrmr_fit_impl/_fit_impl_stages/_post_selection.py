@@ -66,13 +66,12 @@ def _rfecv_rescue_pool(self, X, selected_vars) -> list:
     # tie-breaks then gave different ``self.support_`` across runs that differed only in ``PYTHONHASHSEED``. Concrete demo: 5/5 distinct orderings
     # observed across seeds 0-4. Breaks the "same random_seed -> identical support_" contract for any user with ``run_additional_rfecv_minutes`` > 0.
     _sel_names = {self.feature_names_in_[i] for i in selected_vars}
-    # ``selected_vars`` indexes ``feature_names_in_`` (full, includes passthrough); ``X`` here is the passthrough-narrowed working frame, so map names
-    # via ``feature_names_in_`` rather than ``X.columns[...]`` (positional mismatch when passthrough is active). Passthrough columns are never in the
-    # narrowed X and never enter the RFECV rescue pool below regardless.
-    # Cluster members already folded into a denoised aggregate (post-hoc cluster_aggregate 'replace' mode,
-    # _cluster_aggregate_removals_) or into a DCD PC1/mean_z swap (cluster_members_) are REPRESENTED by that
-    # aggregate. Excluding them from the rescue pool stops RFECV re-admitting the raw members and re-injecting
-    # the very redundancy the aggregation removed - only features dropped for low marginal/joint relevance get reconsidered.
+    # ``selected_vars`` indexes ``feature_names_in_`` (full, includes passthrough); ``X`` here is the passthrough-narrowed working frame, so map names via
+    # ``feature_names_in_`` rather than ``X.columns[...]`` (positional mismatch when passthrough is active). Passthrough columns are never in the narrowed X and never
+    # enter the RFECV rescue pool below regardless. Cluster members already folded into a denoised aggregate (post-hoc cluster_aggregate 'replace' mode,
+    # _cluster_aggregate_removals_) or into a DCD PC1/mean_z swap (cluster_members_) are REPRESENTED by that aggregate. Excluding them from the rescue pool stops
+    # RFECV re-admitting the raw members and re-injecting the very redundancy the aggregation removed - only features dropped for low marginal/joint relevance get
+    # reconsidered.
     _excluded_from_rescue = set(getattr(self, "_cluster_aggregate_removals_", None) or [])
     _cm = getattr(self, "cluster_members_", None)
     if isinstance(_cm, dict):
@@ -80,28 +79,25 @@ def _rfecv_rescue_pool(self, X, selected_vars) -> list:
             _excluded_from_rescue.add(_anchor)
             if isinstance(_members, (list, tuple, set)):
                 _excluded_from_rescue.update(_members)
-    # Engineered FE columns (univariate basis a__T2, hybrid/pair/triplet crosses,
-    # MI-greedy) survive in X.columns but were deliberately excluded from
-    # feature_names_in_ (raw columns only, line above). They cannot be indexed
-    # into support_ via feature_names_in_.index() -> ValueError. Exclude them from
-    # the rescue pool so RFECV only reconsiders RAW discarded columns.
+    # Engineered FE columns (univariate basis a__T2, hybrid/pair/triplet crosses, MI-greedy) survive in X.columns but were deliberately excluded from
+    # feature_names_in_ (raw columns only, line above). They cannot be indexed into support_ via feature_names_in_.index() -> ValueError. Exclude them from the rescue
+    # pool so RFECV only reconsiders RAW discarded columns.
     _excluded_from_rescue.update(getattr(self, "hybrid_orth_features_", None) or [])
     _excluded_from_rescue.update(getattr(self, "mi_greedy_features_", None) or [])
-    # Raw operands the conditional-redundancy sweep judged FULLY SUBSUMED by a
-    # surviving engineered child (``_raw_redundancy_dropped_``) must NOT re-enter
-    # via the RFECV rescue pool. The n-invariant CMI verdict is authoritative: a
-    # raw whose entire y-information is captured by an admitted engineered feature
-    # (e.g. ``a`` / ``b`` in ``a**2/b`` once ``div(neg(a),sqrt(b))`` is selected)
-    # carries no independent signal, but CatBoost RFECV - which scores raw
-    # MARGINAL usefulness, blind to the engineered child's coverage - would re-admit
-    # it, resurrecting the exact redundancy the sweep removed (observed at n=2000/5000
-    # on ``y=0.30 a**2/b``: the sweep dropped a+b, RFECV re-added a). Excluding the
-    # dropped set keeps the redundancy decision consistent across both the FE-step
-    # finalisation AND the downstream RFECV rescue.
+    # Raw operands the conditional-redundancy sweep judged FULLY SUBSUMED by a surviving engineered child (``_raw_redundancy_dropped_``) must NOT re-enter via the
+    # RFECV rescue pool. The n-invariant CMI verdict is authoritative: a raw whose entire y-information is captured by an admitted engineered feature (e.g. ``a`` /
+    # ``b`` in ``a**2/b`` once ``div(neg(a),sqrt(b))`` is selected) carries no independent signal, but CatBoost RFECV - which scores raw MARGINAL usefulness, blind to
+    # the engineered child's coverage - would re-admit it, resurrecting the exact redundancy the sweep removed (observed at n=2000/5000 on ``y=0.30 a**2/b``: the
+    # sweep dropped a+b, RFECV re-added a). Excluding the dropped set keeps the redundancy decision consistent across both the FE-step finalisation AND the downstream
+    # RFECV rescue.
     _excluded_from_rescue.update(getattr(self, "_raw_redundancy_dropped_", None) or set())
-    # The rescue maps pool columns back through feature_names_in_, so only raw input columns are eligible. Filtering by membership,
-    # not by per-family rosters, keeps every FE family's engineered columns out (an unary/binary pair column reached this pool and
-    # would have raised KeyError if RFECV had selected it).
+    # Operands of the selected engineered features are represented by them, not discarded for low relevance: the support recovers them from those features
+    # afterwards, so a rescue over them fitted RFECV on columns that were never out (y = f(a, b) with only the composite selected: the pool was every raw column).
+    from .._finalise import surviving_recipe_operands
+
+    _excluded_from_rescue.update(surviving_recipe_operands(getattr(self, "_engineered_recipes_", None) or [], self.feature_names_in_))
+    # The rescue maps pool columns back through feature_names_in_, so only raw input columns are eligible. Filtering by membership, not by per-family rosters, keeps
+    # every FE family's engineered columns out (an unary/binary pair column reached this pool and would have raised KeyError if RFECV had selected it).
     _raw_rescue_names = set(self.feature_names_in_)
     temp_columns = [c for c in X.columns if c in _raw_rescue_names and c not in _sel_names and c not in _excluded_from_rescue]
     return temp_columns
@@ -149,9 +145,8 @@ def _run_additional_rfecv(self, X, selected_vars, verbose, y, categorical_vars_n
             #      satisfy the legacy ratio>100 but are NOT classification). Integer
             #      dtype with ratio>100 AND small absolute cardinality (<=64 unique
             #      values) is classification. Everything else is regression.
-            # Pre-fix, the regression else-branch silently skipped the additional-RFECV pass entirely, so regression callers got no benefit
-            # from run_additional_rfecv_minutes. The dtype guard prevents misclassifying
-            # zero-inflated float targets. fix audit row FS-L-2.
+            # Pre-fix, the regression else-branch silently skipped the additional-RFECV pass entirely, so regression callers got no benefit from run_additional_rfecv_minutes.
+            # The dtype guard prevents misclassifying zero-inflated float targets. fix audit row FS-L-2.
             _is_classification = _is_classification_target(self, y)
             temp_columns = _rfecv_rescue_pool(self, X, selected_vars)
 
@@ -172,9 +167,8 @@ def _run_additional_rfecv(self, X, selected_vars, verbose, y, categorical_vars_n
                         **params,
                     )
                 else:
-                    # Regression branch: CatBoostRegressor with the same shared params; default scoring lets
-                    # RFECV pick from the estimator (negative-MSE-like). Keeping the import local avoids
-                    # paying the CatBoostRegressor import cost when only classification is exercised.
+                    # Regression branch: CatBoostRegressor with the same shared params; default scoring lets RFECV pick from the estimator (negative-MSE-like). Keeping the import
+                    # local avoids paying the CatBoostRegressor import cost when only classification is exercised.
                     from catboost import CatBoostRegressor
 
                     cb_num_rfecv = RFECV(
@@ -199,43 +193,39 @@ def _run_additional_rfecv(self, X, selected_vars, verbose, y, categorical_vars_n
 
 def _map_selected_to_original_indices(self, cols, selected_vars, verbose, engineered_recipes):
     """Map ``selected_vars`` from working-column indices to original-frame indices (categorize_dataset may reorder cat columns)."""
-    selected_vars_names = np.array(cols)[np.array(selected_vars, dtype=np.intp)]
+    # A list, not ``np.array(cols)[...]``: ``cols`` mixes the caller's labels with the string name of the injected target, and numpy coerces such a mix to strings,
+    # so integer labels (``pd.DataFrame(ndarray)``) came out as '0', '1', ... and missed every ``feature_names_in_`` lookup below, emptying the raw support.
+    selected_vars_names = [cols[int(i)] for i in selected_vars]
 
-    # BUG2: the cross-fold stability vote in ``_run_fe_step`` pops a
-    # fold-unstable engineered recipe AND de-selects its column for that step, but the
-    # materialised bin-code column stays in ``cols``/``data``, so the downstream greedy
-    # screen (step>1 re-screen / final selection) re-admits it on marginal MI - it then
-    # arrives here with NO recipe and was silently DROPPED from transform output (a
-    # select-then-drop contract violation: a feature in support_/discovered MUST survive
-    # transform). The vote is authoritative, so strip every vote-rejected engineered name
-    # from the selection BEFORE finalising support_/discovered: the column never re-enters
-    # support_, get_feature_names_out, or _engineered_features_. ``selected_vars`` is filtered
-    # in lockstep (by cols-index) so the raw integer support stays consistent.
+    # BUG2: the cross-fold stability vote in ``_run_fe_step`` pops a fold-unstable engineered recipe AND de-selects its column for that step, but the materialised
+    # bin-code column stays in ``cols``/``data``, so the downstream greedy screen (step>1 re-screen / final selection) re-admits it on marginal MI - it then arrives
+    # here with NO recipe and was silently DROPPED from transform output (a
+    # select-then-drop contract violation: a feature in support_/discovered MUST survive transform). The vote is authoritative, so strip every vote-rejected
+    # engineered name from the selection BEFORE finalising support_/discovered: the column never re-enters support_, get_feature_names_out, or _engineered_features_.
+    # ``selected_vars`` is filtered in lockstep (by cols-index) so the raw integer support stays consistent.
     _vote_dropped_names = getattr(self, "_fe_stability_vote_dropped_", None)
     if _vote_dropped_names:
         _keep_mask = np.array([nm not in _vote_dropped_names for nm in selected_vars_names], dtype=bool)
         if not _keep_mask.all():
             _kept_idx_positions = np.nonzero(_keep_mask)[0]
             selected_vars = [selected_vars[i] for i in _kept_idx_positions]
-            selected_vars_names = selected_vars_names[_keep_mask]
+            selected_vars_names = [selected_vars_names[i] for i in _kept_idx_positions]
             if verbose:
                 logger.info(
                     "MRMR.fit: stripped %d cross-fold-vote-rejected engineered feature(s) from the "
                     "final selection so they cannot re-enter support_ without a replayable recipe.",
                     int((~_keep_mask).sum()),
                 )
-    # Tolerate FE-engineered names: screening output may include synthetic feature names not in
-    # feature_names_in_; record them in self._engineered_features_ instead of raising on the .index() lookup.
-    # Also surface matching EngineeredRecipe (built during _run_fe_step) so transform() can replay each
-    # engineered column on test data. An engineered name without a recipe (e.g. higher-order interaction
-    # whose parents are themselves engineered) is recorded by name only and dropped from transform output.
+    # Tolerate FE-engineered names: screening output may include synthetic feature names not in feature_names_in_; record them in self._engineered_features_ instead
+    # of raising on the .index() lookup. Also surface matching EngineeredRecipe (built during _run_fe_step) so transform() can replay each engineered column on test
+    # data. An engineered name without a recipe (e.g. higher-order interaction whose parents are themselves engineered) is recorded by name only and dropped from
+    # transform output.
     self._engineered_features_ = []
     self._engineered_recipes_ = []
     original_indices = []
     engineered_without_recipe = []
-    # feature_names_in_ is an ndarray (sklearn convention); name -> index map built once (O(F))
-    # instead of an ``in`` test + ``.index()`` rescan per ``col`` (O(F) each) - turns the O(K*F)
-    # loop below into O(K+F).
+    # feature_names_in_ is an ndarray (sklearn convention); name -> index map built once (O(F)) instead of an ``in`` test + ``.index()`` rescan per ``col`` (O(F)
+    # each) - turns the O(K*F) loop below into O(K+F).
     _fni_idx = {nm: i for i, nm in enumerate(self.feature_names_in_)}
     for col in selected_vars_names:
         _fni_i = _fni_idx.get(col)
@@ -264,17 +254,14 @@ def _map_selected_to_original_indices(self, cols, selected_vars, verbose, engine
 
     # PSEUDO-REMIX OPERAND RE-ADD. A surviving conditional-gate / binned-numeric-agg /
     # row-argmax composite (``gate_mask__a__b`` / ``binagg_*(c|qbin(a))`` / ``argmax__a__b``) is a LOSSY
-    # threshold/binning re-mix of its raw operands: it survived because it captures the INTERACTION, but
-    # it destroys each operand's continuous value that a LINEAR downstream needs (measured: a 5-class
-    # LogReg scored macro-F1 0.62 when x2 lived ONLY inside ``gate_mask__x1__x2`` vs >0.70 with raw x2
-    # restored). The operands typically have WEAK MARGINAL MI (signal is in the joint), so the screen /
-    # marginal retention never surface them. When a CO-operand is ALREADY in the raw support (e.g. x1
-    # selected beside ``gate_mask__x1__x2``) the composite is a vouched genuine multi-source interaction,
-    # so restore the other raw operand(s). Runs here (engineered roster + raw support both final). A
-    # single-operand self-gate gets no vouch; a noise-paired gate has low joint MI and rarely survives.
-    # PASSTHROUGH RE-ATTACH. Embedding/text columns excluded from the MI screen above are re-added to the selected set so transform() emits them unchanged. Their
-    # indices are looked up in ``feature_names_in_`` (which includes them, in original order). Appended AFTER the screen so they never participate in MI/redundancy
-    # but always survive to the estimator (the learnable-embedding network + boundary encoder consume them).
+    # threshold/binning re-mix of its raw operands: it survived because it captures the INTERACTION, but it destroys each operand's continuous value that a LINEAR
+    # downstream needs (measured: a 5-class LogReg scored macro-F1 0.62 when x2 lived ONLY inside ``gate_mask__x1__x2`` vs >0.70 with raw x2 restored). The operands
+    # typically have WEAK MARGINAL MI (signal is in the joint), so the screen / marginal retention never surface them. When a CO-operand is ALREADY in the raw support
+    # (e.g. x1 selected beside ``gate_mask__x1__x2``) the composite is a vouched genuine multi-source interaction, so restore the other raw operand(s). Runs here
+    # (engineered roster + raw support both final). A single-operand self-gate gets no vouch; a noise-paired gate has low joint MI and rarely survives. PASSTHROUGH
+    # RE-ATTACH. Embedding/text columns excluded from the MI screen above are re-added to the selected set so transform() emits them unchanged. Their indices are
+    # looked up in ``feature_names_in_`` (which includes them, in original order). Appended AFTER the screen so they never participate in MI/redundancy but always
+    # survive to the estimator (the learnable-embedding network + boundary encoder consume them).
     if self._passthrough_features_:
         _existing = set(selected_vars)
         # Reuse the name -> index map built above (``feature_names_in_`` is fit-invariant).
@@ -347,16 +334,11 @@ def _drop_temporary_targets(_is_polars_input, X, target_names, _dcd_state, selec
         with pd.option_context("mode.chained_assignment", None):
             X.drop(columns=target_names, inplace=True)  # noqa: PD002 - must mutate the caller's frame OBJECT in place (restores its original schema by identity), not rebind a local; `X = X.drop(...)` would silently stop touching the caller's actual frame
 
-    # DCD orphaned-cluster raw re-attach. A DCD AGGREGATE swap replaces the raw
-    # anchor with the (engineered, non-support_) aggregate column; when that
-    # anchor was the cluster's only selected raw column the latent disappears
-    # from the raw ``support_`` (which indexes feature_names_in_ only) even
-    # though the denoised aggregate survives in ``get_feature_names_out`` /
-    # ``transform``. Run on the FINAL ``selected_vars`` (after the confirm-
-    # rescreen loop has fully settled, so this can never perturb a subsequent
-    # re-selection) to re-attach one raw cluster member per orphaned aggregate,
-    # keeping each collapsed latent visible in BOTH the raw support and the
-    # transform output. Best-effort; never breaks fit.
+    # DCD orphaned-cluster raw re-attach. A DCD AGGREGATE swap replaces the raw anchor with the (engineered, non-support_) aggregate column; when that anchor was the
+    # cluster's only selected raw column the latent disappears from the raw ``support_`` (which indexes feature_names_in_ only) even though the denoised aggregate
+    # survives in ``get_feature_names_out`` / ``transform``. Run on the FINAL ``selected_vars`` (after the confirm-rescreen loop has fully settled, so this can never
+    # perturb a subsequent re-selection) to re-attach one raw cluster member per orphaned aggregate, keeping each collapsed latent visible in BOTH the raw support and
+    # the transform output. Best-effort; never breaks fit.
     if _dcd_state is not None and len(selected_vars):
         try:
             from mlframe.feature_selection.filters._dynamic_cluster_discovery import (

@@ -1,9 +1,8 @@
 """GPU_INFRA_B-6 fix (mrmr_audit_2026-07-22): _gpu_resident_histgate_ktc.py / _gpu_resident_radix_ktc.py had
 zero test coverage anywhere in the suite, unlike their structurally-identical sibling
 _gpu_resident_k_chunk_ktc.py (test_gpu_k_chunk_vram_fraction_ktc.py). Mirrors that sibling's pattern:
-tuner-spec-registered smoke test + fallback-choice sanity + a CPU-only "safe default" check -- this file
-class already had one self-documented regression (_gpu_resident_radix_ktc.py's dead sweep-probe override,
-fixed 2026-07-18), so the untested siblings carry the same class of risk with no safety net.
+tuner-spec-registered smoke test + fallback-choice sanity + a CPU-only "safe default" check -- this file class already had one self-documented regression
+(_gpu_resident_radix_ktc.py's dead sweep-probe override, fixed 2026-07-18), so the untested siblings carry the same class of risk with no safety net.
 """
 
 from __future__ import annotations
@@ -18,8 +17,7 @@ def test_histgate_threads_fallback_choice_is_historical_default():
 
 
 def test_histgate_threads_returns_int_and_defaults_safely():
-    """histgate_threads always returns a positive int, falling back to the historical default when the
-    tuner spec is unavailable (no cupy / lookup failure)."""
+    """histgate_threads always returns a positive int, falling back to the historical default when the tuner spec is unavailable (no cupy / lookup failure)."""
     n = hg.histgate_threads(100_000)
     assert isinstance(n, int)
     assert n > 0
@@ -38,8 +36,7 @@ def test_radix_select_threads_fallback_choice_is_historical_default():
 
 
 def test_radix_select_threads_returns_int_and_defaults_safely():
-    """radix_select_threads always returns a positive int, falling back to the historical default when the
-    tuner spec is unavailable (no cupy / lookup failure)."""
+    """radix_select_threads always returns a positive int, falling back to the historical default when the tuner spec is unavailable (no cupy / lookup failure)."""
     n = rx.radix_select_threads(100_000)
     assert isinstance(n, int)
     assert n > 0
@@ -47,8 +44,8 @@ def test_radix_select_threads_returns_int_and_defaults_safely():
         assert n == rx._RADIX_THREADS_DEFAULT
 
 
-def test_radix_select_f32_variant_fallback_choice_is_v3():
-    """Pre-sweep / no-cache fallback returns the historical default f32 variant ('v3')."""
+def test_radix_select_f32_variant_fallback_choice_is_v5():
+    """Pre-sweep / no-cache fallback returns the measured-fastest f32 variant ('v5', the compaction kernel)."""
     assert rx._radix_f32_variant_fallback_choice(100_000) == rx._RADIX_F32_VARIANT_DEFAULT
 
 

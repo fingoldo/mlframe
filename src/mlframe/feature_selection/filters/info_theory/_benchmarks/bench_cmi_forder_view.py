@@ -1,10 +1,9 @@
 """Bench + identity check for the F-order (column-contiguous) view cache in _cpu_cmi_loop.
 
-factors_data is (n, nfeat) C-contiguous, so the per-candidate CMI melt reads each candidate column
-with an nfeat*4-byte stride -> cache-line thrash. _cmi_forder_view caches a column-contiguous copy of
-the fit-constant matrix once per fit; every round then reads columns contiguously. This measures the
-shipped path end-to-end through _cpu_cmi_loop (MLFRAME_CMI_FORDER on vs off) and asserts the result is
-BIT-IDENTICAL either way (asfortranarray only changes physical order).
+factors_data is (n, nfeat) C-contiguous, so the per-candidate CMI melt reads each candidate column with an nfeat*4-byte stride -> cache-line thrash.
+_cmi_forder_view caches a column-contiguous copy of the fit-constant matrix once per fit; every round then reads columns contiguously. This measures the shipped
+path end-to-end through _cpu_cmi_loop (MLFRAME_CMI_FORDER on vs off) and asserts the result is BIT-IDENTICAL either way (asfortranarray only changes physical
+order).
 
 One-command re-run:
     python -m mlframe.feature_selection.filters.info_theory._benchmarks.bench_cmi_forder_view

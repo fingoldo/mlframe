@@ -1,13 +1,9 @@
-"""Coverage for three previously-untested KTC-backed backend dispatchers that share the same
-env-var-override -> KTC-measured-region -> caller-fallback contract:
-``inference._ktc_dispatch.choose_logical_constraints_backend``,
-``votenrank._confidence_gated_blend_ktc_dispatch.choose_confidence_blend_backend``, and
-``calibration._ktc_dispatch.choose_odds_combine_backend`` (the first two route through the
-shared ``_ktc_dispatch_shared`` helper; the third has its own local ``_get_cache``, same
-contract). Their ``_make_tuner`` closures do real backend timing (njit/cupy) and are
-exercised indirectly via the cache's ``get_or_tune``, not called directly here -- this test
-targets the DISPATCH decision logic (env override / cache-absent / cache-exception
-fallback), which is what every caller actually depends on."""
+"""Coverage for three previously-untested KTC-backed backend dispatchers that share the same env-var-override -> KTC-measured-region -> caller-fallback contract:
+``inference._ktc_dispatch.choose_logical_constraints_backend``, ``votenrank._confidence_gated_blend_ktc_dispatch.choose_confidence_blend_backend``, and
+``calibration._ktc_dispatch.choose_odds_combine_backend`` (the first two route through the shared ``_ktc_dispatch_shared`` helper; the third has its own local
+``_get_cache``, same contract). Their ``_make_tuner`` closures do real backend timing (njit/cupy) and are exercised indirectly via the cache's ``get_or_tune``,
+not called directly here -- this test targets the DISPATCH decision logic (env override / cache-absent / cache-exception fallback), which is what every caller
+actually depends on."""
 
 from __future__ import annotations
 

@@ -1,7 +1,4 @@
-"""``predict_from_models`` carved out of
-``mlframe.training.core._predict_main`` for the sub-split that
-brings _predict_main below 1k LOC.
-"""
+"""``predict_from_models`` carved out of ``mlframe.training.core._predict_main`` for the sub-split that brings _predict_main below 1k LOC."""
 from __future__ import annotations
 
 import logging
@@ -55,21 +52,17 @@ def _apply_row_wise_and_extensions(df: Any, metadata: dict, extensions_pipeline:
     """Recompute the stateless row-wise extension columns, then replay the fitted extensions pipeline (fit-time order)."""
     from .predict import _apply_row_wise_extensions
 
-    # Row-wise extension columns (row_summary_*/row_extreme_*, default ON) are stateless per-row
-    # functions with no fitted object to persist -- recompute them directly from the frame's own
-    # numeric columns. MUST run BEFORE the sklearn-bridge ``extensions_pipeline`` below: fit time
-    # applies them as "step 1.5" in ``apply_preprocessing_extensions``, strictly BEFORE
-    # scaler/kbins/polynomial/dim_reducer, specifically so those steps' fitted ``feature_names_in_``
-    # already includes the row-wise columns (DEFAULTS_CHANGELOG.md). Reversing the order here
-    # leaves ``extensions_pipeline.transform()`` missing exactly those columns and raises "feature
-    # names seen at fit time, yet now missing".
+    # Row-wise extension columns (row_summary_*/row_extreme_*, default ON) are stateless per-row functions with no fitted object to persist -- recompute them directly
+    # from the frame's own numeric columns. MUST run BEFORE the sklearn-bridge ``extensions_pipeline`` below: fit time applies them as "step 1.5" in
+    # ``apply_preprocessing_extensions``, strictly BEFORE scaler/kbins/polynomial/dim_reducer, specifically so those steps' fitted ``feature_names_in_`` already
+    # includes the row-wise columns (DEFAULTS_CHANGELOG.md). Reversing the order here leaves ``extensions_pipeline.transform()`` missing exactly those columns and
+    # raises "feature names seen at fit time, yet now missing".
     _row_wise_cfg = metadata.get("row_wise_extensions_config")
     if _row_wise_cfg is not None:
         df = _apply_row_wise_extensions(df, _row_wise_cfg, verbose=verbose)
 
-    # Extensions pipeline replay (Fix 2). PySR / TF-IDF / polynomial / scaler / KBins / RBF / PCA stack, applied AFTER
-    # the main pipeline (same order as training); without this models trained with ``preprocessing_extensions`` see
-    # raw columns at predict and produce garbage.
+    # Extensions pipeline replay (Fix 2). PySR / TF-IDF / polynomial / scaler / KBins / RBF / PCA stack, applied AFTER the main pipeline (same order as training);
+    # without this models trained with ``preprocessing_extensions`` see raw columns at predict and produce garbage.
     return _apply_extensions_pipeline_if_any(extensions_pipeline, verbose, df)
 
 
@@ -88,8 +81,7 @@ def predict_from_models(
     """
     Generate predictions using in-memory models from train_mlframe_models_suite.
 
-    This function works with models already in memory, avoiding disk I/O.
-    Use this when you have the models dict returned by train_mlframe_models_suite.
+    This function works with models already in memory, avoiding disk I/O. Use this when you have the models dict returned by train_mlframe_models_suite.
 
     Args:
         df: Input DataFrame (raw data, same format as training input)
@@ -102,8 +94,7 @@ def predict_from_models(
         predict_batch_rows: When set and ``df`` exceeds this many rows, predicts in row-chunks of
             this size instead of one pass (bounds peak memory on very large predict frames).
         auxiliary_events_df: Fresh auxiliary events table for ``latent_interaction_svd`` replay --
-            the predict-time entities' own recent interaction history (unrelated to the
-            ``auxiliary_events_df`` used at FIT time, which only shaped the frozen SVD basis).
+            the predict-time entities' own recent interaction history (unrelated to the ``auxiliary_events_df`` used at FIT time, which only shaped the frozen SVD basis).
             None skips the ``latent_interaction_svd`` embeddings.
 
     Returns:
@@ -151,14 +142,10 @@ def predict_from_models(
         )
 
     results: dict[str, Any] = _empty_predict_results()
-    # Track per-model failures so we can raise a single aggregated
-    # RuntimeError when EVERY supplied model failed at predict. Without
-    # this, the per-model ``except Exception: continue`` swallow at the
-    # bottom of the loop hides the root cause behind an empty
-    # ``results["predictions"]`` dict -- surfaced by iter-45 500k
-    # cb-regression run where the only model errored and the harness
-    # only saw "predict_from_models returned empty predictions+
-    # probabilities (per_target_probs keys: [])".
+    # Track per-model failures so we can raise a single aggregated RuntimeError when EVERY supplied model failed at predict. Without this, the per-model ``except
+    # Exception: continue`` swallow at the bottom of the loop hides the root cause behind an empty ``results["predictions"]`` dict -- surfaced by iter-45 500k
+    # cb-regression run where the only model errored and the harness only saw "predict_from_models returned empty predictions+ probabilities (per_target_probs keys:
+    # [])".
     _predict_errors: list[tuple[str, str]] = []
     _models_attempted = 0
 
@@ -186,14 +173,10 @@ def predict_from_models(
     df = _validate_input_columns_against_metadata(df, metadata, verbose=bool(verbose))
     register_spec_transforms(metadata)
 
-    # Preserve the pre-main-pipeline frame as a fallback for models whose
-    # internal categorical handling (sklearn HGB's auto-detected
-    # OrdinalEncoder, fit on string categories) crashes on the post-
-    # pipeline encoded form. Surfaced by fuzz iter#80: lgb+hgb mixed on
-    # Polars+cat - the main polars-ds pipeline encodes cat_low to Float64
-    # for the LGB-side, but HGB's internal OrdinalEncoder built at fit
-    # time tries to compare Float64 input against its string vocabulary
-    # via ``xp.isnan(known_values)`` which trips on strings.
+    # Preserve the pre-main-pipeline frame as a fallback for models whose internal categorical handling (sklearn HGB's auto-detected OrdinalEncoder, fit on string
+    # categories) crashes on the post-pipeline encoded form. Surfaced by fuzz iter#80: lgb+hgb mixed on Polars+cat - the main polars-ds pipeline encodes cat_low to
+    # Float64 for the LGB-side, but HGB's internal OrdinalEncoder built at fit time tries to compare Float64 input against its string vocabulary via
+    # ``xp.isnan(known_values)`` which trips on strings.
     df_pre_pipeline = df
 
     pipeline = metadata.get("pipeline")
@@ -202,9 +185,8 @@ def predict_from_models(
 
     df = _apply_row_wise_and_extensions(df, metadata, extensions_pipeline, verbose)
 
-    # Polars fastpath: keep polars when every model is CB / XGB; otherwise pay one shared pandas conversion now
-    # so downstream models don't each pay their own. Extensions pipeline always returns pandas so by here the
-    # "all-native" path is only live when extensions_pipeline was None.
+    # Polars fastpath: keep polars when every model is CB / XGB; otherwise pay one shared pandas conversion now so downstream models don't each pay their own.
+    # Extensions pipeline always returns pandas so by here the "all-native" path is only live when extensions_pipeline was None.
     if isinstance(df, pl.DataFrame) and not _all_polars_native_inmem:
         df = _ensure_pandas_view(df, _pandas_view_cache)
     _models_attempted = _predict_from_model_all_native_path_only(df_pre_pipeline, _all_polars_native_inmem, _pandas_view_cache, extensions_pipeline, df, metadata, verbose, models, _models_attempted, results, pipeline, return_probabilities, _predict_errors)
@@ -212,13 +194,9 @@ def predict_from_models(
     if verbose:
         logger.info("Generated predictions for %d models", len(results["predictions"]))
 
-    # Escalate all-models-failed to a single aggregated RuntimeError.
-    # Previously every per-model failure was logged and swallowed, leaving
-    # the caller to detect "empty results" by hand. This hid the root
-    # cause (the underlying per-model exception) behind a non-actionable
-    # empty dict -- iter-45 500k cb-regression saw the predict swallow
-    # the original error and the harness only got "per_target_probs
-    # keys: []" with no clue what crashed.
+    # Escalate all-models-failed to a single aggregated RuntimeError. Previously every per-model failure was logged and swallowed, leaving the caller to detect "empty
+    # results" by hand. This hid the root cause (the underlying per-model exception) behind a non-actionable empty dict -- iter-45 500k cb-regression saw the predict
+    # swallow the original error and the harness only got "per_target_probs keys: []" with no clue what crashed.
     _predict_from_model_keys_no_clue_what(_models_attempted, results, _predict_errors)
 
     return results
@@ -266,37 +244,21 @@ def _prepare_model_input(
     if isinstance(input_for_model, pl.DataFrame) and not _is_polars_native_model(model_obj):
         input_for_model = _ensure_pandas_view(input_for_model, _pandas_view_cache)
 
-    # Restore RAW cat_features from df_pre_pipeline for any model with its own
-    # per-model pre_pipeline (e.g. sklearn HGB's CatBoostEncoder step). The shared
-    # ``pipeline`` above may already have numerically encoded cat_features under
-    # the SAME column name (e.g. the polars-ds LGB-oriented pipeline casts cat_low
-    # to Float64) -- that survives the "_missing" column check below (the name is
-    # still present, just holding the wrong values/dtype), so the existing
-    # df_pre_pipeline fallback (name-presence-only) never triggers. A per-model
-    # pre_pipeline's own feature_names_in_ was fit on the RAW pre-pipeline frame
-    # (see the comment above ``_expected`` below), so it needs the raw cat values,
-    # not whatever the shared pipeline encoded them into for a DIFFERENT model
-    # family. Surfaced by fuzz iter#80 (lgb+hgb mixed on Polars+cat): HGB's own
-    # OrdinalEncoder compares Float64 input against its fitted string vocabulary
-    # via ``xp.isnan(known_values)``, which trips on the fitted string categories.
+    # Restore RAW cat_features from df_pre_pipeline for any model with its own per-model pre_pipeline (e.g. sklearn HGB's CatBoostEncoder step). The shared
+    # ``pipeline`` above may already have numerically encoded cat_features under the SAME column name (e.g. the polars-ds LGB-oriented pipeline casts cat_low to
+    # Float64) -- that survives the "_missing" column check below (the name is still present, just holding the wrong values/dtype), so the existing df_pre_pipeline
+    # fallback (name-presence-only) never triggers. A per-model pre_pipeline's own feature_names_in_ was fit on the RAW pre-pipeline frame (see the comment above
+    # ``_expected`` below), so it needs the raw cat values, not whatever the shared pipeline encoded them into for a DIFFERENT model family. Surfaced by fuzz iter#80
+    # (lgb+hgb mixed on Polars+cat): HGB's own OrdinalEncoder compares Float64 input against its fitted string vocabulary via ``xp.isnan(known_values)``, which trips
+    # on the fitted string categories.
     input_for_model = _predict_from_model_via_xp_isnan_known(model_obj, _cat_features, df_pre_pipeline, input_for_model, _pandas_view_cache)
 
-    # Subset to the per-model expected feature list BEFORE
-    # routing through pre_pipeline (sklearn pipelines for
-    # linear / ridge / sgd reject text/embedding columns at
-    # transform time with "Feature names unseen at fit
-    # time"). The shared metadata["columns"] keeps every
-    # column the suite saw at fit time (including text /
-    # embedding cols routed to CB-only text_features /
-    # embedding_features), but each fitted model exposes
-    # its own ``feature_names_in_`` (sklearn API used by
-    # XGB / LGB / linear) or ``feature_names_`` (CatBoost).
-    # Prefer the pre_pipeline's feature_names_in_ when a
-    # pre_pipeline is present (it sees raw input before
-    # the imputer / scaler reshape feature names); fall
-    # back to the model's own feature_names_in_ otherwise.
-    # Surfaced by fuzz iter#52 (xgb + text_col) and iter#64
-    # (linear + text_col -> pre_pipeline.transform crash).
+    # Subset to the per-model expected feature list BEFORE routing through pre_pipeline (sklearn pipelines for linear / ridge / sgd reject text/embedding columns at
+    # transform time with "Feature names unseen at fit time"). The shared metadata["columns"] keeps every column the suite saw at fit time (including text / embedding
+    # cols routed to CB-only text_features / embedding_features), but each fitted model exposes its own ``feature_names_in_`` (sklearn API used by XGB / LGB / linear)
+    # or ``feature_names_`` (CatBoost). Prefer the pre_pipeline's feature_names_in_ when a pre_pipeline is present (it sees raw input before the imputer / scaler
+    # reshape feature names); fall back to the model's own feature_names_in_ otherwise. Surfaced by fuzz iter#52 (xgb + text_col) and iter#64 (linear + text_col ->
+    # pre_pipeline.transform crash).
     _expected = None
     if hasattr(model_obj, "pre_pipeline") and model_obj.pre_pipeline is not None:
         _expected = getattr(model_obj.pre_pipeline, "feature_names_in_", None)
@@ -305,22 +267,15 @@ def _prepare_model_input(
     if _expected is None:
         _expected = getattr(model, "feature_names_", None)
     if _expected is None:
-        # LightGBM's own sklearn API (LGBMModel) never sets the sklearn-convention
-        # ``feature_names_in_``/``feature_names_`` -- it exposes its fit-time column
-        # list as ``feature_name_`` (singular, LGBM-specific). Missing this meant
-        # ``_expected`` stayed None for every LGB model, so the extra-column drop below
-        # never ran for LGB: a fit-time column dropped by an upstream filter (e.g. a
-        # near-constant datetime-derived column pruned only on the TRAIN split) that
-        # survives replay at predict time reached ``booster.predict()`` unfiltered,
-        # raising LightGBMError "number of features ... not the same as ... training".
+        # LightGBM's own sklearn API (LGBMModel) never sets the sklearn-convention ``feature_names_in_``/``feature_names_`` -- it exposes its fit-time column list as
+        # ``feature_name_`` (singular, LGBM-specific). Missing this meant ``_expected`` stayed None for every LGB model, so the extra-column drop below never ran for LGB:
+        # a fit-time column dropped by an upstream filter (e.g. a near-constant datetime-derived column pruned only on the TRAIN split) that survives replay at predict
+        # time reached ``booster.predict()`` unfiltered, raising LightGBMError "number of features ... not the same as ... training".
         _expected = getattr(model, "feature_name_", None)
     input_for_model = _predict_from_model_raising_lightgbmerror_number_features(_expected, input_for_model, _col_diff_cache, df_pre_pipeline, model_obj, _pandas_view_cache, verbose, model_name)
 
-    # per-model pre_pipeline.transform
-    # (with text/embedding passthrough stashing + feature-
-    # subset fallback on NotFittedError) lifted to the
-    # module-level _apply_pre_pipeline_with_passthrough.
-    # Same 192 lines, one call -- behaviour preserved.
+    # per-model pre_pipeline.transform (with text/embedding passthrough stashing + feature-subset fallback on NotFittedError) lifted to the module-level
+    # _apply_pre_pipeline_with_passthrough. Same 192 lines, one call -- behaviour preserved.
     input_for_model = _apply_pre_pipeline_with_passthrough(
         input_for_model,
         model=model,
@@ -354,20 +309,11 @@ def _predict_with_model(
     from mlframe.training._classif_helpers import _canonical_predict_proba_shape
 
     target_type, target_name = key
-    # Pre-main-pipeline fallback. Models with internal
-    # categorical handling fitted on string categories
-    # (sklearn HGB built an OrdinalEncoder over the raw
-    # cat_low strings via ``categorical_features='from_dtype'``)
-    # crash on the encoded post-pipeline frame: the encoder
-    # tries ``xp.isnan(known_values)`` on its string
-    # vocabulary and TypeErrors. Try post-pipeline first
-    # (correct for LGB / linear / etc.) and fall back to
-    # pre-pipeline on the specific isnan-on-strings TypeError.
-    # Surfaced by fuzz iter#80 (lgb+hgb on Polars+cat).
-    # the 90-line nested _try_predict closure
-    # was extracted to the module-level _try_predict_with_pp_fallback.
-    # Behaviour identical; the per-iteration def overhead is gone and
-    # the function is now unit-testable in isolation.
+    # Pre-main-pipeline fallback. Models with internal categorical handling fitted on string categories (sklearn HGB built an OrdinalEncoder over the raw cat_low
+    # strings via ``categorical_features='from_dtype'``) crash on the encoded post-pipeline frame: the encoder tries ``xp.isnan(known_values)`` on its string
+    # vocabulary and TypeErrors. Try post-pipeline first (correct for LGB / linear / etc.) and fall back to pre-pipeline on the specific isnan-on-strings TypeError.
+    # Surfaced by fuzz iter#80 (lgb+hgb on Polars+cat). the 90-line nested _try_predict closure was extracted to the module-level _try_predict_with_pp_fallback.
+    # Behaviour identical; the per-iteration def overhead is gone and the function is now unit-testable in isolation.
     _exp_list_for_fallback = list(_expected) if _expected is not None else None
 
     def _try_predict(fn, primary, fallback, model=model, _exp_list_for_fallback=_exp_list_for_fallback, model_name=model_name):
@@ -389,12 +335,9 @@ def _predict_with_model(
             _estimators = getattr(model_obj, "estimators_", None)
             if _estimators is not None:
                 _ml_classes = [getattr(_e, "classes_", None) for _e in _estimators]
-        # Canonicalise to (N, K) BEFORE storing. _predict_with_fallback's own
-        # _wrap_predict_result already does this on the normal (non-retry) path, but
-        # _try_predict_with_pp_fallback's TypeError/encoder-mismatch retry branch calls
-        # model.predict_proba() directly and can still hand back the raw
-        # MultiOutputClassifier list form -- canonicalising unconditionally here
-        # (a no-op on an already-(N, K) array) guarantees every consumer of
+        # Canonicalise to (N, K) BEFORE storing. _predict_with_fallback's own _wrap_predict_result already does this on the normal (non-retry) path, but
+        # _try_predict_with_pp_fallback's TypeError/encoder-mismatch retry branch calls model.predict_proba() directly and can still hand back the raw
+        # MultiOutputClassifier list form -- canonicalising unconditionally here (a no-op on an already-(N, K) array) guarantees every consumer of
         # results["probabilities"][model_name] sees one consistent shape.
         probs = _canonical_predict_proba_shape(probs, classes_=_ml_classes)
         results["probabilities"][model_name] = probs
@@ -432,20 +375,16 @@ def _predict_from_model_all_native_path_only(df_pre_pipeline, _all_polars_native
     if isinstance(df_pre_pipeline, pl.DataFrame) and not _all_polars_native_inmem:
         df_pre_pipeline = _ensure_pandas_view(df_pre_pipeline, _pandas_view_cache)
 
-    # Back-merge extensions output onto df_pre_pipeline so the raw pre-pipeline frame
-    # carries the same union (raw cols + extensions cols) that ``_phase_helpers._phase_fit_pipeline``
-    # creates at training. Polars-fastpath / pandas-bypass models (LGB strategy converts polars->pandas
-    # internally without applying the main pipeline) are fit on this hybrid frame: model.feature_names_in_
-    # therefore lists raw + extension cols, neither of which the post-main-pipeline ``df`` alone carries
-    # (the main pipeline encoded/expanded the raw cols out; extensions then dropped the encoded form).
-    # Without this merge the per-model column subset below cannot find the expected raw cols and raises
-    # ``expects features missing from input``. Surfaced by fuzz iter#189 (binary x lgb x onehot x
+    # Back-merge extensions output onto df_pre_pipeline so the raw pre-pipeline frame carries the same union (raw cols + extensions cols) that
+    # ``_phase_helpers._phase_fit_pipeline`` creates at training. Polars-fastpath / pandas-bypass models (LGB strategy converts polars->pandas internally without
+    # applying the main pipeline) are fit on this hybrid frame: model.feature_names_in_ therefore lists raw + extension cols, neither of which the post-main-pipeline
+    # ``df`` alone carries (the main pipeline encoded/expanded the raw cols out; extensions then dropped the encoded form). Without this merge the per-model column
+    # subset below cannot find the expected raw cols and raises ``expects features missing from input``. Surfaced by fuzz iter#189 (binary x lgb x onehot x
     # dim_reducer=TruncatedSVD).
     df_pre_pipeline = _predict_from_model_dim_reducer_truncatedsvd(extensions_pipeline, df, df_pre_pipeline)
 
-    # Cat dtype coercion is PER-MODEL (in the loop below), not global.
-    # Different model types need different dtypes for the same cat_low
-    # column after the main pipeline ran:
+    # Cat dtype coercion is PER-MODEL (in the loop below), not global. Different model types need different dtypes for the same cat_low column after the main pipeline
+    # ran:
     #   - LGB (no per-model pre_pipeline): needs pandas ``category`` so
     #     its predict-time auto-detection of categorical_feature matches
     #     the fit-time spec stored on the booster. Anything else (object
@@ -464,13 +403,11 @@ def _predict_from_model_all_native_path_only(df_pre_pipeline, _all_polars_native
         logger.info("Running predictions on in-memory models...")
 
     acc = _PredAccum()
-    # Per-target accumulator so Fix 3 can replay the chosen ensemble flavour separately for each
-    # (target_type, target_name) -- the suite-wide np.mean previously blended every model's prediction across
-    # targets, which silently ignored the per-target flavour choice.
+    # Per-target accumulator so Fix 3 can replay the chosen ensemble flavour separately for each (target_type, target_name) -- the suite-wide np.mean previously
+    # blended every model's prediction across targets, which silently ignored the per-target flavour choice.
 
-    # Caches keyed by (id(df), id(_expected)) and (id(df), id(_expected)) -> precomputed drop / order lists.
-    # Many models in a suite carry IDENTICAL feature_names_in_ (same family fit on same FE step); recomputing
-    # the set-difference per model wasted N x len(cols) hash work. id-keyed because expected lists are stable
+    # Caches keyed by (id(df), id(_expected)) and (id(df), id(_expected)) -> precomputed drop / order lists. Many models in a suite carry IDENTICAL feature_names_in_
+    # (same family fit on same FE step); recomputing the set-difference per model wasted N x len(cols) hash work. id-keyed because expected lists are stable
     # references on a model object across the lifetime of one predict call.
     _col_diff_cache: dict[tuple[int, int], dict[str, Any]] = {}
 
@@ -511,9 +448,7 @@ def _predict_from_model_all_native_path_only(df_pre_pipeline, _all_polars_native
                     results["models_used"].append(model_name)
 
                 except Exception as e:
-                    # twin path at line 995 already uses exc_info=True;
-                    # this site was the asymmetric one - lost the traceback for downstream
-                    # ensemble-member triage. Mirror the twin.
+                    # twin path at line 995 already uses exc_info=True; this site was the asymmetric one - lost the traceback for downstream ensemble-member triage. Mirror the twin.
                     log_throttle(logger, "predict_error_with_model", logging.ERROR, "Error predicting with model %s", model_name, exc_info=True)
                     _predict_errors.append((model_name, f"{type(e).__name__}: {e}"))
                     continue
@@ -547,24 +482,16 @@ def _predict_from_model_pipeline_none(pipeline, verbose, df):
     if pipeline is not None:
         if verbose:
             logger.info("Applying pipeline transformation...")
-        # Polars-ds pipelines (saved when prefer_polarsds=True at fit
-        # time) call ``.lazy()`` on the input -- they require a Polars
-        # DataFrame. Sklearn pipelines accept pandas. Previously the
-        # pandas conversion happened BEFORE pipeline.transform, which
-        # crashed PdsPipeline with "AttributeError: 'DataFrame' object
-        # has no attribute 'lazy'" on every Polars-input predict call.
-        # Surfaced by fuzz iter#53 (binary lgb + Polars frame). Defer
-        # the conversion until AFTER pipeline.transform so each pipeline
-        # type sees the format it was fitted on.
+        # Polars-ds pipelines (saved when prefer_polarsds=True at fit time) call ``.lazy()`` on the input -- they require a Polars DataFrame. Sklearn pipelines accept
+        # pandas. Previously the pandas conversion happened BEFORE pipeline.transform, which crashed PdsPipeline with "AttributeError: 'DataFrame' object has no attribute
+        # 'lazy'" on every Polars-input predict call. Surfaced by fuzz iter#53 (binary lgb + Polars frame). Defer the conversion until AFTER pipeline.transform so each
+        # pipeline type sees the format it was fitted on.
         df = pipeline.transform(df)
-        # The pipeline (pre_pipeline / MRMR-FE) may emit engineered interaction column names
-        # embedding JSON-structural characters (e.g. ``mul(log(f2),sin(f3))``) -- fit time renames
-        # these to a GBM-safe form via the same pure deterministic map right after this exact
-        # transform (``_trainer_train_and_evaluate.py``'s ``train_df``/``val_df``/``test_df``
-        # sanitization). Predict skipped this step, so a fitted model's ``feature_names_`` carried
-        # the sanitized (underscore) names while the live predict frame still carried the raw
-        # (comma) names -- CatBoost's Pool build then raised "should be feature with name ...
-        # (found ...)" for any model with a hostile-named engineered feature.
+        # The pipeline (pre_pipeline / MRMR-FE) may emit engineered interaction column names embedding JSON-structural characters (e.g. ``mul(log(f2),sin(f3))``) -- fit
+        # time renames these to a GBM-safe form via the same pure deterministic map right after this exact transform (``_trainer_train_and_evaluate.py``'s
+        # ``train_df``/``val_df``/``test_df`` sanitization). Predict skipped this step, so a fitted model's ``feature_names_`` carried the sanitized (underscore) names
+        # while the live predict frame still carried the raw (comma) names -- CatBoost's Pool build then raised "should be feature with name ... (found ...)" for any
+        # model with a hostile-named engineered feature.
         df = _sanitize_frame_columns(df)
     return df
 
@@ -587,25 +514,17 @@ def _predict_from_model_dim_reducer_truncatedsvd(extensions_pipeline, df, df_pre
         _ext_new_cols = [c for c in df.columns if c not in _pre_cols_set]
         if _ext_new_cols:
             _ext_only = df[_ext_new_cols]
-            # Align index defensively: extensions pipelines preserve the input index, but a
-            # post-main-pipeline reset_index (sklearn ColumnTransformer occasionally drops it)
+            # Align index defensively: extensions pipelines preserve the input index, but a post-main-pipeline reset_index (sklearn ColumnTransformer occasionally drops it)
             # could surface non-matching indexes.
             if not df_pre_pipeline.index.equals(_ext_only.index):
                 _ext_only = _ext_only.set_axis(df_pre_pipeline.index)
             df_pre_pipeline = pd.concat([df_pre_pipeline, _ext_only], axis=1)
     elif (
-        # iter-157: polars-fastpath suites (``_all_polars_native_inmem=True``)
-        # keep df_pre_pipeline as polars (line 996 skips the pandas
-        # conversion). The pandas-only back-merge above skips, leaving
-        # df_pre_pipeline as raw-cols-only polars. Models fit at train
-        # time saw raw+extension cols via the polars-pre back-merge in
-        # ``_phase_helpers``, so model.feature_names_in_ contains BOTH
-        # raw and ext cols. The per-model column subset below then
-        # raises ``expects features missing from input: [x0, x1, ...,
-        # cat_mid]`` because raw cols are missing from df (post-ext)
-        # AND ext cols are missing from df_pre_pipeline (raw-only
-        # polars). Surfaced by iter-110 (polars + TruncatedSVD + MRMR
-        # losing every raw col) and iter-79/105/118/126/146/147/155/156.
+        # iter-157: polars-fastpath suites (``_all_polars_native_inmem=True``) keep df_pre_pipeline as polars (line 996 skips the pandas conversion). The pandas-only
+        # back-merge above skips, leaving df_pre_pipeline as raw-cols-only polars. Models fit at train time saw raw+extension cols via the polars-pre back-merge in
+        # ``_phase_helpers``, so model.feature_names_in_ contains BOTH raw and ext cols. The per-model column subset below then raises ``expects features missing from
+        # input: [x0, x1, ..., cat_mid]`` because raw cols are missing from df (post-ext) AND ext cols are missing from df_pre_pipeline (raw-only polars). Surfaced by
+        # iter-110 (polars + TruncatedSVD + MRMR losing every raw col) and iter-79/105/118/126/146/147/155/156.
         extensions_pipeline is not None
         and isinstance(df, pd.DataFrame)
         and isinstance(df_pre_pipeline, pl.DataFrame)
@@ -666,15 +585,11 @@ def _predict_from_model_raising_lightgbmerror_number_features(_expected, input_f
         # Cached per-(input_for_model, _expected) set-diff. Multiple models in one suite often
         # carry identical feature_names_in_; this reuses the computed missing / drop lists.
         _cache_key = (id(input_for_model), id(_expected))
-        # Normalise column name dtypes to plain ``str`` so numpy.str_
-        # (the dtype LGBMClassifier.feature_names_in_ carries when fit on a
-        # pandas DataFrame) compares equal to the Python str a polars/pandas
-        # DataFrame surfaces via ``.columns``. ``np.str_`` IS a ``str``
-        # subclass so this is mostly a defence-in-depth normalisation.
-        # Cache _expected_list per id(_expected) so the ``str(c) for c in _expected`` loop runs
-        # once per unique feature_names_in_ object rather than once per model. Many strategies
-        # share the same _expected list across multiple models in one suite (xgb shim + raw xgb
-        # both carry the same fit-time names); this re-uses the prior normalisation.
+        # Normalise column name dtypes to plain ``str`` so numpy.str_ (the dtype LGBMClassifier.feature_names_in_ carries when fit on a pandas DataFrame) compares equal
+        # to the Python str a polars/pandas DataFrame surfaces via ``.columns``. ``np.str_`` IS a ``str`` subclass so this is mostly a defence-in-depth normalisation.
+        # Cache _expected_list per id(_expected) so the ``str(c) for c in _expected`` loop runs once per unique feature_names_in_ object rather than once per model. Many
+        # strategies share the same _expected list across multiple models in one suite (xgb shim + raw xgb both carry the same fit-time names); this re-uses the prior
+        # normalisation.
         _cached_diff = _col_diff_cache.get(_cache_key)
         if _cached_diff is not None:
             _expected_list = _cached_diff["expected_list"]
@@ -690,16 +605,10 @@ def _predict_from_model_raising_lightgbmerror_number_features(_expected, input_f
                 "missing": tuple(_missing),
             }
         if _missing:
-            # Models trained on the polars-native fastpath (LGB / CB / XGB on
-            # polars input with prefer_polarsds=True) carry feature_names_in_
-            # from the RAW pre-pipeline frame, not the post-pipeline /
-            # post-extensions frame. When the main pipeline or extensions stage
-            # changes column names (sklearn one-hot expansion, dim_reducer
-            # output like truncatedsvd0..N, TF-IDF), every expected raw column
-            # is "missing" from the post-everything ``df``. Fall back to
-            # df_pre_pipeline (the raw user frame) before raising. Surfaced by
-            # fuzz iter#189 (binary x lgb x cat_enc=onehot x
-            # dim_reducer=TruncatedSVD).
+            # Models trained on the polars-native fastpath (LGB / CB / XGB on polars input with prefer_polarsds=True) carry feature_names_in_ from the RAW pre-pipeline frame,
+            # not the post-pipeline / post-extensions frame. When the main pipeline or extensions stage changes column names (sklearn one-hot expansion, dim_reducer output
+            # like truncatedsvd0..N, TF-IDF), every expected raw column is "missing" from the post-everything ``df``. Fall back to df_pre_pipeline (the raw user frame) before
+            # raising. Surfaced by fuzz iter#189 (binary x lgb x cat_enc=onehot x dim_reducer=TruncatedSVD).
             _fb = df_pre_pipeline
             if _fb is not None and hasattr(_fb, "columns"):
                 _fb_have = {str(c) for c in _fb.columns}
@@ -795,10 +704,9 @@ def _predict_from_model_len_all_probs(all_probs, verbose, results, per_target_pr
         if verbose:
             logger.info("Computing ensemble predictions...")
 
-        # Per-target chosen flavour replay (Fix 3). When the metadata records a flavour for any (tt, tname) that
-        # contributed >=2 probability arrays we combine THAT target with the chosen flavour and merge results
-        # into the per-target probabilities dict; the suite-wide "ensemble" stays as the arithmetic mean for
-        # back-compat with consumers that read results["probabilities"]["ensemble"].
+        # Per-target chosen flavour replay (Fix 3). When the metadata records a flavour for any (tt, tname) that contributed >=2 probability arrays we combine THAT target
+        # with the chosen flavour and merge results into the per-target probabilities dict; the suite-wide "ensemble" stays as the arithmetic mean for back-compat with
+        # consumers that read results["probabilities"]["ensemble"].
         results.setdefault("per_target_probabilities", {})
         results.setdefault("per_target_predictions", {})
         # In-memory equivalent of the suite-path resolution; quantile alphas can be discovered via metadata or by
@@ -831,8 +739,7 @@ def _predict_from_model_len_all_probs(all_probs, verbose, results, per_target_pr
                 if _combined.shape[1] == 2:
                     _t_preds = (_combined[:, 1] >= _ens_thr).astype(int)
                 else:
-                    # NaN-safe argmax: _combine_probs can emit NaN rows; plain
-                    # np.argmax routes them silently to class 0.
+                    # NaN-safe argmax: _combine_probs can emit NaN rows; plain np.argmax routes them silently to class 0.
                     from mlframe.utils.nan_safe import argmax_classes_safe
                     _t_preds = argmax_classes_safe(
                         _combined, context=f"predict_from_models.per_target.{_key}",
@@ -844,12 +751,9 @@ def _predict_from_model_len_all_probs(all_probs, verbose, results, per_target_pr
         _apply_suite_ensemble(all_probs, all_calib_flags, metadata, per_target_probs, results)
 
     elif len(all_preds) > 1:
-        # Dtype-aware ensemble fallback when no probabilities exist.
-        # Float predictions (regression / quantile heads) -> arithmetic
-        # mean; integer predictions (classification predict() without
-        # predict_proba) -> scipy.stats.mode majority voting. Mirrors
-        # the fix in ``predict_mlframe_models_suite`` -- this entry
-        # point had the same regression-via-mode bug.
+        # Dtype-aware ensemble fallback when no probabilities exist. Float predictions (regression / quantile heads) -> arithmetic mean; integer predictions
+        # (classification predict() without predict_proba) -> scipy.stats.mode majority voting. Mirrors the fix in ``predict_mlframe_models_suite`` -- this entry point
+        # had the same regression-via-mode bug.
         from mlframe.training.core._predict_composite_routing import has_single_original_target
 
         if not has_single_original_target(per_target_preds, metadata):
@@ -905,8 +809,7 @@ def _probs_to_hard_preds(probs, metadata, target_type, target_name, model_obj, m
         if probs.shape[1] == 2:
             preds = (probs[:, 1] >= _bin_thr).astype(int)
         else:
-            # nan-safe argmax (second predict
-            # entry point; symmetric to L964 fix).
+            # nan-safe argmax (second predict entry point; symmetric to L964 fix).
             from mlframe.utils.nan_safe import argmax_classes_safe
             preds = argmax_classes_safe(
                 probs, context=f"predict_from_models.{model_name}",

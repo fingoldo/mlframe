@@ -54,13 +54,10 @@ def _is_minimise_metric(metric_name: str) -> bool:
 def _pick_best_flavour(ensembles_for_target: dict) -> str | None:
     """Pick the best ensemble flavour from ``{method_name: ens_result}``.
 
-    C-P0-5 / Arch-2: this function used to iterate ``_split.items()`` and break on the FIRST
-    numeric metric (whichever key dict iteration produced first), then declare lower/higher-better
-    by that single metric's name. That made the winner depend on metric registration order
-    (``integral_error`` vs ``rmse`` vs ``auc``). Now it delegates to the canonical
-    ``_choose_ensemble_flavour`` from ``_phase_train_one_target`` so finalize and the per-target
-    stamper use the SAME canonical ranking (oof.integral_error -> oof.rmse -> val.integral_error
-    -> val.rmse). Test split is deliberately not in the ranking.
+    C-P0-5 / Arch-2: this function used to iterate ``_split.items()`` and break on the FIRST numeric metric (whichever key dict iteration produced first), then
+    declare lower/higher-better by that single metric's name. That made the winner depend on metric registration order (``integral_error`` vs ``rmse`` vs ``auc``).
+    Now it delegates to the canonical ``_choose_ensemble_flavour`` from ``_phase_train_one_target`` so finalize and the per-target stamper use the SAME canonical
+    ranking (oof.integral_error -> oof.rmse -> val.integral_error -> val.rmse). Test split is deliberately not in the ranking.
     """
     if not ensembles_for_target:
         return None
@@ -73,11 +70,10 @@ def _pick_best_flavour(ensembles_for_target: dict) -> str | None:
 def _persist_ct_ensemble_entries(ctx: "TrainingContext") -> None:
     """Save every ``_CT_ENSEMBLE__*`` entry from ``ctx.models`` to disk so ``load_mlframe_suite`` rehydrates it.
 
-    Layout mirrors the per-model files produced by ``_setup_model_directories`` -- the predict loader already
-    discovers ``*.dump`` recursively, so appending here makes the cross-target ensemble visible without any
-    reader-side changes. The literal target-name key ``_CT_ENSEMBLE__<orig>`` is also stamped into
-    ``slug_to_original_target_name`` so the load-time round-trip (slugify strips the leading underscore;
-    the mapping puts it back) resolves to the in-memory key consumers expect.
+    Layout mirrors the per-model files produced by ``_setup_model_directories`` -- the predict loader already discovers ``*.dump`` recursively, so appending here
+    makes the cross-target ensemble visible without any reader-side changes. The literal target-name key ``_CT_ENSEMBLE__<orig>`` is also stamped into
+    ``slug_to_original_target_name`` so the load-time round-trip (slugify strips the leading underscore; the mapping puts it back) resolves to the in-memory key
+    consumers expect.
     """
     if not getattr(ctx, "data_dir", "") or not getattr(ctx, "models_dir", ""):
         return
@@ -102,13 +98,10 @@ def _persist_ct_ensemble_entries(ctx: "TrainingContext") -> None:
             if not isinstance(_entries, list) or not _entries:
                 continue
             _tt_slug = slugify(str(_tt).lower())
-            # The outer guard already enforces ``_tname.startswith("_CT_ENSEMBLE__")``, so the value IS
-            # the literal directory name we want. (The earlier slice-and-splice was a no-op rewrite of the
-            # same string -- the comment about slugify dropping the leading underscore did not match the
-            # actual code.)
-            # defence-in-depth: a key like "_CT_ENSEMBLE__../../evil" would
-            # bypass the prefix gate and traverse out of _base; slugify keeps the prefix as a literal
-            # marker while neutralising any path separators / parent-dir refs inside the rest.
+            # The outer guard already enforces ``_tname.startswith("_CT_ENSEMBLE__")``, so the value IS the literal directory name we want. (The earlier slice-and-splice was
+            # a no-op rewrite of the same string -- the comment about slugify dropping the leading underscore did not match the actual code.)
+            # defence-in-depth: a key like "_CT_ENSEMBLE__../../evil" would bypass the prefix gate and traverse out of _base; slugify keeps the prefix as a literal marker
+            # while neutralising any path separators / parent-dir refs inside the rest.
             _dir_name = "_CT_ENSEMBLE__" + slugify(_tname[len("_CT_ENSEMBLE__") :])
             _target_dir = join(_base, _tt_slug, _dir_name)
             try:
@@ -119,23 +112,14 @@ def _persist_ct_ensemble_entries(ctx: "TrainingContext") -> None:
             for _i, _entry in enumerate(_entries):
                 _fname = f"CT_ENSEMBLE_{_i}.dump" if len(_entries) > 1 else "CT_ENSEMBLE.dump"
                 _fpath = join(_target_dir, _fname)
-                # save_mlframe_model uses dill + zstd. The cross-target ensemble wraps each component in
-                # _phase_composite_post's local ``_PrePipelinePredictShim`` closure -- dill captures the closure
-                # cell so the round-trip works without a top-level definition.
+                # save_mlframe_model uses dill + zstd. The cross-target ensemble wraps each component in _phase_composite_post's local ``_PrePipelinePredictShim`` closure -- dill
+                # captures the closure cell so the round-trip works without a top-level definition.
                 try:
-                    # lean=True strips train/val/test preds/probs/targets and
-                    # other forensics-only fields before dill.dump. The CT_ENSEMBLE
-                    # bundle is consumed exclusively by ``predict_from_models`` (the
-                    # composite cross-target combiner), which never reads
-                    # ``train_preds`` etc. -- those attributes only exist as a
-                    # side-product of the training loop. iter-344 cb+xgb regression
-                    # save profile showed dill descending recursively through
-                    # ~900K leaf-numpy arrays per per-target CT_ENSEMBLE bundle on
-                    # 1M-row runs (181s wall for 63MB on disk = 0.35 MB/s).
-                    # lean=True drops the dill descent to the inference path only,
-                    # yielding ~30x save speedup (post-iter-344 commit 9295e67
-                    # measured on the harness flip; same arithmetic applies here
-                    # because the saved object graph is identical).
+                    # lean=True strips train/val/test preds/probs/targets and other forensics-only fields before dill.dump. The CT_ENSEMBLE bundle is consumed exclusively by
+                    # ``predict_from_models`` (the composite cross-target combiner), which never reads ``train_preds`` etc. -- those attributes only exist as a side-product of the
+                    # training loop. iter-344 cb+xgb regression save profile showed dill descending recursively through ~900K leaf-numpy arrays per per-target CT_ENSEMBLE bundle on
+                    # 1M-row runs (181s wall for 63MB on disk = 0.35 MB/s). lean=True drops the dill descent to the inference path only, yielding ~30x save speedup (post-iter-344
+                    # commit 9295e67 measured on the harness flip; same arithmetic applies here because the saved object graph is identical).
                     save_mlframe_model(_entry, _fpath, verbose=0, lean=True)
                     _n_saved += 1
                 except Exception as _exc:
@@ -155,16 +139,13 @@ def _persist_ct_ensemble_entries(ctx: "TrainingContext") -> None:
 def _persist_chosen_ensemble_flavours(ctx: "TrainingContext") -> None:
     """Walk ``ctx.ensembles`` and ADD missing chosen-flavour entries to ``metadata["ensembles_chosen"]["simple"]``.
 
-    Arch-2 / Low-10: the per-target stamper in ``_phase_train_one_target`` already writes
-    ``metadata["ensembles_chosen"]["simple"][target_type][target_name] = flavour`` immediately after
-    ``score_ensemble`` returns. Finalize previously REBUILT the whole dict, silently overwriting
-    each per-target decision. Now finalize only fills in slots the per-target stamper did NOT write
-    (e.g. composite cross-target ensembles, or targets where the stamper threw and was caught),
-    using the same canonical chooser as the per-target stamper.
+    Arch-2 / Low-10: the per-target stamper in ``_phase_train_one_target`` already writes ``metadata["ensembles_chosen"]["simple"][target_type][target_name] =
+    flavour`` immediately after ``score_ensemble`` returns. Finalize previously REBUILT the whole dict, silently overwriting each per-target decision. Now finalize
+    only fills in slots the per-target stamper did NOT write (e.g. composite cross-target ensembles, or targets where the stamper threw and was caught), using the
+    same canonical chooser as the per-target stamper.
 
-    Arch-3: ``ensembles_chosen`` is sub-keyed per ensemble family. Backfill of simple per-target
-    ensembles always lands under the ``"simple"`` bucket; cross-target ensembles are stamped by
-    ``_phase_composite_post`` directly under the ``"cross_target"`` bucket and are not touched here.
+    Arch-3: ``ensembles_chosen`` is sub-keyed per ensemble family. Backfill of simple per-target ensembles always lands under the ``"simple"`` bucket; cross-target
+    ensembles are stamped by ``_phase_composite_post`` directly under the ``"cross_target"`` bucket and are not touched here.
 
     ``ctx.ensembles`` shape: ``{tt: {tname: {method: ens_result}}}``. Targets without ensembles
     contribute nothing -- predict falls back to arithmetic mean on those slots.
@@ -220,9 +201,8 @@ def _simple_ensemble_composition(ctx: "TrainingContext") -> dict:
                 continue
             _tname_str = str(_tname)
             _flavour = (_simple_chosen.get(_tt_str) or {}).get(_tname_str) if isinstance(_simple_chosen, dict) else None
-            # Simple ensembles aggregate per-model probs uniformly inside ``score_ensemble``; the "members" surfaced
-            # here are the underlying ensembling-method results (one per flavour evaluated). Weight is 1/n: reporting
-            # grade, not replay grade.
+            # Simple ensembles aggregate per-model probs uniformly inside ``score_ensemble``; the "members" surfaced here are the underlying ensembling-method results (one
+            # per flavour evaluated). Weight is 1/n: reporting grade, not replay grade.
             _members = [(str(_m), 1.0 / len(_methods)) for _m in sorted(_methods.keys())]
             _fallback_reason = None
             if _flavour is None:
@@ -238,16 +218,14 @@ def _simple_ensemble_composition(ctx: "TrainingContext") -> dict:
 def _stamp_ensemble_composition(ctx: "TrainingContext") -> None:
     """Stamp ``metadata["ensemble_composition"]`` -- per-target snapshot of {flavour, members, fallback_reason}.
 
-    Arch-6: a single observability dict that consumers (predict, evaluation, ops dashboards) can read
-    without having to walk both ``ctx.ensembles`` (simple per-target) and ``ctx.models[tt][_CT_ENSEMBLE__*]``
-    (cross-target). Reads from the stacker instance state (CompositeCrossTargetEnsemble.export_metadata),
-    not from re-derivation, so member weights / strategy / fallback notes survive verbatim.
+    Arch-6: a single observability dict that consumers (predict, evaluation, ops dashboards) can read without having to walk both ``ctx.ensembles`` (simple
+    per-target) and ``ctx.models[tt][_CT_ENSEMBLE__*]`` (cross-target). Reads from the stacker instance state (CompositeCrossTargetEnsemble.export_metadata), not
+    from re-derivation, so member weights / strategy / fallback notes survive verbatim.
 
     Layout:
         metadata["ensemble_composition"]["simple"][tt][tname] = {
             "flavour": <str>, "members": [(name, weight), ...], "fallback_reason": <str|None>,
-        }
-        metadata["ensemble_composition"]["cross_target"][tt][tname] = {
+        } metadata["ensemble_composition"]["cross_target"][tt][tname] = {
             "strategy": <str>, "members": [(name, weight), ...], "fallback_reason": <str|None>,
         }
     """
@@ -300,10 +278,9 @@ def _stamp_ensemble_composition(ctx: "TrainingContext") -> None:
 def _aggregate_discovery_cache_stats(metadata: dict) -> dict:
     """Collapse the per-target ``composite_target_cache`` map into hit / miss totals.
 
-    ``_phase_composite_discovery.py`` writes ``metadata["composite_target_cache"][target_type]
-    [target_name] = {"hit": bool, "key": str}`` for every target it tried to read from the disk-
-    backed DiscoveryCache. Aggregating here keeps finalize as the single source of truth and avoids
-    instrumenting DiscoveryCache itself (locked module, no counters of its own).
+    ``_phase_composite_discovery.py`` writes ``metadata["composite_target_cache"][target_type] [target_name] = {"hit": bool, "key": str}`` for every target it tried
+    to read from the disk-backed DiscoveryCache. Aggregating here keeps finalize as the single source of truth and avoids instrumenting DiscoveryCache itself
+    (locked module, no counters of its own).
     """
     _by_target = metadata.get("composite_target_cache")
     if not isinstance(_by_target, dict):
@@ -329,8 +306,7 @@ def _build_cache_stats(ctx) -> dict:
     Layout (observability spec):
         pipeline_cache    : PipelineCache.n_hits / n_misses merged from each _train_one_target call.
         discovery_cache   : aggregated from metadata["composite_target_cache"]; the locked
-                            DiscoveryCache exposes no native counter, but every read site already
-                            stamps {hit: bool} into metadata so we tally there.
+                            DiscoveryCache exposes no native counter, but every read site already stamps {hit: bool} into metadata so we tally there.
         fingerprint_cache : ctx._cache_stats["fingerprint_cache"], proxied at the if/else in
                             _train_one_target since the underlying dict has no counters.
         pandas_view_cache : ctx._cache_stats["pandas_view_cache"], proxied at the
@@ -576,11 +552,10 @@ def finalize_suite(ctx: TrainingContext) -> dict:
 
     Returns ``ctx.metadata`` (also mutated in-place) so legacy callers keeping a ``metadata = finalize_suite(ctx)`` rebind keep working.
     """
-    # Best-effort passes, in order: auto-calibrate on the disjoint calib slice BEFORE the metadata / ensemble-composition walks so they see the
-    # calibrated wrappers; flag tracking-per-point-noise isotonic calibrators (ON by default); fit the optimized binary decision threshold on the
-    # calib slice (ON by default); opt-in monotone point recalibration of regression models (before conformal, so conformal scores the shipped
-    # predictor); shrink weakly-discriminative regression targets toward neutral (ON by default); stamp regression conformal intervals + achieved
-    # test coverage (additive).
+    # Best-effort passes, in order: auto-calibrate on the disjoint calib slice BEFORE the metadata / ensemble-composition walks so they see the calibrated wrappers;
+    # flag tracking-per-point-noise isotonic calibrators (ON by default); fit the optimized binary decision threshold on the calib slice (ON by default); opt-in
+    # monotone point recalibration of regression models (before conformal, so conformal scores the shipped predictor); shrink weakly-discriminative regression targets
+    # toward neutral (ON by default); stamp regression conformal intervals + achieved test coverage (additive).
     _run_best_effort_passes(
         ctx,
         (
@@ -597,10 +572,8 @@ def finalize_suite(ctx: TrainingContext) -> dict:
     # Advisory: map the target-distribution analyzer verdict to a recommended composite estimator (E3).
     _run_best_effort_passes(ctx, (("estimator_recommendation", _stamp_composite_estimator_recommendation),))
 
-    # Single pass over ctx.models that collects BOTH the per-split fairness reports
-    # (lifted from model.metrics) AND the per-entry selected-features list (mirrored to
-    # entry.selected_features_). The earlier code walked the same nested dict twice;
-    # combining halves Python-level iteration cost for runs with hundreds of models.
+    # Single pass over ctx.models that collects BOTH the per-split fairness reports (lifted from model.metrics) AND the per-entry selected-features list (mirrored to
+    # entry.selected_features_). The earlier code walked the same nested dict twice; combining halves Python-level iteration cost for runs with hundreds of models.
     fairness_reports: dict[str, Any] = {}
     _selected_features_per_model: dict = {}
     _selected_features_union: set = set()
@@ -608,17 +581,15 @@ def finalize_suite(ctx: TrainingContext) -> dict:
     if fairness_reports:
         ctx.metadata["fairness_report"] = fairness_reports
 
-    # Cache observability: aggregate hit / miss / hit_rate per cache backend before the metadata
-    # write so the persisted blob has the stats. Failures here must not block the suite from saving
-    # its main metadata payload -- log + fall through.
+    # Cache observability: aggregate hit / miss / hit_rate per cache backend before the metadata write so the persisted blob has the stats. Failures here must not
+    # block the suite from saving its main metadata payload -- log + fall through.
     try:
         ctx.metadata["cache_stats"] = _build_cache_stats(ctx)
     except Exception as _cs_err:
         logger.warning("cache_stats aggregation failed: %s", _cs_err)
 
-    # Predict-path parity: stamp the per-target chosen ensemble flavour into metadata BEFORE the metadata
-    # write so predict_mlframe_models_suite / predict_from_models can replay the right ``arithm`` / ``harm`` /
-    # ``geo`` / ... combine instead of hard-coding np.mean.
+    # Predict-path parity: stamp the per-target chosen ensemble flavour into metadata BEFORE the metadata write so predict_mlframe_models_suite / predict_from_models
+    # can replay the right ``arithm`` / ``harm`` / ``geo`` / ... combine instead of hard-coding np.mean.
     try:
         _persist_chosen_ensemble_flavours(ctx)
     except Exception as _ec_err:
@@ -631,9 +602,8 @@ def finalize_suite(ctx: TrainingContext) -> dict:
     except Exception as _comp_err:
         logger.warning("[ensemble_composition] stamp failed: %s", _comp_err)
 
-    # Predict-path parity: dump the in-memory ``_CT_ENSEMBLE__*`` entries (cross-target ensembles built by
-    # _phase_composite_post.py) to disk so the predict loader (load_mlframe_suite / predict_mlframe_models_suite)
-    # actually sees them. Pre-fix they lived only in ctx.models and were silently lost across save / load.
+    # Predict-path parity: dump the in-memory ``_CT_ENSEMBLE__*`` entries (cross-target ensembles built by _phase_composite_post.py) to disk so the predict loader
+    # (load_mlframe_suite / predict_mlframe_models_suite) actually sees them. Pre-fix they lived only in ctx.models and were silently lost across save / load.
     try:
         _persist_ct_ensemble_entries(ctx)
     except Exception as _ct_err:
@@ -695,12 +665,10 @@ def finalize_suite(ctx: TrainingContext) -> dict:
         ctx.metadata["selected_features"] = sorted(_selected_features_union)
         ctx.metadata["selected_features_per_model"] = _selected_features_per_model
 
-    # Per-chart-type render cost. The suite draws hundreds of figures across dozens of types at the default
-    # settings, and until this was recorded the only visible number was the enclosing phase's total -- enough to
-    # know the report was slow, not enough to know which chart to cap or drop.
-    # Who materialised how many rows into model datasets. Five 1.96M-row builds on a CatBoost-only fit showed up
-    # in a production log only as five scattered lines attributed to sklearn's CV internals, which names the
-    # machinery rather than the caller; the rollup names the mlframe module and its total.
+    # Per-chart-type render cost. The suite draws hundreds of figures across dozens of types at the default settings, and until this was recorded the only visible
+    # number was the enclosing phase's total -- enough to know the report was slow, not enough to know which chart to cap or drop. Who materialised how many rows into
+    # model datasets. Five 1.96M-row builds on a CatBoost-only fit showed up in a production log only as five scattered lines attributed to sklearn's CV internals,
+    # which names the machinery rather than the caller; the rollup names the mlframe module and its total.
     _build_rows = dataset_build_snapshot()
     ctx.metadata["dataset_builds"] = _build_rows
     if _build_rows:
@@ -711,9 +679,8 @@ def finalize_suite(ctx: TrainingContext) -> dict:
     if _chart_rows:
         logger.info("%s", format_chart_timings(_chart_rows))
 
-    # Restore the process-wide overrides setup_configuration flipped for this suite. The same restore runs in a
-    # finally at the suite boundary, because a suite that raises never reaches this point; popping the keys makes
-    # whichever call happens second a no-op.
+    # Restore the process-wide overrides setup_configuration flipped for this suite. The same restore runs in a finally at the suite boundary, because a suite that
+    # raises never reaches this point; popping the keys makes whichever call happens second a no-op.
     restore_process_flags(ctx.artifacts)
 
     return ctx.metadata
@@ -724,10 +691,9 @@ def _log_finalize_summary(ctx):
     if ctx.verbose:
         logger.info("[phases] Top phases by wall-clock time:\n%s", format_phase_summary())
 
-        # Share of the SUITE's wall time, not of the largest phase. Dividing by the largest phase made its own
-        # share 100% by construction and let the printed numbers sum past 250%, which reads as though several
-        # phases each consumed most of the run. Phases nest, so the shares still overlap -- that is inherent and
-        # is why the line names the denominator.
+        # Share of the SUITE's wall time, not of the largest phase. Dividing by the largest phase made its own share 100% by construction and let the printed numbers sum
+        # past 250%, which reads as though several phases each consumed most of the run. Phases nest, so the shares still overlap -- that is inherent and is why the line
+        # names the denominator.
         try:
             from mlframe.training.phases import phase_snapshot, registry_elapsed
 

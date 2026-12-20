@@ -1,12 +1,11 @@
 """Bring the disjoint calibration slice to the same feature schema the models' test frames carry.
 
-The calib slice is carved from the raw suite frame before ``_phase_fit_pipeline`` runs, so none of the suite-level stages
-that train/val/test go through (datetime decomposition, the composite FE families, the main pipeline, row-wise extension
-columns, the extensions pipeline) ever touched it. A model fit on those columns then failed on the calib predict
-(LightGBM: "train and valid dataset categorical_feature do not match"; positional ``iloc`` out of bounds elsewhere), and
-finalize silently fell back to no conformal residuals. The calib rows are unseen at fit time exactly like predict-time
-rows, so they are replayed through the same fitted stages ``predict_from_models`` uses, then aligned per model to the
-column set of that model's own test frame (feature tiers and per-model column drops differ between models).
+The calib slice is carved from the raw suite frame before ``_phase_fit_pipeline`` runs, so none of the suite-level stages that train/val/test go through
+(datetime decomposition, the composite FE families, the main pipeline, row-wise extension columns, the extensions pipeline) ever touched it. A model fit on
+those columns then failed on the calib predict (LightGBM: "train and valid dataset categorical_feature do not match"; positional ``iloc`` out of bounds
+elsewhere), and finalize silently fell back to no conformal residuals. The calib rows are unseen at fit time exactly like predict-time rows, so they are
+replayed through the same fitted stages ``predict_from_models`` uses, then aligned per model to the column set of that model's own test frame (feature tiers and
+per-model column drops differ between models).
 """
 from __future__ import annotations
 
@@ -42,10 +41,9 @@ def replay_suite_fe_on_calib(
 ) -> Tuple[Any, Any]:
     """Replay the fitted suite-level stages on the raw calib slice, in ``predict_from_models`` order.
 
-    Returns ``(calib_post, calib_pre)``: ``calib_post`` has gone through the main pipeline, row-wise extensions and the
-    extensions pipeline (the frame non-native models are fit on); ``calib_pre`` stops before the main pipeline and gets
-    every column the later stages added hstacked on, mirroring the polars-pre back-merge models on the native fastpath
-    are fit on.
+    Returns ``(calib_post, calib_pre)``: ``calib_post`` has gone through the main pipeline, row-wise extensions and the extensions pipeline (the frame non-native
+    models are fit on); ``calib_pre`` stops before the main pipeline and gets every column the later stages added hstacked on, mirroring the polars-pre back-merge
+    models on the native fastpath are fit on.
     """
     from .._feature_name_sanitize import sanitize_frame_columns
     from .._fixed_splits import split_id_columns_from_metadata
@@ -118,9 +116,8 @@ def _back_merge_new_columns(pre: Any, post: Any) -> Any:
 def align_calib_to_test_schema(calib_post: Any, calib_pre: Optional[Any], test_df: Any) -> Any:
     """Return the calib variant holding every column of ``test_df``, subset to ``test_df``'s columns and frame type.
 
-    The variant matching ``test_df``'s frame type is tried first: the polars fastpath frame is the pre-pipeline one with
-    raw categoricals, the pandas tier frame is the post-pipeline one. Without a test frame to align to, ``calib_post``
-    is returned as is.
+    The variant matching ``test_df``'s frame type is tried first: the polars fastpath frame is the pre-pipeline one with raw categoricals, the pandas tier frame is
+    the post-pipeline one. Without a test frame to align to, ``calib_post`` is returned as is.
     """
     if test_df is None or not hasattr(test_df, "columns"):
         return calib_post

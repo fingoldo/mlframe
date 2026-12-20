@@ -1,18 +1,13 @@
-"""default_via_or wave 1: fixes 6 P1 findings where a legitimate explicit ``0``/``0.0`` config
-value was silently rewritten to the fallback default via ``getattr(obj, "attr", default) or
-default`` -- the same bug class as the earlier ``random_seed=0`` fix (F1,
+"""default_via_or wave 1: fixes 6 P1 findings where a legitimate explicit ``0``/``0.0`` config value was silently rewritten to the fallback default via
+``getattr(obj, "attr", default) or default`` -- the same bug class as the earlier ``random_seed=0`` fix (F1,
 ``training_pipeline.md``), found across new call sites by the ``default_via_or_trap`` scanner:
 
-- ``training/models.py``: RANSAC's inner ``Ridge(alpha=...)`` -- ``alpha=0`` (unregularized OLS)
-  is a standard, deliberate configuration.
-- ``training/pipeline/_target_encoding_composite_fe.py``: ``two_step_target_encode_smoothing`` --
-  ``0.0`` (no additive smoothing) is a legitimate value.
+- ``training/models.py``: RANSAC's inner ``Ridge(alpha=...)`` -- ``alpha=0`` (unregularized OLS) is a standard, deliberate configuration.
+- ``training/pipeline/_target_encoding_composite_fe.py``: ``two_step_target_encode_smoothing`` -- ``0.0`` (no additive smoothing) is a legitimate value.
 - ``training/pipeline/_entity_time_composite_fe.py`` (2 sites): ``recency_aggregation_param`` --
   ``0.0`` is a valid exponent/parameter for some aggregation schemes.
-- ``training/pipeline/_cross_sectional_composite_fe.py``: ``cross_sectional_neighbors_k`` --
-  ``0`` is a valid (if degenerate) neighbor count.
-- ``training/core/_phase_helpers_fit_split.py``: ``composite_cardinality_cap`` -- ``0`` is a
-  legitimate "never use composite-key stratification" sentinel.
+- ``training/pipeline/_cross_sectional_composite_fe.py``: ``cross_sectional_neighbors_k`` -- ``0`` is a valid (if degenerate) neighbor count.
+- ``training/core/_phase_helpers_fit_split.py``: ``composite_cardinality_cap`` -- ``0`` is a legitimate "never use composite-key stratification" sentinel.
 """
 
 from __future__ import annotations
@@ -122,8 +117,7 @@ def test_cross_sectional_neighbors_k_zero_not_rewritten_to_default():
 
 
 def test_composite_cardinality_cap_zero_not_rewritten_to_default():
-    """composite_cardinality_cap=0 (deliberately disabling composite-key stratification) must be
-    honored, not silently rewritten to 200."""
+    """composite_cardinality_cap=0 (deliberately disabling composite-key stratification) must be honored, not silently rewritten to 200."""
     from types import SimpleNamespace
 
     split_config = SimpleNamespace(composite_cardinality_cap=0)

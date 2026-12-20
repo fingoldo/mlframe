@@ -1,24 +1,19 @@
 """Empirical conditional-independence check for ``odds_ratio_combine`` members.
 
-Log-odds summation (``odds_ratio_combine``) is only the correct combination rule when member
-sub-models are conditionally independent given y. When members instead carry substantially
-redundant signal (e.g. two sub-models both largely derived from the same upstream feature, or
-noisy near-duplicate re-estimates of the same latent effect), summing their logits double-counts
-that shared evidence -> systematically over-confident (too extreme) combined probabilities.
+Log-odds summation (``odds_ratio_combine``) is only the correct combination rule when member sub-models are conditionally independent given y. When members
+instead carry substantially redundant signal (e.g. two sub-models both largely derived from the same upstream feature, or noisy near-duplicate re-estimates of
+the same latent effect), summing their logits double-counts that shared evidence -> systematically over-confident (too extreme) combined probabilities.
 
-This module estimates that redundancy empirically from the member probabilities alone (no ground
-truth needed): for each member, correlate its logit against the leave-one-out mean logit of the
-OTHER members (their "consensus"). A genuinely conditionally-independent member's logit is only
-correlated with the other members' consensus through their shared dependence on y, which is a
-real but bounded effect; a redundant/near-duplicate member's logit tracks the consensus far more
-tightly because both are measuring (up to noise) the same underlying quantity.
+This module estimates that redundancy empirically from the member probabilities alone (no ground truth needed): for each member, correlate its logit against the
+leave-one-out mean logit of the OTHER members (their "consensus"). A genuinely conditionally-independent member's logit is only correlated with the other
+members' consensus through their shared dependence on y, which is a real but bounded effect; a redundant/near-duplicate member's logit tracks the consensus far
+more tightly because both are measuring (up to noise) the same underlying quantity.
 
 NOTE: naively regressing a member's logit on the consensus and looking at the RESIDUAL correlation
-(an earlier version of this check) does not work - for a clean near-duplicate case the consensus
-already explains nearly all of the shared factor, so the residual is left with only the (by
-construction independent) per-member noise and reports near-zero correlation despite the members
-being almost entirely redundant. The member-vs-consensus correlation itself (not its residual) is
-the quantity that actually separates redundant members from conditionally-independent ones.
+(an earlier version of this check) does not work - for a clean near-duplicate case the consensus already explains nearly all of the shared factor, so the
+residual is left with only the (by construction independent) per-member noise and reports near-zero correlation despite the members being almost entirely
+redundant. The member-vs-consensus correlation itself (not its residual) is the quantity that actually separates redundant members from
+conditionally-independent ones.
 """
 from __future__ import annotations
 
@@ -28,21 +23,16 @@ import numpy as np
 def _member_consensus_correlations(logits: np.ndarray) -> np.ndarray:
     """Per-member Pearson correlation between the member's logit and the leave-one-out mean logit of the rest.
 
-    Closed-form via sufficient statistics rather than a per-member O(n) Python loop: the leave-one-out mean
-    for member j, ``(row_sum - logits[:, j]) / (k - 1)``, is an affine function of ``logits[:, j]`` and the
-    row sum, so its correlation with ``logits[:, j]`` reduces to column sums/sums-of-squares plus a single
-    ``logits.T @ row_sum`` matrix-vector product - one BLAS-backed O(n*k) pass instead of k separate O(n)
-    reductions.
+    Closed-form via sufficient statistics rather than a per-member O(n) Python loop: the leave-one-out mean for member j, ``(row_sum - logits[:, j]) / (k - 1)``, is
+    an affine function of ``logits[:, j]`` and the row sum, so its correlation with ``logits[:, j]`` reduces to column sums/sums-of-squares plus a single ``logits.T
+    @ row_sum`` matrix-vector product - one BLAS-backed O(n*k) pass instead of k separate O(n) reductions.
     """
     n, k = logits.shape
-    # Centre each column ONCE before forming the sufficient statistics. Pearson correlation is
-    # translation-invariant and the leave-one-out identity above is translation-covariant, so the closed form
-    # and its single BLAS pass survive intact -- but `E[x^2] - E[x]^2` on uncentred logits does not. A
-    # near-saturated member (essentially the same confident logit on every row, +16.0 +- 1e-7 under the default
-    # clip) has mean_a**2 ~ 259 and a cancellation floor of 5.7e-14 against a true variance of ~1e-14, so
-    # `var_a` came out noise-signed; a negative one was clipped to 0.0 and the member reported a correlation of
-    # exactly 0.0. That INVERTS the diagnostic: the most redundant member possible is declared perfectly
-    # independent and survives any downstream pruning rule.
+    # Centre each column ONCE before forming the sufficient statistics. Pearson correlation is translation-invariant and the leave-one-out identity above is
+    # translation-covariant, so the closed form and its single BLAS pass survive intact -- but `E[x^2] - E[x]^2` on uncentred logits does not. A near-saturated member
+    # (essentially the same confident logit on every row, +16.0 +- 1e-7 under the default clip) has mean_a**2 ~ 259 and a cancellation floor of 5.7e-14 against a true
+    # variance of ~1e-14, so `var_a` came out noise-signed; a negative one was clipped to 0.0 and the member reported a correlation of exactly 0.0. That INVERTS the
+    # diagnostic: the most redundant member possible is declared perfectly independent and survives any downstream pruning rule.
     logits = logits - logits.mean(axis=0, keepdims=True)
     row_sum = logits.sum(axis=1)
     col_sum = logits.sum(axis=0)
@@ -62,9 +52,8 @@ def _member_consensus_correlations(logits: np.ndarray) -> np.ndarray:
     var_a = col_sumsq / n - mean_a * mean_a  # moment-ok: the columns were centred above, so mean_a is ~0 and nothing cancels
     var_b = sum_b2 / n - mean_b * mean_b  # moment-ok: built from the centred columns, mean_b is ~0
 
-    # A degenerate member is surfaced as NaN, not laundered into a clean 0.0 ("independent"). The variances are
-    # now centred, so a non-positive one means the member really is constant -- which is maximal redundancy, the
-    # opposite of what a 0.0 correlation says.
+    # A degenerate member is surfaced as NaN, not laundered into a clean 0.0 ("independent"). The variances are now centred, so a non-positive one means the member
+    # really is constant -- which is maximal redundancy, the opposite of what a 0.0 correlation says.
     var_prod = var_a * var_b
     degenerate = ~(var_prod > 0.0)
     denom = np.sqrt(np.where(degenerate, 1.0, var_prod))
@@ -78,8 +67,7 @@ def member_residual_correlation(member_probs: np.ndarray, clip: float = 1e-7) ->
     Parameters
     ----------
     member_probs
-        ``(n_samples, n_members)`` array of P(y=1) member estimates (same contract as
-        ``odds_ratio_combine``). Requires at least 2 members.
+        ``(n_samples, n_members)`` array of P(y=1) member estimates (same contract as ``odds_ratio_combine``). Requires at least 2 members.
     clip
         Probability clip applied before the logit transform (same default as ``odds_ratio_combine``).
 
@@ -88,10 +76,9 @@ def member_residual_correlation(member_probs: np.ndarray, clip: float = 1e-7) ->
     dict
         ``mean_abs_residual_correlation`` / ``max_abs_residual_correlation``: summary statistics over
         members of ``|corr(member_j_logit, leave_one_out_mean_logit_of_the_rest)|`` (0 = a member's
-        logit carries no linear relationship to what the other members already say, ~1 = the member
-        is essentially a redundant re-measurement of the same signal as the rest) used to flag
-        conditional-independence violations. ``per_member_consensus_correlation``: the raw signed
-        per-member ``(k,)`` correlation vector, for callers that want the detail.
+        logit carries no linear relationship to what the other members already say, ~1 = the member is essentially a redundant re-measurement of the same signal as the
+        rest) used to flag conditional-independence violations. ``per_member_consensus_correlation``: the raw signed per-member ``(k,)`` correlation vector, for callers
+        that want the detail.
     """
     p = np.asarray(member_probs, dtype=np.float64)
     if p.ndim != 2:

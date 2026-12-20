@@ -1,10 +1,9 @@
 """biz_value: robust order-statistic target encodings beat the plain-mean encoder on a HEAVY-TAILED per-category target.
 
 Synthetic: each category has a true center (the signal); the OBSERVED training y adds heavy-tailed (Student-t, df=1.5)
-contamination + outliers. A held-out set is scored against the CLEAN centers -- what a robust encoder should recover.
-The mean encoder is dragged around by the fat tails; the median / trimmed-mean encoders recover the center, so their
-OOS R^2 clears the mean encoder's by a wide margin. A regression that silently breaks the order-stat path (wrong stat,
-lost floor, leaked full-cell) collapses the delta and trips this test.
+contamination + outliers. A held-out set is scored against the CLEAN centers -- what a robust encoder should recover. The mean encoder is dragged around by the
+fat tails; the median / trimmed-mean encoders recover the center, so their OOS R^2 clears the mean encoder's by a wide margin. A regression that silently breaks
+the order-stat path (wrong stat, lost floor, leaked full-cell) collapses the delta and trips this test.
 
 Measured (seed 42, n=2000, K=25): mean R^2 0.532, median 0.964 (delta 0.432), trimmed_mean 0.922 (delta 0.390).
 Assertion floors sit ~30% below the measured deltas to absorb seed noise while still catching a real regression.

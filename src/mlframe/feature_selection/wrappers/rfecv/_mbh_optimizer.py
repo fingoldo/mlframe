@@ -3,20 +3,16 @@
 Carved out of ``_rfecv_fit``'s pre-while setup. Builds the
 ``MBHOptimizer`` instance with adaptive surrogate-model dispatch:
 
-* Default plotting mode is ``No`` (avoids blocking pytest / headless
-  runs on Qt event loops); user opts in via ``optimizer_plotting=``.
+* Default plotting mode is ``No`` (avoids blocking pytest / headless runs on Qt event loops); user opts in via ``optimizer_plotting=``.
 * Surrogate model is auto-picked by evaluation budget:
   budget <= mbh_adaptive_threshold (default 30) -> ``ETR n_estimators=20``
   budget 31..100                                -> ``CBQ iterations=50``
   budget > 100                                  -> ``CBQ iterations=150``
 * User overrides via ``optimizer_config={"model_name":..., "model_params": {...}}``.
 
-When ``top_predictors_search_method != ModelBasedHeuristic``, returns
-None (caller uses the non-MBH search path).
+When ``top_predictors_search_method != ModelBasedHeuristic``, returns None (caller uses the non-MBH search path).
 
-Re-imported at the parent's module bottom so historical
-``from ._fit import _build_mbh_optimizer`` keeps resolving
-transparently.
+Re-imported at the parent's module bottom so historical ``from ._fit import _build_mbh_optimizer`` keeps resolving transparently.
 """
 from __future__ import annotations
 
@@ -34,6 +30,7 @@ from mlframe.models.optimization import (
 )
 
 from .._enums import OptimumSearch
+from ._knobs import effective_knob
 
 logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
 
@@ -87,28 +84,22 @@ def _build_mbh_optimizer(self, *, original_features, max_refits, top_predictors_
         # Only fill iterations default when the user picked a CatBoost-family surrogate.
         if _model_name in ("CBQ", "CB") and "iterations" not in _user_model_params:
             _user_model_params["iterations"] = 50 if _max_evals_budget <= 100 else 150
-    # S9+S10: richer init design. The legacy single-seed
-    # ``seeded_inputs=[min(2, p)]`` left the surrogate flat for the first ~5
-    # iters (CB / ETR with 1 anchor predicts a constant). Auto-seed K anchors
-    # equidistant across [2, p] so the surrogate sees low+mid+high N quickly.
-    # Adaptive K based on p AND budget: extra seeds cost wall-time on tiny
-    # problems with cheap outer estimators (Ridge bench is 5% slower with K=5
-    # vs K=2 on p=15). Default 'auto':
+    # S9+S10: richer init design. The legacy single-seed ``seeded_inputs=[min(2, p)]`` left the surrogate flat for the first ~5 iters (CB / ETR with 1 anchor predicts
+    # a constant). Auto-seed K anchors equidistant across [2, p] so the surrogate sees low+mid+high N quickly. Adaptive K based on p AND budget: extra seeds cost
+    # wall-time on tiny problems with cheap outer estimators (Ridge bench is 5% slower with K=5 vs K=2 on p=15). Default 'auto':
     #   p <= 10                              : K = 2 (legacy + 1 anchor)
     #   10 < p <= 50 OR budget < 30 iters    : K = 3
     #   p > 50  AND budget >= 30 iters       : K = 5
     # Override via init_design_size=int (>=1) or None (legacy single seed).
     _p = len(original_features)
-    _init_size_param = getattr(self, "init_design_size", "auto")
+    _init_size_param = effective_knob(self, "init_design_size", "auto")
     if _init_size_param is None:
         _seeded = [min(2, _p)]
     else:
-        # Key the adaptive branch only on the 'auto' sentinel (or any non-int) so an explicit
-        # integer override - including the literal 5 that happens to equal the large-p auto K -
-        # falls through to the user-requested _K below instead of being silently re-derived.
+        # Key the adaptive branch only on the 'auto' sentinel (or any non-int) so an explicit integer override - including the literal 5 that happens to equal the large-p
+        # auto K - falls through to the user-requested _K below instead of being silently re-derived.
         if _init_size_param == "auto" or not isinstance(_init_size_param, int):
-            # 'auto': scale by p AND by evaluation budget so init-seed cost
-            # stays small relative to user-driven exploration.
+            # 'auto': scale by p AND by evaluation budget so init-seed cost stays small relative to user-driven exploration.
             if _p <= 10:
                 _K = 2
             elif _p <= 50 or _max_evals_budget < 30:
@@ -126,11 +117,10 @@ def _build_mbh_optimizer(self, *, original_features, max_refits, top_predictors_
                 _seeded = [2, *_seeded]
             _seeded = sorted(set(_seeded))[:_K]
 
-    # Thread RFECV's deterministic RNG into the optimizer. Without this the MBHOptimizer constructs its own
-    # ``np.random.default_rng(None)``, reseeding from system entropy on every instance - so two RFECV fits with the
-    # SAME random_state propose DIFFERENT candidate subsets (the surrogate's exploration sampling diverges), breaking
-    # the "same data + same random_state -> same support_" guarantee. Derive a stable child seed from self._rng so the
-    # optimizer seed co-varies with random_state but does not collide with the per-fold seeds drawn elsewhere.
+    # Thread RFECV's deterministic RNG into the optimizer. Without this the MBHOptimizer constructs its own ``np.random.default_rng(None)``, reseeding from system
+    # entropy on every instance - so two RFECV fits with the SAME random_state propose DIFFERENT candidate subsets (the surrogate's exploration sampling diverges),
+    # breaking the "same data + same random_state -> same support_" guarantee. Derive a stable child seed from self._rng so the optimizer seed co-varies with
+    # random_state but does not collide with the per-fold seeds drawn elsewhere.
     _opt_seed = int(self._rng.integers(0, 2**31 - 1)) if getattr(self, "_rng", None) is not None else None
 
     _mbh_kwargs = dict(

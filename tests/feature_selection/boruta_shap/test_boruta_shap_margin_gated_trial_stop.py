@@ -27,10 +27,9 @@ _PATIENCE = 25
 def _tail_dataset(n=3000, seed=0):
     """Strong signal + redundant copies + interaction operands (weak marginal) + pure noise.
 
-    Mirrors the fs_hybrid synth shape that produces a residual tentative tail: the interaction operands carry almost
-    no MARGINAL signal (only z4*z5 enters the logit), so their hit-rate hovers near 0.5 and the binomial test parks
-    them permanently between accept and reject -> a tail the all-decided stop never clears. n is large enough that
-    this tail is stable (at small n the tail features get rejected outright and there is nothing to reclaim)."""
+    Mirrors the fs_hybrid synth shape that produces a residual tentative tail: the interaction operands carry almost no MARGINAL signal (only z4*z5 enters the
+    logit), so their hit-rate hovers near 0.5 and the binomial test parks them permanently between accept and reject -> a tail the all-decided stop never clears. n
+    is large enough that this tail is stable (at small n the tail features get rejected outright and there is nothing to reclaim)."""
     rng = np.random.default_rng(seed)
     z = rng.standard_normal((n, 8))
     logit = (
@@ -101,12 +100,11 @@ def test_margin_gated_stop_is_decision_equivalent_and_saves_trials():
     """ON vs OFF margin-gated stop: it must be decision-equivalent to running the full cap -- identical accepted set
     (the load-bearing output) and a near-identical rejected set (Jaccard >= 0.84) -- and must never run MORE trials.
 
-    The earlier version additionally required the OFF run to BURN the cap with a residual tentative tail. That tail
-    was an artifact of a reject-side calibration bug in ``test_features`` (the reject binomial test shared the accept
-    side's tiny ``null_hit_p``, so at the near-MAX-shadow gate it could never reject and every weak/noise column
-    lingered tentative forever). With the reject side corrected (classic p=0.5 reference) the bed resolves before the
-    cap, so there is no perpetual tail to reclaim; this test now pins the decision-equivalence + no-extra-trials
-    invariant, which is what callers actually rely on. The opt-in feature is kept (REJECTED-not-DELETED)."""
+    The earlier version additionally required the OFF run to BURN the cap with a residual tentative tail. That tail was an artifact of a reject-side calibration bug
+    in ``test_features`` (the reject binomial test shared the accept side's tiny ``null_hit_p``, so at the near-MAX-shadow gate it could never reject and every
+    weak/noise column lingered tentative forever). With the reject side corrected (classic p=0.5 reference) the bed resolves before the cap, so there is no
+    perpetual tail to reclaim; this test now pins the decision-equivalence + no-extra-trials invariant, which is what callers actually rely on. The opt-in feature
+    is kept (REJECTED-not-DELETED)."""
     pytest.importorskip("sklearn")
     X, y = _tail_dataset(seed=0)
 
@@ -164,9 +162,8 @@ def test_shipped_rule_is_margin_gated_not_naive():
     assert _naive_accepted_set_stable(accepted_history, patience) is True
 
     iteration = 20
-    # hits[1] = 16/20 -> corrected accept p-value 0.0591: NOT yet decided (>= pvalue=0.05) but WITHIN margin of the
-    # accept threshold (< 0.15), so it can still cross in the next few trials. The safe rule must REFUSE to stop
-    # here; the naive rule (plateau only) would wrongly stop and lock the current accepted set.
+    # hits[1] = 16/20 -> corrected accept p-value 0.0591: NOT yet decided (>= pvalue=0.05) but WITHIN margin of the accept threshold (< 0.15), so it can still cross
+    # in the next few trials. The safe rule must REFUSE to stop here; the naive rule (plateau only) would wrongly stop and lock the current accepted set.
     hits = np.array([10.0, 16.0])
     tentative_idx = [1]
     assert _tentative_near_boundary(hits, tentative_idx, iteration, n_tests, pvalue=pvalue, margin=margin) is True

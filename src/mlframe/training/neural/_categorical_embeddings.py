@@ -93,9 +93,8 @@ class CategoricalEmbedding(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Embed the leading ``n_cat`` code columns of ``x`` and concatenate with the untouched trailing numeric columns.
 
-        Codes are cast to ``long`` and clamped to ``[0, cardinality]`` so an unseen-at-fit or out-of-range code lands
-        on the reserved last embedding row instead of raising ``IndexError`` at inference time. Negative and NaN codes also map
-        to that reserved row rather than aliasing category 0.
+        Codes are cast to ``long`` and clamped to ``[0, cardinality]`` so an unseen-at-fit or out-of-range code lands on the reserved last embedding row instead of
+        raising ``IndexError`` at inference time. Negative and NaN codes also map to that reserved row rather than aliasing category 0.
         """
         if x.dim() != 2:
             raise ValueError(f"CategoricalEmbedding expects 2-D input (N, D); got shape {tuple(x.shape)}")

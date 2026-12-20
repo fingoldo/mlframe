@@ -129,34 +129,25 @@ class TestHermiteInjectionWiring:
 
 # ----------------------------------------------------------------------
 # REAL END-TO-END biz_val that the historical test suite was missing:
-# MRMR.fit on a TRULY pair-FE-amenable synthetic (XOR) MUST produce at
-# least one engineered column in ``_engineered_features_`` AND that
-# column must come from the Hermite pipeline (name starts with
-# ``_polynom_``). Without this assertion the entire Hermite optimisation
-# loop is a (very expensive) NO-OP and the test suite is blind to it --
-# exactly the production TVT failure mode the user surfaced (2026-05).
+# MRMR.fit on a TRULY pair-FE-amenable synthetic (XOR) MUST produce at least one engineered column in ``_engineered_features_`` AND that column must come from the
+# Hermite pipeline (name starts with ``_polynom_``). Without this assertion the entire Hermite optimisation loop is a (very expensive) NO-OP and the test suite is
+# blind to it -- exactly the production TVT failure mode the user surfaced (2026-05).
 # ----------------------------------------------------------------------
 
 
 class TestHermiteIntegrationEndToEnd:
     """The TRUE end-to-end biz_val that the historical test suite was missing.
 
-    Pre-fix the Hermite optimisation produced ``best_res`` and discarded
-    it; the existing biz_val tests covered only ``optimise_hermite_pair``
-    in isolation (component test), never asserting that MRMR.fit ACTUALLY
-    delivers engineered columns into ``_engineered_features_``. This file
-    fills that gap.
+    Pre-fix the Hermite optimisation produced ``best_res`` and discarded it; the existing biz_val tests covered only ``optimise_hermite_pair`` in isolation
+    (component test), never asserting that MRMR.fit ACTUALLY delivers engineered columns into ``_engineered_features_``. This file fills that gap.
 
     Caveat: MRMR's pair-FE pipeline depends on multiple pre-conditions
-    (screen_predictors keeping >= 2 features, pair-MI > indiv-MI-sum
-    gate, fe_max_pair_features quota, ...). On purely-orthogonal-XOR
-    synthetics the screening rejects features with zero individual MI
-    before pairs are even computed -- so the end-to-end fires only on
-    targets where individual signal exists AND pair-FE adds value.
+    (screen_predictors keeping >= 2 features, pair-MI > indiv-MI-sum gate, fe_max_pair_features quota, ...). On purely-orthogonal-XOR synthetics the screening
+    rejects features with zero individual MI before pairs are even computed -- so the end-to-end fires only on targets where individual signal exists AND pair-FE
+    adds value.
 
-    The REAL production validation is the user's TVT run: the log line
-    ``Polynomial-pair FE injected new feature '_polynom_...'`` is the
-    gold-standard assertion that the loop closed correctly.
+    The REAL production validation is the user's TVT run: the log line ``Polynomial-pair FE injected new feature '_polynom_...'`` is the gold-standard assertion
+    that the loop closed correctly.
     """
 
     def test_hermite_block_runs_without_crash_with_smart_polynom(self) -> None:
@@ -191,16 +182,12 @@ class TestHermiteIntegrationEndToEnd:
         )
         m.fit(df, y)
 
-        # Smoke: support_ set, no exception. The fact that we reach this
-        # assertion means the new injection branch (line ~1788-1860 of
-        # mrmr.py) executed without raising.
+        # Smoke: support_ set, no exception. The fact that we reach this assertion means the new injection branch (line ~1788-1860 of mrmr.py) executed without raising.
         assert hasattr(m, "support_")
-        # If the Hermite block fired AND a pair cleared the engineered-MI
-        # gate, ``_hermite_features_`` is non-empty AND each name is in
-        # ``_engineered_features_``. We don't gate on non-empty here
-        # (MRMR pair-MI gates may not pass), but if it IS non-empty the
-        # invariant must hold.
-        injected = getattr(m, "_hermite_features_", []) or []
-        assert len(injected) > 0
-        for entry in injected:
-            assert entry["name"] in m._engineered_features_, f"Hermite-injected name {entry['name']!r} missing from _engineered_features_"
+        # ``_hermite_features_`` records every column the block INJECTED, survivors or not (see test_hermite_features_metadata_shape); ``_engineered_features_`` holds
+        # the survivors, so a polynom column in the output must be one the block injected. A later stage may replace an injected column (here the log-additive form of
+        # the same two operands can win), so injected names are not all survivors.
+        injected = {entry["name"] for entry in getattr(m, "_hermite_features_", []) or []}
+        assert injected, "the Hermite block must inject at least one column on this pair-amenable target"
+        polynom_survivors = {n for n in (m._engineered_features_ or []) if str(n).startswith("_polynom_")}
+        assert polynom_survivors <= injected, f"polynom column(s) {sorted(polynom_survivors - injected)} in the output were never recorded as injected"

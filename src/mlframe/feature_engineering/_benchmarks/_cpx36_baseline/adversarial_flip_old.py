@@ -88,8 +88,7 @@ def compute_adversarial_flip_features(
             orig_class = None  # for regression we compare pred-shift magnitude
 
         n_q = Xq_s.shape[0]
-        # For each row, compute per-feature minimum scale that flips.
-        # We try scales in _SCALES (0.5σ, 1σ, 2σ) in ±directions. Record smallest scale that flips.
+        # For each row, compute per-feature minimum scale that flips. We try scales in _SCALES (0.5σ, 1σ, 2σ) in ±directions. Record smallest scale that flips.
         flip_dists = np.full((n_q, d), 2.5, dtype=np.float32)  # default = "no flip within 2σ"
         for j in range(d):
             for scale in _SCALES:

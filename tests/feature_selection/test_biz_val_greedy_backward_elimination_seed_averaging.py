@@ -1,9 +1,8 @@
 """biz_value test for the opt-in ``n_repeats`` seed-averaging extension to ``greedy_backward_elimination``.
 
 Gap: with a single CV run per removal decision, the accept/reject delta for a borderline feature is itself
-noisy -- across repeated top-level runs (different CV shuffles) the same weak-but-real feature can be kept
-in some runs and wrongly dropped in others, purely because one split happened to make its marginal
-contribution look negative. Averaging the removal delta across ``n_repeats`` independently-shuffled splits
+noisy -- across repeated top-level runs (different CV shuffles) the same weak-but-real feature can be kept in some runs and wrongly dropped in others, purely
+because one split happened to make its marginal contribution look negative. Averaging the removal delta across ``n_repeats`` independently-shuffled splits
 before deciding should make that "keep the weak signal feature" decision land correctly far more often.
 """
 
@@ -29,10 +28,9 @@ def _make_borderline_regression(n: int, weak_coef: float, noise_scale: float, se
 
 
 def test_biz_val_greedy_backward_elimination_seed_averaging_more_consistent_than_single_run():
-    # 2 strong features drown out "weak"'s small, real contribution on a tiny 2-fold split, so a SINGLE
-    # noisy CV run frequently (mis)judges dropping "weak" as an improvement; averaging over several
-    # independently-shuffled splits before deciding should surface its real, if small, contribution far
-    # more consistently. Both X/y and every CV seed are fixed, so the counts below are deterministic.
+    # 2 strong features drown out "weak"'s small, real contribution on a tiny 2-fold split, so a SINGLE noisy CV run frequently (mis)judges dropping "weak" as an
+    # improvement; averaging over several independently-shuffled splits before deciding should surface its real, if small, contribution far more consistently. Both
+    # X/y and every CV seed are fixed, so the counts below are deterministic.
     """Biz val greedy backward elimination seed averaging more consistent than single run."""
     n_trials = 10
     X, y = _make_borderline_regression(n=30, weak_coef=0.45, noise_scale=2.0, seed=7)

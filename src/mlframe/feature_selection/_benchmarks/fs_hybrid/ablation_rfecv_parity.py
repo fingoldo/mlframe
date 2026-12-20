@@ -1,21 +1,17 @@
 """Why does RFECV solve parity when nothing else does -- the search, or the estimator inside it?
 
-On the SCM three-way parity bed, `rfecv` recovers the answer key perfectly and identically on all twenty
-seeds while every other arm sits at chance with a stability index near zero. That is the sharpest separation
-in the benchmark and, as it stands, an unexplained one. Two mechanisms could produce it and they carry
-opposite lessons:
+On the SCM three-way parity bed, `rfecv` recovers the answer key perfectly and identically on all twenty seeds while every other arm sits at chance with a
+stability index near zero. That is the sharpest separation in the benchmark and, as it stands, an unexplained one. Two mechanisms could produce it and they
+carry opposite lessons:
 
-* **the search**: evaluating SUBSETS against held-out score, rather than ranking columns one at a time, is
-  what finds a structure no single column shows. If so, any wrapper should do it and the recommendation is
-  "wrap something" regardless of what is inside.
-* **the estimator**: the gradient-boosted tree inside this RFECV can represent a three-way interaction, so
-  the subsets containing the operands score better and the search follows. If so, the recommendation is
-  "wrap a model that can represent the structure you are looking for", and wrapping a linear model would
-  find nothing.
+* **the search**: evaluating SUBSETS against held-out score, rather than ranking columns one at a time, is what finds a structure no single column shows. If so,
+  any wrapper should do it and the recommendation is "wrap something" regardless of what is inside.
+* **the estimator**: the gradient-boosted tree inside this RFECV can represent a three-way interaction, so the subsets containing the operands score better and
+  the search follows. If so, the recommendation is "wrap a model that can represent the structure you are looking for", and wrapping a linear model would find
+  nothing.
 
-The ablation swaps only the inner estimator, holding the search, the budget, the data and the seeds fixed.
-A linear inner model cannot represent parity at all, so it separates the two explanations cleanly: if
-recovery survives the swap the search is doing the work, and if it collapses the estimator is.
+The ablation swaps only the inner estimator, holding the search, the budget, the data and the seeds fixed. A linear inner model cannot represent parity at all,
+so it separates the two explanations cleanly: if recovery survives the swap the search is doing the work, and if it collapses the estimator is.
 
     python -m mlframe.feature_selection._benchmarks.fs_hybrid.ablation_rfecv_parity --seeds 10
 """

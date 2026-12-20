@@ -2,63 +2,46 @@
 
 Layer 25 biz_value: HYBRID FE SCALE + EDGE CASES + PERF GATES.
 
-Layers 21-24 pinned the hybrid orthogonal-polynomial FE pipeline
-(``fe_hybrid_orth_enable=True``) on small, clean, in-distribution
-scenarios. This layer pressure-tests the same code path against the
-edge cases real production frames present:
+Layers 21-24 pinned the hybrid orthogonal-polynomial FE pipeline (``fe_hybrid_orth_enable=True``) on small, clean, in-distribution scenarios. This layer
+pressure-tests the same code path against the edge cases real production frames present:
 
 A. **Scale**: p=200 source columns, ``MRMR.fit`` with hybrid must
-   complete and produce a bounded support. Most columns are pure noise; only
-   3 carry signal. The hybrid path must still recover the signal AND keep
-   the cross-basis pool bounded (pair-cross enumeration is capped by ``top_pair_seed_k``).
+   complete and produce a bounded support. Most columns are pure noise; only 3 carry signal. The hybrid path must still recover the signal AND keep the cross-basis
+   pool bounded (pair-cross enumeration is capped by ``top_pair_seed_k``).
 
 B. **Basis auto-routing edge cases**: hybrid's ``basis='auto'`` routes
    per-column via ``basis_route_by_moments``. The contract pins:
 
-   - very small n (n=50): doesn't crash; ``basis_route_by_moments``
-     returns ``chebyshev`` as the empirical fallback.
+   - very small n (n=50): doesn't crash; ``basis_route_by_moments`` returns ``chebyshev`` as the empirical fallback.
    - heavy-tailed positive (lognormal): routes to ``laguerre`` (one-sided
      + skew>1.5).
    - bimodal (mixture of two Gaussians): routes to ``chebyshev``
      (bounded interpretation -- the empirical |skew| of a balanced
-     mixture is ~0, kurt_excess is negative, range/std around 4, the
-     auto router falls through to the chebyshev "never bad" fallback).
-   - already-binned int column (10 unique values, ints): silently
-     accepted (it's still numeric) but the auto router uses the
-     standard moment fingerprint; downstream MI scoring naturally
-     deprioritises it because the basis expansion of a low-cardinality
-     integer feature has very low marginal entropy.
+     mixture is ~0, kurt_excess is negative, range/std around 4, the auto router falls through to the chebyshev "never bad" fallback).
+   - already-binned int column (10 unique values, ints): silently accepted (it's still numeric) but the auto router uses the standard moment fingerprint;
+     downstream MI scoring naturally deprioritises it because the basis expansion of a low-cardinality integer feature has very low marginal entropy.
 
 C. **Interaction with the existing polynom_pair FE step**:
 
-   - ``fe_hybrid_orth_enable=True`` + ``fe_smart_polynom_iters=0``
-     (default): only hybrid runs.
+   - ``fe_hybrid_orth_enable=True`` + ``fe_smart_polynom_iters=0`` (default): only hybrid runs.
    - ``fe_hybrid_orth_enable=True`` + ``fe_smart_polynom_iters=200``:
-     BOTH FE paths run -- the hybrid columns appear in the augmented
-     frame BEFORE screen_predictors, the polynom_pair step can still
-     add its own columns later. No double-counting: hybrid never emits
-     the polynom_pair's CMA-ES-learned coefficient columns.
+     BOTH FE paths run -- the hybrid columns appear in the augmented frame BEFORE screen_predictors, the polynom_pair step can still add its own columns later. No
+     double-counting: hybrid never emits the polynom_pair's CMA-ES-learned coefficient columns.
    - ``fe_hybrid_orth_enable=False`` + ``fe_smart_polynom_iters=200``:
      only polynom_pair runs (no ``__He`` or ``*`` columns in support).
 
 D. **NaN / inf handling in source columns**:
 
-   - 5% NaN in one source column: hybrid does not crash; the existing
-     code uses ``np.nanmean`` to fill before basis evaluation.
-   - +inf in one source column: hybrid does not crash; the ``isfinite``
-     filter and the fallback nanmean handle it.
+   - 5% NaN in one source column: hybrid does not crash; the existing code uses ``np.nanmean`` to fill before basis evaluation.
+   - +inf in one source column: hybrid does not crash; the ``isfinite`` filter and the fallback nanmean handle it.
    - all-NaN column: silently skipped (no basis emitted, no crash).
 
 E. **MRMR's cardinality-bias pre-screen interaction with hybrid
-   columns**: the screen_predictors pre-filter refuses columns with
-   ``nbins_x * nbins_y > 0.5 * n`` cells (Layer 10 user_id hijack
-   guard). Hybrid columns are continuous, so they get quantile-binned to
-   ``quantization_nbins`` cells (default 10) -- well under the 0.5*n
-   threshold for any realistic n. The contract pins that hybrid winners
-   do reach the support and are not rejected by the cardinality gate.
+   columns**: the screen_predictors pre-filter refuses columns with ``nbins_x * nbins_y > 0.5 * n`` cells (Layer 10 user_id hijack guard). Hybrid columns are
+   continuous, so they get quantile-binned to ``quantization_nbins`` cells (default 10) -- well under the 0.5*n threshold for any realistic n. The contract pins
+   that hybrid winners do reach the support and are not rejected by the cardinality gate.
 
-NEVER xfail. If something crashes, fix prod (or surface as a documented
-bug); never wrap edge cases in pytest.raises just to "pass".
+NEVER xfail. If something crashes, fix prod (or surface as a documented bug); never wrap edge cases in pytest.raises just to "pass".
 """
 
 from __future__ import annotations
@@ -76,20 +59,16 @@ SEEDS = (1, 7, 13)  # Reduced from 5 for the heavier scale scenarios.
 
 
 def _mrmr_kw(**overrides):
-    """Common MRMR knobs that keep the run cheap, deterministic, and
-    isolate the hybrid stage from other auto-wired interactions (DCD,
-    cluster aggregate, friend graph) so the contract measures hybrid FE
-    alone.
+    """Common MRMR knobs that keep the run cheap, deterministic, and isolate the hybrid stage from other auto-wired interactions (DCD, cluster aggregate, friend graph)
+    so the contract measures hybrid FE alone.
     """
     base = dict(
         verbose=0,
         interactions_max_order=1,
-        # This helper used fe_max_steps=0 to mean "don't run the polynom_pair step". That is no longer what the
-        # knob means: fe_max_steps=0 is now the unconditional "no feature engineering at all" contract, which
-        # also suppresses the univariate-basis and hybrid-orth stages these tests exist to measure - every
-        # assertion below would then reduce to "the support is raw-only". Pair suppression is expressed by the
-        # knobs that actually name it (fe_smart_polynom_iters=0 / fe_hybrid_orth_pair_enable=False), which the
-        # callers already pass; this only restores the minimum budget the stage under test needs to run.
+        # This helper used fe_max_steps=0 to mean "don't run the polynom_pair step". That is no longer what the knob means: fe_max_steps=0 is now the unconditional "no
+        # feature engineering at all" contract, which also suppresses the univariate-basis and hybrid-orth stages these tests exist to measure - every assertion below
+        # would then reduce to "the support is raw-only". Pair suppression is expressed by the knobs that actually name it (fe_smart_polynom_iters=0 /
+        # fe_hybrid_orth_pair_enable=False), which the callers already pass; this only restores the minimum budget the stage under test needs to run.
         fe_max_steps=1,
         dcd_enable=False,
         cluster_aggregate_enable=False,
@@ -129,9 +108,8 @@ def _fit_mrmr(X, y, *, hybrid: bool, pair: bool = True, **extra):
 
 
 def _build_p200_with_signal(seed: int, n: int = 2000, p: int = 200):
-    """p=200 frame: signal columns ``signal_quad`` (He_2 target) and a
-    cross pair ``cross_a * cross_b`` (XOR-like), 197 pure-noise nuisance
-    columns. Hybrid must still recover signal and complete.
+    """p=200 frame: signal columns ``signal_quad`` (He_2 target) and a cross pair ``cross_a * cross_b`` (XOR-like), 197 pure-noise nuisance columns. Hybrid must still
+    recover signal and complete.
     """
     rng = np.random.default_rng(seed)
     cols: dict = {}
@@ -163,15 +141,10 @@ class TestScaleP200:
         # deterministically by the cross-basis pool cap in A.3 rather than by a wall-clock budget.
         assert len(sup) > 0
 
-        # Contract A.2: signal IS recovered in some form. The true
-        # signals are signal_quad (raw OR via He_2) and the cross-basis
-        # term cross_a * cross_b (raw cross_a/cross_b OR via the
-        # engineered cross-basis column). Recovering either source-side
-        # raw column OR an engineered derivative proves the pipeline
-        # routes signal to the support at p=200. At p=200 the uplift
-        # gate can be marginal (raw signal_quad MI 0.16, He_2 MI 0.17;
-        # uplift 1.04, under the 1.05 default), so the contract is on
-        # SIGNAL RECOVERY not engineered-column presence.
+        # Contract A.2: signal IS recovered in some form. The true signals are signal_quad (raw OR via He_2) and the cross-basis term cross_a * cross_b (raw
+        # cross_a/cross_b OR via the engineered cross-basis column). Recovering either source-side raw column OR an engineered derivative proves the pipeline routes
+        # signal to the support at p=200. At p=200 the uplift gate can be marginal (raw signal_quad MI 0.16, He_2 MI 0.17; uplift 1.04, under the 1.05 default), so the
+        # contract is on SIGNAL RECOVERY not engineered-column presence.
         signal_in_support = any(c in sup for c in ("signal_quad", "cross_a", "cross_b")) or any(
             ("signal_quad" in c) or ("cross_a" in c) or ("cross_b" in c) for c in sup
         )
@@ -183,10 +156,8 @@ class TestScaleP200:
             f"column frame."
         )
 
-        # Contract A.3: the cross-basis pair pool is bounded by
-        # top_pair_seed_k=4 by default, so we should NOT see a
-        # combinatorial explosion of cross-basis columns even with
-        # p=200. <=20 cross-basis cols on the augmented frame.
+        # Contract A.3: the cross-basis pair pool is bounded by top_pair_seed_k=4 by default, so we should NOT see a combinatorial explosion of cross-basis columns even
+        # with p=200. <=20 cross-basis cols on the augmented frame.
         appended_engineered = list(m.hybrid_orth_features_)
         cross_appended = [c for c in appended_engineered if "*" in c]
         assert len(cross_appended) <= 20, (
@@ -205,9 +176,8 @@ class TestBasisAutoRoutingEdges:
     """basis='auto' routing edge cases: very small n, heavy-tailed, bimodal, and already-binned int columns."""
 
     def test_small_n_does_not_crash(self):
-        """n=50 is below the ``basis_route_by_moments`` 30-sample floor in
-        the original; auto-router should return ``chebyshev`` directly
-        and the basis evaluation must succeed.
+        """n=50 is below the ``basis_route_by_moments`` 30-sample floor in the original; auto-router should return ``chebyshev`` directly and the basis evaluation must
+        succeed.
         """
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             generate_univariate_basis_features,
@@ -216,19 +186,15 @@ class TestBasisAutoRoutingEdges:
         rng = np.random.default_rng(0)
         X = pd.DataFrame({"a": rng.standard_normal(50), "b": rng.uniform(0, 1, 50)})
         out = generate_univariate_basis_features(X, degrees=(2, 3), basis="auto")
-        # Names follow the chebyshev code "T" when auto-routing the
-        # small sample.
+        # Names follow the chebyshev code "T" when auto-routing the small sample.
         assert (
             not out.empty
         ), "B small-n: generate_univariate_basis_features returned empty DataFrame on n=50; should fall back to chebyshev and emit per-column T_2/T_3."
-        # Verify the emitted columns are finite (no NaN/inf leaking
-        # through from the preprocess + polyeval path on small n).
+        # Verify the emitted columns are finite (no NaN/inf leaking through from the preprocess + polyeval path on small n).
         assert np.isfinite(out.to_numpy()).all(), "B small-n: small-n basis output contains non-finite values."
 
     def test_lognormal_routes_to_laguerre(self):
-        """Lognormal x has positive skew (>1.5) and one-sided support
-        (x>=0). Auto-router must pick laguerre.
-        """
+        """Lognormal x has positive skew (>1.5) and one-sided support (x>=0). Auto-router must pick laguerre."""
         from mlframe.feature_selection.filters.hermite_fe import (
             basis_route_by_moments,
         )
@@ -244,12 +210,9 @@ class TestBasisAutoRoutingEdges:
 
     def test_bimodal_routes_to_bounded_basis(self):
         """50/50 mixture of N(-3,0.5) and N(+3,0.5). |skew| is near zero
-        (balanced), excess kurtosis is negative, range/std is ~3.5 (under
-        4). Auto-router falls through to chebyshev (the bounded
-        fallback). Pinning chebyshev is too brittle for a stochastic
-        mixture; pin "not hermite" (hermite assumes near-Gaussian; the
-        mixture is decidedly NOT near-Gaussian) and "not laguerre" (no
-        one-sided support).
+        (balanced), excess kurtosis is negative, range/std is ~3.5 (under 4). Auto-router falls through to chebyshev (the bounded fallback). Pinning chebyshev is too
+        brittle for a stochastic mixture; pin "not hermite" (hermite assumes near-Gaussian; the mixture is decidedly NOT near-Gaussian) and "not laguerre" (no one-sided
+        support).
         """
         from mlframe.feature_selection.filters.hermite_fe import (
             basis_route_by_moments,
@@ -272,10 +235,8 @@ class TestBasisAutoRoutingEdges:
         )
 
     def test_already_binned_int_column_handled(self):
-        """Integer column with low cardinality. The basis pipeline must
-        not crash; it should treat the column as numeric and emit basis
-        evaluations. The resulting columns may have low MI, but that's a
-        downstream filter, not a hybrid-side rejection.
+        """Integer column with low cardinality. The basis pipeline must not crash; it should treat the column as numeric and emit basis evaluations. The resulting columns
+        may have low MI, but that's a downstream filter, not a hybrid-side rejection.
         """
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             generate_univariate_basis_features,
@@ -296,14 +257,12 @@ class TestBasisAutoRoutingEdges:
 
 
 def _build_quadratic_for_fe_interaction(seed: int, n: int = 2000):
-    """Quadratic signal: y = sign(x1^2 - 1) + noise + 4 noise columns.
-    Used to verify the hybrid + polynom_pair interaction matrix.
+    """Quadratic signal: y = sign(x1^2 - 1) + noise + 4 noise columns. Used to verify the hybrid + polynom_pair interaction matrix.
 
     n=2000 chosen empirically: at n=1500 raw x1 already has MI=0.49 to y
     (because |x1|>1 is correlated with y), so x1__He2 uplift sits at
-    ~1.04, just below the default ``min_uplift=1.05`` gate, and the
-    quadratic detector misses the support. n=2000 pushes the uplift to
-    ~1.10 across all calibration seeds.
+    ~1.04, just below the default ``min_uplift=1.05`` gate, and the quadratic detector misses the support. n=2000 pushes the uplift to ~1.10 across all calibration
+    seeds.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
@@ -325,33 +284,22 @@ class TestInteractionWithPolynomPair:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_hybrid_only_when_smart_polynom_iters_zero(self, seed):
-        """Default smart_polynom_iters=0: a univariate ``x1`` basis feature
-        recovers the quadratic, with NO polynom_pair step.
+        """Default smart_polynom_iters=0: a univariate ``x1`` basis feature recovers the quadratic, with NO polynom_pair step.
 
-        2026-06-03: this contract originally pinned ``x1__He2`` specifically.
-        With ADAPTIVE-FREQUENCY Fourier default-ON, the binarised quadratic
-        ``y = sign(x1^2 - 1)`` -- a sharp even step that NO low-degree smooth
-        basis absorbs in the linear-usability sense -- is recovered far better
-        by the held-out-validated adaptive Fourier sin/cos pairs (support LogReg
-        AUC ~0.99 vs raw x1 ~0.52) than by the single He2 column, so the MRMR
-        screen now prefers the Fourier representation (the project's
-        MI-vs-linear-usability principle: He2 wins only under monotone-invariant
-        plug-in MI, the Fourier pair wins on actual linear usability). The
-        contract is reframed to its true intent: a univariate ``x1__*`` basis
-        feature must recover the quadratic, and NO pair (hermite) recipe is
-        built when ``fe_smart_polynom_iters=0``. Verified: the support recovers
-        the signal at AUC ~0.99 across all seeds.
+        2026-06-03: this contract originally pinned ``x1__He2`` specifically. With ADAPTIVE-FREQUENCY Fourier default-ON, the binarised quadratic ``y = sign(x1^2 - 1)``
+        -- a sharp even step that NO low-degree smooth basis absorbs in the linear-usability sense -- is recovered far better by the held-out-validated adaptive Fourier
+        sin/cos pairs (support LogReg AUC ~0.99 vs raw x1 ~0.52) than by the single He2 column, so the MRMR screen now prefers the Fourier representation (the project's
+        MI-vs-linear-usability principle: He2 wins only under monotone-invariant plug-in MI, the Fourier pair wins on actual linear usability). The contract is reframed
+        to its true intent: a univariate ``x1__*`` basis feature must recover the quadratic, and NO pair (hermite) recipe is built when ``fe_smart_polynom_iters=0``.
+        Verified: the support recovers the signal at AUC ~0.99 across all seeds.
         """
         X, y = _build_quadratic_for_fe_interaction(seed)
-        # Default smart_polynom_iters is 0; pass fe_max_steps=0 too to
-        # ensure no polynom_pair step runs even if iters changes default.
+        # Default smart_polynom_iters is 0; pass fe_max_steps=0 too to ensure no polynom_pair step runs even if iters changes default.
         m = _fit_mrmr(X, y, hybrid=True, pair=False, fe_smart_polynom_iters=0)
         sup = list(m.get_feature_names_out())
-        # A univariate x1 basis feature (He2 / L2 / Fourier sin/cos ...) must
-        # recover the quadratic.
+        # A univariate x1 basis feature (He2 / L2 / Fourier sin/cos ...) must recover the quadratic.
         assert any(str(c).startswith("x1__") for c in sup), f"C hybrid-only seed={seed}: a univariate x1__* basis feature must recover the quadratic; got {sup}"
-        # No polynom_pair recipe with fe_smart_polynom_iters=0 (the original
-        # "only hybrid columns, no pair" intent).
+        # No polynom_pair recipe with fe_smart_polynom_iters=0 (the original "only hybrid columns, no pair" intent).
         recipes = getattr(m, "_engineered_recipes_", []) or []
         assert not any(
             getattr(r, "kind", None) == "hermite_pair" for r in recipes
@@ -359,13 +307,9 @@ class TestInteractionWithPolynomPair:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_default_recovers_univariate_without_explicit_hybrid(self, seed):
-        """2026-06-02: with univariate-basis FE default-ON, the DEFAULT (no
-        explicit hybrid opt-in, no polynom_pair iters) RECOVERS the univariate
-        quadratic via an ``x1`` basis feature (``x1__He2`` / ``x1__T2``) -- the
-        win that previously required the hybrid opt-in. (Was a "pure baseline
-        emits no engineered columns" control; the univariate-basis stage is now a
-        default FE, so the genuine no-FE control sets
-        ``fe_univariate_basis_enable=False`` -- see
+        """2026-06-02: with univariate-basis FE default-ON, the DEFAULT (no explicit hybrid opt-in, no polynom_pair iters) RECOVERS the univariate quadratic via an ``x1``
+        basis feature (``x1__He2`` / ``x1__T2``) -- the win that previously required the hybrid opt-in. (Was a "pure baseline emits no engineered columns" control; the
+        univariate-basis stage is now a default FE, so the genuine no-FE control sets ``fe_univariate_basis_enable=False`` -- see
         ``test_no_fe_baseline_emits_nothing``.)"""
         X, y = _build_quadratic_for_fe_interaction(seed)
         m = _fit_mrmr(X, y, hybrid=False, fe_smart_polynom_iters=0)
@@ -376,8 +320,7 @@ class TestInteractionWithPolynomPair:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_no_fe_baseline_emits_nothing(self, seed):
-        """Genuine no-FE control: hybrid OFF, polynom OFF, AND univariate-basis
-        OFF -> only raw columns, no engineered __He / __T / * columns."""
+        """Genuine no-FE control: hybrid OFF, polynom OFF, AND univariate-basis OFF -> only raw columns, no engineered __He / __T / * columns."""
         X, y = _build_quadratic_for_fe_interaction(seed)
         m = _fit_mrmr(X, y, hybrid=False, fe_smart_polynom_iters=0, fe_univariate_basis_enable=False)
         sup = list(m.get_feature_names_out())
@@ -428,17 +371,12 @@ class TestNanInfHandling:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_5pct_nan_does_not_crash(self, seed):
-        """5% NaN in a source column. Hybrid path uses nanmean fill
-        inside ``generate_univariate_basis_features``; must complete
-        without exception AND still recover the quadratic via an x1 basis
-        feature.
+        """5% NaN in a source column. Hybrid path uses nanmean fill inside ``generate_univariate_basis_features``; must complete without exception AND still recover the
+        quadratic via an x1 basis feature.
 
-        2026-06-03: marker reframed from the specific ``x1__He2`` to any
-        ``x1__*`` basis feature -- with adaptive Fourier default-ON the
-        binarised quadratic is recovered by the held-out-validated Fourier
-        sin/cos pairs (the project's MI-vs-linear-usability principle). The
-        NaN-handling contract (no crash, recovery survives the nuisance NaNs)
-        is unchanged.
+        2026-06-03: marker reframed from the specific ``x1__He2`` to any ``x1__*`` basis feature -- with adaptive Fourier default-ON the binarised quadratic is
+        recovered by the held-out-validated Fourier sin/cos pairs (the project's MI-vs-linear-usability principle). The NaN-handling contract (no crash, recovery
+        survives the nuisance NaNs) is unchanged.
         """
         X, y = _build_quadratic_with_perturbation(seed, kind="nan_5pct")
         m = _fit_mrmr(X, y, hybrid=True, pair=False)
@@ -449,16 +387,10 @@ class TestNanInfHandling:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_pos_inf_handled_at_hybrid_stage(self, seed):
-        """+inf in one element of a nuisance column. ``MRMR.fit`` itself
-        rejects +inf at the validation stage (see
-        ``_mrmr_validate_transform.py`` -- the discretizer produces
-        undefined bins on inf) with a clear ValueError, which is the
-        correct prod contract. Verify (a) the public ValueError fires
-        AND (b) the hybrid stage ALONE (``hybrid_orth_mi_fe``) handles
-        +inf gracefully (it would be a bug if hybrid crashed before
-        fit's validation, but a separate caller could legitimately use
-        hybrid_orth_mi_fe directly on a frame containing inf -- e.g.
-        users running the FE step standalone).
+        """+inf in one element of a nuisance column. ``MRMR.fit`` itself rejects +inf at the validation stage (see ``_mrmr_validate_transform.py`` -- the discretizer
+        produces undefined bins on inf) with a clear ValueError, which is the correct prod contract. Verify (a) the public ValueError fires AND (b) the hybrid stage
+        ALONE (``hybrid_orth_mi_fe``) handles +inf gracefully (it would be a bug if hybrid crashed before fit's validation, but a separate caller could legitimately use
+        hybrid_orth_mi_fe directly on a frame containing inf -- e.g. users running the FE step standalone).
         """
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             hybrid_orth_mi_fe,
@@ -468,8 +400,7 @@ class TestNanInfHandling:
         # Contract D.pos_inf.1: MRMR.fit rejects inf with a clear error.
         with pytest.raises(ValueError, match="inf"):
             _fit_mrmr(X, y, hybrid=True, pair=False)
-        # Contract D.pos_inf.2: hybrid_orth_mi_fe itself does not crash;
-        # x1__He2 still ranks at the top of uplift.
+        # Contract D.pos_inf.2: hybrid_orth_mi_fe itself does not crash; x1__He2 still ranks at the top of uplift.
         X_aug, _scores = hybrid_orth_mi_fe(
             X,
             y.to_numpy(),
@@ -482,35 +413,25 @@ class TestNanInfHandling:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_all_nan_column_silently_skipped(self, seed):
-        """All-NaN nuisance column. The hybrid path must not crash AND
-        must not emit ``RuntimeWarning("All-NaN slice encountered")``
-        from the downstream ``np.nanmedian``/``np.nanmean`` calls
-        (suppressed inside ``discretization._handle_missing`` -- the
-        all-NaN fallback to 0.0 is intentional and the warning is noise).
-        The basis column emitted from an all-NaN source has zero MI with
-        y -- so it never enters the support.
+        """All-NaN nuisance column. The hybrid path must not crash AND must not emit ``RuntimeWarning("All-NaN slice encountered")`` from the downstream
+        ``np.nanmedian``/``np.nanmean`` calls (suppressed inside ``discretization._handle_missing`` -- the all-NaN fallback to 0.0 is intentional and the warning is
+        noise). The basis column emitted from an all-NaN source has zero MI with y -- so it never enters the support.
         """
         X, y = _build_quadratic_with_perturbation(seed, kind="all_nan")
-        # Contract D.all_nan.0: no RuntimeWarning leaks through MRMR.fit.
-        # 2026-05-31 prod fix: discretization._handle_missing now wraps
-        # the nanmedian call in catch_warnings; this gate prevents
-        # accidental regression.
+        # Contract D.all_nan.0: no RuntimeWarning leaks through MRMR.fit. 2026-05-31 prod fix: discretization._handle_missing now wraps the nanmedian call in
+        # catch_warnings; this gate prevents accidental regression.
         with warnings.catch_warnings():
             warnings.simplefilter("error", RuntimeWarning)
             m = _fit_mrmr(X, y, hybrid=True, pair=False)
         sup = list(m.get_feature_names_out())
-        # An x1 basis feature should still appear -- the all-NaN source is
-        # silently skipped or becomes a noise-floor column that doesn't
-        # displace the true signal. (2026-06-03: marker reframed from the
-        # specific x1__He2 to any x1__* basis feature; adaptive Fourier now
-        # recovers the binarised quadratic via sin/cos pairs; 2026-11-04: or the out-of-fold warp of x1, oofwarp(x1), which now wins the
-        # quadratic on some seeds - the contract is that x1 still gets its engineered feature, not which family builds it.)
+        # An x1 basis feature should still appear -- the all-NaN source is silently skipped or becomes a noise-floor column that doesn't displace the true signal.
+        # (2026-06-03: marker reframed from the specific x1__He2 to any x1__* basis feature; adaptive Fourier now recovers the binarised quadratic via sin/cos pairs;
+        # 2026-11-04: or the out-of-fold warp of x1, oofwarp(x1), which now wins the quadratic on some seeds - the contract is that x1 still gets its engineered feature,
+        # not which family builds it.)
         assert any(
             str(c).startswith("x1__") or str(c) == "oofwarp(x1)" for c in sup
         ), f"D all-NaN seed={seed}: an engineered x1 feature (x1__* or oofwarp(x1)) must still appear despite an all-NaN nuisance column; got {sup}"
-        # And no engineered column derived from the perturb source
-        # ('perturb__...') should make the cut, because all-NaN gives
-        # zero MI.
+        # And no engineered column derived from the perturb source ('perturb__...') should make the cut, because all-NaN gives zero MI.
         perturb_engineered = [c for c in sup if c.startswith("perturb__")]
         assert perturb_engineered == [], f"D all-NaN seed={seed}: no perturb-derived engineered column should enter the support; got {perturb_engineered}"
 
@@ -521,56 +442,45 @@ class TestNanInfHandling:
 
 
 class TestCardinalityPrescreenInteraction:
-    """The screen_predictors pre-screen drops columns with
-    ``nbins_x * nbins_y > 0.5 * n``. Hybrid columns are continuous, so
-    they get quantile-binned to ``quantization_nbins`` cells (default
+    """The screen_predictors pre-screen drops columns with ``nbins_x * nbins_y > 0.5 * n``. Hybrid columns are continuous, so they get quantile-binned to
+    ``quantization_nbins`` cells (default
     10) -- the joint with a binary y is 20 cells, well under 0.5*n for
     n>=40. This must not block hybrid winners from reaching the support.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_hybrid_winner_survives_default_prescreen(self, seed):
-        """quantization_nbins=10 + binary y: hybrid winners (continuous,
-        binned to 10 cells) must not trip the cardinality gate.
-        """
+        """quantization_nbins=10 + binary y: hybrid winners (continuous, binned to 10 cells) must not trip the cardinality gate."""
         X, y = _build_quadratic_for_fe_interaction(seed)
         m = _fit_mrmr(X, y, hybrid=True, pair=False)
         sup = list(m.get_feature_names_out())
-        # 2026-06-03: marker reframed to any x1__* basis feature (adaptive
-        # Fourier recovers the binarised quadratic). The cardinality-prescreen
-        # contract (continuous hybrid winners must clear the gate) is unchanged.
+        # 2026-06-03: marker reframed to any x1__* basis feature (adaptive Fourier recovers the binarised quadratic). The cardinality-prescreen contract (continuous
+        # hybrid winners must clear the gate) is unchanged.
         assert any(
             str(c).startswith("x1__") for c in sup
         ), f"E default seed={seed}: cardinality pre-screen must not block hybrid winners; no x1__* basis feature in {sup}"
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_hybrid_winner_survives_disabled_prescreen(self, seed):
-        """Even with ``cardinality_bias_correction=False`` (gate
-        disabled), the hybrid winner is recovered. Confirms recovery is
-        not gate-dependent.
-        """
+        """Even with ``cardinality_bias_correction=False`` (gate disabled), the hybrid winner is recovered. Confirms recovery is not gate-dependent."""
         X, y = _build_quadratic_for_fe_interaction(seed)
         m = _fit_mrmr(X, y, hybrid=True, pair=False, cardinality_bias_correction=False)
         sup = list(m.get_feature_names_out())
-        # 2026-06-03: marker reframed to any x1__* basis feature (adaptive
-        # Fourier recovers the binarised quadratic). Recovery is not
-        # gate-dependent regardless of which basis wins.
+        # 2026-06-03: marker reframed to any x1__* basis feature (adaptive Fourier recovers the binarised quadratic). Recovery is not gate-dependent regardless of which
+        # basis wins.
         assert any(
             str(c).startswith("x1__") for c in sup
         ), f"E gate-off seed={seed}: the quadratic must still be recovered via an x1__* basis feature with cardinality_bias_correction=False; got {sup}"
 
     def test_hybrid_nbins_under_prescreen_threshold(self):
-        """Mechanical check: with default quantization_nbins=10 and
-        binary y (nbins_y=2), hybrid joint cells = 10*2 = 20. The
-        prescreen threshold is 0.5*n. For n=1500 the threshold is
-        750, vastly above 20.
+        """Mechanical check: with default quantization_nbins=10 and binary y (nbins_y=2), hybrid joint cells = 10*2 = 20. The prescreen threshold is 0.5*n. For n=1500 the
+        threshold is 750, vastly above 20.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         m = MRMR()
         nbins_x = int(m.quantization_nbins)
-        # Binary classification target nbins is 2 (the screen path treats
-        # the target as already-discretized).
+        # Binary classification target nbins is 2 (the screen path treats the target as already-discretized).
         nbins_y = 2
         n = 2000
         cells = nbins_x * nbins_y

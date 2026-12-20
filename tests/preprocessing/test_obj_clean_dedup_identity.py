@@ -1,8 +1,7 @@
 """Identity regression for the dedup-aware object-column cleaning map.
 
-``map_elementwise_dedup`` must produce output bit-identical to ``Series.map(fcn)`` for a pure elementwise
-``fcn`` across every cardinality regime — including the gated all-distinct fallback and the stride-probe
-adversarial case (head-clustered duplication, distinct tail) — and must preserve None/NaN positions.
+``map_elementwise_dedup`` must produce output bit-identical to ``Series.map(fcn)`` for a pure elementwise ``fcn`` across every cardinality regime — including
+the gated all-distinct fallback and the stride-probe adversarial case (head-clustered duplication, distinct tail) — and must preserve None/NaN positions.
 """
 
 from __future__ import annotations

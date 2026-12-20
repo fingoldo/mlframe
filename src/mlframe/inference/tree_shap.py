@@ -66,7 +66,8 @@ class TreeExplainer:
 
     The model is remembered unwrapped; extraction and compilation happen on the first call. ``shap_kwargs`` reach the public explainer when it is used (for example ``data=``).
 
-    Attributes: ``backend_`` (what answered the last call: ``"treeshap_numba"``, ``"treeshap_gpu"``, ``"catboost"`` or ``"shap"``), ``expected_value`` (the base value, scalar for single-output models)."""
+    Attributes: ``backend_`` (what answered the last call: ``"treeshap_numba"``, ``"treeshap_gpu"``, ``"catboost"`` or ``"shap"``), ``expected_value`` (the base value, scalar for single-output models).
+    """
 
     def __init__(self, model: Any, *, backend: str = "auto", **shap_kwargs: Any) -> None:
         self.model = model

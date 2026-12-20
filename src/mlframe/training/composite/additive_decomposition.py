@@ -1,20 +1,15 @@
 """``AdditiveDecompositionRegressor``: shared-trunk NN whose prediction IS the sum of named component heads.
 
 Source: 3rd_champs-scalar-coupling.md -- "Spin-coupling value can be decomposed into four different terms
-(fc, sd, pso, dso)... auxiliary target using contributions gave a high boost": when a target is a KNOWN
-additive decomposition of named physical/domain components (even when component labels exist only in training
-data), jointly predicting each component AND supervising their sum consistently helped in two independent
-winning solutions (this one and the LANL earthquake writeup already implemented as
-``multitask_auxiliary_loss.MultiTaskAuxiliaryLossRegressor``).
+(fc, sd, pso, dso)... auxiliary target using contributions gave a high boost": when a target is a KNOWN additive decomposition of named physical/domain
+components (even when component labels exist only in training data), jointly predicting each component AND supervising their sum consistently helped in two
+independent winning solutions (this one and the LANL earthquake writeup already implemented as ``multitask_auxiliary_loss.MultiTaskAuxiliaryLossRegressor``).
 
-Distinct from ``MultiTaskAuxiliaryLossRegressor``: that class has a SEPARATE, freely-parameterized primary head
-plus up to two fixed AUXILIARY heads used purely as regularizers (their own loss shapes the shared trunk, but
-the primary head's output is not architecturally constrained to relate to them). This class has NO separate
-primary head at all -- the primary prediction IS the sum of N NAMED component heads
-(``primary_pred = sum(component_heads)``), a physically-constrained decomposition architecture, not a
-regularization trick. Component supervision is OPTIONAL per component (a component with no label at fit time
-still gets a head and contributes to the sum, just receives no direct supervision loss -- gradient reaches it
-only via the primary-sum loss).
+Distinct from ``MultiTaskAuxiliaryLossRegressor``: that class has a SEPARATE, freely-parameterized primary head plus up to two fixed AUXILIARY heads used purely
+as regularizers (their own loss shapes the shared trunk, but the primary head's output is not architecturally constrained to relate to them). This class has NO
+separate primary head at all -- the primary prediction IS the sum of N NAMED component heads (``primary_pred = sum(component_heads)``), a physically-constrained
+decomposition architecture, not a regularization trick. Component supervision is OPTIONAL per component (a component with no label at fit time still gets a head
+and contributes to the sum, just receives no direct supervision loss -- gradient reaches it only via the primary-sum loss).
 """
 from __future__ import annotations
 
@@ -35,19 +30,16 @@ class AdditiveDecompositionRegressor(RegressorMixin, BaseEstimator):
     Parameters
     ----------
     component_names
-        Names of the additive components (e.g. ``("fc", "sd", "pso", "dso")``). The prediction is
-        ``sum(component_head(x) for component in component_names)``.
+        Names of the additive components (e.g. ``("fc", "sd", "pso", "dso")``). The prediction is ``sum(component_head(x) for component in component_names)``.
     hidden_sizes
         Shared-trunk hidden layer widths.
     component_task_weight
-        Weight applied to each SUPERVISED component's own loss in the joint sum (the primary sum's own loss
-        against ``y_primary`` always has weight 1.0).
+        Weight applied to each SUPERVISED component's own loss in the joint sum (the primary sum's own loss against ``y_primary`` always has weight 1.0).
     component_constraints
-        Optional ``{component_name: "non_negative"}`` -- when a component is marked ``"non_negative"``, its raw
-        linear head output is passed through ``softplus`` (smooth, differentiable) before being summed into the
-        primary prediction and before being compared to its own supervision target. Components with no entry
-        here behave exactly as before (raw linear output, unchanged math) -- default ``None`` reproduces the
-        pre-existing behavior bit-for-bit. ``"non_negative"`` is currently the only supported constraint kind.
+        Optional ``{component_name: "non_negative"}`` -- when a component is marked ``"non_negative"``, its raw linear head output is passed through ``softplus``
+        (smooth, differentiable) before being summed into the primary prediction and before being compared to its own supervision target. Components with no entry here
+        behave exactly as before (raw linear output, unchanged math) -- default ``None`` reproduces the pre-existing behavior bit-for-bit. ``"non_negative"`` is
+        currently the only supported constraint kind.
     n_epochs, lr, batch_size
         Training configuration (full-batch Adam by default, ``batch_size=None``).
     random_state
@@ -143,8 +135,7 @@ class AdditiveDecompositionRegressor(RegressorMixin, BaseEstimator):
         y_primary
             The TRUE-units target (the known sum of the components).
         component_targets
-            Optional ``{component_name: labels}`` -- components without a supplied label still get a head
-            (contributing to the sum) but receive no direct supervision loss.
+            Optional ``{component_name: labels}`` -- components without a supplied label still get a head (contributing to the sum) but receive no direct supervision loss.
         """
         import torch
         import torch.nn as nn
@@ -190,10 +181,8 @@ class AdditiveDecompositionRegressor(RegressorMixin, BaseEstimator):
                 optimizer.step()
                 self.train_losses_.append(float(loss.item()))
         else:
-            # Mini-batch SGD: reshuffle row order once per epoch (seeded off random_state so the
-            # per-epoch batch composition is reproducible), one optimizer step per batch, epoch loss
-            # = the mean of that epoch's per-batch losses (a diagnostics-only summary, not the loss
-            # actually backpropagated on any single step).
+            # Mini-batch SGD: reshuffle row order once per epoch (seeded off random_state so the per-epoch batch composition is reproducible), one optimizer step per batch,
+            # epoch loss = the mean of that epoch's per-batch losses (a diagnostics-only summary, not the loss actually backpropagated on any single step).
             rng = np.random.default_rng(self.random_state)
             bs = int(self.batch_size)
             for _ in range(self.n_epochs):

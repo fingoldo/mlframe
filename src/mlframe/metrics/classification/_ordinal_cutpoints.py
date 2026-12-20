@@ -1,10 +1,9 @@
 """Optimal ordinal cutpoints: bin a continuous prediction into ordinal classes to maximize a target metric.
 
-From PZAD «Минимизация ошибок» (Дьяконов 2020, slide 3, the CrowdFlower «выбор порогов» case): the modeling
-idiom for ordinal targets scored by Quadratic Weighted Kappa is to fit a plain regression on the ordinal grade,
-then DIRECTLY optimize the cut thresholds ``c_1 < ... < c_{l-1}`` that digitize the continuous prediction into
-grades ``0..l-1`` so the target metric is maximized. This is the «решающее правило» / direct-functional-tuning
-pattern (F(B·C_c) -> min): a base model plus a parametric post-transform tuned against the real metric.
+From PZAD «Минимизация ошибок» (Дьяконов 2020, slide 3, the CrowdFlower «выбор порогов» case): the modeling idiom for ordinal targets scored by Quadratic
+Weighted Kappa is to fit a plain regression on the ordinal grade, then DIRECTLY optimize the cut thresholds ``c_1 < ... < c_{l-1}`` that digitize the continuous
+prediction into grades ``0..l-1`` so the target metric is maximized. This is the «решающее правило» / direct-functional-tuning pattern (F(B·C_c) -> min): a base
+model plus a parametric post-transform tuned against the real metric.
 
 ``optimal_ordinal_cutpoints`` searches the thresholds (Powell / Nelder-Mead from prevalence-quantile inits, with
 a coordinate-scan fallback if SciPy is unavailable) to maximize QWK (or accuracy). ``apply_cutpoints`` digitizes.
@@ -17,6 +16,7 @@ import logging
 from typing import cast
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._weighted_kappa import quadratic_weighted_kappa
 
@@ -32,7 +32,7 @@ def apply_cutpoints(y_pred: np.ndarray, thresholds: np.ndarray, n_classes: int) 
     """Digitize continuous ``y_pred`` into integer grades ``0..n_classes-1`` at the sorted ``thresholds`` (length n_classes-1)."""
     yp = np.ascontiguousarray(y_pred, dtype=np.float64)
     thr = np.sort(np.ascontiguousarray(thresholds, dtype=np.float64))
-    if not np.isfinite(yp).all():
+    if not all_finite(yp):
         # np.digitize sorts NaN past every threshold, so a missing prediction was graded as the top class. Integer grades cannot carry NaN,
         # so refuse the input rather than score it.
         raise ValueError("apply_cutpoints: y_pred has non-finite values; an ordinal grade is undefined for a missing prediction")
@@ -97,12 +97,10 @@ def optimal_ordinal_cutpoints(
     (np.ndarray, float)
         ``(thresholds, best_score)``. Digitize new predictions with :func:`apply_cutpoints`.
 
-    HOLDOUT CONTRACT: this FITS parameters (the cut thresholds) by maximizing ``metric`` on the exact
-    ``(y_true, y_pred)`` supplied -- an in-sample call is optimistically biased and ``best_score``
-    overstates deployed performance. The function cannot detect which rows are training vs. holdout --
-    the CALLER must pass a holdout/OOF split to get honest thresholds and an honest score, the same
-    discipline this package's own ``quantile.coverage``/``quantile.pit_values`` already document for
-    their (lower-risk, read-only) calibration checks.
+    HOLDOUT CONTRACT: this FITS parameters (the cut thresholds) by maximizing ``metric`` on the exact ``(y_true, y_pred)`` supplied -- an in-sample call is
+    optimistically biased and ``best_score`` overstates deployed performance. The function cannot detect which rows are training vs. holdout -- the CALLER must pass
+    a holdout/OOF split to get honest thresholds and an honest score, the same discipline this package's own ``quantile.coverage``/``quantile.pit_values`` already
+    document for their (lower-risk, read-only) calibration checks.
     """
     if metric not in CUTPOINT_METRICS:
         raise ValueError(f"optimal_ordinal_cutpoints: metric must be one of {CUTPOINT_METRICS}, got {metric!r}.")
@@ -119,6 +117,8 @@ def optimal_ordinal_cutpoints(
 
     if init is not None:
         thr = np.sort(np.ascontiguousarray(init, dtype=np.float64))
+        if thr.shape != (n_classes - 1,):
+            raise ValueError(f"optimal_ordinal_cutpoints: init must have shape ({n_classes - 1},), got {thr.shape}.")
     else:
         # cumulative label prevalence -> matching prediction quantiles as a strong warm start
         counts = np.bincount(yt, minlength=n_classes).astype(np.float64)

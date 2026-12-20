@@ -1,25 +1,20 @@
-"""Conditional quantile-rank feature (mrmr_audit_2026-07-20 fe_expansion.md "Extend conditional-
-dispersion to the full conditional quantile").
+"""Conditional quantile-rank feature (mrmr_audit_2026-07-20 fe_expansion.md "Extend conditional-dispersion to the full conditional quantile").
 
 Extends the existing conditional-dispersion family (z-within-group in ``_grouped_agg_fe.py`` /
 ``_composite_group_agg_fe.py``, and the z-score / |z| features in
 ``_extra_fe_families_dispersion.py``) from CONDITIONAL MEAN/STD ONLY to the full CONDITIONAL
 QUANTILE: for a numeric column ``x_i`` and a binned conditioning column ``x_j``, compute
-``q(row) = empirical_rank(x_i within bin(x_j))`` - the row's percentile position WITHIN its
-conditioning bin, not its z-score.
+``q(row) = empirical_rank(x_i within bin(x_j))`` - the row's percentile position WITHIN its conditioning bin, not its z-score.
 
 Why this catches a shape the catalog misses: on a heavy-tailed / skewed conditional distribution
 (e.g. ``x_i | bin(x_j)`` is log-normal, common for financial/count data), a z-score
-``(x-mu)/sigma`` badly misrepresents "how extreme" a row is - the mean/std pair is not a
-sufficient statistic for a skewed shape, so two rows with identical z-scores can sit at very
-different TRUE percentiles. A target that depends on "is this row in the top-5% of its conditional
-peer group" (e.g. fraud/outlier detection conditioned on a merchant category) is exactly the shape
-z-score under-resolves and quantile-rank resolves directly.
+``(x-mu)/sigma`` badly misrepresents "how extreme" a row is - the mean/std pair is not a sufficient statistic for a skewed shape, so two rows with identical
+z-scores can sit at very different TRUE percentiles. A target that depends on "is this row in the top-5% of its conditional peer group" (e.g. fraud/outlier
+detection conditioned on a merchant category) is exactly the shape z-score under-resolves and quantile-rank resolves directly.
 
-The per-bin quantile edges are fit on TRAIN rows only (leak-safe, mirroring the existing K-fold-
-fit-then-apply discipline used elsewhere in this codebase), then applied to ALL rows (train+test)
-via ``searchsorted`` at apply time - a row whose bin was never seen at fit time gets NaN rather
-than a spurious extrapolated rank.
+The per-bin quantile edges are fit on TRAIN rows only (leak-safe, mirroring the existing K-fold-fit-then-apply discipline used elsewhere in this codebase), then
+applied to ALL rows (train+test) via ``searchsorted`` at apply time - a row whose bin was never seen at fit time gets NaN rather than a spurious extrapolated
+rank.
 """
 
 from __future__ import annotations
@@ -51,20 +46,17 @@ def conditional_quantile_rank_fe(
     x_i_fit: Optional[np.ndarray] = None,
     x_j_bins_fit: Optional[np.ndarray] = None,
 ) -> np.ndarray:
-    """The empirical within-bin percentile rank of ``x_i``, conditioned on the discrete groups in
-    ``x_j_bins``.
+    """The empirical within-bin percentile rank of ``x_i``, conditioned on the discrete groups in ``x_j_bins``.
 
     Parameters
     ----------
     x_i : (n,) array
         The numeric column to rank.
     x_j_bins : (n,) array
-        Discrete conditioning bin/category id per row (e.g. an already-quantile-binned column, or
-        a categorical group id).
+        Discrete conditioning bin/category id per row (e.g. an already-quantile-binned column, or a categorical group id).
     x_i_fit, x_j_bins_fit : (n_fit,) arrays, optional
-        The rows to fit the per-bin sorted-value reference on. ``None`` (default) fits on
-        ``x_i``/``x_j_bins`` themselves. Pass the TRAIN rows explicitly for a leak-safe fit-once/
-        apply-to-all-rows contract.
+        The rows to fit the per-bin sorted-value reference on. ``None`` (default) fits on ``x_i``/``x_j_bins`` themselves. Pass the TRAIN rows explicitly for a
+        leak-safe fit-once/ apply-to-all-rows contract.
 
     Returns
     -------
@@ -91,6 +83,12 @@ def conditional_quantile_rank_fe(
             if on_device is not None:
                 return on_device
 
+    return conditional_quantile_rank_host(x_i, x_j_bins, fit_x, fit_bins)
+
+
+def conditional_quantile_rank_host(x_i: np.ndarray, x_j_bins: np.ndarray, fit_x: np.ndarray, fit_bins: np.ndarray) -> np.ndarray:
+    """The host loop of :func:`conditional_quantile_rank_fe`: per fitted bin, the right-hand rank of the bin's rows among its sorted finite fit values (NaN for a bin never fitted or a non-finite row)."""
+    n = x_i.shape[0]
     # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
     out = np.full(n, np.nan, dtype=np.float64)
     finite_mask = np.isfinite(x_i)
@@ -122,14 +120,11 @@ def generate_conditional_quantile_rank_features(
     *,
     n_bins: int = 10,
 ) -> "tuple[pd.DataFrame, dict[str, dict]]":
-    """For every ordered pair ``(x_i, x_j)`` from ``num_cols`` emit the conditional quantile-rank
-    column ``q(row) = empirical_rank(x_i within quantile-bin(x_j))``.
+    """For every ordered pair ``(x_i, x_j)`` from ``num_cols`` emit the conditional quantile-rank column ``q(row) = empirical_rank(x_i within quantile-bin(x_j))``.
 
-    Mirrors ``_extra_fe_families_dispersion.generate_conditional_dispersion_features``'s pair-
-    orchestration (fit-time quantile edges on ``x_j``, then the closed-form per-bin statistic of
-    ``x_i``) but computes the FULL empirical rank rather than a z-score. Returns ``(enc_df,
-    raw_recipes)`` where each recipe payload stores the ``x_j`` quantile edges + the per-bin SORTED
-    ``x_i`` values (the reference the row-level rank is computed against at replay time).
+    Mirrors ``_extra_fe_families_dispersion.generate_conditional_dispersion_features``'s pair-orchestration (fit-time quantile edges on ``x_j``, then the
+    closed-form per-bin statistic of ``x_i``) but computes the FULL empirical rank rather than a z-score. Returns ``(enc_df, raw_recipes)`` where each recipe
+    payload stores the ``x_j`` quantile edges + the per-bin SORTED ``x_i`` values (the reference the row-level rank is computed against at replay time).
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"generate_conditional_quantile_rank_features: X must be a pandas DataFrame; got {type(X).__name__}")
@@ -144,7 +139,9 @@ def generate_conditional_quantile_rank_features(
     from ._conditional_quantile_rank_gpu import conditional_quantile_rank_device_with_bins, use_device_cqr
     from ._extra_fe_families import _digitize_with_edges, _quantile_edges  # lazy: break parent<->sibling cycle
 
-    col_vals = {c: np.asarray(X[c].to_numpy(), dtype=_crit_np_dtype()) for c in num_cols}
+    from ._fe_frame_ops import fe_column_values
+
+    col_vals = {c: np.asarray(fe_column_values(X, c), dtype=_crit_np_dtype()) for c in num_cols}
     for x_j in num_cols:
         xj = col_vals[x_j]
         edges = _quantile_edges(xj, n_bins)
@@ -178,9 +175,8 @@ def generate_conditional_quantile_rank_features(
 
 
 def apply_conditional_quantile_rank(X_test: "pd.DataFrame", recipe: dict) -> np.ndarray:
-    """Replay one conditional quantile-rank column from the stored ``x_j`` edges + per-bin sorted
-    ``x_i`` reference values. NaN ``x_i`` rows (or a row whose bin has no fitted reference values)
-    emit NaN. Reads only X (pure-X, y-independent -> leak-safe)."""
+    """Replay one conditional quantile-rank column from the stored ``x_j`` edges + per-bin sorted ``x_i`` reference values. NaN ``x_i`` rows (or a row whose bin has no
+    fitted reference values) emit NaN. Reads only X (pure-X, y-independent -> leak-safe)."""
     if not isinstance(X_test, pd.DataFrame):
         raise TypeError(f"apply_conditional_quantile_rank: X_test must be a DataFrame; got {type(X_test).__name__}")
     x_i = recipe["x_i"]
@@ -214,9 +210,8 @@ def apply_conditional_quantile_rank(X_test: "pd.DataFrame", recipe: dict) -> np.
 def build_conditional_quantile_rank_recipe(
     *, name: str, x_i: str, x_j: str, edges: np.ndarray, sorted_bins: list,
 ) -> "EngineeredRecipe":
-    """Frozen recipe for one NUM x NUM conditional quantile-rank column. Stores the ``x_j``
-    quantile edges + the per-bin sorted ``x_i`` reference values; replay reads only X (no y), so
-    transform() is leakage-free."""
+    """Frozen recipe for one NUM x NUM conditional quantile-rank column. Stores the ``x_j`` quantile edges + the per-bin sorted ``x_i`` reference values; replay reads
+    only X (no y), so transform() is leakage-free."""
     from .engineered_recipes import EngineeredRecipe
 
     return EngineeredRecipe(
@@ -264,17 +259,15 @@ def hybrid_conditional_quantile_rank_fe(
     mi_gate: bool = True,
     mi_gate_top_k: Optional[int] = None,
     reject_sink: Optional[Callable[..., None]] = None,
+    significant_pool: bool = True,
 ) -> "tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]":
-    """End-to-end conditional-quantile-rank FE: bound the column set by top raw-MI (cardinality
-    bound on the O(p^2) pair pool), materialise the quantile-rank columns, MI-gate against the
-    raw-baseline floor, keep top ``top_k``.
+    """End-to-end conditional-quantile-rank FE: bound the column set by top raw-MI (cardinality bound on the O(p^2) pair pool), materialise the quantile-rank columns,
+    MI-gate against the raw-baseline floor, keep top ``top_k``.
 
-    On a homoscedastic, non-skewed conditional distribution, quantile-rank is a near-monotone
-    reparametrization of the raw column / z-score and clears no uplift over either - it is
-    self-limiting the same way the conditional-dispersion family is. Only a genuinely skewed
-    conditional distribution (where quantile-rank resolves "how extreme" more accurately than a
-    z-score) survives the MI gate. Returns ``(X_aug, appended, recipes, scores)``. ``y`` is
-    consumed only by the column-ranking + MI gate; recipes carry no ``y`` -> leak-safe replay.
+    On a homoscedastic, non-skewed conditional distribution, quantile-rank is a near-monotone reparametrization of the raw column / z-score and clears no uplift
+    over either - it is self-limiting the same way the conditional-dispersion family is. Only a genuinely skewed conditional distribution (where quantile-rank
+    resolves "how extreme" more accurately than a z-score) survives the MI gate. Returns ``(X_aug, appended, recipes, scores)``. ``y`` is consumed only by the
+    column-ranking + MI gate; recipes carry no ``y`` -> leak-safe replay.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"hybrid_conditional_quantile_rank_fe: X must be a pandas DataFrame; got {type(X).__name__}")
@@ -289,6 +282,11 @@ def hybrid_conditional_quantile_rank_fe(
         from ._extra_fe_families import _top_mi_num_cols  # lazy: break parent<->sibling cycle
 
         num_cols = _top_mi_num_cols(X, num_cols, y, max_pair_cols)
+        if significant_pool:
+            # a conditioner without information about y only dithers the rank: only columns that clear the permutation null take part (see significant_reference_pool)
+            from ._ordinal_pattern_fe import significant_conditioner_pool
+
+            num_cols = significant_conditioner_pool(X, num_cols, y)
     else:
         num_cols = list(num_cols)[: int(max_pair_cols)]
     if len(num_cols) < 2:

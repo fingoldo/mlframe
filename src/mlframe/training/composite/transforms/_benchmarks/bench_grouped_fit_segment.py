@@ -1,15 +1,11 @@
 """Bench: per-group OLS loop in ``_linear_residual_grouped_fit`` -- O(K*n) boolean
-masking + fancy-index gathers (OLD) vs a single stable-argsort + contiguous
-segment slicing (NEW).
+masking + fancy-index gathers (OLD) vs a single stable-argsort + contiguous segment slicing (NEW).
 
 OLD: for each of K unique groups, ``g_mask = (inverse_idx == i)`` is a full-length
-boolean scan and ``y[g_mask]`` / ``base[g_mask]`` are fancy-index gathers -> the
-whole pre-fit bookkeeping is O(K*n). NEW: sort the rows once by group label
-(``np.argsort(inverse_idx, kind="stable")``), derive per-group contiguous
-``[start:stop]`` slices from ``np.bincount`` offsets, and view each segment.
+boolean scan and ``y[g_mask]`` / ``base[g_mask]`` are fancy-index gathers -> the whole pre-fit bookkeeping is O(K*n). NEW: sort the rows once by group label
+(``np.argsort(inverse_idx, kind="stable")``), derive per-group contiguous ``[start:stop]`` slices from ``np.bincount`` offsets, and view each segment.
 
-Stable argsort preserves the original ascending row order WITHIN each group, so
-``y_g`` / ``base_g`` are the SAME arrays (same values, same order) the mask path
+Stable argsort preserves the original ascending row order WITHIN each group, so ``y_g`` / ``base_g`` are the SAME arrays (same values, same order) the mask path
 produced -> the per-group ``_linear_residual_fit`` (lstsq) result is BIT-IDENTICAL.
 Run::
 

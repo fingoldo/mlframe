@@ -67,9 +67,12 @@ def test_drift_snapshot_uses_ctx_cache():
         embedding_features=[],
         ctx=ctx,
     )
-    # The cache must now hold one entry keyed by (id(df), ('cat',)).
+    # The cache must now hold one entry keyed by (id(df), ('cat',)); the value is (weakref to the train frame it was built from, per-column value sets),
+    # because CPython recycles id() and the entry is trusted only while the ref still resolves to the same frame.
     assert len(ctx._cat_drift_implode_cache) == 1
-    assert next(iter(ctx._cat_drift_implode_cache.values()))["cat"] == {"a", "b", "c"}
+    frame_ref, value_sets = next(iter(ctx._cat_drift_implode_cache.values()))
+    assert frame_ref() is df
+    assert value_sets["cat"] == {"a", "b", "c"}
 
 
 def test_drift_snapshot_without_ctx_does_not_crash(caplog):

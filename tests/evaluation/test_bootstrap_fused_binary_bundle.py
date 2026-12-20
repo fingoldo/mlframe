@@ -1,10 +1,8 @@
 """Regression + perf-sentinel tests for the fused auc/brier/log_loss/ece batch bootstrap.
 
-``bootstrap_auc_brier_ll_ece_batch`` fuses the roc_auc/brier/log_loss/ece bundle
-``honest_diagnostics._bootstrap_block`` computes together into ONE prange-parallel njit call,
-replacing ``bootstrap_metrics``'s per-resample Python-dispatch loop. Must be bit-identical
-(modulo the documented ~1e-14 FP-reorder from calling the sequential brier/log_loss kernel
-instead of nesting a parallel-reduction kernel inside its own outer prange loop).
+``bootstrap_auc_brier_ll_ece_batch`` fuses the roc_auc/brier/log_loss/ece bundle ``honest_diagnostics._bootstrap_block`` computes together into ONE
+prange-parallel njit call, replacing ``bootstrap_metrics``'s per-resample Python-dispatch loop. Must be bit-identical (modulo the documented ~1e-14 FP-reorder
+from calling the sequential brier/log_loss kernel instead of nesting a parallel-reduction kernel inside its own outer prange loop).
 """
 
 from __future__ import annotations
@@ -28,8 +26,7 @@ _TOL = 1e-9
 
 
 def _make_binary_fixture(n: int, seed: int = 1):
-    """Continuous, tie-free probability scores (no clip -- clipping collapses values onto a
-    shared boundary and trips the tie-free gate)."""
+    """Continuous, tie-free probability scores (no clip -- clipping collapses values onto a shared boundary and trips the tie-free gate)."""
     rng = np.random.default_rng(seed)
     y_true = (rng.random(n) < 0.3).astype(np.float64)
     raw = y_true * 1.5 + rng.normal(size=n) * 0.5
@@ -61,11 +58,10 @@ def _reference_bootstrap_metrics(y_true, p_pos, n_bootstrap, random_state):
 
     metric_fns = {"brier": _brier, "log_loss": _ll, "ece": lambda yy, pp: _ece_score(yy, pp)}
     per_row_fns = {"log_loss": (_ll_per_row, True, None), "brier": (_brier_per_row, False, None)}
-    # ECE's closed-form jackknife is part of the wiring this reference claims to replicate: production's
-    # ``_bootstrap_block`` sets ``jackknife_fns["ece"]`` too (added 2026-07-31), and the fused bundle uses it.
-    # Omitting it here left ECE on the generic gather jackknife, so the two paths differed by ~5.6e-17 --
-    # absorbed by the 1e-9 tolerance below, which meant a genuine BCa-acceleration divergence in the closed
-    # form was only visible above 1e-9, and the docstring's "mirrors prod wiring" claim was already false.
+    # ECE's closed-form jackknife is part of the wiring this reference claims to replicate: production's ``_bootstrap_block`` sets ``jackknife_fns["ece"]`` too (added
+    # 2026-07-31), and the fused bundle uses it. Omitting it here left ECE on the generic gather jackknife, so the two paths differed by ~5.6e-17 -- absorbed by the
+    # 1e-9 tolerance below, which meant a genuine BCa-acceleration divergence in the closed form was only visible above 1e-9, and the docstring's "mirrors prod
+    # wiring" claim was already false.
     jackknife_fns = {"roc_auc": lambda yy, ss: _jackknife_auc(yy, ss), "ece": lambda yy, pp: _jackknife_ece(yy, pp)}
     metric_fns_idx = {"roc_auc": make_bootstrap_auc_resampler(y_true, p_pos)}
     return bootstrap_metrics(
@@ -89,20 +85,18 @@ def test_fused_bundle_matches_bootstrap_metrics(n, n_bootstrap):
         assert abs(r["hi"] - f["hi"]) < _TOL, f"{name} hi mismatch"
         assert np.allclose(np.sort(r["samples"]), np.sort(f["samples"]), atol=_TOL), f"{name} samples mismatch"
         if name == "ece":
-            # Both sides now use the same closed-form ECE jackknife, so this is EXACT -- measured 0.0 at
-            # both fixture sizes. It was 5.6e-17 while the reference omitted that wiring and fell back to
-            # the generic gather jackknife: absorbed by _TOL, which meant a genuine BCa-acceleration
-            # divergence in the closed form only became visible once it exceeded 1e-9.
+            # Both sides now use the same closed-form ECE jackknife, so this is EXACT -- measured 0.0 at both fixture sizes. It was 5.6e-17 while the reference omitted that
+            # wiring and fell back to the generic gather jackknife: absorbed by _TOL, which meant a genuine BCa-acceleration divergence in the closed form only became visible
+            # once it exceeded 1e-9.
             for stat in ("point", "lo", "hi"):
                 assert r[stat] == f[stat], f"ece {stat} is no longer bit-identical: reference {r[stat]!r} vs fused {f[stat]!r}"
 
 
 @pytest.mark.parametrize("n,n_bootstrap", [(2_000, 100), (20_000, 100)])
 def test_fused_bundle_matches_bootstrap_metrics_on_tied_scores(n, n_bootstrap):
-    """Tied/low-cardinality base scores route through the grouped (tie-aware) batch kernel instead of
-    falling back to bootstrap_metrics -- must still match it to the documented tolerance. Regression
-    guard for the fused bundle's former hard ``tie_free`` gate, which used to return None (forcing the
-    fully serial fallback) on ANY duplicate score -- the common case for real quantised model outputs."""
+    """Tied/low-cardinality base scores route through the grouped (tie-aware) batch kernel instead of falling back to bootstrap_metrics -- must still match it to the
+    documented tolerance. Regression guard for the fused bundle's former hard ``tie_free`` gate, which used to return None (forcing the fully serial fallback) on
+    ANY duplicate score -- the common case for real quantised model outputs."""
     rng = np.random.default_rng(3)
     p_pos = np.round(rng.random(n) * 9) / 9.0  # low-cardinality -> guaranteed ties
     y_true = (rng.random(n) < 0.3).astype(np.float64)
@@ -116,10 +110,9 @@ def test_fused_bundle_matches_bootstrap_metrics_on_tied_scores(n, n_bootstrap):
         assert abs(r["hi"] - f["hi"]) < _TOL, f"{name} hi mismatch"
         assert np.allclose(np.sort(r["samples"]), np.sort(f["samples"]), atol=_TOL), f"{name} samples mismatch"
         if name == "ece":
-            # Both sides now use the same closed-form ECE jackknife, so this is EXACT -- measured 0.0 at
-            # both fixture sizes. It was 5.6e-17 while the reference omitted that wiring and fell back to
-            # the generic gather jackknife: absorbed by _TOL, which meant a genuine BCa-acceleration
-            # divergence in the closed form only became visible once it exceeded 1e-9.
+            # Both sides now use the same closed-form ECE jackknife, so this is EXACT -- measured 0.0 at both fixture sizes. It was 5.6e-17 while the reference omitted that
+            # wiring and fell back to the generic gather jackknife: absorbed by _TOL, which meant a genuine BCa-acceleration divergence in the closed form only became visible
+            # once it exceeded 1e-9.
             for stat in ("point", "lo", "hi"):
                 assert r[stat] == f[stat], f"ece {stat} is no longer bit-identical: reference {r[stat]!r} vs fused {f[stat]!r}"
 
@@ -139,14 +132,12 @@ def test_fused_bundle_handles_all_tied_scores():
 
 
 def test_fused_bundle_warns_on_high_failure_rate(caplog):
-    """COMPETITION_EVALUATION-9: when >25% of resamples fail for a metric (e.g. AUC on an all-tied,
-    single-class-per-group degenerate score), bootstrap_auc_brier_ll_ece_batch must log a warning
-    naming the failure rate, matching bootstrap_metrics's documented failure-count diagnostic."""
+    """COMPETITION_EVALUATION-9: when >25% of resamples fail for a metric (e.g. AUC on an all-tied, single-class-per-group degenerate score),
+    bootstrap_auc_brier_ll_ece_batch must log a warning naming the failure rate, matching bootstrap_metrics's documented failure-count diagnostic."""
     import logging
 
-    # Unstratified resampling of a rare-positive-class target: many resamples draw zero positives
-    # (AUC undefined -> NaN), but not all of them, so this hits the >25%-but-not-100%-failed branch
-    # (the all-failed case short-circuits earlier with an "error" entry instead of a warning).
+    # Unstratified resampling of a rare-positive-class target: many resamples draw zero positives (AUC undefined -> NaN), but not all of them, so this hits the
+    # >25%-but-not-100%-failed branch (the all-failed case short-circuits earlier with an "error" entry instead of a warning).
     rng = np.random.default_rng(4)
     n = 60
     y_true = np.zeros(n, dtype=np.float64)

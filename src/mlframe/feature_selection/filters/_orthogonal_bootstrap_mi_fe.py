@@ -3,45 +3,32 @@
 Why this layer
 --------------
 
-Layer 21's ``score_features_by_mi_uplift`` ranks engineered columns by a
-SINGLE point-estimate MI computed on the full training frame. On finite
-samples that estimate has non-trivial variance: a borderline candidate
-``He_n(x_noise)`` with mean MI ~ noise floor but a long right tail can win
-a slot purely because that ONE bootstrap of its sampling distribution
-landed on the right tail. Across different training subsets / seeds the
-selection then flips in and out - selection instability that downstream
-stacking / refit pipelines pay for in variance and brittle behaviour.
+Layer 21's ``score_features_by_mi_uplift`` ranks engineered columns by a SINGLE point-estimate MI computed on the full training frame. On finite samples that
+estimate has non-trivial variance: a borderline candidate ``He_n(x_noise)`` with mean MI ~ noise floor but a long right tail can win a slot purely because that
+ONE bootstrap of its sampling distribution landed on the right tail. Across different training subsets / seeds the selection then flips in and out - selection
+instability that downstream stacking / refit pipelines pay for in variance and brittle behaviour.
 
 This module provides a bootstrap-stable scorer:
 
-  For B bootstrap subsamples of ``raw_X`` / ``engineered_X`` (drawn jointly
-  with replacement at ``sample_fraction``), recompute the per-column MI
-  on each, then rank candidates by
+  For B bootstrap subsamples of ``raw_X`` / ``engineered_X`` (drawn jointly with replacement at ``sample_fraction``), recompute the per-column MI on each, then
+  rank candidates by
 
       lcb_score = mean(uplift) - 1.96 * std(uplift)
 
-i.e. the lower edge of an approximate 95 % confidence interval. Candidates
-whose MI estimate is high but high-variance (typical noise-driven flukes
-that ride a tail) get a LARGE std and a SMALL lcb; candidates whose MI is
-high AND stable get a small std and a high lcb. The lcb metric is a
-selection-stable ranking primitive borrowed from Hoeffding-style
-exploration / exploitation bounds (UCB in reverse).
+i.e. the lower edge of an approximate 95 % confidence interval. Candidates whose MI estimate is high but high-variance (typical noise-driven flukes that ride a
+tail) get a LARGE std and a SMALL lcb; candidates whose MI is high AND stable get a small std and a high lcb. The lcb metric is a selection-stable ranking
+primitive borrowed from Hoeffding-style exploration / exploitation bounds (UCB in reverse).
 
-Returned columns mirror Layer 21's ``score_features_by_mi_uplift`` shape
-PLUS the bootstrap-aware columns (mean, std, lcb for baseline_mi /
-engineered_mi / uplift), so downstream calibration / debugging can
-inspect the spread directly without re-running the bootstrap.
+Returned columns mirror Layer 21's ``score_features_by_mi_uplift`` shape PLUS the bootstrap-aware columns (mean, std, lcb for baseline_mi / engineered_mi /
+uplift), so downstream calibration / debugging can inspect the spread directly without re-running the bootstrap.
 
 Recipe replay
 -------------
 
-Each emitted column is backed by an ``orth_univariate`` recipe - the
-SAME kind Layer 21 uses - because the engineered values are bit-equal
-to Layer 21's; only the SELECTION rule changes. Replay therefore reuses
-the existing ``_apply_orth_univariate`` path.
+Each emitted column is backed by an ``orth_univariate`` recipe - the SAME kind Layer 21 uses - because the engineered values are bit-equal to Layer 21's; only
+the SELECTION rule changes. Replay therefore reuses the existing ``_apply_orth_univariate`` path.
 
-NOT wired into ``MRMR.fit`` by default - opt-in via
-``fe_hybrid_orth_bootstrap_enable=True``.
+NOT wired into ``MRMR.fit`` by default - opt-in via ``fe_hybrid_orth_bootstrap_enable=True``.
 
 Kernels: the rank-binned MI of the resamples is the numba kernel family of ``_bootstrap_rank_mi_njit`` (sort once, walk the order with the resample multiplicities), with its CUDA twins
 ``_bootstrap_rank_mi_gpu`` (the distinct-column walk) and ``_bootstrap_rank_mi_tied_gpu`` (tied columns), each behind its kernel-tuning entry (``fe_bootstrap_rank_device``). Profile record:
@@ -86,10 +73,8 @@ __all__ = [
     "hybrid_orth_mi_bootstrap_fe_with_recipes",
 ]
 
-# Z-score for the 95 % normal-CI lower bound. Mirrors the literature
-# convention; using 1.645 (one-sided 95 %) is also defensible but 1.96 is
-# the canonical "approximate 95 % CI" half-width and what downstream
-# callers will pattern-match.
+# Z-score for the 95 % normal-CI lower bound. Mirrors the literature convention; using 1.645 (one-sided 95 %) is also defensible but 1.96 is the canonical
+# "approximate 95 % CI" half-width and what downstream callers will pattern-match.
 _LCB_Z = 1.96
 
 def _bootstrap_rows(rng: np.random.Generator, y_arr: np.ndarray, n: int, sample_n: int) -> np.ndarray:
@@ -135,7 +120,8 @@ def seeded_bootstrap_rows(rng_seed: int, y_arr: np.ndarray, n: int, sample_n: in
     """The ``n_boot`` resamples of one seeded stream (:func:`_bootstrap_rows` after :func:`_bootstrap_rows`, from ``default_rng(rng_seed)``), kept for the next call with the same seed, sizes and labels.
 
     The scorers of one fit ask for the same resamples again and again (one call per chunk of source columns, the seed and the labels never change); drawing 10 resamples of 800000 rows each time
-    (and checking each for a single class) cost 54 s of a 1M-row modular fit. The same list object comes back, which lets the rank-MI preparation recognise it."""
+    (and checking each for a single class) cost 54 s of a 1M-row modular fit. The same list object comes back, which lets the rank-MI preparation recognise it.
+    """
     from mlframe.utils.disk_cache import hash_array_content
 
     key = (int(rng_seed), int(n), int(sample_n), int(n_boot), hash_array_content(np.ascontiguousarray(y_arr)))
@@ -274,25 +260,17 @@ def score_features_by_bootstrap_mi(
     Parameters
     ----------
     raw_X : DataFrame
-        Source columns. Each engineered column ``"{source}__{code}{deg}"``
-        maps back to its source via the ``__`` prefix (mirrors Layer 21).
+        Source columns. Each engineered column ``"{source}__{code}{deg}"`` maps back to its source via the ``__`` prefix (mirrors Layer 21).
     engineered_X : DataFrame
-        Output of ``generate_univariate_basis_features``. Must share the
-        SAME row index as ``raw_X`` and ``y`` (joint subsampling assumes
-        positional alignment).
+        Output of ``generate_univariate_basis_features``. Must share the SAME row index as ``raw_X`` and ``y`` (joint subsampling assumes positional alignment).
     y : array-like (n,)
         Discrete target.
     n_boot : int, default 10
-        Number of bootstrap subsamples. Higher = tighter LCB estimate;
-        lower = faster. 10 is the literature sweet spot for selection
-        stability under a 5 % uplift gate (Sankaran 2021 et al.).
+        Number of bootstrap subsamples. Higher = tighter LCB estimate; lower = faster. 10 is the literature sweet spot for selection stability under a 5 % uplift gate
+        (Sankaran 2021 et al.).
     sample_fraction : float, default 0.8
-        Subsample size as a fraction of ``n``. Sampling is WITH
-        REPLACEMENT to match standard bootstrap semantics; the
-        ``sample_fraction`` knob lets callers trade variance vs runtime
-        independent of the with/without-replacement choice (smaller
-        fraction = more variance per replicate = wider CIs = stricter
-        LCB ranking).
+        Subsample size as a fraction of ``n``. Sampling is WITH REPLACEMENT to match standard bootstrap semantics; the ``sample_fraction`` knob lets callers trade
+        variance vs runtime independent of the with/without-replacement choice (smaller fraction = more variance per replicate = wider CIs = stricter LCB ranking).
     seed : int
         RNG seed for reproducibility.
     nbins : int
@@ -309,11 +287,9 @@ def score_features_by_bootstrap_mi(
 
     Notes
     -----
-    * When ``n_boot < 2`` the std degenerates to 0 and lcb == mean,
-      reducing to the Layer 21 point-estimate ranking. We still allow
-      it (lets callers ablate the bootstrap path without re-routing).
-    * Rows where the bootstrap baseline_mi was ~ 0 across all replicates
-      get a (mean + 1e-12) denominator in uplift, mirroring Layer 21.
+    * When ``n_boot < 2`` the std degenerates to 0 and lcb == mean, reducing to the Layer 21 point-estimate ranking. We still allow it (lets callers ablate the
+      bootstrap path without re-routing).
+    * Rows where the bootstrap baseline_mi was ~ 0 across all replicates get a (mean + 1e-12) denominator in uplift, mirroring Layer 21.
     """
     if len(raw_X) != len(engineered_X):
         raise ValueError(
@@ -329,9 +305,8 @@ def score_features_by_bootstrap_mi(
     eng_cols = list(engineered_X.columns)
     n = len(raw_X)
 
-    # Map engineered_col -> source col (prefix before ``__``).
-    # The source is the longest raw column the name starts with ("<raw>__<suffix>"): a raw column that itself contains "__" (an engineered column from an earlier stage, x1*x2*x3__T1_T1_T1)
-    # is not cut at its own first "__".
+    # Map engineered_col -> source col (prefix before ``__``). The source is the longest raw column the name starts with ("<raw>__<suffix>"): a raw column that itself
+    # contains "__" (an engineered column from an earlier stage, x1*x2*x3__T1_T1_T1) is not cut at its own first "__".
     _raw_by_len = sorted((str(c) for c in raw_cols), key=len, reverse=True)
 
     def _source_of(eng_name: str) -> str:
@@ -342,8 +317,7 @@ def score_features_by_bootstrap_mi(
         return source_of_engineered_name(eng_name)
 
     src_map = {eng_name: _source_of(eng_name) for eng_name in eng_cols}
-    # Per-engineered baseline lookup is via the raw_X MI vector; we cache the
-    # per-replicate raw MI as a name -> mi dict to avoid re-indexing per col.
+    # Per-engineered baseline lookup is via the raw_X MI vector; we cache the per-replicate raw MI as a name -> mi dict to avoid re-indexing per col.
     from ._fe_usability_signal import _crit_np_dtype
     _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
     raw_arr = raw_X.to_numpy(dtype=_dt)
@@ -379,9 +353,8 @@ def score_features_by_bootstrap_mi(
     engineered_mat = np.vstack(engineered_replicates)
     uplift_mat = np.vstack(uplift_replicates)
 
-    # ddof=0 for single-replicate degeneracy (std = 0, lcb = mean). For B>=2
-    # the unbiased ddof=1 is the standard convention; we use it when
-    # available to avoid under-estimating std on small B.
+    # ddof=0 for single-replicate degeneracy (std = 0, lcb = mean). For B>=2 the unbiased ddof=1 is the standard convention; we use it when available to avoid
+    # under-estimating std on small B.
     ddof = 1 if n_boot_eff >= 2 else 0
     baseline_mean = baseline_mat.mean(axis=0)
     baseline_std = baseline_mat.std(axis=0, ddof=ddof) if n_boot_eff >= 2 else np.zeros_like(baseline_mean)
@@ -414,16 +387,12 @@ def hybrid_orth_mi_bootstrap_fe(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Bootstrap-stable variant of :func:`hybrid_orth_mi_fe`.
 
-    Replaces the single point-estimate MI ranking with a lower-confidence-
-    bound ranking over B bootstrap subsamples. Winners are taken from the
-    candidates whose ``uplift_lcb`` clears ``min_uplift_lcb`` AND whose
-    ``engineered_mi_lcb`` clears the legacy absolute floor
-    ``min_abs_mi_frac * max(baseline_mi_lcb)``. Top-K by ``uplift_lcb``.
+    Replaces the single point-estimate MI ranking with a lower-confidence-bound ranking over B bootstrap subsamples. Winners are taken from the candidates whose
+    ``uplift_lcb`` clears ``min_uplift_lcb`` AND whose ``engineered_mi_lcb`` clears the legacy absolute floor ``min_abs_mi_frac * max(baseline_mi_lcb)``. Top-K by
+    ``uplift_lcb``.
 
-    The byproduct of the LCB gate: noise candidates with high mean uplift
-    but high std (typical right-tail flukes) have LCB ~ 0 and never enter
-    the support, even when the point-estimate ranking would have put them
-    in the top-K. Stable signals with tight CIs ride through unchanged.
+    The byproduct of the LCB gate: noise candidates with high mean uplift but high std (typical right-tail flukes) have LCB ~ 0 and never enter the support, even
+    when the point-estimate ranking would have put them in the top-K. Stable signals with tight CIs ride through unchanged.
 
     Returns
     -------
@@ -452,22 +421,17 @@ def hybrid_orth_mi_bootstrap_fe(
         seed=seed, nbins=nbins,
     )
 
-    # Two-gate selection on the LCB metrics. Mirrors Layer 21 but every
-    # threshold is applied to the LCB rather than the point estimate:
-    # 1. uplift_lcb >= min_uplift_lcb (default 1.0 - "with 95% confidence
-    #    the engineered MI is at least as large as the baseline MI";
-    #    stricter than Layer 21's 1.05 point-estimate gate IN EFFECT
-    #    because the LCB subtracts 1.96*std before comparison).
+    # Two-gate selection on the LCB metrics. Mirrors Layer 21 but every threshold is applied to the LCB rather than the point estimate:
+    # 1. uplift_lcb >= min_uplift_lcb (default 1.0 - "with 95% confidence the engineered MI is at least as large as the baseline MI"; stricter than Layer 21's 1.05
+    #    point-estimate gate IN EFFECT because the LCB subtracts 1.96*std before comparison).
     # 2. engineered_mi_lcb >= max(legacy_frac_floor, MAD-noise floor)
     if scores.empty:
         return X, scores
     max_baseline_lcb = float(scores["baseline_mi_lcb"].max())
     legacy_floor = float(min_abs_mi_frac) * max(0.0, max_baseline_lcb)
 
-    # MAD-based noise floor on the engineered_mi_lcb distribution (mirrors
-    # Layer 21's median + 3.5 * 1.4826 * MAD reference): legitimate signal
-    # is an extreme outlier above the noise-band median, so the floor stays
-    # in the noise band on real frames and bites only on all-noise frames.
+    # MAD-based noise floor on the engineered_mi_lcb distribution (mirrors Layer 21's median + 3.5 * 1.4826 * MAD reference): legitimate signal is an extreme outlier
+    # above the noise-band median, so the floor stays in the noise band on real frames and bites only on all-noise frames.
     eng_lcb = scores["engineered_mi_lcb"].to_numpy()
     if eng_lcb.size >= 4:
         med = float(np.median(eng_lcb))
@@ -498,14 +462,11 @@ def hybrid_orth_mi_bootstrap_fe_with_recipes(
     seed: int = 0,
     nbins: int = 10,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_bootstrap_fe` but additionally returns
-    a list of ``orth_univariate`` recipes - one per appended column - so
-    that ``MRMR.transform`` can recompute each engineered column on test
-    data without re-running the bootstrap MI ranking.
+    """Same as :func:`hybrid_orth_mi_bootstrap_fe` but additionally returns a list of ``orth_univariate`` recipes - one per appended column - so that
+    ``MRMR.transform`` can recompute each engineered column on test data without re-running the bootstrap MI ranking.
 
-    Recipes are byte-identical to Layer 21 because the engineered VALUES
-    are byte-identical - only the SELECTION rule (LCB vs point estimate)
-    differs. The recipe parser logic is reused unchanged.
+    Recipes are byte-identical to Layer 21 because the engineered VALUES are byte-identical - only the SELECTION rule (LCB vs point estimate) differs. The recipe
+    parser logic is reused unchanged.
     """
     from .engineered_recipes import build_orth_univariate_recipe
     from ._orthogonal_univariate_fe import _evaluate_basis_column
@@ -542,17 +503,15 @@ def hybrid_orth_mi_bootstrap_fe_with_recipes(
                 name,
             )
             continue
-        # freeze the fit-time basis-preprocess params (mirrors the
-        # canonical Layer-21 hybrid_orth_mi_fe_with_recipes fix); recomputing on the FULL fit-time
-        # source column is safe/exact - it reproduces, not refits, the fit-time params.
+        # freeze the fit-time basis-preprocess params (mirrors the canonical Layer-21 hybrid_orth_mi_fe_with_recipes fix); recomputing on the FULL fit-time source column
+        # is safe/exact - it reproduces, not refits, the fit-time params.
         _pp = None
         try:
             _col_full = np.asarray(X[src].to_numpy(), dtype=np.float64)  # Intentional float64: the params the replay applies must be the ones the fit-time values used (float64 basis axis)
             _, _pp = _evaluate_basis_column(_col_full, chosen_basis, int(chosen_degree), return_params=True)
         except Exception as exc:
-            # Was a bare except with zero logging,
-            # silently reverting this column to the pre-B-17 refit-at-replay behaviour on any
-            # exception (including a genuine programming bug), with no diagnostic trace.
+            # Was a bare except with zero logging, silently reverting this column to the pre-B-17 refit-at-replay behaviour on any exception (including a genuine programming
+            # bug), with no diagnostic trace.
             log_throttle(logger, "orthogonal_bootstrap_mi_fe.hot_loop_warning", logging.WARNING, "failed to freeze fit-time basis preprocess_params (falling back to refit-at-replay): %r", exc)
             _pp = None
         recipes.append(build_orth_univariate_recipe(

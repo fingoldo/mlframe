@@ -1,7 +1,6 @@
 """Regression coverage for ``mlframe.core.frame_compat.to_pandas_or_array``.
 
-Ships alongside E3.1 (2026-05-22). The helper is the single-source dispatch
-that the 14+ ad-hoc sites in the codebase should migrate to over time.
+Ships alongside E3.1 (2026-05-22). The helper is the single-source dispatch that the 14+ ad-hoc sites in the codebase should migrate to over time.
 """
 
 from __future__ import annotations

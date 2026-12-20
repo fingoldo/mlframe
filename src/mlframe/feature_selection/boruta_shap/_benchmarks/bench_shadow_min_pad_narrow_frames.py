@@ -1,25 +1,22 @@
 """Bench: does the canonical >=5 shadow pad help / hurt / stay neutral on NARROW frames? (B7, audit 2026-06-22)
 
-The Boruta paper extends the system by at least 5 shadow attributes even when the real frame is narrower, so the
-per-trial shadow-importance MAX (the gate threshold) is not estimated from 1-2 noisy draws. The shipped code made
-exactly one shadow per real column (no pad) -- a thin null on 1-2 feature inputs. Changing the shadow count is
-SELECTION-ALTERING, so per mlframe/CLAUDE.md it must be bench-gated before any default flip.
+The Boruta paper extends the system by at least 5 shadow attributes even when the real frame is narrower, so the per-trial shadow-importance MAX (the gate
+threshold) is not estimated from 1-2 noisy draws. The shipped code made exactly one shadow per real column (no pad) -- a thin null on 1-2 feature inputs.
+Changing the shadow count is SELECTION-ALTERING, so per mlframe/CLAUDE.md it must be bench-gated before any default flip.
 
-This multi-seed bench compares selection WITH the pad (``shadow_min_pad=5``, the new default) vs WITHOUT
-(``shadow_min_pad=0``, legacy) on narrow synthetic frames where a known subset of columns is informative and the
-rest are pure noise. Metric: per-config mean Jaccard of the accepted set vs the GROUND-TRUTH informative set
-(higher = better), plus the false-accept rate on the noise columns (lower = better). A config "wins" if it recovers
-more truth and/or admits fewer noise columns, averaged over seeds.
+This multi-seed bench compares selection WITH the pad (``shadow_min_pad=5``, the new default) vs WITHOUT (``shadow_min_pad=0``, legacy) on narrow synthetic
+frames where a known subset of columns is informative and the rest are pure noise. Metric: per-config mean Jaccard of the accepted set vs the GROUND-TRUTH
+informative set (higher = better), plus the false-accept rate on the noise columns (lower = better). A config "wins" if it recovers more truth and/or admits
+fewer noise columns, averaged over seeds.
 
 Run:  CUDA_VISIBLE_DEVICES="" python bench_shadow_min_pad_narrow_frames.py
 Writes JSON to _results/shadow_min_pad_narrow_frames.json next to this file.
 
 VERDICT (2026-06-22, 12 seeds, n=600, n_trials=40, gini): pad5 is neutral-or-better -- wins=1 / losses=0 /
-neutral=3 on truth-recovery Jaccard. On the (n_cols=2, n_informative=1) narrow frame pad5 raised mean truth
-Jaccard 0.9167 -> 0.9583 (+0.0417) AND halved the noise false-accept rate 0.1667 -> 0.0833 (-0.0833); the (1,1),
-(3,2), (4,2) shapes were bit-for-bit neutral. Per mlframe/CLAUDE.md "enable corrective by default", the canonical
->=5 pad is the new DEFAULT (shadow_min_pad=5); legacy one-shadow-per-column stays available via shadow_min_pad=0.
-Re-run this file to refresh; results in _results/shadow_min_pad_narrow_frames.json.
+neutral=3 on truth-recovery Jaccard. On the (n_cols=2, n_informative=1) narrow frame pad5 raised mean truth Jaccard 0.9167 -> 0.9583 (+0.0417) AND halved the
+noise false-accept rate 0.1667 -> 0.0833 (-0.0833); the (1,1), (3,2), (4,2) shapes were bit-for-bit neutral. Per mlframe/CLAUDE.md "enable corrective by
+default", the canonical >=5 pad is the new DEFAULT (shadow_min_pad=5); legacy one-shadow-per-column stays available via shadow_min_pad=0. Re-run this file to
+refresh; results in _results/shadow_min_pad_narrow_frames.json.
 """
 from __future__ import annotations
 

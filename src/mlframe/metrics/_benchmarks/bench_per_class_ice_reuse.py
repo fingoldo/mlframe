@@ -1,11 +1,8 @@
 """Microbench: per-class ICE reuse in the probabilistic report.
 
-The multiclass report called ``compute_probabilistic_multiclass_error`` once on
-the full (N, K) probs, then AGAIN per-class on each 1-D column inside a K-loop.
-The batched kernel already computes the per-class ICE vector during the full
-call and discarded it. ``return_per_class=True`` exposes that (K,) vector so the
-report indexes it instead of recomputing -- bit-identical (same kernel inputs
-per class), saving K redundant kernel dispatches.
+The multiclass report called ``compute_probabilistic_multiclass_error`` once on the full (N, K) probs, then AGAIN per-class on each 1-D column inside a K-loop.
+The batched kernel already computes the per-class ICE vector during the full call and discarded it. ``return_per_class=True`` exposes that (K,) vector so the
+report indexes it instead of recomputing -- bit-identical (same kernel inputs per class), saving K redundant kernel dispatches.
 
 Run:
     CUDA_VISIBLE_DEVICES="" python -m mlframe.metrics._benchmarks.bench_per_class_ice_reuse

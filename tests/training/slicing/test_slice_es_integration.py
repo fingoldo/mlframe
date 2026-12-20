@@ -3,9 +3,8 @@
 We don't go through the full ``train_mlframe_models_suite`` (that's covered by separate suite
 tests) -- instead we drive a tiny LGB / XGB fit with the exact wiring the suite layer would
 produce: eval_set is a list of (full_val, shard_0, ..., shard_K-1), the booster's native
-early_stopping is stripped, and a UniversalCallback is registered with ``slice_k>0``. We
-assert the callback's per-iteration shard history is populated and the aggregator drove the
-best_iter selection.
+early_stopping is stripped, and a UniversalCallback is registered with ``slice_k>0``. We assert the callback's per-iteration shard history is populated and the
+aggregator drove the best_iter selection.
 """
 
 from __future__ import annotations

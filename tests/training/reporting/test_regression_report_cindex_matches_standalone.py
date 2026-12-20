@@ -1,11 +1,8 @@
-"""``report_regression_model_perf``'s ConcordanceIndex must match the standalone
-``fast_concordance_index`` bit-for-bit.
+"""``report_regression_model_perf``'s ConcordanceIndex must match the standalone ``fast_concordance_index`` bit-for-bit.
 
-Formerly this metric was derived from the Kendall tau-b already computed on the same
-(targets, preds) via the closed-form ``(tau_b + 1) / 2`` -- a real bug: that identity only
-holds when ``preds`` has NO ties, and is measurably wrong once it does (e.g. a tree-ensemble
-risk score with repeated leaf outputs). ``report_regression_model_perf`` now calls
-``fast_concordance_index`` directly instead of re-deriving it from Kendall's tau.
+Formerly this metric was derived from the Kendall tau-b already computed on the same (targets, preds) via the closed-form ``(tau_b + 1) / 2`` -- a real bug:
+that identity only holds when ``preds`` has NO ties, and is measurably wrong once it does (e.g. a tree-ensemble risk score with repeated leaf outputs).
+``report_regression_model_perf`` now calls ``fast_concordance_index`` directly instead of re-deriving it from Kendall's tau.
 """
 
 from __future__ import annotations
@@ -39,10 +36,9 @@ def test_report_cindex_byte_identical_to_standalone_concordance(seed: int, n: in
 
     ref = fast_concordance_index(yt, yp)
     assert m["ConcordanceIndex"] == ref, f"ConcordanceIndex {m['ConcordanceIndex']!r} != standalone fast_concordance_index {ref!r} (seed={seed}, n={n})"
-    # (tau_b + 1) / 2 only coincides with the true C-index in the tie-free case, and even then
-    # only up to floating-point rounding (two independent algorithms, not the same expression
-    # reused) -- a loose approximate check, not the byte-identical assertion this test used to
-    # make when ConcordanceIndex was literally computed AS that expression (the bug).
+    # (tau_b + 1) / 2 only coincides with the true C-index in the tie-free case, and even then only up to floating-point rounding (two independent algorithms, not the
+    # same expression reused) -- a loose approximate check, not the byte-identical assertion this test used to make when ConcordanceIndex was literally computed AS
+    # that expression (the bug).
     assert m["ConcordanceIndex"] == pytest.approx((m["Kendall"] + 1.0) / 2.0, abs=1e-9)
 
 

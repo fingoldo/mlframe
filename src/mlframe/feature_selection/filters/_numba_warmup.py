@@ -1,23 +1,16 @@
 """Synchronous pre-compilation of the hot numba ``typed.Dict`` machinery.
 
-``screen_predictors`` builds several ``numba.typed.Dict(unicode -> double precision)``
-memoization caches and passes them into njit kernels (``evaluate_gain``, the
-entropy kernels, ``fleuret``, ``friend_graph``). Constructing the first such
-dict in a process JIT-compiles the whole typed-dict method suite (empty /
-setitem / getitem / contains / delitem / len / iter) - ~5s of LLVM codegen
-that is NOT numba-disk-cacheable and otherwise lands inside the first fit.
+``screen_predictors`` builds several ``numba.typed.Dict(unicode -> double precision)`` memoization caches and passes them into njit kernels (``evaluate_gain``,
+the entropy kernels, ``fleuret``, ``friend_graph``). Constructing the first such dict in a process JIT-compiles the whole typed-dict method suite (empty /
+setitem / getitem / contains / delitem / len / iter) - ~5s of LLVM codegen that is NOT numba-disk-cacheable and otherwise lands inside the first fit.
 
-The compile is per-process: once the machinery exists, every subsequent fit in
-the same process reuses it. Warming it here, synchronously at import, moves that
-one-off cost off the fit's critical path and onto import (which the caller pays
-once), so the FIRST fit is as fast as later ones. A background-thread variant was
-tried and rejected: numba's global compile lock serialises it against the fit's
-own compilation, and this host-serial pipeline has no concurrent GPU work to
+The compile is per-process: once the machinery exists, every subsequent fit in the same process reuses it. Warming it here, synchronously at import, moves that
+one-off cost off the fit's critical path and onto import (which the caller pays once), so the FIRST fit is as fast as later ones. A background-thread variant
+was tried and rejected: numba's global compile lock serialises it against the fit's own compilation, and this host-serial pipeline has no concurrent GPU work to
 overlap it with.
 
-Best-effort and opt-out: set ``MLFRAME_SKIP_NUMBA_WARMUP=1`` to keep import lean
-(e.g. for a process that imports mlframe but never fits). Any failure is swallowed
--- correctness never depends on the warm-up.
+Best-effort and opt-out: set ``MLFRAME_SKIP_NUMBA_WARMUP=1`` to keep import lean (e.g. for a process that imports mlframe but never fits). Any failure is
+swallowed -- correctness never depends on the warm-up.
 """
 
 from __future__ import annotations
@@ -82,7 +75,8 @@ def start_background_prewarm() -> None:
     both seen as ticks with the CPU and the GPU idle in a cold 300k fit) on a daemon thread started at fit entry, so they overlap the fit's first stages. Both are idempotent and the
     probe is locked, so a fit that reaches them first just waits for or repeats nothing. Opt-in: ``MLFRAME_FIT_BACKGROUND_PREWARM=1``.
 
-    bench-attempt-rejected (2026-11-07, 100000 x 100 all families, fresh process per run, alternating): off 77.6 / 77.7 s, on 77.0 / 78.6 s. No gain, so it is not the default."""
+    bench-attempt-rejected (2026-11-07, 100000 x 100 all families, fresh process per run, alternating): off 77.6 / 77.7 s, on 77.0 / 78.6 s. No gain, so it is not the default.
+    """
     global _BACKGROUND_STARTED
     if os.environ.get("MLFRAME_SKIP_NUMBA_WARMUP") == "1" or os.environ.get("MLFRAME_FIT_BACKGROUND_PREWARM", "0").strip() != "1":
         return
@@ -116,7 +110,8 @@ def start_import_time_warmup() -> None:
     after the compile: without 44.0 / 44.8 / 44.7 s, with 44.4 / 44.6 / 44.5 s. No gain: those imports run Python module bodies and take the GIL from the main thread's own work.
 
     bench-attempt-rejected (2026-11-21, same protocol): also compiling the ``numba.typed.List`` of 1-D float arrays (float32 / double, C and A layouts) and running the threading-layer probe on that thread: without 44.1 / 44.7 / 44.9 s,
-    with 46.9 / 47.1 / 46.9 s, slower by 2.5 s (the probe starts the TBB worker threads and the list compiles take the GIL while the main thread prepares the data)."""
+    with 46.9 / 47.1 / 46.9 s, slower by 2.5 s (the probe starts the TBB worker threads and the list compiles take the GIL while the main thread prepares the data).
+    """
     if os.environ.get("MLFRAME_SKIP_NUMBA_WARMUP") == "1" or os.environ.get("MLFRAME_IMPORT_PREWARM", "1").strip() == "0":
         return
 

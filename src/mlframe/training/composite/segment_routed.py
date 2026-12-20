@@ -1,18 +1,15 @@
 """``SegmentRoutedEstimator``: reduced-feature specialist for a data-sparse entity segment, rank-spliced back.
 
 Source: AMEX Default Prediction 2nd place -- a separate model trained on only 300 features for clients with
-<=2 historical statements (too little history for the full feature set to be meaningfully populated); those
-clients' final predictions come EXCLUSIVELY from that specialist model, then get re-spliced into the main
-ranking by RE-SORTING WITHIN the low-history subgroup rather than blending the two models' raw scores.
+<=2 historical statements (too little history for the full feature set to be meaningfully populated); those clients' final predictions come EXCLUSIVELY from
+that specialist model, then get re-spliced into the main ranking by RE-SORTING WITHIN the low-history subgroup rather than blending the two models' raw scores.
 
-Why re-ranking, not blending: AMEX's metric (like most ranking/AUC-style metrics) only cares about relative
-order. The specialist and the main model are fit on different feature sets and can have arbitrarily different
-score calibration/scale -- averaging their raw outputs for the sparse segment would inject an uncontrolled
-distortion into the FULL population's ranking (the majority segment's carefully-calibrated relative order
-would shift by however much the sparse segment's blended scores happen to land). Rank-splicing instead keeps
-every sparse-segment row's exact numeric score VALUE from the set the main model already assigned to that
-segment (so the segment's overall position/slot in the global distribution is untouched), and only permutes
-WHICH row gets which of those values, using the specialist's own within-segment ranking to decide the order.
+Why re-ranking, not blending: AMEX's metric (like most ranking/AUC-style metrics) only cares about relative order. The specialist and the main model are fit on
+different feature sets and can have arbitrarily different score calibration/scale -- averaging their raw outputs for the sparse segment would inject an
+uncontrolled distortion into the FULL population's ranking (the majority segment's carefully-calibrated relative order would shift by however much the sparse
+segment's blended scores happen to land). Rank-splicing instead keeps every sparse-segment row's exact numeric score VALUE from the set the main model already
+assigned to that segment (so the segment's overall position/slot in the global distribution is untouched), and only permutes WHICH row gets which of those
+values, using the specialist's own within-segment ranking to decide the order.
 """
 from __future__ import annotations
 
@@ -65,39 +62,31 @@ class SegmentRoutedEstimator(RegressorMixin, BaseEstimator):
     Parameters
     ----------
     main_estimator
-        sklearn-compatible estimator prototype trained on ALL rows with the FULL feature set. Cloned at fit
-        time. Also supplies each sparse-segment row's slot in the global score distribution (see module
-        docstring) via its own prediction on those rows.
+        sklearn-compatible estimator prototype trained on ALL rows with the FULL feature set. Cloned at fit time. Also supplies each sparse-segment row's slot in the
+        global score distribution (see module docstring) via its own prediction on those rows.
     specialist_estimator
         sklearn-compatible estimator prototype trained ONLY on the data-sparse segment's rows, optionally
         with a reduced feature subset (``specialist_features``). Cloned at fit time.
     segment_predicate
-        ``callable(X) -> (n,) bool array``, True marks a row as belonging to the data-sparse segment (e.g.
-        ``lambda X: X["n_statements"] <= 2``). Mutually exclusive with ``auto_segment_column`` -- exactly one
-        of the two must be given.
+        ``callable(X) -> (n,) bool array``, True marks a row as belonging to the data-sparse segment (e.g. ``lambda X: X["n_statements"] <= 2``). Mutually exclusive
+        with ``auto_segment_column`` -- exactly one of the two must be given.
     auto_segment_column
-        Opt-in AUTO-segment-discovery: a column name (pandas/polars) or integer index (ndarray) to threshold
-        instead of hand-writing ``segment_predicate``. The threshold is the ``auto_segment_quantile`` quantile
-        of this column computed ONCE at fit time on the training data and reused unchanged at predict time
-        (so train/test routing stays consistent even if the test column distribution drifts). Rows on the
-        sparse side of the threshold (see ``auto_segment_direction``) are routed to the specialist -- e.g.
-        ``auto_segment_column="n_statements", auto_segment_quantile=0.1, auto_segment_direction="low"``
-        auto-discovers the bottom 10% of rows by history length without a manual cutoff.
+        Opt-in AUTO-segment-discovery: a column name (pandas/polars) or integer index (ndarray) to threshold instead of hand-writing ``segment_predicate``. The
+        threshold is the ``auto_segment_quantile`` quantile of this column computed ONCE at fit time on the training data and reused unchanged at predict time (so
+        train/test routing stays consistent even if the test column distribution drifts). Rows on the sparse side of the threshold (see ``auto_segment_direction``) are
+        routed to the specialist -- e.g. ``auto_segment_column="n_statements", auto_segment_quantile=0.1, auto_segment_direction="low"`` auto-discovers the bottom 10%
+        of rows by history length without a manual cutoff.
     auto_segment_quantile
-        Quantile (0-1) of ``auto_segment_column`` used as the auto-discovered threshold. Only used when
-        ``auto_segment_column`` is set. Default 0.1 (bottom/top 10%).
+        Quantile (0-1) of ``auto_segment_column`` used as the auto-discovered threshold. Only used when ``auto_segment_column`` is set. Default 0.1 (bottom/top 10%).
     auto_segment_direction
-        ``"low"`` (default) routes rows AT OR BELOW the quantile threshold to the specialist (the sparse-tail
-        case, e.g. low history count); ``"high"`` routes rows AT OR ABOVE it. Only used when
-        ``auto_segment_column`` is set.
+        ``"low"`` (default) routes rows AT OR BELOW the quantile threshold to the specialist (the sparse-tail case, e.g. low history count); ``"high"`` routes rows AT
+        OR ABOVE it. Only used when ``auto_segment_column`` is set.
     specialist_features
-        Optional column subset (names for pandas/polars, integer indices for ndarray) the specialist model
-        is fit/predicted on. None uses all columns.
+        Optional column subset (names for pandas/polars, integer indices for ndarray) the specialist model is fit/predicted on. None uses all columns.
     splice_by_rerank
-        If True (default, matching the source technique), the specialist's predictions for the segment are
-        NOT used directly -- only their RANK ORDER is used to permute the segment's own main-model score
-        values (see :func:`mlframe.votenrank.rank_splice.segment_rank_splice`). If False, the specialist's raw predictions replace the segment's
-        scores outright (a simpler, riskier combination when the two models' scales aren't comparable).
+        If True (default, matching the source technique), the specialist's predictions for the segment are NOT used directly -- only their RANK ORDER is used to permute
+        the segment's own main-model score values (see :func:`mlframe.votenrank.rank_splice.segment_rank_splice`). If False, the specialist's raw predictions replace
+        the segment's scores outright (a simpler, riskier combination when the two models' scales aren't comparable).
 
     Attributes
     ----------

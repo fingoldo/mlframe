@@ -48,11 +48,9 @@ def _run_composite_fe_stages(
     verbose: bool,
 ) -> tuple[Any, Any, Any, Any]:
     """Run the per-target and suite-level composite-FE steps; return ``(train_df, val_df, test_df, preprocessing_extensions)``."""
-    # Shared train-only y extraction for the composite-FE steps below (categorical auto-group
-    # discovery + two-step target encoding) that need a supervised signal. Cheap no-op when unused.
-    # target_by_type carries the PRE-split full target -- slice to train_idx (mirrors the PySR
-    # extraction below) so these steps never see val/test rows' targets.
-    # Columns the composite-FE steps below add are replayed at predict; the input validator must accept them.
+    # Shared train-only y extraction for the composite-FE steps below (categorical auto-group discovery + two-step target encoding) that need a supervised signal.
+    # Cheap no-op when unused. target_by_type carries the PRE-split full target -- slice to train_idx (mirrors the PySR extraction below) so these steps never see
+    # val/test rows' targets. Columns the composite-FE steps below add are replayed at predict; the input validator must accept them.
     _cols_before_composite = list(train_df.columns) if train_df is not None and hasattr(train_df, "columns") else []
 
     # More than one target: the label-supervised composite steps are fitted per target (``_per_target_supervised_fe``);
@@ -127,10 +125,9 @@ def _phase_fit_pipeline_composite_none(
     _y_for_composite = _phase_fit_pipeline_per_target_mode_target(_per_target_mode, target_by_type, metadata, _y_for_composite)
     _y_for_composite = _phase_fit_pipeline_block(_y_for_composite, train_idx, train_df)
 
-    # Categorical composite FE (powerset concat / auto MI-grouped concat) -- MUST run before
-    # fit_and_transform_pipeline's categorical encoding: a composite column produced after encoding
-    # would be dropped by apply_preprocessing_extensions' numeric-only gate before any downstream
-    # step saw it. See PreprocessingExtensionsConfig's docstring.
+    # Categorical composite FE (powerset concat / auto MI-grouped concat) -- MUST run before fit_and_transform_pipeline's categorical encoding: a composite column
+    # produced after encoding would be dropped by apply_preprocessing_extensions' numeric-only gate before any downstream step saw it. See
+    # PreprocessingExtensionsConfig's docstring.
     if preprocessing_extensions is not None and (
         getattr(preprocessing_extensions, "categorical_powerset_concat_enabled", False)
         or getattr(preprocessing_extensions, "categorical_group_concat_auto_enabled", False)
@@ -168,8 +165,7 @@ def _phase_fit_pipeline_composite_none(
             verbose=verbose,
         )
 
-    # Cross-sectional-neighbor FE -- column-declaration-driven (snapshot key is a frame column, not
-    # a side-array), same pre-encoding point.
+    # Cross-sectional-neighbor FE -- column-declaration-driven (snapshot key is a frame column, not a side-array), same pre-encoding point.
     if preprocessing_extensions is not None and getattr(preprocessing_extensions, "cross_sectional_neighbors_snapshot_col", None):
         from mlframe.training.pipeline.shared import apply_cross_sectional_composite_fe
 
@@ -273,8 +269,7 @@ def _phase_fit_pipeline_composite_none_tail(
             verbose=verbose,
         )
 
-    # Nearest-past as-of join -- needs the SAME SEPARATE auxiliary events table, no fit-time state
-    # (the backward as-of match is inherently leak-safe by construction).
+    # Nearest-past as-of join -- needs the SAME SEPARATE auxiliary events table, no fit-time state (the backward as-of match is inherently leak-safe by construction).
     if preprocessing_extensions is not None and getattr(preprocessing_extensions, "nearest_past_join_on", None):
         from mlframe.training.pipeline.shared import apply_nearest_past_join_composite_fe
 
@@ -288,9 +283,8 @@ def _phase_fit_pipeline_composite_none_tail(
             verbose=verbose,
         )
 
-    # Event-proximity decay -- caller-supplied literal event dates (domain knowledge); dates come
-    # from timestamps (captured before the earlier datetime-column-decomposition phase), not a
-    # train/val/test column.
+    # Event-proximity decay -- caller-supplied literal event dates (domain knowledge); dates come from timestamps (captured before the earlier
+    # datetime-column-decomposition phase), not a train/val/test column.
     if preprocessing_extensions is not None and getattr(preprocessing_extensions, "event_proximity_decay_event_dates", None):
         from mlframe.training.pipeline.shared import apply_event_proximity_decay_composite_fe
 

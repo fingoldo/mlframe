@@ -1,10 +1,8 @@
 """Lazy polars prebinning: bit-identity, peak-RAM win, end-to-end fit parity.
 
-Covers ``_prebin_feature_columns_lazy`` (screening.py) and its size-gated wiring
-into discovery ``fit`` (_fit.py). The lazy path pulls + bins one polars column at
-a time so the float32 (n, F) plane is never materialised -- bit-identical codes,
-lower peak RAM. The eager path stays the default for ndarray / small / knn inputs;
-with dedup on, the lazy path dedups from a streamed row-block Gram.
+Covers ``_prebin_feature_columns_lazy`` (screening.py) and its size-gated wiring into discovery ``fit`` (_fit.py). The lazy path pulls + bins one polars column
+at a time so the float32 (n, F) plane is never materialised -- bit-identical codes, lower peak RAM. The eager path stays the default for ndarray / small / knn
+inputs; with dedup on, the lazy path dedups from a streamed row-block Gram.
 """
 
 from __future__ import annotations
@@ -92,11 +90,9 @@ def test_lazy_prebin_all_nan_column_is_sentinel():
 def test_biz_val_lazy_prebin_peak_ram_below_float_plane():
     """Lazy peak alloc must be well under the eager float plane it avoids.
 
-    On n=120k, F=80 the eager float32 plane is ~36.6 MB; the eager path peak
-    includes that plane PLUS the column_stack source, so lazy (one column at a
-    time) must come in clearly lower. Floor: lazy peak <= 60% of eager peak.
-    Measured ~0.36x (bench_lazy_prebin_memory: 2.79x at n=200k/F=100). Margin
-    wide enough that allocator noise does not trip it.
+    On n=120k, F=80 the eager float32 plane is ~36.6 MB; the eager path peak includes that plane PLUS the column_stack source, so lazy (one column at a time) must
+    come in clearly lower. Floor: lazy peak <= 60% of eager peak. Measured ~0.36x (bench_lazy_prebin_memory: 2.79x at n=200k/F=100). Margin wide enough that
+    allocator noise does not trip it.
     """
     n, f, nbins = 120_000, 80, 16
     df, cols = _frame(n, f, nan_cols=(3, 17))
@@ -164,9 +160,8 @@ def _run_fit(force_lazy: str, monkeypatch):
 
 
 def test_lazy_gated_fit_matches_eager_fit(monkeypatch):
-    """Discovery fit with the lazy prebin forced ON yields IDENTICAL specs +
-    mi_gain to the eager path forced OFF -- the gate is a pure RAM optimisation,
-    never a numeric one."""
+    """Discovery fit with the lazy prebin forced ON yields IDENTICAL specs + mi_gain to the eager path forced OFF -- the gate is a pure RAM optimisation, never a
+    numeric one."""
     eager_names, eager_gains = _run_fit("0", monkeypatch)
     lazy_names, lazy_gains = _run_fit("1", monkeypatch)
     assert eager_names == lazy_names, "lazy and eager fit must discover the same specs"

@@ -1,9 +1,8 @@
 """Every ICE path must bin the same way, so the metric that drives early stopping is the metric in the report.
 
-``fast_ice_only`` was pinned to uniform bins while ``fast_calibration_report`` resolves ``"auto"`` to equal-population
-bins below a 10% base rate, under a docstring calling the two bit-exact: on a 4.6%-positive bed they returned -0.3114
-and -0.3442. The batched per-class kernel bins uniformly and cannot express the quantile grid, so the metric must fall
-back to the per-class loop whenever the shared resolver asks for it.
+``fast_ice_only`` was pinned to uniform bins while ``fast_calibration_report`` resolves ``"auto"`` to equal-population bins below a 10% base rate, under a
+docstring calling the two bit-exact: on a 4.6%-positive bed they returned -0.3114 and -0.3442. The batched per-class kernel bins uniformly and cannot express
+the quantile grid, so the metric must fall back to the per-class loop whenever the shared resolver asks for it.
 """
 
 from __future__ import annotations

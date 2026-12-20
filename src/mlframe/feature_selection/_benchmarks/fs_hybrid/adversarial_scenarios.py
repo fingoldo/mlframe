@@ -1,21 +1,17 @@
 """Adversarial Phase-0 scenarios: the beds where this repo's own flagship selectors are documented to LOSE.
 
-``scenarios.py`` grew organically around cases MRMR handles well (linear + redundant clusters + a single
-multiplicative interaction). ``docs/MRMR_RESEARCH.md`` scores MRMR **L (miss)** on 2-way XOR (row 6),
-3-way XOR / parity (row 7) and group-additive sums (row 11), and ``filters/_mrmr_tree_rescue.py`` records
-MRMR collapsing to under four features on madelon (downstream lgbm 0.6885 against 0.87 on all features).
-A scenario list that omits those rows is rigged by omission, so they live here as first-class beds.
+``scenarios.py`` grew organically around cases MRMR handles well (linear + redundant clusters + a single multiplicative interaction). ``docs/MRMR_RESEARCH.md``
+scores MRMR **L (miss)** on 2-way XOR (row 6), 3-way XOR / parity (row 7) and group-additive sums (row 11), and ``filters/_mrmr_tree_rescue.py`` records MRMR
+collapsing to under four features on madelon (downstream lgbm 0.6885 against 0.87 on all features). A scenario list that omits those rows is rigged by omission,
+so they live here as first-class beds.
 
 Every generator is a PURE FUNCTION of ``(name, seed)``:
 
-* RNG streams are addressed by NAME through :func:`stream_for` (``blake2b`` entropy, never the builtin
-  ``hash()`` -- ``PYTHONHASHSEED``-dependent, and this repository has been bitten by it twice). Inserting
-  a scenario, or a new stream inside one, cannot shift another one's draws.
-* Every emitted column is standardised to unit variance, and the pre-standardisation scale is recorded in
-  ``truth["pre_std_scale"]``. In an additively generated model the marginal variance grows with depth in
-  the generative order, so sorting features by raw variance partially recovers the informative set
-  (varsortability -- Reisach, Seiler & Drton, NeurIPS 2021). Standardising removes that leak, which is
-  what makes the ``VarianceSortArm`` control meaningful.
+* RNG streams are addressed by NAME through :func:`stream_for` (``blake2b`` entropy, never the builtin ``hash()`` -- ``PYTHONHASHSEED``-dependent, and this
+  repository has been bitten by it twice). Inserting a scenario, or a new stream inside one, cannot shift another one's draws.
+* Every emitted column is standardised to unit variance, and the pre-standardisation scale is recorded in ``truth["pre_std_scale"]``. In an additively generated
+  model the marginal variance grows with depth in the generative order, so sorting features by raw variance partially recovers the informative set (varsortability
+  -- Reisach, Seiler & Drton, NeurIPS 2021). Standardising removes that leak, which is what makes the ``VarianceSortArm`` control meaningful.
 
 ``truth`` keeps the exact shape of ``scenarios.py`` (``base`` / ``relevant`` / ``noise`` /
 ``interaction_operands`` / ``quadratic_operands``) and adds:
@@ -25,8 +21,7 @@ Every generator is a PURE FUNCTION of ``(name, seed)``:
   metric             - the primary metric for this bed when it is NOT recall ("fdr", "n_selected")
   notes              - free-form string describing the planted structure
 
-Scenario names are the registry keys of :data:`ADVERSARIAL_SCENARIOS`; ``scenarios.make`` dispatches over
-the merged mapping.
+Scenario names are the registry keys of :data:`ADVERSARIAL_SCENARIOS`; ``scenarios.make`` dispatches over the merged mapping.
 """
 
 from __future__ import annotations
@@ -155,9 +150,8 @@ def group_additive(seed: int = 0, n: int = 5000, n_group: int = 10, n_noise: int
 def compensable_pair(seed: int = 0, n: int = 5000, n_noise: int = 30) -> Tuple[pd.DataFrame, pd.Series, Dict[str, object]]:
     """A near-collinear pair whose DIFFERENCE drives ``y``; either half alone is nearly useless.
 
-    ``a = u + e_a`` and ``b = u + e_b`` share a dominant latent ``u`` that does not enter the target at all,
-    so their marginal association with ``y`` is small while ``a - b`` carries the whole signal. A redundancy
-    penalty sees a highly correlated pair and keeps exactly one -- destroying the signal.
+    ``a = u + e_a`` and ``b = u + e_b`` share a dominant latent ``u`` that does not enter the target at all, so their marginal association with ``y`` is small while
+    ``a - b`` carries the whole signal. A redundancy penalty sees a highly correlated pair and keeps exactly one -- destroying the signal.
     """
     name = "compensable_pair"
     rng_x = stream_for(seed, name, "features")
@@ -270,10 +264,9 @@ def xor3(seed: int = 0, n: int = 5000, n_noise: int = 30) -> Tuple[pd.DataFrame,
 def xor3_plus_marginal_decoy(seed: int = 0, n: int = 5000, n_noise: int = 30) -> Tuple[pd.DataFrame, pd.Series, Dict[str, object]]:
     """3-way parity plus a decoy with HIGH marginal MI and no conditional value beyond the operands.
 
-    The decoy is a noisy reflection of the parity itself, so it is fully screened off by the three operands
-    (zero conditional MI given them) while dominating every marginal ranking. One dataset therefore measures
-    both failure modes at once: marginal-greedy selection stops at the decoy, and synergy detection is needed
-    to reach the operands the decoy is a lossy copy of.
+    The decoy is a noisy reflection of the parity itself, so it is fully screened off by the three operands (zero conditional MI given them) while dominating every
+    marginal ranking. One dataset therefore measures both failure modes at once: marginal-greedy selection stops at the decoy, and synergy detection is needed to
+    reach the operands the decoy is a lossy copy of.
     """
     name = "xor3_plus_marginal_decoy"
     rng_x = stream_for(seed, name, "features")
@@ -309,9 +302,8 @@ def xor3_plus_marginal_decoy(seed: int = 0, n: int = 5000, n_noise: int = 30) ->
 def probe_flood_p1000(seed: int = 0, n: int = 5000, n_informative: int = 8, n_probes: int = 992) -> Tuple[pd.DataFrame, pd.Series, Dict[str, object]]:
     """A handful of informative features hidden among ~1000 probes drawn to MATCH the informative marginals.
 
-    Probes are not plain N(0,1): each is drawn with a random scale and a random light tail, in the spirit of
-    the NIPS 2003 feature-selection challenge designed probes, so a variance or moment screen cannot separate
-    probes from signal.
+    Probes are not plain N(0,1): each is drawn with a random scale and a random light tail, in the spirit of the NIPS 2003 feature-selection challenge designed
+    probes, so a variance or moment screen cannot separate probes from signal.
     """
     name = "probe_flood_p1000"
     rng_x = stream_for(seed, name, "features")
@@ -397,9 +389,8 @@ def latent_replicates_private_delta(
 ) -> Tuple[pd.DataFrame, pd.Series, Dict[str, object]]:
     """``k`` noisy replicates of a latent factor, each carrying a PRIVATE delta that also drives ``y``.
 
-    De-duplicating the cluster (keeping a medoid, or replacing it with a mean/PCA aggregate) destroys the
-    private deltas and therefore destroys information: the correct answer is to keep the cluster WHOLE. This
-    is the ported shape of ``make_latent_reflections(distinct_sd > 0)`` (case S4) from the biz-value suite,
+    De-duplicating the cluster (keeping a medoid, or replacing it with a mean/PCA aggregate) destroys the private deltas and therefore destroys information: the
+    correct answer is to keep the cluster WHOLE. This is the ported shape of ``make_latent_reflections(distinct_sd > 0)`` (case S4) from the biz-value suite,
     rebuilt here on name-addressed streams with standardised columns.
     """
     name = "latent_replicates_private_delta"
@@ -441,9 +432,8 @@ def latent_replicates_private_delta(
 def linear_gaussian_lowdim_n200(seed: int = 0, n: int = 200, n_informative: int = 5, n_noise: int = 15) -> Tuple[pd.DataFrame, pd.Series, Dict[str, object]]:
     """5 informative, 15 noise, Gaussian, n=200: parametric structure that binning throws away.
 
-    A plain univariate t-test filter exploits the Gaussian/linear form and should beat a binned-MI selector
-    at this sample size. If MRMR wins here too, either the implementation is remarkable or the bed is broken
-    -- that diagnostic value is the point of including it.
+    A plain univariate t-test filter exploits the Gaussian/linear form and should beat a binned-MI selector at this sample size. If MRMR wins here too, either the
+    implementation is remarkable or the bed is broken -- that diagnostic value is the point of including it.
     """
     name = "linear_gaussian_lowdim_n200"
     rng_x = stream_for(seed, name, "features")

@@ -1,16 +1,11 @@
 """Drive up to 10_000 unique fuzz combos across many master_seeds.
 
-Each pytest invocation reads ``FUZZ_SEED`` and enumerates 150 combos
-deterministically. We sweep seeds, launch one pytest subprocess per
-seed, accumulate the JSONL rows into
-``tests/training/_fuzz_results.jsonl``, and stop when we've covered
->= ``--target`` unique canonical combos or exhausted the seed budget.
+Each pytest invocation reads ``FUZZ_SEED`` and enumerates 150 combos deterministically. We sweep seeds, launch one pytest subprocess per seed, accumulate the
+JSONL rows into ``tests/training/_fuzz_results.jsonl``, and stop when we've covered >= ``--target`` unique canonical combos or exhausted the seed budget.
 
 Background: the fuzz suite hits a native SIGSEGV after ~70-90 combos
-in a single pytest invocation (state accumulation -- known issue
-documented in ``test_fuzz_suite.py``). Spawning a fresh subprocess
-per seed sidesteps this entirely: each subprocess gets a clean
-process image, so 150 combos x N seeds are fully exercised.
+in a single pytest invocation (state accumulation -- known issue documented in ``test_fuzz_suite.py``). Spawning a fresh subprocess per seed sidesteps this
+entirely: each subprocess gets a clean process image, so 150 combos x N seeds are fully exercised.
 
 Usage (foreground for dev):
     python -m mlframe.tests.training.run_fuzz_10k --target 10000
@@ -18,27 +13,19 @@ Usage (foreground for dev):
 or just run as a script:
     python tests/training/run_fuzz_10k.py --target 10000
 
-Progress is printed every seed; JSONL accumulates across seeds. New
-fail classes (error_class values never seen before) are highlighted
-in the summary line so a human can decide whether to interrupt.
+Progress is printed every seed; JSONL accumulates across seeds. New fail classes (error_class values never seen before) are highlighted in the summary line so a
+human can decide whether to interrupt.
 
 Combo-isolated mode (--isolate-combos, RECOMMENDED for bug-hunts)
 ----------------------------------------------------------------
-The per-seed mode above runs ~150 combos back-to-back in ONE pytest
-process. Heavy combos (CatBoost / BorutaShap / SHAP / full-MRMR-FE)
-corrupt process memory, so later combos fail non-deterministically
-(random ValueError/RuntimeError/ShapeError that PASS in isolation) or
-the whole process hits a Windows ``access violation`` / hangs. The
-per-seed wall-timeout could not reliably kill a hung native child.
+The per-seed mode above runs ~150 combos back-to-back in ONE pytest process. Heavy combos (CatBoost / BorutaShap / SHAP / full-MRMR-FE) corrupt process memory,
+so later combos fail non-deterministically (random ValueError/RuntimeError/ShapeError that PASS in isolation) or the whole process hits a Windows ``access
+violation`` / hangs. The per-seed wall-timeout could not reliably kill a hung native child.
 
-``--isolate-combos`` spawns a FRESH pytest subprocess per (seed, combo)
--- one combo per process, zero cross-combo state/memory carryover -- with
-a HARD wall-timeout that kills the whole process TREE (psutil, with a
-``taskkill /F /T`` fallback on Windows). A combo that crashes / hangs is
-logged (``outcome=native_crash`` / ``timeout``) and the sweep continues
-to the next combo in a fresh process. Pass/fail rows are written by the
-child itself via ``log_combo_outcome`` (identical schema); the driver
-writes only the timeout / native_crash rows the dead child could not.
+``--isolate-combos`` spawns a FRESH pytest subprocess per (seed, combo) -- one combo per process, zero cross-combo state/memory carryover -- with a HARD
+wall-timeout that kills the whole process TREE (psutil, with a ``taskkill /F /T`` fallback on Windows). A combo that crashes / hangs is logged
+(``outcome=native_crash`` / ``timeout``) and the sweep continues to the next combo in a fresh process. Pass/fail rows are written by the child itself via
+``log_combo_outcome`` (identical schema); the driver writes only the timeout / native_crash rows the dead child could not.
 
     python tests/training/run_fuzz_10k.py --isolate-combos --target 12 \
         --per-combo-timeout-s 180
@@ -59,12 +46,10 @@ HERE = Path(__file__).parent
 REPO_ROOT = HERE.parent.parent  # mlframe/
 RESULTS_LOG = HERE / "_fuzz_results.jsonl"
 
-# Native crash signatures on the child's return code. On Windows an access
-# violation surfaces as the unsigned STATUS_ACCESS_VIOLATION (0xC0000005 =
+# Native crash signatures on the child's return code. On Windows an access violation surfaces as the unsigned STATUS_ACCESS_VIOLATION (0xC0000005 =
 # 3221225477) or its signed two's-complement (-1073741819); other STATUS_*
-# codes appear as large unsigned / negative rcs too. On POSIX a fatal signal
-# surfaces as a negative rc (-signum). We treat any of these as a native crash
-# distinct from pytest's own rc==1 (tests failed) / rc==0 (passed).
+# codes appear as large unsigned / negative rcs too. On POSIX a fatal signal surfaces as a negative rc (-signum). We treat any of these as a native crash distinct
+# from pytest's own rc==1 (tests failed) / rc==0 (passed).
 _WIN_ACCESS_VIOLATION = 0xC0000005
 
 
@@ -79,8 +64,7 @@ def _count_unique_combos() -> int:
                 r = orjson.loads(line)
             except Exception:  # nosec B112 -- best-effort skip of one iteration on a non-fatal error; the test's own assertions are unaffected
                 continue
-            # Canonical key proxy -- short_id is sha-prefixed over
-            # canonical_key, so same short_id => same canonical combo.
+            # Canonical key proxy -- short_id is sha-prefixed over canonical_key, so same short_id => same canonical combo.
             seen.add(r.get("short_id"))
     return len(seen)
 
@@ -111,8 +95,7 @@ def _file_size() -> int:
 
 
 def _all_fail_classes() -> set[str]:
-    """Every error_class ever seen across the JSONL -- used to flag NEW
-    classes that appear in a given batch."""
+    """Every error_class ever seen across the JSONL -- used to flag NEW classes that appear in a given batch."""
     classes: set[str] = set()
     if not RESULTS_LOG.exists():
         return classes
@@ -132,9 +115,8 @@ def _all_fail_classes() -> set[str]:
 def _run_one_seed(seed: int, per_seed_timeout_s: int) -> tuple[int, str]:
     """Run pytest with FUZZ_SEED=seed. Returns (rc, tail_text).
 
-    Sets -p no:randomly so the parametrize order is fixed, and uses
-    --tb=no -q because the per-combo outcomes go to the JSONL (we
-    don't need pytest's own traceback echo for every fail).
+    Sets -p no:randomly so the parametrize order is fixed, and uses --tb=no -q because the per-combo outcomes go to the JSONL (we don't need pytest's own traceback
+    echo for every fail).
     """
     env = dict(os.environ)
     env["FUZZ_SEED"] = str(seed)
@@ -187,15 +169,11 @@ def _run_one_seed(seed: int, per_seed_timeout_s: int) -> tuple[int, str]:
 
 
 def _kill_process_tree(pid: int) -> None:
-    """Kill ``pid`` and ALL its descendants. This is the crux the old
-    per-seed timeout got wrong: ``subprocess.run(timeout=)`` / ``Popen.kill()``
-    only signal the direct child, leaving native worker subprocesses (CatBoost
-    GPU helpers, joblib loky workers, etc.) orphaned and the wall-time
-    uncapped. We kill the whole tree.
+    """Kill ``pid`` and ALL its descendants. This is the crux the old per-seed timeout got wrong: ``subprocess.run(timeout=)`` / ``Popen.kill()`` only signal the
+    direct child, leaving native worker subprocesses (CatBoost GPU helpers, joblib loky workers, etc.) orphaned and the wall-time uncapped. We kill the whole tree.
 
     Strategy: psutil (cross-platform, terminates children first then parent,
-    waits, then SIGKILLs survivors). Falls back to ``taskkill /F /T`` on
-    Windows / ``os.killpg`` on POSIX if psutil is unavailable.
+    waits, then SIGKILLs survivors). Falls back to ``taskkill /F /T`` on Windows / ``os.killpg`` on POSIX if psutil is unavailable.
     """
     try:
         import psutil
@@ -239,11 +217,9 @@ def _kill_process_tree(pid: int) -> None:
 
 
 def _reap_bounded(p, timeout_s: float) -> bool:
-    """Wait at most ``timeout_s`` for ``p`` to exit. Returns True if it died,
-    False if it is still alive (undead AV'd process the OS won't reap). NEVER
-    blocks longer than ``timeout_s`` -- an access-violation'd child can land in
-    an OS-undead state that ``proc.wait()`` / ``psutil.wait_procs()`` never
-    return from, which is exactly the wedge this guards against."""
+    """Wait at most ``timeout_s`` for ``p`` to exit. Returns True if it died, False if it is still alive (undead AV'd process the OS won't reap). NEVER blocks longer
+    than ``timeout_s`` -- an access-violation'd child can land in an OS-undead state that ``proc.wait()`` / ``psutil.wait_procs()`` never return from, which is
+    exactly the wedge this guards against."""
     try:
         p.wait(timeout=timeout_s)
         return True
@@ -255,14 +231,12 @@ def _reap_bounded(p, timeout_s: float) -> bool:
 
 
 def _classify_native_crash(rc: int) -> bool:
-    """True when ``rc`` looks like a native crash (access violation / segfault)
-    rather than a clean pytest exit (0 pass / 1 tests-failed / 2-5 usage)."""
+    """True when ``rc`` looks like a native crash (access violation / segfault) rather than a clean pytest exit (0 pass / 1 tests-failed / 2-5 usage)."""
     if rc < 0:  # POSIX fatal signal (-signum) or signed Windows STATUS_*
         return True
     if rc == (_WIN_ACCESS_VIOLATION & 0xFFFFFFFF):  # 3221225477
         return True
-    # Any large rc (Windows STATUS_* are >= 0xC0000000) that is not a normal
-    # pytest exit code is a native abort.
+    # Any large rc (Windows STATUS_* are >= 0xC0000000) that is not a normal pytest exit code is a native abort.
     if rc >= 0xC0000000:
         return True
     return False
@@ -271,13 +245,11 @@ def _classify_native_crash(rc: int) -> bool:
 def _run_one_combo(seed: int, short_id: str, per_combo_timeout_s: int) -> tuple[int, str, bool]:
     """Spawn a FRESH pytest selecting exactly one combo via ``-k <short_id>``.
 
-    One combo per process => zero cross-combo state/memory carryover. Returns
-    ``(rc, tail_text, timed_out)``. On wall-timeout the whole process tree is
-    killed (see ``_kill_process_tree``) and ``timed_out=True``.
+    One combo per process => zero cross-combo state/memory carryover. Returns ``(rc, tail_text, timed_out)``. On wall-timeout the whole process tree is killed (see
+    ``_kill_process_tree``) and ``timed_out=True``.
 
-    ``PYTHONFAULTHANDLER=1`` is set in the child env so a hung child dumps
-    Python stacks (to its stderr, captured into the tail) before the wall-kill
-    -- this distinguishes a genuine Python-level hang from a native AV.
+    ``PYTHONFAULTHANDLER=1`` is set in the child env so a hung child dumps Python stacks (to its stderr, captured into the tail) before the wall-kill -- this
+    distinguishes a genuine Python-level hang from a native AV.
     """
     env = dict(os.environ)
     env["FUZZ_SEED"] = str(seed)
@@ -321,15 +293,11 @@ def _run_one_combo(seed: int, short_id: str, per_combo_timeout_s: int) -> tuple[
 
     _killed = threading.Event()
 
-    # Drain the child's stdout/stderr in a BACKGROUND thread so the main driver
-    # loop NEVER blocks on a child's pipe. A child that hits a native access
-    # violation can land in an OS-undead state with its stdout handle still
-    # open (inherited by an orphaned grandchild, or held by the dying process);
-    # a synchronous ``for line in p.stdout`` then never returns and the whole
-    # sweep wedges on that one combo -- even after the watchdog tree-kills it,
-    # because killing the process does not necessarily close an inherited pipe.
-    # The drain thread isolates that blocking read; the main thread waits on the
-    # process via a BOUNDED reap (below) and proceeds regardless.
+    # Drain the child's stdout/stderr in a BACKGROUND thread so the main driver loop NEVER blocks on a child's pipe. A child that hits a native access violation can
+    # land in an OS-undead state with its stdout handle still open (inherited by an orphaned grandchild, or held by the dying process); a synchronous ``for line in
+    # p.stdout`` then never returns and the whole sweep wedges on that one combo -- even after the watchdog tree-kills it, because killing the process does not
+    # necessarily close an inherited pipe. The drain thread isolates that blocking read; the main thread waits on the process via a BOUNDED reap (below) and proceeds
+    # regardless.
     _tail_lock = threading.Lock()
 
     def _drain() -> None:
@@ -346,11 +314,9 @@ def _run_one_combo(seed: int, short_id: str, per_combo_timeout_s: int) -> tuple[
     drain_thread = threading.Thread(target=_drain, daemon=True)
     drain_thread.start()
 
-    # Wall-timeout watchdog: a background timer fires the tree-kill at exactly
-    # ``per_combo_timeout_s`` REGARDLESS of stdout activity (a silent hung child
-    # with zero output would never trip a read-driven clock check -- the old
-    # 2.5h hang). The bounded reap below then proceeds whether or not the kill
-    # actually reaped the process.
+    # Wall-timeout watchdog: a background timer fires the tree-kill at exactly ``per_combo_timeout_s`` REGARDLESS of stdout activity (a silent hung child with zero
+    # output would never trip a read-driven clock check -- the old 2.5h hang). The bounded reap below then proceeds whether or not the kill actually reaped the
+    # process.
     def _watchdog() -> None:
         """Watchdog."""
         _killed.set()
@@ -360,10 +326,8 @@ def _run_one_combo(seed: int, short_id: str, per_combo_timeout_s: int) -> tuple[
     timer.daemon = True
     timer.start()
     try:
-        # Bounded wait for normal exit. The watchdog will tree-kill at the wall
-        # timeout; this reap polls within a generous ceiling (timeout + slack)
-        # so a process that exits on its own returns promptly, while a wedged
-        # one is handed to the kill-and-bounded-reap path below.
+        # Bounded wait for normal exit. The watchdog will tree-kill at the wall timeout; this reap polls within a generous ceiling (timeout + slack) so a process that
+        # exits on its own returns promptly, while a wedged one is handed to the kill-and-bounded-reap path below.
         if not _reap_bounded(p, per_combo_timeout_s + 30):
             timed_out = True
             _kill_process_tree(p.pid)
@@ -371,9 +335,8 @@ def _run_one_combo(seed: int, short_id: str, per_combo_timeout_s: int) -> tuple[
             timed_out = True
             with _tail_lock:
                 tail_lines.append(f"[driver] per-combo wall-timeout {per_combo_timeout_s}s reached -- killed process tree.")
-        # Bounded reap after any kill: an access-violation'd child can be OS-
-        # undead and never reap. Wait at most 10s; if it still won't die, LOG it
-        # and ORPHAN it -- the next combo runs in a fresh process regardless.
+        # Bounded reap after any kill: an access-violation'd child can be OS-undead and never reap. Wait at most 10s; if it still won't die, LOG it and ORPHAN it -- the
+        # next combo runs in a fresh process regardless.
         if timed_out and not _reap_bounded(p, 10):
             with _tail_lock:
                 tail_lines.append(f"[driver] child pid={p.pid} undead after kill -- orphaning + continuing.")
@@ -385,9 +348,8 @@ def _run_one_combo(seed: int, short_id: str, per_combo_timeout_s: int) -> tuple[
     finally:
         timer.cancel()
 
-    # Join the drain thread with a SHORT timeout; if its read is wedged on an
-    # undead child's still-open pipe it will not join -- proceed anyway (the
-    # thread is a daemon and dies with the driver).
+    # Join the drain thread with a SHORT timeout; if its read is wedged on an undead child's still-open pipe it will not join -- proceed anyway (the thread is a
+    # daemon and dies with the driver).
     drain_thread.join(timeout=5)
 
     with _tail_lock:
@@ -431,8 +393,7 @@ def _run_isolate(args: argparse.Namespace) -> int:
 
             if timed_out:
                 outcome = "timeout"
-                # The child died before logging; the driver records the row so
-                # a hung combo is never silently lost from the sweep.
+                # The child died before logging; the driver records the row so a hung combo is never silently lost from the sweep.
                 if not wrote_row:
                     _log_driver_row(
                         combo,
@@ -452,8 +413,7 @@ def _run_isolate(args: argparse.Namespace) -> int:
             elif rc == 0:
                 outcome = "pass"  # child logged its own row
             else:
-                # rc==1 (pytest: tests failed). The child's except-branch
-                # already logged the fail row with the real error_class/summary.
+                # rc==1 (pytest: tests failed). The child's except-branch already logged the fail row with the real error_class/summary.
                 outcome = "fail"
                 if not wrote_row:
                     # Defensive: collection error / fail before log_combo_outcome ran.
@@ -483,8 +443,7 @@ def _run_isolate(args: argparse.Namespace) -> int:
 
 
 def _log_driver_row(combo, seed: int, outcome: str, dur: float, error_class: str, error_summary: str, tail: str) -> None:
-    """Append a results row from the DRIVER for combos whose child died before
-    logging (timeout / native_crash). Reuses the exact JSONL schema."""
+    """Append a results row from the DRIVER for combos whose child died before logging (timeout / native_crash). Reuses the exact JSONL schema."""
     row = {
         **combo.to_json(),
         "outcome": outcome,
@@ -555,12 +514,9 @@ def main() -> int:
         t_seed = time.time()
         print(f"\n[driver] === seed {seed} (batch {i + 1}/{args.max_seeds}, {already}/{args.target} combos so far) ===", flush=True)
         rc, tail = _run_one_seed(seed, args.per_seed_timeout_s)
-        # Retry once on fast-fail: when pytest exits nonzero under
-        # 120 s AND produced zero new combo rows, the cause is almost
-        # always a flaky import during collection (shap, transformers --
-        # seen 2026-04-23 on Windows in ~50% of subprocess spawns). A
-        # fresh subprocess usually succeeds. Cap at one retry to avoid
-        # burning wallclock on genuinely-broken seeds.
+        # Retry once on fast-fail: when pytest exits nonzero under 120 s AND produced zero new combo rows, the cause is almost always a flaky import during collection
+        # (shap, transformers -- seen 2026-04-23 on Windows in ~50% of subprocess spawns). A fresh subprocess usually succeeds. Cap at one retry to avoid burning
+        # wallclock on genuinely-broken seeds.
         dur = time.time() - t_seed
         if rc != 0 and dur < 120 and _file_size() == size_before:
             print(f"[driver]   fast-fail detected ({dur:.1f}s, no combos logged) -- retrying seed {seed} once.", flush=True)
@@ -580,9 +536,8 @@ def main() -> int:
         if new_fail_classes:
             print(f"[driver]   *** NEW FAIL CLASSES: {sorted(new_fail_classes)} ***", flush=True)
         if rc != 0:
-            # Pytest non-zero is expected (fails emitted). Native SIGSEGV
-            # may leave rc=3221225477 or similar. Keep going -- another
-            # seed in a fresh process image will pick up.
+            # Pytest non-zero is expected (fails emitted). Native SIGSEGV may leave rc=3221225477 or similar. Keep going -- another seed in a fresh process image will pick
+            # up.
             print(f"[driver]   (pytest rc={rc}; tail below)", flush=True)
             print("\n".join(tail.splitlines()[-15:]), flush=True)
 

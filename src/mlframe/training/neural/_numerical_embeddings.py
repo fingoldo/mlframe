@@ -1,28 +1,21 @@
 """C7 (F-32, 2026-05-31): numerical-feature embeddings for tabular MLPs.
 
-Per Holzmuller et al. 2024 "Better by Default" (NeurIPS, RealMLP-TD)
-the single biggest ablation lift on tabular regression came from
-periodic embeddings of numerical features (PLR / "Periodic Linear
-ReLU"): +20.6% R^2 on the regression aggregate, +2.3% on classification.
+Per Holzmuller et al. 2024 "Better by Default" (NeurIPS, RealMLP-TD) the single biggest ablation lift on tabular regression came from periodic embeddings of
+numerical features (PLR / "Periodic Linear ReLU"): +20.6% R^2 on the regression aggregate, +2.3% on classification.
 
-The embedding maps each scalar feature ``x_i`` to a higher-dimensional
-representation via sinusoidal positional-like encodings + a learned
-projection:
+The embedding maps each scalar feature ``x_i`` to a higher-dimensional representation via sinusoidal positional-like encodings + a learned projection:
 
     PLR(x_i) = ReLU( W_i @ concat[ sin(2*pi*c_i*x_i), cos(2*pi*c_i*x_i),
                                    x_i ] )
 
-where ``c_i`` are K learnable frequencies (one set per input feature)
-initialised from N(0, sigma) and ``W_i`` is a per-feature Linear
-projecting to ``embed_dim``.
+where ``c_i`` are K learnable frequencies (one set per input feature) initialised from N(0, sigma) and ``W_i`` is a per-feature Linear projecting to
+``embed_dim``.
 
-The resulting output shape is ``(N, in_features * embed_dim)`` and feeds
-the existing MLP trunk as if it were the raw feature vector.
+The resulting output shape is ``(N, in_features * embed_dim)`` and feeds the existing MLP trunk as if it were the raw feature vector.
 
 Reference: Gorishniy et al. 2022, "On Embeddings for Numerical Features
-in Tabular Deep Learning" (https://arxiv.org/abs/2203.05556) — the PLR
-embedding's predecessor; RealMLP-TD tuned the default frequency count
-and sigma to 24 / 0.05 respectively for tabular.
+in Tabular Deep Learning" (https://arxiv.org/abs/2203.05556) — the PLR embedding's predecessor; RealMLP-TD tuned the default frequency count and sigma to 24 /
+0.05 respectively for tabular.
 """
 from __future__ import annotations
 
@@ -43,15 +36,11 @@ class PeriodicLinearEmbedding(nn.Module):
         n_frequencies: K -- number of learnable sin/cos frequencies per
             input feature. RealMLP-TD default: 24.
         sigma: Std of N(0, sigma) initialisation for the frequencies.
-            RealMLP-TD default: 0.05 (small sigma => low-frequency basis
-            on tabular features that already live near unit scale).
+            RealMLP-TD default: 0.05 (small sigma => low-frequency basis on tabular features that already live near unit scale).
         include_raw: If True, include the raw scalar x_i in the
-            per-feature input to the projection Linear (concatenated
-            with sin / cos). RealMLP includes it; toggle False to
-            reproduce vanilla periodic embedding.
+            per-feature input to the projection Linear (concatenated with sin / cos). RealMLP includes it; toggle False to reproduce vanilla periodic embedding.
         activation_cls: Activation class applied to the projection
-            output. ReLU per the paper; set to None for identity
-            (e.g. if downstream block already activates).
+            output. ReLU per the paper; set to None for identity (e.g. if downstream block already activates).
 
     Shapes:
         forward(x: (N, in_features)) -> (N, in_features * embed_dim)
@@ -87,13 +76,10 @@ class PeriodicLinearEmbedding(nn.Module):
         # 2 * n_frequencies (sin + cos) + 1 (raw, if included).
         per_feat_in = 2 * n_frequencies + (1 if include_raw else 0)
         self.per_feat_in = per_feat_in
-        # TRUE block-diagonal per-feature projection: in_features independent Linear(per_feat_in ->
-        # embed_dim) heads, applied via one batched matmul (torch.einsum) instead of a single dense
-        # Linear(in_features*per_feat_in -> in_features*embed_dim). A plain nn.Linear over the flattened
-        # input has no mechanism enforcing block-diagonal weights -- gradient descent is free to (and
-        # generically will) learn nonzero cross-feature weights, contradicting this module's own
-        # documented "per-feature independent" design and inflating params/FLOPs from O(in_features) to
-        # O(in_features^2).
+        # TRUE block-diagonal per-feature projection: in_features independent Linear(per_feat_in -> embed_dim) heads, applied via one batched matmul (torch.einsum)
+        # instead of a single dense Linear(in_features*per_feat_in -> in_features*embed_dim). A plain nn.Linear over the flattened input has no mechanism enforcing
+        # block-diagonal weights -- gradient descent is free to (and generically will) learn nonzero cross-feature weights, contradicting this module's own documented
+        # "per-feature independent" design and inflating params/FLOPs from O(in_features) to O(in_features^2).
         self.proj_weight = nn.Parameter(torch.empty(in_features, per_feat_in, embed_dim))
         self.proj_bias = nn.Parameter(torch.empty(in_features, embed_dim))
         # Matches nn.Linear's default init (kaiming-uniform-equivalent bound of 1/sqrt(fan_in)) per head.
@@ -102,8 +88,7 @@ class PeriodicLinearEmbedding(nn.Module):
         nn.init.uniform_(self.proj_bias, -_bound, _bound)
         self.activation = activation_cls() if activation_cls is not None else nn.Identity()
 
-        # ``example_input_array`` so MLPTorchModel's wrapper can do
-        # ONNX export / Lightning's tensor-shape probe.
+        # ``example_input_array`` so MLPTorchModel's wrapper can do ONNX export / Lightning's tensor-shape probe.
         self.example_input_array = torch.zeros(1, in_features)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

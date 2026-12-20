@@ -1,12 +1,11 @@
 """No FE module may discretise a float target with a truncating ``astype(np.int64)`` (mrmr_audit_2026-09-14 RO-4/IMPL-4).
 
-The pattern ``if y.dtype.kind in "fc": if <distinct count> <= 32: y = y.astype(np.int64)`` treats "fewer than 33 distinct
-float values" as "integral-valued", which it is not: ``{0.0, 0.5, 1.0, 1.5}`` truncates to two classes and a target of
-levels inside ``[0, 1)`` collapses to one, so every MI score against it reads ~0 and the family becomes a silent no-op.
-It was copy-pasted to 19 live sites, including one outside the MRMR cluster the audit agent covered. The shared fix is
-``_y_encoding.encode_y_for_classif_mi``. This gate walks the AST rather than grepping, so it flags the construct itself
-wherever it reappears, and it deliberately passes the two legitimate look-alikes: an ``astype(np.int64)`` inside an ``if``
-TEST (an integrality check), and a cast applied to codes that ``np.unique(..., return_inverse=True)`` already produced.
+The pattern ``if y.dtype.kind in "fc": if <distinct count> <= 32: y = y.astype(np.int64)`` treats "fewer than 33 distinct float values" as "integral-valued",
+which it is not: ``{0.0, 0.5, 1.0, 1.5}`` truncates to two classes and a target of levels inside ``[0, 1)`` collapses to one, so every MI score against it reads
+~0 and the family becomes a silent no-op. It was copy-pasted to 19 live sites, including one outside the MRMR cluster the audit agent covered. The shared fix is
+``_y_encoding.encode_y_for_classif_mi``. This gate walks the AST rather than grepping, so it flags the construct itself wherever it reappears, and it
+deliberately passes the two legitimate look-alikes: an ``astype(np.int64)`` inside an ``if`` TEST (an integrality check), and a cast applied to codes that
+``np.unique(..., return_inverse=True)`` already produced.
 """
 
 import ast

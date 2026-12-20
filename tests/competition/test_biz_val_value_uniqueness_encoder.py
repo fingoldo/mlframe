@@ -24,19 +24,17 @@ from mlframe.competition.value_uniqueness_encoder import (
 def _make_informative_dataset(n_train: int = 4000, n_test: int = 1000, seed: int = 0):
     """Build a dataset where a column's uniqueness pattern is genuinely predictive.
 
-    "informative" values only ever co-occur with target=1 (or only target=0); "noise"
-    values repeat with mixed targets or are unique and carry no signal on their own.
-    The raw column values are random-looking floats, so a model using only the raw
-    numeric feature gets near-zero signal - the encoder must recover the pattern.
+    "informative" values only ever co-occur with target=1 (or only target=0); "noise" values repeat with mixed targets or are unique and carry no signal on their
+    own. The raw column values are random-looking floats, so a model using only the raw numeric feature gets near-zero signal - the encoder must recover the
+    pattern.
     """
     rng = np.random.default_rng(seed)
 
     n_informative_1 = 60
     n_mixed = 100
 
-    # all value pools share the SAME numeric range so the raw scalar carries no
-    # linearly-separable signal on its own - only the (hidden) identity/repetition
-    # pattern of the specific value distinguishes them.
+    # all value pools share the SAME numeric range so the raw scalar carries no linearly-separable signal on its own - only the (hidden) identity/repetition pattern
+    # of the specific value distinguishes them.
     informative_1_vals = rng.uniform(0, 1, n_informative_1)
     informative_0_vals = rng.uniform(0, 1, n_informative_1)
     mixed_vals = rng.uniform(0, 1, n_mixed)
@@ -93,8 +91,7 @@ def test_value_uniqueness_encoder_basic_categories():
     assert train_flags[3] == REPEATS_MIXED_TARGET
     assert train_flags[4] == UNIQUE_GLOBALLY
 
-    # value 1 was seen in train (always target=1) -> inherits the train-derived flag
-    # value 4 is novel to test and repeats (count 2) -> count-only flag, no target info
+    # value 1 was seen in train (always target=1) -> inherits the train-derived flag value 4 is novel to test and repeats (count 2) -> count-only flag, no target info
     # value 5 is novel to test and unique -> unique_globally
     assert test_flags[0] == REPEATS_ONLY_TARGET_1
     assert test_flags[1] == REPEATS_UNKNOWN_TARGET
@@ -117,9 +114,8 @@ def test_value_uniqueness_encoder_respects_real_test_mask():
 
 
 def test_value_uniqueness_encoder_reuses_train_flag_without_leaking_test_targets():
-    """A test-row value seen in train inherits the train-derived flag (not leakage: that flag was
-    built purely from train's own y_train; test's own labels are never consulted). A test-row value
-    NEVER seen in train must fall back to a count-only flag with no target information."""
+    """A test-row value seen in train inherits the train-derived flag (not leakage: that flag was built purely from train's own y_train; test's own labels are never
+    consulted). A test-row value NEVER seen in train must fall back to a count-only flag with no target information."""
     train = pd.DataFrame({"c": [1, 1, 2]})
     test = pd.DataFrame({"c": [1, 1, 3, 3]})
     y_train = np.array([1, 1, 0])
@@ -161,9 +157,8 @@ def test_biz_val_value_uniqueness_encoder_auc_improvement_over_raw_feature():
     encoded_model.fit(encoded_train_X, y_train)
     encoded_auc = roc_auc_score(y_test, encoded_model.predict_proba(encoded_test_X)[:, 1])
 
-    # measured (seed=0): baseline_auc ~0.559 (raw floats carry near-zero signal by construction),
-    # encoded_auc ~0.899 (uniqueness/target-co-occurrence flag recovers the hidden pattern).
-    # Thresholds set with margin around the measured values.
+    # measured (seed=0): baseline_auc ~0.559 (raw floats carry near-zero signal by construction), encoded_auc ~0.899 (uniqueness/target-co-occurrence flag recovers
+    # the hidden pattern). Thresholds set with margin around the measured values.
     assert baseline_auc < 0.62
     assert encoded_auc >= 0.80
     assert encoded_auc - baseline_auc >= 0.25

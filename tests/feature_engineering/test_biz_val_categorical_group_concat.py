@@ -1,11 +1,9 @@
 """biz_value test for ``feature_engineering.categorical_group_concat.concat_categorical_group``.
 
-The win (2nd_porto-seguro-safe-driver-prediction.md): a target that depends on the JOINT combination of two
-categorical columns (a "combination code" pattern, e.g. specific product-code x region-code pairs carry risk
-signal no single column does) is invisible to frequency encoding of EITHER raw column alone -- each column's
-individual frequency distribution is uninformative about which specific pair matters. Concatenating the two
-columns into a composite categorical BEFORE frequency-encoding recovers that signal, using mlframe's existing
-``frequency_encode_fit`` (reused as-is; the concatenator is the only new piece).
+The win (2nd_porto-seguro-safe-driver-prediction.md): a target that depends on the JOINT combination of two categorical columns (a "combination code" pattern,
+e.g. specific product-code x region-code pairs carry risk signal no single column does) is invisible to frequency encoding of EITHER raw column alone -- each
+column's individual frequency distribution is uninformative about which specific pair matters. Concatenating the two columns into a composite categorical BEFORE
+frequency-encoding recovers that signal, using mlframe's existing ``frequency_encode_fit`` (reused as-is; the concatenator is the only new piece).
 """
 
 from __future__ import annotations
@@ -24,10 +22,9 @@ from mlframe.feature_selection.filters._count_freq_interaction_fe import frequen
 
 
 def _make_joint_rarity_dataset(n: int, seed: int):
-    # Frequency encoding's real value is exposing how RARE a specific category value is -- so the realistic
-    # target here is "this exact (a, b) PAIR is one of the rare joint combinations" (e.g. fraud more likely
-    # for unusual product-code x region-code pairs), not an arbitrary lookup-table target (frequency has no
-    # way to recover an arbitrary lookup rule, since occurrence count carries no semantic label information).
+    # Frequency encoding's real value is exposing how RARE a specific category value is -- so the realistic target here is "this exact (a, b) PAIR is one of the rare
+    # joint combinations" (e.g. fraud more likely for unusual product-code x region-code pairs), not an arbitrary lookup-table target (frequency has no way to recover
+    # an arbitrary lookup rule, since occurrence count carries no semantic label information).
     """Helper: Make joint rarity dataset."""
     rng = np.random.default_rng(seed)
     n_a, n_b = 8, 8
@@ -68,9 +65,8 @@ def test_biz_val_concat_categorical_group_recovers_joint_rarity_signal_marginal_
 
 
 def _make_joint_rarity_dataset_with_noise(n: int, seed: int):
-    # Same joint-rarity pair signal as above, plus a THIRD categorical column that is pure independent
-    # noise wrt the target -- a wrong hand-picked grouping (e.g. cat_a + cat_noise) should NOT recover the
-    # signal, proving the auto-discovery must specifically single out the (cat_a, cat_b) pair, not just any pair.
+    # Same joint-rarity pair signal as above, plus a THIRD categorical column that is pure independent noise wrt the target -- a wrong hand-picked grouping (e.g.
+    # cat_a + cat_noise) should NOT recover the signal, proving the auto-discovery must specifically single out the (cat_a, cat_b) pair, not just any pair.
     """Helper: Make joint rarity dataset with noise."""
     df, y = _make_joint_rarity_dataset(n, seed)
     rng = np.random.default_rng(seed + 1)

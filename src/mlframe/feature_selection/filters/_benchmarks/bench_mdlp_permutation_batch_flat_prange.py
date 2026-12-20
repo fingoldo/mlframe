@@ -1,6 +1,5 @@
-"""A/B of ``_mdlp_permutation_batch_njit``: the previous prange-over-NODES layout vs the flat prange over
-(node, permutation) pairs, on the shapes the BFS recursion actually produces (1 root node, 2 children, many
-leaves). Checks the accept flags are identical and reports the median of repeats.
+"""A/B of ``_mdlp_permutation_batch_njit``: the previous prange-over-NODES layout vs the flat prange over (node, permutation) pairs, on the shapes the BFS
+recursion actually produces (1 root node, 2 children, many leaves). Checks the accept flags are identical and reports the median of repeats.
 
 Usage::
 

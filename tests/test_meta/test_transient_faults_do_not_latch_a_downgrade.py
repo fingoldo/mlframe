@@ -1,16 +1,14 @@
 """A transient fault must not cost the whole process its fast path, silently.
 
-This library has a documented history of exactly one bug: a broad `except Exception` around a startup probe
-treats an unexpected, momentary failure as evidence about the machine, caches that verdict for the process
-lifetime, and logs it at `debug`. The original instance pinned every mutual-information computation to a ~100x
-slower sklearn path after one transient device fault at import.
+This library has a documented history of exactly one bug: a broad `except Exception` around a startup probe treats an unexpected, momentary failure as evidence
+about the machine, caches that verdict for the process lifetime, and logs it at `debug`. The original instance pinned every mutual-information computation to a
+~100x slower sklearn path after one transient device fault at import.
 
 The 2026-09-01 audit found two more live instances of the same shape, in two different subsystems. Both are
 pinned here, together, because the shape is what recurs -- not the module.
 
-The rule they share: `ImportError` means the dependency is genuinely absent, so latching is correct and silence
-is fine. Anything else is unexpected, must be audible at `warning`, and must not permanently disable the fast
-path on the strength of one occurrence.
+The rule they share: `ImportError` means the dependency is genuinely absent, so latching is correct and silence is fine. Anything else is unexpected, must be
+audible at `warning`, and must not permanently disable the fast path on the strength of one occurrence.
 """
 
 from __future__ import annotations
@@ -105,11 +103,10 @@ class TestTheCudaProbeStaysOptimistic:
     def _restore_the_original_probe_module(self):
         """Snapshot the real `_gpu_probe` module object and put THAT back afterwards.
 
-        These tests must re-import the module to re-run its import-time probe, and the previous form restored
-        by popping and importing again -- which builds a NEW module object. Anything that had already done
-        `from mlframe.training._gpu_probe import CUDA_IS_AVAILABLE` keeps the value it captured, and any later
-        test comparing identities sees two different modules for one name. Restoring the ORIGINAL object leaves
-        every existing holder consistent, which is what the repo's reload rule asks for.
+        These tests must re-import the module to re-run its import-time probe, and the previous form restored by popping and importing again -- which builds a NEW
+        module object. Anything that had already done `from mlframe.training._gpu_probe import CUDA_IS_AVAILABLE` keeps the value it captured, and any later test
+        comparing identities sees two different modules for one name. Restoring the ORIGINAL object leaves every existing holder consistent, which is what the repo's
+        reload rule asks for.
         """
         name = "mlframe.training._gpu_probe"
         original = sys.modules.get(name)

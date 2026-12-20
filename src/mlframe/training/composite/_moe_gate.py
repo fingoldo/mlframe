@@ -1,51 +1,40 @@
 """Mixture-of-experts SELECTION gate for composite targets: never-worse-than-lag routing.
 
-On a strong-AR target the composite point prediction ``y_hat = inverse(T_hat, base)`` can be WORSE than the
-``lag_predict`` failsafe (``y_hat = y_prev``) on some rows / groups, yet still get deployed and drag the
-ensemble down. This gate takes the validation-split predictions of the three experts -- ``composite``,
-raw-y model (``raw``), and the ``lag`` failsafe -- plus the true ``y`` (and optional group ids), LEARNS a
-per-group (fallback: global) choice of which expert to trust, and exposes a predict-time router that
-deploys that choice with a hard guarantee.
+On a strong-AR target the composite point prediction ``y_hat = inverse(T_hat, base)`` can be WORSE than the ``lag_predict`` failsafe (``y_hat = y_prev``) on
+some rows / groups, yet still get deployed and drag the ensemble down. This gate takes the validation-split predictions of the three experts -- ``composite``,
+raw-y model (``raw``), and the ``lag`` failsafe -- plus the true ``y`` (and optional group ids), LEARNS a per-group (fallback: global) choice of which expert to
+trust, and exposes a predict-time router that deploys that choice with a hard guarantee.
 
 Selection rule (per group ``g``, on the fit / selection split)
 --------------------------------------------------------------
-* Matched set ``M_g`` = rows of ``g`` where ``y`` and EVERY expert prediction are finite and the weight is
-  finite and > 0 (an apples-to-apples comparison, same rows for every expert; mirrors the drop-any-nonfinite
-  semantics of :mod:`_value_report`). ``RMSE_g(e) = sqrt( sum_{M_g} w (e - y)^2 / sum_{M_g} w )``.
-* When a lag expert exists and ``M_g`` is non-empty (>= ``min_group_rows`` rows): deploy the non-lag expert
-  with the smallest ``RMSE_g`` ONLY IF it beats ``RMSE_g(lag)`` by the relative ``shrink_rtol`` margin;
-  otherwise deploy ``lag``. Ties among non-lag experts break toward ``prefer`` order.
-* When ``M_g`` is empty (lag NaN across the whole group) the tier-2 set ``N_g`` (drop lag, keep the rest)
-  decides among the non-lag experts.
+* Matched set ``M_g`` = rows of ``g`` where ``y`` and EVERY expert prediction are finite and the weight is finite and > 0 (an apples-to-apples comparison, same
+  rows for every expert; mirrors the drop-any-nonfinite semantics of :mod:`_value_report`). ``RMSE_g(e) = sqrt( sum_{M_g} w (e - y)^2 / sum_{M_g} w )``.
+* When a lag expert exists and ``M_g`` is non-empty (>= ``min_group_rows`` rows): deploy the non-lag expert with the smallest ``RMSE_g`` ONLY IF it beats
+  ``RMSE_g(lag)`` by the relative ``shrink_rtol`` margin; otherwise deploy ``lag``. Ties among non-lag experts break toward ``prefer`` order.
+* When ``M_g`` is empty (lag NaN across the whole group) the tier-2 set ``N_g`` (drop lag, keep the rest) decides among the non-lag experts.
 * Groups with fewer than ``min_group_rows`` matched rows, and groups unseen at predict, DEFER to the GLOBAL
   fallback: the pooled-best expert over the matched selection rows, with lag among the candidates. Such a
   group contributes no rows to the pooled sums below, so deferring to lag would buy no guarantee there.
 
 Not-worse-than-lag guarantee (proof)
 -------------------------------------
-For every group with lag available, ``SSE_g(deployed) <= SSE_g(lag)``: the gate only leaves lag for a
-non-lag expert with a STRICTLY smaller SSE (``shrink_rtol >= 0``), and deferring groups deploy lag itself
-(equality). Summing over groups on the matched selection rows, ``pooled SSE(gate) <= pooled SSE(lag)``,
-hence ``pooled RMSE(gate) <= pooled RMSE(lag)``. With ``shrink_rtol == 0`` each per-group deploy is the exact
-argmin over ALL experts, so additionally ``pooled SSE(gate) <= pooled SSE(f)`` for EVERY single expert ``f``
-(not only lag). Raising ``shrink_rtol`` keeps the vs-lag inequality exact while trading a little in-sample
-optimality vs the OTHER experts for held-out robustness (fewer noise-driven flips away from the failsafe).
-These inequalities are recomputed numerically after fit and pinned in ``guarantee_``.
+For every group with lag available, ``SSE_g(deployed) <= SSE_g(lag)``: the gate only leaves lag for a non-lag expert with a STRICTLY smaller SSE (``shrink_rtol
+>= 0``), and deferring groups deploy lag itself (equality). Summing over groups on the matched selection rows, ``pooled SSE(gate) <= pooled SSE(lag)``, hence
+``pooled RMSE(gate) <= pooled RMSE(lag)``. With ``shrink_rtol == 0`` each per-group deploy is the exact argmin over ALL experts, so additionally ``pooled
+SSE(gate) <= pooled SSE(f)`` for EVERY single expert ``f`` (not only lag). Raising ``shrink_rtol`` keeps the vs-lag inequality exact while trading a little
+in-sample optimality vs the OTHER experts for held-out robustness (fewer noise-driven flips away from the failsafe). These inequalities are recomputed
+numerically after fit and pinned in ``guarantee_``.
 
-This is a SELECTION gate (deploys one expert's prediction per row), not a blend -- selection cannot invent a
-prediction outside the experts' convex hull and cannot be worse than the failsafe where the failsafe wins,
-which is exactly the production requirement (prod: 13.30 ensemble vs 11.58 lag floor).
+This is a SELECTION gate (deploys one expert's prediction per row), not a blend -- selection cannot invent a prediction outside the experts' convex hull and
+cannot be worse than the failsafe where the failsafe wins, which is exactly the production requirement (prod: 13.30 ensemble vs 11.58 lag floor).
 
-Performance (cProfile, ``_benchmarks/bench_moe_gate.py``, 1M rows / 500 groups, 3 experts). Fit is a fused
-single-pass ``numba.njit`` per-group weighted-SSE reduction (:func:`_grouped_sse_njit`, default) with an
-``np.bincount`` fallback (:func:`_grouped_sse_bincount`, bit-close: sequential vs bincount summation ~1e-12,
-never a choice flip); ``pd.factorize`` of the group ids is the next O(n) cost, everything after is
-O(n_groups * K). Route was originally 4.45 s -- ``_codes_for`` converted every predict label with a per-row
-Python ``_to_native`` before mapping (5M calls, ~20 s cumtime in the 5-iter loop); keying ``_label_to_code``
-by the RAW factorized labels lets predict map in ONE vectorized ``pd.Series.map`` (numpy scalars hash-equal to
-their Python counterparts), cutting route to 64 ms (~70x) and the full 5-iter fit+route loop from 27.8 s to
-0.55 s. Remaining route cost is the ``column_stack`` of the experts + the vectorized gather -- no actionable
-further speedup at this shape.
+Performance (cProfile, ``_benchmarks/bench_moe_gate.py``, 1M rows / 500 groups, 3 experts). Fit is a fused single-pass ``numba.njit`` per-group weighted-SSE
+reduction (:func:`_grouped_sse_njit`, default) with an ``np.bincount`` fallback (:func:`_grouped_sse_bincount`, bit-close: sequential vs bincount summation
+~1e-12, never a choice flip); ``pd.factorize`` of the group ids is the next O(n) cost, everything after is O(n_groups * K). Route was originally 4.45 s --
+``_codes_for`` converted every predict label with a per-row Python ``_to_native`` before mapping (5M calls, ~20 s cumtime in the 5-iter loop); keying
+``_label_to_code`` by the RAW factorized labels lets predict map in ONE vectorized ``pd.Series.map`` (numpy scalars hash-equal to their Python counterparts),
+cutting route to 64 ms (~70x) and the full 5-iter fit+route loop from 27.8 s to 0.55 s. Remaining route cost is the ``column_stack`` of the experts + the
+vectorized gather -- no actionable further speedup at this shape.
 """
 from __future__ import annotations
 
@@ -72,9 +61,8 @@ try:
         """Fused single-pass grouped reduction over K experts, computing BOTH matched sets in one sweep.
 
         ``all``  = rows where ``y``, the weight (> 0) and EVERY expert are finite -> ``sse_all``, ``W_all``.
-        ``nolag`` = rows where ``y``, the weight and every NON-lag expert are finite (lag may be NaN) ->
-        ``sse_nl``, ``W_nl`` (only the non-lag columns are meaningful). ``lag_idx < 0`` means no lag expert,
-        so the two sets coincide. Avoids materializing per-row finite masks / squared-error temporaries.
+        ``nolag`` = rows where ``y``, the weight and every NON-lag expert are finite (lag may be NaN) -> ``sse_nl``, ``W_nl`` (only the non-lag columns are meaningful).
+        ``lag_idx < 0`` means no lag expert, so the two sets coincide. Avoids materializing per-row finite masks / squared-error temporaries.
         """
         rows_all = np.zeros(n_groups, dtype=np.int64)
         W_all = np.zeros(n_groups)
@@ -214,20 +202,17 @@ class MoESelectionGate:
     Parameters
     ----------
     failsafe
-        Name of the lag / failsafe expert key in ``preds``. Its predictions may be NaN where no lag is
-        available (e.g. the first row of a group); the guarantee only binds where lag is finite. If the key is
-        absent the gate degrades to a plain per-group argmin selector (the vs-lag clause is vacuous).
+        Name of the lag / failsafe expert key in ``preds``. Its predictions may be NaN where no lag is available (e.g. the first row of a group); the guarantee only
+        binds where lag is finite. If the key is absent the gate degrades to a plain per-group argmin selector (the vs-lag clause is vacuous).
     shrink_rtol
-        Relative RMSE margin a non-lag expert must beat lag by, per group, to be deployed over the failsafe.
-        ``0.0`` gives the exact in-sample argmin (pooled gate RMSE <= EVERY single expert). Larger values keep
-        the vs-lag guarantee exact while resisting noise-driven flips away from the failsafe on held-out data.
+        Relative RMSE margin a non-lag expert must beat lag by, per group, to be deployed over the failsafe. ``0.0`` gives the exact in-sample argmin (pooled gate RMSE
+        <= EVERY single expert). Larger values keep the vs-lag guarantee exact while resisting noise-driven flips away from the failsafe on held-out data.
     tie_rtol
         Relative band within which two non-lag experts count as tied; ties break toward ``prefer`` order.
     min_group_rows
         Groups with fewer matched selection rows defer to the global fallback (the pooled-best expert, lag included).
     prefer
-        Preference order (earlier = preferred) for breaking ties; defaults to failsafe-first, then the order
-        the experts appear in ``preds``.
+        Preference order (earlier = preferred) for breaking ties; defaults to failsafe-first, then the order the experts appear in ``preds``.
 
     Attributes (set by :meth:`fit`)
     -------------------------------
@@ -260,10 +245,9 @@ class MoESelectionGate:
         self.tie_rtol = float(tie_rtol)
         self.min_group_rows = int(min_group_rows)
         self.prefer = None if prefer is None else list(prefer)
-        # A per-group choice made on a few dozen rows follows the noise: with shrink_rtol=0 and one row per group, experts
-        # 10% noisier than lag were chosen in half the groups and the gate served 5% worse than plain lag on fresh rows.
-        # A non-lag expert now has to beat lag by min_gain_z standard errors of the paired per-row difference in squared
-        # error, so a small group stays on the failsafe unless its evidence is real.
+        # A per-group choice made on a few dozen rows follows the noise: with shrink_rtol=0 and one row per group, experts 10% noisier than lag were chosen in half the
+        # groups and the gate served 5% worse than plain lag on fresh rows. A non-lag expert now has to beat lag by min_gain_z standard errors of the paired per-row
+        # difference in squared error, so a small group stays on the failsafe unless its evidence is real.
         self.min_gain_z = float(min_gain_z)
 
     # -- fit -----------------------------------------------------------------

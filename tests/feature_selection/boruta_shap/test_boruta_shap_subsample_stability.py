@@ -1,8 +1,7 @@
 """BorutaShap cross-subsample stability gate (opt-in).
 
-A single-sample shadow comparison leaks the top finite-sample-spurious real-noise column past the gate
-(see BorutaShap class docstring). Majority vote across distinct row-subsamples WITHOUT replacement drops
-it while keeping genuinely-relevant features. These tests pin: the new params round-trip, the orchestration
+A single-sample shadow comparison leaks the top finite-sample-spurious real-noise column past the gate (see BorutaShap class docstring). Majority vote across
+distinct row-subsamples WITHOUT replacement drops it while keeping genuinely-relevant features. These tests pin: the new params round-trip, the orchestration
 runs n sub-fits and votes, and stability never accepts MORE noise than a single fit (and keeps the signal).
 """
 
@@ -41,9 +40,8 @@ def test_stability_params_roundtrip_shallow_get_params():
 
 
 def test_borutashap_early_terminates_when_no_tentatives():
-    """On a clean separable problem every feature is confirmed/rejected well before n_trials; the loop must stop
-    early (n_trials_run_ < n_trials) with no tentatives. Pure speedup: the final partition is unchanged because
-    remaining trials would only re-test already-confirmed features."""
+    """On a clean separable problem every feature is confirmed/rejected well before n_trials; the loop must stop early (n_trials_run_ < n_trials) with no tentatives.
+    Pure speedup: the final partition is unchanged because remaining trials would only re-test already-confirmed features."""
     pytest.importorskip("sklearn")
     from sklearn.datasets import make_classification
     from sklearn.ensemble import RandomForestClassifier

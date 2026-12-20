@@ -1,8 +1,7 @@
 """Parity of the superseded ``_segmented_sse`` reference with the FWL rank-1 scan that replaced it in the hinge detector.
 
-``_detect_hinge_breakpoints`` scores each candidate knot through ``_hinge_cut_scan_njit``, which is the FWL update on a
-fixed linear QR. ``_segmented_sse`` refits the same two-segment design by lstsq per knot and is kept only as the
-reference, so for each knot the scan's SSE must equal the lstsq SSE.
+``_detect_hinge_breakpoints`` scores each candidate knot through ``_hinge_cut_scan_njit``, which is the FWL update on a fixed linear QR. ``_segmented_sse``
+refits the same two-segment design by lstsq per knot and is kept only as the reference, so for each knot the scan's SSE must equal the lstsq SSE.
 """
 
 from __future__ import annotations

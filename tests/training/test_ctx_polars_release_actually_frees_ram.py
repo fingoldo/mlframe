@@ -1,8 +1,7 @@
 """Regression: ctx.{train,val,test}_df_polars must be cleared on release so RSS can actually drop.
 
-Pre-fix the helper only ``del``'d the function-local aliases inside ``_train_one_target``; the ctx
-attributes assigned at function entry kept the same DataFrames alive, so ``maybe_clean_ram_and_gpu``
-had nothing to reclaim while the log line claimed a release.
+Pre-fix the helper only ``del``'d the function-local aliases inside ``_train_one_target``; the ctx attributes assigned at function entry kept the same
+DataFrames alive, so ``maybe_clean_ram_and_gpu`` had nothing to reclaim while the log line claimed a release.
 """
 
 from __future__ import annotations
@@ -25,10 +24,8 @@ def _make_ctx_with_frames():
 
     def _build():
         """Builds a ~1M-row polars frame large enough to clear the RSS-release warning-audit floor."""
-        # 1M rows gives ~16MB per frame, comfortably above the 10MB
-        # ``_POLARS_RELEASE_MIN_EXPECTED_MB`` floor that gates the warning
-        # path (the helper skips the audit-warning altogether for tiny frames
-        # where RSS-measurement noise would dominate the delta).
+        # 1M rows gives ~16MB per frame, comfortably above the 10MB ``_POLARS_RELEASE_MIN_EXPECTED_MB`` floor that gates the warning path (the helper skips the
+        # audit-warning altogether for tiny frames where RSS-measurement noise would dominate the delta).
         return pl.DataFrame(
             {
                 "a": list(range(1_000_000)),
@@ -36,8 +33,7 @@ def _make_ctx_with_frames():
             }
         )
 
-    # ``artifacts`` is required by the polars-cache invalidation hook that
-    # ``_release_ctx_polars_frames`` calls (added in the multi-target hoist).
+    # ``artifacts`` is required by the polars-cache invalidation hook that ``_release_ctx_polars_frames`` calls (added in the multi-target hoist).
     return SimpleNamespace(
         train_df_polars=_build(),
         val_df_polars=_build(),
@@ -52,9 +48,8 @@ def test_release_clears_ctx_attributes_to_none():
     assert ctx.train_df_polars is not None
     assert ctx.val_df_polars is not None
     assert ctx.test_df_polars is not None
-    # No warning path is exercised here; RSS readings stay flat so the audit math degrades to "no expected drop"
-    # only if expected_mb were 0 -- but the frames are real so expected_mb > 0; to avoid a stray warning during
-    # this attribute-clear test we make the mocked RSS drop generously.
+    # No warning path is exercised here; RSS readings stay flat so the audit math degrades to "no expected drop" only if expected_mb were 0 -- but the frames are real
+    # so expected_mb > 0; to avoid a stray warning during this attribute-clear test we make the mocked RSS drop generously.
     with (
         mock.patch(
             "mlframe.training.core._phase_train_one_target_dataset_cache.get_process_rss_mb",

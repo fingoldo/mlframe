@@ -1,17 +1,15 @@
 """Coverage tests for mlframe.feature_selection.filters.bases.
 
-Pushes line coverage from ~41% to >=80% by exercising degenerate inputs, numerical-stability branches, kernel boundary
-conditions, every coef-size mapping, every canonical-seeds shape, and end-to-end fit -> apply -> eval round-trips for
-all four basis families (Fourier / RBF / Sigmoid / Pade).
+Pushes line coverage from ~41% to >=80% by exercising degenerate inputs, numerical-stability branches, kernel boundary conditions, every coef-size mapping,
+every canonical-seeds shape, and end-to-end fit -> apply -> eval round-trips for all four basis families (Fourier / RBF / Sigmoid / Pade).
 
 Does NOT duplicate the public-API smoke + biz_value tests already in test_bases.py.
 """
 
 from __future__ import annotations
 
-# Pre-import astropy so its logger init runs before coverage/pytest patches warnings.showwarning - the package init chain
-# of mlframe.feature_selection.filters pulls in astropy via discretization.py, and a late init under coverage.py raises
-# astropy.logger.LoggingError. Importing here first sidesteps that ordering.
+# Pre-import astropy so its logger init runs before coverage/pytest patches warnings.showwarning - the package init chain of mlframe.feature_selection.filters
+# pulls in astropy via discretization.py, and a late init under coverage.py raises astropy.logger.LoggingError. Importing here first sidesteps that ordering.
 try:
     import astropy  # noqa: F401
 except Exception:  # nosec B110 -- best-effort cleanup/optional step; failure here never masks this test's own assertions
@@ -40,8 +38,7 @@ except ImportError:  # pragma: no cover
         return list(values)
 
 
-# In --fast mode, the basis sweep collapses to one canonical family per test.
-# ``fourier`` is the smallest, most-stable kernel and is the historical default.
+# In --fast mode, the basis sweep collapses to one canonical family per test. ``fourier`` is the smallest, most-stable kernel and is the historical default.
 _FAMILIES_FAST = fast_subset(["fourier", "rbf", "sigmoid", "pade"], representative="fourier")
 _DEGREES_FAST = fast_subset([1, 2, 3, 5, 9], representative=3)
 
@@ -69,9 +66,8 @@ class TestDegenerateInputs:
 
     def test_fourier_fit_constant_array_maps_degenerate_to_zero(self):
         """Constant column maps to z=0, degenerate=True instead of a 1e-12 span floor amplifying outlier noise into sin(2*pi*k*z) garbage; apply() honours the flag, not divide-by-0.0."""
-        # hi == lo: a constant column is degenerate. Rather than a 1e-12 span floor (which amplifies a single
-        # outlier's rounding noise into a high-frequency sin(2*pi*k*z) garbage feature), fit maps it to z=0 and
-        # flags degenerate; apply must honour the flag instead of dividing by the 0.0 span.
+        # hi == lo: a constant column is degenerate. Rather than a 1e-12 span floor (which amplifies a single outlier's rounding noise into a high-frequency sin(2*pi*k*z)
+        # garbage feature), fit maps it to z=0 and flags degenerate; apply must honour the flag instead of dividing by the 0.0 span.
         b = EXTRA_BASES["fourier"]
         x = np.full(20, 3.14, dtype=np.float64)
         z, params = b["fit"](x)
@@ -131,8 +127,7 @@ class TestDegenerateInputs:
 
     def test_pade_apply_degenerate_returns_zeros(self):
         """apply() honours a degenerate=True/std=0.0 params dict by returning all-zeros, never dividing by the 0.0 std."""
-        # apply honours the degenerate flag set by fit (std==0.0 always arrives with degenerate=True from fit),
-        # returning all-zeros without dividing by the 0.0 std.
+        # apply honours the degenerate flag set by fit (std==0.0 always arrives with degenerate=True from fit), returning all-zeros without dividing by the 0.0 std.
         b = EXTRA_BASES["pade"]
         x = np.array([1.0, 1.0, 1.0], dtype=np.float64)
         z = b["apply"](x, dict(mean=1.0, std=0.0, degenerate=True))
@@ -368,8 +363,7 @@ class TestCanonicalSeedsShape:
 
     def test_pade_degree1_has_two_seeds_only(self):
         """At p=1, Pade seeds are just [pure-z, reciprocal] since the pure-z^2 seed only exists for p>=2."""
-        # Pade canonical seeds: pure z (if p>=1) always; pure z^2 only if p>=2; reciprocal always.
-        # p = 1 -> 2 seeds: pure z + reciprocal.
+        # Pade canonical seeds: pure z (if p>=1) always; pure z^2 only if p>=2; reciprocal always. p = 1 -> 2 seeds: pure z + reciprocal.
         seeds = EXTRA_BASES["pade"]["canonical_seeds_func"](1)
         assert len(seeds) == 2
         np.testing.assert_array_equal(seeds[0], np.array([0.0, 1.0, 0.0]))

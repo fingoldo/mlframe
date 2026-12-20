@@ -74,21 +74,18 @@ def cascade_select(
     random_state
         Seed for the Boruta shadow shuffles and RFECV.
     rfecv_kwargs
-        Extra keyword arguments forwarded to :class:`RFECV`'s constructor (``importance_getter`` defaults to
-        ``"permutation"`` unless overridden here).
+        Extra keyword arguments forwarded to :class:`RFECV`'s constructor (``importance_getter`` defaults to ``"permutation"`` unless overridden here).
 
     Returns
     -------
     dict
-        ``boruta_result`` (the raw :func:`boruta_select` output), ``boruta_confirmed`` (list of column
-        names), ``forward_selected`` (list, in the order added), ``final_selected`` (list, the RFECV
-        backward-elimination output), ``rfecv`` (the fitted :class:`RFECV` instance), and ``holdout_score``.
+        ``boruta_result`` (the raw :func:`boruta_select` output), ``boruta_confirmed`` (list of column names), ``forward_selected`` (list, in the order added),
+        ``final_selected`` (list, the RFECV backward-elimination output), ``rfecv`` (the fitted :class:`RFECV` instance), and ``holdout_score``.
 
-        The scores inside ``rfecv`` (``cv_results_["cv_mean_perf"]`` and the like) are a RANKING signal only: they were
-        computed on the same rows Boruta and forward selection already used to narrow the candidates, so they are
-        selection-optimistic and must not be reported as an estimate of generalisation. ``holdout_score`` is: the
-        final subset refitted on ``X`` and scored (``scoring``, or the estimator's own ``score``) on the untouched
-        ``X_holdout`` / ``y_holdout`` when the caller passes them, else None.
+        The scores inside ``rfecv`` (``cv_results_["cv_mean_perf"]`` and the like) are a RANKING signal only: they were computed on the same rows Boruta and forward
+        selection already used to narrow the candidates, so they are selection-optimistic and must not be reported as an estimate of generalisation. ``holdout_score``
+        is: the final subset refitted on ``X`` and scored (``scoring``, or the estimator's own ``score``) on the untouched ``X_holdout`` / ``y_holdout`` when the caller
+        passes them, else None.
     """
     from .wrappers.rfecv import RFECV
 

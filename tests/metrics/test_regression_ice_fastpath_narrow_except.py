@@ -1,9 +1,8 @@
 """Regression: the batched-ICE fastpath must not mask unexpected errors.
 
-Pre-fix a broad ``except Exception`` swallowed ANY error from the batched-ICE kernel call (now routed through
-``_ice_kernel_dispatch``, which picks the serial or parallel ``_batch_per_class_ice_kernel*`` variant by size)
-and silently fell back to the slow per-class loop at DEBUG, hiding genuine numeric/logic bugs. Post-fix only
-(ValueError, TypeError) fall back; any other exception type propagates.
+Pre-fix a broad ``except Exception`` swallowed ANY error from the batched-ICE kernel call (now routed through ``_ice_kernel_dispatch``, which picks the serial
+or parallel ``_batch_per_class_ice_kernel*`` variant by size) and silently fell back to the slow per-class loop at DEBUG, hiding genuine numeric/logic bugs.
+Post-fix only (ValueError, TypeError) fall back; any other exception type propagates.
 """
 
 import numpy as np

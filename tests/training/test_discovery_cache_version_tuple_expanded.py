@@ -1,7 +1,5 @@
-"""The discovery cache version tuple must cover every library whose
-semantics can shift the discovered specs. A polars 1->2 bump rewrites
-categorical codes; a numpy 2.x bump changes RNG defaults; we MUST refit
-in either case rather than replay stale specs.
+"""The discovery cache version tuple must cover every library whose semantics can shift the discovered specs. A polars 1->2 bump rewrites categorical codes; a
+numpy 2.x bump changes RNG defaults; we MUST refit in either case rather than replay stale specs.
 """
 
 from __future__ import annotations
@@ -12,16 +10,12 @@ from unittest import mock
 
 
 def _signature_payload_versions() -> dict:
-    """Capture the ``versions`` dict that ``_discovery_config_signature``
-    folds into its hash, without depending on the real JSON blob (which
-    is hashed and not introspectable).
+    """Capture the ``versions`` dict that ``_discovery_config_signature`` folds into its hash, without depending on the real JSON blob (which is hashed and not
+    introspectable).
 
-    Production hashes via stdlib ``json.dumps(..., sort_keys=True)`` (see
-    ``mlframe.training.core._phase_composite_discovery_helpers._discovery_config_signature``, which
-    returns a ``ConfigSignatureV1`` -- the "v1" the old prose path had turned into a function name);
-    we intercept
-    that call to snapshot the payload without pulling stdlib ``json`` into
-    the test file (repo convention bans stdlib ``json`` imports in tests).
+    Production hashes via stdlib ``json.dumps(..., sort_keys=True)`` (see ``mlframe.training.core._phase_composite_discovery_helpers._discovery_config_signature``,
+    which returns a ``ConfigSignatureV1`` -- the "v1" the old prose path had turned into a function name); we intercept that call to snapshot the payload without
+    pulling stdlib ``json`` into the test file (repo convention bans stdlib ``json`` imports in tests).
     """
     from mlframe.training.core._phase_composite_discovery import (
         _discovery_config_signature,
@@ -69,9 +63,7 @@ def test_discovery_cache_version_tuple_covers_polars_numpy_pandas_scipy_xgboost_
 
 
 def test_discovery_cache_signature_changes_when_simulated_polars_version_bumps(monkeypatch):
-    """A simulated polars version change must change the signature -
-    otherwise a polars upgrade would silently replay stale specs.
-    """
+    """A simulated polars version change must change the signature - otherwise a polars upgrade would silently replay stale specs."""
     from mlframe.training.core._phase_composite_discovery import (
         _discovery_config_signature,
     )

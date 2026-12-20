@@ -5,20 +5,17 @@
 
 Two facts decide whether to wire it:
 
-1. REUSE OPPORTUNITY. The builder loops each (target_type, original_target) exactly once per
-   ``run_composite_post_processing`` call, computing that target's OOF once. There is no intra-suite repeat. Across
-   suite calls the train frame is a fresh object (new ``filtered_train_df``), so a key that includes frame identity
-   never hits. The only way to get a hit is an *identical* repeated call in the same process with the same live
-   frame -- which the suite never issues. So the realised hit rate on the suite path is ~0.
+1. REUSE OPPORTUNITY. The builder loops each (target_type, original_target) exactly once per ``run_composite_post_processing`` call, computing that target's OOF
+   once. There is no intra-suite repeat. Across suite calls the train frame is a fresh object (new ``filtered_train_df``), so a key that includes frame identity
+   never hits. The only way to get a hit is an *identical* repeated call in the same process with the same live frame -- which the suite never issues. So the
+   realised hit rate on the suite path is ~0.
 
 2. KEY COST. A correct content key on a TB-scale frame would require hashing the frame (forbidden by the RAM rule).
    An ``id(frame)``-based key is unsafe across the suite (id recycling) and adds nothing because there is no reuse.
 
-This bench measures the OOF refit cost (so the "is it worth caching" question has a number) and confirms there is no
-suite-path reuse to capture. Conclusion: keep the cache available for external callers that DO repeat identical
-calls with a stable content key, but do NOT wire a frame-hash key into the suite -- it would buy zero hits at the
-cost of a forbidden TB-scale hash. The plumbing is intentionally unused by the suite (documented here + in the
-function docstring).
+This bench measures the OOF refit cost (so the "is it worth caching" question has a number) and confirms there is no suite-path reuse to capture. Conclusion:
+keep the cache available for external callers that DO repeat identical calls with a stable content key, but do NOT wire a frame-hash key into the suite -- it
+would buy zero hits at the cost of a forbidden TB-scale hash. The plumbing is intentionally unused by the suite (documented here + in the function docstring).
 
 Usage::
 

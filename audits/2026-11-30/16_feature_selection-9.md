@@ -15,3 +15,11 @@ Scope: slice of 44 filter files at master c7cba51dc. Fully read: _fe_content_mem
 - _fast_host_ops: `_column_in_matrix`, `stack_columns`, `rows_of_columns`, `count_distinct_int` and the tiled transposes are sound for the non-negative offsets they check. `column_contiguous_frame` bails out when memory is short.
 - _fallback_probe: logs at WARNING with throttling.
 - _fe_accuracy_gate_newton: gradient, Hessian and ridge handling are correct, with the intercept unpenalised. Non-convergence and non-finite weights return None. NaN input ends in None.
+
+- 16-F1: FIXED. unique_columns returns None for an empty matrix or one with a negative code, so numba no longer wraps the index. Tests: test_family_columns_dedupe_negative_codes.py
+
+- 16-F2: FIXED. The NumPy Newton twin now accepts steps with f_new <= f + 1e-11*abs(f), the same rule as the kernel and the BLAS path. I added no test: a step-acceptance difference this small is not reproducible deterministically. Tests: none; existing test_fe_accuracy_gate_newton.py not run (it was in the earlier run that stalled)
+
+- 16-F3: FIXED. ContentMemo.get_or_compute now computes outside the lock and inserts afterwards, so re-entry does not deadlock and slow computes do not serialise. Two threads can compute the same key at once; the second insert overwrites the first. Tests: test_fast_host_ops_float16_and_memo_reentry.py
+
+- 16-F4: FIXED. The parallel searchsorted path is restricted to float32 and float64; float16 columns fall back to numpy. Tests: test_fast_host_ops_float16_and_memo_reentry.py

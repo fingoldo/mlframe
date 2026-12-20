@@ -1,8 +1,7 @@
 """The dedup fast path keyed its cache by value, and in an object column equality is not identity.
 
-`True == 1` and `hash(True) == hash(1)`, so a dict (and `pd.factorize`, and `pd.unique`) collapses them into a
-single key. `mapping = {v: fcn(v) for v in pd.unique(s)}` therefore returned `fcn(True)` for every `1` in the
-column. `Decimal(1) == 1` collapses identically.
+`True == 1` and `hash(True) == hash(1)`, so a dict (and `pd.factorize`, and `pd.unique`) collapses them into a single key. `mapping = {v: fcn(v) for v in
+pd.unique(s)}` therefore returned `fcn(True)` for every `1` in the column. `Decimal(1) == 1` collapses identically.
 
 The sharp edge is that this happened ONLY above the `4 * sample` row gate: below it the helper defers to the
 row-wise `map` and is correct, so the same column produced different values depending on how many rows it had.

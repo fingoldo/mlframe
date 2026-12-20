@@ -5,9 +5,8 @@ A gate that scores ``rmse(y_eval[finite], y_hat[finite])`` is measuring a differ
 route) for a row whose inverse blows up. Dropping those rows scores the spec only where it behaves, so a spec that
 collapses on the unseen-base tail these gates exist to catch - up to half the holdout - passed on the remainder.
 
-The fill is the train-fold median, matching the estimator's fallback, and the RMSE is taken over the full evaluation
-population. The finite-fraction reject stays where it is: a spec that collapses on most rows is still rejected outright,
-before its median-filled RMSE is looked at.
+The fill is the train-fold median, matching the estimator's fallback, and the RMSE is taken over the full evaluation population. The finite-fraction reject
+stays where it is: a spec that collapses on most rows is still rejected outright, before its median-filled RMSE is looked at.
 """
 
 from __future__ import annotations

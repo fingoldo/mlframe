@@ -1,11 +1,9 @@
 """Pins the CMI permutation-stop marginal-hoist equivalence (bench wave: rejected 2.5x lead).
 
-The rejected fused permutation loop (see
-``filters/_benchmarks/bench_cmi_perm_stop_fused_loop.py``) hoists the ``Pz`` / ``Pyz``
-marginals out of the per-permutation loop because they are INVARIANT under within-stratum
-permutation of X (only X moves; Y and Z are fixed). This test pins that invariance + the
-arithmetic equivalence to the production ``_cmi_plugin_njit`` so a future revisit (e.g. a
-bit-exact in-njit RNG that would unlock the 2.5x bit-identically) builds on proven-exact math.
+The rejected fused permutation loop (see ``filters/_benchmarks/bench_cmi_perm_stop_fused_loop.py``) hoists the ``Pz`` / ``Pyz`` marginals out of the
+per-permutation loop because they are INVARIANT under within-stratum permutation of X (only X moves; Y and Z are fixed). This test pins that invariance + the
+arithmetic equivalence to the production ``_cmi_plugin_njit`` so a future revisit (e.g. a bit-exact in-njit RNG that would unlock the 2.5x bit-identically)
+builds on proven-exact math.
 """
 
 from __future__ import annotations

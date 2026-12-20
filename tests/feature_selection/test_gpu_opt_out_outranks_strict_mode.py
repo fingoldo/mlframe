@@ -1,16 +1,13 @@
 """The project-wide GPU opt-out must outrank a memoised probe and STRICT mode alike.
 
-`MLFRAME_DISABLE_GPU=1` / `CUDA_VISIBLE_DEVICES=""` is read LIVE everywhere in this package through
-`gpu_globally_disabled()`. Two places did not honour that.
+`MLFRAME_DISABLE_GPU=1` / `CUDA_VISIBLE_DEVICES=""` is read LIVE everywhere in this package through `gpu_globally_disabled()`. Two places did not honour that.
 
-`_fe_gpu_strict._cuda_usable()` folded both env flags into a process-lifetime memo, so a process that
-touched any strict-gated dispatch BEFORE setting the opt-out kept a cached True and went on using the GPU
-while the rest of the same process honoured the flag. The module's own comment on the STRICT toggle warns
+`_fe_gpu_strict._cuda_usable()` folded both env flags into a process-lifetime memo, so a process that touched any strict-gated dispatch BEFORE setting the
+opt-out kept a cached True and went on using the GPU while the rest of the same process honoured the flag. The module's own comment on the STRICT toggle warns
 against exactly this order-dependence, for the other flag.
 
-`_cmi_cuda._should_use_cuda` returned True from its STRICT branch before ever reaching the tuning-cache
-path -- and that path is the only one that consulted `cmi_use_cuda`, whose comment states that the global
-opt-out outranks both the tuning cache and STRICT mode.
+`_cmi_cuda._should_use_cuda` returned True from its STRICT branch before ever reaching the tuning-cache path -- and that path is the only one that consulted
+`cmi_use_cuda`, whose comment states that the global opt-out outranks both the tuning cache and STRICT mode.
 """
 
 from __future__ import annotations
@@ -85,9 +82,8 @@ def test_the_device_probe_itself_is_still_memoised(monkeypatch):
 def test_strict_mode_does_not_override_the_opt_out(monkeypatch):
     """`_should_use_cuda` returned True from STRICT before anything consulted the opt-out.
 
-    The gates upstream of STRICT are stubbed past deliberately. On a machine without cupy the function
-    refuses long before it reaches STRICT, so the test would pass for the wrong reason and prove nothing --
-    which is what it did until these stubs were added.
+    The gates upstream of STRICT are stubbed past deliberately. On a machine without cupy the function refuses long before it reaches STRICT, so the test would pass
+    for the wrong reason and prove nothing -- which is what it did until these stubs were added.
     """
     import sys
     import types
@@ -98,9 +94,8 @@ def test_strict_mode_does_not_override_the_opt_out(monkeypatch):
     monkeypatch.setattr(_cmi_cuda, "cupy_available", lambda: True)
     monkeypatch.setattr(_cmi_cuda, "_CMI_GPU_FAILED", False)
     monkeypatch.setattr(_cmi_cuda, "_cmi_cuda_shmem_fits", lambda *a, **k: True)
-    # The VRAM guards sit between the cupy gate and STRICT, and a failed probe now refuses the GPU instead of
-    # falling through. Without a device (CI) `import cupy` fails there, so a fake cupy with a roomy
-    # memGetInfo and a passing cushion check are needed to get past them.
+    # The VRAM guards sit between the cupy gate and STRICT, and a failed probe now refuses the GPU instead of falling through. Without a device (CI) `import cupy`
+    # fails there, so a fake cupy with a roomy memGetInfo and a passing cushion check are needed to get past them.
     fake_cupy = types.ModuleType("cupy")
     fake_cupy.cuda = types.SimpleNamespace(runtime=types.SimpleNamespace(memGetInfo=lambda: (64 * 1024**3, 64 * 1024**3)))
     monkeypatch.setitem(sys.modules, "cupy", fake_cupy)

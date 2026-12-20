@@ -1,33 +1,24 @@
 """Warm-start / incremental discovery on appended data.
 
-Pure orchestration over the existing screening MI primitives -- NO new numeric
-path. Given a PRIOR :class:`CompositeTargetDiscovery` result (its kept
+Pure orchestration over the existing screening MI primitives -- NO new numeric path. Given a PRIOR :class:`CompositeTargetDiscovery` result (its kept
 ``CompositeSpec`` list + the ``data_signature`` it was fit on) and a NEW
 (appended) frame, decide cheaply whether the prior specs still hold:
 
-* **REUSE** -- re-score each kept spec's MI gain on a small sample of the new
-  data; if a sufficient fraction still clear ``eps_mi_gain`` the prior specs
-  are returned unchanged (skips the whole O(F * transforms) screen).
-* **REDISCOVER** -- the re-scored gains have decayed below threshold (the
-  data-generating process drifted), so the caller should run a full
+* **REUSE** -- re-score each kept spec's MI gain on a small sample of the new data; if a sufficient fraction still clear ``eps_mi_gain`` the prior specs are
+  returned unchanged (skips the whole O(F * transforms) screen).
+* **REDISCOVER** -- the re-scored gains have decayed below threshold (the data-generating process drifted), so the caller should run a full
   :meth:`CompositeTargetDiscovery.fit`.
 
-The win: incremental growth (a frame that gains rows under the SAME DGP) pays
-only K cheap per-spec MI re-scores instead of re-screening every (base,
-transform) pair. When the DGP shifts, the same cheap probe TRIGGERS a full
-re-discovery -- no silent reuse of stale specs.
+The win: incremental growth (a frame that gains rows under the SAME DGP) pays only K cheap per-spec MI re-scores instead of re-screening every (base, transform)
+pair. When the DGP shifts, the same cheap probe TRIGGERS a full re-discovery -- no silent reuse of stale specs.
 
 Leakage / RAM discipline (CRITICAL)
 -----------------------------------
-* The re-score reads only a bounded ``sample_n`` row sample of the new frame
-  via ``_extract_column_array(df, col, rows=idx)`` -- O(sample_n) per column,
-  never a whole-frame materialisation (the 100+ GB-frame rule).
-* The spec's ``fitted_params`` are REUSED as-is (they were fit train-only on
-  the prior data); the re-score only forwards them through the new sample and
-  measures MI. We never refit on the new rows here -- that is the full-fit
-  path's job once drift is confirmed.
-* No frame copy / clone anywhere -- only narrow column pulls + a row index
-  sample.
+* The re-score reads only a bounded ``sample_n`` row sample of the new frame via ``_extract_column_array(df, col, rows=idx)`` -- O(sample_n) per column, never a
+  whole-frame materialisation (the 100+ GB-frame rule).
+* The spec's ``fitted_params`` are REUSED as-is (they were fit train-only on the prior data); the re-score only forwards them through the new sample and
+  measures MI. We never refit on the new rows here -- that is the full-fit path's job once drift is confirmed.
+* No frame copy / clone anywhere -- only narrow column pulls + a row index sample.
 """
 
 from __future__ import annotations
@@ -52,24 +43,19 @@ from mlframe.training.composite.transforms.shared import call_transform
 
 logger = logging.getLogger(__name__)
 
-# Default fraction of prior specs that must still clear ``eps_mi_gain`` on the
-# new sample for a REUSE verdict. A spec dropping below threshold means its
-# transform no longer opens up the residual on the new data -- if MOST specs
-# survive the kept set is still good; if too many decay the DGP drifted and a
-# full re-discovery is warranted. 0.5 (majority) is the conservative default:
-# one unlucky spec decaying does not force a full re-screen, but a coordinated
-# decay across half the set does.
+# Default fraction of prior specs that must still clear ``eps_mi_gain`` on the new sample for a REUSE verdict. A spec dropping below threshold means its transform
+# no longer opens up the residual on the new data -- if MOST specs survive the kept set is still good; if too many decay the DGP drifted and a full re-discovery
+# is warranted. 0.5 (majority) is the conservative default:
+# one unlucky spec decaying does not force a full re-screen, but a coordinated decay across half the set does.
 _DEFAULT_MIN_SURVIVING_FRACTION: float = 0.5
 
-# Re-score sample size. The MI re-score is noise-bounded by sampling + binning,
-# so a few-thousand-row sample of the new data is enough to detect a real gain
-# decay while keeping the probe O(K * sample_n) rather than O(K * n_new).
+# Re-score sample size. The MI re-score is noise-bounded by sampling + binning, so a few-thousand-row sample of the new data is enough to detect a real gain decay
+# while keeping the probe O(K * sample_n) rather than O(K * n_new).
 _DEFAULT_INCREMENTAL_SAMPLE_N: int = 4000
 
-# A spec survives only while its gain on the appended rows keeps at least this share of its gain on the prior rows (less
-# the absolute slack below). eps_mi_gain alone cannot detect drift: with mean aggregation every finite gain is above
-# -log(nbins) = -2.77 at 16 bins, far over the -10 default. Measured (n=3000 prior, 1000 appended): the same DGP keeps
-# 0.173-0.183 of a 0.180 gain; a permuted base leaves 0.001.
+# A spec survives only while its gain on the appended rows keeps at least this share of its gain on the prior rows (less the absolute slack below). eps_mi_gain
+# alone cannot detect drift: with mean aggregation every finite gain is above -log(nbins) = -2.77 at 16 bins, far over the -10 default. Measured (n=3000 prior,
+# 1000 appended): the same DGP keeps 0.173-0.183 of a 0.180 gain; a permuted base leaves 0.001.
 _DRIFT_MIN_RETAINED: float = 0.5
 _DRIFT_ABS_SLACK_NATS: float = 0.02
 
@@ -78,19 +64,12 @@ _DRIFT_ABS_SLACK_NATS: float = 0.02
 class IncrementalDecision:
     """Verdict of :func:`incremental_discovery_check`.
 
-    ``reuse`` -- True when the prior specs still hold (caller skips full fit).
-    ``specs`` -- the spec list to use: the prior specs unchanged on reuse, or
-    ``None`` when a full re-discovery is required (caller must call ``fit``).
-    ``reason`` -- short human-readable cause of the verdict.
-    ``per_spec_gain`` -- re-scored MI gain per spec name (NaN when the spec
-    could not be scored on the new sample, e.g. its base column vanished or
-    too few rows survived the domain filter).
-    ``n_surviving`` / ``n_specs`` -- specs clearing ``eps_mi_gain`` vs total.
-    ``prior_signature`` / ``new_signature`` -- the data signatures compared;
-    equal signatures short-circuit to a trivial reuse (data is byte-identical).
-    ``n_rescored`` -- how many per-spec MI re-scores actually ran (0 on the
-    signature-identical short-circuit). A cheap call-count proxy the biz_value
-    test asserts against a full re-discovery's per-(base, transform) count.
+    ``reuse`` -- True when the prior specs still hold (caller skips full fit). ``specs`` -- the spec list to use: the prior specs unchanged on reuse, or ``None``
+    when a full re-discovery is required (caller must call ``fit``). ``reason`` -- short human-readable cause of the verdict. ``per_spec_gain`` -- re-scored MI gain
+    per spec name (NaN when the spec could not be scored on the new sample, e.g. its base column vanished or too few rows survived the domain filter).
+    ``n_surviving`` / ``n_specs`` -- specs clearing ``eps_mi_gain`` vs total. ``prior_signature`` / ``new_signature`` -- the data signatures compared; equal
+    signatures short-circuit to a trivial reuse (data is byte-identical). ``n_rescored`` -- how many per-spec MI re-scores actually ran (0 on the
+    signature-identical short-circuit). A cheap call-count proxy the biz_value test asserts against a full re-discovery's per-(base, transform) count.
     """
 
     reuse: bool
@@ -122,20 +101,17 @@ def _rescore_spec_gain(
 ) -> float:
     """Re-score one spec's MI gain on the sampled rows of ``df``.
 
-    Mirrors the gain the full evaluator computes (``MI(T, X\\base) -
-    MI(y, X\\base)``) but REUSES the spec's already-fit ``fitted_params``
-    (train-only on the prior data) -- this is a cheap validity probe, not a
-    refit. Returns NaN when the spec cannot be scored (missing base column,
-    too few domain-valid rows, or an empty remaining feature set).
+    Mirrors the gain the full evaluator computes (``MI(T, X\\base) - MI(y, X\\base)``) but REUSES the spec's already-fit ``fitted_params`` (train-only on the prior
+    data) -- this is a cheap validity probe, not a refit. Returns NaN when the spec cannot be scored (missing base column, too few domain-valid rows, or an empty
+    remaining feature set).
     """
     transform = get_transform(spec.transform_name)
     y = _extract_column_array(df, target_col, rows=idx)
     # Column set built once per spec; rebuilding it inside each per-column comprehension cost O(F^2) per spec (audit 34-F12).
     present = _frame_columns(df)
 
-    # Build the base matrix (primary + any multi-base extras). Unary transforms
-    # ignore base entirely -- pass None straight through (their gain is scored
-    # against the FULL feature matrix, no base dropped).
+    # Build the base matrix (primary + any multi-base extras). Unary transforms ignore base entirely -- pass None straight through (their gain is scored against the
+    # FULL feature matrix, no base dropped).
     extra = tuple(getattr(spec, "extra_base_columns", ()) or ())
     base_cols: tuple[str, ...] = ()
     if transform.requires_base:
@@ -150,8 +126,7 @@ def _rescore_spec_gain(
     else:
         base = None
 
-    # x_remaining = all numeric features EXCEPT the base column(s). A residual's
-    # base IS removed (it isolates the transform effect); a unary drops nothing.
+    # x_remaining = all numeric features EXCEPT the base column(s). A residual's base IS removed (it isolates the transform effect); a unary drops nothing.
     drop = set(base_cols)
     cols = [c for c in feature_cols if c != target_col and c not in drop]
     cols = [c for c in cols if c in present]
@@ -204,8 +179,7 @@ def _rescore_spec_gain(
 def _frame_columns(df: Any) -> Any:
     """Column-name SET for a pandas / polars frame -- this caller does membership tests and wants them O(1).
 
-    Deliberately not the shared helper's list return: the set is the point here, which is why the three
-    copies of this name were never interchangeable.
+    Deliberately not the shared helper's list return: the set is the point here, which is why the three copies of this name were never interchangeable.
     """
     from .._frame_columns import frame_columns
 
@@ -237,25 +211,20 @@ def incremental_discovery_check(
     df, target_col, feature_cols, config
         The NEW (appended) frame + the same discovery config used originally.
     sample_n
-        Rows sampled from the new frame for the MI re-score (bounded; never a
-        whole-frame pass).
+        Rows sampled from the new frame for the MI re-score (bounded; never a whole-frame pass).
     min_surviving_fraction
-        Fraction of prior specs that must still clear ``eps_mi_gain`` on the
-        new sample for a REUSE verdict.
+        Fraction of prior specs that must still clear ``eps_mi_gain`` on the new sample for a REUSE verdict.
     eps_mi_gain
-        Gain threshold; defaults to ``config.eps_mi_gain``. A spec "survives"
-        when its re-scored gain is ``> eps_mi_gain`` AND keeps at least half of its
-        reference gain (see ``_required_gain``).
+        Gain threshold; defaults to ``config.eps_mi_gain``. A spec "survives" when its re-scored gain is ``> eps_mi_gain`` AND keeps at least half of its reference gain
+        (see ``_required_gain``).
     prior_n_rows
-        Rows of the frame the specs were fit on. When ``df`` extends it, the re-score samples only the appended rows and
-        the reference gain is the same re-score on the prior rows; otherwise the whole frame is sampled against the
-        spec's recorded ``mi_gain``.
+        Rows of the frame the specs were fit on. When ``df`` extends it, the re-score samples only the appended rows and the reference gain is the same re-score on the
+        prior rows; otherwise the whole frame is sampled against the spec's recorded ``mi_gain``.
 
     Returns
     -------
     :class:`IncrementalDecision`. ``reuse=True`` returns the prior specs
-    unchanged; ``reuse=False`` returns ``specs=None`` -- the caller must run a
-    full ``fit`` (drift detected, or no prior specs to validate).
+    unchanged; ``reuse=False`` returns ``specs=None`` -- the caller must run a full ``fit`` (drift detected, or no prior specs to validate).
     """
     prior_specs = list(prior_specs)
     eps = float(config.eps_mi_gain if eps_mi_gain is None else eps_mi_gain)
@@ -272,9 +241,8 @@ def incremental_discovery_check(
         )
 
     new_sig = data_signature(df, target_col, feature_cols)
-    # Byte-identical data (signature unchanged) -> trivial reuse, zero re-scores.
-    # This is the cheapest path: the data did not actually change, so the prior
-    # specs are exactly valid (the full-fit re-discovery would be pure waste).
+    # Byte-identical data (signature unchanged) -> trivial reuse, zero re-scores. This is the cheapest path: the data did not actually change, so the prior specs are
+    # exactly valid (the full-fit re-discovery would be pure waste).
     if new_sig == prior_signature and prior_signature:
         return IncrementalDecision(
             reuse=True, specs=prior_specs,
@@ -291,13 +259,11 @@ def incremental_discovery_check(
             n_specs=len(prior_specs), prior_signature=prior_signature,
             new_signature=new_sig,
         )
-    # Sorted sample of the new frame (preserves temporal order, same strategy as
-    # the screen). When the frame is smaller than ``sample_n`` we use all rows.
+    # Sorted sample of the new frame (preserves temporal order, same strategy as the screen). When the frame is smaller than ``sample_n`` we use all rows.
     rs = int(config.random_state)
     appended = prior_n_rows is not None and 0 < int(prior_n_rows) < n_rows
     if appended:
-        # `appended` is only true when `prior_n_rows` is not None; the assert is what says so to a reader
-        # and to the type checker at once.
+        # `appended` is only true when `prior_n_rows` is not None; the assert is what says so to a reader and to the type checker at once.
         assert prior_n_rows is not None
         n_old = int(prior_n_rows)
         idx = n_old + _sample_indices(n_rows - n_old, sample_n, rs)

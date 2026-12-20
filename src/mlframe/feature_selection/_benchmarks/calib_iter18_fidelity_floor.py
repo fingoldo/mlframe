@@ -1,20 +1,15 @@
 """iter18 calibration study: pick the default ``fidelity_floor`` for ``proxy_trust_guard``.
 
-The composite ``proxy_fidelity_score = 0.6*spearman + 0.4*recall@k`` (iter17 weights) gates the
-``trustworthy`` boolean. The legacy ``spearman_floor=0.6`` default was set against the raw-Spearman
-scale (pre-iter16); on the composite scale it is too conservative and trips on the partial-recovery
-``interaction_heavy`` regime (recovery_rate 0.75, a real partial success worth surfacing as caution
-rather than a hard fail).
+The composite ``proxy_fidelity_score = 0.6*spearman + 0.4*recall@k`` (iter17 weights) gates the ``trustworthy`` boolean. The legacy ``spearman_floor=0.6``
+default was set against the raw-Spearman scale (pre-iter16); on the composite scale it is too conservative and trips on the partial-recovery
+``interaction_heavy`` regime (recovery_rate 0.75, a real partial success worth surfacing as caution rather than a hard fail).
 
 Principled choice (the study):
-  - Reuse iter17's 5-regime set (additive_highSNR / redundancy_heavy / interaction_heavy /
-    xor_interaction / noise_heavy).
-  - Per regime: fit ShapProxiedFS, record ``proxy_fidelity_score`` and ``recovery_rate =
-    recovered / planted_informative``.
+  - Reuse iter17's 5-regime set (additive_highSNR / redundancy_heavy / interaction_heavy / xor_interaction / noise_heavy).
+  - Per regime: fit ShapProxiedFS, record ``proxy_fidelity_score`` and ``recovery_rate = recovered / planted_informative``.
   - Define "acceptable" recovery as ``recovery_rate >= 0.7`` (70% of informatives kept).
   - Floor = the LOWEST ``proxy_fidelity_score`` of any PASS regime, rounded down to a clean value.
-  - Sanity check: highest composite of any regime with ``recovery_rate < 0.5`` must be BELOW the
-    floor; else the floor doesn't separate good from bad.
+  - Sanity check: highest composite of any regime with ``recovery_rate < 0.5`` must be BELOW the floor; else the floor doesn't separate good from bad.
 
 Watchdog-safe: 5 regimes, width<=1200, prints per regime, ~70s total wall on dev HW.
 
@@ -35,9 +30,8 @@ def _hb(msg: str) -> None:
     print(f"[calib-iter18 {time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
-# Threshold for "acceptable" recovery: 70% of planted informatives kept. Tunable; documented in the
-# docstring. Below this the regime is a "failure" we want the gate to flag; at-or-above it the gate
-# must NOT trip (a partial-recovery regime like interaction_heavy at 0.75 is still a real win).
+# Threshold for "acceptable" recovery: 70% of planted informatives kept. Tunable; documented in the docstring. Below this the regime is a "failure" we want the
+# gate to flag; at-or-above it the gate must NOT trip (a partial-recovery regime like interaction_heavy at 0.75 is still a real win).
 RECOVERY_PASS_THRESHOLD = 0.70
 # Sanity threshold: regimes with ``recovery_rate < 0.5`` are considered "broken" and the floor MUST
 # sit above their highest composite for a clean separation. If not we report inconclusive.
@@ -57,9 +51,8 @@ def run_one(regime: dict, time_budget_s: float = 90.0) -> dict:
         classification=False, metric="rmse",
         min_features=2, max_features=8, top_n=5,
         n_models=1, n_splits=3, holdout_size=0.3,
-        # Set a permissive floor so we observe the raw composite without the gate filtering anchors;
-        # the calibration cares about the score VALUE not the boolean. (The boolean is downstream
-        # advisory; the selector still proceeds and reports trust=False -- recovery is unaffected.)
+        # Set a permissive floor so we observe the raw composite without the gate filtering anchors; the calibration cares about the score VALUE not the boolean. (The
+        # boolean is downstream advisory; the selector still proceeds and reports trust=False -- recovery is unaffected.)
         trust_guard=True, n_anchors=30, fidelity_floor=0.0,
         revalidate=True, n_revalidation_models=1,
         run_importance_ablation=False,
@@ -130,9 +123,8 @@ def main():
         return dict(rows=rows, proposed=0.5, inconclusive=True,
                     pass_floor=pass_floor, fail_ceiling=fail_ceiling)
 
-    # Pick a clean published floor: round DOWN the PASS floor to one decimal so we leave a safety
-    # margin. If that rounding crosses the FAIL ceiling we'd lose separation, so back off in
-    # 0.05 increments until we sit above the ceiling.
+    # Pick a clean published floor: round DOWN the PASS floor to one decimal so we leave a safety margin. If that rounding crosses the FAIL ceiling we'd lose
+    # separation, so back off in 0.05 increments until we sit above the ceiling.
     candidate = int(pass_floor * 10) / 10  # round-down to 1 decimal
     while candidate <= fail_ceiling + 1e-9 and candidate < pass_floor:
         candidate += 0.05

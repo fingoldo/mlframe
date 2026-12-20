@@ -2,9 +2,8 @@
 
 Run: ``python -m mlframe.training.composite._benchmarks.bench_lgb_masked_fold_locking [n_threads] [rounds]``
 
-A rerank fold whose spec trains on a subset of its rows cannot reuse the cached bins, so it used to go through the
-sklearn wrapper, which constructs its dataset inside ``fit`` with no serialisation. That is the construction site a
-production kernel died in AFTER the cached path had been serialised. Three ways to run it:
+A rerank fold whose spec trains on a subset of its rows cannot reuse the cached bins, so it used to go through the sklearn wrapper, which constructs its dataset
+inside ``fit`` with no serialisation. That is the construction site a production kernel died in AFTER the cached path had been serialised. Three ways to run it:
 
 * ``sklearn``     -- the old behaviour: ``LGBMRegressor.fit``, construction unprotected;
 * ``sklearn_lock`` -- the whole ``fit`` under the shared lock, so training serialises with it;
@@ -13,9 +12,8 @@ production kernel died in AFTER the cached path had been serialised. Three ways 
 ``native`` predicts bit-identically to ``sklearn`` (verified for both the deterministic and the default mode).
 
 Verdict (16 threads, 3 rounds, 3 specs per fold, lightgbm 4.6.0): sklearn 27.2 s, sklearn_lock 164.7 s (6.06x),
-native 23.4 s (0.86x). The safe path is the cheapest of the three because the dataset is cached under the rows it was
-binned on, so the seed repeats of one spec reuse it where the wrapper rebuilt it every time. Locking the wrapper's
-whole fit is rejected: it serialises the training too, which is most of the work.
+native 23.4 s (0.86x). The safe path is the cheapest of the three because the dataset is cached under the rows it was binned on, so the seed repeats of one spec
+reuse it where the wrapper rebuilt it every time. Locking the wrapper's whole fit is rejected: it serialises the training too, which is most of the work.
 """
 from __future__ import annotations
 from typing import Any, cast

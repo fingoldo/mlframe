@@ -1,12 +1,10 @@
 """Biz-value tests for ``MRMR(mi_normalization='su')`` (Symmetric Uncertainty).
 
-Demonstrates that raw MI suffers from cardinality bias (high-entropy features
-get inflated relevance scores) and SU normalisation removes it. Tests run on
+Demonstrates that raw MI suffers from cardinality bias (high-entropy features get inflated relevance scores) and SU normalisation removes it. Tests run on
 realistic but small synthetic datasets so they finish in seconds.
 
 Reference: Witten, Frank, Hall (2011), "Data Mining: Practical ML Tools and
-Techniques", chapter on attribute evaluation. Formula
-``SU(X, Y) := 2 * I(X; Y) / (H(X) + H(Y))`` bounded in [0, 1].
+Techniques", chapter on attribute evaluation. Formula ``SU(X, Y) := 2 * I(X; Y) / (H(X) + H(Y))`` bounded in [0, 1].
 """
 
 from __future__ import annotations
@@ -26,8 +24,7 @@ class TestSymmetricUncertaintyFormula:
     """SU has known closed-form properties: bounded in [0, 1]; SU(X, X)=1; SU(X, Y)=SU(Y, X)."""
 
     def _make_factors(self, x, y, nbins_x, nbins_y):
-        # MRMR's low-level info_theory interface: factors_data is (n_samples, n_factors).
-        # x/y arguments are INDICES into the columns of factors_data.
+        # MRMR's low-level info_theory interface: factors_data is (n_samples, n_factors). x/y arguments are INDICES into the columns of factors_data.
         """Make factors."""
         x = np.asarray(x, dtype=np.int32)
         y = np.asarray(y, dtype=np.int32)
@@ -86,8 +83,7 @@ class TestSymmetricUncertaintyFormula:
 
 
 # ---------------------------------------------------------------------------
-# Headline biz value: raw MI ranks high-cardinality weak signal ABOVE
-# low-cardinality strong signal; SU FIXES it.
+# Headline biz value: raw MI ranks high-cardinality weak signal ABOVE low-cardinality strong signal; SU FIXES it.
 # ---------------------------------------------------------------------------
 
 
@@ -98,12 +94,10 @@ class TestSUDefeatsMICardinalityBias:
       - ``true_signal_bin`` (binary, near-perfect copy of y with 10% noise)
       - ``decoy_hicard_weak`` (10-level, weak signal: y * 5 + small jitter)
 
-    Under raw MI: I(decoy; y) > I(true_signal; y) because the decoy has
-    H(decoy) >= log(10) > log(2) = H(true_signal), giving it a higher
-    MI ceiling even with weaker per-bit-of-y relevance.
+    Under raw MI: I(decoy; y) > I(true_signal; y) because the decoy has H(decoy) >= log(10) > log(2) = H(true_signal), giving it a higher MI ceiling even with
+    weaker per-bit-of-y relevance.
 
-    Under SU: dividing by H(X) + H(Y) cancels the cardinality, and
-    true_signal wins on (signal-per-entropy)-basis.
+    Under SU: dividing by H(X) + H(Y) cancels the cardinality, and true_signal wins on (signal-per-entropy)-basis.
     """
 
     @pytest.fixture
@@ -115,8 +109,7 @@ class TestSUDefeatsMICardinalityBias:
         # true_signal: binary, 85% retention of y
         flip_a = rng.random(n) < 0.15
         true_signal = np.where(flip_a, 1 - y, y).astype(np.int64)
-        # decoy: 10-level (smaller than sqrt(n)*2 floor of MRMR's cat-FE guard),
-        # weaker signal (~60% retained as the y-coupled offset)
+        # decoy: 10-level (smaller than sqrt(n)*2 floor of MRMR's cat-FE guard), weaker signal (~60% retained as the y-coupled offset)
         coupled_bit = (rng.random(n) < 0.6).astype(int) * y
         decoy_hicard_weak = (coupled_bit * 5 + rng.integers(0, 5, size=n)).astype(np.int64)
         # Add some clear noise columns to flesh out the candidate pool.
@@ -154,13 +147,10 @@ class TestSUDefeatsMICardinalityBias:
         y_idx = arr.shape[1] - 1
         mi_true = float(np.ravel(mi(arr, np.array([0]), np.array([y_idx]), nbins))[0])
         mi_decoy = float(np.ravel(mi(arr, np.array([1]), np.array([y_idx]), nbins))[0])
-        # The cardinality-bias picture: under raw MI the WEAK decoy stays competitive
-        # with the strong true_signal -- raw MI does not separate them cleanly, which
-        # is exactly the failure SU is meant to fix. Measured (seed=0, deterministic):
-        # mi_true=3.1e-4, mi_decoy=2.1e-4 -> decoy retains ~68% of true's raw MI. We
-        # pin that the decoy keeps at least half of true's MI (margin below 0.68), so a
-        # regression that lets raw MI cleanly crush the decoy -- removing the motivation
-        # for SU -- fails here instead of being masked by a vacuous >=0 check.
+        # The cardinality-bias picture: under raw MI the WEAK decoy stays competitive with the strong true_signal -- raw MI does not separate them cleanly, which is
+        # exactly the failure SU is meant to fix. Measured (seed=0, deterministic):
+        # mi_true=3.1e-4, mi_decoy=2.1e-4 -> decoy retains ~68% of true's raw MI. We pin that the decoy keeps at least half of true's MI (margin below 0.68), so a
+        # regression that lets raw MI cleanly crush the decoy -- removing the motivation for SU -- fails here instead of being masked by a vacuous >=0 check.
         assert mi_true > 0.0 and mi_decoy > 0.0
         assert mi_decoy >= 0.5 * mi_true, f"raw MI unexpectedly separated true vs decoy cleanly: mi_true={mi_true:.6f}, mi_decoy={mi_decoy:.6f}"
 
@@ -237,27 +227,19 @@ class TestMRMRMiNormalizationE2E:
         assert hasattr(sel, "support_")
 
     def test_su_relevance_score_collapses_hicard_noise_below_low_card_signal(self):
-        """Headline biz-value: SU collapses high-cardinality NOISE relevance
-        scores to near-zero while low-cardinality SIGNAL stays at meaningful
-        score. Under raw MI the SAME noise columns get inflated scores from
-        the H(X) ceiling effect described in Witten-Frank-Hall (2011).
+        """Headline biz-value: SU collapses high-cardinality NOISE relevance scores to near-zero while low-cardinality SIGNAL stays at meaningful score. Under raw MI the
+        SAME noise columns get inflated scores from the H(X) ceiling effect described in Witten-Frank-Hall (2011).
 
-        Note on the picture: the permutation-CONFIDENCE under raw MI and SU is
-        identical (numerator/denominator rescale by the same H+H), so the
-        screening gate's accept/reject decision is the same. What SU fixes is
-        the RANKING used at the top-K cut: hi-card noise has a high raw-MI
-        ceiling but a tiny SU score, so a top-K-by-relevance ranking changes.
-        That ranking is what we assert below.
+        Note on the picture: the permutation-CONFIDENCE under raw MI and SU is identical (numerator/denominator rescale by the same H+H), so the screening gate's
+        accept/reject decision is the same. What SU fixes is the RANKING used at the top-K cut: hi-card noise has a high raw-MI ceiling but a tiny SU score, so a
+        top-K-by-relevance ranking changes. That ranking is what we assert below.
         """
         from mlframe.feature_selection.filters.permutation import mi_direct
         from mlframe.feature_selection.filters.info_theory import set_su_normalization
 
-        # 2026-05-28: bypass categorize_dataset. MRMR's quantize step equalises
-        # nbins across columns (binning a binary into 50 quantiles trivially
-        # gives nbins=50), which WASHES OUT the cardinality bias before scoring.
-        # The cardinality-bias scenario the slide describes is realisable when
-        # the user passes pre-binned / cat_features of widely-different
-        # cardinality -- so we build the integer-encoded array directly.
+        # 2026-05-28: bypass categorize_dataset. MRMR's quantize step equalises nbins across columns (binning a binary into 50 quantiles trivially gives nbins=50), which
+        # WASHES OUT the cardinality bias before scoring. The cardinality-bias scenario the slide describes is realisable when the user passes pre-binned / cat_features
+        # of widely-different cardinality -- so we build the integer-encoded array directly.
         n = 5000
         rng = np.random.default_rng(0)
         y = rng.integers(0, 2, size=n)
@@ -308,39 +290,31 @@ class TestMRMRMiNormalizationE2E:
         finally:
             set_su_normalization(False)
 
-        # 1) SU is in [0, 1]; raw MI for hi-card noise can exceed signal's MI
-        #    purely from H ceiling. Verify the SU bounds first.
+        # 1) SU is in [0, 1]; raw MI for hi-card noise can exceed signal's MI purely from H ceiling. Verify the SU bounds first.
         assert 0.0 <= su_sig <= 1.0
         assert 0.0 <= su_noise <= 1.0
 
-        # 2) Headline: under SU, sig must rank ABOVE noise (su_sig > su_noise).
-        #    Under raw MI this may or may not be the case (depends on the
-        #    noise sample's random correlations + H ceiling). We assert the SU
-        #    contract holds.
+        # 2) Headline: under SU, sig must rank ABOVE noise (su_sig > su_noise). Under raw MI this may or may not be the case (depends on the noise sample's random
+        #    correlations + H ceiling). We assert the SU contract holds.
         assert su_sig > su_noise, f"SU failed to rank low-card signal above hi-card noise: SU(sig)={su_sig:.4f}, SU(noise)={su_noise:.4f}"
 
-        # 3) Ratio SU(sig)/SU(noise) must be SHARPER than MI(sig)/MI(noise).
-        #    On this 50-level noise vs 2-level signal scenario the cardinality
-        #    bias makes raw MI relatively forgiving toward the noise; SU
-        #    amplifies the gap.
+        # 3) Ratio SU(sig)/SU(noise) must be SHARPER than MI(sig)/MI(noise). On this 50-level noise vs 2-level signal scenario the cardinality bias makes raw MI
+        #    relatively forgiving toward the noise; SU amplifies the gap.
         ratio_mi = mi_sig / max(mi_noise, 1e-12)
         ratio_su = su_sig / max(su_noise, 1e-12)
         assert ratio_su > ratio_mi, f"SU did not sharpen the sig/noise ratio: MI ratio={ratio_mi:.2f}, SU ratio={ratio_su:.2f}"
 
     def test_su_drops_hicard_noise_at_intermediate_threshold(self):
-        """**Variant C headline:** end-to-end MRMR with mi_normalization='su'
-        REJECTS high-cardinality noisy columns that raw-MI mode INCLUDES.
+        """**Variant C headline:** end-to-end MRMR with mi_normalization='su' REJECTS high-cardinality noisy columns that raw-MI mode INCLUDES.
 
         Construction:
           - 1 low-cardinality binary signal (sig_lo, MI=0.185, SU=0.267 to y)
-          - 4 high-cardinality (80 levels) cat columns with weak spurious
-            signal (hi_a..hi_d, MI ~0.09-0.12, SU ~0.04 to y)
+          - 4 high-cardinality (80 levels) cat columns with weak spurious signal (hi_a..hi_d, MI ~0.09-0.12, SU ~0.04 to y)
           - min_relevance_gain_frac=0.16 (= 0.111 nats threshold for H(y)=0.69):
             * Raw-MI keeps sig_lo + 3 of 4 noise (MI > 0.111 for hi_a/b/c)
             * SU keeps ONLY sig_lo (SU of all hi_* << 0.111)
 
-        This is the picture-on-the-slide scenario realised end-to-end: SU
-        correctly normalises away the cardinality bias, raw MI doesn't.
+        This is the picture-on-the-slide scenario realised end-to-end: SU correctly normalises away the cardinality bias, raw MI doesn't.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -379,9 +353,8 @@ class TestMRMRMiNormalizationE2E:
                 min_relevance_gain_frac=0.16,
                 min_relevance_gain_mode="relative_to_entropy",
                 min_features_fallback=0,
-                # scope to RAW-feature SU normalization: the default-ON integer-lattice builds a
-                # cardinality-inflated il_lcm(sig_lo, hi_c) that displaces the raw signal under "none",
-                # confounding this raw-cardinality-bias test (the lattice has its own coverage).
+                # scope to RAW-feature SU normalization: the default-ON integer-lattice builds a cardinality-inflated il_lcm(sig_lo, hi_c) that displaces the raw signal under
+                # "none", confounding this raw-cardinality-bias test (the lattice has its own coverage).
                 fe_integer_lattice_enable=False,
             )
             sel_none.fit(Xdf.copy(), ys.copy())
@@ -401,22 +374,17 @@ class TestMRMRMiNormalizationE2E:
         picks_su = sorted(sel_su.get_feature_names_out())
         noise_names = {"hi_a", "hi_b", "hi_c", "hi_d"}
 
-        # A pick is "the true signal" if it references sig_lo. The default-on integer-lattice
-        # FE (fe_integer_lattice_enable=True) fuses sig_lo with a hi-card column into a single
-        # combined pick (e.g. ``il_lcm__sig_lo__hi_a``) -- that engineered feature CARRIES the
-        # signal, so a bare ``"sig_lo" in picks`` membership check misses it. A pick is
-        # "standalone hi-card noise" (the cardinality-bias inclusion this test probes) ONLY when
-        # the raw noise column is admitted on its own, WITHOUT sig_lo fused in -- a fused
-        # ``il_*__sig_lo__hi_a`` is signal-carrying, not a spurious-noise inclusion.
+        # A pick is "the true signal" if it references sig_lo. The default-on integer-lattice FE (fe_integer_lattice_enable=True) fuses sig_lo with a hi-card column into
+        # a single combined pick (e.g. ``il_lcm__sig_lo__hi_a``) -- that engineered feature CARRIES the signal, so a bare ``"sig_lo" in picks`` membership check misses
+        # it. A pick is "standalone hi-card noise" (the cardinality-bias inclusion this test probes) ONLY when the raw noise column is admitted on its own, WITHOUT sig_lo
+        # fused in -- a fused ``il_*__sig_lo__hi_a`` is signal-carrying, not a spurious-noise inclusion.
         def _has_signal(picks) -> bool:
             """Has signal."""
             return any("sig_lo" in p for p in picks)
 
-        # The cardinality bias this test probes is the inclusion of a RAW high-cardinality (80-level)
-        # column on its own. A TE-encoded derivative (``hi_a__te``) is a LOW-cardinality float that
-        # legitimately extracts the weak y-coupling ``hi_w`` injects (raw MI ~0.11); SU defeats raw
-        # cardinality bias, NOT a low-card encoding of a real signal, so it should NOT (and need not)
-        # drop ``hi_*__te``. Count only the RAW columns admitted standalone (exact name, not substring).
+        # The cardinality bias this test probes is the inclusion of a RAW high-cardinality (80-level) column on its own. A TE-encoded derivative (``hi_a__te``) is a
+        # LOW-cardinality float that legitimately extracts the weak y-coupling ``hi_w`` injects (raw MI ~0.11); SU defeats raw cardinality bias, NOT a low-card encoding
+        # of a real signal, so it should NOT (and need not) drop ``hi_*__te``. Count only the RAW columns admitted standalone (exact name, not substring).
         def _standalone_noise(picks) -> set:
             """Standalone noise."""
             return {nm for nm in noise_names if nm in picks}
@@ -425,8 +393,7 @@ class TestMRMRMiNormalizationE2E:
         assert _has_signal(picks_none), f"raw-MI dropped the true signal; picks={picks_none}"
         assert _has_signal(picks_su), f"SU dropped the true signal; picks={picks_su}"
 
-        # 2) Raw-MI INCLUDES at least one standalone hi-card noise col (cardinality bias);
-        #    SU EXCLUDES all standalone noise cols.
+        # 2) Raw-MI INCLUDES at least one standalone hi-card noise col (cardinality bias); SU EXCLUDES all standalone noise cols.
         n_noise_none = len(_standalone_noise(picks_none))
         n_noise_su = len(_standalone_noise(picks_su))
         assert n_noise_none >= 1, (
@@ -439,10 +406,8 @@ class TestMRMRMiNormalizationE2E:
 
     def test_mi_normalization_su_recovers_low_card_signal_over_hicard_decoy(self):
         """E2E: under raw MI the decoy may sneak in; under SU it should not.
-        Loose assertion: when SU is on, the high-card decoy is NOT picked
-        above the true-signal column. We avoid strict equality on the
-        selected support because MRMR's permutation-confidence layer adds
-        randomness that may flip ranking on edge cases.
+        Loose assertion: when SU is on, the high-card decoy is NOT picked above the true-signal column. We avoid strict equality on the selected support because MRMR's
+        permutation-confidence layer adds randomness that may flip ranking on edge cases.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -474,6 +439,5 @@ class TestMRMRMiNormalizationE2E:
             )
             sel_su.fit(Xdf.copy(), ys.copy())
         su_picks = set(sel_su.get_feature_names_out())
-        # Headline: under SU, the true low-cardinality signal MUST be among
-        # the selected features.
+        # Headline: under SU, the true low-cardinality signal MUST be among the selected features.
         assert "true_signal" in su_picks, f"SU mode failed to pick the low-cardinality true_signal; selected={su_picks}"

@@ -1,8 +1,7 @@
 """Heuristic subset search for when exact enumeration is infeasible (n_features > ~22).
 
-All strategies minimise the same proxy loss as the brute-force kernel (``subset_loss``), so their
-output is directly comparable / mergeable with it. Each returns a deduplicated, loss-sorted list of
-``(loss, feature_idx_tuple)`` candidates (the top-N), which the facade then honestly re-validates.
+All strategies minimise the same proxy loss as the brute-force kernel (``subset_loss``), so their output is directly comparable / mergeable with it. Each
+returns a deduplicated, loss-sorted list of ``(loss, feature_idx_tuple)`` candidates (the top-N), which the facade then honestly re-validates.
 
 Strategies:
   - ``beam_search``     : deterministic forward beam (the default heuristic; the trusted pick).
@@ -31,23 +30,19 @@ from mlframe.feature_selection.shap_proxied_fs._shap_proxy_objective import (
 class _Evaluator:
     """Memoised proxy-loss evaluator over feature-index subsets (keyed by sorted tuple).
 
-    Also caches the per-subset coalition *margin* vector so that neighbourhood moves
-    (add / drop / flip) which differ from a known parent by one feature can update the
-    margin via a single O(n) vector add instead of recomputing the full ``phi[:, idx].sum``
-    reduction (the brute-force kernel uses the same incremental-sum trick).
+    Also caches the per-subset coalition *margin* vector so that neighbourhood moves (add / drop / flip) which differ from a known parent by one feature can update
+    the margin via a single O(n) vector add instead of recomputing the full ``phi[:, idx].sum`` reduction (the brute-force kernel uses the same incremental-sum
+    trick).
     """
 
     def __init__(self, phi, base, y, metric):
         self.phi = phi
-        # iter107/iter109: contiguous transpose for every margin read. phi is row-major
-        # (n_samples, n_units); a column read ``phi[:, j]`` / multi-column gather ``phi[:, idx]`` is
-        # then strided - one element per (n_units * 8)-byte step, a fresh cache line per row,
-        # ~505us per single-column op at n=50000. ``phi_T[j]`` is a contiguous n_samples read (~45us,
-        # 11x); ``phi_T[idx].sum(0)`` is the contiguous multi-column gather (~4x). Both the single-
-        # column incremental updates (loss_from_parent / _drop / swap, the beam/greedy hot loop,
-        # 3000+ calls/fit at the tall regime) AND the non-incremental seed margins (loss /
-        # loss_with_margin via coalition_margin_T) use it. Costs one extra (n_units, n_samples) copy
-        # held for the evaluator's life; n_units is post-prefilter+cluster (bounded), so it's small.
+        # iter107/iter109: contiguous transpose for every margin read. phi is row-major (n_samples, n_units); a column read ``phi[:, j]`` / multi-column gather ``phi[:,
+        # idx]`` is then strided - one element per (n_units * 8)-byte step, a fresh cache line per row, ~505us per single-column op at n=50000. ``phi_T[j]`` is a
+        # contiguous n_samples read (~45us, 11x); ``phi_T[idx].sum(0)`` is the contiguous multi-column gather (~4x). Both the single-column incremental updates
+        # (loss_from_parent / _drop / swap, the beam/greedy hot loop, 3000+ calls/fit at the tall regime) AND the non-incremental seed margins (loss / loss_with_margin
+        # via coalition_margin_T) use it. Costs one extra (n_units, n_samples) copy held for the evaluator's life; n_units is post-prefilter+cluster (bounded), so it's
+        # small.
         self.phi_T = np.ascontiguousarray(phi.T)
         self.base = base
         self.y = y
@@ -57,15 +52,11 @@ class _Evaluator:
         # greedy callers populate via ``loss_from_margin`` so add-one-feature children are cheap.
         self.margin_cache: dict[tuple[int, ...], np.ndarray] = {}
         self.n_evals = 0
-        # iter102 hot-path optimisation: cache the metric integer code + y (already crit-dtype
-        # via ``_prep``) so the per-add/drop/swap step skips ``proxy_loss``'s METRIC_CODES dict
-        # lookup, two ``np.asarray`` no-ops and the wrapper call. score_margin is the njit kernel
-        # ``proxy_loss`` wraps; RMSE wraps the MSE code in ``math.sqrt`` (sqrt is monotone so any
-        # ranker is invariant, but the absolute loss value matters for cache equality and the
-        # corrector fit, so we preserve it). AUC has no njit kernel (per-subset sort), so we
-        # leave that path on ``proxy_loss``. Profiled at width=10000 / n_rows=10000 beam_search:
-        # 3021 loss_from_parent calls -> ``_loss_fast`` saves ~8us / call (~24ms total, ~1% wall
-        # at this regime) by avoiding the wrapper round-trip per child evaluation.
+        # iter102 hot-path optimisation: cache the metric integer code + y (already crit-dtype via ``_prep``) so the per-add/drop/swap step skips ``proxy_loss``'s
+        # METRIC_CODES dict lookup, two ``np.asarray`` no-ops and the wrapper call. score_margin is the njit kernel ``proxy_loss`` wraps; RMSE wraps the MSE code in
+        # ``math.sqrt`` (sqrt is monotone so any ranker is invariant, but the absolute loss value matters for cache equality and the corrector fit, so we preserve it).
+        # AUC has no njit kernel (per-subset sort), so we leave that path on ``proxy_loss``. Profiled at width=10000 / n_rows=10000 beam_search:
+        # 3021 loss_from_parent calls -> ``_loss_fast`` saves ~8us / call (~24ms total, ~1% wall at this regime) by avoiding the wrapper round-trip per child evaluation.
         self._loss_fast = self._make_fast_loss(y, metric)
 
     def _make_fast_loss(self, y, metric):
@@ -74,10 +65,9 @@ class _Evaluator:
         Falls back to ``proxy_loss`` for AUC (needs a per-subset sort, not a pointwise loss).
 
         iter106: every margin this evaluator scores has the SAME row count (``y.shape[0]``), so the
-        serial-vs-prange ``score_margin`` route is resolved ONCE here (via ``score_margin_auto``'s
-        crossover) and baked into the closure - zero per-call dispatch in the beam/greedy hot loop.
-        At tall regimes (n_rows >= ~10000) the prange kernel is ~2x on the dominant brier/log-loss
-        reductions (profiled width=500 / n_rows=50000: score_margin 1.5s of a 32s fit)."""
+        serial-vs-prange ``score_margin`` route is resolved ONCE here (via ``score_margin_auto``'s crossover) and baked into the closure - zero per-call dispatch in the
+        beam/greedy hot loop. At tall regimes (n_rows >= ~10000) the prange kernel is ~2x on the dominant brier/log-loss reductions (profiled width=500 / n_rows=50000:
+        score_margin 1.5s of a 32s fit)."""
         if metric == "auc":
             metric_local = metric
             return lambda margin: proxy_loss(margin, y, metric_local)
@@ -93,13 +83,11 @@ class _Evaluator:
     def _key(idx) -> tuple[int, ...]:
         """Canonicalise a feature-index collection into the sorted-tuple-of-int cache key.
 
-        Two subsets containing the same indices in different orders (or as a list / numpy array /
-        already-sorted tuple) must hash to the same ``cache`` / ``margin_cache`` entry; sorting is
-        what makes that dedup work. Returns the input tuple unchanged when it is already a sorted
-        tuple of plain ints (``_is_sorted_tuple``), otherwise builds a fresh sorted tuple.
+        Two subsets containing the same indices in different orders (or as a list / numpy array / already-sorted tuple) must hash to the same ``cache`` /
+        ``margin_cache`` entry; sorting is what makes that dedup work. Returns the input tuple unchanged when it is already a sorted tuple of plain ints
+        (``_is_sorted_tuple``), otherwise builds a fresh sorted tuple.
         """
-        # Skip the per-element ``int(i)`` cast on the fast path (Python int / numpy scalar tuples
-        # iterate fine into ``sorted``); fall back only for exotic inputs.
+        # Skip the per-element ``int(i)`` cast on the fast path (Python int / numpy scalar tuples iterate fine into ``sorted``); fall back only for exotic inputs.
         if isinstance(idx, tuple):
             return idx if _is_sorted_tuple(idx) else tuple(sorted(idx))
         return tuple(sorted(int(i) for i in idx))
@@ -107,10 +95,9 @@ class _Evaluator:
     def loss(self, idx) -> float:
         """Return the (memoised) proxy loss of the feature subset ``idx``.
 
-        Canonicalises ``idx`` via ``_key``, returns the cached value on a repeat lookup, else
-        computes the coalition margin from scratch (full ``phi_T[key].sum`` reduction, not the
-        incremental parent-delta path) and stores it in ``cache``. The empty subset is not a valid
-        selection and is scored as ``+inf`` without touching ``_loss_fast``/``n_evals``.
+        Canonicalises ``idx`` via ``_key``, returns the cached value on a repeat lookup, else computes the coalition margin from scratch (full ``phi_T[key].sum``
+        reduction, not the incremental parent-delta path) and stores it in ``cache``. The empty subset is not a valid selection and is scored as ``+inf`` without
+        touching ``_loss_fast``/``n_evals``.
         """
         key = self._key(idx)
         cached = self.cache.get(key)
@@ -208,8 +195,7 @@ class _Evaluator:
     def loss_from_parent_swap(self, parent_key: tuple[int, ...], parent_margin: np.ndarray, out_j: int, in_j: int) -> tuple[float, tuple[int, ...], np.ndarray]:
         """Score ``parent_key - {out_j} + {in_j}`` reusing ``parent_margin`` in a single O(n) pass.
 
-        ``out_j`` MUST be in parent; ``in_j`` MUST NOT. Fused vector op avoids the intermediate
-        margin allocation of drop-then-add (two O(n) passes -> one O(n) pass).
+        ``out_j`` MUST be in parent; ``in_j`` MUST NOT. Fused vector op avoids the intermediate margin allocation of drop-then-add (two O(n) passes -> one O(n) pass).
         """
         # Splice out_j out, then binary-insert in_j (both on the sorted parent_key).
         lo, hi = 0, len(parent_key)
@@ -244,10 +230,9 @@ class _Evaluator:
     def top_n(self, n: int) -> list[tuple[float, tuple[int, ...]]]:
         """Return the ``n`` lowest-loss non-empty subsets ever scored, as loss-sorted ``(loss, key)``.
 
-        Scans the full ``cache`` accumulated over the evaluator's lifetime (every ``loss`` /
-        ``loss_with_margin`` / ``loss_from_parent*`` call), skips the empty-subset key and any
-        non-finite loss, and sorts ascending (lower proxy loss = better). This is every search
-        strategy's shared return path, so results across strategies stay directly comparable.
+        Scans the full ``cache`` accumulated over the evaluator's lifetime (every ``loss`` / ``loss_with_margin`` / ``loss_from_parent*`` call), skips the empty-subset
+        key and any non-finite loss, and sorts ascending (lower proxy loss = better). This is every search strategy's shared return path, so results across strategies
+        stay directly comparable.
         """
         items = [(v, k) for k, v in self.cache.items() if k and np.isfinite(v)]
         items.sort(key=lambda t: t[0])
@@ -269,10 +254,8 @@ def _is_sorted_tuple(t: tuple) -> bool:
 def _prep(phi, base, y, classification, metric):
     """Coerce ``phi``/``base``/``y`` to contiguous crit-dtype arrays and resolve the metric name.
 
-    Shared entry-point setup for every search strategy in this module: normalises input dtype/
-    layout once (so the ``_Evaluator`` and its ``coalition_margin_T`` calls never re-check it), and
-    resolves ``metric`` (possibly ``None``) to the concrete metric string via ``resolve_metric``
-    given the ``classification`` flag.
+    Shared entry-point setup for every search strategy in this module: normalises input dtype/ layout once (so the ``_Evaluator`` and its ``coalition_margin_T``
+    calls never re-check it), and resolves ``metric`` (possibly ``None``) to the concrete metric string via ``resolve_metric`` given the ``classification`` flag.
     """
     phi = np.ascontiguousarray(phi, dtype=_crit_np_dtype())
     base = np.ascontiguousarray(base, dtype=_crit_np_dtype())
@@ -283,23 +266,17 @@ def _prep(phi, base, y, classification, metric):
 def beam_search(phi: np.ndarray, base: np.ndarray, y: np.ndarray, *, classification: bool, metric: str | None = None, beam_width: int = 8, min_card: int = 1, max_card: int | None = None, top_n: int = 30) -> list[tuple[float, tuple[int, ...]]]:
     """Deterministic forward beam search: the default, trusted heuristic.
 
-    Seeds the beam with the ``beam_width`` best single features, then for ``max_card - 1`` steps grows
-    every kept subset by one feature at a time. At each layer, every (parent, candidate-add) pair
-    is scored via the incremental ``loss_from_parent`` (one O(n) margin update per child, reusing
-    each parent's cached margin), duplicate children reached from different parents keep whichever
-    value was computed first (deterministic, pure function of the key), and only the ``beam_width``
-    lowest-loss children survive into the next layer. Stops early if a layer produces no children.
-    Returns the evaluator's ``top_n`` best-loss subsets seen across the whole search (not just the
-    final beam), so weaker intermediate-size subsets can still surface in the result.
+    Seeds the beam with the ``beam_width`` best single features, then for ``max_card - 1`` steps grows every kept subset by one feature at a time. At each layer,
+    every (parent, candidate-add) pair is scored via the incremental ``loss_from_parent`` (one O(n) margin update per child, reusing each parent's cached margin),
+    duplicate children reached from different parents keep whichever value was computed first (deterministic, pure function of the key), and only the ``beam_width``
+    lowest-loss children survive into the next layer. Stops early if a layer produces no children. Returns the evaluator's ``top_n`` best-loss subsets seen across
+    the whole search (not just the final beam), so weaker intermediate-size subsets can still surface in the result.
 
-    bench-attempt-rejected (2026-07-14): a "seed-rescue" widening of the initial single-feature
-    seed pool past ``beam_width`` (protecting weak-signal seeds for extra layers past their raw-loss
-    rank) was prototyped to fix a suspected wide-frame recall gap. Root-caused as a FALSE POSITIVE:
-    the stress fixture that motivated it capped ``max_card`` at exactly the strong-feature count, so
-    an all-strong subset was genuinely loss-optimal (confirmed: 8-strong subset loss 0.0086 beats
-    every 7-strong+1-weak substitution at 0.0150) - beam was pruning correctly, not seed-blind. A
-    follow-up A/B with headroom (``max_card`` wide enough for both groups) recovered 100% of both
-    strong and weak informatives with or without the rescue. See
+    bench-attempt-rejected (2026-07-14): a "seed-rescue" widening of the initial single-feature seed pool past ``beam_width`` (protecting weak-signal seeds for
+    extra layers past their raw-loss rank) was prototyped to fix a suspected wide-frame recall gap. Root-caused as a FALSE POSITIVE:
+    the stress fixture that motivated it capped ``max_card`` at exactly the strong-feature count, so an all-strong subset was genuinely loss-optimal (confirmed:
+    8-strong subset loss 0.0086 beats every 7-strong+1-weak substitution at 0.0150) - beam was pruning correctly, not seed-blind. A follow-up A/B with headroom
+    (``max_card`` wide enough for both groups) recovered 100% of both strong and weak informatives with or without the rescue. See
     ``_benchmarks/PLAN_wide_dataframe_improvements.md`` for the full investigation notes.
     """
     phi, base, y, metric = _prep(phi, base, y, classification, metric)
@@ -324,8 +301,7 @@ def beam_search(phi: np.ndarray, base: np.ndarray, y: np.ndarray, *, classificat
                 if j in parent_set:
                     continue
                 loss, child_key, child_margin = ev.loss_from_parent(parent_key, parent_margin, j)
-                # Sibling parents may reach the same child via different add-orders - keep the
-                # already-computed value (deterministic, since the loss is a pure function of key).
+                # Sibling parents may reach the same child via different add-orders - keep the already-computed value (deterministic, since the loss is a pure function of key).
                 if child_key not in expanded:
                     expanded[child_key] = (loss, child_margin)
         if not expanded:
@@ -338,11 +314,9 @@ def beam_search(phi: np.ndarray, base: np.ndarray, y: np.ndarray, *, classificat
 def greedy_forward(phi: np.ndarray, base: np.ndarray, y: np.ndarray, *, classification: bool, metric: str | None = None, max_card: int | None = None, top_n: int = 30) -> list[tuple[float, tuple[int, ...]]]:
     """Classic forward hill-climb: start empty, repeatedly add the single best-improving feature.
 
-    At each step, every remaining feature is scored as an add-one-feature child of the current
-    subset via the incremental ``loss_from_parent`` (reusing the current subset's cached margin);
-    the best-loss feature is added if it strictly improves on the running ``best_loss``, else the
-    search stops (also stops once ``max_card`` is reached or no features remain). Returns the
-    evaluator's ``top_n`` best-loss subsets seen along the path, not just the final subset.
+    At each step, every remaining feature is scored as an add-one-feature child of the current subset via the incremental ``loss_from_parent`` (reusing the current
+    subset's cached margin); the best-loss feature is added if it strictly improves on the running ``best_loss``, else the search stops (also stops once
+    ``max_card`` is reached or no features remain). Returns the evaluator's ``top_n`` best-loss subsets seen along the path, not just the final subset.
     """
     phi, base, y, metric = _prep(phi, base, y, classification, metric)
     f = phi.shape[1]
@@ -416,8 +390,7 @@ def _local_search(ev, start: tuple[int, ...], f: int, max_card: int) -> tuple[in
     while improved:
         improved = False
         cur_set = set(current)
-        # First-improvement order: adds, then drops, then swaps - matches the prior
-        # ``moves`` traversal so the chosen move (and hence final subset) is unchanged.
+        # First-improvement order: adds, then drops, then swaps - matches the prior ``moves`` traversal so the chosen move (and hence final subset) is unchanged.
         if len(current) < max_card:
             for j in range(f):
                 if j in cur_set:
@@ -498,10 +471,8 @@ def genetic(phi: np.ndarray, base: np.ndarray, y: np.ndarray, *, classification:
 def simulated_annealing(phi: np.ndarray, base: np.ndarray, y: np.ndarray, *, classification: bool, metric: str | None = None, n_iter: int = 2000, t0: float = 1.0, cooling: float = 0.995, rng: np.random.Generator | None = None, max_card: int | None = None, top_n: int = 30) -> list[tuple[float, tuple[int, ...]]]:
     """Metropolis bit-flips with geometric cooling.
 
-    Maintains ``(cur_key, cur_margin)``; each bit-flip is either an add (+phi[:, j]) or a
-    drop (-phi[:, j]) via ``loss_from_parent[_drop]`` - one O(n) vector op per trial instead
-    of a full reduce. Math is bit-identical: the same Metropolis decision is taken on the
-    same proxy_loss values.
+    Maintains ``(cur_key, cur_margin)``; each bit-flip is either an add (+phi[:, j]) or a drop (-phi[:, j]) via ``loss_from_parent[_drop]`` - one O(n) vector op per
+    trial instead of a full reduce. Math is bit-identical: the same Metropolis decision is taken on the same proxy_loss values.
     """
     phi, base, y, metric = _prep(phi, base, y, classification, metric)
     f = phi.shape[1]

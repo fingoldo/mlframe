@@ -1,16 +1,11 @@
 """Regression: a cross-fold-stability-vote-rejected engineered feature must NOT
 re-enter ``support_`` / discovered without a replayable recipe (BUG2, 2026-06-12).
 
-ROOT CAUSE pinned here. At ``fe_max_steps=2`` the FE step's cross-fold stability
-vote (``_run_fe_step``) pops a fold-unstable engineered recipe AND de-selects its
-column for that step -- but the materialised bin-code column stays in
-``cols``/``data``, so the downstream greedy MRMR screen (the step>1 re-screen /
-final selection) re-admits it on its marginal MI. It then arrived at the fit-end
-selection finaliser with NO recipe and was SILENTLY DROPPED from ``transform()``
-output. ``get_feature_names_out`` advertised it (or ``_engineered_features_`` /
-discovered listed it) while ``transform(df)`` never produced the column -- a
-select-then-drop contract violation. The prior fix (b6627f85) froze axis params for
-EXISTING recipes; it did not touch this MISSING-recipe / re-admission gap.
+ROOT CAUSE pinned here. At ``fe_max_steps=2`` the FE step's cross-fold stability vote (``_run_fe_step``) pops a fold-unstable engineered recipe AND de-selects
+its column for that step -- but the materialised bin-code column stays in ``cols``/``data``, so the downstream greedy MRMR screen (the step>1 re-screen / final
+selection) re-admits it on its marginal MI. It then arrived at the fit-end selection finaliser with NO recipe and was SILENTLY DROPPED from ``transform()``
+output. ``get_feature_names_out`` advertised it (or ``_engineered_features_`` / discovered listed it) while ``transform(df)`` never produced the column -- a
+select-then-drop contract violation. The prior fix (b6627f85) froze axis params for EXISTING recipes; it did not touch this MISSING-recipe / re-admission gap.
 
 This test uses the USER'S EXACT reproduction (uniform [0,1] X={a,b,c,d,e} with the
 hidden noise var ``f``, the CASE2 target) -- NOT a controlled proxy -- and asserts:
@@ -18,8 +13,7 @@ hidden noise var ``f``, the CASE2 target) -- NOT a controlled proxy -- and asser
 * the "selected without replayable recipe" WARNING does NOT fire, and
 * every discovered / advertised feature SURVIVES ``transform(df)`` (no silent drop).
 
-Pre-fix this FAILS (the warning fires and ``add(qubed(a),rint(d))`` is dropped);
-post-fix the vote-rejected feature is stripped from the selection so it never
+Pre-fix this FAILS (the warning fires and ``add(qubed(a),rint(d))`` is dropped); post-fix the vote-rejected feature is stripped from the selection so it never
 reaches support_ without a recipe, and the surviving roster is fully replayable.
 
 ``n`` is reduced to 40000 for test speed; the drop reproduces at this n (verified
@@ -97,6 +91,5 @@ def test_mrmr_fe_vote_dropped_feature_not_select_then_dropped(n):
     discovered_missing = [nm for nm in discovered if nm not in out_cols]
     assert not discovered_missing, f"Discovered engineered feature(s) silently dropped from transform output: {discovered_missing} (out_cols={out_cols})"
 
-    # Sanity: the fit produced SOME usable features (guards against an all-empty
-    # regression masking the contract assertions above).
+    # Sanity: the fit produced SOME usable features (guards against an all-empty regression masking the contract assertions above).
     assert out.shape[1] >= 1

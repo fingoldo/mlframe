@@ -1,16 +1,13 @@
 """Identity-pin for the density_weighted_smote synthesize vectorization.
 
-``_density_weighted_smote_synthesize`` originally pre-drew the inverse-density-weighted ``src_indices`` (one
-``rng.choice``) and then per iteration drew the in-cluster neighbour (``rng.integers``) and the convex weight
-(``rng.random``) AND wrote one interpolated output row. The optimization keeps the per-iteration PCG64 draw order
-intact (so the synthetic cloud is unchanged) but hoists the gather + convex-interpolation out into a single
-vectorized pass (~1.4x faster on the synthesize step; see
-``feature_engineering/_benchmarks/bench_density_weighted_smote_synthesize_vectorized.py``).
+``_density_weighted_smote_synthesize`` originally pre-drew the inverse-density-weighted ``src_indices`` (one ``rng.choice``) and then per iteration drew the
+in-cluster neighbour (``rng.integers``) and the convex weight (``rng.random``) AND wrote one interpolated output row. The optimization keeps the per-iteration
+PCG64 draw order intact (so the synthetic cloud is unchanged) but hoists the gather + convex-interpolation out into a single vectorized pass (~1.4x faster on
+the synthesize step; see ``feature_engineering/_benchmarks/bench_density_weighted_smote_synthesize_vectorized.py``).
 
-The draw order is load-bearing and ``alpha`` is stored as float32 to mirror the legacy per-row float32
-store-rounding (``out[i] = ...`` into a float32 array rounds the lerp in float32); keeping alpha in float64 would
-diverge by a single ULP. This test pins bit-identity against a self-contained reference re-implementing the OLD
-row-loop, including the ``candidates.size == 0`` no-draw branch.
+The draw order is load-bearing and ``alpha`` is stored as float32 to mirror the legacy per-row float32 store-rounding (``out[i] = ...`` into a float32 array
+rounds the lerp in float32); keeping alpha in float64 would diverge by a single ULP. This test pins bit-identity against a self-contained reference
+re-implementing the OLD row-loop, including the ``candidates.size == 0`` no-draw branch.
 """
 
 from __future__ import annotations

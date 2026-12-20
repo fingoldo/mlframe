@@ -1,17 +1,12 @@
 """``PerGroupCompositeRouter``: predict-time routing for opt-in per-group composite discovery.
 
-Mirrors :class:`mlframe.training.composite.grouped_block_stacking.GroupedBlockStacker`'s
-architecture -- one submodel per group, routed at predict time by a group key column --
-applied to composite-target specs instead of feature blocks. Consumes
-``CompositeTargetDiscovery.specs_by_group_`` (populated only when
-``config.per_group_discovery_enabled=True``, see ``discovery/_per_group.py``): each
-group gets its OWN :class:`CompositeTargetEstimator` fit with that group's own
-discovered (base, transform) spec (the top-ranked one, i.e. ``specs_by_group_[g][0]``);
-groups absent from ``specs_by_group_`` (below ``per_group_min_rows``, or unseen at
-predict time) route to a single GLOBAL :class:`CompositeTargetEstimator` fit from
-``discovery.specs_[0]`` -- the existing global spec, so the default single-global-spec
-behaviour is exactly what a caller gets for every group when the opt-in flag is off
-(this router is simply never constructed in that case).
+Mirrors :class:`mlframe.training.composite.grouped_block_stacking.GroupedBlockStacker`'s architecture -- one submodel per group, routed at predict time by a
+group key column -- applied to composite-target specs instead of feature blocks. Consumes ``CompositeTargetDiscovery.specs_by_group_`` (populated only when
+``config.per_group_discovery_enabled=True``, see ``discovery/_per_group.py``): each group gets its OWN :class:`CompositeTargetEstimator` fit with that group's
+own discovered (base, transform) spec (the top-ranked one, i.e. ``specs_by_group_[g][0]``); groups absent from ``specs_by_group_`` (below
+``per_group_min_rows``, or unseen at predict time) route to a single GLOBAL :class:`CompositeTargetEstimator` fit from ``discovery.specs_[0]`` -- the existing
+global spec, so the default single-global-spec behaviour is exactly what a caller gets for every group when the opt-in flag is off (this router is simply never
+constructed in that case).
 """
 
 from __future__ import annotations
@@ -34,10 +29,8 @@ logger = logging.getLogger(__name__)
 def _drop_group_column(X: Any, group_column: str) -> Any:
     """Drop the group-key column before handing X to an inner ``CompositeTargetEstimator``.
 
-    The group key is routing metadata, not a real feature (constant within a
-    per-group submodel, and typically non-numeric); the wrapper's own
-    ``group_column`` drop only fires for ``requires_groups=True`` transforms, which
-    this router does not use (each group already picks its own transform).
+    The group key is routing metadata, not a real feature (constant within a per-group submodel, and typically non-numeric); the wrapper's own ``group_column`` drop
+    only fires for ``requires_groups=True`` transforms, which this router does not use (each group already picks its own transform).
     """
     if isinstance(X, pd.DataFrame):
         return X.drop(columns=[group_column])
@@ -50,22 +43,18 @@ class PerGroupCompositeRouter(RegressorMixin, BaseEstimator):
     Parameters
     ----------
     discovery
-        A fitted ``CompositeTargetDiscovery`` with ``specs_`` (global fallback) and,
-        when ``config.per_group_discovery_enabled=True`` was used, ``specs_by_group_``.
+        A fitted ``CompositeTargetDiscovery`` with ``specs_`` (global fallback) and, when ``config.per_group_discovery_enabled=True`` was used, ``specs_by_group_``.
     base_estimator
-        Zero-arg-clonable sklearn-compatible regressor PROTOTYPE; cloned fresh for
-        every per-group (and the global-fallback) ``CompositeTargetEstimator``.
+        Zero-arg-clonable sklearn-compatible regressor PROTOTYPE; cloned fresh for every per-group (and the global-fallback) ``CompositeTargetEstimator``.
     group_column
         Column carrying the group key, read from ``X`` at both fit and predict time.
 
     Attributes set at fit
     ----------------------
     group_estimators_
-        ``{group_value: fitted CompositeTargetEstimator}`` for every group that had a
-        per-group spec AND enough training rows present in the ``fit`` call's ``X``.
+        ``{group_value: fitted CompositeTargetEstimator}`` for every group that had a per-group spec AND enough training rows present in the ``fit`` call's ``X``.
     global_estimator_
-        Fallback ``CompositeTargetEstimator`` fit on ALL rows using ``discovery.specs_[0]``
-        (the global spec) -- used for any row whose group has no per-group submodel,
+        Fallback ``CompositeTargetEstimator`` fit on ALL rows using ``discovery.specs_[0]`` (the global spec) -- used for any row whose group has no per-group submodel,
         including groups unseen at predict time.
     """
 
@@ -145,10 +134,8 @@ class PerGroupCompositeRouter(RegressorMixin, BaseEstimator):
     def predict(self, X: Any) -> np.ndarray:
         """Route each row to its own group's fitted submodel, falling back to the global submodel elsewhere.
 
-        The global fallback submodel only runs inference on rows whose group has no submodel
-        (unrouted rows), not on the full ``X`` -- when most groups have their own submodel (the
-        common/intended case), running the global model over every row first and immediately
-        discarding most of that output was wasted inference work.
+        The global fallback submodel only runs inference on rows whose group has no submodel (unrouted rows), not on the full ``X`` -- when most groups have their own
+        submodel (the common/intended case), running the global model over every row first and immediately discarding most of that output was wasted inference work.
         """
         check_is_fitted(self)
         group_vals = _extract_groups(X, self.group_column)

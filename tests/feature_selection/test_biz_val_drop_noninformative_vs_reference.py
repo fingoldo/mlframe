@@ -1,12 +1,10 @@
 """biz_value test for ``feature_selection.drop_noninformative_vs_reference.drop_noninformative_vs_reference``.
 
-The win (3rd_mechanisms-of-action-moa-prediction.md): among features measured for both a reference/control
-cohort and the rest (e.g. treated samples), some carry pure batch/instrument noise with NO relationship to
-the control-vs-treated distinction, while others genuinely shift between the two groups (the actual signal).
-A KS-test p > alpha correctly identifies the noise features (fails to reject "same distribution"), while a
-downstream model trained keeping only the KS-significant features should retain (or improve) predictive power
-versus keeping everything, since the dropped columns carried no discriminative information about the very
-distinction being modeled.
+The win (3rd_mechanisms-of-action-moa-prediction.md): among features measured for both a reference/control cohort and the rest (e.g. treated samples), some
+carry pure batch/instrument noise with NO relationship to the control-vs-treated distinction, while others genuinely shift between the two groups (the actual
+signal). A KS-test p > alpha correctly identifies the noise features (fails to reject "same distribution"), while a downstream model trained keeping only the
+KS-significant features should retain (or improve) predictive power versus keeping everything, since the dropped columns carried no discriminative information
+about the very distinction being modeled.
 """
 
 from __future__ import annotations
@@ -68,9 +66,8 @@ def test_biz_val_dropping_noninformative_columns_preserves_downstream_auc():
 
 
 def _make_two_cohort_dataset(seed: int):
-    """One genuinely informative feature ("tricky") that, by chance, looks similar to a SMALL reference
-    cohort (weak/no shift, easy for a single KS-test to miss at n=20) but clearly differs from a second,
-    LARGE reference cohort (strong shift, reliably detected) -- plus a real noise column as a sanity check.
+    """One genuinely informative feature ("tricky") that, by chance, looks similar to a SMALL reference cohort (weak/no shift, easy for a single KS-test to miss at
+    n=20) but clearly differs from a second, LARGE reference cohort (strong shift, reliably detected) -- plus a real noise column as a sanity check.
     """
     rng = np.random.default_rng(seed)
     n_treated, n_small_cohort, n_large_cohort = 800, 20, 300
@@ -91,12 +88,10 @@ def _make_two_cohort_dataset(seed: int):
 
 
 def test_biz_val_drop_noninformative_vs_reference_multi_cohort_avoids_false_drop():
-    """Single-cohort mode, screened only against the small cohort, spuriously flags the genuinely
-    informative "tricky" column as a drop candidate whenever the KS-test happens to miss the weak shift at
-    n=20 -- a real false-drop risk from relying on one reference batch. Multi-cohort mode (opt-in via
-    ``require_all_cohorts=True``, passing both cohorts) only drops a feature that is noninformative against
-    EVERY cohort, so the large cohort's clear shift protects "tricky" from ever being falsely dropped, while
-    the genuine noise column is still correctly flagged as a drop candidate by both modes.
+    """Single-cohort mode, screened only against the small cohort, spuriously flags the genuinely informative "tricky" column as a drop candidate whenever the KS-test
+    happens to miss the weak shift at n=20 -- a real false-drop risk from relying on one reference batch. Multi-cohort mode (opt-in via
+    ``require_all_cohorts=True``, passing both cohorts) only drops a feature that is noninformative against EVERY cohort, so the large cohort's clear shift protects
+    "tricky" from ever being falsely dropped, while the genuine noise column is still correctly flagged as a drop candidate by both modes.
     """
     n_seeds = 40
     single_false_drops = 0
@@ -128,9 +123,8 @@ def test_biz_val_drop_noninformative_vs_reference_multi_cohort_avoids_false_drop
     assert (
         single_noise_hits >= n_seeds - 6
     ), f"expected single-cohort mode to still correctly flag genuine noise most of the time (n=20 KS test has some irreducible false-negative rate), got {single_noise_hits}/{n_seeds}"
-    # multi-cohort mode requires the noise column to fail to differ against BOTH cohorts, so its hit rate is
-    # necessarily <= the single-cohort rate (the small n=20 cohort alone already has a nontrivial miss rate) --
-    # it should still catch a clear majority, never falling anywhere close to the false-drop-avoidance floor.
+    # multi-cohort mode requires the noise column to fail to differ against BOTH cohorts, so its hit rate is necessarily <= the single-cohort rate (the small n=20
+    # cohort alone already has a nontrivial miss rate) -- it should still catch a clear majority, never falling anywhere close to the false-drop-avoidance floor.
     assert (
         multi_noise_hits >= n_seeds * 0.6
     ), f"expected multi-cohort mode to still correctly flag genuine noise in a clear majority of seeds, got {multi_noise_hits}/{n_seeds}"

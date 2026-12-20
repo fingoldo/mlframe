@@ -1,9 +1,8 @@
 """Sweep the MAD gate factor for the robust float-ensemble aggregator.
 
 ``robust_float_ensemble`` drops, per output column, members whose |dev from column median| exceeds
-``mad_factor`` * scaled-MAD, then averages survivors. A small ``mad_factor`` over-fires on normal fold
-spread at small K and costs RMSE in the all-clean regime; a large one barely protects against corrupted
-folds. This bench sweeps ``mad_factor`` over a grid and measures, per cell, BOTH:
+``mad_factor`` * scaled-MAD, then averages survivors. A small ``mad_factor`` over-fires on normal fold spread at small K and costs RMSE in the all-clean regime;
+a large one barely protects against corrupted folds. This bench sweeps ``mad_factor`` over a grid and measures, per cell, BOTH:
 
   (a) clean-regime RMSE ratio vs plain mean (want <=1.01, i.e. <=1% cost), and
   (b) outlier-regime RMSE ratio vs plain mean (want a large protection, >=2x cut on 1-2 corrupted folds).

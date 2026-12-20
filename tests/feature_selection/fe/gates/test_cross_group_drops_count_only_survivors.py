@@ -28,3 +28,22 @@ def test_node_covered_by_columns_that_stay_is_dropped():
 def test_node_covered_by_a_single_column_is_kept():
     """A node inside one other survivor is within-group, not cross-group: kept."""
     assert "x(a,b)" not in _drops({"x(a,b)": {"a", "b"}, "y(a,b,c)": {"a", "b", "c"}})
+
+
+def test_mutually_covering_nodes_drop_the_weak_artefacts_in_any_order():
+    """F2 with_outliers/mdlp, step 0: the true compound {c,d} and the artefacts {a,d}, {a,c} cover each other's operands. The nodes are visited weakest first by the
+    marginal MI of the acceptance pass, so the artefacts are dropped and the compound kept whatever order the names arrive in (the compound arrived first and was dropped)."""
+    from itertools import permutations
+
+    import numpy as np
+
+    # names that sort with the compound first, so the name tie-break alone would drop it: only the MI order keeps it
+    raw = {"k_cd": {"c", "d"}, "x_ad": {"a", "d"}, "y_ac": {"a", "c"}, "z_ab": {"a", "b"}}
+    mi = {"k_cd": 1.3346, "x_ad": 1.3117, "y_ac": 0.0729, "z_ab": 0.0585}
+    st = SimpleNamespace(_cmi_cands={nm: (np.zeros(3), v) for nm, v in mi.items()})
+    for order in permutations(raw):
+        toks = {nm: frozenset(raw[nm]) for nm in order}
+        drops = _cross_group_overmaterialised_drops(st, list(order), {}, {}, toks, [toks[nm] for nm in order])
+        assert drops == {"x_ad", "y_ac"}, order
+    toks = {nm: frozenset(raw[nm]) for nm in raw}
+    assert "k_cd" in _cross_group_overmaterialised_drops(SimpleNamespace(), list(raw), {}, {}, toks, list(toks.values()))  # without the MI the compound is the one dropped

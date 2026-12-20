@@ -1,9 +1,7 @@
 """Wave 46 (2026-05-20): path traversal / os.path.join absolute-path eating audit.
 
-3 P1 + 2 P2 findings — all share the root cause: raw user-supplied
-model_name / target_name / featureset_name / task_type plumbed into
-os.path.join without slugify(...), breaking symmetry with the rest of the
-codebase which IS consistently slugifying.
+3 P1 + 2 P2 findings — all share the root cause: raw user-supplied model_name / target_name / featureset_name / task_type plumbed into os.path.join without
+slugify(...), breaking symmetry with the rest of the codebase which IS consistently slugifying.
 
 P1 fixes:
   1. training/core/_phase_helpers.py:1727 — LTR _save_dir slugify(ctx.model_name).
@@ -11,9 +9,8 @@ P1 fixes:
   3. calibration/post.py:563 — all 4 dir components (target/featureset/task/model) slugified.
 
 P2 fixes:
-  4. training/core/_phase_finalize.py:92 — _CT_ENSEMBLE__ dir suffix slugified
-     (defence-in-depth; ctx.models keys are internal but the prefix-startswith
-     gate alone would accept "_CT_ENSEMBLE__../../evil").
+  4. training/core/_phase_finalize.py:92 — _CT_ENSEMBLE__ dir suffix slugified (defence-in-depth; ctx.models keys are internal but the prefix-startswith gate
+     alone would accept "_CT_ENSEMBLE__../../evil").
   5. training/neural/base.py:362 — default_root_dir trust contract documented.
 
 Verified clean (do not refactor):
@@ -39,13 +36,11 @@ MLFRAME_ROOT = Path(importlib.import_module("mlframe").__file__).parent
 
 
 def _read(rel: str) -> str:
-    """Read a source file under src/mlframe. A flat module that became a
-    subpackage (``X.py`` -> ``X/__init__.py`` + submodules) is read as the
-    package __init__ plus every submodule so source-pattern sensors match."""
+    """Read a source file under src/mlframe. A flat module that became a subpackage (``X.py`` -> ``X/__init__.py`` + submodules) is read as the package __init__ plus
+    every submodule so source-pattern sensors match."""
     _path = MLFRAME_ROOT / rel
     if not _path.exists() and _path.suffix == ".py":
-        # Monolith-split compat: the flat module became a subpackage
-        # (``X.py`` -> ``X/__init__.py`` + submodules). Read __init__ + every submodule.
+        # Monolith-split compat: the flat module became a subpackage (``X.py`` -> ``X/__init__.py`` + submodules). Read __init__ + every submodule.
         _pkg = _path.with_suffix("")
         _init = _pkg / "__init__.py"
         if _init.exists():
@@ -66,9 +61,8 @@ def _read(rel: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-# Names that carry caller-controlled text into a path. A traversal in any of them escapes the
-# artefact root ("../../evil"), or eats the prefix entirely when absolute ("/foo", "C:/x"), because
-# os.path.join drops everything before an absolute component.
+# Names that carry caller-controlled text into a path. A traversal in any of them escapes the artefact root ("../../evil"), or eats the prefix entirely when
+# absolute ("/foo", "C:/x"), because os.path.join drops everything before an absolute component.
 _UNTRUSTED_PATH_COMPONENTS = frozenset({"model_name", "target_name", "featureset_name", "_tname", "_target_name", "_model_name"})
 
 
@@ -105,10 +99,8 @@ def _unslugified_path_uses(tree):
                 if name in _UNTRUSTED_PATH_COMPONENTS:
                     yield node.lineno, name
         elif isinstance(node, ast.JoinedStr):
-            # An artefact BASENAME built by interpolation -- "{model_name}_{flavor}.joblib".
-            # Must END in an artefact extension. Merely CONTAINING a separator matched dict keys
-            # ("{_ttype}/{_tname}/{_mn}") and error messages ("Drop NaN/inf rows"), and a security
-            # check that cries wolf gets muted.
+            # An artefact BASENAME built by interpolation -- "{model_name}_{flavor}.joblib". Must END in an artefact extension. Merely CONTAINING a separator matched dict
+            # keys ("{_ttype}/{_tname}/{_mn}") and error messages ("Drop NaN/inf rows"), and a security check that cries wolf gets muted.
             literals = "".join(v.value for v in node.values if isinstance(v, ast.Constant) and isinstance(v.value, str))
             if not literals.endswith((".joblib", ".json", ".pkl", ".bin", ".parquet")):
                 continue
@@ -123,17 +115,12 @@ def _unslugified_path_uses(tree):
 def test_no_caller_controlled_name_reaches_a_path_unslugified() -> None:
     """The rule the four removed spelling-pins each covered one site of.
 
-    Behavioural since 2026-09-03. Those asserted that `os.path.join(_data_dir, _models_dir,
-    ctx.model_name)` is absent and `_slugify(ctx.model_name)` present, that
-    `f"{model_name}_{flavor}.joblib"` is absent and `f"{_safe_model_name}_{flavor}.joblib"`
-    present, and so on -- four hand-maintained pairs, each naming one call site by its exact
-    current spelling, each already rewritten once when its module was split, and none of them
-    saying anything about a FIFTH site added tomorrow.
+    Behavioural since 2026-09-03. Those asserted that `os.path.join(_data_dir, _models_dir, ctx.model_name)` is absent and `_slugify(ctx.model_name)` present, that
+    `f"{model_name}_{flavor}.joblib"` is absent and `f"{_safe_model_name}_{flavor}.joblib"` present, and so on -- four hand-maintained pairs, each naming one call
+    site by its exact current spelling, each already rewritten once when its module was split, and none of them saying anything about a FIFTH site added tomorrow.
 
-    This reads the parse tree instead: every caller-controlled name reaching os.path.join past the
-    root argument, or interpolated into an artefact basename, must be wrapped in slugify. The
-    behavioural sensors below already pin what slugify itself guarantees; this pins that the call
-    sites use it.
+    This reads the parse tree instead: every caller-controlled name reaching os.path.join past the root argument, or interpolated into an artefact basename, must be
+    wrapped in slugify. The behavioural sensors below already pin what slugify itself guarantees; this pins that the call sites use it.
     """
     offenders = []
     unparseable = []
@@ -143,9 +130,8 @@ def test_no_caller_controlled_name_reaches_a_path_unslugified() -> None:
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except SyntaxError as exc:
-            # Reported, never skipped in silence. For a security scanner, "scanned nothing" and
-            # "found nothing" produce the same green tick, and a file that stops parsing is exactly
-            # the one somebody just edited.
+            # Reported, never skipped in silence. For a security scanner, "scanned nothing" and "found nothing" produce the same green tick, and a file that stops parsing is
+            # exactly the one somebody just edited.
             unparseable.append(f"{rel}: {exc}")
             continue
         scanned += 1
@@ -222,11 +208,9 @@ def test_slugify_neutralises_path_separators(tmp_path) -> None:
         # Post-slugify, the result must NOT contain path separators or '..'.
         assert "/" not in slug, f"slugify({attempt!r}) -> {slug!r} still contains '/'"
         assert "\\" not in slug, f"slugify({attempt!r}) -> {slug!r} still contains '\\'"
-        # `..` may survive in pyutilz' slugify if it normalises to dots; allow but
-        # require that the result joined with a root does NOT escape.
+        # `..` may survive in pyutilz' slugify if it normalises to dots; allow but require that the result joined with a root does NOT escape.
         os.path.join("/safe/root", slug)
-        # os.path.abspath collapses .., but our regex check on the SLUG is the right place.
-        # If the slug is exactly "..", joined would escape. Verify it's not.
+        # os.path.abspath collapses .., but our regex check on the SLUG is the right place. If the slug is exactly "..", joined would escape. Verify it's not.
         assert slug != "..", f"slugify({attempt!r}) collapsed to '..'"
 
 

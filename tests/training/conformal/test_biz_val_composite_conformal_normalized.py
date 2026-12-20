@@ -1,15 +1,12 @@
 """Biz_value + unit tests for the normalized (locally-adaptive) conformal default.
 
-``calibrate_conformal`` defaults to ``score="normalized"``: it divides residuals by
-a binned conditional residual-scale ``sigma_hat(x)`` so the band widens where the
-model is noisier. On heteroscedastic targets this restores CONDITIONAL coverage,
-where the legacy ``score="absolute"`` (constant-width band) under-covers the
-high-variance region and over-covers the low-variance region.
+``calibrate_conformal`` defaults to ``score="normalized"``: it divides residuals by a binned conditional residual-scale ``sigma_hat(x)`` so the band widens
+where the model is noisier. On heteroscedastic targets this restores CONDITIONAL coverage, where the legacy ``score="absolute"`` (constant-width band)
+under-covers the high-variance region and over-covers the low-variance region.
 
 Bench: ``mlframe/training/composite/_benchmarks/bench_conformal_normalized_vs_absolute.py``
-(25/25 het cells, worst-bin coverage gap 0.042 vs 0.227). These tests exercise the
-REAL estimator API and pin the win quantitatively so a regression to absolute-only
-trips them.
+(25/25 het cells, worst-bin coverage gap 0.042 vs 0.227). These tests exercise the REAL estimator API and pin the win quantitatively so a regression to
+absolute-only trips them.
 """
 
 from __future__ import annotations
@@ -92,8 +89,7 @@ class TestNormalizedDefault:
         assert not getattr(est, "_conformal_sigma_", {}), "absolute must not store a sigma model"
         lo, hi = est.predict_interval(X.iloc[600:], 0.1)
         w = hi - lo
-        # Constant-width before envelope clipping; clipping can trim a few rows, so
-        # assert the bulk of widths coincide.
+        # Constant-width before envelope clipping; clipping can trim a few rows, so assert the bulk of widths coincide.
         assert float(np.median(np.abs(w - np.median(w)))) < 1e-6, "absolute band must be constant width"
 
     def test_invalid_score_raises(self) -> None:
@@ -114,9 +110,8 @@ class TestNormalizedDefault:
 class TestNormalizedBizValue:
     """Groups tests covering normalized biz value."""
     def test_biz_normalized_better_conditional_coverage(self) -> None:
-        """Normalized must beat absolute on worst-bin (conditional) coverage gap on a
-        heteroscedastic target, on the majority of seeds. Bench: gap 0.042 vs 0.227;
-        floor here is a conservative absolute_gap - 0.05 margin so noise doesn't trip it."""
+        """Normalized must beat absolute on worst-bin (conditional) coverage gap on a heteroscedastic target, on the majority of seeds. Bench: gap 0.042 vs 0.227; floor
+        here is a conservative absolute_gap - 0.05 margin so noise doesn't trip it."""
         wins = 0
         for s in range(5):
             gap_n, _, _ = _fit_het(s, "normalized")

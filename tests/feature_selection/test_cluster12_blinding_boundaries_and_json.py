@@ -4,7 +4,7 @@
 ``load_mapping`` crashed on a JSON array (no ``.items()``); a non-object mapping now means "not blinded".
 """
 
-import json
+import orjson
 
 from mlframe.feature_selection._benchmarks.fs_hybrid._blinding import MAPPING_SUFFIX, load_mapping, unblind_text
 
@@ -25,5 +25,5 @@ def test_non_object_mapping_json_is_not_blinded(tmp_path):
     """A JSON array mapping file means no mapping, not an exception (12-F16)."""
     results = tmp_path / "results.json"
     results.write_text("{}", encoding="utf-8")
-    (tmp_path / ("results.json" + MAPPING_SUFFIX)).write_text(json.dumps(["not", "a", "dict"]), encoding="utf-8")
+    (tmp_path / ("results.json" + MAPPING_SUFFIX)).write_bytes(orjson.dumps(["not", "a", "dict"]))
     assert load_mapping(str(results)) is None

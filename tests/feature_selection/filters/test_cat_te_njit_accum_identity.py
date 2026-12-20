@@ -1,5 +1,4 @@
-"""_compute_target_encoding njit accumulator is bit-identical to the per-row loop; the real target-encoding path
-runs + is deterministic through an MRMR fit."""
+"""_compute_target_encoding njit accumulator is bit-identical to the per-row loop; the real target-encoding path runs + is deterministic through an MRMR fit."""
 
 import numpy as np
 import pandas as pd

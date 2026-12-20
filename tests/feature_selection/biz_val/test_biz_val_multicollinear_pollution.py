@@ -1,34 +1,27 @@
 """biz_val for MULTICOLLINEARITY pollution (Q5 coverage dimension).
 
-The redundancy/cluster suites prove a selector aggregates noisy *reflections* of a hidden factor. This
-file probes the harsher, explicitly-degenerate forms of collinearity a real frame carries and that a
-selector must survive + clean up:
+The redundancy/cluster suites prove a selector aggregates noisy *reflections* of a hidden factor. This file probes the harsher, explicitly-degenerate forms of
+collinearity a real frame carries and that a selector must survive + clean up:
 
-  (a) RANK-DEFICIENT block: ``x3 = 2*x1 - x2`` exactly -> the design Gram is SINGULAR (det 0). A selector
-      must not crash on it (no LinAlgError surfacing through to the user), and ideally must not keep all
-      three of {x1, x2, x3} (which keeps the rank deficiency in the selected subset).
-  (b) HIGH-VIF cluster: 5 features each ~0.95-correlated off a shared base (per-feature VIF > 20). A
-      multicollinearity-aware selector keeps a REPRESENTATIVE, not the whole cluster. We measure how many
-      of the 5 survive.
+  (a) RANK-DEFICIENT block: ``x3 = 2*x1 - x2`` exactly -> the design Gram is SINGULAR (det 0). A selector must not crash on it (no LinAlgError surfacing through
+      to the user), and ideally must not keep all three of {x1, x2, x3} (which keeps the rank deficiency in the selected subset).
+  (b) HIGH-VIF cluster: 5 features each ~0.95-correlated off a shared base (per-feature VIF > 20). A multicollinearity-aware selector keeps a REPRESENTATIVE, not
+      the whole cluster. We measure how many of the 5 survive.
   (c) NEAR-PERFECT collinear pair: ``pair_b ~= pair_a`` at corr ~0.999. A selector should not keep both.
-  (d) LINEAR-COMBO signal: ``y = sign(x1 + x2 + eps)`` -- NEITHER x1 nor x2 alone is strong, and the
-      rank-deficient surrogate ``x3`` alone reaches only ~0.6-0.68 AUC. A selector "recovers" the signal
-      iff its selected subset reaches near the x1+x2 baseline AUC (~0.99).
+  (d) LINEAR-COMBO signal: ``y = sign(x1 + x2 + eps)`` -- NEITHER x1 nor x2 alone is strong, and the rank-deficient surrogate ``x3`` alone reaches only ~0.6-0.68
+      AUC. A selector "recovers" the signal iff its selected subset reaches near the x1+x2 baseline AUC (~0.99).
 
 For every selector in ``SELECTOR_SPECS`` we assert, on the SAME polluted fixture:
   1. it does NOT crash on the singular block (hard, all selectors);
   2. it keeps at most a bounded fraction of the 5-feature high-VIF cluster (representative, not all 5);
   3. its selected subset RECOVERS the linear-combo signal (downstream AUC near baseline);
-  4. post-selection max-VIF / condition-number is bounded BELOW the polluted-full value (it reduced the
-     multicollinearity).
+  4. post-selection max-VIF / condition-number is bounded BELOW the polluted-full value (it reduced the multicollinearity).
 
-Where a selector measurably fails a contract it *should* meet -- keeps the whole cluster, keeps the
-singular triple so post-VIF stays unbounded, or collapses so hard it loses the signal -- the assertion is
-written to the CORRECT behavior and marked ``xfail(strict=False)`` with ``reason="FS GAP: ..."``: a
-documented capability gap, never a weakened assertion.
+Where a selector measurably fails a contract it *should* meet -- keeps the whole cluster, keeps the singular triple so post-VIF stays unbounded, or collapses so
+hard it loses the signal -- the assertion is written to the CORRECT behavior and marked ``xfail(strict=False)`` with ``reason="FS GAP: ..."``: a documented
+capability gap, never a weakened assertion.
 
-Measured floors (seed-0, n=600 unless noted; floors set ~5-15% below measured so seed noise does not trip
-them, real regressions do):
+Measured floors (seed-0, n=600 unless noted; floors set ~5-15% below measured so seed noise does not trip them, real regressions do):
   - full-frame max-VIF ~510, condition number ~6e15 (the pollution is real);
   - x1+x2 baseline AUC ~0.991; x3-alone AUC ~0.68 (the recovery bar discriminates);
   - GroupAware(RFECV) cleanly keeps {x1,x2}, 0/5 cluster, maxVIF 1.0, AUC 0.991 (the positive control);
@@ -99,10 +92,9 @@ def make_multicollinear_pollution(n: int = 600, seed: int = 0):
 def _max_vif(Xsub: pd.DataFrame) -> float:
     """Max per-feature VIF over the columns of ``Xsub`` (diag of the inverse correlation matrix).
 
-    Returns ``inf`` if the correlation matrix is singular (exact rank deficiency, e.g. {x1,x2,x3} all
-    kept) -- that is the desired signal: a selection that retains a rank-deficient block has NOT reduced
-    multicollinearity, so its bound check must register an unbounded VIF rather than a misleading finite
-    (possibly negative, from a numerically-singular inverse) number.
+    Returns ``inf`` if the correlation matrix is singular (exact rank deficiency, e.g. {x1,x2,x3} all kept) -- that is the desired signal: a selection that retains
+    a rank-deficient block has NOT reduced multicollinearity, so its bound check must register an unbounded VIF rather than a misleading finite (possibly negative,
+    from a numerically-singular inverse) number.
     """
     cols = [c for c in Xsub.columns]
     if len(cols) < 2:
@@ -189,12 +181,10 @@ def test_fixture_pollution_is_severe():
 # --------------------------------------------------------------------------- per-selector contracts
 
 
-# Selectors that, on this fixture, KEEP a majority of the 5-feature high-VIF cluster (>= 3 of 5 on a
-# majority of seeds) -- a documented multicollinearity-reduction GAP. Plain RFECV(argmax) keeps the full
-# 5/5 on seeds 0 and 1. GreedyBackwardElimination/
-# ZeroImportancePruning are greedy CV-scored add/remove selectors with no
-# VIF-aware collinearity gating at all -- measured keeping the full 5/5 cluster on every seed (0,1,2).
-# ShapProxiedFS (SHAP-importance-ranked, also no collinearity gating) measured the same 5/5 on every seed.
+# Selectors that, on this fixture, KEEP a majority of the 5-feature high-VIF cluster (>= 3 of 5 on a majority of seeds) -- a documented
+# multicollinearity-reduction GAP. Plain RFECV(argmax) keeps the full 5/5 on seeds 0 and 1. GreedyBackwardElimination/ ZeroImportancePruning are greedy CV-scored
+# add/remove selectors with no VIF-aware collinearity gating at all -- measured keeping the full 5/5 cluster on every seed (0,1,2). ShapProxiedFS
+# (SHAP-importance-ranked, also no collinearity gating) measured the same 5/5 on every seed.
 _CLUSTER_KEEP_GAP = {
     "RFECV",
     "GreedyBackwardElimination",
@@ -202,12 +192,10 @@ _CLUSTER_KEEP_GAP = {
     "ShapProxiedFS",
 }
 
-# Selectors whose selected subset stays rank-deficient / high-VIF on this fixture (post-VIF not bounded
-# below the polluted value): plain RFECV keeps the whole cluster; ShapProxiedFS keeps the near-collinear
-# pair AND the singular triple; BorutaShap and HybridSelector keep the singular {x1,x2,x3} triple.
-# GreedyBackwardElimination/ZeroImportancePruning share the same GAP as
-# _CLUSTER_KEEP_GAP above (no collinearity-aware pruning mechanism) -- measured post max-VIF=inf on every
-# seed (singular Gram from the retained near-collinear cluster).
+# Selectors whose selected subset stays rank-deficient / high-VIF on this fixture (post-VIF not bounded below the polluted value): plain RFECV keeps the whole
+# cluster; ShapProxiedFS keeps the near-collinear pair AND the singular triple; BorutaShap and HybridSelector keep the singular {x1,x2,x3} triple.
+# GreedyBackwardElimination/ZeroImportancePruning share the same GAP as _CLUSTER_KEEP_GAP above (no collinearity-aware pruning mechanism) -- measured post
+# max-VIF=inf on every seed (singular Gram from the retained near-collinear cluster).
 _VIF_REDUCE_GAP = {
     "RFECV",
     "ShapProxiedFS",
@@ -247,9 +235,8 @@ def test_no_crash_on_singular_block(spec):
 
 @pytest.mark.parametrize("spec", spec_params())
 def test_does_not_keep_whole_high_vif_cluster(spec):
-    """A multicollinearity-aware selector keeps a REPRESENTATIVE of the 5-feature ~0.95-corr cluster,
-    not all of it. Contract: <= 2 of the 5 survive. Selectors with a documented keep-the-cluster GAP are
-    xfailed to that correct bound.
+    """A multicollinearity-aware selector keeps a REPRESENTATIVE of the 5-feature ~0.95-corr cluster, not all of it. Contract: <= 2 of the 5 survive. Selectors with a
+    documented keep-the-cluster GAP are xfailed to that correct bound.
 
     Majority-of-seeds: a single lucky seed has repeatedly misled selector benchmarks here, so the keep
     count is voted across 3 seeds and the assertion uses the median.
@@ -271,9 +258,8 @@ def test_does_not_keep_whole_high_vif_cluster(spec):
 
 @pytest.mark.parametrize("spec", spec_params())
 def test_recovers_linear_combo_signal(spec):
-    """The selected subset must RECOVER the y=sign(x1+x2) signal: downstream LogReg AUC within 0.05 of the
-    x1+x2 baseline (~0.991). x3 alone reaches only ~0.68, so a selector that collapses onto the singular
-    surrogate fails this. The recovery-GAP selector (MRMR -> {x3}) is xfailed to the correct bar.
+    """The selected subset must RECOVER the y=sign(x1+x2) signal: downstream LogReg AUC within 0.05 of the x1+x2 baseline (~0.991). x3 alone reaches only ~0.68, so a
+    selector that collapses onto the singular surrogate fails this. The recovery-GAP selector (MRMR -> {x3}) is xfailed to the correct bar.
     """
     X, y = make_multicollinear_pollution(seed=0)
     base = _baseline_auc(X, y)
@@ -292,10 +278,9 @@ def test_recovers_linear_combo_signal(spec):
 
 @pytest.mark.parametrize("spec", spec_params())
 def test_reduces_multicollinearity(spec):
-    """Post-selection max-VIF must be bounded BELOW the polluted-full value (the selector reduced the
-    multicollinearity): a finite VIF below a generous 20.0 ceiling AND strictly less than the full-frame
-    VIF (which is infinite under the kept singular block). Selectors that keep a rank-deficient subset or
-    the full cluster (post-VIF stays unbounded/high) are xfailed to the correct bound.
+    """Post-selection max-VIF must be bounded BELOW the polluted-full value (the selector reduced the multicollinearity): a finite VIF below a generous 20.0 ceiling
+    AND strictly less than the full-frame VIF (which is infinite under the kept singular block). Selectors that keep a rank-deficient subset or the full cluster
+    (post-VIF stays unbounded/high) are xfailed to the correct bound.
     """
     X, y = make_multicollinear_pollution(seed=0)
     _names, cols = _fit_or_report(spec, X, y)
@@ -314,10 +299,9 @@ def test_reduces_multicollinearity(spec):
 
 
 def test_group_aware_rfecv_is_the_clean_positive_control():
-    """The production-default GroupAware(RFECV) (cluster_reduce=ON via the registry) is the positive
-    control that proves the contracts are SATISFIABLE on this fixture: it drops the whole cluster AND the
-    singular x3, keeping {x1, x2} -- 0/5 cluster, max-VIF 1.0, AUC ~0.991. If THIS regresses, the
-    cluster-reduce path itself broke (not just a per-selector gap).
+    """The production-default GroupAware(RFECV) (cluster_reduce=ON via the registry) is the positive control that proves the contracts are SATISFIABLE on this fixture:
+    it drops the whole cluster AND the singular x3, keeping {x1, x2} -- 0/5 cluster, max-VIF 1.0, AUC ~0.991. If THIS regresses, the cluster-reduce path itself
+    broke (not just a per-selector gap).
     """
     spec = SELECTOR_SPECS["GroupAware(RFECV)"]
     X, y = make_multicollinear_pollution(seed=0)

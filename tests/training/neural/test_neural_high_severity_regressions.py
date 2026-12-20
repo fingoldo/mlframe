@@ -1,8 +1,7 @@
 """Regression tests for HIGH findings in neural/ + ranker + ranking.
 
-Each test pins a specific bug surfaced by the 2026-05-17 audit's
-``neural/ + ranker (13 HIGH)`` table. Tests are written to fail on
-pre-fix code and pass on post-fix.
+Each test pins a specific bug surfaced by the 2026-05-17 audit's ``neural/ + ranker (13 HIGH)`` table. Tests are written to fail on pre-fix code and pass on
+post-fix.
 """
 
 from __future__ import annotations
@@ -24,9 +23,8 @@ pytest.importorskip("lightning")
 
 
 def test_h_neu_01_positional_encoding_rejects_d_model_lt_2() -> None:
-    """Pre-fix: d_model=1 built a pe buffer with only the sin channel
-    populated (no cos pair); the encoder silently lost half its position
-    info. Post-fix raises ValueError so the caller sees the problem.
+    """Pre-fix: d_model=1 built a pe buffer with only the sin channel populated (no cos pair); the encoder silently lost half its position info. Post-fix raises
+    ValueError so the caller sees the problem.
     """
     from mlframe.training.neural._recurrent_arch import PositionalEncoding
 
@@ -49,18 +47,15 @@ def test_h_neu_01_positional_encoding_rejects_d_model_lt_2() -> None:
 
 
 def test_h_neu_02_non_contiguous_label_set_keeps_stratified_sampler() -> None:
-    """Pre-fix: ``np.bincount(labels)`` on labels {0, 5} returned a length-6
-    array with four zero entries; ``all(c > 0 for c in class_counts)`` was
-    then False, silently dropping the WeightedRandomSampler. Post-fix uses
-    np.unique and keeps the sampler.
+    """Pre-fix: ``np.bincount(labels)`` on labels {0, 5} returned a length-6 array with four zero entries; ``all(c > 0 for c in class_counts)`` was then False,
+    silently dropping the WeightedRandomSampler. Post-fix uses np.unique and keeps the sampler.
     """
     from torch.utils.data import WeightedRandomSampler
     from mlframe.training.neural._recurrent_data import RecurrentDataModule
 
     rng = np.random.default_rng(0)
     n = 60
-    # Non-contiguous label set {0, 5} -- np.bincount returns 6-length with
-    # mostly zeros (length-6 = {0,...,5}; only positions 0 and 5 populated).
+    # Non-contiguous label set {0, 5} -- np.bincount returns 6-length with mostly zeros (length-6 = {0,...,5}; only positions 0 and 5 populated).
     labels = rng.choice([0, 5], size=n).astype(np.int64)
     # Force at least one of each class.
     labels[0] = 0
@@ -88,10 +83,8 @@ def test_h_neu_02_non_contiguous_label_set_keeps_stratified_sampler() -> None:
 
 
 def test_h_neu_03_empty_predict_sequences_does_not_fall_through() -> None:
-    """Pre-fix: ``len(predict_sequences) if predict_sequences else len(features)``
-    treats an empty list as falsy and falls through to ``len(features)``,
-    returning the wrong size (or AttributeError on None features). Post-fix
-    explicit ``is not None`` returns 0.
+    """Pre-fix: ``len(predict_sequences) if predict_sequences else len(features)`` treats an empty list as falsy and falls through to ``len(features)``, returning the
+    wrong size (or AttributeError on None features). Post-fix explicit ``is not None`` returns 0.
     """
     from mlframe.training.neural._recurrent_data import RecurrentDataModule
 
@@ -109,8 +102,7 @@ def test_h_neu_03_empty_predict_sequences_does_not_fall_through() -> None:
         is_regression=False,
         batch_size=4,
     )
-    # Set predict_sequences = [] explicitly; features=None so the fall-through
-    # path would raise TypeError on len(None).
+    # Set predict_sequences = [] explicitly; features=None so the fall-through path would raise TypeError on len(None).
     dm.predict_sequences = []
     dm.predict_features = None
     dl = dm.predict_dataloader()
@@ -124,10 +116,8 @@ def test_h_neu_03_empty_predict_sequences_does_not_fall_through() -> None:
 
 
 def test_h_neu_07_weighted_loss_honours_self_loss_fn() -> None:
-    """Pre-fix: binary classifier with BCEWithLogitsLoss + sample_weight
-    silently switched to MSE inside ``_compute_weighted_loss`` (the dim==2
-    branch fired only for shape[1]>1). Post-fix uses self.loss_fn with
-    reduction='none'.
+    """Pre-fix: binary classifier with BCEWithLogitsLoss + sample_weight silently switched to MSE inside ``_compute_weighted_loss`` (the dim==2 branch fired only for
+    shape[1]>1). Post-fix uses self.loss_fn with reduction='none'.
     """
     import torch.nn as nn
     from mlframe.training.neural.flat import MLPTorchModel, generate_mlp
@@ -149,8 +139,7 @@ def test_h_neu_07_weighted_loss_honours_self_loss_fn() -> None:
         f"on the dim==1 branch -> very different value."
     )
 
-    # Sanity: differs from MSE on the same inputs (so the test would have
-    # caught the pre-fix MSE-substitution bug).
+    # Sanity: differs from MSE on the same inputs (so the test would have caught the pre-fix MSE-substitution bug).
     mse = nn.MSELoss()(preds, labels)
     assert not torch.allclose(got, mse, atol=1e-3)
 
@@ -161,10 +150,8 @@ def test_h_neu_07_weighted_loss_honours_self_loss_fn() -> None:
 
 
 def test_h_neu_08_l1_norm_equivalence_and_speedup() -> None:
-    """Functional check: the optimised L1 norm (torch.cat([abs.sum()]).sum())
-    must equal the naive Python sum(p.abs().sum() ...) within fp32 noise.
-    Also asserts the optimised path is at most 2x slower on CPU (the win
-    is on GPU; we only assert non-regression on CPU).
+    """Functional check: the optimised L1 norm (torch.cat([abs.sum()]).sum()) must equal the naive Python sum(p.abs().sum() ...) within fp32 noise. Also asserts the
+    optimised path is at most 2x slower on CPU (the win is on GPU; we only assert non-regression on CPU).
     """
     import timeit
 
@@ -183,8 +170,7 @@ def test_h_neu_08_l1_norm_equivalence_and_speedup() -> None:
 
     t_naive = timeit.timeit(naive, number=200)
     t_opt = timeit.timeit(optimised, number=200)
-    # CPU non-regression: don't assert speedup (CPU has no sync to amortise);
-    # just sanity-check the optimised version isn't catastrophically slower.
+    # CPU non-regression: don't assert speedup (CPU has no sync to amortise); just sanity-check the optimised version isn't catastrophically slower.
     assert t_opt < t_naive * 3.0, f"naive={t_naive:.4f}s opt={t_opt:.4f}s"
 
 
@@ -194,11 +180,9 @@ def test_h_neu_08_l1_norm_equivalence_and_speedup() -> None:
 
 
 def test_h_neu_09_ranknet_pair_matrix_capped_on_huge_query() -> None:
-    """Pre-fix: ``ranknet_pairwise_loss`` allocated an (N,N) score-diff
-    matrix; a single query with 10k docs allocated ~400MB. Post-fix
-    subsamples to ~sqrt(_RANKNET_MAX_PAIRS_PER_QUERY) docs before forming
-    the pair tensor. Test confirms: (a) finite loss is returned, (b)
-    no MemoryError on a query where N^2 would be > 2_000_000.
+    """Pre-fix: ``ranknet_pairwise_loss`` allocated an (N,N) score-diff matrix; a single query with 10k docs allocated ~400MB. Post-fix subsamples to
+    ~sqrt(_RANKNET_MAX_PAIRS_PER_QUERY) docs before forming the pair tensor. Test confirms: (a) finite loss is returned, (b) no MemoryError on a query where N^2
+    would be > 2_000_000.
     """
     from mlframe.training.neural.ranker import (
         ranknet_pairwise_loss,
@@ -225,12 +209,9 @@ def test_h_neu_09_ranknet_pair_matrix_capped_on_huge_query() -> None:
 
 
 def test_h_neu_12_monitor_mode_handles_loss_substring_in_max_metric() -> None:
-    """Pre-fix: ``mode = "min" if "loss" in monitor or "mse" in monitor else "max"``
-    treated ``val_log_likelihood`` as MIN because "loss" is a substring of
-    "log_likelihood" (the 'log' + suffix 'loss'... wait, actually 'likelihood'
-    contains 'loss'? No, but 'log_loss' contains 'loss'). The substring trap
-    is real for ``val_log_likelihood`` if the user wrote ``log_loss`` form.
-    Post-fix table-driven _monitor_mode classifies likelihood as max.
+    """Pre-fix: ``mode = "min" if "loss" in monitor or "mse" in monitor else "max"`` treated ``val_log_likelihood`` as MIN because "loss" is a substring of
+    "log_likelihood" (the 'log' + suffix 'loss'... wait, actually 'likelihood' contains 'loss'? No, but 'log_loss' contains 'loss'). The substring trap is real for
+    ``val_log_likelihood`` if the user wrote ``log_loss`` form. Post-fix table-driven _monitor_mode classifies likelihood as max.
     """
     from mlframe.training.neural.recurrent import _monitor_mode
 
@@ -241,13 +222,11 @@ def test_h_neu_12_monitor_mode_handles_loss_substring_in_max_metric() -> None:
     assert _monitor_mode("val_accuracy") == "max"
 
     # Substring traps: the pre-fix code would mis-classify these.
-    # - 'val_log_likelihood': contains 'log' (not 'loss'), but 'lossy_metric'
-    #   style names like 'val_lossless_acc' also trap. Test the canonical
+    # - 'val_log_likelihood': contains 'log' (not 'loss'), but 'lossy_metric' style names like 'val_lossless_acc' also trap. Test the canonical
     #   audit-cited case 'val_log_likelihood' resolves to MAX:
     assert _monitor_mode("val_log_likelihood") == "max"
-    # - 'val_negative_mse' contains 'mse' but is a "higher-is-better" form;
-    #   though by token rule 'mse' is the trailing token, so this is still
-    #   classified MIN. That's a documented edge for the user to rename.
+    # - 'val_negative_mse' contains 'mse' but is a "higher-is-better" form; though by token rule 'mse' is the trailing token, so this is still classified MIN. That's
+    #   a documented edge for the user to rename.
     # - 'val_pr_auc' must be max
     assert _monitor_mode("val_pr_auc") == "max"
     # - 'val_loss/sum' (slashy) -> min
@@ -260,11 +239,9 @@ def test_h_neu_12_monitor_mode_handles_loss_substring_in_max_metric() -> None:
 
 
 def test_h_neu_13_cache_key_distinguishes_different_payloads() -> None:
-    """Pre-fix: ``_compute_cache_key`` sampled (shape, dtype, first/middle/last)
-    and hashed the tuple-of-strings. Two genuinely different feature
-    matrices that happened to agree on first/middle/last entries returned
-    the same cache key, so predict() served the FIRST batch's predictions
-    for the second batch. Post-fix uses a full content hash.
+    """Pre-fix: ``_compute_cache_key`` sampled (shape, dtype, first/middle/last) and hashed the tuple-of-strings. Two genuinely different feature matrices that
+    happened to agree on first/middle/last entries returned the same cache key, so predict() served the FIRST batch's predictions for the second batch. Post-fix
+    uses a full content hash.
     """
     from mlframe.training.neural.recurrent import _RecurrentWrapperBase
 
@@ -286,10 +263,8 @@ def test_h_neu_13_cache_key_distinguishes_different_payloads() -> None:
 
 
 def test_h_neu_14_save_load_round_trip_weights_only(tmp_path: Path) -> None:
-    """Pre-fix: ``save()`` pickled the ``RecurrentConfig`` dataclass; the
-    ``load()`` call passed ``weights_only=True`` which rejects unsafe
-    pickle globals -> UnpicklingError. Post-fix serialises config as a
-    plain dict (Enum -> value string) so weights_only=True succeeds.
+    """Pre-fix: ``save()`` pickled the ``RecurrentConfig`` dataclass; the ``load()`` call passed ``weights_only=True`` which rejects unsafe pickle globals ->
+    UnpicklingError. Post-fix serialises config as a plain dict (Enum -> value string) so weights_only=True succeeds.
     """
     from mlframe.training.neural._recurrent_config import RecurrentConfig, InputMode
     from mlframe.training.neural.recurrent import (
@@ -331,10 +306,8 @@ def test_h_neu_14_save_load_round_trip_weights_only(tmp_path: Path) -> None:
 
 
 def test_h_neu_15_extract_sequences_speedup_and_equivalence() -> None:
-    """Functional equivalence + perf non-regression. We can't replicate the
-    pre-fix code in-test without copy-pasting it, but we can assert that
-    the output shape and values match the documented contract and run in
-    reasonable time on a synthetic 1000-row dataset.
+    """Functional equivalence + perf non-regression. We can't replicate the pre-fix code in-test without copy-pasting it, but we can assert that the output shape and
+    values match the documented contract and run in reasonable time on a synthetic 1000-row dataset.
     """
     import timeit
     import polars as pl
@@ -405,9 +378,8 @@ def test_h_neu_16_ranks_within_group_equivalent_and_group_count_free() -> None:
     fast_out = _r._ranks_within_group(scores, group_starts)
     np.testing.assert_array_equal(naive_out, fast_out)
 
-    # The optimisation is "no per-group Python work". Count Python and C calls made by the vectorised path: the count
-    # must not grow with the number of groups. This is deterministic, so it holds on any runner, however slow or
-    # loaded; a regression back to a per-group loop makes the count grow tenfold here.
+    # The optimisation is "no per-group Python work". Count Python and C calls made by the vectorised path: the count must not grow with the number of groups. This is
+    # deterministic, so it holds on any runner, however slow or loaded; a regression back to a per-group loop makes the count grow tenfold here.
     import sys
 
     def _calls(n_g: int) -> int:

@@ -1,10 +1,9 @@
 """Regression tests for the wavelet held-out scale-selection column cap (2026-07-09 fix).
 
-cProfile evidence (bench_mrmr_pre_categorize_family_profile.py, p=420/n=60000): the wavelet family's
-held-out scale-selection (``_select_wavelet_legs``, internally calling ``_binned_mi`` per candidate
-leg) is the second-largest default-ON pre-FE cost, ~26% of the whole pre-categorize wall -- roughly
-linear in column count. ``max_cols`` bounds how many columns run this expensive selection; columns
-beyond the cap get no wavelet legs at all (there is no cheap fallback the way Fourier has a fixed grid).
+cProfile evidence (bench_mrmr_pre_categorize_family_profile.py, p=420/n=60000): the wavelet family's held-out scale-selection (``_select_wavelet_legs``,
+internally calling ``_binned_mi`` per candidate leg) is the second-largest default-ON pre-FE cost, ~26% of the whole pre-categorize wall -- roughly linear in
+column count. ``max_cols`` bounds how many columns run this expensive selection; columns beyond the cap get no wavelet legs at all (there is no cheap fallback
+the way Fourier has a fixed grid).
 """
 
 from __future__ import annotations
@@ -17,8 +16,7 @@ from mlframe.feature_selection.filters._wavelet_basis_fe_recipes import generate
 
 
 def _make_step_frame(n=1200, p=8, seed=0):
-    """Each column carries an independent localized step in y (so wavelet legs should be admitted
-    for any column the selector actually reaches)."""
+    """Each column carries an independent localized step in y (so wavelet legs should be admitted for any column the selector actually reaches)."""
     rng = np.random.default_rng(seed)
     X = pd.DataFrame({f"f{i}": rng.uniform(-1, 1, n) for i in range(p)})
     y = (X["f0"] > 0.3).astype(float) + 0.05 * rng.standard_normal(n)
@@ -42,8 +40,7 @@ def test_max_cols_zero_emits_no_wavelet_columns():
 
 
 def test_max_cols_bounds_which_columns_get_legs():
-    """f0 and f3 both carry a localized step; with a cap of 1 only the single most relevant column is eligible,
-    so legs come from at most one source column."""
+    """f0 and f3 both carry a localized step; with a cap of 1 only the single most relevant column is eligible, so legs come from at most one source column."""
     n = 1200
     rng = np.random.default_rng(5)
     X = pd.DataFrame({f"f{i}": rng.uniform(-1, 1, n) for i in range(4)})

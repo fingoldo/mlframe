@@ -1,10 +1,9 @@
 """Leaky-val pre-screen: drop hopeless ensemble components BEFORE the expensive honest-OOF refits.
 
-The dummy-floor gate at the end of the cross-target ensemble phase discards most components (14 of 21 in prod) after
-each has been K-fold OOF-refit. Predicting with the already-trained components on a frame they were not fully trained
-on costs no refit at all, and a component whose leaky RMSE cannot clear the dummy floor even with a generous safety
-margin will not clear it honestly either. The honest gate still runs afterwards, so this stage only decides what is
-worth refitting.
+The dummy-floor gate at the end of the cross-target ensemble phase discards most components (14 of 21 in prod) after each has been K-fold OOF-refit. Predicting
+with the already-trained components on a frame they were not fully trained on costs no refit at all, and a component whose leaky RMSE cannot clear the dummy
+floor even with a generous safety margin will not clear it honestly either. The honest gate still runs afterwards, so this stage only decides what is worth
+refitting.
 """
 
 from __future__ import annotations
@@ -29,9 +28,8 @@ _MIN_FINITE_ROWS = 10
 def prescreen_frame(ext_X: Any, ext_y: Any, val_df: Any, y_full: Any, val_idx: Any) -> tuple[Any, Any]:
     """The frame and target the pre-screen predicts on, and their absence as ``(None, None)``.
 
-    The OOF source decides where the WEIGHTING surface comes from; the pre-screen only needs a frame the trained
-    components can predict on, so it falls back to the validation split whenever the OOF path supplies none. Tying it
-    to ``oof_holdout_source='external_val'`` meant it never ran under the default K-fold source.
+    The OOF source decides where the WEIGHTING surface comes from; the pre-screen only needs a frame the trained components can predict on, so it falls back to the
+    validation split whenever the OOF path supplies none. Tying it to ``oof_holdout_source='external_val'`` meant it never ran under the default K-fold source.
     """
     if ext_X is not None and ext_y is not None:
         return ext_X, ext_y
@@ -99,10 +97,9 @@ def dummy_floor_from_metadata(metadata: Mapping[str, Any], target_type: Any, tar
 def same_split_dummy_rmse(metadata: Mapping[str, Any], target_type: Any, target_name: Any, oof_names: Sequence[str], oof_rmses: Any, oof_y: Any) -> float | None:
     """The strongest dummy's RMSE on the same OOF rows the components are scored on, or ``None`` when it cannot be had.
 
-    The dummy baseline in metadata is a VAL-split number, and comparing it with the components' train K-fold OOF RMSEs let
-    weak components through on a hard val period and dropped good ones on an easy one. On the OOF rows: the in-pool
-    ``lag_predict`` column when present, else the strongest constant strategy (mean / median / quantile) evaluated on the
-    OOF targets. Only when neither applies is the val-split value used, with a WARNING naming the mismatch.
+    The dummy baseline in metadata is a VAL-split number, and comparing it with the components' train K-fold OOF RMSEs let weak components through on a hard val
+    period and dropped good ones on an easy one. On the OOF rows: the in-pool ``lag_predict`` column when present, else the strongest constant strategy (mean /
+    median / quantile) evaluated on the OOF targets. Only when neither applies is the val-split value used, with a WARNING naming the mismatch.
     """
     names = list(oof_names)
     if "lag_predict" in names:
@@ -141,10 +138,9 @@ def apply_dummy_floor_gate(
 ) -> tuple[list, list, np.ndarray, np.ndarray | None]:
     """Drop the components whose honest-OOF RMSE exceeds the strongest dummy's same-split RMSE (times 1 + tolerance).
 
-    A trained model that loses to a parameter-free dummy on the honest holdout cannot improve the ensemble; keeping it
-    dilutes the NNLS weights. When every component would be dropped all are kept (the honest gate then falls back to the
-    best single). Returns ``(components, names, rmses, pred_matrix)``, filtered or unchanged; ``ct_ensemble_dummy_floor_enabled``
-    (default True) turns it off.
+    A trained model that loses to a parameter-free dummy on the honest holdout cannot improve the ensemble; keeping it dilutes the NNLS weights. When every
+    component would be dropped all are kept (the honest gate then falls back to the best single). Returns ``(components, names, rmses, pred_matrix)``, filtered or
+    unchanged; ``ct_ensemble_dummy_floor_enabled`` (default True) turns it off.
     """
     # Dummy-floor gate: drop any component whose honest-OOF RMSE exceeds the raw target's strongest-dummy RMSE by more than the configured tolerance. A trained model that loses to a parameter-free dummy on the honest holdout cannot improve the ensemble; keeping it dilutes NNLS weights and harms test performance.
     # The dummy's primary_metric value is compared directly against component OOF RMSEs, so the floor is unit-consistent only while the regression primary is RMSE (currently the only option).

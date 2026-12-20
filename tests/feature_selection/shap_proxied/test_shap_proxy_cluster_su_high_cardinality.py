@@ -1,8 +1,7 @@
 """SU clustering must stay memory-bounded and correct when a column has a huge code space.
 
-The pairwise kernel used to size one ``max_nb x max_nb`` int64 joint buffer per outer row, so a single ~200k-level
-column requested ~320 GB: a MemoryError on Windows, and under numba's omp layer on Linux a silently swallowed worker
-exception that returned an all-zero flag matrix (no feature ever clustered).
+The pairwise kernel used to size one ``max_nb x max_nb`` int64 joint buffer per outer row, so a single ~200k-level column requested ~320 GB: a MemoryError on
+Windows, and under numba's omp layer on Linux a silently swallowed worker exception that returned an all-zero flag matrix (no feature ever clustered).
 
 The clustering calls here pass ``chance_correct=False``: they pin the raw plug-in kernels' edges, whereas the default chance correction deliberately unlinks
 near-unique (``K > n/2``) column pairs, which carry no evidence of dependence (``test_shap_proxy_cluster_su_chance.py``).

@@ -1,10 +1,9 @@
 """biz_value test for ``feature_selection.varying_size_top_k_subsets.varying_size_top_k_subsets``.
 
-The win (7th_elo-merchant-category-recommendation.md): committing to a single "best" feature-count cutoff is
-a model-selection decision with its own uncertainty (the true optimal cutoff isn't known in advance, and
-depends on noise in the importance ranking itself). Training several models at DIFFERENT feature-count
-cutoffs and averaging their predictions should be more robust than betting everything on one arbitrarily-
-chosen cutoff, since each model's specific cutoff-choice error averages out across the ensemble.
+The win (7th_elo-merchant-category-recommendation.md): committing to a single "best" feature-count cutoff is a model-selection decision with its own uncertainty
+(the true optimal cutoff isn't known in advance, and depends on noise in the importance ranking itself). Training several models at DIFFERENT feature-count
+cutoffs and averaging their predictions should be more robust than betting everything on one arbitrarily-chosen cutoff, since each model's specific
+cutoff-choice error averages out across the ensemble.
 """
 
 from __future__ import annotations
@@ -85,9 +84,8 @@ def test_varying_size_top_k_subsets_default_bit_identical_to_prior_behavior():
 def _make_clustered_dataset(n: int, n_clusters: int, cluster_size: int, n_noise: int, seed: int):
     """3 (default) independent latent factors, each observed through ``cluster_size`` noisy near-duplicate
     columns (|corr| ~0.9+ within a cluster) plus pure-noise columns. y is a weighted sum of the latents, so
-    every member of the DOMINANT cluster ranks near the top of a marginal-correlation importance ranking --
-    the exact regime where a literal top-k prefix wastes its early budget on redundant duplicates of one
-    latent instead of covering all the independent signal directions.
+    every member of the DOMINANT cluster ranks near the top of a marginal-correlation importance ranking -- the exact regime where a literal top-k prefix wastes its
+    early budget on redundant duplicates of one latent instead of covering all the independent signal directions.
     """
     rng = np.random.default_rng(seed)
     latent_weights = np.array([2.0, 1.3, 0.9][:n_clusters])

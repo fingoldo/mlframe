@@ -1,16 +1,11 @@
 """Regression sensors for two MRMR support-chokepoint hardenings.
 
-1. RAW-FEATURE FLOOR-DROP PROTECTION must NOT resurrect a below-null raw on
-   linear-usability alone. ``decoy = x_real**2`` on ``y = sign(x_real)`` has
-   MI(decoy; y) ~ 0 (the square loses the sign), so the relevance screen
-   correctly drops it -- but an unregularised single-split R^2 increment used
-   to re-add it (overfitting on ~n/3 rows). The re-add now also requires the
-   candidate to clear the screen's marginal-MI relevance floor.
+1. RAW-FEATURE FLOOR-DROP PROTECTION must NOT resurrect a below-null raw on linear-usability alone. ``decoy = x_real**2`` on ``y = sign(x_real)`` has MI(decoy;
+   y) ~ 0 (the square loses the sign), so the relevance screen correctly drops it -- but an unregularised single-split R^2 increment used to re-add it (overfitting
+   on ~n/3 rows). The re-add now also requires the candidate to clear the screen's marginal-MI relevance floor.
 
-2. P>=N FP-CONTROL TOTAL CAP: in the p>>n regime the post-screen retention
-   passes can admit a few spurious noise raws over the multiple-comparison
-   ceiling ``max(20, p//3)``. When p >= n, the total raw support is capped at
-   that ceiling by descending relevance.
+2. P>=N FP-CONTROL TOTAL CAP: in the p>>n regime the post-screen retention passes can admit a few spurious noise raws over the multiple-comparison ceiling
+   ``max(20, p//3)``. When p >= n, the total raw support is capped at that ceiling by descending relevance.
 """
 
 from __future__ import annotations

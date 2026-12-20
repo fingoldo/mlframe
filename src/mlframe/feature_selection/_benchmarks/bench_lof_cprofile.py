@@ -1,12 +1,10 @@
-"""cProfile harness for ``filters._lof_fe.lof_scores`` (mrmr_audit_2026-07-20 fe_expansion.md
-"Local Outlier Factor / k-NN local density-ratio feature").
+"""cProfile harness for ``filters._lof_fe.lof_scores`` (mrmr_audit_2026-07-20 fe_expansion.md "Local Outlier Factor / k-NN local density-ratio feature").
 
 Run: ``python -m mlframe.feature_selection._benchmarks.bench_lof_cprofile``
 
-Cost is O(n^2) brute-force pairwise distances (the matmul trick) plus an ``np.argpartition`` per
-row for k-NN selection -- expect the (n, n) distance-matrix construction to dominate at large n;
-per the module's own docstring, very large n (>~200k) would need chunking or an approximate GPU-kNN
-library rather than the naive dense matmul form used here.
+Cost is O(n^2) brute-force pairwise distances (the matmul trick) plus an ``np.argpartition`` per row for k-NN selection -- expect the (n, n) distance-matrix
+construction to dominate at large n; per the module's own docstring, very large n (>~200k) would need chunking or an approximate GPU-kNN library rather than the
+naive dense matmul form used here.
 """
 
 from __future__ import annotations

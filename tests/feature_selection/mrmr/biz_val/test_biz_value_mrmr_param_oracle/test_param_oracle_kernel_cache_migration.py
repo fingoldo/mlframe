@@ -2,36 +2,25 @@
 
 Consolidated verbatim from test_biz_value_mrmr_layer103.py (per audit finding test_code_quality-16).
 
-This layer wires the FIRST kernel_tuning_cache consumer through the
-ParamOracle ("learning to optimize") path, as a proof-of-concept of the
-migration. It pins six contracts:
+This layer wires the FIRST kernel_tuning_cache consumer through the ParamOracle ("learning to optimize") path, as a proof-of-concept of the migration. It pins
+six contracts:
 
-1. **Bridge imports KTC regions**: ``ParamOracle.read_ktc_regions`` turns a
-   KernelTuningCache region table (synthetic / mock) into cold-start
-   observations so a migrated consumer inherits the tuning history instead
-   of starting blind. Read-only -- never writes back to the kernel cache.
+1. **Bridge imports KTC regions**: ``ParamOracle.read_ktc_regions`` turns a KernelTuningCache region table (synthetic / mock) into cold-start observations so a
+   migrated consumer inherits the tuning history instead of starting blind. Read-only -- never writes back to the kernel cache.
 
-2. **Oracle learns the njit/njit_par crossover**: after benchmarking the CPU
-   polyeval backends at a small (n=200) and a large (n=500k) size, the
-   oracle recommends ``njit`` at small and ``njit_par`` at large -- LEARNED
-   from recorded wall-times, not a hardcoded threshold.
+2. **Oracle learns the njit/njit_par crossover**: after benchmarking the CPU polyeval backends at a small (n=200) and a large (n=500k) size, the oracle
+   recommends ``njit`` at small and ``njit_par`` at large -- LEARNED from recorded wall-times, not a hardcoded threshold.
 
-3. **Bit-equivalence**: ``polyeval_dispatch`` output is identical regardless
-   of which CPU backend the oracle picks (rtol 1e-12), across all four
-   polynomial bases. Both backends compute the same Horner recurrence; the
-   only difference is last-ULP FP rounding (absorbed by atol=1e-12).
+3. **Bit-equivalence**: ``polyeval_dispatch`` output is identical regardless of which CPU backend the oracle picks (rtol 1e-12), across all four polynomial
+   bases. Both backends compute the same Horner recurrence; the only difference is last-ULP FP rounding (absorbed by atol=1e-12).
 
-4. **Default OFF byte-identical**: with ``MLFRAME_POLYEVAL_ORACLE`` unset the
-   dispatcher's CPU routing is byte-identical to the legacy threshold path.
+4. **Default OFF byte-identical**: with ``MLFRAME_POLYEVAL_ORACLE`` unset the dispatcher's CPU routing is byte-identical to the legacy threshold path.
 
-5. **GPU path untouched**: the cuda branch still consults
-   ``_lookup_polyeval_thresholds`` (kernel_tuning_cache), the oracle governs
-   ONLY the {njit, njit_par} CPU choice, and importing the module on this
-   CPU-only box pulls in no cupy. GPU migration is DEFERRED (needs a CUDA box
-   to bench -- cupy is broken on the dev box).
+5. **GPU path untouched**: the cuda branch still consults ``_lookup_polyeval_thresholds`` (kernel_tuning_cache), the oracle governs ONLY the {njit, njit_par}
+   CPU choice, and importing the module on this CPU-only box pulls in no cupy. GPU migration is DEFERRED (needs a CUDA box to bench -- cupy is broken on the dev
+   box).
 
-6. **kernel_tuning_cache unmodified**: the bridge is import-only; exercising
-   it performs no write/update against the KernelTuningCache module.
+6. **kernel_tuning_cache unmodified**: the bridge is import-only; exercising it performs no write/update against the KernelTuningCache module.
 """
 
 from __future__ import annotations
@@ -57,9 +46,8 @@ _BASES = ("hermite", "legendre", "chebyshev", "laguerre")
 
 
 class _FakeKTC:
-    """Minimal KernelTuningCache stand-in: only ``get_regions`` is consulted
-    by the read-only bridge. Records any mutating call so the test can assert
-    the bridge never writes back."""
+    """Minimal KernelTuningCache stand-in: only ``get_regions`` is consulted by the read-only bridge. Records any mutating call so the test can assert the bridge never
+    writes back."""
 
     def __init__(self, regions):
         self._regions = regions
@@ -119,8 +107,7 @@ def test_bridge_imports_ktc_regions(tmp_path):
     combos = sorted(__import__("json").loads(r["param_combo_json"])["backend"] for r in rows)
     assert combos == ["njit", "njit_par"]
 
-    # Recommendations honour the imported history: njit near the small cap,
-    # njit_par near the large cap.
+    # Recommendations honour the imported history: njit near the small cap, njit_par near the large cap.
     assert oracle.recommend({"n": 500, "p": 1, "dtype_kind": "f"}, fn_name="poly")["backend"] == "njit"
     assert oracle.recommend({"n": 900_000, "p": 1, "dtype_kind": "f"}, fn_name="poly")["backend"] == "njit_par"
 
@@ -172,8 +159,7 @@ def test_oracle_learns_cpu_crossover(tmp_path):
         repeats=5,
         oracle=oracle,
     )
-    # njit_par must lose at small n and win at large n (the empirical signal
-    # the oracle is supposed to LEARN, not be told).
+    # njit_par must lose at small n and win at large n (the empirical signal the oracle is supposed to LEARN, not be told).
     assert res[(200, "njit")] < res[(200, "njit_par")], res
     assert res[(500_000, "njit_par")] < res[(500_000, "njit")], res
 
@@ -196,8 +182,7 @@ def test_dispatch_uses_oracle_when_enabled(tmp_path, monkeypatch):
     # full 5-repeat 500k bench is what starves a worker into a timeout under full-suite ``-n`` contention.
     repeats = 2 if is_fast_mode() else 5
     H.benchmark_polyeval_cpu_backends("hermite", sizes=(200, 500_000), repeats=repeats, oracle=oracle)
-    # The oracle singleton + the functions that read it live in ``_hermite_oracle``
-    # (carved out of ``hermite_fe`` under the 1k-LOC ceiling); patch it there.
+    # The oracle singleton + the functions that read it live in ``_hermite_oracle`` (carved out of ``hermite_fe`` under the 1k-LOC ceiling); patch it there.
     monkeypatch.setattr(HO, "_polyeval_oracle_singleton", oracle, raising=False)
     monkeypatch.setenv("MLFRAME_POLYEVAL_ORACLE", "1")
     monkeypatch.delenv("MLFRAME_POLYEVAL_BACKEND", raising=False)
@@ -221,8 +206,7 @@ def test_bit_equivalence_njit_vs_njit_par(basis, tmp_path, monkeypatch):
     # Both compute the same Horner polynomial; only last-ULP rounding differs.
     assert np.allclose(ref, par, rtol=1e-12, atol=1e-12)
 
-    # Through the dispatcher with the oracle ON, picking njit_par for large n,
-    # the output still matches the direct njit reference.
+    # Through the dispatcher with the oracle ON, picking njit_par for large n, the output still matches the direct njit reference.
     oracle = _fresh_oracle(tmp_path)
     H.benchmark_polyeval_cpu_backends(basis, sizes=(200, 500_000), repeats=3, oracle=oracle)
     monkeypatch.setattr(HO, "_polyeval_oracle_singleton", oracle, raising=False)
@@ -240,9 +224,8 @@ def test_bit_equivalence_njit_vs_njit_par(basis, tmp_path, monkeypatch):
 @pytest.mark.parametrize("n", [200, 100_000])
 @pytest.mark.parametrize("basis", _BASES)
 def test_default_off_byte_identical(basis, n, monkeypatch):
-    """With the oracle flag unset, the dispatcher's CPU routing must equal the
-    legacy threshold decision exactly (n < par_threshold -> njit, else
-    njit_par), byte-for-byte."""
+    """With the oracle flag unset, the dispatcher's CPU routing must equal the legacy threshold decision exactly (n < par_threshold -> njit, else njit_par),
+    byte-for-byte."""
     monkeypatch.delenv("MLFRAME_POLYEVAL_ORACLE", raising=False)
     monkeypatch.delenv("MLFRAME_POLYEVAL_BACKEND", raising=False)
     assert not H._polyeval_oracle_enabled()
@@ -277,24 +260,19 @@ def test_no_cupy_imported_on_cpu_box():
     """Importing + exercising the CPU dispatch path must not pull in cupy."""
     import sys
 
-    # cupy may be entirely absent on this box; if it somehow got imported it
-    # would only be via the (skipped) cuda branch. The POC must not add a CPU
-    # import of cupy.
+    # cupy may be entirely absent on this box; if it somehow got imported it would only be via the (skipped) cuda branch. The POC must not add a CPU import of cupy.
     assert H._CUDA_AVAILABLE is False or "cupy" in sys.modules  # honest on either box
     if not H._CUDA_AVAILABLE:
         assert "cupy" not in sys.modules
 
 
 def test_cuda_branch_still_consults_kernel_tuning_cache():
-    """The GPU crossover stays on kernel_tuning_cache: the dispatcher still
-    calls ``_lookup_polyeval_thresholds`` (which reads the kernel cache) and
-    uses its cuda_threshold for the cuda branch -- the oracle never governs
-    GPU. Asserted behaviourally via the source-level wiring of the helper."""
+    """The GPU crossover stays on kernel_tuning_cache: the dispatcher still calls ``_lookup_polyeval_thresholds`` (which reads the kernel cache) and uses its
+    cuda_threshold for the cuda branch -- the oracle never governs GPU. Asserted behaviourally via the source-level wiring of the helper."""
     par, cuda = H._lookup_polyeval_thresholds("hermite", 1000)
     assert isinstance(par, int) and isinstance(cuda, int)
     assert cuda >= par  # cuda crossover sits above the par crossover
-    # The cuda decision variable feeding the dispatcher is the KTC-derived
-    # cuda_threshold, NOT any oracle output. The oracle param space is CPU-only.
+    # The cuda decision variable feeding the dispatcher is the KTC-derived cuda_threshold, NOT any oracle output. The oracle param space is CPU-only.
     assert set(H._POLYEVAL_ORACLE_PARAM_SPACE["backend"]) == {"njit", "njit_par"}
     assert "cuda" not in H._POLYEVAL_ORACLE_PARAM_SPACE["backend"]
 
@@ -305,8 +283,7 @@ def test_cuda_branch_still_consults_kernel_tuning_cache():
 
 
 def test_bridge_never_writes_kernel_tuning_cache(tmp_path):
-    """The read-only bridge must call only ``get_regions`` on the cache and
-    never any write API (update / _save)."""
+    """The read-only bridge must call only ``get_regions`` on the cache and never any write API (update / _save)."""
     calls: list[str] = []
 
     class _Spy:
@@ -319,8 +296,7 @@ def test_bridge_never_writes_kernel_tuning_cache(tmp_path):
 
         def __getattr__(self, item):
             """Treat any non-get_regions attribute access as a forbidden write attempt."""
-            # Any non-get_regions attribute access (e.g. update/_save) is a
-            # write attempt -> record and raise so the test fails loudly.
+            # Any non-get_regions attribute access (e.g. update/_save) is a write attempt -> record and raise so the test fails loudly.
             calls.append(f"WRITE:{item}")
             raise AssertionError(f"bridge touched cache.{item} (must be read-only)")
 
@@ -330,8 +306,7 @@ def test_bridge_never_writes_kernel_tuning_cache(tmp_path):
 
 
 def test_kernel_tuning_cache_public_api_intact():
-    """The KernelTuningCache public API the POC relies on (get_regions /
-    lookup) is unchanged -- the migration is additive, KTC is untouched."""
+    """The KernelTuningCache public API the POC relies on (get_regions / lookup) is unchanged -- the migration is additive, KTC is untouched."""
     from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
 
     for name in ("get_regions", "lookup", "update", "has", "reset"):

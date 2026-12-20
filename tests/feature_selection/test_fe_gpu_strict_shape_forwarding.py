@@ -1,14 +1,12 @@
 """Wave 12: zero-arg ``*_gpu_enabled()``/``*_use_*()`` wrappers now forward their caller's own (n, p) shape
 to the canonical ``fe_gpu_strict_enabled(*, n=None, p=None)`` gate instead of calling it bare.
 
-Before this fix, every wrapper below called ``fe_gpu_strict_enabled()`` with NO arguments: under explicit
-``MLFRAME_FE_GPU_STRICT=1`` (or a large-fit AUTO context), ``_passes_call_work_floor()`` treats a missing
-``n``/``p`` as "no per-call shape given -> pass" (see ``_fe_gpu_strict.py``'s ``_passes_call_work_floor``), so
-the decision was IDENTICAL regardless of the actual candidate-matrix shape at that call site -- a wrapper
-gating a single tiny 2-column call and one gating a 500-column batch returned the exact same answer. These
-tests would have FAILED pre-fix (both the "tiny" and "large" call would return True under force, or both
-would ignore the per-call floor identically); post-fix each wrapper's decision genuinely depends on the shape
-threaded through to it, mirroring ``test_fe_gpu_strict_auto_default.py``'s direct gate-level pin.
+Before this fix, every wrapper below called ``fe_gpu_strict_enabled()`` with NO arguments: under explicit ``MLFRAME_FE_GPU_STRICT=1`` (or a large-fit AUTO
+context), ``_passes_call_work_floor()`` treats a missing ``n``/``p`` as "no per-call shape given -> pass" (see ``_fe_gpu_strict.py``'s
+``_passes_call_work_floor``), so the decision was IDENTICAL regardless of the actual candidate-matrix shape at that call site -- a wrapper gating a single tiny
+2-column call and one gating a 500-column batch returned the exact same answer. These tests would have FAILED pre-fix (both the "tiny" and "large" call would
+return True under force, or both would ignore the per-call floor identically); post-fix each wrapper's decision genuinely depends on the shape threaded through
+to it, mirroring ``test_fe_gpu_strict_auto_default.py``'s direct gate-level pin.
 
 Gating decisions only -- never the computed feature values / MI scores (those stay backend-selected but
 bit-identical per backend; see the per-kernel GPU/CPU parity suites)."""
@@ -26,10 +24,9 @@ def _isolate(monkeypatch):
     monkeypatch.delenv("MLFRAME_FE_GPU_DISCRETIZE", raising=False)
     monkeypatch.delenv("MLFRAME_FE_GPU_BINNING", raising=False)
     monkeypatch.delenv("MLFRAME_FE_GATE_RESIDENT_CANDS", raising=False)
-    # gpu_globally_disabled() (consulted downstream of the mocked _cuda_usable by permnull/rescand/
-    # pool_table/shufflegen/discretize/binning) otherwise silently overrides the mock whenever the
-    # ambient CI/host env carries the off-switch -- see the identical fixture in
-    # test_cmi_cuda_ktc_strict_respects_call_shape.py / test_batch_pair_mi_gpu_vram_guard.py.
+    # gpu_globally_disabled() (consulted downstream of the mocked _cuda_usable by permnull/rescand/ pool_table/shufflegen/discretize/binning) otherwise silently
+    # overrides the mock whenever the ambient CI/host env carries the off-switch -- see the identical fixture in test_cmi_cuda_ktc_strict_respects_call_shape.py /
+    # test_batch_pair_mi_gpu_vram_guard.py.
     monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     monkeypatch.delenv("MLFRAME_DISABLE_GPU", raising=False)
     strict_mod.clear_auto_fit_n()
@@ -122,10 +119,9 @@ def test_shufflegen_use_gpu_forwards_shape(monkeypatch):
     _force_strict_with_cuda(monkeypatch)
     from mlframe.feature_selection.filters._permutation_null_shufflegen_ktc import shufflegen_use_gpu
 
-    # shufflegen_use_gpu forwards only n (no natural per-call column count) -- still shape-aware on n alone
-    # since fe_gpu_strict_enabled(n=..., p=None) keeps the per-call floor a no-op (p missing -> "pass"), so
-    # this pins that a real p=64+ call clears while distinguishing from the bare (shape-blind) call is covered
-    # by the p-bearing wrappers above; here we confirm the call accepts/forwards n without raising.
+    # shufflegen_use_gpu forwards only n (no natural per-call column count) -- still shape-aware on n alone since fe_gpu_strict_enabled(n=..., p=None) keeps the
+    # per-call floor a no-op (p missing -> "pass"), so this pins that a real p=64+ call clears while distinguishing from the bare (shape-blind) call is covered by the
+    # p-bearing wrappers above; here we confirm the call accepts/forwards n without raising.
     assert shufflegen_use_gpu(n=1_000_000, nperm=25) is True
 
 

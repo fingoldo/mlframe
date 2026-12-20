@@ -1,8 +1,7 @@
 """Regression tests for the reporting_renderers audit findings.
 
-Most of these are CROSS-BACKEND: each backend rendered happily on its own and only disagreed with its twin,
-which a single-backend suite cannot see. A reader comparing the saved PNG against the interactive HTML got
-two different charts from one spec with no indication which was right.
+Most of these are CROSS-BACKEND: each backend rendered happily on its own and only disagreed with its twin, which a single-backend suite cannot see. A reader
+comparing the saved PNG against the interactive HTML got two different charts from one spec with no indication which was right.
 """
 
 import matplotlib

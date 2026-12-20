@@ -3,23 +3,14 @@ empty) when every supplied model fails at predict.
 
 Pre-fix path (iter-45 500k cb-regression seed=99):
 1. ``train_mlframe_models_suite`` returned 1 trained CB model + metadata.
-2. ``predict_from_models`` ran the per-model loop, the cb model raised
-   inside ``_try_predict``, the ``except Exception`` swallow at the
-   bottom of the loop logged ``logger.error("Error predicting with
-   model regression_y: <root cause>")`` and ``continue``-d.
-3. The function fell through to ``return results`` with
-   ``results["predictions"] == {}`` and
-   ``results["probabilities"] == {}``.
-4. The harness in ``_profile_fuzz_1m.py`` caught this empty dict and
-   raised its own ``RuntimeError("predict_from_models returned empty
-   predictions+probabilities (...; per_target_probs keys: [])")`` -- a
-   non-actionable surface that hid the actual per-model exception.
+2. ``predict_from_models`` ran the per-model loop, the cb model raised inside ``_try_predict``, the ``except Exception`` swallow at the bottom of the loop
+   logged ``logger.error("Error predicting with model regression_y: <root cause>")`` and ``continue``-d.
+3. The function fell through to ``return results`` with ``results["predictions"] == {}`` and ``results["probabilities"] == {}``.
+4. The harness in ``_profile_fuzz_1m.py`` caught this empty dict and raised its own ``RuntimeError("predict_from_models returned empty predictions+probabilities
+   (...; per_target_probs keys: [])")`` -- a non-actionable surface that hid the actual per-model exception.
 
-Post-fix: predict_from_models tracks per-model errors and, if EVERY
-attempted model failed, raises a single ``RuntimeError`` whose message
-contains the original per-model exception text. Surviving-model cases
-still return normally (partial success is the intended best-effort
-contract for multi-model suites).
+Post-fix: predict_from_models tracks per-model errors and, if EVERY attempted model failed, raises a single ``RuntimeError`` whose message contains the original
+per-model exception text. Surviving-model cases still return normally (partial success is the intended best-effort contract for multi-model suites).
 """
 
 from __future__ import annotations
@@ -37,9 +28,8 @@ pytestmark = [pytest.mark.fast]
 class _AlwaysFailingModel:
     """Stand-in for a fitted estimator whose ``.predict`` always raises.
 
-    Mimics the production-time failure that prompted iter-46: a CB
-    regression model whose predict call tripped at the pipeline / NaN
-    guard / pool-cache layer."""
+    Mimics the production-time failure that prompted iter-46: a CB regression model whose predict call tripped at the pipeline / NaN guard / pool-cache layer.
+    """
 
     def __init__(self, msg: str = "synthetic predict failure"):
         self._msg = msg
@@ -52,9 +42,7 @@ class _AlwaysFailingModel:
 
 
 def _build_models_dict(*, n_models: int = 1, fail: bool = True):
-    """Build a single-target single-tier models dict that
-    ``predict_from_models`` accepts: ``models[target_type][target_name]
-    -> [obj_with_model_attr, ...]``."""
+    """Build a single-target single-tier models dict that ``predict_from_models`` accepts: ``models[target_type][target_name] -> [obj_with_model_attr, ...]``."""
     obj_list = []
     for i in range(n_models):
         if fail:
@@ -86,8 +74,7 @@ def _build_df():
 
 
 def test_all_models_failing_raises_with_aggregated_message() -> None:
-    """All supplied models error -> predict_from_models raises
-    RuntimeError whose message includes the per-model exception text."""
+    """All supplied models error -> predict_from_models raises RuntimeError whose message includes the per-model exception text."""
     from mlframe.training.core.predict import predict_from_models
 
     df = _build_df()
@@ -105,8 +92,7 @@ def test_all_models_failing_raises_with_aggregated_message() -> None:
     msg = str(excinfo.value)
     # Aggregated header naming the supplied count.
     assert "all 1 supplied model(s) failed at predict" in msg
-    # Original per-model failure message must be embedded -- this is what
-    # the harness in _profile_fuzz_1m.py was missing.
+    # Original per-model failure message must be embedded -- this is what the harness in _profile_fuzz_1m.py was missing.
     assert "synthetic predict failure" in msg
 
 
@@ -133,10 +119,8 @@ def test_multi_model_all_failing_raises_with_truncated_message() -> None:
 
 
 def test_partial_success_does_not_raise() -> None:
-    """Mixed-success case: 1 ok + 1 failing -> returns normally with
-    the ok model's prediction; the failing one is logged + swallowed
-    (back-compat: this is the documented best-effort behaviour for
-    multi-model suites)."""
+    """Mixed-success case: 1 ok + 1 failing -> returns normally with the ok model's prediction; the failing one is logged + swallowed (back-compat: this is the
+    documented best-effort behaviour for multi-model suites)."""
     from mlframe.training.core.predict import predict_from_models
 
     df = _build_df()
@@ -173,9 +157,8 @@ def test_partial_success_does_not_raise() -> None:
 
 
 def test_zero_models_supplied_does_not_raise() -> None:
-    """Empty models dict -> empty results; do NOT raise (this is the
-    legitimate "no models" path used by integration tests). The fix is
-    scoped to "models were supplied AND all failed at predict"."""
+    """Empty models dict -> empty results; do NOT raise (this is the legitimate "no models" path used by integration tests). The fix is scoped to "models were supplied
+    AND all failed at predict"."""
     from mlframe.training.core.predict import predict_from_models
 
     df = _build_df()

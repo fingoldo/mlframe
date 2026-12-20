@@ -1,15 +1,12 @@
 """The streaming change-point scan must find the same break whatever constant the data carries.
 
-The split scan built prefix sums over RAW products and then recovered each segment's variance by
-subtraction, cancelling twice. On data carrying a large offset -- an epoch timestamp, a price level -- the
-segment SSE came apart: measured against an offset-free truth of 0.985561, the raw form returned 100.0 at
-offset 1e7 and EXACTLY 0.0 at epoch scale. Zero is the damaging one: it takes the `best_sse <= 0.0` early
-return, so a real regime change is reported as `found=False`, indistinguishable from a stationary buffer,
-and the caller then refits across the dead and live regimes together.
+The split scan built prefix sums over RAW products and then recovered each segment's variance by subtraction, cancelling twice. On data carrying a large offset
+-- an epoch timestamp, a price level -- the segment SSE came apart: measured against an offset-free truth of 0.985561, the raw form returned 100.0 at offset 1e7
+and EXACTLY 0.0 at epoch scale. Zero is the damaging one: it takes the `best_sse <= 0.0` early return, so a real regime change is reported as `found=False`,
+indistinguishable from a stationary buffer, and the caller then refits across the dead and live regimes together.
 
-Every OLS here carries its own intercept, so adding a constant to `base` and `y` shifts only that intercept
-and leaves the residuals -- hence every SSE and the F statistic -- unchanged. These tests assert exactly that
-invariance, which is a property of the statistic rather than a frozen number.
+Every OLS here carries its own intercept, so adding a constant to `base` and `y` shifts only that intercept and leaves the residuals -- hence every SSE and the
+F statistic -- unchanged. These tests assert exactly that invariance, which is a property of the statistic rather than a frozen number.
 """
 
 from __future__ import annotations

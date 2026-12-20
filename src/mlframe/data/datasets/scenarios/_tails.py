@@ -1,24 +1,20 @@
 """Beds whose signal lives in the joint tail, and the control that isolates the tail from the correlation.
 
-The signal fires only where both columns sit in the SAME tail, upper or lower. Symmetry is what removes the
-marginal channel: being high, on its own, is then no more predictive than being low, so a correlation or a
-t-statistic sees essentially nothing (+0.01) and what is left is genuinely joint.
+The signal fires only where both columns sit in the SAME tail, upper or lower. Symmetry is what removes the marginal channel: being high, on its own, is then no
+more predictive than being low, so a correlation or a t-statistic sees essentially nothing (+0.01) and what is left is genuinely joint.
 
-The first version of these beds gated on the upper tail alone, and it did not test what it claimed. Being
-high is necessary for an upper-only gate, so each column carried a marginal correlation of +0.51 with the
-target and every univariate filter recovered the pair perfectly. That bed's prediction -- that binned mutual
-information would fail here -- was scored and FAILED, which is the pre-registration working; the fix is a
-construction that matches the stated purpose, not a re-scoring of the old one.
+The first version of these beds gated on the upper tail alone, and it did not test what it claimed. Being high is necessary for an upper-only gate, so each
+column carried a marginal correlation of +0.51 with the target and every univariate filter recovered the pair perfectly. That bed's prediction -- that binned
+mutual information would fail here -- was scored and FAILED, which is the pre-registration working; the fix is a construction that matches the stated purpose,
+not a re-scoring of the old one.
 
-What these beds do NOT show, and the earlier draft of this docstring wrongly claimed they would: binned MI is
-attenuated here, not blind. With ten equal-mass bins a single column still carries roughly a third of the
-gate's own mutual information, because the extreme bins stay enriched once the two directions cancel.
+What these beds do NOT show, and the earlier draft of this docstring wrongly claimed they would: binned MI is attenuated here, not blind. With ten equal-mass
+bins a single column still carries roughly a third of the gate's own mutual information, because the extreme bins stay enriched once the two directions cancel.
 
-The pair is what makes it an experiment rather than an anecdote. Both beds use the same columns, the same
-marginals, the same link and the same rank correlation; they differ only in the copula. Under the Gaussian
-copula there is no asymptotic tail dependence at all, so a method that fails on the t bed and succeeds on
-the Gaussian one is failing on TAILS. A method that fails on both is failing on correlation, or on the gate,
-and the tail claim would be unsupported.
+The pair is what makes it an experiment rather than an anecdote. Both beds use the same columns, the same marginals, the same link and the same rank
+correlation; they differ only in the copula. Under the Gaussian copula there is no asymptotic tail dependence at all, so a method that fails on the t bed and
+succeeds on the Gaussian one is failing on TAILS. A method that fails on both is failing on correlation, or on the gate, and the tail claim would be
+unsupported.
 
 Neither bed calibrates to a target ceiling. A gate that fires on a small joint region has whatever ceiling
 it has, and bisecting the link scale to force a higher one would either widen the region -- destroying the
@@ -129,26 +125,22 @@ ISOLATION_PAIRS = 4
 def tail_isolation_spec(n_noise: int = 24, n_samples: int = 60000, seed: int = 0) -> DatasetSpec:
     """Return the bed that isolates tail dependence from everything correlated with it.
 
-    The existing t-copula bed and its Gaussian control separate the roster IDENTICALLY, which means they
-    demonstrate non-monotonicity and say nothing about tails. The reason is measurable: a symmetric gate at
-    the eightieth percentile fires only about 1.1 times as often under a t copula as under a correlation-
-    matched Gaussian one, so the two beds really are almost the same bed.
+    The existing t-copula bed and its Gaussian control separate the roster IDENTICALLY, which means they demonstrate non-monotonicity and say nothing about tails.
+    The reason is measurable: a symmetric gate at the eightieth percentile fires only about 1.1 times as often under a t copula as under a correlation-matched
+    Gaussian one, so the two beds really are almost the same bed.
 
     This one is built to make the copula the ONLY difference that matters:
 
-    * **matched pairs, one bed.** ``c<i>a``/``c<i>b`` are Clayton, ``g<i>a``/``g<i>b`` Gaussian at the
-      correlation whose Spearman matches Clayton's. Same marginals, same rank correlation, same weight in
-      the link, four independent pairs of each.
+    * **matched pairs, one bed.** ``c<i>a``/``c<i>b`` are Clayton, ``g<i>a``/``g<i>b`` Gaussian at the correlation whose Spearman matches Clayton's. Same marginals,
+      same rank correlation, same weight in the link, four independent pairs of each.
     * **a one-sided gate.** Clayton's dependence is entirely in the LOWER tail; a symmetric gate would add
       an upper tail where it is asymptotically independent and halve the contrast.
     * **deep.** At the second percentile the Clayton pair fires three times as often as its control, so it
       carries three times the signal despite being declared identically.
 
-    Every one of these columns is a genuine cause of the target, so the answer key is all of them and set recovery is
-    NOT the discriminating measurement here. The measurement is the RANK GAP: does a method rank the
-    tail-dependent pair above the correlation-matched one? A method reading rank correlation, linear
-    correlation or a ten-bin mutual information cannot -- those statistics are equal for the two pairs by
-    construction. One that resolves the deep tail can.
+    Every one of these columns is a genuine cause of the target, so the answer key is all of them and set recovery is NOT the discriminating measurement here. The
+    measurement is the RANK GAP: does a method rank the tail-dependent pair above the correlation-matched one? A method reading rank correlation, linear correlation
+    or a ten-bin mutual information cannot -- those statistics are equal for the two pairs by construction. One that resolves the deep tail can.
 
     Args:
         n_noise: Probe columns.
@@ -178,8 +170,7 @@ def tail_isolation_spec(n_noise: int = 24, n_samples: int = 60000, seed: int = 0
                 link=LinkSpec(
                     kind="tail_gate",
                     interactions=clayton + gaussian,
-                    # Equal weights: the whole design is that the two terms are declared identically and
-                    # differ only in how often the data lets them fire.
+                    # Equal weights: the whole design is that the two terms are declared identically and differ only in how often the data lets them fire.
                     interaction_weights=(1.0,) * (2 * ISOLATION_PAIRS),
                     tail_quantile=1.0 - ISOLATION_QUANTILE,
                     tail_direction="lower",

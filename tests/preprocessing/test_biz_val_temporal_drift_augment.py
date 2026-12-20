@@ -1,10 +1,9 @@
 """biz_value test for ``preprocessing.augment_temporal_drift``.
 
-The win: a model trained ONLY on each entity's true-last-statement (full-history-standardized) features
-generalizes poorly when queried at an earlier point in an entity's lifecycle (production reality -- entities
-get scored before their full history is in), because the standardization stats it saw at train time never
-matched the truncated-history stats it faces at query time. Augmenting training data with truncated-history,
-re-standardized copies (same real label) should measurably improve accuracy on early-vintage queries.
+The win: a model trained ONLY on each entity's true-last-statement (full-history-standardized) features generalizes poorly when queried at an earlier point in
+an entity's lifecycle (production reality -- entities get scored before their full history is in), because the standardization stats it saw at train time never
+matched the truncated-history stats it faces at query time. Augmenting training data with truncated-history, re-standardized copies (same real label) should
+measurably improve accuracy on early-vintage queries.
 """
 
 from __future__ import annotations
@@ -54,10 +53,9 @@ def test_biz_val_temporal_drift_augment_improves_early_vintage_generalization():
     augmented_only = augmented.loc[augmented["_temporal_drift_augmented"], ["x", "y"]]
     train_augmented = pd.concat([train_last, augmented_only], axis=0, ignore_index=True)
 
-    # early-vintage query set: for each test entity, drop the last 2 periods and standardize against the
-    # truncated history only -- the production scenario of scoring an entity before its full history exists.
-    # This truncated z-score is a NOISIER version of the full-history z-score the label was defined from, so
-    # a model that only ever saw full-history-standardized inputs at train time is miscalibrated against it.
+    # early-vintage query set: for each test entity, drop the last 2 periods and standardize against the truncated history only -- the production scenario of scoring
+    # an entity before its full history exists. This truncated z-score is a NOISIER version of the full-history z-score the label was defined from, so a model that
+    # only ever saw full-history-standardized inputs at train time is miscalibrated against it.
     early_rows = []
     for _entity_id, grp in test_df.sort_values(["entity_id", "t"]).groupby("entity_id"):
         if len(grp) <= 2:
@@ -100,11 +98,9 @@ def _make_normal_history_panel(n_entities: int, seed: int):
 def _make_long_noisy_history_panel(n_entities: int, n_periods: int, seed: int, id_offset: int):
     """A minority of entities with MUCH longer history and a much noisier per-period signal.
 
-    Same label rule (``z_last > 0.3`` on the entity's own full history) so real rows are legitimate,
-    but with a long history each of these entities is eligible for many ``n_drop`` depths, and at
-    heavy truncation the expanding z-score of such a noisy series is a poor proxy for the label --
-    exactly the "small subset of entities with much longer, noisier history dominates augmented-row
-    volume" case ``weight_by_recency`` targets.
+    Same label rule (``z_last > 0.3`` on the entity's own full history) so real rows are legitimate, but with a long history each of these entities is eligible for
+    many ``n_drop`` depths, and at heavy truncation the expanding z-score of such a noisy series is a poor proxy for the label -- exactly the "small subset of
+    entities with much longer, noisier history dominates augmented-row volume" case ``weight_by_recency`` targets.
     """
     rng = np.random.default_rng(seed)
     rows = []
@@ -131,9 +127,8 @@ def _last_row_standardized(df: pd.DataFrame) -> pd.DataFrame:
 def test_biz_val_temporal_drift_augment_weight_by_recency_beats_naive_equal_weight():
     """Temporal drift augment weight by recency beats naive equal weight."""
     normal_entities = _make_normal_history_panel(n_entities=500, seed=0)
-    # a small minority (100 of 600, ~17%) of entities with a much longer, much noisier history --
-    # they numerically dominate the naive augmented pool (many eligible n_drop depths each) despite
-    # being a small fraction of the true entity population.
+    # a small minority (100 of 600, ~17%) of entities with a much longer, much noisier history -- they numerically dominate the naive augmented pool (many eligible
+    # n_drop depths each) despite being a small fraction of the true entity population.
     long_noisy_entities = _make_long_noisy_history_panel(n_entities=100, n_periods=40, seed=5, id_offset=100_000)
     train_df = pd.concat([normal_entities, long_noisy_entities], axis=0, ignore_index=True)
     test_df = _make_normal_history_panel(n_entities=300, seed=1)

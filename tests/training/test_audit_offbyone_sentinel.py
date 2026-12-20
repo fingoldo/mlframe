@@ -37,8 +37,7 @@ import pytest
 def _make_es_estimator(validation_fraction):
     """Build an EarlyStoppingEstimator over a partial_fit-spy base model.
 
-    The wrapper clones ``base_model`` (sklearn contract: never mutate the caller's
-    instance), so the spy is a ``BaseEstimator`` to be cloneable; the FITTED clone is
+    The wrapper clones ``base_model`` (sklearn contract: never mutate the caller's instance), so the spy is a ``BaseEstimator`` to be cloneable; the FITTED clone is
     reachable post-fit as ``est.estimator_`` -- that is where ``train_sizes`` lands.
     """
     from sklearn.base import BaseEstimator
@@ -68,8 +67,7 @@ def _make_es_estimator(validation_fraction):
 
 
 def test_early_stopping_zero_val_samples_raises_not_silent():
-    """Pre-fix: n_val_samples=int(9 * 0.05)=0 -> X[:-0] is EMPTY -> silent
-    no-training. Post-fix: a fraction that leaves zero TRAIN rows raises."""
+    """Pre-fix: n_val_samples=int(9 * 0.05)=0 -> X[:-0] is EMPTY -> silent no-training. Post-fix: a fraction that leaves zero TRAIN rows raises."""
     X = np.arange(9 * 2, dtype=np.float64).reshape(9, 2)
     y = np.array([0, 1] * 4 + [0])
     # validation_fraction=1.0 -> n_val_samples=9 == len(X) -> zero train rows.
@@ -79,8 +77,7 @@ def test_early_stopping_zero_val_samples_raises_not_silent():
 
 
 def test_early_stopping_clamps_val_samples_to_at_least_one():
-    """Tiny fraction that floors to 0 must clamp to >=1 val sample and STILL
-    train on a non-empty slice (pre-fix X[:-0] silently gave an empty trainset)."""
+    """Tiny fraction that floors to 0 must clamp to >=1 val sample and STILL train on a non-empty slice (pre-fix X[:-0] silently gave an empty trainset)."""
     X = np.arange(9 * 2, dtype=np.float64).reshape(9, 2)
     y = np.array([0, 1] * 4 + [0])
     est = _make_es_estimator(validation_fraction=0.05)  # int(9*0.05)=0 -> clamp to 1
@@ -95,14 +92,10 @@ def test_early_stopping_clamps_val_samples_to_at_least_one():
 
 
 def test_probabilities_chunked_tail_no_garbage():
-    """n=9, chunk=4 -> chunks process [0:4], [4:8], residual [8:9].
-    Pre-fix the [8:9] slot was np.empty garbage. Post-fix it's a
-    synthesized freq value.
+    """n=9, chunk=4 -> chunks process [0:4], [4:8], residual [8:9]. Pre-fix the [8:9] slot was np.empty garbage. Post-fix it's a synthesized freq value.
 
-    ``flip_percent=0.0`` disables the random flip that the default
-    (0.6) would otherwise apply -- it would scramble 5 of 9 outcomes
-    nondeterministically, making the tail-row reasoning brittle. The
-    no-garbage invariant is the same either way."""
+    ``flip_percent=0.0`` disables the random flip that the default (0.6) would otherwise apply -- it would scramble 5 of 9 outcomes nondeterministically, making the
+    tail-row reasoning brittle. The no-garbage invariant is the same either way."""
     from mlframe.calibration.probabilities import generate_probs_from_outcomes
 
     y = np.array([0, 1, 0, 1, 1, 0, 0, 1, 1])
@@ -116,9 +109,7 @@ def test_probabilities_chunked_tail_no_garbage():
     )
     assert np.all(np.isfinite(probs)), f"Wave 24 P0 regression: probs contains non-finite values {probs.tolist()} - the chunked-tail garbage bug returned."
     assert np.all((probs >= 0.0) & (probs <= 1.0)), f"Probs out of range: {probs.tolist()}"
-    # Tail row 8: outcomes[8]=1 -> freq=1.0 -> probs[8] should be 1.0
-    # (or clipped to 1.0 from any noise). Pre-fix could return any
-    # garbage value including 0.0.
+    # Tail row 8: outcomes[8]=1 -> freq=1.0 -> probs[8] should be 1.0 (or clipped to 1.0 from any noise). Pre-fix could return any garbage value including 0.0.
     assert probs[8] >= 0.5, (
         f"Tail row 8 (outcomes=1, flip_percent=0) should fall in the "
         f"high-prob bucket; got {probs[8]}. Pre-fix could return any "
@@ -128,9 +119,8 @@ def test_probabilities_chunked_tail_no_garbage():
 
 
 def test_probabilities_tail_row_synthesized_not_garbage():
-    """The residual tail rows (n % chunk_size != 0) must be SYNTHESIZED from the
-    outcome frequency, not left as uninitialised buffer memory. n=10, chunk=4 ->
-    chunks [0:4],[4:8], tail [8:10]; the all-1 tail must land in the high bucket."""
+    """The residual tail rows (n % chunk_size != 0) must be SYNTHESIZED from the outcome frequency, not left as uninitialised buffer memory. n=10, chunk=4 -> chunks
+    [0:4],[4:8], tail [8:10]; the all-1 tail must land in the high bucket."""
     from mlframe.calibration.probabilities import generate_probs_from_outcomes
 
     y = np.array([0, 1, 0, 1, 1, 0, 0, 1, 1, 1])
@@ -154,8 +144,7 @@ def test_probabilities_tail_row_synthesized_not_garbage():
 
 def test_composite_screening_gate_on_target_only_not_col0():
     """Behaviour: a NaN-heavy column-0 must NOT zero MI for the OTHER (clean,
-    informative) columns in the batch. Pre-fix the size-gate ANDed
-    ``feature_binned[:, 0] >= 0`` and silently returned 0.0 for the whole batch."""
+    informative) columns in the batch. Pre-fix the size-gate ANDed ``feature_binned[:, 0] >= 0`` and silently returned 0.0 for the whole batch."""
     from mlframe.training.composite.discovery.screening import (
         _prebin_feature_columns,
         _mi_to_target_prebinned,
@@ -170,8 +159,7 @@ def test_composite_screening_gate_on_target_only_not_col0():
     feature_matrix = np.column_stack([col0, informative])
     binned = _prebin_feature_columns(feature_matrix, nbins=nbins)
     mi = _mi_to_target_prebinned(binned, target, nbins=nbins, aggregation="sum")
-    # Pre-fix this was 0.0 (whole-batch gate masked col-0 sentinels); post-fix
-    # the clean informative column still contributes its MI.
+    # Pre-fix this was 0.0 (whole-batch gate masked col-0 sentinels); post-fix the clean informative column still contributes its MI.
     assert mi > 0.0, mi
 
 
@@ -179,10 +167,8 @@ def test_composite_screening_gate_on_target_only_not_col0():
 
 
 def test_reporting_unseen_predict_warns(caplog):
-    """A model with no predict_proba whose predict() returns a value OUTSIDE
-    classes_ must (a) not IndexError on the one-hot fill (pre-fix
-    ``np.searchsorted`` returned index==n_classes -> IndexError) and (b) WARN
-    about the unseen outputs, mapping them to class-0."""
+    """A model with no predict_proba whose predict() returns a value OUTSIDE classes_ must (a) not IndexError on the one-hot fill (pre-fix ``np.searchsorted`` returned
+    index==n_classes -> IndexError) and (b) WARN about the unseen outputs, mapping them to class-0."""
 
     class _UnseenModel:
         """Groups tests covering unseen model."""

@@ -1,13 +1,10 @@
 """Pins for the 2026-07-03 perm-null-caller row-caps.
 
-``_conditional_perm_null`` was the top cross-cutting FE hotspot (~7.8s at 1M). Two callers ran it (and their
-paired observed CMI) on the FULL 1M frame: ``score_prospective_pairs`` (bootstrap-prevalence relaxation,
-MLFRAME_PAIR_NULL_MAX_ROWS) and ``retention_form_is_subsumed`` (one-compound retention verdict,
-MLFRAME_RETENTION_NULL_MAX_ROWS). Both are wide-margin CMI/floor DECISIONS -> selection-equivalent under a
-large strided subsample (the observed CMI + null are capped TOGETHER so they stay mutually consistent). These
-pins assert the stride formulas (incl the =0 full-n opt-out) and, for the directly-callable retention verdict,
-that a genuinely-redundant form is dropped and a genuinely-complementary form retained under BOTH the cap and
-full-n.
+``_conditional_perm_null`` was the top cross-cutting FE hotspot (~7.8s at 1M). Two callers ran it (and their paired observed CMI) on the FULL 1M frame:
+``score_prospective_pairs`` (bootstrap-prevalence relaxation, MLFRAME_PAIR_NULL_MAX_ROWS) and ``retention_form_is_subsumed`` (one-compound retention verdict,
+MLFRAME_RETENTION_NULL_MAX_ROWS). Both are wide-margin CMI/floor DECISIONS -> selection-equivalent under a large strided subsample (the observed CMI + null are
+capped TOGETHER so they stay mutually consistent). These pins assert the stride formulas (incl the =0 full-n opt-out) and, for the directly-callable retention
+verdict, that a genuinely-redundant form is dropped and a genuinely-complementary form retained under BOTH the cap and full-n.
 """
 
 from __future__ import annotations
@@ -84,8 +81,7 @@ def test_retention_subsample_preserves_verdict(monkeypatch):
 
 
 def test_retention_cap_actually_subsamples(monkeypatch):
-    """With the cap below n the retention verdict path must see the reduced row count (proven by spying on the
-    array length _conditional_perm_null receives)."""
+    """With the cap below n the retention verdict path must see the reduced row count (proven by spying on the array length _conditional_perm_null receives)."""
     import mlframe.feature_selection.filters._fe_retention_subsumption as R
 
     monkeypatch.setenv("MLFRAME_RETENTION_NULL_MAX_ROWS", "40000")

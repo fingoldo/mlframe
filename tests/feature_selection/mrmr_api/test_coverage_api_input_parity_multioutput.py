@@ -2,13 +2,11 @@
 
 Two gaps addressed:
 
-1. Input parity: a fit on pandas DataFrame, polars DataFrame, and a bare ndarray of the
-   SAME underlying values + same seed must select the SAME features (by position). The
-   selector core promises format-independence; nothing pinned it at the public-API level.
+1. Input parity: a fit on pandas DataFrame, polars DataFrame, and a bare ndarray of the SAME underlying values + same seed must select the SAME features (by
+   position). The selector core promises format-independence; nothing pinned it at the public-API level.
 
-2. Multioutput path: ``multioutput_strategy`` in {'union','intersect'} drives the
-   per-column sub-fit aggregation (sets ``multioutput_strategy_`` + ``multioutput_supports_``),
-   while 'joint'/None treat a 2D y as a single joint target (legacy single-target path).
+2. Multioutput path: ``multioutput_strategy`` in {'union','intersect'} drives the per-column sub-fit aggregation (sets ``multioutput_strategy_`` +
+   ``multioutput_supports_``), while 'joint'/None treat a 2D y as a single joint target (legacy single-target path).
 """
 
 from __future__ import annotations
@@ -66,8 +64,7 @@ def test_pandas_polars_names_out_agree():
     m_pd = _fast().fit(pd.DataFrame(X, columns=_COLS), y)
     MRMR._FIT_CACHE.clear()
     m_pl = _fast().fit(polars.DataFrame(X, schema=_COLS), y)
-    # Compare the RAW selected names (engineered names may differ if FE differs; the raw
-    # selection is what parity guarantees).
+    # Compare the RAW selected names (engineered names may differ if FE differs; the raw selection is what parity guarantees).
     raw_pd = [n for n in m_pd.get_feature_names_out() if "(" not in str(n)]
     raw_pl = [n for n in m_pl.get_feature_names_out() if "(" not in str(n)]
     assert raw_pd == raw_pl
@@ -120,12 +117,14 @@ def test_multioutput_invalid_strategy_raises():
 
 
 def test_multioutput_joint_treats_2d_y_as_single_target():
-    """strategy='joint' does NOT run the per-column union path; no multioutput_strategy_ attr
-    is set (the 2D y is collapsed to a single joint target via the legacy single-fit path)."""
+    """strategy='joint' does NOT run the per-column union path; no per-column strategy or supports
+    are recorded (the 2D y is collapsed to a single joint target via the legacy single-fit path)."""
     X, _ = _xy()
     Y2 = np.column_stack([(X[:, 0] > 0).astype(int), (X[:, 2] > 0).astype(int)])
     ydf = pd.DataFrame(Y2, columns=["y0", "y1"])
     MRMR._FIT_CACHE.clear()
     m = _fast(multioutput_strategy="joint").fit(pd.DataFrame(X, columns=_COLS), ydf)
-    assert not hasattr(m, "multioutput_strategy_")
+    # an estimator restored through __setstate__ (the fit cache hands one back) carries the attribute with its legacy default None, so check the value
+    assert getattr(m, "multioutput_strategy_", None) is None
+    assert not getattr(m, "multioutput_supports_", None)
     assert np.asarray(m.support_).size >= 1

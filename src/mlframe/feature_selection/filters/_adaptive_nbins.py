@@ -1,31 +1,26 @@
 """Per-feature adaptive bin-count selection for MRMR.
 
-Pre-fix: ``MRMR(quantization_method='quantile', quantization_nbins=10)`` binned
-EVERY column to the same fixed n_bins=10 regardless of distribution shape,
+Pre-fix: ``MRMR(quantization_method='quantile', quantization_nbins=10)`` binned EVERY column to the same fixed n_bins=10 regardless of distribution shape,
 sample size, or signal strength. That's a one-size-fits-all compromise that:
 
 * under-resolves a binary signal (only 2 bins needed, gets 10)
 * under-resolves a continuous fine-structure signal (10 bins lose the cuts)
-* equalises post-binning cardinality, washing out the MI cardinality bias
-  (so SU normalisation has no effect - see test_biz_val_mrmr_symmetric_uncertainty)
+* equalises post-binning cardinality, washing out the MI cardinality bias (so SU normalisation has no effect - see test_biz_val_mrmr_symmetric_uncertainty)
 
 This module ships per-feature adaptive bin selection via six methods:
 
 * **'sturges'**  - `ceil(1 + log2(n))`. Simplest formula; assumes Gaussian-ish.
-* **'freedman_diaconis'** - `ceil((max-min) / (2*IQR/n^(1/3)))`.
-  Robust to outliers/skew; the recommended default for MI estimation
-  on natural data per Freedman & Diaconis 1981.
+* **'freedman_diaconis'** - `ceil((max-min) / (2*IQR/n^(1/3)))`. Robust to outliers/skew; the recommended default for MI estimation on natural data per Freedman
+  & Diaconis 1981.
 * **'knuth'**  - Bayesian-posterior optimum over M in [1, sqrt(N)*4].
   Native impl in ``discretization.py``. Returns 1 bin for featureless uniform.
 * **'bayesian_blocks'**  - Bayesian Blocks (Scargle 2013). Variable-width edges, no n_bins.
 * **'mdlp'**  - SUPERVISED MDLP from Fayyad & Irani 1993.
   Returns 3-8 bins typically, signal-aware. **Target-leak-safe via CV-fold splits**.
-* **'optimal_joint'** - CV-based: train binning on fold-train, score
-  MI on fold-val, average across folds. Most expensive but no overfitting risk.
+* **'optimal_joint'** - CV-based: train binning on fold-train, score MI on fold-val, average across folds. Most expensive but no overfitting risk.
 
-The dispatcher ``per_feature_nbins`` returns bin EDGES per column (jagged list since
-each feature may have a different bin count). MRMR's downstream ``np.searchsorted``
-chain handles variable edges transparently.
+The dispatcher ``per_feature_nbins`` returns bin EDGES per column (jagged list since each feature may have a different bin count). MRMR's downstream
+``np.searchsorted`` chain handles variable edges transparently.
 
 Performance notes:
 * Sturges / FD: O(1) formula per column, vectorisable
@@ -55,26 +50,22 @@ from mlframe.feature_selection.filters.discretization.shared import (
 from .supervised_binning import mdlp_bin_edges
 from ._mdlp_validated_split import edges_fayyad_irani_validated  # noqa: F401  # resolved by _adaptive_nbins_columns via this module
 
-# Shared per-column bin-count ceiling for every adaptive strategy whose own formula has no natural
-# upper bound (knuth, bayesian_blocks). MDLP already lands here implicitly via max_depth=8 -> up to
-# 2**8=256 leaves (supervised_binning.py); freedman_diaconis's own sqrt(N)*4 cap is additionally
-# clamped to this same ceiling below. Kept as one named constant so every strategy answers "how many
-# bins can a single column produce" the same way - divergent per-method caps (found live: knuth
-# defaulted to 500, bayesian_blocks had NO cap at all) let a single real-data column reach thousands
-# of bins, blowing the downstream joint-cardinality (nbins_a * nbins_b) past both the CUDA
-# shared-memory budget and the row-chunked global-memory fallback's launch-count budget, forcing a
-# multi-thousand-second CPU njit fallback per column pair (found live, 50k-row wellbore GT sweep).
+# Shared per-column bin-count ceiling for every adaptive strategy whose own formula has no natural upper bound (knuth, bayesian_blocks). MDLP already lands here
+# implicitly via max_depth=8 -> up to 2**8=256 leaves (supervised_binning.py); freedman_diaconis's own sqrt(N)*4 cap is additionally clamped to this same ceiling
+# below. Kept as one named constant so every strategy answers "how many bins can a single column produce" the same way - divergent per-method caps (found live:
+# knuth defaulted to 500, bayesian_blocks had NO cap at all) let a single real-data column reach thousands of bins, blowing the downstream joint-cardinality
+# (nbins_a * nbins_b) past both the CUDA shared-memory budget and the row-chunked global-memory fallback's launch-count budget, forcing a multi-thousand-second
+# CPU njit fallback per column pair (found live, 50k-row wellbore GT sweep).
 MAX_ADAPTIVE_NBINS = 256
 
 #: The edge methods ``per_feature_edges`` knows: ``partition`` (the quantile / uniform schemes with a count rule from kwargs) and the schemes that pick their own count.
 EDGE_METHODS = ("partition", *tuple(sc for sc in BINNING_SCHEMES if sc not in PARTITION_SCHEMES))
 
-# Default cap for the Bayesian-Blocks DP at the ``per_feature_edges`` dispatch layer. BB is O(N^2)-per-column;
-# without a subsample cap ``binning_scheme='bayesian_blocks'`` pays unbounded quadratic cost on ordinary column sizes.
-# When N exceeds this, the BB DP fits on a uniform sub-sample of this many rows (the block EDGES it returns
-# still apply to the full column). Direct low-level ``edges_bayesian_blocks`` callers keep the 0-means-exact
-# contract; only this auto dispatch layer defaults a safe bound (per CLAUDE.md "enable corrective mechanisms
-# by default"). Callers can override via ``bb_subsample_threshold`` (0 restores the exact full-N DP).
+# Default cap for the Bayesian-Blocks DP at the ``per_feature_edges`` dispatch layer. BB is O(N^2)-per-column; without a subsample cap
+# ``binning_scheme='bayesian_blocks'`` pays unbounded quadratic cost on ordinary column sizes. When N exceeds this, the BB DP fits on a uniform sub-sample of this
+# many rows (the block EDGES it returns still apply to the full column). Direct low-level ``edges_bayesian_blocks`` callers keep the 0-means-exact contract; only
+# this auto dispatch layer defaults a safe bound (per CLAUDE.md "enable corrective mechanisms by default"). Callers can override via ``bb_subsample_threshold`` (0
+# restores the exact full-N DP).
 _BB_DEFAULT_SUBSAMPLE_THRESHOLD = 5000
 
 logger = logging.getLogger(__name__)
@@ -82,14 +73,11 @@ logger = logging.getLogger(__name__)
 # Minimum number of cache-MISS columns before per_feature_edges engages the thread pool. The
 # GIL-releasing njit MDLP kernels make threading pay off far earlier than the previous threshold
 # (128) assumed: 2M-row cProfile (combo c0037_c314bb14, master-seed 2026_04_29) found
-# per_feature_edges/_compute_col_edges costing 78s wall on a fayyad_irani fit with only ~30 feature
-# columns -- well under the old 128-column gate, so the thread pool never engaged in practice on any
-# realistic combo width. Re-benchmarked fresh (n=300k, fayyad_irani, this host): ncols=2 -> 1.24x,
-# ncols=4 -> 3.71x, ncols=8 -> 4.44x, ncols=16 -> 4.44x, ncols=30 -> 7.18x -- consistently faster
-# threaded from the smallest tested width, no regression at any point measured. The old "p=50: parallel
-# ties serial" comment this replaced does not reproduce; trusting the fresh, reproducible A/B over the
-# stale claim. Edges stay BIT-IDENTICAL to the serial path regardless of n_jobs/thread scheduling (by
-# construction: each column's edges are computed independently, no shared mutable state) at any
+# per_feature_edges/_compute_col_edges costing 78s wall on a fayyad_irani fit with only ~30 feature columns -- well under the old 128-column gate, so the thread
+# pool never engaged in practice on any realistic combo width. Re-benchmarked fresh (n=300k, fayyad_irani, this host): ncols=2 -> 1.24x, ncols=4 -> 3.71x, ncols=8
+# -> 4.44x, ncols=16 -> 4.44x, ncols=30 -> 7.18x -- consistently faster threaded from the smallest tested width, no regression at any point measured. The old
+# "p=50: parallel ties serial" comment this replaced does not reproduce; trusting the fresh, reproducible A/B over the stale claim. Edges stay BIT-IDENTICAL to
+# the serial path regardless of n_jobs/thread scheduling (by construction: each column's edges are computed independently, no shared mutable state) at any
 # threshold, so this is a pure wall-time change.
 _PARALLEL_EDGES_MIN_COLS = 2
 
@@ -120,11 +108,9 @@ def sturges_nbins(n: int) -> int:
 def freedman_diaconis_nbins(x: np.ndarray, max_bins: int = MAX_ADAPTIVE_NBINS) -> int:
     """Freedman-Diaconis (1981): n_bins = ceil((max-min) / h)  where h = 2*IQR(x) / n^(1/3).
 
-    Robust to outliers via IQR; falls back to Sturges when IQR is 0 (constant /
-    very-discrete data). Floor at 1; cap at min(sqrt(N)*4, max_bins) to avoid
-    bin-per-sample on heavy-tail data AND to bound joint-cardinality cost on
-    large real datasets (sqrt(N)*4 alone is unbounded as N grows - e.g. ~895
-    bins at N=50k, which is what MAX_ADAPTIVE_NBINS additionally clamps).
+    Robust to outliers via IQR; falls back to Sturges when IQR is 0 (constant / very-discrete data). Floor at 1; cap at min(sqrt(N)*4, max_bins) to avoid
+    bin-per-sample on heavy-tail data AND to bound joint-cardinality cost on large real datasets (sqrt(N)*4 alone is unbounded as N grows - e.g. ~895 bins at N=50k,
+    which is what MAX_ADAPTIVE_NBINS additionally clamps).
     """
     x = np.asarray(x, dtype=np.float64).ravel()  # Intentional float64: bin-edge computation input; edges compared at full precision
     x = x[np.isfinite(x)]
@@ -145,8 +131,7 @@ def freedman_diaconis_nbins(x: np.ndarray, max_bins: int = MAX_ADAPTIVE_NBINS) -
 
 
 # -----------------------------------------------------------------------------
-# Edge-builders. Each returns a SORTED ndarray of bin edges (inner cuts) suitable
-# for ``np.searchsorted(edges, x, side='right')`` - matching the legacy contract.
+# Edge-builders. Each returns a SORTED ndarray of bin edges (inner cuts) suitable for ``np.searchsorted(edges, x, side='right')`` - matching the legacy contract.
 # -----------------------------------------------------------------------------
 
 
@@ -155,16 +140,11 @@ def _edges_from_quantiles(x: np.ndarray, n_bins: int, facts: "tuple[np.ndarray, 
 
     ``facts`` are the ascending distinct values of the finite part of ``x`` with their counts, when the caller has them: the quantiles are then read off the counts and ``x`` is not sorted again.
 
-    de-duplicate via ``np.unique``
-    before returning. ``np.nanpercentile`` on a constant column emits
-    ``n_bins + 1`` identical values; on a heavily skewed / sparse column
-    (e.g. 99% zeros) it emits a run of identical inner edges. Both cases
-    inflate downstream ``K_x = len(edges) + 1`` for ``searchsorted``,
-    silently over-correcting Miller-Madow MI bias by
-    ``(K_x_phantom - 1) * (K_y - 1) / (2N)`` and inflating ``log(K_x)``
-    in the SU normaliser denominator. ``edges_partition`` relies on this: every caller funneling
-    through ``edges_quantile`` / ``edges_freedman_diaconis`` /
-    ``edges_partition`` / ``edges_optimal_joint`` inherits the fix.
+    de-duplicate via ``np.unique`` before returning. ``np.nanpercentile`` on a constant column emits ``n_bins + 1`` identical values; on a heavily skewed / sparse
+    column (e.g. 99% zeros) it emits a run of identical inner edges. Both cases inflate downstream ``K_x = len(edges) + 1`` for ``searchsorted``, silently
+    over-correcting Miller-Madow MI bias by ``(K_x_phantom - 1) * (K_y - 1) / (2N)`` and inflating ``log(K_x)`` in the SU normaliser denominator.
+    ``edges_partition`` relies on this: every caller funneling through ``edges_quantile`` / ``edges_freedman_diaconis`` / ``edges_partition`` /
+    ``edges_optimal_joint`` inherits the fix.
     """
     if n_bins < 2:
         return np.array([], dtype=np.float64)  # Intentional float64: empty edge vector keeps the float64 edge contract
@@ -305,8 +285,7 @@ def edges_bayesian_blocks(
         edge_placement: ``'start'`` legacy | ``'midpoint'`` Scargle/astropy convention fix.
         subsample_threshold: ``0`` disabled | ``1000`` audit fast path.
         m_max_cap: bound on returned block count, default ``MAX_ADAPTIVE_NBINS`` (256) - see
-            ``_bayesian_blocks_bin_edges`` docstring (unbounded DP output on near-continuous real
-            data blows up downstream pairwise-MI cost).
+            ``_bayesian_blocks_bin_edges`` docstring (unbounded DP output on near-continuous real data blows up downstream pairwise-MI cost).
 
     Returns:
         1-D double array of the inner block edges (outer boundaries dropped); empty when no interior edge exists.
@@ -320,9 +299,8 @@ def edges_bayesian_blocks(
 
 
 def edges_mah(x: np.ndarray, y: np.ndarray, *, initial_k: int = 16) -> np.ndarray:
-    """MAH/SCI (Marx 2021) supervised bin edges. Greedy SCI-guided merge
-    starting from K equal-frequency quantile bins; the X-axis merges that
-    don't reduce the joint NML code length get reverted into kept edges.
+    """MAH/SCI (Marx 2021) supervised bin edges. Greedy SCI-guided merge starting from K equal-frequency quantile bins; the X-axis merges that don't reduce the joint
+    NML code length get reverted into kept edges.
 
     Default initial_k=16 matches the paper's reported sweep.
     """
@@ -346,25 +324,16 @@ def edges_fayyad_irani(
         min_split_size: minimum samples on either side of a candidate split.
         backend: ``'njit'`` (default; audit-recommended 10-30x speedup over
             the legacy pure-Python path) | ``'python'`` (legacy fallback
-            kept for A/B testing). Sibling ``mdlp_bin_edges`` already
-            defaults to ``'njit'``; this wrapper now matches that default
-            so callers that go through the wrapper benefit too.
-            c0022_9f2cf625 @500k profile: the python-backend
-            path consumed 1566 s of a 1700 s suite (88 % of wall) before
-            this fix because ``_mdlp_recurse`` calls ``_entropy_from_labels``
-            268 345 times, each doing ``np.unique`` + ``np.sort`` on the
-            label slice (4 ms per call at n=500k). The njit kernel
-            ``_mdlp_recurse_njit`` maintains running per-class counts
-            across the candidate-scan, so entropy is O(K_y) per candidate
-            instead of O(N log N + N) per candidate. Only consulted when
-            ``fast_mode=True``; the default validated-splitting path always
-            uses its own njit kernel regardless of ``backend``.
+            kept for A/B testing). Sibling ``mdlp_bin_edges`` already defaults to ``'njit'``; this wrapper now matches that default so callers that go through the wrapper
+            benefit too. c0022_9f2cf625 @500k profile: the python-backend path consumed 1566 s of a 1700 s suite (88 % of wall) before this fix because ``_mdlp_recurse``
+            calls ``_entropy_from_labels`` 268 345 times, each doing ``np.unique`` + ``np.sort`` on the label slice (4 ms per call at n=500k). The njit kernel
+            ``_mdlp_recurse_njit`` maintains running per-class counts across the candidate-scan, so entropy is O(K_y) per candidate instead of O(N log N + N) per candidate.
+            Only consulted when ``fast_mode=True``; the default validated-splitting path always uses its own njit kernel regardless of ``backend``.
         scaled_min_split: ``False`` legacy | ``True`` audit fix
             (``max(5, 0.02*N)``).
         max_y_classes: cardinality cap on ``y`` before the target is treated as too wide to bin against.
         fast_mode: ``False`` DEFAULT (2026-07-19 user decision, accuracy over speed) -
-            significance-gated validated splitting; ``True`` - classic in-sample MDL
-            threshold + depth cap, 20-80x cheaper. See ``mdlp_bin_edges`` docstring.
+            significance-gated validated splitting; ``True`` - classic in-sample MDL threshold + depth cap, 20-80x cheaper. See ``mdlp_bin_edges`` docstring.
         alpha: forwarded to ``mdlp_bin_edges``'s validated-splitting significance test (ignored when ``fast_mode=True``).
         n_permutations: permutation-null draws for the validated-splitting significance test.
         bonferroni: forwarded to ``mdlp_bin_edges``'s validated-splitting path (ignored when ``fast_mode=True``).
@@ -436,23 +405,19 @@ def _distinct_exceeds(y: np.ndarray, cap: int) -> bool:
 
 
 def _bin_y_for_mi(y: np.ndarray, max_y_classes: int = 64) -> "tuple[np.ndarray, int]":
-    """Quantize ``y`` to int class codes the way :func:`_plug_in_mi` does internally (10-quantile bins
-    for a non-integer/bool dtype, pass-through int codes otherwise). Factored out so a caller looping
-    the SAME ``y`` over multiple candidate x-binnings (:func:`edges_optimal_joint`) can quantize once
-    and reuse, instead of paying the ``np.quantile`` re-sort on every candidate.
+    """Quantize ``y`` to int class codes the way :func:`_plug_in_mi` does internally (10-quantile bins for a non-integer/bool dtype, pass-through int codes otherwise).
+    Factored out so a caller looping the SAME ``y`` over multiple candidate x-binnings (:func:`edges_optimal_joint`) can quantize once and reuse, instead of paying
+    the ``np.quantile`` re-sort on every candidate.
 
     Args:
         y: the target to quantize into MI-scoring class codes.
         max_y_classes: Cardinality guard for int/bool-dtype ``y``. A continuous regression target that
-            happens to be int-typed (timestamps, sensor counters, a float column upstream-cast to int)
-            was previously treated as a discrete class label with NO cardinality check: ``K_y =
-            y.max()+1`` could reach millions, and ``_plug_in_mi_njit`` allocates a dense ``(K_x, K_y)``
-            joint-count matrix - confirmed to SEGFAULT the process on an int64 target with ~50k unique
-            values (n=50000, K_y ~ 3.2e9 range) via an oversized ``np.zeros`` allocation. This mirrors the
-            exact bug class found in MDLP (``mdlp_bin_edges``'s ``max_y_classes``): a high-cardinality
-            target silently blows up an internal per-class computation. Fix: int/bool ``y`` with more
-            unique values than this cap is treated as continuous and routed through the same 10-quantile
-            regression-binning as float ``y``, instead of one class per distinct integer.
+            happens to be int-typed (timestamps, sensor counters, a float column upstream-cast to int) was previously treated as a discrete class label with NO cardinality
+            check: ``K_y = y.max()+1`` could reach millions, and ``_plug_in_mi_njit`` allocates a dense ``(K_x, K_y)`` joint-count matrix - confirmed to SEGFAULT the
+            process on an int64 target with ~50k unique values (n=50000, K_y ~ 3.2e9 range) via an oversized ``np.zeros`` allocation. This mirrors the exact bug class found
+            in MDLP (``mdlp_bin_edges``'s ``max_y_classes``): a high-cardinality target silently blows up an internal per-class computation. Fix: int/bool ``y`` with more
+            unique values than this cap is treated as continuous and routed through the same 10-quantile regression-binning as float ``y``, instead of one class per
+            distinct integer.
 
     Returns:
         Tuple ``(y_codes, K_y)`` of int64 class codes and the number of classes; an empty array and 0 when the quantile
@@ -478,10 +443,8 @@ def _plug_in_mi(x_binned: np.ndarray, y: np.ndarray, miller_madow: bool = False,
         x_binned: 1-D ``int`` array of bin indices for X.
         y: 1-D array of target values (int classes or float -> regression-binned to 10 quantiles).
         miller_madow: When ``True``, subtract ``(K_x - 1) * (K_y - 1) / (2 * N)``
-            bias-correction term (Miller 1955; Madow 1948). Restores honest noise
-            floor at higher M values (FD's no-signal inflation collapses from
-            0.077 -> ~0.02). Floor at zero. Default ``False`` preserves the
-            pre-2026-05-29 leaderboard baseline; opt-in via flag.
+            bias-correction term (Miller 1955; Madow 1948). Restores honest noise floor at higher M values (FD's no-signal inflation collapses from 0.077 -> ~0.02). Floor
+            at zero. Default ``False`` preserves the pre-2026-05-29 leaderboard baseline; opt-in via flag.
         max_y_classes: Forwarded to :func:`_bin_y_for_mi` - caps int/bool ``y`` cardinality before it
             is treated as class labels (see that function's docstring for the segfault this guards).
 
@@ -523,20 +486,16 @@ def per_feature_edges(
             or a scheme that picks its own count: ``mdlp``, ``mdlp_validated``, ``optimal_joint``, ``mah``, ``bayesian_blocks`` (see ``_binning_spec``).
         base: For ``optimal_joint`` only - 'quantile' (default) or 'uniform'.
         cache_dir: Optional directory for a per-column content-addressable disk cache. ``None``
-            (default) disables. Each column's edge array is keyed by ``(col-summary-hash,
-            method, base, kwargs, y-summary-if-supervised)``; cross-call hits skip the per-column
-            edge-builder. For supervised methods (MDLP / mah / optimal_joint), keys include the
-            y-summary so refits with the same X but different labels do not collide.
+            (default) disables. Each column's edge array is keyed by ``(col-summary-hash, method, base, kwargs, y-summary-if-supervised)``; cross-call hits skip the
+            per-column edge-builder. For supervised methods (MDLP / mah / optimal_joint), keys include the y-summary so refits with the same X but different labels do not
+            collide.
         n_jobs: Worker count for the per-column edge loop. The columns are independent and the
-            heavy supervised kernels (MDLP / mah njit nogil) release the GIL, so a THREAD pool
-            gives real wall-time parallelism on wide frames. ``-1`` (default) = physical CPU
-            count; ``1`` = exact serial path; values are clamped to ``[1, n_features]``. Only
-            engaged above ``_PARALLEL_EDGES_MIN_COLS`` columns (thread-pool overhead does not pay
-            on narrow frames). Edges are BIT-IDENTICAL to the serial path regardless of n_jobs
-            and thread scheduling - column order is preserved in the output list.
+            heavy supervised kernels (MDLP / mah njit nogil) release the GIL, so a THREAD pool gives real wall-time parallelism on wide frames. ``-1`` (default) = physical
+            CPU count; ``1`` = exact serial path; values are clamped to ``[1, n_features]``. Only engaged above ``_PARALLEL_EDGES_MIN_COLS`` columns (thread-pool overhead
+            does not pay on narrow frames). Edges are BIT-IDENTICAL to the serial path regardless of n_jobs and thread scheduling - column order is preserved in the output
+            list.
         **kwargs: Forwarded to the underlying edge-builder
-            (e.g. ``max_depth`` for fayyad_irani, ``candidates`` for optimal_joint,
-            ``p0`` for bayesian_blocks).
+            (e.g. ``max_depth`` for fayyad_irani, ``candidates`` for optimal_joint, ``p0`` for bayesian_blocks).
 
     Returns:
         list of length n_features; each entry is a 1-D ndarray of INNER bin edges
@@ -545,9 +504,8 @@ def per_feature_edges(
     _kw_key: Any = None
     X, method_resolved, n_features, needs_y, y = _per_feature_edges_np_asarray(X, method, y)
 
-    # Per-column content-addressable disk cache. Each column's edge computation is independent;
-    # caching keys by (column-summary, method, base, kwargs, y-summary-when-supervised) lets a
-    # second call on the same X+y skip the per-column edge-builder. Cache failures are non-fatal:
+    # Per-column content-addressable disk cache. Each column's edge computation is independent; caching keys by (column-summary, method, base, kwargs,
+    # y-summary-when-supervised) lets a second call on the same X+y skip the per-column edge-builder. Cache failures are non-fatal:
     # we fall back to the un-cached path on any exception so a broken cache cannot break a fit.
     _cache = None
     _y_key: str | None = None
@@ -566,14 +524,9 @@ def per_feature_edges(
             logger.warning("per_feature_edges: cache disabled, computing without it (%s)", exc)
             _cache = None
 
-    # If a column has few unique finite values (e.g. binary target, small
-    # categorical, ordinal already pre-encoded), quantile-based
-    # binning collapses to 1-bin because ``_edges_from_quantiles``
-    # returns empty edges after ``np.unique`` dedup. Detect these
-    # columns up front and produce midpoint-edges between consecutive
-    # unique values - this preserves the column's natural cardinality
-    # without going through quantile / supervised logic that doesn't
-    # apply.
+    # If a column has few unique finite values (e.g. binary target, small categorical, ordinal already pre-encoded), quantile-based binning collapses to 1-bin because
+    # ``_edges_from_quantiles`` returns empty edges after ``np.unique`` dedup. Detect these columns up front and produce midpoint-edges between consecutive unique
+    # values - this preserves the column's natural cardinality without going through quantile / supervised logic that doesn't apply.
     _low_card_cap = int(kwargs.get("low_card_cap", 32))
 
     from ._adaptive_nbins_columns import compute_col_edges, edge_presort_for
@@ -584,10 +537,8 @@ def per_feature_edges(
         """Per-column edge computation for the cache loop below; touches no shared state, so it is safe under the thread pool."""
         return compute_col_edges(col, method_resolved, base, kwargs, y, _low_card_cap)
 
-    # ---- Phase 1 (serial): per-column cache GET. Records misses to compute. ----
-    # Cache lookup happens BEFORE the low-card branch so even cheap midpoint edges
-    # hit the cache on repeat fits; the code path stays uniform. Doing all GETs (and
-    # later all PUTs) serially on the main thread keeps the DiskCache single-threaded
+    # ---- Phase 1 (serial): per-column cache GET. Records misses to compute. ---- Cache lookup happens BEFORE the low-card branch so even cheap midpoint edges hit
+    # the cache on repeat fits; the code path stays uniform. Doing all GETs (and later all PUTs) serially on the main thread keeps the DiskCache single-threaded
     # - no lock needed, hit/miss behavior bit-identical to the historical loop.
     edges_list: list[Any] = _per_feature_edges_no_lock_needed_hit(n_features, X, _cache, _y_key, _kw_key, n_jobs, _compute_col_edges, _device_presort)
 
@@ -653,7 +604,8 @@ _EDGE_RAM_CAP_BYTES = 2 * 1024**3
 
 def _cap_jobs_by_memory(jobs: int, n_rows: int, bytes_per_row: int = _EDGE_BYTES_PER_ROW) -> int:
     """``jobs`` limited so the columns in flight fit the edge memory budget: with one worker per core the in-flight columns hold ``jobs * n_rows * bytes_per_row`` bytes
-    (about 10 GB for 16 workers at 10 million rows), so a long frame gets fewer workers and a short one keeps all. Results are written by column index, so the edges do not depend on it."""
+    (about 10 GB for 16 workers at 10 million rows), so a long frame gets fewer workers and a short one keeps all. Results are written by column index, so the edges do not depend on it.
+    """
     import os
 
     cap = _EDGE_RAM_CAP_BYTES
@@ -716,9 +668,35 @@ def _cache_put_misses(_cache: Any, _miss_cols: list, _miss_keys: list, edges_lis
                 pass
 
 
-def _edges_by_blocks(rest: list, workers: int, col_of: Any, compute: Any, presort: Any) -> list:
+#: Columns a worker of the host edge search reads at once: 16 neighbouring float32 columns of a row-major block share each cache line (see :func:`_column_block_reader`).
+_READ_BLOCK_COLUMNS = 16
+
+
+def _column_block_reader(X: np.ndarray, col_of: Any) -> Any:
+    """``read(block) -> [column j as a contiguous double vector for j in block]``, the values of ``col_of``.
+
+    A C-contiguous float matrix (the row-major column block categorize hands over) is copied with one tiled transpose per block: reading one strided column touched a cache line per row, so eight edge workers
+    each pulled the whole block through memory for every column (a 100000 x 82 float32 block: 33 MB per column) and the pool stopped scaling at about five busy threads. Other layouts read column by column.
+    """
+    if X.ndim == 2 and X.shape[1] > 1 and X.flags.c_contiguous and X.dtype in (np.float32, np.float64):  # Intentional float64: the frame dtypes the transpose copies as they are
+        from ._fast_host_ops import tiled_transpose_serial
+
+        n = int(X.shape[0])
+
+        def read(block: list) -> list:
+            """The columns ``block`` of ``X`` from one tiled copy, widened to double."""
+            rows = np.empty((len(block), n), dtype=X.dtype)
+            tiled_transpose_serial(X, np.asarray(block, dtype=np.int64), rows)
+            return [rows[t].astype(np.float64, copy=False) for t in range(len(block))]  # Intentional float64: the per-column double consumed by the statistic loop, as col_of gives it
+
+        return read
+    return lambda block: [col_of(j) for j in block]
+
+
+def _edges_by_blocks(rest: list, workers: int, col_of: Any, compute: Any, presort: Any, read_block: Any = None) -> list:
     """``(column index, edges)`` of the columns ``rest``, in blocks of a few columns taken in turn by ``workers`` pool threads: a block is sorted with its labels on the device (one block at a time, the
-    other workers compute edges meanwhile) and its columns are then computed on the host from the supplied sort. A column the device does not take is computed as before."""
+    other workers compute edges meanwhile) and its columns are then computed on the host from the supplied sort. A column the device does not take is computed as before.
+    """
     from ._mdlp_gpu_presort import BLOCK_COLUMNS, supplied
 
     blocks = [rest[i : i + BLOCK_COLUMNS] for i in range(0, len(rest), BLOCK_COLUMNS)]
@@ -733,7 +711,7 @@ def _edges_by_blocks(rest: list, workers: int, col_of: Any, compute: Any, presor
                 block = next(cursor, None)
             if block is None:
                 return pairs
-            columns = [col_of(j) for j in block]
+            columns = read_block(block) if read_block is not None else [col_of(j) for j in block]
             for j, col, got in zip(block, columns, presort.block(columns)):
                 with supplied(col, got):
                     pairs.append((j, compute(col)[0]))
@@ -743,11 +721,31 @@ def _edges_by_blocks(rest: list, workers: int, col_of: Any, compute: Any, presor
     return [pair for f in futures for pair in f.result()]
 
 
-def _edges_of_rest(rest: list, jobs: int, col_of: Any, compute: Any, presort: Any) -> list:
-    """``(column index, edges)`` for the columns in ``rest``: in blocks whose sort the device has done when ``presort`` is given, else one strided chunk of columns per worker."""
+def _edges_of_rest(rest: list, jobs: int, col_of: Any, compute: Any, presort: Any, read_block: Any = None) -> list:
+    """``(column index, edges)`` for the columns in ``rest``: in blocks whose sort the device has done when ``presort`` is given; with ``read_block`` (:func:`_column_block_reader`) in blocks of
+    ``_READ_BLOCK_COLUMNS`` neighbouring columns the workers take in turn, each read with one copy; else one strided chunk of columns per worker."""
     workers = min(jobs, len(rest))
     if presort is not None:
-        return _edges_by_blocks(rest, workers, col_of, compute, presort)
+        return _edges_by_blocks(rest, workers, col_of, compute, presort, read_block)
+    if read_block is not None:
+        blocks = [rest[i : i + _READ_BLOCK_COLUMNS] for i in range(0, len(rest), _READ_BLOCK_COLUMNS)]
+        cursor = iter(blocks)
+        guard = threading.Lock()
+
+        def work() -> list:
+            """One worker: blocks of neighbouring columns until none is left."""
+            pairs: list = []
+            while True:
+                with guard:
+                    block = next(cursor, None)
+                if block is None:
+                    return pairs
+                for j, col in zip(block, read_block(block)):
+                    pairs.append((j, compute(col)[0]))
+
+        pool = _edge_pool(jobs)
+        futures = [pool.submit(work) for _ in range(min(workers, len(blocks)))]
+        return [pair for f in futures for pair in f.result()]
     chunks = [rest[i::workers] for i in range(workers)]
 
     def run_chunk(chunk: list) -> list:
@@ -786,11 +784,9 @@ def _per_feature_edges_no_lock_needed_hit(n_features, X, _cache, _y_key, _kw_key
         _miss_keys[j] = _col_cache_key
         _miss_cols.append(j)
 
-    # ---- Phase 2: compute edges for the misses (serial or threaded). ----
-    # Parallelism via a THREAD pool: the heavy supervised kernels (MDLP / mah) are
-    # njit(nogil=True) so they release the GIL and threads get real cores. Output
-    # order is preserved (results written by column index), so edges are deterministic
-    # and bit-identical regardless of n_jobs / thread scheduling.
+    # ---- Phase 2: compute edges for the misses (serial or threaded). ---- Parallelism via a THREAD pool: the heavy supervised kernels (MDLP / mah) are
+    # njit(nogil=True) so they release the GIL and threads get real cores. Output order is preserved (results written by column index), so edges are deterministic and
+    # bit-identical regardless of n_jobs / thread scheduling.
     #
     # Bench (MDLP, n=20000, default njit backend, this machine):
     #   p=500 : serial 2.45s -> parallel 0.78s  (3.14x)
@@ -799,34 +795,25 @@ def _per_feature_edges_no_lock_needed_hit(n_features, X, _cache, _y_key, _kw_key
     # (see test_per_feature_edges_parallel.py; numbers refreshed if hardware changes.)
     _resolved_jobs = _cap_jobs_by_memory(_resolve_edge_jobs(n_jobs, len(_miss_cols)), int(X.shape[0]), _EDGE_BYTES_PER_ROW + (_PRESORT_BYTES_PER_ROW if _device_presort is not None else 0))
 
-    # Bit-identity above assumes njit(nogil=True) kernels: numba's nopython-mode functions get their
-    # own thread-isolated internal RNG state, so concurrent threads never see each other's draws even
-    # though they all call np.random.seed()/np.random.randint() with the same-looking call pattern.
-    # Under NUMBA_DISABLE_JIT=1 those calls run as plain Python and mutate numpy's single PROCESS-WIDE
-    # global RNG (numpy.random's legacy module-level state) instead -- concurrent GIL-interleaved
-    # threads race on that one shared generator, so the MDLP significance test's seeded permutation
-    # draws can interleave across threads and silently produce DIFFERENT (still plausible-looking, not
-    # obviously wrong) edges than the serial path -- caught live via numba-coverage-nightly
-    # (test_cache_thread_safety_and_hit_behavior: same data/seed, serial vs 4-thread edges diverged
-    # structurally on one column) and is also why a permutation-heavy MRMR gate test crashed a worker
-    # outright in the same run (a genuine native race on numpy's C-level RandomState buffer, not just a
-    # wrong-value race). This is a latent correctness bug independent of this test suite: ANY caller
-    # running without numba installed (the plain-Python njit no-op fallback several modules define) and
-    # requesting n_jobs>1 would hit the exact same silent divergence in production. Falls back to serial
-    # whenever JIT is not actually compiling, regardless of n_jobs, since the threaded path buys zero
-    # real parallelism over GIL-bound pure-Python code anyway (test_speedup_mdlp's already-documented
-    # rationale) -- there is no performance cost to this safety gate, only a latent bug it closes.
+    # Bit-identity above assumes njit(nogil=True) kernels: numba's nopython-mode functions get their own thread-isolated internal RNG state, so concurrent threads
+    # never see each other's draws even though they all call np.random.seed()/np.random.randint() with the same-looking call pattern. Under NUMBA_DISABLE_JIT=1 those
+    # calls run as plain Python and mutate numpy's single PROCESS-WIDE global RNG (numpy.random's legacy module-level state) instead -- concurrent GIL-interleaved
+    # threads race on that one shared generator, so the MDLP significance test's seeded permutation draws can interleave across threads and silently produce DIFFERENT
+    # (still plausible-looking, not obviously wrong) edges than the serial path -- caught live via numba-coverage-nightly (test_cache_thread_safety_and_hit_behavior:
+    # same data/seed, serial vs 4-thread edges diverged structurally on one column) and is also why a permutation-heavy MRMR gate test crashed a worker outright in
+    # the same run (a genuine native race on numpy's C-level RandomState buffer, not just a wrong-value race). This is a latent correctness bug independent of this
+    # test suite: ANY caller running without numba installed (the plain-Python njit no-op fallback several modules define) and requesting n_jobs>1 would hit the exact
+    # same silent divergence in production. Falls back to serial whenever JIT is not actually compiling, regardless of n_jobs, since the threaded path buys zero real
+    # parallelism over GIL-bound pure-Python code anyway (test_speedup_mdlp's already-documented rationale) -- there is no performance cost to this safety gate, only
+    # a latent bug it closes.
     _jit_active = not numba.config.DISABLE_JIT
     if _jit_active and _resolved_jobs > 1 and len(_miss_cols) >= _PARALLEL_EDGES_MIN_COLS:
-        # The first column is computed on THIS thread, before any worker runs. The njit kernels reached
-        # from ``_compute_col_edges`` (``_mdlp_recurse_validated_bfs`` and friends, all ``cache=True``)
-        # are compiled on first call, and several threads entering numba's compiler at once aborts the
-        # process on macOS: mlframe's first macOS CI run crashed 150 xdist workers across 10 shards with
-        # ``Fatal Python error: Aborted``, and every faulthandler dump showed two or more threads inside
-        # ``_mdlp_recurse_validated_bfs`` -> ``dispatcher.compile``. Warming serially costs one column's
-        # worth of parallelism on a cold cache and nothing at all on a warm one, and it leaves the pool
-        # executing already-compiled code, which is what the measured 1.2x-7.2x speedup was ever about.
-        # Once a call has completed in this process the kernels are compiled (and the pool exists), so later calls skip the serial column.
+        # The first column is computed on THIS thread, before any worker runs. The njit kernels reached from ``_compute_col_edges`` (``_mdlp_recurse_validated_bfs`` and
+        # friends, all ``cache=True``) are compiled on first call, and several threads entering numba's compiler at once aborts the process on macOS: mlframe's first
+        # macOS CI run crashed 150 xdist workers across 10 shards with ``Fatal Python error: Aborted``, and every faulthandler dump showed two or more threads inside
+        # ``_mdlp_recurse_validated_bfs`` -> ``dispatcher.compile``. Warming serially costs one column's worth of parallelism on a cold cache and nothing at all on a warm
+        # one, and it leaves the pool executing already-compiled code, which is what the measured 1.2x-7.2x speedup was ever about. Once a call has completed in this
+        # process the kernels are compiled (and the pool exists), so later calls skip the serial column.
         global _EDGES_WARMED
         if _EDGES_WARMED:
             _warm, _rest = None, list(_miss_cols)
@@ -837,7 +824,7 @@ def _per_feature_edges_no_lock_needed_hit(n_features, X, _cache, _y_key, _kw_key
         if _rest:
             # One task per worker (strided so that neighbouring, similarly expensive columns spread out) on a pool that lives as long as the process: a call that bins a dozen
             # cheap columns used to spend most of its time creating threads and waiting for a future per column.
-            for j, edges in _edges_of_rest(_rest, _resolved_jobs, _col_of, _compute_col_edges, _device_presort):
+            for j, edges in _edges_of_rest(_rest, _resolved_jobs, _col_of, _compute_col_edges, _device_presort, _column_block_reader(X, _col_of)):
                 edges_list[j] = edges
         _EDGES_WARMED = True
     else:

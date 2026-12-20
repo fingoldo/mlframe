@@ -1,8 +1,7 @@
 """The temporal target audit treats a missing label as missing, not as a value.
 
-The suite builds the audit frame from numpy arrays, so a missing label arrives as a float NaN, which polars keeps
-distinct from null: ``NaN > 0`` counted a missing binary label as positive, a NaN regression value made the bin mean
-NaN, and every target's bin size counted the rows it has no label for.
+The suite builds the audit frame from numpy arrays, so a missing label arrives as a float NaN, which polars keeps distinct from null: ``NaN > 0`` counted a
+missing binary label as positive, a NaN regression value made the bin mean NaN, and every target's bin size counted the rows it has no label for.
 """
 
 from __future__ import annotations

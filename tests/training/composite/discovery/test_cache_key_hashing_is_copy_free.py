@@ -1,14 +1,12 @@
 """Both cache fingerprints must hash the array without materialising a copy of it.
 
-``h.update(a.tobytes())`` allocates a second full copy of the array purely to feed the hash, and both call
-sites here run on arrays this package sizes in the tens of gigabytes -- ``_key_bank_fingerprint`` on the
-whole ``X_train``, ``_keep_mask_cache_key`` on the feature matrix. ``h.update(a.data)`` hands the hash the
+``h.update(a.tobytes())`` allocates a second full copy of the array purely to feed the hash, and both call sites here run on arrays this package sizes in the
+tens of gigabytes -- ``_key_bank_fingerprint`` on the whole ``X_train``, ``_keep_mask_cache_key`` on the feature matrix. ``h.update(a.data)`` hands the hash the
 existing buffer instead.
 
-The digest must not move: these keys address an on-disk KeyBank cache, so a changed digest silently
-invalidates every stored bank. ``tobytes()`` serialises in C order regardless of the array's own layout,
-which is why the copy-free form goes through ``ascontiguousarray`` -- the tests below cover the transposed
-and sliced cases where that distinction is the whole difference between a matching and a wrong digest.
+The digest must not move: these keys address an on-disk KeyBank cache, so a changed digest silently invalidates every stored bank. ``tobytes()`` serialises in C
+order regardless of the array's own layout, which is why the copy-free form goes through ``ascontiguousarray`` -- the tests below cover the transposed and
+sliced cases where that distinction is the whole difference between a matching and a wrong digest.
 """
 
 from __future__ import annotations

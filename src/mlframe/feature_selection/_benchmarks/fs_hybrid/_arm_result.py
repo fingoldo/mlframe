@@ -1,22 +1,18 @@
 """Uniform result object for a Phase-0 feature-selection benchmark arm.
 
-Every arm answers with the same :class:`ArmResult` so the harness can compute the same statistic for
-every arm. The critical field is ``score_kind``: ranking metrics (AP, NDCG, AUC-over-features) computed
-on a SYNTHESISED per-feature score are silently a different statistic per arm, which invalidates the
-comparison. An arm that cannot rank says so (``score=None, score_kind="none"``) instead of emitting a
-fake ``selected -> 1 / dropped -> 0`` vector.
+Every arm answers with the same :class:`ArmResult` so the harness can compute the same statistic for every arm. The critical field is ``score_kind``: ranking
+metrics (AP, NDCG, AUC-over-features) computed on a SYNTHESISED per-feature score are silently a different statistic per arm, which invalidates the comparison.
+An arm that cannot rank says so (``score=None, score_kind="none"``) instead of emitting a fake ``selected -> 1 / dropped -> 0`` vector.
 
 The class therefore enforces two invariants at construction time:
 
 * ``support`` is a 1-D boolean array of length ``n_features_in`` -- ALWAYS, for every arm.
-* ``score is not None`` exactly when ``score_kind`` is ``"continuous"`` or ``"ordinal"``. A
-  ``"selection_order"`` arm (MRMR, forward selection, LARS entry order) has NO score for the features it
-  never selected, so it must publish its order in ``ranked_prefix`` rather than pad a score vector.
+* ``score is not None`` exactly when ``score_kind`` is ``"continuous"`` or ``"ordinal"``. A ``"selection_order"`` arm (MRMR, forward selection, LARS entry
+  order) has NO score for the features it never selected, so it must publish its order in ``ranked_prefix`` rather than pad a score vector.
 
-An arm declared ``continuous`` whose score turns out to be ``None`` at runtime RAISES here; it never
-degrades quietly to ``"none"``. That silent-degradation class is the one documented in ``CLAUDE.md``
-(the registry's ShapProxiedFS report reader swallowing a failed importance read under a bare ``except``
-at ``debug`` level).
+An arm declared ``continuous`` whose score turns out to be ``None`` at runtime RAISES here; it never degrades quietly to ``"none"``. That silent-degradation
+class is the one documented in ``CLAUDE.md`` (the registry's ShapProxiedFS report reader swallowing a failed importance read under a bare ``except`` at
+``debug`` level).
 """
 
 from __future__ import annotations
@@ -25,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 
 # Python 3.9 floor: ``typing.Literal`` exists since 3.8, kept explicit for clarity.
 from typing import Literal
@@ -71,9 +68,8 @@ class ArmResult:
     process_time_s: float
     n_model_fits: Optional[int]
     provenance: Dict[str, Any] = field(default_factory=dict)
-    # The metric `selection_score` is expressed in. Load-bearing rather than decorative: an arm scoring
-    # internally on a probabilistic error and a report reading AUC differ by a unit, not by optimism, so the
-    # winner's-curse comparison refuses to subtract across a mismatch and needs the name to see one.
+    # The metric `selection_score` is expressed in. Load-bearing rather than decorative: an arm scoring internally on a probabilistic error and a report reading AUC
+    # differ by a unit, not by optimism, so the winner's-curse comparison refuses to subtract across a mismatch and needs the name to see one.
     selection_metric: Optional[str] = None
 
     def __post_init__(self) -> None:
@@ -95,7 +91,7 @@ class ArmResult:
             score = np.asarray(self.score)
             if score.ndim != 1 or score.shape[0] != support.shape[0]:
                 raise ValueError(f"ArmResult.score must be 1-D of length {support.shape[0]}; got shape {score.shape}.")
-            if not np.all(np.isfinite(score)):
+            if not all_finite(score):
                 raise ValueError(f"ArmResult.score declared {self.score_kind!r} contains non-finite values ({int((~np.isfinite(score)).sum())} of {score.size}).")
         elif self.score is not None:
             raise ValueError(

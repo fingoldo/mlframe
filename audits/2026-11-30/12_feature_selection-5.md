@@ -25,3 +25,15 @@ Scope: master commit c7cba51dc. Slice of 184 files. The 8 non-benchmark modules 
 - `_benchmarks` pattern scan (unclosed `open`, unseeded `default_rng()`, mutable defaults, `random_state=None`): no hits in a scan of the slice. The many `except Exception` sites in `profiling/` are best-effort telemetry and log or comment their reason, but their bodies were not fully read.
 
 - 12-F1: FIXED. TimestampOrderedSplit.split logs a warning when bound groups are present but their length differs from the number of rows being split. This mirrors the timestamps mismatch warning. It does not raise. Tests: test_12f1
+
+- 12-F2: DOCUMENTED. early_stopping_val_cv docstring now states that the splitter has no groups or max_train_size, and what that costs: an optimistic early-stopping score that never reaches the outer test fold. No group labels are available at that point.
+
+- 12-F3: FIXED. _cv_splitters.py: GroupTimeSeriesSplit.get_n_splits(groups=...) returns the folds actually yielded, via a shared _test_starts helper that split also uses. Without groups it still returns n_splits. Tests: tests/feature_selection/test_cv_splitters_fold_count_and_group_errors.py
+
+- 12-F4: FIXED. The GroupKFold fallback in TimestampOrderedSplit.split now raises an explicit ValueError about distinct groups when there are fewer than 2. Tests: tests/feature_selection/test_cv_splitters_fold_count_and_group_errors.py
+
+- 12-F5: DOCUMENTED. quiet_nested docstring now says the scope is per thread and that a wrapper fanning out to threads must enter quiet_nested() in each worker. Propagating the depth into pools would need a wrapper helper with no production caller yet.
+
+- 12-F6: FIXED. Deleted the duplicated (n, p) skip in tt_b5_bench_grid.py.
+
+- 12-F7: DOCUMENTED. Added a comment that a timed-out cell is sticky on purpose and is retried by deleting its line from OUT.

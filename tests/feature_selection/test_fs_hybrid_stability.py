@@ -1,8 +1,7 @@
 """Behavioural tests for selection stability and support recovery.
 
-The stability index is checked against the two anchors that define it -- identical selections score 1, and
-independent selections of the same size score ~0 -- because those are exactly what distinguishes it from
-mean pairwise Jaccard, which reports a large positive number for the second case and would let a random
+The stability index is checked against the two anchors that define it -- identical selections score 1, and independent selections of the same size score ~0 --
+because those are exactly what distinguishes it from mean pairwise Jaccard, which reports a large positive number for the second case and would let a random
 selector look structured.
 """
 

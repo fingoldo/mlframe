@@ -1,11 +1,9 @@
 """biz_value test for ``evaluation.compare_cv_schemes``.
 
-The win: reproduces the source's counter-intuitive finding -- when the true out-of-time scenario has the
-SAME entities continuing into the future (a realistic "existing customers keep transacting" production
-setup), GroupKFold's held-out-entity simulation is an artificially pessimistic proxy (it tests a cold-start
-scenario that never actually happens), while plain KFold (which lets the model learn each entity's fixed
-effect from its other rows) tracks the true out-of-time score far more closely. ``compare_cv_schemes`` should
-correctly pick KFold as the best scheme here.
+The win: reproduces the source's counter-intuitive finding -- when the true out-of-time scenario has the SAME entities continuing into the future (a realistic
+"existing customers keep transacting" production setup), GroupKFold's held-out-entity simulation is an artificially pessimistic proxy (it tests a cold-start
+scenario that never actually happens), while plain KFold (which lets the model learn each entity's fixed effect from its other rows) tracks the true out-of-time
+score far more closely. ``compare_cv_schemes`` should correctly pick KFold as the best scheme here.
 """
 
 from __future__ import annotations
@@ -60,9 +58,8 @@ def test_biz_val_compare_cv_schemes_picks_kfold_when_entities_persist_into_the_f
 
 
 def test_biz_val_compare_cv_schemes_significance_check_rejects_noise_level_win():
-    """Two CV schemes whose point-estimate gaps differ only by fold-resampling noise: a naive point-estimate
-    comparison always crowns a "winner" (whichever gap happens to be marginally smaller on this particular
-    fold split), but ``significance_alpha`` should correctly report that the win doesn't clear the noise band.
+    """Two CV schemes whose point-estimate gaps differ only by fold-resampling noise: a naive point-estimate comparison always crowns a "winner" (whichever gap happens
+    to be marginally smaller on this particular fold split), but ``significance_alpha`` should correctly report that the win doesn't clear the noise band.
     """
     rng = np.random.default_rng(1)
     n_rows = 400

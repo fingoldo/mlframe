@@ -1,10 +1,9 @@
 """Regression + perf sensors for the row-capped, vectorized ``_dedup_collinear_source_cols``.
 
-The legacy partial-NaN path was a per-pair ``np.corrcoef`` loop -- O(P^2 * N) -- run on the FULL train frame. On a
-5M-row well-log frame with many NaN-bearing columns that was the 1h+ hang. The fix caps the correlation rows and
-vectorizes the partial-NaN block via ``_pairwise_complete_abs_corr``. These tests pin: (1) exact duplicates are still
-dropped after row-capping, (2) the vectorized partial-NaN verdict matches the legacy per-pair path, (3) the pass stays
-fast and bounded in N.
+The legacy partial-NaN path was a per-pair ``np.corrcoef`` loop -- O(P^2 * N) -- run on the FULL train frame. On a 5M-row well-log frame with many NaN-bearing
+columns that was the 1h+ hang. The fix caps the correlation rows and vectorizes the partial-NaN block via ``_pairwise_complete_abs_corr``. These tests pin: (1)
+exact duplicates are still dropped after row-capping, (2) the vectorized partial-NaN verdict matches the legacy per-pair path, (3) the pass stays fast and
+bounded in N.
 """
 
 from __future__ import annotations

@@ -1,21 +1,17 @@
 """Width-scaling benchmark for the full ``ShapProxiedFS.fit`` wide-data pipeline.
 
-Runs the FULL fit (``cluster_features=True``, prefilter on) on synthetic data of increasing column
-count (default 3k + 5k for a watchdog-safe quick run; pass ``--widths 1000,5000,10000`` for the full
-sweep) built from ``make_regime_dataset`` (a handful of informatives, some correlated redundant
-copies, and lots of independent noise -- the user's real wide-data regime), and times EACH PIPELINE
+Runs the FULL fit (``cluster_features=True``, prefilter on) on synthetic data of increasing column count (default 3k + 5k for a watchdog-safe quick run; pass
+``--widths 1000,5000,10000`` for the full sweep) built from ``make_regime_dataset`` (a handful of informatives, some correlated redundant copies, and lots of
+independent noise -- the user's real wide-data regime), and times EACH PIPELINE
 STAGE separately:
 
-    prefilter (one model fit on all columns) -> clustering -> OOF-SHAP -> importance pre-screen ->
-    exhaustive-approx search -> trust guard -> honest re-validation -> importance ablation ->
-    within-cluster refine.
+    prefilter (one model fit on all columns) -> clustering -> OOF-SHAP -> importance pre-screen -> exhaustive-approx search -> trust guard -> honest re-validation
+    -> importance ablation -> within-cluster refine.
 
-Multi-seed aggregation (default ``--n_seeds 3``): at each (width) cell the bench fits ``n_seeds``
-times with seeds ``0..n_seeds-1`` and reports mean / std / min / max of recall (informatives kept /
-total) AND end-to-end wall-clock. Stage timings are reported as cross-seed means. This guards against
-the single-seed comparison trap that drove the iter21-23 rabbit hole (a single-seed "recall floor"
-was actually noise-pool variance from ``make_regime_dataset`` -- mean-over-seeds surfaces it as
-variance immediately).
+Multi-seed aggregation (default ``--n_seeds 3``): at each (width) cell the bench fits ``n_seeds`` times with seeds ``0..n_seeds-1`` and reports mean / std / min
+/ max of recall (informatives kept / total) AND end-to-end wall-clock. Stage timings are reported as cross-seed means. This guards against the single-seed
+comparison trap that drove the iter21-23 rabbit hole (a single-seed "recall floor" was actually noise-pool variance from ``make_regime_dataset`` --
+mean-over-seeds surfaces it as variance immediately).
 
 Reads the per-stage wall-clock via the ``ShapProxiedFS._stage_timings`` instrumentation hook (set a
 dict on the selector before ``fit`` and each stage's seconds land in it).
@@ -25,9 +21,8 @@ Run::
     $env:PYTHONPATH = '<worktree>\\src'  # PowerShell
     D:/ProgramData/anaconda3/python.exe -m mlframe.feature_selection._benchmarks.bench_shap_proxy_scaling
 
-Optional args: ``--widths 1000,5000`` to override the swept widths (default ``3000,5000``),
-``--rows 4000``, ``--n_seeds 3``, ``--profile`` to also cProfile the widest fit and dump the top
-cumulative hotspots.
+Optional args: ``--widths 1000,5000`` to override the swept widths (default ``3000,5000``), ``--rows 4000``, ``--n_seeds 3``, ``--profile`` to also cProfile the
+widest fit and dump the top cumulative hotspots.
 """
 
 from __future__ import annotations
@@ -50,8 +45,7 @@ _STAGE_ORDER = (
 
 
 def bench_width_single(n_features: int, *, n_rows: int, seed: int, snr: float = 5.0) -> tuple[float, dict, object, dict]:
-    """Run one full fit at a given (width, seed); return (total_seconds, stage_timings,
-    fitted_selector, roles)."""
+    """Run one full fit at a given (width, seed); return (total_seconds, stage_timings, fitted_selector, roles)."""
     X, y, roles = make_wide(n_features, n_rows=n_rows, snr=snr, seed=seed)
     sel = build_selector(seed=seed)
     sel._stage_timings = {}
@@ -176,8 +170,7 @@ def profile_widest(n_features: int, *, n_rows: int) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    # Default widths kept SHORT (3k + 5k) so the default multi-seed run completes <10min on the
-    # watchdog; full 1k/5k/10k sweep is opt-in via --widths.
+    # Default widths kept SHORT (3k + 5k) so the default multi-seed run completes <10min on the watchdog; full 1k/5k/10k sweep is opt-in via --widths.
     ap.add_argument("--widths", default="3000,5000")
     ap.add_argument("--rows", type=int, default=4000)
     ap.add_argument("--n_seeds", type=int, default=3, help="number of seeds (0..n_seeds-1) to aggregate at each width")

@@ -1,7 +1,6 @@
 """Tests for native Polars DataFrame support in ML estimators.
 
-Verifies that CatBoost and HGB can train directly on Polars DataFrames
-(no pandas conversion) with early stopping on a separate Polars validation set.
+Verifies that CatBoost and HGB can train directly on Polars DataFrames (no pandas conversion) with early stopping on a separate Polars validation set.
 """
 
 import functools
@@ -13,16 +12,14 @@ import pytest
 from catboost import CatBoostClassifier, CatBoostRegressor, Pool
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 
-# sklearn added external-validation-set support (X_val/y_val) to HGB's fit() after 1.6.1 (the
-# floor pinned by sklearn-matrix-ci.yml); feature-detect rather than hardcode a version number so
-# a future floor bump doesn't need this file touched again.
+# sklearn added external-validation-set support (X_val/y_val) to HGB's fit() after 1.6.1 (the floor pinned by sklearn-matrix-ci.yml); feature-detect rather than
+# hardcode a version number so a future floor bump doesn't need this file touched again.
 _HGB_SUPPORTS_X_VAL = "X_val" in inspect.signature(HistGradientBoostingClassifier.fit).parameters
 
 RANDOM_SEED = 42
 N_TRAIN = 200
 N_VAL = 50
-# 2 iterations is sufficient to exercise the fit/predict path; only sensor-style
-# "did fit complete" assertions follow. ES rounds reduced proportionally.
+# 2 iterations is sufficient to exercise the fit/predict path; only sensor-style "did fit complete" assertions follow. ES rounds reduced proportionally.
 ITERATIONS = 2
 EARLY_STOPPING_ROUNDS = 1
 
@@ -338,9 +335,8 @@ class TestXGBoostStrategyPreparePolars:
     """Unit tests for XGBoostStrategy.prepare_polars_dataframe."""
 
     def test_string_to_categorical(self):
-        # Asserts ``pl.Enum`` since 2026-04-28 — the strategy now emits
-        # per-Series Enums (not the global-cache-backed pl.Categorical)
-        # to avoid leakage across consecutive fits in polars 1.x.
+        # Asserts ``pl.Enum`` since 2026-04-28 — the strategy now emits per-Series Enums (not the global-cache-backed pl.Categorical) to avoid leakage across consecutive
+        # fits in polars 1.x.
         """String to categorical."""
         from mlframe.training.strategies import XGBoostStrategy
 
@@ -361,19 +357,15 @@ class TestXGBoostStrategyPreparePolars:
         assert isinstance(result["cat"].dtype, pl.Enum)  # NOT ordinal encoded
 
     def test_already_categorical_recast_to_enum(self):
-        # An input pl.Categorical column is recast to a fresh pl.Enum
-        # so the column no longer carries codes from the polars 1.x
-        # global string cache.
+        # An input pl.Categorical column is recast to a fresh pl.Enum so the column no longer carries codes from the polars 1.x global string cache.
         """Already categorical recast to enum."""
         from mlframe.training.strategies import XGBoostStrategy
 
         strategy = XGBoostStrategy()
         df = pl.DataFrame({"cat": ["a", "b", "c"]}).with_columns(pl.col("cat").cast(pl.Categorical))
         result = strategy.prepare_polars_dataframe(df, ["cat"])
-        # Bare Categorical input passes through unchanged in the legacy
-        # path (no cast), but accepting an explicit category_map gives
-        # an Enum. Either is acceptable as long as predict-time
-        # consistency is preserved by the caller.
+        # Bare Categorical input passes through unchanged in the legacy path (no cast), but accepting an explicit category_map gives an Enum. Either is acceptable as long
+        # as predict-time consistency is preserved by the caller.
         assert result["cat"].dtype in (pl.Categorical,) or isinstance(result["cat"].dtype, pl.Enum)
 
     def test_category_map_produces_consistent_enum(self):
@@ -388,8 +380,7 @@ class TestXGBoostStrategyPreparePolars:
         assert isinstance(category_map["cat"], pl.Enum)
         prep_train = strategy.prepare_polars_dataframe(train, ["cat"], category_map=category_map)
         prep_val = strategy.prepare_polars_dataframe(val, ["cat"], category_map=category_map)
-        # Same Enum instance, same categories — XGB cat_container will
-        # see val as a subset of train.
+        # Same Enum instance, same categories — XGB cat_container will see val as a subset of train.
         assert prep_train["cat"].dtype == prep_val["cat"].dtype
 
     def test_build_enum_map_excludes_test(self):
@@ -418,13 +409,11 @@ class TestXGBoostStrategyPreparePolars:
 
 @functools.cache
 def _xgboost_has_native_polars_support() -> bool:
-    """Feature-detect whether the installed xgboost's sklearn ``fit()`` dispatches a raw Polars
-    ``DataFrame`` through its own categorical-aware backend, instead of silently falling through to
-    a generic array-like conversion that loses category info (raising ``ValueError: could not
-    convert string to float`` once a categorical column reaches the numeric DMatrix builder).
-    Behavioral probe (not source-text inspection, per feedback_behavioral_tests): actually build a
-    tiny categorical Polars DataFrame and try an XGBoost fit on it -- native polars dispatch (added
-    after xgboost 2.1.x) succeeds; the generic array-like fallback raises the ValueError above."""
+    """Feature-detect whether the installed xgboost's sklearn ``fit()`` dispatches a raw Polars ``DataFrame`` through its own categorical-aware backend, instead of
+    silently falling through to a generic array-like conversion that loses category info (raising ``ValueError: could not convert string to float`` once a
+    categorical column reaches the numeric DMatrix builder). Behavioral probe (not source-text inspection, per feedback_behavioral_tests): actually build a tiny
+    categorical Polars DataFrame and try an XGBoost fit on it -- native polars dispatch (added after xgboost 2.1.x) succeeds; the generic array-like fallback raises
+    the ValueError above."""
     from xgboost import XGBClassifier
 
     df = pl.DataFrame({"num_a": [0.0, 1.0, 2.0, 3.0], "cat_a": ["x", "y", "x", "y"]}).with_columns(pl.col("cat_a").cast(pl.Categorical))
@@ -458,8 +447,7 @@ class TestXGBoostPolarsClassification:
 
         strategy = XGBoostStrategy()
         df = strategy.prepare_polars_dataframe(df, ["cat_a"])
-        # 2026-04-28: dtype is now pl.Enum (not pl.Categorical) — avoids
-        # polars 1.x global-string-cache pollution between consecutive fits.
+        # 2026-04-28: dtype is now pl.Enum (not pl.Categorical) — avoids polars 1.x global-string-cache pollution between consecutive fits.
         assert isinstance(df["cat_a"].dtype, pl.Enum)
 
         X = df.select(["num_a", "cat_a"])
@@ -480,9 +468,8 @@ class TestHGBStrategyPreparePolars:
     """Unit tests for HGBStrategy.prepare_polars_dataframe."""
 
     def test_string_to_enum_low_cardinality(self):
-        # 2026-04-28: HGBStrategy now emits ``pl.Enum`` (not ``pl.Categorical``)
-        # to avoid polars 1.x global-string-cache code drift; the rest of
-        # the cardinality-split logic is unchanged.
+        # 2026-04-28: HGBStrategy now emits ``pl.Enum`` (not ``pl.Categorical``) to avoid polars 1.x global-string-cache code drift; the rest of the cardinality-split
+        # logic is unchanged.
         """String to enum low cardinality."""
         from mlframe.training.strategies import HGBStrategy
 

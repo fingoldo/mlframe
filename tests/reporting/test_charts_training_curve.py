@@ -1,9 +1,7 @@
 """Tests for ``mlframe.reporting.charts.training_curve`` (INV-24).
 
-Covers history normalization (split-key aliasing), per-metric panel content, the
-early-stopping vline + post-ES shading, the empty-history placeholder, render smoke,
-and the biz_value verdict (ES marker sits at the divergence point on an overfitting
-synthetic history).
+Covers history normalization (split-key aliasing), per-metric panel content, the early-stopping vline + post-ES shading, the empty-history placeholder, render
+smoke, and the biz_value verdict (ES marker sits at the divergence point on an overfitting synthetic history).
 """
 
 from __future__ import annotations
@@ -218,8 +216,7 @@ class TestTrainingCurveBizValue:
     def test_biz_divergence_detectable_after_es(self):
         """Train keeps falling while val rises after the ES point -> a clear, measurable gap.
 
-        The mean train/val gap in the post-ES region must dwarf the pre-ES gap; if a regression
-        flattened the val curve (no overfit modelled) this verdict would fail.
+        The mean train/val gap in the post-ES region must dwarf the pre-ES gap; if a regression flattened the val curve (no overfit modelled) this verdict would fail.
         """
         turn = 70
         h = _overfitting_history(n_iter=120, turn=turn)

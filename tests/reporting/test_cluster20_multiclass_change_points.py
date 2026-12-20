@@ -1,7 +1,6 @@
 """Cluster 20 regression: the multiclass sampler derives class starts from the sorted labels without a second sort (audit 2026-11-20, finding 20-F39).
 
-The change-point construction must give the same classes and starts as np.unique on the sorted labels, including repeated labels and a
-single class.
+The change-point construction must give the same classes and starts as np.unique on the sorted labels, including repeated labels and a single class.
 """
 
 from pathlib import Path

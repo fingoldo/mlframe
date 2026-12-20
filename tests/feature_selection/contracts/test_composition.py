@@ -2,9 +2,8 @@
 
 Contracts under test:
 
-* ``compose_pair_fe`` returns a dict with the documented ``X_aug`` / ``names`` / ``rounds`` keys.
-  Shapes are preserved when no useful pair is found; default feature names default to ``x0..x{p-1}``;
-  custom feature names are propagated to the engineered-feature labels.
+* ``compose_pair_fe`` returns a dict with the documented ``X_aug`` / ``names`` / ``rounds`` keys. Shapes are preserved when no useful pair is found; default
+  feature names default to ``x0..x{p-1}``; custom feature names are propagated to the engineered-feature labels.
 * ``validate_pair_fe_cv`` returns the documented OOS-uplift dict (in_sample_mi, oos_mean, oos_std,
   oos_per_fold, optimism_ratio, trivial_oos_mean, honest_uplift_vs_trivial, folds_with_positive_uplift).
 * Determinism: identical ``seed`` arguments produce identical OOS-MI series.
@@ -65,11 +64,9 @@ def _noise_pair(n: int = 600, seed: int = 0):
 
 
 class TestComposePairFERegression:
-    """Wave 13 finding 5: the single-feature MI ranking pass recomputed ``_mi_1d`` for every
-    column every round, including columns carried over unchanged from a prior round -- fixed by
-    a name-keyed cache. Equivalence: cached values must match the uncached values bit-for-bit
-    (same estimator call, just memoized); call-count: an original column's MI must be computed
-    at most once across all rounds, not once per round.
+    """Wave 13 finding 5: the single-feature MI ranking pass recomputed ``_mi_1d`` for every column every round, including columns carried over unchanged from a prior
+    round -- fixed by a name-keyed cache. Equivalence: cached values must match the uncached values bit-for-bit (same estimator call, just memoized); call-count: an
+    original column's MI must be computed at most once across all rounds, not once per round.
     """
 
     def test_regression_single_mi_recomputed_at_most_once_per_column(self, monkeypatch):
@@ -255,9 +252,8 @@ class TestValidatePairFeCV:
         assert isinstance(out["folds_with_positive_uplift"], int)
 
     def test_pure_noise_no_spurious_uplift(self):
-        """When y is independent of (x_a, x_b), honest OOS MI should stay tiny (<=0.1).
-        The optimism_ratio (in-sample / oos) is allowed to spike since both sides are near-zero,
-        but the absolute OOS MI is the trustworthy signal here."""
+        """When y is independent of (x_a, x_b), honest OOS MI should stay tiny (<=0.1). The optimism_ratio (in-sample / oos) is allowed to spike since both sides are
+        near-zero, but the absolute OOS MI is the trustworthy signal here."""
         x_a, x_b, y = _noise_pair(n=600, seed=12)
         out = validate_pair_fe_cv(
             x_a,
@@ -311,15 +307,10 @@ class TestWiring:
         """Engineered column is scorable."""
         x_a, x_b, y = _additive_pair(n=400, seed=20)
         X = np.column_stack([x_a, x_b])
-        # ``_additive_pair`` is y = sign(x_a + x_b): the trivial pair
-        # (x_a + x_b) directly captures the signal, so the *polynomial*
-        # optimiser typically can't beat that trivial baseline by the
-        # default 5pct uplift threshold. The wiring test only needs an
-        # engineered column to exercise the column-scoring path - lower
-        # the threshold + bump trials to make column emission reliable
-        # on this fixture. Pre-fix the test silently skipped ~30pct of
-        # runs (depending on seed); with the explicit threshold the
-        # wiring contract is exercised every time.
+        # ``_additive_pair`` is y = sign(x_a + x_b): the trivial pair (x_a + x_b) directly captures the signal, so the *polynomial* optimiser typically can't beat that
+        # trivial baseline by the default 5pct uplift threshold. The wiring test only needs an engineered column to exercise the column-scoring path - lower the
+        # threshold + bump trials to make column emission reliable on this fixture. Pre-fix the test silently skipped ~30pct of runs (depending on seed); with the
+        # explicit threshold the wiring contract is exercised every time.
         out = compose_pair_fe(
             X,
             y,
@@ -327,13 +318,9 @@ class TestWiring:
             top_k_per_round=1,
             n_trials=80,
             max_degree=2,
-            # 0.5 == "accept any finite engineered column even when its MI
-            # is half of the baseline" -- the wiring test only needs A
-            # column to score; the polynomial can't beat the trivial
-            # ``x_a + x_b`` baseline on a perfectly-additive fixture
-            # because (x_a + x_b) already captures all signal, and the
-            # default ``> 1.05`` threshold rejects every polynomial whose
-            # MI ties or only marginally improves over the trivial pair.
+            # 0.5 == "accept any finite engineered column even when its MI is half of the baseline" -- the wiring test only needs A column to score; the polynomial can't beat
+            # the trivial ``x_a + x_b`` baseline on a perfectly-additive fixture because (x_a + x_b) already captures all signal, and the default ``> 1.05`` threshold rejects
+            # every polynomial whose MI ties or only marginally improves over the trivial pair.
             baseline_uplift_threshold=0.5,
         )
         assert out["X_aug"].shape[1] > 2, (
@@ -378,16 +365,14 @@ def test_biz_xor_pair_uplifts_over_parents():
 
 
 # ---------------------------------------------------------------------------
-# mrmr_audit_2026-07-20 B-23: a per-fold exception in optimise_hermite_pair
-# must be LOGGED (not silently converted to res=None with zero trace).
+# mrmr_audit_2026-07-20 B-23: a per-fold exception in optimise_hermite_pair must be LOGGED (not silently converted to res=None with zero trace).
 # ---------------------------------------------------------------------------
 
 
 def test_validate_pair_fe_cv_logs_per_fold_exception(monkeypatch, caplog):
-    """A fold that raises inside ``optimise_hermite_pair`` must produce a WARNING log naming the
-    fold index and the real exception type/message -- pre-fix, the bare ``except Exception: res =
-    None`` swallowed it with zero logging, so a genuine bug (not just non-convergence) silently
-    corrupted the honest OOS-uplift statistic with no trace of why a fold's score was missing."""
+    """A fold that raises inside ``optimise_hermite_pair`` must produce a WARNING log naming the fold index and the real exception type/message -- pre-fix, the bare
+    ``except Exception: res = None`` swallowed it with zero logging, so a genuine bug (not just non-convergence) silently corrupted the honest OOS-uplift statistic
+    with no trace of why a fold's score was missing."""
     import logging
 
     import mlframe.feature_selection.filters.hermite_fe as hermite_fe_mod
@@ -404,9 +389,8 @@ def test_validate_pair_fe_cv_logs_per_fold_exception(monkeypatch, caplog):
             raise ValueError("boom-b23-injected-fault")
         return orig(*args, **kwargs)
 
-    # validate_pair_fe_cv does `from .hermite_fe import optimise_hermite_pair` INSIDE the function
-    # body, so the patch target must be the source module's attribute (re-resolved on each call),
-    # not a composition-module-level name.
+    # validate_pair_fe_cv does `from .hermite_fe import optimise_hermite_pair` INSIDE the function body, so the patch target must be the source module's attribute
+    # (re-resolved on each call), not a composition-module-level name.
     monkeypatch.setattr(hermite_fe_mod, "optimise_hermite_pair", _boom_on_second_fold)
     with caplog.at_level(logging.WARNING, logger="mlframe.feature_selection.filters.composition"):
         out = validate_pair_fe_cv(x_a, x_b, y, n_splits=3, n_trials=5, max_degree=2, seed=0)

@@ -1,9 +1,8 @@
 """Regression sensor for A3#2 (S41): `_ENSEMBLE_RANK_METRIC_CANDIDATES` test.* fallback.
 
-The module-top comment in ``_ensemble_chooser.py`` promises a "one-time WARN at first
-use" of the test.* fallback path because using the honest test split for model
-selection biases every subsequent test-set metric optimistic. Prior to W11D the code
-did NOT emit that WARN; the contradiction was the bug. This test pins the WARN in
+The module-top comment in ``_ensemble_chooser.py`` promises a "one-time WARN at first use" of the test.* fallback path because using the honest test split for
+model selection biases every subsequent test-set metric optimistic. Prior to W11D the code did NOT emit that WARN; the contradiction was the bug. This test pins
+the WARN in
 place: a candidate dict where ONLY test.* metrics resolve must trip the WARN AND
 return the deterministic winner.
 """

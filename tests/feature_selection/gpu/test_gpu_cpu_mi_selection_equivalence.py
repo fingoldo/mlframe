@@ -2,29 +2,19 @@
 
 Two layers of protection, both auto-skipping on CUDA-unavailable hosts:
 
-1. KERNEL UNIT (``test_compute_mi_from_classes_cuda_matches_cpu``): the CUDA
-   single-permutation MI reducer ``compute_mi_from_classes_cuda`` must match the
-   bit-exact CPU njit ``compute_mi_from_classes`` for EVERY target cardinality
-   ``nbins_y in {2, 3, 5, 10}`` (binary class, multi-class, and quantile-binned
-   regression targets). Pre-2026-06-11 the kernel hardcoded the joint-histogram
-   row stride as ``i*2+j`` (stride 2), so it only matched a BINARY target
-   (nbins_y==2); for any other cardinality it read the wrong joint cells and
-   returned a garbage permutation-null MI. That garbage systematically
-   over-rejected genuine candidates in the permutation gate, silently diverging
-   the GPU-path MRMR selection from the CPU path. This test pins the fix.
+1. KERNEL UNIT (``test_compute_mi_from_classes_cuda_matches_cpu``): the CUDA single-permutation MI reducer ``compute_mi_from_classes_cuda`` must match the
+   bit-exact CPU njit ``compute_mi_from_classes`` for EVERY target cardinality ``nbins_y in {2, 3, 5, 10}`` (binary class, multi-class, and quantile-binned
+   regression targets). Pre-2026-06-11 the kernel hardcoded the joint-histogram row stride as ``i*2+j`` (stride 2), so it only matched a BINARY target
+   (nbins_y==2); for any other cardinality it read the wrong joint cells and returned a garbage permutation-null MI. That garbage systematically over-rejected
+   genuine candidates in the permutation gate, silently diverging the GPU-path MRMR selection from the CPU path. This test pins the fix.
 
-2. END-TO-END SELECTION (``test_mrmr_gpu_cpu_selection_identical``): a full
-   ``MRMR(use_gpu=True)`` vs ``MRMR(use_gpu=False)`` fit on small regression +
-   classification fixtures must select the IDENTICAL feature set (the relevance
-   MI is computed by the same CPU njit kernel in both paths, and after the kernel
-   fix the GPU permutation null no longer over-rejects). This also covers a second
-   pre-2026-06-11 bug: ``MRMR(use_gpu=True)`` CRASHED on every fit that reached the
-   FE pair-search because ``screen_predictors`` returned a CuPy ``classes_y_safe``
-   into the FE step's njit MI noise-gate (TypingError: Cannot determine Numba type
-   of cupy.ndarray) -- so this test would not even run pre-fix.
+2. END-TO-END SELECTION (``test_mrmr_gpu_cpu_selection_identical``): a full ``MRMR(use_gpu=True)`` vs ``MRMR(use_gpu=False)`` fit on small regression +
+   classification fixtures must select the IDENTICAL feature set (the relevance MI is computed by the same CPU njit kernel in both paths, and after the kernel fix
+   the GPU permutation null no longer over-rejects). This also covers a second pre-2026-06-11 bug: ``MRMR(use_gpu=True)`` CRASHED on every fit that reached the FE
+   pair-search because ``screen_predictors`` returned a CuPy ``classes_y_safe`` into the FE step's njit MI noise-gate (TypingError: Cannot determine Numba type of
+   cupy.ndarray) -- so this test would not even run pre-fix.
 
-GPU fixtures are kept SMALL (n<=4000, p<=20) so they fit a 4GB consumer GPU; the
-CuPy memory pool is freed between fits.
+GPU fixtures are kept SMALL (n<=4000, p<=20) so they fit a 4GB consumer GPU; the CuPy memory pool is freed between fits.
 """
 
 from __future__ import annotations
@@ -72,8 +62,7 @@ def _free_gpu() -> None:
     ],
 )
 def test_compute_mi_from_classes_cuda_matches_cpu(nbins_x, nbins_y):
-    """The CUDA single-perm MI reducer must equal the CPU njit MI to ~1e-9 for
-    EVERY target cardinality, not just nbins_y==2."""
+    """The CUDA single-perm MI reducer must equal the CPU njit MI to ~1e-9 for EVERY target cardinality, not just nbins_y==2."""
     from mlframe.feature_selection.filters import gpu as g
     from mlframe.feature_selection.filters.info_theory import compute_mi_from_classes
 
@@ -91,8 +80,7 @@ def test_compute_mi_from_classes_cuda_matches_cpu(nbins_x, nbins_y):
 
     cpu_mi = float(compute_mi_from_classes(classes_x, freqs_x, classes_y, freqs_y))
 
-    # GPU: build the joint histogram via the production kernel, then reduce via
-    # the production MI kernel -- the exact two-kernel chain mi_direct_gpu runs.
+    # GPU: build the joint histogram via the production kernel, then reduce via the production MI kernel -- the exact two-kernel chain mi_direct_gpu runs.
     cx = cp.asarray(classes_x)
     cy = cp.asarray(classes_y)
     fx = cp.asarray(freqs_x)
@@ -184,9 +172,8 @@ _E2E_FIXTURES = [
 def test_mrmr_gpu_cpu_selection_identical(name, builder, n):
     """Forced-GPU MRMR.fit must select the SAME feature set as forced-CPU.
 
-    The relevance MI is the same CPU njit kernel in both paths; the GPU only
-    accelerates the permutation null. After the CUDA-reducer stride fix the GPU
-    permutation gate no longer over-rejects, so the selected sets match exactly.
+    The relevance MI is the same CPU njit kernel in both paths; the GPU only accelerates the permutation null. After the CUDA-reducer stride fix the GPU permutation
+    gate no longer over-rejects, so the selected sets match exactly.
     """
     from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -216,22 +203,17 @@ def test_mrmr_gpu_cpu_selection_identical(name, builder, n):
 # ---------------------------------------------------------------------------
 # Layer 3: ADVERSARIAL near-tie selection identity, forced-CPU vs forced-GPU.
 #
-# Layer 2 confirms identity on benign fixtures where the permutation gate sits
-# far from its accept/reject threshold. This layer pins the HARD cases the
-# divergence fix was meant to survive -- the razor ties where a single divergent
-# permutation outcome could flip the gate, or a wrong joint-histogram stride
-# could shift the permutation-null MI just enough to over-reject:
+# Layer 2 confirms identity on benign fixtures where the permutation gate sits far from its accept/reject threshold. This layer pins the HARD cases the divergence
+# fix was meant to survive -- the razor ties where a single divergent permutation outcome could flip the gate, or a wrong joint-histogram stride could shift the
+# permutation-null MI just enough to over-reject:
 #   A. TWO features whose relevance MI is within ~1e-4 -> razor add-order.
 #   B. An engineered candidate at FP-epsilon of the noise-gate threshold.
 #   C. accumulation-order stress at p~60 (many gate calls).
 #   D. n at the joint-hist kernel_tuning_cache size-routing edge (4096) so the
 #      GPU may route to a different kernel variant than neighbouring sizes.
-# ``full_npermutations`` is raised to 128 (tighter than Layer 2's 64) so the
-# gate threshold lands on a finer grid -- the tightest tie under which the
-# 2026-06-11 probe still observed byte-identical selection on a cc 6.1 GPU.
-# Both ``mi_perm >= original_mi`` comparisons (CPU permutation.py + GPU
-# gpu.py:mi_direct_gpu_batched) test against the SAME CPU-njit ``original_mi``,
-# so identity here is the real end-to-end guarantee, not merely kernel parity.
+# ``full_npermutations`` is raised to 128 (tighter than Layer 2's 64) so the gate threshold lands on a finer grid -- the tightest tie under which the 2026-06-11
+# probe still observed byte-identical selection on a cc 6.1 GPU. Both ``mi_perm >= original_mi`` comparisons (CPU permutation.py + GPU
+# gpu.py:mi_direct_gpu_batched) test against the SAME CPU-njit ``original_mi``, so identity here is the real end-to-end guarantee, not merely kernel parity.
 # ---------------------------------------------------------------------------
 def _fx_adv_near_tie(seed, n):
     """Two near-identical informative features (MI within ~1e-4) + a distractor."""
@@ -291,9 +273,8 @@ _ADV_FIXTURES = [
 @pytest.mark.parametrize("seed", [42, 1])
 @pytest.mark.parametrize("name,builder,n", _ADV_FIXTURES, ids=[f[0] for f in _ADV_FIXTURES])
 def test_mrmr_gpu_cpu_selection_identical_adversarial(name, builder, n, seed):
-    """Forced-GPU MRMR.fit selects byte-identically to forced-CPU even at the
-    razor ties (near-tie relevance MI, gate-epsilon candidates, p=60
-    accumulation order, dispatcher-edge n). Pins the tightest tie that holds."""
+    """Forced-GPU MRMR.fit selects byte-identically to forced-CPU even at the razor ties (near-tie relevance MI, gate-epsilon candidates, p=60 accumulation order,
+    dispatcher-edge n). Pins the tightest tie that holds."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     df, y = builder(seed, n)
@@ -320,16 +301,12 @@ def test_mrmr_gpu_cpu_selection_identical_adversarial(name, builder, n, seed):
 
 
 # ---------------------------------------------------------------------------
-# Perf guard: the joint-hist HW-aware fallback must probe GPU capability AT MOST
-# ONCE per process. A cProfile of mi_direct_gpu_batched (n=5000, nperm=1024)
-# showed gpu_capability_summary -> GPUtil -> an nvidia-smi SUBPROCESS at ~45% of
-# the GPU-path wall because the fallback re-probed on every kernel-tuning-cache
-# MISS call. _cached_cc_major memoises the immutable cc_major for the process so
-# the hot dispatch path never re-shells nvidia-smi. This pins that contract.
+# Perf guard: the joint-hist HW-aware fallback must probe GPU capability AT MOST ONCE per process. A cProfile of mi_direct_gpu_batched (n=5000, nperm=1024) showed
+# gpu_capability_summary -> GPUtil -> an nvidia-smi SUBPROCESS at ~45% of the GPU-path wall because the fallback re-probed on every kernel-tuning-cache MISS call.
+# _cached_cc_major memoises the immutable cc_major for the process so the hot dispatch path never re-shells nvidia-smi. This pins that contract.
 # ---------------------------------------------------------------------------
 def test_hw_aware_fallback_probes_capability_once(monkeypatch):
-    """``_hw_aware_fallback`` must call ``gpu_capability_summary`` at most once
-    across many lookups (process-lifetime cc_major memo)."""
+    """``_hw_aware_fallback`` must call ``gpu_capability_summary`` at most once across many lookups (process-lifetime cc_major memo)."""
     import mlframe.feature_selection._benchmarks.kernel_tuning_cache.dispatch as disp
     import pyutilz.system.gpu_dispatch as gd
 

@@ -5,8 +5,7 @@ argmin/nanargmin) were switched from the ``np.sum((X[:,None,:]-anchors[None,:,:]
 cube to the ``||x||^2 - 2 x.a + ||a||^2`` GEMM form in ``_squared_dists`` (19-47x faster; see
 ``feature_engineering/_benchmarks/bench_anchor_attention_softmax_gemm.py``).
 
-The change is FP-reduction-order equivalent (selection-safe for the downstream softmax FE features and
-argmin-identical for the hard-assignment). This pins:
+The change is FP-reduction-order equivalent (selection-safe for the downstream softmax FE features and argmin-identical for the hard-assignment). This pins:
 
 1. ``_squared_dists`` matches the broadcast reference squared-distance to fp64 truth within float32
    precision -- so a future revert that mis-orders the GEMM operands (e.g. drops the 2.0 factor) is caught.

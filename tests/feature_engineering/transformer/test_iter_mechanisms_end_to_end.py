@@ -1,9 +1,7 @@
-"""End-to-end smoke coverage for a batch of "iter" feature-engineering mechanisms that previously had
-no test exercising their public ``compute_*`` entry point (only narrow internal-helper tests existed, if
-any). Each mechanism follows the same two-mode contract: Mode A (``X_query=None``, OOF via ``splitter``)
-and Mode B (``X_query`` given, fit-on-full-train then score new rows). These tests exercise both modes
-with small synthetic data and assert finite, correctly-shaped, non-degenerate output -- not selection
-quality (that's the province of a dedicated biz_val test where the mechanism's own claim warrants one).
+"""End-to-end smoke coverage for a batch of "iter" feature-engineering mechanisms that previously had no test exercising their public ``compute_*`` entry point
+(only narrow internal-helper tests existed, if any). Each mechanism follows the same two-mode contract: Mode A (``X_query=None``, OOF via ``splitter``) and Mode
+B (``X_query`` given, fit-on-full-train then score new rows). These tests exercise both modes with small synthetic data and assert finite, correctly-shaped,
+non-degenerate output -- not selection quality (that's the province of a dedicated biz_val test where the mechanism's own claim warrants one).
 """
 
 from __future__ import annotations
@@ -59,7 +57,11 @@ def test_multi_threshold_ordinal_both_modes():
 
     Xb, yb = _make_binary_data(n=180, seed=3)
     out_bin = compute_multi_threshold_ordinal_features(Xb, yb, None, splitter=spl, seed=42, task="binary")
-    _assert_finite_shaped(out_bin, 180, 5)
+    # Binary thresholds are non-nested sub-population indicators, so n_violations is NaN by design (09-F20); every other column is finite.
+    assert out_bin.shape == (180, 5)
+    arr_bin = out_bin.to_numpy()
+    assert np.isnan(arr_bin[:, 3]).all()
+    assert np.isfinite(np.delete(arr_bin, 3, axis=1)).all()
 
 
 def test_target_kmeans_codebook_both_modes():

@@ -1,9 +1,8 @@
 """A categorical feature ranked high on ablation and took the whole diagnostic down.
 
-The production log: ``BaselineDiagnostics failed ... could not convert string to float: 'desktop_rjp'``, after
-spending 2m15s on the ablation whose results were then thrown away. ``_fit_init_score_baseline`` takes the top-K
-ablation features and casts them to float64 -- but an init score is a value ADDED to the prediction, so only a
-numeric column can serve as one. A category's integer codes carry no additive meaning on that scale either.
+The production log: ``BaselineDiagnostics failed ... could not convert string to float: 'desktop_rjp'``, after spending 2m15s on the ablation whose results were
+then thrown away. ``_fit_init_score_baseline`` takes the top-K ablation features and casts them to float64 -- but an init score is a value ADDED to the
+prediction, so only a numeric column can serve as one. A category's integer codes carry no additive meaning on that scale either.
 """
 
 from __future__ import annotations
@@ -101,11 +100,9 @@ class TestTheBaselineSkipsNonNumericTopFeatures:
 
 
 class TestNonFiniteTopFeatureIsImputedNotSkipped:
-    """The production log: a NaN-heavy dominant ablation feature (real missingness the tree models
-    consume natively) used to make the WHOLE diagnostic bail out via "init_score base values contain
-    non-finite entries; skipping." Real production features routinely carry NaN as signal, so a single
-    NaN row in the top-1 feature threw away a diagnostic that could otherwise run fine on the other
-    (fully finite) rows -- median-imputing the non-finite entries lets it proceed instead."""
+    """The production log: a NaN-heavy dominant ablation feature (real missingness the tree models consume natively) used to make the WHOLE diagnostic bail out via
+    "init_score base values contain non-finite entries; skipping." Real production features routinely carry NaN as signal, so a single NaN row in the top-1 feature
+    threw away a diagnostic that could otherwise run fine on the other (fully finite) rows -- median-imputing the non-finite entries lets it proceed instead."""
 
     def _ablation(self, *features):
         """Ablation entries ranked in the order given, all with a positive delta."""
@@ -147,8 +144,7 @@ class TestNonFiniteTopFeatureIsImputedNotSkipped:
         assert "imputed" in " ".join(r.getMessage() for r in caplog.records).lower()
 
     def test_an_entirely_nonfinite_top1_feature_still_returns_none(self):
-        """No finite value anywhere -- there is genuinely no median to impute with, so this must still
-        cleanly skip rather than fabricate a value."""
+        """No finite value anywhere -- there is genuinely no median to impute with, so this must still cleanly skip rather than fabricate a value."""
         frame = pd.DataFrame({
             "all_nan": [np.nan] * 8,
             "other": np.arange(8, dtype=np.float64),
@@ -158,8 +154,7 @@ class TestNonFiniteTopFeatureIsImputedNotSkipped:
         assert result is None
 
     def test_a_nan_heavy_combiner_column_is_imputed_when_top_k_above_one(self):
-        """top_k>1 takes the OLS/LogisticRegression combiner path, a separate code path from top-1 --
-        confirm it also imputes rather than crashing sklearn on NaN input."""
+        """top_k>1 takes the OLS/LogisticRegression combiner path, a separate code path from top-1 -- confirm it also imputes rather than crashing sklearn on NaN input."""
         rng = np.random.default_rng(0)
         n = 40
         frame = pd.DataFrame({

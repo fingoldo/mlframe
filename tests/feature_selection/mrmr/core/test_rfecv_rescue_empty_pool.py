@@ -1,9 +1,8 @@
 """The additional-RFECV rescue only ever considers raw input columns, and is skipped when none is eligible.
 
-Its pool was ``X.columns`` minus the selection and two FE rosters (hybrid-orth, mi-greedy). Engineered columns from every other FE family
-(here an unary/binary pair column) stayed in the pool, so RFECV ran on them; had it selected one, mapping it back through
-``feature_names_in_`` would have raised KeyError. Its guard also counted ``X.shape[1] - len(selected_vars)`` across two index spaces, so an
-all-raw-selected fit still built and fitted RFECV.
+Its pool was ``X.columns`` minus the selection and two FE rosters (hybrid-orth, mi-greedy). Engineered columns from every other FE family (here an unary/binary
+pair column) stayed in the pool, so RFECV ran on them; had it selected one, mapping it back through ``feature_names_in_`` would have raised KeyError. Its guard
+also counted ``X.shape[1] - len(selected_vars)`` across two index spaces, so an all-raw-selected fit still built and fitted RFECV.
 """
 
 from __future__ import annotations

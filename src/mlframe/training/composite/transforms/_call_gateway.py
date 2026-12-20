@@ -47,9 +47,8 @@ def callable_accepts(fn: Callable[..., Any], name: str) -> bool:
 def call_transform(transform: Any, op: str, *args: Any, **optional: Any) -> Any:
     """Call ``getattr(transform, op)(*args, **kwargs)`` where ``kwargs`` keeps only the non-``None`` optional arguments the callable accepts.
 
-    ``op`` is one of ``fit`` / ``forward`` / ``inverse``; ``args`` are the positional ``(y, base)`` / ``(y, base, params)`` /
-    ``(t_hat, base, params)``. A ``requires_groups`` transform called without ``groups`` raises ``ValueError`` instead of failing later inside
-    the transform with a less specific message.
+    ``op`` is one of ``fit`` / ``forward`` / ``inverse``; ``args`` are the positional ``(y, base)`` / ``(y, base, params)`` / ``(t_hat, base, params)``. A
+    ``requires_groups`` transform called without ``groups`` raises ``ValueError`` instead of failing later inside the transform with a less specific message.
     """
     if op not in _OPS:
         raise ValueError(f"call_transform: op must be one of {_OPS}, got {op!r}")

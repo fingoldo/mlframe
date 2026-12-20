@@ -1,22 +1,17 @@
 """Business-value integration tests for mlframe fairness metrics and sample-weight schemas.
 
 NOTE: These are regression sensors, not scientific benchmarks. Synthetic data parameters
-(n_samples, imbalance ratio, thresholds) are intentionally tuned so that the effect is
-stably visible across all seeds. If a wiring/logic change breaks fairness or sample-weight
-forwarding tomorrow, these tests will catch it. They do NOT prove the features work on
-real-world data.
+(n_samples, imbalance ratio, thresholds) are intentionally tuned so that the effect is stably visible across all seeds. If a wiring/logic change breaks fairness
+or sample-weight forwarding tomorrow, these tests will catch it. They do NOT prove the features work on real-world data.
 
-Test 1 — Fairness feature path: training with `fairness_features=["group"]` runs end-to-end
-on a dataset with differential per-group base rates and surfaces (or at least does not
-crash on) per-group evaluation, vs. a baseline run with empty `fairness_features`.
+Test 1 — Fairness feature path: training with `fairness_features=["group"]` runs end-to-end on a dataset with differential per-group base rates and surfaces (or
+at least does not crash on) per-group evaluation, vs. a baseline run with empty `fairness_features`.
 
 Test 2 — Sample weights lift minority recall on a 90:10 imbalanced binary problem when
 inverse-frequency weights are supplied via the FTE's `sample_weights` dict.
 
-Both tests mimic the conventions of `test_bizvalue_outliers_earlystop.py`: they call
-`train_mlframe_models_suite` then `predict_mlframe_models_suite`, compute the metric of
-interest on a held-out test set manually, and use `pytest.xfail` (not threshold drops)
-when the measured lift falls short of the business target.
+Both tests mimic the conventions of `test_bizvalue_outliers_earlystop.py`: they call `train_mlframe_models_suite` then `predict_mlframe_models_suite`, compute
+the metric of interest on a held-out test set manually, and use `pytest.xfail` (not threshold drops) when the measured lift falls short of the business target.
 """
 
 from __future__ import annotations
@@ -43,9 +38,8 @@ from tests.conftest import fast_subset
 def _make_grouped_classification(n_train=2000, n_test=500, n_features=8, seed=42):
     """Binary classification with a categorical "group" column.
 
-    Group A has positive_rate ~0.55, group B has positive_rate ~0.20. Underlying linear
-    signal is identical across groups, but B's lower base rate + smaller share of train
-    typically yields lower per-group AUROC/precision -> a realistic fairness probe.
+    Group A has positive_rate ~0.55, group B has positive_rate ~0.20. Underlying linear signal is identical across groups, but B's lower base rate + smaller share
+    of train typically yields lower per-group AUROC/precision -> a realistic fairness probe.
     """
     rng = np.random.RandomState(seed)
     n_total = n_train + n_test
@@ -74,8 +68,7 @@ def _make_imbalanced_classification(n_train=6000, n_test=1500, n_features=10, mi
     """93:7 imbalanced binary classification; minority class has moderate signal.
 
     Construction: assign exactly minority_frac of rows to label=1, then generate features
-    such that label=1 rows have a mean shift on the first 4 features. Large n (7500)
-    ensures stable recall estimates across seeds. 7% minority (vs prior 10%) gives
+    such that label=1 rows have a mean shift on the first 4 features. Large n (7500) ensures stable recall estimates across seeds. 7% minority (vs prior 10%) gives
     inverse-frequency weights (~13x) more leverage to shift the decision boundary.
     """
     rng = np.random.RandomState(seed)
@@ -87,8 +80,7 @@ def _make_imbalanced_classification(n_train=6000, n_test=1500, n_features=10, mi
     y[pos_idx] = 1
 
     X = rng.randn(n_total, n_features)
-    # Mean shift on first 4 features for positives; moderate signal — enough to
-    # learn the class but not so strong that unweighted models already nail it.
+    # Mean shift on first 4 features for positives; moderate signal — enough to learn the class but not so strong that unweighted models already nail it.
     shift = np.array([1.2, -1.0, 0.8, -0.6] + [0.0] * (n_features - 4))
     X[y == 1] += shift
 
@@ -96,8 +88,7 @@ def _make_imbalanced_classification(n_train=6000, n_test=1500, n_features=10, mi
     df = pd.DataFrame(X, columns=cols)
     df["target"] = y
 
-    # Stratified split by label so the test set has a representative minority slice
-    # (a plain shuffle can give 0 positives in test by chance on heavy imbalance).
+    # Stratified split by label so the test set has a representative minority slice (a plain shuffle can give 0 positives in test by chance on heavy imbalance).
     pos_mask = df["target"].values == 1
     pos_df = df[pos_mask].sample(frac=1.0, random_state=seed).reset_index(drop=True)
     neg_df = df[~pos_mask].sample(frac=1.0, random_state=seed).reset_index(drop=True)
@@ -144,15 +135,13 @@ def test_fairness_features_emits_per_group_path(tmp_path, common_init_params, se
     """Run the suite with and without fairness_features=["group"]; verify the fairness
     code path is reachable end-to-end and per-group prediction quality is computable.
 
-    Observed behavior (documented): mlframe's per-trainer `fairness_report` is computed
-    inside the trainer's metrics dict and is NOT surfaced via the public
+    Observed behavior (documented): mlframe's per-trainer `fairness_report` is computed inside the trainer's metrics dict and is NOT surfaced via the public
     `train_mlframe_models_suite` metadata return value. So the assertions below:
       * Confirm the suite completes successfully under both configurations.
       * Recompute per-group AUROC + precision on the held-out test set (independent of
         whether the suite returns the fairness_report) and assert basic shape:
         both groups present, parity gap in [0, 1].
-      * Assert that metadata for run A (no fairness features) does NOT carry a populated
-        `fairness_report`, and that run B's behavior_config snapshot reflects the
+      * Assert that metadata for run A (no fairness features) does NOT carry a populated `fairness_report`, and that run B's behavior_config snapshot reflects the
         requested fairness_features.
     """
     pytest.importorskip({"lgb": "lightgbm", "cb": "catboost", "xgb": "xgboost"}[mlframe_model])
@@ -224,9 +213,8 @@ def test_fairness_features_emits_per_group_path(tmp_path, common_init_params, se
     parity_gap = float(max(aurocs) - min(aurocs))
     assert 0.0 <= parity_gap <= 1.0, f"parity_gap out of range: {parity_gap}"
 
-    # Now probe metadata for any fairness surfacing. mlframe currently does not propagate
-    # the per-target fairness_report into top-level suite metadata, so we treat presence
-    # as a bonus (not required) and assert the absence in run A in either case.
+    # Now probe metadata for any fairness surfacing. mlframe currently does not propagate the per-target fairness_report into top-level suite metadata, so we treat
+    # presence as a bonus (not required) and assert the absence in run A in either case.
     def _has_populated_fairness(meta):
         # Walk top-level keys looking for a non-empty fairness payload.
         """Has populated fairness."""
@@ -245,8 +233,7 @@ def test_fairness_features_emits_per_group_path(tmp_path, common_init_params, se
     assert (
         not fairness_in_a
     ), f"Run A (fairness_features=[]) unexpectedly carries fairness payload in metadata: {[k for k in meta_a if 'fairness' in k.lower()]}"
-    # Bug B fix 2026-04-15: train_mlframe_models_suite now aggregates per-model
-    # fairness_report into metadata["fairness_report"] when fairness_features is set.
+    # Bug B fix 2026-04-15: train_mlframe_models_suite now aggregates per-model fairness_report into metadata["fairness_report"] when fairness_features is set.
     assert fairness_in_b, f"Run B (fairness_features=['group']) should expose fairness payload in metadata; keys={list(meta_b.keys())}"
 
     # Also: assert the suite completed for both runs (sanity).
@@ -265,8 +252,7 @@ def test_fairness_features_emits_per_group_path(tmp_path, common_init_params, se
 @pytest.mark.parametrize("seed", fast_subset([42, 7, 99], representative=42))
 @pytest.mark.parametrize("mlframe_model", fast_subset(["lgb", "cb", "xgb"], representative="lgb"))
 def test_sample_weights_lift_minority_recall(tmp_path, common_init_params, seed, mlframe_model):
-    """Inverse-frequency weighting (minority *9, majority *1) on a 90:10 imbalanced
-    binary classification problem should lift minority-class recall (or F1) measurably
+    """Inverse-frequency weighting (minority *9, majority *1) on a 90:10 imbalanced binary classification problem should lift minority-class recall (or F1) measurably
     versus an unweighted baseline."""
     pytest.importorskip({"lgb": "lightgbm", "cb": "catboost", "xgb": "xgboost"}[mlframe_model])
 
@@ -304,8 +290,7 @@ def test_sample_weights_lift_minority_recall(tmp_path, common_init_params, seed,
             verbose=0,
             hyperparams_config={"iterations": 80},
         )
-        # IMPORTANT: predict-time FTE must NOT carry training sample_weights (they map by
-        # row count of the input df). Use a plain extractor for inference.
+        # IMPORTANT: predict-time FTE must NOT carry training sample_weights (they map by row count of the input df). Use a plain extractor for inference.
         pred_fte = SimpleFeaturesAndTargetsExtractor(target_column="target", regression=False)
         models_path = f"{data_dir}/models/test_target/{model_name}"
         results = predict_mlframe_models_suite(
@@ -325,11 +310,9 @@ def test_sample_weights_lift_minority_recall(tmp_path, common_init_params, seed,
 
     y_test = test_df["target"].values
 
-    # methodology: fixed-threshold recall — top-k neutralizes weight effects on ranking.
-    # Sample weights primarily shift fitted PROBABILITIES (calibration/margin) not the
-    # ranking order. A top-k threshold is pure ranking, so weights show ~0 effect there.
-    # A fixed 0.5 threshold reveals the calibration shift: weighted models push minority
-    # scores upward, so more cross 0.5 -> higher minority recall.
+    # methodology: fixed-threshold recall — top-k neutralizes weight effects on ranking. Sample weights primarily shift fitted PROBABILITIES (calibration/margin) not
+    # the ranking order. A top-k threshold is pure ranking, so weights show ~0 effect there. A fixed 0.5 threshold reveals the calibration shift: weighted models push
+    # minority scores upward, so more cross 0.5 -> higher minority recall.
     proba_a = _predict_proba_pos(results_a)
     proba_b = _predict_proba_pos(results_b)
 

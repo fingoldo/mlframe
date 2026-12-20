@@ -1,10 +1,7 @@
-"""Unit tests for `training.drift_report.compute_label_distribution_drift`
-and `format_drift_report`.
+"""Unit tests for `training.drift_report.compute_label_distribution_drift` and `format_drift_report`.
 
-The pre-existing `tests/reporting/test_drift_report.py` exercises a different
-reporting module. The public API here (binary / multiclass / multilabel /
-regression branches + the format helper) had only indirect coverage. This
-file pins each branch independently.
+The pre-existing `tests/reporting/test_drift_report.py` exercises a different reporting module. The public API here (binary / multiclass / multilabel /
+regression branches + the format helper) had only indirect coverage. This file pins each branch independently.
 """
 
 from __future__ import annotations
@@ -52,8 +49,7 @@ def test_binary_prior_shift_50_50_to_90_10_warns():
     # Warning must fire for both val and test.
     assert any("VAL" in w for w in out["warnings"])
     assert any("TEST" in w for w in out["warnings"])
-    # Drift score on shifted distribution must be at least 2x larger
-    # than the no-shift case (where it was <5pp -> here >=30pp).
+    # Drift score on shifted distribution must be at least 2x larger than the no-shift case (where it was <5pp -> here >=30pp).
     assert out["drifts"]["max_abs_drift_pp"] >= 30.0
 
 
@@ -277,9 +273,8 @@ def test_multiclass_split_summary_handles_missing_class():
 
 
 def test_object_of_arrays_probe_logs_on_failure(caplog, monkeypatch):
-    """The nested `_is_object_of_arrays` probe (used to detect a polars pl.List -> object-cell
-    roundtrip for multilabel routing) must log a failure instead of silently treating it as False
-    -- driven with an ndarray subclass whose first ``dtype`` access raises, injected past the coercion step."""
+    """The nested `_is_object_of_arrays` probe (used to detect a polars pl.List -> object-cell roundtrip for multilabel routing) must log a failure instead of silently
+    treating it as False -- driven with an ndarray subclass whose first ``dtype`` access raises, injected past the coercion step."""
     import logging
 
     from mlframe.training import drift_report
@@ -309,14 +304,12 @@ def test_object_of_arrays_probe_logs_on_failure(caplog, monkeypatch):
 def test_binary_split_summary_excludes_nan_labels_from_denominator():
     """TRAINING_LOOSE_C-7: NaN binary labels must not be silently counted as negatives.
 
-    Pre-fix, ``_binary_split_summary``'s denominator was the raw row count -- ``arr == 1`` is False
-    for NaN, so missing labels quietly deflated ``p_positive`` with no signal they were missing
-    (unlike the regression/multiclass/multilabel summarizers in the same module).
+    Pre-fix, ``_binary_split_summary``'s denominator was the raw row count -- ``arr == 1`` is False for NaN, so missing labels quietly deflated ``p_positive`` with
+    no signal they were missing (unlike the regression/multiclass/multilabel summarizers in the same module).
     """
     from mlframe.training.drift_report import _binary_split_summary
 
-    # 10 rows: 5 positive, 3 negative, 2 missing (NaN). True rate over LABELED rows is 5/8 = 0.625,
-    # not 5/10 = 0.5 (the pre-fix, NaN-counted-as-negative answer).
+    # 10 rows: 5 positive, 3 negative, 2 missing (NaN). True rate over LABELED rows is 5/8 = 0.625, not 5/10 = 0.5 (the pre-fix, NaN-counted-as-negative answer).
     arr = np.array([1, 1, 1, 1, 1, 0, 0, 0, np.nan, np.nan], dtype=np.float64)
     out = _binary_split_summary(arr)
     assert out["n"] == 8

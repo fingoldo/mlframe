@@ -16,6 +16,7 @@ from typing import Tuple
 
 import numba
 import numpy as np
+from mlframe._finite import all_finite
 
 from .._numba_params import _PARALLEL_REDUCTION_THRESHOLD, NUMBA_NJIT_PARAMS, _check_equal_length
 
@@ -40,8 +41,7 @@ def fast_binary_confusion_metrics_block(
         FPR, FNR, G_mean
     plus _TP/_FP/_TN/_FN for downstream callers.
 
-    Single pass; ~8-9x faster than 11 separate fast_* calls (see bench
-    comment in this module).
+    Single pass; ~8-9x faster than 11 separate fast_* calls (see bench comment in this module).
     """
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(y_true).astype(np.int64, copy=False)
@@ -234,23 +234,20 @@ def fast_binary_probability_metrics_block(
 
     Single pass; ~3-4x faster than separate Brier + log_loss + Spiegelhalter
     + base-rate calls. NOT fused with KS / ROC AUC / PR AUC (those need
-    sorted scores, an O(N log N) prerequisite that the un-sorted single
-    pass cannot share).
+    sorted scores, an O(N log N) prerequisite that the un-sorted single pass cannot share).
 
-    Use this AS a complement to compute_batch_aucs (which already does
-    ROC+PR AUC fused). Together they cover the full probabilistic-binary
-    metric block in 2 passes total (1 sort-pass + 1 raw pass).
+    Use this AS a complement to compute_batch_aucs (which already does ROC+PR AUC fused). Together they cover the full probabilistic-binary metric block in 2 passes
+    total (1 sort-pass + 1 raw pass).
     """
     _check_equal_length(y_true, y_score)
     yt = np.ascontiguousarray(y_true).astype(np.int64, copy=False)
     ys = np.ascontiguousarray(y_score, dtype=np.float64)
     n = yt.shape[0]
-    # The standalone fast_brier_score_loss / fast_log_loss_binary return NaN on out-of-[0,1] or NaN probabilities;
-    # this fused block previously CLAMPED such scores to [1e-15, 1-1e-15], reporting a plausible-looking Brier /
-    # log_loss for what is actually an invalid-probability model -- two code paths disagreeing on the same input.
-    # Match the standalone contract: an out-of-range / non-finite score set yields an all-NaN block, surfacing the
-    # defect instead of hiding it. (Values legitimately AT 0.0/1.0 are in-range and still clamped for the log.)
-    invalid_scores = n > 0 and not (np.isfinite(ys).all() and ys.min() >= 0.0 and ys.max() <= 1.0)
+    # The standalone fast_brier_score_loss / fast_log_loss_binary return NaN on out-of-[0,1] or NaN probabilities; this fused block previously CLAMPED such scores to
+    # [1e-15, 1-1e-15], reporting a plausible-looking Brier / log_loss for what is actually an invalid-probability model -- two code paths disagreeing on the same
+    # input. Match the standalone contract: an out-of-range / non-finite score set yields an all-NaN block, surfacing the defect instead of hiding it. (Values
+    # legitimately AT 0.0/1.0 are in-range and still clamped for the log.)
+    invalid_scores = n > 0 and not (all_finite(ys) and ys.min() >= 0.0 and ys.max() <= 1.0)
     if n == 0 or invalid_scores:
         return {
             "Brier": np.nan,
@@ -347,11 +344,10 @@ def fast_multiclass_confusion_metrics_block(
     recall = np.where(row_sums > 0, diag / np.maximum(row_sums, 1), 0.0)
     f1_denom = precision + recall
     f1 = np.where(f1_denom > 0, 2 * precision * recall / np.maximum(f1_denom, 1e-30), 0.0)
-    # Macro over classes PRESENT in y_true OR y_pred only (matches fast_classification_report's
-    # macro_over_present=True convention / sklearn.metrics.classification_report semantics) -- a class
-    # declared via n_classes but absent from both arrays would otherwise contribute a zeroed P/R/F1 and
-    # DEFLATE the macro averages by n_present/n_classes, the exact bug fast_classification_report's
-    # macro_over_present flag was added to fix; this sibling fused block applies the identical fix here.
+    # Macro over classes PRESENT in y_true OR y_pred only (matches fast_classification_report's macro_over_present=True convention /
+    # sklearn.metrics.classification_report semantics) -- a class declared via n_classes but absent from both arrays would otherwise contribute a zeroed P/R/F1 and
+    # DEFLATE the macro averages by n_present/n_classes, the exact bug fast_classification_report's macro_over_present flag was added to fix; this sibling fused block
+    # applies the identical fix here.
     present_macro = (row_sums > 0) | (col_sums > 0)
     macro_count = int(present_macro.sum())
     if macro_count > 0:
@@ -370,10 +366,9 @@ def fast_multiclass_confusion_metrics_block(
     micro_precision = accuracy
     micro_recall = accuracy
     micro_f1 = accuracy
-    # Balanced accuracy = mean per-class recall over classes PRESENT IN y_true only (recall is undefined,
-    # not zero, for a class with no true support) -- matches fast_classification_report's own
-    # balanced_accuracy convention (present_mask = supports > 0), same present-class-only fix as macro
-    # P/R/F1 above but keyed on support alone, not the union with predictions.
+    # Balanced accuracy = mean per-class recall over classes PRESENT IN y_true only (recall is undefined, not zero, for a class with no true support) -- matches
+    # fast_classification_report's own balanced_accuracy convention (present_mask = supports > 0), same present-class-only fix as macro P/R/F1 above but keyed on
+    # support alone, not the union with predictions.
     present_recall = row_sums > 0
     balanced_accuracy = float(recall[present_recall].mean()) if present_recall.any() else 0.0
     # Gorodkin multiclass MCC

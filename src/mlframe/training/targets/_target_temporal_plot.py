@@ -1,8 +1,7 @@
 """``plot_target_over_time`` -- temporal-audit visualisation.
 
-Split out from ``training/target_temporal_audit.py`` to keep that file below the 1k-line monolith
-threshold. Behaviour preserved bit-for-bit; the function is re-exported from ``target_temporal_audit``
-so existing imports continue to work.
+Split out from ``training/target_temporal_audit.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; the function is
+re-exported from ``target_temporal_audit`` so existing imports continue to work.
 """
 from __future__ import annotations
 
@@ -32,8 +31,7 @@ def plot_target_over_time(
 ) -> Any | None:
     """Render the time-series plot of target rate over bins.
 
-    Mirrors the user's polars-rendered chart (year-month index, line
-    plot of target rate). Adds:
+    Mirrors the user's polars-rendered chart (year-month index, line plot of target rate). Adds:
     - dropped sparse bins shown as faded markers
     - vertical lines at change-point boundaries
     - per-segment mean as a horizontal step
@@ -42,8 +40,7 @@ def plot_target_over_time(
     ----------
     result : TemporalAuditResult
     save_path : str, optional
-        If provided, save the figure here and return the path (closes
-        the figure to free memory).
+        If provided, save the figure here and return the path (closes the figure to free memory).
     show : bool
         Call ``plt.show()`` instead of saving. Honoured together with ``plot_outputs`` + ``base_path`` too: the DSL files are written first,
         then the matplotlib figure is shown.
@@ -54,19 +51,16 @@ def plot_target_over_time(
     matplotlib.figure.Figure or None
         Returns the Figure when neither save_path nor show is set.
     """
-    # Opt-in DSL render path. When ``plot_outputs`` +
-    # ``base_path`` are supplied, route through the spec pipeline
-    # (matplotlib + plotly via the same DSL). Default behaviour
-    # preserved -- legacy callers see no change.
+    # Opt-in DSL render path. When ``plot_outputs`` + ``base_path`` are supplied, route through the spec pipeline (matplotlib + plotly via the same DSL). Default
+    # behaviour preserved -- legacy callers see no change.
     if plot_outputs and base_path:
         from mlframe.reporting.charts.temporal import build_temporal_audit_spec
         from mlframe.reporting.output import parse_plot_output_dsl
         from mlframe.reporting.renderers import render_and_save
         spec = build_temporal_audit_spec(result, figsize=figsize)
         render_and_save(spec, parse_plot_output_dsl(plot_outputs), base_path)
-        # Record the path before returning. Only the legacy matplotlib-PNG branch below ever set this, so under
-        # the DEFAULT `plot_outputs` configuration the chart was written and the audit metadata still serialised
-        # a null `plot_path` -- a downstream consumer reading it concludes no temporal audit chart exists.
+        # Record the path before returning. Only the legacy matplotlib-PNG branch below ever set this, so under the DEFAULT `plot_outputs` configuration the chart was
+        # written and the audit metadata still serialised a null `plot_path` -- a downstream consumer reading it concludes no temporal audit chart exists.
         result.plot_path = base_path
         if not (save_path or show):
             return None
@@ -116,10 +110,9 @@ def plot_target_over_time(
                 color="orange", linestyle="-", linewidth=2.0, alpha=0.6,
             )
 
-    # target_rate is P(y=1) in [0, 1] for classification, but an unbounded mean(y) for regression --
-    # a hardcoded [-0.02, 1.05] y-limit clips or flattens a regression target's actual range into an
-    # unreadable near-horizontal line. Let matplotlib auto-scale to the data for regression; keep the
-    # classification convention (small padding around the valid [0, 1] rate range) unchanged.
+    # target_rate is P(y=1) in [0, 1] for classification, but an unbounded mean(y) for regression -- a hardcoded [-0.02, 1.05] y-limit clips or flattens a regression
+    # target's actual range into an unreadable near-horizontal line. Let matplotlib auto-scale to the data for regression; keep the classification convention (small
+    # padding around the valid [0, 1] rate range) unchanged.
     if result.target_type != "regression":
         ax.set_ylim(-0.02, 1.05)
     ax.set_xlabel(f"{result.timestamp_col} ({result.granularity})")

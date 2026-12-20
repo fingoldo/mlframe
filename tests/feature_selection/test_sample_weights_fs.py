@@ -5,11 +5,9 @@ Pre-fix:
 - ``_phase_train_one_target`` never forwarded the flag into ``_build_pre_pipelines``, so the
   marker ``_mlframe_use_sample_weights_in_fs_`` was always stamped False.
 - ``_passthrough_cols_fit_transform`` ignored ``sample_weight`` and only forwarded ``groups``.
-- The pre-pipeline LRU cache key omitted ``sample_weight``, so weight-aware fits collided
-  with uniform-weight fits across weight schemas.
+- The pre-pipeline LRU cache key omitted ``sample_weight``, so weight-aware fits collided with uniform-weight fits across weight schemas.
 
-Post-fix the marker is honoured by ``_call_fit`` and the cache key folds sample_weight when
-the marker is True.
+Post-fix the marker is honoured by ``_call_fit`` and the cache key folds sample_weight when the marker is True.
 """
 
 from __future__ import annotations
@@ -23,8 +21,7 @@ import pytest
 
 @pytest.mark.fast
 def test_passthrough_forwards_sample_weight_when_marker_set():
-    """A selector marked with ``_mlframe_use_sample_weights_in_fs_=True`` MUST receive
-    ``sample_weight`` in its fit kwargs when one is supplied."""
+    """A selector marked with ``_mlframe_use_sample_weights_in_fs_=True`` MUST receive ``sample_weight`` in its fit kwargs when one is supplied."""
     from mlframe.training.pipeline._pipeline_helpers import _passthrough_cols_fit_transform
 
     captured: dict = {}
@@ -59,8 +56,7 @@ def test_passthrough_forwards_sample_weight_when_marker_set():
 
 @pytest.mark.fast
 def test_passthrough_skips_sample_weight_when_marker_unset():
-    """Default-OFF: when the selector is NOT marked weight-aware, sample_weight is NOT forwarded
-    so the FS cache stays valid across weight schemas."""
+    """Default-OFF: when the selector is NOT marked weight-aware, sample_weight is NOT forwarded so the FS cache stays valid across weight schemas."""
     from mlframe.training.pipeline._pipeline_helpers import _passthrough_cols_fit_transform
 
     captured: dict = {}
@@ -91,8 +87,7 @@ def test_passthrough_skips_sample_weight_when_marker_unset():
 
 @pytest.mark.fast
 def test_build_pre_pipelines_stamps_marker_when_flag_true():
-    """``_build_pre_pipelines(use_sample_weights_in_fs=True)`` stamps the marker on the MRMR
-    instance so the downstream fit driver knows to forward weights."""
+    """``_build_pre_pipelines(use_sample_weights_in_fs=True)`` stamps the marker on the MRMR instance so the downstream fit driver knows to forward weights."""
     pytest.importorskip("mlframe.feature_selection.filters")
 
     from mlframe.training.core._setup_helpers import _build_pre_pipelines

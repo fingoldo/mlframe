@@ -1,8 +1,7 @@
 """Unit tests for slice-stable ES integration in ``UniversalCallback``.
 
-The booster-specific subclasses (LightGBMCallback / XGBoostCallback / CatBoostCallback) only
-add the boilerplate that converts the booster-native eval payload into ``metric_history``;
-all the slice-stable decision logic lives in the base class and is what we exercise here.
+The booster-specific subclasses (LightGBMCallback / XGBoostCallback / CatBoostCallback) only add the boilerplate that converts the booster-native eval payload
+into ``metric_history``; all the slice-stable decision logic lives in the base class and is what we exercise here.
 
 Covers:
   - patience auto-bump via ``effective_patience``
@@ -122,9 +121,8 @@ def test_slice_aggregate_t_lcb_pushes_penalty_up_for_min() -> None:
 
 
 def test_slice_skip_when_shard_missing_value() -> None:
-    """If a shard's history is shorter than monitor_dataset's, the aggregator returns None and
-    the callback skips the decision (legacy single-val fallback would mix scales — see comment
-    in ``should_stop``)."""
+    """If a shard's history is shorter than monitor_dataset's, the aggregator returns None and the callback skips the decision (legacy single-val fallback would mix
+    scales — see comment in ``should_stop``)."""
     cb = _build_cb(patience=2, mode="min", slice_k=3)
     # monitor has 2 values, one shard has only 1 -> aggregator returns None -> should_stop False
     cb.metric_history = {
@@ -187,9 +185,8 @@ def test_slice_dataset_names_override() -> None:
 
 
 def test_slice_diagnostic_only_skips_patience_bump_and_aggregator_drive() -> None:
-    """In ``slice_diagnostic_only=True`` mode the callback logs per-shard history but ES
-    decision reads single-val (legacy path). patience stays unbumped; the aggregate isn't
-    consulted for stop logic.
+    """In ``slice_diagnostic_only=True`` mode the callback logs per-shard history but ES decision reads single-val (legacy path). patience stays unbumped; the
+    aggregate isn't consulted for stop logic.
     """
     cb = UniversalCallback(
         patience=10,

@@ -1,10 +1,9 @@
 """The never-empty raw re-attach must not act on an unavailable subsumption verdict (mrmr_audit_2026-09-14 NUM-18).
 
-When only engineered features survive, MRMR re-attaches one raw operand as a stand-in, restricted to operands the conditional-redundancy
-verdict does NOT judge subsumed by the engineered child (``a`` in ``a**2/b`` is subsumed and must not come back). On any failure the verdict
-became an empty set at debug, which made EVERY operand eligible: the re-attach then resurrected exactly the operand the check exists to
-exclude. The ``emit_both`` policy (no restriction) was signalled by raising and catching a ``RuntimeError``, so a genuine failure and the
-policy were indistinguishable.
+When only engineered features survive, MRMR re-attaches one raw operand as a stand-in, restricted to operands the conditional-redundancy verdict does NOT judge
+subsumed by the engineered child (``a`` in ``a**2/b`` is subsumed and must not come back). On any failure the verdict became an empty set at debug, which made
+EVERY operand eligible: the re-attach then resurrected exactly the operand the check exists to exclude. The ``emit_both`` policy (no restriction) was signalled
+by raising and catching a ``RuntimeError``, so a genuine failure and the policy were indistinguishable.
 """
 
 from __future__ import annotations

@@ -1,8 +1,7 @@
 """Coverage-targeted tests for ``mlframe.feature_selection.filters.feature_engineering``.
 
 Exercises:
-- ``create_unary_transformations`` presets ("minimal" / "medium" / "maximal")
-  including the special-function families (polygamma_0/1/2, struve0/1/2, jv0/1/2).
+- ``create_unary_transformations`` presets ("minimal" / "medium" / "maximal") including the special-function families (polygamma_0/1/2, struve0/1/2, jv0/1/2).
 - ``create_binary_transformations`` presets ("minimal" / "medium" / "maximal").
 - ``UNARY_INPUT_CONSTRAINTS`` module-level dict (keys + tag vocab).
 - ``get_existing_feature_name`` / ``get_new_feature_name`` formatters.
@@ -10,8 +9,7 @@ Exercises:
 - ``check_prospective_fe_pairs`` happy path with multiple unary x binary combos.
 - ``njit_functions_dict`` exception path (compilation-incompatible funcs are skipped).
 
-The hot paths through ``check_prospective_fe_pairs`` are driven by mocked-out
-``mi_direct`` / ``discretize_array`` substitutes to keep the test light; we
+The hot paths through ``check_prospective_fe_pairs`` are driven by mocked-out ``mi_direct`` / ``discretize_array`` substitutes to keep the test light; we
 exercise the per-pair / per-binary inner loop without booting full MRMR.
 """
 
@@ -46,8 +44,7 @@ class TestUnaryTransformationsPresets:
     @pytest.mark.fast
     def test_minimal_preset_is_workhorse_set(self):
         # The "minimal" preset is a non-degenerate workhorse set (NOT identity-only):
-        # it must carry enough building blocks to engineer common signals like
-        # sqr(a)/b or log(c)*sin(d) on default MRMR settings.
+        # it must carry enough building blocks to engineer common signals like sqr(a)/b or log(c)*sin(d) on default MRMR settings.
         """Minimal preset is workhorse set."""
         unary = create_unary_transformations(preset="minimal")
         assert set(unary.keys()) == {
@@ -99,9 +96,8 @@ class TestUnaryTransformationsPresets:
         assert medium, "nothing to check: the loop below would pass without running"
         for k in medium:
             assert k in maximal
-        # Maximal-only names per the module docstring / source
-        # GPU-DISABLED(restore): grad1, grad2, dawsn temporarily removed from the catalog for the full-GPU
-        # residency build (2026-06-21) -- re-add them here when the catalog lines are uncommented.
+        # Maximal-only names per the module docstring / source GPU-DISABLED(restore): grad1, grad2, dawsn temporarily removed from the catalog for the full-GPU residency
+        # build (2026-06-21) -- re-add them here when the catalog lines are uncommented.
         for k in (
             "sinc",
             "cos",
@@ -131,9 +127,8 @@ class TestUnaryTransformationsPresets:
             assert k in maximal, f"maximal preset missing '{k}'"
 
     def test_polygamma_struve_jv_orders_distinct(self):
-        """Each integer order produces materially different output --
-        guards against a captured-loop-variable bug where every closure
-        ended up calling sp.polygamma(2, x)."""
+        """Each integer order produces materially different output -- guards against a captured-loop-variable bug where every closure ended up calling sp.polygamma(2,
+        x)."""
         maximal = create_unary_transformations(preset="maximal")
         x = np.linspace(0.5, 3.0, 7, dtype=np.float64)
 
@@ -155,8 +150,7 @@ class TestBinaryTransformationsPresets:
     """Groups tests covering TestBinaryTransformationsPresets."""
     @pytest.mark.fast
     def test_minimal_keys(self):
-        # minimal carries the six arithmetic workhorses, including div + sub
-        # (their prior absence from every tier was the FE regression).
+        # minimal carries the six arithmetic workhorses, including div + sub (their prior absence from every tier was the FE regression).
         """Minimal keys."""
         binary = create_binary_transformations(preset="minimal")
         assert set(binary.keys()) == {"mul", "add", "sub", "div", "max", "min"}
@@ -294,13 +288,11 @@ class TestNjitFunctionsDictExceptions:
     """Groups tests covering TestNjitFunctionsDictExceptions."""
     @pytest.mark.fast
     def test_uncompilable_function_left_intact(self):
-        """A function numba can't compile must remain callable from the registry
-        rather than be removed -- the try/except in ``njit_functions_dict``
-        swallows the compile error silently."""
+        """A function numba can't compile must remain callable from the registry rather than be removed -- the try/except in ``njit_functions_dict`` swallows the compile
+        error silently."""
 
         def python_only(x, y):
-            # Use a feature numba refuses to compile in nopython mode (e.g. a
-            # dict-of-lists construction that touches reflected types).
+            # Use a feature numba refuses to compile in nopython mode (e.g. a dict-of-lists construction that touches reflected types).
             """Python only."""
             return {str(int(v)): [v + 1] for v in (x, y)}
 
@@ -312,9 +304,8 @@ class TestNjitFunctionsDictExceptions:
         assert callable(registry["weird"]) and callable(registry["ok"])
 
     def test_exceptions_list_skips_named_funcs(self):
-        """Entries listed in ``exceptions`` are kept as plain Python (verifiable
-        because their __name__ matches the original lambda after we wrap with
-        a uniquely-named function)."""
+        """Entries listed in ``exceptions`` are kept as plain Python (verifiable because their __name__ matches the original lambda after we wrap with a uniquely-named
+        function)."""
 
         def keep_me(x):
             """Keep me."""
@@ -333,8 +324,7 @@ class TestNjitFunctionsDictExceptions:
 
 
 class TestComputePairsMis:
-    """``compute_pairs_mis`` populates ``cached_MIs`` for every singleton and
-    promotes pairs whose individual-MI sum clears a threshold."""
+    """``compute_pairs_mis`` populates ``cached_MIs`` for every singleton and promotes pairs whose individual-MI sum clears a threshold."""
 
     @pytest.fixture
     def synthetic_dataset(self):
@@ -435,13 +425,11 @@ class TestComputePairsMis:
     def test_pair_mi_cached_regardless_of_prevalence_gate(self, synthetic_dataset):
         """T3#24 Pack #5 pair-MI cache regression.
 
-        When the computed pair-MI fails the prevalence gate, pre-fix code dropped it on the floor.
-        Pack #5's adaptive retry with relaxed ``fe_min_pair_mi_prevalence`` then RE-COMPUTED the same pair.
-        Post-fix: every computed pair MI is cached so retry sees a hit.
+        When the computed pair-MI fails the prevalence gate, pre-fix code dropped it on the floor. Pack #5's adaptive retry with relaxed ``fe_min_pair_mi_prevalence``
+        then RE-COMPUTED the same pair. Post-fix: every computed pair MI is cached so retry sees a hit.
 
-        Reproduction strategy: monkey-patch ``mi_direct`` to count calls. Run pass 1 with
-        impossibly-high prevalence (every pair fails the gate). Then run pass 2 with prevalence=0
-        on the SAME cache and verify NO additional pair-MI calls happened.
+        Reproduction strategy: monkey-patch ``mi_direct`` to count calls. Run pass 1 with impossibly-high prevalence (every pair fails the gate). Then run pass 2 with
+        prevalence=0 on the SAME cache and verify NO additional pair-MI calls happened.
         """
         from mlframe.feature_selection.filters import feature_engineering as fe_mod
         from mlframe.feature_selection.filters.info_theory import merge_vars
@@ -501,8 +489,7 @@ class TestComputePairsMis:
             for p in pairs:
                 assert p in cached_MIs, f"pair {p} MI must be cached after compute regardless of prevalence; got cached_MIs keys: {sorted(cached_MIs.keys())}"
 
-            # Pass 2: relaxed prevalence on same cache. Pre-fix code would recompute;
-            # post-fix code hits cache and does NO new pair-MI calls.
+            # Pass 2: relaxed prevalence on same cache. Pre-fix code would recompute; post-fix code hits cache and does NO new pair-MI calls.
             compute_pairs_mis(
                 all_pairs=pairs,
                 data=data,
@@ -530,9 +517,8 @@ class TestComputePairsMis:
 
 
 class TestCheckProspectiveFePairs:
-    """Drive the full ``check_prospective_fe_pairs`` loop end-to-end on a tiny
-    DataFrame so the per-pair / per-binary inner code (incl. NaN scrubbing,
-    leader selection, name formatting) is exercised."""
+    """Drive the full ``check_prospective_fe_pairs`` loop end-to-end on a tiny DataFrame so the per-pair / per-binary inner code (incl. NaN scrubbing, leader
+    selection, name formatting) is exercised."""
 
     @pytest.fixture
     def small_pandas_data(self):
@@ -554,9 +540,8 @@ class TestCheckProspectiveFePairs:
         from mlframe.feature_selection.filters.info_theory import merge_vars
 
         df = small_pandas_data
-        # Build a synthetic discrete dataset for the MI machinery to operate on.
-        # The MI evaluation inside ``check_prospective_fe_pairs`` walks ``classes_y``
-        # / ``freqs_y`` which we provide via merge_vars on a fake target.
+        # Build a synthetic discrete dataset for the MI machinery to operate on. The MI evaluation inside ``check_prospective_fe_pairs`` walks ``classes_y`` / ``freqs_y``
+        # which we provide via merge_vars on a fake target.
         from mlframe.feature_selection.filters.discretization import discretize_array
 
         data = np.column_stack(
@@ -615,8 +600,7 @@ class TestCheckProspectiveFePairs:
             times_spent=times_spent,
             verbose=0,
         )
-        # ``res`` keyed by raw_vars_pair; with our permissive prevalence threshold
-        # the pair should appear with at least one recommended feature.
+        # ``res`` keyed by raw_vars_pair; with our permissive prevalence threshold the pair should appear with at least one recommended feature.
         assert (0, 1) in res
         this_pair_features, _transformed_vals, _new_cols, _new_nbins, _messages = res[(0, 1)]
         # A list in buffer-column order: the MRMR FE step indexes the survivors by position and reads each entry's column index.
@@ -628,30 +612,22 @@ class TestCheckProspectiveFePairs:
         numeric-dtype filter had missed it) must be skipped, not fed into a binary ufunc.
 
         Reproduces a live CI failure (unsharded py3.14 full-suite job):
-        ``numpy._core._exceptions._UFuncBinaryResolutionError: ufunc 'multiply' cannot use operands
-        with types dtype('float32') and dtype('<M8[ns]')`` from
-        ``_pairs_emit.py::_emit_pair_features``'s external-validation tie-break loop, which fetches
-        ``_ext_factors_sorted = numeric_vars_to_consider - raw_vars_pair`` and feeds every entry
-        straight into ``binary_transformations`` (plain numpy ufuncs) via ``_extval_raw_col``. That
-        loop trusted ``numeric_vars_to_consider`` to already exclude every non-numeric column and had
-        no dtype guard of its own; ``_extval_raw_col``'s raw-operand branch now re-validates dtype at
-        the point of use and returns ``None`` (silently skipped, same contract as an unresolvable
-        engineered operand) for a non-numeric raw column.
+        ``numpy._core._exceptions._UFuncBinaryResolutionError: ufunc 'multiply' cannot use operands with types dtype('float32') and dtype('<M8[ns]')`` from
+        ``_pairs_emit.py::_emit_pair_features``'s external-validation tie-break loop, which fetches ``_ext_factors_sorted = numeric_vars_to_consider - raw_vars_pair``
+        and feeds every entry straight into ``binary_transformations`` (plain numpy ufuncs) via ``_extval_raw_col``. That loop trusted ``numeric_vars_to_consider`` to
+        already exclude every non-numeric column and had no dtype guard of its own; ``_extval_raw_col``'s raw-operand branch now re-validates dtype at the point of use
+        and returns ``None`` (silently skipped, same contract as an unresolvable engineered operand) for a non-numeric raw column.
 
-        This test drives ``check_prospective_fe_pairs`` directly (bypassing MRMR's own upstream
-        ``_non_numeric_column_indices`` filter) with a datetime64 column explicitly INCLUDED in
-        ``numeric_vars_to_consider`` -- simulating exactly the leaked-pool state CI hit -- and two
-        binary transforms that always agree bit-for-bit (``mul``/``mul2``), which forces the
-        external-validation tie-break loop to actually run (a unique MI leader skips it, see the
-        ``_ev_configs`` hoist comment in ``_pairs_emit.py``). Verified empirically: raises the exact
-        ``UFuncTypeError`` above on the pre-fix code, passes cleanly here post-fix.
+        This test drives ``check_prospective_fe_pairs`` directly (bypassing MRMR's own upstream ``_non_numeric_column_indices`` filter) with a datetime64 column
+        explicitly INCLUDED in ``numeric_vars_to_consider`` -- simulating exactly the leaked-pool state CI hit -- and two binary transforms that always agree
+        bit-for-bit (``mul``/``mul2``), which forces the external-validation tie-break loop to actually run (a unique MI leader skips it, see the ``_ev_configs`` hoist
+        comment in ``_pairs_emit.py``). Verified empirically: raises the exact ``UFuncTypeError`` above on the pre-fix code, passes cleanly here post-fix.
         """
         from mlframe.feature_selection.filters.info_theory import merge_vars
 
-        # RandomState (not default_rng) + this exact draw order: verified empirically to admit the
-        # (0, 1) pair (clearing fe_min_engineered_mi_prevalence) so the external-validation tie-break
-        # loop -- the one that leaked "ts" -- actually runs; a different RNG can reject the pair
-        # earlier and never exercise the guarded code path at all.
+        # RandomState (not default_rng) + this exact draw order: verified empirically to admit the (0, 1) pair (clearing fe_min_engineered_mi_prevalence) so the
+        # external-validation tie-break loop -- the one that leaked "ts" -- actually runs; a different RNG can reject the pair earlier and never exercise the guarded code
+        # path at all.
         rng = np.random.RandomState(0)
         n = 200
         a = (rng.rand(n) * 10).astype(np.float32)

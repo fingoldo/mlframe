@@ -1,22 +1,15 @@
 """Purged + embargoed forward-walk time-series CV for temporal composite workflows.
 
-The M6 time-aware discovery / OOF path needs an honest cross-validator for
-autocorrelated, overlapping-label series. Plain ``KFold`` (or even sklearn's
-``TimeSeriesSplit``) leaks signal across the train/test boundary: when a label
-is built from a *window* of future rows (returns over the next ``h`` steps,
-rolling aggregates, lead targets) the last train rows and the first test rows
-share overlapping label windows, so the model "sees" the test answer through
+The M6 time-aware discovery / OOF path needs an honest cross-validator for autocorrelated, overlapping-label series. Plain ``KFold`` (or even sklearn's
+``TimeSeriesSplit``) leaks signal across the train/test boundary: when a label is built from a *window* of future rows (returns over the next ``h`` steps,
+rolling aggregates, lead targets) the last train rows and the first test rows share overlapping label windows, so the model "sees" the test answer through
 adjacency. The Lopez de Prado purged-CV pattern fixes this with two gaps:
 
-* **PURGE** -- drop the train rows whose label window overlaps the test window
-  (``purge`` rows immediately *before* each test fold).
-* **EMBARGO** -- skip a fraction of rows immediately *after* each test fold so
-  serial-correlation leakage from test->next-train is removed.
+* **PURGE** -- drop the train rows whose label window overlaps the test window (``purge`` rows immediately *before* each test fold).
+* **EMBARGO** -- skip a fraction of rows immediately *after* each test fold so serial-correlation leakage from test->next-train is removed.
 
-This module is pure numpy index math: it never touches / copies the frame, so a
-100+ GB carrier is fine. The splitter is sklearn-compatible (``.split(X)`` ->
-``(train_idx, test_idx)``, ``.get_n_splits()``) and so can be passed straight
-through as the discovery ``cv_splitter`` (see ``forward_stepwise``) or used to
+This module is pure numpy index math: it never touches / copies the frame, so a 100+ GB carrier is fine. The splitter is sklearn-compatible (``.split(X)`` ->
+``(train_idx, test_idx)``, ``.get_n_splits()``) and so can be passed straight through as the discovery ``cv_splitter`` (see ``forward_stepwise``) or used to
 carve the conformal/OOF holdout (held-out rows ONLY, never train rows).
 """
 
@@ -39,37 +32,28 @@ __all__ = [
 class PurgedTimeSeriesSplit:
     """Forward-walk CV with a purge gap and an embargo, sklearn-splitter shaped.
 
-    Rows are assumed to be in chronological order (index ``i`` is earlier than
-    ``i+1``). Each split is a contiguous expanding (or rolling) train block
-    followed -- after a ``purge`` gap -- by a contiguous test block. Rows in the
-    purge gap and in the embargo after the test fold are excluded from train, so
-    no train sample shares a label window or short-range autocorrelation with the
-    test fold it is scored against.
+    Rows are assumed to be in chronological order (index ``i`` is earlier than ``i+1``). Each split is a contiguous expanding (or rolling) train block followed --
+    after a ``purge`` gap -- by a contiguous test block. Rows in the purge gap and in the embargo after the test fold are excluded from train, so no train sample
+    shares a label window or short-range autocorrelation with the test fold it is scored against.
 
     Parameters
     ----------
     n_splits
         Number of forward-walk folds (>= 2).
     purge
-        Number of rows immediately before each test fold dropped from the train
-        block (the label-window overlap guard). ``0`` disables purging.
+        Number of rows immediately before each test fold dropped from the train block (the label-window overlap guard). ``0`` disables purging.
     embargo
-        Embargo applied after each test fold, removed from any *later* train
-        rows. ``float`` in ``[0, 1)`` -> fraction of ``n_samples``; ``int`` >= 1
-        -> absolute row count. ``0`` disables the embargo.
+        Embargo applied after each test fold, removed from any *later* train rows. ``float`` in ``[0, 1)`` -> fraction of ``n_samples``; ``int`` >= 1 -> absolute row
+        count. ``0`` disables the embargo.
     max_train_size
-        If set, the train block is capped to the most-recent ``max_train_size``
-        rows (rolling window instead of expanding). ``None`` = expanding.
+        If set, the train block is capped to the most-recent ``max_train_size`` rows (rolling window instead of expanding). ``None`` = expanding.
     test_size
-        Fixed test-fold size. ``None`` -> ``n_samples // (n_splits + 1)``
-        (sklearn ``TimeSeriesSplit`` convention), folds walk forward by that
-        amount.
+        Fixed test-fold size. ``None`` -> ``n_samples // (n_splits + 1)`` (sklearn ``TimeSeriesSplit`` convention), folds walk forward by that amount.
 
     Notes
     -----
-    No frame copy: ``split`` only reads ``len(X)`` (or ``n_samples``) and emits
-    integer index arrays. Pass those to ``X.iloc[...]`` / ``X.filter(...)`` at
-    the call site in the frame-native way.
+    No frame copy: ``split`` only reads ``len(X)`` (or ``n_samples``) and emits integer index arrays. Pass those to ``X.iloc[...]`` / ``X.filter(...)`` at the call
+    site in the frame-native way.
     """
 
     def __init__(
@@ -132,9 +116,8 @@ class PurgedTimeSeriesSplit:
     ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
         """Yield ``(train_idx, test_idx)`` integer arrays, forward in time.
 
-        ``X`` is read only for its row count; pass ``n_samples`` to split a known
-        length without a frame. ``y`` / ``groups`` accepted for sklearn API
-        compatibility and ignored.
+        ``X`` is read only for its row count; pass ``n_samples`` to split a known length without a frame. ``y`` / ``groups`` accepted for sklearn API compatibility and
+        ignored.
         """
         n = self._resolve_n_samples(X, n_samples)
         n_folds = self.n_splits + 1
@@ -149,9 +132,8 @@ class PurgedTimeSeriesSplit:
         indices = np.arange(n)
         test_size_eff = test_size
 
-        # Forward-walk test starts: place n_splits test blocks ending at n.
-        # Mirror TimeSeriesSplit when test_size is default: first test starts at
-        # n - n_splits*test_size; otherwise evenly space within [test_size, n].
+        # Forward-walk test starts: place n_splits test blocks ending at n. Mirror TimeSeriesSplit when test_size is default: first test starts at n - n_splits*test_size;
+        # otherwise evenly space within [test_size, n].
         if self.test_size is None:
             test_starts: list[int] = list(range(test_size, n - test_size + 1, test_size))[-self.n_splits :]
         else:
@@ -166,14 +148,10 @@ class PurgedTimeSeriesSplit:
             if test_idx.size == 0:
                 continue
 
-            # Train = everything strictly before the test fold, minus the purge
-            # gap directly preceding it (label-window overlap guard), minus the
-            # embargo shadow that trails the immediately-preceding test fold.
-            # In a forward walk the train block is the prefix [:train_stop]; the
-            # nearest earlier test fold ends at (test_start - test_size) and its
-            # embargo extends emb rows beyond that. Both the purge and that
-            # embargo sit at the tail of this prefix, so cutting the prefix at
-            # (test_start - purge - embargo) removes both exactly.
+            # Train = everything strictly before the test fold, minus the purge gap directly preceding it (label-window overlap guard), minus the embargo shadow that trails
+            # the immediately-preceding test fold. In a forward walk the train block is the prefix [:train_stop]; the nearest earlier test fold ends at (test_start -
+            # test_size) and its embargo extends emb rows beyond that. Both the purge and that embargo sit at the tail of this prefix, so cutting the prefix at (test_start -
+            # purge - embargo) removes both exactly.
             gap = self.purge + emb
             train_stop = max(test_start - gap, 0)
             train_idx = indices[:train_stop]
@@ -194,10 +172,8 @@ def make_purged_cv(
     max_train_size: int | None = None,
     test_size: int | None = None,
 ) -> PurgedTimeSeriesSplit:
-    """Thin factory: build a :class:`PurgedTimeSeriesSplit` for the discovery
-    ``cv_splitter`` slot (``forward_stepwise``/``_auto_chain``). Kept as a named
-    helper so callers can wire a purged CV without importing the class directly
-    and so default purge/embargo policy can evolve in one place.
+    """Thin factory: build a :class:`PurgedTimeSeriesSplit` for the discovery ``cv_splitter`` slot (``forward_stepwise``/``_auto_chain``). Kept as a named helper so
+    callers can wire a purged CV without importing the class directly and so default purge/embargo policy can evolve in one place.
     """
     return PurgedTimeSeriesSplit(
         n_splits=n_splits,
@@ -217,14 +193,11 @@ def purged_oof_holdout(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Carve a single forward, leakage-guarded (train_idx, holdout_idx) split.
 
-    The most-recent ``holdout_frac`` of rows become the honest held-out / OOF
-    block (the model never sees them); the rows before it, minus the purge gap
-    AND the embargo shadow, become train. Use for conformal calibration / the
-    OOF holdout on a temporal series where a random split would leak via
-    adjacency. Pure index math -- no frame copy.
+    The most-recent ``holdout_frac`` of rows become the honest held-out / OOF block (the model never sees them); the rows before it, minus the purge gap AND the
+    embargo shadow, become train. Use for conformal calibration / the OOF holdout on a temporal series where a random split would leak via adjacency. Pure index
+    math -- no frame copy.
 
-    Returns ``(train_idx, holdout_idx)`` with **no overlap** and a guaranteed
-    ``purge + embargo`` gap between the last train row and the first holdout row.
+    Returns ``(train_idx, holdout_idx)`` with **no overlap** and a guaranteed ``purge + embargo`` gap between the last train row and the first holdout row.
     """
     n = int(n_samples)
     if n < 2:

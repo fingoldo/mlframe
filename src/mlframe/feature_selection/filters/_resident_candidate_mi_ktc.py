@@ -1,16 +1,14 @@
 """MANDATE-1/2 KTC crossover for the resident-GPU FE-gate candidate-MI path.
 
-Gates ``_resident_candidate_mi.best_existing_op_mi_resident`` (resident GPU candidate-gen + plug-in MI) against
-the host ``_plugin_mi_classif_batch_njit`` it replaces. Per ``feedback_use_kernel_tuning_cache_for_gpu`` the
-engage/skip decision is NOT a hardcoded k threshold: a ``kernel_tuner`` sweeps both paths over an (n, k) grid
-and records, per region, which is faster. The resident path engages only where MEASURED faster; otherwise the
-caller stays on the exact njit batch-MI.
+Gates ``_resident_candidate_mi.best_existing_op_mi_resident`` (resident GPU candidate-gen + plug-in MI) against the host ``_plugin_mi_classif_batch_njit`` it
+replaces. Per ``feedback_use_kernel_tuning_cache_for_gpu`` the engage/skip decision is NOT a hardcoded k threshold: a ``kernel_tuner`` sweeps both paths over an
+(n, k) grid and records, per region, which is faster. The resident path engages only where MEASURED faster; otherwise the caller stays on the exact njit
+batch-MI.
 
-HONEST EXPECTATION (GTX 1050 Ti, 6 SMs): the resident plug-in-MI crossover is ~k>=100 @ n=100k (the F2 gate
-calls are k<=18-dominated), so on THIS card the sweep keeps small-k on CPU (the per-launch+sync overhead loses
-sub-crossover) and selects the resident path for large-k / on stronger GPUs / larger p. The two paths are
-selection-equivalent (percentile-edge vs rank binning, the approved FE-PAIR trade), so the sweep's equivalence
-tol is loosened accordingly and it ranks by WALL.
+HONEST EXPECTATION (GTX 1050 Ti, 6 SMs): the resident plug-in-MI crossover is ~k>=100 @ n=100k (the F2 gate calls are k<=18-dominated), so on THIS card the
+sweep keeps small-k on CPU (the per-launch+sync overhead loses sub-crossover) and selects the resident path for large-k / on stronger GPUs / larger p. The two
+paths are selection-equivalent (percentile-edge vs rank binning, the approved FE-PAIR trade), so the sweep's equivalence tol is loosened accordingly and it
+ranks by WALL.
 
 CPU/no-cupy host: the sweep never runs, ``.choose()`` returns "njit", and the caller takes the exact host path.
 """
@@ -26,9 +24,8 @@ from ._ktc_fallback import selection_view
 
 logger = logging.getLogger(__name__)
 
-# (n, k) grid. k spans the F2 gate distribution (small-k k~16) up to the wide orth-univariate / large-screen
-# regimes (k>=128) where the resident gen+MI amortises its launch. The default fallback keeps the un-tuned
-# host path (njit) - the resident path is OPT-IN-BY-MEASUREMENT only, never the un-tuned default.
+# (n, k) grid. k spans the F2 gate distribution (small-k k~16) up to the wide orth-univariate / large-screen regimes (k>=128) where the resident gen+MI amortises
+# its launch. The default fallback keeps the un-tuned host path (njit) - the resident path is OPT-IN-BY-MEASUREMENT only, never the un-tuned default.
 _RESCAND_SWEEP_N_SAMPLES = [50_000, 100_000, 300_000]
 _RESCAND_SWEEP_K = [16, 64, 128, 256]
 _RESCAND_SALT = 2  # 2: the sweep compares the selection view (best candidates) at the strict tolerance
@@ -37,13 +34,11 @@ _RESCAND_SALT = 2  # 2: the sweep compares the selection view (best candidates) 
 def rescand_use_resident(n: int, k: int, *, operands: object = None) -> bool:
     """Per-host engage decision for the resident-GPU candidate-MI path, from the kernel_tuning_cache.
 
-    Returns ``True`` (use the resident GPU gen+MI) only on a measured-faster cache hit; ``False`` on a miss /
-    no-cupy / lookup failure (caller stays on the exact host njit batch-MI). ``k`` snaps to the nearest swept
-    bucket. STRICT GPU mode (``MLFRAME_FE_GPU_STRICT=1``, diagnostic, default OFF) forces the resident path:
+    Returns ``True`` (use the resident GPU gen+MI) only on a measured-faster cache hit; ``False`` on a miss / no-cupy / lookup failure (caller stays on the exact
+    host njit batch-MI). ``k`` snaps to the nearest swept bucket. STRICT GPU mode (``MLFRAME_FE_GPU_STRICT=1``, diagnostic, default OFF) forces the resident path:
     the two binning schemes are selection-equivalent (the approved FE-PAIR trade)."""
-    # The global GPU opt-out outranks both the tuning cache and STRICT mode: a measured "resident is faster"
-    # verdict says nothing about a run that asked for no GPU at all. Checked live rather than through the
-    # memoised _cuda_usable() probe, which freezes whatever the environment said at its first call.
+    # The global GPU opt-out outranks both the tuning cache and STRICT mode: a measured "resident is faster" verdict says nothing about a run that asked for no GPU at
+    # all. Checked live rather than through the memoised _cuda_usable() probe, which freezes whatever the environment said at its first call.
     from ._gpu_policy import gpu_globally_disabled
 
     if gpu_globally_disabled():
@@ -66,9 +61,8 @@ def rescand_use_resident(n: int, k: int, *, operands: object = None) -> bool:
 
 
 def _make_rescand_inputs(dims: dict):
-    """An (n, k) host double candidate matrix + an int64 y, shaped like a gate MI call. The two probe
-    variants score the SAME matrix (njit on host vs the resident GPU plug-in MI on its device copy), so the
-    crossover measured is gen-agnostic launch+MI vs njit - the dominant cost the gate routes."""
+    """An (n, k) host double candidate matrix + an int64 y, shaped like a gate MI call. The two probe variants score the SAME matrix (njit on host vs the resident GPU
+    plug-in MI on its device copy), so the crossover measured is gen-agnostic launch+MI vs njit - the dominant cost the gate routes."""
     n = int(dims["n_samples"])
     k = int(dims["k"])
     rng = np.random.default_rng(0)

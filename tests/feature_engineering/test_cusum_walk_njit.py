@@ -1,10 +1,8 @@
 """Regression: cusum_features njit walk is bit-identical to the prior Python loop.
 
-Pins that ``_cusum_walk_njit`` produces exactly the same float64 output as the
-original scalar Python Page-Hinkley walk (branch-dependent pos/neg resets) across
-scalar, NaN-containing, grouped, explicit-threshold and drift paths. ``seg_mean``
-is precomputed via ``np.nanmean`` in the wrapper so the reduction order matches,
-giving exact (max_abs == 0) identity, not just ~1e-9.
+Pins that ``_cusum_walk_njit`` produces exactly the same float64 output as the original scalar Python Page-Hinkley walk (branch-dependent pos/neg resets) across
+scalar, NaN-containing, grouped, explicit-threshold and drift paths. ``seg_mean`` is precomputed via ``np.nanmean`` in the wrapper so the reduction order
+matches, giving exact (max_abs == 0) identity, not just ~1e-9.
 """
 
 from __future__ import annotations
@@ -21,11 +19,9 @@ KEYS = ("cusum_pos", "cusum_neg", "rows_since_reset", "n_resets_in_window")
 def _old_cusum(values, threshold=None, *, group_ids=None, drift=0.0):
     """Verbatim PRE-optimization pure-Python cusum_features.
 
-    Threshold auto-derivation is PER-GROUP (not one global value reused across every group) when
-    ``group_ids`` is given and ``threshold`` is ``None`` -- this reference was updated to match F8's fix
-    (audits/full_audit_2026-07-21/fe_top_a.md) once ``cusum_features`` itself stopped applying one shared,
-    potentially wrong-scale threshold across groups with different scales; a global-threshold reference here
-    would otherwise pin the exact bug that fix removed.
+    Threshold auto-derivation is PER-GROUP (not one global value reused across every group) when ``group_ids`` is given and ``threshold`` is ``None`` -- this
+    reference was updated to match F8's fix (audits/full_audit_2026-07-21/fe_top_a.md) once ``cusum_features`` itself stopped applying one shared, potentially
+    wrong-scale threshold across groups with different scales; a global-threshold reference here would otherwise pin the exact bug that fix removed.
     """
     arr = np.asarray(values, dtype=np.float64)
     n = arr.size

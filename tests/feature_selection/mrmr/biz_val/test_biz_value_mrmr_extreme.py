@@ -27,10 +27,7 @@ import pandas as pd
 class TestRareSynergyCombo:
     """Groups tests covering TestRareSynergyCombo."""
     def test_5pct_positive_with_2way_synergy(self):
-        """Realistic credit-risk style: 5% positive rate, defaults
-        triggered by INTERACTION (high_balance AND no_income), not
-        single features alone.
-        """
+        """Realistic credit-risk style: 5% positive rate, defaults triggered by INTERACTION (high_balance AND no_income), not single features alone."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(70)
@@ -59,8 +56,7 @@ class TestRareSynergyCombo:
                 fe_max_steps=0,
             ).fit(X, pd.Series(y_raw))
         names = list(sel.get_feature_names_out())
-        # Must surface BOTH balance and income (the interacting pair)
-        # or an engineered combination of them.
+        # Must surface BOTH balance and income (the interacting pair) or an engineered combination of them.
         has_both = "balance" in names and "income" in names
         has_combo = any(("balance" in n and "income" in n) for n in names)
         assert has_both or has_combo, f"rare+synergy missed; support={names}"
@@ -69,10 +65,7 @@ class TestRareSynergyCombo:
 class TestNoisyTargets:
     """Groups tests covering TestNoisyTargets."""
     def test_30pct_label_noise_signal_still_found(self):
-        """30% label flip noise on a clean linear target. Signal-to-
-        noise ratio drops drastically but MRMR should still find the
-        true signal.
-        """
+        """30% label flip noise on a clean linear target. Signal-to-noise ratio drops drastically but MRMR should still find the true signal."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(71)
@@ -95,15 +88,12 @@ class TestNoisyTargets:
             warnings.simplefilter("ignore")
             sel = MRMR(verbose=0).fit(X, pd.Series(y_noisy))
         names = list(sel.get_feature_names_out())
-        # Under 30% label noise MRMR recovers the signal via an engineered transform (relu / sign of ``signal``, which
-        # separates the thresholded noisy label better than the raw Gaussian column) rather than the raw ``signal``; the
-        # contract is that SOME selected feature is signal-derived, not that the raw name survives.
+        # Under 30% label noise MRMR recovers the signal via an engineered transform (relu / sign of ``signal``, which separates the thresholded noisy label better than
+        # the raw Gaussian column) rather than the raw ``signal``; the contract is that SOME selected feature is signal-derived, not that the raw name survives.
         assert any("signal" in n for n in names), f"30% label noise: signal lost (no signal-derived feature selected); support={names}"
 
     def test_noisy_xor_synergy(self):
-        """sign(x1*x2) target with 20% label noise. Synergy is
-        weakened but detectable at n=3000.
-        """
+        """sign(x1*x2) target with 20% label noise. Synergy is weakened but detectable at n=3000."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(72)
@@ -142,9 +132,7 @@ class TestNoisyTargets:
 class TestRegressionTargets:
     """Groups tests covering TestRegressionTargets."""
     def test_continuous_y_linear_signal(self):
-        """Continuous y = sig + noise. MRMR with binned y must still
-        find sig.
-        """
+        """Continuous y = sig + noise. MRMR with binned y must still find sig."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(73)
@@ -165,13 +153,10 @@ class TestRegressionTargets:
         assert "signal" in names, f"continuous regression target: signal missed; support={names}"
 
     def test_continuous_y_quadratic_signal(self):
-        """y = sig**2 + noise (non-monotone, SYMMETRIC domain). Raw ``signal`` is
-        ~uncorrelated with sig**2 (an even function -> Pearson/MI ~0), so the
-        DEFAULT univariate-basis FE (``fe_univariate_basis_enable``) recovers the
-        signal via a clean single-source basis feature (``signal__He2`` /
-        ``signal__T2`` ~ sig**2) rather than the raw column. This is the
-        univariate-basis win: pre-FE the raw column was the only candidate and the
-        signal was effectively missed; now a signal-derived feature is selected AND
+        """y = sig**2 + noise (non-monotone, SYMMETRIC domain). Raw ``signal`` is ~uncorrelated with sig**2 (an even function -> Pearson/MI ~0), so the DEFAULT
+        univariate-basis FE (``fe_univariate_basis_enable``) recovers the signal via a clean single-source basis feature (``signal__He2`` / ``signal__T2`` ~ sig**2)
+        rather than the raw column. This is the univariate-basis win: pre-FE the raw column was the only candidate and the signal was effectively missed; now a
+        signal-derived feature is selected AND
         recovers sig**2 at high |corr| (measured ~0.999). Pinned as the better
         behaviour, not the raw-column presence the old assertion expected."""
         from mlframe.feature_selection.filters.mrmr import MRMR
@@ -191,8 +176,7 @@ class TestRegressionTargets:
             warnings.simplefilter("ignore")
             sel = MRMR(verbose=0).fit(X, pd.Series(y_cont))
         names = list(sel.get_feature_names_out())
-        # The signal is recovered as the raw column OR a signal-derived feature
-        # (basis ``signal__He2`` or a functional form referencing ``signal``).
+        # The signal is recovered as the raw column OR a signal-derived feature (basis ``signal__He2`` or a functional form referencing ``signal``).
         sig_feats = [nm for nm in names if "signal" in nm]
         assert sig_feats, f"quadratic continuous target: signal not recovered (neither raw nor a signal-derived basis feature); support={names}"
         # ... and that recoverer actually captures sig**2 (the univariate win).
@@ -216,9 +200,7 @@ class TestRegressionTargets:
 class TestHeavyTailDistributions:
     """Groups tests covering TestHeavyTailDistributions."""
     def test_lognormal_signal_detected(self):
-        """Log-normal signal (right-skewed). After iter-6/9 quantile
-        dedup fix, the FD binner should handle outlier tails.
-        """
+        """Log-normal signal (right-skewed). After iter-6/9 quantile dedup fix, the FD binner should handle outlier tails."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(75)
@@ -239,9 +221,7 @@ class TestHeavyTailDistributions:
         assert "lognormal_sig" in names, f"log-normal signal missed; support={names}"
 
     def test_cauchy_signal_with_outliers(self):
-        """Cauchy distribution (infinite variance). Quantile binning
-        is more robust than uniform here.
-        """
+        """Cauchy distribution (infinite variance). Quantile binning is more robust than uniform here."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(76)
@@ -271,9 +251,7 @@ class TestHeavyTailDistributions:
 class TestMixedDtypes:
     """Groups tests covering TestMixedDtypes."""
     def test_numeric_plus_categorical_plus_datetime(self):
-        """Production-grade frame: float + int + categorical +
-        boolean. MRMR must handle each dtype gracefully.
-        """
+        """Production-grade frame: float + int + categorical + boolean. MRMR must handle each dtype gracefully."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(80)
@@ -373,9 +351,7 @@ class TestSmallN:
 class TestMultiClass:
     """Groups tests covering TestMultiClass."""
     def test_imbalanced_5class_target(self):
-        """5-class target with unbalanced class proportions
-        [40%, 30%, 15%, 10%, 5%]. MRMR must find the signal feature.
-        """
+        """5-class target with unbalanced class proportions [40%, 30%, 15%, 10%, 5%]. MRMR must find the signal feature."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(84)
@@ -428,9 +404,8 @@ class TestMultiClass:
 class TestConceptDrift:
     """Groups tests covering TestConceptDrift."""
     def test_distribution_shift_transform_still_works(self):
-        """Fit on one distribution, transform on shifted distribution.
-        Transform must not crash and must select the correct columns
-        by name (sklearn contract from iter-19/42 fixes).
+        """Fit on one distribution, transform on shifted distribution. Transform must not crash and must select the correct columns by name (sklearn contract from
+        iter-19/42 fixes).
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -473,9 +448,8 @@ class TestConceptDrift:
 class TestHarderClusterScenarios:
     """Groups tests covering TestHarderClusterScenarios."""
     def test_cluster_where_pc1_signal_beats_any_member(self):
-        """All cluster members are noisy reflections of latent;
-        individually each member's MI with y is ~0.3, but PC1 of
-        members has MI ~0.5. DCD should swap to PC1 aggregate.
+        """All cluster members are noisy reflections of latent; individually each member's MI with y is ~0.3, but PC1 of members has MI ~0.5. DCD should swap to PC1
+        aggregate.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -511,9 +485,7 @@ class TestHarderClusterScenarios:
 class TestFitTransformIdentity:
     """Groups tests covering TestFitTransformIdentity."""
     def test_fit_transform_equals_fit_then_transform(self):
-        """``fit_transform(X, y)`` MUST equal
-        ``fit(X, y).transform(X)`` bit-exact.
-        """
+        """``fit_transform(X, y)`` MUST equal ``fit(X, y).transform(X)`` bit-exact."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(88)

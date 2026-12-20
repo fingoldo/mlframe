@@ -1,9 +1,8 @@
 """Tests for per-query NDCG bootstrap CI (charts/ltr.py::bootstrap_ndcg_ci + panels).
 
 Covers: the percentile CI brackets the per-query mean, the vectorised (B, n_eff)
-gather is deterministic + degenerate-safe (0 / 1 query), the query cap bounds the
-per-resample gather, the NDCG_DIST / NDCG_BY_QSIZE panel titles carry the CI, and
-biz_value -- the CI narrows as the number of QUERIES grows (resampling the right unit).
+gather is deterministic + degenerate-safe (0 / 1 query), the query cap bounds the per-resample gather, the NDCG_DIST / NDCG_BY_QSIZE panel titles carry the CI,
+and biz_value -- the CI narrows as the number of QUERIES grows (resampling the right unit).
 """
 
 from __future__ import annotations
@@ -91,9 +90,8 @@ def test_ndcg_dist_title_carries_ci():
 def test_ndcg_by_qsize_title_and_bins_carry_ci():
     """Every bin still carries its interval -- as an error bar, not as text glued into the tick label.
 
-    The per-bin CI used to be appended to the CATEGORY name ("4-7 CI[0.97, 0.98]"), which made the x axis a
-    wall of numbers and put a statistic where the reader expects an identifier. It is drawn as an error bar
-    now, with the full wording on hover, so what this pins is that the interval is still THERE.
+    The per-bin CI used to be appended to the CATEGORY name ("4-7 CI[0.97, 0.98]"), which made the x axis a wall of numbers and put a statistic where the reader
+    expects an identifier. It is drawn as an error bar now, with the full wording on hover, so what this pins is that the interval is still THERE.
     """
     rels, scores, gids = _synth_ltr()
     panel = _ndcg_by_qsize_panel(rels, scores, gids, shared={})
@@ -111,10 +109,8 @@ def test_ndcg_by_qsize_title_and_bins_carry_ci():
 
 
 def test_biz_val_ci_narrows_with_query_count():
-    """Resampling QUERIES, the CI half-width must shrink ~1/sqrt(n_queries). Going from 200 to
-    3200 queries (16x) should cut the half-width by roughly sqrt(16)=4x. Floor: ratio >= 3.0
-    (below the ~4x theoretical, above bootstrap noise). A regression that resamples rows or a
-    fixed-width CI trips this."""
+    """Resampling QUERIES, the CI half-width must shrink ~1/sqrt(n_queries). Going from 200 to 3200 queries (16x) should cut the half-width by roughly sqrt(16)=4x.
+    Floor: ratio >= 3.0 (below the ~4x theoretical, above bootstrap noise). A regression that resamples rows or a fixed-width CI trips this."""
     rng = np.random.default_rng(11)
 
     def _half_width(nq):

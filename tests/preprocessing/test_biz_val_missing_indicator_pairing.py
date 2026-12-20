@@ -1,9 +1,8 @@
 """biz_value test for ``preprocessing.missing_indicator_pairing.impute_with_missing_indicator``.
 
 Synthetic: an MNAR (missing-not-at-random) feature where the FACT of missingness is predictive of the target,
-independent of the imputed value itself. Plain median-imputation-only discards that signal (every imputed row
-gets the identical fill value, indistinguishable from a genuinely-observed value near the median); the paired
-"was_missing" indicator recovers it.
+independent of the imputed value itself. Plain median-imputation-only discards that signal (every imputed row gets the identical fill value, indistinguishable
+from a genuinely-observed value near the median); the paired "was_missing" indicator recovers it.
 """
 
 from __future__ import annotations
@@ -22,9 +21,8 @@ def _make_mnar_dataset(n_rows: int, seed: int):
     rng = np.random.default_rng(seed)
     x = rng.normal(size=n_rows)
     is_missing = rng.random(n_rows) < 0.4
-    # x itself carries only WEAK signal; missingness is the DOMINANT predictor -- an imputation-only model
-    # (whose sole feature is x, identical fill value for every missing row) can only exploit the weak x signal
-    # and is blind to the strong missingness signal, while the paired indicator directly exposes it.
+    # x itself carries only WEAK signal; missingness is the DOMINANT predictor -- an imputation-only model (whose sole feature is x, identical fill value for every
+    # missing row) can only exploit the weak x signal and is blind to the strong missingness signal, while the paired indicator directly exposes it.
     p = np.where(is_missing, 0.85, 0.5 + 0.05 * np.sign(x))
     y = (rng.random(n_rows) < p).astype(np.int64)
     x_observed = x.copy()
@@ -92,10 +90,9 @@ def test_missing_indicator_pairing_rejects_unknown_strategy():
 
 
 def _make_grouped_income_dataset(n_rows: int, seed: int):
-    """Synthetic "income" whose true group-conditional median differs sharply by "region" -- region A's
-    typical income is ~30k, region B's is ~120k. Missingness is independent of region (MCAR within group),
-    so a single global median (blended across both regions, ~75k) is a poor fill for either region, while
-    the group-conditional median recovers each region's own typical value closely.
+    """Synthetic "income" whose true group-conditional median differs sharply by "region" -- region A's typical income is ~30k, region B's is ~120k. Missingness is
+    independent of region (MCAR within group), so a single global median (blended across both regions, ~75k) is a poor fill for either region, while the
+    group-conditional median recovers each region's own typical value closely.
     """
     rng = np.random.default_rng(seed)
     region = rng.integers(0, 2, size=n_rows)  # 0 -> "A" (low income), 1 -> "B" (high income)

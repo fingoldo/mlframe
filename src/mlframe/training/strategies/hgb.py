@@ -31,8 +31,7 @@ class HGBStrategy(ModelPipelineStrategy):
     requires_encoding = True  # pandas fallback path still needs encoding
     requires_imputation = False
     supports_polars = True
-    # sklearn HistGradientBoostingClassifier auto-detects multiclass from y dtype
-    # (no library kwarg needed). No native multilabel; uses MultiOutputClassifier.
+    # sklearn HistGradientBoostingClassifier auto-detects multiclass from y dtype (no library kwarg needed). No native multilabel; uses MultiOutputClassifier.
     supports_native_multiclass = True
 
     # HGB max_bins is capped at 255 in sklearn
@@ -46,20 +45,15 @@ class HGBStrategy(ModelPipelineStrategy):
     ) -> "pl.DataFrame":
         """Cast categorical columns for HGB compatibility, using leak-free
         ``pl.Enum`` (not ``pl.Categorical``) for the same reason XGB does:
-        polars 1.x's default global string cache makes every
-        ``pl.Categorical`` Series in the process share one growing
-        dictionary, so the column's physical codes drift across runs.
-        sklearn HGB reads the underlying integer codes directly when
-        the dtype reports as categorical, so cross-run code drift is a
-        latent pickle-reload hazard.
+        polars 1.x's default global string cache makes every ``pl.Categorical`` Series in the process share one growing dictionary, so the column's physical codes drift
+        across runs. sklearn HGB reads the underlying integer codes directly when the dtype reports as categorical, so cross-run code drift is a latent pickle-reload
+        hazard.
 
         - Cardinality <= 255: cast to ``pl.Enum`` (HGB auto-detects via from_dtype)
         - Cardinality > 255: ordinal-encode to ``pl.UInt32`` (treated as continuous)
 
-        ``category_map`` (preferred): a {col -> pl.Enum} dict the caller
-        builds from the union of train+val unique values via
-        ``build_polars_enum_map``. When supplied, train/val/test cast to
-        the SAME Enum so codes are consistent across splits.
+        ``category_map`` (preferred): a {col -> pl.Enum} dict the caller builds from the union of train+val unique values via ``build_polars_enum_map``. When supplied,
+        train/val/test cast to the SAME Enum so codes are consistent across splits.
         """
         import polars as pl
 
@@ -75,19 +69,16 @@ class HGBStrategy(ModelPipelineStrategy):
             return df
 
         casts = []
-        # track which cols use strict=False (test-side
-        # OOV-tolerant cast) so we can quantify cast-failure rate post-with_columns.
+        # track which cols use strict=False (test-side OOV-tolerant cast) so we can quantify cast-failure rate post-with_columns.
         _strict_false_cols: list[str] = []
         for col in existing:
             n_unique = df[col].n_unique()
             high_card = n_unique > self._MAX_CATEGORICAL_CARDINALITY
             if category_map is not None and col in category_map:
                 enum_dt = category_map[col]
-                # category_map is built from train+val UNION (test EXCLUDED, leak-free).
-                # Test rows therefore can carry values absent from the Enum's domain.
-                # Use strict=False so OOV values fall through to null rather than
-                # crash the lazy collect, matching the dict-alignment routine at
-                # core.py:2992 which also passes strict=False on the test split.
+                # category_map is built from train+val UNION (test EXCLUDED, leak-free). Test rows therefore can carry values absent from the Enum's domain. Use strict=False so
+                # OOV values fall through to null rather than crash the lazy collect, matching the dict-alignment routine at core.py:2992 which also passes strict=False on the
+                # test split.
                 _strict_false_cols.append(col)
                 if high_card:
                     casts.append(pl.col(col).cast(pl.String).cast(enum_dt, strict=False).to_physical().cast(pl.UInt32).alias(col))
@@ -109,8 +100,7 @@ class HGBStrategy(ModelPipelineStrategy):
                 casts.append(pl.col(col).cast(pl.String).cast(local_enum).alias(col))
 
         if casts:
-            # pre-cast null counts for strict=False columns;
-            # post-cast delta surfaces silent OOV-nulling.
+            # pre-cast null counts for strict=False columns; post-cast delta surfaces silent OOV-nulling.
             _null_pre = {c: int(df[c].null_count()) for c in _strict_false_cols if c in df.columns}
             df = df.with_columns(casts)
             if _null_pre:

@@ -1,27 +1,19 @@
 """Numba-only polynom-pair FE optimizer.
 
-Fully replaces the joblib + cma/optuna stack with one ``@njit(parallel=True)``
-kernel that:
+Fully replaces the joblib + cma/optuna stack with one ``@njit(parallel=True)`` kernel that:
 
-  1. ``prange`` over feature pairs - outer parallelism via numba threads
-     (no GIL, no joblib worker spawn, no pickle, no memmap).
-  2. Inside one pair: random batch + elitism + Gaussian perturbation,
-     fully njit, no Python decisions.
-  3. Inline polyeval (4 polynomial bases: Hermite / Legendre / Chebyshev /
-     Laguerre) dispatched by integer ``basis_id``.
-  4. Inline binary-function dispatch (6 funcs: mul / add / sub / div /
-     atan2 / log_abs_signed) by integer ``bf_id``.
-  5. Inline plugin MI for the single-column case (reuses the existing
-     numba-compiled ``_plugin_mi_classif_njit`` / ``_plugin_mi_regression_njit``).
+  1. ``prange`` over feature pairs - outer parallelism via numba threads (no GIL, no joblib worker spawn, no pickle, no memmap).
+  2. Inside one pair: random batch + elitism + Gaussian perturbation, fully njit, no Python decisions.
+  3. Inline polyeval (4 polynomial bases: Hermite / Legendre / Chebyshev / Laguerre) dispatched by integer ``basis_id``.
+  4. Inline binary-function dispatch (6 funcs: mul / add / sub / div / atan2 / log_abs_signed) by integer ``bf_id``.
+  5. Inline plugin MI for the single-column case (reuses the existing numba-compiled ``_plugin_mi_classif_njit`` / ``_plugin_mi_regression_njit``).
 
-Random draws (uniform sampling + Gaussian perturbation) are pre-
-generated outside numba and passed as flat streams so the inner kernel
-has no global RNG state to share across threads.
+Random draws (uniform sampling + Gaussian perturbation) are pre-generated outside numba and passed as flat streams so the inner kernel has no global RNG state
+to share across threads.
 
-EVALUATION-PARITY HISTORY: a budget-matched A/B
-(``_benchmarks/bench_polynom_optimizer_variants_ab.py``) caught this backend returning ``None`` on the
-cubic-inner hard case (``y = ((a**3 - 2a) * b > 0)``) that every reference-scored optimizer solved at
-mi=0.4813 - even with the known winner PLANTED into its warm seeds. Root cause was a THREE-way
+EVALUATION-PARITY HISTORY: a budget-matched A/B (``_benchmarks/bench_polynom_optimizer_variants_ab.py``) caught this backend returning ``None`` on the
+cubic-inner hard case (``y = ((a**3 - 2a) * b > 0)``) that every reference-scored optimizer solved at mi=0.4813 - even with the known winner PLANTED into its
+warm seeds. Root cause was a THREE-way
 evaluation divergence from ``_eval_coef_pair``: (1) BF_LOGABS computed ``sign(ab)*log1p(|ab|)`` instead
 of the reference sum-of-factor-logs; (2) BF_DIV used the sign-breaking ``a/(|b|+1e-9)`` instead of
 ``_safe_div``'s exact sign-preserving divide; (3) the L2 penalty was the RAW ``lambda*s`` instead of the
@@ -29,12 +21,9 @@ saturating ``lambda*s/(s+1)`` default - suppressing exactly the high-||c|| solut
 regime exists to admit. All three fixed to bit-parity (see ``test_numba_bf_dispatch_parity.py`` and the
 planted-winner regression test); the kernel now recovers the same mi=0.4813 logabs winner.
 
-Public entry point: ``run_numba_kernel_search`` - single-pair drop-in
-matching the ``_run_cma_search`` / ``_run_random_batch_search`` return
-shape. The full multi-pair kernel is exposed via
-``optimize_all_pairs_numba_kernel`` for callers that can hand over
-all pair data at once (the polynom-pair FE dispatch loop is the
-target consumer).
+Public entry point: ``run_numba_kernel_search`` - single-pair drop-in matching the ``_run_cma_search`` / ``_run_random_batch_search`` return shape. The full
+multi-pair kernel is exposed via ``optimize_all_pairs_numba_kernel`` for callers that can hand over all pair data at once (the polynom-pair FE dispatch loop is
+the target consumer).
 
 Device twin and choice: the default optimizer of the pair search (``fe_optimizer="cupy_kernel"``) is the generation-batched device twin of this kernel,
 ``_cupy_polynom_optimizer`` (``run_cupy_kernel_search``: two cuBLAS GEMMs per generation, the fused ``bf_apply`` kernel, the radix-edge binner and ``mi_from_codes_tile``), and the per-host choice
@@ -44,15 +33,10 @@ pair against 0.149 s for the device twin, because ``prange`` runs over pairs and
 search is the candidate scratch, a column block of ``batch_size`` candidate columns of ``n`` rows per pair, so it is bounded by the batch and not by the number of trials.
 
 Limitations:
-  - Factory bases (RBF, Sigmoid) with Python preprocess closures NOT
-    supported - falls back to caller.
-  - BLAS GEMV fastpath (B_a / B_b precomputed basis matrices) NOT
-    supported - uses inlined Horner via the existing serial @njit
-    polyeval routines.
-  - ``eval_pair_fn`` closures (multi-fidelity, custom warm-start
-    selectors) NOT supported - the kernel uses the full dataset for
-    every evaluation. Warm-start seeds CAN be passed as an explicit
-    ndarray.
+  - Factory bases (RBF, Sigmoid) with Python preprocess closures NOT supported - falls back to caller.
+  - BLAS GEMV fastpath (B_a / B_b precomputed basis matrices) NOT supported - uses inlined Horner via the existing serial @njit polyeval routines.
+  - ``eval_pair_fn`` closures (multi-fidelity, custom warm-start selectors) NOT supported - the kernel uses the full dataset for every evaluation. Warm-start
+    seeds CAN be passed as an explicit ndarray.
 """
 from __future__ import annotations
 
@@ -62,10 +46,8 @@ from typing import Optional, Sequence
 import numpy as np
 from numba import njit, prange
 
-# Import the existing @njit polyeval routines for the 4 polynomial bases.
-# Using the SERIAL versions (not _parallel) - we already parallelise OVER
-# pairs at the outer kernel layer via prange; nested parallel kernels
-# inside prange bodies oversubscribe and slow down.
+# Import the existing @njit polyeval routines for the 4 polynomial bases. Using the SERIAL versions (not _parallel) - we already parallelise OVER pairs at the
+# outer kernel layer via prange; nested parallel kernels inside prange bodies oversubscribe and slow down.
 from mlframe.feature_selection.filters.hermite_fe.shared import (
     hermeval_njit as _hermeval_njit,
     legval_njit as _legval_njit,
@@ -122,9 +104,8 @@ _NAN_SAFE_FASTMATH = {"nsz", "arcp", "contract", "afn", "reassoc"}
 def _polyeval_dispatch_njit(basis_id: int, x: np.ndarray, c: np.ndarray) -> np.ndarray:
     """Integer-dispatched polyeval. Calls the appropriate serial @njit kernel.
 
-    Why serial (not _parallel): the caller runs prange over pairs at the
-    outer kernel, so inner prange would oversubscribe. The serial Horner
-    loop here is already cache-friendly on contiguous (n,) arrays.
+    Why serial (not _parallel): the caller runs prange over pairs at the outer kernel, so inner prange would oversubscribe. The serial Horner loop here is already
+    cache-friendly on contiguous (n,) arrays.
     """
     if basis_id == BASIS_HERMITE:
         return np.asarray(_hermeval_njit(x, c))
@@ -138,9 +119,8 @@ def _polyeval_dispatch_njit(basis_id: int, x: np.ndarray, c: np.ndarray) -> np.n
 
 @njit(cache=True, fastmath=_NAN_SAFE_FASTMATH, parallel=True, nogil=True)
 def _fill_bf_batch_njit(ha_arr: np.ndarray, hb_arr: np.ndarray, cand_valid: np.ndarray, bf_ids: np.ndarray, x_rows: np.ndarray, finite: np.ndarray) -> None:
-    """Fill the (P*n_bf, n) row-major bf-combination batch in ONE parallel njit call: row r = candidate
-    r//n_bf x bf r%n_bf, computed via ``_bf_dispatch_njit`` (bit-parity with the numpy callables) with the
-    finiteness scan fused in. Replaces the Python-side loop of 120 separate njit calls + allocs + memcpys +
+    """Fill the (P*n_bf, n) row-major bf-combination batch in ONE parallel njit call: row r = candidate r//n_bf x bf r%n_bf, computed via ``_bf_dispatch_njit``
+    (bit-parity with the numpy callables) with the finiteness scan fused in. Replaces the Python-side loop of 120 separate njit calls + allocs + memcpys +
     np.isfinite passes in ``_eval_coef_pair_batch`` - one prange over all rows instead."""
     n_bf = bf_ids.shape[0]
     total = ha_arr.shape[0] * n_bf
@@ -164,8 +144,7 @@ def _fill_bf_batch_njit(ha_arr: np.ndarray, hb_arr: np.ndarray, cand_valid: np.n
 def _bf_dispatch_njit(bf_id: int, a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """Integer-dispatched binary function. Operates element-wise.
 
-    Mirrors the six bf entries in ``_DEFAULT_BIN_FUNCS`` (mul / add /
-    sub / div / atan2 / logabs) at BIT-PARITY - see test_numba_bf_dispatch_parity.py.
+    Mirrors the six bf entries in ``_DEFAULT_BIN_FUNCS`` (mul / add / sub / div / atan2 / logabs) at BIT-PARITY - see test_numba_bf_dispatch_parity.py.
     """
     n = a.shape[0]
     out = np.empty(n, dtype=np.float64)  # Intentional float64: numba kernel body buffer or scalar (crit helper cannot run inside njit)
@@ -203,9 +182,8 @@ def _bf_dispatch_njit(bf_id: int, a: np.ndarray, b: np.ndarray) -> np.ndarray:
 
 @njit(cache=True, fastmath=_NAN_SAFE_FASTMATH, nogil=True)
 def _all_finite_njit(arr: np.ndarray) -> bool:
-    """Sequential isfinite scan; bails on first non-finite. Faster than
-    ``np.all(np.isfinite(arr))`` on the common all-finite case because
-    we don't materialise the boolean intermediate."""
+    """Sequential isfinite scan; bails on first non-finite. Faster than ``np.all(np.isfinite(arr))`` on the common all-finite case because we don't materialise the
+    boolean intermediate."""
     n = arr.shape[0]
     for i in range(n):
         v = arr[i]
@@ -231,12 +209,10 @@ def _eval_one_candidate_njit(
     discrete_target: bool,
     l2_saturation: float = 1.0,
 ):
-    """Evaluate one (coef_a, coef_b) candidate across all bf_ids; return
-    (best_score, best_raw_mi, best_bf_id). Mirrors the inner body of
-    ``_eval_coef_pair`` from ``_hermite_fe_optimise.py`` but fully njit.
+    """Evaluate one (coef_a, coef_b) candidate across all bf_ids; return (best_score, best_raw_mi, best_bf_id). Mirrors the inner body of ``_eval_coef_pair`` from
+    ``_hermite_fe_optimise.py`` but fully njit.
     """
-    # L2-normalise if direction_only - keep coef magnitudes from
-    # exploding the polyeval output range.
+    # L2-normalise if direction_only - keep coef magnitudes from exploding the polyeval output range.
     if direction_only:
         a_sq = 0.0
         b_sq = 0.0
@@ -379,11 +355,8 @@ def _eval_batch_candidates_njit(
     out_bfs: np.ndarray,  # (B,)
     l2_saturation: float,
 ) -> None:
-    """Evaluate B candidates in ONE batched MI call. Replaces the
-    per-candidate ``_plugin_mi_classif_njit`` call pattern - batch MI
-    pranges over columns (B * K), saturating cores in a single kernel
-    launch instead of B sequential numba calls each holding its own
-    quantile-bin sort.
+    """Evaluate B candidates in ONE batched MI call. Replaces the per-candidate ``_plugin_mi_classif_njit`` call pattern - batch MI pranges over columns (B * K),
+    saturating cores in a single kernel launch instead of B sequential numba calls each holding its own quantile-bin sort.
 
     Memory: caller supplies ``cols_scratch`` (n, B*K) so this function
     never allocates the heavy column store per iter.
@@ -403,8 +376,7 @@ def _eval_batch_candidates_njit(
     _fill_candidate_columns(x_a, x_b, coefs_a_batch, coefs_b_batch, basis_id, bf_ids, direction_only, cols_scratch, col_valid_scratch, n)
     _zero_invalid_columns(cols_scratch, col_valid_scratch, n, B * K)
 
-    # ONE batched MI call. _plugin_mi_classif_batch_njit pranges over
-    # columns; with B*K typically 100-200 this saturates all cores.
+    # ONE batched MI call. _plugin_mi_classif_batch_njit pranges over columns; with B*K typically 100-200 this saturates all cores.
     if discrete_target:
         mi_arr = _plugin_mi_classif_batch_njit(cols_scratch, y, n_bins)
     else:
@@ -462,8 +434,7 @@ def _sample_batch_candidates(
             coefs_b_batch[i, j] = uniform_stream[u_cursor]
             u_cursor += 1
 
-    # Phase 2: elitism - replace first elitism_k slots with
-    # Gaussian perturbations of the current best (after iter 0).
+    # Phase 2: elitism - replace first elitism_k slots with Gaussian perturbations of the current best (after iter 0).
     if has_best:
         k_eff = elitism_k if elitism_k < batch_size else batch_size
         for i in range(k_eff):
@@ -484,8 +455,7 @@ def _sample_batch_candidates(
                     v = coef_hi
                 coefs_b_batch[i, j] = v
     else:
-        # No best yet - skip normal_stream cursor advance to keep
-        # the per-iter consumption deterministic across pairs.
+        # No best yet - skip normal_stream cursor advance to keep the per-iter consumption deterministic across pairs.
         n_cursor += elitism_k * dim
     return u_cursor, n_cursor
 
@@ -522,9 +492,7 @@ def _random_batch_one_pair_njit(
     warm_start_a: np.ndarray, warm_start_b: np.ndarray, n_warm: int,
     l2_saturation: float,
 ):
-    """Run random-batch + elitism search for ONE pair using pre-generated
-    RNG streams. Returns (best_coef_a, best_coef_b, best_score, best_raw,
-    best_bf, n_evals).
+    """Run random-batch + elitism search for ONE pair using pre-generated RNG streams. Returns (best_coef_a, best_coef_b, best_score, best_raw, best_bf, n_evals).
 
     Parameters
     ----------
@@ -562,9 +530,8 @@ def _random_batch_one_pair_njit(
             u_cursor, n_cursor, ca_size, cb_size, batch_size, elitism_k, coef_lo, coef_hi,
         )
 
-        # Phase 3: batched eval - ONE MI batch call across all
-        # (batch_size * K) columns. _plugin_mi_classif_batch_njit pranges
-        # over columns, saturating cores in a single kernel launch.
+        # Phase 3: batched eval - ONE MI batch call across all (batch_size * K) columns. _plugin_mi_classif_batch_njit pranges over columns, saturating cores in a single
+        # kernel launch.
         _eval_batch_candidates_njit(
             x_a, x_b, y, coefs_a_batch, coefs_b_batch,
             basis_id, bf_ids, n_bins, l2_penalty, direction_only,
@@ -601,14 +568,11 @@ def _optimize_all_pairs_kernel(
     out_best_bf: np.ndarray, out_n_evals: np.ndarray,
     l2_saturation: float = 1.0,
 ):
-    """Multi-pair outer kernel: prange over pairs, each thread runs an
-    independent random-batch search on its pair.
+    """Multi-pair outer kernel: prange over pairs, each thread runs an independent random-batch search on its pair.
 
-    All pair-shared inputs (X_arr, y, warm_start_*) are read-only;
-    per-pair outputs are written to disjoint rows so there's no false
-    sharing between threads. ``uniform_streams[p]`` / ``normal_streams[p]``
-    give pair ``p`` its own RNG stream (pre-generated outside numba)
-    so the kernel has no global RNG state to race on.
+    All pair-shared inputs (X_arr, y, warm_start_*) are read-only; per-pair outputs are written to disjoint rows so there's no false sharing between threads.
+    ``uniform_streams[p]`` / ``normal_streams[p]`` give pair ``p`` its own RNG stream (pre-generated outside numba) so the kernel has no global RNG state to race
+    on.
     """
     P = pair_indices.shape[0]
     for p in prange(P):
@@ -655,9 +619,8 @@ def _basis_name_to_id(basis: str) -> int:
 
 
 def _bf_names_to_ids(bf_names: Sequence[str]) -> np.ndarray:
-    """Translate bf_callable name strings to the integer ids the kernel
-    dispatches on. Unknown names raise - the caller is expected to pass
-    the same names the existing ``_DEFAULT_BIN_FUNCS`` dict uses."""
+    """Translate bf_callable name strings to the integer ids the kernel dispatches on. Unknown names raise - the caller is expected to pass the same names the existing
+    ``_DEFAULT_BIN_FUNCS`` dict uses."""
     out = np.empty(len(bf_names), dtype=np.int64)
     for i, name in enumerate(bf_names):
         if name not in _BF_NAME_TO_ID:
@@ -670,24 +633,18 @@ def run_numba_kernel_search(*, ca_size: int, cb_size: int, coef_range: tuple, n_
                               direction_only: bool, warm_start_seeds: Optional[Sequence[np.ndarray]], eval_kwargs: dict,
                               batch_size: int = 20, elitism_k: int = 4,
                               perturb_sigma_frac: float = 0.1) -> Optional[tuple]:
-    """Single-pair entry point matching the ``_run_cma_search`` /
-    ``_run_random_batch_search`` return contract so the dispatcher can
-    swap it in via ``optimizer="numba_kernel"``.
+    """Single-pair entry point matching the ``_run_cma_search`` / ``_run_random_batch_search`` return contract so the dispatcher can swap it in via
+    ``optimizer="numba_kernel"``.
 
-    Internally calls the multi-pair kernel with P=1, so the JIT cache
-    is shared with the multi-pair path.
+    Internally calls the multi-pair kernel with P=1, so the JIT cache is shared with the multi-pair path.
 
-    returns
-    ``(coef_a_best, coef_b_best, bf_idx_best, raw_mi_best, n_evals)`` - the 5th element is an evaluation
-    *count* (``int(out_n_evals[0])``), NOT the same contract as the cupy twin ``run_cupy_kernel_search``,
-    which returns ``best_score`` (``mi - penalty``) in that position. Currently benign because the sole
-    caller discards element 5 for every optimizer branch.
+    returns ``(coef_a_best, coef_b_best, bf_idx_best, raw_mi_best, n_evals)`` - the 5th element is an evaluation *count* (``int(out_n_evals[0])``), NOT the same
+    contract as the cupy twin ``run_cupy_kernel_search``, which returns ``best_score`` (``mi - penalty``) in that position. Currently benign because the sole caller
+    discards element 5 for every optimizer branch.
     """
-    # Resolve basis + bf_names from eval_kwargs. The caller passes the
-    # same eval_kwargs dict it would pass to _eval_coef_pair.
+    # Resolve basis + bf_names from eval_kwargs. The caller passes the same eval_kwargs dict it would pass to _eval_coef_pair.
     eval_func = eval_kwargs["eval_func"]
-    # Discover basis from the eval_func name - the existing _NJIT_FUNCS
-    # dispatch in hermite_fe maps function-name suffixes to basis names.
+    # Discover basis from the eval_func name - the existing _NJIT_FUNCS dispatch in hermite_fe maps function-name suffixes to basis names.
     fn_name = getattr(eval_func, "__name__", "")
     if "hermeval" in fn_name:
         basis = "hermite"
@@ -702,8 +659,7 @@ def run_numba_kernel_search(*, ca_size: int, cb_size: int, coef_range: tuple, n_
     basis_id = _basis_name_to_id(basis)
     bf_ids = _bf_names_to_ids(eval_kwargs["bf_names"])
 
-    # Build x_a / x_b from z_a / z_b (already standardised) - the
-    # njit polyeval operates on z directly.
+    # Build x_a / x_b from z_a / z_b (already standardised) - the njit polyeval operates on z directly.
     x_a = np.ascontiguousarray(eval_kwargs["z_a"], dtype=_crit_np_dtype())
     x_b = np.ascontiguousarray(eval_kwargs["z_b"], dtype=_crit_np_dtype())
     discrete_target = bool(eval_kwargs["discrete_target"])
@@ -721,10 +677,8 @@ def run_numba_kernel_search(*, ca_size: int, cb_size: int, coef_range: tuple, n_
     sigma_perturb = perturb_sigma_frac * (coef_hi - coef_lo)
     n_iters = max(1, int(np.ceil(n_trials / max(1, batch_size))))
 
-    # Pre-generate RNG streams. Per-iter cost: ~3-4 KB per pair - trivial.
-    # Was `seed if seed > 0 else 1`, silently substituting
-    # 1 for any seed<=0 (including the valid seed=0), diverging from the cupy twin's plain
-    # np.random.default_rng(seed) and from np.random.default_rng's own native seed=0 support.
+    # Pre-generate RNG streams. Per-iter cost: ~3-4 KB per pair - trivial. Was `seed if seed > 0 else 1`, silently substituting 1 for any seed<=0 (including the valid
+    # seed=0), diverging from the cupy twin's plain np.random.default_rng(seed) and from np.random.default_rng's own native seed=0 support.
     rng = np.random.default_rng(seed)
     u_per_iter = batch_size * (ca_size + cb_size)
     n_per_iter = elitism_k * (ca_size + cb_size)
@@ -746,8 +700,7 @@ def run_numba_kernel_search(*, ca_size: int, cb_size: int, coef_range: tuple, n_
         warm_a = np.zeros((1, ca_size), dtype=_crit_np_dtype())
         warm_b = np.zeros((1, cb_size), dtype=_crit_np_dtype())
 
-    # Single-pair wrapper around the multi-pair kernel: P=1, X = [x_a, x_b]
-    # column-stacked.
+    # Single-pair wrapper around the multi-pair kernel: P=1, X = [x_a, x_b] column-stacked.
     n_rows = x_a.shape[0]
     X_arr = np.empty((n_rows, 2), dtype=_crit_np_dtype())
     X_arr[:, 0] = x_a
@@ -805,12 +758,10 @@ def optimize_all_pairs_numba_kernel(
     seed: int = 0,
     warm_start_seeds: Optional[Sequence[np.ndarray]] = None,
 ) -> dict:
-    """Multi-pair entry point: process ALL feature pairs in one kernel
-    call via prange parallelism. Returns ``dict`` per pair so the
-    caller can match against ``raw_vars_pair`` keys.
+    """Multi-pair entry point: process ALL feature pairs in one kernel call via prange parallelism. Returns ``dict`` per pair so the caller can match against
+    ``raw_vars_pair`` keys.
 
-    This is the path the polynom-pair FE dispatch should call when
-    ``fe_optimizer == "numba_kernel"`` to fully eliminate joblib.
+    This is the path the polynom-pair FE dispatch should call when ``fe_optimizer == "numba_kernel"`` to fully eliminate joblib.
     """
     P = pair_indices.shape[0]
     basis_id = _basis_name_to_id(basis)
@@ -819,8 +770,7 @@ def optimize_all_pairs_numba_kernel(
     sigma_perturb = perturb_sigma_frac * (coef_hi - coef_lo)
     n_iters = max(1, int(np.ceil(n_trials / max(1, batch_size))))
 
-    # Was `seed if seed > 0 else 1`, silently substituting
-    # 1 for any seed<=0 (including the valid seed=0), diverging from the cupy twin's plain
+    # Was `seed if seed > 0 else 1`, silently substituting 1 for any seed<=0 (including the valid seed=0), diverging from the cupy twin's plain
     # np.random.default_rng(seed) and from np.random.default_rng's own native seed=0 support.
     rng = np.random.default_rng(seed)
     u_per_iter = batch_size * (ca_size + cb_size)

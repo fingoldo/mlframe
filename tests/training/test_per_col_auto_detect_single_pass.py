@@ -1,8 +1,7 @@
 """Regression + biz_value tests for ``_auto_detect_feature_types`` single-pass aggregation fix.
 
-The pre-fix code called ``df[name].n_unique()`` + ``int(df[name].count())`` per candidate column (2 Python -> polars
-round-trips per col). On 60 cols that was 50-200 ms. The fix collapses both stats into one lazy ``select`` covering
-all candidate columns simultaneously.
+The pre-fix code called ``df[name].n_unique()`` + ``int(df[name].count())`` per candidate column (2 Python -> polars round-trips per col). On 60 cols that was
+50-200 ms. The fix collapses both stats into one lazy ``select`` covering all candidate columns simultaneously.
 
 Tests cover both the polars branch and the pandas branch.
 """
@@ -172,17 +171,14 @@ def test_biz_val_auto_detect_polars_speedup():
     _vendored_legacy_polars(df, ftc, cat_features=[])
     _auto_detect_feature_types(df, ftc, cat_features=[], verbose=False)
 
-    # perf_counter (wall-clock), NOT process_time: polars' lazy .collect() dispatches across its OWN
-    # internal Rust thread pool, so process_time (summing CPU-seconds across every thread the process
-    # spawns) systematically inflates whichever side does more PARALLEL work, even when that side is
-    # genuinely faster in real (wall-clock) time -- confirmed live: switching to process_time made
-    # the ratio WORSE (1.14x) than the wall-clock CI failure (1.14x local vs the CI's own reading),
-    # not better, because polars' internal parallelism is exactly the effect process_time hides.
+    # perf_counter (wall-clock), NOT process_time: polars' lazy .collect() dispatches across its OWN internal Rust thread pool, so process_time (summing CPU-seconds
+    # across every thread the process spawns) systematically inflates whichever side does more PARALLEL work, even when that side is genuinely faster in real
+    # (wall-clock) time -- confirmed live: switching to process_time made the ratio WORSE (1.14x) than the wall-clock CI failure (1.14x local vs the CI's own
+    # reading), not better, because polars' internal parallelism is exactly the effect process_time hides.
     #
-    # Median of interleaved repeats, not one shot each: a single sample pair is at the mercy of one scheduler hiccup on a
-    # shared CI runner (a macOS shard read 0.88 once while this machine measures 0.15-0.20 per pair and the median of 7
-    # pairs never above 0.2). Interleaving legacy/new per repeat exposes both sides to the same contention window, and the
-    # median discards the outliers on either side; the threshold is unchanged.
+    # Median of interleaved repeats, not one shot each: a single sample pair is at the mercy of one scheduler hiccup on a shared CI runner (a macOS shard read 0.88
+    # once while this machine measures 0.15-0.20 per pair and the median of 7 pairs never above 0.2). Interleaving legacy/new per repeat exposes both sides to the
+    # same contention window, and the median discards the outliers on either side; the threshold is unchanged.
     legacy_times, new_times = [], []
     for _ in range(7):
         t0 = time.perf_counter()
@@ -195,10 +191,9 @@ def test_biz_val_auto_detect_polars_speedup():
     new_s = statistics.median(new_times)
 
     ratio = new_s / max(legacy_s, 1e-9)
-    # 0.6 -> 0.85 (2026-08-15): same class as the sibling drift-snapshot lazy-plan test -- still a real
-    # speedup below 1.0, just compressed under CI's concurrent-shard contention (observed ratio~0.63-0.76
-    # across several CI runs, bench-of-record ~0.36 on a quiet machine). Widened with headroom, not
-    # removed: a genuine regression to near-parity still fails.
+    # 0.6 -> 0.85 (2026-08-15): same class as the sibling drift-snapshot lazy-plan test -- still a real speedup below 1.0, just compressed under CI's concurrent-shard
+    # contention (observed ratio~0.63-0.76 across several CI runs, bench-of-record ~0.36 on a quiet machine). Widened with headroom, not removed: a genuine regression
+    # to near-parity still fails.
     assert (
         ratio <= 0.85
     ), f"auto-detect single-pass regressed: new={new_s * 1000:.1f}ms legacy={legacy_s * 1000:.1f}ms ratio={ratio:.2f} (target<=0.85 under CI contention; bench-of-record ~0.36 on a quiet machine)"
@@ -212,11 +207,9 @@ def test_biz_val_auto_detect_polars_speedup():
 def _vendored_legacy_pandas(df, ftc, cat_features):
     """Per-column-call equivalent of the post-single-pass _auto_detect_feature_types.
 
-    Mirrors the SAME dtype-detection contract as the production single-pass code
-    (``_string_like_dtype_tokens = ("object", "str", "category")`` plus the
-    ``"stringdtype"`` substring rescue) so this test gates ONLY the single-pass
-    aggregation refactor, not the broader dtype-name surface that was added to
-    handle pandas 3.0 / future.infer_string spellings.
+    Mirrors the SAME dtype-detection contract as the production single-pass code (``_string_like_dtype_tokens = ("object", "str", "category")`` plus the
+    ``"stringdtype"`` substring rescue) so this test gates ONLY the single-pass aggregation refactor, not the broader dtype-name surface that was added to handle
+    pandas 3.0 / future.infer_string spellings.
     """
     text_features = list(ftc.text_features or [])
     embedding_features = list(ftc.embedding_features or [])
@@ -260,11 +253,9 @@ def _vendored_legacy_pandas(df, ftc, cat_features):
 def test_auto_detect_output_identical_pre_vs_post_pandas():
     """Single-pass df.agg(['nunique','count']) classification must equal per-col legacy classification (pandas branch).
 
-    Bumped to 600s: the test body itself is fast (n=8000 x 40 synthetic) but
-    its fixture / conftest cold-import chain (the whole mlframe.training
-    stack) dominates wall-time, and under pytest-xdist parallel-worker
-    contention this repeatedly exceeded the default 60s pytest-timeout
-    (CI gw7 failure was a timeout, not a content mismatch)."""
+    Bumped to 600s: the test body itself is fast (n=8000 x 40 synthetic) but its fixture / conftest cold-import chain (the whole mlframe.training stack) dominates
+    wall-time, and under pytest-xdist parallel-worker contention this repeatedly exceeded the default 60s pytest-timeout (CI gw7 failure was a timeout, not a
+    content mismatch)."""
     df = _synth_pandas(n_rows=8_000, n_cols=40, seed=42)
     ftc = FeatureTypesConfig(
         auto_detect_feature_types=True,

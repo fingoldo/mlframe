@@ -54,28 +54,22 @@ def _preserve_global_numpy_rng_state(seed: int | None):
 def _preserve_global_numpy_rng_state_unlocked(seed: int | None):
     """Snapshot and restore ``np.random``'s global MT19937 state around a block.
 
-    ``screen_predictors`` historically reseeded the process-global RNG to make permutation-based confidence
-    checks deterministic; that bled state into the rest of the caller's process. The snapshot+restore pattern
-    keeps the inner reseed (downstream ``np.random.shuffle`` consumers depend on it) while leaving the global
+    ``screen_predictors`` historically reseeded the process-global RNG to make permutation-based confidence checks deterministic; that bled state into the rest of
+    the caller's process. The snapshot+restore pattern keeps the inner reseed (downstream ``np.random.shuffle`` consumers depend on it) while leaving the global
     state byte-identical from the caller's POV.
 
-    LEAK FIX: ALWAYS snapshot+restore the numpy global RNG, even when ``seed is None``.
-    ``MRMR.fit`` consumes process-global ``np.random`` in several places (cat-confirm permutation shuffles
-    and friends) that no per-call Generator covers, so an UNSEEDED fit advanced the caller's global MT19937
+    LEAK FIX: ALWAYS snapshot+restore the numpy global RNG, even when ``seed is None``. ``MRMR.fit`` consumes process-global ``np.random`` in several places
+    (cat-confirm permutation shuffles and friends) that no per-call Generator covers, so an UNSEEDED fit advanced the caller's global MT19937
     - a second fit in the same process then saw a shifted stream and drifted its selection (the run-order
-    flakiness seen under the xdist suite, e.g. test_dcd_prunes_collinear_duplicates). Restoring the snapshot
-    unconditionally makes a fit a no-op on the caller's global RNG. When ``seed`` is given the block also
-    reseeds numpy+numba+cupy for determinism WITHIN it; when ``None`` numpy is preserved exactly and
-    numba/cupy are left untouched (no portable snapshot, and an unseeded run never reseeds them).
+    flakiness seen under the xdist suite, e.g. test_dcd_prunes_collinear_duplicates). Restoring the snapshot unconditionally makes a fit a no-op on the caller's
+    global RNG. When ``seed`` is given the block also reseeds numpy+numba+cupy for determinism WITHIN it; when ``None`` numpy is preserved exactly and numba/cupy
+    are left untouched (no portable snapshot, and an unseeded run never reseeds them).
     """
     snapshot = np.random.get_state()
-    # Capture entropy-derived restoration seeds for numba +
-    # cupy too - those exposed no portable get_state and were not previously
-    # restored on exit, leaving the caller's downstream numba/cupy stream shifted.
-    # Masked to 63 bits: numba types its seed argument as int64, so a full 64-bit draw raises OverflowError
-    # about half the time. Because this restore is best-effort (it must not mask whatever the block itself
-    # did), that exception went to a debug log and the stream stayed exactly where the block left it -- this
-    # scope silently doing nothing on roughly half its calls.
+    # Capture entropy-derived restoration seeds for numba + cupy too - those exposed no portable get_state and were not previously restored on exit, leaving the
+    # caller's downstream numba/cupy stream shifted. Masked to 63 bits: numba types its seed argument as int64, so a full 64-bit draw raises OverflowError about half
+    # the time. Because this restore is best-effort (it must not mask whatever the block itself did), that exception went to a debug log and the stream stayed exactly
+    # where the block left it -- this scope silently doing nothing on roughly half its calls.
     from mlframe.utils.shared import fresh_seed as _fresh_seed
 
     _numba_restore_seed = _fresh_seed()
@@ -90,9 +84,8 @@ def _preserve_global_numpy_rng_state_unlocked(seed: int | None):
                 _cp.random.seed(seed)
                 _cp_module = _cp
             except Exception as e:  # nosec B110 - non-trivial body
-                # CuPy absent, or the legacy global cuRAND host generator fails to init
-                # (CURAND_STATUS_INITIALIZATION_FAILED on some driver/lib combos). Best-effort seeding only -
-                # GPU kernels use the modern Generator API; a seed failure must not break the screen.
+                # CuPy absent, or the legacy global cuRAND host generator fails to init (CURAND_STATUS_INITIALIZATION_FAILED on some driver/lib combos). Best-effort seeding
+                # only - GPU kernels use the modern Generator API; a seed failure must not break the screen.
                 logger.debug("cupy legacy global seed failed: %s", e)
         yield
     finally:
@@ -160,18 +153,14 @@ def postprocess_candidates(
 ) -> FriendGraph:  # unused-ok: verbose: shared screening stage signature; logging goes through logger levels
     """Post-analysis of prescreened candidates: build the feature "friend graph".
 
-    Delegates to :func:`mlframe.feature_selection.filters.friend_graph.build_friend_graph`,
-    which computes per-feature entropy + target relevance, pairwise mutual information
-    between the selected features (graph edges), the asymmetric-dependency arrow direction,
-    and a green/red/yellow classification flagging suspected redundant "sink" features (the
+    Delegates to :func:`mlframe.feature_selection.filters.friend_graph.build_friend_graph`, which computes per-feature entropy + target relevance, pairwise mutual
+    information between the selected features (graph edges), the asymmetric-dependency arrow direction, and a green/red/yellow classification flagging suspected
+    redundant "sink" features (the
     ``sum(I(Y;Z|X)) > relevance`` criterion the original design notes described).
 
-    ``y`` is the target column index array (as passed by ``screen_predictors``).
-    Returns the :class:`~mlframe.feature_selection.filters.friend_graph.FriendGraph`.
-    The ``classes_y`` / ``freqs_y`` / ``min_nonzero_confidence`` / ``npermutations`` /
-    ``ensure_target_influence`` / ``interactions_max_order`` parameters are retained for
-    backward compatibility with the historical signature; the plug-in MI estimator the
-    graph uses does not need them.
+    ``y`` is the target column index array (as passed by ``screen_predictors``). Returns the :class:`~mlframe.feature_selection.filters.friend_graph.FriendGraph`.
+    The ``classes_y`` / ``freqs_y`` / ``min_nonzero_confidence`` / ``npermutations`` / ``ensure_target_influence`` / ``interactions_max_order`` parameters are
+    retained for backward compatibility with the historical signature; the plug-in MI estimator the graph uses does not need them.
     """
     from .friend_graph import build_friend_graph
 
@@ -188,8 +177,6 @@ def postprocess_candidates(
 
 
 # ----------------------------------------------------------------------
-# Sibling-module re-export. The 842-LOC ``screen_predictors`` body lives
-# in ``_screen_predictors.py`` so this file stays below the 1k-LOC
-# monolith threshold.
+# Sibling-module re-export. The 842-LOC ``screen_predictors`` body lives in ``_screen_predictors.py`` so this file stays below the 1k-LOC monolith threshold.
 # ----------------------------------------------------------------------
 from ._screen_predictors import screen_predictors  # noqa: F401

@@ -1,17 +1,14 @@
 """KTC crossover for the resident-GPU maxT permutation-null pooled gain floor (iter16, 2026-06-23).
 
-Gates ``_permutation_null_resident.pooled_gain_floor_perms_cupy`` (resident GPU histogram+MI+max) against
-the host ``_permutation_null._pooled_gain_floor_perms_njit`` it replaces. Per
-``feedback_use_kernel_tuning_cache_for_gpu`` the engage/skip decision is NOT a hardcoded threshold: a
-``kernel_tuner`` sweeps both paths over an (n, ncand, nperm) grid and records, per region, which is faster.
-The resident path engages only where MEASURED faster; otherwise the caller stays on the exact njit kernel.
+Gates ``_permutation_null_resident.pooled_gain_floor_perms_cupy`` (resident GPU histogram+MI+max) against the host
+``_permutation_null._pooled_gain_floor_perms_njit`` it replaces. Per ``feedback_use_kernel_tuning_cache_for_gpu`` the engage/skip decision is NOT a hardcoded
+threshold: a ``kernel_tuner`` sweeps both paths over an (n, ncand, nperm) grid and records, per region, which is faster. The resident path engages only where
+MEASURED faster; otherwise the caller stays on the exact njit kernel.
 
-HONEST EXPECTATION (GTX 1050 Ti, 6 SMs): the floor's work is (nperm * ncand * n) histogram cells. The
-resident path amortises its single H2D + launch only at LARGE total work (wide pools p>=64 and/or n>=300k);
-the production tabular F2 floor (ncand<=9, nperm=200, n=100k) is likely sub-crossover -> the sweep keeps it
-on CPU, which is correct (the njit kernel is already sub-second there). The two paths differ only in FP
-reduction order of the per-cell entropy (~1e-15) and the host owns the final ``np.quantile``, so they are
-selection-equivalent; the sweep's equivalence tol is loosened accordingly and it ranks by WALL.
+HONEST EXPECTATION (GTX 1050 Ti, 6 SMs): the floor's work is (nperm * ncand * n) histogram cells. The resident path amortises its single H2D + launch only at
+LARGE total work (wide pools p>=64 and/or n>=300k); the production tabular F2 floor (ncand<=9, nperm=200, n=100k) is likely sub-crossover -> the sweep keeps it
+on CPU, which is correct (the njit kernel is already sub-second there). The two paths differ only in FP reduction order of the per-cell entropy (~1e-15) and the
+host owns the final ``np.quantile``, so they are selection-equivalent; the sweep's equivalence tol is loosened accordingly and it ranks by WALL.
 
 CPU/no-cupy host: the sweep never runs, ``.choose()`` returns "njit", and the caller takes the exact host path.
 """
@@ -38,13 +35,11 @@ _PERMNULL_SALT = 2  # bumped to invalidate any region tuned under the old (far t
 def permnull_use_resident(n: int, ncand: int, nperm: int, *, operands: object = None) -> bool:
     """Per-host engage decision for the resident-GPU permutation-null floor, from the kernel_tuning_cache.
 
-    Returns ``True`` (use the resident GPU path) only on a measured-faster cache hit; ``False`` on a miss /
-    no-cupy / lookup failure (caller stays on the exact host njit kernel). Each axis snaps to the nearest
-    swept bucket. STRICT GPU mode (``MLFRAME_FE_GPU_STRICT=1``, diagnostic, default OFF) forces the resident
+    Returns ``True`` (use the resident GPU path) only on a measured-faster cache hit; ``False`` on a miss / no-cupy / lookup failure (caller stays on the exact host
+    njit kernel). Each axis snaps to the nearest swept bucket. STRICT GPU mode (``MLFRAME_FE_GPU_STRICT=1``, diagnostic, default OFF) forces the resident
     path: the two paths differ only in FP reduction order (~1e-15) -> selection-equivalent."""
-    # The global GPU opt-out outranks both the tuning cache and STRICT mode: a measured "resident is faster"
-    # verdict says nothing about a run that asked for no GPU at all. Checked live rather than through the
-    # memoised _cuda_usable() probe, which freezes whatever the environment said at its first call.
+    # The global GPU opt-out outranks both the tuning cache and STRICT mode: a measured "resident is faster" verdict says nothing about a run that asked for no GPU at
+    # all. Checked live rather than through the memoised _cuda_usable() probe, which freezes whatever the environment said at its first call.
     from ._gpu_policy import gpu_globally_disabled
 
     if gpu_globally_disabled():
@@ -68,9 +63,8 @@ def permnull_use_resident(n: int, ncand: int, nperm: int, *, operands: object = 
 
 
 def _make_permnull_inputs(dims: dict):
-    """An (n, ncand, nperm) host workload shaped like a maxT floor call: per-candidate scaled X-codes, the
-    K target shuffles, and the invariant marginal terms - the SAME arguments both kernels receive, so the
-    crossover measured is the histogram+MI+max work the floor routes (gen-agnostic)."""
+    """An (n, ncand, nperm) host workload shaped like a maxT floor call: per-candidate scaled X-codes, the K target shuffles, and the invariant marginal terms - the
+    SAME arguments both kernels receive, so the crossover measured is the histogram+MI+max work the floor routes (gen-agnostic)."""
     n = int(dims["n_samples"])
     ncand = int(dims["ncand"])
     nperm = int(dims["nperm"])
@@ -126,9 +120,8 @@ _permnull_resident = _permnull_variant(
 
 
 def _run_permnull_sweep() -> list:
-    """Time host njit vs the resident GPU floor across the (n, ncand, nperm) grid; faster EQUIVALENT wins per
-    region. The two paths differ only in FP reduction order of the per-cell entropy -> selection-equivalent,
-    so the equivalence tol is loosened and the sweep ranks by WALL."""
+    """Time host njit vs the resident GPU floor across the (n, ncand, nperm) grid; faster EQUIVALENT wins per region. The two paths differ only in FP reduction order
+    of the per-cell entropy -> selection-equivalent, so the equivalence tol is loosened and the sweep ranks by WALL."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
     variants = {"njit": _permnull_njit, "resident": _permnull_resident}
@@ -137,9 +130,8 @@ def _run_permnull_sweep() -> list:
         {"n_samples": _PERMNULL_SWEEP_N, "ncand": _PERMNULL_SWEEP_NCAND, "nperm": _PERMNULL_SWEEP_NPERM},
         _make_permnull_inputs,
         reference="njit",
-        # The resident and njit floors are plug-in entropies of the SAME integer contingency table differing
-        # only in float64 summation order (~1e-12 worst case), so 5e-2 was ~13 orders too loose and could crown
-        # a genuinely-divergent resident kernel as equivalent. Match the sibling noise-gate KTC sweep.
+        # The resident and njit floors are plug-in entropies of the SAME integer contingency table differing only in float64 summation order (~1e-12 worst case), so 5e-2
+        # was ~13 orders too loose and could crown a genuinely-divergent resident kernel as equivalent. Match the sibling noise-gate KTC sweep.
         repeats=3, equiv_rtol=1e-9, equiv_atol=1e-12,
     ))
 

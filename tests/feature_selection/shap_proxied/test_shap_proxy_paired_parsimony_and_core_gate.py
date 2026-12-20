@@ -1,12 +1,10 @@
 """Regressions for two ShapProxiedFS parsimony leaks.
 
-1. ``revalidate_top_n`` picked its winner inside a relative band (2% of the best honest loss) far narrower than the
-   single-holdout noise of a loss difference, so on a 3-signal + 9-noise binary bed it kept 2 noise columns per seed.
-   The paired 1-SE pick (``_shap_proxy_paired_parsimony``) now re-scores the winner against smaller near-best candidates
-   with out-of-fold losses over all rows.
-2. ``refine_mode="core"``'s honest gate only compared the core proposal to the PRE-refine loss, so core could return a
-   subset worse than greedy's (breast_cancer + 120 permuted decoys, seed 1: 14 columns vs greedy's 23, lower AUC),
-   contradicting its documented "never worse than greedy" contract.
+1. ``revalidate_top_n`` picked its winner inside a relative band (2% of the best honest loss) far narrower than the single-holdout noise of a loss difference,
+   so on a 3-signal + 9-noise binary bed it kept 2 noise columns per seed. The paired 1-SE pick (``_shap_proxy_paired_parsimony``) now re-scores the winner against
+   smaller near-best candidates with out-of-fold losses over all rows.
+2. ``refine_mode="core"``'s honest gate only compared the core proposal to the PRE-refine loss, so core could return a subset worse than greedy's
+   (breast_cancer + 120 permuted decoys, seed 1: 14 columns vs greedy's 23, lower AUC), contradicting its documented "never worse than greedy" contract.
 """
 from __future__ import annotations
 

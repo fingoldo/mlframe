@@ -1,8 +1,7 @@
 """A base signature narrower than its overrides makes the caller guess which subclass it is holding.
 
-``prepare_polars_dataframe`` and ``get_classif_objective_kwargs`` each grew a keyword on some subclasses
-and not on the base, so calling with that keyword worked on HGB/XGB/neural and raised TypeError on every
-strategy that inherits the base implementation. The polars call site papered over it by branching on
+``prepare_polars_dataframe`` and ``get_classif_objective_kwargs`` each grew a keyword on some subclasses and not on the base, so calling with that keyword
+worked on HGB/XGB/neural and raised TypeError on every strategy that inherits the base implementation. The polars call site papered over it by branching on
 whether a ``category_map`` existed at all, which is the call site doing the type's job.
 """
 

@@ -1,10 +1,8 @@
 """iter114 mechanism. SMOTE-augmented baseline disagreement for rare-positive binary.
 
-Direct extension of [baseline_disagreement_balanced.py](baseline_disagreement_balanced.py) (iter113).
-Class-balanced loss weighting (iter113) only marginally improved rare-positive results (mammography
-CB AUC -0.70 -> -0.55 vs iter69-direct -1.05); class imbalance at the BASELINE-FITTING LEVEL needs
-addressing more directly. SMOTE generates synthetic minority instances in feature space, increasing
-positive count before fitting the LGB/Ridge baselines.
+Direct extension of [baseline_disagreement_balanced.py](baseline_disagreement_balanced.py) (iter113). Class-balanced loss weighting (iter113) only marginally
+improved rare-positive results (mammography CB AUC -0.70 -> -0.55 vs iter69-direct -1.05); class imbalance at the BASELINE-FITTING LEVEL needs addressing more
+directly. SMOTE generates synthetic minority instances in feature space, increasing positive count before fitting the LGB/Ridge baselines.
 
 Mechanism:
 1. For each fold, oversample the minority class via k-NN-based SMOTE to match majority size (or
@@ -13,8 +11,7 @@ Mechanism:
 3. Predict on the ORIGINAL X_query (not augmented). Augmentation is a baseline-fitting trick only.
 4. Output same 8-feature disagreement signature as iter69 / iter113.
 
-Regression path: SMOTE doesn't apply; falls back to iter69's vanilla baselines (and downstream
-identical to iter69).
+Regression path: SMOTE doesn't apply; falls back to iter69's vanilla baselines (and downstream identical to iter69).
 
 Cost: SMOTE on (k-NN search over minority) is O(n_pos * d * log n_pos). For mammography 11k with
 145 positives, trivially fast.

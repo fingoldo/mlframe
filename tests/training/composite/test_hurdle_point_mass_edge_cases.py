@@ -1,8 +1,7 @@
 """Zero-inflated targets that are not textbook: a few rows below the atom, a filled constant at the maximum.
 
-A production ``total_charge`` was 74% zeros with a few refunds at -2.17. The hurdle check required 0 to be the exact
-minimum, declined silently, and the drift report's p01=0 hid the negatives. The same run filled "not hired" with 5 and
-400 in other targets, which put the point mass at the target's MAXIMUM.
+A production ``total_charge`` was 74% zeros with a few refunds at -2.17. The hurdle check required 0 to be the exact minimum, declined silently, and the drift
+report's p01=0 hid the negatives. The same run filled "not hired" with 5 and 400 in other targets, which put the point mass at the target's MAXIMUM.
 """
 
 from __future__ import annotations

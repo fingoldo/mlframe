@@ -1,25 +1,21 @@
 """Is "RFECV" one method, or a family of twenty-four? Pre-registration hypothesis 7.
 
-RFECV does not observe feature importance once. It observes it per fold and then AGGREGATES, and both
-halves of that aggregation are configurable: eight voting rules (``VotesAggregation``) decide how per-fold
-rankings combine, and three policies (``fi_missing_policy``) decide what a feature absent from one fold's
-importance table counts as. Every cell in this benchmark ran on one arbitrary point of that 24-point grid,
-the library default, and reported the result under the name of the method.
+RFECV does not observe feature importance once. It observes it per fold and then AGGREGATES, and both halves of that aggregation are configurable: eight voting
+rules (``VotesAggregation``) decide how per-fold rankings combine, and three policies (``fi_missing_policy``) decide what a feature absent from one fold's
+importance table counts as. Every cell in this benchmark ran on one arbitrary point of that 24-point grid, the library default, and reported the result under
+the name of the method.
 
-That is only legitimate if the grid barely matters. This ablation measures whether it does, and the two
-outcomes carry opposite consequences:
+That is only legitimate if the grid barely matters. This ablation measures whether it does, and the two outcomes carry opposite consequences:
 
 * **the spread is inside the noise band** -- the aggregation is a detail, the default is as good a
   representative as any, and every RFECV row in the atlas stands as written.
-* **the spread exceeds the noise band** -- then "RFECV recovered 0.567 of the blanket" is not a property of
-  RFECV. It is a property of one configuration, and the atlas owes the reader the range. A method whose
-  internal knob moves the result more than the difference between methods is a family being reported as a
+* **the spread exceeds the noise band** -- then "RFECV recovered 0.567 of the blanket" is not a property of RFECV. It is a property of one configuration, and
+  the atlas owes the reader the range. A method whose internal knob moves the result more than the difference between methods is a family being reported as a
   point.
 
-The comparison is paired by ``(bed, seed)``: every configuration sees the identical data, so the
-difference between two configurations carries no data-draw variance at all. The noise band is taken from
-the same run rather than assumed -- the spread across seeds WITHIN one configuration is what a difference
-has to beat.
+The comparison is paired by ``(bed, seed)``: every configuration sees the identical data, so the difference between two configurations carries no data-draw
+variance at all. The noise band is taken from the same run rather than assumed -- the spread across seeds WITHIN one configuration is what a difference has to
+beat.
 
 No new selector code exists for this: all twenty-four configurations are already implemented and reachable
 today. The only thing that was missing was somebody running them.
@@ -74,9 +70,8 @@ def run_one(bed: str, seed: int, rule: str, policy: str, rows: int) -> Dict[str,
         rows: Number of samples in the bed.
 
     Returns:
-        A record carrying the configuration, the recovered set's precision and recall against the bed's
-        declared answer key, and the size of the selection. Selection size is kept because a configuration
-        that recovers the same fraction while selecting twice as many columns has not done the same thing.
+        A record carrying the configuration, the recovered set's precision and recall against the bed's declared answer key, and the size of the selection. Selection
+        size is kept because a configuration that recovers the same fraction while selecting twice as many columns has not done the same thing.
     """
     import lightgbm as lgb
     import pandas as pd
@@ -118,17 +113,15 @@ def run_one(bed: str, seed: int, rule: str, policy: str, rows: int) -> Dict[str,
 def summarize(rows: Sequence[Dict[str, Any]]) -> List[str]:
     """Render the verdict: the spread across configurations against the spread across seeds.
 
-    The comparison that matters is not "do the configurations differ" -- with enough seeds everything
-    differs -- but whether they differ by MORE than the same bed differs from itself across data draws. A
-    configuration grid whose spread sits inside the seed-to-seed spread is a detail; one that exceeds it is
-    a hidden degree of freedom in every result the method appears in.
+    The comparison that matters is not "do the configurations differ" -- with enough seeds everything differs -- but whether they differ by MORE than the same bed
+    differs from itself across data draws. A configuration grid whose spread sits inside the seed-to-seed spread is a detail; one that exceeds it is a hidden degree
+    of freedom in every result the method appears in.
 
     Two ways a bed can answer nothing, and both are named rather than reported as a null:
 
     * **at ceiling** -- every configuration recovers the whole answer key, so no knob has room to act.
-    * **selecting everything** -- recall is 1.000 because the selection IS the column set. That is not
-      recovery, it is the absence of selection, and reading it as a result is the artefact this suite has
-      already had to withdraw a headline over: a wrapper that ties every column recovers any answer key.
+    * **selecting everything** -- recall is 1.000 because the selection IS the column set. That is not recovery, it is the absence of selection, and reading it as a
+      result is the artefact this suite has already had to withdraw a headline over: a wrapper that ties every column recovers any answer key.
     """
     lines = ["", "=" * 100, "RFECV AGGREGATION GRID: 8 voting rules x 3 missing-value policies", "=" * 100]
     beds = sorted({str(row["bed"]) for row in rows})
@@ -162,8 +155,7 @@ def summarize(rows: Sequence[Dict[str, Any]]) -> List[str]:
         mean_width = float(np.mean(widths)) if widths else float("nan")
         kept_share = float(np.mean(sizes)) / mean_width if np.isfinite(mean_width) and mean_width else float("nan")
 
-        # The within-configuration seed spread, pooled: what a difference between configurations must beat
-        # before it is worth calling a difference at all.
+        # The within-configuration seed spread, pooled: what a difference between configurations must beat before it is worth calling a difference at all.
         within = [float(np.std(values, ddof=1)) for values in per_config.values() if len(values) > 1]
         noise = float(np.mean(within)) if within else float("nan")
         best = max(means.items(), key=lambda item: item[1])
@@ -184,6 +176,9 @@ def summarize(rows: Sequence[Dict[str, Any]]) -> List[str]:
         # The configurations share their seeds, so a difference is paired. The best-minus-worst range of 24 means is the largest of many comparisons: it is judged against its own
         # null (configuration labels shuffled within each seed), not against a single configuration's per-seed SD (12-F40).
         p_value = range_permutation_p({c: by_seed[c] for c in means})
+        if not np.isfinite(p_value):
+            lines.append(f"  spread {spread:.3f}; permutation test not defined here (fewer than two complete configurations), so no verdict")
+            continue
         verdict = "EXCEEDS the permutation null: RFECV is a FAMILY here, not a method" if np.isfinite(p_value) and p_value < 0.05 else "INSIDE the permutation null: the default is representative"
         lines.append(f"  spread {spread:.3f} (per-seed noise {noise:.3f}); permutation p={p_value:.3f} -- {verdict}")
         default = means.get(("Borda", "worst"))

@@ -1,10 +1,9 @@
 """py-ci-shared is pinned to one full commit SHA everywhere, and the installed package is that commit.
 
-The gate package reaches this repo through four doors: the requirement in requirements-dev.txt, the reusable workflows and
-composite actions in ``uses:`` refs, the ``py-ci-shared-ref`` input those workflows fetch configs at, and the pre-commit ``rev:``.
-They drifted to five different commits here, several commented ``# v1`` although 19 to 62 commits apart, so CI's lint jobs, its
-test job and the local hooks each ran different gate code. A bump is one search-and-replace of the SHA; this fails a bump that
-misses a line, a ref that is a tag or branch (which can move under the repo), and a ``# vX.Y.Z`` comment that disagrees.
+The gate package reaches this repo through four doors: the requirement in requirements-dev.txt, the reusable workflows and composite actions in ``uses:`` refs,
+the ``py-ci-shared-ref`` input those workflows fetch configs at, and the pre-commit ``rev:``. They drifted to five different commits here, several commented ``#
+v1`` although 19 to 62 commits apart, so CI's lint jobs, its test job and the local hooks each ran different gate code. A bump is one search-and-replace of the
+SHA; this fails a bump that misses a line, a ref that is a tag or branch (which can move under the repo), and a ``# vX.Y.Z`` comment that disagrees.
 """
 
 from __future__ import annotations

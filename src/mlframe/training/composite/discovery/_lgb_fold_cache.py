@@ -1,9 +1,8 @@
 """Binned LightGBM fold datasets shared by every candidate a CV scorer evaluates on the same feature matrix.
 
-``discover_chains`` scores 12 transforms (raw, residuals, unaries, chains) with the same KFold over the same ``x_matrix``;
-only the TARGET differs. Fitting ``LGBMRegressor`` per candidate re-bins the fold's features every time: 36 dataset
-constructions of 0.33s each on a 26k x 80 screen sample, a quarter of the 48s one base took. The fold's binned
-dataset is built once here and each candidate trains on a row ``subset`` of it with its own label.
+``discover_chains`` scores 12 transforms (raw, residuals, unaries, chains) with the same KFold over the same ``x_matrix``; only the TARGET differs. Fitting
+``LGBMRegressor`` per candidate re-bins the fold's features every time: 36 dataset constructions of 0.33s each on a 26k x 80 screen sample, a quarter of the 48s
+one base took. The fold's binned dataset is built once here and each candidate trains on a row ``subset`` of it with its own label.
 """
 
 from __future__ import annotations
@@ -62,9 +61,8 @@ class LgbFoldCache:
             full = self._fold_dataset(fold_id, x_tr)
             self._holdouts.setdefault(fold_id, x_va)
         rows = np.flatnonzero(fit_mask)
-        # The subset must be constructed BEFORE its label is set: a lazy subset builds itself from the parent at train
-        # time and takes the parent's label with it -- the all-zeros placeholder -- so every masked candidate trained on
-        # zeros and predicted a constant, while ``get_label()`` still reported the label that was set.
+        # The subset must be constructed BEFORE its label is set: a lazy subset builds itself from the parent at train time and takes the parent's label with it -- the
+        # all-zeros placeholder -- so every masked candidate trained on zeros and predicted a constant, while ``get_label()`` still reported the label that was set.
         train = full.subset(rows.tolist()).construct() if rows.size < fit_mask.shape[0] else full
         train.set_label(np.asarray(target, dtype=np.float64)[rows])
         booster = lgb.train(self.params, train, num_boost_round=self.n_estimators)

@@ -1,19 +1,13 @@
 """Locks the 2026-05-26 loss-fallback retry on degenerate ES.
 
-Production failure (CB on TVT-addres-TVT_prev composite, excess_kurt
-+42.67 / skew -4.96): ``recommend_boosting_regression_loss`` swapped
-CatBoost to ``Huber:delta=1.345``, but on the extreme-kurt residual
-the Huber gradient ``delta * sign(r)`` collapses to ~0 when most
-rows have ``r ~ 0``; the overfit-detector saw no improvement and ES
-fired at iter=0. Model returned a constant prediction (MAE=14.10,
-R^2=-5.05, ``@iter=0`` stamp in chart title).
+Production failure (CB on TVT-addres-TVT_prev composite, excess_kurt +42.67 / skew -4.96): ``recommend_boosting_regression_loss`` swapped CatBoost to
+``Huber:delta=1.345``, but on the extreme-kurt residual the Huber gradient ``delta * sign(r)`` collapses to ~0 when most rows have ``r ~ 0``; the
+overfit-detector saw no improvement and ES fired at iter=0. Model returned a constant prediction (MAE=14.10, R^2=-5.05, ``@iter=0`` stamp in chart title).
 
 Fix: ``_maybe_refit_on_degenerate_best_iter`` detects ``best_iter <
-_MIN_BEST_ITER_HEALTHY`` on a CB / LGB / XGB model that currently
-runs a non-default loss (Huber / MAE / L1 / quantile / pseudohuber)
-and refits with the RMSE-family default. RMSE is less robust to
-outliers but the training surface always has a usable gradient -- a
-non-trivial fit beats a constant-prediction collapse.
+_MIN_BEST_ITER_HEALTHY`` on a CB / LGB / XGB model that currently runs a non-default loss (Huber / MAE / L1 / quantile / pseudohuber) and refits with the
+RMSE-family default. RMSE is less robust to outliers but the training surface always has a usable gradient -- a non-trivial fit beats a constant-prediction
+collapse.
 """
 
 from __future__ import annotations
@@ -41,17 +35,13 @@ class _StubBooster:
         self._loss_param_key = loss_param_key
         self._best_iter_first = best_iter_first
         self._best_iter_after_refit = best_iter_after_refit
-        # Production flow: ``_train_model_with_fallback`` runs the first
-        # fit BEFORE invoking the helper, so the stub simulates a model
-        # that already saw one fit. The helper's refit becomes the
-        # second fit (fit_count == 2) and the stub then exposes the
-        # ``best_iter_after_refit`` value.
+        # Production flow: ``_train_model_with_fallback`` runs the first fit BEFORE invoking the helper, so the stub simulates a model that already saw one fit. The
+        # helper's refit becomes the second fit (fit_count == 2) and the stub then exposes the ``best_iter_after_refit`` value.
         self._fit_count = 1
         self.set_params_history: list[dict] = []
         self.fit_history: list[dict] = []
-        # ``model_type_name`` is the helper's prefix-matcher input;
-        # the stub exposes the same name via ``__class__.__name__`` so
-        # downstream callers (not exercised here) wouldn't break.
+        # ``model_type_name`` is the helper's prefix-matcher input; the stub exposes the same name via ``__class__.__name__`` so downstream callers (not exercised here)
+        # wouldn't break.
         self.__class__.__name__ = booster_type_name
 
     def get_params(self, deep: bool = True) -> dict:
@@ -151,8 +141,7 @@ class TestRefitOnDegenerateBestIter:
         assert last.get("eval_metric") == "rmse"
 
     def test_healthy_best_iter_no_refit(self):
-        """best_iter >= 3 means the booster trained successfully; no
-        refit needed even when loss is Huber."""
+        """best_iter >= 3 means the booster trained successfully; no refit needed even when loss is Huber."""
         stub = _StubBooster(
             loss_param_key="loss_function",
             initial_loss="Huber:delta=1.345",
@@ -165,9 +154,7 @@ class TestRefitOnDegenerateBestIter:
         assert not stub.fit_history
 
     def test_degenerate_with_default_loss_no_refit(self):
-        """A booster on RMSE that ES'd at iter=2 is a legitimate
-        convergence (or a different problem). Don't refit -- swapping
-        away from RMSE would only make it worse."""
+        """A booster on RMSE that ES'd at iter=2 is a legitimate convergence (or a different problem). Don't refit -- swapping away from RMSE would only make it worse."""
         stub = _StubBooster(
             loss_param_key="loss_function",
             initial_loss="RMSE",
@@ -179,8 +166,7 @@ class TestRefitOnDegenerateBestIter:
         assert not stub.fit_history
 
     def test_non_boosting_model_no_refit(self):
-        """Ridge / Lasso / MLP etc don't have best_iter semantics; the
-        helper must early-return without touching them."""
+        """Ridge / Lasso / MLP etc don't have best_iter semantics; the helper must early-return without touching them."""
         stub = _StubBooster(
             loss_param_key="loss_function",
             initial_loss="Huber:delta=1.345",
@@ -192,25 +178,22 @@ class TestRefitOnDegenerateBestIter:
         assert not stub.fit_history
 
     def test_tiny_iterations_budget_no_refit(self):
-        """User explicitly chose ``iterations=2``: best_iter=1 is half
-        the budget, not a degenerate ES. Adaptive threshold must NOT
-        trigger a retry even though best_iter=1 < absolute floor 3."""
+        """User explicitly chose ``iterations=2``: best_iter=1 is half the budget, not a degenerate ES. Adaptive threshold must NOT trigger a retry even though best_iter=1
+        < absolute floor 3."""
         stub = _StubBooster(
             loss_param_key="loss_function",
             initial_loss="Huber:delta=1.345",
             best_iter_first=1,
             best_iter_after_refit=120,
         )
-        # Expose ``iterations=2`` so the adaptive rule computes
-        # max(1, 2*0.05) = 1; min(3, 1) = 1; best_iter=1 not < 1.
+        # Expose ``iterations=2`` so the adaptive rule computes max(1, 2*0.05) = 1; min(3, 1) = 1; best_iter=1 not < 1.
         stub._params["iterations"] = 2
         new_best = self._call_helper(stub, model_type_name="CatBoostRegressor", best_iter=1)
         assert new_best is None
         assert not stub.fit_history, "must not refit when user explicitly chose a tiny iteration budget"
 
     def test_large_budget_with_iter1_refits(self):
-        """User set ``iterations=1000`` and got best_iter=2: adaptive
-        floor = max(1, 50) = 50, min(3, 50) = 3, best_iter=2 < 3 -> refit."""
+        """User set ``iterations=1000`` and got best_iter=2: adaptive floor = max(1, 50) = 50, min(3, 50) = 3, best_iter=2 < 3 -> refit."""
         stub = _StubBooster(
             loss_param_key="loss_function",
             initial_loss="Huber:delta=1.345",
@@ -223,9 +206,8 @@ class TestRefitOnDegenerateBestIter:
         assert stub.fit_history, "large-budget degenerate ES must trigger refit"
 
     def test_refit_failure_returns_none_keeps_first_fit(self):
-        """When set_params or fit raises (e.g. backend rejects RMSE on
-        this build), the helper returns None and the original
-        degenerate best_iter survives so the chart shows the truth."""
+        """When set_params or fit raises (e.g. backend rejects RMSE on this build), the helper returns None and the original degenerate best_iter survives so the chart
+        shows the truth."""
 
         class _RaisingStub(_StubBooster):
             """Groups tests covering raising stub."""

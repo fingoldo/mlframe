@@ -25,8 +25,7 @@ from mlframe.feature_selection.optbinning import get_binningprocess_featureselec
 
 
 def _make_synthetic_binary_df(n: int = 300, n_features: int = 5, seed: int = 0) -> tuple[pd.DataFrame, pd.Series]:
-    """Build a small synthetic frame: numeric features + a step-function signal column
-    that correlates strongly with a binary target."""
+    """Build a small synthetic frame: numeric features + a step-function signal column that correlates strongly with a binary target."""
     rng = np.random.default_rng(seed)
     x_signal = rng.normal(size=n)
     y = (x_signal > 0).astype(int)
@@ -111,8 +110,7 @@ def test_iv_kwargs_propagate():
 
 
 def test_nocats_pipelines_exclude_categorical_columns():
-    """When the input has a category dtype col, the nocats pipelines must exclude it
-    from BinningProcess.variable_names."""
+    """When the input has a category dtype col, the nocats pipelines must exclude it from BinningProcess.variable_names."""
     df, _ = _make_synthetic_with_categorical()
     out = get_binningprocess_featureselectors(df, n_jobs=1)
     bp_nocats_fs, bp_nocats_nofs = out[2], out[3]
@@ -123,8 +121,7 @@ def test_nocats_pipelines_exclude_categorical_columns():
 
 
 def test_withcats_pipelines_include_all_columns():
-    """_withcats variants must declare ALL columns to BP since the encoder produces
-    numeric encodings the BP can then bin."""
+    """_withcats variants must declare ALL columns to BP since the encoder produces numeric encodings the BP can then bin."""
     df, _ = _make_synthetic_with_categorical()
     bp_withcats_fs, bp_withcats_nofs, _, _ = get_binningprocess_featureselectors(df, n_jobs=1)
     for pipe in (bp_withcats_fs, bp_withcats_nofs):
@@ -138,8 +135,7 @@ def test_withcats_pipelines_include_all_columns():
 
 
 def _skip_if_optbinning_sklearn_incompat(exc: Exception) -> None:
-    """optbinning < 0.20.x uses sklearn ``check_array(force_all_finite=...)`` which was
-    removed in sklearn 1.6+. That's a third-party / OS compatibility issue (per
+    """optbinning < 0.20.x uses sklearn ``check_array(force_all_finite=...)`` which was removed in sklearn 1.6+. That's a third-party / OS compatibility issue (per
     CONTRIBUTING.md rule for genuine library limitations) — skip gracefully."""
     msg = str(exc)
     if "force_all_finite" in msg or "got an unexpected keyword argument" in msg:

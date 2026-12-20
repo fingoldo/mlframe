@@ -18,13 +18,10 @@ from mlframe.competition.gmm_classifier import GaussianMixtureClassifier
 def _make_gaussian_mixture_data(n: int = 4000, n_features: int = 6, n_components_per_class: int = 2, seed: int = 0):
     """Dataset LITERALLY sampled from a 2-component-per-class Gaussian mixture.
 
-    Matches the trick's intended regime exactly: each class is a mixture of
-    ``n_components_per_class`` well-separated Gaussian blobs with distinct
-    covariance structure, and the class label is otherwise unrelated to any
-    single global linear/tree-friendly decision boundary (the two per-class
-    blobs sit on opposite sides of feature space), which makes this hard for
-    a single GBM/logistic decision surface but trivial for a GMM that
-    explicitly models the multi-modal per-class density.
+    Matches the trick's intended regime exactly: each class is a mixture of ``n_components_per_class`` well-separated Gaussian blobs with distinct covariance
+    structure, and the class label is otherwise unrelated to any single global linear/tree-friendly decision boundary (the two per-class blobs sit on opposite sides
+    of feature space), which makes this hard for a single GBM/logistic decision surface but trivial for a GMM that explicitly models the multi-modal per-class
+    density.
     """
     rng = np.random.default_rng(seed)
     n_per_bucket = n // (2 * n_components_per_class)
@@ -33,17 +30,14 @@ def _make_gaussian_mixture_data(n: int = 4000, n_features: int = 6, n_components
 
     def _random_full_cov(scale: float, corr: float) -> np.ndarray:
         """Build a scaled correlation matrix with constant off-diagonal corr and unit diagonal."""
-        # Correlated (non-axis-aligned) covariance -- axis-aligned tree splits and a
-        # linear decision boundary both struggle with rotated covariance structure,
-        # while a full-covariance GaussianMixture recovers it directly.
+        # Correlated (non-axis-aligned) covariance -- axis-aligned tree splits and a linear decision boundary both struggle with rotated covariance structure, while a
+        # full-covariance GaussianMixture recovers it directly.
         base = np.full((n_features, n_features), corr)
         np.fill_diagonal(base, 1.0)
         return base * scale
 
-    # Both classes share the SAME component centroids (heavily overlapping in mean), and
-    # differ only in covariance shape/orientation per component -- a classic
-    # covariance-driven (QDA/GMM-favorable) structure with no mean-separation for a
-    # hyperplane or small axis-aligned tree-split set to exploit.
+    # Both classes share the SAME component centroids (heavily overlapping in mean), and differ only in covariance shape/orientation per component -- a classic
+    # covariance-driven (QDA/GMM-favorable) structure with no mean-separation for a hyperplane or small axis-aligned tree-split set to exploit.
     class0_centers = [np.full(n_features, -0.5), np.full(n_features, 0.5)]
     class1_centers = [np.full(n_features, -0.5), np.full(n_features, 0.5)]
     for center in class0_centers:
@@ -62,16 +56,12 @@ def _make_gaussian_mixture_data(n: int = 4000, n_features: int = 6, n_components
 
 
 def _make_non_gmm_data(n: int = 4000, n_features: int = 20, seed: int = 0):
-    """Non-Gaussian-mixture dataset: one class forms a ring AROUND the other (make_circles)
-    plus extra informative/redundant/noise features. A ring-shaped density cannot be
-    represented well by a small number (here 2) of elliptical Gaussian components -- it
-    would need many components tiled around the ring -- whereas a tree ensemble captures a
-    radius-based (or, after ``n_clusters_per_class``-style embedding, near-radius) boundary
-    easily via many axis-aligned splits.
+    """Non-Gaussian-mixture dataset: one class forms a ring AROUND the other (make_circles) plus extra informative/redundant/noise features. A ring-shaped density
+    cannot be represented well by a small number (here 2) of elliptical Gaussian components -- it would need many components tiled around the ring -- whereas a tree
+    ensemble captures a radius-based (or, after ``n_clusters_per_class``-style embedding, near-radius) boundary easily via many axis-aligned splits.
 
-    ``random_state`` reseeds the whole generative structure, not just the noise -- so
-    train/test MUST come from a single call that is then split, otherwise they'd be
-    sampled from different distributions entirely.
+    ``random_state`` reseeds the whole generative structure, not just the noise -- so train/test MUST come from a single call that is then split, otherwise they'd
+    be sampled from different distributions entirely.
     """
     rng = np.random.default_rng(seed)
     X_circ, y = make_circles(n_samples=n, noise=0.08, factor=0.4, random_state=seed)
@@ -104,8 +94,7 @@ def test_gmm_classifier_fit_predict_shapes():
 
 
 def test_biz_val_gmm_classifier_beats_baseline_on_true_gaussian_mixture():
-    """POSITIVE case: on data literally generated from a 2-component-per-class GMM, the
-    GMM classifier beats a standard GBM and logistic-regression baseline."""
+    """POSITIVE case: on data literally generated from a 2-component-per-class GMM, the GMM classifier beats a standard GBM and logistic-regression baseline."""
     X_train, y_train = _make_gaussian_mixture_data(seed=0)
     X_test, y_test = _make_gaussian_mixture_data(seed=1)
 
@@ -131,9 +120,8 @@ def test_biz_val_gmm_classifier_honest_negative_non_gmm_data():
     """HONEST-NEGATIVE case: on ordinary make_classification-style informative-feature data
     (NOT a Gaussian mixture), the GMM classifier does NOT beat a standard GBM baseline.
 
-    This demonstrates the tracker's own critique: the trick only wins when the
-    data-generating process is literally a Gaussian mixture, which is essentially
-    never true of real production tabular data.
+    This demonstrates the tracker's own critique: the trick only wins when the data-generating process is literally a Gaussian mixture, which is essentially never
+    true of real production tabular data.
     """
     X_train, X_test, y_train, y_test = _make_non_gmm_data(seed=0)
 
@@ -145,12 +133,10 @@ def test_biz_val_gmm_classifier_honest_negative_non_gmm_data():
     gbm.fit(X_train, y_train)
     auc_gbm = roc_auc_score(y_test, gbm.predict_proba(X_test)[:, 1])
 
-    # The claim is about WHICH data-generating process favours which model, so the assertion is on the
-    # interaction rather than on one cell of it. `auc_gbm - auc_gmm >= 0.005` was measured at 0.990 against
-    # 1.000: the whole margin lived in the GMM arm being slightly imperfect while GBM sat on the ceiling, so
-    # it was satisfied by ANY small GMM shortfall -- including one where GaussianMixtureClassifier had
-    # regressed into something with no mixture in it at all. A difference-in-differences says what
-    # 'the trick is narrow' actually means, and survives both arms drifting.
+    # The claim is about WHICH data-generating process favours which model, so the assertion is on the interaction rather than on one cell of it. `auc_gbm - auc_gmm
+    # >= 0.005` was measured at 0.990 against 1.000: the whole margin lived in the GMM arm being slightly imperfect while GBM sat on the ceiling, so it was satisfied
+    # by ANY small GMM shortfall -- including one where GaussianMixtureClassifier had regressed into something with no mixture in it at all. A
+    # difference-in-differences says what 'the trick is narrow' actually means, and survives both arms drifting.
     advantage_here = auc_gmm - auc_gbm
     # The mixture fixture returns (X, y) and the positive test above splits it by drawing two seeds; the same
     # split is used here so the two advantages are measured the same way.
@@ -158,11 +144,10 @@ def test_biz_val_gmm_classifier_honest_negative_non_gmm_data():
     _mix_test_X, _mix_test_y = _make_gaussian_mixture_data(seed=1)
     advantage_on_a_true_mixture = _gmm_advantage_over_gbm(_mix_train_X, _mix_test_X, _mix_train_y, _mix_test_y)
     print(f"[gmm honest-negative] advantage on a true mixture={advantage_on_a_true_mixture:+.4f}, here={advantage_here:+.4f}")
-    # A SIGN FLIP, not merely a gap. The difference alone does not discriminate: a GaussianMixtureClassifier
-    # regressed into plain logistic regression scores worse than GBM on both fixtures, and because GBM's own
-    # ceiling differs between them the difference still comes out at +0.105 -- passing a gap-only assertion
-    # while nothing about a Gaussian mixture is being exercised. Requiring it to WIN on the true mixture and
-    # NOT win here is what 'the trick only fires when the data-generating process is literally a mixture' says.
+    # A SIGN FLIP, not merely a gap. The difference alone does not discriminate: a GaussianMixtureClassifier regressed into plain logistic regression scores worse
+    # than GBM on both fixtures, and because GBM's own ceiling differs between them the difference still comes out at +0.105 -- passing a gap-only assertion while
+    # nothing about a Gaussian mixture is being exercised. Requiring it to WIN on the true mixture and NOT win here is what 'the trick only fires when the
+    # data-generating process is literally a mixture' says.
     assert advantage_on_a_true_mixture >= 0.03, (
         f"the GMM classifier no longer beats GBM on data literally sampled from a Gaussian mixture "
         f"({advantage_on_a_true_mixture:+.4f}); the honest-negative claim below is vacuous without it."

@@ -166,9 +166,8 @@ class TestTheSuiteUsesItByDefault:
 class TestTiedAndLowCardinalityColumns:
     """The blind spot that shipped: the first version was only ever tested on continuous data.
 
-    Counting values STRICTLY below gives every row of a constant or heavily-tied column a percentile of ~0, i.e.
-    maximal extremality. A production frame is mostly ratios, counts and mostly-zero columns, so the whole
-    feature collapsed to a constant and the suite's zero-variance pre-screen dropped all three
+    Counting values STRICTLY below gives every row of a constant or heavily-tied column a percentile of ~0, i.e. maximal extremality. A production frame is mostly
+    ratios, counts and mostly-zero columns, so the whole feature collapsed to a constant and the suite's zero-variance pre-screen dropped all three
     ``row_extreme_topN_score`` columns -- a feature silently deleted by a bug in its own fix.
     """
 

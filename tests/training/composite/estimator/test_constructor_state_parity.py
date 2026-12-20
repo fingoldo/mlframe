@@ -1,9 +1,8 @@
 """``from_fitted_inner`` builds the same estimator ``fit`` does, for every registry transform.
 
-The suite and every OOF refit build their wrappers with ``from_fitted_inner``, so any state it computes differently from
-``fit`` is state every deployed composite has wrong. It lacked the base range (the soft shrink was inert), and it clipped T
-to a ``+/-10 std(y)`` guess where ``fit`` uses the train-T envelope: 42 of 51 transforms got a band tens of times too wide
-(+/-48 against [-0.17, 0.18] for asinh_residual) or not even centred (ratio's T lives in [0.6, 4.8]).
+The suite and every OOF refit build their wrappers with ``from_fitted_inner``, so any state it computes differently from ``fit`` is state every deployed
+composite has wrong. It lacked the base range (the soft shrink was inert), and it clipped T to a ``+/-10 std(y)`` guess where ``fit`` uses the train-T envelope:
+42 of 51 transforms got a band tens of times too wide (+/-48 against [-0.17, 0.18] for asinh_residual) or not even centred (ratio's T lives in [0.6, 4.8]).
 """
 
 from __future__ import annotations

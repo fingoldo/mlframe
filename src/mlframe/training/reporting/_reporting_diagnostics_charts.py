@@ -207,8 +207,7 @@ def _render_decision_curve_panel(cfg, tt, y_arr, probs, _budget, plot_outputs, p
     if getattr(cfg, "decision_curve", True) and tt == "binary_classification" and y_arr is not None:
         _bs = _binary_positive_score(probs)
         if _bs is not None and len(_bs) == len(y_arr):
-            # Bound to a non-Optional local: the lambda defers execution, so the enclosing narrowing
-            # of ``_bs`` does not reach inside it.
+            # Bound to a non-Optional local: the lambda defers execution, so the enclosing narrowing of ``_bs`` does not reach inside it.
             _score = _bs
             _budget.run(
                 "decision_curve",

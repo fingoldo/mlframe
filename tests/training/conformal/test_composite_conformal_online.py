@@ -2,8 +2,7 @@
 
 Covers ``conformal_online`` wired onto ``CompositeTargetEstimator``:
 - stationary stream: ACI coverage ~= static split-conformal (no spurious drift),
-- DRIFTING stream: ACI recovers ~1-alpha coverage where a FROZEN band under-covers
-  (the biz_value win),
+- DRIFTING stream: ACI recovers ~1-alpha coverage where a FROZEN band under-covers (the biz_value win),
 - alpha_t stays in [0, 1] under aggressive drift,
 - gamma=0 makes the controller inert (alpha_t never moves -> static).
 """
@@ -141,8 +140,7 @@ def test_stationary_tracks_target_coverage():
 def test_biz_val_aci_recovers_coverage_under_drift_vs_frozen():
     """biz_value: residual SCALE drifts upward over the stream.
 
-    A FROZEN split-conformal band calibrated on the early (low-scale) residuals
-    under-covers badly on the late high-scale rows. ACI adapts its radius via the
+    A FROZEN split-conformal band calibrated on the early (low-scale) residuals under-covers badly on the late high-scale rows. ACI adapts its radius via the
     rolling buffer + alpha controller and keeps late-window coverage near 1-alpha.
     Measured: frozen late-coverage ~0.55, ACI late-coverage >0.85.
     """

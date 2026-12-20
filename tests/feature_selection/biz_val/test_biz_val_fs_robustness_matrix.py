@@ -57,9 +57,8 @@ def _mrmr_support(df, y, seed):
     """Mrmr support."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
-    # This suite asserts the selector RECOVERS the signal raws -- emit_both keeps signal-bearing raw
-    # operands of selected engineered features (noise operands gated out), so a fundamentally linear
-    # signal folded into nonlinear engineered children is still surfaced as raw support.
+    # This suite asserts the selector RECOVERS the signal raws -- emit_both keeps signal-bearing raw operands of selected engineered features (noise operands gated
+    # out), so a fundamentally linear signal folded into nonlinear engineered children is still surfaced as raw support.
     sel = MRMR(verbose=0, use_simple_mode=True, max_runtime_mins=1, n_workers=1, quantization_nbins=8, random_state=seed, redundancy_policy="emit_both")
     sel.fit(df, pd.Series(y))
     sup = np.asarray(sel.support_)
@@ -106,8 +105,7 @@ def test_mrmr_nan_heavy_medium_n(kind):
 
 
 def test_mrmr_mixed_categorical_keeps_informative_drops_noise_cat():
-    """MRMR consumes string/category columns natively: keeps the informative categorical, drops the
-    high-cardinality noise categorical. Majority of seeds."""
+    """MRMR consumes string/category columns natively: keeps the informative categorical, drops the high-cardinality noise categorical. Majority of seeds."""
     kept_inf, kept_noisecat = 0, 0
     for s in _SEEDS:
         df, y, _sig, _noi = _make("binary", 2000, s, with_cat=True)
@@ -123,10 +121,9 @@ def test_mrmr_mixed_categorical_keeps_informative_drops_noise_cat():
 
 @pytest.mark.parametrize("kind", ["regression", "binary"])
 def test_rfecv_nan_heavy_recovers_signal(kind):
-    """RFECV with HistGradientBoosting (native NaN support): 30% NaN, n=2000 -- robustness contract is no-crash +
-    signal recovery on a majority of seeds. Noise pruning is NOT asserted: RFECV's default argmax rule is a weak
-    pruner (measured noise-exclusion ~0 here -- it keeps the full set when the CV score plateaus), which is the
-    documented behavior, not a regression. The non-crash + signal-recovery on 30% NaN is the robustness win."""
+    """RFECV with HistGradientBoosting (native NaN support): 30% NaN, n=2000 -- robustness contract is no-crash + signal recovery on a majority of seeds. Noise pruning
+    is NOT asserted: RFECV's default argmax rule is a weak pruner (measured noise-exclusion ~0 here -- it keeps the full set when the CV score plateaus), which is
+    the documented behavior, not a regression. The non-crash + signal-recovery on 30% NaN is the robustness win."""
     reg = kind == "regression"
     recs = []
     for s in _SEEDS:

@@ -1,20 +1,14 @@
 """CPX22 -- confirm `_average_rank_inplace` tie loop is O(n), NOT O(n^2).
 
-Claim under investigation: the tie-handling loop in
-``mlframe.metrics.rank_correlation._average_rank_inplace`` (lines ~108-118)
-does an O(n^2) worst-case tie rescan.
+Claim under investigation: the tie-handling loop in ``mlframe.metrics.rank_correlation._average_rank_inplace`` (lines ~108-118) does an O(n^2) worst-case tie
+rescan.
 
-Inspection verdict: the loop is already LINEAR. The outer cursor `i` jumps to
-`j + 1` after each tie block and never revisits it; the inner `while` advances
-`j` strictly forward across the whole array, never resetting before the prior
-`i`. Each index is touched a constant number of times (once by the inner-while
-advance, once by the `for k` write). Total = O(n), plus the irreducible
-O(n log n) argsort. There is no rescan that restarts.
+Inspection verdict: the loop is already LINEAR. The outer cursor `i` jumps to `j + 1` after each tie block and never revisits it; the inner `while` advances `j`
+strictly forward across the whole array, never resetting before the prior `i`. Each index is touched a constant number of times (once by the inner-while
+advance, once by the `for k` write). Total = O(n), plus the irreducible O(n log n) argsort. There is no rescan that restarts.
 
-This bench EMPIRICALLY confirms linearity: it times the kernel on the WORST
-case for ties (integer-valued floats with very few distinct values => huge tie
-blocks) across a size sweep and checks that wall time scales ~n log n, not n^2.
-If it were quadratic, the all-equal column (one giant tie block of length n)
+This bench EMPIRICALLY confirms linearity: it times the kernel on the WORST case for ties (integer-valued floats with very few distinct values => huge tie
+blocks) across a size sweep and checks that wall time scales ~n log n, not n^2. If it were quadratic, the all-equal column (one giant tie block of length n)
 would blow up super-linearly; instead per-element time stays flat.
 
 Run:  python -m mlframe.metrics._benchmarks.bench_average_rank_tie_scan_cpx22
@@ -63,8 +57,7 @@ def main() -> None:
         ms = _best_of(lambda: _average_rank_inplace(x10, o10), 5) * 1e3
         print(f"{n:>10} {ms:>10.3f} {ms * 1e6 / n:>10.3f}   10-distinct")
 
-        # Pathological single giant tie block (all equal): the case that would
-        # explode if any rescan restarted at i.
+        # Pathological single giant tie block (all equal): the case that would explode if any rescan restarted at i.
         xeq = np.zeros(n, dtype=np.float64)
         oeq = np.empty_like(xeq)
         ms_eq = _best_of(lambda: _average_rank_inplace(xeq, oeq), 5) * 1e3

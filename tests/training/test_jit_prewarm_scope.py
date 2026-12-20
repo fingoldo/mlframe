@@ -1,12 +1,10 @@
 """The feature-selection kernel warm-up must not run when no feature selection will.
 
-A production run spent 511.71s in the JIT prewarm before reading a single row, with the whole step gated only on
-``dummy_baselines_config.enabled`` -- so a CatBoost-only fit with no MRMR and no RFECV still compiled the entire
-feature-selection kernel set it would never call.
+A production run spent 511.71s in the JIT prewarm before reading a single row, with the whole step gated only on ``dummy_baselines_config.enabled`` -- so a
+CatBoost-only fit with no MRMR and no RFECV still compiled the entire feature-selection kernel set it would never call.
 
-Measured on this box: the feature-selection group alone is 12.0s, the dummy-baselines group 49.9s. That does not
-account for 511s, which is why the warm-up now also logs a per-group breakdown -- the remainder lives on a
-machine that compiles CUDA kernels, and attributing it needs the log, not a guess.
+Measured on this box: the feature-selection group alone is 12.0s, the dummy-baselines group 49.9s. That does not account for 511s, which is why the warm-up now
+also logs a per-group breakdown -- the remainder lives on a machine that compiles CUDA kernels, and attributing it needs the log, not a guess.
 """
 
 from __future__ import annotations
@@ -95,11 +93,9 @@ class TestTheSuiteGate:
 class TestTheReentrancyGuardIsPerStack:
     """The guard exists for one mutual forward/reverse call, not for the whole process.
 
-    It used to be stamped on the function object, so while one thread was inside the warm-up a call on any
-    OTHER thread returned immediately and silently did nothing -- that caller paid a slow first fit and read a
-    profile with the compile time smeared through it, with no log line saying the warm-up had been skipped.
-    Under pytest-xdist this reached CI as three failures in this file whose only symptom was an empty caplog
-    and an un-called spy.
+    It used to be stamped on the function object, so while one thread was inside the warm-up a call on any OTHER thread returned immediately and silently did
+    nothing -- that caller paid a slow first fit and read a profile with the compile time smeared through it, with no log line saying the warm-up had been skipped.
+    Under pytest-xdist this reached CI as three failures in this file whose only symptom was an empty caplog and an un-called spy.
     """
 
     def test_a_concurrent_caller_is_not_silently_skipped(self, monkeypatch):

@@ -1,12 +1,8 @@
-"""E1 — meta-test that the set of public symbols WITHOUT a docstring
-doesn't grow.
+"""E1 — meta-test that the set of public symbols WITHOUT a docstring doesn't grow.
 
-Snapshot-style: the baseline captures the current state on first run.
-A future commit that adds a new public ``def`` / ``class`` without a
-docstring fails the test. Removing a symbol from the missing-docstring
-list (i.e. adding a docstring) is silent (and a refresh prompt is
-printed for the user to commit). This lets the codebase grow toward
-full coverage without blocking unrelated work on a 100+-item cleanup.
+Snapshot-style: the baseline captures the current state on first run. A future commit that adds a new public ``def`` / ``class`` without a docstring fails the
+test. Removing a symbol from the missing-docstring list (i.e. adding a docstring) is silent (and a refresh prompt is printed for the user to commit). This lets
+the codebase grow toward full coverage without blocking unrelated work on a 100+-item cleanup.
 
 Refresh after intentionally accepting more missing docstrings (rare):
 

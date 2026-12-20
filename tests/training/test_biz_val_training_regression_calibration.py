@@ -69,9 +69,8 @@ def _shrunk(n, seed, shrink):
 def test_biz_val_recalibration_fixes_shrunk_predictor():
     """Isotonic recalibration recovers a shrunk predictor's tails for a real honest-holdout RMSE gain.
 
-    Measured (heavy-tailed t(3), shrink=0.5, n=4000, 3 seeds): raw RMSE is inflated by the
-    compressed tails; isotonic ``g`` fit on calib lifts honest-test RMSE. Floor the median gain at
-    0.05 (well below the measured ~0.2-0.4) so a regression that breaks recalibration trips it.
+    Measured (heavy-tailed t(3), shrink=0.5, n=4000, 3 seeds): raw RMSE is inflated by the compressed tails; isotonic ``g`` fit on calib lifts honest-test RMSE.
+    Floor the median gain at 0.05 (well below the measured ~0.2-0.4) so a regression that breaks recalibration trips it.
     """
     gains = []
     for seed in range(3):

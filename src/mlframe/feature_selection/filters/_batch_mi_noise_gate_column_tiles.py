@@ -1,9 +1,8 @@
 """Column-tiled resident noise gate for a counts buffer that does not fit free VRAM.
 
-The resident gate allocates one ``(P, total_size)`` int64 counts buffer for every candidate column at once. When that buffer
-cannot fit the free-VRAM cushion, the candidate columns are split into contiguous tiles, each tile is gated on the device
-with its own counts buffer, and the per-column gated vectors are concatenated. The gate decision of a column depends only on
-that column's own original and permuted MI, so the tiled result equals the untiled one.
+The resident gate allocates one ``(P, total_size)`` int64 counts buffer for every candidate column at once. When that buffer cannot fit the free-VRAM cushion,
+the candidate columns are split into contiguous tiles, each tile is gated on the device with its own counts buffer, and the per-column gated vectors are
+concatenated. The gate decision of a column depends only on that column's own original and permuted MI, so the tiled result equals the untiled one.
 """
 
 from __future__ import annotations
@@ -21,9 +20,8 @@ logger = logging.getLogger(__name__)
 def _widest_fitting_tile(cum_bytes: np.ndarray, start: int, K: int) -> int:
     """Largest number of columns from ``start`` whose counts bytes pass the VRAM cushion check; 0 when even one column does not fit.
 
-    ``cum_bytes[i]`` is the cumulative counts bytes of the first ``i`` columns, so the bytes of a tile ``[start, start + w)`` are
-    ``cum_bytes[start + w] - cum_bytes[start]``. The cushion predicate is monotone in the byte count, so a binary search finds the
-    widest tile.
+    ``cum_bytes[i]`` is the cumulative counts bytes of the first ``i`` columns, so the bytes of a tile ``[start, start + w)`` are ``cum_bytes[start + w] -
+    cum_bytes[start]``. The cushion predicate is monotone in the byte count, so a binary search finds the widest tile.
     """
     from ._fe_gpu_vram import fe_gpu_has_vram_cushion
 

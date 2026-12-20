@@ -2,21 +2,15 @@
 pandas inputs interchangeably.
 
 Pre-fix path (fuzz c0143_276cf2b5):
-1. Suite trains a CB regressor on a polars-nullable frame; the native
-   model.predict returns a polars Series.
-2. report_regression_model_perf threads `preds` straight through to
-   compute_fairness_metrics(..., y_pred=preds) without coercing.
-3. Inside compute_fairness_metrics, the bin-loop builds
-   ``idx = bins == bin_name`` where `bins` is a pandas Series sliced
-   by subset_index. `idx` is then a pandas boolean Series.
-4. ``y_pred[idx]`` invokes polars Series.__getitem__ which rejects
-   pandas-Series keys with
-   ``TypeError: cannot select elements using key of type
+1. Suite trains a CB regressor on a polars-nullable frame; the native model.predict returns a polars Series.
+2. report_regression_model_perf threads `preds` straight through to compute_fairness_metrics(..., y_pred=preds) without coercing.
+3. Inside compute_fairness_metrics, the bin-loop builds ``idx = bins == bin_name`` where `bins` is a pandas Series sliced by subset_index. `idx` is then a
+   pandas boolean Series.
+4. ``y_pred[idx]`` invokes polars Series.__getitem__ which rejects pandas-Series keys with ``TypeError: cannot select elements using key of type
    'pandas.core.series.Series': ...``.
 
 Post-fix:
-- y_true / y_pred coerced to numpy at the function boundary (uniform
-  indexable surface regardless of caller-side carrier type).
+- y_true / y_pred coerced to numpy at the function boundary (uniform indexable surface regardless of caller-side carrier type).
 - idx coerced to numpy at the indexing site for symmetry.
 """
 
@@ -51,8 +45,7 @@ def _make_inputs(n: int = 200, n_bins: int = 4):
 
 
 def test_compute_fairness_metrics_with_polars_series_y_pred() -> None:
-    """Polars Series y_pred (model native output) must not crash the
-    bin-loop indexing."""
+    """Polars Series y_pred (model native output) must not crash the bin-loop indexing."""
     y_true, y_pred, subgroups, subset_index, metrics_dict, higher_is_better = _make_inputs()
     y_pred_pl = pl.Series("y_pred", y_pred)
     out = compute_fairness_metrics(

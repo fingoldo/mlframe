@@ -1,9 +1,8 @@
 """Fast smoke coverage for the MRMR ground-truth recall/precision/F1 harness (2026-07-20).
 
-``run_mrmr_fast_subset`` (bench_mdlp_validated_split_suite.py) had NO pytest coverage at all --
-this exercises it as a real, fast (~seconds) test so a future change to ``MRMR_BINNING_METHODS``
-or ``scen_multicolumn`` that breaks a binning method's end-to-end MRMR.fit path is caught, instead
-of silently drifting until someone runs the (uncollected) full sweep by hand.
+``run_mrmr_fast_subset`` (bench_mdlp_validated_split_suite.py) had NO pytest coverage at all -- this exercises it as a real, fast (~seconds) test so a future
+change to ``MRMR_BINNING_METHODS`` or ``scen_multicolumn`` that breaks a binning method's end-to-end MRMR.fit path is caught, instead of silently drifting until
+someone runs the (uncollected) full sweep by hand.
 """
 from __future__ import annotations
 
@@ -20,10 +19,9 @@ from mlframe.feature_selection.filters._benchmarks.bench_mdlp_validated_split_su
 
 
 def test_mrmr_fast_subset_runs_every_registered_binning_method():
-    """Every method registered in MRMR_BINNING_METHODS must complete a real MRMR.fit without
-    raising and report a finite recall/precision/F1 in [0, 1] -- catches a new/renamed strategy
-    that silently breaks the ground-truth harness. Downstream (linear/CatBoost) metrics are
-    skipped here (compute_downstream=False) purely for wall-time -- covered separately below."""
+    """Every method registered in MRMR_BINNING_METHODS must complete a real MRMR.fit without raising and report a finite recall/precision/F1 in [0, 1] -- catches a
+    new/renamed strategy that silently breaks the ground-truth harness. Downstream (linear/CatBoost) metrics are skipped here (compute_downstream=False) purely for
+    wall-time -- covered separately below."""
     results = run_mrmr_gt_config(
         n=500, n_relevant=2, n_irrelevant=3, n_redundant=2,
         methods=tuple(MRMR_BINNING_METHODS), seeds=range(1), config_label="fast", compute_downstream=False,
@@ -37,10 +35,9 @@ def test_mrmr_fast_subset_runs_every_registered_binning_method():
 
 
 def test_mrmr_uniform_and_oos_validated_recover_true_signal():
-    """freedman_diaconis_uniform (the formula+placement combo newly wired this session) and
-    fayyad_irani_oos_validated must actually find the true relevant column on an easy, low-noise
-    scenario -- not just run without crashing. Also exercises the downstream RMSE/logloss metrics
-    end-to-end (compute_downstream default True)."""
+    """freedman_diaconis_uniform (the formula+placement combo newly wired this session) and fayyad_irani_oos_validated must actually find the true relevant column on
+    an easy, low-noise scenario -- not just run without crashing. Also exercises the downstream RMSE/logloss metrics end-to-end (compute_downstream default
+    True)."""
     results = run_mrmr_gt_config(
         n=800, n_relevant=2, n_irrelevant=2, n_redundant=0,
         methods=("freedman_diaconis_uniform", "fayyad_irani_oos_validated"), seeds=range(3), config_label="signal",
@@ -56,11 +53,9 @@ def test_mrmr_uniform_and_oos_validated_recover_true_signal():
 
 
 def test_scen_wellbore100k_sanitizes_inf_before_mrmr_fit():
-    """Real wellbore log data (gr_sample_entropy_K100) carries a handful of +/-inf values from
-    upstream feature engineering; a 50k-row subsample of the parquet used to hit them and crash
-    MRMR.fit with 'input X contains +/-inf values' (n=100_000 happened not to sample those rows).
-    scen_wellbore100k must convert real-data inf to NaN so MRMR's imputer/nbins path handles it
-    like any other missing value."""
+    """Real wellbore log data (gr_sample_entropy_K100) carries a handful of +/-inf values from upstream feature engineering; a 50k-row subsample of the parquet used to
+    hit them and crash MRMR.fit with 'input X contains +/-inf values' (n=100_000 happened not to sample those rows). scen_wellbore100k must convert real-data inf to
+    NaN so MRMR's imputer/nbins path handles it like any other missing value."""
     X, y, _gt = scen_wellbore100k(n_relevant=2, n_redundant=1, seed=0, n=50_000)
     numeric = X.select_dtypes(include=[np.number]).to_numpy()
     assert not np.isinf(numeric).any(), "scen_wellbore100k must not leak +/-inf into X"
@@ -69,10 +64,9 @@ def test_scen_wellbore100k_sanitizes_inf_before_mrmr_fit():
 
 
 def test_checkpoint_path_persists_every_result_incrementally(tmp_path):
-    """A multi-hour sweep only accumulating results in an in-process list loses everything if the
-    process is stopped or crashes mid-run (found live 2026-07-21: asked whether stopping a 3.5h-in
-    wellbore sweep at 23/45 steps would lose those results -- it would have). checkpoint_path must
-    make every completed step durable immediately, independent of whether the sweep ever returns."""
+    """A multi-hour sweep only accumulating results in an in-process list loses everything if the process is stopped or crashes mid-run (found live 2026-07-21: asked
+    whether stopping a 3.5h-in wellbore sweep at 23/45 steps would lose those results -- it would have). checkpoint_path must make every completed step durable
+    immediately, independent of whether the sweep ever returns."""
     checkpoint = tmp_path / "gt_checkpoint.jsonl"
     results = run_mrmr_gt_config(
         n=500, n_relevant=2, n_irrelevant=3, n_redundant=2,

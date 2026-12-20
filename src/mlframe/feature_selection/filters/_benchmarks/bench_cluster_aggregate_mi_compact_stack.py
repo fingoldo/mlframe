@@ -8,9 +8,8 @@ scored via::
                 np.array([data.shape[1]]), target,
                 np.concatenate([nbins, [quantization_nbins]]), dtype=dtype)
 
-``np.column_stack([data, binned])` rebuilds a full ``(n, n_features+1)`` copy of the entire
-binned matrix every method-iteration, but ``mi`` only ever reads columns ``x`` (the binned col)
-and ``y`` (``target``) via ``merge_vars`` -- the whole ``data`` block is copied then discarded.
+``np.column_stack([data, binned])` rebuilds a full ``(n, n_features+1)`` copy of the entire binned matrix every method-iteration, but ``mi`` only ever reads
+columns ``x`` (the binned col) and ``y`` (``target``) via ``merge_vars`` -- the whole ``data`` block is copied then discarded.
 
 NEW: stack only the ``target`` columns + the binned column into a compact ``(n, |target|+1)``
 matrix and remap ``x``/``y`` indices into it. ``merge_vars`` reads only those columns by value,
@@ -52,8 +51,7 @@ def old_score(data, binned, nbins, target, qnb, dtype=np.int32) -> float:
 
 
 def new_score(data, binned, nbins, target, qnb, dtype=np.int32) -> float:
-    # Compact stack: only the target columns + the binned aggregate. ``mi`` reads
-    # only x (binned) and y (target) columns; the rest of ``data`` is never touched.
+    # Compact stack: only the target columns + the binned aggregate. ``mi`` reads only x (binned) and y (target) columns; the rest of ``data`` is never touched.
     tcols = np.asarray(target, dtype=np.int64)
     compact = np.column_stack([data[:, tcols], binned.astype(data.dtype)])
     n_t = tcols.shape[0]

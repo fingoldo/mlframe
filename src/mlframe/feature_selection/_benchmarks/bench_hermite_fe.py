@@ -1,5 +1,4 @@
-"""Benchmark improved Hermite-polynomial pair Feature Engineering on
-synthetic targets where Hermite SHOULD win over identity.
+"""Benchmark improved Hermite-polynomial pair Feature Engineering on synthetic targets where Hermite SHOULD win over identity.
 
 Three synthetic regimes (each n=2000):
 
@@ -7,9 +6,8 @@ Three synthetic regimes (each n=2000):
 * ``circle``  -- ``y = sign(x1**2 + x2**2 - r**2)`` (radial decision)
 * ``saddle``  -- ``y = sign(x1**2 - x2**2)`` (saddle surface)
 
-For each: compute MI of (x1, x2) joint with y (KSG baseline), then run
-the legacy random-degree implementation, then the improved
-``optimise_hermite_pair``. Compare uplift over baseline.
+For each: compute MI of (x1, x2) joint with y (KSG baseline), then run the legacy random-degree implementation, then the improved ``optimise_hermite_pair``.
+Compare uplift over baseline.
 
 Run::
 
@@ -23,6 +21,7 @@ import time
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 logger = logging.getLogger(__name__)
 from sklearn.feature_selection import mutual_info_classif
@@ -63,15 +62,13 @@ def _make_polynomial(n=2000, seed=42):
 
 
 # ---------------------------------------------------------------------------
-# Realistic regimes -- mostly-linear targets with monotonic noise. These
-# are what production tabular data looks like; XOR-like patterns are rare.
+# Realistic regimes -- mostly-linear targets with monotonic noise. These are what production tabular data looks like; XOR-like patterns are rare.
 # ---------------------------------------------------------------------------
 
 
 def _make_linear_dominant(n=2000, seed=42):
-    """Pure linear: y = sign(0.7*x1 + 0.3*x2 + noise). Identity baseline
-    should be near-optimal; Hermite should NOT recommend an engineered
-    feature (the strict baseline check should return None)."""
+    """Pure linear: y = sign(0.7*x1 + 0.3*x2 + noise). Identity baseline should be near-optimal; Hermite should NOT recommend an engineered feature (the strict
+    baseline check should return None)."""
     rng = np.random.default_rng(seed)
     x1 = rng.normal(size=n)
     x2 = rng.normal(size=n)
@@ -81,9 +78,7 @@ def _make_linear_dominant(n=2000, seed=42):
 
 
 def _make_monotonic(n=2000, seed=42):
-    """Smooth monotonic: y depends on log(1+x1**2) - x2 + noise. Hermite
-    can in principle approximate the log; comparable to identity on
-    rank-correlated KSG."""
+    """Smooth monotonic: y depends on log(1+x1**2) - x2 + noise. Hermite can in principle approximate the log; comparable to identity on rank-correlated KSG."""
     rng = np.random.default_rng(seed)
     x1 = rng.normal(size=n)
     x2 = rng.normal(size=n)
@@ -93,8 +88,7 @@ def _make_monotonic(n=2000, seed=42):
 
 
 def _make_threshold(n=2000, seed=42):
-    """Hard threshold: y = (x1 > x2). Identity already reveals the
-    decision boundary; Hermite uplift small."""
+    """Hard threshold: y = (x1 > x2). Identity already reveals the decision boundary; Hermite uplift small."""
     rng = np.random.default_rng(seed)
     x1 = rng.normal(size=n)
     x2 = rng.normal(size=n)
@@ -104,8 +98,7 @@ def _make_threshold(n=2000, seed=42):
 
 def _make_small_synergy(n=2000, seed=42):
     """Mostly linear with small bilinear synergy:
-    y = sign(0.7*x1 + 0.3*x2 + 0.4*x1*x2 + noise). Realistic FE
-    candidate; Hermite should give modest uplift over identity."""
+    y = sign(0.7*x1 + 0.3*x2 + 0.4*x1*x2 + noise). Realistic FE candidate; Hermite should give modest uplift over identity."""
     rng = np.random.default_rng(seed)
     x1 = rng.normal(size=n)
     x2 = rng.normal(size=n)
@@ -115,8 +108,7 @@ def _make_small_synergy(n=2000, seed=42):
 
 
 def _make_complex_polynomial(n=2000, seed=42):
-    """High-degree target tanh(x1) * sin(x2*pi) needs degree >= 6 to
-    approximate via Hermite expansion."""
+    """High-degree target tanh(x1) * sin(x2*pi) needs degree >= 6 to approximate via Hermite expansion."""
     rng = np.random.default_rng(seed)
     x1 = rng.normal(size=n)
     x2 = rng.normal(size=n)
@@ -126,8 +118,7 @@ def _make_complex_polynomial(n=2000, seed=42):
 
 
 def _make_uniform_xor(n=2000, seed=42):
-    """Same XOR but inputs drawn from Uniform[-1, 1]. Matches Legendre /
-    Chebyshev's natural domain; should highlight basis-mismatch effects."""
+    """Same XOR but inputs drawn from Uniform[-1, 1]. Matches Legendre / Chebyshev's natural domain; should highlight basis-mismatch effects."""
     rng = np.random.default_rng(seed)
     x1 = rng.uniform(-1, 1, size=n)
     x2 = rng.uniform(-1, 1, size=n)
@@ -136,10 +127,8 @@ def _make_uniform_xor(n=2000, seed=42):
 
 
 def _make_california_pair(n=None, seed=42):
-    """Realistic regression-derived target from California housing.
-    Take MedInc + AveOccup as the pair; binary y = (MedHouseVal >
-    median). Both inputs heavily skewed (incomes / occupancies);
-    expect Laguerre to do well on raw, Hermite on z-scored."""
+    """Realistic regression-derived target from California housing. Take MedInc + AveOccup as the pair; binary y = (MedHouseVal > median). Both inputs heavily skewed
+    (incomes / occupancies); expect Laguerre to do well on raw, Hermite on z-scored."""
     from sklearn.datasets import fetch_california_housing
     data = fetch_california_housing()
     X, y_cont = data.data, data.target
@@ -155,9 +144,7 @@ def _make_california_pair(n=None, seed=42):
 
 
 def _make_diabetes_pair(n=None, seed=42):
-    """Diabetes regression dataset, BMI + s5 (lamotrigine) as the pair.
-    Smaller sample (n=442 default) -- exercises the small-N branch of
-    the n_neighbors auto-pick."""
+    """Diabetes regression dataset, BMI + s5 (lamotrigine) as the pair. Smaller sample (n=442 default) -- exercises the small-N branch of the n_neighbors auto-pick."""
     from sklearn.datasets import load_diabetes
     data = load_diabetes()
     X, y_cont = data.data, data.target
@@ -199,9 +186,7 @@ def _ksg_baseline_pair(x1, x2, y) -> float:
 
 
 def _legacy_hermite(x1, x2, y, n_iters=2, n_trials_per_iter=100, seed=42):
-    """Legacy implementation reproduction: random length per trial,
-    coef_range [-10, 10], physicist's hermval, no standardisation,
-    no regularisation."""
+    """Legacy implementation reproduction: random length per trial, coef_range [-10, 10], physicist's hermval, no standardisation, no regularisation."""
     try:
         import optuna
         from optuna.samplers import TPESampler
@@ -212,10 +197,8 @@ def _legacy_hermite(x1, x2, y, n_iters=2, n_trials_per_iter=100, seed=42):
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     bin_funcs: dict[str, Any] = {"add": np.add, "sub": np.subtract, "mul": np.multiply}
 
-    # Every other RNG use in this file (data gen, TPESampler seed=42, optimise_hermite_pair seed=42) is
-    # fully seeded; this drew length_a/length_b from the unseeded global np.random, making the printed
-    # "legacy" baseline MI non-deterministic across runs. A local seeded Generator matches the file's
-    # own determinism contract.
+    # Every other RNG use in this file (data gen, TPESampler seed=42, optimise_hermite_pair seed=42) is fully seeded; this drew length_a/length_b from the unseeded
+    # global np.random, making the printed "legacy" baseline MI non-deterministic across runs. A local seeded Generator matches the file's own determinism contract.
     rng = np.random.default_rng(seed)
     best_mi = 0.0
     for _ in range(n_iters):
@@ -233,7 +216,7 @@ def _legacy_hermite(x1, x2, y, n_iters=2, n_trials_per_iter=100, seed=42):
             )
             h_a = hermval(x1, coef_a)
             h_b = hermval(x2, coef_b)
-            if not (np.all(np.isfinite(h_a)) and np.all(np.isfinite(h_b))):
+            if not (all_finite(h_a) and all_finite(h_b)):
                 return -np.inf
             local_best = -np.inf
             for bf in bin_funcs.values():
@@ -242,7 +225,7 @@ def _legacy_hermite(x1, x2, y, n_iters=2, n_trials_per_iter=100, seed=42):
                 except Exception as e:  # nosec B112 - best-effort path
                     logger.debug("basis-fn combine failed: %s", e)
                     continue
-                if not np.all(np.isfinite(combined)):
+                if not all_finite(combined):
                     continue
                 mi = float(mutual_info_classif(
                     combined.reshape(-1, 1), y, n_neighbors=3, random_state=42,
@@ -288,11 +271,8 @@ def main():
         time.perf_counter() - t0
 
         t0 = time.perf_counter()
-        # Pin basis="hermite" -- this bench specifically compares the
-        # legacy Hermite implementation to the improved one; switching
-        # to the package default ("chebyshev") would make the
-        # comparison apples-to-oranges. For cross-basis comparison,
-        # use ``bench_polynomial_bases``.
+        # Pin basis="hermite" -- this bench specifically compares the legacy Hermite implementation to the improved one; switching to the package default ("chebyshev")
+        # would make the comparison apples-to-oranges. For cross-basis comparison, use ``bench_polynomial_bases``.
         res = optimise_hermite_pair(
             x1, x2, y,
             discrete_target=True,

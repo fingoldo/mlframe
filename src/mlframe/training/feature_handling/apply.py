@@ -1,32 +1,23 @@
 """
 End-to-end integration helper: ``feature_handling_apply``.
 
-The single callable that bridges a :class:`FeatureHandlingConfig`,
-a dataset, and a target model into the assembled feature matrix the
-model.fit() / .predict() path consumes. It's the migration seam --
-existing consumer code in :mod:`mlframe.training.core` continues to
-work unchanged; consumers that opt into FHC route through this
-helper.
+The single callable that bridges a :class:`FeatureHandlingConfig`, a dataset, and a target model into the assembled feature matrix the model.fit() / .predict()
+path consumes. It's the migration seam -- existing consumer code in :mod:`mlframe.training.core` continues to work unchanged; consumers that opt into FHC route
+through this helper.
 
 The helper:
 
   1. Auto-detects text columns (multi-criteria + anti-UUID).
-  2. Resolves the per-model effective handler chain (defaults +
-     overrides + append).
+  2. Resolves the per-model effective handler chain (defaults + overrides + append).
   3. Validates the chain against the model's compat matrix entry
      - raises a single combined :class:`ValueError` listing every
      mismatch.
-  4. Fits each handler on train rows; transforms train/val/test;
-     hands the outputs to :func:`assemble_for_model`.
-  5. Wires through :class:`FeatureCache` so the same handler outputs
-     are reused across multiple consumer fits within one
-     ``train_mlframe_models_suite`` call; in-memory cache uses cheap
-     session-keyed identity, no content hashing in hot path.
+  4. Fits each handler on train rows; transforms train/val/test; hands the outputs to :func:`assemble_for_model`.
+  5. Wires through :class:`FeatureCache` so the same handler outputs are reused across multiple consumer fits within one ``train_mlframe_models_suite`` call;
+     in-memory cache uses cheap session-keyed identity, no content hashing in hot path.
 
-Phase Q is the final foundation piece. Concrete model-specific
-wiring (CB ``embedding_features=`` plumbing in phase F, MLP-as-
-``TabularInputEncoder`` in phase G, etc) builds on top of this
-helper rather than replacing it.
+Phase Q is the final foundation piece. Concrete model-specific wiring (CB ``embedding_features=`` plumbing in phase F, MLP-as- ``TabularInputEncoder`` in phase
+G, etc) builds on top of this helper rather than replacing it.
 """
 
 from __future__ import annotations
@@ -87,9 +78,8 @@ if TYPE_CHECKING:
 
 @dataclass
 class FeatureHandlingResult:
-    """Output of :func:`feature_handling_apply`. Carries the assembled
-    matrices for train / val / test (val/test optional) plus the
-    decisions trace for ``fhc.describe()``-style introspection.
+    """Output of :func:`feature_handling_apply`. Carries the assembled matrices for train / val / test (val/test optional) plus the decisions trace for
+    ``fhc.describe()``-style introspection.
     """
     train: AssembledMatrix
     val: Optional[AssembledMatrix] = None
@@ -110,12 +100,9 @@ _SVD_DEFAULT_DIM = 256
 def _resolve_cat_columns(train_df: Any, candidate_cat_columns: Optional[List[str]], text_cols: List[str]) -> List[str]:
     """Return the explicit cat columns, or auto-detect them by dtype excluding the columns already claimed as text."""
     if candidate_cat_columns is None:
-        # Auto-detect by-dtype using the same convention the rest of mlframe uses
-        # (_phase_pandas_conversion_and_cat_prep in _phase_helpers.py): polars Categorical/Enum/String/Utf8 and pandas
-        # category/object/string. Exclude any column the text detector above already
-        # claimed so a text-promoted column doesn't ALSO appear in the cat list -- it
-        # would compute target_mean over the long-text strings as if they were a
-        # finite category vocabulary.
+        # Auto-detect by-dtype using the same convention the rest of mlframe uses (_phase_pandas_conversion_and_cat_prep in _phase_helpers.py): polars
+        # Categorical/Enum/String/Utf8 and pandas category/object/string. Exclude any column the text detector above already claimed so a text-promoted column doesn't
+        # ALSO appear in the cat list -- it would compute target_mean over the long-text strings as if they were a finite category vocabulary.
         from .text_detection import detect_cat_columns_by_dtype
         return detect_cat_columns_by_dtype(train_df, exclude_columns=text_cols)
     else:
@@ -202,10 +189,8 @@ def _collect_text_blocks(
             if spec.method == "drop":
                 continue
             if spec.method == "native":
-                # Defer to model-native consumer (e.g. CB text_features).
-                # Phase F wires this into the CB-specific consumer path;
-                # phase Q hands back the column as-is via a passthrough
-                # block so the caller can route it natively.
+                # Defer to model-native consumer (e.g. CB text_features). Phase F wires this into the CB-specific consumer path; phase Q hands back the column as-is via a
+                # passthrough block so the caller can route it natively.
                 continue
 
             # TF-IDF / Hashing path (phase C TextColumnEncoder)
@@ -227,9 +212,7 @@ def _collect_text_blocks(
                 continue
 
             if spec.method == "frozen_text_embedding":
-                # Phase B HuggingFaceProvider path. Defer to phase F/G
-                # for the actual end-to-end inference; phase Q docs the
-                # path but doesn't run inference here (heavy + needs
+                # Phase B HuggingFaceProvider path. Defer to phase F/G for the actual end-to-end inference; phase Q docs the path but doesn't run inference here (heavy + needs
                 # provider lifecycle setup).
                 logger.info(
                     "[fhc] frozen_text_embedding on %r deferred to phase F/G consumer wiring",
@@ -238,8 +221,7 @@ def _collect_text_blocks(
                 continue
 
             if spec.method == "learnable_text_embedding":
-                # Same: this lives in TabularInputEncoder (phase G)
-                # because it's an nn.Module not an offline transform.
+                # Same: this lives in TabularInputEncoder (phase G) because it's an nn.Module not an offline transform.
                 logger.info(
                     "[fhc] learnable_text_embedding on %r deferred to phase G",
                     col,
@@ -269,9 +251,8 @@ def _collect_cat_blocks(
     """Cat axis of ``feature_handling_apply`` (target encoders only): run every cat spec over its columns, appending blocks in place."""
     for cat_spec in cat_specs:
         if cat_spec.group_columns:
-            # group_columns ("group-aware encoding") is declared but not yet consumed anywhere in this
-            # loop or by LeakageSafeEncoder -- warn (once per column-tuple) so a caller relying on it
-            # notices they're silently getting ordinary global-fold encoding instead of per-group stats.
+            # group_columns ("group-aware encoding") is declared but not yet consumed anywhere in this loop or by LeakageSafeEncoder -- warn (once per column-tuple) so a
+            # caller relying on it notices they're silently getting ordinary global-fold encoding instead of per-group stats.
             _gc_key = (cat_spec.method, tuple(cat_spec.group_columns))
             log_throttle(
                 logger,
@@ -288,10 +269,9 @@ def _collect_cat_blocks(
             if cat_spec.method.startswith("target_") or cat_spec.method == "woe":
                 if train_target is None:
                     raise ValueError(f"target encoder method={cat_spec.method!r} on column " f"{col!r} requires train_target argument; got None.")
-                # Target encoders are single-output by construction. Multi-output (multilabel /
-                # multi-regression) inputs slip through downstream sklearn's ``np.asarray(list(y))`` with
-                # shape (n, k); the LeakageSafeEncoder then crashes with an opaque length-mismatch trace.
-                # Raise here with the actual shape so the wiring bug is visible at the call site.
+                # Target encoders are single-output by construction. Multi-output (multilabel / multi-regression) inputs slip through downstream sklearn's ``np.asarray(list(y))``
+                # with shape (n, k); the LeakageSafeEncoder then crashes with an opaque length-mismatch trace. Raise here with the actual shape so the wiring bug is visible at
+                # the call site.
                 _tt = train_target
                 _shape = None
                 _shape = _shape_of(_tt, _shape)
@@ -345,8 +325,7 @@ def feature_handling_apply(
     numeric_feature_names: Optional[List[str]] = None,
     sample_weight: Optional[Any] = None,
 ) -> FeatureHandlingResult:
-    """Apply a ``FeatureHandlingConfig`` to a dataset for a specific
-    model.
+    """Apply a ``FeatureHandlingConfig`` to a dataset for a specific model.
 
     Parameters
     ----------
@@ -354,60 +333,43 @@ def feature_handling_apply(
         The training data. Required.
     val_df
         train-fitted handlers (no leak).
-    test_df
-    train_target
-        cat handler in the resolved chain is a ``target_*`` method
-        (target_mean / m_estimate / james_stein / loo / woe).
+    test_df train_target
+        cat handler in the resolved chain is a ``target_*`` method (target_mean / m_estimate / james_stein / loo / woe).
     fhc
-        The user's config. The helper reads ``per_model[model_kind]``,
-        the defaults, and the sub-configs.
+        The user's config. The helper reads ``per_model[model_kind]``, the defaults, and the sub-configs.
     model_kind
         Routing target. Determines:
           * which handler-method validations run;
           * sparse-aware vs dense-only assembly path;
           * auto-SVD trigger for >512 sparse cols.
     cache
-        When supplied, fitted-handler outputs are looked up / stored
-        keyed on (session_id, df_id, train_idx, column, params, provider).
-        Cache survives across multiple model fits within one
-        ``train_mlframe_models_suite`` call.
+        When supplied, fitted-handler outputs are looked up / stored keyed on (session_id, df_id, train_idx, column, params, provider). Cache survives across multiple
+        model fits within one ``train_mlframe_models_suite`` call.
     candidate_text_columns
         auto-detector. When ``None``, the helper auto-detects via
         :func:`detect_text_columns`.
     candidate_cat_columns
-        NO cat detection happens and the cat handler chain runs over zero
-        columns (silently dropping any ``target_mean`` / WoE / etc handlers
-        the FHC configured). Pre-2026-05-20 the docstring claimed symmetric
-        auto-detect with text but the implementation was "phase Q v1 --
-        caller passes explicit cat cols". Documenting the asymmetry so the
-        caller doesn't get a silent feature drop when they relied on the
-        symmetric promise. Pass an explicit list (e.g. from a polars
-        ``cs.string() / cs.categorical()`` selector or a pandas
-        ``select_dtypes(['category','object']).columns`` snapshot) to enable
-        cat handlers; a symmetric ``detect_cat_columns`` analog is a
-        follow-up item.
-    numeric_block_train
-    numeric_block_val
-    numeric_block_test
-    numeric_feature_names
+        NO cat detection happens and the cat handler chain runs over zero columns (silently dropping any ``target_mean`` / WoE / etc handlers the FHC configured).
+        Pre-2026-05-20 the docstring claimed symmetric auto-detect with text but the implementation was "phase Q v1 -- caller passes explicit cat cols". Documenting the
+        asymmetry so the caller doesn't get a silent feature drop when they relied on the symmetric promise. Pass an explicit list (e.g. from a polars ``cs.string() /
+        cs.categorical()`` selector or a pandas ``select_dtypes(['category','object']).columns`` snapshot) to enable cat handlers; a symmetric ``detect_cat_columns``
+        analog is a follow-up item.
+    numeric_block_train numeric_block_val numeric_block_test numeric_feature_names
 
     sample_weight
-        target-encoder handlers only (``LeakageSafeEncoder.fit_transform`` already supports weighted
-        per-category means/OOF folds); other handler kinds (text, cat-onehot/ordinal, custom) do not
-        consume it. ``None`` (default) is bit-identical to the unweighted path.
+        target-encoder handlers only (``LeakageSafeEncoder.fit_transform`` already supports weighted per-category means/OOF folds); other handler kinds (text,
+        cat-onehot/ordinal, custom) do not consume it. ``None`` (default) is bit-identical to the unweighted path.
 
 
     Returns
     -------
     :class:`FeatureHandlingResult` with train/val/test assembled
-    matrices + the auto-detection decisions trace + final
-    ``feature_names``.
+    matrices + the auto-detection decisions trace + final ``feature_names``.
 
     Raises
     ------
     ValueError
-        If the resolved handler chain is incompatible with
-        ``model_kind`` (see :func:`validate_against_models`).
+        If the resolved handler chain is incompatible with ``model_kind`` (see :func:`validate_against_models`).
     """
     fhc.validate_against_models([model_kind])
 
@@ -424,9 +386,7 @@ def feature_handling_apply(
     text_specs = fhc._effective_text_specs(model_kind)
     cat_specs = fhc._effective_cat_specs(model_kind)
 
-    # Filter chain by which handlers actually have target columns.
-    # text_specs apply to text_cols (or the spec's apply_to_columns
-    # restriction); cat_specs to cat_cols.
+    # Filter chain by which handlers actually have target columns. text_specs apply to text_cols (or the spec's apply_to_columns restriction); cat_specs to cat_cols.
     cat_cols = _resolve_cat_columns(train_df, candidate_cat_columns, text_cols)
 
     # ---- 3. Run handlers on each column, collect blocks --------
@@ -442,8 +402,7 @@ def feature_handling_apply(
         text_specs, text_cols, train_df, val_df, test_df, train_target, cache, sess.session_id, train_id,
         train_blocks, val_blocks, test_blocks, model_kind=model_kind,
     )
-    # Cat axis (target encoders only -- ordinal/onehot/native handled
-    # elsewhere in the existing pipeline path)
+    # Cat axis (target encoders only -- ordinal/onehot/native handled elsewhere in the existing pipeline path)
     _collect_cat_blocks(
         cat_specs, cat_cols, train_df, val_df, test_df, train_target, cache, sess.session_id, train_id, sample_weight,
         train_blocks, val_blocks, test_blocks,
@@ -496,8 +455,7 @@ def _apply_text_encoder(
 ) -> Tuple[Optional[HandlerOutput], Optional[HandlerOutput], Optional[HandlerOutput]]:
     """Fit a TextColumnEncoder on train, transform train/val/test.
 
-    Cache key: (session_id, train_id, column, params_hash) so multiple
-    models in the same suite call reuse the same fitted encoder.
+    Cache key: (session_id, train_id, column, params_hash) so multiple models in the same suite call reuse the same fitted encoder.
     """
     method = "tfidf" if isinstance(params, TfidfParams) else "hashing"
 
@@ -505,9 +463,8 @@ def _apply_text_encoder(
         key = InMemoryKey(
             session_id=session_id,
             df_token=train_id,
-            # Use a column-content-derived token so cache keys discriminate different OD masks / row
-            # subsets even when ``train_id`` (id(df)) coincides. Literal ``0`` collided across OD-masked
-            # vs full-train fits (different rows, same df identity).
+            # Use a column-content-derived token so cache keys discriminate different OD masks / row subsets even when ``train_id`` (id(df)) coincides. Literal ``0`` collided
+            # across OD-masked vs full-train fits (different rows, same df identity).
             train_idx_token=_text_column_content_token(train_df, column),
             column=column,
             params_canonical_hash=canonical_params_hash(params),
@@ -565,13 +522,11 @@ def _apply_target_encoder(
     train_id: int,
     sample_weight: Optional[Any] = None,
 ) -> Tuple[HandlerOutput, Optional[HandlerOutput], Optional[HandlerOutput]]:
-    """Fit a LeakageSafeEncoder OOF on train, transform held-out via
-    full-train statistic. Cache the fitted encoder keyed on (column,
-    method, params_hash) so multiple models share it.
+    """Fit a LeakageSafeEncoder OOF on train, transform held-out via full-train statistic. Cache the fitted encoder keyed on (column, method, params_hash) so multiple
+    models share it.
 
-    ``sample_weight`` (optional, aligned to ``train_target``) is threaded into the OOF fit so per-category
-    means/folds are weighted -- unweighted (``None``) is bit-identical to omitting it. Folded into the
-    cache key so a different weight vector for the same (column, target) never replays a stale cached fit.
+    ``sample_weight`` (optional, aligned to ``train_target``) is threaded into the OOF fit so per-category means/folds are weighted -- unweighted (``None``) is
+    bit-identical to omitting it. Folded into the cache key so a different weight vector for the same (column, target) never replays a stale cached fit.
     """
     method = params.kind  # target_mean / target_m_estimate / ...
 
@@ -596,14 +551,11 @@ def _apply_target_encoder(
         key = InMemoryKey(
             session_id=session_id,
             df_token=train_id,
-            # Fold the target's content token together with a column-content token (same sampling
-            # strategy _apply_text_encoder already uses) -- hashing only train_target left two calls
-            # sharing id(train_df) + an identical train_target but a DIFFERENT categorical column (e.g.
-            # two different binnings/recodings of the same column name, or an OD mask that preserves the
-            # target but changes the column) silently replay each other's cached (encoder, oof_train),
-            # the exact collision class _apply_text_encoder was already hardened against. Also folds in
-            # sample_weight's own content token so a different weight vector for the same column/target
-            # never replays a stale unweighted (or differently-weighted) cached fit.
+            # Fold the target's content token together with a column-content token (same sampling strategy _apply_text_encoder already uses) -- hashing only train_target left
+            # two calls sharing id(train_df) + an identical train_target but a DIFFERENT categorical column (e.g. two different binnings/recodings of the same column name, or
+            # an OD mask that preserves the target but changes the column) silently replay each other's cached (encoder, oof_train), the exact collision class
+            # _apply_text_encoder was already hardened against. Also folds in sample_weight's own content token so a different weight vector for the same column/target never
+            # replays a stale unweighted (or differently-weighted) cached fit.
             train_idx_token=_combine_content_tokens(
                 _target_content_token(train_target), _text_column_content_token(train_df, column), _sw_token,
             ),
@@ -654,14 +606,11 @@ def _extract_column_values(df: Any, column: str) -> List:
 
 
 def _text_column_content_token(train_df: Any, column: str) -> int:
-    """63-bit content fingerprint for a single text column used to disambiguate text-encoder
-    cache entries when ``id(train_df)`` recycles across OD-masked / pre-clone variants. Mirrors
-    the ``_target_content_token`` strategy below but operates on a single column to avoid
-    full-frame hashing cost.
+    """63-bit content fingerprint for a single text column used to disambiguate text-encoder cache entries when ``id(train_df)`` recycles across OD-masked / pre-clone
+    variants. Mirrors the ``_target_content_token`` strategy below but operates on a single column to avoid full-frame hashing cost.
 
-    On hash failure, falls back to ``id(train_df)`` + WARN log so distinct DataFrames still get
-    distinct tokens (pre-fix returned literal 0, which collided across all callers that hit the
-    fallback path)."""
+    On hash failure, falls back to ``id(train_df)`` + WARN log so distinct DataFrames still get distinct tokens (pre-fix returned literal 0, which collided across
+    all callers that hit the fallback path)."""
     try:
         import polars as pl
         # Every row feeds the token: a five-row sample let two frames that differ only in interior rows share one cached encoder.
@@ -672,18 +621,15 @@ def _text_column_content_token(train_df: Any, column: str) -> int:
             import pandas as pd
 
             if not isinstance(train_df, pd.DataFrame):
-                return 0
+                return id(train_df) & ((1 << 63) - 1)
             row_hashes = pd.util.hash_pandas_object(train_df[column], index=False).to_numpy()
         buf = row_hashes.tobytes() + f"|{len(row_hashes)}|{column}".encode("utf-8", errors="replace")
         digest = hashlib.blake2b(buf, digest_size=8).digest()
         return int.from_bytes(digest, "big") & ((1 << 63) - 1)
     except Exception as _e:
-        # Pre-fix this returned a literal 0, which collides across all callers
-        # that hit the fallback path. Different train_df objects then shared
-        # the same InMemoryKey slot, replaying one suite's fitted encoder for
-        # another suite's frame. Fall back to ``id(train_df)`` so distinct
-        # frames at least get distinct tokens (id-recycle hazard is bounded by
-        # the per-process lifetime of train_df; the fallback path is rare).
+        # Pre-fix this returned a literal 0, which collides across all callers that hit the fallback path. Different train_df objects then shared the same InMemoryKey
+        # slot, replaying one suite's fitted encoder for another suite's frame. Fall back to ``id(train_df)`` so distinct frames at least get distinct tokens (id-recycle
+        # hazard is bounded by the per-process lifetime of train_df; the fallback path is rare).
         import logging as _logging
         _logging.getLogger(__name__).warning(
             "_text_column_content_token: hash failed for column=%r (%s); using " "id(train_df) fallback to avoid cross-frame cache collisions.",
@@ -696,14 +642,12 @@ def _text_column_content_token(train_df: Any, column: str) -> int:
 def _target_content_token(train_target: Any) -> int:
     """Return a 63-bit integer fingerprint of ``train_target`` for the InMemoryKey.
 
-    A literal ``0`` placeholder fallback collides across targets: a multi-target suite
-    using a target-mean / WoE encoder for two different y's would hit the same cache
-    slot and reuse target-1's OOF encodings for target-2. We hash the actual y content
-    so distinct targets always produce distinct keys, even within one session.
+    A literal ``0`` placeholder fallback collides across targets: a multi-target suite using a target-mean / WoE encoder for two different y's would hit the same
+    cache slot and reuse target-1's OOF encodings for target-2. We hash the actual y content so distinct targets always produce distinct keys, even within one
+    session.
 
-    On conversion failure we fall back to ``id(train_target)`` (NOT 0) plus a WARN
-    log so distinct y objects still get distinct tokens; id-recycle hazard is
-    bounded by the per-process lifetime of ``train_target``.
+    On conversion failure we fall back to ``id(train_target)`` (NOT 0) plus a WARN log so distinct y objects still get distinct tokens; id-recycle hazard is bounded
+    by the per-process lifetime of ``train_target``.
     """
     try:
         if hasattr(train_target, "to_numpy"):
@@ -739,12 +683,10 @@ def _target_content_token(train_target: Any) -> int:
 def _combine_content_tokens(*tokens: int) -> int:
     """Fold multiple independent 63-bit content tokens into one 63-bit ``InMemoryKey.train_idx_token``.
 
-    True boost::hash_combine-style mixing: each step folds the RUNNING ``combined`` accumulator into
-    the per-token transform (not just XOR-ing independently-transformed tokens in), so the combined
-    token depends on ALL inputs including their ORDER. A prior version transformed each token in
-    isolation (``combined ^= token*A + B``) -- feeding the same raw token value twice (or two tokens
-    that happen to collide) then cancelled to 0 via XOR-with-self, the exact degenerate collision this
-    function exists to prevent.
+    True boost::hash_combine-style mixing: each step folds the RUNNING ``combined`` accumulator into the per-token transform (not just XOR-ing
+    independently-transformed tokens in), so the combined token depends on ALL inputs including their ORDER. A prior version transformed each token in isolation
+    (``combined ^= token*A + B``) -- feeding the same raw token value twice (or two tokens that happen to collide) then cancelled to 0 via XOR-with-self, the exact
+    degenerate collision this function exists to prevent.
     """
     mask = (1 << 63) - 1
     combined = 0

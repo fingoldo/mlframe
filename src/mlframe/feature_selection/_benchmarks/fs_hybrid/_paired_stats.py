@@ -2,28 +2,22 @@
 
 Three commitments from the pre-registration are enforced here rather than left to discipline.
 
-1. **The headline test is the paired `t` on the `m` per-`dataset_seed` differences**, with
-   `SE = sd(delta)/sqrt(m)` and `m-1` degrees of freedom. `dataset_seed` replicates are independent
-   regenerations of the data-generating process, so the correlated-`t` / Nadeau-Bengio family (which
-   exists to patch reuse of one finite dataset) does not apply and `rho = 0`.
+1. **The headline test is the paired `t` on the `m` per-`dataset_seed` differences**, with `SE = sd(delta)/sqrt(m)` and `m-1` degrees of freedom. `dataset_seed`
+   replicates are independent regenerations of the data-generating process, so the correlated-`t` / Nadeau-Bengio family (which exists to patch reuse of one finite
+   dataset) does not apply and `rho = 0`.
 
-2. **Row-level bootstrap on a 10k holdout is descriptive only.** At `Delta = 0.005` and `n = 10k` the
-   row-wise paired bootstrap gives `Delta/SE` around 8, so it returns `p < 1e-6` for every effect anyone
-   cares about; it is a formality, not a test. `row_level_descriptive_ci` returns a result explicitly
-   stamped `descriptive_only=True` and no verdict function accepts it.
+2. **Row-level bootstrap on a 10k holdout is descriptive only.** At `Delta = 0.005` and `n = 10k` the row-wise paired bootstrap gives `Delta/SE` around 8, so it
+   returns `p < 1e-6` for every effect anyone cares about; it is a formality, not a test. `row_level_descriptive_ci` returns a result explicitly stamped
+   `descriptive_only=True` and no verdict function accepts it.
 
-3. **`cv_seed` is a nuisance axis, not a replication axis.** Within a `dataset_seed` the training data
-   and the holdout are identical and only the inner split moves. It is averaged away *first*, and its
-   spread is reported separately as selection instability. `assert_one_row_per_cell` is the guard: any
-   statistical function receiving more than one row per `(arm, scenario, dataset_seed)` understates the
-   standard error by a factor of `sqrt(c)`.
+3. **`cv_seed` is a nuisance axis, not a replication axis.** Within a `dataset_seed` the training data and the holdout are identical and only the inner split
+   moves. It is averaged away *first*, and its spread is reported separately as selection instability. `assert_one_row_per_cell` is the guard: any statistical
+   function receiving more than one row per `(arm, scenario, dataset_seed)` understates the standard error by a factor of `sqrt(c)`.
 
-`evaluation/noise_band.py` is deliberately not used for the headline. It bands the standard error of `K`
-inner-CV fold means (models fit on `(K-1)/K` of train, scored on `n_train/K` rows) while the headline is
-a holdout number from a model fit on the full train; the band carries 4 degrees of freedom, so the
-threshold deciding every verdict is itself random with roughly 35% relative spread; and its
-`n_comparisons` Bonferroni *widens* the band, which is correct for controlling false *differences* and
-anti-conservative for claiming *equivalence* -- it makes an equivalence claim easier rather than harder.
+`evaluation/noise_band.py` is deliberately not used for the headline. It bands the standard error of `K` inner-CV fold means (models fit on `(K-1)/K` of train,
+scored on `n_train/K` rows) while the headline is a holdout number from a model fit on the full train; the band carries 4 degrees of freedom, so the threshold
+deciding every verdict is itself random with roughly 35% relative spread; and its `n_comparisons` Bonferroni *widens* the band, which is correct for controlling
+false *differences* and anti-conservative for claiming *equivalence* -- it makes an equivalence claim easier rather than harder.
 """
 
 from __future__ import annotations
@@ -205,9 +199,8 @@ def row_level_descriptive_ci(
 ) -> DescriptiveCI:
     """Row-level paired bootstrap interval on a single holdout. Descriptive only, never a verdict.
 
-    Kept because it is genuinely informative about within-holdout noise, and stamped so it cannot be
-    mistaken for the inferential result: on a 10k holdout it declares `p < 1e-6` for every effect of
-    practical interest.
+    Kept because it is genuinely informative about within-holdout noise, and stamped so it cannot be mistaken for the inferential result: on a 10k holdout it
+    declares `p < 1e-6` for every effect of practical interest.
     """
     arr = np.asarray(paired_row_deltas, dtype=np.float64)
     rng = np.random.default_rng(seed)
@@ -242,9 +235,8 @@ def reliability(statuses: Sequence[str]) -> Dict[str, Any]:
 def intention_to_treat_mean(values: Sequence[Optional[float]], base_rate_value: float) -> float:
     """Mean over all cells, charging every missing (crashed/timed-out/OOM) cell the base-rate score.
 
-    A crashed cell is not missing at random: an arm that dies on `p > n` is worse than one returning
-    garbage, and complete-case averaging over a grid whose hardest scenarios kill the weakest arms is
-    survivorship bias.
+    A crashed cell is not missing at random: an arm that dies on `p > n` is worse than one returning garbage, and complete-case averaging over a grid whose hardest
+    scenarios kill the weakest arms is survivorship bias.
     """
     filled = [base_rate_value if (v is None or not np.isfinite(float(v))) else float(v) for v in values]
     if not filled:
@@ -252,15 +244,12 @@ def intention_to_treat_mean(values: Sequence[Optional[float]], base_rate_value: 
     return float(np.mean(filled))
 
 # ---------------------------------------------------------------------------------------------
-# Power arithmetic. It lives here, beside the paired test it is about, rather than in the reporting
-# module that used to own it: a verdict row needs the smallest effect its own seed count could have
-# resolved, so the reporting layer has to be able to ask for it without the power report importing the
-# reporting layer back.
+# Power arithmetic. It lives here, beside the paired test it is about, rather than in the reporting module that used to own it: a verdict row needs the smallest
+# effect its own seed count could have resolved, so the reporting layer has to be able to ask for it without the power report importing the reporting layer back.
 # ---------------------------------------------------------------------------------------------
 
 # Planning defaults. Two-sided, conventional 80% power, and the effect grid spans the range the
-# pre-registration cares about: 0.002 is below any practical relevance, 0.02 is a difference a practitioner
-# would act on without statistics.
+# pre-registration cares about: 0.002 is below any practical relevance, 0.02 is a difference a practitioner would act on without statistics.
 DEFAULT_ALPHA = 0.05
 DEFAULT_POWER = 0.80
 DEFAULT_EFFECT_GRID: Tuple[float, ...] = (0.002, 0.005, 0.010, 0.020, 0.050)
@@ -277,10 +266,9 @@ def _z(probability: float) -> float:
 def required_replicates(tau: float, delta: float, alpha: float = DEFAULT_ALPHA, power: float = DEFAULT_POWER) -> Optional[int]:
     """Return the paired seeds needed to detect ``delta`` at ``power``, or ``None`` when ``tau`` is unusable.
 
-    The normal formula ``m = (z_{1-a/2} + z_power)^2 (tau/delta)^2`` understates the requirement at small
-    ``m``, where the critical value comes from a ``t`` with ``m-1`` degrees of freedom rather than a normal.
-    The fixed-point loop below re-solves with the ``t`` quantile until ``m`` stops moving, which typically
-    adds one to three seeds in the range this design lives in.
+    The normal formula ``m = (z_{1-a/2} + z_power)^2 (tau/delta)^2`` understates the requirement at small ``m``, where the critical value comes from a ``t`` with
+    ``m-1`` degrees of freedom rather than a normal. The fixed-point loop below re-solves with the ``t`` quantile until ``m`` stops moving, which typically adds one
+    to three seeds in the range this design lives in.
     """
     if not np.isfinite(tau) or tau < 0.0 or not np.isfinite(delta) or delta <= 0.0:
         return None

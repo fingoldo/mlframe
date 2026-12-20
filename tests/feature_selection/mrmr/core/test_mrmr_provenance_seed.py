@@ -1,12 +1,8 @@
-"""Wave 9.1 loop-iter-7 regression: provenance trail MUST record the
-actual seed regardless of which ctor API the user used.
+"""Wave 9.1 loop-iter-7 regression: provenance trail MUST record the actual seed regardless of which ctor API the user used.
 
-Pre-fix: ``MRMR.fit`` recorded ``self.provenance_['seed']`` by reading
-``self.random_state``, but the ctor at ``mrmr.py:641`` promotes
-``random_state -> random_seed`` (one-way, not symmetric). When the user
-passed the documented ``random_seed=42`` API directly, ``self.random_state``
-stayed at its default ``None`` and the provenance silently recorded
-``seed=None`` even though the actual kernel seed was 42.
+Pre-fix: ``MRMR.fit`` recorded ``self.provenance_['seed']`` by reading ``self.random_state``, but the ctor at ``mrmr.py:641`` promotes ``random_state ->
+random_seed`` (one-way, not symmetric). When the user passed the documented ``random_seed=42`` API directly, ``self.random_state`` stayed at its default
+``None`` and the provenance silently recorded ``seed=None`` even though the actual kernel seed was 42.
 
 Effect: downstream consumers (mlflow.log_param, training_provenance,
 reproducibility audit trails) could not reconstruct the seed used.
@@ -30,9 +26,7 @@ def _frame(n=80, seed=0):
 
 
 def test_provenance_seed_records_when_user_passes_random_seed():
-    """The documented public API ``random_seed=`` must populate the
-    provenance trail. Pre-fix this returned ``None`` silently.
-    """
+    """The documented public API ``random_seed=`` must populate the provenance trail. Pre-fix this returned ``None`` silently."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     X, y = _frame()

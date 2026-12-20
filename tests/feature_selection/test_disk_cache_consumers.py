@@ -5,11 +5,9 @@ Two consumers share the same cache infrastructure (``mlframe.utils.disk_cache``)
 * ``compute_shap_matrix`` (ShapProxiedFS) caches the OOF-SHAP (phi, base, ...) tuple.
 * ``per_feature_edges`` (MRMR) caches per-column adaptive bin edges.
 
-Both wire ``cache_dir=None`` as the default -> zero behaviour change. With a dir set,
-a second call on the same inputs must return BYTE-IDENTICAL results AND be measurably
-cheaper. These tests use small data so wall-clock measurements stay quick on CI; the
-speedup multiplier is loose (the focus is correctness + non-zero hit-rate, not perf
-calibration -- that belongs to the bench script).
+Both wire ``cache_dir=None`` as the default -> zero behaviour change. With a dir set, a second call on the same inputs must return BYTE-IDENTICAL results AND be
+measurably cheaper. These tests use small data so wall-clock measurements stay quick on CI; the speedup multiplier is loose (the focus is correctness + non-zero
+hit-rate, not perf calibration -- that belongs to the bench script).
 """
 
 from __future__ import annotations
@@ -73,10 +71,9 @@ def test_compute_shap_matrix_default_no_cache_behaviour_unchanged():
 def test_compute_shap_matrix_cache_hit_returns_identical(tmp_path: Path):
     """Cache hit returns BYTE-IDENTICAL phi/base/y AND populates the cache directory.
 
-    Perf-side speedup is measured by the C3 bench (``_benchmarks/bench_iter79_disk_cache.py``)
-    where the per-fold xgboost cost dominates and the hit/miss delta is unambiguous; on small
-    in-test data (n<1000, f<32) the per-fold fit is already ~150ms and competes with the
-    cache I/O overhead, producing noisy multipliers unsuited to a CI gate.
+    Perf-side speedup is measured by the C3 bench (``_benchmarks/bench_iter79_disk_cache.py``) where the per-fold xgboost cost dominates and the hit/miss delta is
+    unambiguous; on small in-test data (n<1000, f<32) the per-fold fit is already ~150ms and competes with the cache I/O overhead, producing noisy multipliers
+    unsuited to a CI gate.
     """
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import compute_shap_matrix, make_default_estimator
 
@@ -117,9 +114,8 @@ def test_compute_shap_matrix_cache_hit_returns_identical(tmp_path: Path):
 
 
 def test_compute_shap_matrix_per_fold_fit_cache_populated(tmp_path: Path):
-    """First call with ``cache_dir`` populates BOTH the outer ``shap_phi_`` entry and one
-    ``oof_fold_fit_`` entry per (fold, model) combination (iter83). The per-fold cache nests
-    inside the outer phi cache and is consulted only when the outer key misses."""
+    """First call with ``cache_dir`` populates BOTH the outer ``shap_phi_`` entry and one ``oof_fold_fit_`` entry per (fold, model) combination (iter83). The per-fold
+    cache nests inside the outer phi cache and is consulted only when the outer key misses."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import compute_shap_matrix, make_default_estimator
 
     X, y = _make_clf_data(n=300, f=10)
@@ -139,10 +135,8 @@ def test_compute_shap_matrix_per_fold_fit_cache_populated(tmp_path: Path):
         cache_dir=cache_dir,
     )
     files = list(cache_dir.iterdir())
-    # safe_pickle (W7) writes a ``<name>.pkl.sha256`` companion next to each
-    # ``.pkl`` payload. Count only the payloads -- the sidecar is an
-    # implementation detail of the verification layer, not a separate cache
-    # entry. ``endswith(".pkl")`` excludes the ``.pkl.sha256`` files.
+    # safe_pickle (W7) writes a ``<name>.pkl.sha256`` companion next to each ``.pkl`` payload. Count only the payloads -- the sidecar is an implementation detail of
+    # the verification layer, not a separate cache entry. ``endswith(".pkl")`` excludes the ``.pkl.sha256`` files.
     fold_fit_files = [f for f in files if f.name.startswith("oof_fold_fit_") and f.name.endswith(".pkl")]
     phi_files = [f for f in files if f.name.startswith("shap_phi_") and f.name.endswith(".pkl")]
     # One outer phi entry + one per-fold-fit entry per (fold, model) = 3 * 1 = 3.
@@ -151,15 +145,13 @@ def test_compute_shap_matrix_per_fold_fit_cache_populated(tmp_path: Path):
 
 
 def test_compute_shap_matrix_per_fold_cache_hits_on_outer_miss(tmp_path: Path):
-    """When the outer ``shap_phi_`` cache MISSES but per-fold fit determinants are unchanged,
-    the per-fold cache must still hit and avoid the booster fit (iter83).
+    """When the outer ``shap_phi_`` cache MISSES but per-fold fit determinants are unchanged, the per-fold cache must still hit and avoid the booster fit (iter83).
 
     Construction: first call records the per-fold fit entries. Second call toggles
     ``return_variance`` (which changes the outer phi-cache key but NOT any per-fold-fit
     determinant: seeds, depth, n_estimators_cap, template params, classification, and the fold's
-    own (X_tr, y_tr) slice are all unchanged because rng=7 and n_splits=3 reproduce the same
-    splits). The phi matrix on the held-out rows must be byte-identical to the first call's --
-    the cached boosters produce identical TreeSHAP attributions."""
+    own (X_tr, y_tr) slice are all unchanged because rng=7 and n_splits=3 reproduce the same splits). The phi matrix on the held-out rows must be byte-identical to
+    the first call's -- the cached boosters produce identical TreeSHAP attributions."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import compute_shap_matrix, make_default_estimator
 
     X, y = _make_clf_data(n=300, f=10)
@@ -215,9 +207,8 @@ def test_compute_shap_matrix_per_fold_cache_hits_on_outer_miss(tmp_path: Path):
 def test_compute_shap_matrix_per_fold_cache_invalidates_on_template_change(tmp_path: Path):
     """Per-fold cache MUST NOT serve a stale booster when fit determinants change.
 
-    Changing the booster template (different n_estimators) flips both the outer key AND every
-    per-fold key, so a NEW set of ``oof_fold_fit_`` entries is written. The first call's entries
-    remain alongside the new ones (cache never auto-evicts)."""
+    Changing the booster template (different n_estimators) flips both the outer key AND every per-fold key, so a NEW set of ``oof_fold_fit_`` entries is written.
+    The first call's entries remain alongside the new ones (cache never auto-evicts)."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import compute_shap_matrix, make_default_estimator
 
     X, y = _make_clf_data(n=300, f=10)
@@ -369,8 +360,7 @@ def test_per_feature_edges_supervised_y_keyed(tmp_path: Path):
 
     e1 = per_feature_edges(X, y=y1, method="mdlp", cache_dir=cache_dir)
     e2 = per_feature_edges(X, y=y2, method="mdlp", cache_dir=cache_dir)
-    # At least one column should differ -- if the cache served e1 for the e2 call we'd see
-    # full equality, which would mean the y-summary was missing from the key.
+    # At least one column should differ -- if the cache served e1 for the e2 call we'd see full equality, which would mean the y-summary was missing from the key.
     any_diff = False
     for a, b in zip(e1, e2):
         if a.shape != b.shape or not np.array_equal(a, b):

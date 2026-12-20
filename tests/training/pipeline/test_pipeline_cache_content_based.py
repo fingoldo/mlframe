@@ -1,25 +1,18 @@
 """Pipeline cache key is CONTENT-based, not strategy-name-based.
 
-Pre-2026-05-18: ``LinearStrategy.cache_key="linear"`` and
-``NeuralStrategy.cache_key="neural"`` produced DIFFERENT cache keys
-even when both used IDENTICAL ``imp+scaler`` pipelines. The second
-strategy in a (linear, neural) sequence re-did the 17s pre-pipeline
-transform on the same 4M rows. User-reported in TVT log analysis
-2026-05-18.
+Pre-2026-05-18: ``LinearStrategy.cache_key="linear"`` and ``NeuralStrategy.cache_key="neural"`` produced DIFFERENT cache keys even when both used IDENTICAL
+``imp+scaler`` pipelines. The second strategy in a (linear, neural) sequence re-did the 17s pre-pipeline transform on the same 4M rows. User-reported in TVT log
+analysis 2026-05-18.
 
-Post-fix: cache key is built from a content tuple
-``(requires_imputation, requires_scaling, requires_encoding)`` so any
-two strategies with matching preprocessing requirements share the cache
-slot.
+Post-fix: cache key is built from a content tuple ``(requires_imputation, requires_scaling, requires_encoding)`` so any two strategies with matching
+preprocessing requirements share the cache slot.
 """
 
 from __future__ import annotations
 
 
 class TestLinearAndNeuralShareCacheKey:
-    """LinearStrategy and NeuralStrategy both require imp+scale+enc;
-    they MUST produce the same content-key, hence the same
-    PipelineCache lookup."""
+    """LinearStrategy and NeuralStrategy both require imp+scale+enc; they MUST produce the same content-key, hence the same PipelineCache lookup."""
 
     @staticmethod
     def _content_key(s, cat_features):
@@ -73,8 +66,7 @@ class TestLinearAndNeuralShareCacheKey:
         tree = TreeModelStrategy()
         hgb = HGBStrategy()
         # TreeStrategy: no imputation needed (CB/LGB/XGB native);
-        # HGBStrategy: needs encoding for cat features.
-        # At minimum one of the three flags should differ.
+        # HGBStrategy: needs encoding for cat features. At minimum one of the three flags should differ.
         flags_tree = (
             tree.requires_imputation,
             tree.requires_scaling,
@@ -93,15 +85,12 @@ class TestLinearAndNeuralShareCacheKey:
 
 
 class TestPipelineCacheKeyMatchesAcrossStrategiesWithIdenticalRequirements:
-    """End-to-end: with the content-key in place, two strategies that share
-    preprocessing requirements (Linear + Neural) produce identical cache
-    lookups, so the second strategy in a (linear, neural) sequence HITS
-    the cache instead of re-doing the pre-pipeline transform."""
+    """End-to-end: with the content-key in place, two strategies that share preprocessing requirements (Linear + Neural) produce identical cache lookups, so the second
+    strategy in a (linear, neural) sequence HITS the cache instead of re-doing the pre-pipeline transform."""
 
     def test_compute_pipeline_cache_key_uses_content_not_name(self) -> None:
-        """Replay the in-source content-key construction with both
-        strategies and assert the resulting cache_key string is
-        IDENTICAL when feature_tier / kind / feats / dtype match."""
+        """Replay the in-source content-key construction with both strategies and assert the resulting cache_key string is IDENTICAL when feature_tier / kind / feats /
+        dtype match."""
         from mlframe.training.core._phase_train_one_target import (
             _compute_pipeline_cache_key,
         )
@@ -139,9 +128,8 @@ class TestPipelineCacheKeyMatchesAcrossStrategiesWithIdenticalRequirements:
         assert _key(lin, ("c1",)) != _key(neu, ("c1",))
 
     def test_strategies_with_different_requirements_get_distinct_keys(self) -> None:
-        """Inverse guard: TreeModelStrategy (no imp/scale/enc) and
-        LinearModelStrategy (full preprocessing) must produce DIFFERENT
-        cache keys, otherwise we'd over-merge unrelated tier frames."""
+        """Inverse guard: TreeModelStrategy (no imp/scale/enc) and LinearModelStrategy (full preprocessing) must produce DIFFERENT cache keys, otherwise we'd over-merge
+        unrelated tier frames."""
         from mlframe.training.core._phase_train_one_target import (
             _compute_pipeline_cache_key,
         )
@@ -180,13 +168,11 @@ class TestPipelineCacheKeyMatchesAcrossStrategiesWithIdenticalRequirements:
 
 class TestPipelineCacheRealHitOnSecondStrategy:
     """biz_value: with content-keyed cache, a second strategy's pre-pipeline
-    transform produces a cache HIT instead of redoing work. Verified via
-    PipelineCache.n_hits counter."""
+    transform produces a cache HIT instead of redoing work. Verified via PipelineCache.n_hits counter."""
 
     def test_neural_hits_cache_set_by_linear(self) -> None:
         """Simulate the suite's (linear -> neural) sequence at cache level:
-        compute_pipeline_cache_key for both strategies and verify the
-        cache HIT counter increments on the second lookup."""
+        compute_pipeline_cache_key for both strategies and verify the cache HIT counter increments on the second lookup."""
         from mlframe.training.core._phase_train_one_target import (
             _compute_pipeline_cache_key,
         )

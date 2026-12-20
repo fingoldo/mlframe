@@ -1,17 +1,13 @@
 """Bench: numpy vs njit Reciprocal Rank Fusion (RRF) aggregation.
 
 Pre-bench ``models.ensembling._rrf_aggregate_probs`` is pure numpy:
-``np.argsort(-col, axis=1, kind="stable")`` per (M, N, K) class × the
-``np.put_along_axis`` + reciprocal-rank-sum + per-row normalization
-chain.
+``np.argsort(-col, axis=1, kind="stable")`` per (M, N, K) class × the ``np.put_along_axis`` + reciprocal-rank-sum + per-row normalization chain.
 
-This bench compares the numpy implementation against a numba prange
-variant that parallelises over the M-axis (each member's N-row sort
-is independent across members).
+This bench compares the numpy implementation against a numba prange variant that parallelises over the M-axis (each member's N-row sort is independent across
+members).
 
-Sweep over (M, N, K) -- M=5 / 10 / 20 (ensemble members), N=10k / 100k
-/ 1M / 5M (rows), K=2 / 3 / 10 (classes). Reports min-of-5 wall + the
-implementation that won + the crossover thresholds.
+Sweep over (M, N, K) -- M=5 / 10 / 20 (ensemble members), N=10k / 100k / 1M / 5M (rows), K=2 / 3 / 10 (classes). Reports min-of-5 wall + the implementation that
+won + the crossover thresholds.
 
 Run::
 
@@ -31,9 +27,7 @@ except ImportError:
     _HAS_NUMBA = False
 
 
-# Reference numpy implementation (copied from models/ensembling.py for
-# isolation -- so the bench measures the kernel, not the surrounding
-# imports / module init).
+# Reference numpy implementation (copied from models/ensembling.py for isolation -- so the bench measures the kernel, not the surrounding imports / module init).
 def _rrf_aggregate_numpy(preds_arr: np.ndarray, k: int = 60) -> np.ndarray:
     if preds_arr.ndim != 3:
         preds_arr = preds_arr.reshape(preds_arr.shape[0], preds_arr.shape[1], -1)
@@ -57,15 +51,12 @@ if _HAS_NUMBA:
 
     @_numba.njit(parallel=True, cache=True, fastmath=False)
     def _rrf_aggregate_njit(preds_arr: np.ndarray, k: int = 60) -> np.ndarray:
-        """Parallel-over-M njit RRF. Each member's argsort is independent;
-        ``prange`` over the M axis exploits multi-core CPUs. fastmath=False
-        because 1/(k+rank+1) is exact integer division-by-float; rounding
-        differences from fast-math would drift the per-row sums.
+        """Parallel-over-M njit RRF. Each member's argsort is independent; ``prange`` over the M axis exploits multi-core CPUs. fastmath=False because 1/(k+rank+1) is
+        exact integer division-by-float; rounding differences from fast-math would drift the per-row sums.
         """
         M, N, K = preds_arr.shape
-        # Per-member per-row reciprocal score, summed per (n, k_class) at end.
-        # Allocating (M, N, K) is M× the output; for typical M<=20 it's a
-        # small constant factor and the parallelism wins back the memory.
+        # Per-member per-row reciprocal score, summed per (n, k_class) at end. Allocating (M, N, K) is M× the output; for typical M<=20 it's a small constant factor and
+        # the parallelism wins back the memory.
         per_member_recip = np.zeros((M, N, K), dtype=np.float64)
         for m in _numba.prange(M):
             for k_class in range(K):
@@ -109,11 +100,9 @@ def _bench(fn, preds_arr, k, n_trials=5):
 
 
 def _equivalence_check(a, b, *, label, tol=1e-9):
-    """Verify per-row sums match (RRF re-normalises so per-row sums are 1
-    for K > 1) and per-cell values agree to tolerance. Tie-handling differs
-    between np.argsort(kind='stable') and the njit quicksort branch when
-    EXACT float ties exist; on realistic float-prob inputs ties are
-    vanishingly rare and the per-row sums are bit-identical.
+    """Verify per-row sums match (RRF re-normalises so per-row sums are 1 for K > 1) and per-cell values agree to tolerance. Tie-handling differs between
+    np.argsort(kind='stable') and the njit quicksort branch when EXACT float ties exist; on realistic float-prob inputs ties are vanishingly rare and the per-row
+    sums are bit-identical.
     """
     if a.shape != b.shape:
         return f"  [{label}] SHAPE MISMATCH: numpy={a.shape} njit={b.shape}"

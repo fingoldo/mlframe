@@ -4,9 +4,8 @@
 ``max_pairs`` of them (the strongest first). On data with MULTIPLE genuine interaction pairs, ``max_pairs`` is the
 load-bearing cap: a higher cap surfaces more qualifying synergistic bases, and the cap value bounds the output count.
 
-The win: on two independent product-interaction signals (``a*b`` and ``c*d`` both drive ``y``, neither marginal does),
-the discovery surfaces the synergistic base, and ``max_pairs`` controls how many. A regression that ignores the cap
-(returns all, or none) FAILS both the surfacing and the bound assertion.
+The win: on two independent product-interaction signals (``a*b`` and ``c*d`` both drive ``y``, neither marginal does), the discovery surfaces the synergistic
+base, and ``max_pairs`` controls how many. A regression that ignores the cap (returns all, or none) FAILS both the surfacing and the bound assertion.
 """
 
 from __future__ import annotations

@@ -1,5 +1,6 @@
 """Kernel-tuning entry of ``_hermite_robust._huber_irls_lstsq`` (Huber IRLS solve of the warp coefficients): host numpy against the device twin, swept in every placement. The first
-operand is the ``(n, d)`` design block, which carries the row count as the key; the row weight travels as an array (empty for none) and a failed solve is an empty coefficient array."""
+operand is the ``(n, d)`` design block, which carries the row count as the key; the row weight travels as an array (empty for none) and a failed solve is an empty coefficient array.
+"""
 
 from __future__ import annotations
 

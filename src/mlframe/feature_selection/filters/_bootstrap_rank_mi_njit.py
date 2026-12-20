@@ -11,7 +11,6 @@ the draws by dense rank instead. The MI equals the gather-and-argsort path bit f
 
 from __future__ import annotations
 
-import math
 import threading
 from contextlib import contextmanager
 
@@ -22,6 +21,7 @@ from mlframe._numba_parallel_guard import parallel_kernel_entry
 
 from ._cache_release import register_cache_releaser
 from ._fe_frame_device_store import select_columns
+from ._numba_utils_cross_module import _mi_of_hist  # hosted with the shared njit helpers
 
 __all__ = ["bootstrap_rank_mi"]
 
@@ -34,7 +34,8 @@ _TILE_BUFFER_BYTES = 64 * 1024 * 1024  # the transposed columns of one tile (wid
 
 def _tile_for(k: int, n_rows: int = 0) -> int:
     """Columns per thread for a ``k``-column call over ``n_rows`` rows: at most ``_TILE``, fewer when ``k`` is small so that every thread of the pool gets a tile (16 columns took ONE tile, so one thread
-    and 12 percent of the CPU, for 1.9 s a column at 2000000 rows), and fewer when the transposed columns of a tile would pass ``_TILE_BUFFER_BYTES`` (16 columns of 10000000 rows are 640 MB per thread)."""
+    and 12 percent of the CPU, for 1.9 s a column at 2000000 rows), and fewer when the transposed columns of a tile would pass ``_TILE_BUFFER_BYTES`` (16 columns of 10000000 rows are 640 MB per thread).
+    """
     import numba
 
     by_threads = -(-int(k) // max(1, int(numba.get_num_threads())))
@@ -42,36 +43,11 @@ def _tile_for(k: int, n_rows: int = 0) -> int:
     return max(1, min(_TILE, by_threads, by_bytes))
 
 
-@njit(cache=True, nogil=True)
-def _mi_of_hist(hist: np.ndarray, m: int) -> float:
-    """Plug-in MI (nats) of the ``(bins, classes)`` count table ``hist`` of ``m`` rows, summed as ``_plugin_mi_classif_njit`` sums it."""
-    n_bins, n_classes = hist.shape
-    hist_x = np.zeros(n_bins, dtype=np.int64)
-    hist_y = np.zeros(n_classes, dtype=np.int64)
-    for bb in range(n_bins):
-        for c in range(n_classes):
-            hist_x[bb] += hist[bb, c]
-            hist_y[c] += hist[bb, c]
-    log_n = math.log(m)
-    mi = 0.0
-    for bb in range(n_bins):
-        if hist_x[bb] == 0:
-            continue
-        log_hx = math.log(hist_x[bb])
-        for c in range(n_classes):
-            n_xy = hist[bb, c]
-            if n_xy == 0 or hist_y[c] == 0:
-                continue
-            mi += (n_xy / m) * (math.log(n_xy) + log_n - log_hx - math.log(hist_y[c]))
-    if mi < 0.0:
-        mi = 0.0
-    return mi
-
-
 @njit(cache=True, fastmath=True, nogil=True)
 def _replicate_mis(rk: np.ndarray, n_blocks: int, y_codes: np.ndarray, n_classes: int, idx: np.ndarray, lens: np.ndarray, binpos: np.ndarray, n_bins: int, out: np.ndarray, col: int) -> None:
     """``out[b, col]`` = MI of replicate ``b`` for a column whose rows have the dense ranks ``rk``: the draws are counted by rank, and every draw of one value takes the bin of
-    that value's first position in the sorted resample (the tie rule of the rank binners: a run of equal values, repeats of one row included, is never split across bins)."""
+    that value's first position in the sorted resample (the tie rule of the rank binners: a run of equal values, repeats of one row included, is never split across bins).
+    """
     n_rep = idx.shape[0]
     start = np.zeros(n_blocks + 1, dtype=np.int64)
     hist = np.zeros((n_bins, n_classes), dtype=np.int64)
@@ -247,7 +223,8 @@ def _bootstrap_rank_mi_f32(
 @njit(cache=True, fastmath=True, parallel=True, nogil=True)
 def dense_ranks_f32(bits: np.ndarray, tile_width: int = 16) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
     """``(rk (k, n) int32, n_levels (k,), ok (k,))``: the dense rank of every row of each column of the float32 matrix given as raw ``uint32`` bits ``(n, k)`` (the ranks
-    ``_bootstrap_rank_mi_f32`` feeds its counting sort), the number of distinct values and whether the column is finite (a non-finite column keeps ``ok`` False)."""
+    ``_bootstrap_rank_mi_f32`` feeds its counting sort), the number of distinct values and whether the column is finite (a non-finite column keeps ``ok`` False).
+    """
     n, k = bits.shape
     rk_all = np.zeros((k, n), dtype=np.int32)
     n_levels = np.zeros(k, dtype=np.int64)
@@ -391,6 +368,47 @@ def _tied_on_device(arr: np.ndarray, prep: dict, n_bins: int, n_rep: int) -> "tu
     return tied_replicate_mi_stream(np.ascontiguousarray(arr).view(np.uint32), prep, n_bins, _ranks, source=arr)
 
 
+def _host_walk_f32(cols: np.ndarray, prep: dict, n: int, n_bins: int) -> "tuple[np.ndarray, np.ndarray]":
+    """``(mi, ok)`` of the float32 columns ``cols`` by the host sorted walk over the resample tables ``prep``."""
+    counts_t, cum = prep["counts_t"], prep["cum"]
+    with parallel_kernel_entry(), _memory_capped_threads(n):
+        mi, ok = _bootstrap_rank_mi_f32(
+            np.ascontiguousarray(cols).view(np.uint32), prep["y_codes"], prep["n_classes"], prep["idx"], prep["lens"], prep["binpos"], counts_t, cum, n_bins, _tile_for(int(cols.shape[1]), n)
+        )
+    return mi, np.asarray(ok)
+
+
+def _distinct_then_tied(arr: np.ndarray, prep: dict, n: int, n_bins: int, n_rep: int) -> "tuple[np.ndarray, np.ndarray] | None":
+    """``(mi, ok)`` of the float32 ``arr``: the fully distinct columns are scored by the device walk first (it ranks them itself), then the columns it leaves by the device counting sort for
+    tied values, and what that does not take by the host walk. Ranking every column on the host to find the tied ones cost as much as the walk when none is tied (0.9 s for 500 columns of
+    30000 rows). ``None`` when the device walk does not apply or faulted (the caller's other routes run)."""
+    from ._bootstrap_rank_mi_gpu import distinct_walk_gpu
+    from ._bootstrap_rank_mi_tied_gpu import use_device_tied
+
+    first = distinct_walk_gpu(arr, prep, n_bins)
+    if first is None:
+        return None
+    mi_dev, done = first
+    if done.all():
+        return mi_dev, done
+    rest = np.flatnonzero(~done)
+    sub = select_columns(arr, rest)
+    mi_sub = ok_sub = None
+    tied = _tied_on_device(sub, prep, n_bins, n_rep) if use_device_tied(n, operands=(sub,)) else None
+    if tied is not None:
+        mi_sub, done_t, ok_sub = tied
+        left = np.flatnonzero(ok_sub & ~done_t)
+        if left.size:
+            mi_l, ok_l = _host_walk_f32(select_columns(sub, left), prep, n, n_bins)
+            mi_sub[:, left] = mi_l
+            ok_sub[left] = ok_l
+    else:
+        mi_sub, ok_sub = _host_walk_f32(sub, prep, n, n_bins)
+    mi_dev[:, rest] = mi_sub
+    done[rest] = ok_sub
+    return mi_dev, done
+
+
 def bootstrap_rank_mi(arr: np.ndarray, y: np.ndarray, rep_rows: "list[np.ndarray]", n_bins: int, try_tied_device: bool = True) -> "tuple[np.ndarray, np.ndarray]":
     """Rank-binned plug-in MI of every column of ``arr`` ``(n, k)`` against the class labels ``y`` on every resample in ``rep_rows`` (row-index vectors with repeats, in draw order).
 
@@ -420,6 +438,16 @@ def bootstrap_rank_mi(arr: np.ndarray, y: np.ndarray, rep_rows: "list[np.ndarray
             prep = _resample_tables(rep_rows, y_arr, n, n_bins, arr.dtype == np.float32)
             _PREP_CACHE.clear()  # evict-ok: only the latest resample tables are kept; a miss rebuilds them
             _PREP_CACHE["latest"] = {"key": cache_key, "reps": rep_rows, "prep": prep}
+    y_codes, n_classes, lens, idx, binpos = prep["y_codes"], prep["n_classes"], prep["lens"], prep["idx"], prep["binpos"]
+    walked_first = False
+    if try_tied_device and arr.dtype == np.float32 and arr.shape[1] > 0:
+        from ._bootstrap_rank_mi_gpu import use_device_walk
+
+        if use_device_walk(n, operands=(arr,)):
+            walked_first = True
+            got = _distinct_then_tied(arr, prep, n, int(n_bins), n_rep)
+            if got is not None:
+                return got
     if try_tied_device and arr.dtype == np.float32 and arr.shape[1] > 0:
         from ._bootstrap_rank_mi_tied_gpu import use_device_tied
 
@@ -437,7 +465,7 @@ def bootstrap_rank_mi(arr: np.ndarray, y: np.ndarray, rep_rows: "list[np.ndarray
     if arr.dtype == np.float32:
         from ._bootstrap_rank_mi_gpu import distinct_walk_gpu, use_device_walk
 
-        if use_device_walk(n, operands=(arr,)):
+        if not walked_first and use_device_walk(n, operands=(arr,)):
             on_device = distinct_walk_gpu(arr, prep, int(n_bins))  # the fully distinct finite columns; the others stay on the host walk below
             if on_device is not None:
                 mi_dev, done = on_device

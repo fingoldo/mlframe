@@ -9,8 +9,7 @@ The carve lifts 7 sub-bodies from ``score_ensemble`` into ``_ensembling_score_fl
 - ``run_stacking_aware_gate`` (composite_stacking NNLS gate)
 - ``maybe_build_votenrank_leaderboard`` (tail votenrank build)
 
-Behavioural equivalence is preserved by lifting bodies verbatim; this sensor pins
-the identity of the public helpers + the parent's surviving LOC budget.
+Behavioural equivalence is preserved by lifting bodies verbatim; this sensor pins the identity of the public helpers + the parent's surviving LOC budget.
 """
 
 from __future__ import annotations
@@ -44,9 +43,8 @@ def test_w14a_ensembling_score_flavours_identity():
 
 
 def test_apply_quality_gate_kn_keeps_tag_lists_positionally_aligned(monkeypatch):
-    """When the gate drops a member, the returned tag lists must stay positionally aligned with the
-    returned (sliced) member list -- downstream compute_high_correlation_pairs indexes member_tags[i]
-    by POSITION against members[i], not by any identity/.index() lookup."""
+    """When the gate drops a member, the returned tag lists must stay positionally aligned with the returned (sliced) member list -- downstream
+    compute_high_correlation_pairs indexes member_tags[i] by POSITION against members[i], not by any identity/.index() lookup."""
     import mlframe.models.ensembling.quality_gate as quality_gate_mod
     from mlframe.models.ensembling.score_flavours import apply_quality_gate_kn
 
@@ -172,6 +170,31 @@ def test_w14a_collapse_identical_returns_arithm_when_all_close():
     assert res == ["arithm"]
     assert res_dict["_diversity"]["all_members_identical"] is True
     assert res_dict["_diversity"]["collapsed_to_single_flavour"] == "arithm"
+
+
+def test_w14a_collapse_single_survivor_of_auto_drop_collapses_but_a_lone_member_does_not():
+    """A lone member left by the diversity auto-drop (the members were copies) collapses to arithm; a lone member that was never deduplicated is left alone."""
+    from mlframe.models.ensembling.score_flavours import collapse_to_single_flavour_if_identical
+
+    ref = np.array([0.1, 0.2, 0.3])
+
+    def _collapse(members_auto_dropped: bool, res_dict: dict) -> list:
+        """Run the collapse for one surviving member."""
+        return collapse_to_single_flavour_if_identical(
+            ensembling_methods=["arithm", "harm", "quad"],
+            early_exit_if_identical=True,
+            _gate_preds_for_check=[ref],
+            level_models_and_predictions=[1],
+            _gate_source_split="val",
+            res=res_dict,
+            verbose=False,
+            members_auto_dropped=members_auto_dropped,
+        )
+
+    dropped_res: dict = {}
+    assert _collapse(True, dropped_res) == ["arithm"]
+    assert dropped_res["_diversity"]["all_members_identical"] is True
+    assert _collapse(False, {}) == ["arithm", "harm", "quad"]
 
 
 def test_w14a_collapse_identical_disabled_by_default():

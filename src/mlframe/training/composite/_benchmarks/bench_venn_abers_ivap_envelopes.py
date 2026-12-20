@@ -1,12 +1,9 @@
-"""Bench + identity check for the O(grid)-saddle IVAP envelope vs the prior per-grid-
-point sklearn ``IsotonicRegression`` refit loop.
+"""Bench + identity check for the O(grid)-saddle IVAP envelope vs the prior per-grid-point sklearn ``IsotonicRegression`` refit loop.
 
-CPX-P0-3: ``_isotonic_envelopes`` used to fit TWO full sklearn isotonic regressions
-per grid point (label-0 and label-1 augmented), i.e. O(grid) PAV refits each O(n log n)
--> O(n^2 log n) overall, despite the docstring claiming O(n log n). The replacement
-computes both envelopes from the cumulative-sum-diagram corners via a single
-``max_l min_r`` greatest-convex-minorant saddle (``_ivap_saddle_njit``), bit-exact to
-the sklearn refit (validated to ~1e-16, single-ULP division order).
+CPX-P0-3: ``_isotonic_envelopes`` used to fit TWO full sklearn isotonic regressions per grid point (label-0 and label-1 augmented), i.e. O(grid) PAV refits each
+O(n log n) -> O(n^2 log n) overall, despite the docstring claiming O(n log n). The replacement computes both envelopes from the cumulative-sum-diagram corners
+via a single ``max_l min_r`` greatest-convex-minorant saddle (``_ivap_saddle_njit``), bit-exact to the sklearn refit (validated to ~1e-16, single-ULP division
+order).
 
 Run: python src/mlframe/training/composite/_benchmarks/bench_venn_abers_ivap_envelopes.py
 """

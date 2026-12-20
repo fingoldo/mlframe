@@ -1,6 +1,5 @@
-"""Regression test for audit2 leaks-F1: the per-instance CUDA-graph predict cache grew unbounded across
-distinct batch shapes (one retained graph + 2 device buffers per shape, forever). It is now LRU-capped;
-assert the graph count is bounded, that eviction reclaims the entry (no lingering ref -> VRAM freed), that
+"""Regression test for audit2 leaks-F1: the per-instance CUDA-graph predict cache grew unbounded across distinct batch shapes (one retained graph + 2 device
+buffers per shape, forever). It is now LRU-capped; assert the graph count is bounded, that eviction reclaims the entry (no lingering ref -> VRAM freed), that
 False capture-failure sentinels are NOT evicted, and that the most-recently-used shape survives.
 
 The leaking resource is the retained Python-side tuple of device tensors; this targets the eviction

@@ -1,5 +1,4 @@
-"""Biz-value test: PySR-augmented suite must beat PySR-off suite on a
-ground-truth equation rediscovery setup.
+"""Biz-value test: PySR-augmented suite must beat PySR-off suite on a ground-truth equation rediscovery setup.
 
 Sensor for the PySR FE upgrade. Generates a synthetic dataset where the
 ground truth is ``y = 3*sin(x1) + log(|x2|+1) - 0.5*x3**2 + noise`` and
@@ -8,21 +7,15 @@ runs ``train_mlframe_models_suite`` twice:
 - baseline: ``pysr_enabled=False``
 - treatment: ``pysr_enabled=True`` with the standard operator preset
 
-The treatment must EITHER produce a measurably lower test RMSE OR
-rediscover at least 2 of the 3 ground-truth equation forms
-(``sin``, ``log``/``safe_log``, ``square``).
+The treatment must EITHER produce a measurably lower test RMSE OR rediscover at least 2 of the 3 ground-truth equation forms (``sin``, ``log``/``safe_log``,
+``square``).
 
 Marked ``@pytest.mark.slow`` because PySR + Julia first-run cost ~30-60s.
 
-Marked ``@pytest.mark.no_xdist`` because PythonCall / Julia
-periodically segfaults (Windows access violation) inside ``pysr.sr.fit``
-under multi-worker xdist load — the native crash kills the worker, the
-master execnet channel dies, and ``BrokenPipeError`` cascades through
-the scheduler taking down the rest of the suite. Symptoms verified on
-the user's R: machine 2026-05-23. The PySR side is genuine third-party
-native instability (Julia threadpool corruption when multiple xdist
-workers boot Julia in parallel); guard by skipping under multi-worker
-runs and letting the test pass in single-worker / direct invocation.
+Marked ``@pytest.mark.no_xdist`` because PythonCall / Julia periodically segfaults (Windows access violation) inside ``pysr.sr.fit`` under multi-worker xdist
+load — the native crash kills the worker, the master execnet channel dies, and ``BrokenPipeError`` cascades through the scheduler taking down the rest of the
+suite. Symptoms verified on the user's R: machine 2026-05-23. The PySR side is genuine third-party native instability (Julia threadpool corruption when multiple
+xdist workers boot Julia in parallel); guard by skipping under multi-worker runs and letting the test pass in single-worker / direct invocation.
 """
 
 from __future__ import annotations
@@ -63,10 +56,8 @@ def _make_synth(n: int = 800, seed: int = 0) -> pd.DataFrame:
 def _holdout_rmse_from_models(models: dict) -> float:
     """Best test-RMSE across all trained model entries.
 
-    Mlframe's per-target loop attaches a ``.metrics`` dict to every trained model
-    object with the shape ``{split: {metric_name: value}}``. Iterate every leaf
-    (target_type -> target_name -> [list of model entries]) and pull the
-    minimum test-split RMSE.
+    Mlframe's per-target loop attaches a ``.metrics`` dict to every trained model object with the shape ``{split: {metric_name: value}}``. Iterate every leaf
+    (target_type -> target_name -> [list of model entries]) and pull the minimum test-split RMSE.
     """
     rmses: list[float] = []
     if not isinstance(models, dict):
@@ -94,9 +85,7 @@ def _holdout_rmse_from_models(models: dict) -> float:
 
 
 def _equation_forms_rediscovered(metadata: dict) -> int:
-    """Count how many of {sin, log/safe_log, square} appear across all
-    ``metadata['pysr_equations']`` entries.
-    """
+    """Count how many of {sin, log/safe_log, square} appear across all ``metadata['pysr_equations']`` entries."""
     eqs = metadata.get("pysr_equations") or {}
     if not isinstance(eqs, dict):
         return 0
@@ -113,9 +102,8 @@ def _equation_forms_rediscovered(metadata: dict) -> int:
 
 
 def test_pysr_upgrade_beats_pysr_off_on_synthetic_ground_truth(tmp_path):
-    """End-to-end: PySR-on either lowers test RMSE OR rediscovers >= 2 of the
-    3 ground-truth equation forms. Either outcome demonstrates the FE upgrade
-    delivers value vs PySR-off.
+    """End-to-end: PySR-on either lowers test RMSE OR rediscovers >= 2 of the 3 ground-truth equation forms. Either outcome demonstrates the FE upgrade delivers value
+    vs PySR-off.
     """
     pytest.importorskip("pysr")
     pytest.importorskip("juliacall")
@@ -159,9 +147,8 @@ def test_pysr_upgrade_beats_pysr_off_on_synthetic_ground_truth(tmp_path):
         preprocessing_extensions=PreprocessingExtensionsConfig(
             pysr_enabled=True,
             pysr_operator_preset="standard",
-            # Trim for test budget: niter=80 still gives the GA enough rope to
-            # find sin/log/square on this clean signal, but caps wall-clock at
-            # ~30-60s on a typical workstation (vs default niter=400 ~3 min).
+            # Trim for test budget: niter=80 still gives the GA enough rope to find sin/log/square on this clean signal, but caps wall-clock at ~30-60s on a typical
+            # workstation (vs default niter=400 ~3 min).
             pysr_niterations=80,
             pysr_top_k=5,
         ),

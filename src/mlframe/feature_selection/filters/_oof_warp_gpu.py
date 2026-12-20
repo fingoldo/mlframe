@@ -4,7 +4,8 @@ The host fits and scores one column at a time on the column pool (102 columns x 
 sort, a binning or a count, so a block of columns is done with whole-block device operations:
 
 1. one row-wise sort of the block gives each column's finite count, its number of distinct values (the nominal-like skip), the 19 warp edges and the bulk range;
-2. ``oof_warp_codes`` bins every value against its column's edges; three weighted ``bincount`` passes give the per-(column, fold, bin) sums of ``x``, of the target and the counts;
+2. ``oof_warp_codes`` bins every value against its column's edges; three count passes give the per-(column, fold, bin) sums of ``x``, of the target and the counts (the two sums in fixed
+   point, exact and independent of the order of the atomics: ``exact_weighted_bincount``);
 3. the fold tables (bin mean of ``x``, shrunk bin mean of the target, on the other folds) are formed on the device and ``oof_warp_interp`` interpolates every row on the table of its own fold,
    skipping the empty bins (the host compresses them out first: the same table);
 4. two half-block sorts give the held-out edges of the warp and of the raw column; the pointwise MI of both codes and the paired standard error, over all scored rows and over the bulk rows.
@@ -21,18 +22,23 @@ from __future__ import annotations
 import threading
 
 import logging
-from typing import Any, Optional, Sequence
+from collections.abc import Sequence
+from typing import Any, Optional
 
 import numpy as np
 from ._device_budget import fit_items
 
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
+from ._resident_bincount import exact_weighted_bincount, resident_bincount
 
 logger = logging.getLogger(__name__)
 
 DEVICE_FALLBACK_ROWS = 10**9  # the tuner decides; until a sweep says the device wins the host pool runs
-_BYTES_PER_ELEMENT = 96  # peak device bytes per (column, row) of a block: the block, its sorted copy, codes, keys, weights, the warp and the pointwise terms
+# peak device bytes per (column, row) of a block: the block and its row gather (8), then _block_stats' sorted copy, codes, keys, weights, the warp and the pointwise terms (61 measured by a pool
+# hook at 16 and 64 columns x 100000 rows, the same with one or two targets: the targets run one after the other and keep only five statistics per column)
+_BYTES_PER_ELEMENT = 72
 
 _KERNELS: dict = {}
 _KERNELS_LOCK = threading.RLock()  # serialises the get-or-build of the cache above (one build per key even with concurrent fits)
@@ -111,16 +117,66 @@ def _row_quantiles(cp: Any, sorted_rows: Any, counts: Any, probs: np.ndarray) ->
     """``np.quantile(row[:count], probs)`` (linear) of every row of ``sorted_rows``, whose first ``counts[r]`` entries are the row's ascending sample; double, ``(rows, len(probs))``."""
     q = cp.asarray(probs, dtype=cp.float64)[None, :]  # Intentional float64: quantile positions and edges, as numpy computes them
     cnt = cp.maximum(counts, 1).astype(cp.float64)[:, None]
-    virt = (cnt - 1.0) * q  # numpy's virtual index of the linear method, in the same operations: a position that is a whole number must come out as one on both sides
+    virt = (
+        cnt - 1.0
+    ) * q  # numpy's virtual index of the linear method, in the same operations: a position that is a whole number must come out as one on both sides
     lo = cp.floor(virt)
     gamma = virt - lo
     last = (cp.maximum(counts, 1) - 1)[:, None]
     lo_i = cp.clip(lo.astype(cp.int64), 0, last)
     hi_i = cp.minimum(lo_i + 1, last)
-    a = cp.take_along_axis(sorted_rows, lo_i, axis=1).astype(cp.float64)  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
+    a = cp.take_along_axis(sorted_rows, lo_i, axis=1).astype(
+        # Intentional float64: MI tables and cell counts are double accumulators
+        cp.float64
+    )  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
     b = cp.take_along_axis(sorted_rows, hi_i, axis=1).astype(cp.float64)
     diff = b - a
     return cp.where(gamma >= 0.5, b - diff * (1.0 - gamma), a + diff * gamma)
+
+
+def _full_row_quantiles(cp: Any, rows: Any, probs: np.ndarray) -> Any:
+    """:func:`_row_quantiles` of every whole row of the ``(rows, m)`` device matrix ``rows`` (no non-finite entries), without sorting the rows.
+
+    The linear quantile needs only the order statistics at ``floor`` and ``floor + 1`` of each virtual index; the radix select extracts those values
+    (the same ones a sort puts there), so the result equals the sorted form exactly (measured 3.4x faster on 100 x 50000 double rows, maxdiff 0).
+    Falls back to the sort when the select does not apply (more ranks than its shared histograms hold)."""
+    from ._device_sort_safe import device_sort
+    from ._gpu_resident_select import radix_order_statistics
+
+    n_rows, m = int(rows.shape[0]), int(rows.shape[1])
+    q = np.asarray(probs, dtype=np.float64)  # Intentional float64: quantile positions, as _row_quantiles forms them
+    virt = (max(m, 1) - 1.0) * q
+    lo = np.clip(np.floor(virt).astype(np.int64), 0, max(m - 1, 0))
+    hi = np.minimum(lo + 1, max(m - 1, 0))
+    st = radix_order_statistics(rows, np.concatenate([lo, hi]), data_is_cm=True) if m > 0 and n_rows > 0 else None
+    if st is None:
+        return _row_quantiles(cp, device_sort(rows, axis=1), cp.full(n_rows, m, dtype=cp.int64), probs)
+    a = st[: q.size].T.astype(cp.float64)  # Intentional float64: statistic in double precision, as _row_quantiles forms it
+    b = st[q.size :].T.astype(cp.float64)
+    gamma = cp.asarray(virt - np.floor(virt))[None, :]
+    diff = b - a
+    return cp.where(gamma >= 0.5, b - diff * (1.0 - gamma), a + diff * gamma)
+
+
+_POINTWISE_TABLE: Any = None
+
+
+def _pointwise_table_kernel(cp: Any) -> Any:
+    """``log(joint * n / (px * py))`` where the joint count is positive and the margins product is, else 0: the chain of six elementwise launches of :func:`_pointwise` as one kernel (the same double operations)."""
+    global _POINTWISE_TABLE
+    if _POINTWISE_TABLE is None:
+        _POINTWISE_TABLE = cp.ElementwiseKernel(
+            # Intentional float64: MI tables and cell counts are double accumulators
+            "float64 joint, float64 px, float64 py, float64 n",
+            # Intentional float64: MI tables and cell counts are double accumulators
+            "float64 table",
+            """
+            const double den = px * py;
+            table = joint > 0.0 ? log((joint * n) / (den > 0.0 ? den : 1.0)) : 0.0;
+            """,
+            "oof_warp_pointwise_table",
+        )
+    return _POINTWISE_TABLE
 
 
 def _pointwise(cp: Any, codes: Any, y: Any, n_codes: int, ky: int, mask: Any = None) -> Any:
@@ -131,17 +187,44 @@ def _pointwise(cp: Any, codes: Any, y: Any, n_codes: int, ky: int, mask: Any = N
     key = (cp.arange(n_cols, dtype=cp.int32)[:, None] * n_codes + codes) * ky + y[None, :]
     if mask is not None:
         key = cp.where(mask, key, dump)
-    joint = cp.bincount(key.ravel(), minlength=dump + 1)[:dump].reshape(n_cols, n_codes, ky).astype(cp.float64)  # Intentional float64: joint counts and their log ratios
+    # the keys lie in [0, dump] by construction, so the counts go into a buffer of known size: cupy.bincount reads the key max and checks for negatives on the host (two syncs a call)
+    # Intentional float64: MI tables and cell counts are double accumulators
+    joint = resident_bincount(cp, key.ravel(), dump + 1, dtype=cp.float64)[:dump].reshape(
+        n_cols, n_codes, ky
+    )  # Intentional float64: joint counts and their log ratios
     px = joint.sum(axis=2, keepdims=True)
     py = joint.sum(axis=1, keepdims=True)
     n = joint.sum(axis=(1, 2), keepdims=True)
-    den = px * py
-    table = cp.where(joint > 0, cp.log(cp.where(joint > 0, joint * n, 1.0) / cp.where(den > 0, den, 1.0)), 0.0)
-    return cp.concatenate([table.ravel(), cp.zeros(1, dtype=cp.float64)])[key]  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
+    table = _pointwise_table_kernel(cp)(joint, px, py, n)
+    # Intentional float64: MI tables and cell counts are double accumulators
+    return cp.concatenate([table.ravel(), cp.zeros(1, dtype=cp.float64)])[
+        key
+    ]  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
+
+
+def _pointwise_fused(cp: Any, codes: Any, y: Any, n_codes: int, ky: int, mask: Any = None) -> Any:
+    """:func:`_pointwise` in two launches (:func:`_pointwise_mi_gpu.pointwise_mi`: the joint counts, then each column's table rebuilt in shared memory and gathered), bit for bit; the cupy
+    chain for a code type or table size it declines."""
+    from ._pointwise_mi_gpu import pointwise_mi
+
+    out = pointwise_mi(cp, codes, y, n_codes, ky, mask)
+    return out if out is not None else _pointwise(cp, codes, y, n_codes, ky, mask)
 
 
 def _block_stats(
-    cp: Any, xr: Any, targets: "Sequence[Any]", y_odd: Any, ky: int, fold: Any, n_folds: int, n_bins: int, shrink: float, mi_bins: int, min_rows: int, few_cap: int, bulk_trim: float
+    cp: Any,
+    xr: Any,
+    targets: "Sequence[Any]",
+    y_odd: Any,
+    ky: int,
+    fold: Any,
+    n_folds: int,
+    n_bins: int,
+    shrink: float,
+    mi_bins: int,
+    min_rows: int,
+    few_cap: int,
+    bulk_trim: float,
 ) -> "tuple[Any, Any]":
     """``(usable, stats)`` of one device block ``xr`` (``(columns, rows)``): ``stats[t, c]`` = (raw MI, warp MI, standard error of the gain, bulk gain, its standard error) for target ``t``."""
     from ._device_sort_safe import device_sort
@@ -165,7 +248,7 @@ def _block_stats(
     # the raw column's held-out codes: edges of the even rows (non-finite values take the column's smallest finite one), codes of the odd rows
     feat = cp.where(finite, xr, col_min)
     feat_even = cp.ascontiguousarray(feat[:, even])
-    raw_edges = cp.ascontiguousarray(_row_quantiles(cp, device_sort(feat_even, axis=1), cp.full(n_cols, feat_even.shape[1], dtype=cp.int64), held_probs))
+    raw_edges = cp.ascontiguousarray(_full_row_quantiles(cp, feat_even, held_probs))
     feat_odd = cp.ascontiguousarray(feat[:, odd])
     cr = codes_of(feat_odd, raw_edges, np.int32(mi_bins - 1), np.int64(feat_odd.shape[1]))
     del feat, feat_even, feat_odd
@@ -173,10 +256,13 @@ def _block_stats(
     bulk = finite[:, odd] & (x_odd >= bulk_range[:, :1]) & (x_odd <= bulk_range[:, 1:])
     n_bulk = bulk.sum(axis=1)
     use_bulk = n_bulk >= (min_rows // 2)
-    n_bulk_f = cp.maximum(n_bulk, 1).astype(cp.float64)  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
+    n_bulk_f = cp.maximum(n_bulk, 1).astype(
+        # Intentional float64: MI tables and cell counts are double accumulators
+        cp.float64
+    )  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
     mo = x_odd.shape[1]
-    pm_r = _pointwise(cp, cr, y_odd, mi_bins, ky)
-    pm_rb = _pointwise(cp, cr, y_odd, mi_bins, ky, bulk)
+    pm_r = _pointwise_fused(cp, cr, y_odd, mi_bins, ky)
+    pm_rb = _pointwise_fused(cp, cr, y_odd, mi_bins, ky, bulk)
     mi_r = pm_r.mean(axis=1)
     cells = n_cols * n_folds * n_bins
     cell0 = (cp.arange(n_cols, dtype=cp.int32)[:, None] * n_folds + fold[None, :]) * n_bins
@@ -186,9 +272,16 @@ def _block_stats(
         b = codes_of(xr, fit_edges, np.int32(n_edges), np.int64(m))
         key = cp.where((b >= 0) & t_fin[None, :], cell0 + b, cells).ravel()
         del b
-        sx = cp.bincount(key, weights=cp.where(finite, xr, 0).ravel(), minlength=cells + 1)[:cells].reshape(n_cols, n_folds, n_bins)
-        sy = cp.bincount(key, weights=cp.broadcast_to(cp.where(t_fin, target, 0.0), (n_cols, m)).ravel(), minlength=cells + 1)[:cells].reshape(n_cols, n_folds, n_bins)
-        cn = cp.bincount(key, minlength=cells + 1)[:cells].reshape(n_cols, n_folds, n_bins).astype(cp.float64)  # Intentional float64: exact counts in the table arithmetic
+        # keys in [0, cells] (cells = the dump slot of the rows left out), column c's rows only in its own n_folds * n_bins cells. The sums are exact (fixed point, integer atomics):
+        # the double atomics of cupy.bincount changed their last bits from run to run and with the column blocking, which moved warp edges and flipped held-out codes (gain jitter
+        # near 1e-5); no host sync per pass either (cupy.bincount reads the key max and checks for negatives on the host)
+        per_col = n_folds * n_bins
+        sx = exact_weighted_bincount(cp, key, cp.where(finite, xr, 0), cells, per_col, m).reshape(n_cols, n_folds, n_bins)
+        sy = exact_weighted_bincount(cp, key, cp.where(t_fin, target, 0.0), cells, per_col, m).reshape(n_cols, n_folds, n_bins)
+        # Intentional float64: MI tables and cell counts are double accumulators
+        cn = resident_bincount(cp, key, cells + 1, dtype=cp.float64)[:cells].reshape(
+            n_cols, n_folds, n_bins
+        )  # Intentional float64: exact counts in the table arithmetic
         del key
         fy = sy.sum(axis=2)
         fc = cn.sum(axis=2)
@@ -203,14 +296,14 @@ def _block_stats(
         cy_f = cp.ascontiguousarray((sy.sum(axis=1, keepdims=True) - sy + shrink * mu_f[:, :, None]) / (cnt_f + shrink))
         oof = _interp_kernel(cp)(xr, fold[None, :], cx_f, cy_f, cnt_f, mu_f, np.int32(n_bins), np.int32(n_folds), np.int64(m))
         oof_even = cp.ascontiguousarray(oof[:, even])
-        warp_edges = cp.ascontiguousarray(_row_quantiles(cp, device_sort(oof_even, axis=1), cp.full(n_cols, oof_even.shape[1], dtype=cp.int64), held_probs))
+        warp_edges = cp.ascontiguousarray(_full_row_quantiles(cp, oof_even, held_probs))
         oof_odd = cp.ascontiguousarray(oof[:, odd])
         cw = codes_of(oof_odd, warp_edges, np.int32(mi_bins - 1), np.int64(mo))
         del oof, oof_even, oof_odd
-        d = _pointwise(cp, cw, y_odd, mi_bins, ky) - pm_r
+        d = _pointwise_fused(cp, cw, y_odd, mi_bins, ky) - pm_r
         mi_w = mi_r + d.mean(axis=1)
         se = d.std(axis=1) / np.sqrt(mo)
-        db = _pointwise(cp, cw, y_odd, mi_bins, ky, bulk) - pm_rb
+        db = _pointwise_fused(cp, cw, y_odd, mi_bins, ky, bulk) - pm_rb
         mean_b = db.sum(axis=1) / n_bulk_f
         centred = cp.where(bulk, db - mean_b[:, None], 0.0)  # the differences are 0 outside the bulk: centre first, then square
         var_b = (centred * centred).sum(axis=1) / n_bulk_f
@@ -233,6 +326,7 @@ def _stored_rows(cp: Any, frame: Any, names: "Optional[Sequence[Any]]", columns:
     return None if dev is None else cp.ascontiguousarray(dev.T)
 
 
+@oom_resilient
 def warp_scores_device(
     columns: "Sequence[np.ndarray]",
     names: "Optional[Sequence[Any]]",
@@ -270,8 +364,14 @@ def warp_scores_device(
         rows_d = None if rows is None else cp.asarray(rows)
         y_odd = resident_operand(np.ascontiguousarray(np.asarray(y_codes)[1::2], dtype=np.int32), "oof_warp_y_odd", dtype=np.int32)
         fold_d = resident_operand(np.ascontiguousarray(fold, dtype=np.int32), "oof_warp_fold", dtype=np.int32)
-        targets_d = [cp.asarray(np.ascontiguousarray(t, dtype=np.float64)) for t in targets]  # Intentional float64: the warp target, as the host service takes it
-        per_block = fit_items(device_room(cp), m * _BYTES_PER_ELEMENT * max(1, len(targets) // 2 + 1), slack=3.0)
+        targets_d = [
+            # Intentional float64: MI tables and cell counts are double accumulators
+            cp.asarray(np.ascontiguousarray(t, dtype=np.float64))
+            for t in targets
+        ]  # Intentional float64: the warp target, as the host service takes it
+        # the old figure (96 bytes x (targets // 2 + 1) x slack 3) was 4.7 to 9.4 times the measured peak: inside the fit it cut 1000 columns into about 63 blocks per call, and the scan
+        # became a stream of small launches with the card at 44%; the slack now covers only the temporaries a pool neighbour allocates beside the block
+        per_block = fit_items(device_room(cp), m * _BYTES_PER_ELEMENT, slack=1.5)
 
         def block_work(lo: int, hi: int) -> tuple:
             """The flags and statistics of columns ``lo .. hi``."""
@@ -280,13 +380,18 @@ def warp_scores_device(
                 xr = cp.stack(resident_operands([np.ascontiguousarray(columns[j]) for j in range(lo, hi)]))
             if rows_d is not None:
                 xr = cp.ascontiguousarray(xr[:, rows_d])
-            return _block_stats(cp, xr, targets_d, y_odd, int(ky), fold_d, int(n_folds), int(n_bins), float(shrink), int(mi_bins), int(min_rows), int(few_cap), float(bulk_trim))
+            return _block_stats(
+                cp, xr, targets_d, y_odd, int(ky), fold_d, int(n_folds), int(n_bins), float(shrink), int(mi_bins), int(min_rows), int(few_cap), float(bulk_trim)
+            )
 
         # column blocks sized to the room of the calling thread's pool; a block that still runs out of device memory is retried at half the width
         pieces = run_column_blocks(cp, len(columns), per_block, block_work)
         return cp.asnumpy(cp.concatenate([u for u, _s in pieces])), cp.asnumpy(cp.concatenate([st for _u, st in pieces], axis=1))
     except Exception as exc:
-        log_throttle(logger, "oof_warp_gpu.failed", logging.WARNING, "device warp scan failed (%s: %s); the host pool scans the columns", type(exc).__name__, exc)
+        reraise_oom(exc)
+        log_throttle(
+            logger, "oof_warp_gpu.failed", logging.WARNING, "device warp scan failed (%s: %s); the host pool scans the columns", type(exc).__name__, exc
+        )
         return None
 
 
@@ -310,7 +415,12 @@ def _scan(xs: np.ndarray, y: np.ndarray, device: bool) -> np.ndarray:
     cands = warp_candidates(frame, y, list(frame.columns), device=device)
     if device and not all(c.get("scored_on") == "device" for c in cands):
         raise RuntimeError("device warp scan unavailable")
-    return np.array([[c["mi_raw"], c["mi_warp"], c["se"], c["bulk_gain"], c["bulk_se"]] for c in cands], dtype=np.float64)  # Intentional float64: statistics compared by the sweep
+    return np.array(
+        # Intentional float64: MI tables and cell counts are double accumulators
+        [[c["mi_raw"], c["mi_warp"], c["se"], c["bulk_gain"], c["bulk_se"]] for c in cands],
+        # Intentional float64: MI tables and cell counts are double accumulators
+        dtype=np.float64,
+    )  # Intentional float64: statistics compared by the sweep
 
 
 def _host(xs: np.ndarray, y: np.ndarray) -> np.ndarray:

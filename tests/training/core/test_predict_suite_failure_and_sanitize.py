@@ -3,9 +3,8 @@
 PRD-11: every per-model load/predict error was logged and skipped, and when ALL of them failed the function returned
 an empty, success-shaped result (`ensemble_predictions=None`) instead of raising as `predict_from_models` does.
 
-PRD-07: the GBM-safe column rename training applies right after the suite pipeline transform was missing on the disk
-path, so an engineered name like `mul(log(f2),sin(f3))` made CatBoost raise, the handler swallowed it, and the model
-silently left the ensemble.
+PRD-07: the GBM-safe column rename training applies right after the suite pipeline transform was missing on the disk path, so an engineered name like
+`mul(log(f2),sin(f3))` made CatBoost raise, the handler swallowed it, and the model silently left the ensemble.
 """
 
 from __future__ import annotations

@@ -1,8 +1,7 @@
 """Kuncheva stability index: chance correction, clamping, degenerate cases, and RFECV parity.
 
-Pins the behaviour of the shared ``mlframe.core.set_similarity.kuncheva`` kernel extracted out of
-``RFECV.selection_stability_(metric="kuncheva")``, including the clamp that folds the whole
-below-chance half of the range onto 0.0.
+Pins the behaviour of the shared ``mlframe.core.set_similarity.kuncheva`` kernel extracted out of ``RFECV.selection_stability_(metric="kuncheva")``, including
+the clamp that folds the whole below-chance half of the range onto 0.0.
 """
 
 from __future__ import annotations

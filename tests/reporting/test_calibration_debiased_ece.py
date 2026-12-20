@@ -1,10 +1,9 @@
 """Unit + biz_value tests for the debiased ECE annotation on the reliability diagram.
 
-Standard fixed-bin ECE is biased upward: the per-bin empirical positive rate is a finite binomial estimate, so even a
-perfectly-calibrated model reports ECE > 0, and that spurious value grows with the bin count. The debiased estimator
-(Kumar et al. 2019) subtracts the expected per-bin variance on the squared scale. biz_value asserts: on a perfectly-
-calibrated synthetic the debiased value is materially closer to 0 and ~bin-count-stable, while on a genuinely
-miscalibrated synthetic the debiased value stays clearly positive (it does not zero-out real error).
+Standard fixed-bin ECE is biased upward: the per-bin empirical positive rate is a finite binomial estimate, so even a perfectly-calibrated model reports ECE >
+0, and that spurious value grows with the bin count. The debiased estimator (Kumar et al. 2019) subtracts the expected per-bin variance on the squared scale.
+biz_value asserts: on a perfectly-calibrated synthetic the debiased value is materially closer to 0 and ~bin-count-stable, while on a genuinely miscalibrated
+synthetic the debiased value stays clearly positive (it does not zero-out real error).
 """
 
 from __future__ import annotations
@@ -156,10 +155,9 @@ def test_biz_debiased_ece_bin_count_stable_on_perfectly_calibrated():
     # noisier acc_k -> larger |conf-acc|). The debiased estimator subtracts that growing variance, so it stays ~flat.
     """Across seeds, the debiased estimate moves with the bin count about half as much as the standard one.
 
-    A single seed is too noisy to carry this: the debiased estimate is clamped at zero, so on perfectly calibrated data
-    its bin-count change is a small, lumpy quantity. Measured over 12 seeds at n=20k it had median 0.005 and max 0.012,
-    and on one seed it exceeded the standard inflation outright. The claim is about the typical behaviour, so the
-    median over eight seeds is what is asserted (medians there: debiased 0.005, standard 0.010).
+    A single seed is too noisy to carry this: the debiased estimate is clamped at zero, so on perfectly calibrated data its bin-count change is a small, lumpy
+    quantity. Measured over 12 seeds at n=20k it had median 0.005 and max 0.012, and on one seed it exceeded the standard inflation outright. The claim is about the
+    typical behaviour, so the median over eight seeds is what is asserted (medians there: debiased 0.005, standard 0.010).
     """
     deb_changes, std_changes = [], []
     for seed in range(8):

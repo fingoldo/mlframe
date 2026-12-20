@@ -49,9 +49,8 @@ def test_rfecv_polars_sorted_datetime_triggers_time_series_split():
 
 
 def test_mrmr_fit_cache_distinguishes_distinct_y_in_same_process():
-    """Two suites in the same process with different y must NOT replay each other's cached support_.
-    Pre-fix the cache key was shape-only so a second fit on a different y would silently replay
-    the first suite's selection. Post-fix the signature folds y content."""
+    """Two suites in the same process with different y must NOT replay each other's cached support_. Pre-fix the cache key was shape-only so a second fit on a
+    different y would silently replay the first suite's selection. Post-fix the signature folds y content."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     rng = np.random.default_rng(0)
@@ -77,9 +76,8 @@ def test_mrmr_fit_cache_distinguishes_distinct_y_in_same_process():
 
 
 def test_mrmr_accepts_factors_names_to_use_via_kwargs():
-    """The plumbing for ``factors_names_to_use`` (MRMR's analogue of a cat-features hint) must
-    survive **mrmr_kwargs expansion intact -- a regression sentinel for the call-site at
-    _setup_helpers.py:407 (``MRMR(**mrmr_kwargs)``)."""
+    """The plumbing for ``factors_names_to_use`` (MRMR's analogue of a cat-features hint) must survive **mrmr_kwargs expansion intact -- a regression sentinel for the
+    call-site at _setup_helpers.py:407 (``MRMR(**mrmr_kwargs)``)."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     cat_features = ["f0", "f2"]
@@ -109,9 +107,8 @@ def test_mrmr_fe_fallback_to_all_legacy_branch_constructs_cleanly():
 
 @pytest.mark.parametrize("max_confirmation_cand_nbins", [None, 50])
 def test_mrmr_max_confirmation_cand_nbins_none_vs_50(max_confirmation_cand_nbins):
-    """The autoconv branch (None default) and the legacy pin (50) must BOTH yield a fitted, non-empty
-    support_. We compare the two configurations rather than asserting an exact selection so the test
-    survives MRMR's stochastic confirmation step on small fuzz frames."""
+    """The autoconv branch (None default) and the legacy pin (50) must BOTH yield a fitted, non-empty support_. We compare the two configurations rather than asserting
+    an exact selection so the test survives MRMR's stochastic confirmation step on small fuzz frames."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     rng = np.random.default_rng(0)
@@ -142,13 +139,11 @@ def test_mrmr_max_confirmation_cand_nbins_none_vs_50(max_confirmation_cand_nbins
 
 
 def test_custom_pre_pipelines_falls_back_to_deepcopy_when_clone_fails():
-    """When ``sklearn.base.clone()`` raises (transformer doesn't implement the BaseEstimator
-    protocol), the build path must fall through to ``copy.deepcopy``."""
+    """When ``sklearn.base.clone()`` raises (transformer doesn't implement the BaseEstimator protocol), the build path must fall through to ``copy.deepcopy``."""
     from mlframe.training.core._setup_helpers import _build_pre_pipelines
 
     class _NotASklearnEstimator:
-        """A bare transformer with no ``get_params`` / ``set_params`` -- sklearn.base.clone raises
-        TypeError on it."""
+        """A bare transformer with no ``get_params`` / ``set_params`` -- sklearn.base.clone raises TypeError on it."""
 
         def __init__(self):
             self.state = []

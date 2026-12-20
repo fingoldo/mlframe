@@ -1,8 +1,7 @@
 """Pins the spec@k (BLAS gemv) reduction in rolling_spectral_centroid / _bandwidth
 to be numerically equivalent (~1e-9) to the explicit (spec*k).sum(axis=1) reference.
 
-Guards the perf optimization: the gemv form must keep producing the same
-power-weighted-mean bin index, so the FE feature selection is unaffected.
+Guards the perf optimization: the gemv form must keep producing the same power-weighted-mean bin index, so the FE feature selection is unaffected.
 """
 
 import numpy as np

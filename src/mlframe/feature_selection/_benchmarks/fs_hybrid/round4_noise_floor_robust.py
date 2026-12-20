@@ -1,6 +1,5 @@
-"""Robustness probe for A4-2 plateau noise-floor stop: does madelon N* stay ~8 across permutation seeds / n_perm,
-and is the downstream win a property of the AUTO-LOCATED N (not just 'any small N')? Also sweeps the held-out AUC
-across a neighborhood of N so we can see the plateau the rule landed on.
+"""Robustness probe for A4-2 plateau noise-floor stop: does madelon N* stay ~8 across permutation seeds / n_perm, and is the downstream win a property of the
+AUTO-LOCATED N (not just 'any small N')? Also sweeps the held-out AUC across a neighborhood of N so we can see the plateau the rule landed on.
 """
 from __future__ import annotations
 from mlframe.feature_selection._benchmarks.fs_hybrid._bench_out import bench_out

@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 
 from mlframe.utils.log_throttle import log_throttle
+from .._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -180,8 +181,8 @@ def _padded_bytes(cp, a2d, stride):
     return out
 
 
-def _launch(cp: Any, codes: np.ndarray, widths: np.ndarray, targets_d: Any, z: Any, n: int, p: int, B: int, ky: int, kz: int, max_w: int, dev_cache: "dict | None" = None) -> np.ndarray:
-    """One launch over every (target, column) pair: the byte kernel when the codes fit a byte, version 1 otherwise; ``(B, p)`` double sums on the host."""
+def _launch(cp: Any, codes: np.ndarray, widths: np.ndarray, targets_d: Any, z: Any, n: int, p: int, B: int, ky: int, kz: int, max_w: int, dev_cache: "dict | None" = None, keep_device: bool = False) -> Any:
+    """One launch over every (target, column) pair: the byte kernel when the codes fit a byte, version 1 otherwise; ``(B, p)`` double sums on the host (on the device, unsynchronised, with ``keep_device``)."""
     w_d = cp.asarray(np.ascontiguousarray(widths, dtype=np.int64))
     # Intentional float64: the kernel writes double sums
     out = cp.empty((B, p), dtype=cp.float64)
@@ -201,6 +202,8 @@ def _launch(cp: Any, codes: np.ndarray, widths: np.ndarray, targets_d: Any, z: A
     else:
         codes_d = cp.asarray(np.ascontiguousarray(codes, dtype=np.int16))
         _kernel(cp, ky)((p * B,), (_THREADS,), (codes_d, w_d, cp.asarray(targets_d, dtype=cp.int32), cp.asarray(z, dtype=cp.int32), np.int32(n), np.int32(p), np.int32(B), np.int32(ky), np.int32(kz), np.int32(max_w), out), shared_mem=shared)  # launch-ok: 256 threads, the size of the static reduction array of the kernel
+    if keep_device:
+        return out
     return np.asarray(cp.asnumpy(out))
 
 
@@ -227,6 +230,7 @@ def _fits(kz: int, max_w: int, ky: int, codes: np.ndarray) -> bool:
     return kz <= 64 and ky <= MAX_CLASSES and kz * max_w * ky <= limit and int(codes.max()) <= 32767
 
 
+@oom_resilient
 def conditional_mi_targets_device(codes: np.ndarray, widths: np.ndarray, targets: np.ndarray, z: np.ndarray, ky: int, kz: int) -> "np.ndarray | None":
     """``(B, p)`` conditional MI of every column of the ``(p, n)`` code matrix for each of the ``B`` target rows of ``targets`` given ``z``, or ``None`` when the device cannot take it
     (no device, a table beyond ``MAX_CELLS`` or 64 strata / 32 classes, an allocation failure): the caller then runs the host kernel."""
@@ -238,8 +242,9 @@ def conditional_mi_targets_device(codes: np.ndarray, widths: np.ndarray, targets
         import cupy as cp
 
         B = int(targets.shape[0])
-        return _launch(cp, codes, widths, cp.asarray(np.ascontiguousarray(targets, dtype=np.int32)), np.ascontiguousarray(z, dtype=np.int32), n, p, B, ky, kz, max_w)
+        return np.asarray(_launch(cp, codes, widths, cp.asarray(np.ascontiguousarray(targets, dtype=np.int32)), np.ascontiguousarray(z, dtype=np.int32), n, p, B, ky, kz, max_w))
     except Exception as exc:  # no device / out of memory / compile failure: the host kernel answers
+        reraise_oom(exc)
         global _FALLBACK_WARNED
         if not _FALLBACK_WARNED:
             _FALLBACK_WARNED = True
@@ -249,7 +254,8 @@ def conditional_mi_targets_device(codes: np.ndarray, widths: np.ndarray, targets
         return None
 
 
-def conditional_mi_null_device(codes: np.ndarray, widths: np.ndarray, y: np.ndarray, z: np.ndarray, ky: int, kz: int, n_permutations: int, seed: int, dev_cache: "dict | None" = None) -> "np.ndarray | None":
+@oom_resilient
+def conditional_mi_null_device(codes: np.ndarray, widths: np.ndarray, y: np.ndarray, z: np.ndarray, ky: int, kz: int, n_permutations: int, seed: int, dev_cache: "dict | None" = None, keep_device: bool = False) -> Any:
     """``(n_permutations + 1, p)``: row 0 the conditional MI of every column for the observed target ``y``, the other rows for ``y`` shuffled within the strata of ``z``, all drawn and counted on the device.
 
     The host draws these targets with one ``rng.permutation`` per stratum and permutation (about 150 ms for 40 permutations of 100000 rows, five times the kernel); here one flat radix sort of
@@ -275,8 +281,9 @@ def conditional_mi_null_device(codes: np.ndarray, widths: np.ndarray, y: np.ndar
         targets = cp.empty((int(n_permutations) + 1, n), dtype=cp.int32)
         targets[0] = y_d
         targets[1:, order] = flat
-        return _launch(cp, codes, widths, targets, z_d, n, p, int(n_permutations) + 1, ky, kz, int(widths.max()), dev_cache)
+        return _launch(cp, codes, widths, targets, z_d, n, p, int(n_permutations) + 1, ky, kz, int(widths.max()), dev_cache, keep_device)  # keep_device: the (B, p) device array, not synchronised
     except Exception as exc:  # no device / out of memory / compile failure: the host draws and counts
+        reraise_oom(exc)
         log_throttle(
             logger, "conditional_maxt_gpu_unavailable", logging.WARNING,
             "device conditional null unavailable (%s: %s); the host draws and counts", type(exc).__name__, exc,

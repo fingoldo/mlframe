@@ -1,15 +1,11 @@
 """F-34 E3: NNLS per-column weight learning for the MTR CT_ENSEMBLE.
 
 Verifies that:
-  * MTRPerColumnEqualMeanEnsemble with strategy='nnls' + .fit(X, y)
-    learns per-column weights that sum to 1 per column
-  * predict() applies the learned weights correctly (verified by
-    constructing a problem where the optimal weights are known)
-  * Degenerate NNLS solution (all-zero components for a column) falls
-    back to equal-mean for THAT column
+  * MTRPerColumnEqualMeanEnsemble with strategy='nnls' + .fit(X, y) learns per-column weights that sum to 1 per column
+  * predict() applies the learned weights correctly (verified by constructing a problem where the optimal weights are known)
+  * Degenerate NNLS solution (all-zero components for a column) falls back to equal-mean for THAT column
   * Pre-supplied weights via __init__(weights=...) take precedence
-  * Dispatcher wiring: when filtered_val_df + val y are available,
-    the ensemble is NNLS; otherwise equal_mean.
+  * Dispatcher wiring: when filtered_val_df + val y are available, the ensemble is NNLS; otherwise equal_mean.
 """
 
 from __future__ import annotations
@@ -31,8 +27,7 @@ from mlframe.training.core._phase_composite_post_xt_ensemble import (
 
 
 class _FixedComponent:
-    """Returns a fixed (N, K) prediction independent of X (so we can
-    test weight-learning without confounding from fit-time noise)."""
+    """Returns a fixed (N, K) prediction independent of X (so we can test weight-learning without confounding from fit-time noise)."""
 
     def __init__(self, preds):
         self._preds = np.asarray(preds, dtype=np.float64)
@@ -47,14 +42,11 @@ class _FixedComponent:
 
 
 def test_nnls_learns_optimal_weights_two_components():
-    """Two components emitting (0, 0, ...) and (2, 2, ...) on each
-    column. True y = (1, 1, ...). NNLS finds weights such that
-    w1 * 0 + w2 * 2 = 1, i.e. w2 = 0.5 per column (w1 is degenerate
-    since multiplying by zero contributes nothing).
+    """Two components emitting (0, 0, ...) and (2, 2, ...) on each column. True y = (1, 1, ...). NNLS finds weights such that w1 * 0 + w2 * 2 = 1, i.e. w2 = 0.5 per
+    column (w1 is degenerate since multiplying by zero contributes nothing).
 
-    Verifies the OUTPUT (predictions recover y), not the weights
-    directly -- weight under-determination is normal when components'
-    columns are collinear or zero."""
+    Verifies the OUTPUT (predictions recover y), not the weights directly -- weight under-determination is normal when components' columns are collinear or zero.
+    """
     n, k = 30, 2
     rng = np.random.default_rng(0)
     X = rng.normal(size=(n, 4))
@@ -69,8 +61,7 @@ def test_nnls_learns_optimal_weights_two_components():
         strategy="nnls",
     )
     ens.fit(X, y)
-    # predict should recover ~1 everywhere (the only assertion that
-    # makes sense when one component column is all-zero).
+    # predict should recover ~1 everywhere (the only assertion that makes sense when one component column is all-zero).
     preds = ens.predict(X)
     np.testing.assert_allclose(preds, y, atol=0.01)
     # The c2 weight should be ~0.5 (only contributor).
@@ -80,9 +71,7 @@ def test_nnls_learns_optimal_weights_two_components():
 
 
 def test_nnls_per_column_independence():
-    """Three components, K=2 targets. Each target's true y favours a
-    DIFFERENT component subset. Verifies the per-column independence
-    of the NNLS solve."""
+    """Three components, K=2 targets. Each target's true y favours a DIFFERENT component subset. Verifies the per-column independence of the NNLS solve."""
     n, k = 40, 2
     rng = np.random.default_rng(0)
     X = rng.normal(size=(n, 3))
@@ -115,9 +104,7 @@ def test_nnls_per_column_independence():
 
 
 def test_nnls_degenerate_zero_column_falls_back_to_equal_mean():
-    """When all components emit 0 for a column and y for that column
-    is nonzero, NNLS returns all-zero weights. The class falls back to
-    equal_mean for THAT column."""
+    """When all components emit 0 for a column and y for that column is nonzero, NNLS returns all-zero weights. The class falls back to equal_mean for THAT column."""
     n, k = 20, 2
     rng = np.random.default_rng(0)
     X = rng.normal(size=(n, 3))
@@ -142,9 +129,8 @@ def test_nnls_degenerate_zero_column_falls_back_to_equal_mean():
 
 
 def test_supplied_weights_take_precedence():
-    """Explicit weights via __init__(weights=...) skip the NNLS step
-    AND skip the equal_mean default. Useful when external code (e.g.
-    a future PR's honest-OOF stack) pre-computes weights."""
+    """Explicit weights via __init__(weights=...) skip the NNLS step AND skip the equal_mean default. Useful when external code (e.g. a future PR's honest-OOF stack)
+    pre-computes weights."""
     n, k = 10, 2
     c1 = _FixedComponent(np.full((n, k), 1.0))
     c2 = _FixedComponent(np.full((n, k), 3.0))
@@ -191,8 +177,7 @@ def test_invalid_strategy_raises():
 
 
 def test_equal_mean_fit_is_noop():
-    """fit() on equal_mean strategy is a no-op (no held-out data
-    needed for equal weights). Returns self."""
+    """fit() on equal_mean strategy is a no-op (no held-out data needed for equal weights). Returns self."""
     n, k = 5, 2
     c1 = _FixedComponent(np.zeros((n, k)))
     c2 = _FixedComponent(np.ones((n, k)))
@@ -217,8 +202,7 @@ def _make_models_dict_for_dispatcher(n_components=3, n_targets=2, n=30):
     target_name = "mtr_target"
     np.random.default_rng(0)
     entries = []
-    # Each component emits a fixed prediction; component i emits column
-    # values (i, i*2) tiled.
+    # Each component emits a fixed prediction; component i emits column values (i, i*2) tiled.
     for i in range(n_components):
         comp_preds = np.tile([float(i), float(i * 2)], (n, 1))
         entries.append(
@@ -233,9 +217,8 @@ def _make_models_dict_for_dispatcher(n_components=3, n_targets=2, n=30):
 def test_dispatcher_uses_nnls_oof_when_train_data_available():
     """Dispatcher derives per-column NNLS weights from an honest train-K-fold OOF stack.
 
-    The legacy val-fit path was removed because fitting per-column weights on the val fold double-dipped the
-    components' early-stopping surface. The dispatcher now needs ``filtered_train_df`` + ``filtered_train_idx`` +
-    train y to run the leak-free OOF refit; given those it builds a ``per_column_nnls_oof`` ensemble with
+    The legacy val-fit path was removed because fitting per-column weights on the val fold double-dipped the components' early-stopping surface. The dispatcher now
+    needs ``filtered_train_df`` + ``filtered_train_idx`` + train y to run the leak-free OOF refit; given those it builds a ``per_column_nnls_oof`` ensemble with
     non-negative weights. Components must be sklearn-cloneable for the OOF refit, so use real regressors.
     """
     from sklearn.linear_model import LinearRegression
@@ -374,8 +357,7 @@ def test_dispatcher_falls_back_to_equal_mean_without_val_data():
 
 
 def test_repr_includes_strategy():
-    """repr should surface strategy so logs / debugger output is
-    informative."""
+    """repr should surface strategy so logs / debugger output is informative."""
     n, k = 5, 2
     c1 = _FixedComponent(np.zeros((n, k)))
     c2 = _FixedComponent(np.ones((n, k)))

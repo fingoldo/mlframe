@@ -303,7 +303,8 @@ column_block_width = double_block_width_of(__name__)  # columns per column block
 
 def hinge_precheck_drops(xs: np.ndarray, y: np.ndarray, qs: Sequence[float], min_seg: int, floor_var: float = VARIANCE_FLOOR) -> np.ndarray:
     """The best fractional SSE drop of the coarse hinge over the line for every row of the finite block ``xs`` ``(columns, n)`` against ``y`` (``-1`` for a column the precheck rejects outright), from the
-    backend the kernel-tuning cache picks for this row count. The columns go through in column blocks of :func:`column_block_width`, so the memory of a call is bounded whatever the width of the frame."""
+    backend the kernel-tuning cache picks for this row count. The columns go through in column blocks of :func:`column_block_width`, so the memory of a call is bounded whatever the width of the frame.
+    """
     n = int(xs.shape[1])
     width = column_block_width(n)
     on_device = hinge_precheck_on_device(n, operands=(xs,))

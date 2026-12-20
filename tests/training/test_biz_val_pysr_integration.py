@@ -1,12 +1,9 @@
-"""biz_val test for PySR feature engineering integrated into
-the preprocessing pipeline via ``PreprocessingExtensionsConfig``.
+"""biz_val test for PySR feature engineering integrated into the preprocessing pipeline via ``PreprocessingExtensionsConfig``.
 
-Per CLAUDE.md: synthetic win — PySR discovers symbolic equations
-from y = x0^2 + x1 - 0.5, adds them as extra columns, and a
-LightGBM model with those features matches or beats raw-only.
+Per CLAUDE.md: synthetic win — PySR discovers symbolic equations from y = x0^2 + x1 - 0.5, adds them as extra columns, and a LightGBM model with those features
+matches or beats raw-only.
 
-Uses ``apply_preprocessing_extensions`` directly (not the full
-suite) for fast, clean measurement of the FE step's impact.
+Uses ``apply_preprocessing_extensions`` directly (not the full suite) for fast, clean measurement of the FE step's impact.
 
 Requires Julia on PATH (D:/Julia/bin).
 """
@@ -24,11 +21,9 @@ warnings.filterwarnings("ignore")
 
 from tests._pysr_gate import pysr_works
 
-# PySR fits trigger Julia compilation + symbolic regression - 30-60s per fit.
-# On Windows the Julia FFI has also access-violated and torn down the xdist
-# worker (observed 2026-05-15, 2026-05-20). The shared gate runs ``import
-# pysr`` in a subprocess so import-time crashes don't propagate up; slow_only
-# keeps these out of --fast.
+# PySR fits trigger Julia compilation + symbolic regression - 30-60s per fit. On Windows the Julia FFI has also access-violated and torn down the xdist worker
+# (observed 2026-05-15, 2026-05-20). The shared gate runs ``import pysr`` in a subprocess so import-time crashes don't propagate up; slow_only keeps these out of
+# --fast.
 pytestmark = [
     pytest.mark.skipif(
         not pysr_works(),
@@ -57,9 +52,8 @@ def _make_synth(n=500, seed=42):
 
 
 def test_biz_val_pysr_pipeline_adds_equation_columns():
-    """``apply_preprocessing_extensions`` with ``pysr_enabled=True``
-    must ADD ``pysr__{hash8}__{seed}`` columns to the train DataFrame.
-    Catches regressions where the PySR step is silently skipped."""
+    """``apply_preprocessing_extensions`` with ``pysr_enabled=True`` must ADD ``pysr__{hash8}__{seed}`` columns to the train DataFrame. Catches regressions where the
+    PySR step is silently skipped."""
     pytest.importorskip("lightgbm")
     from mlframe.training.pipeline import apply_preprocessing_extensions
     from mlframe.training.configs import PreprocessingExtensionsConfig
@@ -101,11 +95,8 @@ def test_biz_val_pysr_pipeline_adds_equation_columns():
 
 
 def test_biz_val_pysr_pipeline_improves_downstream_model():
-    """On y = x0^2 + x1 - 0.5 + noise, a LightGBM trained on
-    raw + PySR-engineered features must achieve RMSE <= raw-only
-    RMSE (non-regression guard). The synthetic is designed so the
-    discovered x0^2 matches one equation, giving the tree a
-    cleaner split point.
+    """On y = x0^2 + x1 - 0.5 + noise, a LightGBM trained on raw + PySR-engineered features must achieve RMSE <= raw-only RMSE (non-regression guard). The synthetic is
+    designed so the discovered x0^2 matches one equation, giving the tree a cleaner split point.
 
     Floor: RMSE with PySR <= RMSE raw + 0.02 (tighter than "no
     regression"). Measured typical improvement ~0-3%."""

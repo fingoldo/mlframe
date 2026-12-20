@@ -1,10 +1,7 @@
-"""Identity pin for the njit-fused Family-D conditional z-score
-(``_extra_fe_families_dispersion._zscore_from_bins`` -> ``_zscore_from_bins_njit``).
+"""Identity pin for the njit-fused Family-D conditional z-score (``_extra_fe_families_dispersion._zscore_from_bins`` -> ``_zscore_from_bins_njit``).
 
-The njit single-pass kernel must be BIT-IDENTICAL to the prior numpy multi-pass
-body (clip codes + gather bin_mean/bin_std + floor-std + isfinite-masked divide).
-Pins the edge cases that matter: NaN x_i rows -> 0.0, a floored (degenerate) bin
-std -> divide by 1.0, and out-of-range codes clipped to the last bin.
+The njit single-pass kernel must be BIT-IDENTICAL to the prior numpy multi-pass body (clip codes + gather bin_mean/bin_std + floor-std + isfinite-masked
+divide). Pins the edge cases that matter: NaN x_i rows -> 0.0, a floored (degenerate) bin std -> divide by 1.0, and out-of-range codes clipped to the last bin.
 """
 
 import numpy as np
@@ -33,9 +30,8 @@ def _old_zscore(xi, codes_j, bin_mean, bin_std):
 def test_zscore_njit_bit_identical_to_numpy(n, nb, monkeypatch):
     """Zscore njit bit identical to numpy.
 
-    Pinned under strict float64 (MLFRAME_CRIT_DTYPE_RELAXED=0): with the default float32 operands numba's mixed
-    float32/float64 promotion rounds differently from numpy's operation order, and the default-precision error is
-    pinned by ``test_zscore_f32_operands_within_rounding_of_float64_body`` instead.
+    Pinned under strict float64 (MLFRAME_CRIT_DTYPE_RELAXED=0): with the default float32 operands numba's mixed float32/float64 promotion rounds differently from
+    numpy's operation order, and the default-precision error is pinned by ``test_zscore_f32_operands_within_rounding_of_float64_body`` instead.
     """
     monkeypatch.setenv("MLFRAME_CRIT_DTYPE_RELAXED", "0")
     rng = np.random.default_rng(n * 100 + nb)
@@ -67,8 +63,7 @@ def test_zscore_out_of_range_codes_clipped(monkeypatch):
 
 
 def test_generate_full_output_bit_identical(monkeypatch):
-    """End-to-end: full generate_conditional_dispersion_features output is
-    unchanged vs the numpy baseline (strict float64, see the operand test above)."""
+    """End-to-end: full generate_conditional_dispersion_features output is unchanged vs the numpy baseline (strict float64, see the operand test above)."""
     monkeypatch.setenv("MLFRAME_CRIT_DTYPE_RELAXED", "0")
     rng = np.random.default_rng(7)
     n = 4000

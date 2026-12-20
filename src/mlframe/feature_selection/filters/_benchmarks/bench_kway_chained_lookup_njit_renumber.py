@@ -1,27 +1,18 @@
 """Bench: the ADOPTED fix for ``_build_kway_chained_lookup``'s per-step
-``merge_vars``-over-the-full-growing-prefix cost -- an njit kernel
-(``_dense_renumber_codes``) that dense-renumbers the ALREADY-COMBINED
-``pre_prune_codes`` directly, instead of re-deriving them via ``merge_vars``
-over every raw column in the prefix.
+``merge_vars``-over-the-full-growing-prefix cost -- an njit kernel (``_dense_renumber_codes``) that dense-renumbers the ALREADY-COMBINED ``pre_prune_codes``
+directly, instead of re-deriving them via ``merge_vars`` over every raw column in the prefix.
 
 WHY
 ---
-See ``bench_kway_chained_lookup_unique.py`` for the REJECTED first attempt
-(``np.unique(pre_prune_codes, return_inverse=True)``): bit-identical but
-measured ~3-4x SLOWER than ``merge_vars`` itself, because a generic
-sort-based dedup loses to njit-compiled machine code at these small
-categorical-join cardinalities.
+See ``bench_kway_chained_lookup_unique.py`` for the REJECTED first attempt (``np.unique(pre_prune_codes, return_inverse=True)``): bit-identical but measured
+~3-4x SLOWER than ``merge_vars`` itself, because a generic sort-based dedup loses to njit-compiled machine code at these small categorical-join cardinalities.
 
-This kernel instead reimplements merge_vars's OWN prune-then-renumber
-algorithm (bincount via a manual loop, then an ascending-oldclass lookup
-table, then a remap pass) as a SEPARATE njit function operating on the single
-pre-combined ``pre_prune_codes`` array -- same generated-code style as
-``merge_vars``'s inner loop, so it competes on equal footing, while still
-skipping the (k-2) already-processed prefix columns that ``merge_vars`` would
-otherwise re-walk from scratch every step.
+This kernel instead reimplements merge_vars's OWN prune-then-renumber algorithm (bincount via a manual loop, then an ascending-oldclass lookup table, then a
+remap pass) as a SEPARATE njit function operating on the single pre-combined ``pre_prune_codes`` array -- same generated-code style as ``merge_vars``'s inner
+loop, so it competes on equal footing, while still skipping the (k-2) already-processed prefix columns that ``merge_vars`` would otherwise re-walk from scratch
+every step.
 
-Bit-identical (verified): 60 randomized cases matching
-``bench_kway_chained_lookup_unique.py``'s coverage, zero mismatches.
+Bit-identical (verified): 60 randomized cases matching ``bench_kway_chained_lookup_unique.py``'s coverage, zero mismatches.
 
 Run:
   CUDA_VISIBLE_DEVICES="" python -m mlframe.feature_selection.filters._benchmarks.bench_kway_chained_lookup_njit_renumber

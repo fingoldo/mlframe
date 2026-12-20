@@ -1,27 +1,22 @@
 """Bench: _joint_chao_shen_mi_njit -- avoid the redundant N/f_1 re-walk of the joint table.
 
-``_joint_chao_shen_mi_njit`` (filters/_chao_shen.py) computes the shared Good-Turing coverage by
-walking the flattened joint table to accumulate N and f_1, then calls
-``chao_shen_entropy_from_counts(flat, C_hat)`` for H_xy -- which walks ``flat`` AGAIN to recompute
-N and f_1 (both DISCARDED, since coverage is supplied). For a (K_x, K_y) joint the flat array has
-K_x*K_y entries, so H_xy's redundant prologue pass is the single largest re-walk in the function.
+``_joint_chao_shen_mi_njit`` (filters/_chao_shen.py) computes the shared Good-Turing coverage by walking the flattened joint table to accumulate N and f_1, then
+calls ``chao_shen_entropy_from_counts(flat, C_hat)`` for H_xy -- which walks ``flat`` AGAIN to recompute N and f_1 (both DISCARDED, since coverage is supplied).
+For a (K_x, K_y) joint the flat array has K_x*K_y entries, so H_xy's redundant prologue pass is the single largest re-walk in the function.
 
 NEW: pass the already-known N (and the local-fallback flag) into a pruned entropy-from-counts
-variant for the H_xy term so the joint table is walked ONCE for (N, f_1) and ONCE for the entropy
-sum, instead of twice. Bit-identical by construction: same C_hat, same per-cell entropy formula,
-same N. row_sums / col_sums terms (length K_x, K_y -- tiny) keep the original kernel.
+variant for the H_xy term so the joint table is walked ONCE for (N, f_1) and ONCE for the entropy sum, instead of twice. Bit-identical by construction: same
+C_hat, same per-cell entropy formula, same N. row_sums / col_sums terms (length K_x, K_y -- tiny) keep the original kernel.
 
 Run:
   CUDA_VISIBLE_DEVICES="" python -m mlframe.feature_selection.filters._benchmarks.bench_chao_shen_joint_coverage_hoist
 
-bench-attempt-rejected (2026-06-24): hoisting the known N into a pruned H_xy entropy kernel is
-0.90-1.00x (NO win, slight regression) across joint shapes (10,2)..(100,100) at n=1500..10000,
-bit-identical on non-all-singleton joints. Reason: the redundant N/f_1 re-walk is a single integer
-pass over the flat table -- negligible against the per-cell ``log(p_adj)`` + ``(1-p_adj)**N`` pow that
-dominates the entropy sum (both UNCHANGED). The extra C_hat<0 branch + lost inlining of the pruned
-variant slightly outweighs the saved pass. The kernel is at its transcendental floor; the only real
-lever would be approximating pow/log, which would change MI (selection-altering). Do not re-try the
-coverage/N hoist. NOTE: this pruned variant would also DIVERGE on an all-singleton joint (C_hat=-1.0):
+bench-attempt-rejected (2026-06-24): hoisting the known N into a pruned H_xy entropy kernel is 0.90-1.00x (NO win, slight regression) across joint shapes
+(10,2)..(100,100) at n=1500..10000, bit-identical on non-all-singleton joints. Reason: the redundant N/f_1 re-walk is a single integer pass over the flat table
+-- negligible against the per-cell ``log(p_adj)`` + ``(1-p_adj)**N`` pow that dominates the entropy sum (both UNCHANGED). The extra C_hat<0 branch + lost
+inlining of the pruned variant slightly outweighs the saved pass. The kernel is at its transcendental floor; the only real lever would be approximating pow/log,
+which would change MI (selection-altering). Do not re-try the coverage/N hoist. NOTE: this pruned variant would also DIVERGE on an all-singleton joint
+(C_hat=-1.0):
 OLD recomputes a per-table local C_hat for row/col sums, NEW forces local plug-in for all three terms.
 """
 from __future__ import annotations
@@ -114,8 +109,7 @@ def _joint_old(joint):
 # ---------- NEW: pruned H_xy entropy that takes (N, use_local_fallback) ----------
 @njit(nogil=True, cache=True)
 def _cs_entropy_known_N(counts, N, C_hat):
-    """Entropy-from-counts with N and coverage already known (no N/f_1 re-walk).
-    C_hat < 0 => local plug-in fallback (the all-singleton joint case)."""
+    """Entropy-from-counts with N and coverage already known (no N/f_1 re-walk). C_hat < 0 => local plug-in fallback (the all-singleton joint case)."""
     if N <= 0:
         return 0.0
     N_f = float(N)
@@ -172,8 +166,7 @@ def _joint_new(joint):
     C_hat = 1.0 - float(f_1) / float(N)
     if C_hat <= 1e-12:
         C_hat = -1.0
-    # H_xy: N already known; skip the re-walk. row/col terms keep the std kernel
-    # (tiny K, and they need their OWN N which equals this N anyway -> reuse it too).
+    # H_xy: N already known; skip the re-walk. row/col terms keep the std kernel (tiny K, and they need their OWN N which equals this N anyway -> reuse it too).
     H_xy = _cs_entropy_known_N(flat, N, C_hat)
     H_x = _cs_entropy_known_N(row_sums, N, C_hat)
     H_y = _cs_entropy_known_N(col_sums, N, C_hat)

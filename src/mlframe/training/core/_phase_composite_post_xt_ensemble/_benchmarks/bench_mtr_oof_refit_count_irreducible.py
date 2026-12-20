@@ -1,9 +1,8 @@
 """Bench/proof: the MTR honest-OOF refit count (K x n_comp inner fits) is IRREDUCIBLE by design.
 
-``compute_mtr_oof_nnls_weights`` derives per-column NNLS weights from a leak-free train-K-fold OOF stack: each
-component is cloned and re-fit on the K-1 train folds and predicts ONLY its held-out fold. With K folds and
-``n_comp`` components that is exactly ``K * n_comp`` inner ``fit`` calls, and the cProfile note in the module
-docstring attributes ~77% of the call wall to those refits.
+``compute_mtr_oof_nnls_weights`` derives per-column NNLS weights from a leak-free train-K-fold OOF stack: each component is cloned and re-fit on the K-1 train
+folds and predicts ONLY its held-out fold. With K folds and ``n_comp`` components that is exactly ``K * n_comp`` inner ``fit`` calls, and the cProfile note in
+the module docstring attributes ~77% of the call wall to those refits.
 
 This bench establishes -- as a TESTED verdict, not an assumed one -- that the refit count is the minimum required
 for a leak-free OOF, by demonstrating the two "cheaper" alternatives BREAK the leak-free contract:

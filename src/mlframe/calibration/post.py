@@ -18,8 +18,7 @@ logger = logging.getLogger(__name__)
 # -----------------------------------------------------------------------------------------------------------------------------------------------------
 
 from typing import Any, Optional
-# No direct references to mlframe.config names remain in this module. If you
-# need one, import it explicitly rather than reintroducing the wildcard.
+# No direct references to mlframe.config names remain in this module. If you need one, import it explicitly rather than reintroducing the wildcard.
 
 import re
 import copy
@@ -46,10 +45,8 @@ from pyutilz.system import tqdmu
 from mlframe.calibration.policy import _stratified_inner_folds
 from mlframe.utils.log_throttle import log_throttle
 
-# Heavy optional deps (netcal/pycalib pull torch transitively → DLL-load can fail
-# on Windows boxes with mismatched CUDA toolkits). Imported lazily inside
-# get_postcalibrators(); module-level import would crash pytest collection on
-# such boxes even though the rest of the module doesn't need these.
+# Heavy optional deps (netcal/pycalib pull torch transitively → DLL-load can fail on Windows boxes with mismatched CUDA toolkits). Imported lazily inside
+# get_postcalibrators(); module-level import would crash pytest collection on such boxes even though the rest of the module doesn't need these.
 from sklearn.calibration import CalibratedClassifierCV
 
 try:
@@ -65,11 +62,9 @@ except ImportError:
 class _CalibTestOverlapError(ValueError):
     """Raised only by ``train_postcalibrators``' own deliberate calib==test leakage guard.
 
-    Kept as a distinct type (not a string-matched plain ``ValueError``) so the outer
-    ``except (TypeError, ValueError)`` around the equality checks can re-raise exactly this guard trip and
-    let every other ``TypeError``/``ValueError`` (e.g. non-comparable dtypes) fall through to the
-    "skip the equality check" branch, without depending on the exact wording of the guard's message staying
-    in sync with a substring check.
+    Kept as a distinct type (not a string-matched plain ``ValueError``) so the outer ``except (TypeError, ValueError)`` around the equality checks can re-raise
+    exactly this guard trip and let every other ``TypeError``/``ValueError`` (e.g. non-comparable dtypes) fall through to the "skip the equality check" branch,
+    without depending on the exact wording of the guard's message staying in sync with a substring check.
     """
 
 
@@ -98,11 +93,9 @@ _NEEDS_2D_CALIBRATORS = (
 class BinaryPostCalibrator(ClassifierMixin, BaseEstimator):
     """sklearn-compatible adapter that wraps a third-party binary calibrator behind a uniform interface.
 
-    Normalises the many calibrator libraries (netcal, pycalib, betacal, dirichletcal, venn-abers,
-    sklearn, verified_calibration) that differ in fit/transform method names and 1D-vs-2D probability
-    shape. ``fit`` trains the wrapped calibrator on calibration-set probabilities/targets;
-    ``postcalibrate_probs`` (aliased as ``predict_proba``) maps raw probabilities to calibrated ones,
-    always returning a 2D ``(n_samples, 2)`` matrix.
+    Normalises the many calibrator libraries (netcal, pycalib, betacal, dirichletcal, venn-abers, sklearn, verified_calibration) that differ in fit/transform method
+    names and 1D-vs-2D probability shape. ``fit`` trains the wrapped calibrator on calibration-set probabilities/targets; ``postcalibrate_probs`` (aliased as
+    ``predict_proba``) maps raw probabilities to calibrated ones, always returning a 2D ``(n_samples, 2)`` matrix.
     """
 
     calibrator: object
@@ -130,11 +123,9 @@ class BinaryPostCalibrator(ClassifierMixin, BaseEstimator):
     def _calibrator_needs_2d_probs(self, calibrator: object) -> bool:
         """Returns True if the wrapped calibrator expects a 2D (n_samples, n_classes) prob matrix.
 
-        Uses isinstance checks against the relevant calibrator classes (imported lazily so optional
-        deps can be missing) rather than substring-matching on the class name. Any calibrator NOT in
-        the hardcoded ``_NEEDS_2D_CALIBRATORS`` list - a caller-supplied custom calibrator, or a class
-        added to a supported library in a future release - silently defaults to the 1D path here, so
-        ``self.needs_2d_probs`` (set at construction via ``named_calibrator``) is checked first as an
+        Uses isinstance checks against the relevant calibrator classes (imported lazily so optional deps can be missing) rather than substring-matching on the class
+        name. Any calibrator NOT in the hardcoded ``_NEEDS_2D_CALIBRATORS`` list - a caller-supplied custom calibrator, or a class added to a supported library in a
+        future release - silently defaults to the 1D path here, so ``self.needs_2d_probs`` (set at construction via ``named_calibrator``) is checked first as an
         explicit caller override; only when it is ``None`` do we fall back to the isinstance/name guess.
         """
         if self.needs_2d_probs is not None:
@@ -149,8 +140,7 @@ class BinaryPostCalibrator(ClassifierMixin, BaseEstimator):
 
     @staticmethod
     def _is_venn_abers(calibrator: object) -> bool:
-        """isinstance check against VennAbersCalibrator so subclasses dispatch correctly
-        (substring matching on the class name routed subclasses to the wrong branch)."""
+        """isinstance check against VennAbersCalibrator so subclasses dispatch correctly (substring matching on the class name routed subclasses to the wrong branch)."""
         _VA = _try_import_class("venn_abers", "VennAbersCalibrator")
         return _VA is not None and isinstance(calibrator, _VA)
 
@@ -168,18 +158,14 @@ class BinaryPostCalibrator(ClassifierMixin, BaseEstimator):
     ) -> "BinaryPostCalibrator":
         """Fit the wrapped calibrator on calib-set probabilities/targets, resolving its transform method name once (predict/transform/venn-abers) for reuse in ``postcalibrate_probs``.
 
-        ``sample_weight``, when given, is passed through to the wrapped calibrator's own fit method ONLY if
-        that method's signature actually accepts a ``sample_weight`` keyword (checked via
-        ``inspect.signature`` - the calibrator zoo mixes sklearn estimators that support it (e.g.
-        ``IsotonicRegression``, ``LogisticRegression``) with third-party calibrators that don't). When the
-        wrapped calibrator does NOT support it, a WARNING is logged (once) so the caller knows their weights
-        were silently dropped for this specific calibrator, rather than the previous behavior of having no
-        parameter to pass weights to at all. The Venn-Abers path does not support weighting (fits directly
-        on stored ``(p_cal, y_cal)`` via a from-scratch algorithm, not a generic ``.fit()`` call).
+        ``sample_weight``, when given, is passed through to the wrapped calibrator's own fit method ONLY if that method's signature actually accepts a ``sample_weight``
+        keyword (checked via ``inspect.signature`` - the calibrator zoo mixes sklearn estimators that support it (e.g. ``IsotonicRegression``, ``LogisticRegression``)
+        with third-party calibrators that don't). When the wrapped calibrator does NOT support it, a WARNING is logged (once) so the caller knows their weights were
+        silently dropped for this specific calibrator, rather than the previous behavior of having no parameter to pass weights to at all. The Venn-Abers path does not
+        support weighting (fits directly on stored ``(p_cal, y_cal)`` via a from-scratch algorithm, not a generic ``.fit()`` call).
         """
-        # sklearn ClassifierMixin tooling (CalibratedClassifierCV, cross_val_predict, check_is_fitted) expects
-        # ``classes_`` and ``n_features_in_`` after fit. We set them from the raw inputs BEFORE the prob reshape so a
-        # 2D (n, n_classes) prob matrix reports its real feature width.
+        # sklearn ClassifierMixin tooling (CalibratedClassifierCV, cross_val_predict, check_is_fitted) expects ``classes_`` and ``n_features_in_`` after fit. We set them
+        # from the raw inputs BEFORE the prob reshape so a 2D (n, n_classes) prob matrix reports its real feature width.
         _target_arr = np.asarray(calib_target)
         self.classes_ = np.unique(_target_arr)
         _probs_arr = np.asarray(calib_probs)
@@ -217,8 +203,7 @@ class BinaryPostCalibrator(ClassifierMixin, BaseEstimator):
             self.y_cal = calib_target
             self.p_cal = calib_probs
 
-        # Resolve transform method name ONCE at fit-time rather than mutating self inside
-        # postcalibrate_probs (previously racy and surprising for re-use across calls).
+        # Resolve transform method name ONCE at fit-time rather than mutating self inside postcalibrate_probs (previously racy and surprising for re-use across calls).
         resolved_transform = self.transform_method_name
         if not hasattr(fitted, resolved_transform) and hasattr(fitted, "predict"):
             resolved_transform = "predict"
@@ -257,8 +242,7 @@ class BinaryPostCalibrator(ClassifierMixin, BaseEstimator):
         ):  # mcmc methods of netcal
             calibrated_probs = calibrated_probs.mean(axis=0)
         if calibrated_probs.ndim == 1:
-            # Clip to [0, 1] before stacking so numerical drift from calibrator outputs does
-            # not produce negative or >1 entries in the 2D prob matrix.
+            # Clip to [0, 1] before stacking so numerical drift from calibrator outputs does not produce negative or >1 entries in the 2D prob matrix.
             calibrated_probs = np.clip(calibrated_probs, 0.0, 1.0)
             calibrated_probs = np.vstack([1 - calibrated_probs, calibrated_probs]).T
 
@@ -274,8 +258,7 @@ class BinaryPostCalibrator(ClassifierMixin, BaseEstimator):
 class NamedCalibrator:
     """A ``BinaryPostCalibrator`` paired with display metadata (name, library, parameter string).
 
-    ``full_name()`` builds a stable human-readable identifier like ``lib.Name[param_str]`` used as the
-    row key when comparing calibrators.
+    ``full_name()`` builds a stable human-readable identifier like ``lib.Name[param_str]`` used as the row key when comparing calibrators.
     """
 
     calibrator: BinaryPostCalibrator
@@ -308,9 +291,8 @@ def named_calibrator(
 ) -> NamedCalibrator:
     """Wrap a raw calibrator object into a ``NamedCalibrator`` (with a ``BinaryPostCalibrator`` adapter).
 
-    ``name``/``param_str``/``lib`` feed the display identifier; extra kwargs are forwarded to the
-    ``BinaryPostCalibrator`` (e.g. ``fit_method_name``, ``transform_method_name``, ``needs_2d_probs``
-    to override the isinstance-based 2D-probs auto-detection for a calibrator not in the hardcoded
+    ``name``/``param_str``/``lib`` feed the display identifier; extra kwargs are forwarded to the ``BinaryPostCalibrator`` (e.g. ``fit_method_name``,
+    ``transform_method_name``, ``needs_2d_probs`` to override the isinstance-based 2D-probs auto-detection for a calibrator not in the hardcoded
     ``_NEEDS_2D_CALIBRATORS`` list).
     """
     return NamedCalibrator(
@@ -337,14 +319,12 @@ def should_run(name: str, include: Optional[list[str]] = None, skip: Optional[li
 def get_postcalibrators(calib_target: np.ndarray, num_bins: int) -> list[NamedCalibrator]:
     """Build the zoo of candidate ``NamedCalibrator`` instances across all supported calibration libraries.
 
-    Instantiates sklearn, ml_insights, verified_calibration, betacal, venn-abers, netcal (binning +
-    scaling), pycalib and (if available) dirichletcal calibrators, sizing binning methods by ``num_bins``
-    and the calibration-set length. Optional libraries that are absent or renamed upstream are skipped.
-    Returns the list used by ``compare_postcalibrators``.
+    Instantiates sklearn, ml_insights, verified_calibration, betacal, venn-abers, netcal (binning + scaling), pycalib and (if available) dirichletcal calibrators,
+    sizing binning methods by ``num_bins`` and the calibration-set length. Optional libraries that are absent or renamed upstream are skipped. Returns the list used
+    by ``compare_postcalibrators``.
     """
-    # Every optional library is imported on its own so one missing package skips only its own candidates (audit 22-F3).
-    # The docstring promises exactly that; a single unguarded import used to abort the whole zoo.
-    # Static imports in try blocks (not importlib strings): static imports keep the dependency visible to deptry.
+    # Every optional library is imported on its own so one missing package skips only its own candidates (audit 22-F3). The docstring promises exactly that; a single
+    # unguarded import used to abort the whole zoo. Static imports in try blocks (not importlib strings): static imports keep the dependency visible to deptry.
     try:
         import netcal.binning as _netcal_binning
         import netcal.scaling as _netcal_scaling
@@ -436,10 +416,9 @@ def get_postcalibrators(calib_target: np.ndarray, num_bins: int) -> list[NamedCa
 
 def _require_binary_calib_target(calib_target: np.ndarray) -> None:
     """Raise unless ``calib_target`` has exactly 2 distinct classes (the calibrator zoo is binary-only)."""
-    # get_postcalibrators/BinaryPostCalibrator wrap third-party BINARY calibrators only (see class
-    # docstring): postcalibrate_probs unconditionally reduces to a positive-class column and reshapes
-    # 1D output into a (n, 2) matrix, which is only correct for exactly 2 classes. A 3+-class or
-    # single-class calib_target must raise here rather than silently mis-fit deep inside sklearn/netcal.
+    # get_postcalibrators/BinaryPostCalibrator wrap third-party BINARY calibrators only (see class docstring): postcalibrate_probs unconditionally reduces to a
+    # positive-class column and reshapes 1D output into a (n, 2) matrix, which is only correct for exactly 2 classes. A 3+-class or single-class calib_target must
+    # raise here rather than silently mis-fit deep inside sklearn/netcal.
     _classes_check = np.unique(np.asarray(calib_target))
     if _classes_check.size != 2:
         raise ValueError(
@@ -486,10 +465,9 @@ def _resolve_inner_cv(
 
 def _disambiguate_calibrator_name(calibrator_name: str, _seen_names: dict[str, int]) -> str:
     """Return a unique calibrator key: a ``#n`` suffix is appended (with a warning) when ``full_name()`` repeats."""
-    # full_name() collisions (two zoo entries resolving to the same lib.Name[param_str] key,
-    # e.g. a caller-added custom calibrator without a distinguishing name/param_str) would
-    # otherwise silently overwrite one calibrator's row in metrics/fit_calibrators - disambiguate
-    # with a numeric suffix and warn, rather than dropping a result with no error.
+    # full_name() collisions (two zoo entries resolving to the same lib.Name[param_str] key, e.g. a caller-added custom calibrator without a distinguishing
+    # name/param_str) would otherwise silently overwrite one calibrator's row in metrics/fit_calibrators - disambiguate with a numeric suffix and warn, rather than
+    # dropping a result with no error.
     if calibrator_name in _seen_names:
         _seen_names[calibrator_name] += 1
         _disambiguated_name = f"{calibrator_name}#{_seen_names[calibrator_name]}"
@@ -540,8 +518,7 @@ def _fit_and_predict_calibrator(
         start = timer()
 
         if use_inner_cv and inner_folds is not None:
-            # Fit on each fold's complement, predict on the held-out fold - the calibrator
-            # never sees the rows it is scored on, unlike the same-data self-eval path.
+            # Fit on each fold's complement, predict on the held-out fold - the calibrator never sees the rows it is scored on, unlike the same-data self-eval path.
             oof_calibrated = None
             for held_idx in inner_folds:
                 held_mask = np.zeros(calib_target_np.shape[0], dtype=bool)
@@ -666,20 +643,17 @@ def _assemble_metrics_df(metrics: dict[str, Any]) -> Optional[pd.DataFrame]:
     """Flatten the per-calibrator ``metrics`` dict into a dataframe sorted by ``ice`` (``None`` when no calibrator produced a row)."""
     metrics_df: Optional[pd.DataFrame]
     if len(metrics) <= 1:
-        # Only the "oos"/baseline row was ever populated - every calibrator was either skipped by
-        # should_run's include/skip patterns or failed during fit/predict.
+        # Only the "oos"/baseline row was ever populated - every calibrator was either skipped by should_run's include/skip patterns or failed during fit/predict.
         metrics_df = None
     else:
         metrics_df = pd.DataFrame(metrics).T
-        # Column `1` holds the second element of the tuple returned by report_model_perf
-        # (a dict of per-metric scores); we flatten it into wide-form columns and drop the
+        # Column `1` holds the second element of the tuple returned by report_model_perf (a dict of per-metric scores); we flatten it into wide-form columns and drop the
         # feature_importances column which isn't useful for calibrator comparison.
         PERF_DICT_COL = 1
         perf_dict_df = metrics_df[PERF_DICT_COL].apply(pd.Series)
-        # report_model_perf's per-calibrator dict shape may vary across task types/configs (e.g. a
-        # metric undefined for a degenerate/constant prediction). Taking the UNION of keys means a
-        # calibrator missing a key gets a NaN there instead of raising - surface that explicitly
-        # rather than letting it silently rank the calibrator via NaN sort placement.
+        # report_model_perf's per-calibrator dict shape may vary across task types/configs (e.g. a metric undefined for a degenerate/constant prediction). Taking the
+        # UNION of keys means a calibrator missing a key gets a NaN there instead of raising - surface that explicitly rather than letting it silently rank the calibrator
+        # via NaN sort placement.
         _row_key_counts = perf_dict_df.notna().sum(axis=1)
         _expected_keys = perf_dict_df.shape[1]
         _incomplete_rows = _row_key_counts[_row_key_counts < _expected_keys]
@@ -724,32 +698,24 @@ def compare_postcalibrators(
     calibrator models on the calib set and computes ML metrics on a held-out slice. When ``oos_probs``/
     ``oos_target`` are ``None``, evaluation falls back to ``selection``:
 
-    - ``"inner_cv"`` (default): mirrors ``policy.py::pick_best_calibrator``'s honest fix for the same
-      "same_oof" optimism bug class. The calib set is split into ``inner_cv_splits`` stratified folds;
-      each calibrator is fit on the fold complement and scored on the held-out fold, and the assembled
-      out-of-fold predictions (never seen during that fold's fit) feed ``report_model_perf``. The
-      calibrator persisted in ``fit_calibrators`` is then refit on the FULL calib set for deployment.
-      Falls back to ``"self_eval"`` (with a warning) when calib_target does not have exactly 2 classes
-      or is too small for the requested fold count.
-    - ``"self_eval"`` (legacy): each calibrator is fit AND scored on the exact same calib rows --
-      optimistic, since a flexible calibrator (Isotonic, spline, BBQ) can interpolate its own reported
-      metrics toward "perfect" purely by memorising the data it saw. Kept for replay / A-B comparison.
+    - ``"inner_cv"`` (default): mirrors ``policy.py::pick_best_calibrator``'s honest fix for the same "same_oof" optimism bug class. The calib set is split into
+      ``inner_cv_splits`` stratified folds; each calibrator is fit on the fold complement and scored on the held-out fold, and the assembled out-of-fold predictions
+      (never seen during that fold's fit) feed ``report_model_perf``. The calibrator persisted in ``fit_calibrators`` is then refit on the FULL calib set for
+      deployment. Falls back to ``"self_eval"`` (with a warning) when calib_target does not have exactly 2 classes or is too small for the requested fold count.
+    - ``"self_eval"`` (legacy): each calibrator is fit AND scored on the exact same calib rows -- optimistic, since a flexible calibrator (Isotonic, spline, BBQ)
+      can interpolate its own reported metrics toward "perfect" purely by memorising the data it saw. Kept for replay / A-B comparison.
 
-    ``sample_weight``, when given, is aligned to ``calib_probs``/``calib_target`` (length == calib set size)
-    and threaded through every calibrator fit (full-set refit, and each inner_cv fold's fit, sliced to that
-    fold's train rows) via ``BinaryPostCalibrator.fit``'s own ``sample_weight`` support - see that method's
-    docstring for which wrapped calibrators actually honor it (a calibrator whose fit signature has no
-    ``sample_weight`` keyword is fit unweighted, with a warning). ``None`` (default) preserves the
-    pre-existing fully-unweighted behavior bit-for-bit.
+    ``sample_weight``, when given, is aligned to ``calib_probs``/``calib_target`` (length == calib set size) and threaded through every calibrator fit (full-set
+    refit, and each inner_cv fold's fit, sliced to that fold's train rows) via ``BinaryPostCalibrator.fit``'s own ``sample_weight`` support - see that method's
+    docstring for which wrapped calibrators actually honor it (a calibrator whose fit signature has no ``sample_weight`` keyword is fit unweighted, with a warning).
+    ``None`` (default) preserves the pre-existing fully-unweighted behavior bit-for-bit.
 
     A calibrator whose fit/predict raises is skipped (logged as a warning, not fatal) so the remaining
     candidates still complete and are not lost. Returns ``(metrics_df, fit_calibrators, failed_calibrators)``:
-    ``metrics_df`` is a pandas dataframe of ML metrics by calibrator name (``None`` only if every candidate
-    was filtered out by ``include_patterns``/``skip_patterns`` or every candidate failed); ``fit_calibrators``
-    maps calibrator name to the fitted object (deployment-ready, refit on the full calib set even under
-    ``inner_cv``); ``failed_calibrators`` maps the name of any calibrator that raised during fit/predict to
-    ``repr(exception)`` - explicitly surfaced (not silently dropped) so a caller can see which candidates,
-    if any, did not make it into ``metrics_df``/``fit_calibrators``.
+    ``metrics_df`` is a pandas dataframe of ML metrics by calibrator name (``None`` only if every candidate was filtered out by
+    ``include_patterns``/``skip_patterns`` or every candidate failed); ``fit_calibrators`` maps calibrator name to the fitted object (deployment-ready, refit on the
+    full calib set even under ``inner_cv``); ``failed_calibrators`` maps the name of any calibrator that raised during fit/predict to ``repr(exception)`` -
+    explicitly surfaced (not silently dropped) so a caller can see which candidates, if any, did not make it into ``metrics_df``/``fit_calibrators``.
     """
     if include_patterns is None:
         include_patterns = []
@@ -778,12 +744,10 @@ def compare_postcalibrators(
     fit_calibrators: dict = {}
     failed_calibrators: dict[str, str] = {}
 
-    # No separate OOS set (the ONLY current caller, train_postcalibrators, never supplies one - see
-    # its docstring: calibrator FITTING and honest EVALUATION are deliberately split across different
-    # rows/splits). Without an OOS set, prefer honest inner-CV held-out evaluation over same-data
-    # self-eval - pre-fix, every calibrator was scored on the exact rows it was fit on, which is the
-    # same "same_oof" selection-optimism bug class policy.py::pick_best_calibrator already diagnosed
-    # and fixed (flexible calibrators like Isotonic interpolate their own score toward "perfect").
+    # No separate OOS set (the ONLY current caller, train_postcalibrators, never supplies one - see its docstring: calibrator FITTING and honest EVALUATION are
+    # deliberately split across different rows/splits). Without an OOS set, prefer honest inner-CV held-out evaluation over same-data self-eval - pre-fix, every
+    # calibrator was scored on the exact rows it was fit on, which is the same "same_oof" selection-optimism bug class policy.py::pick_best_calibrator already
+    # diagnosed and fixed (flexible calibrators like Isotonic interpolate their own score toward "perfect").
     calib_probs_np = np.asarray(calib_probs)
     calib_target_np = np.asarray(calib_target)
     sample_weight_np = np.asarray(sample_weight) if sample_weight is not None else None
@@ -852,12 +816,10 @@ def compare_postcalibrators(
 def _values_overlap_fraction(a: np.ndarray, b: np.ndarray, max_rows: int = 2_000_000) -> float:
     """Fraction of the SHORTER array's rows that also appear (by value) in the longer array.
 
-    Rows are compared as raw value tuples via a Python set, so this catches the same rows present in
-    both arrays regardless of order (reordered) or one being a strict subset of the other (different
-    shape) - both are blind spots of plain ``np.array_equal`` shape-and-order equality. Returns 0.0
-    (no detectable overlap) when either array is empty, non-hashable, or larger than ``max_rows``
-    (guards against an unbounded hash-set build on a very large array; the exact/reorder/index checks
-    still apply in that case).
+    Rows are compared as raw value tuples via a Python set, so this catches the same rows present in both arrays regardless of order (reordered) or one being a
+    strict subset of the other (different shape) - both are blind spots of plain ``np.array_equal`` shape-and-order equality. Returns 0.0 (no detectable overlap)
+    when either array is empty, non-hashable, or larger than ``max_rows`` (guards against an unbounded hash-set build on a very large array; the exact/reorder/index
+    checks still apply in that case).
     """
     a = np.asarray(a)
     b = np.asarray(b)
@@ -885,7 +847,6 @@ def _values_overlap_fraction(a: np.ndarray, b: np.ndarray, max_rows: int = 2_000
     return float(hits / shorter.shape[0])
 
 
-# train_postcalibrators carved out into
-# _post_train_calibrators.py to clear the repo's enforced hard 1000-LOC CI gate (this file was 1005
-# lines). Re-exported here so every existing import keeps working unchanged.
+# train_postcalibrators carved out into _post_train_calibrators.py to clear the repo's enforced hard 1000-LOC CI gate (this file was 1005 lines). Re-exported here
+# so every existing import keeps working unchanged.
 from ._post_train_calibrators import train_postcalibrators  # noqa: F401

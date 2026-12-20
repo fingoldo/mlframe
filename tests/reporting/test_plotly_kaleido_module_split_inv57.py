@@ -1,12 +1,9 @@
-"""Regression sensor for INV-57: the kaleido lifecycle + static-image write plumbing must live in
-the ``_kaleido`` sibling, and ``plotly.py`` must stay under the 1000-LOC house limit while keeping
-the public surface importable from the same place.
+"""Regression sensor for INV-57: the kaleido lifecycle + static-image write plumbing must live in the ``_kaleido`` sibling, and ``plotly.py`` must stay under the
+1000-LOC house limit while keeping the public surface importable from the same place.
 
-Pre-carve ``plotly.py`` was 1175 LOC (over the limit) and ``_kaleido.py`` did not exist, so
-``from mlframe.reporting.renderers._kaleido import write_image_via_kaleido`` raised ImportError --
-this sensor fails on that pre-fix state. It also EXERCISES the moved ``write_image_via_kaleido``
-body (not import-only) via a fake figure so a sibling that compiled but referenced an unresolved
-parent name would blow up here.
+Pre-carve ``plotly.py`` was 1175 LOC (over the limit) and ``_kaleido.py`` did not exist, so ``from mlframe.reporting.renderers._kaleido import
+write_image_via_kaleido`` raised ImportError -- this sensor fails on that pre-fix state. It also EXERCISES the moved ``write_image_via_kaleido`` body (not
+import-only) via a fake figure so a sibling that compiled but referenced an unresolved parent name would blow up here.
 """
 
 from __future__ import annotations
@@ -92,10 +89,9 @@ def test_inv57_write_image_via_kaleido_burned_path_writes_html(tmp_path):
 
 
 def test_inv57_write_image_via_kaleido_oneshot_html_fallback(tmp_path, monkeypatch):
-    """Exercise the moved oneshot->HTML fallback ladder: with the persistent server unavailable,
-    the body calls ``fig.write_image`` (raises here), falls back to HTML, and records the oneshot
-    call. Proves the moved code path runs end-to-end (catches a sibling-split unresolved-name
-    regression that import-only sensors would miss)."""
+    """Exercise the moved oneshot->HTML fallback ladder: with the persistent server unavailable, the body calls ``fig.write_image`` (raises here), falls back to HTML,
+    and records the oneshot call. Proves the moved code path runs end-to-end (catches a sibling-split unresolved-name regression that import-only sensors would
+    miss)."""
     from mlframe.reporting.renderers import _kaleido
 
     _kaleido.reset_kaleido_oneshot_stats()

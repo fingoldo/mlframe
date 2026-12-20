@@ -1,8 +1,7 @@
 """Unit + render coverage for the wave-followup standalone diagnostic orchestrators.
 
-Each ``render_*_diagnostic`` in ``reporting.diagnostics_dispatch`` is exercised in isolation: it renders a file
-default-on (or opt-in when costly), records the artifact in the ``charts`` accounting, and skips cheaply when its
-inputs are absent. These guard the orchestration layer independently of a full suite run.
+Each ``render_*_diagnostic`` in ``reporting.diagnostics_dispatch`` is exercised in isolation: it renders a file default-on (or opt-in when costly), records the
+artifact in the ``charts`` accounting, and skips cheaply when its inputs are absent. These guard the orchestration layer independently of a full suite run.
 """
 
 from __future__ import annotations
@@ -32,8 +31,7 @@ PNG = "matplotlib[png]"
 
 def _png_exists(base: str) -> bool:
     """Helper: Png exists."""
-    # Charts land in a per-format subfolder by default (``png/name.png``); these tests care that the chart was
-    # PRODUCED, not which layout the run used.
+    # Charts land in a per-format subfolder by default (``png/name.png``); these tests care that the chart was PRODUCED, not which layout the run used.
     directory, name = os.path.split(base)
     return any(os.path.exists(c) for c in (
         base + ".png", base + ".matplotlib.png",
@@ -344,8 +342,7 @@ def test_combined_html_stitches_rendered_charts(tmp_path, binary_frame):
     assert out and os.path.exists(out)
     assert md["charts"].get("combined_report") == out
     html = open(out, encoding="utf-8").read()
-    # Entries are grouped into named sections and labelled in words now, not filed under one section
-    # literally called "charts" and labelled by raw filename basename.
+    # Entries are grouped into named sections and labelled in words now, not filed under one section literally called "charts" and labelled by raw filename basename.
     assert "m report" in html and "decision curve" in html
     assert "Decision quality" in html
 
@@ -368,13 +365,11 @@ def test_combined_html_orders_weak_slices_before_weak_segments(tmp_path):
 
 
 def test_combined_html_resolves_plotly_suffixed_png(tmp_path):
-    """REPORTING_A-3: a multi-backend plot_outputs (e.g. 'plotly[html,png] + matplotlib[pdf]') makes
-    renderers/save.py write '<base>.plotly.png', not '<base>.png' or '<base>.matplotlib.png' -- the
-    resolver must find it instead of silently embedding a broken <img> link."""
+    """REPORTING_A-3: a multi-backend plot_outputs (e.g. 'plotly[html,png] + matplotlib[pdf]') makes renderers/save.py write '<base>.plotly.png', not '<base>.png' or
+    '<base>.matplotlib.png' -- the resolver must find it instead of silently embedding a broken <img> link."""
     base = str(tmp_path / "m")
     path = base + "_shap"
-    # Minimal-but-real PNG bytes (1x1 transparent pixel), so a resolved-vs-unresolved image
-    # shows up as a non-empty vs. empty base64 payload in the stitched HTML.
+    # Minimal-but-real PNG bytes (1x1 transparent pixel), so a resolved-vs-unresolved image shows up as a non-empty vs. empty base64 payload in the stitched HTML.
     png_bytes = bytes.fromhex(
         "89504e470d0a1a0a0000000d49484452000000010000000108020000009077"  # pragma: allowlist secret
         "53de0000000c4944415478da6360000002000155ad4b2c0000000049454e44ae426082"  # pragma: allowlist secret

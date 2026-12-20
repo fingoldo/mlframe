@@ -1,15 +1,11 @@
-"""Regression tests for freshly-landed fixes in
-``mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate``.
+"""Regression tests for freshly-landed fixes in ``mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate``.
 
 Covers:
   - [13] proxy_trust_guard reuses the single contiguous ``_phi_T`` it already
-         builds for the coalition margins instead of letting
-         subset_redundancy_many re-transpose ``phi`` a second time. The new
+         builds for the coalition margins instead of letting subset_redundancy_many re-transpose ``phi`` a second time. The new
          ``subset_redundancy_many(phi, idx_list, phi_T=...)`` keyword must:
-           * return a result bit-identical to the no-``phi_T`` (re-transpose) path
-             (the optimisation may not change any numbers), and
-           * skip the internal ``np.ascontiguousarray(phi.T)`` copy when a
-             precomputed transpose is supplied (the actual perf win).
+           * return a result bit-identical to the no-``phi_T`` (re-transpose) path (the optimisation may not change any numbers), and
+           * skip the internal ``np.ascontiguousarray(phi.T)`` copy when a precomputed transpose is supplied (the actual perf win).
 """
 
 from __future__ import annotations
@@ -72,8 +68,7 @@ def test_proxy_trust_guard_passes_precomputed_phi_t(monkeypatch):
 
     seen = {}
 
-    # subset_redundancy_many is imported lazily inside proxy_trust_guard from the calibrate module;
-    # patch it there so the call inside the guard is observed.
+    # subset_redundancy_many is imported lazily inside proxy_trust_guard from the calibrate module; patch it there so the call inside the guard is observed.
     import mlframe.feature_selection.shap_proxied_fs._shap_proxy_calibrate as calib_mod
 
     real_calib_fn = calib_mod.subset_redundancy_many

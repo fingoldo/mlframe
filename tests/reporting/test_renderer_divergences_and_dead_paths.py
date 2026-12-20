@@ -1,18 +1,14 @@
 """Twelve reporting defects, most of them one backend quietly disagreeing with the other about the same spec.
 
-A spec is supposed to be the single description of a chart, so a divergence is not a cosmetic difference: it
-means the PNG and the HTML make different claims about the same data, and a reader comparing them has no way to
-know which is the intended one. The violin pair is the clearest -- matplotlib dropped empty groups and named them
-in the title, on the explicit reasoning that "a violin that silently vanishes reads as 'this group has no
-spread', which is a different statement from 'this group has no data'"; plotly rendered a labelled category with
-nothing in it and no note.
+A spec is supposed to be the single description of a chart, so a divergence is not a cosmetic difference: it means the PNG and the HTML make different claims
+about the same data, and a reader comparing them has no way to know which is the intended one. The violin pair is the clearest -- matplotlib dropped empty
+groups and named them in the title, on the explicit reasoning that "a violin that silently vanishes reads as 'this group has no spread', which is a different
+statement from 'this group has no data'"; plotly rendered a labelled category with nothing in it and no note.
 
-The rest: a per-point hovertext that reached the tooltip only when the trace happened not to be split or
-downsampled; low-evidence error bars drawn identically to confident ones on one backend; a bar label truncated on
-three of four code paths; an axis id computed from grid arithmetic that a hole in the grid invalidates; a
-plotly.js bundle deduplicated only when it happened to be the first script; two `x or default` expressions; a
-hardcoded colour that escaped a centralisation; dead per-point-text scaffolding; and a comment describing a
-superseded sort order.
+The rest: a per-point hovertext that reached the tooltip only when the trace happened not to be split or downsampled; low-evidence error bars drawn identically
+to confident ones on one backend; a bar label truncated on three of four code paths; an axis id computed from grid arithmetic that a hole in the grid
+invalidates; a plotly.js bundle deduplicated only when it happened to be the first script; two `x or default` expressions; a hardcoded colour that escaped a
+centralisation; dead per-point-text scaffolding; and a comment describing a superseded sort order.
 """
 
 from __future__ import annotations
@@ -212,8 +208,7 @@ class TestTheEdgeMidpointsAreDrawnOnce:
         )
 
     def test_the_descriptive_hover_is_the_one_that_survives(self):
-        """It carried node names and honoured `colorbar_label`; the trace that won carried a hardcoded "MI=" and
-        no names."""
+        """It carried node names and honoured `colorbar_label`; the trace that won carried a hardcoded "MI=" and no names."""
         hovers = [tuple(tr.hovertext) for tr in self._fig().data if getattr(tr, "hovertext", None)]
         assert hovers, "no trace carries hovertext"
         assert any("feat_a - feat_b" in h for hs in hovers for h in hs), hovers
@@ -325,8 +320,7 @@ def test_the_perfect_fit_diagonal_comes_from_the_colour_module():
     """The one overlay colour that escaped the centralisation done to stop exactly this drift.
 
     Structural: the drawn line looks the same whether its colour came from the shared constant or from a
-    hardcoded "g--", so the only thing worth pinning is WHERE the value comes from. Asserted on the parsed
-    module rather than its text.
+    hardcoded "g--", so the only thing worth pinning is WHERE the value comes from. Asserted on the parsed module rather than its text.
     """
     import ast
 
@@ -344,9 +338,8 @@ def test_the_perfect_fit_diagonal_comes_from_the_colour_module():
 def test_the_dead_per_point_text_scaffolding_is_gone():
     """`text` was assigned None once and never reassigned, so four dependent expressions were unreachable.
 
-    Structural by nature: dead code has no behaviour to observe -- that is what made it dead, and what let it
-    read as a live per-point-text feature that does not exist. Asserted on the parsed module: no binding of a
-    `text` name that nothing ever reassigns.
+    Structural by nature: dead code has no behaviour to observe -- that is what made it dead, and what let it read as a live per-point-text feature that does not
+    exist. Asserted on the parsed module: no binding of a `text` name that nothing ever reassigns.
     """
     import ast
 
@@ -368,12 +361,10 @@ def test_the_dead_per_point_text_scaffolding_is_gone():
 def test_the_slice_finder_displays_in_score_order_not_mean_error_order():
     """Display order is degradation x sqrt(support share), NOT raw mean error.
 
-    Two adjacent comment blocks used to state opposite rules, and the old test asserted the WORDING of the
-    surviving one -- which passes for code whose ordering is wrong so long as the prose was updated, and fails
-    for correct code that was merely rephrased. This pins the emitted order instead, on data where the two
-    rules disagree: a thin slice can carry a higher mean error than a broad one and still rank below it,
-    because sorting by mean error alone hands the top bar to the thinnest slice that cleared the support
-    floor -- the opposite of what a reader should look at first.
+    Two adjacent comment blocks used to state opposite rules, and the old test asserted the WORDING of the surviving one -- which passes for code whose ordering is
+    wrong so long as the prose was updated, and fails for correct code that was merely rephrased. This pins the emitted order instead, on data where the two rules
+    disagree: a thin slice can carry a higher mean error than a broad one and still rank below it, because sorting by mean error alone hands the top bar to the
+    thinnest slice that cleared the support floor -- the opposite of what a reader should look at first.
     """
     import pandas as pd
 

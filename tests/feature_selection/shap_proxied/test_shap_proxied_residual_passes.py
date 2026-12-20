@@ -1,6 +1,5 @@
-"""Unit tests for gt_09 two-phase residual attribution: param validation, clone round-trip,
-``within_cluster_refine(protected_cols=...)``, the classification pseudo-residual formula, and
-``report["residual_pass"]`` presence.
+"""Unit tests for gt_09 two-phase residual attribution: param validation, clone round-trip, ``within_cluster_refine(protected_cols=...)``, the classification
+pseudo-residual formula, and ``report["residual_pass"]`` presence.
 """
 
 from __future__ import annotations
@@ -29,13 +28,11 @@ def _tiny_fixture(seed=0, n=200, p=15):
     return X, pd.Series(y)
 
 
-# cProfile on this file's residual_passes=1/2 tests showed native XGBoost fits (revalidate_top_n's
-# per-candidate refits) as ~65% of wall at the library's default n_estimators (100, trust_guard 25),
-# with the rest split across (already numba-cached-after-first-call) JIT compile and the su_synergy
-# screen -- see ShapProxiedFS's own prefilter_n_estimators/etc. kwargs, already used this same way
-# to speed up test_biz_val_core_refine_honest_fallback. These two tests assert report SHAPE/keys and
-# "does not raise", never any accuracy/selection outcome, so cutting every stage's estimator count
-# cannot weaken what they actually check. Measured: 16.2s -> 5.0s (residual_passes=2), ~3.2x.
+# cProfile on this file's residual_passes=1/2 tests showed native XGBoost fits (revalidate_top_n's per-candidate refits) as ~65% of wall at the library's default
+# n_estimators (100, trust_guard 25), with the rest split across (already numba-cached-after-first-call) JIT compile and the su_synergy screen -- see
+# ShapProxiedFS's own prefilter_n_estimators/etc. kwargs, already used this same way to speed up test_biz_val_core_refine_honest_fallback. These two tests assert
+# report SHAPE/keys and "does not raise", never any accuracy/selection outcome, so cutting every stage's estimator count cannot weaken what they actually check.
+# Measured: 16.2s -> 5.0s (residual_passes=2), ~3.2x.
 _FAST_KW = dict(prefilter_n_estimators=20, oof_shap_n_estimators=20, refine_n_estimators=20, revalidation_n_estimators=20, trust_guard_n_estimators=10)
 
 
@@ -124,8 +121,7 @@ def test_within_cluster_refine_protected_cols_never_dropped():
         n_jobs=1,
         refine_n_estimators=None,
     )
-    # At parsimony_tol=1.0 the greedy pruner accepts near-any loss increase; unprotected refine
-    # should compact well below the full 8-column set.
+    # At parsimony_tol=1.0 the greedy pruner accepts near-any loss increase; unprotected refine should compact well below the full 8-column set.
     assert len(refined_unprotected) < len(member_cols)
 
     refined_protected = within_cluster_refine(

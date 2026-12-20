@@ -1,8 +1,7 @@
 """Scoring the pre-registration's own predictions, so declaring them costs something.
 
-Every bed declares, before the run, which arms it expects to defeat. Until this module those declarations
-were write-only: they satisfied a coverage meta-test and were never checked against what happened. A
-prediction nobody scores is not a prediction, and in a benchmark run by the author of one of its arms it is
+Every bed declares, before the run, which arms it expects to defeat. Until this module those declarations were write-only: they satisfied a coverage meta-test
+and were never checked against what happened. A prediction nobody scores is not a prediction, and in a benchmark run by the author of one of its arms it is
 worse than nothing -- it looks like a commitment while carrying no risk.
 
 The scoring is deliberately blunt. An arm "broke" on a bed when it failed to beat the `all-features` null
@@ -15,9 +14,8 @@ there; that is what a bed designed to defeat an arm claims will happen. Four cel
   either a discovery or a bug in the bed, and both deserve a look.
 * **as expected** -- not predicted, and paid.
 
-The headline is the hit rate over the predicted cells. A suite whose predictions are always right is
-suspiciously well-tuned to its author's beliefs; one whose predictions are always wrong is not measuring
-what it thinks. Both readings need the number to exist.
+The headline is the hit rate over the predicted cells. A suite whose predictions are always right is suspiciously well-tuned to its author's beliefs; one whose
+predictions are always wrong is not measuring what it thinks. Both readings need the number to exist.
 """
 
 from __future__ import annotations
@@ -58,18 +56,15 @@ class ForecastRow:
 def _predictions(records: Sequence[Dict[str, Any]]) -> Tuple[Dict[str, Tuple[str, ...]], str]:
     """Return ``({scenario: arms it declared it would defeat}, where those declarations came from)``.
 
-    The cells themselves are the preferred source: a prediction that travelled with the run cannot have been
-    edited between the run and the scoring. A run written before predictions were persisted falls back to
-    the committed scenario registry, which is the pre-registered artefact rather than a fresh opinion -- but
-    the fallback is NAMED in the report, because "declared before this run" and "declared before some run"
-    are different claims.
+    The cells themselves are the preferred source: a prediction that travelled with the run cannot have been edited between the run and the scoring. A run written
+    before predictions were persisted falls back to the committed scenario registry, which is the pre-registered artefact rather than a fresh opinion -- but the
+    fallback is NAMED in the report, because "declared before this run" and "declared before some run" are different claims.
     """
     from_cells: Dict[str, Tuple[str, ...]] = {}
     for record in records:
         scenario = str(record.get("scenario", ""))
-        # Presence of the field, not its truthiness: a bed that predicts NOTHING will break is making a
-        # prediction, and reading its empty list as "no prediction recorded" would drop the bed from the
-        # scorecard entirely -- including any arm that broke there against expectation.
+        # Presence of the field, not its truthiness: a bed that predicts NOTHING will break is making a prediction, and reading its empty list as "no prediction recorded"
+        # would drop the bed from the scorecard entirely -- including any arm that broke there against expectation.
         if scenario and "expected_to_break" in record and scenario not in from_cells:
             from_cells[scenario] = tuple(str(arm) for arm in (record["expected_to_break"] or ()))
     if from_cells:
@@ -105,9 +100,8 @@ def forecast_rows(
 ) -> List[ForecastRow]:
     """Score every (bed, arm) pair a bed made a prediction about, plus the pairs it did not.
 
-    "Broke" means the arm did not beat the null on that bed: either the paired difference is not positive,
-    or it is positive but the paired test does not separate it from zero. An arm that gains without
-    separating has not demonstrated a gain, and treating it as one would let noise refute a prediction.
+    "Broke" means the arm did not beat the null on that bed: either the paired difference is not positive, or it is positive but the paired test does not separate
+    it from zero. An arm that gains without separating has not demonstrated a gain, and treating it as one would let noise refute a prediction.
     """
     predictions, _source = _predictions(records)
     if not predictions:
@@ -125,10 +119,9 @@ def forecast_rows(
             if len(deltas) < 2:
                 continue
             stat = paired_t_test(deltas)
-            # A `None` p-value has two causes and they are opposites. Fewer than two paired seeds means the
-            # test could not run; a zero-variance difference means every seed moved by exactly the same
-            # amount, which is the STRONGEST evidence available, not the weakest. Reading both as "did not
-            # separate" would score a perfectly consistent gain as a broken arm.
+            # A `None` p-value has two causes and they are opposites. Fewer than two paired seeds means the test could not run; a zero-variance difference means every seed
+            # moved by exactly the same amount, which is the STRONGEST evidence available, not the weakest. Reading both as "did not separate" would score a perfectly
+            # consistent gain as a broken arm.
             deterministic = stat.m >= 2 and stat.sd_delta == 0.0
             separated = deterministic if stat.p_value is None else stat.p_value < alpha
             beat_the_null = stat.mean_delta > 0 and separated

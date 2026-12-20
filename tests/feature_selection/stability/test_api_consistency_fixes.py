@@ -2,9 +2,8 @@
 
 Covers:
   API1  -- sibling selectors share one random_state default.
-  API14 -- HybridSelector classification= disables value-sniffing (2-value float regression).
-  API33 -- grok / chatgpt / deepseek MI kernels all validate the [0, 127] bin-code range.
-  API34 -- run_efs does not mutate the caller's exclude_columns list and accepts a list.
+  API14 -- HybridSelector classification= disables value-sniffing (2-value float regression). API33 -- grok / chatgpt / deepseek MI kernels all validate the [0,
+  127] bin-code range. API34 -- run_efs does not mutate the caller's exclude_columns list and accepts a list.
 """
 
 import inspect

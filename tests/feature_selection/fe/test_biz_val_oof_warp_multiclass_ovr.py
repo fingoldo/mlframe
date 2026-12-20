@@ -13,7 +13,8 @@ def _non_monotone_class_case(n: int = 20000, seed: int = 0):
     """``a`` in U(0, 1): class 1 on the middle third; the two outer thirds split 50/50 between classes 0 and 2.
 
     The rank of the classes (0 < 1 < 2) puts class 1 between the two outer classes, so the rank-scaled warp averages the outer mixture onto the middle and the warp of ``a``
-    carries less information about the class than ``a`` itself. The indicator of class 0 or 2 is a clean interval-plus-mixture warp that the raw column cannot resolve."""
+    carries less information about the class than ``a`` itself. The indicator of class 0 or 2 is a clean interval-plus-mixture warp that the raw column cannot resolve.
+    """
     r = np.random.default_rng(seed)
     a = r.random(n)
     outer = np.where(r.random(n) < 0.5, 0, 2)

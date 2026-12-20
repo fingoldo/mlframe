@@ -3,10 +3,8 @@
 Runs ``run_polynom_pair_fe`` on n=30k with >=16 pairs and n_jobs=16 (the parallel
 branch), while sampling ``nvidia-smi`` VRAM in a background thread, and prints:
   - wall time,
-  - VRAM baseline vs peak-during-run delta (per-worker cupy context => ~250 MB/worker;
-    the fix makes workers CPU-only => VRAM stays flat),
-  - the SELECTED engineered pairs, compared against the serial (n_jobs=1) branch for
-    selection-equivalence.
+  - VRAM baseline vs peak-during-run delta (per-worker cupy context => ~250 MB/worker; the fix makes workers CPU-only => VRAM stays flat),
+  - the SELECTED engineered pairs, compared against the serial (n_jobs=1) branch for selection-equivalence.
 
 Run:  CUDA_VISIBLE_DEVICES not set (parent keeps GPU), from repo root:
   PYTHONPATH=src python src/mlframe/feature_selection/filters/_benchmarks/bench_polynom_pair_loky_cpu_only.py

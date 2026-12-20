@@ -14,14 +14,11 @@ Two functions ship together:
   Gaussian residuals where the t-marginal is misleading). The two
   functions share a return-dict shape so swapping is a one-line change.
 
-Lazy-imports ``_linear_residual_fit`` from composite.py to break the
-import cycle.
+Lazy-imports ``_linear_residual_fit`` from composite.py to break the import cycle.
 
-Not auto-integrated into Discovery.fit(): production discovery selects a
-base via point-estimate CV-RMSE only. These posteriors are a standalone,
-opt-in diagnostic for callers who want a credible interval / uncertainty
-estimate on a chosen base's (alpha, beta) after the fact -- call them
-directly on the winning base, they are not wired into any selection path.
+Not auto-integrated into Discovery.fit(): production discovery selects a base via point-estimate CV-RMSE only. These posteriors are a standalone, opt-in
+diagnostic for callers who want a credible interval / uncertainty estimate on a chosen base's (alpha, beta) after the fact -- call them directly on the winning
+base, they are not wired into any selection path.
 """
 
 from __future__ import annotations
@@ -31,20 +28,16 @@ import math
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 logger = logging.getLogger(__name__)
 
 
-# Posterior summary for the (alpha, beta) of ``linear_residual``. Two
-# variants live in this module:
-# 1. ``bayesian_alpha_fit``: real Bayesian posterior with the conjugate
-#    Normal-Inverse-Gamma prior. Closed-form on n; the marginal of
-#    (alpha, beta) is a multivariate-t with v = n-2 degrees of freedom.
-#    On large n the t collapses to a normal, so the result coincides
-#    with the OLS standard-error interval.
-# 2. ``bayesian_alpha_fit_bootstrap``: empirical bootstrap (legacy
-#    implementation). Useful for residual distributions where the
-#    Gaussian-eps assumption is dubious.
+# Posterior summary for the (alpha, beta) of ``linear_residual``. Two variants live in this module:
+# 1. ``bayesian_alpha_fit``: real Bayesian posterior with the conjugate Normal-Inverse-Gamma prior. Closed-form on n; the marginal of (alpha, beta) is a
+#    multivariate-t with v = n-2 degrees of freedom. On large n the t collapses to a normal, so the result coincides with the OLS standard-error interval.
+# 2. ``bayesian_alpha_fit_bootstrap``: empirical bootstrap (legacy implementation). Useful for residual distributions where the Gaussian-eps assumption is
+#    dubious.
 
 
 _BAYESIAN_ALPHA_DEFAULT_N_BOOTSTRAP: int = 200
@@ -80,8 +73,7 @@ def _draw_alpha_beta_samples(
     coef: np.ndarray, xtx_inv: np.ndarray, v: int, ssr: float, s2_hat: float, n_samples: int, random_state: int
 ) -> tuple[np.ndarray, np.ndarray, int]:
     """Draw ``(alpha_samples, beta_samples, n_draws)`` from the conjugate posterior via the hierarchical recipe."""
-    # Draw posterior samples via the hierarchical recipe so downstream
-    # consumers can recover custom percentiles or build joint plots.
+    # Draw posterior samples via the hierarchical recipe so downstream consumers can recover custom percentiles or build joint plots.
     rng = np.random.default_rng(random_state)
     n_draws = max(int(n_samples), 1)
     # sigma^2 ~ Inverse-Gamma(v/2, ssr/2) <=> 1/sigma^2 ~ Gamma(v/2, scale=2/ssr).
@@ -115,25 +107,21 @@ def bayesian_alpha_fit(
     """Conjugate Normal-Inverse-Gamma posterior for (alpha, beta).
 
     Model: ``y = alpha * base + beta + eps,  eps ~ N(0, sigma^2)``.
-    Pairs where ``y`` or ``base`` is non-finite are dropped before the fit; their count is returned as ``n_dropped_nonfinite`` and logged at
-    WARNING (they used to reach the regression and silently yield a NaN posterior, audit 35-F41).
-    With a flat improper prior ``p(alpha, beta, sigma^2) propto 1/sigma^2``,
-    the posterior is the standard Bayesian linear regression result:
+    Pairs where ``y`` or ``base`` is non-finite are dropped before the fit; their count is returned as ``n_dropped_nonfinite`` and logged at WARNING (they used to
+    reach the regression and silently yield a NaN posterior, audit 35-F41). With a flat improper prior ``p(alpha, beta, sigma^2) propto 1/sigma^2``, the posterior
+    is the standard Bayesian linear regression result:
 
     - sigma^2 | y ~ Inverse-Gamma((n-2)/2, SSR/2)  where SSR is the
       sum-of-squared residuals at the OLS point estimate.
     - (alpha, beta) | sigma^2, y ~ Normal(OLS estimate, sigma^2 * (X'X)^-1).
-    - Marginalising sigma^2 out gives a multivariate-t with v = n-2 df,
-      location = OLS estimate, scale = sigma_hat^2 * (X'X)^-1.
+    - Marginalising sigma^2 out gives a multivariate-t with v = n-2 df, location = OLS estimate, scale = sigma_hat^2 * (X'X)^-1.
 
-    Posterior summary uses the analytic mean / std of the multivariate-t
-    (closed form for v > 2). Samples are drawn for downstream consumers
-    that want custom percentiles; we sample sigma^2 from its Inverse-Gamma
+    Posterior summary uses the analytic mean / std of the multivariate-t (closed form for v > 2). Samples are drawn for downstream consumers that want custom
+    percentiles; we sample sigma^2 from its Inverse-Gamma
     posterior and then (alpha, beta) | sigma^2 from the corresponding
     Gaussian.
 
-    Returns the same dict shape as the legacy bootstrap variant so
-    callers can swap impls without code changes.
+    Returns the same dict shape as the legacy bootstrap variant so callers can swap impls without code changes.
     """
     y_f = np.asarray(y, dtype=np.float64).reshape(-1)
     base_f = np.asarray(base, dtype=np.float64).reshape(-1)
@@ -145,8 +133,7 @@ def bayesian_alpha_fit(
         base_f = base_f[finite_pairs]
     n = y_f.size
     if n < 4:
-        # Degenerate: no posterior to compute. Mirror the legacy degenerate
-        # contract so swapping implementations is safe.
+        # Degenerate: no posterior to compute. Mirror the legacy degenerate contract so swapping implementations is safe.
         degenerate = _degenerate_alpha_posterior(y_f, base_f, ci_level, n, spread=float("nan"), kind="conjugate_normal_inverse_gamma")
         degenerate["n_dropped_nonfinite"] = n_dropped
         return degenerate
@@ -155,11 +142,10 @@ def bayesian_alpha_fit(
     # OLS point estimate.
     XtX = X.T @ X
     try:
-        # lstsq against the identity yields a least-squares pseudo-inverse that
-        # stays finite on near-singular (ill-conditioned, not exactly singular)
-        # design where inv() would not raise but would explode the posterior.
+        # lstsq against the identity yields a least-squares pseudo-inverse that stays finite on near-singular (ill-conditioned, not exactly singular) design where inv()
+        # would not raise but would explode the posterior.
         XtX_inv = np.linalg.lstsq(XtX, np.eye(XtX.shape[0], dtype=XtX.dtype), rcond=None)[0]
-        if not np.all(np.isfinite(XtX_inv)):
+        if not all_finite(XtX_inv):
             raise np.linalg.LinAlgError("non-finite pseudo-inverse")
     except np.linalg.LinAlgError as exc:
         # Degenerate design (constant base). Return a wide-but-finite posterior.
@@ -170,11 +156,8 @@ def bayesian_alpha_fit(
     residuals = y_f - X @ coef
     ssr = float(residuals @ residuals)
     v = n - 2  # degrees of freedom
-    # Posterior on sigma^2 is Inverse-Gamma(v/2, ssr/2); its MEAN is
-    # ssr / (v - 2), MODE is ssr / (v + 2). We use s2_hat = ssr / v
-    # (the unbiased OLS estimator) as the location for the t-marginal,
-    # consistent with the standard ``Bayesian linear regression with
-    # Jeffreys prior`` derivation.
+    # Posterior on sigma^2 is Inverse-Gamma(v/2, ssr/2); its MEAN is ssr / (v - 2), MODE is ssr / (v + 2). We use s2_hat = ssr / v (the unbiased OLS estimator) as the
+    # location for the t-marginal, consistent with the standard ``Bayesian linear regression with Jeffreys prior`` derivation.
     s2_hat = ssr / v if v > 0 else float("nan")
     # Covariance of (alpha, beta) | y under the multivariate-t is
     # s2_hat * (X'X)^-1 * v / (v - 2)  for v > 2. We expose std of the
@@ -182,9 +165,8 @@ def bayesian_alpha_fit(
     if v > 2:
         var_factor = v / (v - 2)
     else:
-        # C-Low-11: surface degenerate-posterior at WARN. v=n-2; v<=2 (i.e. n<=4) makes the
-        # marginal t-variance factor v/(v-2) undefined. Operators feeding 4-row data previously
-        # got a valid alpha_mean and a silent NaN CI -- this WARN lets them grep for the case.
+        # C-Low-11: surface degenerate-posterior at WARN. v=n-2; v<=2 (i.e. n<=4) makes the marginal t-variance factor v/(v-2) undefined. Operators feeding 4-row data
+        # previously got a valid alpha_mean and a silent NaN CI -- this WARN lets them grep for the case.
         logger.warning(
             "[bayesian_alpha_fit] degenerate posterior: n=%d -> v=n-2=%d <= 2; "
             "variance factor v/(v-2) undefined, alpha_std / beta_std / CIs will be NaN. "
@@ -202,8 +184,7 @@ def bayesian_alpha_fit(
         from scipy.stats import t as _t_dist
         t_q = float(_t_dist.ppf(1.0 - half_tail, df=max(v, 1)))
     except ImportError:
-        # Fallback to normal quantile when scipy.stats is unavailable;
-        # underestimates tails for small v but never crashes.
+        # Fallback to normal quantile when scipy.stats is unavailable; underestimates tails for small v but never crashes.
         try:
             from scipy.stats import norm as _norm
             t_q = float(_norm.ppf(1.0 - half_tail))

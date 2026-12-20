@@ -1,9 +1,8 @@
 """Regression: plug-in MI njit/CUDA kernels must be memory-safe for non-dense (negative) integer labels.
 
-Pre-fix, ``_plugin_mi_classif_njit`` sized the class axis on ``max(y)+1`` and indexed the histogram with the raw
-label. A ``y`` containing negative values (a binned continuous target shifted below 0, e.g. ``-10..6``) indexed
-``hist_y[-10]`` into a length-7 array -> out-of-bounds read -> Windows native access violation (0xC0000005) that
-killed the whole process (the sklearn-fallback ``except`` cannot catch a native AV). Surfaced by fuzz combo c0024.
+Pre-fix, ``_plugin_mi_classif_njit`` sized the class axis on ``max(y)+1`` and indexed the histogram with the raw label. A ``y`` containing negative values (a
+binned continuous target shifted below 0, e.g. ``-10..6``) indexed ``hist_y[-10]`` into a length-7 array -> out-of-bounds read -> Windows native access
+violation (0xC0000005) that killed the whole process (the sklearn-fallback ``except`` cannot catch a native AV). Surfaced by fuzz combo c0024.
 """
 
 import numpy as np

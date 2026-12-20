@@ -1,22 +1,16 @@
-"""Regression test for the per-call operand memoization in ``score_prospective_pairs``
-(``_step_pairs_rank.py``, 2026-07-10 perf fix).
+"""Regression test for the per-call operand memoization in ``score_prospective_pairs`` (``_step_pairs_rank.py``, 2026-07-10 perf fix).
 
-Both loops in ``score_prospective_pairs`` call ``usability_operand_continuous`` twice per candidate
-PAIR, but each raw operand appears in O(n_candidates) pairs -- the same column was re-extracted from
-``X`` (pandas getitem + dtype cast + ravel) once per pair it participates in. Measured 170,160 calls /
-3.27s cumtime on a 100k-row production profile, almost entirely this redundancy (the function is a pure
-lookup of ``X``/``cols``/``self`` -- all fixed for one ``score_prospective_pairs`` call, so the result
-for a given ``var_idx`` never changes within it).
+Both loops in ``score_prospective_pairs`` call ``usability_operand_continuous`` twice per candidate PAIR, but each raw operand appears in O(n_candidates) pairs
+-- the same column was re-extracted from ``X`` (pandas getitem + dtype cast + ravel) once per pair it participates in. Measured 170,160 calls / 3.27s cumtime on
+a 100k-row production profile, almost entirely this redundancy (the function is a pure lookup of ``X``/``cols``/``self`` -- all fixed for one
+``score_prospective_pairs`` call, so the result for a given ``var_idx`` never changes within it).
 
-Fixed with a local dict cache (``_cached_operand``), safe because the function is called serially (no
-threading/loky dispatch at this level -- contrast the numba-typed-dict caches elsewhere in this package
-that DO cross worker threads and need per-worker copies).
+Fixed with a local dict cache (``_cached_operand``), safe because the function is called serially (no threading/loky dispatch at this level -- contrast the
+numba-typed-dict caches elsewhere in this package that DO cross worker threads and need per-worker copies).
 
-This test pins the memoization pattern directly (import the real ``usability_operand_continuous`` and
-wrap it exactly as the fix does) rather than invoking ``score_prospective_pairs`` itself, which needs
-many fixture-heavy kwargs to construct standalone -- the broader FE/usability test suite (running the
-real MRMR pipeline through this code path) already covers integration; this test isolates and pins the
-caching CONTRACT: identical values, fewer underlying calls."""
+This test pins the memoization pattern directly (import the real ``usability_operand_continuous`` and wrap it exactly as the fix does) rather than invoking
+``score_prospective_pairs`` itself, which needs many fixture-heavy kwargs to construct standalone -- the broader FE/usability test suite (running the real MRMR
+pipeline through this code path) already covers integration; this test isolates and pins the caching CONTRACT: identical values, fewer underlying calls."""
 
 from __future__ import annotations
 
@@ -87,9 +81,8 @@ def test_cached_operand_avoids_redundant_extraction():
 
 
 def test_cached_operand_none_result_is_cached_too():
-    """An unresolvable operand (engineered, no raw position) returns None -- must be cached as None,
-    not re-attempted on every reference (which would defeat the optimization for exactly the operands
-    most likely to be probed repeatedly across a wide candidate pool)."""
+    """An unresolvable operand (engineered, no raw position) returns None -- must be cached as None, not re-attempted on every reference (which would defeat the
+    optimization for exactly the operands most likely to be probed repeatedly across a wide candidate pool)."""
     rng = np.random.default_rng(2)
     n = 500
     X = pd.DataFrame({"a": rng.standard_normal(n)})

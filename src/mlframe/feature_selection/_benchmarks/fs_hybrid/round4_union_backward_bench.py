@@ -1,13 +1,11 @@
-"""Round-4 idea A5-6 union_backward: replace the hybrid's cluster VOTE with one honest RFECV backward
-elimination over the UNION of all member picks.
+"""Round-4 idea A5-6 union_backward: replace the hybrid's cluster VOTE with one honest RFECV backward elimination over the UNION of all member picks.
 
 Mechanism (distinct from every rejected combine refinement):
   - The shipped hybrid combine is a cluster-aware VOTE over members. Adding RFECV as a 4th MEMBER was rejected
     because it re-discovers from the full noisy pool and over-selects (madelon: 251 features).
-  - A5-6 instead runs RFECV over JUST the UNION of member_selections_ (raw + engineered cols already present in
-    _Xaug_) -- a small, clean candidate set (~20-40 cols). RFECV PRUNES this clean set with the PROVEN one_se_min
-    rule + permutation importance + cv=3, rather than re-discovering from scratch. The union is the recall ceiling
-    (every member's pick is on the table); RFECV's backward elimination is a precision pass over it.
+  - A5-6 instead runs RFECV over JUST the UNION of member_selections_ (raw + engineered cols already present in _Xaug_) -- a small, clean candidate set (~20-40
+    cols). RFECV PRUNES this clean set with the PROVEN one_se_min rule + permutation importance + cv=3, rather than re-discovering from scratch. The union is the
+    recall ceiling (every member's pick is on the table); RFECV's backward elimination is a precision pass over it.
   - This is NOT the rejected disagreement-referee (a forward-AUC gate on contested clusters); it is a single
     honest CV backward elimination over the whole union, the regime where RFECV's one_se_min is known to behave.
 

@@ -94,11 +94,9 @@ def test_estimator_with_early_stopping_logs_and_fits_non_catboost(caplog):
 def test_default_stratify_none_auto_stratifies_imbalanced_classifier_split(monkeypatch):
     """Regression test for audit F1: stratify=None must not silently mean 'unstratified'.
 
-    Before the fix, ``stratify`` was passed straight through to ``train_test_split`` as ``None`` unless the
-    caller explicitly re-passed a stratify vector at construction time (impossible, since ``y`` only exists
-    at fit-time). On a 95:5 imbalanced target, an unstratified split could produce an eval_set with a skewed
-    or single-class distribution. Verify the internal split (captured via monkeypatching train_test_split)
-    is now stratified on y by default.
+    Before the fix, ``stratify`` was passed straight through to ``train_test_split`` as ``None`` unless the caller explicitly re-passed a stratify vector at
+    construction time (impossible, since ``y`` only exists at fit-time). On a 95:5 imbalanced target, an unstratified split could produce an eval_set with a skewed
+    or single-class distribution. Verify the internal split (captured via monkeypatching train_test_split) is now stratified on y by default.
     """
     import mlframe.estimators.base as base_mod
     from lightgbm import LGBMClassifier
@@ -137,12 +135,10 @@ def test_resolve_stratify_uses_sklearn_default_test_size_when_none():
     """Regression test for audit CORE_INFRA_MISC-8: when test_size is None, _resolve_stratify must
     size the val fold at sklearn's train_test_split default (test_size=0.25 * n), not the full n.
 
-    Before the fix, n_val was set to n (the whole dataset) when test_size is None, overestimating the
-    real val fold size: n_val=n is >= classes.size for almost any y, so the classes.size gate never
-    fired and stratification was wrongly judged safe. With n=20 rows split across 6 classes (min count
-    2 each), the real 0.25*n=5 val rows is below classes.size=6 -- too few to guarantee 1-per-class --
-    so the fixed code must return None (skip stratification) here, while the buggy n_val=20 code would
-    wrongly return y.
+    Before the fix, n_val was set to n (the whole dataset) when test_size is None, overestimating the real val fold size: n_val=n is >= classes.size for almost any
+    y, so the classes.size gate never fired and stratification was wrongly judged safe. With n=20 rows split across 6 classes (min count 2 each), the real 0.25*n=5
+    val rows is below classes.size=6 -- too few to guarantee 1-per-class -- so the fixed code must return None (skip stratification) here, while the buggy n_val=20
+    code would wrongly return y.
     """
     y = np.array([0, 1, 2, 3, 4, 5] * 3 + [0, 1])  # n=20, 6 classes, min count 2
     est = EstimatorWithEarlyStopping(base_estimator=LogisticRegression(), test_size=None, random_state=0)

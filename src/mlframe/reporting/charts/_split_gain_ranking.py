@@ -1,17 +1,14 @@
 """Rank features by how sharply a single split on them separates high error from low.
 
-The weak-segment diagnostic used a depth-3 ``DecisionTreeRegressor`` purely to RANK columns, and paid
-sklearn's exact splitter for it: every feature sorted at every node, O(p * n log n) even at depth 3. On the
-capped input the dispatch already feeds it (100k rows x 200 columns) that fit was 8.70 s of a 9.22 s chart.
+The weak-segment diagnostic used a depth-3 ``DecisionTreeRegressor`` purely to RANK columns, and paid sklearn's exact splitter for it: every feature sorted at
+every node, O(p * n log n) even at depth 3. On the capped input the dispatch already feeds it (100k rows x 200 columns) that fit was 8.70 s of a 9.22 s chart.
 
-Ranking does not need an exact tree. What the tree is asked for is "which columns, split somewhere, separate
-the high-error rows" -- which is the depth-1 variance reduction of each column, and that can be read off a
-quantile-binned histogram of (count, error sum) per bin in one pass per column. The bin edges are the same
-ones ``slice_finder._bin_matrix`` computes for the very next step of the same chart.
+Ranking does not need an exact tree. What the tree is asked for is "which columns, split somewhere, separate the high-error rows" -- which is the depth-1
+variance reduction of each column, and that can be read off a quantile-binned histogram of (count, error sum) per bin in one pass per column. The bin edges are
+the same ones ``slice_finder._bin_matrix`` computes for the very next step of the same chart.
 
-The gain is written in the sum/count form rather than as an explicit SSE, because ``sum(y^2)`` is the same
-for every candidate split of a column and cancels: maximising ``sum_L^2/n_L + sum_R^2/n_R`` is maximising
-the variance reduction, with one fewer pass over the data and no cancellation-prone subtraction.
+The gain is written in the sum/count form rather than as an explicit SSE, because ``sum(y^2)`` is the same for every candidate split of a column and cancels:
+maximising ``sum_L^2/n_L + sum_R^2/n_R`` is maximising the variance reduction, with one fewer pass over the data and no cancellation-prone subtraction.
 """
 
 from __future__ import annotations
@@ -28,9 +25,8 @@ logger = logging.getLogger(__name__)
 DEFAULT_RANKING_BINS = 32
 
 
-# Rows used to place the bin EDGES. np.quantile sorts what it is given, and that sort was the whole cost of
-# this ranker; the edges only decide where the candidate cuts sit, while the gain at each cut is still
-# computed over every row. Estimating them from a strided sample keeps the same cuts to within a bin.
+# Rows used to place the bin EDGES. np.quantile sorts what it is given, and that sort was the whole cost of this ranker; the edges only decide where the candidate
+# cuts sit, while the gain at each cut is still computed over every row. Estimating them from a strided sample keeps the same cuts to within a bin.
 EDGE_SAMPLE_ROWS = 20_000
 
 
@@ -88,10 +84,9 @@ def split_gain_per_feature(mat: np.ndarray, err: np.ndarray, *, nbins: int = DEF
     return gains
 
 
-# A runner-up must reach this fraction of the winner's gain to be reported at all. EVERY column has a
-# positive best-split gain on finite data -- pick the luckiest cut in pure noise and it separates something
-# -- so "gain > 0" would promote a noise column into the chart as a second axis and invent a dimension the
-# data does not have. sklearn's tree gave those columns an importance of exactly zero and drew a 1-D grid.
+# A runner-up must reach this fraction of the winner's gain to be reported at all. EVERY column has a positive best-split gain on finite data -- pick the luckiest
+# cut in pure noise and it separates something -- so "gain > 0" would promote a noise column into the chart as a second axis and invent a dimension the data does
+# not have. sklearn's tree gave those columns an importance of exactly zero and drew a 1-D grid.
 RUNNER_UP_MIN_SHARE = 0.05
 
 

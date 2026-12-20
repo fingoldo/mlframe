@@ -1,9 +1,7 @@
 """Edge-case coverage for ``mlframe.calibration.post.BinaryPostCalibrator``.
 
-Uses lightweight fake calibrators (no heavy optional deps) to exercise the adapter's
-uniform interface: fit-time metadata, 1D<->2D reshaping, output clipping, the
-transform->predict method fallback, empty / NaN inputs, the ``Top``-prefix 2D routing,
-and the venn-abers lazy-import-absent dispatch.
+Uses lightweight fake calibrators (no heavy optional deps) to exercise the adapter's uniform interface: fit-time metadata, 1D<->2D reshaping, output clipping,
+the transform->predict method fallback, empty / NaN inputs, the ``Top``-prefix 2D routing, and the venn-abers lazy-import-absent dispatch.
 """
 
 from __future__ import annotations
@@ -154,9 +152,8 @@ def test_top_prefix_routes_to_2d_and_identity_does_not():
 
 
 def test_needs_2d_probs_override_wins_over_isinstance_guess():
-    # Explicit caller override (via named_calibrator's needs_2d_probs kwarg) must win regardless of
-    # what the isinstance/name-prefix guess would otherwise conclude -- this is the escape hatch for
-    # custom/unlisted calibrators (P1-6: unlisted calibrators default to the possibly-wrong 1D guess).
+    # Explicit caller override (via named_calibrator's needs_2d_probs kwarg) must win regardless of what the isinstance/name-prefix guess would otherwise conclude --
+    # this is the escape hatch for custom/unlisted calibrators (P1-6: unlisted calibrators default to the possibly-wrong 1D guess).
     """Needs 2d probs override wins over isinstance guess."""
     forced_2d = BinaryPostCalibrator(_IdentityCal(), needs_2d_probs=True)
     assert forced_2d._calibrator_needs_2d_probs(_IdentityCal()) is True
@@ -165,7 +162,6 @@ def test_needs_2d_probs_override_wins_over_isinstance_guess():
 
 
 def test_is_venn_abers_false_when_dep_absent_or_unrelated():
-    # Lazy-import guard: an unrelated calibrator is never routed to the venn-abers branch
-    # (returns False whether or not venn_abers is installed).
+    # Lazy-import guard: an unrelated calibrator is never routed to the venn-abers branch (returns False whether or not venn_abers is installed).
     """Is venn abers false when dep absent or unrelated."""
     assert BinaryPostCalibrator._is_venn_abers(_IdentityCal()) is False

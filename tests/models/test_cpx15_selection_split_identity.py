@@ -1,9 +1,8 @@
 """CPX15 identity: GroupTimeSeriesSplit.split must yield bit-identical train/test arrays after the incremental
 train-accumulation rewrite (drop per-fold sorted(set(...)) rebuild over the growing prefix).
 
-The OLD reference recomputes sorted(set(...)) from scratch every fold; the NEW code is the live split(). Both must
-agree exactly (same int64 dtype, same values, same order) across all folds, including the interleaved-group case
-where a group's index list is not a contiguous slice, and including max_train_size slicing.
+The OLD reference recomputes sorted(set(...)) from scratch every fold; the NEW code is the live split(). Both must agree exactly (same int64 dtype, same values,
+same order) across all folds, including the interleaved-group case where a group's index list is not a contiguous slice, and including max_train_size slicing.
 """
 
 from __future__ import annotations

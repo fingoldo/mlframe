@@ -1,22 +1,19 @@
 """Correctness tests for ``_numba_polynom_optimizer.py`` (2026-07-11).
 
-This module implements a full ``@njit(parallel=True)`` port of the existing ``optimizer="random_batch"``
-strategy (batch random search + elitism + Gaussian perturbation, see ``_hermite_fe_optimise._run_random_batch_search``)
-so ``run_polynom_pair_fe`` can evaluate ALL candidate pairs in ONE ``prange``-parallel kernel call instead of
-dispatching one loky worker PROCESS per pair -- no GIL, no worker spawn, no pickling, no memmap. Its own
-docstring says as much ("This is the path the polynom-pair FE dispatch should call when
-``fe_optimizer == "numba_kernel"`` to fully eliminate joblib"), but it shipped with ZERO tests and was never
-actually wired into ``run_polynom_pair_fe``'s dispatch -- ``fe_optimizer='numba_kernel'`` only changes the
-PER-PAIR inner search strategy inside a loky-dispatched worker, it does not skip the outer loky pool.
+This module implements a full ``@njit(parallel=True)`` port of the existing ``optimizer="random_batch"`` strategy (batch random search + elitism + Gaussian
+perturbation, see ``_hermite_fe_optimise._run_random_batch_search``) so ``run_polynom_pair_fe`` can evaluate ALL candidate pairs in ONE ``prange``-parallel
+kernel call instead of dispatching one loky worker PROCESS per pair -- no GIL, no worker spawn, no pickling, no memmap. Its own docstring says as much ("This is
+the path the polynom-pair FE dispatch should call when ``fe_optimizer == "numba_kernel"`` to fully eliminate joblib"), but it shipped with ZERO tests and was
+never actually wired into ``run_polynom_pair_fe``'s dispatch -- ``fe_optimizer='numba_kernel'`` only changes the PER-PAIR inner search strategy inside a
+loky-dispatched worker, it does not skip the outer loky pool.
 
 These tests establish the missing baseline of trust before this kernel is used for anything: (1) it recovers a
 strong, unambiguous synthetic signal (proves the njit port is functionally sound, not just "doesn't crash"),
 (2) multi-pair batching (P>1, prange) gives results consistent with running each pair alone at P=1 (the
 critical thread-safety check for the RNG-stream design -- each prange iteration must be fully independent),
 (3) it reaches comparable solution QUALITY to the existing ``_run_random_batch_search`` implementation it
-mirrors (not bit-identical -- both are stochastic global optimizers with different RNG draw orders -- but
-should land in the same ballpark on a fixed budget), (4) basic robustness on degenerate inputs (constant
-column, tiny n) does not crash or return nonsense.
+mirrors (not bit-identical -- both are stochastic global optimizers with different RNG draw orders -- but should land in the same ballpark on a fixed
+budget), (4) basic robustness on degenerate inputs (constant column, tiny n) does not crash or return nonsense.
 """
 
 from __future__ import annotations
@@ -31,8 +28,7 @@ from mlframe.feature_selection.filters._numba_polynom_optimizer import (
 
 
 def _make_hermite_signal(n=4000, seed=0, n_classes=4):
-    """x_a, x_b standardised; y is a discretised strong function of (x_a * x_b) -- a signal the mul bf_id +
-    a low-degree hermite basis should recover easily."""
+    """x_a, x_b standardised; y is a discretised strong function of (x_a * x_b) -- a signal the mul bf_id + a low-degree hermite basis should recover easily."""
     rng = np.random.default_rng(seed)
     x_a = rng.standard_normal(n)
     x_b = rng.standard_normal(n)
@@ -77,9 +73,8 @@ def test_optimize_all_pairs_recovers_strong_synthetic_signal():
 
 
 def test_run_numba_kernel_search_single_pair_matches_batched_p1():
-    """run_numba_kernel_search (single-pair convenience wrapper around _run_cma_search's contract) internally
-    calls the SAME multi-pair kernel with P=1 -- verify it doesn't silently diverge from a direct P=1 call to
-    optimize_all_pairs_numba_kernel with equivalent inputs."""
+    """run_numba_kernel_search (single-pair convenience wrapper around _run_cma_search's contract) internally calls the SAME multi-pair kernel with P=1 -- verify it
+    doesn't silently diverge from a direct P=1 call to optimize_all_pairs_numba_kernel with equivalent inputs."""
     x_a, x_b, y = _make_hermite_signal(seed=2)
     X = np.column_stack([x_a, x_b])
     pair_indices = np.array([[0, 1]], dtype=np.int64)
@@ -139,10 +134,9 @@ def test_run_numba_kernel_search_single_pair_matches_batched_p1():
 
 
 def test_multi_pair_batching_is_reproducible_across_repeated_calls():
-    """Non-determinism / race-condition smoke test: the SAME call (same pre-generated RNG streams via the
-    same seed) run TWICE must give BIT-IDENTICAL results. A genuine cross-thread race in the prange loop
-    (e.g. two threads aliasing the same output row, or an accidentally-shared mutable scratch buffer) would
-    show up as run-to-run non-determinism here even though each individual run "looks" fine."""
+    """Non-determinism / race-condition smoke test: the SAME call (same pre-generated RNG streams via the same seed) run TWICE must give BIT-IDENTICAL results. A
+    genuine cross-thread race in the prange loop (e.g. two threads aliasing the same output row, or an accidentally-shared mutable scratch buffer) would show up as
+    run-to-run non-determinism here even though each individual run "looks" fine."""
     rng = np.random.default_rng(99)
     n = 3000
     cols = [rng.standard_normal(n) for _ in range(6)]
@@ -177,13 +171,11 @@ def test_multi_pair_batching_is_reproducible_across_repeated_calls():
 
 
 def test_prange_thread_isolation_given_identical_pre_generated_streams():
-    """The REAL thread-safety property: given the SAME uniform/normal RNG streams handed to the low-level
-    kernel directly (bypassing the convenience wrapper's own RNG generation, which consumes a shared
-    ``np.random.Generator`` in a P-dependent order and so is NOT expected to reproduce per-row across
-    different P -- that is a property of the wrapper's stream-slicing convenience, not of the kernel), pair
-    ``p``'s result must depend ONLY on ``uniform_streams[p]``/``normal_streams[p]`` -- running it as part of a
-    3-pair prange batch must give the IDENTICAL result to running it alone with its own stream row extracted
-    verbatim. This isolates genuine cross-thread interference from RNG-consumption-order confusion."""
+    """The REAL thread-safety property: given the SAME uniform/normal RNG streams handed to the low-level kernel directly (bypassing the convenience wrapper's own RNG
+    generation, which consumes a shared ``np.random.Generator`` in a P-dependent order and so is NOT expected to reproduce per-row across different P -- that is a
+    property of the wrapper's stream-slicing convenience, not of the kernel), pair ``p``'s result must depend ONLY on ``uniform_streams[p]``/``normal_streams[p]``
+    -- running it as part of a 3-pair prange batch must give the IDENTICAL result to running it alone with its own stream row extracted verbatim. This isolates
+    genuine cross-thread interference from RNG-consumption-order confusion."""
     from mlframe.feature_selection.filters._numba_polynom_optimizer import _optimize_all_pairs_kernel
 
     rng = np.random.default_rng(7)
@@ -264,10 +256,9 @@ def test_prange_thread_isolation_given_identical_pre_generated_streams():
 
 
 def test_comparable_quality_to_existing_random_batch_search():
-    """Not bit-identical (different implementations, different RNG draw orders for the SAME conceptual
-    algorithm), but on the same synthetic signal with a comparable trial budget, the njit kernel should not
-    land meaningfully WORSE than the existing pure-Python/numpy ``_run_random_batch_search`` it mirrors --
-    both implement the same batch-random+elitism+perturbation strategy."""
+    """Not bit-identical (different implementations, different RNG draw orders for the SAME conceptual algorithm), but on the same synthetic signal with a comparable
+    trial budget, the njit kernel should not land meaningfully WORSE than the existing pure-Python/numpy ``_run_random_batch_search`` it mirrors -- both implement
+    the same batch-random+elitism+perturbation strategy."""
     from mlframe.feature_selection.filters._hermite_fe_optimise import _run_random_batch_search
     from mlframe.feature_selection.filters.hermite_fe import _hermeval_njit
 

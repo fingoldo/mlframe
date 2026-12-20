@@ -1,16 +1,13 @@
 """biz_value test for ``feature_engineering.two_step_recency_weighted_target_encode``.
 
-The win: when an entity's true label is driven by its RECENT behavior (a feature-combo pattern used in its
-most recent events) while its older events used an unrelated random pattern (representing a prior, now-
-irrelevant behavioral era), a recency-weighted two-step aggregate recovers the entity label far better than
+The win: when an entity's true label is driven by its RECENT behavior (a feature-combo pattern used in its most recent events) while its older events used an
+unrelated random pattern (representing a prior, now-irrelevant behavioral era), a recency-weighted two-step aggregate recovers the entity label far better than
 an unweighted aggregate, which gets diluted by the older, uninformative majority of events.
 
-The second win (``causal=True``): the default (``causal=False``) aggregate is constant per entity -- every
-row of an entity, including its OLDEST rows, gets the identical full-history aggregate. Scored "as of" an
-early row (before the entity's recent, label-defining era has even happened), that constant already contains
-hindsight about the entity's future behavior -- a real deployment could never have known it at that point in
-time. ``causal=True`` restricts each row to only its own entity's PAST events, so a row scored before the
-recent era exists correctly reflects "nothing is knowable yet" instead of leaking the future answer.
+The second win (``causal=True``): the default (``causal=False``) aggregate is constant per entity -- every row of an entity, including its OLDEST rows, gets the
+identical full-history aggregate. Scored "as of" an early row (before the entity's recent, label-defining era has even happened), that constant already contains
+hindsight about the entity's future behavior -- a real deployment could never have known it at that point in time. ``causal=True`` restricts each row to only
+its own entity's PAST events, so a row scored before the recent era exists correctly reflects "nothing is knowable yet" instead of leaking the future answer.
 """
 
 from __future__ import annotations
@@ -127,9 +124,8 @@ def test_biz_val_two_step_causal_avoids_future_leakage_at_early_scoring_point():
     naive_auc = roc_auc_score(y_boundary, naive[boundary_idx])
     causal_auc = roc_auc_score(y_boundary, causal[boundary_idx])
 
-    # naive leaks the entity's not-yet-happened recent era into every earlier row (constant-per-entity
-    # aggregate), so scoring "as of" the last old-era row looks almost perfectly predictive -- impossible in
-    # real deployment, since that future hasn't occurred yet at that point in time.
+    # naive leaks the entity's not-yet-happened recent era into every earlier row (constant-per-entity aggregate), so scoring "as of" the last old-era row looks
+    # almost perfectly predictive -- impossible in real deployment, since that future hasn't occurred yet at that point in time.
     assert naive_auc > 0.85, f"expected naive (causal=False) to show hindsight leakage at the boundary row, got AUC={naive_auc:.4f}"
     # causal only sees the entity's own past (pure old-era noise) at that row, so it should be near chance.
     assert causal_auc < 0.62, f"expected causal=True to be near-chance (no future info yet) at the boundary row, got AUC={causal_auc:.4f}"

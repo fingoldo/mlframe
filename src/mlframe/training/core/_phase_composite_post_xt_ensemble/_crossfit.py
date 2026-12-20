@@ -1,9 +1,8 @@
 """Cross-fitted scoring of a stacked cross-target ensemble: weights fitted on some OOF rows, scored on the others.
 
-NNLS minimises squared error over w >= 0 and every unit vector is feasible, so a stack scored on the matrix it was fitted
-on can never lose to its best single component: the "fall back to the best single" gate could not fire for ``nnls_stack``,
-and in practice not for a lightly regularised ``linear_stack`` either. Scoring each fold with weights fitted on the other
-folds gives the gate an out-of-sample number to compare.
+NNLS minimises squared error over w >= 0 and every unit vector is feasible, so a stack scored on the matrix it was fitted on can never lose to its best single
+component: the "fall back to the best single" gate could not fire for ``nnls_stack``, and in practice not for a lightly regularised ``linear_stack`` either.
+Scoring each fold with weights fitted on the other folds gives the gate an out-of-sample number to compare.
 """
 
 from __future__ import annotations

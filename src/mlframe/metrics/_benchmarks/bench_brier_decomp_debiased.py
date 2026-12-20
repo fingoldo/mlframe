@@ -1,12 +1,10 @@
 """ACCURACY bench: plug-in Brier reliability/resolution vs debiased decomposition (per-bin sampling-noise correction).
 
-The binned Murphy/Brier decomposition ``BinnedBrier = REL - RES + UNC`` with
-``REL = sum_b w_b (conf_b - acc_b)^2`` and ``RES = sum_b w_b (acc_b - base_rate)^2`` shares the SAME positive
-per-bin Bernoulli-noise bias that inflates the plug-in ECE (qual-1). Within each bin ``acc_b`` is a noisy estimate
-of the bin's true positive rate, so ``E[(conf_b - acc_b)^2] = (conf_b - true_acc_b)^2 + Var(acc_b)`` -- the
-reliability term is overstated by ``sum_b w_b Var(acc_b)``. A PERFECTLY CALIBRATED model has true REL 0 yet the
-plug-in REL is strictly positive and grows with nbins. RES carries an equal-magnitude inflation of the bin-accuracy
-spread.
+The binned Murphy/Brier decomposition ``BinnedBrier = REL - RES + UNC`` with ``REL = sum_b w_b (conf_b - acc_b)^2`` and ``RES = sum_b w_b (acc_b -
+base_rate)^2`` shares the SAME positive per-bin Bernoulli-noise bias that inflates the plug-in ECE (qual-1). Within each bin ``acc_b`` is a noisy estimate of
+the bin's true positive rate, so ``E[(conf_b - acc_b)^2] = (conf_b - true_acc_b)^2 + Var(acc_b)`` -- the reliability term is overstated by ``sum_b w_b
+Var(acc_b)``. A PERFECTLY CALIBRATED model has true REL 0 yet the plug-in REL is strictly positive and grows with nbins. RES carries an equal-magnitude
+inflation of the bin-accuracy spread.
 
 Debiased estimator (Broecker 2009, "Reliability, sufficiency, and the decomposition of proper scores", QJRMS):
 subtract the unbiased within-bin variance ``Var(acc_b) = acc_b*(1-acc_b)/(n_b-1)`` from BOTH the REL term (clamp >=0)

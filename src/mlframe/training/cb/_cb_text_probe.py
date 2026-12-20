@@ -1,12 +1,10 @@
 """Find, BEFORE the real fit, which text columns CatBoost cannot build a dictionary from.
 
-CatBoost's text estimator raises ``Dictionary size is 0`` when a column's tokens all get filtered out of its
-vocabulary, and the raise kills the whole fit -- not just that column. A production run lost a 40-second fit
-this way and then silently retried with NO text features at all, so five deliberately promoted columns
-stopped contributing.
+CatBoost's text estimator raises ``Dictionary size is 0`` when a column's tokens all get filtered out of its vocabulary, and the raise kills the whole fit --
+not just that column. A production run lost a 40-second fit this way and then silently retried with NO text features at all, so five deliberately promoted
+columns stopped contributing.
 
-The condition is NOT "too few non-null samples", which is what the old failure message asserted. Measured
-against CatBoost 1.2.10:
+The condition is NOT "too few non-null samples", which is what the old failure message asserted. Measured against CatBoost 1.2.10:
 
 ===========================================  ========
 column shape                                 result
@@ -19,14 +17,11 @@ column shape                                 result
 400 non-null rows, 400 distinct tokens       raises
 ===========================================  ========
 
-So it depends on the token structure (how many tokens a row carries, and how their document frequencies land
-against CatBoost's own vocabulary filters) in a way no simple row-count rule predicts -- and the exact filter
-is CatBoost's internal business, free to change between versions. Rather than re-derive it, this probes the
-installed CatBoost directly: a 1-iteration fit per candidate column, which either builds the dictionary or
-raises exactly as the real fit would.
+So it depends on the token structure (how many tokens a row carries, and how their document frequencies land against CatBoost's own vocabulary filters) in a way
+no simple row-count rule predicts -- and the exact filter is CatBoost's internal business, free to change between versions. Rather than re-derive it, this
+probes the installed CatBoost directly: a 1-iteration fit per candidate column, which either builds the dictionary or raises exactly as the real fit would.
 
-Probing is cheap against what it prevents: a couple of seconds per column versus a failed multi-minute fit
-plus the silent loss of every text feature.
+Probing is cheap against what it prevents: a couple of seconds per column versus a failed multi-minute fit plus the silent loss of every text feature.
 """
 
 from __future__ import annotations
@@ -39,9 +34,8 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-# Rows the probe fits on. A sample can only SHRINK a token's document frequency, so a column that builds a
-# dictionary on the sample builds one on the full data too -- the probe errs toward keeping a column, never
-# toward passing one that then crashes the real fit.
+# Rows the probe fits on. A sample can only SHRINK a token's document frequency, so a column that builds a dictionary on the sample builds one on the full data
+# too -- the probe errs toward keeping a column, never toward passing one that then crashes the real fit.
 PROBE_MAX_ROWS: int = 200_000
 # The marker CatBoost uses for this failure. Any other error means the probe itself is broken (a bad frame, a
 # missing dependency), which must not be read as "this column is unusable".
@@ -85,9 +79,8 @@ def unusable_text_features(
 ) -> Dict[str, str]:
     """``{column: reason}`` for every text column the installed CatBoost would raise on.
 
-    Each candidate is probed ALONE, because CatBoost reports the failure for the fit as a whole and names no
-    column -- probing them together would only reproduce the original ambiguity that made the old handler drop
-    all five columns when one was at fault.
+    Each candidate is probed ALONE, because CatBoost reports the failure for the fit as a whole and names no column -- probing them together would only reproduce
+    the original ambiguity that made the old handler drop all five columns when one was at fault.
     """
     cols = [c for c in (text_features or []) if c]
     if not cols:
@@ -157,16 +150,14 @@ def usable_text_features(df: Any, y: Any, text_features: Sequence[str], *, verbo
 def unigram_text_processing() -> dict:
     """CatBoost ``text_processing`` that tokenizes into UNIGRAMS instead of the default bigrams.
 
-    This is the actual remedy for ``Dictionary size is 0``, and it recovers the columns rather than discarding
-    them. CatBoost's default text pipeline builds a word-BIGRAM dictionary, so a column whose rows hold a
-    single token (a country code, a tag, a language, an id-like blob) can never contribute one bigram and its
+    This is the actual remedy for ``Dictionary size is 0``, and it recovers the columns rather than discarding them. CatBoost's default text pipeline builds a
+    word-BIGRAM dictionary, so a column whose rows hold a single token (a country code, a tag, a language, an id-like blob) can never contribute one bigram and its
     dictionary comes out empty -- which aborts the whole fit, not just that column.
 
     Measured against CatBoost 1.2.10 on a column of one token per row, each token present in ~120 of 600 rows:
-    the default processing raises, the same data under a unigram dictionary fits. On a frame mixing that column
-    with a three-token-per-row one, unigrams serve both; declaring unigrams AND bigrams together does not,
-    because the bigram dictionary is still empty for the single-token column and any empty dictionary aborts
-    the fit.
+    the default processing raises, the same data under a unigram dictionary fits. On a frame mixing that column with a three-token-per-row one, unigrams serve both;
+    declaring unigrams AND bigrams together does not, because the bigram dictionary is still empty for the single-token column and any empty dictionary aborts the
+    fit.
 
     Unigrams are a strictly weaker representation for genuinely multi-word text, so this is applied as a
     RESCUE after the default has already failed -- never preemptively.
@@ -245,10 +236,9 @@ __all__ = [
 def single_token_text_features(df: Any, text_features: Optional[Sequence[str]], *, sample_rows: int = 20_000) -> List[str]:
     """Names among ``text_features`` whose sampled rows never carry two whitespace-separated tokens.
 
-    CatBoost's DEFAULT text processing builds word BIGRAMS, and a column with one token per row can never
-    produce one, which empties the dictionary and aborts the whole fit. The existing recovery probes that by
-    FITTING, which means the suite first pays a full doomed fit -- 44.99s on a 2.4M-row production frame --
-    before it learns something a string scan answers in milliseconds.
+    CatBoost's DEFAULT text processing builds word BIGRAMS, and a column with one token per row can never produce one, which empties the dictionary and aborts the
+    whole fit. The existing recovery probes that by FITTING, which means the suite first pays a full doomed fit -- 44.99s on a 2.4M-row production frame -- before
+    it learns something a string scan answers in milliseconds.
 
     Deliberately conservative: it reports a column only when NOT ONE sampled row has two tokens. A column that
     is mostly single-token but occasionally longer can still build a dictionary, so it is left to the fit.
@@ -270,8 +260,7 @@ def single_token_text_features(df: Any, text_features: Optional[Sequence[str]], 
                 if v is None:
                     continue
                 text = str(v)
-                # ``split()`` on the default separator collapses runs of whitespace, which is the same
-                # tokenisation CatBoost's default word dictionary applies.
+                # ``split()`` on the default separator collapses runs of whitespace, which is the same tokenisation CatBoost's default word dictionary applies.
                 if len(text.split()) > 1:
                     found_multi = True
                     break

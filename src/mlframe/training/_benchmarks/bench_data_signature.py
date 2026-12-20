@@ -1,9 +1,8 @@
 """Benchmark for ``data_signature`` (composite_cache.py).
 
-Audit D P0-1/P0-2 (2026-05-18) replaced the per-column full-frame ``to_numpy()`` materialisation
-with a single polars ``select`` for min/max/null across all columns + ``col.gather(sample_idx)``
-for the per-column sample bytes. This benchmark compares the legacy per-col-materialisation path
-against the current ``data_signature`` implementation on a synthetic 200-column × 1M-row frame.
+Audit D P0-1/P0-2 (2026-05-18) replaced the per-column full-frame ``to_numpy()`` materialisation with a single polars ``select`` for min/max/null across all
+columns + ``col.gather(sample_idx)`` for the per-column sample bytes. This benchmark compares the legacy per-col-materialisation path against the current
+``data_signature`` implementation on a synthetic 200-column × 1M-row frame.
 
 Run:
 
@@ -43,10 +42,9 @@ def _legacy_data_signature(
 ) -> str:
     """Pre-fix path: full-column ``to_numpy()`` per column, then index into the sample.
 
-    Kept inline only for the speedup comparison; production code never used to call this directly
-    -- the inline loop sat inside ``data_signature``. We re-create the byte format closely enough
-    for an apples-to-apples wall-clock comparison; digest values are intentionally not asserted
-    equal because that is precisely the perf regression being measured.
+    Kept inline only for the speedup comparison; production code never used to call this directly -- the inline loop sat inside ``data_signature``. We re-create the
+    byte format closely enough for an apples-to-apples wall-clock comparison; digest values are intentionally not asserted equal because that is precisely the perf
+    regression being measured.
     """
     n_rows = len(df)
     rng = np.random.default_rng(random_state)

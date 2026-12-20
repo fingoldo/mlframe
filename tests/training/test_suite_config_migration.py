@@ -1,11 +1,9 @@
 """Verify the 2026-04-27 train_mlframe_models_suite signature migration.
 
-The user explicitly waived back-compat. These tests assert the breaking
-changes hold:
+The user explicitly waived back-compat. These tests assert the breaking changes hold:
 - `init_common_params` kwarg deleted from the suite signature
-- 9 orphan top-level kwargs (data_dir/models_dir/save_charts/outlier_detector/
-  od_val_set/use_mrmr_fs/mrmr_kwargs/rfecv_models/custom_pre_pipelines)
-  deleted; each migrated to a typed config
+- 9 orphan top-level kwargs (data_dir/models_dir/save_charts/outlier_detector/ od_val_set/use_mrmr_fs/mrmr_kwargs/rfecv_models/custom_pre_pipelines) deleted;
+  each migrated to a typed config
 - 6 model-selection kwargs intentionally KEPT at the top level
 """
 
@@ -26,8 +24,7 @@ from mlframe.training import (
 
 @pytest.fixture(scope="session")
 def suite_params():
-    # Session-scoped: inspecting a function signature is pure introspection,
-    # idempotent across the whole session.
+    # Session-scoped: inspecting a function signature is pure introspection, idempotent across the whole session.
     """Suite params."""
     return set(inspect.signature(train_mlframe_models_suite).parameters)
 
@@ -55,9 +52,8 @@ class TestRemovedKwargs:
         assert kwarg not in suite_params, f"`{kwarg}` should have been removed from train_mlframe_models_suite in the 2026-04-27 refactor"
 
     def test_typeerror_when_calling_with_removed_kwarg(self):
-        # Pass a removed kwarg via **kwargs (so the file doesn't parse-time-fail
-        # on a literal that the migration grep would flag) to confirm Python
-        # raises TypeError before any work runs.
+        # Pass a removed kwarg via **kwargs (so the file doesn't parse-time-fail on a literal that the migration grep would flag) to confirm Python raises TypeError
+        # before any work runs.
         """Typeerror when calling with removed kwarg."""
         legacy_kwargs = {"init_common_params": {"show_perf_chart": False}}
         with pytest.raises(TypeError) as exc_info:

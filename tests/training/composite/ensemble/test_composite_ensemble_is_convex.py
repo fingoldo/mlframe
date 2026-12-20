@@ -1,13 +1,11 @@
 """Regressions for findings #6 (is_convex flag) and #7 (NNLS no-renormalise).
 
 F6: ``from_linear_stack`` historically bypassed the sum=1 invariant by
-mutating ``instance.weights`` after construction. Downstream code asserting
-sum=1 misbehaved silently. Mark non-convex via the new ``is_convex`` attribute
-so consumers can gate the invariant explicitly.
+mutating ``instance.weights`` after construction. Downstream code asserting sum=1 misbehaved silently. Mark non-convex via the new ``is_convex`` attribute so
+consumers can gate the invariant explicitly.
 
 F7: ``from_nnls_stack`` normalised NNLS weights to sum=1 after the fit. The
-deployed predictor then differed from the one NNLS solved for (and the gate
-evaluated). Fix: keep the raw NNLS weights, mark is_convex=False.
+deployed predictor then differed from the one NNLS solved for (and the gate evaluated). Fix: keep the raw NNLS weights, mark is_convex=False.
 """
 
 from __future__ import annotations
@@ -48,8 +46,7 @@ def test_from_linear_stack_is_convex_false():
         ridge_alpha=1.0,
     )
     assert ens.is_convex is False, "linear_stack must not be marked convex"
-    # Weights are the Ridge coefficients; do NOT assume sum=1.
-    # We don't pin a specific value here -- just that the invariant is OFF.
+    # Weights are the Ridge coefficients; do NOT assume sum=1. We don't pin a specific value here -- just that the invariant is OFF.
 
 
 def test_from_nnls_stack_is_convex_false():
@@ -67,9 +64,8 @@ def test_from_nnls_stack_is_convex_false():
 def test_from_nnls_stack_weights_not_post_normalised():
     """F7: deployed weights must equal NNLS's raw output, not the renormalised version.
 
-    Pre-fix the constructor divided weights by their sum, so the deployed model used
-    w/sum(w) instead of w. We re-run NNLS on the same matrix and assert equality with
-    the stored weights (no renormalisation in between).
+    Pre-fix the constructor divided weights by their sum, so the deployed model used w/sum(w) instead of w. We re-run NNLS on the same matrix and assert equality
+    with the stored weights (no renormalisation in between).
     """
     from scipy.optimize import nnls
 
@@ -84,8 +80,7 @@ def test_from_nnls_stack_weights_not_post_normalised():
     finite = np.isfinite(y) & np.all(np.isfinite(preds), axis=1)
     w_ref, _ = nnls(preds[finite], y[finite])
     np.testing.assert_allclose(ens.weights, w_ref, rtol=1e-9, atol=1e-9)
-    # If the bug was present, ens.weights would be w_ref / w_ref.sum(); the fixture's raw NNLS weights do not sum to 1,
-    # so the two are distinguishable.
+    # If the bug was present, ens.weights would be w_ref / w_ref.sum(); the fixture's raw NNLS weights do not sum to 1, so the two are distinguishable.
     assert w_ref.sum() > 0
     assert not np.isclose(w_ref.sum(), 1.0)
     assert not np.allclose(ens.weights, w_ref / w_ref.sum()), "weights look renormalised; F7 regression"

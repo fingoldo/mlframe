@@ -12,6 +12,11 @@ from mlframe.utils.log_throttle import log_throttle
 
 from ._fe_execution_log import note_ktc as _note_ktc
 
+def scaled_rows(n: int, k: int, *, width: int) -> int:
+    """The row count of a ``width``-column sweep block that holds as many cells as ``n x k`` (a sweep over rows stands for any shape of the same work)."""
+    return max(1, (int(n) * int(k)) // int(width))
+
+
 def device_from_rows(n_samples: int, min_rows: int) -> str:
     """``"device"`` when ``n_samples`` reaches ``min_rows`` (the measured crossover of the kernel), else ``"host"``."""
     return "device" if int(n_samples) >= int(min_rows) else "host"
@@ -63,7 +68,8 @@ def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pair
 
     The returned function takes the row count (``pairs=True``: the row count and the pair count, the work being their product) and answers whether the device runs: never when the GPU is
     globally disabled; ``env`` (``0`` / ``1``) forces a side; else the per-host tuning cache; else the owner's ``DEVICE_FALLBACK_ROWS`` floor. ``_SPEC`` and the floor are read from the
-    owner at call time, so a test or an operator replacing them takes effect. A failing ``choose`` is logged once per owner (throttled WARNING, with ``label``) and the floor decides."""
+    owner at call time, so a test or an operator replacing them takes effect. A failing ``choose`` is logged once per owner (throttled WARNING, with ``label``) and the floor decides.
+    """
     import os
 
     logger = logging.getLogger(owner)
@@ -94,7 +100,8 @@ def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pair
 
         def pair_device_chosen(n: int, n_pairs: int, *, operands: Any = None, data_in_residency: "str | None" = None, data_out_residency: "str | None" = None) -> bool:
             """Whether ``n_pairs`` pairs over ``n`` rows are scored on the device (the work is rows x pairs); the keyword placement (the live arrays as ``operands``, or the named residencies) picks the
-            scenario the data is in, host / host when none is given. Like the rows chooser: never when the GPU is globally disabled, and ``env`` (``0`` / ``1``) forces a side."""
+            scenario the data is in, host / host when none is given. Like the rows chooser: never when the GPU is globally disabled, and ``env`` (``0`` / ``1``) forces a side.
+            """
             from ._gpu_policy import gpu_globally_disabled
 
             if gpu_globally_disabled():
@@ -173,7 +180,8 @@ def host_device_sweep(owner: str, host: Any, device: Any, *, repeats: int = 3, r
     ``kernel_tuner`` takes for the entry): ``residency="auto"`` (the default, needs cupy) places the module's inputs on the device for the device-resident scenarios by itself, hands the host
     callable host copies of them (the read-back is part of what a host kernel costs on data that lives on the device), hands the device callable the device arrays (and, if it cannot take them,
     host copies: a pessimistic time, never an error) and converts the results to the side the scenario names. ``residency=True`` is the explicit contract: the module defines
-    ``_sweep_place(inputs, residency)`` and both callables take ``data_out_residency=`` and return their result in that placement as a host-comparable value. ``residency=False`` keeps the host-only sweep."""
+    ``_sweep_place(inputs, residency)`` and both callables take ``data_out_residency=`` and return their result in that placement as a host-comparable value. ``residency=False`` keeps the host-only sweep.
+    """
     explicit = residency is True
     automatic = residency == "auto" and _cupy_usable()
 
@@ -246,7 +254,8 @@ def residency_report(owner: str, *, repeats: int = 3) -> list:
 
     ``owner`` (pass ``__name__``) defines ``_SWEEP_ROWS``, ``_sweep_inputs``, ``_sweep_host``, ``_sweep_device`` and, for the scenarios beyond host-in / host-out, ``_SWEEP_RESIDENCIES``
     (a list of ``(in, out)`` pairs) and ``_sweep_place(inputs, residency)`` which puts the inputs where the scenario says (outside the timing). The transfer share is
-    ``1 - device_time(device, device) / device_time(host, host)`` when both scenarios are declared, else ``None``. Rows are dicts: ``n_samples``, ``scenario``, ``host_s``, ``device_s``, ``transfer_share``."""
+    ``1 - device_time(device, device) / device_time(host, host)`` when both scenarios are declared, else ``None``. Rows are dicts: ``n_samples``, ``scenario``, ``host_s``, ``device_s``, ``transfer_share``.
+    """
     import time
 
     module = sys.modules[owner]
@@ -303,6 +312,40 @@ def _main(argv: "list[str] | None" = None) -> int:
         share = "n/a" if row["transfer_share"] is None else f"{row['transfer_share']:.2f}"
         _sys.stdout.write(f"n={row['n_samples']:>10}  scenario={row['scenario']}  host_s={row['host_s']}  device_s={row['device_s']:.6f}  transfer_share={share}" + chr(10))
     return 0
+
+
+def strict_host_device_grid(host: Callable[..., Any], device: Callable[..., Any], axes: "dict[str, list]", sweep_inputs: Callable[[dict], tuple]) -> list:
+    """Time ``host`` and ``device`` over the grid ``axes`` (three repeats, the host as reference); the device must agree with it to the summation order (rtol 1e-9, atol 1e-12)."""
+    from pyutilz.dev.benchmarking import sweep_backend_grid
+
+    return list(
+        sweep_backend_grid(
+            {"host": host, "device": device},
+            {name: list(values) for name, values in axes.items()},
+            sweep_inputs,
+            reference="host",
+            repeats=3,
+            equiv_rtol=1e-9,
+            equiv_atol=1e-12,
+        )
+    )
+
+
+def fit_sweep_pair(
+    pack: Callable[[Any], np.ndarray], host_fit: Callable[..., Any], device_fit: Callable[..., Any], *fit_args: Any
+) -> "tuple[Callable[..., np.ndarray], Callable[..., np.ndarray]]":
+    """``(sweep_host, sweep_device)`` callbacks of a solver twin for :func:`host_device_sweep`: the host fit of the arrays (as numpy) and the device fit of the arrays as placed,
+    each called with ``fit_args`` after the data and flattened by ``pack``."""
+
+    def sweep_host(X: np.ndarray, y: np.ndarray) -> np.ndarray:
+        """The host fit."""
+        return pack(host_fit(np.asarray(X), np.asarray(y), *fit_args))
+
+    def sweep_device(X: Any, y: Any) -> np.ndarray:
+        """The device fit of the arrays as placed, returned on the host."""
+        return pack(device_fit(X, y, *fit_args))
+
+    return sweep_host, sweep_device
 
 
 if __name__ == "__main__":

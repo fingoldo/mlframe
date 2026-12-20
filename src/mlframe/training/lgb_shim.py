@@ -1,67 +1,48 @@
 """
-LightGBM classifier/regressor shim that reuses ``lightgbm.Dataset`` across
-consecutive ``.fit()`` calls on the same feature matrix.
+LightGBM classifier/regressor shim that reuses ``lightgbm.Dataset`` across consecutive ``.fit()`` calls on the same feature matrix.
 
 Why
 ---
-Mirror of ``mlframe.training.xgb_shim``. The 2026-04-24 prod log captured
-the same multi-build cost on the LightGBM side: ``LGBMClassifier.fit(X, y,
-sample_weight=w)`` constructs a fresh ``lightgbm.Dataset`` for every
-weight-schema swap on the same feature matrix, and the ``Dataset.construct()``
-call (binning + histogram setup) is the expensive part. With multi-target
-/ multi-weight sweeps that's repeated work on identical bytes.
+Mirror of ``mlframe.training.xgb_shim``. The 2026-04-24 prod log captured the same multi-build cost on the LightGBM side: ``LGBMClassifier.fit(X, y,
+sample_weight=w)`` constructs a fresh ``lightgbm.Dataset`` for every weight-schema swap on the same feature matrix, and the ``Dataset.construct()`` call
+(binning + histogram setup) is the expensive part. With multi-target / multi-weight sweeps that's repeated work on identical bytes.
 
-The native ``lightgbm.train(params, train_set)`` API accepts a pre-built
-``Dataset`` and ``Dataset.set_label(y)`` / ``Dataset.set_weight(w)`` mutate
-the binned dataset in place (verified 2026-05-08 against LightGBM 4.x).
-The blocker is sklearn-side: ``LGBMClassifier.fit(X, y)`` validates ``X``
-through ``_validate_data`` and rebuilds the Dataset every call -- so we
-cannot ``.fit(train_set, ...)`` directly even when our cache holds it
-ready. Our upstream PR for ``Dataset`` support in the sklearn interface
-is pending; until it lands we route through this shim.
+The native ``lightgbm.train(params, train_set)`` API accepts a pre-built ``Dataset`` and ``Dataset.set_label(y)`` / ``Dataset.set_weight(w)`` mutate the binned
+dataset in place (verified 2026-05-08 against LightGBM 4.x). The blocker is sklearn-side: ``LGBMClassifier.fit(X, y)`` validates ``X`` through
+``_validate_data`` and rebuilds the Dataset every call -- so we cannot ``.fit(train_set, ...)`` directly even when our cache holds it ready. Our upstream PR for
+``Dataset`` support in the sklearn interface is pending; until it lands we route through this shim.
 
 This module subclasses ``LGBMClassifier`` / ``LGBMRegressor`` and:
-  * overrides ``.fit()`` to (a) build a ``Dataset`` once for a given
-    (id(X), columns, shape, categorical_feature) signature, (b) on
-    subsequent fits with the same signature swap label/weight in place,
+  * overrides ``.fit()`` to (a) build a ``Dataset`` once for a given (id(X), columns, shape, categorical_feature) signature, (b) on subsequent fits with the same
+    signature swap label/weight in place,
     (c) call ``lightgbm.train()`` natively with the cached Dataset,
     (d) attach the resulting ``Booster`` to ``self._Booster`` so the
-    inherited ``predict`` / ``predict_proba`` / ``feature_importances_``
-    keep working;
-  * exposes public ``set_label(y)`` / ``set_weight(w)`` that mutate
-    the cached Dataset without a rebuild -- useful for callers that
-    drive their own lgb-train loop.
+    inherited ``predict`` / ``predict_proba`` / ``feature_importances_`` keep working;
+  * exposes public ``set_label(y)`` / ``set_weight(w)`` that mutate the cached Dataset without a rebuild -- useful for callers that drive their own lgb-train
+    loop.
 
 Drop-in compatibility
 ---------------------
 The shim is a *subclass* of ``LGBMClassifier`` / ``LGBMRegressor``, so:
   * ``isinstance(model, LGBMClassifier)`` checks downstream still pass;
-  * ``get_params()`` / ``set_params()`` / ``sklearn.base.clone()`` work
-    via the inherited sklearn-estimator protocol -- and clone produces
-    a fresh instance with an empty cache (the right thing);
-  * ``predict``, ``predict_proba``, ``feature_importances_``,
-    ``feature_names_in_``, ``n_features_in_`` are inherited and
-    dispatch through the ``_Booster`` we attach.
+  * ``get_params()`` / ``set_params()`` / ``sklearn.base.clone()`` work via the inherited sklearn-estimator protocol -- and clone produces a fresh instance with
+    an empty cache (the right thing);
+  * ``predict``, ``predict_proba``, ``feature_importances_``, ``feature_names_in_``, ``n_features_in_`` are inherited and dispatch through the ``_Booster`` we
+    attach.
 
 Deprecation path
 ----------------
-Once https://github.com/microsoft/LightGBM/pull/<TBD> lands and ships in
-a stable LightGBM release that accepts ``LGBMClassifier.fit(X=Dataset)``
-natively, this shim becomes obsolete. Migration:
+Once https://github.com/microsoft/LightGBM/pull/<TBD> lands and ships in a stable LightGBM release that accepts ``LGBMClassifier.fit(X=Dataset)`` natively, this
+shim becomes obsolete. Migration:
 
-  1. In ``mlframe/training/trainer.py::_configure_lightgbm_params``,
-     replace ``LGBMClassifierWithDatasetReuse`` with ``LGBMClassifier``
-     (and same for the regressor).
-  2. Adapt the cache code in trainer.py to call LGB's native fit
-     directly with a pre-built ``Dataset`` (mirror of the existing
-     ``_CB_POOL_CACHE`` path for CatBoost).
-  3. Delete this file and its test counterpart
-     ``tests/training/test_lgb_dataset_reuse_shim.py``.
+  1. In ``mlframe/training/trainer.py::_configure_lightgbm_params``, replace ``LGBMClassifierWithDatasetReuse`` with ``LGBMClassifier`` (and same for the
+     regressor).
+  2. Adapt the cache code in trainer.py to call LGB's native fit directly with a pre-built ``Dataset`` (mirror of the existing ``_CB_POOL_CACHE`` path for
+     CatBoost).
+  3. Delete this file and its test counterpart ``tests/training/test_lgb_dataset_reuse_shim.py``.
 
-Until then the shim is the only practical way to get Dataset reuse out
-of the sklearn-LGBM wrapper without monkey-patching LGBMClassifier
-globally (the latter would affect non-mlframe callers in the same
-process).
+Until then the shim is the only practical way to get Dataset reuse out of the sklearn-LGBM wrapper without monkey-patching LGBMClassifier globally (the latter
+would affect non-mlframe callers in the same process).
 """
 
 from __future__ import annotations
@@ -79,21 +60,16 @@ _VAL_CACHE_LOCK = threading.Lock()  # one step for the test and the write of an 
 
 logger = logging.getLogger(__name__)
 
-# macOS-only: LightGBM's Dataset construction opens an OpenMP parallel region
-# (via __kmpc_fork_call) whose thread-pool initialisation crashes inside
-# libomp.dylib itself (EXC_BAD_ACCESS in __kmp_suspend_initialize_thread) --
-# confirmed a fault in libomp, not in LightGBM's or mlframe's own code, and
-# confirmed NOT specific to any one libomp version (both 22.1.8 and 23.1.0
-# reproduce it; see audits/ci_review_2026-09-08/_TRACKER.md, X5). No known
-# libomp fix exists, so LightGBM is forced single-threaded on this platform
-# by default -- serial init never opens the parallel region that crashes.
-# Escape hatch for a host/libomp build that doesn't hit this fault.
+# macOS-only: LightGBM's Dataset construction opens an OpenMP parallel region (via __kmpc_fork_call) whose thread-pool initialisation crashes inside libomp.dylib
+# itself (EXC_BAD_ACCESS in __kmp_suspend_initialize_thread) -- confirmed a fault in libomp, not in LightGBM's or mlframe's own code, and confirmed NOT specific
+# to any one libomp version (both 22.1.8 and 23.1.0 reproduce it; see audits/ci_review_2026-09-08/_TRACKER.md, X5). No known libomp fix exists, so LightGBM is
+# forced single-threaded on this platform by default -- serial init never opens the parallel region that crashes. Escape hatch for a host/libomp build that
+# doesn't hit this fault.
 def _macos_lgb_force_serial() -> bool:
     """True on macOS unless ``MLFRAME_LGB_MACOS_ALLOW_MULTITHREAD`` opts out.
 
-    Evaluated per call, not once at import, so the answer follows the platform and environment of the moment and
-    nothing has to reload this module (a reload mints new class objects, and a model pickled afterwards then carries
-    them by value, which the restricted loader refuses).
+    Evaluated per call, not once at import, so the answer follows the platform and environment of the moment and nothing has to reload this module (a reload mints
+    new class objects, and a model pickled afterwards then carries them by value, which the restricted loader refuses).
     """
     if _sys.platform != "darwin":
         return False
@@ -101,11 +77,9 @@ def _macos_lgb_force_serial() -> bool:
 
 
 if _macos_lgb_force_serial():
-    # LightGBM's own ``num_threads``/``n_jobs`` config does not gate every internal call site
-    # (round 9, audits/ci_review_2026-09-08/_TRACKER.md, X5: the crash still reproduced with the
-    # estimator's own n_jobs=1). The real fix is the OS env var set at ``import mlframe`` time
-    # (mlframe/__init__.py's ``_autoconfigure_macos_omp_threads``, which runs before this module
-    # can even be reached -- Python always executes the parent package's __init__ first). These
+    # LightGBM's own ``num_threads``/``n_jobs`` config does not gate every internal call site (round 9, audits/ci_review_2026-09-08/_TRACKER.md, X5: the crash still
+    # reproduced with the estimator's own n_jobs=1). The real fix is the OS env var set at ``import mlframe`` time (mlframe/__init__.py's
+    # ``_autoconfigure_macos_omp_threads``, which runs before this module can even be reached -- Python always executes the parent package's __init__ first). These
     # setdefault calls are pure belt-and-suspenders for the same two vars, harmless if already set.
     _os.environ.setdefault("OMP_NUM_THREADS", "1")
     _os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
@@ -114,12 +88,9 @@ if _macos_lgb_force_serial():
 def lgb_default_n_jobs(requested: int | None) -> int:
     """Resolve the ``n_jobs`` LightGBM should actually run with.
 
-    Every LGBMClassifier/LGBMRegressor construction site in this package
-    (the dataset-reuse shim here, and the plain-lightgbm sites in
-    ``_helpers_training_configs.py`` / ``_trainer_configure.py``) must route
-    its ``n_jobs`` through this function rather than passing ``-1`` or
-    ``os.cpu_count()`` straight through, so the macOS libomp mitigation
-    above applies everywhere LightGBM is constructed, not just here.
+    Every LGBMClassifier/LGBMRegressor construction site in this package (the dataset-reuse shim here, and the plain-lightgbm sites in
+    ``_helpers_training_configs.py`` / ``_trainer_configure.py``) must route its ``n_jobs`` through this function rather than passing ``-1`` or ``os.cpu_count()``
+    straight through, so the macOS libomp mitigation above applies everywhere LightGBM is constructed, not just here.
     """
     if _macos_lgb_force_serial():
         return 1
@@ -174,16 +145,11 @@ from ._lgb_shim_fit_steps import (
 
 
 def lgb_dataset_reuse_capable() -> bool:
-    """True iff the installed LightGBM has ``set_label`` / ``set_weight``
-    on ``Dataset`` -- the two C++ mutators the shim relies on.
+    """True iff the installed LightGBM has ``set_label`` / ``set_weight`` on ``Dataset`` -- the two C++ mutators the shim relies on.
 
-    LightGBM >= 3.x has them. Returned as a runtime probe rather than a
-    version-string compare so a future build with the methods removed
-    or renamed is detected directly. Kept in this module (not the
-    ``_lgb_shim_helpers`` sibling) because it reads THIS module's own
-    ``_LGB_AVAILABLE``/``lgb`` globals -- tests monkeypatch those
-    directly on ``lgb_shim``, and a moved copy reading a sibling
-    module's separate globals would silently stop honouring the patch.
+    LightGBM >= 3.x has them. Returned as a runtime probe rather than a version-string compare so a future build with the methods removed or renamed is detected
+    directly. Kept in this module (not the ``_lgb_shim_helpers`` sibling) because it reads THIS module's own ``_LGB_AVAILABLE``/``lgb`` globals -- tests monkeypatch
+    those directly on ``lgb_shim``, and a moved copy reading a sibling module's separate globals would silently stop honouring the patch.
     """
     if not _LGB_AVAILABLE:
         return False
@@ -194,35 +160,24 @@ def lgb_dataset_reuse_capable() -> bool:
 # ---------------------------------------------------------------------
 
 class _DatasetReuseMixin:
-    """Implements the override-fit + cache logic. Concrete subclasses
-    just bind it to ``LGBMClassifier`` or ``LGBMRegressor``.
+    """Implements the override-fit + cache logic. Concrete subclasses just bind it to ``LGBMClassifier`` or ``LGBMRegressor``.
 
     Cache state lives on the instance (not module-global) so:
-      * sklearn.clone() produces a fresh instance with empty cache
-        (correct: cloned model should not silently inherit data);
-      * concurrent training across multiple shims in one process
-        doesn't share state.
+      * sklearn.clone() produces a fresh instance with empty cache (correct: cloned model should not silently inherit data);
+      * concurrent training across multiple shims in one process doesn't share state.
     """
 
-    # Type stubs for static checkers -- actual init runs in subclass via
-    # super().__init__().
+    # Type stubs for static checkers -- actual init runs in subclass via super().__init__().
     _cached_train_dataset: Any | None
     _cached_train_key: tuple | None
-    # Per-eval-set-content val Dataset cache (NOT a single slot): a fit() call with
-    # N eval_set entries needs N simultaneously-cached val Datasets, one per distinct
-    # val_key. A single _cached_val_dataset/_cached_val_key pair gets overwritten by
-    # every loop iteration, so only the LAST eval-set entry from the LAST fit() call
+    # Per-eval-set-content val Dataset cache (NOT a single slot): a fit() call with N eval_set entries needs N simultaneously-cached val Datasets, one per distinct
+    # val_key. A single _cached_val_dataset/_cached_val_key pair gets overwritten by every loop iteration, so only the LAST eval-set entry from the LAST fit() call
     # ever hits.
     _cached_val_datasets: "_OrderedDict[tuple, Any]"
 
-    # Names of cache attributes. Listed once so ``__getstate__`` /
-    # ``clear_cache`` / the forward-/backward-transfer blocks in
-    # ``core.py`` stay in sync. Two groups: ``_CACHE_POINTER_ATTRS``
-    # are the heavyweight C++-backed Dataset objects (unpicklable when
-    # constructed, costly in RAM), ``_CACHE_KEY_ATTRS`` are the
-    # lightweight tuple signatures that guard them. The val-side
-    # multi-slot dict (``_cached_val_datasets``) is handled separately
-    # since it isn't a single pointer/key pair.
+    # Names of cache attributes. Listed once so ``__getstate__`` / ``clear_cache`` / the forward-/backward-transfer blocks in ``core.py`` stay in sync. Two groups:
+    # ``_CACHE_POINTER_ATTRS`` are the heavyweight C++-backed Dataset objects (unpicklable when constructed, costly in RAM), ``_CACHE_KEY_ATTRS`` are the lightweight
+    # tuple signatures that guard them. The val-side multi-slot dict (``_cached_val_datasets``) is handled separately since it isn't a single pointer/key pair.
     _CACHE_POINTER_ATTRS: tuple = ("_cached_train_dataset",)
     _CACHE_KEY_ATTRS: tuple = ("_cached_train_key",)
     _VAL_DATASET_SLOTS_CAP: int = 8
@@ -237,40 +192,30 @@ class _DatasetReuseMixin:
     # Pickle / joblib round-trip -- strip cached Dataset on save
     # ------------------------------------------------------------------
     #
-    # A constructed ``lightgbm.Dataset`` holds a ctypes pointer to the
-    # C++ Dataset handle (``self.handle``) -- joblib/pickle refuses it
-    # with "ctypes objects containing pointers cannot be pickled" once
-    # the dataset is materialised. Same prod regression mode as XGB.
+    # A constructed ``lightgbm.Dataset`` holds a ctypes pointer to the C++ Dataset handle (``self.handle``) -- joblib/pickle refuses it with "ctypes objects
+    # containing pointers cannot be pickled" once the dataset is materialised. Same prod regression mode as XGB.
     #
-    # The cache is transient runtime state -- built on first fit, reused
-    # only within the same process -- so stripping it from the pickle
-    # state is semantically correct: a reloaded model is a fresh
-    # instance whose cache will repopulate on the next ``.fit()`` call.
-    # ``__setstate__`` re-initialises the cache attrs so legacy saves
-    # without the cache fields still load cleanly.
+    # The cache is transient runtime state -- built on first fit, reused only within the same process -- so stripping it from the pickle state is semantically
+    # correct: a reloaded model is a fresh instance whose cache will repopulate on the next ``.fit()`` call. ``__setstate__`` re-initialises the cache attrs so legacy
+    # saves without the cache fields still load cleanly.
 
     def __getstate__(self):
         parent_get = getattr(super(), "__getstate__", None)
         state = parent_get() if parent_get is not None else self.__dict__
         state = dict(state)  # shallow copy so we can mutate safely
-        # Strip pointer-typed cache attrs -- their key siblings stay
-        # pickleable as tuples, but they're meaningless without the
-        # Dataset they indexed, so we null them too to avoid a
-        # stale-key-looking-valid trap on load.
+        # Strip pointer-typed cache attrs -- their key siblings stay pickleable as tuples, but they're meaningless without the Dataset they indexed, so we null them too
+        # to avoid a stale-key-looking-valid trap on load.
         for _attr in self._CACHE_POINTER_ATTRS + self._CACHE_KEY_ATTRS:
             state[_attr] = None
         # Val Datasets are the same unpicklable ctypes-pointer objects; strip the whole dict.
         state["_cached_val_datasets"] = _OrderedDict()
-        # Stamp the lightgbm version at save time. The booster
-        # JSON inside the unmodified __dict__ is library-version-sensitive;
-        # without this stamp the load side has no way to detect a minor
-        # upgrade silently changing booster internals.
+        # Stamp the lightgbm version at save time. The booster JSON inside the unmodified __dict__ is library-version-sensitive; without this stamp the load side has no
+        # way to detect a minor upgrade silently changing booster internals.
         try:
             import lightgbm as _lgb
             state["_saved_lgb_version"] = str(getattr(_lgb, "__version__", "unknown"))
         except ImportError:
-            # lightgbm should always be importable in this code path (the
-            # class wraps it) but be defensive.
+            # lightgbm should always be importable in this code path (the class wraps it) but be defensive.
             state["_saved_lgb_version"] = "unknown"
         return state
 
@@ -280,17 +225,14 @@ class _DatasetReuseMixin:
             parent_set(state)
         else:
             self.__dict__.update(state)
-        # Defensive: ensure cache attrs exist even if we loaded an older
-        # save that predated this class's cache layout.
+        # Defensive: ensure cache attrs exist even if we loaded an older save that predated this class's cache layout.
         for _attr in self._CACHE_POINTER_ATTRS + self._CACHE_KEY_ATTRS:
             if not hasattr(self, _attr):
                 setattr(self, _attr, None)
         if not hasattr(self, "_cached_val_datasets"):
             self._cached_val_datasets = _OrderedDict()
-        # Compare the saved lightgbm version against the live
-        # one. WARN-only (booster libs are typically forward-compatible
-        # for minor versions) so loads of older artifacts don't fail; the
-        # operator just sees the skew before chasing weird predict crashes.
+        # Compare the saved lightgbm version against the live one. WARN-only (booster libs are typically forward-compatible for minor versions) so loads of older
+        # artifacts don't fail; the operator just sees the skew before chasing weird predict crashes.
         _saved_ver = getattr(self, "_saved_lgb_version", None)
         if _saved_ver is not None and _saved_ver != "unknown":
             try:
@@ -327,8 +269,7 @@ class _DatasetReuseMixin:
     # ------------------------------------------------------------------
 
     def set_label(self, y) -> None:
-        """Swap label on the cached training Dataset in place. Raises
-        if no Dataset has been built yet (call ``.fit()`` first)."""
+        """Swap label on the cached training Dataset in place. Raises if no Dataset has been built yet (call ``.fit()`` first)."""
         if self._cached_train_dataset is None:
             raise RuntimeError("no cached Dataset -- call .fit() first to build one")
         y_arr = np.asarray(y)
@@ -339,8 +280,7 @@ class _DatasetReuseMixin:
         self._cached_train_dataset.set_label(y_arr)
 
     def set_weight(self, w) -> None:
-        """Swap sample weights on the cached training Dataset in place.
-        Raises if no Dataset has been built yet."""
+        """Swap sample weights on the cached training Dataset in place. Raises if no Dataset has been built yet."""
         if self._cached_train_dataset is None:
             raise RuntimeError("no cached Dataset -- call .fit() first to build one")
         self._cached_train_dataset.set_weight(np.asarray(w))
@@ -372,30 +312,22 @@ class _DatasetReuseMixin:
         """Cached-Dataset fit.
 
         Lifecycle:
-          1. Set classifier-only state (_le, _classes, _n_classes) so
-             ``self._process_params("fit")`` picks the right objective.
-          2. Build train Dataset from cache or fresh; mutate label /
-             weight in place on cache hit.
+          1. Set classifier-only state (_le, _classes, _n_classes) so ``self._process_params("fit")`` picks the right objective.
+          2. Build train Dataset from cache or fresh; mutate label / weight in place on cache hit.
           3. Build val Dataset(s) from cache or fresh.
           4. Resolve native params via ``self._process_params("fit")``.
-          5. Call ``lightgbm.train(params, train_set, num_boost_round=N,
-             valid_sets=...)``.
-          6. Attach Booster to ``self._Booster`` plus the bookkeeping
-             attrs LGBM sklearn predict expects (``_n_features``,
-             ``_evals_result``, ``_best_iteration``, ``_best_score``).
+          5. Call ``lightgbm.train(params, train_set, num_boost_round=N, valid_sets=...)``.
+          6. Attach Booster to ``self._Booster`` plus the bookkeeping attrs LGBM sklearn predict expects (``_n_features``, ``_evals_result``, ``_best_iteration``,
+             ``_best_score``).
 
-        Parameters mirror ``LGBMClassifier.fit`` so the shim is a
-        drop-in replacement.
+        Parameters mirror ``LGBMClassifier.fit`` so the shim is a drop-in replacement.
         """
-        # Lazy init in case __init__ wasn't called via subclass route
-        # (sklearn.clone() of an exotic estimator).
+        # Lazy init in case __init__ wasn't called via subclass route (sklearn.clone() of an exotic estimator).
         if not hasattr(self, "_cached_train_dataset"):
             self._init_cache()
 
-        # ---- Subclass-specific pre-fit bookkeeping -------------------
-        # Classifier needs _le / _classes / _n_classes set BEFORE
-        # _process_params("fit") so it can pick binary vs multiclass
-        # objective. Regressor is a no-op.
+        # ---- Subclass-specific pre-fit bookkeeping ------------------- Classifier needs _le / _classes / _n_classes set BEFORE _process_params("fit") so it can pick
+        # binary vs multiclass objective. Regressor is a no-op.
         y_for_fit = self._pre_fit_bookkeeping(y)
 
         # ---- Polars -> pandas (Arrow split-blocks bridge) ------------
@@ -403,24 +335,19 @@ class _DatasetReuseMixin:
         # numeric columns stay zero-copy and Categorical columns reach LightGBM with their dictionary intact (native cat-split path).
         X = _maybe_bridge_polars_to_pandas(X)
 
-        # Remember the train frame's categorical-column dtypes so predict can realign incoming frames to the SAME
-        # CategoricalDtype. LightGBM compares each predict frame's auto-detected cat schema against the fit-time one and
-        # raises "categorical_feature do not match" when a column's category set (or its category-ness) differs.
+        # Remember the train frame's categorical-column dtypes so predict can realign incoming frames to the SAME CategoricalDtype. LightGBM compares each predict frame's
+        # auto-detected cat schema against the fit-time one and raises "categorical_feature do not match" when a column's category set (or its category-ness) differs.
         self._mlframe_train_cat_dtypes = {_c: _dt for _c, _dt in X.dtypes.items() if str(_dt) == "category"} if hasattr(X, "dtypes") else {}
 
-        # ---- Train Dataset: cache-or-build ---------------------------
-        # Lookup priority mirrors xgb_shim: instance cache (fast path) -> module-level
-        # cache (survives sklearn.clone(), e.g. composite-ensemble OOF refit) -> fresh build.
+        # ---- Train Dataset: cache-or-build --------------------------- Lookup priority mirrors xgb_shim: instance cache (fast path) -> module-level cache (survives
+        # sklearn.clone(), e.g. composite-ensemble OOF refit) -> fresh build.
         train_key = _signature_of(X, categorical_feature)
         dtrain = _prepare_train_dataset(self, X, y_for_fit, sample_weight, init_score, categorical_feature, feature_name, train_key)
 
-        # ---- Eval Dataset(s): cache-or-build -------------------------
-        # Normalize eval_set to a canonical list-of-tuples ONCE at the boundary.
-        # LightGBM's lgb.train() takes valid_sets as a list + parallel valid_names.
-        # mlframe / vanilla LGBM sklearn sometimes pass a bare ``(X_val, y_val)``
-        # tuple (or ``[X_val, y_val]`` list) for the single-eval-set case; left
-        # un-normalized, iterating yields X then y and the (X, y) unpack would
-        # destructure DataFrame column names into the LabelEncoder.
+        # ---- Eval Dataset(s): cache-or-build ------------------------- Normalize eval_set to a canonical list-of-tuples ONCE at the boundary. LightGBM's lgb.train()
+        # takes valid_sets as a list + parallel valid_names. mlframe / vanilla LGBM sklearn sometimes pass a bare ``(X_val, y_val)`` tuple (or ``[X_val, y_val]`` list)
+        # for the single-eval-set case; left un-normalized, iterating yields X then y and the (X, y) unpack would destructure DataFrame column names into the
+        # LabelEncoder.
         eval_set = normalize_eval_set(eval_set)
         valid_sets: list[Any] = []
         valid_names: list[str] = []
@@ -429,20 +356,14 @@ class _DatasetReuseMixin:
         _iter_metrics_yval = None
         _iter_metrics_Xval, _iter_metrics_yval = self._build_eval_datasets(eval_set, X, eval_sample_weight, eval_init_score, categorical_feature, train_key, dtrain, feature_name, valid_sets, eval_names, valid_names, _iter_metrics_Xval, _iter_metrics_yval)
 
-        # ---- Resolve params for lgb.train() --------------------------
-        # ``_process_params("fit")`` strips sklearn-only fields
+        # ---- Resolve params for lgb.train() -------------------------- ``_process_params("fit")`` strips sklearn-only fields
         # (n_estimators, importance_type, class_weight) and resolves
-        # ``objective`` based on _n_classes. It also sets
-        # ``self._objective`` if it was None -- our pre-fit hook left
-        # it None for that resolution path.
+        # ``objective`` based on _n_classes. It also sets ``self._objective`` if it was None -- our pre-fit hook left it None for that resolution path.
         #
-        # Pre-fill ``n_jobs`` so LightGBM's _process_n_jobs() doesn't
-        # shell out via joblib -> loky -> wmic to count physical cores
-        # (~1.5s on Windows, per cProfile against
-        # _count_physical_cores_win32). LightGBM only probes when n_jobs
-        # is None; setting it here to os.cpu_count() short-circuits the
-        # subprocess. Honour an explicit user choice if already set.
-        # The resolved cpu count is used only while building params; the caller's n_jobs (None) is restored so get_params() is unchanged by fit (28-F58).
+        # Pre-fill ``n_jobs`` so LightGBM's _process_n_jobs() doesn't shell out via joblib -> loky -> wmic to count physical cores (~1.5s on Windows, per cProfile against
+        # _count_physical_cores_win32). LightGBM only probes when n_jobs is None; setting it here to os.cpu_count() short-circuits the subprocess. Honour an explicit user
+        # choice if already set. The resolved cpu count is used only while building params; the caller's n_jobs (None) is restored so get_params() is unchanged by fit
+        # (28-F58).
         _caller_n_jobs = getattr(self, "n_jobs", None)
         if _caller_n_jobs is None:
             self.n_jobs = lgb_default_n_jobs(None)
@@ -451,16 +372,12 @@ class _DatasetReuseMixin:
         finally:
             # The caller's value may be None (sklearn default), which the int-typed attribute does not declare.
             self.n_jobs = _caller_n_jobs  # type: ignore[assignment]
-        # Same shape as xgb_shim --
-        # pre-fix `or 100` silently rewrote n_estimators=0 to 100. lightgbm
-        # accepts n_estimators=0 (means untrained booster); the shim
-        # silently overrode that.
+        # Same shape as xgb_shim -- pre-fix `or 100` silently rewrote n_estimators=0 to 100. lightgbm accepts n_estimators=0 (means untrained booster); the shim silently
+        # overrode that.
         _n_est_raw = self.get_params().get("n_estimators", 100)  # type: ignore[attr-defined]  # provided by the LGBMModel sklearn base this mixin is combined with
         n_estimators = 100 if _n_est_raw is None else _n_est_raw
 
-        # Translate eval_metric -> params["metric"] / feval. String /
-        # list-of-strings go into params; callables go to feval. Mirrors
-        # LGBMModel.fit's handling.
+        # Translate eval_metric -> params["metric"] / feval. String / list-of-strings go into params; callables go to feval. Mirrors LGBMModel.fit's handling.
         feval = None
         feval = self._split_eval_metrics(eval_metric, params, feval)
 
@@ -468,9 +385,8 @@ class _DatasetReuseMixin:
         evals_result: dict = {}
         train_callbacks, _mono_cb_ref = _build_train_callbacks(callbacks, valid_sets, evals_result, monotonic_decline_patience)
 
-        # Per-iteration full-metric-suite capture (meta-learning / HPO-from-early-observation). lgb's binned val
-        # Dataset cannot be re-predicted, so the raw first eval pair (_iter_metrics_Xval/_iter_metrics_yval, captured
-        # in the eval_set loop above) is scored via env.model.predict(X_val, num_iteration=round) each stride round.
+        # Per-iteration full-metric-suite capture (meta-learning / HPO-from-early-observation). lgb's binned val Dataset cannot be re-predicted, so the raw first eval
+        # pair (_iter_metrics_Xval/_iter_metrics_yval, captured in the eval_set loop above) is scored via env.model.predict(X_val, num_iteration=round) each stride round.
         _iter_metrics_cb = None
         if capture_iteration_metrics and valid_sets and _iter_metrics_Xval is not None:
             _iter_metrics_cb = _make_iter_metrics_callback(self, _iter_metrics_Xval, _iter_metrics_yval, iteration_metrics_stride)
@@ -487,13 +403,9 @@ class _DatasetReuseMixin:
             init_model=init_model,
         )
 
-        # ---- Attach Booster + sklearn-convention metadata ------------
-        # LGBMModel exposes ``booster_`` as a property returning
-        # ``self._Booster``; ``predict`` / ``predict_proba`` route
-        # through ``self._Booster.predict()``. The bookkeeping attrs
-        # below mirror what ``LGBMModel.fit`` sets after its native
-        # train() call so the inherited methods see the same shape of
-        # state.
+        # ---- Attach Booster + sklearn-convention metadata ------------ LGBMModel exposes ``booster_`` as a property returning ``self._Booster``; ``predict`` /
+        # ``predict_proba`` route through ``self._Booster.predict()``. The bookkeeping attrs below mirror what ``LGBMModel.fit`` sets after its native train() call so the
+        # inherited methods see the same shape of state.
         _attach_booster(self, booster, evals_result, valid_sets, n_estimators, _mono_cb_ref, monotonic_decline_patience, _iter_metrics_cb)
 
         return self
@@ -520,25 +432,20 @@ class _DatasetReuseMixin:
                 X_val, y_val_raw = pair_seq[0], pair_seq[1]
                 # Same Arrow split-blocks bridge as train X: keeps Categorical dtype intact, avoids the ``__array__`` numpy fallthrough.
                 X_val = _maybe_bridge_polars_to_pandas(X_val)
-                # categorical_feature="auto" makes LightGBM re-detect categoricals from each frame's pandas dtypes
-                # independently, so a column that is category-dtype in train X but a different CategoricalDtype (or object)
-                # in X_val raises "train and valid dataset categorical_feature do not match". Align X_val's categorical
-                # columns to the train frame's exact CategoricalDtype. Only X_val (the small val frame) is rebuilt -- via
-                # assign for BlockManager reuse of un-cast columns -- the (potentially huge) train frame X is never touched.
+                # categorical_feature="auto" makes LightGBM re-detect categoricals from each frame's pandas dtypes independently, so a column that is category-dtype in train X
+                # but a different CategoricalDtype (or object) in X_val raises "train and valid dataset categorical_feature do not match". Align X_val's categorical columns to
+                # the train frame's exact CategoricalDtype. Only X_val (the small val frame) is rebuilt -- via assign for BlockManager reuse of un-cast columns -- the
+                # (potentially huge) train frame X is never touched.
                 X_val = self._realign_val_columns(X, X_val)
                 w_val_inline = pair_seq[2] if len(pair_seq) >= 3 else None
-                # Transform val labels through the encoder for classifier;
-                # regressor returns y unchanged.
+                # Transform val labels through the encoder for classifier; regressor returns y unchanged.
                 y_val = self._transform_y_for_eval(y_val_raw)
                 w_val = w_val_inline if w_val_inline is not None else (eval_sample_weight[i] if eval_sample_weight and i < len(eval_sample_weight) else None)
                 init_val = eval_init_score[i] if eval_init_score and i < len(eval_init_score) else None
-                # Composite key (val content, train content) so we only reuse a val Dataset when
-                # BOTH match -- a val Dataset's bin mapping is baked in from whichever dtrain it
-                # was built with reference= against; reusing it under a DIFFERENT train Dataset
-                # would silently score against stale bins. Lookup chain mirrors train: instance
-                # dict slot (multi-eval-set safe, unlike the old single-pair slot that only ever
-                # cached the LAST eval-set entry -- see F2) -> module cache (cross-clone reuse,
-                # see F1) -> fresh build.
+                # Composite key (val content, train content) so we only reuse a val Dataset when BOTH match -- a val Dataset's bin mapping is baked in from whichever dtrain it
+                # was built with reference= against; reusing it under a DIFFERENT train Dataset would silently score against stale bins. Lookup chain mirrors train: instance dict
+                # slot (multi-eval-set safe, unlike the old single-pair slot that only ever cached the LAST eval-set entry -- see F2) -> module cache (cross-clone reuse, see F1)
+                # -> fresh build.
                 val_key = (_signature_of(X_val, categorical_feature), train_key)
                 dval = self._cached_val_datasets.get(val_key)
                 _val_source = "instance" if dval is not None else "miss"
@@ -559,11 +466,9 @@ class _DatasetReuseMixin:
                     if w_val is not None:
                         dval.set_weight(np.asarray(w_val))
                     else:
-                        # Asymmetric with the train-Dataset cache-hit path above (which explicitly
-                        # resets to uniform ones when sample_weight is omitted): a later call that
-                        # omits the eval-set weight after an earlier call supplied one used to
-                        # silently keep the STALE weight on this cached val Dataset instead of
-                        # resetting to uniform. Mirror the train path's reset here too.
+                        # Asymmetric with the train-Dataset cache-hit path above (which explicitly resets to uniform ones when sample_weight is omitted): a later call that omits the
+                        # eval-set weight after an earlier call supplied one used to silently keep the STALE weight on this cached val Dataset instead of resetting to uniform. Mirror the
+                        # train path's reset here too.
                         _reset_weight_to_uniform(dval)
                     self._remember_val_dataset(val_key, dval)
                     logger.debug(
@@ -592,14 +497,9 @@ class _DatasetReuseMixin:
                 if eval_names and i < len(eval_names):
                     valid_names.append(eval_names[i])
                 else:
-                    # LGB's native convention for default eval-set name is
-                    # ``valid_{i}`` (matches LGBMClassifier.fit + lgb.train).
-                    # mlframe's LightGBMCallback defaults monitor_dataset to
-                    # ``"valid_0"`` so this lookup has to agree - previously
-                    # the shim used ``validation_{i}`` and the callback's
-                    # set_default_monitor_metric raised on every shim-routed
-                    # fit (test_tree_model_with_early_stopping[lgb], surfaced
-                    # by a tests/training run after the migration).
+                    # LGB's native convention for default eval-set name is ``valid_{i}`` (matches LGBMClassifier.fit + lgb.train). mlframe's LightGBMCallback defaults monitor_dataset
+                    # to ``"valid_0"`` so this lookup has to agree - previously the shim used ``validation_{i}`` and the callback's set_default_monitor_metric raised on every
+                    # shim-routed fit (test_tree_model_with_early_stopping[lgb], surfaced by a tests/training run after the migration).
                     valid_names.append(f"valid_{i}")
         return _iter_metrics_Xval, _iter_metrics_yval
 
@@ -635,8 +535,7 @@ class _DatasetReuseMixin:
                 elif isinstance(m, str):
                     metric_strs.append(m)
             if metric_strs:
-                # Merge with any pre-existing metric in params (preserve
-                # both rather than overwrite -- LGBM accepts a list).
+                # Merge with any pre-existing metric in params (preserve both rather than overwrite -- LGBM accepts a list).
                 existing = params.get("metric")
                 if existing is None:
                     params["metric"] = metric_strs if len(metric_strs) > 1 else metric_strs[0]
@@ -645,12 +544,8 @@ class _DatasetReuseMixin:
                 else:
                     params["metric"] = [existing, *metric_strs]
             if feval_callables:
-                # Wrap user callables in _EvalFunctionWrapper so the
-                # native lgb.train sees the (preds, dataset) -> (name,
-                # value, higher_is_better) shape it expects, while the
-                # mlframe callable keeps its sklearn-style
-                # (y_true, y_pred[, weight[, group]]) signature. Mirror
-                # of LGBMModel.fit's eval-metric wiring.
+                # Wrap user callables in _EvalFunctionWrapper so the native lgb.train sees the (preds, dataset) -> (name, value, higher_is_better) shape it expects, while the
+                # mlframe callable keeps its sklearn-style (y_true, y_pred[, weight[, group]]) signature. Mirror of LGBMModel.fit's eval-metric wiring.
                 wrapped = [_EvalFunctionWrapper(f) for f in feval_callables]
                 feval = wrapped if len(wrapped) > 1 else wrapped[0]
         return feval
@@ -660,24 +555,19 @@ class _DatasetReuseMixin:
     # ------------------------------------------------------------------
 
     def _pre_fit_bookkeeping(self, y):
-        """Subclass override: classifier sets ``_le`` / ``_classes`` /
-        ``_n_classes`` and returns the LabelEncoder-transformed y;
-        regressor returns y unchanged."""
+        """Subclass override: classifier sets ``_le`` / ``_classes`` / ``_n_classes`` and returns the LabelEncoder-transformed y; regressor returns y unchanged."""
         return y
 
     def _transform_y_for_eval(self, y):
-        """Subclass override: classifier puts eval-set y through the
-        same LabelEncoder used for train; regressor returns y unchanged."""
+        """Subclass override: classifier puts eval-set y through the same LabelEncoder used for train; regressor returns y unchanged."""
         return y
 
     def _align_cats_for_predict(self, X):
-        """Recast the incoming frame's categorical columns to the train frame's CategoricalDtype so LightGBM's per-frame
-        cat-schema check matches the fit-time one. Categorical re-alignment is a no-op when the model trained without
-        categoricals or nothing differs, but the polars->pandas bridge always runs first regardless -- fit() converts X
-        unconditionally (see the "Polars -> pandas" block in fit()), so predict must match or a bare polars X reaches
-        LightGBM's own predict/predict_proba unconverted whenever the model has no trained categorical columns (the
-        same bug class fixed in xgb_shim.py's _maybe_convert_polars_for_predict). Only the incoming frame is rebuilt
-        (assign block-reuse), never the caller's data."""
+        """Recast the incoming frame's categorical columns to the train frame's CategoricalDtype so LightGBM's per-frame cat-schema check matches the fit-time one.
+        Categorical re-alignment is a no-op when the model trained without categoricals or nothing differs, but the polars->pandas bridge always runs first regardless
+        -- fit() converts X unconditionally (see the "Polars -> pandas" block in fit()), so predict must match or a bare polars X reaches LightGBM's own
+        predict/predict_proba unconverted whenever the model has no trained categorical columns (the same bug class fixed in xgb_shim.py's
+        _maybe_convert_polars_for_predict). Only the incoming frame is rebuilt (assign block-reuse), never the caller's data."""
         X = _maybe_bridge_polars_to_pandas(X)
         train_cats = getattr(self, "_mlframe_train_cat_dtypes", None)
         if not train_cats:
@@ -723,30 +613,23 @@ if _LGB_AVAILABLE:
             self._init_cache()
 
         def __sklearn_clone__(self):
-            """Override sklearn's clone to produce a fresh instance with
-            an empty cache. Default ``clone()`` would copy params via
-            ``get_params(deep=False)`` and run ``__init__``, which already
-            calls ``_init_cache()`` -- so default behaviour is correct.
-            But we declare ``__sklearn_clone__`` explicitly to make the
-            contract visible: cloned instance MUST NOT inherit cache."""
+            """Override sklearn's clone to produce a fresh instance with an empty cache. Default ``clone()`` would copy params via ``get_params(deep=False)`` and run
+            ``__init__``, which already calls ``_init_cache()`` -- so default behaviour is correct. But we declare ``__sklearn_clone__`` explicitly to make the contract
+            visible: cloned instance MUST NOT inherit cache."""
             return type(self)(**self.get_params(deep=False))
 
         def _pre_fit_bookkeeping(self, y):
-            """Set _le / _classes / _n_classes / _objective so
-            _process_params("fit") picks binary vs multiclass. Mirror of
-            LGBMClassifier.fit's pre-train state setup."""
+            """Set _le / _classes / _n_classes / _objective so _process_params("fit") picks binary vs multiclass. Mirror of LGBMClassifier.fit's pre-train state setup."""
             y_arr = np.asarray(y)
             self._le = _LGBMLabelEncoder().fit(y_arr)
             y_encoded = self._le.transform(y_arr)
             self._class_map = dict(zip(self._le.classes_, self._le.transform(self._le.classes_)))
             self._classes = self._le.classes_
             self._n_classes = len(self._classes)
-            # Leave _objective None so _process_params resolves it from
-            # _n_classes (-> "binary" or "multiclass"). If a user already
-            # set objective via params, _process_params handles that path.
+            # Leave _objective None so _process_params resolves it from _n_classes (-> "binary" or "multiclass"). If a user already set objective via params, _process_params
+            # handles that path.
             self._objective = None
-            # _class_weight: the predict path inspects this in some
-            # branches; mirror LGBMModel.fit's default.
+            # _class_weight: the predict path inspects this in some branches; mirror LGBMModel.fit's default.
             class_weight = getattr(self, "class_weight", None)
             if isinstance(class_weight, dict):
                 # A class_weight key absent from the training labels has no class index to map to; skip it rather than KeyError (audit 28-F12).
@@ -756,15 +639,13 @@ if _LGB_AVAILABLE:
             return y_encoded
 
         def _transform_y_for_eval(self, y):
-            """Pass eval y through the same LabelEncoder so train and val
-            share the encoded space."""
+            """Pass eval y through the same LabelEncoder so train and val share the encoded space."""
             if self._le is None:
                 return y
             return self._le.transform(np.asarray(y))
 
         def predict_proba(self, X, *args, **kwargs):
-            """Predict class probabilities after re-aligning X's categorical dtypes to the
-            train-time category sets (LightGBM requires matching categories at predict);
+            """Predict class probabilities after re-aligning X's categorical dtypes to the train-time category sets (LightGBM requires matching categories at predict);
             delegates to the base LGBMClassifier.predict_proba."""
             return super().predict_proba(self._align_cats_for_predict(X), *args, **kwargs)
 
@@ -781,8 +662,7 @@ if _LGB_AVAILABLE:
         def __sklearn_clone__(self):
             return type(self)(**self.get_params(deep=False))
 
-        # _pre_fit_bookkeeping / _transform_y_for_eval inherited as
-        # identity -- regressor doesn't use a label encoder.
+        # _pre_fit_bookkeeping / _transform_y_for_eval inherited as identity -- regressor doesn't use a label encoder.
 
 
 __all__ = [

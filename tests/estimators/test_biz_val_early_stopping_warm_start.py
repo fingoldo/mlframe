@@ -8,9 +8,8 @@ The wrapper's two non-partial_fit backends:
 
 This file pins, across classifiers AND regressors (RandomForest/ExtraTrees/GradientBoosting):
 
-  * the no-loss guarantee: the restored ``best_model_`` is at least as good on held-out val as the
-    fully-grown model (classifier accuracy not lower / regressor RMSE not higher) -- ES must never ship a
-    worse model than growing to the max count, and
+  * the no-loss guarantee: the restored ``best_model_`` is at least as good on held-out val as the fully-grown model (classifier accuracy not lower / regressor
+    RMSE not higher) -- ES must never ship a worse model than growing to the max count, and
   * the work-saving win: on an overfit-prone target ES genuinely stops BEFORE the max count.
 
 random_state is pinned so the wrapper's internal model and any separate full-run baseline share one
@@ -93,13 +92,11 @@ def _fit_es(factory, X, y, **kw):
 def test_biz_val_warm_classifier_no_accuracy_loss(name):
     """Warm classifier no accuracy loss."""
     X, y = _clf_data()
-    # patience >= max count so ES evaluates the WHOLE count curve; its val-argmax snapshot is then provably
-    # >= the full-grown model on that same val fold (bagging ensembles like RF/ET don't overfit with more
-    # trees, so full is often the optimum -- ES must tie, never lose, by selecting it).
-    # monotonic_decline_patience=None: this no-loss test deliberately evaluates the WHOLE curve to compare
-    # the val-argmax snapshot against the full-grown model, so BOTH ES stop signals (patience AND the
-    # default-on monotonic strict-decline detector) must be disabled -- a noisy bagging val curve can
-    # produce a spurious 3-strict-decline run that truncates the forest before its optimum.
+    # patience >= max count so ES evaluates the WHOLE count curve; its val-argmax snapshot is then provably >= the full-grown model on that same val fold (bagging
+    # ensembles like RF/ET don't overfit with more trees, so full is often the optimum -- ES must tie, never lose, by selecting it). monotonic_decline_patience=None:
+    # this no-loss test deliberately evaluates the WHOLE curve to compare the val-argmax snapshot against the full-grown model, so BOTH ES stop signals (patience AND
+    # the default-on monotonic strict-decline detector) must be disabled -- a noisy bagging val curve can produce a spurious 3-strict-decline run that truncates the
+    # forest before its optimum.
     es = _fit_es(_CLF_FACTORIES[name], X, y, patience=_MAX_N + 1, monotonic_decline_patience=None, random_state=0)
     assert es.best_model_ is not None and es.best_score_ > -np.inf
     # Reconstruct the wrapper's actual shuffled/stratified, seeded fold (no longer a last-rows holdout).
@@ -142,8 +139,7 @@ def test_biz_val_warm_regressor_no_rmse_loss(name):
 
 
 def test_biz_val_warm_gb_classifier_stops_early_on_noise():
-    # Pure-noise target: extra boosting stages only overfit train, so the best val stage is early and
-    # patience trips well before the max count -- the work-saving win.
+    # Pure-noise target: extra boosting stages only overfit train, so the best val stage is early and patience trips well before the max count -- the work-saving win.
     """Warm gb classifier stops early on noise."""
     rng = np.random.RandomState(7)
     X = rng.randn(500, 10)

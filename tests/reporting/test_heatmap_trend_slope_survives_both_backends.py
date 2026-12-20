@@ -1,16 +1,13 @@
 """The plotly heatmap moved the robust trend line's endpoints, which changed its slope.
 
-`robust_fit_endpoints` returns y PREDICTED at the x extremes, so with a slope above 1 those endpoints fall
-outside the data's own range. matplotlib maps value space to bin-index space with a pure affine map and lets
-`set_xlim`/`set_ylim` clip the drawn segment, so the visible portion keeps the correct slope. plotly instead
-rounded and CLAMPED each endpoint to the nearest category label, moving the endpoint itself to the axis edge --
-so the two-point segment was drawn at a different slope, defeating the panel's stated purpose: "so a systematic
-slope bias is visible even when the cloud hugs the diagonal".
+`robust_fit_endpoints` returns y PREDICTED at the x extremes, so with a slope above 1 those endpoints fall outside the data's own range. matplotlib maps value
+space to bin-index space with a pure affine map and lets `set_xlim`/`set_ylim` clip the drawn segment, so the visible portion keeps the correct slope. plotly
+instead rounded and CLAMPED each endpoint to the nearest category label, moving the endpoint itself to the axis edge -- so the two-point segment was drawn at a
+different slope, defeating the panel's stated purpose: "so a systematic slope bias is visible even when the cloud hugs the diagonal".
 
-The same helper resolved BOTH coordinates against `col_labels`. That is latent for the hexbin builder, which
-sets row and column labels from the same centres, but any spec with `trend_line` and asymmetric labels put the
-trend at a y category that does not exist on the y axis -- and plotly appends such a category rather than
-raising.
+The same helper resolved BOTH coordinates against `col_labels`. That is latent for the hexbin builder, which sets row and column labels from the same centres,
+but any spec with `trend_line` and asymmetric labels put the trend at a y category that does not exist on the y axis -- and plotly appends such a category
+rather than raising.
 
 The map now lives in `_shared_helpers` so the two backends cannot drift on it again.
 """

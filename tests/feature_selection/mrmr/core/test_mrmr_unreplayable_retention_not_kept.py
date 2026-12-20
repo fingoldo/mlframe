@@ -1,8 +1,7 @@
 """A pure form whose recipe cannot be replayed at fit is not retained.
 
-The engineered-subsumption guard replays each retention candidate with ``apply_recipe``, the same call ``transform()``
-makes. When that replay raised, the candidate was retained "conservatively", which shipped a column the fitted selector
-could not produce at predict time.
+The engineered-subsumption guard replays each retention candidate with ``apply_recipe``, the same call ``transform()`` makes. When that replay raised, the
+candidate was retained "conservatively", which shipped a column the fitted selector could not produce at predict time.
 """
 
 from __future__ import annotations

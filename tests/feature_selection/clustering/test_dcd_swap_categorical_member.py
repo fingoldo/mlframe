@@ -2,18 +2,15 @@
 
 THE BUG
 -------
-``evaluate_swap_candidate`` clusters on DISCRETIZED codes (``factors_data``), so a categorical column can
-legitimately cluster with numeric ones (their binned codes correlate) even though its RAW values are strings.
-Building the PC1/aggregate candidate reads the RAW columns from ``X_raw`` and blindly casts the whole block to
-float64 -- a raw string member made that raise ``ValueError: could not convert string to float``, caught by a
-broad except that declined the WHOLE swap even when 2+ numeric members remained (surfaced by
-profile_fuzz_chains.py: "DCD swap: PC1 fit failed: ValueError(\"could not convert string to float: 'X'\")" on a
-cats=8 combo). Fixed by narrowing to numeric-castable members before the cast.
+``evaluate_swap_candidate`` clusters on DISCRETIZED codes (``factors_data``), so a categorical column can legitimately cluster with numeric ones (their binned
+codes correlate) even though its RAW values are strings. Building the PC1/aggregate candidate reads the RAW columns from ``X_raw`` and blindly casts the whole
+block to float64 -- a raw string member made that raise ``ValueError: could not convert string to float``, caught by a broad except that declined the WHOLE swap
+even when 2+ numeric members remained (surfaced by profile_fuzz_chains.py: "DCD swap: PC1 fit failed: ValueError(\"could not convert string to float: 'X'\")" on
+a cats=8 combo). Fixed by narrowing to numeric-castable members before the cast.
 
-A second, related bug this pins: the pre-existing NaN/Inf ``finite_mask`` filter already dropped columns from the
-working matrix without updating ``members``/``member_names`` in lockstep, so ``recipe_obj["members"]`` (used for
-replay + aggregate naming) could end up longer than ``mean``/``std``/``signs`` whenever a member was actually
-dropped. Both filters now keep ``members``/``member_names`` in sync with the matrix's surviving columns.
+A second, related bug this pins: the pre-existing NaN/Inf ``finite_mask`` filter already dropped columns from the working matrix without updating
+``members``/``member_names`` in lockstep, so ``recipe_obj["members"]`` (used for replay + aggregate naming) could end up longer than ``mean``/``std``/``signs``
+whenever a member was actually dropped. Both filters now keep ``members``/``member_names`` in sync with the matrix's surviving columns.
 """
 
 from __future__ import annotations
@@ -29,9 +26,8 @@ warnings.filterwarnings("ignore")
 def _cluster_with_categorical_member(n: int = 1500, seed: int = 0):
     """anchor (noisy latent) + 2 clean numeric duplicates + 1 categorical member, all correlated via binned codes.
 
-    The categorical column's raw values are strings but its DISCRETIZED codes correlate with the shared latent
-    (built from the same quantile bins as the numeric members), so DCD's binned-code clustering can legitimately
-    group it with the numeric members -- exactly the real-world shape that crashed PC1 fit.
+    The categorical column's raw values are strings but its DISCRETIZED codes correlate with the shared latent (built from the same quantile bins as the numeric
+    members), so DCD's binned-code clustering can legitimately group it with the numeric members -- exactly the real-world shape that crashed PC1 fit.
     """
     rng = np.random.default_rng(int(seed))
     latent = rng.standard_normal(n)
@@ -70,9 +66,8 @@ def _cluster_with_categorical_member(n: int = 1500, seed: int = 0):
 
 
 def test_dcd_swap_with_categorical_member_does_not_blanket_decline():
-    """A categorical cluster member must not crash PC1 fit and force decline -- the swap should still evaluate
-    using the surviving numeric members (anchor + clean_member), and if it fires, recipe_obj's arrays must stay
-    length-consistent with the actually-used member set (the categorical index excluded).
+    """A categorical cluster member must not crash PC1 fit and force decline -- the swap should still evaluate using the surviving numeric members (anchor +
+    clean_member), and if it fires, recipe_obj's arrays must stay length-consistent with the actually-used member set (the categorical index excluded).
     """
     from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
         DCDState,

@@ -18,11 +18,9 @@ def _read(rel: str) -> str:
 
     Resolves relative to the repo root so tests are robust to where pytest is invoked from.
 
-    Compat shim for the 2026-05-21 monolith split: when the requested module
-    is ``_phase_train_one_target.py``, also append its body sibling so the
-    source-pattern sensors that pre-date the split still match. The
-    fingerprint / weight-loop / etc. code now lives in
-    ``_phase_train_one_target_body.py``; the parent re-exports it.
+    Compat shim for the 2026-05-21 monolith split: when the requested module is ``_phase_train_one_target.py``, also append its body sibling so the source-pattern
+    sensors that pre-date the split still match. The fingerprint / weight-loop / etc. code now lives in ``_phase_train_one_target_body.py``; the parent re-exports
+    it.
     """
     here = Path(__file__).resolve()
     # tests/training/test_future_disposition_codeeff_conv.py -> repo root
@@ -42,12 +40,9 @@ def _read(rel: str) -> str:
             if _sib_path.exists():
                 primary = primary + "\n" + _sib_path.read_text(encoding="utf-8")
     elif rel.endswith("training/core/main.py"):
-        # 2026-05-22 split: ``train_mlframe_models_suite`` body moved to
-        # ``_main_train_suite.py``. Subsequent splits carved the phase loop
-        # into ``_main_train_suite_phases.py`` and the target-distribution
-        # helpers into ``_main_train_suite_target_distribution.py``. Append
-        # every sibling that exists so source-pattern sensors for relocated
-        # call-sites still match.
+        # 2026-05-22 split: ``train_mlframe_models_suite`` body moved to ``_main_train_suite.py``. Subsequent splits carved the phase loop into
+        # ``_main_train_suite_phases.py`` and the target-distribution helpers into ``_main_train_suite_target_distribution.py``. Append every sibling that exists so
+        # source-pattern sensors for relocated call-sites still match.
         _core_dir = repo_root / "src" / "mlframe" / "training" / "core"
         for _sib_name in (
             "_main_train_suite.py",
@@ -238,9 +233,8 @@ def test_codep112_train_recurrent_models_reads_from_ctx():
 
 
 def test_codep28_inspect_imported_at_module_top():
-    """``inspect`` must be a module-level binding on _phase_train_one_target so it's available
-    without any in-function ``import inspect`` (pre-fix the import happened inside hot paths,
-    inflating per-call dispatch cost in tight loops)."""
+    """``inspect`` must be a module-level binding on _phase_train_one_target so it's available without any in-function ``import inspect`` (pre-fix the import happened
+    inside hot paths, inflating per-call dispatch cost in tight loops)."""
     from mlframe.training.core import _phase_train_one_target as pt
 
     assert hasattr(
@@ -287,8 +281,7 @@ def test_codelow3_models_dir_read_once():
 
 
 def test_codelow7_dataset_reuse_cache_attrs_module_level():
-    """The _DATASET_REUSE_CACHE_ATTRS tuple must be defined at module level so both
-    forward-and-back transfer sites reference one canonical attribute list."""
+    """The _DATASET_REUSE_CACHE_ATTRS tuple must be defined at module level so both forward-and-back transfer sites reference one canonical attribute list."""
     from mlframe.training.core import _phase_train_one_target as pt
 
     assert hasattr(pt, "_DATASET_REUSE_CACHE_ATTRS"), "CODE-LOW-7: tuple must be module-level"
@@ -297,10 +290,9 @@ def test_codelow7_dataset_reuse_cache_attrs_module_level():
 
 
 def test_codelow7_dataset_reuse_helper_supports_bidirectional_transfer():
-    """Both forward (template -> clone) and back (clone -> template, with skip_none) transfers
-    must be expressible via the single shared helper. Pre-fix the back path was open-coded with
-    a different attribute list. Behavioural surface: helper accepts skip_none kwarg and honours
-    it (None values not stamped over existing destination values)."""
+    """Both forward (template -> clone) and back (clone -> template, with skip_none) transfers must be expressible via the single shared helper. Pre-fix the back path
+    was open-coded with a different attribute list. Behavioural surface: helper accepts skip_none kwarg and honours it (None values not stamped over existing
+    destination values)."""
     from mlframe.training.core import _phase_train_one_target as pt
 
     class _Bag:
@@ -449,11 +441,9 @@ def test_codelow6_profile_harness_module_present(tmp_path, monkeypatch):
 
 
 def test_codep113_tqdmu_lazy_start_handles_single_item_internally():
-    """``tqdmu_lazy_start`` already short-circuits to plain iteration when ``total < min_total``
-    (default 2), so the per-iteration overhead on single-item loops is one ``len()`` + one
-    comparison. All seven training-core call sites iterate over dynamic collections whose len
-    cannot be statically pinned to 1, so we keep the wrapper -- the audit's "replace short-loops
-    with plain iteration" is moot because the wrapper IS plain iteration on a 1-item input."""
+    """``tqdmu_lazy_start`` already short-circuits to plain iteration when ``total < min_total`` (default 2), so the per-iteration overhead on single-item loops is one
+    ``len()`` + one comparison. All seven training-core call sites iterate over dynamic collections whose len cannot be statically pinned to 1, so we keep the
+    wrapper -- the audit's "replace short-loops with plain iteration" is moot because the wrapper IS plain iteration on a 1-item input."""
     from pyutilz.system import tqdmu_lazy_start
 
     # Behavioural test: passing a 1-element iterable still yields the single element.

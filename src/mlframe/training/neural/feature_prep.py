@@ -1,12 +1,10 @@
-"""Make embedding-vector and free-text columns consumable by the tabular neural models (MLP / ranker), which have no
-native embedding or text input layers.
+"""Make embedding-vector and free-text columns consumable by the tabular neural models (MLP / ranker), which have no native embedding or text input layers.
 
 - **Embedding columns** (polars ``List(Float32)`` -> pandas object cells holding per-row float vectors) are fed
   DIRECTLY: each vector is expanded into its component float columns that flow straight into the MLP input.
-- **Text columns** are turned into dense semantic vectors by a real HuggingFace tokenizer + pretrained transformer
-  (the project's functional :class:`HuggingFaceProvider`: ``AutoTokenizer`` + ``AutoModel`` -> mean/cls/max pooled
-  ``(N, hidden)`` embeddings). This is the right neural text representation -- NOT bag-of-words TF-IDF, which throws
-  away word order and semantics and isn't learned.
+- **Text columns** are turned into dense semantic vectors by a real HuggingFace tokenizer + pretrained transformer (the project's functional
+  :class:`HuggingFaceProvider`: ``AutoTokenizer`` + ``AutoModel`` -> mean/cls/max pooled ``(N, hidden)`` embeddings). This is the right neural text representation
+  -- NOT bag-of-words TF-IDF, which throws away word order and semantics and isn't learned.
 
 This runs as a sklearn pipeline step BEFORE the network, so it is target-type-agnostic: every head (regression /
 binary / multiclass / multilabel / learning-to-rank) sees a pure-numeric frame.
@@ -26,12 +24,10 @@ DEFAULT_TEXT_MODEL = "intfloat/multilingual-e5-small"
 def _as_pandas(X, feature_names_in_: "list[str] | None" = None):
     """Neural pipeline runs on pandas; convert a polars frame defensively (the caller is expected to hand pandas).
 
-    A raw ndarray reaching this step (e.g. an earlier sklearn Pipeline step eagerly materialised the frame to
-    numpy for a NaN-intolerant estimator, per the mlframe eager-conversion convention) is reconstructed into a
-    DataFrame using the column names captured at ``fit`` time (``feature_names_in_``, sklearn's own convention)
-    -- same column ORDER as at fit, which sklearn Pipeline.transform already guarantees. Surfaced by fuzzing
-    (2026-07-06): ``NeuralEmbeddingTextEncoder.transform`` needs real column names for its embedding/text lookup
-    and cannot operate on a bare ndarray with no column identity.
+    A raw ndarray reaching this step (e.g. an earlier sklearn Pipeline step eagerly materialised the frame to numpy for a NaN-intolerant estimator, per the mlframe
+    eager-conversion convention) is reconstructed into a DataFrame using the column names captured at ``fit`` time (``feature_names_in_``, sklearn's own convention)
+    -- same column ORDER as at fit, which sklearn Pipeline.transform already guarantees. Surfaced by fuzzing (2026-07-06): ``NeuralEmbeddingTextEncoder.transform``
+    needs real column names for its embedding/text lookup and cannot operate on a bare ndarray with no column identity.
     """
     if isinstance(X, np.ndarray) and feature_names_in_ is not None:
         return pd.DataFrame(X, columns=feature_names_in_)
@@ -110,17 +106,13 @@ class NeuralEmbeddingTextEncoder(TransformerMixin, BaseEstimator):
         """Learn each pre-computed embedding column's width and, for raw text columns, resolve the pretrained provider's fixed embedding dimension (no actual training; the provider is frozen)."""
         X = _as_pandas(X)
         self.feature_names_in_ = list(X.columns)
-        # sklearn's own transformers set n_features_in_ automatically (via _validate_data); this custom
-        # BaseEstimator never does, so anything that falls back to checking n_features_in_ across pipeline
-        # steps (mlframe.training.pipeline._pipeline_helpers._test_df_is_raw_pipeline_input, when no
-        # feature-selector step is present to supply its own output-width discriminator) finds it None on
-        # every step and defaults to "assume raw, re-transform" UNCONDITIONALLY -- so an already-transformed
-        # test_df (this step's own WIDER post-expansion output, reused via the weight-schema-invariant
-        # pipeline cache) gets fed back through the whole pipeline a second time, and this step's OWN
-        # feature_names_in_-based ndarray reconstruction then rejects it: "Shape of passed values is (N,
-        # wider), indices imply (N, feature_names_in_ width)" (caught live via a fuzz combo: mrmr=False, an
-        # embedding column present, MLP's second weight-schema round). Setting n_features_in_ here (mirroring
-        # sklearn's own convention) lets that heuristic correctly recognize a re-fed already-transformed frame.
+        # sklearn's own transformers set n_features_in_ automatically (via _validate_data); this custom BaseEstimator never does, so anything that falls back to checking
+        # n_features_in_ across pipeline steps (mlframe.training.pipeline._pipeline_helpers._test_df_is_raw_pipeline_input, when no feature-selector step is present to
+        # supply its own output-width discriminator) finds it None on every step and defaults to "assume raw, re-transform" UNCONDITIONALLY -- so an already-transformed
+        # test_df (this step's own WIDER post-expansion output, reused via the weight-schema-invariant pipeline cache) gets fed back through the whole pipeline a second
+        # time, and this step's OWN feature_names_in_-based ndarray reconstruction then rejects it: "Shape of passed values is (N, wider), indices imply (N,
+        # feature_names_in_ width)" (caught live via a fuzz combo: mrmr=False, an embedding column present, MLP's second weight-schema round). Setting n_features_in_ here
+        # (mirroring sklearn's own convention) lets that heuristic correctly recognize a re-fed already-transformed frame.
         self.n_features_in_ = len(self.feature_names_in_)
         cols = set(X.columns)
         self.embedding_dims_: dict = {}

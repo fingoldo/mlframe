@@ -8,6 +8,7 @@ from typing import cast
 import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._safe_scale import guarded_scale
+from mlframe.utils.log_throttle import log_throttle
 from pyutilz.performance.kernel_tuning.registry import kernel_tuner
 
 try:
@@ -27,10 +28,9 @@ logger = logging.getLogger(__name__)
 
 @njit(cache=True, parallel=True, nogil=True)
 def _apply_minmax_njit(x: np.ndarray, lo: float, span: float, has_clip: bool, clip_val: float) -> np.ndarray:
-    """Fused single-pass replay of ``2*(x-lo)/span - 1`` (+ optional symmetric clip), one prange pass instead
-    of the numpy form's separate subtract/multiply/divide/subtract (+ clip) temp-array passes. Op order
-    matches the numpy expression exactly (``2*(x-lo)/span - 1``, not a reciprocal-multiply rewrite) for
-    bit-identical FP rounding.
+    """Fused single-pass replay of ``2*(x-lo)/span - 1`` (+ optional symmetric clip), one prange pass instead of the numpy form's separate
+    subtract/multiply/divide/subtract (+ clip) temp-array passes. Op order matches the numpy expression exactly (``2*(x-lo)/span - 1``, not a reciprocal-multiply
+    rewrite) for bit-identical FP rounding.
 
     Only wins over the serial twin (:func:`_apply_minmax_njit_serial`) at extreme n (>~10-20M) -- see
     :func:`_apply_minmax`'s dispatch threshold for the measured crossover; this variant stays for that
@@ -53,11 +53,10 @@ def _apply_minmax_njit(x: np.ndarray, lo: float, span: float, has_clip: bool, cl
 def _apply_minmax_njit_serial(x: np.ndarray, lo: float, span: float, has_clip: bool, clip_val: float) -> np.ndarray:
     """Serial twin of :func:`_apply_minmax_njit` -- identical body, ``range`` instead of ``prange``.
 
-    ``parallel=True`` pays a fixed per-call thread-pool dispatch cost that a 2-flop-plus-optional-clip
-    elementwise op cannot amortize at any n this codebase's FE search realistically reaches. Measured
-    (same-process A/B, warm, best-of-50, ``bench_apply_minmax_parallel_vs_serial.py``): serial is
-    2.4x-28x FASTER at n<=5,000,000; the crossover only appears between n=5M (parallel 2.41x SLOWER)
-    and n=20M (parallel 1.56x faster) -- see :func:`_apply_minmax`'s threshold for where this is used."""
+    ``parallel=True`` pays a fixed per-call thread-pool dispatch cost that a 2-flop-plus-optional-clip elementwise op cannot amortize at any n this codebase's FE
+    search realistically reaches. Measured (same-process A/B, warm, best-of-50, ``bench_apply_minmax_parallel_vs_serial.py``): serial is 2.4x-28x FASTER at
+    n<=5,000,000; the crossover only appears between n=5M (parallel 2.41x SLOWER) and n=20M (parallel 1.56x faster) -- see :func:`_apply_minmax`'s threshold for
+    where this is used."""
     n = x.shape[0]
     # Intentional float64: coefficient / output contract kept f64
     out = np.empty(n, dtype=np.float64)
@@ -72,12 +71,10 @@ def _apply_minmax_njit_serial(x: np.ndarray, lo: float, span: float, has_clip: b
     return out
 
 
-# Per-host serial/parallel crossover via the canonical kernel_tuning_cache (NO hardcoded threshold --
-# feedback_use_kernel_tuning_cache_for_gpu / feedback_fastest_default_with_dispatch). Dev-box measurement
-# found the crossover between n=5M (parallel 2.41x SLOWER) and n=20M (parallel 1.56x faster) -- the
-# fallback threshold below (used only pre-sweep / on tuner failure) is deliberately close to the loss
-# side for that reason, but the REAL per-host decision comes from the tuner's measured sweep.
-# Capped at 4M rows, as the other row sweeps: a 15M-row cell repeats per variant for seconds of work the crossover does not need.
+# Per-host serial/parallel crossover via the canonical kernel_tuning_cache (NO hardcoded threshold -- feedback_use_kernel_tuning_cache_for_gpu /
+# feedback_fastest_default_with_dispatch). Dev-box measurement found the crossover between n=5M (parallel 2.41x SLOWER) and n=20M (parallel 1.56x faster) -- the
+# fallback threshold below (used only pre-sweep / on tuner failure) is deliberately close to the loss side for that reason, but the REAL per-host decision comes
+# from the tuner's measured sweep. Capped at 4M rows, as the other row sweeps: a 15M-row cell repeats per variant for seconds of work the crossover does not need.
 # literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _MINMAX_SWEEP_N = [1_000, 1_000_000, 4_000_000]
 _MINMAX_SALT = 1
@@ -146,7 +143,7 @@ def _apply_minmax(x, params):
         try:
             choice = _MINMAX_PARALLELISM_SPEC.choose(n=int(xf.shape[0]))
         except Exception as e:
-            logger.warning("hermite_minmax_kernel_parallelism choose() failed, using the size-based fallback: %s", e)
+            log_throttle(logger, "hermite_minmax_parallelism_choose_failed", logging.WARNING, "hermite_minmax_kernel_parallelism choose() failed, using the size-based fallback: %s", e)
             choice = _minmax_fallback_choice(int(xf.shape[0]))
         fn = _apply_minmax_njit if choice == "parallel" else _apply_minmax_njit_serial
         return fn(xf, float(params["lo"]), float(span), clip is not None, float(clip) if clip is not None else 0.0)

@@ -1,8 +1,7 @@
 """Extreme-input coverage for ``mlframe.metrics.compute_all_metrics`` (per-iteration aggregator).
 
-Complements ``test_iteration_metrics_aggregator`` (key sets, single-class, NaN scores, empty) with
-perfect / worst separation (ROC_AUC 1.0 / 0.0, accuracy 1.0 / 0.0) and extreme class imbalance
-(a handful of positives among thousands of negatives -> ranking metrics still finite, not NaN).
+Complements ``test_iteration_metrics_aggregator`` (key sets, single-class, NaN scores, empty) with perfect / worst separation (ROC_AUC 1.0 / 0.0, accuracy 1.0 /
+0.0) and extreme class imbalance (a handful of positives among thousands of negatives -> ranking metrics still finite, not NaN).
 """
 
 from __future__ import annotations

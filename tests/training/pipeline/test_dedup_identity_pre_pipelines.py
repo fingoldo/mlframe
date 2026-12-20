@@ -1,9 +1,7 @@
 """Dedup: skip identity-equivalent pre_pipelines when ordinary already trained.
 
-User request (2026-05-13): when a feature-selection pipeline keeps all input
-columns and creates none, training models on it duplicates the ordinary
-branch. The suite must detect this and skip the redundant branch, with a
-config flag to opt out.
+User request (2026-05-13): when a feature-selection pipeline keeps all input columns and creates none, training models on it duplicates the ordinary branch. The
+suite must detect this and skip the redundant branch, with a config flag to opt out.
 """
 
 import numpy as np
@@ -31,8 +29,7 @@ def _make_fake_fitted_mrmr(X_columns, support=None):
 
 
 def test_mrmr_transform_fastpath_identity_returns_x_unchanged():
-    """All features selected + zero recipes → transform must return X
-    unchanged (the SAME object, not a copy)."""
+    """All features selected + zero recipes → transform must return X unchanged (the SAME object, not a copy)."""
     X = pd.DataFrame(np.random.default_rng(42).normal(size=(30, 5)), columns=list("abcde"))
     mrmr = _make_fake_fitted_mrmr(list(X.columns))
     out = mrmr.transform(X)
@@ -50,8 +47,7 @@ def test_mrmr_transform_no_fastpath_on_subset():
 
 
 def test_mrmr_transform_fastpath_handles_boolean_and_int_support():
-    """Fast-path must correctly count selected features for BOTH boolean
-    and integer-index support_ arrays."""
+    """Fast-path must correctly count selected features for BOTH boolean and integer-index support_ arrays."""
     X = pd.DataFrame(np.random.default_rng(42).normal(size=(30, 4)), columns=list("wxyz"))
     # Boolean support: 4 True = all selected → fast-path
     m_bool = _make_fake_fitted_mrmr(
@@ -153,17 +149,15 @@ def test_config_flag_serializable():
 
 def test_prepare_test_split_skips_transform_when_identity_equivalent():
     """Simulate the train-cache-hit scenario from the 2026-05-13 prod bug:
-    ``_apply_pre_pipeline_transforms`` populates the cache, returns
-    cached train/val DFs, but leaves the pre_pipeline UNFITTED.
-    ``_prepare_test_split`` then tries ``pre_pipeline.transform(test_df)``
+    ``_apply_pre_pipeline_transforms`` populates the cache, returns cached train/val DFs, but leaves the pre_pipeline UNFITTED. ``_prepare_test_split`` then tries
+    ``pre_pipeline.transform(test_df)``
     → NotFittedError.  The guard must skip the transform when
     ``_mlframe_identity_equivalent`` is True, regardless of fitted state."""
     rng = np.random.default_rng(42)
     test_df = pd.DataFrame(rng.normal(size=(20, 4)), columns=list("abcd"))
     mrmr = _make_fake_fitted_mrmr(list("abcd"))
     mrmr._mlframe_identity_equivalent = True
-    # Simulate what _prepare_test_split would do: the guard checks
-    # _mlframe_identity_equivalent BEFORE calling transform().
+    # Simulate what _prepare_test_split would do: the guard checks _mlframe_identity_equivalent BEFORE calling transform().
     _id_equiv = getattr(mrmr, "_mlframe_identity_equivalent", False)
     if not _id_equiv:
         # This would raise NotFittedError — MRMR is not truly fitted
@@ -174,9 +168,8 @@ def test_prepare_test_split_skips_transform_when_identity_equivalent():
 
 
 def test_prepare_test_split_still_transforms_when_not_identity():
-    """When _mlframe_identity_equivalent is False or absent, the guard
-    must NOT fire — test transform proceeds normally (and would crash
-    if unfitted, which is the correct surface-this-bug behavior)."""
+    """When _mlframe_identity_equivalent is False or absent, the guard must NOT fire — test transform proceeds normally (and would crash if unfitted, which is the
+    correct surface-this-bug behavior)."""
     rng = np.random.default_rng(42)
     test_df = pd.DataFrame(rng.normal(size=(20, 3)), columns=list("uvw"))
     mrmr = _make_fake_fitted_mrmr(list("uvw"), support=np.array([0, 1]))  # drop col 2

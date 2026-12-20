@@ -1,6 +1,5 @@
-"""Isolated MRMR.fit profiling harness on the REAL wellbore frame -- for nsys/ncu GPU profiling and
-paired CPU-vs-GPU A/B, without the surrounding training-suite phases (model fits, reporting, SHAP)
-that would dominate an nsys trace and blur kernel attribution.
+"""Isolated MRMR.fit profiling harness on the REAL wellbore frame -- for nsys/ncu GPU profiling and paired CPU-vs-GPU A/B, without the surrounding training-suite
+phases (model fits, reporting, SHAP) that would dominate an nsys trace and blur kernel attribution.
 
 Run modes (env):
   WELLBORE_MRMR_MODE=gpu|cpu   -- gpu: MLFRAME_FE_GPU_STRICT=1; cpu: MLFRAME_FE_GPU_STRICT=0 (default gpu)
@@ -68,10 +67,9 @@ from mlframe.feature_selection.filters.cat_fe_state import CatFEConfig
 from mlframe.feature_selection.filters.mrmr import MRMR
 
 if MODE == "gpu":
-    # Production hides the polynom-loky pool's ~38s cold-start behind the categorization phase via
-    # maybe_prewarm_polynom_loky_pool (background thread). This isolated harness has no categorization
-    # step to hang the prewarm off of, so without this the first run_polynom_pair_fe call pays a cold
-    # 16-worker spawn inline -- inflating wall-time/loky-overhead numbers relative to the real suite run.
+    # Production hides the polynom-loky pool's ~38s cold-start behind the categorization phase via maybe_prewarm_polynom_loky_pool (background thread). This isolated
+    # harness has no categorization step to hang the prewarm off of, so without this the first run_polynom_pair_fe call pays a cold 16-worker spawn inline --
+    # inflating wall-time/loky-overhead numbers relative to the real suite run.
     from mlframe.feature_selection.filters._joblib_safe import maybe_prewarm_polynom_loky_pool
     _prewarm_t0 = time.perf_counter()
     _prewarm_thread = maybe_prewarm_polynom_loky_pool(fe_smart_polynom_iters=5, n_jobs=16)

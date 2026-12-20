@@ -9,15 +9,11 @@ with ``f`` UNOBSERVED (not a df column). The two GENUINE interactions are:
   * the ``a**2/b`` ratio over {a, b} (NOT pulling in c or d), and
   * the ``log(c)*sin(d)`` product over {c, d} (NOT pulling in a or b).
 
-One unseeded draw gave the user 0 engineered features; another gave a
-CROSS-MIXED surrogate -- an engineered feature that mixes one operand of the
-(a,b) pair with one operand of the (c,d) pair, e.g. ``add(invqubed(a),invsqrt(c))``
-(an a+c mix). The 0.2 coefficient on the ``a**2/b`` term (and the modulation
-``log(c*2)*sin(d/3)``) puts this near the weak-signal detection floor, so the
-selection wobbles seed-to-seed.
+One unseeded draw gave the user 0 engineered features; another gave a CROSS-MIXED surrogate -- an engineered feature that mixes one operand of the (a,b) pair
+with one operand of the (c,d) pair, e.g. ``add(invqubed(a),invsqrt(c))`` (an a+c mix). The 0.2 coefficient on the ``a**2/b`` term (and the modulation
+``log(c*2)*sin(d/3)``) puts this near the weak-signal detection floor, so the selection wobbles seed-to-seed.
 
-This module QUANTIFIES that instability: across ~10 seeds x a few distribution
-profiles at n=20000-30000 it fits a DEFAULT ``MRMR`` and classifies the final
+This module QUANTIFIES that instability: across ~10 seeds x a few distribution profiles at n=20000-30000 it fits a DEFAULT ``MRMR`` and classifies the final
 selection's engineered features into:
 
   * ``genuine_ab``  -- an engineered col over {a,b} excluding {c,d} (the a^2/b form),
@@ -27,13 +23,10 @@ selection's engineered features into:
   * ``raw_only``    -- the pair's operands survive ONLY as raw columns, no joint
                        engineered form for that pair.
 
-The per-seed counts are written to the test artifact dir (``weak_f2_stability.json``) for the
-report. The pytest assertions pin the qualitative finding (so a future change that
-fixes the instability, or regresses it, is caught) without demanding a specific
-unstable seed outcome. Seeded + deterministic; n<=30000.
+The per-seed counts are written to the test artifact dir (``weak_f2_stability.json``) for the report. The pytest assertions pin the qualitative finding (so a
+future change that fixes the instability, or regresses it, is caught) without demanding a specific unstable seed outcome. Seeded + deterministic; n<=30000.
 
-FOUR DIRECT LEVERS EXHAUSTED -- the F2 cross-mix is a CONFIRMED FUNDAMENTAL
-weak-signal DETECTABILITY limit, not a scorer/binning/estimator bug:
+FOUR DIRECT LEVERS EXHAUSTED -- the F2 cross-mix is a CONFIRMED FUNDAMENTAL weak-signal DETECTABILITY limit, not a scorer/binning/estimator bug:
 
   * #1 MM-debias (Miller-Madow on the prevalence ratio): bench-rejected -- the
     over-correction makes the gate too permissive and TRIPLES cross-mix admission
@@ -70,12 +63,9 @@ weak-signal DETECTABILITY limit, not a scorer/binning/estimator bug:
     Numbers + decomposition in ``D:/Temp/ksg_results.md``.
 
 VERDICT: the F2 resolution thread is CLOSED -- all four direct MI-based levers
-fail by construction because the binned/continuous MI of a column that carries the
-dominant monotone predictor ``c`` exceeds that of the genuine corrupted-by-``sin(d)``
-joint. Suppressing the cross-mix would also drop the genuine weak forms (same MI
-scale). Do NOT re-attempt an MI-threshold fix; an out-of-sample / linear-usability
-correction on the FINAL model (not the per-pair MI gate) is the only remaining
-research direction, tracked separately.
+fail by construction because the binned/continuous MI of a column that carries the dominant monotone predictor ``c`` exceeds that of the genuine
+corrupted-by-``sin(d)`` joint. Suppressing the cross-mix would also drop the genuine weak forms (same MI scale). Do NOT re-attempt an MI-threshold fix; an
+out-of-sample / linear-usability correction on the FINAL model (not the per-pair MI gate) is the only remaining research direction, tracked separately.
 """
 
 from __future__ import annotations
@@ -111,8 +101,7 @@ def _checkpoint(msg: str) -> None:
 
 
 def _operand_tokens(name: str) -> set:
-    """Raw df-column tokens in an engineered/raw name (warp-aware, mirrors the
-    create/keep/drop matcher: ``a__He2`` -> a, ``c*d__He2_He3`` -> {c,d})."""
+    """Raw df-column tokens in an engineered/raw name (warp-aware, mirrors the create/keep/drop matcher: ``a__He2`` -> a, ``c*d__He2_He3`` -> {c,d})."""
     toks = set()
     for tok in _IDENT.findall(name):
         if tok in _COLS:
@@ -132,8 +121,7 @@ def _is_engineered(name: str) -> bool:
 
 
 def _flat_tokens(selected) -> set:
-    """Union of raw-operand tokens across every selected column (raw or engineered,
-    warp-aware). Used for the always-true floor invariant."""
+    """Union of raw-operand tokens across every selected column (raw or engineered, warp-aware). Used for the always-true floor invariant."""
     toks = set()
     for nm in selected:
         toks |= _operand_tokens(nm)
@@ -141,8 +129,7 @@ def _flat_tokens(selected) -> set:
 
 
 def classify_selection(selected):
-    """Classify a fitted selection's engineered features w.r.t. the two genuine
-    interactions of the weak-F2 target.
+    """Classify a fitted selection's engineered features w.r.t. the two genuine interactions of the weak-F2 target.
 
     Returns a dict of booleans/counts:
       genuine_ab    -- >=1 engineered col with tokens ⊆{a,b} and ⊇... (covers a&b,
@@ -189,10 +176,8 @@ def classify_selection(selected):
 def _make_weak_f2(seed, n, profile):
     """Build the user's weak F2 under ``profile``. ``f`` is unobserved.
 
-    For ``uniform`` we reproduce the user's EXACT construction (``rng.random()+0.1``)
-    so the characterization matches the regime they reported. For the realistic
-    profiles we use the domain-aware sampler so b (divisor) and c (log arg) stay
-    legal while taking heavy-tailed / outlier marginals."""
+    For ``uniform`` we reproduce the user's EXACT construction (``rng.random()+0.1``) so the characterization matches the regime they reported. For the realistic
+    profiles we use the domain-aware sampler so b (divisor) and c (log arg) stay legal while taking heavy-tailed / outlier marginals."""
     if profile == "uniform":
         rng = np.random.default_rng(seed)
         a = rng.random(n) + 0.1
@@ -235,8 +220,7 @@ def _fit_classify(seed, n, profile):
 
 
 # ---------------------------------------------------------------------------
-# The multi-seed sweep (the characterization). One test per (profile, seed) so a
-# slow/failed fit is isolated and the per-cell timeout applies. n=20000 <= 30000.
+# The multi-seed sweep (the characterization). One test per (profile, seed) so a slow/failed fit is isolated and the per-cell timeout applies. n=20000 <= 30000.
 # ---------------------------------------------------------------------------
 _PROFILES = ["uniform", "heavy_tailed", "with_outliers"]
 
@@ -245,27 +229,20 @@ _PROFILES = ["uniform", "heavy_tailed", "with_outliers"]
 @pytest.mark.parametrize("profile", _PROFILES)
 @pytest.mark.parametrize("seed", SEEDS)
 def test_weak_f2_seed_cell(profile, seed):
-    """Characterization cell: fit + classify; assert only the always-true floor
-    (the dominant operands are at least recovered raw). The instability itself is
-    recorded, not asserted (it IS the finding)."""
+    """Characterization cell: fit + classify; assert only the always-true floor (the dominant operands are at least recovered raw). The instability itself is recorded,
+    not asserted (it IS the finding)."""
     _checkpoint(f"WEAKF2 start {profile} seed={seed} n={PROFILE_N}")
     cls, selected = _fit_classify(seed, PROFILE_N, profile)
     _checkpoint(f"WEAKF2 done  {profile} seed={seed} sel={selected} gAB={cls['genuine_ab']} gCD={cls['genuine_cd']} cross={cls['n_cross']}")
-    # FLOOR invariant (must hold every seed/profile): the selection is never empty
-    # and recovers AT LEAST ONE operand from EACH genuine term -- i.e. the selector
-    # never collapses to pure noise or wholly drops a term's support. (We do NOT
-    # assert BOTH operands of the (a,b) ratio here: under the with_outliers profile
-    # the divisor b is dropped every seed -- a documented robustness datum, recorded
-    # below, not a regression to hard-fail.) A truly broken fit -- empty selection or
-    # a term with neither operand present -- breaks this floor.
+    # FLOOR invariant (must hold every seed/profile): the selection is never empty and recovers AT LEAST ONE operand from EACH genuine term -- i.e. the selector never
+    # collapses to pure noise or wholly drops a term's support. (We do NOT assert BOTH operands of the (a,b) ratio here: under the with_outliers profile the divisor b
+    # is dropped every seed -- a documented robustness datum, recorded below, not a regression to hard-fail.) A truly broken fit -- empty selection or a term with
+    # neither operand present -- breaks this floor.
     #
-    # with_outliers-specific widening (2026-08-10, re-measured): a 10-seed re-run found the (a,b)
-    # term's support fully lost (neither operand) at 2/10 seeds under this specific adversarial
-    # profile (uniform / heavy_tailed: 0/10 on both terms). The with_outliers profile is exactly
-    # the adversarial regime this characterization test exists to probe, and its own docstring
-    # frames instability there as the recorded finding, not a hard-fail invariant -- so the (a,b)
-    # floor is characterization-only (logged, not asserted) for this one profile; (c,d) and the
-    # non-empty-selection floor stay asserted for every profile including this one.
+    # with_outliers-specific widening (2026-08-10, re-measured): a 10-seed re-run found the (a,b) term's support fully lost (neither operand) at 2/10 seeds under this
+    # specific adversarial profile (uniform / heavy_tailed: 0/10 on both terms). The with_outliers profile is exactly the adversarial regime this characterization
+    # test exists to probe, and its own docstring frames instability there as the recorded finding, not a hard-fail invariant -- so the (a,b) floor is
+    # characterization-only (logged, not asserted) for this one profile; (c,d) and the non-empty-selection floor stay asserted for every profile including this one.
     a_tok = "a" in _flat_tokens(selected)
     b_tok = "b" in _flat_tokens(selected)
     c_tok = "c" in _flat_tokens(selected)
@@ -280,16 +257,12 @@ def test_weak_f2_seed_cell(profile, seed):
 
 
 def test_weak_f2_stability_summary():
-    """Aggregate the per-(profile,seed) records into a stability table and assert
-    the QUALITATIVE characterization the user observed: on the uniform regime the
-    genuine (a,b) ratio is recovered far more often than the genuine (c,d) joint,
-    and cross-mix surrogates occur on a non-trivial fraction of seeds. This pins
-    the instability as a measured fact; if a future change stabilises it (e.g.
-    genuine_cd recovery jumps to ~10/10 and cross_mix drops to 0), THIS test will
-    flag the improvement so the verdict can be re-framed."""
-    # Ensure the uniform sweep ran for every seed (records are appended by the cell
-    # tests; under test isolation / a partial run, fill the gaps here so the summary
-    # is self-contained and deterministic regardless of collection order).
+    """Aggregate the per-(profile,seed) records into a stability table and assert the QUALITATIVE characterization the user observed: on the uniform regime the genuine
+    (a,b) ratio is recovered far more often than the genuine (c,d) joint, and cross-mix surrogates occur on a non-trivial fraction of seeds. This pins the
+    instability as a measured fact; if a future change stabilises it (e.g. genuine_cd recovery jumps to ~10/10 and cross_mix drops to 0), THIS test will flag the
+    improvement so the verdict can be re-framed."""
+    # Ensure the uniform sweep ran for every seed (records are appended by the cell tests; under test isolation / a partial run, fill the gaps here so the summary is
+    # self-contained and deterministic regardless of collection order).
     have_seeds = {r["seed"] for r in _RESULTS if r["profile"] == "uniform"}
     for s in SEEDS:
         if s not in have_seeds:
@@ -310,18 +283,14 @@ def test_weak_f2_stability_summary():
 
     _checkpoint(f"WEAKF2 SUMMARY uniform n={n}: genuine_ab={g_ab} genuine_cd={g_cd} cross_mix={cross} cd_raw_only={cd_raw}")
 
-    # The genuine (a,b) ratio form is recovered on a majority of seeds (the term is
-    # dominant), while the genuine (c,d) JOINT log*sin is recovered far less often
-    # -- it survives mostly as two raw columns. This asymmetry IS the instability.
+    # The genuine (a,b) ratio form is recovered on a majority of seeds (the term is dominant), while the genuine (c,d) JOINT log*sin is recovered far less often -- it
+    # survives mostly as two raw columns. This asymmetry IS the instability.
     assert (
         g_ab >= g_cd
     ), f"expected genuine (a,b) ratio recovered at least as often as genuine (c,d) joint on the weak target; got genuine_ab={g_ab} < genuine_cd={g_cd}"
-    # Aggregate FLOOR (same union-token invariant as the per-cell floor): every
-    # uniform seed recovers at least one operand of EACH genuine term somewhere in
-    # the selection (raw OR inside an engineered/cross-mix feature). We use the flat
-    # token union -- NOT the raw-only ``cd_present`` -- because a (c,d) operand can
-    # legitimately surface only inside a feature (e.g. c appears only as reciproc(c)
-    # in a cross-mix on a given seed); the downstream model still sees it.
+    # Aggregate FLOOR (same union-token invariant as the per-cell floor): every uniform seed recovers at least one operand of EACH genuine term somewhere in the
+    # selection (raw OR inside an engineered/cross-mix feature). We use the flat token union -- NOT the raw-only ``cd_present`` -- because a (c,d) operand can
+    # legitimately surface only inside a feature (e.g. c appears only as reciproc(c) in a cross-mix on a given seed); the downstream model still sees it.
     for r in uni:
         toks = _flat_tokens(r["selected"])
         assert ("a" in toks) or ("b" in toks), f"uniform seed={r['seed']}: (a,b) term support absent from selection {r['selected']}"

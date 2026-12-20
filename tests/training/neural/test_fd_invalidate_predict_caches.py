@@ -1,16 +1,10 @@
-"""F-D (2026-05-31) regression tests: predict caches (F-40 CUDA-graph,
-F-39 torch.compile) must be invalidated when weights change in a way
-that could break the captured kernels.
+"""F-D (2026-05-31) regression tests: predict caches (F-40 CUDA-graph, F-39 torch.compile) must be invalidated when weights change in a way that could break the
+captured kernels.
 
-The captured graph references parameter tensor storage addresses; if
-the weights are updated via in-place ``.copy_()`` (the common path:
-Lookahead sync, EMA/SWA update_parameters, default load_state_dict)
-the storage is preserved and the captured graph keeps producing
-correct output. But ANY path that REPLACES a nn.Parameter object
-(load_state_dict(assign=True), LoRA adapter swap, user explicit
-.weight = new_param) leaves the captured graph pointing at stale
-storage -- replay produces predictions from PRE-swap weights with no
-exception. Same silent-correctness class as F-58.
+The captured graph references parameter tensor storage addresses; if the weights are updated via in-place ``.copy_()`` (the common path:
+Lookahead sync, EMA/SWA update_parameters, default load_state_dict) the storage is preserved and the captured graph keeps producing correct output. But ANY path
+that REPLACES a nn.Parameter object (load_state_dict(assign=True), LoRA adapter swap, user explicit .weight = new_param) leaves the captured graph pointing at
+stale storage -- replay produces predictions from PRE-swap weights with no exception. Same silent-correctness class as F-58.
 
 Mitigation: call ``_invalidate_predict_caches()`` after any weight-
 replacement path. The two automated call sites are:
@@ -50,8 +44,7 @@ def _make_module() -> MLPTorchModel:
 def test_invalidate_predict_caches_clears_cuda_graph_cache():
     """F-D: _invalidate_predict_caches drops the CUDA-graph cache map."""
     m = _make_module()
-    # Manually plant a sentinel cache entry; we don't need real CUDA to
-    # check that the invalidator clears the dict.
+    # Manually plant a sentinel cache entry; we don't need real CUDA to check that the invalidator clears the dict.
     m._cuda_graph_predict_cache[("sentinel", torch.float32, "cpu")] = (
         "graph_handle",
         torch.zeros(1),
@@ -63,8 +56,7 @@ def test_invalidate_predict_caches_clears_cuda_graph_cache():
 
 
 def test_invalidate_predict_caches_clears_torch_compile_cache():
-    """F-D: _invalidate_predict_caches resets the F-39 torch.compile
-    handle + failure flag, so the next predict_step re-attempts compile."""
+    """F-D: _invalidate_predict_caches resets the F-39 torch.compile handle + failure flag, so the next predict_step re-attempts compile."""
     m = _make_module()
     # Plant a sentinel.
     m._compiled_predict_fn = lambda x: x  # type: ignore[assignment]
@@ -85,8 +77,7 @@ def test_invalidate_predict_caches_is_idempotent():
 
 def test_on_train_end_invalidates_caches_via_smoke_fit():
     """Integration: a full smoke fit triggers on_train_end which must
-    leave the predict caches empty -- guards against the F-D wiring
-    regressing silently.
+    leave the predict caches empty -- guards against the F-D wiring regressing silently.
     """
     from mlframe.training.neural import (
         MLPTorchModel,
@@ -137,8 +128,7 @@ def test_on_train_end_invalidates_caches_via_smoke_fit():
         },
         random_state=0,
     )
-    # Plant fake cache entries BEFORE fit so we can see that on_train_end
-    # cleared them.
+    # Plant fake cache entries BEFORE fit so we can see that on_train_end cleared them.
     reg._fit_common  # noqa: B018  (force attribute resolution / not strictly needed)
 
     # Run fit + verify caches are empty post-fit.

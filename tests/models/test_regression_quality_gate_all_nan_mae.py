@@ -1,8 +1,7 @@
 """Regression: the relative member-quality gate must not silently keep every member when all per-member MAE are NaN.
 
-Pre-fix ``np.nanmedian`` of an all-NaN per-member-MAE array returned NaN, making every ``tot_mae > rel_mae_threshold``
-comparison False -> the relative gate became a silent no-op. Post-fix the all-NaN case explicitly disables the relative
-gate (threshold 0.0) instead of leaking a NaN threshold.
+Pre-fix ``np.nanmedian`` of an all-NaN per-member-MAE array returned NaN, making every ``tot_mae > rel_mae_threshold`` comparison False -> the relative gate
+became a silent no-op. Post-fix the all-NaN case explicitly disables the relative gate (threshold 0.0) instead of leaking a NaN threshold.
 """
 
 import numpy as np

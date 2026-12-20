@@ -1,27 +1,18 @@
 """Wave-14 sensors: the ``x = user_arg or fallback`` trap class.
 
-Python's ``or`` short-circuits on any falsy value (0, "", [], 0.0, empty
-dict/df), not just ``None``. The legitimate idiom ``x = arg or default`` is
-fine when ALL falsy values are semantically equivalent to None; it is a SILENT
-BUG when caller intent for a falsy value differs from the default.
+Python's ``or`` short-circuits on any falsy value (0, "", [], 0.0, empty dict/df), not just ``None``. The legitimate idiom ``x = arg or default`` is fine when
+ALL falsy values are semantically equivalent to None; it is a SILENT BUG when caller intent for a falsy value differs from the default.
 
-This file pins four specific sites that the wave-14 audit flagged where the
-intent-disagreement was operator-visible:
+This file pins four specific sites that the wave-14 audit flagged where the intent-disagreement was operator-visible:
 
-1. ``tiny_rerank_n_jobs=0`` is the "auto-pick CPU count" sentinel in
-   composite_discovery.py:2176 (the very next line reads ``if cfg == 0:``).
-   The pre-fix ``or 1`` collapsed 0->1 before the sentinel check, making
-   the auto-pick branch dead code.
-2. ``random_state=0`` is a legitimate sklearn seed in
-   _phase_composite_discovery.py:287. The pre-fix ``or 42`` rewrote 0->42
-   so two callers passing 0 and 42 produced identical data_signatures and
-   reproducibility broke for any operator that explicitly chose seed=0.
-3. ``fit_cache_max=0`` is the operator-explicit "disable LRU" sentinel in
-   mrmr.py:1893. The pre-fix ``or 4`` silently restored the default cap, so
+1. ``tiny_rerank_n_jobs=0`` is the "auto-pick CPU count" sentinel in composite_discovery.py:2176 (the very next line reads ``if cfg == 0:``). The pre-fix ``or
+   1`` collapsed 0->1 before the sentinel check, making the auto-pick branch dead code.
+2. ``random_state=0`` is a legitimate sklearn seed in _phase_composite_discovery.py:287. The pre-fix ``or 42`` rewrote 0->42 so two callers passing 0 and 42
+   produced identical data_signatures and reproducibility broke for any operator that explicitly chose seed=0.
+3. ``fit_cache_max=0`` is the operator-explicit "disable LRU" sentinel in mrmr.py:1893. The pre-fix ``or 4`` silently restored the default cap, so
    ``MRMR(fit_cache_max=0)`` left the cache fully enabled.
-4. ``rebuilt == {}`` from score_ensemble in _phase_recurrent.py:301 is the
-   "gate pruned every member" signal; the pre-fix ``rebuilt or ensemble_dict``
-   collapsed it to "return prior ensemble" silently.
+4. ``rebuilt == {}`` from score_ensemble in _phase_recurrent.py:301 is the "gate pruned every member" signal; the pre-fix ``rebuilt or ensemble_dict`` collapsed
+   it to "return prior ensemble" silently.
 
 Each site is exercised through its behaviour: the resolver, the signature function, the fit-cache writer and the recurrent rerun are called with the falsy sentinel.
 """
@@ -52,9 +43,8 @@ def test_tiny_rerank_n_jobs_zero_sentinel_reaches_branch(monkeypatch):
 
 
 def test_discovery_random_state_zero_preserved():
-    """``random_state=0`` is a legitimate seed: the discovery data_signature row-sampler must
-    yield a DIFFERENT signature for seed=0 vs seed=42 (pre-fix ``or 42`` collapsed them) while
-    staying deterministic per seed. This exercises the actual signature function the call uses."""
+    """``random_state=0`` is a legitimate seed: the discovery data_signature row-sampler must yield a DIFFERENT signature for seed=0 vs seed=42 (pre-fix ``or 42``
+    collapsed them) while staying deterministic per seed. This exercises the actual signature function the call uses."""
     import numpy as np
     import pandas as pd
     from mlframe.training.composite.cache import data_signature
@@ -68,9 +58,8 @@ def test_discovery_random_state_zero_preserved():
 
 
 def test_mrmr_fit_cache_max_zero_disables_cache():
-    """``fit_cache_max=0`` (explicit "disable LRU") must leave the process cache empty after
-    a real fit; ``fit_cache_max>0`` must populate it. Pre-fix ``or 4`` rewrote 0->4, so
-    cache-off silently kept caching -- this exercises the real fit writer, not the source."""
+    """``fit_cache_max=0`` (explicit "disable LRU") must leave the process cache empty after a real fit; ``fit_cache_max>0`` must populate it. Pre-fix ``or 4`` rewrote
+    0->4, so cache-off silently kept caching -- this exercises the real fit writer, not the source."""
     import numpy as np
     from collections import OrderedDict
     from mlframe.feature_selection.filters.mrmr import MRMR
@@ -134,10 +123,8 @@ def test_recurrent_rerun_empty_rebuild_not_silently_swapped(monkeypatch, caplog)
 
 
 def test_mrmr_fit_cache_disable_zero_behavior_unit():
-    """Unit-level: build a tiny MRMR fit cache state and verify that
-    ``fit_cache_max=0`` actually empties the cache. Pre-fix this passed
-    silently because `or 4` rewrote 0->4 so the cleanup while-loop never
-    fired on a 4-entry cache."""
+    """Unit-level: build a tiny MRMR fit cache state and verify that ``fit_cache_max=0`` actually empties the cache. Pre-fix this passed silently because `or 4`
+    rewrote 0->4 so the cleanup while-loop never fired on a 4-entry cache."""
     from collections import OrderedDict
     from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -150,8 +137,7 @@ def test_mrmr_fit_cache_disable_zero_behavior_unit():
             MRMR._FIT_CACHE[f"fake_key_{i}"] = object()
         assert len(MRMR._FIT_CACHE) == 3
 
-        # Inline the post-fix branch (we don't run a full fit; we just exercise
-        # the cap-clear branch as the cache writer does).
+        # Inline the post-fix branch (we don't run a full fit; we just exercise the cap-clear branch as the cache writer does).
         _cap_raw = 0  # operator says "disable LRU"
         _cap = int(4 if _cap_raw is None else _cap_raw)
         if _cap <= 0:

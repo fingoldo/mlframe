@@ -1,11 +1,8 @@
 """Coverage for _per_group_discovery.route_spec_column_by_group, previously untested.
 
-The dedicated per-group-discovery test file (test_per_group_discovery.py) exercises
-``CompositeTargetDiscovery.fit``'s per-group discovery machinery (``specs_by_group_``
-population, fallback, leakage isolation) but never calls the row-routing counterpart this
-module provides for PREDICT time: resolving each row's spec of a given name from its OWN
-group, falling back to the global spec when the row's group has no per-group discovery
-result.
+The dedicated per-group-discovery test file (test_per_group_discovery.py) exercises ``CompositeTargetDiscovery.fit``'s per-group discovery machinery
+(``specs_by_group_`` population, fallback, leakage isolation) but never calls the row-routing counterpart this module provides for PREDICT time: resolving each
+row's spec of a given name from its OWN group, falling back to the global spec when the row's group has no per-group discovery result.
 """
 
 from __future__ import annotations
@@ -22,12 +19,10 @@ pytestmark = pytest.mark.sklearn_matrix
 
 
 def _make_panel(n_per_group: int = 900, seed: int = 0) -> pd.DataFrame:
-    """3 large groups with different true DGPs (so they discover different top specs, and the
-    GLOBAL fit across all of them still finds a usable compromise spec) plus one small group below
-    ``per_group_min_rows`` to exercise the fallback-to-global routing path. Mirrors
-    test_per_group_discovery.py's ``_make_panel`` -- a 2-group-only panel (no noise group) left
-    ``specs_`` empty (the mixed-DGP global fit found nothing passing its gates), so the 3rd group is
-    load-bearing for a non-empty global fallback target, not just cosmetic."""
+    """3 large groups with different true DGPs (so they discover different top specs, and the GLOBAL fit across all of them still finds a usable compromise spec) plus
+    one small group below ``per_group_min_rows`` to exercise the fallback-to-global routing path. Mirrors test_per_group_discovery.py's ``_make_panel`` -- a
+    2-group-only panel (no noise group) left ``specs_`` empty (the mixed-DGP global fit found nothing passing its gates), so the 3rd group is load-bearing for a
+    non-empty global fallback target, not just cosmetic."""
     rng = np.random.default_rng(seed)
 
     def _group(n, kind, group_id):
@@ -106,10 +101,9 @@ def test_route_uses_own_group_spec_when_present(fitted_discovery, panel_df):
     a_mask = (panel_df["group_id"] == "A").to_numpy()
     assert np.isfinite(routed_a[a_mask]).any(), "group A's own top spec should produce finite T values on its own rows"
 
-    # If B's top spec has a DIFFERENT name than A's top spec and B has no entry under that name,
-    # routing B's rows for A's spec name falls through to NaN (no matching spec for B, and A's spec
-    # name is not necessarily in the global specs_ either) or to the global spec if it happens to be
-    # there -- either way this must not raise and must stay shape-correct.
+    # If B's top spec has a DIFFERENT name than A's top spec and B has no entry under that name, routing B's rows for A's spec name falls through to NaN (no matching
+    # spec for B, and A's spec name is not necessarily in the global specs_ either) or to the global spec if it happens to be there -- either way this must not raise
+    # and must stay shape-correct.
     assert not np.isnan(routed_a).all()
 
 

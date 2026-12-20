@@ -1,22 +1,16 @@
-"""Characterization of the bench-REJECT verdict on backlog #9 (RFF / random-projection
-interaction pre-screen -- detect-without-enumerate), so a future agent cannot silently re-add
-the proposer without contradicting a green test.
+"""Characterization of the bench-REJECT verdict on backlog #9 (RFF / random-projection interaction pre-screen -- detect-without-enumerate), so a future agent
+cannot silently re-add the proposer without contradicting a green test.
 
-WHY #9 WAS REJECTED (full numbers in ``_mrmr_fe_step._run_fe_step`` bench-rejected note, 2026-06-09,
-and D:/Temp/rff_prescreen_results.md): the RFF mechanism is SOUND when the needle support is covered,
-but it loses to the DIRECT all-pairs joint-MI sweep in every regime:
+WHY #9 WAS REJECTED (full numbers in ``_mrmr_fe_step._run_fe_step`` bench-rejected note, 2026-06-09, and D:/Temp/rff_prescreen_results.md): the RFF mechanism is
+SOUND when the needle support is covered, but it loses to the DIRECT all-pairs joint-MI sweep in every regime:
 
-  1. The 2-D joint-MI estimator is a NONPARAMETRIC (x_i, x_j, y) contingency MI, so it recovers a
-     SMOOTH interaction (``y = sin(x_a*x_b)``) exactly as well as a zero-marginal PRODUCT
-     (``y = x_a*x_b``). The backlog premise that RFF catches smooth interactions the joint-MI sweep
-     misses is FALSE -- that argument applies to the GBM seeder's AXIS-ALIGNED trees (#6/#21), not to
-     the joint-MI sweep #9 was meant to replace. [pinned by ``test_joint_mi_sweep_recovers_*`` below]
+  1. The 2-D joint-MI estimator is a NONPARAMETRIC (x_i, x_j, y) contingency MI, so it recovers a SMOOTH interaction (``y = sin(x_a*x_b)``) exactly as well as a
+     zero-marginal PRODUCT (``y = x_a*x_b``). The backlog premise that RFF catches smooth interactions the joint-MI sweep misses is FALSE -- that argument applies to
+     the GBM seeder's AXIS-ALIGNED trees (#6/#21), not to the joint-MI sweep #9 was meant to replace. [pinned by ``test_joint_mi_sweep_recovers_*`` below]
 
-  2. RANDOM SPARSE supports cannot guarantee recall of a SPECIFIC localized needle: a fixed k=2 needle
-     in p columns has hit-probability ``R / C(p,2)`` over R random size-2 draws -- so reaching it needs
-     ``R ~ C(p,2)`` draws, i.e. ~enumerating all pairs (the very thing #9 set out to avoid), and the
-     direct joint-MI sweep is ~17x cheaper per pair than one RFF best-of-trials support evaluation.
-     [pinned by ``test_random_support_coverage_is_the_wall`` below]
+  2. RANDOM SPARSE supports cannot guarantee recall of a SPECIFIC localized needle: a fixed k=2 needle in p columns has hit-probability ``R / C(p,2)`` over R
+     random size-2 draws -- so reaching it needs ``R ~ C(p,2)`` draws, i.e. ~enumerating all pairs (the very thing #9 set out to avoid), and the direct joint-MI
+     sweep is ~17x cheaper per pair than one RFF best-of-trials support evaluation. [pinned by ``test_random_support_coverage_is_the_wall`` below]
 
 These tests use ONLY the shipped ``info_theory`` MI helpers (no #9 production code exists -- by design).
 Small fixtures (n<=1500, p<=120) keep them fast on a RAM-contended box.
@@ -80,10 +74,9 @@ def _marginal_mi(D, nbins, j, yc, fy):
 
 
 # =============================================================================
-# FINDING 1: the DIRECT all-pairs joint-MI sweep -- the proposer #9 would have replaced --
-# recovers BOTH the zero-marginal product AND the smooth interaction needle as the rank-0 pair.
-# This is the core reason #9 buys nothing at recoverable p: there is no joint-MI blind spot for
-# it to fill (the joint-histogram MI is nonparametric in the (x_i, x_j) shape).
+# FINDING 1: the DIRECT all-pairs joint-MI sweep -- the proposer #9 would have replaced -- recovers BOTH the zero-marginal product AND the smooth interaction
+# needle as the rank-0 pair. This is the core reason #9 buys nothing at recoverable p: there is no joint-MI blind spot for it to fill (the joint-histogram MI is
+# nonparametric in the (x_i, x_j) shape).
 # =============================================================================
 
 
@@ -135,8 +128,7 @@ class TestJointMISweepHasNoBlindSpot:
         y = np.sin(X[:, 1] * X[:, 2]) + 0.05 * rng.standard_normal(n)
         rank, sc, _ = self._sweep_rank(X, y, (1, 2), seed=2)
         assert rank == 0, f"smooth sin(x1*x2) needle did not rank #0 under joint-MI sweep (rank={rank})"
-        # And both marginals are ~weak relative to the joint -- it IS a genuine interaction,
-        # not a marginal artefact the univariate screen would have caught.
+        # And both marginals are ~weak relative to the joint -- it IS a genuine interaction, not a marginal artefact the univariate screen would have caught.
         D, nbins = _discretize(X, nb=8)
         yc, fy, _ = _y_classes(y, nb=8)
         m1 = _marginal_mi(D, nbins, 1, yc, fy)
@@ -145,19 +137,17 @@ class TestJointMISweepHasNoBlindSpot:
 
 
 # =============================================================================
-# FINDING 2: random sparse supports cannot guarantee recall of a SPECIFIC localized needle --
-# the hit-probability is R / C(p,2). This is the coverage wall that sinks #9: to recover a fixed
-# needle you must draw ~C(p,2) supports (== enumerate), at ~17x the per-evaluation cost of the
-# direct joint-MI sweep. Pinned analytically (closed form, no slow Monte-Carlo).
+# FINDING 2: random sparse supports cannot guarantee recall of a SPECIFIC localized needle -- the hit-probability is R / C(p,2). This is the coverage wall that
+# sinks #9: to recover a fixed needle you must draw ~C(p,2) supports (== enumerate), at ~17x the per-evaluation cost of the direct joint-MI sweep. Pinned
+# analytically (closed form, no slow Monte-Carlo).
 # =============================================================================
 
 
 class TestRandomSupportCoverageIsTheWall:
     """Groups tests covering TestRandomSupportCoverageIsTheWall."""
     def test_specific_needle_hit_probability_is_R_over_Cp2(self):
-        # Closed-form hit probability of a FIXED size-2 support among R random size-2 draws,
-        # validated against a quick empirical estimate. This is the quantity that makes #9
-        # coverage-bound for a localized needle.
+        # Closed-form hit probability of a FIXED size-2 support among R random size-2 draws, validated against a quick empirical estimate. This is the quantity that makes
+        # #9 coverage-bound for a localized needle.
         """Specific needle hit probability is R over Cp2."""
         p = 500
         Cp2 = math.comb(p, 2)
@@ -188,9 +178,8 @@ class TestRandomSupportCoverageIsTheWall:
             assert abs(emp - analytic) < 0.05, f"R={R}: empirical hit rate {emp:.3f} disagrees with analytic {analytic:.3f}"
 
     def test_full_coverage_requires_enumerating_all_pairs(self):
-        # 0.95 recall of ONE specific needle needs R ~ C(p,2)*ln(20) random draws -- i.e. MORE than
-        # the full enumeration the direct joint-MI sweep does deterministically. This is the
-        # quantitative statement of "random-support prescreen buys nothing for a localized needle".
+        # 0.95 recall of ONE specific needle needs R ~ C(p,2)*ln(20) random draws -- i.e. MORE than the full enumeration the direct joint-MI sweep does deterministically.
+        # This is the quantitative statement of "random-support prescreen buys nothing for a localized needle".
         """Full coverage requires enumerating all pairs."""
         p = 500
         Cp2 = math.comb(p, 2)

@@ -144,7 +144,8 @@ def engineered_uplift_bar(joint_bar: float, k_eng: int, k_joint: int) -> float:
 
     The null uplift of a noise partner is mostly the plug-in bias of the joint table, which grows with its cells (``(K - 1)(k_y - 1) / 2n``); an engineered code of ``k_eng`` bins carries a bias of ``k_eng`` cells only,
     so the bar it has to clear is the excess ``joint_bar - 1`` scaled by the cell counts: ``1 + (joint_bar - 1) * (k_eng - 1) / (k_joint - 1)``, never above the joint's bar and never below 1. The F2 scaled profile at
-    20 fixed bins: a 484-cell joint gives a bar of 5.28, so a code with a genuine uplift of 1.29 over the larger operand (engineered MI 0.125 against 0.097) was refused; a degraded copy of one operand (uplift 1.01 to 1.03) still is."""
+    20 fixed bins: a 484-cell joint gives a bar of 5.28, so a code with a genuine uplift of 1.29 over the larger operand (engineered MI 0.125 against 0.097) was refused; a degraded copy of one operand (uplift 1.01 to 1.03) still is.
+    """
     if joint_bar <= 1.0 or k_joint <= 1:
         return float(joint_bar)
     return float(1.0 + (joint_bar - 1.0) * min(1.0, max(int(k_eng) - 1, 0) / (int(k_joint) - 1)))
@@ -152,7 +153,8 @@ def engineered_uplift_bar(joint_bar: float, k_eng: int, k_joint: int) -> float:
 
 def _joint_mi_without_chance(pair_mi: float, raw_vars_pair, operand_discretized, classes_y) -> float:
     """The raw pair's joint MI less the MI a table of its codes reaches by chance (shuffled-target mean): the joint table is far sparser than one operand's, so its plug-in MI carries a bias of tens of percent that
-    a one-operand MI does not, and compared as it is the joint of a weak partner "clears" the uplift over the larger operand by bias alone. Without the codes, or above the shuffle row limit, the value is returned as it came."""
+    a one-operand MI does not, and compared as it is the joint of a weak partner "clears" the uplift over the larger operand by bias alone. Without the codes, or above the shuffle row limit, the value is returned as it came.
+    """
     from ._pairs_gates import PERMUTATION_BIAS_MAX_ROWS, permutation_mi_bias
 
     try:

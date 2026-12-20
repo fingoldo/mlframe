@@ -23,9 +23,8 @@ warnings.filterwarnings("ignore")
 
 
 def _strong_cluster_frame(n: int = 1500, n_members: int = 5, seed: int = 0):
-    """Latent + n_members noisy copies + 2 noise columns. Pairwise SU
-    among members is well above 0.7 (the default tau_cluster), so DCD
-    forms a single cluster of size ``n_members`` reliably.
+    """Latent + n_members noisy copies + 2 noise columns. Pairwise SU among members is well above 0.7 (the default tau_cluster), so DCD forms a single cluster of size
+    ``n_members`` reliably.
     """
     rng = np.random.default_rng(int(seed))
     latent = rng.standard_normal(n)
@@ -49,8 +48,7 @@ class TestClusterMembersAccessor:
 
     def test_C1_cluster_members_populated_when_dcd_finds_cluster(self):
         """C1: a DCD fit with at least one detected cluster exposes
-        ``cluster_members_`` keyed by valid column names; the member
-        lists are non-empty and themselves valid column names.
+        ``cluster_members_`` keyed by valid column names; the member lists are non-empty and themselves valid column names.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -61,10 +59,8 @@ class TestClusterMembersAccessor:
         assert isinstance(cm, dict), f"cluster_members_ should be a dict; got {type(cm).__name__}"
         # At least one cluster found on this collinear fixture.
         assert len(cm) >= 1, f"DCD should detect at least one cluster on the strong-cluster fixture; got cluster_members_={cm}"
-        # Layer 41: anchor keys may be raw feature names OR engineered
-        # post-swap aggregate names like ``_dcd_pc1_*``. Members must
-        # always resolve against the fitted column universe (raw cols +
-        # engineered aggregates).
+        # Layer 41: anchor keys may be raw feature names OR engineered post-swap aggregate names like ``_dcd_pc1_*``. Members must always resolve against the fitted
+        # column universe (raw cols + engineered aggregates).
         fitted_cols = set(X.columns)
         # the DCD pool is every column of the fit, the engineered candidates of the FE steps (a hybrid_orth triplet such as ``a*b*c__He1_He1_He1``) included
         from mlframe.feature_selection.filters.engineered_recipes.shared import simplify_fe_name
@@ -76,8 +72,7 @@ class TestClusterMembersAccessor:
         for anchor_name, members in cm.items():
             assert isinstance(anchor_name, str) and len(anchor_name) > 0
             assert isinstance(members, list) and len(members) >= 1
-            # Anchor: either a raw column or an engineered DCD-PC1
-            # aggregate. Track the latter for member resolution below.
+            # Anchor: either a raw column or an engineered DCD-PC1 aggregate. Track the latter for member resolution below.
             if anchor_name not in fitted_cols:
                 assert anchor_name.startswith("_dcd_pc1_") or anchor_name.startswith(
                     "col_"
@@ -85,10 +80,8 @@ class TestClusterMembersAccessor:
                 engineered_anchors.add(anchor_name)
             for member_name in members:
                 assert isinstance(member_name, str) and len(member_name) > 0
-                # Member must resolve against raw cols, post-swap
-                # aggregates seen so far, or the col_<idx> defensive
-                # fallback (which would itself indicate a bug worth
-                # flagging if it ever fires on a normal fit).
+                # Member must resolve against raw cols, post-swap aggregates seen so far, or the col_<idx> defensive fallback (which would itself indicate a bug worth flagging if
+                # it ever fires on a normal fit).
                 assert (
                     member_name in fitted_cols
                     or member_name in engineered_anchors
@@ -103,9 +96,8 @@ class TestClusterMembersAccessor:
 
     def test_C2_cluster_members_is_none_when_dcd_disabled(self):
         """C2: opt-out path. ``MRMR(dcd_enable=False)`` must set
-        ``cluster_members_`` to ``None`` -- not raise AttributeError, not
-        leave it as an empty dict (the empty-dict case is reserved for
-        "DCD ran but found 0 clusters", which is meaningfully different).
+        ``cluster_members_`` to ``None`` -- not raise AttributeError, not leave it as an empty dict (the empty-dict case is reserved for "DCD ran but found 0 clusters",
+        which is meaningfully different).
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -116,10 +108,8 @@ class TestClusterMembersAccessor:
 
     def test_C3_name_map_matches_integer_map_one_to_one(self):
         """C3: ``cluster_members_`` is a faithful rename of the integer
-        ``dcd_['cluster_anchors']`` map. Each integer key -> name lookup
-        must round-trip exactly. This catches a class of subtle bugs
-        where the name resolution drifts from the integer columns (e.g.
-        if post-swap state stays partly stale).
+        ``dcd_['cluster_anchors']`` map. Each integer key -> name lookup must round-trip exactly. This catches a class of subtle bugs where the name resolution drifts
+        from the integer columns (e.g. if post-swap state stays partly stale).
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -140,11 +130,8 @@ class TestClusterMembersAccessor:
 
     def test_C4_cluster_diagnostics_consistent_with_tau(self):
         """C4: every reported cluster has ``min_pair_su >= tau_cluster``
-        (modulo a tiny float tolerance). This is precisely the
-        membership rule in ``discover_cluster_members``: a candidate is
-        added only when ``pair_su(member, anchor) > tau_cluster``. So
-        every member-anchor SU value (which dominates ``min_pair_su``
-        when n_pairs_evaluated >= 1) must be at least ``tau_cluster``.
+        (modulo a tiny float tolerance). This is precisely the membership rule in ``discover_cluster_members``: a candidate is added only when ``pair_su(member, anchor)
+        > tau_cluster``. So every member-anchor SU value (which dominates ``min_pair_su`` when n_pairs_evaluated >= 1) must be at least ``tau_cluster``.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -159,8 +146,7 @@ class TestClusterMembersAccessor:
             assert info["size"] >= 2, f"cluster {anchor_name!r} reports size {info['size']} < 2; a one-element 'cluster' should not be reported."
             assert info["n_pairs_evaluated"] >= 1, f"cluster {anchor_name!r} has no SU pairs evaluated"
             assert info["min_pair_su"] is not None, f"cluster {anchor_name!r} has no min_pair_su"
-            # Membership rule: SU(member, anchor) > tau. So min SU >= tau,
-            # with a small float tolerance.
+            # Membership rule: SU(member, anchor) > tau. So min SU >= tau, with a small float tolerance.
             assert info["min_pair_su"] >= eff_tau - 1e-6, (
                 f"cluster {anchor_name!r} reports min_pair_su="
                 f"{info['min_pair_su']:.4f} below tau_cluster={eff_tau:.4f}; "
@@ -172,17 +158,15 @@ class TestClusterMembersAccessor:
             assert info["min_pair_su"] <= info["mean_pair_su"] <= info["max_pair_su"]
 
     def test_C4b_tau_cluster_surfaced_in_summary(self):
-        """C4 bis: ``dcd_['tau_cluster']`` is the effective tau (after any
-        kernel_tuning_cache override). Lets a deserialised summary stand
-        alone without needing the original MRMR ctor args.
+        """C4 bis: ``dcd_['tau_cluster']`` is the effective tau (after any kernel_tuning_cache override). Lets a deserialised summary stand alone without needing the
+        original MRMR ctor args.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _strong_cluster_frame()
         m = MRMR(**LEGACY_FE_OFF, dcd_enable=True, dcd_tau_cluster=0.55, verbose=0, random_state=0).fit(X, y)
         eff = m.dcd_.get("tau_cluster")
-        # User-supplied non-default value bypasses the cache lookup, so
-        # the surfaced tau matches the ctor argument exactly.
+        # User-supplied non-default value bypasses the cache lookup, so the surfaced tau matches the ctor argument exactly.
         assert eff is not None
         assert (
             abs(float(eff) - 0.55) < 1e-9
@@ -195,11 +179,8 @@ class TestClusterMembersAccessor:
 
 
 def _layer12_drift_frame(seed: int = 0):
-    """Compact recreation of the Layer 12 drift fixture: stable_x +
-    flaky + 5 noise columns. We pin the same 'stable > flaky'
-    discrimination property at the per-fit level (single-fit MRMR, not
-    StabilityMRMR -- this is a Layer 41 no-regression spot-check, not a
-    full Layer 12 re-run).
+    """Compact recreation of the Layer 12 drift fixture: stable_x + flaky + 5 noise columns. We pin the same 'stable > flaky' discrimination property at the per-fit
+    level (single-fit MRMR, not StabilityMRMR -- this is a Layer 41 no-regression spot-check, not a full Layer 12 re-run).
     """
     rng = np.random.default_rng(int(seed))
     n = 1500
@@ -219,19 +200,14 @@ class TestNoRegressionLayer12Stability:
 
     def test_C5_stable_outranks_flaky_with_layer41_additions(self):
         """C5: on the simplified drift fixture, the strong ``stable_x`` signal must
-        outrank the weak ``flaky`` signal in the single-fit MRMR selection -- the
-        Layer 12 discrimination contract. The Layer 41 summary additions must not
-        change this ordering.
+        outrank the weak ``flaky`` signal in the single-fit MRMR selection -- the Layer 12 discrimination contract. The Layer 41 summary additions must not change this
+        ordering.
 
-        The contract is on the SIGNAL, not the literal raw column: FE may keep the
-        stable signal as the raw ``stable_x`` OR re-express it via stable-derived
-        engineered children (``stable_x__relu_*``, ``sub(neg(stable_x),log(flaky))``).
-        On this fixture (y = 1.2*stable_x + 0.3*flaky + noise) the engineered support
-        is measurably BETTER at the deployed logistic objective than the raw alone
-        (CV-AUC ~0.949 vs raw stable_x ~0.932; the engineered ``stable_x__relu_gt``
+        The contract is on the SIGNAL, not the literal raw column: FE may keep the stable signal as the raw ``stable_x`` OR re-express it via stable-derived engineered
+        children (``stable_x__relu_*``, ``sub(neg(stable_x),log(flaky))``). On this fixture (y = 1.2*stable_x + 0.3*flaky + noise) the engineered support is measurably
+        BETTER at the deployed logistic objective than the raw alone (CV-AUC ~0.949 vs raw stable_x ~0.932; the engineered ``stable_x__relu_gt``
         has |corr| ~0.87 with the logit, ``flaky`` only ~0.22), so pinning the literal
-        raw is over-strict. The discrimination contract is that every selected feature
-        CARRIES stable's signal and that flaky never displaces it.
+        raw is over-strict. The discrimination contract is that every selected feature CARRIES stable's signal and that flaky never displaces it.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -246,13 +222,11 @@ class TestNoRegressionLayer12Stability:
         # The stable signal must be present, as the raw OR a stable-derived child.
         assert any(_carries_stable(c) for c in sup), f"stable signal must survive single-fit MRMR (raw or engineered); got support={sup}"
 
-        # flaky must never DISPLACE stable. The displacement contract is on the GREEDY SELECTION RANK
-        # (``support_rank`` in the provenance frame: 0 = first MRMR pick), NOT on the positional order of
-        # ``get_feature_names_out()`` -- which lists ALL emitted columns (greedy picks PLUS engineered
-        # children / retained raw operands with ``support_rank == -1``) in provenance-row order, so a raw
-        # operand that was kept around (e.g. ``flaky`` as an operand of the selected ``sub(prewarp(stable_x),
-        # prewarp(flaky))`` compound, rank -1) can appear at list position 0 without being a discriminative
-        # pick at all. Rank by ``support_rank`` so the test pins selection precedence, not emission order.
+        # flaky must never DISPLACE stable. The displacement contract is on the GREEDY SELECTION RANK (``support_rank`` in the provenance frame: 0 = first MRMR pick), NOT
+        # on the positional order of ``get_feature_names_out()`` -- which lists ALL emitted columns (greedy picks PLUS engineered children / retained raw operands with
+        # ``support_rank == -1``) in provenance-row order, so a raw operand that was kept around (e.g. ``flaky`` as an operand of the selected ``sub(prewarp(stable_x),
+        # prewarp(flaky))`` compound, rank -1) can appear at list position 0 without being a discriminative pick at all. Rank by ``support_rank`` so the test pins
+        # selection precedence, not emission order.
         prov = m.fe_provenance_
         ranked = prov[prov["support_rank"] >= 0].sort_values("support_rank", kind="stable")
         picked = [str(nm) for nm in ranked["feature_name"].tolist()]
@@ -267,9 +241,8 @@ class TestNoRegressionLayer12Stability:
             assert any(_carries_stable(c) for c in picked), f"the greedy MRMR picks must carry stable's signal; got pick order={picked}"
 
     def test_C5b_pickle_round_trip_preserves_cluster_members(self):
-        """C5 bis: ``cluster_members_`` survives pickle/unpickle so the
-        new accessor is a real fitted-attribute citizen (compatible with
-        joblib persistence used by production training pipelines).
+        """C5 bis: ``cluster_members_`` survives pickle/unpickle so the new accessor is a real fitted-attribute citizen (compatible with joblib persistence used by
+        production training pipelines).
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -295,9 +268,8 @@ class TestNoRegressionLayer27Adversarial:
 
     def test_C6_layer41_additions_do_not_perturb_layer27_no_noise_cross(self):
         """C6: the Layer 27 adversarial contract is that hybrid-orth-pair
-        does not select a noise-noise cross. Layer 41 only adds summary
-        keys -- it must not move the support_ on this fixture. Smaller
-        n than the production Layer 27 test to keep this fast.
+        does not select a noise-noise cross. Layer 41 only adds summary keys -- it must not move the support_ on this fixture. Smaller n than the production Layer 27
+        test to keep this fast.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -318,13 +290,11 @@ class TestNoRegressionLayer27Adversarial:
             interactions_max_order=1,
         ).fit(X, y)
         sup = list(m.get_feature_names_out())
-        # No noise-noise cross of the form noise_i__N__M__noise_j or
-        # noise_i_X_noise_j (the Layer 27 forbidden pattern).
+        # No noise-noise cross of the form noise_i__N__M__noise_j or noise_i_X_noise_j (the Layer 27 forbidden pattern).
         for name in sup:
             if name == "x_real" or "x_real" in name:
                 continue
-            # Be permissive about exact naming -- the prohibition is "no
-            # cross-term combining TWO noise columns".
+            # Be permissive about exact naming -- the prohibition is "no cross-term combining TWO noise columns".
             noise_hits = sum(1 for k in range(4) if f"noise_{k}" in name)
             assert noise_hits < 2, f"Layer 27 regression: noise-noise cross {name!r} appeared in support after Layer 41 additions."
 
@@ -339,11 +309,8 @@ class TestNoRegressionLayer35KitchenSink:
 
     def test_C7_layer35_fit_completes_with_layer41_additions(self):
         """C7: minimal Layer 35 spot-check. The kitchen-sink config from
-        Layer 35 enables multiple FE mechanisms simultaneously; Layer 41
-        only adds summary keys, so the fit must complete and expose
-        ``cluster_members_`` as either ``None`` (DCD turned off in this
-        config) or a dict. No support_ assertion here -- Layer 35 owns
-        that.
+        Layer 35 enables multiple FE mechanisms simultaneously; Layer 41 only adds summary keys, so the fit must complete and expose ``cluster_members_`` as either
+        ``None`` (DCD turned off in this config) or a dict. No support_ assertion here -- Layer 35 owns that.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -391,14 +358,11 @@ class TestClusterDiagnosticsMonotonicity:
     """Groups tests covering TestClusterDiagnosticsMonotonicity."""
 
     def test_higher_tau_yields_higher_min_pair_su_when_clusters_form(self):
-        """A natural consequence of the membership rule: raising
-        ``tau_cluster`` admits only tighter clusters, so ``min_pair_su``
-        across all reported clusters is monotone non-decreasing in tau.
+        """A natural consequence of the membership rule: raising ``tau_cluster`` admits only tighter clusters, so ``min_pair_su`` across all reported clusters is monotone
+        non-decreasing in tau.
 
-        This is a SANITY test on the new diagnostic, not a property of
-        the MRMR pipeline; if a future change broke the diagnostic by
-        e.g. using SU(member, member) instead of SU(member, anchor)
-        without intent, this would fire.
+        This is a SANITY test on the new diagnostic, not a property of the MRMR pipeline; if a future change broke the diagnostic by e.g. using SU(member, member)
+        instead of SU(member, anchor) without intent, this would fire.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -432,9 +396,8 @@ class TestClusterDiagnosticsMonotonicity:
 def _three_dups_plus_strong_frame(n: int = 1500, seed: int = 0):
     """Strong unrelated col + 3 perfectly-correlated duplicates + 1 noise.
 
-    With ``tau_cluster=0.5``, DCD anchors on the first duplicate and grows
-    the cluster to anchor + 2 members. The PC1 swap then gates on
-    ``cluster_size_threshold``: =4 never fires, =2 fires.
+    With ``tau_cluster=0.5``, DCD anchors on the first duplicate and grows the cluster to anchor + 2 members. The PC1 swap then gates on ``cluster_size_threshold``:
+    =4 never fires, =2 fires.
     """
     rng = np.random.default_rng(int(seed))
     latent = rng.standard_normal(n)
@@ -453,11 +416,8 @@ def _three_dups_plus_strong_frame(n: int = 1500, seed: int = 0):
 
 
 def _weak_pair_frame(n: int = 1500, seed: int = 0):
-    """Two weakly-correlated columns (Spearman ~0.7) that should NOT
-    form a DCD cluster at the default ``tau_cluster=0.5``. Verifies
-    threshold=2 doesn't manufacture spurious swaps on weakly-related
-    pairs (the membership rule itself is the guard - threshold only
-    governs swap firing on already-formed clusters).
+    """Two weakly-correlated columns (Spearman ~0.7) that should NOT form a DCD cluster at the default ``tau_cluster=0.5``. Verifies threshold=2 doesn't manufacture
+    spurious swaps on weakly-related pairs (the membership rule itself is the guard - threshold only governs swap firing on already-formed clusters).
     """
     rng = np.random.default_rng(int(seed))
     latent = rng.standard_normal(n)
@@ -483,13 +443,9 @@ class TestDefaultThresholdPinned:
     """Groups tests covering TestDefaultThresholdPinned."""
 
     def test_default_threshold_pinned_at_4(self):
-        """Layer 42 escape clause: the default stayed at 4 because
-        lowering it net-shrinks ``support_`` on real data when the
-        post-swap aggregate is not yet wired into
-        ``_engineered_recipes_``. Any future PR that flips the default
-        MUST land the recipe-propagation hookup in the same change so
-        users get a usable aggregate column in the output. This test
-        is the regression guard for that contract.
+        """Layer 42 escape clause: the default stayed at 4 because lowering it net-shrinks ``support_`` on real data when the post-swap aggregate is not yet wired into
+        ``_engineered_recipes_``. Any future PR that flips the default MUST land the recipe-propagation hookup in the same change so users get a usable aggregate column
+        in the output. This test is the regression guard for that contract.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -506,8 +462,7 @@ class TestDefaultThresholdPinned:
 
     def test_default_fit_n_swaps_zero_on_3_dups(self):
         """Reciprocal: with the default threshold=4, the 3-perfect-dups
-        fixture produces zero swaps (Layer 41 Probe C observation).
-        Lowering the threshold is the only lever that flips this.
+        fixture produces zero swaps (Layer 41 Probe C observation). Lowering the threshold is the only lever that flips this.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -539,12 +494,9 @@ class TestOptInThresholdTwoTriggersSwap:
     """Groups tests covering TestOptInThresholdTwoTriggersSwap."""
 
     def test_opt_in_threshold_2_triggers_swap_on_3_dups(self):
-        """With ``dcd_cluster_size_threshold=2``, the 3-dup fixture
-        forms a cluster of size 2 members (anchor + 2 dups) and the
-        PC1 swap fires when the deterministic gain + permutation null
-        both clear. ``full_npermutations`` must be large enough to
-        achieve ``p_value < swap_alpha=0.05``; B=50 yields min p =
-        1/51 = 0.0196 which is fine.
+        """With ``dcd_cluster_size_threshold=2``, the 3-dup fixture forms a cluster of size 2 members (anchor + 2 dups) and the PC1 swap fires when the deterministic
+        gain + permutation null both clear. ``full_npermutations`` must be large enough to achieve ``p_value < swap_alpha=0.05``; B=50 yields min p = 1/51 = 0.0196
+        which is fine.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -569,10 +521,8 @@ class TestOptInThresholdTwoTriggersSwap:
         assert any(entry["aggregate_name"].startswith("_dcd_pc1_") for entry in log), f"Swap log must contain a ``_dcd_pc1_*`` aggregate name; got {log}"
 
     def test_opt_in_threshold_2_no_swap_on_weak_correlation(self):
-        """Threshold=2 must not invent spurious swaps. Two
-        weakly-correlated columns do not form a DCD cluster at
-        ``tau_cluster=0.5`` (the membership rule's SU>tau guard), so
-        no PC1 swap should fire regardless of threshold.
+        """Threshold=2 must not invent spurious swaps. Two weakly-correlated columns do not form a DCD cluster at ``tau_cluster=0.5`` (the membership rule's SU>tau guard),
+        so no PC1 swap should fire regardless of threshold.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -593,9 +543,8 @@ class TestOptInThresholdTwoTriggersSwap:
         )
 
     def test_pin_threshold_4_bytewise_matches_default(self):
-        """Users who pin the legacy ``dcd_cluster_size_threshold=4``
-        get the exact same behaviour as the current default (since
-        the default IS 4). Documents the byte-identical opt-out path.
+        """Users who pin the legacy ``dcd_cluster_size_threshold=4`` get the exact same behaviour as the current default (since the default IS 4). Documents the
+        byte-identical opt-out path.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -631,17 +580,13 @@ class TestValidationLowerBound:
     """Groups tests covering TestValidationLowerBound."""
 
     def test_validate_accepts_threshold_1(self):
-        """The Layer 42 validate loosening admits ``=1`` without
-        ValueError. Users who want to swap on a strict 2-feature
-        duplicate cluster (anchor + 1 member) pair this with
-        ``dcd_min_cluster_size=1`` to drop the
-        ``evaluate_swap_candidate`` floor too.
+        """The Layer 42 validate loosening admits ``=1`` without ValueError. Users who want to swap on a strict 2-feature duplicate cluster (anchor + 1 member) pair this
+        with ``dcd_min_cluster_size=1`` to drop the ``evaluate_swap_candidate`` floor too.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _three_dups_plus_strong_frame(n=300)
-        # No assertion that swap fires here - just that the validate
-        # step accepts the value.
+        # No assertion that swap fires here - just that the validate step accepts the value.
         m = MRMR(
             **LEGACY_FE_OFF,
             dcd_enable=True,
@@ -679,11 +624,8 @@ class TestSwapGainThresholdProbe:
 
     def test_swap_gain_threshold_0p02_not_a_win(self):
         """Investigation: does loosening ``swap_gain_threshold`` from
-        0.05 to 0.02 let through more wins on perfect dups? On the
-        3-dup fixture both settings produce the same outcome (swap
-        fires on both) because the rep/anchor MI ratio comfortably
-        clears the larger threshold; the permutation-null gate is the
-        binding constraint. So 0.05 stays the conservative default.
+        0.05 to 0.02 let through more wins on perfect dups? On the 3-dup fixture both settings produce the same outcome (swap fires on both) because the rep/anchor MI
+        ratio comfortably clears the larger threshold; the permutation-null gate is the binding constraint. So 0.05 stays the conservative default.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -708,8 +650,7 @@ class TestSwapGainThresholdProbe:
             verbose=0,
             random_seed=0,
         ).fit(X, y)
-        # Both fire the swap on perfect dups - the looser threshold is
-        # not the bottleneck.
+        # Both fire the swap on perfect dups - the looser threshold is not the bottleneck.
         assert m_005.dcd_["n_swaps"] == m_002.dcd_["n_swaps"], (
             f"swap_gain_threshold 0.02 vs 0.05 changed n_swaps "
             f"({m_005.dcd_['n_swaps']} vs {m_002.dcd_['n_swaps']}); "
@@ -727,24 +668,17 @@ class TestNoRegressionLayer41:
     """Groups tests covering TestNoRegressionLayer41."""
 
     def test_cluster_members_accessor_reports_correctly(self):
-        """The Layer 41 ``cluster_members_`` accessor must still report
-        the right cluster on the 3-dup fixture after the Layer 42
-        validate loosening. Spot-replicates Layer 41 contract C1 / C3.
+        """The Layer 41 ``cluster_members_`` accessor must still report the right cluster on the 3-dup fixture after the Layer 42 validate loosening. Spot-replicates Layer
+        41 contract C1 / C3.
 
-        Rebaselined to be ANCHOR-AGNOSTIC. The old assertion required
-        ``dup_a`` specifically to be the cluster anchor (with members
-        {dup_b, dup_c}). ``dup_a``/``dup_b``/``dup_c`` are statistically
-        interchangeable duplicates (all = latent + 0.01*noise), so which
-        one DCD anchors on is just a function of greedy selection order.
-        Under the new default (``use_simple_mode=False`` -> full-mode
-        conditional-MI redundancy) the selection order shifted and DCD
-        now anchors the dup cluster on ``dup_b`` (members {dup_a, dup_c})
-        instead of ``dup_a`` -- an equally-correct clustering of the same
-        three columns. We therefore pin the load-bearing, mode-invariant
+        Rebaselined to be ANCHOR-AGNOSTIC. The old assertion required ``dup_a`` specifically to be the cluster anchor (with members {dup_b, dup_c}).
+        ``dup_a``/``dup_b``/``dup_c`` are statistically interchangeable duplicates (all = latent + 0.01*noise), so which one DCD anchors on is just a function of greedy
+        selection order. Under the new default (``use_simple_mode=False`` -> full-mode conditional-MI redundancy) the selection order shifted and DCD now anchors the
+        dup cluster on ``dup_b`` (members {dup_a, dup_c}) instead of ``dup_a`` -- an equally-correct clustering of the same three columns. We therefore pin the
+        load-bearing, mode-invariant
         property: EXACTLY ONE cluster is anchored on one of the three
-        dups and lists the OTHER TWO dups as its members. This is still
-        fully falsifiable -- if DCD failed to cluster the duplicates the
-        union {anchor} u members would not equal {dup_a, dup_b, dup_c}.
+        dups and lists the OTHER TWO dups as its members. This is still fully falsifiable -- if DCD failed to cluster the duplicates the union {anchor} u members would
+        not equal {dup_a, dup_b, dup_c}.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -770,9 +704,7 @@ class TestNoRegressionLayer41:
         assert m.dcd_["cluster_anchors_names"] == cm
 
     def test_dcd_disabled_path_unaffected(self):
-        """The Layer 42 changes touch only DCD's gating logic. Users
-        who fit with ``dcd_enable=False`` see no behavioural change.
-        """
+        """The Layer 42 changes touch only DCD's gating logic. Users who fit with ``dcd_enable=False`` see no behavioural change."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _three_dups_plus_strong_frame(n=500)
@@ -797,10 +729,7 @@ class TestOptInEndToEnd:
     """Groups tests covering TestOptInEndToEnd."""
 
     def test_opt_in_fit_completes_and_records_swap(self):
-        """End-to-end probe: the opt-in path completes fit, records
-        the swap in ``dcd_['swap_log']``, and the aggregate name in
-        the swap log is well-formed.
-        """
+        """End-to-end probe: the opt-in path completes fit, records the swap in ``dcd_['swap_log']``, and the aggregate name in the swap log is well-formed."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _three_dups_plus_strong_frame()

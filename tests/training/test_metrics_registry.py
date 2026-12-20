@@ -1,12 +1,10 @@
 """Unit tests for mlframe.training.metrics_registry.
 
-Covers public surface: ``register_metric``, ``unregister_metric``, ``iter_extra_metrics``,
-``list_registered``, ``list_registered_specs``, ``get_metric_direction``,
-``metric_name_higher_is_better``, ``MetricSpec``.
+Covers public surface: ``register_metric``, ``unregister_metric``, ``iter_extra_metrics``, ``list_registered``, ``list_registered_specs``,
+``get_metric_direction``, ``metric_name_higher_is_better``, ``MetricSpec``.
 
-Uses an autouse fixture that snapshot+restores the registry per test (per CLAUDE.md
-test-pollution rules + memory feedback_no_module_reload_without_snapshot) so the
-built-in multilabel registrations remain visible to other tests after this suite runs.
+Uses an autouse fixture that snapshot+restores the registry per test (per CLAUDE.md test-pollution rules + memory feedback_no_module_reload_without_snapshot) so
+the built-in multilabel registrations remain visible to other tests after this suite runs.
 """
 
 from __future__ import annotations
@@ -22,8 +20,7 @@ from mlframe.training.configs import TargetTypes
 
 @pytest.fixture(autouse=True)
 def _snapshot_registry():
-    """Snapshot the registry before each test and restore after, so adding a
-    custom metric never leaks across tests."""
+    """Snapshot the registry before each test and restore after, so adding a custom metric never leaks across tests."""
     snapshot = {tt: dict(specs) for tt, specs in mr._REGISTRY.items()}
     yield
     mr._REGISTRY.clear()
@@ -98,9 +95,8 @@ def test_iter_extra_metrics_yields_registered():
 
 
 def test_iter_extra_metrics_skips_raising_metric(caplog):
-    """The module narrowly catches ValueError / ZeroDivisionError / TypeError /
-    FloatingPointError. A raising metric must NOT crash iter_extra_metrics — it
-    is omitted from output with a WARNING log row."""
+    """The module narrowly catches ValueError / ZeroDivisionError / TypeError / FloatingPointError. A raising metric must NOT crash iter_extra_metrics — it is omitted
+    from output with a WARNING log row."""
     mr.register_metric(TargetTypes.REGRESSION, "bad_metric", _raising_metric)
     mr.register_metric(TargetTypes.REGRESSION, "good_metric", _dummy_metric)
 
@@ -128,9 +124,8 @@ def test_iter_extra_metrics_keyboardinterrupt_propagates():
 def test_exploss_empty_y_true_omitted_not_crashed():
     """TRAINING_LOOSE_C-9: exploss's uniq[-1] on an empty y_true must not raise an uncaught IndexError.
 
-    Pre-fix, an empty y_true made np.unique return an empty array, and uniq[-1] raised IndexError --
-    outside iter_extra_metrics's (ValueError, ZeroDivisionError, TypeError, FloatingPointError) catch
-    tuple, so it crashed the whole metrics pass instead of gracefully omitting exploss.
+    Pre-fix, an empty y_true made np.unique return an empty array, and uniq[-1] raised IndexError -- outside iter_extra_metrics's (ValueError, ZeroDivisionError,
+    TypeError, FloatingPointError) catch tuple, so it crashed the whole metrics pass instead of gracefully omitting exploss.
     """
     y_true = np.array([], dtype=np.float64)
     probs = np.zeros((0, 2), dtype=np.float64)
@@ -280,11 +275,9 @@ def test_mtr_metrics_recover_flattened_preds(caplog):
     """Regression: multi_target_regression metrics must compute when preds arrive
     C-order-flattened to (N*K,) alongside a (N, K) y_true.
 
-    The reporter sometimes passes a raveled (N*K,) preds vector; pre-fix _coerce_nk
-    hit the (N,)->(N,1) fallback -> (N*K, 1), so sklearn raised "inconsistent samples
-    [N, N*K]" and every MTR metric was silently omitted from the report. _coerce_nk
-    now recovers (N, K) from the size-matched flat vector (inverse of the C-order
-    ravel), so the metrics compute and equal the values of the (N, K) path.
+    The reporter sometimes passes a raveled (N*K,) preds vector; pre-fix _coerce_nk hit the (N,)->(N,1) fallback -> (N*K, 1), so sklearn raised "inconsistent
+    samples [N, N*K]" and every MTR metric was silently omitted from the report. _coerce_nk now recovers (N, K) from the size-matched flat vector (inverse of the
+    C-order ravel), so the metrics compute and equal the values of the (N, K) path.
     """
     from sklearn.metrics import mean_squared_error
 

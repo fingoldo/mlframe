@@ -41,8 +41,9 @@ def _configure(df, y, models, calibrated):
 def test_calibrated_rfecv_scorer_survives_stdlib_pickle_roundtrip(data):
     """Calibrated rfecv scorer survives stdlib pickle roundtrip."""
     df, y = data
-    out = _configure(df, y, ["lgb"], calibrated=True)
+    out = _configure(df, y, ["lgb", "lgb_rfecv"], calibrated=True)  # an RFECV selector is built only when its backend is requested
     rfecv = out[3]  # lgb_rfecv
+    assert rfecv is not None
     restored = pickle.loads(pickle.dumps(rfecv))  # nosec B301 - round-trip of an object this code just pickled
     assert "fs_and_hpt_integral_calibration_error" in repr(restored.scoring)
 

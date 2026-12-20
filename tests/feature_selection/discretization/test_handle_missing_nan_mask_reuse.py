@@ -1,14 +1,11 @@
 """Regression: ``_handle_missing`` reuses a caller-supplied NaN mask instead of rescanning ``arr``.
 
-Pre-fix, ``categorize_dataset`` computed ``_nan_mask = np.isnan(arr)`` once, then called
-``_handle_missing`` (default ``nan_strategy='separate_bin'``), which independently recomputed
-``np.isnan(arr).any()``, then ``np.nanmedian(arr, axis=0)`` (an internal NaN rescan), then
-``filled = np.where(np.isnan(arr), col_medians, arr)`` (a THIRD full-size ``np.isnan(arr)`` scan
-plus a brand-new full-size float64 output array instead of an in-place fill).
+Pre-fix, ``categorize_dataset`` computed ``_nan_mask = np.isnan(arr)`` once, then called ``_handle_missing`` (default ``nan_strategy='separate_bin'``), which
+independently recomputed ``np.isnan(arr).any()``, then ``np.nanmedian(arr, axis=0)`` (an internal NaN rescan), then ``filled = np.where(np.isnan(arr),
+col_medians, arr)`` (a THIRD full-size ``np.isnan(arr)`` scan plus a brand-new full-size float64 output array instead of an in-place fill).
 
-This module pins: (a) the new mask-threaded + in-place path produces byte-identical output to the
-pre-fix ``np.where``-based logic on a fixed-seed NaN-containing dataset, and (b) with a precomputed
-mask supplied, ``_handle_missing`` does not call ``np.isnan`` on the full-size array a second time.
+This module pins: (a) the new mask-threaded + in-place path produces byte-identical output to the pre-fix ``np.where``-based logic on a fixed-seed
+NaN-containing dataset, and (b) with a precomputed mask supplied, ``_handle_missing`` does not call ``np.isnan`` on the full-size array a second time.
 """
 
 from __future__ import annotations
@@ -68,9 +65,8 @@ def test_output_matches_legacy_when_mask_not_supplied(strategy):
 
 
 def _count_full_array_isnan_calls(monkeypatch, fn, arr) -> int:
-    """Run ``fn()`` (a zero-arg closure) with a counting ``np.isnan`` wrapper installed; returns
-    the number of calls whose argument shape matches ``arr.shape`` (i.e. a full-array rescan, as
-    opposed to a tiny per-column ``col_medians`` shape)."""
+    """Run ``fn()`` (a zero-arg closure) with a counting ``np.isnan`` wrapper installed; returns the number of calls whose argument shape matches ``arr.shape`` (i.e. a
+    full-array rescan, as opposed to a tiny per-column ``col_medians`` shape)."""
     full_shape_calls = []
     orig_isnan = np.isnan
 
@@ -88,11 +84,9 @@ def _count_full_array_isnan_calls(monkeypatch, fn, arr) -> int:
 
 
 def test_no_full_array_isnan_rescan_when_mask_supplied(monkeypatch):
-    """With a precomputed mask, ``_handle_missing`` must call ``np.isnan`` on the FULL-size array
-    STRICTLY FEWER times than the legacy path -- eliminating the two explicit full-array scans this
-    fix targets (the ``.any()`` early-exit check and the final ``np.where(np.isnan(arr), ...)``
-    output-selection call). One full-array call remains and is EXPECTED: ``np.nanmedian``'s own
-    internal NaN-detection is unavoidable (finding 2 explicitly documents it as the un-eliminable
+    """With a precomputed mask, ``_handle_missing`` must call ``np.isnan`` on the FULL-size array STRICTLY FEWER times than the legacy path -- eliminating the two
+    explicit full-array scans this fix targets (the ``.any()`` early-exit check and the final ``np.where(np.isnan(arr), ...)`` output-selection call). One
+    full-array call remains and is EXPECTED: ``np.nanmedian``'s own internal NaN-detection is unavoidable (finding 2 explicitly documents it as the un-eliminable
     "scan #2" -- only the redundant explicit scans around it are the bug)."""
     arr = _make_nan_array(seed=99)
     mask = np.isnan(arr)
@@ -108,8 +102,7 @@ def test_no_full_array_isnan_rescan_when_mask_supplied(monkeypatch):
 
 
 def test_isnan_still_called_internally_when_no_mask_supplied(monkeypatch):
-    """Sanity check for the counting harness itself: without a precomputed mask, the full-array
-    isnan scan DOES happen (falls back to legacy behaviour)."""
+    """Sanity check for the counting harness itself: without a precomputed mask, the full-array isnan scan DOES happen (falls back to legacy behaviour)."""
     arr = _make_nan_array(seed=100)
 
     full_shape_calls = []
@@ -139,8 +132,7 @@ def test_in_place_fill_mutates_writable_input():
 
 
 def test_read_only_input_falls_back_to_allocating_fill():
-    """A read-only array (e.g. a genuine zero-copy view) must not raise -- falls back to an
-    allocating np.where fill instead of mutating in place."""
+    """A read-only array (e.g. a genuine zero-copy view) must not raise -- falls back to an allocating np.where fill instead of mutating in place."""
     arr = _make_nan_array(seed=6)
     mask = np.isnan(arr)
     arr.flags.writeable = False

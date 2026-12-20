@@ -1,6 +1,5 @@
-"""Tests for ``auto_aware_gate`` -- gt_05's auto-selection between ``stacking_aware_gate`` (NNLS) and
-``shapley_aware_gate`` (Shapley), gated by the SAME ``max_off_diagonal_correlation`` diagnostic this
-package already documents as its "measure-first protocol".
+"""Tests for ``auto_aware_gate`` -- gt_05's auto-selection between ``stacking_aware_gate`` (NNLS) and ``shapley_aware_gate`` (Shapley), gated by the SAME
+``max_off_diagonal_correlation`` diagnostic this package already documents as its "measure-first protocol".
 """
 
 from __future__ import annotations
@@ -54,8 +53,7 @@ def test_auto_aware_gate_routes_to_nnls_on_low_correlation_pool():
 
 
 def test_auto_aware_gate_empty_pool_defaults_to_nnls_method_tag():
-    """An empty predictions dict returns empty survivors/weights and the 'nnls' method tag (the
-    cheaper path's own empty-input contract), never raises."""
+    """An empty predictions dict returns empty survivors/weights and the 'nnls' method tag (the cheaper path's own empty-input contract), never raises."""
     survivors, weights, method = auto_aware_gate({}, np.array([]))
     assert survivors == []
     assert weights == {}
@@ -63,9 +61,8 @@ def test_auto_aware_gate_empty_pool_defaults_to_nnls_method_tag():
 
 
 def test_auto_aware_gate_redundancy_threshold_is_respected():
-    """A pool whose max off-diagonal correlation sits between two chosen thresholds routes differently
-    depending on where ``redundancy_threshold`` is set -- proof the threshold argument actually drives
-    the routing decision, not a hardcoded constant."""
+    """A pool whose max off-diagonal correlation sits between two chosen thresholds routes differently depending on where ``redundancy_threshold`` is set -- proof the
+    threshold argument actually drives the routing decision, not a hardcoded constant."""
     preds, y = _make_duplicate_heavy_pool()
     # Duplicates correlate near 1.0 with strong1; a threshold ABOVE that can never fire.
     _survivors, _weights, method_high_threshold = auto_aware_gate(preds, y, min_weight=0.05, redundancy_threshold=1.5)

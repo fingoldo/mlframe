@@ -33,8 +33,7 @@ def _run_multi_looped(n: int, windows: list[int], n_calls: int) -> None:
 
 
 def _run_multi_shared(n: int, windows: list[int], n_calls: int) -> None:
-    """``hull_moving_average_multi``: shares one cumsum of the input series across all windows' fast/slow
-    SMA passes instead of recomputing it once per window."""
+    """``hull_moving_average_multi``: shares one cumsum of the input series across all windows' fast/slow SMA passes instead of recomputing it once per window."""
     rng = np.random.default_rng(0)
     x = np.cumsum(rng.normal(size=n)) + 100
     for _ in range(n_calls):

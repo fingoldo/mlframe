@@ -1,9 +1,8 @@
 """The worst slice is a MAXIMUM over thousands of candidates, so a marginal interval is the wrong yardstick.
 
-Measured before the fix: on data where the predictions are independent of the target, the top slice's marginal 95%
-interval came back [1.015, 1.104] -- excluding 1.0, i.e. announcing a real weakness where none exists. The interval
-has to hold simultaneously over the candidates that were screened, or the chart's headline is an artefact of the
-search rather than a property of the model.
+Measured before the fix: on data where the predictions are independent of the target, the top slice's marginal 95% interval came back [1.015, 1.104] --
+excluding 1.0, i.e. announcing a real weakness where none exists. The interval has to hold simultaneously over the candidates that were screened, or the chart's
+headline is an artefact of the search rather than a property of the model.
 """
 
 from __future__ import annotations

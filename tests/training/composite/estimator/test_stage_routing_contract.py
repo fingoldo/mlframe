@@ -190,8 +190,7 @@ def test_the_oof_refits_feed_the_cloned_inner_its_stage():
     assert _rmse(oof[:, 0], y_hold) < 1.0
 
 
-# Classes that hold a fitted inner (``self.estimator_``) and extract a base themselves: each routes two stages, so each
-# needs an entry-point test above.
+# Classes that hold a fitted inner (``self.estimator_``) and extract a base themselves: each routes two stages, so each needs an entry-point test above.
 _TWO_STAGE_CLASSES = {
     "composite/estimator/_estimator.py::CompositeTargetEstimator": "test_a_wrapper_with_its_pipeline_routes_raw_to_the_base_and_the_stage_to_the_inner",
 }

@@ -2,23 +2,17 @@
 
 iter80 wired the cross-process disk cache through ``proxy_trust_guard`` and ``revalidate_top_n``.
 iter81 extends the same infrastructure to the remaining two honest-retrain stages:
-``within_cluster_refine`` (cluster-collapse probes + per-round single-drop trials) and
-``importance_topk_ablation`` (two full-template honest retrains: proxy subset vs SHAP-importance
-top-k subset). Both stages call ``_honest_loss`` / ``_parallel_honest_losses`` repeatedly with the
-same (X, y, cols, template, cap) tuple across fits on hyperparam sweeps; a warm-cache lookup
-short-circuits the booster fit.
+``within_cluster_refine`` (cluster-collapse probes + per-round single-drop trials) and ``importance_topk_ablation`` (two full-template honest retrains: proxy
+subset vs SHAP-importance top-k subset). Both stages call ``_honest_loss`` / ``_parallel_honest_losses`` repeatedly with the same (X, y, cols, template, cap)
+tuple across fits on hyperparam sweeps; a warm-cache lookup short-circuits the booster fit.
 
 Coverage:
   1. Default ``disk_cache_dir=None`` -> refine + ablation behaviour bit-identical vs no-cache path.
-  2. ``within_cluster_refine`` cache hit: second call with the same cache_dir returns the same
-     refined subset AND populates ``honest_loss_*`` entries in the dir.
-  3. ``importance_topk_ablation`` cache hit: bit-identical proxy + importance honest losses across
-     cold/warm.
-  4. ShapProxiedFS e2e with ``cluster_features=True``: chosen subset bit-identical across two
-     fits sharing a ``cache_dir``.
+  2. ``within_cluster_refine`` cache hit: second call with the same cache_dir returns the same refined subset AND populates ``honest_loss_*`` entries in the dir.
+  3. ``importance_topk_ablation`` cache hit: bit-identical proxy + importance honest losses across cold/warm.
+  4. ShapProxiedFS e2e with ``cluster_features=True``: chosen subset bit-identical across two fits sharing a ``cache_dir``.
 
-These tests deliberately stay small (n_rows ~500, n_features ~12) so CI walls stay short; the C3
-bench is responsible for the absolute speedup numbers.
+These tests deliberately stay small (n_rows ~500, n_features ~12) so CI walls stay short; the C3 bench is responsible for the absolute speedup numbers.
 """
 
 from __future__ import annotations
@@ -47,9 +41,8 @@ def _make_clf_data(n=500, f=12, seed=0):
 
 
 def test_refine_ablation_default_no_cache_dir_identical():
-    """``disk_cache_dir=None`` (default) -> two back-to-back calls produce bit-identical results
-    for both ``within_cluster_refine`` and ``importance_topk_ablation``. Conservation invariant: the
-    new kwarg must NOT perturb the legacy in-memory-only contract."""
+    """``disk_cache_dir=None`` (default) -> two back-to-back calls produce bit-identical results for both ``within_cluster_refine`` and ``importance_topk_ablation``.
+    Conservation invariant: the new kwarg must NOT perturb the legacy in-memory-only contract."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import (
         importance_topk_ablation,
@@ -126,9 +119,8 @@ def test_refine_ablation_default_no_cache_dir_identical():
 
 
 def test_within_cluster_refine_cache_hit_identical_subset_and_populates_dir(tmp_path: Path):
-    """Two ``within_cluster_refine`` calls with the same ``disk_cache_dir`` -> bit-identical refined
-    subset and ``honest_loss_*`` entries populated by the first call. The cache-key contract
-    (cols + seed + template + cap) means the second call's per-trial losses are served from disk."""
+    """Two ``within_cluster_refine`` calls with the same ``disk_cache_dir`` -> bit-identical refined subset and ``honest_loss_*`` entries populated by the first call.
+    The cache-key contract (cols + seed + template + cap) means the second call's per-trial losses are served from disk."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import make_default_estimator
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import within_cluster_refine
 
@@ -154,9 +146,8 @@ def test_within_cluster_refine_cache_hit_identical_subset_and_populates_dir(tmp_
         refine_n_estimators=20,
         disk_cache_dir=cache_dir,
     )
-    # First call (miss) MUST have populated the cache_dir with honest_loss_ entries (iter81). The
-    # iter82 perm-importance fit cache also writes ``perm_imp_fit_*`` entries; both prefixes are
-    # valid refine outputs and we only care that at least one honest_loss entry exists here.
+    # First call (miss) MUST have populated the cache_dir with honest_loss_ entries (iter81). The iter82 perm-importance fit cache also writes ``perm_imp_fit_*``
+    # entries; both prefixes are valid refine outputs and we only care that at least one honest_loss entry exists here.
     files = list(cache_dir.iterdir())
     assert len(files) >= 1, "refine cache_dir should have honest_loss_ entries after the cold call"
     valid_prefixes = ("honest_loss_", "perm_imp_fit_")
@@ -238,9 +229,8 @@ def test_importance_topk_ablation_cache_hit_identical_losses(tmp_path: Path):
 
 
 def test_shapproxiedfs_two_fit_cache_dir_refine_path_identical_subset(tmp_path: Path):
-    """End-to-end: ShapProxiedFS with ``cluster_features=True`` and ``cache_dir`` -> two back-to-back
-    fits produce bit-identical chosen subset. Validates the refine + ablation cache wiring at the
-    facade level (cluster_features forces ``within_cluster_refine`` to fire on the chosen units)."""
+    """End-to-end: ShapProxiedFS with ``cluster_features=True`` and ``cache_dir`` -> two back-to-back fits produce bit-identical chosen subset. Validates the refine +
+    ablation cache wiring at the facade level (cluster_features forces ``within_cluster_refine`` to fire on the chosen units)."""
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
     X, y = _make_clf_data()

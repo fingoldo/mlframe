@@ -119,11 +119,9 @@ def test_gamma_deviance_zero_on_perfect_prediction():
 
 
 def test_poisson_deviance_denominator_is_total_row_count_not_used():
-    """Two models with the same valid-row deviance terms but different invalid-row counts must NOT
-    report the same number: comparability requires normalizing by the full row count, not the
-    surviving ``used`` count. Model A has 0 invalid rows; model B has the same valid rows plus extra
-    invalid (y_pred<=0) rows appended. Pre-fix, both averaged over ``used`` and could report identical
-    deviance despite B having a much larger effective row count; post-fix B's deviance is diluted
+    """Two models with the same valid-row deviance terms but different invalid-row counts must NOT report the same number: comparability requires normalizing by the
+    full row count, not the surviving ``used`` count. Model A has 0 invalid rows; model B has the same valid rows plus extra invalid (y_pred<=0) rows appended.
+    Pre-fix, both averaged over ``used`` and could report identical deviance despite B having a much larger effective row count; post-fix B's deviance is diluted
     toward zero for its extra (implicitly-zero-contribution) invalid rows, so A != B.
     """
     rng = np.random.default_rng(6)
@@ -145,10 +143,9 @@ def test_poisson_deviance_denominator_is_total_row_count_not_used():
 
 
 def test_tweedie_warning_recurs_across_repeated_calls_with_same_counts():
-    """A CV loop that re-hits the identical (invalid, total) counts on every fold must keep seeing the
-    warning, not just on the first fold. Pre-fix, the seen-set deduped by (name, invalid, total) so only
-    the first occurrence ever warned; every later fold with the same shape silently narrowed with no
-    visible warning at all.
+    """A CV loop that re-hits the identical (invalid, total) counts on every fold must keep seeing the warning, not just on the first fold. Pre-fix, the seen-set
+    deduped by (name, invalid, total) so only the first occurrence ever warned; every later fold with the same shape silently narrowed with no visible warning at
+    all.
     """
     y = np.array([1.0, 2.0, 3.0])
     p = np.array([0.0, 2.0, 3.0])  # first row invalid, identical shape every call
@@ -172,22 +169,19 @@ def test_hl_well_calibrated_high_p_value():
     y = (rng.uniform(size=N) < p).astype(np.int64)
     _chi2, p_value, dof = hosmer_lemeshow_test(y, p, n_groups=10)
     assert dof == 8
-    # Under the null (well-calibrated), p > 0.05 should hold typically.
-    # We use a softer threshold (p > 0.01) to keep the test non-flaky.
+    # Under the null (well-calibrated), p > 0.05 should hold typically. We use a softer threshold (p > 0.01) to keep the test non-flaky.
     assert p_value > 0.01
 
 
 def test_hl_miscalibrated_low_p_value():
-    """Predicting 0.5 everywhere when base rate is 0.5 BUT individual rows
-    are deterministic (y=0 or y=1 based on index) -> HL detects the
-    miscalibration because per-decile expected diverges from observed."""
+    """Predicting 0.5 everywhere when base rate is 0.5 BUT individual rows are deterministic (y=0 or y=1 based on index) -> HL detects the miscalibration because
+    per-decile expected diverges from observed."""
     N = 1000
     y = np.concatenate([np.zeros(500), np.ones(500)]).astype(np.int64)
     # Score the way that DOESN'T match y - constant 0.5 everywhere.
     s = np.full(N, 0.5)
     chi2, p_value, _dof = hosmer_lemeshow_test(y, s, n_groups=10)
-    # All deciles have E = 0.5 * group_size; all O are either 0 or
-    # group_size (the deterministic split). chi2 will be large.
+    # All deciles have E = 0.5 * group_size; all O are either 0 or group_size (the deterministic split). chi2 will be large.
     assert chi2 > 100.0
     assert p_value < 0.001
 
@@ -215,8 +209,7 @@ def test_hl_n_groups_parameter():
 
 
 def test_accuracy_ratio_matches_gini_from_auc():
-    """AR (computed via CAP trapezoid integral) must equal 2*AUC - 1
-    to fp tolerance regardless of how the AUC was computed."""
+    """AR (computed via CAP trapezoid integral) must equal 2*AUC - 1 to fp tolerance regardless of how the AUC was computed."""
     np.random.default_rng(8)
     for seed in range(5):
         rng2 = np.random.default_rng(seed)
@@ -225,10 +218,8 @@ def test_accuracy_ratio_matches_gini_from_auc():
         s = np.clip(0.3 + 0.4 * y + rng2.normal(0, 0.15, N), 0.001, 0.999)
         ar = accuracy_ratio(y, s)
         auc = fast_roc_auc(y.astype(np.float64), s)
-        # AR is computed via CAP-area trapezoid; AUC is computed via
-        # rank-sum. Different algorithms, same theoretical value, so
-        # the diff should be bounded by trapezoidal-discretisation error
-        # (which is tiny on N>=1000 with no tied scores).
+        # AR is computed via CAP-area trapezoid; AUC is computed via rank-sum. Different algorithms, same theoretical value, so the diff should be bounded by
+        # trapezoidal-discretisation error (which is tiny on N>=1000 with no tied scores).
         assert ar == pytest.approx(2.0 * auc - 1.0, abs=1e-3)
 
 
@@ -293,12 +284,10 @@ def test_crps_rejects_mismatched_shapes():
 def test_crps_proportional_to_pinball():
     """CRPS == 2 * integral_0^1 pinball(alpha) d alpha (Gneiting & Raftery identity).
 
-    The same prediction is used for every alpha column, so the predicted quantile function is a
-    flat constant clamped over the WHOLE [0, 1] range. ``crps_from_quantiles`` integrates the full
-    [0, 1] (constant-extrapolation tail clamp below ``a[0]`` and above ``a[-1]``), NOT just the
-    [0.4, 0.6] window of the supplied grid -- dropping the tails would under-estimate CRPS and break
-    cross-grid comparability. With a constant predictor the per-alpha pinball is near-flat ~= pl_05,
-    so CRPS ~= 2 * pl_05 over the full unit interval.
+    The same prediction is used for every alpha column, so the predicted quantile function is a flat constant clamped over the WHOLE [0, 1] range.
+    ``crps_from_quantiles`` integrates the full [0, 1] (constant-extrapolation tail clamp below ``a[0]`` and above ``a[-1]``), NOT just the [0.4, 0.6] window of the
+    supplied grid -- dropping the tails would under-estimate CRPS and break cross-grid comparability. With a constant predictor the per-alpha pinball is near-flat
+    ~= pl_05, so CRPS ~= 2 * pl_05 over the full unit interval.
     """
     rng = np.random.default_rng(11)
     N = 500

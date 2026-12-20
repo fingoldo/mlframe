@@ -8,11 +8,9 @@ Covers the production replay contract for ``kfold_target_encoded``, ``count_enco
   SAME frame, reproduces the manual lookup (``lookup.get(cat, fallback)``) bit-for-bit.
 * UNSEEN-CATEGORY fallback -- a category absent from the fit lookup maps to the frozen
   fallback constant (``global_mean`` / ``default``), never NaN, never a crash.
-* NO-Y-AT-TRANSFORM (leakage) -- replay reads only X; the recipe carries no y reference,
-  so the transform output is byte-identical whether or not a y exists in scope, and there
-  is no path by which a future row's target could leak.
-* TRAIN/SERVE consistency -- a recipe pickled (frozen ``extra`` MappingProxy round-trips to
-  a plain dict and back) replays identically to the in-memory recipe.
+* NO-Y-AT-TRANSFORM (leakage) -- replay reads only X; the recipe carries no y reference, so the transform output is byte-identical whether or not a y exists in
+  scope, and there is no path by which a future row's target could leak.
+* TRAIN/SERVE consistency -- a recipe pickled (frozen ``extra`` MappingProxy round-trips to a plain dict and back) replays identically to the in-memory recipe.
 * FROZEN-EXTRA immutability -- the post-init ``MappingProxyType`` rejects mutation.
 
 These exercise the standalone recipe surface (no MRMR e2e fit), so each test is < 1s.
@@ -43,8 +41,7 @@ warnings.filterwarnings("ignore")
 _REPLAY_RTOL = 8 * float(np.finfo(_crit_np_dtype()).eps)
 
 def _fit_lookups(cats: np.ndarray, y: np.ndarray):
-    """Build the fit-time per-category mean / count / freq tables (the constants a
-    fit would freeze). Mirrors the simple non-smoothed prod path (smoothing=0)."""
+    """Build the fit-time per-category mean / count / freq tables (the constants a fit would freeze). Mirrors the simple non-smoothed prod path (smoothing=0)."""
     df = pd.DataFrame({"c": cats.astype(str), "y": y.astype(float)})
     grp = df.groupby("c")
     mean_lookup = grp["y"].mean().to_dict()
@@ -107,8 +104,7 @@ def test_kfold_te_unseen_category_maps_to_global_mean(fit_frame):
 
 
 def test_kfold_te_transform_ignores_y_in_scope(fit_frame):
-    """y is never read at transform: corrupting y after the recipe is frozen must
-    not change the replayed column. The recipe is the only state."""
+    """y is never read at transform: corrupting y after the recipe is frozen must not change the replayed column. The recipe is the only state."""
     X, y, cats, _ = fit_frame
     mean_lookup, _, _ = _fit_lookups(cats, y)
     gmean = float(np.mean(y))
@@ -245,8 +241,7 @@ def test_frozen_extra_rejects_mutation(fit_frame):
 
 
 def test_kfold_te_column_order_invariance(fit_frame):
-    """Replay must depend only on the source column's VALUES, not its position in
-    X (train/serve column-reorder consistency)."""
+    """Replay must depend only on the source column's VALUES, not its position in X (train/serve column-reorder consistency)."""
     X, y, cats, _ = fit_frame
     mean_lookup, _, _ = _fit_lookups(cats, y)
     rec = build_kfold_target_encoded_recipe(

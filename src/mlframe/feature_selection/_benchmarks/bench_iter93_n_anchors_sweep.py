@@ -1,12 +1,9 @@
 """Iter93 n_anchors sweep at C3.
 
-Sweep of ``ShapProxiedFS(n_anchors=...)`` over {30, 24, 16, 12, 8} at C3
-(width=10000, n_rows=10000, n_informative=20, n_redundant=20, snr=8.0, seed=0) to test
-whether the iter40 docs target (24) or a smaller anchor budget preserves the trust-guard
-signal. Result: chosen subset is BIT-IDENTICAL across the whole sweep, ``trustworthy=True``
-everywhere, but the composite proxy_fidelity_score and recall@k degrade sharply below
-n_anchors=30 (recall@k 1.0 -> 0.0 between n=30 and n=8). trust_guard wall is parallelism-
-overhead bound until cardinality drops to n=8. Default n_anchors=30 retained.
+Sweep of ``ShapProxiedFS(n_anchors=...)`` over {30, 24, 16, 12, 8} at C3 (width=10000, n_rows=10000, n_informative=20, n_redundant=20, snr=8.0, seed=0) to test
+whether the iter40 docs target (24) or a smaller anchor budget preserves the trust-guard signal. Result: chosen subset is BIT-IDENTICAL across the whole sweep,
+``trustworthy=True`` everywhere, but the composite proxy_fidelity_score and recall@k degrade sharply below n_anchors=30 (recall@k 1.0 -> 0.0 between n=30 and
+n=8). trust_guard wall is parallelism-overhead bound until cardinality drops to n=8. Default n_anchors=30 retained.
 
 Run::
 

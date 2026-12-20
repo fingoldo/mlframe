@@ -1,15 +1,10 @@
 """Signal-processing utilities: DTW alignment + helpers.
 
-Name-shadow guard: this subpackage is named ``signal``. When code runs with
-``src/mlframe`` itself on ``sys.path`` (e.g. cwd inside the package), a bare
-``import signal`` from *anywhere* in the process -- including stdlib
-``multiprocessing.resource_tracker`` (via joblib/loky) -- resolves to THIS
-package instead of the standard library ``signal`` module, and then blows up on
-``signal.SIGINT``. Renaming the subpackage is not viable (it is widely
-imported), so we instead make this package a transparent superset of stdlib
-``signal``: we load the real stdlib module by file path and re-export its public
-names, so ``signal.SIGINT`` / ``signal.SIGTERM`` / etc. keep resolving even when
-this package wins the import.
+Name-shadow guard: this subpackage is named ``signal``. When code runs with ``src/mlframe`` itself on ``sys.path`` (e.g. cwd inside the package), a bare
+``import signal`` from *anywhere* in the process -- including stdlib ``multiprocessing.resource_tracker`` (via joblib/loky) -- resolves to THIS package instead
+of the standard library ``signal`` module, and then blows up on ``signal.SIGINT``. Renaming the subpackage is not viable (it is widely imported), so we instead
+make this package a transparent superset of stdlib ``signal``: we load the real stdlib module by file path and re-export its public names, so ``signal.SIGINT``
+/ ``signal.SIGTERM`` / etc. keep resolving even when this package wins the import.
 """
 
 import importlib.util as _ilu
@@ -21,8 +16,7 @@ _logger = _logging.getLogger(__name__)
 
 
 def _load_stdlib_signal():
-    """Load the standard-library ``signal`` module directly from its file, bypassing
-    the name-resolution that would otherwise return this shadowing package."""
+    """Load the standard-library ``signal`` module directly from its file, bypassing the name-resolution that would otherwise return this shadowing package."""
     stdlib_dir = _os.path.dirname(_os.__file__)
     path = _os.path.join(stdlib_dir, "signal.py")
     if not _os.path.exists(path):  # pragma: no cover - defensive; stdlib signal is a .py on CPython

@@ -1,21 +1,17 @@
 """Sixteen defects across the smaller subsystems -- blending, signal, competition, integrations.
 
-Two change numbers outright. The rank-percentile stacker offset the TEST percentile by exactly +0.5/n_oof
-against the OOF one, because `rankdata` is one-based and `searchsorted` is zero-based -- so the meta-learner was
-trained on one scale and applied to another. And a single interior NaN in a Hull moving average propagated
-through `np.cumsum` and turned every later value into NaN: one missing tick at index 500 of a 100k-row series
-voided 99.5% of the output.
+Two change numbers outright. The rank-percentile stacker offset the TEST percentile by exactly +0.5/n_oof against the OOF one, because `rankdata` is one-based
+and `searchsorted` is zero-based -- so the meta-learner was trained on one scale and applied to another. And a single interior NaN in a Hull moving average
+propagated through `np.cumsum` and turned every later value into NaN: one missing tick at index 500 of a 100k-row series voided 99.5% of the output.
 
-Two more make a check inert. `drop_raw_after_embedding`'s safety comparison scored the raw categorical through
-an IN-SAMPLE target-mean encoding and the derived columns as-is, so for the high-cardinality columns the module
-exists to drop -- where the in-sample encoding nearly reproduces y -- the raw side always won and the gate could
-never authorise the drop it was asked about. And a changepoint between two IDENTICAL constant segments got
-effect size `inf`, so a spurious cut inside a constant run was always kept.
+Two more make a check inert. `drop_raw_after_embedding`'s safety comparison scored the raw categorical through an IN-SAMPLE target-mean encoding and the derived
+columns as-is, so for the high-cardinality columns the module exists to drop -- where the in-sample encoding nearly reproduces y -- the raw side always won and
+the gate could never authorise the drop it was asked about. And a changepoint between two IDENTICAL constant segments got effect size `inf`, so a spurious cut
+inside a constant run was always kept.
 
-The rest: a get-or-create that created a duplicate on every call, an unseeded default RNG, a relative tolerance
-applied absolutely, a `max_features` cap offset by the pre-seeded selection, a bare `assert` as control flow, an
-`or`-default that swallowed a legitimate 0.0, a forwarded parameter that was not forwarded, and four docstrings
-describing behaviour the code does not have.
+The rest: a get-or-create that created a duplicate on every call, an unseeded default RNG, a relative tolerance applied absolutely, a `max_features` cap offset
+by the pre-seeded selection, a bare `assert` as control flow, an `or`-default that swallowed a legitimate 0.0, a forwarded parameter that was not forwarded, and
+four docstrings describing behaviour the code does not have.
 """
 
 from __future__ import annotations
@@ -133,11 +129,10 @@ class TestAConstantRunProducesNoChangepoint:
 class TestTheRawSignalIsScoredOutOfFold:
     """An in-sample target encoding on a high-cardinality column nearly reproduces y."""
 
-    # `test_the_encoding_is_out_of_fold` used to sit here, asserting that the helper's source says
-    # "OUT-OF-FOLD" and no longer contains an in-sample groupby-transform. The two siblings below drive the
-    # consequence directly and are what an in-sample encoding would actually break: a near-unique column stops
-    # scoring near-perfectly, and a genuinely predictive one still scores. A source phrase adds nothing to
-    # that, and the phrase could be present while the encoding was in-sample anyway.
+    # `test_the_encoding_is_out_of_fold` used to sit here, asserting that the helper's source says "OUT-OF-FOLD" and no longer contains an in-sample
+    # groupby-transform. The two siblings below drive the consequence directly and are what an in-sample encoding would actually break: a near-unique column stops
+    # scoring near-perfectly, and a genuinely predictive one still scores. A source phrase adds nothing to that, and the phrase could be present while the encoding
+    # was in-sample anyway.
 
     def test_a_near_unique_column_no_longer_scores_near_perfectly(self):
         """~4 rows per group is the regime this module targets, and where in-sample encoding is worst."""
@@ -181,10 +176,9 @@ def test_the_mlflow_lookup_scopes_by_experiment_id():
 
     from mlframe.integrations import mlflow as m
 
-    # Spy on the search rather than reading the source: the defect was that `experiment_id` was accepted,
-    # forwarded to `start_run`, and IGNORED by the lookup, so the get half searched the currently-active
-    # experiment, found nothing, and created a fresh run on every call -- the one thing a get-or-create must
-    # not do. What matters is the argument the search actually receives.
+    # Spy on the search rather than reading the source: the defect was that `experiment_id` was accepted, forwarded to `start_run`, and IGNORED by the lookup, so the
+    # get half searched the currently-active experiment, found nothing, and created a fresh run on every call -- the one thing a get-or-create must not do. What
+    # matters is the argument the search actually receives.
     seen: list = []
     real_search = _mlflow.search_runs
 
@@ -207,11 +201,10 @@ def test_the_mlflow_lookup_scopes_by_experiment_id():
 class TestTheShapleyDefaultIsReproducible:
     """Two calls on identical inputs returned different values, and anything pruning on them inherited that."""
 
-    # `test_the_default_rng_is_seeded` used to sit here, asserting that the module's source contains
-    # `default_rng(_DEFAULT_SHAPLEY_SEED)`. It was redundant with the behavioural sibling below, which drives
-    # the actual contract -- two default calls agree -- and it had become wrong in a second way: it reached the
-    # module via `import mlframe.votenrank.shapley_blend as m`, which resolves to the re-exported FUNCTION, not
-    # the submodule, so `inspect.getsource` was reading the wrong object entirely.
+    # `test_the_default_rng_is_seeded` used to sit here, asserting that the module's source contains `default_rng(_DEFAULT_SHAPLEY_SEED)`. It was redundant with the
+    # behavioural sibling below, which drives the actual contract -- two default calls agree -- and it had become wrong in a second way: it reached the module via
+    # `import mlframe.votenrank.shapley_blend as m`, which resolves to the re-exported FUNCTION, not the submodule, so `inspect.getsource` was reading the wrong
+    # object entirely.
 
     def test_two_default_calls_agree(self):
         """The property, asserted end-to-end."""
@@ -280,9 +273,8 @@ class TestTheDocumentedContractsMatchTheCode:
 
         assert "step" in inspect.signature(m._suggest_scipy_local).parameters
 
-        # ...and it is actually PASSED ON. A knob accepted at the boundary and dropped there gives the caller
-        # the adaptive "auto" schedule while they believe they configured "midpoint", with nothing to
-        # indicate it -- and both schedules return a valid suggestion, so no assertion on the result shows it.
+        # ...and it is actually PASSED ON. A knob accepted at the boundary and dropped there gives the caller the adaptive "auto" schedule while they believe they
+        # configured "midpoint", with nothing to indicate it -- and both schedules return a valid suggestion, so no assertion on the result shows it.
         received: list = []
         real = m._suggest_dichotomic
 
@@ -293,9 +285,8 @@ class TestTheDocumentedContractsMatchTheCode:
 
         m._suggest_dichotomic = _spy
         try:
-            # No `except Exception: pass` around this call. It was defensive padding -- the call returns a
-            # suggestion cleanly on this input -- and a broad swallow here would turn a genuine fault inside
-            # the branch into "the step was never forwarded", reporting the wrong defect. Let it raise.
+            # No `except Exception: pass` around this call. It was defensive padding -- the call returns a suggestion cleanly on this input -- and a broad swallow here would
+            # turn a genuine fault inside the branch into "the step was never forwarded", reporting the wrong defect. Let it raise.
             suggestion = m._suggest_scipy_local([1, 2, 3], {1: 0.5, 2: 0.6}, 3, epsilon=0.01, rng=np.random.default_rng(0), step="midpoint")
         finally:
             m._suggest_dichotomic = real
@@ -306,12 +297,10 @@ class TestTheDocumentedContractsMatchTheCode:
     def test_the_ridge_tolerance_is_relative(self):
         """`tol` is a RELATIVE drop from the best score, not an absolute one.
 
-        Driven on data where the two forms disagree outright. The pool scores are honest held-out scores (the
-        scaler and the ranking are refit inside each training fold), so the best CV r2 is about +0.03. A
-        relative 1% floor keeps only the pools that are that close to it, while an absolute floor of best - tol
-        is far looser on this small score and keeps a much smaller set. Subtracting absolutely on a small-magnitude
-        score turns `tol` into a far larger relative allowance, which is how a set smaller than the operator asked
-        for gets through. Only the tolerances where the two rules disagree are checked (at 0.2 they coincide here).
+        Driven on data where the two forms disagree outright. The pool scores are honest held-out scores (the scaler and the ranking are refit inside each training
+        fold), so the best CV r2 is about +0.03. A relative 1% floor keeps only the pools that are that close to it, while an absolute floor of best - tol is far looser
+        on this small score and keeps a much smaller set. Subtracting absolutely on a small-magnitude score turns `tol` into a far larger relative allowance, which is
+        how a set smaller than the operator asked for gets through. Only the tolerances where the two rules disagree are checked (at 0.2 they coincide here).
         """
         import numpy as _np
 
@@ -363,11 +352,9 @@ class TestTheDocumentedContractsMatchTheCode:
     def test_the_simplex_solver_raises_instead_of_returning_none(self):
         """Every restart failing must RAISE, naming the cause -- not hand back `None`.
 
-        Driven rather than read: a loss function that returns NaN makes every restart fail the
-        `loss < best_loss` test (any comparison against NaN is False), which is the exact state the guard
-        exists for. It used to be a bare `assert`, so under `python -O` it vanished and the function returned
-        `None`; the caller then crashed somewhere far from the cause. A `raise` holds under -O too, and the
-        message says WHY -- non-finite losses throughout, typically a NaN in the predictions.
+        Driven rather than read: a loss function that returns NaN makes every restart fail the `loss < best_loss` test (any comparison against NaN is False), which is
+        the exact state the guard exists for. It used to be a bare `assert`, so under `python -O` it vanished and the function returned `None`; the caller then crashed
+        somewhere far from the cause. A `raise` holds under -O too, and the message says WHY -- non-finite losses throughout, typically a NaN in the predictions.
         """
         import numpy as _np
         import pytest as _pytest
@@ -404,9 +391,8 @@ class TestTheDocumentedContractsMatchTheCode:
 
         from tests._source_ast import module_ast
 
-        # Structural: `0.0 or 0.75` and an explicit None-test both yield 0.75 for every value EXCEPT a
-        # deliberate zero, and a zero fraction means "subsample nothing" -- so the difference shows only for
-        # the caller the old form silently overrode, on a path that needs a full stability run to reach.
+        # Structural: `0.0 or 0.75` and an explicit None-test both yield 0.75 for every value EXCEPT a deliberate zero, and a zero fraction means "subsample nothing" --
+        # so the difference shows only for the caller the old form silently overrode, on a path that needs a full stability run to reach.
         tree = module_ast(m)
         frac_reads = [
             node
@@ -425,9 +411,8 @@ class TestTheDocumentedContractsMatchTheCode:
     def test_the_pruning_summary_no_longer_promises_a_stop_rule(self):
         """The summary must not claim a stop rule the pruner does not implement.
 
-        Structural, and narrowly so: this is a LOG LINE's wording against the module's own documented
-        behaviour, and the pruner returns the same columns either way -- the defect was an operator reading
-        "stopping on CV degradation" in a summary and believing a safety rule was in force.
+        Structural, and narrowly so: this is a LOG LINE's wording against the module's own documented behaviour, and the pruner returns the same columns either way --
+        the defect was an operator reading "stopping on CV degradation" in a summary and believing a safety rule was in force.
         """
         from mlframe.feature_selection import zero_importance_pruning as m
         from tests._source_ast import module_ast, string_literals
@@ -439,10 +424,9 @@ class TestTheDocumentedContractsMatchTheCode:
     def test_the_shapley_stderr_cannot_discriminate_between_models(self):
         """`stderr` is the analytic proxy `|value| / sqrt(n)`, so every model's value/stderr ratio is IDENTICAL.
 
-        Measured rather than read out of the docstring. This is the property that matters to a caller: a
-        "keep the model if its value exceeds 2 stderr" rule compares the same number for every model, so it
-        keeps all of them or none and can never rank one above another. A genuine per-model standard error
-        would vary with that model's own coalition spread.
+        Measured rather than read out of the docstring. This is the property that matters to a caller: a "keep the model if its value exceeds 2 stderr" rule compares
+        the same number for every model, so it keeps all of them or none and can never rank one above another. A genuine per-model standard error would vary with that
+        model's own coalition spread.
         """
         import numpy as _np
 
@@ -470,20 +454,18 @@ class TestTheDocumentedContractsMatchTheCode:
     def test_the_backend_argument_wins_over_the_env_var(self, monkeypatch):
         """`force_backend` beats `MLFRAME_CONFIDENCE_BLEND_BACKEND`; the docstring had it the other way round.
 
-        Every backend returns the same numbers, so which one ran is invisible in the result. Observed by
-        making the numpy path raise: with `force_backend` set to something else the call must succeed, and
-        with it left as None the env var takes over and the same call must hit numpy and raise. A caller who
-        passes an explicit backend and happens to have the env var set was, per the old docstring, going to be
-        silently overridden -- which only surfaces when a benchmark refuses to use the backend you asked for.
+        Every backend returns the same numbers, so which one ran is invisible in the result. Observed by making the numpy path raise: with `force_backend` set to
+        something else the call must succeed, and with it left as None the env var takes over and the same call must hit numpy and raise. A caller who passes an
+        explicit backend and happens to have the env var set was, per the old docstring, going to be silently overridden -- which only surfaces when a benchmark refuses
+        to use the backend you asked for.
         """
         import importlib
 
         import numpy as _np
         import pytest as _pytest
 
-        # NOT `import mlframe.votenrank.confidence_gated_blend as m`: the package binds the re-exported
-        # FUNCTION under that name, so the plain import form hands back a callable with no `_blend_numpy` on
-        # it. `import_module` reaches the submodule itself.
+        # NOT `import mlframe.votenrank.confidence_gated_blend as m`: the package binds the re-exported FUNCTION under that name, so the plain import form hands back a
+        # callable with no `_blend_numpy` on it. `import_module` reaches the submodule itself.
         m = importlib.import_module("mlframe.votenrank.confidence_gated_blend")
 
         def _boom(*_a, **_k):
@@ -506,11 +488,9 @@ class TestTheDocumentedContractsMatchTheCode:
         assert out.shape == (n,), f"the forced backend did not produce a full result: {out.shape}"
         assert _np.all(_np.isfinite(out))
 
-        # ...and the precedence is three-deep, not two: the SIZE guard sits above both. Below
-        # `_DISPATCH_MIN_N` the function returns numpy before any backend is resolved, so `force_backend` is
-        # ignored there. That is deliberate -- dispatch overhead dominates on a tiny input -- but it means an
-        # explicit backend is silently not honoured, which a benchmark forcing a backend on small data needs
-        # to know. Pinned so the guard cannot quietly move.
+        # ...and the precedence is three-deep, not two: the SIZE guard sits above both. Below `_DISPATCH_MIN_N` the function returns numpy before any backend is resolved,
+        # so `force_backend` is ignored there. That is deliberate -- dispatch overhead dominates on a tiny input -- but it means an explicit backend is silently not
+        # honoured, which a benchmark forcing a backend on small data needs to know. Pinned so the guard cannot quietly move.
         small = (rng.random(64), rng.random(64), rng.random(64), 0.5, 0.3)
         with _pytest.raises(AssertionError, match="the numpy backend ran"):
             m.confidence_gated_blend(*small, force_backend="njit")
@@ -519,10 +499,9 @@ class TestTheDocumentedContractsMatchTheCode:
     def test_the_override_writes_unconditionally_in_the_safe_direction(self):
         """A positive recovered label overwrites the prediction even when it is ALREADY above threshold.
 
-        The docstring used to describe an "isn't already >= positive threshold" guard the code has never had.
-        Driven instead of read: a row already predicted 0.98 and recovered as positive comes back as exactly
-        the positive value, not left at 0.98. That distinction is invisible in aggregate metrics -- both are
-        "confidently positive" -- and it is the whole reason the claim mattered.
+        The docstring used to describe an "isn't already >= positive threshold" guard the code has never had. Driven instead of read: a row already predicted 0.98 and
+        recovered as positive comes back as exactly the positive value, not left at 0.98. That distinction is invisible in aggregate metrics -- both are "confidently
+        positive" -- and it is the whole reason the claim mattered.
         """
         import numpy as _np
 

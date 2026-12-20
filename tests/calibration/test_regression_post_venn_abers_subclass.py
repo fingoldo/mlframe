@@ -1,7 +1,6 @@
 """Regression: BinaryPostCalibrator dispatched on the substring
-`"VennAbersCalibrator" in type(self.calibrator).__name__`, so a SUBCLASS of VennAbersCalibrator
-whose class name does not contain that exact substring took the wrong (generic-calibrator)
-branch. Dispatch now uses isinstance against the imported class."""
+`"VennAbersCalibrator" in type(self.calibrator).__name__`, so a SUBCLASS of VennAbersCalibrator whose class name does not contain that exact substring took the
+wrong (generic-calibrator) branch. Dispatch now uses isinstance against the imported class."""
 
 from __future__ import annotations
 

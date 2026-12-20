@@ -1,19 +1,14 @@
 """Regression tests for LOW + POLISH findings in composite-family.
 
-Wave 4 + 5 of the 2026-05-17 audit. Each test pins a specific behavior-affecting
-fix; tests pass on the post-fix code. Pure POLISH items (comment renames,
-em-dash strips, dated-tag removal) are not tested individually since they have
-no observable behavior change.
+Wave 4 + 5 of the 2026-05-17 audit. Each test pins a specific behavior-affecting fix; tests pass on the post-fix code. Pure POLISH items (comment renames,
+em-dash strips, dated-tag removal) are not tested individually since they have no observable behavior change.
 
 Categories covered:
 - Public symbol re-exports remain importable after audit-tag comment scrubs.
-- ``streaming_alpha_check_and_refit`` SE formula stays the residual-based form
-  (would silently mis-detect drift if the regression of the audit-introduced
-  fix were ever reverted).
-- ``stacking_aware_gate`` narrowed NNLS except still falls back uniformly on
-  degenerate inputs (preserved behavior with tighter exception type).
-- ``composite_predictions_as_feature`` polars fallback narrowed to ImportError
-  still works when polars is present (preserved happy path).
+- ``streaming_alpha_check_and_refit`` SE formula stays the residual-based form (would silently mis-detect drift if the regression of the audit-introduced fix
+  were ever reverted).
+- ``stacking_aware_gate`` narrowed NNLS except still falls back uniformly on degenerate inputs (preserved behavior with tighter exception type).
+- ``composite_predictions_as_feature`` polars fallback narrowed to ImportError still works when polars is present (preserved happy path).
 - ``CompositeSpec`` dataclass is still frozen + carries the multi-base field.
 """
 
@@ -59,8 +54,7 @@ def test_polish_composite_public_symbols_importable() -> None:
 def test_polish_composite_spec_frozen_with_multi_base() -> None:
     """``CompositeSpec`` is frozen + ``extra_base_columns`` defaults to empty tuple.
 
-    Multi-base support is meant to be additive: legacy callers passing only
-    ``base_column`` must keep working.
+    Multi-base support is meant to be additive: legacy callers passing only ``base_column`` must keep working.
     """
     from mlframe.training.composite.spec import CompositeSpec
 
@@ -88,11 +82,9 @@ def test_polish_composite_spec_frozen_with_multi_base() -> None:
 
 
 def test_low_streaming_alpha_uses_residual_based_se() -> None:
-    """For a clean linear y = 2*x + 0 with low noise, the buffer's fresh fit
-    matches the deployed alpha closely, so z << z_threshold and no refit fires.
+    """For a clean linear y = 2*x + 0 with low noise, the buffer's fresh fit matches the deployed alpha closely, so z << z_threshold and no refit fires.
 
-    Pre-audit-fix code used SE = y_std / (sqrt(n) * base_std), which dramatically
-    inflated SE for high-R^2 regressors (z under-detected drift). Post-fix uses
+    Pre-audit-fix code used SE = y_std / (sqrt(n) * base_std), which dramatically inflated SE for high-R^2 regressors (z under-detected drift). Post-fix uses
     residual-based SE so z is correctly large when alpha really drifted.
     """
     from mlframe.training.composite.streaming import (
@@ -134,13 +126,11 @@ def test_low_streaming_alpha_uses_residual_based_se() -> None:
 
 
 def test_low_stacking_gate_uniform_fallback_on_degenerate_input() -> None:
-    """Too-few finite rows force the uniform-weights fallback branch. Tighter
-    exception types around the NNLS call must not change observable behavior:
+    """Too-few finite rows force the uniform-weights fallback branch. Tighter exception types around the NNLS call must not change observable behavior:
     survivors == input names; weights uniform."""
     from mlframe.training.composite.ensemble.stacking import stacking_aware_gate
 
-    # Only 2 rows of finite data, 3 transforms -> need >= max(3, 4) finite rows
-    # for NNLS; uniform fallback fires.
+    # Only 2 rows of finite data, 3 transforms -> need >= max(3, 4) finite rows for NNLS; uniform fallback fires.
     preds = {
         "t1": np.array([1.0, 2.0, np.nan, np.nan, np.nan]),
         "t2": np.array([1.0, 2.0, np.nan, np.nan, np.nan]),
@@ -155,16 +145,14 @@ def test_low_stacking_gate_uniform_fallback_on_degenerate_input() -> None:
 
 
 # ---------------------------------------------------------------------------
-# composite_predictions_as_feature happy path still works after narrowing
-# the polars import-fallback to ImportError only.
+# composite_predictions_as_feature happy path still works after narrowing the polars import-fallback to ImportError only.
 # ---------------------------------------------------------------------------
 
 
 def test_low_composite_predictions_as_feature_pandas_roundtrip() -> None:
     """Polars import-failure narrowed from bare-except to ImportError.
 
-    The pandas fast path must continue to attach the prediction column
-    without mutating the input frame.
+    The pandas fast path must continue to attach the prediction column without mutating the input frame.
     """
     pd = pytest.importorskip("pandas")
     from mlframe.training.composite.ensemble.feature_stacking import (
@@ -196,9 +184,8 @@ def test_low_composite_predictions_as_feature_pandas_roundtrip() -> None:
 
 
 def test_polish_drop_columns_docstring_preserved() -> None:
-    """``_drop_columns`` docstring kept the WHY (LightGBM rejects object/string
-    dtypes). The em-dash em-dash variant was replaced with a hyphen to honour
-    the project-wide "no em-dash in prose" rule; the meaning must survive."""
+    """``_drop_columns`` docstring kept the WHY (LightGBM rejects object/string dtypes). The em-dash em-dash variant was replaced with a hyphen to honour the
+    project-wide "no em-dash in prose" rule; the meaning must survive."""
     from mlframe.training.composite import CompositeTargetEstimator
 
     doc = CompositeTargetEstimator._drop_columns.__doc__ or ""

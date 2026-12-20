@@ -1,28 +1,19 @@
 """Layer 67 biz_value: distance-correlation ranking for hybrid orth-poly FE.
 
-Validates ``distance_correlation`` / ``score_features_by_dcor_uplift`` /
-``hybrid_orth_mi_dcor_fe`` (sibling module ``_orthogonal_dcor_fe``)
-introduced 2026-06-01. Layers 21 / 65 / 66 are all MI estimators (plug-in,
-KSG k-NN, copula); Layer 67 is the Szekely-Rizzo distance correlation --
-a NON-MI dependence measure with the universal ``dCor == 0`` iff
-independence guarantee that Pearson lacks. Detects ANY relationship
-(monotone, non-monotone, non-functional), not just linear / rank.
+Validates ``distance_correlation`` / ``score_features_by_dcor_uplift`` / ``hybrid_orth_mi_dcor_fe`` (sibling module ``_orthogonal_dcor_fe``) introduced
+2026-06-01. Layers 21 / 65 / 66 are all MI estimators (plug-in, KSG k-NN, copula); Layer 67 is the Szekely-Rizzo distance correlation -- a NON-MI dependence
+measure with the universal ``dCor == 0`` iff independence guarantee that Pearson lacks. Detects ANY relationship (monotone, non-monotone, non-functional), not
+just linear / rank.
 
 Contracts pinned
 ----------------
 
-* ``TestDcorDetectsNonMonotone``: ``y = sin(2 * pi * x)`` -- Pearson is
-  near zero (non-monotone), dCor is materially positive.
-* ``TestDcorZeroOnIndependence``: independent noise pairs give dCor near
-  zero (within the small-sample tail).
+* ``TestDcorDetectsNonMonotone``: ``y = sin(2 * pi * x)`` -- Pearson is near zero (non-monotone), dCor is materially positive.
+* ``TestDcorZeroOnIndependence``: independent noise pairs give dCor near zero (within the small-sample tail).
 * ``TestDcorSymmetric``: ``dCor(x, y) == dCor(y, x)``.
-* ``TestAucLiftOnNonMonotone``: end-to-end -- on a non-monotone
-  classification fixture the dCor-augmented LogReg AUC beats the raw
-  LogReg AUC.
-* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves
-  ``hybrid_orth_features_`` empty.
-* ``TestPickleAndClone``: ``clone`` preserves ctor params; ``pickle``
-  preserves appended features and recipe round-trip.
+* ``TestAucLiftOnNonMonotone``: end-to-end -- on a non-monotone classification fixture the dCor-augmented LogReg AUC beats the raw LogReg AUC.
+* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves ``hybrid_orth_features_`` empty.
+* ``TestPickleAndClone``: ``clone`` preserves ctor params; ``pickle`` preserves appended features and recipe round-trip.
 
 NEVER xfail.
 
@@ -81,13 +72,9 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 
 
 def _build_sin_signal(seed: int, n: int = 600):
-    """``y = cos(pi * x) + small noise`` on ``x ~ Uniform(-1, 1)``.
-    Strongly non-monotone with a clean Pearson blind spot: ``cos`` is an
-    EVEN function so ``E[x * cos(pi * x)] = 0`` by symmetry of the
-    uniform measure -- the population Pearson is exactly zero. dCor
-    materialises the true periodic dependence regardless. (Naming kept
-    as ``sin_signal`` from the layer brief; the trigonometric choice is
-    the textbook Pearson-zero / dCor-positive construction.)
+    """``y = cos(pi * x) + small noise`` on ``x ~ Uniform(-1, 1)``. Strongly non-monotone with a clean Pearson blind spot: ``cos`` is an EVEN function so ``E[x *
+    cos(pi * x)] = 0`` by symmetry of the uniform measure -- the population Pearson is exactly zero. dCor materialises the true periodic dependence regardless.
+    (Naming kept as ``sin_signal`` from the layer brief; the trigonometric choice is the textbook Pearson-zero / dCor-positive construction.)
     """
     rng = np.random.default_rng(int(seed))
     x = rng.uniform(low=-1.0, high=1.0, size=n)
@@ -98,9 +85,7 @@ def _build_sin_signal(seed: int, n: int = 600):
 def _build_non_monotone_classif(seed: int, n: int = 1500, n_noise: int = 4):
     """Classification fixture with a non-monotone signal: ``y = sign(x1^2
     + cos(2 pi x1) > thr)``. LogReg cannot recover it from raw x1 (the
-    decision boundary is non-monotone in x1); appending a dCor-selected
-    He_2 / He_3 column gives the linear model the missing degree of
-    freedom.
+    decision boundary is non-monotone in x1); appending a dCor-selected He_2 / He_3 column gives the linear model the missing degree of freedom.
     """
     rng = np.random.default_rng(int(seed))
     x1 = rng.uniform(low=-1.5, high=1.5, size=n)
@@ -122,10 +107,8 @@ from tests.feature_selection._biz_val_synth import _build_linear, _build_quadrat
 
 
 class TestDcorDetectsNonMonotone:
-    """The headline property: dCor != 0 iff dependent. Pearson is zero
-    on non-monotone signals; dCor is materially positive on the same
-    pair because the centred distance matrices encode the dependence
-    structure regardless of the direction of the slope.
+    """The headline property: dCor != 0 iff dependent. Pearson is zero on non-monotone signals; dCor is materially positive on the same pair because the centred
+    distance matrices encode the dependence structure regardless of the direction of the slope.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -142,20 +125,15 @@ class TestDcorDetectsNonMonotone:
             )
         )
         pearson = float(np.corrcoef(x, y)[0, 1])
-        # dCor must clear a 0.40 floor on the periodic dependence at n=500
-        # (population dCor for y = cos(pi*x) on Uniform(-1, 1) is around
-        # 0.5; the small-sample noise band is ~0.05).
+        # dCor must clear a 0.40 floor on the periodic dependence at n=500 (population dCor for y = cos(pi*x) on Uniform(-1, 1) is around 0.5; the small-sample noise band
+        # is ~0.05).
         assert dcor > 0.40, f"seed={seed}: dCor on y = cos(pi*x) = {dcor:.4f}; expected > 0.40 (universal-detection contract)."
-        # Pearson is exactly zero in the limit (cos is even on a
-        # symmetric uniform support); the small-sample tail at n=500 is
-        # comfortably below 0.20.
+        # Pearson is exactly zero in the limit (cos is even on a symmetric uniform support); the small-sample tail at n=500 is comfortably below 0.20.
         assert abs(pearson) < 0.20, f"seed={seed}: Pearson on y = cos(pi*x) = {pearson:.4f}; expected near zero (Pearson blind spot)."
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_dcor_above_zero_on_quadratic(self, seed):
-        """Classic Pearson blind spot: ``y = x^2`` with symmetric x. dCor
-        sees the quadratic dependence; Pearson is ~zero by symmetry.
-        """
+        """Classic Pearson blind spot: ``y = x^2`` with symmetric x. dCor sees the quadratic dependence; Pearson is ~zero by symmetry."""
         distance_correlation, _, _, _ = _import_dcor_fe()
         rng = np.random.default_rng(int(seed))
         x = rng.standard_normal(500)
@@ -170,10 +148,8 @@ class TestDcorDetectsNonMonotone:
         )
         pearson = float(np.corrcoef(x, y)[0, 1])
         assert dcor > 0.40, f"seed={seed}: dCor on y = x^2 = {dcor:.4f}; expected > 0.40 (quadratic dependence at n=500 is unambiguous)."
-        # Standard-normal x gives Pearson(x, x^2) = 0 by symmetry; at
-        # n=500 the sample correlation tail can reach +- 0.25 on a
-        # heavy-tail-x-cubed-residual seed (the x^3 term inside Cov(x, x^2)
-        # = E[x^3] is zero only in the limit).
+        # Standard-normal x gives Pearson(x, x^2) = 0 by symmetry; at n=500 the sample correlation tail can reach +- 0.25 on a heavy-tail-x-cubed-residual seed (the x^3
+        # term inside Cov(x, x^2) = E[x^3] is zero only in the limit).
         assert abs(pearson) < 0.25, f"seed={seed}: Pearson on y = x^2 = {pearson:.4f}; expected near zero (Pearson blind spot)."
 
 
@@ -183,10 +159,8 @@ class TestDcorDetectsNonMonotone:
 
 
 class TestDcorZeroOnIndependence:
-    """dCor(X, Y) -> 0 as n -> infty iff X and Y are independent
-    (Szekely-Rizzo 2007 Thm 3). At n=500 the small-sample tail leaves a
-    floor around 0.05-0.10 -- we pin a comfortable upper bound here so
-    independence is reliably identified.
+    """dCor(X, Y) -> 0 as n -> infty iff X and Y are independent (Szekely-Rizzo 2007 Thm 3). At n=500 the small-sample tail leaves a floor around 0.05-0.10 -- we pin a
+    comfortable upper bound here so independence is reliably identified.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -209,9 +183,7 @@ class TestDcorZeroOnIndependence:
         assert dcor < 0.20, f"seed={seed}: dCor on independent Gaussian pair = {dcor:.4f}; expected < 0.20 (independence sanity at n=500)."
 
     def test_dcor_signal_above_noise(self):
-        """Aggregate witness: dCor on the sin-signal fixture beats dCor
-        on a paired independent-noise fixture by >= 3x across 5 seeds.
-        """
+        """Aggregate witness: dCor on the sin-signal fixture beats dCor on a paired independent-noise fixture by >= 3x across 5 seeds."""
         distance_correlation, _, _, _ = _import_dcor_fe()
         signals, noises = [], []
         for s in SEEDS:
@@ -250,10 +222,7 @@ class TestDcorZeroOnIndependence:
 
 
 class TestDcorSymmetric:
-    """dCor(X, Y) == dCor(Y, X) by construction -- the centred distance
-    matrices A and B are interchangeable in the dCov^2 = mean(A * B)
-    expression.
-    """
+    """dCor(X, Y) == dCor(Y, X) by construction -- the centred distance matrices A and B are interchangeable in the dCov^2 = mean(A * B) expression."""
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_dcor_symmetric_on_signal(self, seed):
@@ -310,12 +279,9 @@ class TestDcorSymmetric:
 
 
 class TestAucLiftOnNonMonotone:
-    """End-to-end biz_value: appending dCor-selected orth-poly columns
-    lifts downstream LogReg AUC over the raw baseline on a non-monotone
-    classification fixture. Raw LogReg sees only the linear projection of
-    x1 onto y, which is near-zero by symmetry of the decision boundary;
-    appending ``x1__He2`` / ``x1__He3`` gives it the missing
-    non-monotone degrees of freedom.
+    """End-to-end biz_value: appending dCor-selected orth-poly columns lifts downstream LogReg AUC over the raw baseline on a non-monotone classification fixture. Raw
+    LogReg sees only the linear projection of x1 onto y, which is near-zero by symmetry of the decision boundary; appending ``x1__He2`` / ``x1__He3`` gives it the
+    missing non-monotone degrees of freedom.
     """
 
     def test_dcor_augmented_logreg_auc_beats_raw(self):
@@ -368,9 +334,8 @@ class TestAucLiftOnNonMonotone:
             )
         raw_mean = float(np.mean(aucs_raw))
         dcor_mean = float(np.mean(aucs_dcor))
-        # Non-monotone signal: raw LogReg is near 0.5 AUC by symmetry of
-        # the decision boundary; dCor augmentation appends He_2 which
-        # gives a >= 0.05 AUC lift on a strong-enough fixture.
+        # Non-monotone signal: raw LogReg is near 0.5 AUC by symmetry of the decision boundary; dCor augmentation appends He_2 which gives a >= 0.05 AUC lift on a
+        # strong-enough fixture.
         assert dcor_mean > raw_mean + 0.05, (
             f"dCor-augmented LogReg AUC mean ({dcor_mean:.4f}) not lifted "
             f"by >= 0.05 vs raw mean ({raw_mean:.4f}); biz_value lift "
@@ -442,8 +407,7 @@ class TestPickleAndClone:
         added_after = list(getattr(m2, "hybrid_orth_features_", []) or [])
         assert added_before == added_after, f"pickle changed hybrid_orth_features_: before={added_before}, after={added_after}"
 
-        # dCor-stage recipes are ``orth_univariate`` (engineered VALUES
-        # bit-equal to Layer 21; only SCORING differs).
+        # dCor-stage recipes are ``orth_univariate`` (engineered VALUES bit-equal to Layer 21; only SCORING differs).
         def _extract_orth_recipes(model):
             """Return {name: recipe} for the orth_univariate recipes, regardless of container list/dict shape."""
             container = getattr(model, "_engineered_recipes_", None)

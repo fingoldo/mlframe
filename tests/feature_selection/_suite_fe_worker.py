@@ -1,17 +1,12 @@
 """Subprocess worker for ``test_suite_fe_linear_recovery.py``.
 
-Runs EXACTLY ONE ``train_mlframe_models_suite`` fit (one generator x distribution x
-model x use_mrmr) in a fresh process and prints ``{"R2":..,"span":..}`` after a JSON
-marker. Process isolation is mandatory here: two heavy-tailed n=100k suite fits in the
-SAME process intermittently leave global FE/model state that makes a later heavy-tail
-fit's downstream sklearn pipeline raise "feature names should match" (each fit is green
-standalone). The MRMR-endtoend-invariants layer fits each case in a subprocess for the
-same reason; this worker reuses that proven pattern via the shared ``_suite_fe_helpers``
-scaffold so the recovery thresholds are measured on the real entrypoint, one fit per
-process.
+Runs EXACTLY ONE ``train_mlframe_models_suite`` fit (one generator x distribution x model x use_mrmr) in a fresh process and prints ``{"R2":..,"span":..}``
+after a JSON marker. Process isolation is mandatory here: two heavy-tailed n=100k suite fits in the SAME process intermittently leave global FE/model state that
+makes a later heavy-tail fit's downstream sklearn pipeline raise "feature names should match" (each fit is green standalone). The MRMR-endtoend-invariants layer
+fits each case in a subprocess for the same reason; this worker reuses that proven pattern via the shared ``_suite_fe_helpers`` scaffold so the recovery
+thresholds are measured on the real entrypoint, one fit per process.
 
-Invoked as: ``python _suite_fe_worker.py '<json payload>'`` with payload
-``{"gen","dist","model","use_mrmr","seed"}``.
+Invoked as: ``python _suite_fe_worker.py '<json payload>'`` with payload ``{"gen","dist","model","use_mrmr","seed"}``.
 """
 
 from __future__ import annotations

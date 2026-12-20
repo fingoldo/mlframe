@@ -1,8 +1,7 @@
 """``support_mask_from_selector``: strict name->index mapping, and the engineered-name defect it closes.
 
-``extract_selected`` tries ``get_feature_names_out()`` FIRST. A selector fitted with feature engineering
-enabled (MRMR with FE) answers with ENGINEERED names that are absent from ``feature_names_in_``, and the
-function's contract is to pass them through unchanged. ``compare_selectors`` intersects them away, which
+``extract_selected`` tries ``get_feature_names_out()`` FIRST. A selector fitted with feature engineering enabled (MRMR with FE) answers with ENGINEERED names
+that are absent from ``feature_names_in_``, and the function's contract is to pass them through unchanged. ``compare_selectors`` intersects them away, which
 silently shrinks the reported support; ``support_mask_from_selector`` raises instead.
 """
 

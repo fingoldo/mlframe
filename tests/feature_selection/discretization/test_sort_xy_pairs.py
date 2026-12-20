@@ -1,4 +1,7 @@
-"""The label-carrying radix sort of ``sort_xy`` gives the order and the values of the index-carrying kernels, for float32 columns and for float32 columns held in double precision."""
+"""The label-carrying radix sort of ``sort_xy`` gives the order and the values of the index-carrying kernels, for float32 columns and for float32 columns held in double precision.
+
+``sort_xy`` treats ``-0.0`` and ``+0.0`` as one value (every zero comes back as ``+0.0``, the labels of the zero tie in input order, as a stable argsort leaves them), so the
+kernels it is compared with are given the column with its zeros unsigned."""
 
 import numpy as np
 import pytest
@@ -18,6 +21,12 @@ def _column(n=6000, seed=0):
     return x
 
 
+def _stable_reference(x, y):
+    """``(x sorted ascending as double with every zero unsigned, y in that order)`` from numpy's stable argsort, the order the validated MDLP split reads the labels in."""
+    order = np.argsort(x, kind="stable")
+    return x[order].astype(np.float64) + 0.0, y[order]
+
+
 def _same(a, b):
     """Equal values bit for bit (the sign of a zero included) and equal labels."""
     return a[0].dtype == b[0].dtype and np.array_equal(a[0].view(np.int64), b[0].view(np.int64)) and a[1].dtype == b[1].dtype and np.array_equal(a[1], b[1])
@@ -25,10 +34,14 @@ def _same(a, b):
 
 @pytest.mark.parametrize("label_dtype", [np.int8, np.uint8, np.int16, np.int32, np.int64])
 def test_a_float32_column_sorts_as_the_index_kernel_sorts_it(label_dtype):
-    """Same widened values (zeros of both signs in the same places), same stable order of the labels."""
+    """Same widened values with unsigned zeros, same stable order of the labels as the index kernel and as numpy's stable argsort."""
     x = _column()
     y = (np.random.default_rng(1).random(x.size) * 5).astype(label_dtype)
-    assert _same(qr.sort_xy(x, y), qr._sort_xy_f32_njit(x, y))
+    got = qr.sort_xy(x, y)
+    assert _same(got, qr._sort_xy_f32_njit(qr._unsigned_zeros(x), y))
+    expected = _stable_reference(x, y)
+    assert np.array_equal(got[0].view(np.int64), expected[0].view(np.int64)) and np.array_equal(got[1], expected[1])
+    assert not np.signbit(got[0][got[0] == 0.0]).any()
 
 
 @pytest.mark.parametrize("label_dtype", [np.int8, np.int32])
@@ -36,7 +49,7 @@ def test_a_float32_column_held_in_double_takes_the_narrow_route_and_equals_the_d
     """The values widened from float32 are sorted on 4-byte keys; the result equals the double-precision kernel's."""
     x = _column().astype(np.float64)
     y = (np.random.default_rng(2).random(x.size) < 0.4).astype(label_dtype)
-    reference = qr._sort_xy_f64_njit(x, y)
+    reference = qr._sort_xy_f64_njit(qr._unsigned_zeros(x), y)
     called = []
     real = qr._sort_xy_pairs_f32_njit
     monkeypatch.setattr(qr, "_sort_xy_pairs_f32_njit", lambda *a: (called.append(1), real(*a))[1])
@@ -49,7 +62,7 @@ def test_a_double_column_that_is_not_float32_keeps_the_double_kernel(monkeypatch
     x[100] = 0.1  # not a float32 value
     y = (np.random.default_rng(3).random(x.size) < 0.5).astype(np.int8)
     monkeypatch.setattr(qr, "_sort_xy_pairs_f32_njit", lambda *a: pytest.fail("the narrow kernel must not run"))
-    assert _same(qr.sort_xy(x, y), qr._sort_xy_f64_njit(x, y))
+    assert _same(qr.sort_xy(x, y), qr._sort_xy_f64_njit(qr._unsigned_zeros(x), y))
 
 
 def test_nan_short_vectors_and_the_switch_behave_as_before(monkeypatch):
@@ -62,7 +75,7 @@ def test_nan_short_vectors_and_the_switch_behave_as_before(monkeypatch):
     monkeypatch.setenv("MLFRAME_SORT_XY_PAIRS", "0")
     monkeypatch.setattr(qr, "_sort_xy_pairs_f32_njit", lambda *a: pytest.fail("the pairs kernel is switched off"))
     x32 = _column()
-    assert _same(qr.sort_xy(x32, y), qr._sort_xy_f32_njit(x32, y)) and _same(qr.sort_xy(x, y), qr._sort_xy_f64_njit(x, y))
+    assert _same(qr.sort_xy(x32, y), qr._sort_xy_f32_njit(qr._unsigned_zeros(x32), y)) and _same(qr.sort_xy(x, y), qr._sort_xy_f64_njit(qr._unsigned_zeros(x), y))
 
 
 def test_the_float64_exactness_probe():

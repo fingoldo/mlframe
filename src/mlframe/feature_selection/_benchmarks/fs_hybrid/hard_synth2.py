@@ -1,8 +1,7 @@
 """Adversarial FS-comparison datasets (round-5 hard beds).
 
-Each preset is engineered so that ONE individual feature selector provably LOSES (misses signal / keeps
-noise / collapses on cost) while a NAMED rescuing member recovers it -- so HybridSelector's vote=1 union
-over members beats every individual. Returns ``(X: DataFrame, y: Series, truth: dict)`` with the recovery
+Each preset is engineered so that ONE individual feature selector provably LOSES (misses signal / keeps noise / collapses on cost) while a NAMED rescuing member
+recovers it -- so HybridSelector's vote=1 union over members beats every individual. Returns ``(X: DataFrame, y: Series, truth: dict)`` with the recovery
 contract keys consumed by run_experiment.recovery():
 
   base                 - causal latent feature names (recovery target)
@@ -11,9 +10,8 @@ contract keys consumed by run_experiment.recovery():
   interaction_operands - operands of multiplicative/XOR terms (marginal MI ~ 0; synergy blindspot)
   quadratic_operands   - operands of squared terms (kept for contract symmetry; may be empty)
 
-Design notes are in each generator docstring: which individual is defeated and which member rescues.
-All seed-parameterized + deterministic via np.random.default_rng(seed). Classification beds are kept
-balanced unless the spec is explicitly rare (D3).
+Design notes are in each generator docstring: which individual is defeated and which member rescues. All seed-parameterized + deterministic via
+np.random.default_rng(seed). Classification beds are kept balanced unless the spec is explicitly rare (D3).
 """
 from __future__ import annotations
 import numpy as np
@@ -133,8 +131,7 @@ def rare_class_imbalance(seed: int = 0, n: int = 12000, p: int = 80, pos_rate: f
     a, b = n_lin, n_lin + 1
     logit += 1.6 * z[:, a] * z[:, b]
     inter_idx = [a, b]
-    # shift the intercept so the marginal positive rate hits pos_rate
-    # binary search the bias for the requested prevalence (deterministic, no randomness)
+    # shift the intercept so the marginal positive rate hits pos_rate binary search the bias for the requested prevalence (deterministic, no randomness)
     lo, hi = -20.0, 20.0
     for _ in range(60):
         mid = 0.5 * (lo + hi)
@@ -165,8 +162,7 @@ def categorical_highcard(seed: int = 0, n: int = 8000, p: int = 70):
     """4 high-card categoricals (50-200 levels, target-correlated per-level group means) + 3 linear.
 
     DEFEATS: RFECV-logit -- raw integer-coded high-card categoricals are NOT linearly usable (the per-level
-             effect is non-monotone in the code), so the logit estimator's coefficients are ~0 and backward
-             elimination prunes the categorical signals.
+             effect is non-monotone in the code), so the logit estimator's coefficients are ~0 and backward elimination prunes the categorical signals.
     RESCUED BY: tree-member (LightGBM splits on the integer code recover the per-level group means natively)
              + MRMR-binned (MI over the binned/categorical code captures the level->target association).
     """
@@ -210,11 +206,9 @@ def synth_pgg_n(seed: int = 0, n: int = 300, p: int = 2000):
     """n=300, p=2000 (p >> n): 15 sparse linear + 5 redundant clusters (15 columns) + 1970 noise. KNOWN truth.
 
     DEFEATS: RFECV -- with p>>n, recursive elimination is both prohibitively costly (thousands of features to
-             rank with tiny n) and unstable (importance ranks are near-random at n=300, p=2000), so it prunes
-             true signals along with noise (high variance, low recall).
+             rank with tiny n) and unstable (importance ranks are near-random at n=300, p=2000), so it prunes true signals along with noise (high variance, low recall).
     RESCUED BY: MRMR-filter (cheap univariate MI ranking scales to p=2000 and ranks the 15 strong sparse
-             signals at the top) + Boruta-premerge (shadow test is reliable for STRONG sparse signals even at
-             small n, confirming the MRMR shortlist).
+             signals at the top) + Boruta-premerge (shadow test is reliable for STRONG sparse signals even at small n, confirming the MRMR shortlist).
     """
     rng = np.random.default_rng(seed)
     n_lin = 15
@@ -251,8 +245,7 @@ def noise_dominated_weaksparse(seed: int = 0, n: int = 10000, p: int = 300):
     """10 weak linear signals (coef ~ 0.25, individually sub-shadow; ~1.0 collectively) + 290 noise.
 
     DEFEATS: MRMR + Boruta recall -- each weak signal's marginal MI / shadow-importance is below the rejection
-             threshold individually (coef ~0.25 is sub-shadow), so marginal/shadow methods reject most of them
-             (low recall) despite their large JOINT contribution.
+             threshold individually (coef ~0.25 is sub-shadow), so marginal/shadow methods reject most of them (low recall) despite their large JOINT contribution.
     RESCUED BY: RFECV -- multivariate backward elimination evaluates features in the joint model, where the 10
              weak signals collectively dominate, so elimination keeps them (recovers the weak-sparse block).
     """

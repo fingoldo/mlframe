@@ -1,26 +1,22 @@
 """Biz-value tests for the remaining FE shortlist transformers without focused biz_value coverage prior to this wave:
-the BGM family (``bgmm_density_ratio``, ``bgmm_dual_class``, ``bgmm_virtual``, ``bgmm_multiscale``,
-``bgmm_quantile_bands``, ``bgm_clustered_smote``) and the RSD-kNN family (``y_quintile_baseline_knn`` +
-``residual_stratified_distance``).
+the BGM family (``bgmm_density_ratio``, ``bgmm_dual_class``, ``bgmm_virtual``, ``bgmm_multiscale``, ``bgmm_quantile_bands``, ``bgm_clustered_smote``) and the
+RSD-kNN family (``y_quintile_baseline_knn`` + ``residual_stratified_distance``).
 
-Per memory ``project_mlframe_fe_transformer_shortlist`` only 5 of 103 transformers ship into
-``train_mlframe_models_suite``: cdist / local_lift / BGM / RFF / RSD-kNN. The cdist + local_lift focused biz_values
-landed in W3C; the RFF set landed earlier. The BGM and RSD-kNN focused biz_values were deferred to Wave 10c because
-the BGM family has 6 variants and each fit is ~1-2s, pushing the file's wall-time budget. We pin one
-"the variant should clearly win" synthetic per family rather than per variant; that keeps the wall under 20s while
-still catching silent kernel regressions in the shared scoring / standardisation / per-fold-fit machinery.
+Per memory ``project_mlframe_fe_transformer_shortlist`` only 5 of 103 transformers ship into ``train_mlframe_models_suite``: cdist / local_lift / BGM / RFF /
+RSD-kNN. The cdist + local_lift focused biz_values landed in W3C; the RFF set landed earlier. The BGM and RSD-kNN focused biz_values were deferred to Wave 10c
+because the BGM family has 6 variants and each fit is ~1-2s, pushing the file's wall-time budget. We pin one "the variant should clearly win" synthetic per
+family rather than per variant; that keeps the wall under 20s while still catching silent kernel regressions in the shared scoring / standardisation /
+per-fold-fit machinery.
 
 Quantitative wins:
 
 * ``compute_bgmm_density_ratio_features`` on a multi-modal Gaussian-mixture binary target: logistic regression on
   raw inputs cannot recover the discriminator because the two classes have overlapping spherical components;
   log-density-ratio is the Bayes-optimal feature and lifts CV AUC by >=0.05 absolute when concatenated with raw.
-* ``compute_y_quintile_baseline_knn_features`` on a regression target with quintile-conditional structure: a Ridge
-  on raw inputs misses the per-quintile baseline-prediction-at-neighbours signal that boosts CV R^2 by >=0.05
-  absolute when concatenated.
+* ``compute_y_quintile_baseline_knn_features`` on a regression target with quintile-conditional structure: a Ridge on raw inputs misses the per-quintile
+  baseline-prediction-at-neighbours signal that boosts CV R^2 by >=0.05 absolute when concatenated.
 
-Both tests use ``Mode A`` (X_query=None + splitter) to exercise the per-fold leakage-safe path that ships in the
-production shortlist.
+Both tests use ``Mode A`` (X_query=None + splitter) to exercise the per-fold leakage-safe path that ships in the production shortlist.
 """
 
 from __future__ import annotations
@@ -33,9 +29,8 @@ pytestmark = [pytest.mark.fast]
 
 
 def _two_gmm_binary_mixture(n: int = 1200, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
-    """Binary target where each class is a mixture of 3 spherical Gaussian components in 4D, with overlapping
-    centres so a linear discriminator cannot separate cleanly. Class densities have non-trivial shape, so the
-    log-density-ratio feature carries strictly more information than any per-axis projection."""
+    """Binary target where each class is a mixture of 3 spherical Gaussian components in 4D, with overlapping centres so a linear discriminator cannot separate
+    cleanly. Class densities have non-trivial shape, so the log-density-ratio feature carries strictly more information than any per-axis projection."""
     rng = np.random.default_rng(seed)
     d = 4
     centres_pos = np.array([[2.0, 0.0, 0.0, 0.0], [-2.0, 0.0, 0.0, 0.0], [0.0, 2.0, 0.0, 0.0]])
@@ -57,13 +52,11 @@ def _two_gmm_binary_mixture(n: int = 1200, seed: int = 0) -> tuple[np.ndarray, n
 
 
 def _knn_recoverable_regression(n: int = 1500, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
-    """Regression target where the global mean is uninformative (Ridge R^2 ~ 0) but the LOCAL kNN mean of the LGB-
-    baseline prediction sharply tracks y. Achieved with a target that is a smooth non-linear function on a 2D
-    manifold embedded in 6D noise.
+    """Regression target where the global mean is uninformative (Ridge R^2 ~ 0) but the LOCAL kNN mean of the LGB-baseline prediction sharply tracks y. Achieved with a
+    target that is a smooth non-linear function on a 2D manifold embedded in 6D noise.
 
-    Ridge cannot find the manifold because the relevant directions are non-linear; the lgb baseline inside the
-    transformer learns the function on the manifold; per-stratum kNN averages of that baseline (the RSD-kNN
-    features) then expose it as a near-linear signal that Ridge consumes directly."""
+    Ridge cannot find the manifold because the relevant directions are non-linear; the lgb baseline inside the transformer learns the function on the manifold;
+    per-stratum kNN averages of that baseline (the RSD-kNN features) then expose it as a near-linear signal that Ridge consumes directly."""
     rng = np.random.default_rng(seed)
     d = 6
     X = rng.uniform(-2.0, 2.0, size=(n, d)).astype(np.float32)
@@ -118,9 +111,8 @@ def test_biz_val_bgmm_density_ratio_lifts_linear_auc_on_multimodal_mixture():
     """BGM log-density-ratio features, concatenated with raw inputs, must lift logistic-regression CV AUC by >=0.05
     absolute on a multi-modal Gaussian-mixture binary target.
 
-    Floor 0.05; measured win is typically >=0.08 (raw linear ~0.55-0.60 on the chosen overlapping mixture, BGM-
-    augmented ~0.65+). A regression that returns constant log-density (BGM fit-failure swallow path) would
-    collapse the delta to ~0.0 and trip the floor."""
+    Floor 0.05; measured win is typically >=0.08 (raw linear ~0.55-0.60 on the chosen overlapping mixture, BGM-augmented ~0.65+). A regression that returns constant
+    log-density (BGM fit-failure swallow path) would collapse the delta to ~0.0 and trip the floor."""
     from mlframe.feature_engineering.transformer.bgmm_density_ratio import compute_bgmm_density_ratio_features
 
     X, y = _two_gmm_binary_mixture(n=1000, seed=0)
@@ -155,9 +147,8 @@ def test_biz_val_y_quintile_baseline_knn_lifts_ridge_r2_on_knn_recoverable_targe
     """RSD-kNN features (5 strata x mean+std of baseline-pred-at-kNN), concatenated with raw inputs, must lift
     Ridge CV R^2 by >=0.05 absolute on a kNN-recoverable non-linear regression target.
 
-    Floor 0.05; measured win is typically >=0.10 on the chosen fixture. The lgb baseline inside the transformer
-    captures the smooth bivariate non-linear structure; without it, Ridge on raw inputs cannot decompose
-    sin(x0)cos(x1) + tanh(x0*x1)."""
+    Floor 0.05; measured win is typically >=0.10 on the chosen fixture. The lgb baseline inside the transformer captures the smooth bivariate non-linear structure;
+    without it, Ridge on raw inputs cannot decompose sin(x0)cos(x1) + tanh(x0*x1)."""
     pytest.importorskip("lightgbm")
     from mlframe.feature_engineering.transformer.y_quintile_baseline_knn import (
         compute_y_quintile_baseline_knn_features,

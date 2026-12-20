@@ -29,6 +29,7 @@ from ._device_sort_safe import device_argsort, device_room
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._raw_module_cache import RawModuleCache
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -129,13 +130,15 @@ extern "C" __global__ void gd_w1(const {REAL}* __restrict__ xs_sorted, const {AC
 _MODULE = RawModuleCache(_SRC.replace("{REAL}", "float").replace("{ACC}", "double"))
 
 
+@oom_resilient
 def group_stats_device(
     gid: np.ndarray, n_groups: int, xs: np.ndarray, bins: np.ndarray, global_sorted: Sequence[np.ndarray], n_bins: int
 ) -> "Optional[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]":
     """``(count, sum, hist, w1)`` of every (column, group) cell, or ``None`` when the device cannot take the block (the caller runs the host loop).
 
     ``gid``: group id per row (``0 .. n_groups - 1``); ``xs``: float32 ``(columns, n)``; ``bins``: the global-histogram bin per element (``-1`` outside); ``global_sorted``: each column's finite values ascending
-    (double precision). ``count`` is ``(columns, groups)`` int64, ``sum`` double precision, ``hist`` ``(columns, groups, bins)`` int64, ``w1`` double precision."""
+    (double precision). ``count`` is ``(columns, groups)`` int64, ``sum`` double precision, ``hist`` ``(columns, groups, bins)`` int64, ``w1`` double precision.
+    """
     k, n = xs.shape
     if k == 0 or n < 2 or xs.dtype != np.float32 or n_groups > MAX_GROUPS or n_groups * (n_bins + 3) * 4 > _SHARED_BYTES:
         log_throttle(
@@ -179,9 +182,8 @@ def group_stats_device(
             del keys
             xs_sorted = cp.take_along_axis(x_d, order, axis=1)
             del x_d
-            # One host-side pad + one upload instead of ``w`` per-column device writes: each column's sorted
-            # global sample is a different length, so the pad has to happen somewhere - doing it on the host
-            # before a single cp.asarray turns w tiny device launches into one.
+            # One host-side pad + one upload instead of ``w`` per-column device writes: each column's sorted global sample is a different length, so the pad has to happen
+            # somewhere - doing it on the host before a single cp.asarray turns w tiny device launches into one.
             # Intentional float64: sorted operand of the merge. One concatenation and one masked store fill the padded rows, no per-column host loop.
             parts = [np.ascontiguousarray(global_sorted[c0 + j], dtype=np.float64).ravel() for j in range(w)]  # Intentional float64: sorted operand of the merge
             gn = np.fromiter((p.size for p in parts), dtype=np.int64, count=w)
@@ -201,6 +203,7 @@ def group_stats_device(
             del order, xs_sorted, g_d, out_d
         return cnt, sums, hist, w1
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "group_distance_gpu.failed", logging.WARNING, "device group statistics failed (%s: %s); the host loop computes them", type(exc).__name__, exc)
         return None
 

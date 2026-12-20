@@ -1,5 +1,4 @@
-"""W3-E quantile chart fixes: COVERAGE panel (R-5), INTERVAL_BAND markers+band (INV-18),
-PIT annotation (INV-19), pinball index lookup + :g titles (INV-36)."""
+"""W3-E quantile chart fixes: COVERAGE panel (R-5), INTERVAL_BAND markers+band (INV-18), PIT annotation (INV-19), pinball index lookup + :g titles (INV-36)."""
 
 from __future__ import annotations
 

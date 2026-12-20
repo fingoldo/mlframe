@@ -1,23 +1,18 @@
 """KTC crossover for the resident-GPU batched pair-combo MI TABLE (iter17, 2026-06-23).
 
-Gates ``_usability_pool_resident.score_pair_combos_table_resident`` (ALL pairs' combo columns into ONE
-resident matrix, ONE batched bin+MI pass) against the per-pair host njit kernel
-``_usability_njit_pool.score_pair_combos`` -> ``_pair_combo_mi_njit_table_parallel`` it replaces. Per
-``feedback_use_kernel_tuning_cache_for_gpu`` the engage/skip decision is NOT a hardcoded threshold: a
-``kernel_tuner`` sweeps both paths over an (n_rows, npairs, n_combos) grid and records, per region, which is
-faster. The resident path engages only where MEASURED faster; otherwise the caller stays on the exact njit
-per-pair table kernel.
+Gates ``_usability_pool_resident.score_pair_combos_table_resident`` (ALL pairs' combo columns into ONE resident matrix, ONE batched bin+MI pass) against the
+per-pair host njit kernel ``_usability_njit_pool.score_pair_combos`` -> ``_pair_combo_mi_njit_table_parallel`` it replaces. Per
+``feedback_use_kernel_tuning_cache_for_gpu`` the engage/skip decision is NOT a hardcoded threshold: a ``kernel_tuner`` sweeps both paths over an (n_rows,
+npairs, n_combos) grid and records, per region, which is faster. The resident path engages only where MEASURED faster; otherwise the caller stays on the exact
+njit per-pair table kernel.
 
-WHY BATCHED-ACROSS-PAIRS (not per-pair): iter13/iter16 proved per-PAIR ``_pair_combo_mi_cupy`` is a 3x LOSS
-(F2 100k 34.8s -> 102.5s) - each pair pays a fresh operand H2D + tiny launch grid that swamps the ~1.0s CPU
-kernel. Batching every pair's nc combos into one (npairs*nc, n) device matrix amortises launch overhead over
-the WHOLE sweep, so the GPU only competes at LARGE total work (many pairs x large nc and/or large n / a
-stronger card). On the dev GTX 1050 Ti the F2 pool is narrow (joint-MI prune -> few pairs, modest nc) and the
-sweep is expected to keep it on CPU - correct (njit is already ~1.0s there).
+WHY BATCHED-ACROSS-PAIRS (not per-pair): iter13/iter16 proved per-PAIR ``_pair_combo_mi_cupy`` is a 3x LOSS (F2 100k 34.8s -> 102.5s) - each pair pays a fresh
+operand H2D + tiny launch grid that swamps the ~1.0s CPU kernel. Batching every pair's nc combos into one (npairs*nc, n) device matrix amortises launch overhead
+over the WHOLE sweep, so the GPU only competes at LARGE total work (many pairs x large nc and/or large n / a stronger card). On the dev GTX 1050 Ti the F2 pool
+is narrow (joint-MI prune -> few pairs, modest nc) and the sweep is expected to keep it on CPU - correct (njit is already ~1.0s there).
 
-BIT-FAITHFUL: the resident table reuses the SAME bit-faithful GPU primitives the per-pair cupy twin uses
-(rank-based binning + Miller-Madow MI), so it matches the njit table to ~6e-15 - the equivalence tol is
-tight (not the looser percentile-edge trade). CPU/no-cupy host: the sweep never runs, ``.choose()`` returns
+BIT-FAITHFUL: the resident table reuses the SAME bit-faithful GPU primitives the per-pair cupy twin uses (rank-based binning + Miller-Madow MI), so it matches
+the njit table to ~6e-15 - the equivalence tol is tight (not the looser percentile-edge trade). CPU/no-cupy host: the sweep never runs, ``.choose()`` returns
 "njit", and the caller takes the exact host per-pair path - byte-for-byte unchanged.
 """
 from __future__ import annotations
@@ -45,14 +40,12 @@ _POOLRES_SALT = 2
 
 
 def pool_table_use_resident(n_rows: int, npairs: int, n_combos: int, *, operands: object = None) -> bool:
-    """Per-host engage decision for the resident-GPU batched pair-combo MI table, from the
-    kernel_tuning_cache. Returns ``True`` (use the resident path) only on a measured-faster cache hit;
-    ``False`` on a miss / no-cupy / lookup failure (caller stays on the exact host per-pair njit kernel).
-    Each axis snaps to the nearest swept bucket. STRICT GPU mode (``MLFRAME_FE_GPU_STRICT=1``, diagnostic,
-    default OFF) forces the resident path: it is bit-faithful to the njit table (~6e-15) -> selection-equivalent."""
-    # The global GPU opt-out outranks both the tuning cache and STRICT mode: a measured "resident is faster"
-    # verdict says nothing about a run that asked for no GPU at all. Checked live rather than through the
-    # memoised _cuda_usable() probe, which freezes whatever the environment said at its first call.
+    """Per-host engage decision for the resident-GPU batched pair-combo MI table, from the kernel_tuning_cache. Returns ``True`` (use the resident path) only on a
+    measured-faster cache hit; ``False`` on a miss / no-cupy / lookup failure (caller stays on the exact host per-pair njit kernel). Each axis snaps to the nearest
+    swept bucket. STRICT GPU mode (``MLFRAME_FE_GPU_STRICT=1``, diagnostic, default OFF) forces the resident path: it is bit-faithful to the njit table (~6e-15) ->
+    selection-equivalent."""
+    # The global GPU opt-out outranks both the tuning cache and STRICT mode: a measured "resident is faster" verdict says nothing about a run that asked for no GPU at
+    # all. Checked live rather than through the memoised _cuda_usable() probe, which freezes whatever the environment said at its first call.
     from ._gpu_policy import gpu_globally_disabled
 
     if gpu_globally_disabled():
@@ -76,9 +69,8 @@ def pool_table_use_resident(n_rows: int, npairs: int, n_combos: int, *, operands
 
 
 def _make_pooltable_inputs(dims: dict):
-    """A workload shaped like a full pool table call: ``npairs`` operand pairs, the shared y codes/terms, and
-    the op-code arrays - the SAME arguments both paths consume (the njit reference is invoked per-pair, the
-    resident path once over all pairs), so the crossover measured is the real table-build work."""
+    """A workload shaped like a full pool table call: ``npairs`` operand pairs, the shared y codes/terms, and the op-code arrays - the SAME arguments both paths
+    consume (the njit reference is invoked per-pair, the resident path once over all pairs), so the crossover measured is the real table-build work."""
     n = int(dims["n_rows"])
     npairs = int(dims["npairs"])
     ncombos = int(dims["n_combos"])
@@ -127,9 +119,8 @@ def _pooltable_resident(operands, y_codes, y_terms, nbins, ua_codes, ub_codes, b
 
 
 def _run_pooltable_sweep() -> list:
-    """Time host per-pair njit vs the resident batched table across the (n_rows, npairs, n_combos) grid;
-    faster EQUIVALENT wins per region. Both paths use rank-based binning + Miller-Madow MI -> bit-faithful
-    (~6e-15), so the equivalence tol is tight; the sweep ranks by WALL."""
+    """Time host per-pair njit vs the resident batched table across the (n_rows, npairs, n_combos) grid; faster EQUIVALENT wins per region. Both paths use rank-based
+    binning + Miller-Madow MI -> bit-faithful (~6e-15), so the equivalence tol is tight; the sweep ranks by WALL."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
     variants = {"njit": _pooltable_njit, "resident": _pooltable_resident}

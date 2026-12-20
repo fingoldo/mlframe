@@ -1,10 +1,9 @@
 """Regression tests for the adaptive-Fourier/chirp detector column cap (2026-07-09 fix).
 
-cProfile evidence (bench_mrmr_pre_categorize_family_profile.py, p=420/n=60000): the adaptive/chirp
-frequency DETECTOR (``_detect_fourier_freqs_for_col``) is the single most expensive default-ON pre-FE
-family, ~34% of the whole pre-categorize wall -- roughly linear in column count regardless of row
-count, unlike the rest of the pipeline (already row-subsampled). ``max_adaptive_cols`` bounds how many
-columns run the expensive detector; columns beyond the cap still get the cheap fixed-grid Fourier basis.
+cProfile evidence (bench_mrmr_pre_categorize_family_profile.py, p=420/n=60000): the adaptive/chirp frequency DETECTOR (``_detect_fourier_freqs_for_col``) is the
+single most expensive default-ON pre-FE family, ~34% of the whole pre-categorize wall -- roughly linear in column count regardless of row count, unlike the rest
+of the pipeline (already row-subsampled). ``max_adaptive_cols`` bounds how many columns run the expensive detector; columns beyond the cap still get the cheap
+fixed-grid Fourier basis.
 """
 
 from __future__ import annotations
@@ -67,9 +66,8 @@ def test_max_adaptive_cols_zero_disables_adaptive_detection_but_keeps_fixed_grid
 def test_max_adaptive_cols_bounds_which_columns_get_adaptive_detection():
     """Max adaptive cols bounds which columns get adaptive detection."""
     X, y = _make_frame(p=8, seed=3)
-    # All 8 columns are independent standard-normal noise except f0 (oscillatory) -- the adaptive
-    # detector should be able to find f0's frequency when unbounded, but with a cap of 1 (only column
-    # index 0 = "f0" is eligible), later columns must never get an adaptive-tagged column.
+    # All 8 columns are independent standard-normal noise except f0 (oscillatory) -- the adaptive detector should be able to find f0's frequency when unbounded, but
+    # with a cap of 1 (only column index 0 = "f0" is eligible), later columns must never get an adaptive-tagged column.
     eng, meta = generate_extra_basis_features(
         X,
         extra_bases=("fourier",),

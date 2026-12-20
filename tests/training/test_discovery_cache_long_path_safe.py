@@ -1,12 +1,8 @@
-"""DiscoveryCache must apply long_path_safe so deep cache trees survive
-on Windows. The 260-char MAX_PATH ceiling otherwise crashes ``os.replace``
-in ``set()`` even though ``LocalDiskBackend`` (same FS, same operation)
-worked because IT already wraps the root through ``long_path_safe``.
+"""DiscoveryCache must apply long_path_safe so deep cache trees survive on Windows. The 260-char MAX_PATH ceiling otherwise crashes ``os.replace`` in ``set()``
+even though ``LocalDiskBackend`` (same FS, same operation) worked because IT already wraps the root through ``long_path_safe``.
 
-These tests pin both the ``cache_dir`` attribute (must be the wrapped
-path on Windows) and the end-to-end set/get cycle on a deeply nested
-path so a regression that re-introduces the bare ``str(cache_dir)``
-construction is caught.
+These tests pin both the ``cache_dir`` attribute (must be the wrapped path on Windows) and the end-to-end set/get cycle on a deeply nested path so a regression
+that re-introduces the bare ``str(cache_dir)`` construction is caught.
 """
 
 from __future__ import annotations
@@ -15,10 +11,7 @@ import sys
 
 
 def test_discovery_cache_cache_dir_uses_long_path_prefix_on_windows(tmp_path):
-    r"""The ``cache_dir`` attribute must carry the ``\\?\`` prefix on
-    Windows. ``LocalDiskBackend`` does this; ``DiscoveryCache`` did not
-    until now.
-    """
+    r"""The ``cache_dir`` attribute must carry the ``\\?\`` prefix on Windows. ``LocalDiskBackend`` does this; ``DiscoveryCache`` did not until now."""
     from mlframe.training.composite.cache import DiscoveryCache
 
     import os
@@ -31,9 +24,8 @@ def test_discovery_cache_cache_dir_uses_long_path_prefix_on_windows(tmp_path):
 def test_discovery_cache_set_get_on_deeply_nested_path(tmp_path):
     """End-to-end: set/get survives a path that easily exceeds 260 chars.
 
-    Without ``long_path_safe`` the inner ``os.replace`` would raise
-    ``FileNotFoundError`` / ``OSError`` on Windows. POSIX systems have
-    no MAX_PATH so this just exercises the happy path there.
+    Without ``long_path_safe`` the inner ``os.replace`` would raise ``FileNotFoundError`` / ``OSError`` on Windows. POSIX systems have no MAX_PATH so this just
+    exercises the happy path there.
     """
     from mlframe.training.composite.cache import DiscoveryCache
 

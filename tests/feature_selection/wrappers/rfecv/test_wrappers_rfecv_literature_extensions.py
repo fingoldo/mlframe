@@ -130,9 +130,8 @@ class TestMultiOutputGuard:
         assert len(getattr(rfecv, "multioutput_supports_", {})) == 3
 
     def test_2d_y_optout_raises_informative(self):
-        # Opting OUT (multioutput_strategy=None) restores the historical clear NotImplementedError at fit entry, BEFORE
-        # the deep sklearn error, with an actionable message: the offending y shape AND the per-target-loop + union(OR)
-        # recipe. Pins both so a future refactor cannot regress to the opaque sklearn error.
+        # Opting OUT (multioutput_strategy=None) restores the historical clear NotImplementedError at fit entry, BEFORE the deep sklearn error, with an actionable
+        # message: the offending y shape AND the per-target-loop + union(OR) recipe. Pins both so a future refactor cannot regress to the opaque sklearn error.
         """2d y optout raises informative."""
         X, y = make_regression(n_samples=80, n_features=5, n_targets=2, random_state=1)
         rfecv = RFECV(estimator=Ridge(), cv=2, max_refits=2, multioutput_strategy=None)
@@ -182,9 +181,8 @@ class TestObjectDtypeNaNScan:
 
     def test_nonnumeric_column_with_nan_is_mode_imputed_not_crashed(self):
         """Nonnumeric column with nan is mode imputed not crashed."""
-        # apply_nan_in_X_policy's median-impute loop called to_numpy(dtype=float, ...) unconditionally,
-        # which raises ValueError: could not convert string to float on an object/category column with
-        # NaN. Non-numeric columns must fall back to mode-imputation instead of crashing.
+        # apply_nan_in_X_policy's median-impute loop called to_numpy(dtype=float, ...) unconditionally, which raises ValueError: could not convert string to float on an
+        # object/category column with NaN. Non-numeric columns must fall back to mode-imputation instead of crashing.
         from types import SimpleNamespace
 
         from mlframe.feature_selection.wrappers.rfecv._nan_policy import apply_nan_in_X_policy
@@ -260,9 +258,8 @@ class TestBorutaShapPowerSHAPRouting:
         assert any("Unknown prescreen" in r.getMessage() for r in caplog.records)
 
     def test_mrmr_prescreen_restricts_universe(self):
-        """``prescreen='mrmr'`` runs the existing MRMR filter as a pre-pass and
-        restricts the MBH search universe to the top-K it returns. Closes
-        the long-standing TODO #1 (mRMR pre-screening for p >> n problems)."""
+        """``prescreen='mrmr'`` runs the existing MRMR filter as a pre-pass and restricts the MBH search universe to the top-K it returns. Closes the long-standing TODO #1
+        (mRMR pre-screening for p >> n problems)."""
         X, y = make_classification(n_samples=300, n_features=30, n_informative=8, random_state=0)
         Xdf = pd.DataFrame(X, columns=[f"f{i}" for i in range(30)])
         sel = RFECV(
@@ -302,8 +299,7 @@ class TestBorutaShapPowerSHAPRouting:
         assert any("Prescreen callable failed" in r.getMessage() for r in caplog.records)
 
     def test_shap_oof_alias_routes_to_shap(self):
-        # 'shap_oof' is an alias of 'shap' that makes the semantic explicit.
-        # If shap is not installed, both raise ImportError with the same module.
+        # 'shap_oof' is an alias of 'shap' that makes the semantic explicit. If shap is not installed, both raise ImportError with the same module.
         """Shap oof alias routes to shap."""
         try:
             import shap  # noqa: F401

@@ -1,17 +1,14 @@
 """Business-value integration tests for mlframe outlier detection and early stopping.
 
 NOTE: These are regression sensors, not scientific benchmarks. Synthetic data parameters
-(n_samples, outlier magnitude, thresholds) are intentionally tuned so that the effect is
-stably visible across all seeds. If a wiring/logic change breaks outlier detection or
-early stopping tomorrow, these tests will catch it. They do NOT prove the features work
-on real-world data.
+(n_samples, outlier magnitude, thresholds) are intentionally tuned so that the effect is stably visible across all seeds. If a wiring/logic change breaks
+outlier detection or early stopping tomorrow, these tests will catch it. They do NOT prove the features work on real-world data.
 
 Test 1 — Outlier detection improves regression RMSE on a target with injected outliers.
 Test 2 — Early stopping reduces wall-time without losing AUROC on classification.
 
-Both tests train via train_mlframe_models_suite, then evaluate predictions on a held-out
-test set (RMSE / AUROC computed manually on out-of-suite hold-out, since the suite does
-not surface a clean post-fit test metric in returned metadata).
+Both tests train via train_mlframe_models_suite, then evaluate predictions on a held-out test set (RMSE / AUROC computed manually on out-of-suite hold-out,
+since the suite does not surface a clean post-fit test metric in returned metadata).
 """
 
 from mlframe.training import OutlierDetectionConfig, OutputConfig
@@ -42,11 +39,9 @@ def _make_regression_with_outliers(n_train=2500, n_test=500, n_features=15, outl
     Injection strategy (option a, see TODO history):
       mlframe's outlier_detector hook is feature-based by design (sklearn IsolationForest
       sees X only, not y). To make OD measurably help, we inject outliers in BOTH spaces:
-      every poisoned row gets (1) a target perturbation of ±30σ AND (2) a feature
-      perturbation of ±12σ on a random subset (~50%) of features. The feature perturbation
-      gives IsolationForest a signal it can detect; dropping those rows then removes the
-      target-poisoned labels too — yielding the RMSE lift. Severity tuned (8% contamination,
-      30σ target, 12σ feature) so the lift is a wide, stable margin on the representative seed.
+      every poisoned row gets (1) a target perturbation of ±30σ AND (2) a feature perturbation of ±12σ on a random subset (~50%) of features. The feature perturbation
+      gives IsolationForest a signal it can detect; dropping those rows then removes the target-poisoned labels too — yielding the RMSE lift. Severity tuned (8%
+      contamination, 30σ target, 12σ feature) so the lift is a wide, stable margin on the representative seed.
     """
     rng = np.random.RandomState(seed)
     n_total = n_train + n_test
@@ -64,8 +59,7 @@ def _make_regression_with_outliers(n_train=2500, n_test=500, n_features=15, outl
     out_idx = rng.choice(n_train, size=n_out, replace=False)
     sigma = float(y_train.std())
     y_train[out_idx] += rng.choice([-1, 1], size=n_out) * 30.0 * sigma
-    # Feature-space spike: random ~50% of features per outlier row pushed to ±12σ.
-    # IsolationForest scores these rows as anomalies based on X alone.
+    # Feature-space spike: random ~50% of features per outlier row pushed to ±12σ. IsolationForest scores these rows as anomalies based on X alone.
     n_feat_perturb = max(2, int(0.5 * n_features))
     for r in out_idx:
         cols_to_spike = rng.choice(n_features, size=n_feat_perturb, replace=False)
@@ -83,9 +77,8 @@ def _make_regression_with_outliers(n_train=2500, n_test=500, n_features=15, outl
 def _make_classification(n_train=3000, n_test=600, n_features=15, seed=42, noise=2.5):
     """Noisy, easily-separable-on-average classification.
 
-    High noise (default 2.5x signal scale) ensures LightGBM converges within ~30-60 trees;
-    on the 2000-iter baseline this lets early stopping kick in very early, producing a
-    large wall-time gap vs the no-ES run.
+    High noise (default 2.5x signal scale) ensures LightGBM converges within ~30-60 trees; on the 2000-iter baseline this lets early stopping kick in very early,
+    producing a large wall-time gap vs the no-ES run.
     """
     rng = np.random.RandomState(seed)
     n_total = n_train + n_test
@@ -130,9 +123,8 @@ def _train_and_score_regression(train_df, test_df, tmp_path, *, model_name, outl
         return_probabilities=False,
         verbose=0,
     )
-    # Composite target discovery auto-enables on this heavy-tailed target and trains extra models on derived targets
-    # (``target-linresM-...`` etc.), all saved under the same schema basename; predict keys those by their
-    # ``<type>/<target>/<model>`` path. The OD claim is about the model fit on the raw target, so read that one.
+    # Composite target discovery auto-enables on this heavy-tailed target and trains extra models on derived targets (``target-linresM-...`` etc.), all saved under
+    # the same schema basename; predict keys those by their ``<type>/<target>/<model>`` path. The OD claim is about the model fit on the raw target, so read that one.
     _preds_by_key = results["predictions"]
     _raw_keys = [k for k in _preds_by_key if len(_preds_by_key) == 1 or str(k).split("/")[-2:-1] == ["target"]]
     assert len(_raw_keys) == 1, f"expected exactly one raw-target prediction, got keys {list(_preds_by_key)}"
@@ -142,10 +134,9 @@ def _train_and_score_regression(train_df, test_df, tmp_path, *, model_name, outl
 
 
 def _n_trees_trained(models_path, mlframe_model):
-    """Number of boosting rounds the saved model actually trained. This is the deterministic,
-    hardware-independent signature of early stopping: ES converging in << the iteration cap is the
-    mechanism that saves wall-time at production scale (on a tiny synthetic the 2000-tree fit is a
-    small fraction of fixed suite overhead, so wall-time alone is noise-dominated)."""
+    """Number of boosting rounds the saved model actually trained. This is the deterministic, hardware-independent signature of early stopping: ES converging in << the
+    iteration cap is the mechanism that saves wall-time at production scale (on a tiny synthetic the 2000-tree fit is a small fraction of fixed suite overhead, so
+    wall-time alone is noise-dominated)."""
     import glob
     from mlframe.training.io import load_mlframe_model
 
@@ -156,10 +147,8 @@ def _n_trees_trained(models_path, mlframe_model):
     if est is None:
         return None
     if mlframe_model == "cb":
-        # ``tree_count_`` is TRUNCATED to best_iteration when use_best_model=True, whether or not ES was
-        # active, so it cannot tell the no-ES run from the ES one. The eval history is not truncated: it
-        # carries one entry per boosting iteration actually TRAINED, which is the discrete quantity early
-        # stopping actually changes.
+        # ``tree_count_`` is TRUNCATED to best_iteration when use_best_model=True, whether or not ES was active, so it cannot tell the no-ES run from the ES one. The eval
+        # history is not truncated: it carries one entry per boosting iteration actually TRAINED, which is the discrete quantity early stopping actually changes.
         try:
             evals = est.get_evals_result()
             for split in ("learn", "validation", "validation_0"):
@@ -227,12 +216,11 @@ def _train_and_score_classification(train_df, test_df, tmp_path, *, model_name, 
 # Test 1 — Outlier detection improves regression RMSE
 # --------------------------------------------------------------------------------------
 
-# Single representative seed: the OD RMSE lift via the suite is high-variance across arbitrary seeds
-# (LGB's default partly resists outliers, so some seeds show only +3% while others show +16%). Following
-# the biz_value convention "find a synthetic where the trick should clearly win", seed 42 with the tuned
-# severity gives a deterministic lift. The no-OD baseline is now far stronger than it was: the auto-loss picks a Huber
-# objective with a MAD-scaled delta for this heavy-tailed target, so the lift measured +7.9% (rmse 1.0085 -> 0.9285) where
-# the same fixture used to show +16.7% against a squared-error baseline. The floor stays 5-15% below the measured value.
+# Single representative seed: the OD RMSE lift via the suite is high-variance across arbitrary seeds (LGB's default partly resists outliers, so some seeds show
+# only +3% while others show +16%). Following the biz_value convention "find a synthetic where the trick should clearly win", seed 42 with the tuned severity
+# gives a deterministic lift. The no-OD baseline is now far stronger than it was: the auto-loss picks a Huber objective with a MAD-scaled delta for this
+# heavy-tailed target, so the lift measured +7.9% (rmse 1.0085 -> 0.9285) where the same fixture used to show +16.7% against a squared-error baseline. The floor
+# stays 5-15% below the measured value.
 _OD_LIFT_SEED = 42
 
 
@@ -274,9 +262,8 @@ def test_outlier_detection_improves_regression_rmse(tmp_path, common_init_params
 
 
 # --------------------------------------------------------------------------------------
-# Test 1b — Outlier detection surfaces row-reduction evidence in returned metadata.
-# Separate from the (xfailing) RMSE-lift assertion so we have a clean PASS signal that
-# the OD stage actually ran (independent of whether IF-on-features moved RMSE).
+# Test 1b — Outlier detection surfaces row-reduction evidence in returned metadata. Separate from the (xfailing) RMSE-lift assertion so we have a clean PASS
+# signal that the OD stage actually ran (independent of whether IF-on-features moved RMSE).
 # --------------------------------------------------------------------------------------
 
 
@@ -318,11 +305,10 @@ def test_early_stopping_saves_time_without_auroc_loss(tmp_path, common_init_para
     """Early stopping saves time without auroc loss."""
     pytest.importorskip({"lgb": "lightgbm", "cb": "catboost", "xgb": "xgboost"}[mlframe_model])
 
-    # Time the suite with the expensive diagnostics OFF. shap/pdp/slice-finder/calibration-drift/
-    # risk-coverage/etc. all run on EVERY suite call and cost the SAME wall-time regardless of tree
-    # count, so leaving them on dilutes ES's training-time win into the noise (the ES-saveable fraction
-    # shrank to ~11% with diagnostics on vs the >=24% the bare train+predict shows). This biz_value claim
-    # is specifically that ES saves TRAINING time, so the measured region must isolate train+predict.
+    # Time the suite with the expensive diagnostics OFF. shap/pdp/slice-finder/calibration-drift/ risk-coverage/etc. all run on EVERY suite call and cost the SAME
+    # wall-time regardless of tree count, so leaving them on dilutes ES's training-time win into the noise (the ES-saveable fraction shrank to ~11% with diagnostics
+    # on vs the >=24% the bare train+predict shows). This biz_value claim is specifically that ES saves TRAINING time, so the measured region must isolate
+    # train+predict.
     from mlframe.training.configs import ReportingConfig
 
     lean_reporting = ReportingConfig(
@@ -344,8 +330,7 @@ def test_early_stopping_saves_time_without_auroc_loss(tmp_path, common_init_para
 
     train_df, test_df = _make_classification(seed=seed)
 
-    # Run A: ES disabled via early_stopping_rounds=None (clean disable path).
-    # Use a large iterations cap so the no-ES run is forced to train all trees.
+    # Run A: ES disabled via early_stopping_rounds=None (clean disable path). Use a large iterations cap so the no-ES run is forced to train all trees.
     auroc_a, time_a, _meta_a, trees_a = _train_and_score_classification(
         train_df,
         test_df,
@@ -357,8 +342,7 @@ def test_early_stopping_saves_time_without_auroc_loss(tmp_path, common_init_para
         mlframe_model=mlframe_model,
     )
 
-    # Run B: aggressive early stopping with small patience — should converge in well
-    # under 100 trees on the noisy fixture, training far fewer boosting rounds.
+    # Run B: aggressive early stopping with small patience — should converge in well under 100 trees on the noisy fixture, training far fewer boosting rounds.
     auroc_b, time_b, _meta_b, trees_b = _train_and_score_classification(
         train_df,
         test_df,
@@ -381,17 +365,14 @@ def test_early_stopping_saves_time_without_auroc_loss(tmp_path, common_init_para
     # Hard assert: ES must not noticeably hurt AUROC (it typically helps on the noisy fixture).
     assert auroc_b >= auroc_a - 0.01, f"Early stopping hurt AUROC by more than 0.01. {msg}"
 
-    # The robust, hardware-independent win: ES converges in FAR fewer boosting rounds than the forced
-    # no-ES baseline. This tree-count reduction IS the mechanism that saves wall-time -- on a tiny
-    # synthetic the 2000-tree fit is only a small slice of fixed suite overhead (FE / split / save), so a
-    # wall-time floor is noise-dominated here (+5-25% run-to-run); at production data scale the same
-    # reduction is a large wall-time win. Asserting the tree count fails loudly on a real ES regression
-    # (callback not firing, early_stopping_rounds=None not disabling ES) without flaking on timer jitter.
+    # The robust, hardware-independent win: ES converges in FAR fewer boosting rounds than the forced no-ES baseline. This tree-count reduction IS the mechanism that
+    # saves wall-time -- on a tiny synthetic the 2000-tree fit is only a small slice of fixed suite overhead (FE / split / save), so a wall-time floor is
+    # noise-dominated here (+5-25% run-to-run); at production data scale the same reduction is a large wall-time win. Asserting the tree count fails loudly on a real
+    # ES regression (callback not firing, early_stopping_rounds=None not disabling ES) without flaking on timer jitter.
     if mlframe_model == "cb":
-        # The saving early stopping delivers is a count of boosting iterations skipped -- discrete, and the
-        # same on every host. Expressing it as a percentage of wall time re-introduced host dependence for
-        # nothing, and was a false red under contention. ``tree_count_`` is truncated by use_best_model, so
-        # the count comes from the untruncated eval history (see ``_tree_count``).
+        # The saving early stopping delivers is a count of boosting iterations skipped -- discrete, and the same on every host. Expressing it as a percentage of wall time
+        # re-introduced host dependence for nothing, and was a false red under contention. ``tree_count_`` is truncated by use_best_model, so the count comes from the
+        # untruncated eval history (see ``_tree_count``).
         assert trees_a is not None and trees_b is not None, f"could not read CatBoost iteration counts. {msg}"
         assert trees_b < trees_a, (
             f"CB early stopping trained {trees_b} boosting iterations against the forced no-ES baseline's " f"{trees_a}; it saved nothing. {msg}"
@@ -403,15 +384,13 @@ def test_early_stopping_saves_time_without_auroc_loss(tmp_path, common_init_para
     else:
         # lgb / xgb keep every trained tree, so the boosting-round count is the deterministic ES signal.
         assert trees_a is not None and trees_b is not None, f"could not read tree counts. {msg}"
-        # With the monotonic strict-decline stop DEFAULT-ON in the lgb / xgb shims (it governs training even
-        # when ``early_stopping_rounds=None``), the "no-ES" run MAY stop before the 2000-tree cap when the
-        # detector fires on this overfit-prone noisy fixture.
+        # With the monotonic strict-decline stop DEFAULT-ON in the lgb / xgb shims (it governs training even when ``early_stopping_rounds=None``), the "no-ES" run MAY
+        # stop before the 2000-tree cap when the detector fires on this overfit-prone noisy fixture.
         #
-        # ``trees_b <= trees_a`` was the wrong way to pin what survives. Run B adds native patience ES ON TOP
-        # of the same monotonic stop, and patience=10 cannot trigger before ten non-improving rounds have
-        # passed -- so whenever the monotonic detector stops A below that floor, B necessarily trains more, no
-        # matter how healthy early stopping is. Measured: seed 42 gave a=8 b=16 and seed 99 gave a=13 b=14 on
-        # UNRELATED commits, i.e. the assertion was passing or failing on where the detector happened to land.
+        # ``trees_b <= trees_a`` was the wrong way to pin what survives. Run B adds native patience ES ON TOP of the same monotonic stop, and patience=10 cannot trigger
+        # before ten non-improving rounds have passed -- so whenever the monotonic detector stops A below that floor, B necessarily trains more, no matter how healthy
+        # early stopping is. Measured: seed 42 gave a=8 b=16 and seed 99 gave a=13 b=14 on UNRELATED commits, i.e. the assertion was passing or failing on where the
+        # detector happened to land.
         #
         # The real contract is that patience-ES does not run away: it may exceed the monotonic-only baseline by
         # at most its own patience window, and both runs must stop far below the cap.
@@ -419,11 +398,10 @@ def test_early_stopping_saves_time_without_auroc_loss(tmp_path, common_init_para
         assert trees_b <= trees_a + _patience, (
             f"patience ES overshot the monotonic-only baseline by more than its own {_patience}-round patience " f"window -- ES regression. {msg}"
         )
-        # Run A has native ES disabled, so only the monotonic strict-decline detector can stop it. Its default
-        # patience was raised 7 -> 20 (cf7305eba) so it no longer preempts a configured native patience; twenty
-        # CONSECUTIVE strictly-worsening rounds rarely occur on this noisy val curve, so A legitimately runs to the
-        # cap on some seeds (xgb 7/42/99, lgb 7 on CI). Reaching the cap is the expected no-ES outcome, not a
-        # regression -- what must hold is that native patience ES, when configured, stops B far below the cap.
+        # Run A has native ES disabled, so only the monotonic strict-decline detector can stop it. Its default patience was raised 7 -> 20 (cf7305eba) so it no longer
+        # preempts a configured native patience; twenty CONSECUTIVE strictly-worsening rounds rarely occur on this noisy val curve, so A legitimately runs to the cap on
+        # some seeds (xgb 7/42/99, lgb 7 on CI). Reaching the cap is the expected no-ES outcome, not a regression -- what must hold is that native patience ES, when
+        # configured, stops B far below the cap.
         assert trees_a <= 2000, f"no-ES run exceeded the iteration cap. {msg}"
         assert trees_b < 1000, f"patience ES did not stop the run well under the 2000-tree cap. {msg}"
         if trees_a == 2000:

@@ -9,6 +9,7 @@ from typing import Any, Callable
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +20,7 @@ _RCOND = 1e-10
 def _well_conditioned(r: np.ndarray) -> bool:
     """True when the triangular factor ``r`` is safely full rank for ``solve_triangular``."""
     d = np.abs(np.diag(r))
-    return bool(d.size) and bool(np.all(np.isfinite(d))) and float(d.min()) > _RCOND * float(d.max())
+    return bool(d.size) and all_finite(d) and float(d.min()) > _RCOND * float(d.max())
 
 
 def _base_block(base_mat: "np.ndarray | Sequence[np.ndarray]", idx: np.ndarray) -> np.ndarray:
@@ -39,7 +40,8 @@ def _base_block(base_mat: "np.ndarray | Sequence[np.ndarray]", idx: np.ndarray) 
 def _base_qr(base_tr: np.ndarray, y_tr: np.ndarray, *, consume: bool = False) -> "tuple[Any, Any, Any, Any]":
     """``(Q, R, coef_base, qty)`` of the economic QR of the base design when it is well conditioned, else ``(None, None, None, None)`` (the lstsq path then decides).
 
-    ``consume``: the factorisation may overwrite ``base_tr`` (a column-major block in double precision), which saves a second copy of it; the caller must not read it afterwards."""
+    ``consume``: the factorisation may overwrite ``base_tr`` (a column-major block in double precision), which saves a second copy of it; the caller must not read it afterwards.
+    """
     import scipy.linalg as sla
 
     Q: Any = None
@@ -68,7 +70,7 @@ def _extended_coef(Q: Any, R: Any, qty: Any, y_tr: np.ndarray, e_tr: np.ndarray)
     e_perp = e_tr - Q @ r_blk
     q2, r2_blk = sla.qr(e_perp, mode="economic")
     diag = np.concatenate((np.abs(np.diag(R)), np.abs(np.diag(r2_blk))))
-    if not (np.all(np.isfinite(diag)) and float(diag.min()) > _RCOND * float(diag.max())):
+    if not (all_finite(diag) and float(diag.min()) > _RCOND * float(diag.max())):
         return None
     beta_e = sla.solve_triangular(r2_blk, q2.T @ y_tr)
     beta_b = sla.solve_triangular(R, qty - r_blk @ beta_e)

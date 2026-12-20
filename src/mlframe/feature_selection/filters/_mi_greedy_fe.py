@@ -1,30 +1,24 @@
 """Generic MI-greedy feature constructor (Layer 26, 2026-05-31).
 
-Sibling to ``_orthogonal_univariate_fe.py``. Where the hybrid orthogonal-
-polynomial constructor enumerates basis_n(z) terms over a small library of
-classical polynomials, THIS module enumerates a broad library of generic
-unary / binary transforms (``log_abs(x)``, ``sqrt_abs(x)``, ``x_i / x_j``,
+Sibling to ``_orthogonal_univariate_fe.py``. Where the hybrid orthogonal-polynomial constructor enumerates basis_n(z) terms over a small library of classical
+polynomials, THIS module enumerates a broad library of generic unary / binary transforms (``log_abs(x)``, ``sqrt_abs(x)``, ``x_i / x_j``,
 ``|x_i - x_j|``, etc.) and ranks the candidates by MI uplift over their
 source baseline - the same two-gate selection the orthogonal pipeline uses.
 
 The two constructors complement each other:
 
-* orthogonal-poly path captures *smooth* low-degree non-linearities driven
-  by the basis structure (``He_2``, ``T_3``, etc.). Excellent for
-  ``y = sign(x^2 - c)`` / saddle / circle families.
-* MI-greedy generic path captures *scale-changing* transforms (``log``,
-  ``sqrt``, ``tanh``, ``expm1``) and *ratio / difference / max / min* pair
-  interactions that polynomial bases miss. Excellent for
+* orthogonal-poly path captures *smooth* low-degree non-linearities driven by the basis structure (``He_2``, ``T_3``, etc.). Excellent for ``y = sign(x^2 - c)``
+  / saddle / circle families.
+* MI-greedy generic path captures *scale-changing* transforms (``log``, ``sqrt``, ``tanh``, ``expm1``) and *ratio / difference / max / min* pair interactions
+  that polynomial bases miss. Excellent for
   ``y = sign(log|x|>c)``, ``y = sign(x_revenue / x_cost > 1)``,
   ``y = sign(max(x_i, x_j) > c)``.
 
-Both share the same MI scorer (``score_features_by_mi_uplift`` is reused
-from ``_orthogonal_univariate_fe``) and the same two-gate selection (relative
-uplift + absolute MI floor) so the screening floors stay calibrated.
+Both share the same MI scorer (``score_features_by_mi_uplift`` is reused from ``_orthogonal_univariate_fe``) and the same two-gate selection (relative uplift +
+absolute MI floor) so the screening floors stay calibrated.
 
-Recipe-based replay: every appended column carries an ``EngineeredRecipe``
-of kind ``"mi_greedy_transform"`` so ``MRMR.transform`` can recompute the
-column on test data deterministically (X-only, never references y).
+Recipe-based replay: every appended column carries an ``EngineeredRecipe`` of kind ``"mi_greedy_transform"`` so ``MRMR.transform`` can recompute the column on
+test data deterministically (X-only, never references y).
 
 
 Backends and memory (2026-11-16): candidates are scored in column blocks (``iter_candidates`` yields transform blocks, ``_mi_greedy_device.score_candidates_device`` uploads and bins one block at a time,
@@ -39,6 +33,7 @@ from typing import Any, Callable, Iterable, Iterator, Optional, Sequence
 import numpy as np
 from ._fe_frame_ops import fe_frame_from_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
+from mlframe.feature_selection.filters._bounded_columns import bounded_columns
 
 from mlframe.feature_selection.filters._relative_uplift import relative_uplift
 import pandas as pd
@@ -66,8 +61,7 @@ __all__ = [
 ]
 
 # ---------------------------------------------------------------------------
-# Transform registry. Each callable takes ndarray input(s) and returns one
-# ndarray of the same length. Outputs are scrubbed of NaN/Inf downstream.
+# Transform registry. Each callable takes ndarray input(s) and returns one ndarray of the same length. Outputs are scrubbed of NaN/Inf downstream.
 # ---------------------------------------------------------------------------
 
 def _log_abs(x: np.ndarray) -> np.ndarray:
@@ -89,12 +83,10 @@ def _cube(x: np.ndarray) -> np.ndarray:
     return np.asarray(a * a * a)
 
 def _reciprocal_safe(x: np.ndarray) -> np.ndarray:
-    """``1 / (x + eps_with_sign)``. ``eps`` matches the sign of x so the
-    sign of the output mirrors the sign of x for tiny / zero entries
-    (cleanest for downstream MI binning)."""
+    """``1 / (x + eps_with_sign)``. ``eps`` matches the sign of x so the sign of the output mirrors the sign of x for tiny / zero entries (cleanest for downstream MI
+    binning)."""
     a = np.asarray(x, dtype=_crit_np_dtype())
-    # 1e-12 floor with sign tracking. ``np.sign(0) = 0`` so coerce to +1
-    # so the denom is non-zero.
+    # 1e-12 floor with sign tracking. ``np.sign(0) = 0`` so coerce to +1 so the denom is non-zero.
     sgn = np.sign(a)
     sgn = np.where(sgn == 0.0, 1.0, sgn)
     out: np.ndarray = 1.0 / (a + 1e-12 * sgn)
@@ -105,9 +97,8 @@ def _tanh(x: np.ndarray) -> np.ndarray:
     return np.asarray(np.tanh(np.asarray(x, dtype=_crit_np_dtype())))
 
 def _expm1_clip(x: np.ndarray) -> np.ndarray:
-    """``expm1`` with input clipped to [-20, 20] so ``expm1`` doesn't
-    overflow on extreme inputs. The clip is wide enough to not lose any
-    practical signal (expm1(20) ~= 4.85e8)."""
+    """``expm1`` with input clipped to [-20, 20] so ``expm1`` doesn't overflow on extreme inputs. The clip is wide enough to not lose any practical signal (expm1(20)
+    ~= 4.85e8)."""
     a = np.clip(np.asarray(x, dtype=_crit_np_dtype()), -20.0, 20.0)
     return np.asarray(np.expm1(a))
 
@@ -116,7 +107,7 @@ def _abs(x: np.ndarray) -> np.ndarray:
     return np.asarray(np.abs(np.asarray(x, dtype=_crit_np_dtype())))
 
 def _sin(x: np.ndarray) -> np.ndarray:
-    """``sin(x)`` - periodic transform; only enumerated on columns ``_is_bounded_column`` flags as bounded, since sin of an unbounded/heavy-tailed column is uninformative."""
+    """``sin(x)`` - periodic transform; only enumerated on columns ``bounded_columns`` flags as bounded, since sin of an unbounded/heavy-tailed column is uninformative."""
     return np.asarray(np.sin(np.asarray(x, dtype=_crit_np_dtype())))
 
 def _cos(x: np.ndarray) -> np.ndarray:
@@ -134,8 +125,7 @@ UNARY_TRANSFORMS: dict[str, Callable[[np.ndarray], np.ndarray]] = {
     "abs": _abs,
 }
 
-# Trigonometric: only meaningful on BOUNDED columns. Auto-iter applies these
-# only when the column range / std fingerprint says "bounded".
+# Trigonometric: only meaningful on BOUNDED columns. Auto-iter applies these only when the column range / std fingerprint says "bounded".
 TRIG_BOUNDED_TRANSFORMS: dict[str, Callable[[np.ndarray], np.ndarray]] = {
     "sin": _sin,
     "cos": _cos,
@@ -154,8 +144,7 @@ def _bin_mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.asarray(np.asarray(a, dtype=_crit_np_dtype()) * np.asarray(b, dtype=_crit_np_dtype()))
 
 def _bin_div_safe(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """``a / (b + eps_with_sign)`` - mirrors ``_reciprocal_safe`` to keep
-    sign monotonicity on small denominators."""
+    """``a / (b + eps_with_sign)`` - mirrors ``_reciprocal_safe`` to keep sign monotonicity on small denominators."""
     av = np.asarray(a, dtype=_crit_np_dtype())
     bv = np.asarray(b, dtype=_crit_np_dtype())
     sgn = np.sign(bv)
@@ -178,8 +167,7 @@ def _bin_abs_diff(a: np.ndarray, b: np.ndarray) -> np.ndarray:
 def _bin_ratio_log(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """``log1p(|a|) - log1p(|b|)`` - scale-stable ratio surrogate that
     never overflows and gives the same sign as ``log(|a/b|)`` for finite
-    inputs. Often outperforms raw ``a / b`` on heavy-tailed positive cols
-    because MI binning of the bare ratio is dominated by the tail."""
+    inputs. Often outperforms raw ``a / b`` on heavy-tailed positive cols because MI binning of the bare ratio is dominated by the tail."""
     av = np.asarray(a, dtype=_crit_np_dtype())
     bv = np.asarray(b, dtype=_crit_np_dtype())
     return np.asarray(np.log1p(np.abs(av)) - np.log1p(np.abs(bv)))
@@ -196,8 +184,7 @@ BINARY_TRANSFORMS: dict[str, Callable[[np.ndarray, np.ndarray], np.ndarray]] = {
 }
 
 # ---------------------------------------------------------------------------
-# Naming helpers. The names below are PARSED at recipe-build time to recover
-# (source_cols_tuple, transform_name); keep them stable.
+# Naming helpers. The names below are PARSED at recipe-build time to recover (source_cols_tuple, transform_name); keep them stable.
 # ---------------------------------------------------------------------------
 
 def engineered_name_unary(col: str, transform: str) -> str:
@@ -219,10 +206,8 @@ def _parse_unary_name(name: str) -> Optional[tuple[str, str]]:
     return head, inner
 
 def _parse_binary_name(name: str) -> Optional[tuple[str, str, str]]:
-    """``"(col_i__transform__col_j)"`` -> ``(transform, col_i, col_j)``
-    or None on miss. The OUTER parens disambiguate from unary
-    ``transform(col)`` so a column literally named ``"a__b"`` doesn't
-    fool the parser.
+    """``"(col_i__transform__col_j)"`` -> ``(transform, col_i, col_j)`` or None on miss. The OUTER parens disambiguate from unary ``transform(col)`` so a column
+    literally named ``"a__b"`` doesn't fool the parser.
     """
     if not (name.startswith("(") and name.endswith(")")):
         return None
@@ -262,35 +247,11 @@ def _parse_binary_name(name: str) -> Optional[tuple[str, str, str]]:
     return tname, inner[:idx], inner[idx - neg_len :]
 
 # ---------------------------------------------------------------------------
-# Bounded-column fingerprint for trig auto-application.
+# Bounded-column fingerprint for trig auto-application: ``_bounded_columns.bounded_columns`` (one parallel pass over the frame) decides whether ``sin`` / ``cos`` are
+# enumerated on a column. ``True`` when the finite range / std <= 5.0 (a uniform U[a,b] hits ~3.46; bimodal mixture ~4; standard normal ~6 with one outlier;
+# lognormal ~10+) AND ``max - min <= 100`` (catches "engineered angle in radians but values in degrees" cases where sin(degrees) is meaningless). Conservative on
+# purpose: if uncertain, skip trig (extra deps are not free in the MI ranking; emitting cos(noise) only adds noise to the candidate pool).
 # ---------------------------------------------------------------------------
-
-def _is_bounded_column(x: np.ndarray) -> bool:
-    """Heuristic ``bounded?`` check used to decide whether to enumerate
-    ``sin`` / ``cos`` on a column.
-
-    ``True`` when:
-      * finite range / std <= 5.0 (a uniform U[a,b] hits ~3.46; bimodal
-        mixture ~4; standard normal ~6 with one outlier; lognormal ~10+)
-      * AND values stay within a closed bounded box: ``max - min <= 100``
-        (catches "engineered angle in radians but values in degrees"
-        cases where sin(degrees) is meaningless)
-
-    Conservative on purpose: if uncertain, skip trig (extra deps are not
-    free in the MI ranking; emitting cos(noise) only adds noise to the
-    candidate pool).
-    """
-    a = np.asarray(x, dtype=_crit_np_dtype())
-    finite = a[np.isfinite(a)]
-    if finite.size < 8:
-        return False
-    rng = float(finite.max() - finite.min())
-    sd = float(finite.std())
-    if sd <= 0.0 or not np.isfinite(rng):
-        return False
-    if rng > 100.0:
-        return False
-    return (rng / sd) <= 5.0
 
 # ---------------------------------------------------------------------------
 # Candidate iterator.
@@ -306,17 +267,10 @@ def iter_candidates(
 ) -> Iterator[tuple[tuple[str, ...], str]]:
     """Yield ``(source_cols_tuple, transform_name)`` candidates.
 
-    * Unary: ``((col,), transform_name)`` for every transform in
-      ``UNARY_TRANSFORMS`` (and trig transforms when the column is
-      ``_is_bounded_column``).
-    * Binary: ``((col_i, col_j), transform_name)`` for every unordered
-      pair of distinct numeric columns and every transform in
-      ``BINARY_TRANSFORMS``. Pair ordering is canonicalised (lexicographic
-      sort of names) so we don't enumerate (a, b) AND (b, a) for
-      commutative transforms; non-commutative transforms (``sub``,
-      ``div``, ``ratio_log``) still get both directions because the
-      pair tuple is ordered, but they are emitted as two separate
-      candidates with the natural column order each.
+    * Unary: ``((col,), transform_name)`` for every transform in ``UNARY_TRANSFORMS`` (and trig transforms when ``bounded_columns`` flags the column as bounded).
+    * Binary: ``((col_i, col_j), transform_name)`` for every unordered pair of distinct numeric columns and every transform in ``BINARY_TRANSFORMS``. Pair ordering
+      is canonicalised (lexicographic sort of names) so we don't enumerate (a, b) AND (b, a) for commutative transforms; non-commutative transforms (``sub``, ``div``,
+      ``ratio_log``) still get both directions because the pair tuple is ordered, but they are emitted as two separate candidates with the natural column order each.
     """
     if cols is None:
         cols = [c for c in X.columns if pd.api.types.is_numeric_dtype(X[c])]
@@ -324,14 +278,14 @@ def iter_candidates(
         cols = [c for c in cols if c in X.columns and pd.api.types.is_numeric_dtype(X[c])]
 
     if include_unary:
-        for c in cols:
+        # the verdicts of every column at once: one parallel pass over a single-block frame (1000 columns of 100000 rows: 0.06 s, against 0.39 s of numpy passes one column at a time)
+        bounded = bounded_columns(X, cols, _crit_np_dtype()) if include_trig_on_bounded else [False] * len(cols)
+        for c, is_bounded in zip(cols, bounded):
             for tname in UNARY_TRANSFORMS:
                 yield (c,), tname
-            if include_trig_on_bounded:
-                arr = X[c].to_numpy()
-                if _is_bounded_column(arr):
-                    for tname in TRIG_BOUNDED_TRANSFORMS:
-                        yield (c,), tname
+            if is_bounded:
+                for tname in TRIG_BOUNDED_TRANSFORMS:
+                    yield (c,), tname
 
     if include_binary:
         # Commutative transforms: emit only one ordering per pair.
@@ -361,7 +315,8 @@ def _has_no_spread(arr: np.ndarray) -> bool:
 
 def _zero_nonfinite(out: np.ndarray) -> np.ndarray:
     """``out`` with NaN and both infinities set to 0: the values ``nan_to_num(nan=0, posinf=0, neginf=0)`` gives (``isfinite`` is False for exactly those three) without its per-call sign and
-    limit machinery. One test pass, and a second pass only for a column that has something to replace (932 candidates a fit took 2.4 ms each through ``nan_to_num``)."""
+    limit machinery. One test pass, and a second pass only for a column that has something to replace (932 candidates a fit took 2.4 ms each through ``nan_to_num``).
+    """
     finite = np.isfinite(out)
     return out if bool(finite.all()) else np.where(finite, out, out.dtype.type(0))
 
@@ -423,7 +378,8 @@ def _candidate_specs(candidates: Iterable[tuple[tuple[str, ...], str]]) -> list[
 
 class LazyCandidateFrame:
     """The engineered candidates of :func:`generate_mi_greedy_features_resident`: the names and the parsed specs are known, the values are made on the device where the binner reads them and on the host
-    only for the columns asked for (``frame[name]`` a Series, ``frame[[names]]`` a DataFrame, as the DataFrame of :func:`generate_mi_greedy_features` answers)."""
+    only for the columns asked for (``frame[name]`` a Series, ``frame[[names]]`` a DataFrame, as the DataFrame of :func:`generate_mi_greedy_features` answers).
+    """
 
     def __init__(self, X: pd.DataFrame, specs: "list[tuple[str, tuple[str, ...], str]]", device: tuple) -> None:
         self._X = X
@@ -565,12 +521,10 @@ def generate_mi_greedy_features(
     Returns
     -------
     engineered : DataFrame
-        Same index as ``X``. Columns named via ``engineered_name_unary`` /
-        ``engineered_name_binary``. Constant or all-NaN candidates are
-        silently dropped (zero MI contribution).
+        Same index as ``X``. Columns named via ``engineered_name_unary`` / ``engineered_name_binary``. Constant or all-NaN candidates are silently dropped (zero MI
+        contribution).
     parsed : list of (src_cols, tname)
-        Aligned with the engineered DataFrame's columns; lets the caller
-        rebuild recipes without re-parsing the names.
+        Aligned with the engineered DataFrame's columns; lets the caller rebuild recipes without re-parsing the names.
     """
     specs = _candidate_specs(candidates)
     # The source columns are read from the frame once (a candidate used to look its operands up in the frame: 2 lookups of 0.1 ms each per candidate), and the candidates are built on the edge pool
@@ -608,15 +562,12 @@ def _greedy_score_and_select(
     eng_names: Optional[list[str]] = None,
     eng_mi: Optional[np.ndarray] = None,
 ) -> tuple[list[str], pd.DataFrame, list[tuple[tuple[str, ...], str]]]:
-    """Score engineered columns vs the BETTER of the per-source raw baseline
-    MIs, then apply the two-gate selection. Returns the winning column names,
-    the full scores DataFrame, and the parsed list aligned with the winners.
+    """Score engineered columns vs the BETTER of the per-source raw baseline MIs, then apply the two-gate selection. Returns the winning column names, the full scores
+    DataFrame, and the parsed list aligned with the winners.
 
-    ``reject_sink`` (optional) is a callable invoked once per candidate the
-    abs-MAD floor (``marginal_uplift_floor`` gate) kills - i.e. a candidate
-    that passed the uplift gate but missed ``abs_floor``. Pure instrumentation:
-    it only RECORDS the already-computed ``engineered_mi`` vs ``abs_floor``; it
-    changes NO selection decision. See the FE rejection ledger (W6).
+    ``reject_sink`` (optional) is a callable invoked once per candidate the abs-MAD floor (``marginal_uplift_floor`` gate) kills - i.e. a candidate that passed the
+    uplift gate but missed ``abs_floor``. Pure instrumentation:
+    it only RECORDS the already-computed ``engineered_mi`` vs ``abs_floor``; it changes NO selection decision. See the FE rejection ledger (W6).
 
     ``eng_names`` / ``eng_mi``: the candidates' names and plug-in MI when the device already scored them (``engineered`` is then ``None``: only the winners are materialised, by the caller).
     """
@@ -628,11 +579,9 @@ def _greedy_score_and_select(
             "baseline_mi", "engineered_mi", "uplift",
         ]), []
 
-    # Was a truncating `.astype(np.int64)` for non-integer
-    # y - for a continuous y confined to one integer bucket (e.g. a [0,1) probability), truncation
-    # collapses every distinct value to the SAME integer, destroying the signal (the B-18 bug class,
-    # already fixed in 7 sibling orth-scoring files via _coerce_y_int64, but never applied here). Densify
-    # via np.unique instead - a no-op renumber for an already-integer/already-dense y.
+    # Was a truncating `.astype(np.int64)` for non-integer y - for a continuous y confined to one integer bucket (e.g. a [0,1) probability), truncation collapses
+    # every distinct value to the SAME integer, destroying the signal (the B-18 bug class, already fixed in 7 sibling orth-scoring files via _coerce_y_int64, but
+    # never applied here). Densify via np.unique instead - a no-op renumber for an already-integer/already-dense y.
     _y_raw = np.asarray(y)
     _, y_arr = np.unique(_y_raw, return_inverse=True)
     y_arr = y_arr.astype(np.int64)
@@ -662,22 +611,16 @@ def _greedy_score_and_select(
 
     scores = pd.DataFrame(rows).sort_values("uplift", ascending=False).reset_index(drop=True)
 
-    # Two-gate selection. Use max(raw baseline, engineered_mi) as the absolute
-    # floor reference so pure-interaction targets (XOR-like ratio) where ALL
-    # raw baselines are noise-floor don't admit noise candidates via tiny-
-    # baseline uplift inflation. Mirrors the cross-basis pair stage in
+    # Two-gate selection. Use max(raw baseline, engineered_mi) as the absolute floor reference so pure-interaction targets (XOR-like ratio) where ALL raw baselines
+    # are noise-floor don't admit noise candidates via tiny-baseline uplift inflation. Mirrors the cross-basis pair stage in
     # _orthogonal_univariate_fe.hybrid_orth_mi_pair_fe.
     max_raw = float(scores["baseline_mi"].max()) if not scores.empty else 0.0
     max_eng = float(scores["engineered_mi"].max()) if not scores.empty else 0.0
     legacy_floor = float(min_abs_mi_frac) * max(max_raw, max_eng)
-    # Layer 27 noise-aware floor: when ALL raw + engineered
-    # baselines sit in the noise band (typical all-noise frame), the
-    # legacy ``frac * max(...)`` reference is itself noise - any FP
-    # candidate clears it. The mean+3*std reference is statistical:
-    # columns drawn from the same noise distribution exceed it only on
-    # the extreme tail, knocking the per-slot FP rate below 5%. On
-    # real-signal frames the max baseline is many std above the mean, so
-    # the legacy floor dominates and selection is unchanged.
+    # Layer 27 noise-aware floor: when ALL raw + engineered baselines sit in the noise band (typical all-noise frame), the legacy ``frac * max(...)`` reference is
+    # itself noise - any FP candidate clears it. The mean+3*std reference is statistical:
+    # columns drawn from the same noise distribution exceed it only on the extreme tail, knocking the per-slot FP rate below 5%. On real-signal frames the max
+    # baseline is many std above the mean, so the legacy floor dominates and selection is unchanged.
     pool = np.concatenate([
         scores["baseline_mi"].to_numpy(),
         scores["engineered_mi"].to_numpy(),
@@ -685,21 +628,16 @@ def _greedy_score_and_select(
     if pool.size >= 4:
         med = float(np.median(pool))
         mad = float(np.median(np.abs(pool - med)))
-        # 1.4826 * MAD ~= std for a normal distribution; median-based
-        # stats are robust to a few legitimate-signal outliers dragging
-        # the mean up (which would lift the noise floor above true
-        # signals - false-negative regression observed at Layer 25
-        # seed=13 when mean+3*std was used).
+        # 1.4826 * MAD ~= std for a normal distribution; median-based stats are robust to a few legitimate-signal outliers dragging the mean up (which would lift the
+        # noise floor above true signals - false-negative regression observed at Layer 25 seed=13 when mean+3*std was used).
         noise_floor = med + 3.5 * 1.4826 * mad
     else:
         noise_floor = 0.0
     abs_floor = max(legacy_floor, noise_floor)
     qualified = scores[(scores["uplift"] >= float(min_uplift)) & (scores["engineered_mi"] >= abs_floor)]
     # W6 abs-MAD floor instrumentation (pure-record; no decision change):
-    # record every candidate that CLEARED the uplift gate but missed the
-    # absolute floor - the ``marginal_uplift_floor`` gate kill the session
-    # previously had to diagnose by hand. Selection is byte-identical with or
-    # without the sink.
+    # record every candidate that CLEARED the uplift gate but missed the absolute floor - the ``marginal_uplift_floor`` gate kill the session previously had to
+    # diagnose by hand. Selection is byte-identical with or without the sink.
     if reject_sink is not None and not scores.empty:
         _killed = scores[(scores["uplift"] >= float(min_uplift)) & (scores["engineered_mi"] < abs_floor)]
         for _row in _killed.itertuples(index=False):
@@ -740,17 +678,14 @@ def greedy_mi_fe_construct(
     """End-to-end MI-greedy feature constructor.
 
     Pipeline:
-      1. Pick the top-N source columns by raw MI(x; y) (``seed_cols_count``).
-         Restricts the candidate explosion: with C transforms and N source
-         columns we enumerate ~N unary + N*(N-1) binary candidates per
-         non-commutative transform, capped well under O(p^2 * C).
+      1. Pick the top-N source columns by raw MI(x; y) (``seed_cols_count``). Restricts the candidate explosion: with C transforms and N source columns we enumerate
+         ~N unary + N*(N-1) binary candidates per non-commutative transform, capped well under O(p^2 * C).
       2. Stream candidates via ``iter_candidates`` over those seed columns.
       3. Materialise every candidate into a working DataFrame.
       4. Batch MI score; apply the two-gate selection.
       5. Append winners to X; return (X_augmented, scores).
 
-    Engineered column naming: ``f"{transform}({col})"`` for unary,
-    ``f"({col_i}__{transform}__{col_j})"`` for binary.
+    Engineered column naming: ``f"{transform}({col})"`` for unary, ``f"({col_i}__{transform}__{col_j})"`` for binary.
     """
     from ._orthogonal_univariate_fe import _mi_classif_batch
 
@@ -761,8 +696,7 @@ def greedy_mi_fe_construct(
             "engineered_col", "transform", "source_cols",
             "baseline_mi", "engineered_mi", "uplift",
         ])
-    # See _greedy_score_and_select's matching fix above -
-    # densify via np.unique instead of a truncating `.astype(np.int64)`.
+    # See _greedy_score_and_select's matching fix above - densify via np.unique instead of a truncating `.astype(np.int64)`.
     _y_raw = np.asarray(y)
     _, y_arr = np.unique(_y_raw, return_inverse=True)
     y_arr = y_arr.astype(np.int64)
@@ -837,10 +771,8 @@ def greedy_mi_fe_construct_with_recipes(
     nbins: int = 10,
     reject_sink: Optional[Callable[..., None]] = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`greedy_mi_fe_construct` but additionally returns a list of
-    ``EngineeredRecipe`` objects (one per appended column) so MRMR.transform
-    can replay each column on test data without re-running the MI ranking
-    AND without referencing y.
+    """Same as :func:`greedy_mi_fe_construct` but additionally returns a list of ``EngineeredRecipe`` objects (one per appended column) so MRMR.transform can replay
+    each column on test data without re-running the MI ranking AND without referencing y.
 
     Returns
     -------
@@ -859,10 +791,8 @@ def greedy_mi_fe_construct_with_recipes(
     appended = [c for c in X_aug.columns if c not in X.columns]
     recipes = []
     for name in appended:
-        # Parse the name back to (src_cols, transform). The naming is stable
-        # so this is deterministic for any column whose source name doesn't
-        # itself contain a ``__<transform>__`` substring (rare; we don't
-        # silently overwrite user column names).
+        # Parse the name back to (src_cols, transform). The naming is stable so this is deterministic for any column whose source name doesn't itself contain a
+        # ``__<transform>__`` substring (rare; we don't silently overwrite user column names).
         parsed_bin = _parse_binary_name(name)
         parsed_un = _parse_unary_name(name)
         if parsed_bin is not None:
@@ -886,19 +816,15 @@ def greedy_mi_fe_construct_with_recipes(
     return X_aug, scores, recipes
 
 # ---------------------------------------------------------------------------
-# Recipe replay helper - imported by engineered_recipes._apply_mi_greedy_transform.
-# Defined here so the transform registry lookup lives next to the registry
-# itself (single source of truth) instead of being duplicated inside the
-# recipes module.
+# Recipe replay helper - imported by engineered_recipes._apply_mi_greedy_transform. Defined here so the transform registry lookup lives next to the registry
+# itself (single source of truth) instead of being duplicated inside the recipes module.
 # ---------------------------------------------------------------------------
 
 def apply_mi_greedy_transform(
     transform: str, src_values: list[np.ndarray],
 ) -> np.ndarray:
-    """Replay a single MI-greedy transform. Used by ``_apply_mi_greedy_transform``
-    in ``engineered_recipes.py``. Centralises the transform-name -> callable
-    lookup so a single edit to ``UNARY_TRANSFORMS`` / ``BINARY_TRANSFORMS``
-    propagates to BOTH fit-time materialisation and transform-time replay.
+    """Replay a single MI-greedy transform. Used by ``_apply_mi_greedy_transform`` in ``engineered_recipes.py``. Centralises the transform-name -> callable lookup so a
+    single edit to ``UNARY_TRANSFORMS`` / ``BINARY_TRANSFORMS`` propagates to BOTH fit-time materialisation and transform-time replay.
     """
     if len(src_values) == 1:
         fn = UNARY_TRANSFORMS.get(transform) or TRIG_BOUNDED_TRANSFORMS.get(transform)

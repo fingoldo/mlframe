@@ -116,9 +116,8 @@ def test_sa18_inner_cv_point_within_ci():
 def _prefix_substitution_band(s, t, *, n_grid, n_boot, random_state):
     """The PRE-FIX band: degenerate resamples reuse the full-sample isotonic fit instead of being dropped.
 
-    Reproduced locally so the test can A/B the corrected band against the substitution it replaced, without a
-    destructive git checkout. Mirrors ``bootstrap_reliability_band`` up to the degenerate-handling branch and
-    returns ``(mean_band_width, significant_fraction, degenerate_fraction)``.
+    Reproduced locally so the test can A/B the corrected band against the substitution it replaced, without a destructive git checkout. Mirrors
+    ``bootstrap_reliability_band`` up to the degenerate-handling branch and returns ``(mean_band_width, significant_fraction, degenerate_fraction)``.
     """
     from sklearn.isotonic import IsotonicRegression
 
@@ -212,10 +211,9 @@ def test_sa20_delong_ci_avoids_clip_near_auc_one():
 def test_sa21_per_window_ece_uses_debiased_kernel():
     """Per-window ECE must be the DEBIASED estimator (noise-floor subtracted), not the plug-in.
 
-    The plug-in per-window ECE on small windows is inflated by the ~1/sqrt(n_w) Bernoulli noise floor, so a no-drift
-    stream's ece_trend can be a pure sample-size artifact. Pinning each window's value to ``compute_ece_debiased``
-    (and asserting it is strictly below the plug-in on this calibrated stream) fails on the pre-fix code, which fed
-    ``compute_ece_and_brier_decomposition`` (plug-in) into the windows.
+    The plug-in per-window ECE on small windows is inflated by the ~1/sqrt(n_w) Bernoulli noise floor, so a no-drift stream's ece_trend can be a pure sample-size
+    artifact. Pinning each window's value to ``compute_ece_debiased`` (and asserting it is strictly below the plug-in on this calibrated stream) fails on the
+    pre-fix code, which fed ``compute_ece_and_brier_decomposition`` (plug-in) into the windows.
     """
     from mlframe.reporting.charts.calibration_drift import (
         calibration_drift,

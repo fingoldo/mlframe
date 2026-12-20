@@ -1,48 +1,41 @@
 """Live training-progress widget: per-metric tabs, train/val/test curves, RAM usage, and a stop button.
 
-A CatBoost-style progress view for :class:`~mlframe.training.callbacks.UniversalCallback`, so a long fit is
-watchable in a notebook instead of being read off a throttled log line. One tab per METRIC (the booster
-routinely reports several); inside a tab, one curve per DATASET (train / validation / test / any eval shard the
-booster registered), the running optimum marked with a star, and RAM usage on a secondary axis so a memory
-climb is visible against the same iteration axis that shows the metric stalling.
+A CatBoost-style progress view for :class:`~mlframe.training.callbacks.UniversalCallback`, so a long fit is watchable in a notebook instead of being read off a
+throttled log line. One tab per METRIC (the booster routinely reports several); inside a tab, one curve per DATASET (train / validation / test / any eval shard
+the booster registered), the running optimum marked with a star, and RAM usage on a secondary axis so a memory climb is visible against the same iteration axis
+that shows the metric stalling.
 
 Why this is not part of ``mlframe.reporting``
 ---------------------------------------------
-That subsystem is spec-based and one-shot: a builder returns a pure-data ``FigureSpec``, a renderer turns it
-into a figure, and the figure is saved. This is the opposite problem -- a figure that already exists and must
-be PATCHED thousands of times while training runs. Forcing it through the spec model would mean rebuilding and
-re-rendering a whole figure per refresh. It uses ``plotly.graph_objects.FigureWidget`` directly and mutates
-trace data in place under ``batch_update()``, which is one browser repaint per refresh rather than per trace.
+That subsystem is spec-based and one-shot: a builder returns a pure-data ``FigureSpec``, a renderer turns it into a figure, and the figure is saved. This is the
+opposite problem -- a figure that already exists and must be PATCHED thousands of times while training runs. Forcing it through the spec model would mean
+rebuilding and re-rendering a whole figure per refresh. It uses ``plotly.graph_objects.FigureWidget`` directly and mutates trace data in place under
+``batch_update()``, which is one browser repaint per refresh rather than per trace.
 
 What it costs
 -------------
 Nothing measurable. Per-iteration overhead over a 20k-iteration fit reporting 2 metrics on 3 splits:
-3.24 us/iter with no widget, 3.06 us/iter with one at a 0.5s refresh and 2.91 us/iter at 0.1s -- all inside
-run-to-run noise, and dominated by the callback's own history bookkeeping rather than by the widget. That
-holds because of three deliberate choices:
+3.24 us/iter with no widget, 3.06 us/iter with one at a 0.5s refresh and 2.91 us/iter at 0.1s -- all inside run-to-run noise, and dominated by the callback's
+own history bookkeeping rather than by the widget. That holds because of three deliberate choices:
 
 * Refreshes are throttled on wall-clock (``refresh_secs``); a booster can emit thousands of iterations per
   second and a repaint per iteration is what makes naive live plots slower than the fit they watch.
-* Trace data is handed to plotly as NUMPY arrays, never Python lists. plotly validates a list element by
-  element and then diffs old against new element by element, so one refresh of a 10k-point history made 3.66M
-  Python-level calls at 331 ms; numpy takes its ``copy_to_readonly_numpy_array`` / ``np.array_equal`` fast
-  paths and the same refresh costs 1.20 ms (276x, 80.9M calls -> 80.2K). See ``_as_y_array``.
-* RAM is sampled on the refresh throttle, not per iteration: ``get_own_memory_usage()`` measures at ~21
-  us/call, which would be 2.1% of wall time at 1000 iterations/sec. The RAM series therefore carries its own
-  sparse iteration axis rather than being padded out to match the metric series.
+* Trace data is handed to plotly as NUMPY arrays, never Python lists. plotly validates a list element by element and then diffs old against new element by
+  element, so one refresh of a 10k-point history made 3.66M Python-level calls at 331 ms; numpy takes its ``copy_to_readonly_numpy_array`` / ``np.array_equal``
+  fast paths and the same refresh costs 1.20 ms (276x, 80.9M calls -> 80.2K). See ``_as_y_array``.
+* RAM is sampled on the refresh throttle, not per iteration: ``get_own_memory_usage()`` measures at ~21 us/call, which would be 2.1% of wall time at 1000
+  iterations/sec. The RAM series therefore carries its own sparse iteration axis rather than being padded out to match the metric series.
 
-Everything is opt-in and degrades to a hard no-op besides: outside IPython, or without ``plotly`` /
-``ipywidgets``, :attr:`TrainingProgressWidget.enabled` is False, the callback discards the widget once at
-construction, and the per-iteration path is two list appends.
+Everything is opt-in and degrades to a hard no-op besides: outside IPython, or without ``plotly`` / ``ipywidgets``, :attr:`TrainingProgressWidget.enabled` is
+False, the callback discards the widget once at construction, and the per-iteration path is two list appends.
 
 ``_benchmarks/bench_progress_widget_update.py`` is the harness for all of the above.
 
 Stopping
 --------
-The stop button never touches the booster. It flips an internal flag that :meth:`TrainingProgressWidget.stop_requested`
-reports, and the callback composes that into the ``stop_flag`` callable it already consults every iteration --
-so stopping goes through the same single, tested path as a time budget or an external flag. The button is
-two-step (click, then confirm) so a misclick cannot end a multi-hour fit.
+The stop button never touches the booster. It flips an internal flag that :meth:`TrainingProgressWidget.stop_requested` reports, and the callback composes that
+into the ``stop_flag`` callable it already consults every iteration -- so stopping goes through the same single, tested path as a time budget or an external
+flag. The button is two-step (click, then confirm) so a misclick cannot end a multi-hour fit.
 """
 
 from __future__ import annotations
@@ -85,9 +78,8 @@ def _dataset_color(name: str, ordinal: int) -> str:
 def in_notebook() -> bool:
     """True when running under an IPython kernel that can actually display a widget.
 
-    A plain ``import IPython`` is not enough -- IPython is importable in a terminal REPL and in pytest, where
-    displaying a FigureWidget produces nothing and the work is wasted. ``ZMQInteractiveShell`` is the kernel
-    (Jupyter / VS Code / Colab); ``TerminalInteractiveShell`` and "no shell at all" are both not it.
+    A plain ``import IPython`` is not enough -- IPython is importable in a terminal REPL and in pytest, where displaying a FigureWidget produces nothing and the
+    work is wasted. ``ZMQInteractiveShell`` is the kernel (Jupyter / VS Code / Colab); ``TerminalInteractiveShell`` and "no shell at all" are both not it.
     """
     try:
         from IPython import get_ipython
@@ -166,11 +158,9 @@ class TrainingProgressWidget:
             )
             return False
         try:
-            # CONSTRUCT one rather than trusting that the import succeeded. plotly >= 6 moved FigureWidget
-            # behind ``anywidget`` and raises "Please install anywidget to use the FigureWidget class" only
-            # at construction time, so an import-only probe reports the widget as usable and then the
-            # ImportError lands mid-training instead. Everything else here is already best-effort; this is
-            # the one call that decides whether any of it can run at all.
+            # CONSTRUCT one rather than trusting that the import succeeded. plotly >= 6 moved FigureWidget behind ``anywidget`` and raises "Please install anywidget to use
+            # the FigureWidget class" only at construction time, so an import-only probe reports the widget as usable and then the ImportError lands mid-training instead.
+            # Everything else here is already best-effort; this is the one call that decides whether any of it can run at all.
             go.FigureWidget()
         except Exception as exc:
             # WARNING, not INFO: the caller enabled a live training widget and is not getting one. An INFO
@@ -311,10 +301,9 @@ class TrainingProgressWidget:
     ) -> None:
         """Repaint the tabs from the callback's running history, throttled to ``refresh_secs``.
 
-        ``iterations`` is the shared x axis (the booster's own iteration index, not a callback-call counter --
-        they differ whenever ``metric_period`` > 1). ``ram_history`` carries its OWN (iteration, GB) pairs
-        because RAM is sampled on the refresh throttle rather than per iteration. ``modes`` maps a metric name
-        to "min"/"max" so the star lands on the right extreme; an unknown metric defaults to "min".
+        ``iterations`` is the shared x axis (the booster's own iteration index, not a callback-call counter -- they differ whenever ``metric_period`` > 1).
+        ``ram_history`` carries its OWN (iteration, GB) pairs because RAM is sampled on the refresh throttle rather than per iteration. ``modes`` maps a metric name to
+        "min"/"max" so the star lands on the right extreme; an unknown metric defaults to "min".
         """
         if not self._enabled:
             return
@@ -341,20 +330,15 @@ class TrainingProgressWidget:
             return
         self.display()
 
-        # Hand plotly NUMPY arrays, never Python lists. This is the single thing that decides whether a live
-        # plot is usable: plotly validates a list ELEMENT BY ELEMENT (`to_scalar_or_list`) and then compares old
-        # against new element by element (`_vals_equal`), so one refresh of a 10k-point history made 3.66M
-        # Python-level calls and took 331 ms -- 66% of the wall clock at a 0.5s cadence, i.e. the widget would
-        # cost more than the fit it is watching. numpy input takes plotly's `copy_to_readonly_numpy_array` fast
-        # path and `np.array_equal`, both of which stay in C. Measured on a 3-split x 2-metric history
-        # (bench_progress_widget_update): 331.41 ms -> 1.20 ms per refresh at 10k points, 276x, with the Python
-        # call count dropping from 80.9M to 80.2K. Per-point cost now FALLS as the history grows (8.9 us at 100
-        # points, 0.12 us at 10k) because the per-element Python work is gone, and at a 0.5s cadence the widget
-        # costs 0.24% of wall time instead of 66%.
+        # Hand plotly NUMPY arrays, never Python lists. This is the single thing that decides whether a live plot is usable: plotly validates a list ELEMENT BY ELEMENT
+        # (`to_scalar_or_list`) and then compares old against new element by element (`_vals_equal`), so one refresh of a 10k-point history made 3.66M Python-level calls
+        # and took 331 ms -- 66% of the wall clock at a 0.5s cadence, i.e. the widget would cost more than the fit it is watching. numpy input takes plotly's
+        # `copy_to_readonly_numpy_array` fast path and `np.array_equal`, both of which stay in C. Measured on a 3-split x 2-metric history (bench_progress_widget_update):
+        # 331.41 ms -> 1.20 ms per refresh at 10k points, 276x, with the Python call count dropping from 80.9M to 80.2K. Per-point cost now FALLS as the history grows
+        # (8.9 us at 100 points, 0.12 us at 10k) because the per-element Python work is gone, and at a 0.5s cadence the widget costs 0.24% of wall time instead of 66%.
         x_all = self._as_x_array(iterations)
         for metric, fig in self._figures.items():
-            # One batch_update per FIGURE, not per trace: plotly revalidates and repaints on every property
-            # assignment otherwise, which is the whole cost of a live plot.
+            # One batch_update per FIGURE, not per trace: plotly revalidates and repaints on every property assignment otherwise, which is the whole cost of a live plot.
             with fig.batch_update():
                 best_x: Optional[int] = None
                 best_y: Optional[float] = None
@@ -387,8 +371,7 @@ class TrainingProgressWidget:
     def _as_x_array(self, iterations: Sequence[int]) -> Any:
         """The shared iteration axis as a numpy array, rebuilt only when it actually grew.
 
-        Every metric tab plots against the same x, so converting once per refresh (rather than once per trace)
-        keeps the conversion off the per-trace path entirely.
+        Every metric tab plots against the same x, so converting once per refresh (rather than once per trace) keeps the conversion off the per-trace path entirely.
         """
         n = len(iterations)
         cached = self._x_cache
@@ -399,9 +382,8 @@ class TrainingProgressWidget:
     def _as_y_array(self, metric: str, dataset: str, ys: List[float], k: int) -> Any:
         """One curve's values as a numpy array, reusing the previous buffer when the series only appended.
 
-        A fit appends one point per iteration, so rebuilding the whole array every refresh is the wasteful
-        part. Growing a buffer geometrically and writing only the new tail makes the per-refresh conversion
-        proportional to the points ADDED since the last repaint rather than to the whole history.
+        A fit appends one point per iteration, so rebuilding the whole array every refresh is the wasteful part. Growing a buffer geometrically and writing only the new
+        tail makes the per-refresh conversion proportional to the points ADDED since the last repaint rather than to the whole history.
         """
         key = (metric, dataset)
         buf, filled = self._y_cache.get(key, (None, 0))

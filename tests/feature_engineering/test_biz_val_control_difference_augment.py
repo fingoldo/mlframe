@@ -1,8 +1,7 @@
 """biz_value test for ``feature_engineering.control_difference_augment``.
 
-The win: with a tiny real treated-sample training set (overfitting-prone, especially for a tree ensemble in
-high dimensions), augmenting with control-difference synthetic rows (which carry a realistic batch-noise
-draw and the correct treatment label) should improve held-out AUC over training on the small real set alone.
+The win: with a tiny real treated-sample training set (overfitting-prone, especially for a tree ensemble in high dimensions), augmenting with control-difference
+synthetic rows (which carry a realistic batch-noise draw and the correct treatment label) should improve held-out AUC over training on the small real set alone.
 """
 
 from __future__ import annotations

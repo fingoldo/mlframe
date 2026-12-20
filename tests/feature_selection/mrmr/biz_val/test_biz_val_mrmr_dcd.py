@@ -1,7 +1,6 @@
 """Wave 9 biz-value tests for MRMR Dynamic Cluster Discovery (DCD).
 
-Validates the in-greedy-loop cluster pruning + (deferred) anchor-swap
-behaviour. Per plan v2 §verification, 12 tests cover:
+Validates the in-greedy-loop cluster pruning + (deferred) anchor-swap behaviour. Per plan v2 §verification, 12 tests cover:
 
 - DCD activation + summary
 - Pool prune via MI/SU (no Pearson)
@@ -55,11 +54,8 @@ def _collinear_frame(n: int = 400, seed: int = 0):
 class TestDCDActivation:
     """Groups tests covering TestDCDActivation."""
     def test_dcd_default_now_enabled_after_2026_05_30_flip(self):
-        """2026-05-30: ``dcd_enable=True`` flipped to DEFAULT after
-        Layer-6 biz_value confirmed DCD is the production-correct
-        redundancy mechanism. Default-fit estimator now exposes
-        ``dcd_`` summary; legacy bit-stability with pre-Wave-9 fits
-        is opt-in via ``dcd_enable=False``.
+        """2026-05-30: ``dcd_enable=True`` flipped to DEFAULT after Layer-6 biz_value confirmed DCD is the production-correct redundancy mechanism. Default-fit estimator
+        now exposes ``dcd_`` summary; legacy bit-stability with pre-Wave-9 fits is opt-in via ``dcd_enable=False``.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -107,9 +103,8 @@ class TestDCDPoolPrune:
         assert len(dcd.get_feature_names_out()) <= len(legacy.get_feature_names_out())
         # DCD should have pruned at least one duplicate.
         assert dcd.dcd_["n_pruned"] >= 1
-        # The strong signal f0 must survive in DCD's pick -- as raw OR an f0-derived feature
-        # (the threshold hinge ``f0__relu_gt`` captures the signal directly; a stronger recovery
-        # than raw f0). Delimiter-bounded token match so f0 does not spuriously match f0x/f01.
+        # The strong signal f0 must survive in DCD's pick -- as raw OR an f0-derived feature (the threshold hinge ``f0__relu_gt`` captures the signal directly; a stronger
+        # recovery than raw f0). Delimiter-bounded token match so f0 does not spuriously match f0x/f01.
         import re as _re_f0
 
         _dcd_names = list(dcd.get_feature_names_out())
@@ -134,8 +129,7 @@ class TestDCDPoolPrune:
         assert {1, 2, 3} <= members, f"the noisy copies f1..f3 must be clustered with the signal; got {anchors}"
 
     def test_dcd_no_signal_no_clusters(self):
-        """Pure-noise data: DCD should still prune some noise pairs that
-        happen to have spurious SU but not collapse the support set."""
+        """Pure-noise data: DCD should still prune some noise pairs that happen to have spurious SU but not collapse the support set."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(0)
@@ -178,17 +172,14 @@ class TestDCDValidation:
         """Invalid cluster size threshold raises."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
-        # Layer 42 (2026-05-31) lowered the minimum threshold from 2 to 1
-        # (threshold counts MEMBERS, not anchor + members, so =1 is the
-        # strict 2-feature redundancy case). Only values < 1 are rejected.
+        # Layer 42 (2026-05-31) lowered the minimum threshold from 2 to 1 (threshold counts MEMBERS, not anchor + members, so =1 is the strict 2-feature redundancy case).
+        # Only values < 1 are rejected.
         with pytest.raises(ValueError, match="dcd_cluster_size_threshold"):
             MRMR(dcd_enable=True, dcd_cluster_size_threshold=0)._validate_string_params()
 
 
 class TestDCDComposability:
-    """Critic1/C fix: DCD must compose with Wave 8 features (JMIM, BUR, SU)
-    without conflict.
-    """
+    """Critic1/C fix: DCD must compose with Wave 8 features (JMIM, BUR, SU) without conflict."""
 
     def test_dcd_plus_jmim_runs(self):
         """Dcd plus jmim runs."""
@@ -260,9 +251,8 @@ class TestDCDEdgeCases:
 
 
 class TestDCDSwapPath:
-    """Wave 9.1: anchor → PC1 swap evaluator + commit. Tests exercise the
-    standalone module API (the screen-loop wire-up is best-effort and only
-    fires when the PC1 aggregate beats the raw anchor by ``swap_gain_threshold``).
+    """Wave 9.1: anchor → PC1 swap evaluator + commit. Tests exercise the standalone module API (the screen-loop wire-up is best-effort and only fires when the PC1
+    aggregate beats the raw anchor by ``swap_gain_threshold``).
     """
 
     def _binned_matrix(self, n=200, seed=0):
@@ -333,19 +323,15 @@ class TestDCDSwapPath:
         assert decision.anchor_relevance_in_ctx >= 0.0
 
     def test_swap_e2e_no_crash_when_swap_fires(self):
-        """Wave 9.1 loop-iter-1 regression: end-to-end fit MUST NOT crash
-        when ``commit_swap`` extends ``factors_data`` mid-screen. The pre-fix
-        bug produced ``ValueError: negative dimensions not allowed`` in
-        ``_run_fe_step -> merge_vars`` because the outer-scope data/cols/nbins
-        didn't pick up the extended matrix.
+        """Wave 9.1 loop-iter-1 regression: end-to-end fit MUST NOT crash when ``commit_swap`` extends ``factors_data`` mid-screen. The pre-fix bug produced ``ValueError:
+        negative dimensions not allowed`` in ``_run_fe_step -> merge_vars`` because the outer-scope data/cols/nbins didn't pick up the extended matrix.
         """
         import pandas as pd
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(0)
         n = 1500
-        # 3 latent signals + 4 collinear members each + 2 noise = 15 cols
-        # large enough cluster sizes to force swaps at threshold=4.
+        # 3 latent signals + 4 collinear members each + 2 noise = 15 cols large enough cluster sizes to force swaps at threshold=4.
         cols_data = {}
         for sig_idx in range(3):
             latent = rng.standard_normal(n)
@@ -372,24 +358,18 @@ class TestDCDSwapPath:
         assert all(isinstance(n, str) and len(n) > 0 for n in names)
 
     def test_swap_does_not_corrupt_subsequent_confirmations(self):
-        """Wave 9.1 loop-iter-2 regression: after ``commit_swap`` extends the
-        matrix, ``ctx.factors_data``/``ctx.factors_nbins``/``ctx.factors_names``/
-        ``ctx.data_copy`` MUST be written too, else the next call to
-        ``confirm_one_predictor(ctx, ...)`` within the SAME screen invocation
-        sees a stale matrix and ``selected_vars`` containing the post-swap
-        index that's out of bounds for the stale matrix - silent OOB under
-        numba ``boundscheck=False`` or ``IndexError`` otherwise. Crucially,
-        we want at least 2 confirmations AFTER the swap to exercise the
-        re-read of ``ctx.factors_data`` inside ``confirm_one_predictor``.
+        """Wave 9.1 loop-iter-2 regression: after ``commit_swap`` extends the matrix, ``ctx.factors_data``/``ctx.factors_nbins``/``ctx.factors_names``/ ``ctx.data_copy``
+        MUST be written too, else the next call to ``confirm_one_predictor(ctx, ...)`` within the SAME screen invocation sees a stale matrix and ``selected_vars``
+        containing the post-swap index that's out of bounds for the stale matrix - silent OOB under numba ``boundscheck=False`` or ``IndexError`` otherwise. Crucially,
+        we want at least 2 confirmations AFTER the swap to exercise the re-read of ``ctx.factors_data`` inside ``confirm_one_predictor``.
         """
         import pandas as pd
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(7)
         n = 2000
-        # one strong cluster (forces swap early), then several independent
-        # signals (force multiple subsequent confirmations that re-enter
-        # confirm_one_predictor reading from ctx).
+        # one strong cluster (forces swap early), then several independent signals (force multiple subsequent confirmations that re-enter confirm_one_predictor reading
+        # from ctx).
         latent = rng.standard_normal(n)
         cols_data = {"clu_anchor": latent}
         for k in range(5):
@@ -401,8 +381,7 @@ class TestDCDSwapPath:
             cols_data[f"ind{j}"] = s
             independents.append(s)
         X = pd.DataFrame(cols_data)
-        # y depends on latent + every independent -> each ind is a true
-        # post-swap candidate that must be confirmable.
+        # y depends on latent + every independent -> each ind is a true post-swap candidate that must be confirmable.
         y_signal = latent + sum(independents)
         y = pd.Series((y_signal > np.median(y_signal)).astype(np.int64), name="y")
         sel = MRMR(
@@ -412,24 +391,20 @@ class TestDCDSwapPath:
             dcd_swap_gain_threshold=0.0,
             verbose=0,
         )
-        # Pre-fix: stale ctx.factors_data -> next confirm reads
-        # selected_vars=[NEW_IDX] against old matrix -> crash / silent OOB.
+        # Pre-fix: stale ctx.factors_data -> next confirm reads selected_vars=[NEW_IDX] against old matrix -> crash / silent OOB.
         sel.fit(X, y)
         names = sel.get_feature_names_out()
         assert len(names) >= 1
-        # At least one independent must survive (proves >=1 successful
-        # confirmation took place AFTER the swap).
+        # At least one independent must survive (proves >=1 successful confirmation took place AFTER the swap).
         if sel.dcd_ and sel.dcd_.get("swap_log"):
             ind_names = {f"ind{j}" for j in range(5)}
             confirmed_post_swap = ind_names & set(names)
             assert len(confirmed_post_swap) >= 1, f"No independent signal confirmed after swap -- ctx propagation likely silently corrupted. selected={names}"
 
     def test_perm_null_rejects_noise_when_full_npermutations_positive(self):
-        """Wave 9.1 loop-iter-3 regression: when ``full_npermutations > 0`` and
-        the candidate cluster is pure noise (target is noise / uncorrelated),
-        the PC1 swap MUST be rejected by the permutation null even if the
-        deterministic gate would spuriously fire. Pre-fix the parameter was
-        ignored and accept was decided on point-MI alone.
+        """Wave 9.1 loop-iter-3 regression: when ``full_npermutations > 0`` and the candidate cluster is pure noise (target is noise / uncorrelated), the PC1 swap MUST be
+        rejected by the permutation null even if the deterministic gate would spuriously fire. Pre-fix the parameter was ignored and accept was decided on point-MI
+        alone.
         """
         from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
             make_dcd_state,
@@ -460,8 +435,7 @@ class TestDCDSwapPath:
             swap_alpha=0.05,
         )
         discover_cluster_members(state, 0, list(range(1, 6)))
-        # With B=0 (no null), the swap WILL go through the deterministic gate
-        # because swap_gain_threshold=-1 makes ``rep > anchor*0`` trivially.
+        # With B=0 (no null), the swap WILL go through the deterministic gate because swap_gain_threshold=-1 makes ``rep > anchor*0`` trivially.
         evaluate_swap_candidate(
             state,
             0,
@@ -469,8 +443,7 @@ class TestDCDSwapPath:
             target_y=target_indices,
             full_npermutations=0,
         )
-        # With B>0, the null catches it: under H0 random rep gets same/higher
-        # CMI than observed -> high p-value -> reject.
+        # With B>0, the null catches it: under H0 random rep gets same/higher CMI than observed -> high p-value -> reject.
         d_with_null = evaluate_swap_candidate(
             state,
             0,
@@ -480,16 +453,14 @@ class TestDCDSwapPath:
         )
         # The null test must run (p was computed) and must reject on pure noise.
         assert 0.0 <= d_with_null.perm_p_value <= 1.0
-        # Either deterministic gate already rejected (good) OR permutation null
-        # rejected (the fix we're testing). What must NOT happen: accept=True
-        # with high p-value -- that would mean the null wasn't checked.
+        # Either deterministic gate already rejected (good) OR permutation null rejected (the fix we're testing). What must NOT happen: accept=True with high p-value --
+        # that would mean the null wasn't checked.
         if d_with_null.perm_p_value >= 0.5:
             assert not d_with_null.accept, f"swap accepted with high perm_p_value={d_with_null.perm_p_value} -- permutation null not enforcing rejection."
 
     def test_perm_null_default_zero_preserves_deterministic_behavior(self):
-        """With ``full_npermutations=0`` (the standalone-test default), the
-        function must behave exactly as the pre-iter-3 deterministic gate -
-        no permutation computed, ``perm_p_value=0.0`` on accept.
+        """With ``full_npermutations=0`` (the standalone-test default), the function must behave exactly as the pre-iter-3 deterministic gate - no permutation computed,
+        ``perm_p_value=0.0`` on accept.
         """
         from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
             make_dcd_state,

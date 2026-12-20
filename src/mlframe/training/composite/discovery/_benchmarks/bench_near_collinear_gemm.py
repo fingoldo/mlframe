@@ -26,9 +26,8 @@ from .._eval_stats import _near_collinear_keep_mask_numpy
 def abs_corr_matrix(fm: np.ndarray) -> Any:
     """Pairwise ``|corr|`` over each pair's jointly finite rows, as a dense ``(B, B)`` matrix.
 
-    All-finite input takes one GEMM on the centred columns. With holes, the per-pair joint sums come from GEMMs of the
-    zero-filled values and of the finite mask, which is what makes the pair's own mean and variance available without a
-    Python loop over pairs.
+    All-finite input takes one GEMM on the centred columns. With holes, the per-pair joint sums come from GEMMs of the zero-filled values and of the finite mask,
+    which is what makes the pair's own mean and variance available without a Python loop over pairs.
     """
     x = np.asarray(fm, dtype=np.float64)
     finite = np.isfinite(x)

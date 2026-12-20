@@ -1,8 +1,6 @@
-"""Per-transform behavioural tests for Pack L (2026-05-26) extended bivariate +
-multi-base composite transforms.
+"""Per-transform behavioural tests for Pack L (2026-05-26) extended bivariate + multi-base composite transforms.
 
-Round-trip + domain + JSON serialisability are covered by the shared
-contract test (``test_composite_transforms_registry_contract.py``).
+Round-trip + domain + JSON serialisability are covered by the shared contract test (``test_composite_transforms_registry_contract.py``).
 This file asserts transform-specific math + edge cases:
 
 * asinh_residual: signed-base handling (rejected by logratio).
@@ -190,8 +188,7 @@ class TestRankResidual:
         params = _rank_residual_fit(y, base)
         t = _rank_residual_forward(y, base, params)
         y_back = _rank_residual_inverse(t, base, params)
-        # ECDF inverse returns elements of sorted y; check values are in
-        # the train y range and median absolute error is small.
+        # ECDF inverse returns elements of sorted y; check values are in the train y range and median absolute error is small.
         assert y_back.min() >= y.min() - 1e-9
         assert y_back.max() <= y.max() + 1e-9
 

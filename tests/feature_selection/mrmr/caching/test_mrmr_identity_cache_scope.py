@@ -76,9 +76,8 @@ def test_build_pre_pipelines_threads_cache_to_mrmr():
         mrmr_identity_cache=ctx_cache,
     )
     assert len(pre_pipelines) == 1
-    # The override is a non-pickling view that DELEGATES to the shared ctx dict (so the runtime cache
-    # does not enter the persisted model); writes through it must land in the same backing ``ctx_cache``,
-    # and it must collapse to an empty plain dict at pickle time.
+    # The override is a non-pickling view that DELEGATES to the shared ctx dict (so the runtime cache does not enter the persisted model); writes through it must land
+    # in the same backing ``ctx_cache``, and it must collapse to an empty plain dict at pickle time.
     override = pre_pipelines[0]._mlframe_identity_cache_override_
     override["probe"] = 1
     assert ctx_cache.get("probe") == 1

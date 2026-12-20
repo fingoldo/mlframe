@@ -1,29 +1,19 @@
 """Make model-facing feature names compatible with the GBM backends.
 
-LightGBM rejects feature names that contain JSON-structural characters
-(``,`` ``[`` ``]`` ``{`` ``}`` ``:`` ``"``) with the error *"Do not support
-special JSON characters in feature name"*; XGBoost separately rejects ``[``
-``]`` ``<``. Engineered interaction features are named like
-``mul(log(f2),sin(f3))`` -- a parseable internal contract that the MRMR-FE
-machinery splits on ``(`` to recover structure, so the *generation* format
-must not change -- but the embedded comma trips LightGBM the moment such a
-frame reaches a booster.
+LightGBM rejects feature names that contain JSON-structural characters (``,`` ``[`` ``]`` ``{`` ``}`` ``:`` ``"``) with the error *"Do not support special JSON
+characters in feature name"*; XGBoost separately rejects ``[`` ``]`` ``<``. Engineered interaction features are named like ``mul(log(f2),sin(f3))`` -- a
+parseable internal contract that the MRMR-FE machinery splits on ``(`` to recover structure, so the *generation* format must not change -- but the embedded
+comma trips LightGBM the moment such a frame reaches a booster.
 
-The fix renames only the *model-facing column labels* (the DataFrame handed to
-``fit``/``predict``) through a pure, deterministic, idempotent map: the same
-hostile name always maps to the same safe name, so the train frame and the
-test frame -- transformed at different points by the same fitted pipeline --
-map identically with no stored state, keeping fit and predict consistent. The
-internal engineered name used for provenance / recipe replay is untouched.
+The fix renames only the *model-facing column labels* (the DataFrame handed to ``fit``/``predict``) through a pure, deterministic, idempotent map: the same
+hostile name always maps to the same safe name, so the train frame and the test frame -- transformed at different points by the same fitted pipeline -- map
+identically with no stored state, keeping fit and predict consistent. The internal engineered name used for provenance / recipe replay is untouched.
 
-Only the hostile characters are remapped; ``(`` and ``)`` are JSON-safe and
-GBM-safe, so they are kept, which preserves the structural uniqueness of
-engineered names (``mul(log(f2),sin(f3))`` -> ``mul(log(f2)_sin(f3))``) and
-makes collisions effectively impossible.
+Only the hostile characters are remapped; ``(`` and ``)`` are JSON-safe and GBM-safe, so they are kept, which preserves the structural uniqueness of engineered
+names (``mul(log(f2),sin(f3))`` -> ``mul(log(f2)_sin(f3))``) and makes collisions effectively impossible.
 
-The entry points are strict no-ops when no column name is hostile (the
-overwhelmingly common case): a single membership scan and the original object
-is returned unchanged.
+The entry points are strict no-ops when no column name is hostile (the overwhelmingly common case): a single membership scan and the original object is returned
+unchanged.
 """
 from __future__ import annotations
 
@@ -54,9 +44,8 @@ def has_hostile_name(columns: Iterable[Any]) -> bool:
 
 
 def build_safe_mapping(columns: Iterable[Any]) -> dict[Any, str]:
-    """``{original: safe}`` for hostile columns only, deduping any safe-name
-    collision against the full set of kept + remapped names. Empty dict when
-    every name is already clean."""
+    """``{original: safe}`` for hostile columns only, deduping any safe-name collision against the full set of kept + remapped names. Empty dict when every name is
+    already clean."""
     cols = list(columns)
     used = set()
     hostile = []
@@ -114,19 +103,14 @@ def sanitize_frame_columns(df: Any) -> Any:
 
 
 def sanitize_name_list(names: Optional[Sequence], full_columns: Optional[Sequence] = None) -> Optional[Sequence]:
-    """Remap a list of feature names (e.g. ``cat_features``) through the same
-    pure map. Non-string entries (column indices) pass through unchanged.
-    Returns the input unchanged when nothing is hostile.
+    """Remap a list of feature names (e.g. ``cat_features``) through the same pure map. Non-string entries (column indices) pass through unchanged. Returns the input
+    unchanged when nothing is hostile.
 
-    ``full_columns``, when given, should be the SAME column sequence passed to
-    ``sanitize_frame_columns``/``build_safe_mapping`` for the associated frame --
-    the collision-safe mapping is then built against that full universe so a
-    hostile name here maps to EXACTLY the same safe name the frame itself was
-    renamed to (a name list sanitised independently, without this shared
-    universe, could otherwise dedupe differently than the frame and end up
-    referencing a column that doesn't exist, or the wrong one). Without
-    ``full_columns`` this at least dedupes within ``names`` itself -- better
-    than no collision tracking at all, but not guaranteed frame-consistent.
+    ``full_columns``, when given, should be the SAME column sequence passed to ``sanitize_frame_columns``/``build_safe_mapping`` for the associated frame -- the
+    collision-safe mapping is then built against that full universe so a hostile name here maps to EXACTLY the same safe name the frame itself was renamed to (a
+    name list sanitised independently, without this shared universe, could otherwise dedupe differently than the frame and end up referencing a column that doesn't
+    exist, or the wrong one). Without ``full_columns`` this at least dedupes within ``names`` itself -- better than no collision tracking at all, but not guaranteed
+    frame-consistent.
     """
     if not names:
         return names

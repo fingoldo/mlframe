@@ -1,11 +1,9 @@
 """Regression: local_density_gradient einsum gradient aggregation is bit-identical
 to the broadcast-temporary reference it replaced.
 
-The hot post-kNN block builds `unit_dirs` (n_q, k, d) and originally reduced it via
-`(weight[:, :, None] * unit_dirs).mean(axis=1)`, materialising a (n_q, k, d) product
-temporary per gradient. The shipped path uses `einsum('qk,qkd->qd', ...)/k`, which
-sums in the same neighbour order. This test pins exact equality so a future "just use
-the broadcast form" (or any reduction-order change) is caught.
+The hot post-kNN block builds `unit_dirs` (n_q, k, d) and originally reduced it via `(weight[:, :, None] * unit_dirs).mean(axis=1)`, materialising a (n_q, k, d)
+product temporary per gradient. The shipped path uses `einsum('qk,qkd->qd', ...)/k`, which sums the same neighbours. This test pins agreement to float32 rounding
+(exact on x86, a few ulps on arm64 where the SIMD reductions differ), so a wrong axis or a dropped neighbour is caught.
 """
 
 from __future__ import annotations
@@ -32,7 +30,10 @@ def test_einsum_matches_broadcast_reference_bit_identical():
     ref = _broadcast_grad_ref(weight, unit_dirs)
     fast = (np.einsum("qk,qkd->qd", weight, unit_dirs, optimize=False) / unit_dirs.shape[1]).astype(np.float32)
 
-    assert np.array_equal(ref, fast), "einsum gradient aggregation diverged from the broadcast-mean reference"
+    # Bit-equal on x86 numpy, not on arm64: the SIMD widths of mean's pairwise sum and of einsum's inner loop differ there (macOS CI), so the neighbour sums
+    # can differ in the last float32 bits. The bound is the float32 rounding of a k-term sum; a dropped neighbour or a wrong axis is orders of magnitude larger.
+    atol = k * float(np.finfo(np.float32).eps) * float(np.abs(weight[:, :, None] * unit_dirs).max())
+    np.testing.assert_allclose(fast, ref, rtol=0, atol=atol, err_msg="einsum gradient aggregation diverged from the broadcast-mean reference")
 
 
 def test_compute_features_runs_and_is_finite():

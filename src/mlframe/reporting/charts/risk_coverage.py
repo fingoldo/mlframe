@@ -4,27 +4,20 @@ Selective prediction answers a deployment question ROC / PR / calibration cannot
 if you let the model ABSTAIN on its least-confident cases and defer them to a human,
 how much does accuracy on the cases you DO keep improve, and is it worth it?
 
-For each coverage ``c`` (the fraction of cases retained, sorted by confidence
-descending) we plot the accuracy (classification) or error (regression) on that
-most-confident fraction. A confidence signal that genuinely ranks correctness makes
-accuracy RISE as coverage shrinks; a useless confidence signal leaves the curve flat.
+For each coverage ``c`` (the fraction of cases retained, sorted by confidence descending) we plot the accuracy (classification) or error (regression) on that
+most-confident fraction. A confidence signal that genuinely ranks correctness makes accuracy RISE as coverage shrinks; a useless confidence signal leaves the
+curve flat.
 
-The RANDOM-rejection reference is the constant full-data accuracy: abstaining at
-random keeps accuracy unchanged at every coverage, so the GAP between the
-confidence-ranked curve and that flat line is exactly the value of the model's
-confidence ranking. AURC (area under the risk-coverage curve, risk = 1 - accuracy or
-the regression error) is the single headline: lower than the random-rejection AURC
-means the confidence ranking buys real selective gain.
+The RANDOM-rejection reference is the constant full-data accuracy: abstaining at random keeps accuracy unchanged at every coverage, so the GAP between the
+confidence-ranked curve and that flat line is exactly the value of the model's confidence ranking. AURC (area under the risk-coverage curve, risk = 1 - accuracy
+or the regression error) is the single headline: lower than the random-rejection AURC means the confidence ranking buys real selective gain.
 
 EFFICIENCY: ONE descending argsort of confidence, then a single cumulative pass --
-``np.cumsum`` of the sorted correctness (classification) or sorted error (regression)
-divided by the running count gives accuracy/error at every prefix in O(n). The sort
-is O(n log n); the curve is O(n). For huge n the per-row curve is DECIMATED to <=2000
-plotted points (the AURC is still integrated on the full curve).
+``np.cumsum`` of the sorted correctness (classification) or sorted error (regression) divided by the running count gives accuracy/error at every prefix in O(n).
+The sort is O(n log n); the curve is O(n). For huge n the per-row curve is DECIMATED to <=2000 plotted points (the AURC is still integrated on the full curve).
 
-cProfile (n=1e6, ``_benchmarks/profile_risk_coverage.py``): ~310 ms/call, of which the
-argsort is ~73% and the cumsum ~5%; the curve is argsort-bound as designed -- no
-actionable speedup beyond the sort floor.
+The tie-block means come from run boundaries of the already-sorted confidences (``flatnonzero`` +
+``np.add.reduceat``), so the argsort is the only O(n log n) step and the curve is argsort-bound.
 """
 
 from __future__ import annotations
@@ -52,12 +45,11 @@ Task = Literal["binary", "multiclass", "regression"]
 class RiskCoverageResult:
     """Risk-coverage curve + spec + headline selective-gain metrics.
 
-    ``coverage`` is the retained fraction grid (ascending); ``accuracy`` / ``risk`` are the metric on the most-confident
-    ``coverage`` fraction (for regression ``accuracy`` is NaN and ``risk`` carries the retained error). ``aurc`` is the
-    trapezoid area under risk-vs-coverage; ``aurc_random`` is the same for the flat random-rejection reference (= full
-    risk). ``metric_at_80`` / ``metric_at_100`` are accuracy (classification) or error (regression) at 80% / full
-    coverage; ``selective_gain`` = metric_at_80 - metric_at_100 (positive=accuracy rises / negative=error drops as you
-    abstain). ``has_ranking_signal`` is False when confidence is constant (no abstention order -> flat curve).
+    ``coverage`` is the retained fraction grid (ascending); ``accuracy`` / ``risk`` are the metric on the most-confident ``coverage`` fraction (for regression
+    ``accuracy`` is NaN and ``risk`` carries the retained error). ``aurc`` is the trapezoid area under risk-vs-coverage; ``aurc_random`` is the same for the flat
+    random-rejection reference (= full risk). ``metric_at_80`` / ``metric_at_100`` are accuracy (classification) or error (regression) at 80% / full coverage;
+    ``selective_gain`` = metric_at_80 - metric_at_100 (positive=accuracy rises / negative=error drops as you abstain). ``has_ranking_signal`` is False when
+    confidence is constant (no abstention order -> flat curve).
     """
 
     figure: FigureSpec
@@ -146,11 +138,10 @@ def compute_risk_coverage(
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, float, float, bool]:
     """Risk-coverage curve via one descending confidence sort + one cumulative pass.
 
-    Returns ``(coverage, accuracy, risk, aurc, full_risk, has_ranking_signal)``. ``coverage[i]`` is the retained
-    fraction; ``accuracy[i]`` / ``risk[i]`` are the metric on the most-confident ``coverage[i]`` of rows. For
-    classification ``risk = 1 - accuracy``; for regression ``accuracy`` is NaN and ``risk`` is the running MAE.
-    ``aurc`` integrates risk over coverage on the FULL curve; ``full_risk`` is the risk at coverage=1 (the flat
-    random-rejection reference value). ``has_ranking_signal`` is False when confidence is constant.
+    Returns ``(coverage, accuracy, risk, aurc, full_risk, has_ranking_signal)``. ``coverage[i]`` is the retained fraction; ``accuracy[i]`` / ``risk[i]`` are the
+    metric on the most-confident ``coverage[i]`` of rows. For classification ``risk = 1 - accuracy``; for regression ``accuracy`` is NaN and ``risk`` is the running
+    MAE. ``aurc`` integrates risk over coverage on the FULL curve; ``full_risk`` is the risk at coverage=1 (the flat random-rejection reference value).
+    ``has_ranking_signal`` is False when confidence is constant.
     """
     if task == "regression":
         yt = np.asarray(y_true, dtype=np.float64).ravel()
@@ -180,8 +171,12 @@ def compute_risk_coverage(
     order = np.argsort(conf, kind="stable")[::-1]
     # Rows with the same confidence cannot be ranked against each other: each block takes its mean loss, so the curve does not depend on input row order
     # (binary confidence |p - 0.5| * 2 ties constantly, and misclassified rows placed last made the curve pessimistic or optimistic at will).
-    _, tie_block, tie_counts = np.unique(conf[order], return_inverse=True, return_counts=True)
-    loss_sorted = (np.bincount(tie_block, weights=loss[order]) / tie_counts)[tie_block]
+    # The confidences are already sorted, so tie blocks are the runs between value changes: O(n), no second sort.
+    conf_sorted = conf[order]
+    block_starts = np.concatenate(([0], np.flatnonzero(conf_sorted[1:] != conf_sorted[:-1]) + 1))
+    tie_counts = np.diff(np.append(block_starts, n))
+    block_means = np.add.reduceat(loss[order], block_starts) / tie_counts
+    loss_sorted = np.repeat(block_means, tie_counts)
     counts = np.arange(1, n + 1, dtype=np.float64)
     running_risk = np.cumsum(loss_sorted) / counts
     coverage = counts / n
@@ -233,10 +228,9 @@ def build_risk_coverage_spec(
 ) -> RiskCoverageResult:
     """Risk-coverage FigureSpec: accuracy (or error) vs coverage with the flat random-rejection reference.
 
-    Classification draws accuracy-vs-coverage (left axis, rising as you abstain when confidence ranks correctness) plus
-    a risk-vs-coverage twin (right axis). Regression draws retained-error-vs-coverage. The flat random-rejection line
-    (constant full-data accuracy / error) makes the selective-gain GAP visible. The 80%-coverage operating point is
-    marked. Headline = AURC vs random AURC + accuracy@80% vs @100%.
+    Classification draws accuracy-vs-coverage (left axis, rising as you abstain when confidence ranks correctness) plus a risk-vs-coverage twin (right axis).
+    Regression draws retained-error-vs-coverage. The flat random-rejection line (constant full-data accuracy / error) makes the selective-gain GAP visible. The
+    80%-coverage operating point is marked. Headline = AURC vs random AURC + accuracy@80% vs @100%.
     """
     coverage, accuracy, risk, aurc, full_risk, has_signal = compute_risk_coverage(y_true, y_score, task=task, confidence=confidence)
     if coverage.size == 0 or not np.any(np.isfinite(risk)):
@@ -245,18 +239,16 @@ def build_risk_coverage_spec(
         return _risk_coverage_unavailable(y_true, title, figsize, coverage, accuracy, risk, task)
     is_regression = task == "regression"
 
-    # Plain-language explainer wired into the title so a reader who has never seen a risk-coverage curve knows what it
-    # shows and how to read it: sort by model confidence, drop the least-confident tail, and watch the error on what
-    # is kept. A downward (regression error) / upward (classification accuracy) curve means confidence is informative
-    # and you can defer the low-confidence tail; a flat curve means confidence carries no signal.
+    # Plain-language explainer wired into the title so a reader who has never seen a risk-coverage curve knows what it shows and how to read it: sort by model
+    # confidence, drop the least-confident tail, and watch the error on what is kept. A downward (regression error) / upward (classification accuracy) curve means
+    # confidence is informative and you can defer the low-confidence tail; a flat curve means confidence carries no signal.
     how_to_read = (
         "Sort predictions by model confidence; x = coverage (fraction kept after dropping the least-confident tail), "
         "y = error/accuracy on the kept rows. Curve improving as coverage drops => confidence is informative: defer/"
         "flag the low-confidence tail to trade coverage for accuracy. Flat => confidence carries no signal."
     )
-    # The random reference (constant full_risk) must be integrated over the SAME coverage domain as `aurc`
-    # (np.trapezoid over coverage in [1/n, 1]), not over [0, 1]; otherwise "AURC vs random" is biased by the
-    # domain mismatch. trapezoid of a constant c over [a, b] = c * (b - a) = full_risk * (coverage[-1] - coverage[0]).
+    # The random reference (constant full_risk) must be integrated over the SAME coverage domain as `aurc` (np.trapezoid over coverage in [1/n, 1]), not over [0, 1];
+    # otherwise "AURC vs random" is biased by the domain mismatch. trapezoid of a constant c over [a, b] = c * (b - a) = full_risk * (coverage[-1] - coverage[0]).
     n = coverage.size
     if n > 1:
         aurc_random = full_risk * float(coverage[-1] - coverage[0])

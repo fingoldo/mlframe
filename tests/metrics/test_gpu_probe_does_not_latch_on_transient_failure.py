@@ -1,12 +1,10 @@
 """A transient device fault must not disable GPU metrics for the rest of the process.
 
-The probe caught bare `Exception`, cached `False`, and said so only at debug. The exceptions it actually
-sees are not facts about the machine -- a concurrent process holding the device, a CUDA OOM at probe time, a
-WDDM TDR reset, a driver hiccup -- so the first one to land during the first metrics call decided the whole
-run. This module's own header measures the CPU fallback at ~32s of a ~55s suite wall on a 1M-row binary run.
+The probe caught bare `Exception`, cached `False`, and said so only at debug. The exceptions it actually sees are not facts about the machine -- a concurrent
+process holding the device, a CUDA OOM at probe time, a WDDM TDR reset, a driver hiccup -- so the first one to land during the first metrics call decided the
+whole run. This module's own header measures the CPU fallback at ~32s of a ~55s suite wall on a 1M-row binary run.
 
-`ImportError` is the one genuine absence and is still cached, because cupy not being installed is a fact
-about the install rather than a moment.
+`ImportError` is the one genuine absence and is still cached, because cupy not being installed is a fact about the install rather than a moment.
 """
 
 from __future__ import annotations

@@ -5,26 +5,21 @@ WHY #5 WAS REJECTED (full numbers in the gate-site note in
 ``_feature_engineering_pairs/_pairs_core.py`` + D:/Temp/null_prev_results.md, 2026-06-09):
 
 #5's idea was to REPLACE the hardcoded ``fe_min_engineered_mi_prevalence`` (0.90) ratio gate with a
-SELF-CALIBRATING per-pool null ratio: in the SAME K y-shuffles the order-2 maxT floor runs, ALSO
-mirror the max-over-transforms search (the elementary binary bank mul/add/sub/div/max/min over the
-CONTINUOUS operands, discretised ONCE -> permutation-invariant) and per shuffle record the per-pair
-``best_1d_engineered_MI / joint_pair_MI``; the q95 of that pooled null-ratio distribution is the
-chance ceiling, admit only ABOVE it. Unlike #1 (a DETERMINISTIC bias subtraction that uniformly
-relaxes the bar), the null ratio is calibrated to what NOISE actually produces.
+SELF-CALIBRATING per-pool null ratio: in the SAME K y-shuffles the order-2 maxT floor runs, ALSO mirror the max-over-transforms search (the elementary binary
+bank mul/add/sub/div/max/min over the CONTINUOUS operands, discretised ONCE -> permutation-invariant) and per shuffle record the per-pair
+``best_1d_engineered_MI / joint_pair_MI``; the q95 of that pooled null-ratio distribution is the chance ceiling, admit only ABOVE it. Unlike #1 (a DETERMINISTIC
+bias subtraction that uniformly relaxes the bar), the null ratio is calibrated to what NOISE actually produces.
 
-The mechanism is SOUND IN ISOLATION (it rejects pure noise at the chance rate and unblocks the
-He2(a)*b small-n synergy the hardcode kills) -- but it FAILS on the realistic case it was meant to
-help, the user's WEAK F2, for the SAME fundamental reason #1/#8/#19 failed:
+The mechanism is SOUND IN ISOLATION (it rejects pure noise at the chance rate and unblocks the He2(a)*b small-n synergy the hardcode kills) -- but it FAILS on
+the realistic case it was meant to help, the user's WEAK F2, for the SAME fundamental reason #1/#8/#19 failed:
 
   A. PURE NOISE: the null ceiling (~0.16) is ABOVE essentially every real noise-pair ratio, so a
-     pure-noise frame admits only the (1-q) chance rate -- the hard noise-FP gate PASSES.
-     [pinned by ``test_pure_noise_ratios_below_null_ceiling``]
+     pure-noise frame admits only the (1-q) chance rate -- the hard noise-FP gate PASSES. [pinned by ``test_pure_noise_ratios_below_null_ceiling``]
 
   B. WEAK F2 (``0.2*a**2/b + log(c*2)*sin(d/3)``): the cross-mix pairs (a,c)/(b,c) carry the
-     DOMINANT MONOTONE predictor ``c`` smuggled across the pair boundary, so their best-1D-summary
-     ratio sits FAR above the noise ceiling -- indistinguishable from genuine synergy. The null bar
-     ADMITS the cross-mix, repeating #1's failure mode. No MI-threshold separates them.
-     [pinned by ``test_weak_f2_crossmix_ratio_clears_null_ceiling``]
+     DOMINANT MONOTONE predictor ``c`` smuggled across the pair boundary, so their best-1D-summary ratio sits FAR above the noise ceiling -- indistinguishable from
+     genuine synergy. The null bar ADMITS the cross-mix, repeating #1's failure mode. No MI-threshold separates them. [pinned by
+     ``test_weak_f2_crossmix_ratio_clears_null_ceiling``]
 
 These tests use ONLY the shipped ``info_theory`` MI helpers + ``discretization`` (no #5 production
 code exists -- by design). Small fixtures (n<=8000) keep them fast on a RAM-contended box.
@@ -142,11 +137,9 @@ def _real_ratio(X, data, nbins, yc, freqs_y, ia, ib):
 #    isolated mechanism is SOUND: this is the part that is BETTER than #1.
 # ---------------------------------------------------------------------------
 def test_pure_noise_ratios_below_null_ceiling():
-    # Average the admit-rate over a few seeds so the single-draw spread of the pooled
-    # quantile does not make the characterization flaky. The robust, defensible claim is
-    # that the null ceiling REJECTS the MAJORITY of pure-noise pairs (admits a minority
-    # near the chance rate) -- the part of #5 that is genuinely BETTER than a naive bar
-    # lowering. The decisive bench-reject is the weak-F2 wall below, not this leg.
+    # Average the admit-rate over a few seeds so the single-draw spread of the pooled quantile does not make the characterization flaky. The robust, defensible claim
+    # is that the null ceiling REJECTS the MAJORITY of pure-noise pairs (admits a minority near the chance rate) -- the part of #5 that is genuinely BETTER than a
+    # naive bar lowering. The decisive bench-reject is the weak-F2 wall below, not this leg.
     """Pure noise ratios below null ceiling."""
     n, p = 2000, 12
     rates = []
@@ -160,9 +153,8 @@ def test_pure_noise_ratios_below_null_ceiling():
         admitted = sum(1 for (ia, ib) in pairs if _real_ratio(X, data, nbins, yc, fy, ia, ib) > nq)
         rates.append(admitted / len(pairs))
     mean_rate = float(np.mean(rates))
-    # The MAJORITY of pure-noise pairs are rejected (admit rate well under half). This is
-    # the noise-FP gate working: pure noise is NOT broadly admitted (contrast: the weak-F2
-    # cross-mix below is admitted 100%).
+    # The MAJORITY of pure-noise pairs are rejected (admit rate well under half). This is the noise-FP gate working: pure noise is NOT broadly admitted (contrast: the
+    # weak-F2 cross-mix below is admitted 100%).
     assert (
         mean_rate < 0.25
     ), f"#5 null ceiling admitted a mean {mean_rate:.1%} of pure-noise pairs across seeds -- the noise-FP gate must reject the majority of noise"
@@ -202,8 +194,7 @@ def test_weak_f2_crossmix_ratio_clears_null_ceiling():
         r_genuine_ab > nq and r_genuine_cd > nq
     ), f"weak-F2 genuine ratios (ab={r_genuine_ab:.3f}, cd={r_genuine_cd:.3f}) should clear the null ceiling {nq:.3f}"
     # ... but SO DO ALL the cross-mix pairs -> #5 ADMITS the cross-mix on this seed,
-    # the IRON-RULE failure mode identical to #1. This is the wall: the null bar
-    # (calibrated to the noise floor) cannot reject a cross-mix that carries a real
+    # the IRON-RULE failure mode identical to #1. This is the wall: the null bar (calibrated to the noise floor) cannot reject a cross-mix that carries a real
     # dominant monotone predictor. THIS assertion is the bench-reject characterization.
     assert all(
         r > nq for r in cross_ratios.values()

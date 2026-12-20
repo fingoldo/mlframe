@@ -95,7 +95,8 @@ class TargetOffsetRegressor(RegressorMixin, BaseEstimator):
     def _offset_helps_held_out(self, Z, y, X, even) -> bool:
         """True when the regressor on ``y - offset`` beats the regressor on ``y`` on the odd rows, paired on squared error, at ``offset_alpha`` one-sided.
 
-        The regressors are fitted on the even rows, the rows the selector and beta were fitted on; the odd rows are untouched by selection, so the decision is out-of-sample. Both fits use the same selected features."""
+        The regressors are fitted on the even rows, the rows the selector and beta were fitted on; the odd rows are untouched by selection, so the decision is out-of-sample. Both fits use the same selected features.
+        """
         from scipy.stats import norm
 
         off = self._offset(X)
@@ -116,7 +117,8 @@ class TargetOffsetRegressor(RegressorMixin, BaseEstimator):
 
         The interleaved odd rows cannot show what a drifting target does to a model that must extrapolate: every odd row has its neighbours in the even rows, so a tree model that has memorised
         the level looks as good as the offset one. With time-ordered rows the last block lies beyond the range the models were fitted on, which is where the offset (a linear term, which
-        extrapolates) wins. On shuffled rows the block is one more random hold-out, so it is run at ``offset_alpha / 2``: the two tests together stay under 1.5 ``offset_alpha``."""
+        extrapolates) wins. On shuffled rows the block is one more random hold-out, so it is run at ``offset_alpha / 2``: the two tests together stay under 1.5 ``offset_alpha``.
+        """
         from scipy.stats import norm
 
         held = ~np.asarray(even, dtype=bool)

@@ -1,15 +1,11 @@
 """Shared top-label reliability-diagram binning core.
 
-``CompositeClassificationEstimator.calibration_report`` (classification.py) and
-``diagnostics._bin_top_label_calibration`` (diagnostics.py) both bin the predicted CONFIDENCE
-(max class probability) into equal-width bins and compare mean confidence vs observed accuracy --
-the standard top-label reliability curve + Expected Calibration Error (ECE). Before this module
-existed, the two were independent implementations that could silently drift (a fix to one, e.g. a
-tie-breaking edge case, would not propagate to the other) despite the diagnostics-side docstring
-claiming they "mirror" each other. This module carries the ONE binning implementation; each caller
-resolves its own ``classes`` array (the estimator-backed caller uses ``self.classes_``; the
-standalone plotter, which has no estimator object, derives a proxy from ``np.unique(y_true)``) and
-passes it in.
+``CompositeClassificationEstimator.calibration_report`` (classification.py) and ``diagnostics._bin_top_label_calibration`` (diagnostics.py) both bin the
+predicted CONFIDENCE (max class probability) into equal-width bins and compare mean confidence vs observed accuracy -- the standard top-label reliability
+curve + Expected Calibration Error (ECE). Before this module existed, the two were independent implementations that could silently drift (a fix to one, e.g. a
+tie-breaking edge case, would not propagate to the other) despite the diagnostics-side docstring claiming they "mirror" each other. This module carries the ONE
+binning implementation; each caller resolves its own ``classes`` array (the estimator-backed caller uses ``self.classes_``; the standalone plotter, which has no
+estimator object, derives a proxy from ``np.unique(y_true)``) and passes it in.
 """
 from __future__ import annotations
 

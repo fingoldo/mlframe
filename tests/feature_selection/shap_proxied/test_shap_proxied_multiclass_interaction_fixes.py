@@ -1,14 +1,12 @@
 """Regression sensors for the 2026-06-22 ShapProxiedFS audit round-2 fixes.
 
-Covers L3 (multiclass honest loss), CA1 (monotone corrector), IX2/IX3 (interaction NaN-guard /
-per-row base), T2 (xgb split-feature parse), P1f (empty-sample SU guard), SR1 (NaN argpartition),
-RF1 (full-set random baseline). Each fails on the pre-fix logic and passes post-fix.
+Covers L3 (multiclass honest loss), CA1 (monotone corrector), IX2/IX3 (interaction NaN-guard / per-row base), T2 (xgb split-feature parse), P1f (empty-sample SU
+guard), SR1 (NaN argpartition), RF1 (full-set random baseline). Each fails on the pre-fix logic and passes post-fix.
 
-The GPU-path fixes (T1, the SR1 GPU mirror, T4) were previously asserted NOWHERE, while this docstring's
-"CPU-only ... fixed statically" wording let the file's green status read as coverage of the whole round -- so a
-wrong GPU mirror would ship undetected on every host that does have CUDA. They now have `@pytest.mark.gpu`
-tests at the bottom of this file: they skip on a CPU-only box (which is honest, and visible as a skip rather
-than as absence) and RUN on any CUDA host, including CI runners that have one.
+The GPU-path fixes (T1, the SR1 GPU mirror, T4) were previously asserted NOWHERE, while this docstring's "CPU-only ... fixed statically" wording let the file's
+green status read as coverage of the whole round -- so a wrong GPU mirror would ship undetected on every host that does have CUDA. They now have
+`@pytest.mark.gpu` tests at the bottom of this file: they skip on a CPU-only box (which is honest, and visible as a skip rather than as absence) and RUN on any
+CUDA host, including CI runners that have one.
 """
 
 from __future__ import annotations
@@ -19,10 +17,9 @@ import pytest
 
 # ---------------------------------------------------------------------------------------------- L3
 def test_multiclass_logloss_from_proba_matrix():
-    """A >2-class holdout must route to multiclass log-loss from the full (n, C) probability matrix
-    instead of the binary closed form. Pre-fix ``_loss_from_predictions`` only handled a 1-D positive-
-    class vector + ``log_loss(labels=[0,1])`` / ``brier_score_loss``, which is silently-wrong or raises
-    on 3 classes."""
+    """A >2-class holdout must route to multiclass log-loss from the full (n, C) probability matrix instead of the binary closed form. Pre-fix
+    ``_loss_from_predictions`` only handled a 1-D positive-class vector + ``log_loss(labels=[0,1])`` / ``brier_score_loss``, which is silently-wrong or raises on 3
+    classes."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate._shap_proxy_loss import (
         _loss_from_predictions,
     )
@@ -68,9 +65,8 @@ def test_multiclass_ovr_auc_from_proba_matrix():
 
 
 def test_classification_proba_returns_full_matrix_for_multiclass():
-    """The proba extractor must return the full (n, C) matrix for a >2-class fit (so the loss layer can
-    score multiclass) and the positive-class column for a binary fit. Pre-fix it hard-indexed ``[:, 1]``
-    (binary-only)."""
+    """The proba extractor must return the full (n, C) matrix for a >2-class fit (so the loss layer can score multiclass) and the positive-class column for a binary
+    fit. Pre-fix it hard-indexed ``[:, 1]`` (binary-only)."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate._shap_proxy_loss import (
         _classification_proba,
     )
@@ -88,10 +84,9 @@ def test_classification_proba_returns_full_matrix_for_multiclass():
 
 # --------------------------------------------------------------------------------------------- CA1
 def test_corrector_never_inverts_proxy_order():
-    """The bias corrector must never invert the raw proxy ordering (the docstring's 'never worse'
-    guarantee). With anchors where honest loss DECREASES as proxy INCREASES (an inverting relation), the
-    fit would learn a negative proxy response; the order-guard must reject it and fall back to identity,
-    so the corrector's predicted ranking stays positively correlated with the proxy."""
+    """The bias corrector must never invert the raw proxy ordering (the docstring's 'never worse' guarantee). With anchors where honest loss DECREASES as proxy
+    INCREASES (an inverting relation), the fit would learn a negative proxy response; the order-guard must reject it and fall back to identity, so the corrector's
+    predicted ranking stays positively correlated with the proxy."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_calibrate import fit_proxy_corrector
 
     rng = np.random.default_rng(0)
@@ -185,10 +180,8 @@ def test_broadcast_base_scalar_and_per_row():
 
 # ----------------------------------------------------------------------------------------------- T2
 def test_resolve_split_feature_does_not_lstrip_all_f():
-    """``_resolve_split_feature`` must strip only the single positional ``f`` prefix (``^f\\d+$``), not all
-    leading 'f' chars, and must raise on a feature name missing from a provided fmap. Pre-fix
-    ``int(str(sp).lstrip('f'))`` would silently mis-parse and the missing-key case fell back to a
-    positional parse."""
+    """``_resolve_split_feature`` must strip only the single positional ``f`` prefix (``^f\\d+$``), not all leading 'f' chars, and must raise on a feature name missing
+    from a provided fmap. Pre-fix ``int(str(sp).lstrip('f'))`` would silently mis-parse and the missing-key case fell back to a positional parse."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap import _resolve_split_feature
 
     assert _resolve_split_feature("f12", None) == 12
@@ -204,8 +197,7 @@ def test_resolve_split_feature_does_not_lstrip_all_f():
 
 # ---------------------------------------------------------------------------------------------- P1f
 def test_pairwise_su_edges_empty_samples_no_zero_division():
-    """The njit pairwise-SU kernel must return early (no edges) on a zero-sample matrix instead of
-    dividing by ``n_samples`` (P1f). Exercises the guard directly."""
+    """The njit pairwise-SU kernel must return early (no edges) on a zero-sample matrix instead of dividing by ``n_samples`` (P1f). Exercises the guard directly."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_cluster_su import _pairwise_su_edges
 
     bins_packed = np.zeros((3, 0), dtype=np.int32)
@@ -221,9 +213,8 @@ def test_pairwise_su_edges_empty_samples_no_zero_division():
 
 # ---------------------------------------------------------------------------------------------- SR1
 def test_subsetrank_nan_loss_never_selected_as_top():
-    """A NaN proxy loss (degenerate single-class slice) must never be argpartition-selected as 'top'
-    (lowest); non-finite losses are mapped to +inf so they sink. Pre-fix argpartition ordering with NaN
-    was undefined and could surface a NaN subset as the winner."""
+    """A NaN proxy loss (degenerate single-class slice) must never be argpartition-selected as 'top' (lowest); non-finite losses are mapped to +inf so they sink.
+    Pre-fix argpartition ordering with NaN was undefined and could surface a NaN subset as the winner."""
     from mlframe.feature_selection.shap_proxied_fs import _shap_proxy_subsetrank as sr
 
     n, f = 40, 4
@@ -253,9 +244,8 @@ def test_subsetrank_nan_loss_never_selected_as_top():
 
 # ---------------------------------------------------------------------------------------------- RF1
 def test_refine_random_baseline_skipped_when_winner_is_full_set():
-    """The winner's-curse random baseline is meaningful only when the winner is strictly smaller than the
-    full feature set (k < f): at k >= f a same-size random sample would BE the full set, a tautological
-    baseline. Pre-fix ``k = min(k, f)`` always produced a baseline even at k == f."""
+    """The winner's-curse random baseline is meaningful only when the winner is strictly smaller than the full feature set (k < f): at k >= f a same-size random sample
+    would BE the full set, a tautological baseline. Pre-fix ``k = min(k, f)`` always produced a baseline even at k == f."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate._shap_proxy_refine import (
         _random_baseline_is_meaningful,
     )
@@ -265,20 +255,17 @@ def test_refine_random_baseline_skipped_when_winner_is_full_set():
     assert _random_baseline_is_meaningful(0, 10) is False
 
 
-# ------------------------------------------------------------------------------------- GPU mirrors
-# These were "fixed statically and cannot be executed on this box" -- true of the box, not of the fix. A
-# CPU-only developer machine is a reason for the tests to SKIP, not a reason for them not to exist: the mirror
-# is a separate implementation and can drift from the CPU original in exactly the way an audit round is meant
-# to catch.
+# ------------------------------------------------------------------------------------- GPU mirrors These were "fixed statically and cannot be executed on this
+# box" -- true of the box, not of the fix. A CPU-only developer machine is a reason for the tests to SKIP, not a reason for them not to exist: the mirror is a
+# separate implementation and can drift from the CPU original in exactly the way an audit round is meant to catch.
 
 
 @pytest.mark.gpu
 def test_sr1_gpu_mirror_sinks_non_finite_losses_like_the_cpu_path():
     """A NaN loss must never be argpartition-selected as "top" on the GPU path either.
 
-    `argpartition` ordering is undefined in the presence of NaN, so a degenerate single-class slice producing a
-    NaN loss could be picked as the BEST candidate. Both implementations map non-finite to +inf first; this
-    asserts the GPU one does, against the CPU one as the oracle.
+    `argpartition` ordering is undefined in the presence of NaN, so a degenerate single-class slice producing a NaN loss could be picked as the BEST candidate. Both
+    implementations map non-finite to +inf first; this asserts the GPU one does, against the CPU one as the oracle.
     """
     cp = pytest.importorskip("cupy")
 
@@ -312,9 +299,8 @@ def test_gpu_subset_scan_agrees_with_the_cpu_scan_on_the_same_input():
     from mlframe.feature_selection.shap_proxied_fs import _shap_proxy_gpu
 
     # The mirror's non-finite guard must be present in the DEVICE path, not only the host one. Structural:
-    # reaching it needs CUDA plus an input that actually produces a non-finite SR1 entry, and the guard's
-    # whole job is that such an entry never leaves the kernel -- so on a healthy input the two paths agree
-    # whether or not it is there.
+    # reaching it needs CUDA plus an input that actually produces a non-finite SR1 entry, and the guard's whole job is that such an entry never leaves the kernel --
+    # so on a healthy input the two paths agree whether or not it is there.
     from tests._source_ast import called_names, module_ast
 
     calls = called_names(module_ast(_shap_proxy_gpu))

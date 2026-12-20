@@ -1,24 +1,20 @@
-"""Transforms registry carved out of
-``mlframe.training.composite_transforms``.
+"""Transforms registry carved out of ``mlframe.training.composite_transforms``.
 
 Builds the ``_TRANSFORMS_REGISTRY`` dict mapping transform name -> :class:`Transform`. The four functional clusters (simple / linear / nonlinear / unary) define the underlying fit/forward/inverse/domain functions; this module wires them into the public registry.
 
 Imported by the parent AFTER all four functional siblings load (init-order matters: the registry literal references every per-transform function by binding-resolution at module-import time).
 
-Bound back into the parent's namespace via re-export at the parent's
-module bottom so historical
-``from mlframe.training.composite_transforms import _TRANSFORMS_REGISTRY`` resolves.
+Bound back into the parent's namespace via re-export at the parent's module bottom so historical ``from mlframe.training.composite_transforms import
+_TRANSFORMS_REGISTRY`` resolves.
 """
 
 from __future__ import annotations
 
 import threading
 
-# Parent's ``Transform`` dataclass + TAG_* sentinel constants live in
-# ``composite_transforms.py``, which imports this sibling at its bottom
-# AFTER defining Transform + the TAG constants. The static cycle is
-# whitelisted in ``tests/test_meta/test_no_import_cycles.py`` (same
-# pattern as ``_composite_transforms_linear`` / ``_nonlinear``).
+# Parent's ``Transform`` dataclass + TAG_* sentinel constants live in ``composite_transforms.py``, which imports this sibling at its bottom AFTER defining
+# Transform + the TAG constants. The static cycle is whitelisted in ``tests/test_meta/test_no_import_cycles.py`` (same pattern as ``_composite_transforms_linear``
+# / ``_nonlinear``).
 from ._transform_base import (
     TAG_CORE,
     TAG_EXTENDED,
@@ -119,9 +115,8 @@ from .unary import (
     yeo_johnson_y_inverse as _yj_y_inverse_raw,
 )
 
-# Pre-build per-unary adapters (cheap, done once at import). The 5th element
-# is the fitted-params-aware domain adapter (``None`` for transforms whose
-# params-free domain is exact); only ``log_y`` needs and keeps it, the others discard it.
+# Pre-build per-unary adapters (cheap, done once at import). The 5th element is the fitted-params-aware domain adapter (``None`` for transforms whose params-free
+# domain is exact); only ``log_y`` needs and keeps it, the others discard it.
 _cbrt_fit, _cbrt_forward, _cbrt_inverse, _cbrt_domain, _ = _make_unary_registry_adapter(
     _cbrt_y_fit_raw,
     _cbrt_y_forward_raw,
@@ -134,11 +129,9 @@ _log_fit_a, _log_forward_a, _log_inverse_a, _log_domain_a, _log_domain_fitted_a 
     _log_y_inverse_raw,
     # log_y_domain is the 2-arg form (y, params); wrap to drop params at fit-time.
     lambda y: _log_y_domain_raw(y),
-    # The pre-fit domain only checks isfinite(y); the TRUE log_y domain is
-    # ``y + offset > 0``, knowable only after ``fit`` sets offset. Without
-    # this hook, screening forwards log() over ``y <= -offset`` rows (silent
-    # NaN T -> biased MI gain) and the wrapper later hard-raises
-    # DomainViolationError on the same rows. Pass the params-aware raw form.
+    # The pre-fit domain only checks isfinite(y); the TRUE log_y domain is ``y + offset > 0``, knowable only after ``fit`` sets offset. Without this hook, screening
+    # forwards log() over ``y <= -offset`` rows (silent NaN T -> biased MI gain) and the wrapper later hard-raises DomainViolationError on the same rows. Pass the
+    # params-aware raw form.
     domain_fitted_fn=_log_y_domain_raw,
 )
 _yj_fit_a, _yj_forward_a, _yj_inverse_a, _yj_domain_a, _ = _make_unary_registry_adapter(
@@ -373,9 +366,8 @@ _TRANSFORMS_REGISTRY: dict[str, Transform] = {
             "Time-ordered exponentially-weighted moving-average residual: T = y - EWMA_k(base) with alpha = 2/(k+1). Captures slow drift / regime persistence beyond a single lag. Caller is responsible for chronological row order at fit and predict; non-finite base values carry the previous EWMA state forward. A predict batch boundary is a state reset: pass the rows preceding the batch as ``history_base`` (or fit with recurrence continuation for a batch that follows train) to score it as the continuation of its prefix."
         ),
         tags=frozenset({TAG_EXTENDED, TAG_REGRESSION}),
-        # EWMA carries state forward across the row sequence; the fit-time
-        # domain filter must run the forward over the full sequence then mask,
-        # so train T near a filtered gap matches predict-time T (see Transform.recurrent).
+        # EWMA carries state forward across the row sequence; the fit-time domain filter must run the forward over the full sequence then mask, so train T near a filtered
+        # gap matches predict-time T (see Transform.recurrent).
         recurrent=True,
     ),
     "rolling_quantile_ratio": Transform(
@@ -388,10 +380,8 @@ _TRANSFORMS_REGISTRY: dict[str, Transform] = {
             "Localised multiplicative residual: T = y / RollingMedian_k(base), with a TRAILING (past-only) window of ``k`` rows and an eps floor derived from train base scale to keep division safe at near-zero rolling medians. Inverse: y_hat = T_hat * RollingMedian_k(base). Like logratio but tracks the LOCAL base level instead of the global scale -- useful when y scales with a windowed median of base rather than the instantaneous value. The trailing window never reads future rows, so the transform is safe in time-ordered deployment; the legacy look-ahead centred window remains available as ``rolling_quantile_ratio_centered``. Params fitted before the mode field existed keep their historical centred behaviour on load. A predict batch boundary is a state reset: pass the rows preceding the batch as ``history_base`` (or fit with recurrence continuation for a batch that follows train) to score it as the continuation of its prefix."
         ),
         tags=frozenset({TAG_EXTENDED, TAG_REGRESSION}),
-        # The rolling median reads neighbouring rows (past rows in trailing
-        # mode); compacting the sequence before the forward would shrink each
-        # window across a filtered gap, so the forward runs full-then-mask
-        # (see Transform.recurrent).
+        # The rolling median reads neighbouring rows (past rows in trailing mode); compacting the sequence before the forward would shrink each window across a filtered
+        # gap, so the forward runs full-then-mask (see Transform.recurrent).
         recurrent=True,
     ),
     "rolling_quantile_ratio_centered": Transform(
@@ -418,9 +408,8 @@ _TRANSFORMS_REGISTRY: dict[str, Transform] = {
         tags=frozenset({TAG_EXTENDED, TAG_REGRESSION}),
         # y-only transform: forward/inverse never read base, so a single spec must be emitted (not one per base) and base-finiteness must not drop y rows.
         requires_base=False,
-        # Fractional-difference weights convolve each row with its lagged
-        # predecessors; a compacted gap would re-align the weight tail onto the
-        # wrong rows, so the forward runs full-then-mask (see Transform.recurrent).
+        # Fractional-difference weights convolve each row with its lagged predecessors; a compacted gap would re-align the weight tail onto the wrong rows, so the forward
+        # runs full-then-mask (see Transform.recurrent).
         recurrent=True,
     ),
     # Unary y-only transforms. ``requires_base=False`` tells the wrapper to skip base-column extraction, and the base is unused by forward/inverse here.
@@ -596,8 +585,7 @@ _TRANSFORMS_REGISTRY: dict[str, Transform] = {
     # multiplicative-jump dynamics (``reciprocal_residual``), and two multi-base variants (``geometric_mean_residual``, ``pairwise_interaction_residual``).
 }
 
-# Second half of the registry (newer G2-G8 transforms) lives in the sibling below,
-# carved out to keep this module under the 1k-LOC ceiling.
+# Second half of the registry (newer G2-G8 transforms) lives in the sibling below, carved out to keep this module under the 1k-LOC ceiling.
 from ._registry_extended import _TRANSFORMS_REGISTRY_EXTENDED
 
 # The Box-Cox adapter is built once, in the sibling that registers it; re-exported here for transforms/__init__.py.

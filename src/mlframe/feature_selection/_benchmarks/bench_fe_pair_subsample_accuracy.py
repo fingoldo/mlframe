@@ -1,26 +1,18 @@
 """Benchmark: does subsampling rows in check_prospective_fe_pairs lose accuracy?
 
-CRITICAL #2 follow-up. After the memory dispatcher (which avoids the OOM crash by
-falling back to recompute-from-metadata at full n), the user asked whether
-subsampling rows for the MI sweep is also safe -- subsampling would drop the
-buffer memory linearly with sample size, which on n=4M means 200k subsample is
-20x smaller buffer than full n.
+CRITICAL #2 follow-up. After the memory dispatcher (which avoids the OOM crash by falling back to recompute-from-metadata at full n), the user asked whether
+subsampling rows for the MI sweep is also safe -- subsampling would drop the buffer memory linearly with sample size, which on n=4M means 200k subsample is 20x
+smaller buffer than full n.
 
-The risk is statistical: MI estimates on smaller n are noisier, so the survivor
-ranking under subsample may disagree with the full-n ranking. This bench drives
-the function at several sample sizes against a synthetic dataset with KNOWN
-engineered features (so we can grade against ground-truth) and reports per
-sample size:
+The risk is statistical: MI estimates on smaller n are noisier, so the survivor ranking under subsample may disagree with the full-n ranking. This bench drives
+the function at several sample sizes against a synthetic dataset with KNOWN engineered features (so we can grade against ground-truth) and reports per sample
+size:
 
-- ``jaccard_top_k``: Jaccard of (transformations_pair, bin_func_name) survivor
-  sets between the subsampled run and the full-n reference; 1.0 = identical
+- ``jaccard_top_k``: Jaccard of (transformations_pair, bin_func_name) survivor sets between the subsampled run and the full-n reference; 1.0 = identical
   survivor choice.
-- ``best_winner_match``: 1 if the single best survivor at subsample matches
-  the full-n best; 0 otherwise. The single most-important survivor is what
-  MRMR ends up appending to ``data`` -- if this disagrees, downstream feature
-  ordering shifts.
-- ``ground_truth_hit``: 1 if the synthetic ground-truth pair is in the
-  recommended set; 0 otherwise. Sanity check against drift to spurious pairs.
+- ``best_winner_match``: 1 if the single best survivor at subsample matches the full-n best; 0 otherwise. The single most-important survivor is what MRMR ends
+  up appending to ``data`` -- if this disagrees, downstream feature ordering shifts.
+- ``ground_truth_hit``: 1 if the synthetic ground-truth pair is in the recommended set; 0 otherwise. Sanity check against drift to spurious pairs.
 - ``wall_time_s``: walltime per run.
 
 Output: CSV in ``_results/`` next to the other FE benchmark logs.
@@ -57,16 +49,14 @@ from mlframe.feature_selection.filters.discretization import discretize_array
 def _build_synthetic(n: int, seed: int = 0, noise_scale: float = 1.0) -> tuple[pd.DataFrame, np.ndarray]:
     """Build n-row data with several competing engineered-pair signals + noise.
 
-    Three pair signals of comparable but different strength so the survivor
-    ranking is INFORMATIVE (not just "the one good signal beats noise"):
+    Three pair signals of comparable but different strength so the survivor ranking is INFORMATIVE (not just "the one good signal beats noise"):
 
     - (a, b) via multiply  -- strongest
     - (c, d) via add  -- medium
     - (a, c) via divide  -- weak
 
-    The target combines all three with Gaussian noise of ``noise_scale``;
-    higher noise = noisier per-sample MI estimates = harder for small
-    subsamples to recover the full-n ranking.
+    The target combines all three with Gaussian noise of ``noise_scale``; higher noise = noisier per-sample MI estimates = harder for small subsamples to recover
+    the full-n ranking.
     """
     rng = np.random.default_rng(seed)
     df = pd.DataFrame(
@@ -112,9 +102,8 @@ def _prepare_inputs(df: pd.DataFrame, target: np.ndarray, nbins: int = 4):
 def _extract_survivor_configs(res: dict) -> list[tuple]:
     """Flatten res into a sorted, comparable list of survivor configs.
 
-    Strips the ephemeral buffer index ``i`` from each (transformations_pair,
-    bin_func_name, i) tuple so the same pair / binary combo is identifiable
-    across runs that hit different buffer positions.
+    Strips the ephemeral buffer index ``i`` from each (transformations_pair, bin_func_name, i) tuple so the same pair / binary combo is identifiable across runs
+    that hit different buffer positions.
     """
     out = []
     for raw_pair, (this_pair_features, _vals, _cols, _nbins, _msgs) in res.items():
@@ -127,8 +116,7 @@ def _extract_survivor_configs(res: dict) -> list[tuple]:
 
 
 def _run_one(n_eff: int, full_df: pd.DataFrame, full_target: np.ndarray, *, unary_preset: str, binary_preset: str, prospective_pairs: dict, seed: int = 42):
-    """Run check_prospective_fe_pairs on a sampled subset of size n_eff and return
-    (survivor_set, wall_time_s)."""
+    """Run check_prospective_fe_pairs on a sampled subset of size n_eff and return (survivor_set, wall_time_s)."""
     if n_eff < len(full_df):
         rng = np.random.default_rng(seed)
         idx = np.sort(rng.choice(len(full_df), size=n_eff, replace=False))
@@ -222,8 +210,7 @@ def main():
             jacc = _jaccard(full_survivors, sub_survivors)
             jacc_loose = _jaccard(list(full_pairs_with_bins), list(sub_pairs_with_bins))
             best_match = 1 if (full_survivors and sub_survivors and full_survivors[0] == sub_survivors[0]) else 0
-            # Ground-truth: the (a, b) pair via multiply is the strongest synthetic signal;
-            # for the (a, b)-keyed entry, the binary func should be "multiply".
+            # Ground-truth: the (a, b) pair via multiply is the strongest synthetic signal; for the (a, b)-keyed entry, the binary func should be "multiply".
             gt_hit = 1 if any(s[0] == (0, 1) and s[1][1] == "multiply" for s in sub_survivors) else 0
             row = {
                 "trial_seed": trial_seed,

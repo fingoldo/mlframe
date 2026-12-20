@@ -1,9 +1,8 @@
 """Components that share one fitted pre-pipeline must have each fold's slices transformed once, not once per component.
 
-Every component built from one strategy holds the same fitted ``pre_pipeline`` object, and the OOF loops re-ran the same
-transform over the same fold slices for each of them: on the composite integration suite half of all transform calls
-repeated an earlier one. The pair is now cached per fold for fitted pipelines; unfitted ones are fold-fit clones and are
-never shared.
+Every component built from one strategy holds the same fitted ``pre_pipeline`` object, and the OOF loops re-ran the same transform over the same fold slices for
+each of them: on the composite integration suite half of all transform calls repeated an earlier one. The pair is now cached per fold for fitted pipelines;
+unfitted ones are fold-fit clones and are never shared.
 """
 
 from __future__ import annotations

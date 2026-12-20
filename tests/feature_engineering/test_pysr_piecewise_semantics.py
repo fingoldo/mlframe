@@ -1,9 +1,8 @@
 """Sensor for W5 PySR sympy-mappings semantic fix.
 
-`safe_log` / `safe_sqrt` / `harmonic_mean` / `xlogy` at train time run inside Julia and return
-NaN for out-of-domain inputs. The legacy sympy mappings used ``sp.log(sp.Abs(x) + 1e-9)`` style
-substitutes that returned finite values at predict time, so a model trained on Julia's NaN-out
-semantics saw a DIFFERENT function at predict time on negative / zero inputs. Closes A2 P2.
+`safe_log` / `safe_sqrt` / `harmonic_mean` / `xlogy` at train time run inside Julia and return NaN for out-of-domain inputs. The legacy sympy mappings used
+``sp.log(sp.Abs(x) + 1e-9)`` style substitutes that returned finite values at predict time, so a model trained on Julia's NaN-out semantics saw a DIFFERENT
+function at predict time on negative / zero inputs. Closes A2 P2.
 
 The Piecewise replacements faithfully replicate the Julia branches: in-domain -> finite math;
 out-of-domain -> NaN (or the natural extension for safe_sqrt, which uses the absolute value).

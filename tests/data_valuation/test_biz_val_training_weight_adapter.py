@@ -1,10 +1,9 @@
 """biz_val + scale tests for ``training_sample_weight_from_valuation`` -- the end-to-end KNN-Shapley ->
 sample_weight adapter wired to the ``_setup_sample_weight`` choke point.
 
-Every biz_val here uses a genuine THREE-WAY split (train / val / test): label noise is injected only
-into TRAIN, valuation is computed against VAL (never TEST, never a train-derived proxy), the resulting
-weights are applied to TRAIN, and the downstream metric is measured on TEST -- the honest OOF discipline
-this module's docstring requires of its callers.
+Every biz_val here uses a genuine THREE-WAY split (train / val / test): label noise is injected only into TRAIN, valuation is computed against VAL (never TEST,
+never a train-derived proxy), the resulting weights are applied to TRAIN, and the downstream metric is measured on TEST -- the honest OOF discipline this
+module's docstring requires of its callers.
 """
 
 from __future__ import annotations
@@ -34,9 +33,8 @@ def _three_way_noisy_bed(n=3000, flip_frac=0.12, seed=0):
 
 
 def test_biz_val_val_computed_weights_improve_held_out_test_auc():
-    """Weights computed from KNN-Shapley valuation against VAL (label noise injected only into TRAIN)
-    beat unweighted training when evaluated on a genuinely held-out TEST split -- TEST is never touched
-    by the valuation step itself."""
+    """Weights computed from KNN-Shapley valuation against VAL (label noise injected only into TRAIN) beat unweighted training when evaluated on a genuinely held-out
+    TEST split -- TEST is never touched by the valuation step itself."""
     from sklearn.metrics import roc_auc_score
     from xgboost import XGBClassifier
 
@@ -58,9 +56,8 @@ def test_biz_val_val_computed_weights_improve_held_out_test_auc():
 
 
 def test_biz_val_weights_never_read_test_labels_or_features():
-    """A test-set that would flip the valuation result if leaked in (test relabeled to look like flipped
-    train rows) produces IDENTICAL weights whether or not that test set even exists -- proof the
-    adapter's output depends only on (X_train, y_train, X_val, y_val)."""
+    """A test-set that would flip the valuation result if leaked in (test relabeled to look like flipped train rows) produces IDENTICAL weights whether or not that
+    test set even exists -- proof the adapter's output depends only on (X_train, y_train, X_val, y_val)."""
     from mlframe.data_valuation import training_sample_weight_from_valuation
 
     X_train, y_train_noisy, X_val, y_val, X_test, _y_test = _three_way_noisy_bed(seed=1)
@@ -81,8 +78,7 @@ def test_scale_valuation_work_bounded_past_the_subsample_cap(monkeypatch):
     """At n_train=300k with max_valued_rows=5000, the quadratic knn_shapley valuation only ever sees the 5000-row
     subsample; the full training set is reached only through the linear propagation step.
 
-    Asserted through call shapes rather than wall-clock: the valuation call's train side is exactly the cap,
-    and the propagation call covers every training row.
+    Asserted through call shapes rather than wall-clock: the valuation call's train side is exactly the cap, and the propagation call covers every training row.
     """
     from mlframe.data_valuation import _training_weight_adapter as adapter
     from mlframe.data_valuation import training_sample_weight_from_valuation

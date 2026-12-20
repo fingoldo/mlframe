@@ -6,17 +6,12 @@ predict_from_models on a linear (or ridge / sgd) model failed with::
     names should match those that were passed during fit.
     Feature names unseen at fit time: - text_col
 
-The linear-family models wrap their fitted estimator in a sklearn
-Pipeline (imputer + scaler) exposed as ``model_obj.pre_pipeline``.
-predict_from_models routed input through ``pre_pipeline.transform()``
-BEFORE applying the per-model feature_names_in_ subset, so text/
-embedding columns reached the pre_pipeline's own input-feature checker
-and tripped sklearn's "Feature names unseen at fit time" validation.
+The linear-family models wrap their fitted estimator in a sklearn Pipeline (imputer + scaler) exposed as ``model_obj.pre_pipeline``. predict_from_models routed
+input through ``pre_pipeline.transform()`` BEFORE applying the per-model feature_names_in_ subset, so text/ embedding columns reached the pre_pipeline's own
+input-feature checker and tripped sklearn's "Feature names unseen at fit time" validation.
 
-The fix reorders the two steps: subset by per-model expected features
-FIRST (preferring pre_pipeline.feature_names_in_ when available so we
-see the raw input the pre_pipeline expects), then run
-pre_pipeline.transform on the cleaned frame.
+The fix reorders the two steps: subset by per-model expected features FIRST (preferring pre_pipeline.feature_names_in_ when available so we see the raw input
+the pre_pipeline expects), then run pre_pipeline.transform on the cleaned frame.
 """
 
 from __future__ import annotations

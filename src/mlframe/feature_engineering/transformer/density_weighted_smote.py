@@ -63,9 +63,8 @@ def _density_weighted_smote_synthesize(X_minority: np.ndarray, n_synthetic: int,
     weights = weights / weights.sum()  # normalize to probability distribution
     rng = np.random.default_rng(seed)
     src = rng.choice(n_min, size=n_synthetic, p=weights)
-    # Draw (nbr, alpha) in the exact per-iteration order the PCG64 stream produced them (alpha truncated to
-    # float32 to mirror the legacy float32 store-rounding), then hoist the gather + convex interpolation into a
-    # single vectorized pass. Bit-identical to the row loop; ~1.4x faster on the synthesize step.
+    # Draw (nbr, alpha) in the exact per-iteration order the PCG64 stream produced them (alpha truncated to float32 to mirror the legacy float32 store-rounding), then
+    # hoist the gather + convex interpolation into a single vectorized pass. Bit-identical to the row loop; ~1.4x faster on the synthesize step.
     nbr = np.empty(n_synthetic, dtype=np.int64)
     alpha = np.empty(n_synthetic, dtype=np.float32)
     for i in range(n_synthetic):

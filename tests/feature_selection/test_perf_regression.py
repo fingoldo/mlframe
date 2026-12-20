@@ -79,9 +79,8 @@ def _build_mi_inputs(n: int = 10_000, nbins: int = 5, seed: int = 0):
 def test_perf_screen_n1000_under_threshold():
     """``screen_predictors`` on n=1000, m=10 (8 noise + 2 signal). Warm-cache run must stay below the regression threshold.
 
-    Observed warm time on dev box: ~15-20ms (numba dispatchers already cached). Cold-process first call is ~12s
-    (numba JIT). Threshold: 5.0s — well above warm baseline, well below cold-JIT cost. The intent is to catch
-    >2x slowdowns on the warm path, not to gate JIT compile time.
+    Observed warm time on dev box: ~15-20ms (numba dispatchers already cached). Cold-process first call is ~12s (numba JIT). Threshold: 5.0s — well above warm
+    baseline, well below cold-JIT cost. The intent is to catch >2x slowdowns on the warm path, not to gate JIT compile time.
     """
     from mlframe.feature_selection.filters.screen import screen_predictors
 
@@ -270,9 +269,8 @@ def test_perf_mi_direct_gpu_at_n100k():
         npermutations=10,
     )
 
-    # Time CPU. ``N_PERMS=500`` chosen to amortise the per-permutation host-device sync overhead of the
-    # unbatched ``mi_direct_gpu`` — at lower N the sync dominates and observed speedup drops to ~1.3x.
-    # Calibrated on dev box: ~3-4x speedup at N=500 (1.5s CPU vs 0.4s GPU).
+    # Time CPU. ``N_PERMS=500`` chosen to amortise the per-permutation host-device sync overhead of the unbatched ``mi_direct_gpu`` — at lower N the sync dominates
+    # and observed speedup drops to ~1.3x. Calibrated on dev box: ~3-4x speedup at N=500 (1.5s CPU vs 0.4s GPU).
     N_PERMS = 500
     def _synchronize_device():
         """Kernel launches are asynchronous: stop the timer only after the device has finished."""
@@ -300,28 +298,16 @@ def test_perf_mi_direct_gpu_at_n100k():
 
     speedup = t_cpu / max(t_gpu, 1e-6)
     # Floor history:
-    # - iter126 (2026-05-21): 1.5x -> 1.05x. CPU mi_direct sequential
-    #   path swapped @njit np.random.shuffle (3.7 ms/call) for an
-    #   inline LCG Fisher-Yates (~0.6 ms/call -- 6x faster), so GPU's
-    #   n=100k advantage dropped from ~3-10x to ~1.2-1.4x.
-    # - iter143 (2026-05-21): 1.05x -> 0.7x. compute_mi_from_classes
-    #   rewrite (indexed range loop + on-the-fly freq calc) gave the
-    #   shared MI-from-classes kernel another ~25% CPU win; GPU and
-    #   CPU now run within 30% of each other at n=100k. The GPU still
-    #   wins at n>=200k where the per-perm work dominates dispatch +
-    #   H2D overhead.
-    # Hard floor: catastrophic GPU regression (kernel decompile, H2D
-    # sync storm) lands speedup at <0.02x. Below that, the GPU path is
-    # broken regardless of CPU baseline. Soft sensor (xfail) for the
-    # 0.02-0.7x band absorbs shared-GPU / low-end-GPU machines where
-    # the CPU acceleration baseline simply outpaces this GPU at n=100k
-    # (the GPU still wins at n>=200k -- gated by other perf tests).
-    # 2026-05-31: 0.1x -> 0.02x. GTX 1050 Ti (4 GB Pascal, smallest
-    # gen-6 GPU) shows ~0.06x under concurrent test-suite load: CPU
-    # baseline runs ~90 ms while a contended dev-box GPU spends most
-    # of the 1.5 s budget on H2D sync rather than the kernel itself.
-    # The 0.1x floor was calibrated on idle dev-box; the iter126/143
-    # CPU optimisations + shared-GPU contention put parity well below.
+    # - iter126 (2026-05-21): 1.5x -> 1.05x. CPU mi_direct sequential path swapped @njit np.random.shuffle (3.7 ms/call) for an inline LCG Fisher-Yates (~0.6 ms/call
+    #   -- 6x faster), so GPU's n=100k advantage dropped from ~3-10x to ~1.2-1.4x.
+    # - iter143 (2026-05-21): 1.05x -> 0.7x. compute_mi_from_classes rewrite (indexed range loop + on-the-fly freq calc) gave the shared MI-from-classes kernel
+    #   another ~25% CPU win; GPU and CPU now run within 30% of each other at n=100k. The GPU still wins at n>=200k where the per-perm work dominates dispatch + H2D
+    #   overhead.
+    # Hard floor: catastrophic GPU regression (kernel decompile, H2D sync storm) lands speedup at <0.02x. Below that, the GPU path is broken regardless of CPU
+    # baseline. Soft sensor (xfail) for the 0.02-0.7x band absorbs shared-GPU / low-end-GPU machines where the CPU acceleration baseline simply outpaces this GPU at
+    # n=100k (the GPU still wins at n>=200k -- gated by other perf tests). 2026-05-31: 0.1x -> 0.02x. GTX 1050 Ti (4 GB Pascal, smallest gen-6 GPU) shows ~0.06x under
+    # concurrent test-suite load: CPU baseline runs ~90 ms while a contended dev-box GPU spends most of the 1.5 s budget on H2D sync rather than the kernel itself.
+    # The 0.1x floor was calibrated on idle dev-box; the iter126/143 CPU optimisations + shared-GPU contention put parity well below.
     assert speedup >= 0.02, (
         f"GPU mi_direct CATASTROPHICALLY slow vs CPU at n=100k "
         f"(speedup={speedup:.2f}x, floor 0.02x). Likely a kernel "
@@ -348,9 +334,8 @@ def test_perf_mi_direct_gpu_at_n100k():
 def test_perf_discretize_array_n100k_under_50ms():
     """``discretize_array(x, nbins=20, method='quantile')`` warm dispatch must finish in <50ms on n=100_000.
 
-    Observed warm time on dev box: ~6ms (the non-njit numpy fast path: np.percentile + np.searchsorted).
-    Threshold 50ms = ~8x observed; catches algorithmic regressions while absorbing CI jitter and cold dtype
-    dispatch on first call within a fresh process.
+    Observed warm time on dev box: ~6ms (the non-njit numpy fast path: np.percentile + np.searchsorted). Threshold 50ms = ~8x observed; catches algorithmic
+    regressions while absorbing CI jitter and cold dtype dispatch on first call within a fresh process.
     """
     from mlframe.feature_selection.filters.discretization import discretize_array
 

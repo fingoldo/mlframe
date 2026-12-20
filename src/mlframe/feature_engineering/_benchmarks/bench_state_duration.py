@@ -34,8 +34,7 @@ if __name__ == "__main__":
         n_rows = n_entities * n_periods
         print(f"rows={n_rows:>9,} entities={n_entities:>7,} -> {wall * 1000:9.2f} ms total, {wall / n_calls * 1000:8.4f} ms/call")
 
-    # activation_count path shares the same fused kernel (computed unconditionally, just not surfaced by
-    # default), so its cost is confirmed here rather than assumed.
+    # activation_count path shares the same fused kernel (computed unconditionally, just not surfaced by default), so its cost is confirmed here rather than assumed.
     for n_entities, n_periods, n_calls in [(1_000, 20, 50), (100_000, 20, 5)]:
         t0 = time.perf_counter()
         _run(n_entities, n_periods, n_calls, include_activation_count=True)

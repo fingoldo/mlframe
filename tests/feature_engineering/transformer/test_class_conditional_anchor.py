@@ -1,6 +1,5 @@
-"""Unit coverage for ``compute_class_conditional_anchor_attention`` (K-means anchors fit
-separately on positive/negative rows; per-row softmax-similarity features). No dedicated unit
-test existed for this module.
+"""Unit coverage for ``compute_class_conditional_anchor_attention`` (K-means anchors fit separately on positive/negative rows; per-row softmax-similarity
+features). No dedicated unit test existed for this module.
 """
 
 from __future__ import annotations
@@ -56,8 +55,7 @@ def test_mass_pos_bounded_in_unit_interval():
 
 def test_mass_pos_separates_query_rows_by_true_class():
     """Sanity: queries drawn from the POSITIVE class distribution should show, on average, higher
-    mass_pos than queries drawn from the NEGATIVE class distribution -- confirms the anchors
-    actually encode real class-conditional structure, not noise."""
+    mass_pos than queries drawn from the NEGATIVE class distribution -- confirms the anchors actually encode real class-conditional structure, not noise."""
     X_train, y_train = _make_binary_data(n=400, seed=0)
     X_query, y_query = _make_binary_data(n=100, seed=3)
 

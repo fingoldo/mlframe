@@ -97,4 +97,10 @@ def decompress_bounded(data: bytes) -> bytes:
     declared = zstd.frame_content_size(data)
     if declared >= 0 and declared != zstd.CONTENTSIZE_UNKNOWN and declared > limit:
         raise DecompressedSizeError(f"zstd frame declares {declared} decompressed bytes, over the {limit} ceiling ({MAX_DECOMPRESSED_ENV})")
-    return bytes(dctx.decompress(data, max_output_size=limit))
+    try:
+        return bytes(dctx.decompress(data, max_output_size=limit))
+    except zstd.ZstdError as exc:
+        # A frame with no declared content size skips the pre-check above; zstandard then reports the overflow as a plain ZstdError.
+        if declared < 0 or declared == zstd.CONTENTSIZE_UNKNOWN:
+            raise DecompressedSizeError(f"zstd frame (undeclared size) failed to decompress within the {limit} ceiling ({MAX_DECOMPRESSED_ENV}): {exc}") from exc
+        raise

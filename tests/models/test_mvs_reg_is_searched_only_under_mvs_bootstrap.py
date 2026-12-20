@@ -1,15 +1,13 @@
 """`mvs_reg` was commented out of the CatBoost search space while `MVS` stayed in `bootstrap_type`.
 
-CatBoost accepts `mvs_reg` only when `bootstrap_type` is `MVS` — it balances importance against
-Bernoulli sampling in the MVS denominator — and passing it under any other bootstrap raises. The
-parameter had been commented out entirely rather than gated, so the tuner explored MVS bootstrapping
-with its one tuning knob pinned at CatBoost's default for every trial.
+CatBoost accepts `mvs_reg` only when `bootstrap_type` is `MVS` — it balances importance against Bernoulli sampling in the MVS denominator — and passing it under
+any other bootstrap raises. The parameter had been commented out entirely rather than gated, so the tuner explored MVS bootstrapping with its one tuning knob
+pinned at CatBoost's default for every trial.
 
 It is enabled here through the mechanism the file already uses for exactly this shape:
-`drop_if_not_rules` deletes a field whenever its condition does NOT hold, which is how
-`bagging_temperature` is kept to Bayesian bootstrap only. The failure mode of getting this wrong is
-loud rather than silent — CatBoost raises on the offending trial — but it would raise on most trials,
-so both directions are pinned below.
+`drop_if_not_rules` deletes a field whenever its condition does NOT hold, which is how `bagging_temperature` is kept to Bayesian bootstrap only. The failure
+mode of getting this wrong is loud rather than silent — CatBoost raises on the offending trial — but it would raise on most trials, so both directions are
+pinned below.
 
 Written to py-ci-shared/WRITING_TESTS.md habits 1, 2 and 5.
 """
@@ -24,8 +22,7 @@ from mlframe.models.tuning_rules import check_rules
 def _rules():
     """The CatBoost tuner's own rule set, read off a constructed tuner rather than restated here.
 
-    Restating the rules in the test would let the file drift from the config it is about: the test
-    would keep passing against a rule the tuner no longer has.
+    Restating the rules in the test would let the file drift from the config it is about: the test would keep passing against a rule the tuner no longer has.
     """
     from mlframe.models.tuning_catboost import CatboostParamsOptimizer
 
@@ -45,8 +42,7 @@ class TestMvsRegFollowsTheBootstrapType:
     """`mvs_reg` is valid under MVS and rejected by CatBoost under every other bootstrap."""
 
     def test_it_is_kept_under_mvs(self):
-        """The point of enabling it. Dropped here too, the parameter would be in the search space
-        and never actually reach CatBoost — searched in name only."""
+        """The point of enabling it. Dropped here too, the parameter would be in the search space and never actually reach CatBoost — searched in name only."""
         kept = _survives({"bootstrap_type": "MVS", "mvs_reg": 0.5})
 
         assert kept.get("mvs_reg") == 0.5

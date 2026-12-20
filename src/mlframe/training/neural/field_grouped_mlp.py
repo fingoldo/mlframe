@@ -3,11 +3,10 @@
 Source: 1st_kkbox-music-recommendation-challenge.md -- "Field-aware: inputs divided into user/song/context
 groups, high-level features extracted before concatenation." Distinct from mlframe's existing flat NN pipeline
 (`training/neural/flat.py`), which treats every input column as one homogeneous block fed into a single MLP:
-here each named FIELD (a group of related columns, e.g. all user-side columns vs all song-side columns) gets
-its own small sub-MLP encoder first, and only the small ENCODED representations are concatenated before the
-shared head -- structurally prevents the model from ever forming a spurious cross-field interaction between
-two unrelated raw columns (it can only interact each field's own SUMMARY with other fields' summaries), which
-reduces effective parameter count and overfitting risk versus flat concatenation of every raw column.
+here each named FIELD (a group of related columns, e.g. all user-side columns vs all song-side columns) gets its own small sub-MLP encoder first, and only the
+small ENCODED representations are concatenated before the shared head -- structurally prevents the model from ever forming a spurious cross-field interaction
+between two unrelated raw columns (it can only interact each field's own SUMMARY with other fields' summaries), which reduces effective parameter count and
+overfitting risk versus flat concatenation of every raw column.
 
 Standalone raw-PyTorch piece (matching the `FixedSparseLinear`/`Tabular1DCNNRegressor`/`TrunkResidualMLPRegressor`
 precedent), not routed through mlframe's Lightning-based NN estimator infra.
@@ -22,15 +21,14 @@ from sklearn.base import BaseEstimator, RegressorMixin
 from torch import nn
 
 from ._mlp_predict_shared import mlp_predict
-from ._finite_input import _refuse_nonfinite
+from ._finite_input import _preserve_torch_rng, _refuse_nonfinite, _refuse_nonfinite_y
 
 
 def _validate_field_groups_partition(field_groups: Dict[str, Sequence[int]], n_features: int) -> None:
     """Raise ValueError unless ``field_groups`` partitions ``range(n_features)`` exactly once each.
 
-    The docstring contract ("Every column index must appear in exactly one field") was never enforced --
-    a missing index silently drops that column's signal from every field encoder, and a duplicated index
-    silently double-counts it in two encoders, both with no error and no signal to the caller.
+    The docstring contract ("Every column index must appear in exactly one field") was never enforced -- a missing index silently drops that column's signal from
+    every field encoder, and a duplicated index silently double-counts it in two encoders, both with no error and no signal to the caller.
     """
     seen: Dict[int, str] = {}
     duplicates: list[tuple[int, str, str]] = []
@@ -104,10 +102,11 @@ class FieldGroupedMLPRegressor(RegressorMixin, BaseEstimator):
         self.learning_rate = learning_rate
         self.random_state = random_state
 
+    @_preserve_torch_rng
     def fit(self, X: np.ndarray, y: np.ndarray) -> "FieldGroupedMLPRegressor":
         """Train the field-grouped MLP module with full-batch Adam."""
         X_arr = _refuse_nonfinite(X, "FieldGroupedMLPRegressor")
-        y_arr = np.asarray(y, dtype=np.float32).reshape(-1)
+        y_arr = _refuse_nonfinite_y(y, "FieldGroupedMLPRegressor")
         _validate_field_groups_partition(self.field_groups, X_arr.shape[1])
 
         torch.manual_seed(self.random_state)

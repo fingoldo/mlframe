@@ -31,12 +31,10 @@ def _hybrid_orth_family_variants_group1(
         X = _hybrid_orth_family_variants_group1_tail(
             self, X=X, y=y, verbose=verbose, _y_np=_y_np, _hybrid_orth_pre_recipes=_hybrid_orth_pre_recipes, _gbm_seeded_triplet_names=_gbm_seeded_triplet_names, _fe_family_on=_fe_family_on
         )
-    # Layer 59 — DIFF-BASIS FE for highly-correlated source pairs.
-    # Independent opt-in (does NOT require fe_hybrid_orth_enable). When
+    # Layer 59 — DIFF-BASIS FE for highly-correlated source pairs. Independent opt-in (does NOT require fe_hybrid_orth_enable). When
     # active, the auto-pair detector flags every pair with |Pearson corr| >=
-    # threshold, computes the residual diff, and evaluates a basis expansion
-    # per requested degree; top-K winners appended. Recipe kind
-    # ``orth_diff_basis``; replay reads X only, no y.
+    # threshold, computes the residual diff, and evaluates a basis expansion per requested degree; top-K winners appended. Recipe kind ``orth_diff_basis``; replay
+    # reads X only, no y.
 
     return X
 
@@ -45,13 +43,11 @@ def _hybrid_orth_family_variants_group1_tail(
     self, *, X, y, verbose, _y_np, _hybrid_orth_pre_recipes, _gbm_seeded_triplet_names, _fe_family_on, routing=True,
 ):
     """The last three families of group 1 (adaptive_arity, adaptive_degree, conditional_routing), in their sequential order. Their sources are the numeric columns that are not hybrid_orth
-    outputs, so they read the same sources on the frame the group started from; ``run_groups_concurrently`` runs them beside group 3 while the triplet and quadruplet stage of the head is still going."""
+    outputs, so they read the same sources on the frame the group started from; ``run_groups_concurrently`` runs them beside group 3 while the triplet and quadruplet stage of the head is still going.
+    """
     X = _stage_adaptive_arity(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose)
-    # Layer 57 — ADAPTIVE PER-COLUMN DEGREE FE stage.
-    # Independent opt-in (does NOT require fe_hybrid_orth_enable). When
-    # active, for each source column we evaluate every degree in
-    # ``fe_hybrid_orth_adaptive_degree_range`` and emit ONLY the argmax-MI
-    # degree (if it clears the per-col uplift gate). Recipe kind reuses
+    # Layer 57 — ADAPTIVE PER-COLUMN DEGREE FE stage. Independent opt-in (does NOT require fe_hybrid_orth_enable). When active, for each source column we evaluate
+    # every degree in ``fe_hybrid_orth_adaptive_degree_range`` and emit ONLY the argmax-MI degree (if it clears the per-col uplift gate). Recipe kind reuses
     # ``orth_univariate`` - replay reads X only, no y.
     if _fe_family_on("fe_hybrid_orth_adaptive_degree_enable", False):
         # Format-agnostic since the matrix-native FE seam (see triplet stage): skip-guard removed, runs on polars/pandas.
@@ -62,10 +58,8 @@ def _hybrid_orth_family_variants_group1_tail(
 
             _y_for_adapt = _y_np
             _y_for_adapt = encode_y_for_classif_mi(_y_for_adapt)
-            # Restrict the seed pool to RAW source columns - engineered
-            # columns from prior stages would create recipes whose
-            # src_names reference an engineered column absent at
-            # transform time (KeyError on replay).
+            # Restrict the seed pool to RAW source columns - engineered columns from prior stages would create recipes whose src_names reference an engineered column absent
+            # at transform time (KeyError on replay).
             _hybrid_already_appended = set(getattr(self, "hybrid_orth_features_", None) or [])
             _ad_cols: list | None = None
             if getattr(self, "factors_names_to_use", None):
@@ -99,9 +93,7 @@ def _hybrid_orth_family_variants_group1_tail(
             if _ad_appended:
                 X = fe_append_columns(X, fe_extract_columns(X_ad, _ad_appended))
                 self.hybrid_orth_features_ = list(self.hybrid_orth_features_ or []) + list(_ad_appended)
-                # Merge into the same recipe dict used by the master
-                # hybrid stage so the end-of-fit remap into
-                # ``_engineered_recipes_`` picks it up.
+                # Merge into the same recipe dict used by the master hybrid stage so the end-of-fit remap into ``_engineered_recipes_`` picks it up.
                 for _r in _ad_recipes:
                     _hybrid_orth_pre_recipes[_r.name] = _r
                 if verbose:
@@ -115,15 +107,13 @@ def _hybrid_orth_family_variants_group1_tail(
                 "MRMR.fit hybrid_orth adaptive-degree FE raised %s: %s; " "continuing without adaptive-degree columns.",
                 type(_ad_exc).__name__,
                 _ad_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
             record_family_failure(self, "hybrid_orth_adaptive_degree", _ad_exc)
-    # Layer 58 — CONDITIONAL BASIS ROUTING FE stage.
-    # Independent opt-in (does NOT require fe_hybrid_orth_enable). When
-    # active, we try every (pre_transform, basis, degree) cell per source
-    # column and keep the MI-uplift winner; global top-K appended. Recipe
-    # kind reuses ``orth_univariate`` (extra carries ``pre_transform``);
+    # Layer 58 — CONDITIONAL BASIS ROUTING FE stage. Independent opt-in (does NOT require fe_hybrid_orth_enable). When active, we try every (pre_transform, basis,
+    # degree) cell per source column and keep the MI-uplift winner; global top-K appended. Recipe kind reuses ``orth_univariate`` (extra carries ``pre_transform``);
     # replay reads X only, no y.
     if routing:  # ``run_groups_concurrently`` runs the routing stage in another lane and folds it right after this tail
         X = _stage_conditional_routing(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose)
@@ -147,12 +137,9 @@ def _hybrid_orth_family_variants_group1_part1(
 
             _y_for_triplet = _y_np
             _y_for_triplet = encode_y_for_classif_mi(_y_for_triplet)
-            # Triplet seed pool is restricted to RAW columns - never
-            # the previously-appended hybrid/extra-basis columns,
-            # because those are themselves products of source cols and
-            # would invalidate the 3-way-interaction interpretation
-            # AND create recipes whose src_names reference engineered
-            # columns absent at transform time (KeyError on replay).
+            # Triplet seed pool is restricted to RAW columns - never the previously-appended hybrid/extra-basis columns, because those are themselves products of source cols
+            # and would invalidate the 3-way-interaction interpretation AND create recipes whose src_names reference engineered columns absent at transform time (KeyError on
+            # replay).
             _hybrid_already_appended = set(getattr(self, "hybrid_orth_features_", None) or [])
             _t_cols: list | None = None
             if getattr(self, "factors_names_to_use", None):
@@ -170,21 +157,16 @@ def _hybrid_orth_family_variants_group1_part1(
             _t_degrees = tuple(int(d) for d in getattr(self, "fe_hybrid_orth_degrees", (2, 3)))
             _t_top_k = int(getattr(self, "fe_hybrid_orth_top_k", 5))
             _X_before_triplet_cols = list(X.columns)
-            # Forward the GBM seeder's order-3-floored explicit triples (raw column-name
-            # legs) so the triplet stage enumerates EXACTLY the zero-marginal 3-way needle
-            # the univariate seed_k never ranks; the per-triplet uplift/abs-MI gates still
-            # filter. Restrict to legs present + numeric in the current X.
+            # Forward the GBM seeder's order-3-floored explicit triples (raw column-name legs) so the triplet stage enumerates EXACTLY the zero-marginal 3-way needle the
+            # univariate seed_k never ranks; the per-triplet uplift/abs-MI gates still filter. Restrict to legs present + numeric in the current X.
             _explicit_triplets = None
             if _gbm_seeded_triplet_names:
                 _xcols = set(X.columns)
                 _explicit_triplets = [tr for tr in _gbm_seeded_triplet_names if all((c in _xcols and fe_is_numeric_col(X, c)) for c in tr)] or None
-            # When the triplet stage runs SOLELY because the GBM seeder forwarded explicit
-            # triples (the legacy univariate-seeded triplet path is OFF), SUPPRESS the
-            # stage-1 univariate hybrid (``top_k=0``): we want ONLY the seeded 3-way cross
-            # features, not univariate transforms of the seeded operands - on a pure-noise
-            # frame the seeded noise triples' univariate stage would otherwise engineer a
-            # spurious univariate Fourier/poly on a noise operand (a noise admission). When
-            # the user ALSO enabled the legacy triplet path, keep their univariate budget.
+            # When the triplet stage runs SOLELY because the GBM seeder forwarded explicit triples (the legacy univariate-seeded triplet path is OFF), SUPPRESS the stage-1
+            # univariate hybrid (``top_k=0``): we want ONLY the seeded 3-way cross features, not univariate transforms of the seeded operands - on a pure-noise frame the
+            # seeded noise triples' univariate stage would otherwise engineer a spurious univariate Fourier/poly on a noise operand (a noise admission). When the user ALSO
+            # enabled the legacy triplet path, keep their univariate budget.
             _t_top_k_eff = _t_top_k
             if _explicit_triplets is not None and not _fe_family_on("fe_hybrid_orth_triplet_enable", False):
                 _t_top_k_eff = 0
@@ -206,23 +188,15 @@ def _hybrid_orth_family_variants_group1_part1(
                 skip_univariate_stage=True,  # only the triplet columns are kept below: the univariate stage would be computed and replayed for nothing
             )
             _t_appended = [c for c in X_t.columns if c not in _X_before_triplet_cols]
-            # Only keep TRUE triplet columns (3 legs joined by '*');
-            # the wrapper may also pass univariate winners through
-            # which the master hybrid stage already handles when
-            # enabled. Filtering here avoids double-appending the
-            # same univariate winner.
+            # Only keep TRUE triplet columns (3 legs joined by '*'); the wrapper may also pass univariate winners through which the master hybrid stage already handles when
+            # enabled. Filtering here avoids double-appending the same univariate winner.
             _t_triplet_only = [c for c in _t_appended if c.split("__", 1)[0].count("*") == 2]
             if _t_triplet_only:
-                # Append only triplet columns onto the (possibly already
-                # hybrid-augmented) X. ``hybrid_orth_features_`` was
-                # unconditionally seeded to [] at the top of this fn.
+                # Append only triplet columns onto the (possibly already hybrid-augmented) X. ``hybrid_orth_features_`` was unconditionally seeded to [] at the top of this fn.
                 X = fe_append_columns(X, fe_extract_columns(X_t, _t_triplet_only))
                 self.hybrid_orth_features_ = list(self.hybrid_orth_features_ or []) + list(_t_triplet_only)
-                # ``_hybrid_orth_pre_recipes`` is unconditionally
-                # initialised earlier in this function; the
-                # triplet stage shares the same dict so its recipes
-                # merge into ``_engineered_recipes_`` at end-of-fit via
-                # the existing remap.
+                # ``_hybrid_orth_pre_recipes`` is unconditionally initialised earlier in this function; the triplet stage shares the same dict so its recipes merge into
+                # ``_engineered_recipes_`` at end-of-fit via the existing remap.
                 _kept = set(_t_triplet_only)
                 for _r in _t_recipes:
                     if _r.name in _kept:
@@ -246,24 +220,19 @@ def _hybrid_orth_family_variants_group1_part1(
                 "MRMR.fit hybrid_orth triplet FE raised %s: %s; " "continuing without triplet-FE columns.",
                 type(_t_exc).__name__,
                 _t_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
             record_family_failure(self, "hybrid_orth_triplet", _t_exc)
     # Layer 77 — QUADRUPLET (4-way) cross-basis FE stage.
-    # Independent opt-in (does NOT require fe_hybrid_orth_enable): captures
-    # genuine 4-way interactions like 4-way XOR (every triplet marginal MI
-    # is zero by symmetry, only the He_1^4 cell carries signal) and
-    # revenue = price*qty*count*discount. O(seed_k^4 * deg^4) candidate
-    # count is bounded by seed_k=4 default. Recipes
+    # Independent opt-in (does NOT require fe_hybrid_orth_enable): captures genuine 4-way interactions like 4-way XOR (every triplet marginal MI is zero by symmetry,
+    # only the He_1^4 cell carries signal) and revenue = price*qty*count*discount. O(seed_k^4 * deg^4) candidate count is bounded by seed_k=4 default. Recipes
     # (``orth_quadruplet_cross``) replay from X only, no y.
     X = _stage_quadruplet(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose)
-    # Layer 78 — ADAPTIVE-ARITY cross-basis FE stage.
-    # Independent opt-in (does NOT require fe_hybrid_orth_enable). When
-    # active, the stage enumerates arity 2..max_arity per seed tuple and
-    # keeps ONLY the winning arity per maximal signal set (a higher arity
-    # is emitted iff its MI strictly beats every lower-arity prefix).
-    # Recipes route to the per-arity Layer 22 / 56 / 77 builders.
+    # Layer 78 — ADAPTIVE-ARITY cross-basis FE stage. Independent opt-in (does NOT require fe_hybrid_orth_enable). When active, the stage enumerates arity
+    # 2..max_arity per seed tuple and keeps ONLY the winning arity per maximal signal set (a higher arity is emitted iff its MI strictly beats every lower-arity
+    # prefix). Recipes route to the per-arity Layer 22 / 56 / 77 builders.
     return _hybrid_already_appended, X, _r
 
 
@@ -279,10 +248,8 @@ def _stage_quadruplet(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, v
 
             _y_for_quad = _y_np
             _y_for_quad = encode_y_for_classif_mi(_y_for_quad)
-            # Restrict the seed pool to RAW source columns - engineered
-            # columns from prior stages would create recipes whose
-            # src_names reference an engineered column absent at
-            # transform time (KeyError on replay).
+            # Restrict the seed pool to RAW source columns - engineered columns from prior stages would create recipes whose src_names reference an engineered column absent
+            # at transform time (KeyError on replay).
             _hybrid_already_appended = set(getattr(self, "hybrid_orth_features_", None) or [])
             _q_cols: list | None = None
             if getattr(self, "factors_names_to_use", None):
@@ -315,9 +282,8 @@ def _stage_quadruplet(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, v
                 top_quadruplet_count=_q_top_count,
             )
             _q_appended = [c for c in X_q.columns if c not in _X_before_quad_cols]
-            # Only keep TRUE quadruplet columns (4 legs joined by '*');
-            # the wrapper may also pass univariate winners through which
-            # the master hybrid stage already handles when enabled.
+            # Only keep TRUE quadruplet columns (4 legs joined by '*'); the wrapper may also pass univariate winners through which the master hybrid stage already handles
+            # when enabled.
             _q_quad_only = [c for c in _q_appended if c.split("__", 1)[0].count("*") == 3]
             if _q_quad_only:
                 X = fe_append_columns(X, fe_extract_columns(X_q, _q_quad_only))
@@ -337,6 +303,7 @@ def _stage_quadruplet(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, v
                 "MRMR.fit hybrid_orth quadruplet FE raised %s: %s; " "continuing without quadruplet-FE columns.",
                 type(_q_exc).__name__,
                 _q_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -409,6 +376,7 @@ def _stage_adaptive_arity(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipe
                 "MRMR.fit hybrid_orth adaptive-arity FE raised %s: %s; " "continuing without adaptive-arity-FE columns.",
                 type(_aa_exc).__name__,
                 _aa_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -427,10 +395,8 @@ def _stage_conditional_routing(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_r
 
             _y_for_route = _y_np
             _y_for_route = encode_y_for_classif_mi(_y_for_route)
-            # Restrict the seed pool to RAW source columns - engineered
-            # columns from prior stages would create recipes whose
-            # src_names reference an engineered column absent at
-            # transform time.
+            # Restrict the seed pool to RAW source columns - engineered columns from prior stages would create recipes whose src_names reference an engineered column absent
+            # at transform time.
             _hybrid_already_appended = set(getattr(self, "hybrid_orth_features_", None) or [])
             _rt_cols: list | None = None
             if getattr(self, "factors_names_to_use", None):
@@ -489,6 +455,7 @@ def _stage_conditional_routing(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_r
                 "MRMR.fit hybrid_orth conditional-routing FE raised %s: %s; " "continuing without conditional-routing columns.",
                 type(_rt_exc).__name__,
                 _rt_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 

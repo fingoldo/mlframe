@@ -1,22 +1,15 @@
 """End-to-end coverage of the feature-drift auto-action layer.
 
-Unit tests live in ``tests/reporting/test_feature_drift_report.py`` (translator, recommend
-field, merge logic). This file boots an actual multi-target
-``train_mlframe_models_suite`` call, injects a deliberate feature shift
-between train and val/test, and asserts that:
+Unit tests live in ``tests/reporting/test_feature_drift_report.py`` (translator, recommend field, merge logic). This file boots an actual multi-target
+``train_mlframe_models_suite`` call, injects a deliberate feature shift between train and val/test, and asserts that:
 
-  1. ``metadata["feature_distribution_drift"]`` is stamped for the
-     drifted target.
-  2. When the FI-weighted drift score crosses
-     ``WEIGHTED_DRIFT_NEURAL_OVERRIDE_THRESHOLD`` (3.0), the per-target
-     wire-in stamps ``metadata["feature_drift_auto_action"]`` with the
-     sklearn-shape override + translated mlframe-shape override.
+  1. ``metadata["feature_distribution_drift"]`` is stamped for the drifted target.
+  2. When the FI-weighted drift score crosses ``WEIGHTED_DRIFT_NEURAL_OVERRIDE_THRESHOLD`` (3.0), the per-target wire-in stamps
+     ``metadata["feature_drift_auto_action"]`` with the sklearn-shape override + translated mlframe-shape override.
 3. Suite completes without raising on the override-merged hyperparams_config.
 
-The test is marked ``slow`` because it builds the suite (~30-60s) and
-loads pytorch lightning to run mlp; CI shards that exclude ``slow`` skip
-it. The lighter ``tests/reporting/test_feature_drift_report.py`` unit tests run on every
-PR push.
+The test is marked ``slow`` because it builds the suite (~30-60s) and loads pytorch lightning to run mlp; CI shards that exclude ``slow`` skip it. The lighter
+``tests/reporting/test_feature_drift_report.py`` unit tests run on every PR push.
 """
 
 from __future__ import annotations
@@ -29,13 +22,10 @@ import pytest
 
 
 class _DriftingFeaturesAndTargetsExtractor:
-    """FTE that returns a regression or binary-classification target so the
-    suite's chronological tail split lands drift between train and test.
+    """FTE that returns a regression or binary-classification target so the suite's chronological tail split lands drift between train and test.
 
-    The first 80% of rows are 'train slice' with feature_0 ~ N(0, 1); the
-    last 20% are 'test slice' with feature_0 ~ N(8, 1) -- an 8-sigma shift
-    on the dominant feature. The dominant feature is the only one with
-    weight 10 in the regression target; the rest have weight 0.1.
+    The first 80% of rows are 'train slice' with feature_0 ~ N(0, 1); the last 20% are 'test slice' with feature_0 ~ N(8, 1) -- an 8-sigma shift on the dominant
+    feature. The dominant feature is the only one with weight 10 in the regression target; the rest have weight 0.1.
     """
 
     def __init__(self, target_column: str = "y", target_type=None):
@@ -54,23 +44,18 @@ class _DriftingFeaturesAndTargetsExtractor:
         y = df[self.target_column].values if isinstance(df, pd.DataFrame) else df[self.target_column].to_numpy()
         target_by_type[self.target_type][self.target_column] = y
         cols_to_drop = [self.target_column]
-        # Synthetic timestamps = row index. This disables auto-stratification
-        # in the splitter (``_phase_helpers_fit_split.py:140``: stratify only
-        # fires when timestamps is None) so classification targets get a
-        # chronological tail split instead of class-balanced stratified
-        # sampling -- required for the drift-injection synthetic to land
-        # drifted rows in val/test instead of mixing them back into train.
+        # Synthetic timestamps = row index. This disables auto-stratification in the splitter (``_phase_helpers_fit_split.py:140``: stratify only fires when timestamps is
+        # None) so classification targets get a chronological tail split instead of class-balanced stratified sampling -- required for the drift-injection synthetic to
+        # land drifted rows in val/test instead of mixing them back into train.
         timestamps = np.arange(len(df))
         return (df, target_by_type, None, None, timestamps, None, cols_to_drop, {})
 
 
 def _make_drifted_regression_df(n: int = 600, seed: int = 0) -> pd.DataFrame:
-    """Build a regression dataframe where rows are pre-sorted so a
-    chronological split lands feature drift between train and test slices.
+    """Build a regression dataframe where rows are pre-sorted so a chronological split lands feature drift between train and test slices.
 
-    Dominant feature alpha = 10 (sensor sees this as 'high FI');
-    nondominant alpha = 0.1. Feature_0 distribution shifts +8 std for the
-    last 20% of rows. The FI-weighted drift score should be
+    Dominant feature alpha = 10 (sensor sees this as 'high FI'); nondominant alpha = 0.1. Feature_0 distribution shifts +8 std for the last 20% of rows. The
+    FI-weighted drift score should be
     approximately |8 * 10| / |10 + 4*0.1| = 7.7 -- well above the
     threshold of 3.0.
     """
@@ -94,17 +79,12 @@ def _make_drifted_regression_df(n: int = 600, seed: int = 0) -> pd.DataFrame:
 def _make_drifted_binary_classification_df(n: int = 600, seed: int = 0) -> pd.DataFrame:
     """Mirror of ``_make_drifted_regression_df`` for binary classification.
 
-    Uses alpha_dom=1.0 (matching the classification sweep regime) so the
-    sigmoid stays in transition under drift -- val keeps both classes
-    alive after the 8-sigma shift, avoiding the suite's
-    'val target has only one unique value' validation error. The
-    FI-weighted drift aggregate still crosses 3.0 because f0 dominates
-    the linear baseline (alpha_dom=1.0 vs noise alpha=0.1) in
-    baseline_diagnostics' ablation FI.
+    Uses alpha_dom=1.0 (matching the classification sweep regime) so the sigmoid stays in transition under drift -- val keeps both classes alive after the 8-sigma
+    shift, avoiding the suite's 'val target has only one unique value' validation error. The FI-weighted drift aggregate still crosses 3.0 because f0 dominates the
+    linear baseline (alpha_dom=1.0 vs noise alpha=0.1) in baseline_diagnostics' ablation FI.
 
-    Drift starts at the 70% boundary so the suite's default 70/15/15
-    split (with timestamps disabling stratification) puts ALL drifted
-    rows into val/test and zero into train.
+    Drift starts at the 70% boundary so the suite's default 70/15/15 split (with timestamps disabling stratification) puts ALL drifted rows into val/test and zero
+    into train.
     """
     rng = np.random.default_rng(seed)
     alphas = np.array([1.0, 0.1, 0.1, 0.1, 0.1])
@@ -127,15 +107,11 @@ def _make_drifted_binary_classification_df(n: int = 600, seed: int = 0) -> pd.Da
 
 @pytest.mark.slow
 def test_feature_drift_auto_action_e2e_regression():
-    """Full suite run with drift-on-dominant injected between train and
-    val/test slices. Verifies the feature-drift sensor produces a
-    recommendation AND the per-target wire-in stamps the auto-action
-    metadata.
+    """Full suite run with drift-on-dominant injected between train and val/test slices. Verifies the feature-drift sensor produces a recommendation AND the per-target
+    wire-in stamps the auto-action metadata.
 
-    Uses ``has_time=True`` so the suite splits chronologically (preserving
-    the row order so drift lands between train and val/test); without this
-    a random split would mix drifted rows back into train and the sensor
-    wouldn't see any z-score gap.
+    Uses ``has_time=True`` so the suite splits chronologically (preserving the row order so drift lands between train and val/test); without this a random split
+    would mix drifted rows back into train and the sensor wouldn't see any z-score gap.
     """
     from mlframe.training import train_mlframe_models_suite
     from mlframe.training.configs import (
@@ -159,9 +135,8 @@ def test_feature_drift_auto_action_e2e_regression():
         return _orig_train_one(ctx, target_type, targets, cur_target_name, cur_target_values)
 
     pt._train_one_target = _stash_ctx
-    # The suite body was carved out of main.py into _main_train_suite.py, which is where the ``pr`` phase-runner
-    # alias now lives and from which ``pr._train_one_target`` is actually called; the facade only re-exports the
-    # entry point and never held the alias, so patching it there patched nothing.
+    # The suite body was carved out of main.py into _main_train_suite.py, which is where the ``pr`` phase-runner alias now lives and from which
+    # ``pr._train_one_target`` is actually called; the facade only re-exports the entry point and never held the alias, so patching it there patched nothing.
     import mlframe.training.core._main_train_suite as _main
 
     pt_alias = _main.pr
@@ -176,27 +151,19 @@ def test_feature_drift_auto_action_e2e_regression():
                 target_name="drift_e2e",
                 model_name="mt",
                 features_and_targets_extractor=fte,
-                # Use linear-only model set: avoids the ~14s pytorch lightning
-                # import that mlp would trigger, but the wire-in still fires
-                # on the diagnostics phase that ran before model selection.
-                # If "mlp" not in mlframe_models, the wire-in early-exits
-                # without stamping feature_drift_auto_action -- so we test
-                # the SENSOR side here and rely on the unit tests in
-                # tests/reporting/test_feature_drift_report.py for the merge logic.
+                # Use linear-only model set: avoids the ~14s pytorch lightning import that mlp would trigger, but the wire-in still fires on the diagnostics phase that ran before
+                # model selection. If "mlp" not in mlframe_models, the wire-in early-exits without stamping feature_drift_auto_action -- so we test the SENSOR side here and rely
+                # on the unit tests in tests/reporting/test_feature_drift_report.py for the merge logic.
                 mlframe_models=["linear"],
                 use_mlframe_ensembles=False,
                 verbose=0,
-                # Defaults shuffle_val=False / shuffle_test=False give a
-                # chronological tail split; rows stay in input order so
-                # the injected drift (last 20% of rows) lands in val/test.
+                # Defaults shuffle_val=False / shuffle_test=False give a chronological tail split; rows stay in input order so the injected drift (last 20% of rows) lands in
+                # val/test.
                 split_config=TrainingSplitConfig(
                     test_size=0.15,
                     val_size=0.15,
-                    # val_sequential_fraction=1.0 forces val to be a single
-                    # contiguous slice from the train/test boundary instead
-                    # of mixing in random rows from earlier. Required for
-                    # this drift-injection synthetic so the train slice
-                    # is purely pre-drift.
+                    # val_sequential_fraction=1.0 forces val to be a single contiguous slice from the train/test boundary instead of mixing in random rows from earlier. Required for
+                    # this drift-injection synthetic so the train slice is purely pre-drift.
                     val_sequential_fraction=1.0,
                 ),
                 hyperparams_config=ModelHyperparamsConfig(),
@@ -214,8 +181,7 @@ def test_feature_drift_auto_action_e2e_regression():
     fd_stamps = metadata.get("feature_distribution_drift", {})
     assert fd_stamps, f"expected feature_distribution_drift in metadata; got keys={list(metadata.keys())}"
 
-    # The drift sensor should have flagged a non-trivial z on f0 for the
-    # regression target.
+    # The drift sensor should have flagged a non-trivial z on f0 for the regression target.
     by_type = next(iter(fd_stamps.values()))
     by_target = next(iter(by_type.values()))
     assert "per_feature" in by_target
@@ -227,16 +193,12 @@ def test_feature_drift_auto_action_e2e_regression():
 
 @pytest.mark.slow
 def test_feature_drift_auto_action_default_off_warn_only():
-    """Default behaviour: the auto-apply flag is OFF, so even with extreme
-    drift on a dominant feature + MLP in the model set + drift detected,
-    the MLP is trained with the USER-supplied mlp_kwargs unchanged. The
-    sensor still emits a WARN log line with the recommendation and stamps
+    """Default behaviour: the auto-apply flag is OFF, so even with extreme drift on a dominant feature + MLP in the model set + drift detected, the MLP is trained with
+    the USER-supplied mlp_kwargs unchanged. The sensor still emits a WARN log line with the recommendation and stamps
     ``metadata["feature_drift_auto_action_skipped"]`` for observability.
 
-    This pins the safe default: no black-box config rewrites unless the
-    operator explicitly opts in. Without this gate the previous version
-    would mutate hyperparams_config every time drift was detected, which
-    is surprising behaviour for users who passed mlp_kwargs deliberately."""
+    This pins the safe default: no black-box config rewrites unless the operator explicitly opts in. Without this gate the previous version would mutate
+    hyperparams_config every time drift was detected, which is surprising behaviour for users who passed mlp_kwargs deliberately."""
     from mlframe.training import train_mlframe_models_suite
     from mlframe.training.configs import (
         BaselineDiagnosticsConfig,
@@ -259,9 +221,8 @@ def test_feature_drift_auto_action_default_off_warn_only():
         return _orig_train_one(ctx, target_type, targets, cur_target_name, cur_target_values)
 
     pt._train_one_target = _stash_ctx
-    # The suite body was carved out of main.py into _main_train_suite.py, which is where the ``pr`` phase-runner
-    # alias now lives and from which ``pr._train_one_target`` is actually called; the facade only re-exports the
-    # entry point and never held the alias, so patching it there patched nothing.
+    # The suite body was carved out of main.py into _main_train_suite.py, which is where the ``pr`` phase-runner alias now lives and from which
+    # ``pr._train_one_target`` is actually called; the facade only re-exports the entry point and never held the alias, so patching it there patched nothing.
     import mlframe.training.core._main_train_suite as _main
 
     pt_alias = _main.pr
@@ -285,8 +246,7 @@ def test_feature_drift_auto_action_default_off_warn_only():
                     val_sequential_fraction=1.0,
                 ),
                 hyperparams_config=ModelHyperparamsConfig(),
-                # Default TrainingBehaviorConfig() has
-                # feature_drift_auto_apply_neural_overrides=False.
+                # Default TrainingBehaviorConfig() has feature_drift_auto_apply_neural_overrides=False.
                 behavior_config=TrainingBehaviorConfig(),
                 baseline_diagnostics_config=BaselineDiagnosticsConfig(enabled=True),
             )
@@ -306,8 +266,7 @@ def test_feature_drift_auto_action_default_off_warn_only():
         "feature_drift_auto_action"
     ), f"feature_drift_auto_action must be empty when the auto-apply flag defaults to OFF; got {metadata.get('feature_drift_auto_action')}"
 
-    # Skip-stamp MUST be present so dashboards can show what WOULD have been
-    # applied if the operator had opted in.
+    # Skip-stamp MUST be present so dashboards can show what WOULD have been applied if the operator had opted in.
     skipped = metadata.get("feature_drift_auto_action_skipped", {})
     assert skipped, (
         f"feature_drift_auto_action_skipped missing; expected the sensor to "
@@ -322,12 +281,10 @@ def test_feature_drift_auto_action_default_off_warn_only():
 
 @pytest.mark.slow
 def test_feature_drift_auto_action_e2e_with_mlp_opt_in():
-    """Opt-in path: when ``feature_drift_auto_apply_neural_overrides=True``
-    on regression, the per-target wire-in applies the override (the
-    classification version still gates on shape detector independently).
+    """Opt-in path: when ``feature_drift_auto_apply_neural_overrides=True`` on regression, the per-target wire-in applies the override (the classification version
+    still gates on shape detector independently).
 
-    Confirms the regression auto-apply still works after the default-OFF
-    refactor."""
+    Confirms the regression auto-apply still works after the default-OFF refactor."""
     from mlframe.training import train_mlframe_models_suite
     from mlframe.training.configs import (
         BaselineDiagnosticsConfig,
@@ -350,9 +307,8 @@ def test_feature_drift_auto_action_e2e_with_mlp_opt_in():
         return _orig_train_one(ctx, target_type, targets, cur_target_name, cur_target_values)
 
     pt._train_one_target = _stash_ctx
-    # The suite body was carved out of main.py into _main_train_suite.py, which is where the ``pr`` phase-runner
-    # alias now lives and from which ``pr._train_one_target`` is actually called; the facade only re-exports the
-    # entry point and never held the alias, so patching it there patched nothing.
+    # The suite body was carved out of main.py into _main_train_suite.py, which is where the ``pr`` phase-runner alias now lives and from which
+    # ``pr._train_one_target`` is actually called; the facade only re-exports the entry point and never held the alias, so patching it there patched nothing.
     import mlframe.training.core._main_train_suite as _main
 
     pt_alias = _main.pr
@@ -404,18 +360,14 @@ def test_feature_drift_auto_action_e2e_with_mlp_opt_in():
 
 @pytest.mark.slow
 def test_feature_drift_auto_action_e2e_binary_classification_no_auto_apply():
-    """Classification e2e: confirms auto-apply does NOT fire on
-    classification regardless of feature drift severity, even with the
-    opt-in flag set. Two gates conspire to block it:
+    """Classification e2e: confirms auto-apply does NOT fire on classification regardless of feature drift severity, even with the opt-in flag set. Two gates conspire
+    to block it:
 
-      1. ``feature_drift_auto_apply_neural_overrides`` default OFF in
-         ``TrainingBehaviorConfig`` (this test doesn't set it -> OFF).
-      2. Even with the flag ON, the linear-shape detector reads
-         ``baseline_diagnostics.init_score_baseline.delta_vs_raw_pct``
+      1. ``feature_drift_auto_apply_neural_overrides`` default OFF in ``TrainingBehaviorConfig`` (this test doesn't set it -> OFF).
+      2. Even with the flag ON, the linear-shape detector reads ``baseline_diagnostics.init_score_baseline.delta_vs_raw_pct``
          and gates classification on |delta| <= 10%. The synthetic data
-         here saturates the sigmoid (alpha_dom=10 + drift_z=8), making
-         the LogReg vs LightGBM gap meaningless -- the shape signal
-         won't read as 'clean linear' and the override stays off.
+         here saturates the sigmoid (alpha_dom=10 + drift_z=8), making the LogReg vs LightGBM gap meaningless -- the shape signal won't read as 'clean linear' and the
+         override stays off.
 
     Asserts:
       1. Sensor still stamps the drift report (observational).
@@ -434,11 +386,8 @@ def test_feature_drift_auto_action_e2e_binary_classification_no_auto_apply():
     df = _make_drifted_binary_classification_df(n=600, seed=0)
     fte = _DriftingFeaturesAndTargetsExtractor("y", target_type=TargetTypes.BINARY_CLASSIFICATION)
 
-    # alpha_dom=1.0 in the data helper keeps the sigmoid in transition so
-    # val retains both classes after the 8-sigma drift on the dominant
-    # feature -- avoids the suite's 'val target has only one unique value'
-    # validation error. Sensor still fires because f0 dominates the linear
-    # baseline FI even with alpha_dom=1.0.
+    # alpha_dom=1.0 in the data helper keeps the sigmoid in transition so val retains both classes after the 8-sigma drift on the dominant feature -- avoids the
+    # suite's 'val target has only one unique value' validation error. Sensor still fires because f0 dominates the linear baseline FI even with alpha_dom=1.0.
 
     captured_ctx_holder: dict = {}
     _orig_train_one = pt._train_one_target
@@ -449,9 +398,8 @@ def test_feature_drift_auto_action_e2e_binary_classification_no_auto_apply():
         return _orig_train_one(ctx, target_type, targets, cur_target_name, cur_target_values)
 
     pt._train_one_target = _stash_ctx
-    # The suite body was carved out of main.py into _main_train_suite.py, which is where the ``pr`` phase-runner
-    # alias now lives and from which ``pr._train_one_target`` is actually called; the facade only re-exports the
-    # entry point and never held the alias, so patching it there patched nothing.
+    # The suite body was carved out of main.py into _main_train_suite.py, which is where the ``pr`` phase-runner alias now lives and from which
+    # ``pr._train_one_target`` is actually called; the facade only re-exports the entry point and never held the alias, so patching it there patched nothing.
     import mlframe.training.core._main_train_suite as _main
 
     pt_alias = _main.pr
@@ -472,11 +420,8 @@ def test_feature_drift_auto_action_e2e_binary_classification_no_auto_apply():
                 split_config=TrainingSplitConfig(
                     test_size=0.15,
                     val_size=0.15,
-                    # val_sequential_fraction=1.0 forces val to be a single
-                    # contiguous slice from the train/test boundary instead
-                    # of mixing in random rows from earlier. Required for
-                    # this drift-injection synthetic so the train slice
-                    # is purely pre-drift.
+                    # val_sequential_fraction=1.0 forces val to be a single contiguous slice from the train/test boundary instead of mixing in random rows from earlier. Required for
+                    # this drift-injection synthetic so the train slice is purely pre-drift.
                     val_sequential_fraction=1.0,
                 ),
                 hyperparams_config=ModelHyperparamsConfig(),
@@ -492,16 +437,13 @@ def test_feature_drift_auto_action_e2e_binary_classification_no_auto_apply():
     assert ctx is not None
     metadata = ctx.metadata or {}
 
-    # Sensor still runs (drift report stamped). recommend_neural_overrides
-    # could be either None (if shape signal unavailable or marks the target
-    # as nonlinear-shape) or a dict (if the shape detector reads as linear);
-    # we don't assert on it because the synthetic-data layer might land in
-    # either branch depending on baseline_diagnostics outcomes.
+    # Sensor still runs (drift report stamped). recommend_neural_overrides could be either None (if shape signal unavailable or marks the target as nonlinear-shape)
+    # or a dict (if the shape detector reads as linear); we don't assert on it because the synthetic-data layer might land in either branch depending on
+    # baseline_diagnostics outcomes.
     fd = metadata.get("feature_distribution_drift", {})
     assert fd, "feature_distribution_drift missing -- sensor did not run"
 
-    # Default-OFF gate: the auto-apply flag defaults to False in
-    # TrainingBehaviorConfig, so feature_drift_auto_action MUST NOT have
-    # been stamped regardless of what the sensor recommended.
+    # Default-OFF gate: the auto-apply flag defaults to False in TrainingBehaviorConfig, so feature_drift_auto_action MUST NOT have been stamped regardless of what
+    # the sensor recommended.
     auto_action = metadata.get("feature_drift_auto_action", {})
     assert not auto_action, f"feature_drift_auto_action must be empty on classification when the default-OFF flag is set; got {auto_action}"

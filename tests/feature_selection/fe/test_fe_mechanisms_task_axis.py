@@ -1,41 +1,27 @@
 """Task-axis coverage for the NON-orth target-aware FE mechanisms (param_axes-01).
 
-The fe_hybrid_orth family is already biz-value-tested on regression / multiclass
-real datasets (layers 29, 83), but the NON-orth target-aware FE families --
-``fe_kfold_te``, ``fe_grouped_agg``, ``fe_cat_num_interaction``, ``fe_rankgauss``
--- had ZERO regression-target and ZERO multiclass biz-value coverage: every
-layer enabling them pins a binary-classification label. Prod explicitly claims
-continuous-y branches work (``_fit_impl_core``: "TE works for both binary
-classification and regression as-is (mean of {0,1} = P(y=1); mean of continuous
-= mean)") yet no test witnesses them.
+The fe_hybrid_orth family is already biz-value-tested on regression / multiclass real datasets (layers 29, 83), but the NON-orth target-aware FE families --
+``fe_kfold_te``, ``fe_grouped_agg``, ``fe_cat_num_interaction``, ``fe_rankgauss`` -- had ZERO regression-target and ZERO multiclass biz-value coverage: every
+layer enabling them pins a binary-classification label. Prod explicitly claims continuous-y branches work (``_fit_impl_core``: "TE works for both binary
+classification and regression as-is (mean of {0,1} = P(y=1); mean of continuous = mean)") yet no test witnesses them.
 
-This file fits each mechanism through the MRMR PUBLIC API (ctor flags + fit +
-transform + get_feature_names_out + the per-mechanism ``*_features_`` roster) on
-BOTH a continuous (regression) target and a 3-way-quantile-cut multiclass target,
-asserting:
+This file fits each mechanism through the MRMR PUBLIC API (ctor flags + fit + transform + get_feature_names_out + the per-mechanism ``*_features_`` roster) on
+BOTH a continuous (regression) target and a 3-way-quantile-cut multiclass target, asserting:
 
 * fit completes (no crash on continuous / 3-class y);
 * transform replays on a disjoint holdout, all-finite, correct row count;
-* the mechanism's engineered columns appear (roster non-empty AND a recipe-named
-  column shows up in ``get_feature_names_out()``);
-* downstream Ridge R2 (regression) / multinomial LogReg accuracy (multiclass)
-  lifts over a no-FE MRMR baseline by a calibrated floor -- pinned at the MEDIAN
-  seed (majority-of-seeds win), set well below the measured median so a real
-  regression in the continuous-y / multiclass branch trips it.
+* the mechanism's engineered columns appear (roster non-empty AND a recipe-named column shows up in ``get_feature_names_out()``);
+* downstream Ridge R2 (regression) / multinomial LogReg accuracy (multiclass) lifts over a no-FE MRMR baseline by a calibrated floor -- pinned at the MEDIAN
+  seed (majority-of-seeds win), set well below the measured median so a real regression in the continuous-y / multiclass branch trips it.
 
 Each fixture injects exactly the structure the mechanism can exploit:
-* ``cat_region`` (low-card cat) with a strong per-category effect -> kfold-TE /
-  grouped-agg unlock a categorical the raw integer code hides from a linear model;
-* per-category-centred ``num1`` whose conditional anomaly drives y -> cat-num
-  residual recovers ``income-high-for-this-bracket``;
-* heavy-tailed ``x1`` linear-but-saturating in y -> RankGauss tames the outliers
-  for the linear downstream (DPI: MI preserved, the win is downstream).
+* ``cat_region`` (low-card cat) with a strong per-category effect -> kfold-TE / grouped-agg unlock a categorical the raw integer code hides from a linear model;
+* per-category-centred ``num1`` whose conditional anomaly drives y -> cat-num residual recovers ``income-high-for-this-bracket``;
+* heavy-tailed ``x1`` linear-but-saturating in y -> RankGauss tames the outliers for the linear downstream (DPI: MI preserved, the win is downstream).
 
-Calibrated 2026-06-10 (measured medians, floors 60-85% below per CLAUDE.md); rankgauss re-calibrated
-2026-08-10 (fixture strengthened from Student-t df=2 to Cauchy - see ``_fx_heavytail``'s docstring -
-so the mechanism reliably reaches the output against the always-on pair-search's own competing
-unary-transform catalog; measured medians across two independent seed quadruples: reg 0.059/0.060,
-mc 0.019/0.029):
+Calibrated 2026-06-10 (measured medians, floors 60-85% below per CLAUDE.md); rankgauss re-calibrated 2026-08-10 (fixture strengthened from Student-t df=2 to
+Cauchy - see ``_fx_heavytail``'s docstring - so the mechanism reliably reaches the output against the always-on pair-search's own competing unary-transform
+catalog; measured medians across two independent seed quadruples: reg 0.059/0.060, mc 0.019/0.029):
 
 | mechanism      | reg R2 lift median | mc acc lift median |
 |----------------|--------------------|--------------------|
@@ -66,24 +52,18 @@ warnings.filterwarnings("ignore")
 SEEDS = (0, 1, 2, 3)
 N = 1300
 
-# Common MRMR kwargs, applied on top of ``LEGACY_FE_OFF`` (every family that is default-on now): without that base the selection is
-# filled by random-Fourier, sliced-inverse-regression, RBF and basis columns of the categorical, and the lift of the mechanism under
-# test is the difference between two ensembles of unrelated engineered columns (per-seed lifts of -0.19 to +0.22 for grouped-agg).
-# Disable the default-on general-FE competitors (hinge,
-# conditional-dispersion, wavelet, univariate basis/Fourier, the pair-FE step,
-# AND the newer default-on cat-aware families -- pairwise-modular, integer-lattice,
-# binned-numeric-agg, conditional-gate, row-argmax) so the family under test is the
-# only mechanism that can engineer a column -- otherwise a redundant sibling reads
-# the same signal and the roster reconciles empty (the documented layer104 caveat).
-# Concretely, ``pmod_self__cat_region`` (pairwise-modular self-feature) re-encodes
-# the same low-card categorical the mechanism-under-test targets and was winning its
-# screening slot, leaving kfold_te_features_ empty. max_runtime keeps each fit bounded.
+# Common MRMR kwargs, applied on top of ``LEGACY_FE_OFF`` (every family that is default-on now): without that base the selection is filled by random-Fourier,
+# sliced-inverse-regression, RBF and basis columns of the categorical, and the lift of the mechanism under test is the difference between two ensembles of
+# unrelated engineered columns (per-seed lifts of -0.19 to +0.22 for grouped-agg). Disable the default-on general-FE competitors (hinge, conditional-dispersion,
+# wavelet, univariate basis/Fourier, the pair-FE step, AND the newer default-on cat-aware families -- pairwise-modular, integer-lattice, binned-numeric-agg,
+# conditional-gate, row-argmax) so the family under test is the only mechanism that can engineer a column -- otherwise a redundant sibling reads the same signal
+# and the roster reconciles empty (the documented layer104 caveat). Concretely, ``pmod_self__cat_region`` (pairwise-modular self-feature) re-encodes the same
+# low-card categorical the mechanism-under-test targets and was winning its screening slot, leaving kfold_te_features_ empty. max_runtime keeps each fit bounded.
 _ISOLATE = dict(
     max_runtime_mins=0.6,
-    # This preset isolates the mechanism under test from every OTHER FE family, which is what the explicit
-    # fe_*_enable=False flags below do. It must not also zero the budget: fe_max_steps=0 is the unconditional
-    # "no feature engineering at all" contract and outranks the mechanism kwargs merged in at the call site,
-    # so the fit was raw-only and every mechanism reported 0/4 seeds engineering anything.
+    # This preset isolates the mechanism under test from every OTHER FE family, which is what the explicit fe_*_enable=False flags below do. It must not also zero the
+    # budget: fe_max_steps=0 is the unconditional "no feature engineering at all" contract and outranks the mechanism kwargs merged in at the call site, so the fit
+    # was raw-only and every mechanism reported 0/4 seeds engineering anything.
     fe_max_steps=1,
     fe_univariate_basis_enable=False,
     fe_univariate_fourier_enable=False,
@@ -105,10 +85,8 @@ _ISOLATE = dict(
 
 
 def _fx_cat_effect(seed: int, n: int = N):
-    """Low-card ``cat_region`` with a strong per-category additive effect plus two
-    linear numerics. The raw integer cat code is non-ordinal -> a linear model
-    cannot read the per-category effect off it; kfold-TE (per-category mean) and
-    grouped-agg (per-group stat) unlock it. Returns ``(X, logit)``."""
+    """Low-card ``cat_region`` with a strong per-category additive effect plus two linear numerics. The raw integer cat code is non-ordinal -> a linear model cannot
+    read the per-category effect off it; kfold-TE (per-category mean) and grouped-agg (per-group stat) unlock it. Returns ``(X, logit)``."""
     rng = np.random.default_rng(seed)
     cat = rng.integers(0, 8, size=n)
     eff = np.array([6.0, -5.0, 3.0, 0.0, -3.0, 5.0, -1.0, 2.0])
@@ -148,21 +126,14 @@ def _fx_cat_num_resid(seed: int, n: int = N):
 
 
 def _fx_heavytail(seed: int, n: int = N):
-    """Cauchy-tailed (Student-t df=1) ``x1`` enters y through a saturating monotone
-    map; raw x1 outliers dominate the shared regularised linear scale. RankGauss
-    Gaussianises x1 -> better linear-model input (DPI: MI preserved, downstream
-    win).
+    """Cauchy-tailed (Student-t df=1) ``x1`` enters y through a saturating monotone map; raw x1 outliers dominate the shared regularised linear scale. RankGauss
+    Gaussianises x1 -> better linear-model input (DPI: MI preserved, downstream win).
 
-    df=2 (the original calibration) is not heavy-tailed enough: the always-on
-    pair-search's own unary-transform catalog (``cbrt``, ``sqrt``, ...) already
-    tames a df=2 tail well enough to win the single pair-FE slot outright on
-    3/4 seeds, with no trace of rankgauss in the output at all (unlike the
-    kfold-TE case, where the competing family folds the target-under-test's
-    OWN column into a composite - here a genuinely different column wins).
-    Cauchy's unbounded-variance tail defeats a bounded-power squash like cbrt
-    but not RankGauss's bounded quantile map, so rankgauss reliably reaches the
-    output (own column, standalone or as a composite operand) on 4/4 seeds.
-    Returns ``(X, logit)``."""
+    df=2 (the original calibration) is not heavy-tailed enough: the always-on pair-search's own unary-transform catalog (``cbrt``, ``sqrt``, ...) already tames a
+    df=2 tail well enough to win the single pair-FE slot outright on 3/4 seeds, with no trace of rankgauss in the output at all (unlike the kfold-TE case, where the
+    competing family folds the target-under-test's OWN column into a composite - here a genuinely different column wins). Cauchy's unbounded-variance tail defeats a
+    bounded-power squash like cbrt but not RankGauss's bounded quantile map, so rankgauss reliably reaches the output (own column, standalone or as a composite
+    operand) on 4/4 seeds. Returns ``(X, logit)``."""
     rng = np.random.default_rng(seed)
     base = rng.standard_cauchy(size=n)
     z2 = rng.normal(size=n)
@@ -194,8 +165,7 @@ _MECHS = [
             fe_grouped_agg_group_cols=("cat_region",),
             fe_grouped_agg_num_cols=("num1",),
         ),
-        # The grouped-agg family emits several column kinds (grpagg_*, grpratio(...),
-        # grpp90p10(...), grpiqr(...)); match the shared ``grp`` family prefix so the
+        # The grouped-agg family emits several column kinds (grpagg_*, grpratio(...), grpp90p10(...), grpiqr(...)); match the shared ``grp`` family prefix so the
         # surviving column (e.g. grpratio(num1|cat_region)) satisfies the roster->output
         # contract regardless of which grouped statistic wins the slot.
         _fx_cat_effect,
@@ -246,8 +216,7 @@ _TASKS = [
 
 
 def _make_target(logit: np.ndarray, task: str, seed: int):
-    """Continuous logit -> a regression target (logit + noise) or a balanced
-    3-class label (2/3 quantile cut). Returns ``(y, stratify_or_None)``."""
+    """Continuous logit -> a regression target (logit + noise) or a balanced 3-class label (2/3 quantile cut). Returns ``(y, stratify_or_None)``."""
     if task == "regression":
         y = logit + 0.3 * np.random.default_rng(seed + 9).normal(size=len(logit))
         return y, None
@@ -259,8 +228,7 @@ def _make_target(logit: np.ndarray, task: str, seed: int):
 def _downstream_lift(Xfe, Xno, y, task: str, seed: int) -> float:
     """Holdout downstream metric delta (FE frame minus no-FE frame).
 
-    Regression -> standardised Ridge R2; multiclass -> standardised multinomial
-    LogReg accuracy. Same train/test split for both so the delta isolates FE."""
+    Regression -> standardised Ridge R2; multiclass -> standardised multinomial LogReg accuracy. Same train/test split for both so the delta isolates FE."""
     y_arr = np.asarray(y)
     strat = y_arr if task == "multiclass" else None
     tr, te = train_test_split(
@@ -293,18 +261,14 @@ def test_fe_mech_fits_transforms_and_lifts(
 ):
     """Each non-orth target-aware FE mechanism, on a regression AND a multiclass
     target: fit completes, transform replays on a holdout, engineered columns
-    appear, and the downstream metric lifts over a no-FE MRMR baseline by the
-    calibrated floor on the MAJORITY of seeds."""
+    appear, and the downstream metric lifts over a no-FE MRMR baseline by the calibrated floor on the MAJORITY of seeds."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     floor = reg_floor if task == "regression" else mc_floor
-    # The MI-gate that admits each engineered column is high-variance after the
-    # multiclass quantile-cut weakens the per-category signal: on the occasional
-    # seed the column legitimately fails the noise floor and the roster reconciles
-    # empty (NOT a regression -- the same gate that protects against spurious
-    # columns). So the structural contract is MAJORITY-of-seeds (mirroring the
-    # lift's majority semantics), and lift is measured only on the seeds where the
-    # mechanism actually engineered a surviving column.
+    # The MI-gate that admits each engineered column is high-variance after the multiclass quantile-cut weakens the per-category signal: on the occasional seed the
+    # column legitimately fails the noise floor and the roster reconciles empty (NOT a regression -- the same gate that protects against spurious columns). So the
+    # structural contract is MAJORITY-of-seeds (mirroring the lift's majority semantics), and lift is measured only on the seeds where the mechanism actually
+    # engineered a surviving column.
     engineered_seeds = 0
     lifts = []
     for seed in SEEDS:
@@ -320,8 +284,7 @@ def test_fe_mech_fits_transforms_and_lifts(
         names_fe = list(m_fe.get_feature_names_out())
 
         # (1) transform replays on a DISJOINT holdout: correct rows / cols, all
-        # finite. This is a HARD contract independent of FE survival -- fit on a
-        # continuous / 3-class target must always produce a replayable recipe set.
+        # finite. This is a HARD contract independent of FE survival -- fit on a continuous / 3-class target must always produce a replayable recipe set.
         X_ho = fx(seed + 100)[0]
         Xt_ho = m_fe.transform(X_ho)
         assert Xt_ho.shape[0] == X_ho.shape[0]
@@ -329,17 +292,14 @@ def test_fe_mech_fits_transforms_and_lifts(
         assert np.isfinite(np.asarray(Xt_ho, dtype=np.float64)).all(), f"{task} seed={seed}: holdout transform produced non-finite values."
 
         # (2) did THIS mechanism engineer a surviving column? roster non-empty
-        # AND a recipe-named column reached the selected output. The roster is set
-        # before downstream selection, so when it is populated the recipe column
-        # must be in names_fe -- assert they agree, then only count majority.
+        # AND a recipe-named column reached the selected output. The roster is set before downstream selection, so when it is populated the recipe column must be in
+        # names_fe -- assert they agree, then only count majority.
         roster = list(getattr(m_fe, roster_attr, []) or [])
         recipe_in_out = any(recipe_sub in nm for nm in names_fe)
         assert not roster or recipe_in_out, f"{task} seed={seed}: {roster_attr}={roster} populated but no '{recipe_sub}' column in get_feature_names_out ({names_fe})."
-        # Count the seed when the mechanism's column REACHES the support, standalone or as an operand of a
-        # composite. The roster is survivor-only, so gating on it demands the mechanism beat every sibling
-        # rather than that it work: measured on kfold-TE/regression, cat_region__te reaches the support on
-        # all four seeds but stands alone on only one - the pair search folds it into add(num1, ...) three
-        # times, which outranks it. That is the selector doing its job, not the mechanism failing.
+        # Count the seed when the mechanism's column REACHES the support, standalone or as an operand of a composite. The roster is survivor-only, so gating on it demands
+        # the mechanism beat every sibling rather than that it work: measured on kfold-TE/regression, cat_region__te reaches the support on all four seeds but stands
+        # alone on only one - the pair search folds it into add(num1, ...) three times, which outranks it. That is the selector doing its job, not the mechanism failing.
         if recipe_in_out:
             engineered_seeds += 1
         if recipe_in_out or recipe_sub in _SELECTION_MAY_DROP:

@@ -1,20 +1,15 @@
-"""Regression tests for the 2026-05-27 user requirement on composite-
-target chart visibility.
+"""Regression tests for the 2026-05-27 user requirement on composite-target chart visibility.
 
-Root cause: at the time ``report_regression_model_perf`` is called for
-a composite-target model, the inner has NOT yet been wrapped in
-``CompositeTargetEstimator`` (wrap happens later in
-``_phase_composite_post``). So ``model.predict`` returns T-scale and
-``targets`` are T-scale -- a T-scale chart there would be misleading.
+Root cause: at the time ``report_regression_model_perf`` is called for a composite-target model, the inner has NOT yet been wrapped in
+``CompositeTargetEstimator`` (wrap happens later in ``_phase_composite_post``). So ``model.predict`` returns T-scale and ``targets`` are T-scale -- a T-scale
+chart there would be misleading.
 
-The Y-scale chart is emitted from ``_phase_composite_wrapping`` AFTER
-the wrap, where ``wrapper.predict(df)`` returns y-scale and the
-original raw y target is in scope.
+The Y-scale chart is emitted from ``_phase_composite_wrapping`` AFTER the wrap, where ``wrapper.predict(df)`` returns y-scale and the original raw y target is
+in scope.
 
 Tests:
 * Y-scale chart helper renders without raising on a minimal happy-path.
-* T-scale residual chart is skipped by default in the per-model
-  reporter (avoids the misleading-RMSE footgun); env opt-in restores.
+* T-scale residual chart is skipped by default in the per-model reporter (avoids the misleading-RMSE footgun); env opt-in restores.
 """
 
 from __future__ import annotations
@@ -74,12 +69,9 @@ def test_yscale_chart_helper_no_op_on_empty_inputs(monkeypatch) -> None:
 
 
 def test_mtresid_t_scale_chart_returns_early_without_rendering(monkeypatch) -> None:
-    """For composite-target models, the per-model reporter MUST return
-    BEFORE constructing chart figures (T-scale RMSE looks competitive
-    when raw-y RMSE may be 100x larger -- known operator footgun). The
-    skip is implemented via early-return at the chart block; the
-    function still computes residual_audit and MAE/RMSE/R2 (since those
-    happen before the skip) but no scatter / no plot file is written.
+    """For composite-target models, the per-model reporter MUST return BEFORE constructing chart figures (T-scale RMSE looks competitive when raw-y RMSE may be 100x
+    larger -- known operator footgun). The skip is implemented via early-return at the chart block; the function still computes residual_audit and MAE/RMSE/R2
+    (since those happen before the skip) but no scatter / no plot file is written.
     """
     monkeypatch.delenv("MLFRAME_KEEP_T_SCALE_COMPOSITE_REPORTS", raising=False)
     from mlframe.training.reporting._reporting_regression import (

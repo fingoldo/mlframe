@@ -1,13 +1,11 @@
 """biz_value test for ``training.composite.transform_priority.recommend_transform_candidates``.
 
-The win: ``CompositeTargetDiscovery``'s transform search is exhaustive/order-independent (every configured
-transform is CV/MI-scored and the best wins regardless of trial order), so this helper's value is COMPUTE
-reduction, not outcome improvement -- for a strictly-positive, scale-like (volatility-style) target/base
-pair, the additive ``diff``/``linear_residual`` transforms are known (Optiver 1st place) not to help and are
-a wasted CV-scoring pass. This test validates BOTH halves of the claim: (1) the premise -- ratio genuinely
-beats diff by CV R^2 on a volatility-style synthetic, confirming the pruning doesn't discard a viable
-transform, and (2) the mechanism -- the helper actually drops the additive candidates for such pairs,
-reducing the number of transforms a caller needs to evaluate.
+The win: ``CompositeTargetDiscovery``'s transform search is exhaustive/order-independent (every configured transform is CV/MI-scored and the best wins
+regardless of trial order), so this helper's value is COMPUTE reduction, not outcome improvement -- for a strictly-positive, scale-like (volatility-style)
+target/base pair, the additive ``diff``/``linear_residual`` transforms are known (Optiver 1st place) not to help and are a wasted CV-scoring pass. This test
+validates BOTH halves of the claim: (1) the premise -- ratio genuinely beats diff by CV R^2 on a volatility-style synthetic, confirming the pruning doesn't
+discard a viable transform, and (2) the mechanism -- the helper actually drops the additive candidates for such pairs, reducing the number of transforms a
+caller needs to evaluate.
 """
 
 from __future__ import annotations
@@ -21,9 +19,8 @@ from mlframe.training.composite.transforms.simple import _diff_forward, _ratio_f
 
 
 def _make_volatility_style_dataset(n: int, seed: int):
-    # A strictly-positive, multiplicative target: true_vol scales with base by a feature-dependent factor,
-    # not an additive offset -- exactly Optiver's "target / realized_volatility gave a real improvement,
-    # plain additive residual did NOT work" regime.
+    # A strictly-positive, multiplicative target: true_vol scales with base by a feature-dependent factor, not an additive offset -- exactly Optiver's "target /
+    # realized_volatility gave a real improvement, plain additive residual did NOT work" regime.
     """Make volatility style dataset."""
     rng = np.random.default_rng(seed)
     X = rng.uniform(0.5, 2.0, size=(n, 3))
@@ -90,11 +87,9 @@ def test_recommend_transform_candidates_auto_detect_is_opt_in_noop_when_omitted(
 
 
 def test_biz_val_recommend_transform_candidates_auto_detect_finds_multiplicative_regime():
-    # The gap this closes: WITHOUT auto_detect, a caller who only offers additive candidates (never having
-    # asserted "this pair is multiplicative") gets stuck with diff/linear_residual only, even though the
-    # pair is genuinely ratio-stationary (Optiver-style volatility regime). auto_detect probes the data
-    # itself and both (a) surfaces "ratio" without the caller asserting the regime, and (b) proves that
-    # doing so is a real downstream quality win, not just a label change.
+    # The gap this closes: WITHOUT auto_detect, a caller who only offers additive candidates (never having asserted "this pair is multiplicative") gets stuck with
+    # diff/linear_residual only, even though the pair is genuinely ratio-stationary (Optiver-style volatility regime). auto_detect probes the data itself and both (a)
+    # surfaces "ratio" without the caller asserting the regime, and (b) proves that doing so is a real downstream quality win, not just a label change.
     """Biz val recommend transform candidates auto detect finds multiplicative regime."""
     X, y, base = _make_volatility_style_dataset(n=500, seed=6)
     candidates = ["diff", "linear_residual"]  # caller never asserts a multiplicative regime
@@ -106,8 +101,7 @@ def test_biz_val_recommend_transform_candidates_auto_detect_finds_multiplicative
     assert "ratio" in recommended_auto
     assert "diff" not in recommended_auto and "linear_residual" not in recommended_auto
 
-    # Downstream quality: the additive-only baseline a naive caller would have evaluated vs. the
-    # auto-detected ratio candidate, on genuinely held-out CV folds.
+    # Downstream quality: the additive-only baseline a naive caller would have evaluated vs. the auto-detected ratio candidate, on genuinely held-out CV folds.
     T_diff = _diff_forward(y, base, {})
     r2_diff_baseline = float(np.mean(cross_val_score(Ridge(alpha=1.0), X, T_diff, cv=5, scoring="r2")))
 

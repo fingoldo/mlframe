@@ -1,17 +1,13 @@
-"""Regression coverage for the tiny-rerank emergency-skip env-var + RAM
-checkpoint helper (2026-05-30).
+"""Regression coverage for the tiny-rerank emergency-skip env-var + RAM checkpoint helper (2026-05-30).
 
-User observed Jupyter-kernel kill INSIDE ``_tiny_model_rerank`` on a Windows
-host with ~20 GB physical RAM still free -- not a classical OOM. Most likely
+User observed Jupyter-kernel kill INSIDE ``_tiny_model_rerank`` on a Windows host with ~20 GB physical RAM still free -- not a classical OOM. Most likely
 cause: system-wide commit-charge limit exhaustion when a LightGBM Dataset
 transient allocation tips the system over the (physical + pagefile) ceiling.
 
-These tests cover the operator-visible escape hatches without instantiating
-the full discovery scaffold:
+These tests cover the operator-visible escape hatches without instantiating the full discovery scaffold:
 1. MLFRAME_DISCOVERY_SKIP_TINY_RERANK=1 short-circuits before any LightGBM fit.
 2. Default (env unset) keeps the rerank pass active.
-3. The RAM checkpoint helper writes a single coherent log line with all three
-   memory signals.
+3. The RAM checkpoint helper writes a single coherent log line with all three memory signals.
 """
 
 from __future__ import annotations
@@ -58,8 +54,7 @@ def test_skip_env_var_short_circuits_rerank(caplog):
 
 
 def test_skip_env_var_truthy_variants():
-    """Mirror the parsing contract used in the function body so a regression in
-    one trips both tests."""
+    """Mirror the parsing contract used in the function body so a regression in one trips both tests."""
     for v in ("1", "true", "yes", "ON", "TRUE"):
         active = v.strip().lower() in ("1", "true", "yes", "on")
         assert active, f"{v!r} should activate skip"
@@ -78,16 +73,14 @@ def test_ram_checkpoint_helper_emits_three_signals(caplog):
     assert lines, "checkpoint must emit one INFO line"
     msg = lines[0].getMessage()
     assert "test_label" in msg
-    # All three Windows-relevant signals must be present so the operator can
-    # tell USS / RSS / commit apart at the kill point.
+    # All three Windows-relevant signals must be present so the operator can tell USS / RSS / commit apart at the kill point.
     assert "USS=" in msg
     assert "RSS=" in msg
     assert "commit=" in msg
 
 
 def test_ram_checkpoint_tolerates_psutil_failure(caplog):
-    """If memory_full_info() raises, the checkpoint must silently return -- it's
-    diagnostic-only and must not block the rerank or crash the suite."""
+    """If memory_full_info() raises, the checkpoint must silently return -- it's diagnostic-only and must not block the rerank or crash the suite."""
     from mlframe.training.composite.discovery import _tiny_rerank as mod
 
     with patch("mlframe.training.composite.discovery._fit._process_mem_mb", side_effect=RuntimeError("psutil down")):

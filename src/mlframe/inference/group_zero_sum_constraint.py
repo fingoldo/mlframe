@@ -2,17 +2,14 @@
 
 Some targets have a known linear identity by construction -- market-neutral/index-relative returns sum to
 zero across all constituents at a given instant (a 9th-place Optiver-trading writeup's exact case:
-weighted-sum-of-target-across-stocks == 0 per ``(date_id, seconds_in_bucket)``), or compositional shares sum
-to a known constant. A model's raw predictions rarely satisfy this exactly; this post-processor corrects each
-group's predictions minimally (in a weighted-least-squares sense) to enforce the constraint, by subtracting
-the group's weighted-mean prediction (the unique minimal correction that zeroes the weighted sum).
+weighted-sum-of-target-across-stocks == 0 per ``(date_id, seconds_in_bucket)``), or compositional shares sum to a known constant. A model's raw predictions
+rarely satisfy this exactly; this post-processor corrects each group's predictions minimally (in a weighted-least-squares sense) to enforce the constraint, by
+subtracting the group's weighted-mean prediction (the unique minimal correction that zeroes the weighted sum).
 
-Some targets carry TWO (or more) simultaneous known linear identities per group -- e.g. a zero-sum identity
-plus a known ratio/bound between a subset of members and an external control total. ``extra_constraint_coefs``
-/ ``extra_constraint_targets`` generalize the single constant-shift correction to a constrained weighted-least-
-squares projection satisfying all constraints simultaneously (Lagrangian stationarity under the same weighted
-metric as the base constraint), while staying bit-identical to the original single-constraint formula when
-omitted.
+Some targets carry TWO (or more) simultaneous known linear identities per group -- e.g. a zero-sum identity plus a known ratio/bound between a subset of members
+and an external control total. ``extra_constraint_coefs`` / ``extra_constraint_targets`` generalize the single constant-shift correction to a constrained
+weighted-least-squares projection satisfying all constraints simultaneously (Lagrangian stationarity under the same weighted metric as the base constraint),
+while staying bit-identical to the original single-constraint formula when omitted.
 """
 from __future__ import annotations
 
@@ -77,9 +74,8 @@ def _single_constraint_correction(
 ) -> np.ndarray:
     """Subtract each group's weighted-mean excess over ``target_sum`` (the minimal correction for one constraint)."""
     # np.unique + bincount instead of pandas groupby().transform("sum") (profiled 2x, one call per sum):
-    # pandas groupby machinery (code-factorization, cython dispatch) is rebuilt from scratch on EACH
-    # transform call despite both calls sharing the same grouping -- bincount on the shared integer group
-    # codes computes both weighted sums in one factorization pass, ~5x faster at 1M rows (measured in
+    # pandas groupby machinery (code-factorization, cython dispatch) is rebuilt from scratch on EACH transform call despite both calls sharing the same grouping --
+    # bincount on the shared integer group codes computes both weighted sums in one factorization pass, ~5x faster at 1M rows (measured in
     # bench_group_zero_sum_constraint.py).
     group_weighted_sum_by_code = np.bincount(group_codes, weights=preds * weights, minlength=n_groups)
     group_weight_sum_by_code = np.bincount(group_codes, weights=weights, minlength=n_groups)
@@ -107,34 +103,26 @@ def apply_group_zero_sum_constraint(
     preds
         ``(n,)`` raw model predictions.
     group_ids
-        ``(n,)`` grouping key (e.g. a combined date/time-bucket id) -- the constraint is enforced
-        independently within each group.
+        ``(n,)`` grouping key (e.g. a combined date/time-bucket id) -- the constraint is enforced independently within each group.
     weights
-        Optional ``(n,)`` per-row weights (e.g. market cap); defaults to equal weights (``1.0`` each), in
-        which case the correction reduces to subtracting each group's plain mean. Also doubles as the metric
-        of the weighted-least-squares projection when ``extra_constraint_coefs`` is given.
+        Optional ``(n,)`` per-row weights (e.g. market cap); defaults to equal weights (``1.0`` each), in which case the correction reduces to subtracting each group's
+        plain mean. Also doubles as the metric of the weighted-least-squares projection when ``extra_constraint_coefs`` is given.
     target_sum
         The known weighted-sum identity's target value (``0.0`` for a market-neutral/zero-sum target).
     extra_constraint_coefs
-        Opt-in: additional per-row coefficient vectors (each ``(n,)``), one per extra linear constraint, e.g. a
-        second grouping/known-ratio weighting whose group sum must simultaneously match a control number. When
-        given, the correction generalizes from a single constant per-group shift to a constrained weighted-
-        least-squares projection satisfying every constraint at once (Lagrangian stationarity under the
-        ``weights`` metric) -- the base constraint (``weights``, ``target_sum``) is always included as the
-        first row of the system, so passing ``None`` here is exactly the original single-constraint behavior
+        Opt-in: additional per-row coefficient vectors (each ``(n,)``), one per extra linear constraint, e.g. a second grouping/known-ratio weighting whose group sum
+        must simultaneously match a control number. When given, the correction generalizes from a single constant per-group shift to a constrained
+        weighted-least-squares projection satisfying every constraint at once (Lagrangian stationarity under the ``weights`` metric) -- the base constraint
+        (``weights``, ``target_sum``) is always included as the first row of the system, so passing ``None`` here is exactly the original single-constraint behavior
         (same code path, bit-identical output).
     extra_constraint_targets
-        Target values matching ``extra_constraint_coefs`` one-to-one; required (same length) when
-        ``extra_constraint_coefs`` is given.
+        Target values matching ``extra_constraint_coefs`` one-to-one; required (same length) when ``extra_constraint_coefs`` is given.
     preserve_rank_order
-        Opt-in, only meaningful with ``extra_constraint_coefs`` (a single constraint's correction is already a
-        per-group constant, so relative order never changes). When multiple constraints are active, the
-        per-row correction is no longer constant within a group and CAN reorder members. If ``True``, the
-        projected result is passed through a weighted isotonic regression (matching the original ``preds``
-        rank order) and then re-projected onto the exact same constraint system -- this is a heuristic that
-        keeps both constraints exactly satisfied while pulling the result back towards the original order; it
-        is not a global guarantee against reordering in pathological cases (e.g. two constraints that are
-        fundamentally incompatible with the original order).
+        Opt-in, only meaningful with ``extra_constraint_coefs`` (a single constraint's correction is already a per-group constant, so relative order never changes).
+        When multiple constraints are active, the per-row correction is no longer constant within a group and CAN reorder members. If ``True``, the projected result is
+        passed through a weighted isotonic regression (matching the original ``preds`` rank order) and then re-projected onto the exact same constraint system -- this
+        is a heuristic that keeps both constraints exactly satisfied while pulling the result back towards the original order; it is not a global guarantee against
+        reordering in pathological cases (e.g. two constraints that are fundamentally incompatible with the original order).
 
     Returns
     -------
@@ -166,13 +154,11 @@ def apply_group_zero_sum_constraint(
     with np.errstate(invalid="ignore", divide="ignore"):
         inv_weights = np.where(weights != 0, 1.0 / weights, 0.0)
 
-    # Lagrangian stationarity of "minimize sum(weights * correction^2) s.t. C @ correction = r" gives
-    # correction_i = inv_weights_i * sum_k lambda_k * coefs_k_i, with per-group M @ lambda = r,
-    # M[j, k] = sum_i coefs_j_i * coefs_k_i * inv_weights_i, r[j] = sum_i coefs_j_i * preds_i - target_j.
-    # K is small (a handful of known constraints, not a per-row degree of freedom), so the K x K Gram matrix
-    # is built via one bincount per (j, k) pair and solved batched over all groups at once via np.linalg.pinv
-    # (never a Python loop over groups) -- pinv tolerates a singular/degenerate group (e.g. all-zero weights)
-    # the same way the single-constraint path's np.where guard does, returning a zero correction there.
+    # Lagrangian stationarity of "minimize sum(weights * correction^2) s.t. C @ correction = r" gives correction_i = inv_weights_i * sum_k lambda_k * coefs_k_i, with
+    # per-group M @ lambda = r, M[j, k] = sum_i coefs_j_i * coefs_k_i * inv_weights_i, r[j] = sum_i coefs_j_i * preds_i - target_j. K is small (a handful of known
+    # constraints, not a per-row degree of freedom), so the K x K Gram matrix is built via one bincount per (j, k) pair and solved batched over all groups at once via
+    # np.linalg.pinv (never a Python loop over groups) -- pinv tolerates a singular/degenerate group (e.g. all-zero weights) the same way the single-constraint path's
+    # np.where guard does, returning a zero correction there.
     M = np.zeros((n_groups, n_constraints, n_constraints), dtype=np.float64)
     r = np.zeros((n_groups, n_constraints), dtype=np.float64)
     for j in range(n_constraints):

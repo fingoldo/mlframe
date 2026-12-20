@@ -1,8 +1,7 @@
 """Reads of ``pipeline_config`` that decide whether the polars frames still have to become pandas frames.
 
-Both questions are pure config inspection, and both have to cope with ``PreprocessingBackendConfig`` arriving
-either as the dataclass or as a plain dict (callers pass both). Keeping them out of the suite facade keeps that
-dual-shape handling in one place instead of inline in an already-long argument list.
+Both questions are pure config inspection, and both have to cope with ``PreprocessingBackendConfig`` arriving either as the dataclass or as a plain dict
+(callers pass both). Keeping them out of the suite facade keeps that dual-shape handling in one place instead of inline in an already-long argument list.
 """
 
 from __future__ import annotations
@@ -26,10 +25,9 @@ def _config_get(pipeline_config: Any, name: str) -> Any:
 def any_pipeline_stage_requested(pipeline_config: Any) -> bool:
     """True when the caller asked for at least one transform whose fitted state would have to travel with the frames.
 
-    An unknown config shape returns True: not being able to tell must not silently disable a conversion something
-    downstream may depend on. With no encoder, scaler, imputer or reducer requested there is no fitted pipeline
-    state in either representation, so an unapplied polars pipeline is not a reason to convert -- which is the
-    common CatBoost-only configuration.
+    An unknown config shape returns True: not being able to tell must not silently disable a conversion something downstream may depend on. With no encoder, scaler,
+    imputer or reducer requested there is no fitted pipeline state in either representation, so an unapplied polars pipeline is not a reason to convert -- which is
+    the common CatBoost-only configuration.
     """
     if pipeline_config is None:
         return False

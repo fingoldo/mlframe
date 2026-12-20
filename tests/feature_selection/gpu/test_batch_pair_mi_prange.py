@@ -1,15 +1,12 @@
-"""Numerical-equivalence test for ``batch_pair_mi_prange`` vs the legacy
-``merge_vars + compute_mi_from_classes`` per-pair path that ``MRMR._run_fe_step``
-invoked through joblib.
+"""Numerical-equivalence test for ``batch_pair_mi_prange`` vs the legacy ``merge_vars + compute_mi_from_classes`` per-pair path that ``MRMR._run_fe_step`` invoked
+through joblib.
 
-The new njit-prange kernel processes all (a, b) pairs in one shot with shared-
-memory parallelism; the legacy path computed each pair in a separate joblib
-worker. Both paths use the same joint-class encoding (``a * nbins[b] + b``) and
-the same ``compute_mi_from_classes`` arithmetic, so MIs must match to fp tolerance.
+The new njit-prange kernel processes all (a, b) pairs in one shot with shared-memory parallelism; the legacy path computed each pair in a separate joblib
+worker. Both paths use the same joint-class encoding (``a * nbins[b] + b``) and the same ``compute_mi_from_classes`` arithmetic, so MIs must match to fp
+tolerance.
 
 Test design:
-  * Synthesise pre-binned (int) factor data of various shapes (different nbins
-    per column, classes_y cardinalities).
+  * Synthesise pre-binned (int) factor data of various shapes (different nbins per column, classes_y cardinalities).
   * Enumerate all unique (a, b) pairs.
   * Compute pair MIs via:
       (a) ``batch_pair_mi_prange``: one batch call.

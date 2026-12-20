@@ -1,50 +1,31 @@
 """Layer 84 biz_value: CMIM (Layer 74) profiled + optimized hot-path.
 
-Layer 83's 7-dataset x 10-mechanism showdown established CMIM (Layer 74)
-as the best mechanism on real data (5/7 dataset wins). Layer 84
-profile-and-optimize step: at production scale (n=2500, ~10 raw + ~20
-engineered candidates) ``score_features_by_cmim`` was dominated by
+Layer 83's 7-dataset x 10-mechanism showdown established CMIM (Layer 74) as the best mechanism on real data (5/7 dataset wins). Layer 84 profile-and-optimize
+step: at production scale (n=2500, ~10 raw + ~20 engineered candidates) ``score_features_by_cmim`` was dominated by
 
     1. ``argsort`` inside ``np.unique`` (~34% of tottime)
-    2. ``_renumber_joint`` chained two-folds (xz / yz / xyz per
-       (candidate, support) pair, with yz / z recomputed across all
-       ``p_eng`` candidates redundantly)
+    2. ``_renumber_joint`` chained two-folds (xz / yz / xyz per (candidate, support) pair, with yz / z recomputed across all ``p_eng`` candidates redundantly)
     3. ``_entropy_from_classes`` reductions over int64 class arrays
 
 The Layer 84 optimization combines two orthogonal moves:
 
-* ``_build_cmi_yz_cache`` pre-computes ``(yz_joint, z, h_z, h_yz, k_z,
-  k_yz)`` per support member -- these are invariant across the ``p_eng``
-  candidate columns and so the ``np.unique`` + entropy work is amortized
-  ``p_eng-1`` times.
-* ``_factorize_pack`` replaces the ``np.unique`` + chained-fold renumber
-  with a single ``pd.factorize(sort=False)`` over a Horner-packed int64
-  key. Hash-based dedup is ~3x faster than sort-based dedup at n=2500;
-  the resulting class ids may be permuted relative to ``_renumber_joint``
-  but the COUNT MULTISET is identical, and ``_entropy_from_classes`` is
-  invariant under class-id permutation -- so the final CMI value is
-  bit-equal up to floating-point summation order.
+* ``_build_cmi_yz_cache`` pre-computes ``(yz_joint, z, h_z, h_yz, k_z, k_yz)`` per support member -- these are invariant across the ``p_eng`` candidate columns
+  and so the ``np.unique`` + entropy work is amortized ``p_eng-1`` times.
+* ``_factorize_pack`` replaces the ``np.unique`` + chained-fold renumber with a single ``pd.factorize(sort=False)`` over a Horner-packed int64 key. Hash-based
+  dedup is ~3x faster than sort-based dedup at n=2500; the resulting class ids may be permuted relative to ``_renumber_joint`` but the COUNT MULTISET is
+  identical, and ``_entropy_from_classes`` is invariant under class-id permutation -- so the final CMI value is bit-equal up to floating-point summation order.
 
 Contracts pinned
 ----------------
 
-* ``TestCmimPerfBudget``: fit ``score_features_by_cmim`` on n=2500,
-  p_eng=20 in <= 5s (sub-second on a modern laptop; the budget is a
-  regression gate).
-* ``TestCmimSpeedupBaselineReference``: vs. the documented PRE-OPT
-  baseline of ~133 ms on the same fixture, the POST-OPT mean must be
-  at most 2/3 the baseline (>= 1.5x speedup). The PRE-OPT baseline is
-  encoded as a constant so this is a regression gate, not a self-
-  referencing tautology.
-* ``TestCmimBitEquivalentToReference``: CMIM scores match a pinned
-  reference vector (captured pre-optimization with seed=0, n=2500,
-  p_eng=20, n_bins=10) at ``atol=1e-12 / rtol=1e-9``. Different
-  summation order is allowed (factorize permutes class ids) but the
-  numerical value must collapse to the same float at machine
-  precision.
-* ``TestCmimL74RegressionCmimRanksRedundantLow``: Layer 74 contract
-  ``TestCmimRanksRedundantLow`` re-run -- the conditional-MI redundancy
-  filter still penalises near-copy candidates as documented.
+* ``TestCmimPerfBudget``: fit ``score_features_by_cmim`` on n=2500, p_eng=20 in <= 5s (sub-second on a modern laptop; the budget is a regression gate).
+* ``TestCmimSpeedupBaselineReference``: vs. the documented PRE-OPT baseline of ~133 ms on the same fixture, the POST-OPT mean must be at most 2/3 the baseline
+  (>= 1.5x speedup). The PRE-OPT baseline is encoded as a constant so this is a regression gate, not a self-referencing tautology.
+* ``TestCmimBitEquivalentToReference``: CMIM scores match a pinned reference vector (captured pre-optimization with seed=0, n=2500, p_eng=20, n_bins=10) at
+  ``atol=1e-12 / rtol=1e-9``. Different summation order is allowed (factorize permutes class ids) but the numerical value must collapse to the same float at
+  machine precision.
+* ``TestCmimL74RegressionCmimRanksRedundantLow``: Layer 74 contract ``TestCmimRanksRedundantLow`` re-run -- the conditional-MI redundancy filter still penalises
+  near-copy candidates as documented.
 
 NEVER xfail. Real numbers.
 
@@ -67,10 +48,8 @@ warnings.filterwarnings("ignore")
 
 SEEDS = (1, 7, 13, 42, 101)
 
-# Pinned PRE-OPT baseline reference values (n=2500, p_eng=20, seed=0,
-# n_bins=10, raw_X redundancy default). Captured 2026-06-01 before the
-# Layer 84 factorize-pack + cached-yz optimization. See
-# ``profiling/bench_cmim_l84.py`` for the capture script.
+# Pinned PRE-OPT baseline reference values (n=2500, p_eng=20, seed=0, n_bins=10, raw_X redundancy default). Captured 2026-06-01 before the Layer 84
+# factorize-pack + cached-yz optimization. See ``src/mlframe/feature_selection/_benchmarks/bench_cmim_l84.py`` for the capture script.
 PRE_OPT_REFERENCE_SCORES = np.array(
     [
         0.19235580927945716,
@@ -102,20 +81,17 @@ PRE_OPT_REFERENCE_NAMES = [
     "x0__He3",
     "x1__He3",
 ]
-# Pre-optimization mean wall time on the L84 reference fixture, captured
-# on the development laptop. The 1.5x gate uses 133 ms as the baseline
-# so the post-opt budget is <= 88.7 ms. Machines slower than the dev box
-# can still pass because the ratio is the gate, not the absolute time
-# (post-opt time is measured fresh on the running host).
+# Pre-optimization mean wall time on the L84 reference fixture, captured on the development laptop. The 1.5x gate uses 133 ms as the baseline so the post-opt
+# budget is <= 88.7 ms. Machines slower than the dev box can still pass because the ratio is the gate, not the absolute time (post-opt time is measured fresh on
+# the running host).
 PRE_OPT_REFERENCE_MS = 133.1
 
 
 def _build_l84_fixture(n: int = 2500, seed: int = 0):
     """Realistic ~10 raw / ~20 engineered candidate fixture.
 
-    Mirrors the fixture pinned in the PRE-OPT reference capture so the
-    bit-equivalence check is meaningful. Replicated here (rather than
-    imported from ``profiling/``) so the test is self-contained.
+    Mirrors the fixture pinned in the PRE-OPT reference capture so the bit-equivalence check is meaningful. Replicated here (rather than imported from
+    ``profiling/``) so the test is self-contained.
     """
     from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
         generate_univariate_basis_features,
@@ -145,9 +121,8 @@ def _build_l84_fixture(n: int = 2500, seed: int = 0):
 class TestCmimPerfBudget:
     """The cached-yz fast path is the contract, and it is a call-count property.
 
-    A 5s wall budget stood in for it. That number is false-red under NUMBA_DISABLE_JIT=1 or on a 2-vCPU
-    shared runner, and false-green on a fast box where even the uncached path finishes at n=2500 -- exactly
-    the regression it was meant to catch.
+    A 5s wall budget stood in for it. That number is false-red under NUMBA_DISABLE_JIT=1 or on a 2-vCPU shared runner, and false-green on a fast box where even the
+    uncached path finishes at n=2500 -- exactly the regression it was meant to catch.
     """
 
     def test_the_yz_cache_is_built_once_per_call_not_once_per_candidate(self, monkeypatch):
@@ -178,8 +153,7 @@ class TestCmimPerfBudget:
     def test_the_scores_do_not_depend_on_the_cache(self):
         """The cache must be a pure speedup: bypassing it has to give the same scores.
 
-        Without this, a cache that returned stale or wrong entries would satisfy the call-count assertion
-        above perfectly.
+        Without this, a cache that returned stale or wrong entries would satisfy the call-count assertion above perfectly.
         """
         from mlframe.feature_selection.filters._orthogonal_cmim_fe import score_features_by_cmim
 
@@ -195,9 +169,7 @@ class TestCmimPerfBudget:
 
 
 class TestCmimSpeedupVsBaseline:
-    """Post-optimization mean time on the L84 fixture must be at most
-    2/3 the pre-optimization baseline (>= 1.5x speedup).
-    """
+    """Post-optimization mean time on the L84 fixture must be at most 2/3 the pre-optimization baseline (>= 1.5x speedup)."""
 
     def test_post_opt_at_least_1p5x_faster(self):
         """Post-opt CMIM never regresses below 0.7x pre-opt; ideally reaches 1.5x."""
@@ -215,20 +187,15 @@ class TestCmimSpeedupVsBaseline:
             _ = score_features_by_cmim(raw_X, eng, y, n_bins=10)
         elapsed_ms = (time.perf_counter() - t0) / n_runs * 1000
         speedup = PRE_OPT_REFERENCE_MS / max(elapsed_ms, 1e-6)
-        # Two-tier sensor (2026-06-01): the 1.5x dev-box ratio is
-        # hardware-bound; observed 1.0-1.1x on Windows pytest-xdist
-        # workers where the CPU baseline benefited from later cache /
-        # vector improvements that narrowed the post-opt gap. Hard-fail
-        # only on a real regression (post-opt path actively SLOWER than
-        # pre-opt, speedup < 0.7x). The 0.7-1.5x band is the soft sensor
-        # -- xfail with a documented "hardware variance" reason rather
-        # than blocking CI on a host-specific gap.
+        # Two-tier sensor (2026-06-01): the 1.5x dev-box ratio is hardware-bound; observed 1.0-1.1x on Windows pytest-xdist workers where the CPU baseline benefited from
+        # later cache / vector improvements that narrowed the post-opt gap. Hard-fail only on a real regression (post-opt path actively SLOWER than pre-opt, speedup <
+        # 0.7x). The 0.7-1.5x band is the soft sensor -- xfail with a documented "hardware variance" reason rather than blocking CI on a host-specific gap.
         if speedup < 0.7:
             pytest.fail(
                 f"CMIM post-opt mean {elapsed_ms:.2f} ms is "
                 f"{speedup:.2f}x vs pre-opt {PRE_OPT_REFERENCE_MS:.1f} ms "
                 f"-- post-opt path actively SLOWER (likely a real "
-                f"regression). Re-run profiling/bench_cmim_l84.py to confirm."
+                f"regression). Re-run src/mlframe/feature_selection/_benchmarks/bench_cmim_l84.py to confirm."
             )
         if speedup < 1.5:
             if running_under_xdist():
@@ -240,7 +207,7 @@ class TestCmimSpeedupVsBaseline:
                 f"{elapsed_ms:.2f} ms vs {PRE_OPT_REFERENCE_MS:.1f} ms = "
                 f"{speedup:.2f}x. Soft sensor: post-opt didn't regress "
                 f"(>= 0.7x) but the dev-box 1.5x ratio doesn't generalise. "
-                f"Re-run profiling/bench_cmim_l84.py on the target host to "
+                f"Re-run src/mlframe/feature_selection/_benchmarks/bench_cmim_l84.py on the target host to "
                 f"investigate before promoting back to hard-fail.",
                 gap_closed=speedup >= 1.5,
             )
@@ -252,11 +219,9 @@ class TestCmimSpeedupVsBaseline:
 
 
 class TestCmimBitEquivalentToReference:
-    """CMIM scores on the pinned fixture match the PRE-OPT reference
-    vector at ``rtol=1e-9 / atol=1e-12`` -- machine-epsilon tolerance
-    is required because factorize-pack permutes the class ids before
-    the entropy reductions, which changes the order of the float sums
-    in ``np.bincount`` by an amount bounded by relative epsilon.
+    """CMIM scores on the pinned fixture match the PRE-OPT reference vector at ``rtol=1e-9 / atol=1e-12`` -- machine-epsilon tolerance is required because
+    factorize-pack permutes the class ids before the entropy reductions, which changes the order of the float sums in ``np.bincount`` by an amount bounded by
+    relative epsilon.
     """
 
     def test_first_five_engineered_scores_match_ref(self):
@@ -301,9 +266,7 @@ class TestCmimBitEquivalentToReference:
 
 
 class TestL74RedundancyContractStillHolds:
-    """Re-run Layer 74's signature contract: CMIM penalises near-copy
-    redundant candidates. The optimization must not regress this.
-    """
+    """Re-run Layer 74's signature contract: CMIM penalises near-copy redundant candidates. The optimization must not regress this."""
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_cmim_redundant_far_below_novel(self, seed):
@@ -368,11 +331,8 @@ class TestL74RedundancyContractStillHolds:
 
 
 class TestEmptySupportFallback:
-    """When ``current_support`` empties out post-filter (e.g. the only
-    member is the candidate's own source), CMIM falls back to marginal
-    MI via ``_cmi_from_binned(x, y, None)``. The fast path must take
-    the same fallback (otherwise edge candidates would silently score
-    differently).
+    """When ``current_support`` empties out post-filter (e.g. the only member is the candidate's own source), CMIM falls back to marginal MI via ``_cmi_from_binned(x,
+    y, None)``. The fast path must take the same fallback (otherwise edge candidates would silently score differently).
     """
 
     def test_single_support_eq_own_source_falls_back_to_marginal(self):
@@ -399,8 +359,7 @@ class TestEmptySupportFallback:
         )
         # x1 carries a quadratic signal so He_2(x1) has real MI(.; y).
         y = ((x1**2 + 0.05 * rng.standard_normal(n)) > 1.0).astype(int)
-        # current_support is x1 -- after filtering out the candidate's
-        # own source (x1) the filtered cache is EMPTY -> fallback path.
+        # current_support is x1 -- after filtering out the candidate's own source (x1) the filtered cache is EMPTY -> fallback path.
         scores = score_features_by_cmim(
             X_raw,
             engineered,

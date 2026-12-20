@@ -1,9 +1,7 @@
 """Sensor: remove_constant_columns parity between pandas and polars.
 
-Agent finding #2 of pandas/polars asymmetry audit claimed a divergence on
-"single-real-value + many nulls" categorical columns. This test characterises
-the ACTUAL behaviour per backend on a matrix of input shapes and verifies the
-two paths agree on which columns to drop.
+Agent finding #2 of pandas/polars asymmetry audit claimed a divergence on "single-real-value + many nulls" categorical columns. This test characterises the
+ACTUAL behaviour per backend on a matrix of input shapes and verifies the two paths agree on which columns to drop.
 
 If the test fails on a shape, that's a real asymmetry to investigate.
 """
@@ -71,12 +69,10 @@ def test_single_real_value_no_nulls_dropped_both_backends():
 def test_single_real_value_many_nulls_string_parity():
     """A column with one real value 'A' and 4 NaN/null rows.
 
-    'Constant' is ambiguous here: pandas nunique(dropna=False)==2 (A + NaN) so
-    NOT constant by current pandas semantics. Polars n_unique() also counts
-    null as a level => also returns 2 => also NOT constant. Both KEEP.
+    'Constant' is ambiguous here: pandas nunique(dropna=False)==2 (A + NaN) so NOT constant by current pandas semantics. Polars n_unique() also counts null as a
+    level => also returns 2 => also NOT constant. Both KEEP.
 
-    If a future refactor changes either side's semantics, this test surfaces
-    the divergence at CI time rather than at production debug."""
+    If a future refactor changes either side's semantics, this test surfaces the divergence at CI time rather than at production debug."""
     pd_df = pd.DataFrame({"x": [1, 2, 3, 4, 5], "s": ["A", None, None, None, None]})
     pl_df = pl.DataFrame({"x": [1, 2, 3, 4, 5], "s": ["A", None, None, None, None]})
     pd_out_cols = _columns(remove_constant_columns(pd_df, verbose=0))
@@ -96,9 +92,8 @@ def _old_pandas_numeric_constants(df: pd.DataFrame) -> set:
 
 
 def test_fused_numeric_constant_detection_matches_old_reference():
-    """The fused nanmin/nanmax path must drop EXACTLY the same numeric columns as
-    the prior (min==max) + (isna().all()) union, across const / all-NaN /
-    mixed-NaN / one-value-rest-NaN / inf / int / varying columns."""
+    """The fused nanmin/nanmax path must drop EXACTLY the same numeric columns as the prior (min==max) + (isna().all()) union, across const / all-NaN / mixed-NaN /
+    one-value-rest-NaN / inf / int / varying columns."""
     df = pd.DataFrame(
         {
             "const_float": [2.0, 2.0, 2.0, 2.0, 2.0],

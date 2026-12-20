@@ -4,8 +4,7 @@ For each (CB native / XGB native / wrapper-path) we verify:
 - ``supports_native_quantile`` flag is correct
 - ``get_quantile_objective_kwargs`` emits the right per-library kwargs
 - ``wrap_quantile`` either passes through (native) or wraps (others)
-- A real fit + predict on synthetic data returns (N, K) and produces
-  empirical coverage close to nominal for in-sample data
+- A real fit + predict on synthetic data returns (N, K) and produces empirical coverage close to nominal for in-sample data
 """
 
 from __future__ import annotations
@@ -130,8 +129,7 @@ class TestNativeFit:
         m.fit(X, y)
         preds = m.predict(X)
         assert preds.shape == (len(y), 3)
-        # In-sample coverage of nominal-80% PI should overshoot
-        # (training set bias) but not collapse below 0.5.
+        # In-sample coverage of nominal-80% PI should overshoot (training set bias) but not collapse below 0.5.
         cov = coverage(y, preds[:, 0], preds[:, 2])
         assert cov >= 0.6
 
@@ -208,10 +206,8 @@ class TestWrapperFit:
         wrapped.fit(X, y)
         preds = wrapped.predict(X)
         assert preds.shape == (len(y), 3)
-        # Linear quantile reg coverage check is loose because the LP
-        # solver under-fits small synthetic data; we just verify that
-        # the wrapper produces a non-collapsed PI (lower < higher in
-        # MOST rows).
+        # Linear quantile reg coverage check is loose because the LP solver under-fits small synthetic data; we just verify that the wrapper produces a non-collapsed PI
+        # (lower < higher in MOST rows).
         widening = preds[:, 2] - preds[:, 0]
         assert (widening >= 0).mean() >= 0.99
         assert widening.mean() > 0.0

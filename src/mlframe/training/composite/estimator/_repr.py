@@ -1,14 +1,11 @@
 """Rich Jupyter HTML repr for ``CompositeTargetEstimator``.
 
-Carved into a sibling so ``_estimator.py`` stays under the 1k-line monolith
-threshold; bound onto the class at ``_estimator``'s module bottom (identity
+Carved into a sibling so ``_estimator.py`` stays under the 1k-line monolith threshold; bound onto the class at ``_estimator``'s module bottom (identity
 preserved, so isinstance / sklearn introspection are unchanged).
 
-The repr is a compact styled table of the transform name, the resolved base
-column(s), the headline fitted parameters (alpha / beta / the clip envelope),
-the valid-train row count, and whether split-conformal / CQR intervals have
-been calibrated -- exactly the state an operator wants at a glance in a
-notebook without printing the whole ``fitted_params_`` dict.
+The repr is a compact styled table of the transform name, the resolved base column(s), the headline fitted parameters (alpha / beta / the clip envelope), the
+valid-train row count, and whether split-conformal / CQR intervals have been calibrated -- exactly the state an operator wants at a glance in a notebook without
+printing the whole ``fitted_params_`` dict.
 """
 from __future__ import annotations
 
@@ -18,8 +15,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# Headline fitted parameters shown first (in this order) when present; every
-# other fitted_params_ key is summarised in a count so the table stays compact.
+# Headline fitted parameters shown first (in this order) when present; every other fitted_params_ key is summarised in a count so the table stays compact.
 _HEADLINE_PARAM_KEYS: tuple[str, ...] = (
     "alpha",
     "beta",
@@ -32,8 +28,7 @@ _HEADLINE_PARAM_KEYS: tuple[str, ...] = (
 
 
 def _fmt_value(v: Any) -> str:
-    """Format a fitted-param value for the table: floats to 4 sig-figs,
-    arrays to a shape tag, everything else via ``str``. HTML-escaped."""
+    """Format a fitted-param value for the table: floats to 4 sig-figs, arrays to a shape tag, everything else via ``str``. HTML-escaped."""
     if isinstance(v, bool):
         return html.escape(str(v))
     if isinstance(v, float):
@@ -65,8 +60,7 @@ def _row(label: str, value: str) -> str:
 def _repr_html_(self: Any) -> str:
     """Return a compact styled HTML table summarising the estimator.
 
-    Safe to call on an UNFITTED instance (shows config only, marks the
-    estimator not-fitted); never raises (a notebook repr must not blow up).
+    Safe to call on an UNFITTED instance (shows config only, marks the estimator not-fitted); never raises (a notebook repr must not blow up).
     """
     try:
         return _build_repr_html(self)
@@ -78,8 +72,7 @@ def _repr_html_(self: Any) -> str:
 def _build_repr_html(self: Any) -> str:
     """Assemble the actual HTML body for the notebook repr (config, resolved base column(s), fitted-state summary); split out so the public `_repr_html_` wrapper can catch any failure here and degrade to an error div instead of raising."""
     transform_name = getattr(self, "transform_name", "?")
-    # Resolved base column(s): prefer the canonical resolver so the multi-base
-    # path and the single-column legacy alias both render correctly.
+    # Resolved base column(s): prefer the canonical resolver so the multi-base path and the single-column legacy alias both render correctly.
     try:
         base_cols = self._resolve_base_columns()
     except Exception as e:  # best-effort: the HTML repr falls back to plain text; no fitted state changes

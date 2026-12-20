@@ -193,7 +193,8 @@ def prune_redundant(
     """Engineered features whose removal does not lower the bias-corrected joint information of the selection beyond its standard error, dropped one at a time (a feature that another selected
     recipe reads is kept). A copy of information the rest of the selection already holds, such as a fragment built on a proxy of a selected column, goes.
 
-    ``keeps_linear_value(feature, rest)``: a feature that is redundant in the binned information but lowers the held-out linear loss of the rest stays (see ``_compaction_linear_value``)."""
+    ``keeps_linear_value(feature, rest)``: a feature that is redundant in the binned information but lowers the held-out linear loss of the rest stays (see ``_compaction_linear_value``).
+    """
     consumers = consumers or {}
     n = int(y_codes.shape[0])
     n_y = int(np.unique(y_codes).size)

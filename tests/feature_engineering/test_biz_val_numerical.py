@@ -1,8 +1,6 @@
-"""biz_val tests for ``mlframe.feature_engineering.numerical`` --
-``compute_numaggs`` and friends.
+"""biz_val tests for ``mlframe.feature_engineering.numerical`` -- ``compute_numaggs`` and friends.
 
-Per CLAUDE.md: each test asserts a SYNTHETIC measurable WIN that
-locks in the numerical-aggregate contract. Naming:
+Per CLAUDE.md: each test asserts a SYNTHETIC measurable WIN that locks in the numerical-aggregate contract. Naming:
 ``test_biz_val_numerical_<fn>_<scenario>``.
 """
 
@@ -22,9 +20,8 @@ warnings.filterwarnings("ignore")
 
 
 def test_biz_val_numerical_numaggs_returns_fixed_length_vector():
-    """``compute_numaggs(arr)`` must produce a fixed-length vector of
-    aggregates regardless of input length -- the "arbitrary array ->
-    fixed feature vector" contract is the headline feature."""
+    """``compute_numaggs(arr)`` must produce a fixed-length vector of aggregates regardless of input length -- the "arbitrary array -> fixed feature vector" contract
+    is the headline feature."""
     from mlframe.feature_engineering.numerical import compute_numaggs
 
     rng = np.random.default_rng(42)
@@ -35,23 +32,20 @@ def test_biz_val_numerical_numaggs_returns_fixed_length_vector():
 
 
 def test_biz_val_numerical_numaggs_finite_on_finite_input():
-    """Output must be finite when input is finite. Catches regressions
-    where a numerical aggregate goes NaN / inf on a well-behaved input."""
+    """Output must be finite when input is finite. Catches regressions where a numerical aggregate goes NaN / inf on a well-behaved input."""
     from mlframe.feature_engineering.numerical import compute_numaggs
 
     rng = np.random.default_rng(42)
     arr = rng.normal(size=500).astype(np.float64)
     out = compute_numaggs(arr)
-    # Some aggregates (e.g. hurst) can legitimately return NaN on
-    # short series; require that the MAJORITY are finite.
+    # Some aggregates (e.g. hurst) can legitimately return NaN on short series; require that the MAJORITY are finite.
     n_finite = np.sum(np.isfinite(np.asarray(out)))
     assert n_finite >= len(out) * 0.8, f"at least 80% of aggregates must be finite; got {n_finite}/{len(out)}"
 
 
 @pytest.mark.parametrize("n_samples", [100, 500, 2000])
 def test_biz_val_numerical_numaggs_scales_across_sizes(n_samples):
-    """Numaggs must complete + produce same-shape output across
-    small/medium/large arrays."""
+    """Numaggs must complete + produce same-shape output across small/medium/large arrays."""
     from mlframe.feature_engineering.numerical import compute_numaggs
 
     rng = np.random.default_rng(42)
@@ -62,8 +56,7 @@ def test_biz_val_numerical_numaggs_scales_across_sizes(n_samples):
 
 @pytest.mark.parametrize("seed", [1, 7, 42, 99])
 def test_biz_val_numerical_numaggs_deterministic_per_seed(seed):
-    """Same input array -> identical output. Catches non-determinism
-    (e.g. parallel reduction order) regressions."""
+    """Same input array -> identical output. Catches non-determinism (e.g. parallel reduction order) regressions."""
     from mlframe.feature_engineering.numerical import compute_numaggs
 
     rng = np.random.default_rng(seed)
@@ -74,9 +67,7 @@ def test_biz_val_numerical_numaggs_deterministic_per_seed(seed):
 
 
 def test_biz_val_numerical_numaggs_directional_only_smaller_output():
-    """``directional_only=True`` must produce a SMALLER output vector
-    than the default (full aggregates). Catches regressions in the
-    directional-only branch."""
+    """``directional_only=True`` must produce a SMALLER output vector than the default (full aggregates). Catches regressions in the directional-only branch."""
     from mlframe.feature_engineering.numerical import compute_numaggs
 
     rng = np.random.default_rng(42)
@@ -87,8 +78,7 @@ def test_biz_val_numerical_numaggs_directional_only_smaller_output():
 
 
 def test_biz_val_numerical_numaggs_return_float32_dtype():
-    """``return_float32=True`` (default) must yield a float32 result,
-    halving memory vs float64 on the downstream feature matrix."""
+    """``return_float32=True`` (default) must yield a float32 result, halving memory vs float64 on the downstream feature matrix."""
     from mlframe.feature_engineering.numerical import compute_numaggs
 
     rng = np.random.default_rng(42)
@@ -98,9 +88,8 @@ def test_biz_val_numerical_numaggs_return_float32_dtype():
 
 
 def test_biz_val_numerical_numaggs_weighted_differs_from_unweighted():
-    """Passing ``weights`` must produce a DIFFERENT output than
-    unweighted (the weights actually affect the aggregates).
-    Catches regressions where weights are silently ignored."""
+    """Passing ``weights`` must produce a DIFFERENT output than unweighted (the weights actually affect the aggregates). Catches regressions where weights are silently
+    ignored."""
     from mlframe.feature_engineering.numerical import compute_numaggs
 
     rng = np.random.default_rng(42)
@@ -108,8 +97,7 @@ def test_biz_val_numerical_numaggs_weighted_differs_from_unweighted():
     weights = rng.uniform(0.1, 1.0, size=500)
     out_unweighted = np.asarray(compute_numaggs(arr, weights=None))
     out_weighted = np.asarray(compute_numaggs(arr, weights=weights))
-    # At least one aggregate should differ -- weights should affect
-    # weighted means / variances / etc.
+    # At least one aggregate should differ -- weights should affect weighted means / variances / etc.
     from mlframe.feature_engineering.numerical import get_numaggs_names
 
     names_unweighted = get_numaggs_names()

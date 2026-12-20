@@ -1,10 +1,8 @@
-"""EWMA / fractional-differencing residual transforms carved out of ``nonlinear.py`` (itself
-already carved out of ``mlframe.training.composite_transforms``) to keep that sibling under the
-project's ~1000 LOC guideline.
+"""EWMA / fractional-differencing residual transforms carved out of ``nonlinear.py`` (itself already carved out of ``mlframe.training.composite_transforms``) to
+keep that sibling under the project's ~1000 LOC guideline.
 
-Bound back into ``nonlinear.py``'s namespace via re-export at that module's bottom so historical
-``from mlframe.training.composite.transforms.nonlinear import _ewma_kernel`` (and the
-``composite_transforms`` public re-exports built on top of it) resolve transparently.
+Bound back into ``nonlinear.py``'s namespace via re-export at that module's bottom so historical ``from mlframe.training.composite.transforms.nonlinear import
+_ewma_kernel`` (and the ``composite_transforms`` public re-exports built on top of it) resolve transparently.
 """
 
 from __future__ import annotations
@@ -18,6 +16,7 @@ from typing import (
 )
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._domain_shared import residual_domain_reshaped
 
@@ -31,23 +30,20 @@ except ImportError:  # pragma: no cover
 
 logger = logging.getLogger("mlframe.training.composite_transforms")
 
-# Parent-resident constants referenced as default-arg values in signatures below. Signature
-# defaults evaluate at module load, so these MUST be top-level (a lazy in-body import wouldn't
-# see them). The parent defines all three BEFORE its bottom-of-module sibling import, so this
-# static cycle resolves at runtime. Whitelisted in tests/test_meta/test_no_import_cycles.py.
+# Parent-resident constants referenced as default-arg values in signatures below. Signature defaults evaluate at module load, so these MUST be top-level (a lazy
+# in-body import wouldn't see them). The parent defines all three BEFORE its bottom-of-module sibling import, so this static cycle resolves at runtime.
+# Whitelisted in tests/test_meta/test_no_import_cycles.py.
 from ._transform_tuning import (
     _EWMA_RESIDUAL_DEFAULT_K,
     _FRAC_DIFF_DEFAULT_D,
     _FRAC_DIFF_DEFAULT_LAGS,
 )
 
-# Module-level numba kernels (JIT compile on first call); pure-Python fallback is the in-line
-# recursion below when numba is absent. Backend ladder: EWMA + frac-diff-inverse are
-# LEFT-RECURRENT in row order (out[i] = f(out[i-1], ...)) so prange over rows is impossible; the
-# win comes from a BATCHED kernel (K, N) parallelising across K specs while each row recurrence
-# stays serial. CUDA RawKernel (one block per spec) tried and rejected: sequential per-thread
-# recurrence is bandwidth-bound + host-device transfer kills it (5-100x SLOWER than njit at every
-# size, see _benchmarks/_results/bench_ewma_frac_diff_backends_*.json). Two backends retained:
+# Module-level numba kernels (JIT compile on first call); pure-Python fallback is the in-line recursion below when numba is absent. Backend ladder: EWMA +
+# frac-diff-inverse are LEFT-RECURRENT in row order (out[i] = f(out[i-1], ...)) so prange over rows is impossible; the win comes from a BATCHED kernel (K, N)
+# parallelising across K specs while each row recurrence stays serial. CUDA RawKernel (one block per spec) tried and rejected: sequential per-thread recurrence is
+# bandwidth-bound + host-device transfer kills it (5-100x SLOWER than njit at every size, see _benchmarks/_results/bench_ewma_frac_diff_backends_*.json). Two
+# backends retained:
 # single-spec njit (production) + parallel-batched njit.
 if _HAS_NUMBA:
 
@@ -224,10 +220,8 @@ def _ewma_residual_fit(
     base_f = np.asarray(base, dtype=np.float64).reshape(-1)
     finite = _finite_mask if _finite_mask is not None else np.isfinite(base_f)
     anchor = float(np.mean(base_f[finite])) if finite.any() else 0.0
-    # tail_anchor is the EWMA state at the LAST train row -- the recency-correct
-    # seed for a predict batch that CONTINUES the training series. Opt-in via the
-    # estimator's recurrence_continuation flag; the default mean ``anchor`` keeps
-    # predict stateless (a fresh batch is not assumed to follow train).
+    # tail_anchor is the EWMA state at the LAST train row -- the recency-correct seed for a predict batch that CONTINUES the training series. Opt-in via the
+    # estimator's recurrence_continuation flag; the default mean ``anchor`` keeps predict stateless (a fresh batch is not assumed to follow train).
     tail_anchor = anchor
     if finite.any():
         _trace = _ewma_compute(base_f, k, anchor)
@@ -238,8 +232,7 @@ def _ewma_residual_fit(
 
 
 def _ewma_anchor(params: dict[str, Any]) -> float:
-    """Mean anchor by default; the train-tail state when the estimator opted into
-    recurrence-continuation seeding (streaming a continuation of the train series)."""
+    """Mean anchor by default; the train-tail state when the estimator opted into recurrence-continuation seeding (streaming a continuation of the train series)."""
     if params.get("recurrence_continuation") and "tail_anchor" in params:
         return float(params["tail_anchor"])
     return float(params["anchor"])
@@ -497,10 +490,9 @@ def _rolling_median(arr: np.ndarray, k: int) -> np.ndarray:
     n = arr_f.size
     k = max(1, int(k))
     out: np.ndarray | None = None
-    # Fast path requires all-finite input (move_median can't NaN-skip within a
-    # window the way pandas does); otherwise fall through to the pandas reference
-    # so results are identical across environments.
-    if np.isfinite(arr_f).all():
+    # Fast path requires all-finite input (move_median can't NaN-skip within a window the way pandas does); otherwise fall through to the pandas reference so results
+    # are identical across environments.
+    if all_finite(arr_f):
         try:
             import bottleneck as _bn  # lazy; optional dep but present in mlframe[all]
 
@@ -510,16 +502,14 @@ def _rolling_median(arr: np.ndarray, k: int) -> np.ndarray:
             _left = k // 2
             out = np.empty(n, dtype=np.float64)
             # Interior positions ``i`` carry the full ``k_eff`` window AND are
-            # forward-readable: i >= _left, i + _shift >= k_eff - 1 (full kernel
-            # window), i + _shift <= n - 1 (in range). These are a single
-            # vectorised slice of the kernel output -- no per-row Python work.
+            # forward-readable: i >= _left, i + _shift >= k_eff - 1 (full kernel window), i + _shift <= n - 1 (in range). These are a single vectorised slice of the kernel
+            # output -- no per-row Python work.
             lo_i = max(_left, k_eff - 1 - _shift)
             hi_i = n - 1 - _shift
             if hi_i >= lo_i:
                 out[lo_i : hi_i + 1] = _fwd[lo_i + _shift : hi_i + _shift + 1]
-            # Boundary positions (head + tail, O(k) of them): centred window
-            # truncates to the array; compute its median directly to match
-            # pandas exactly (the historic constant tail-fill was wrong).
+            # Boundary positions (head + tail, O(k) of them): centred window truncates to the array; compute its median directly to match pandas exactly (the historic
+            # constant tail-fill was wrong).
             for i in range(0, min(max(lo_i, 0), n)):
                 lo = i - _left if i - _left > 0 else 0
                 hi = i + _shift if i + _shift < n - 1 else n - 1
@@ -563,9 +553,8 @@ def _frac_diff_fit(
     y_f = np.asarray(y, dtype=np.float64).reshape(-1)
     finite = _finite_mask if _finite_mask is not None else np.isfinite(y_f)
     anchor = float(np.mean(y_f[finite])) if finite.any() else 0.0
-    # tail_anchor pads the pre-window history from the LAST ``lags`` train rows
-    # (recency-correct seed for a continuation predict batch) instead of the
-    # whole-train mean. Opt-in via recurrence_continuation; default stays mean.
+    # tail_anchor pads the pre-window history from the LAST ``lags`` train rows (recency-correct seed for a continuation predict batch) instead of the whole-train
+    # mean. Opt-in via recurrence_continuation; default stays mean.
     tail_anchor = anchor
     _yt = y_f[finite]
     tail_y = np.full(lags, anchor, dtype=np.float64)

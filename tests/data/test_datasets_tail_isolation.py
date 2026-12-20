@@ -1,9 +1,8 @@
 """The bed that isolates tail dependence must actually isolate it, and the scorer must read it correctly.
 
-The suite already contains a bed pair that claimed to test tail dependence and did not: the t-copula bed
-and its Gaussian control separate the roster identically, which means they demonstrate non-monotonicity.
-This bed exists to fix that, so the properties that make the isolation real are pinned here rather than
-assumed from the construction -- the earlier bed's construction looked convincing too.
+The suite already contains a bed pair that claimed to test tail dependence and did not: the t-copula bed and its Gaussian control separate the roster
+identically, which means they demonstrate non-monotonicity. This bed exists to fix that, so the properties that make the isolation real are pinned here rather
+than assumed from the construction -- the earlier bed's construction looked convincing too.
 """
 
 from __future__ import annotations

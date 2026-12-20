@@ -1,12 +1,10 @@
-"""biz_val for clustered-feature aggregation: prove on synthetic data that aggregating clusters of
-noisy reflections of HIDDEN factor(s) recovers those factors better than any single reflection, finds
-the right NUMBER of clusters (one per latent factor), and does NO HARM to a downstream model -- across
-a regularized linear model, gradient boosting, and a neural net.
+"""biz_val for clustered-feature aggregation: prove on synthetic data that aggregating clusters of noisy reflections of HIDDEN factor(s) recovers those factors
+better than any single reflection, finds the right NUMBER of clusters (one per latent factor), and does NO HARM to a downstream model -- across a regularized
+linear model, gradient boosting, and a neural net.
 
 Scope (honest, per the docstring caveat + the beam-search lesson): the downstream contract is NO-HARM
-across model classes. Trees/boosting already average reflections via splits, so a strict AUC LIFT is
-not expected from them; the genuine lift is for capacity-limited linear models. We therefore assert
-no-harm uniformly and treat any lift as a bonus.
+across model classes. Trees/boosting already average reflections via splits, so a strict AUC LIFT is not expected from them; the genuine lift is for
+capacity-limited linear models. We therefore assert no-harm uniformly and treat any lift as a bonus.
 """
 
 from __future__ import annotations
@@ -59,8 +57,7 @@ _CA_KW = dict(
     cluster_aggregate_homogeneity_tau=0.5,
     cluster_aggregate_min_cluster_size=3,
     cluster_aggregate_methods=("mean_z", "mean_inv_var", "pca_pc1"),
-    # Wave 9.1 (mrmr.py:1294) auto-suppresses the post-hoc
-    # cluster_aggregate FE step when ``dcd_enable=True`` (new default)
+    # Wave 9.1 (mrmr.py:1294) auto-suppresses the post-hoc cluster_aggregate FE step when ``dcd_enable=True`` (new default)
     # + ``dcd_postoc_compose=False`` (default). These tests focus on
     # the cluster_aggregate path itself, so disable DCD.
     dcd_enable=False,
@@ -94,9 +91,8 @@ def test_biz_val_aggregate_recovers_hidden_factor_near_theory():
 
 @pytest.mark.parametrize("regime", ["hetero_loadings", "hetero_noise"])
 def test_biz_val_menu_beats_naive_mean_in_heterogeneous_regimes(regime):
-    """In heterogeneous regimes the weighted combiners (mean_inv_var / pca_pc1) recover the hidden z
-    better than the naive equal-weight mean -- why the menu exists. Empirically mean_inv_var (BLUE-ish)
-    is strongest in BOTH heterogeneous regimes; we assert the menu's value, not a single fixed winner."""
+    """In heterogeneous regimes the weighted combiners (mean_inv_var / pca_pc1) recover the hidden z better than the naive equal-weight mean -- why the menu exists.
+    Empirically mean_inv_var (BLUE-ish) is strongest in BOTH heterogeneous regimes; we assert the menu's value, not a single fixed winner."""
     from mlframe.feature_selection.filters._cluster_aggregate import _standardize_align, _derive_weights
 
     if regime == "hetero_loadings":
@@ -150,8 +146,7 @@ def two_group_fit():
 
 
 def test_biz_val_one_group_integrated_recovery(one_group_fit):
-    """REPLACE builds the aggregate; the transformed aggregate column recovers the hidden z better than
-    any single raw reflection (the headline ask)."""
+    """REPLACE builds the aggregate; the transformed aggregate column recovers the hidden z better than any single raw reflection (the headline ask)."""
     f = one_group_fit
     names = list(f["s_rep"].get_feature_names_out())
     assert any("clusteragg" in c for c in names), f"replace should build an aggregate; got {names}"
@@ -208,8 +203,7 @@ def _auc(sel, model_name, Xtr, ytr, Xte, yte):
 
 @pytest.mark.parametrize("model", DOWNSTREAM_MODELS)
 def test_biz_val_one_group_downstream_no_harm(one_group_fit, model):
-    """Replacing the reflection cluster with its denoised aggregate must not materially hurt held-out
-    AUC for a linear / boosting / neural-net downstream."""
+    """Replacing the reflection cluster with its denoised aggregate must not materially hurt held-out AUC for a linear / boosting / neural-net downstream."""
     f = one_group_fit
     auc_rep = _auc(f["s_rep"], model, f["Xtr"], f["ytr"], f["Xte"], f["yte"])
     auc_off = _auc(f["s_off"], model, f["Xtr"], f["ytr"], f["Xte"], f["yte"])
@@ -239,7 +233,12 @@ def test_biz_val_no_harm_correlated_noise():
     df, _ = as_df(X, y)
     s = MRMR(cluster_aggregate_enable=True, cluster_aggregate_mode="replace", **_CA_KW).fit(df.iloc[:3500], y[:3500])
     names = list(s.get_feature_names_out())
-    refl_kept = sum(c[1:].isdigit() and int(c[1:]) in info["reflections"] for c in names if c.startswith("x"))
+    # A member counts as kept when it reaches the output as the raw column or inside an engineered column: ``add(neg(x1),neg(x4))`` carries reflection x1 (with the
+    # independent signal x4) and scores a holdout AUC of 0.877 against 0.849 for all four reflections, so the cluster's signal was not stripped.
+    import re
+
+    tokens = {int(t) for c in names for t in re.findall(r"(?<![A-Za-z0-9])x(\d+)(?![0-9])", c)}
+    refl_kept = len(tokens & set(info["reflections"]))
     has_agg = any("clusteragg" in c for c in names)
     assert has_agg or refl_kept >= 1, f"correlated-noise cluster should not strip all members for no gain; got {names}"
 
@@ -263,12 +262,10 @@ def _holdout_auc(mat, y):
 
 
 def test_biz_val_s4_mean_aggregate_destroys_private_delta():
-    """S4's whole point is that replacing the reflection cluster by its MEAN throws away predictive
-    information. That premise was previously false: the deltas entered ``y`` with EQUAL weights, so the
-    mean reproduced exactly the linear combination driving ``y`` and aggregation cost 0.0000/-0.0007 AUC
-    across seeds 7/11/42. With the alternating unequal ``delta_weights`` the measured full-vs-mean gap is
-    0.2014/0.2030/0.2111 on those same seeds; the floor below sits ~15% under the smallest of them.
-    Also pins that no SINGLE reflection substitutes for the whole cluster."""
+    """S4's whole point is that replacing the reflection cluster by its MEAN throws away predictive information. That premise was previously false: the deltas entered
+    ``y`` with EQUAL weights, so the mean reproduced exactly the linear combination driving ``y`` and aggregation cost 0.0000/-0.0007 AUC across seeds 7/11/42. With
+    the alternating unequal ``delta_weights`` the measured full-vs-mean gap is 0.2014/0.2030/0.2111 on those same seeds; the floor below sits ~15% under the
+    smallest of them. Also pins that no SINGLE reflection substitutes for the whole cluster."""
     for seed in (7, 11, 42):
         X, y, info = make_latent_reflections(n=6000, loadings=(1.0,) * 5, noise_sd=(0.7,) * 5, n_noise=3, distinct_sd=0.9, seed=seed)
         refl, indep = info["reflections"], info["indep"]

@@ -1,9 +1,8 @@
 """Business-value tests for ``HurdleRegressor``.
 
-The synthetic reproduces the production target that motivated the class: ~71% of rows exactly zero, the event and
-its magnitude driven by DIFFERENT features, and a log-normal magnitude whose tail weight ``sigma`` is varied. At
-``sigma=1.8`` a single model on ``log1p(y)`` -- the production ``logY`` composite -- collapses to a prediction spread
-a few percent of the target's, the failure logged as ``pred_std=6.44 (1.8% of target_std=349)``.
+The synthetic reproduces the production target that motivated the class: ~71% of rows exactly zero, the event and its magnitude driven by DIFFERENT features,
+and a log-normal magnitude whose tail weight ``sigma`` is varied. At ``sigma=1.8`` a single model on ``log1p(y)`` -- the production ``logY`` composite --
+collapses to a prediction spread a few percent of the target's, the failure logged as ``pred_std=6.44 (1.8% of target_std=349)``.
 
 Each model is fit ONCE per ``sigma`` in a module-scoped fixture; the tests only read the cached predictions, which
 keeps every test well inside the 5 s budget. Everything is deterministic: ``HistGradientBoosting*`` below 10k rows
@@ -90,8 +89,7 @@ def test_biz_val_hurdle_regressor_default_moderate_tail_beats_raw_mse_single_mod
 
 
 def test_biz_val_hurdle_regressor_default_heavy_tail_keeps_the_spread_log1p_loses(heavy_tail):
-    """The production failure was a collapsed spread. Measured seed-0: hurdle 0.1298 of target std vs log1p
-    0.0439, a ratio of 2.959. Floor 2.6."""
+    """The production failure was a collapsed spread. Measured seed-0: hurdle 0.1298 of target std vs log1p 0.0439, a ratio of 2.959. Floor 2.6."""
     d = heavy_tail
     ratio = float(np.std(d["hurdle"]) / np.std(d["log1p"]))
     assert ratio >= 2.6, ratio

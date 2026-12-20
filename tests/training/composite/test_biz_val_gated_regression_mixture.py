@@ -1,11 +1,9 @@
 """biz_value test for ``training.composite.GatedRegressionMixture``.
 
-The win: a rare outlier subpopulation has an extra target offset driven by a hidden "severity" that also
-correlates with the gate classifier's own predicted probability (higher confidence of being an outlier ~
-higher severity). A single global regressor can't represent the subpopulation-specific offset at all. A
-regressor routed to the high-probability branch WITHOUT the gate's probability as an input feature can't
-recover the severity-dependent offset either (severity isn't directly observable). Stacking the gate's OOF
-probability in as an extra feature for the routed regressor lets it partially recover that hidden signal --
+The win: a rare outlier subpopulation has an extra target offset driven by a hidden "severity" that also correlates with the gate classifier's own predicted
+probability (higher confidence of being an outlier ~ higher severity). A single global regressor can't represent the subpopulation-specific offset at all. A
+regressor routed to the high-probability branch WITHOUT the gate's probability as an input feature can't recover the severity-dependent offset either (severity
+isn't directly observable). Stacking the gate's OOF probability in as an extra feature for the routed regressor lets it partially recover that hidden signal --
 mirroring the Elo Merchant 5th place's routing + stacked-gate-feature + per-branch-weighting technique.
 """
 
@@ -99,11 +97,10 @@ def test_gated_regression_mixture_gate_feature_ablation_improves_high_branch():
 
 
 def _make_boundary_transition_dataset(n: int, seed: int):
-    """A single SMOOTH ground-truth relation (no true discontinuity) over a score ``s`` used both as the
-    gate-classifier's driving feature (label ``s >= 0.5``) and as the regression feature. Piecewise-linear
-    branch regressors fit independently on the low (``s<0.5``) and high (``s>=0.5``) truncated ranges of a
-    non-linear (``sin``) relation diverge from each other right at the boundary -- a real prediction
-    discontinuity introduced purely by hard threshold routing, not present in the underlying truth."""
+    """A single SMOOTH ground-truth relation (no true discontinuity) over a score ``s`` used both as the gate-classifier's driving feature (label ``s >= 0.5``) and as
+    the regression feature. Piecewise-linear branch regressors fit independently on the low (``s<0.5``) and high (``s>=0.5``) truncated ranges of a non-linear
+    (``sin``) relation diverge from each other right at the boundary -- a real prediction discontinuity introduced purely by hard threshold routing, not present in
+    the underlying truth."""
     rng = np.random.default_rng(seed)
     s = rng.uniform(0.0, 1.0, n)
     is_high = s >= 0.5
@@ -113,9 +110,8 @@ def _make_boundary_transition_dataset(n: int, seed: int):
 
 
 def test_biz_val_gated_regression_mixture_soft_routing_reduces_boundary_error():
-    """Soft routing (probability-weighted blend near the gate threshold) must reduce prediction error for
-    rows in the transition zone versus hard 0/1 routing, without changing default (``soft_routing=False``)
-    behavior at all -- checked separately below for bit-identity."""
+    """Soft routing (probability-weighted blend near the gate threshold) must reduce prediction error for rows in the transition zone versus hard 0/1 routing, without
+    changing default (``soft_routing=False``) behavior at all -- checked separately below for bit-identity."""
     X, y, is_high = _make_boundary_transition_dataset(4000, seed=3)
     rng = np.random.default_rng(4)
     perm = rng.permutation(len(y))
@@ -190,9 +186,8 @@ def test_gated_regression_mixture_soft_routing_default_off_is_bit_identical():
 
 
 def test_gated_regression_mixture_branch_sample_weight_changes_fit():
-    """A UNIFORM per-branch sample_weight multiplier is mathematically inert for plain OLS (scaling every
-    row's weight by the same constant doesn't change the normal equations) -- use Ridge, where the weight
-    scale interacts with the regularization strength, to give the downweighting knob observable teeth."""
+    """A UNIFORM per-branch sample_weight multiplier is mathematically inert for plain OLS (scaling every row's weight by the same constant doesn't change the normal
+    equations) -- use Ridge, where the weight scale interacts with the regularization strength, to give the downweighting knob observable teeth."""
     from sklearn.linear_model import Ridge
 
     X, y, is_outlier = _make_outlier_severity_dataset(500, seed=2)

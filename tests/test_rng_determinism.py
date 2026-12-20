@@ -31,9 +31,8 @@ def _collect_forbidden_calls(source: str) -> list:
             if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Attribute):
                 inner = func.value
                 if isinstance(inner.value, ast.Name) and inner.value.id == "np" and inner.attr == "random":
-                    # np.random.default_rng is the sanctioned seed-threadable factory; np.random.SeedSequence is
-                    # the sanctioned deterministic seed-derivation utility (no hidden global state, used to spawn
-                    # independent child seeds instead of one RNG's output seeding another). Allow both.
+                    # np.random.default_rng is the sanctioned seed-threadable factory; np.random.SeedSequence is the sanctioned deterministic seed-derivation utility (no hidden
+                    # global state, used to spawn independent child seeds instead of one RNG's output seeding another). Allow both.
                     if func.attr in ("default_rng", "SeedSequence"):
                         continue
                     forbidden.append(f"np.random.{func.attr} at line {node.lineno}")
@@ -46,11 +45,8 @@ def _collect_forbidden_calls(source: str) -> list:
 
 @pytest.mark.parametrize("mod", [tuning_mod, opt_mod])
 def test_no_np_random_or_bare_random(mod):
-    # Use module __file__ (not inspect.getsourcefile) - avoids the
-    # source-text inspection in favor of file-path resolution via the
-    # module's own attribute. We still AST-parse the file (this is the
-    # in-CI memo for memory rule feedback_behavioral_tests: AST-walks
-    # are fine because they're inspecting structure not literal text).
+    # Use module __file__ (not inspect.getsourcefile) - avoids the source-text inspection in favor of file-path resolution via the module's own attribute. We still
+    # AST-parse the file (this is the in-CI memo for memory rule feedback_behavioral_tests: AST-walks are fine because they're inspecting structure not literal text).
     """No np random or bare random."""
     path = Path(mod.__file__)
     source = path.read_text(encoding="utf-8")

@@ -2,8 +2,7 @@
 
 select_target is a heavy orchestrator — we test only its lightweight pre-dispatch
 logic: model_name decoration (binary imbalance percentage / regression mean) and
-error handling for unsupported target types. configure_training_params is
-monkeypatched to avoid a full sklearn/XGBoost/LightGBM config materialization.
+error handling for unsupported target types. configure_training_params is monkeypatched to avoid a full sklearn/XGBoost/LightGBM config materialization.
 """
 
 from __future__ import annotations
@@ -39,11 +38,9 @@ def mock_configure(monkeypatch):
             object(),  # gpu_configs
         )
 
-    # ``select_target`` moved to a sibling ``_train_eval_select_target`` and does a LAZY
-    # ``from .trainer import configure_training_params`` per call -- ``te`` (train_eval.py) no
-    # longer imports/re-exports this name at all, so patching it there raises AttributeError.
-    # Patch the real source module (trainer.py) + the sibling (in case it caches a reference)
-    # so the lazy import resolves to the stub regardless of call order.
+    # ``select_target`` moved to a sibling ``_train_eval_select_target`` and does a LAZY ``from .trainer import configure_training_params`` per call -- ``te``
+    # (train_eval.py) no longer imports/re-exports this name at all, so patching it there raises AttributeError. Patch the real source module (trainer.py) + the
+    # sibling (in case it caches a reference) so the lazy import resolves to the stub regardless of call order.
     import mlframe.training.trainer as _trainer
     import mlframe.training.targets._train_eval_select_target as _select_target_mod
 
@@ -129,11 +126,9 @@ def test_select_target_binary_no_positives(mock_configure):
 # -----------------------------------------------------------------
 # 2026-04-19 — degenerate-class + extreme-imbalance WARN sensors
 # -----------------------------------------------------------------
-# Pre-fix: select_target silently proceeded on all-same-class targets.
-# ROC AUC / PR AUC returned NaN downstream, early-stopping stalled
-# via the 2026-04-19 morning bug class. select_target now WARNs —
-# still proceeds (sanity runs are legitimate), but the operator
-# sees the signal at the source instead of staring at NaN metrics.
+# Pre-fix: select_target silently proceeded on all-same-class targets. ROC AUC / PR AUC returned NaN downstream, early-stopping stalled via the 2026-04-19 morning
+# bug class. select_target now WARNs — still proceeds (sanity runs are legitimate), but the operator sees the signal at the source instead of staring at NaN
+# metrics.
 
 
 def test_select_target_warns_on_all_zeros(mock_configure, caplog):
@@ -169,8 +164,7 @@ def test_select_target_warns_on_all_ones(mock_configure, caplog):
 
 
 def test_select_target_warns_on_extreme_imbalance(mock_configure, caplog):
-    """<0.1% positive rate gets an extreme-imbalance WARN (not the
-    degenerate-target one — both classes present, just rare)."""
+    """<0.1% positive rate gets an extreme-imbalance WARN (not the degenerate-target one — both classes present, just rare)."""
     import logging
 
     # 1 positive, 9999 negatives -> 0.01% positive rate
@@ -188,8 +182,7 @@ def test_select_target_warns_on_extreme_imbalance(mock_configure, caplog):
 
 
 def test_select_target_no_warn_on_balanced(mock_configure, caplog):
-    """False-positive sensor: runs on every classification call —
-    30/70 must stay silent or logs would drown in noise."""
+    """False-positive sensor: runs on every classification call — 30/70 must stay silent or logs would drown in noise."""
     import logging
 
     df = pd.DataFrame({"x": np.arange(100)})
@@ -205,8 +198,7 @@ def test_select_target_no_warn_on_balanced(mock_configure, caplog):
 
 
 def test_select_target_regression_no_warn(mock_configure, caplog):
-    """Regression targets have no class concept — the warning path
-    must never trigger for TargetTypes.REGRESSION."""
+    """Regression targets have no class concept — the warning path must never trigger for TargetTypes.REGRESSION."""
     import logging
 
     df = pd.DataFrame({"x": np.arange(10)})

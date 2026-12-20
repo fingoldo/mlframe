@@ -181,9 +181,8 @@ def test_win_proposes_saddle_pair():
 
 
 def test_end_to_end_regression_proposes_saddle():
-    """End-to-end in the live MRMR FE pipeline (REGRESSION target -> multi-bin ordinal): the
-    gradient seeder proposes the (x5,x31) saddle operands when enabled. The proposer feeds the
-    pool from the RAW continuous X (not the discretised ``data``); the existing gates decide."""
+    """End-to-end in the live MRMR FE pipeline (REGRESSION target -> multi-bin ordinal): the gradient seeder proposes the (x5,x31) saddle operands when enabled. The
+    proposer feeds the pool from the RAW continuous X (not the discretised ``data``); the existing gates decide."""
     pd = pytest.importorskip("pandas")
     from mlframe.feature_selection.filters import _gradient_interaction_seeder as G
 

@@ -1,10 +1,9 @@
 """Bench (critique S-F3): does the JMIM ``**(nexisting+1)`` discount exponent, which AMPLIFIES a joint MI > 1, change selection?
 
-The Fleuret/JMIM confirmation path (evaluation.py evaluate_gain, use_jmim branch) applies the same ``nexisting`` exponent the
-CMI branch uses. For a conditional MI in [0,1] that exponent is a discount; for a JMIM JOINT MI I({X,Z};Y) -- routinely > 1 nat --
-``x**k`` AMPLIFIES, the opposite of a discount (S-F3). The exponent is round-constant (nexisting is the same for every candidate in a
-round) and ``x**k`` is monotone, so it preserves the WITHIN-ROUND candidate ranking; the only way it can move selection is via the
-ABSOLUTE ``min_relevance_gain`` floor (a value < 1 shrinks below the floor, a value > 1 inflates above it).
+The Fleuret/JMIM confirmation path (evaluation.py evaluate_gain, use_jmim branch) applies the same ``nexisting`` exponent the CMI branch uses. For a conditional
+MI in [0,1] that exponent is a discount; for a JMIM JOINT MI I({X,Z};Y) -- routinely > 1 nat -- ``x**k`` AMPLIFIES, the opposite of a discount (S-F3). The
+exponent is round-constant (nexisting is the same for every candidate in a round) and ``x**k`` is monotone, so it preserves the WITHIN-ROUND candidate ranking;
+the only way it can move selection is via the ABSOLUTE ``min_relevance_gain`` floor (a value < 1 shrinks below the floor, a value > 1 inflates above it).
 
 This bench measures selection quality with the exponent as-is vs the discount-only correction
 (``MLFRAME_JMIM_EXPONENT_DISCOUNT_ONLY=1`` clamps the exponent so it can only shrink the joint MI, never amplify it), multi-seed, on a

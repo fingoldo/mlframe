@@ -1,23 +1,14 @@
-"""Tests for the algorithmic-optimisation round of composite-target
-discovery (bin-based MI / parallel CV folds / train-prediction cache).
+"""Tests for the algorithmic-optimisation round of composite-target discovery (bin-based MI / parallel CV folds / train-prediction cache).
 
 Coverage map
 ------------
-- ``_mi_pair_bin`` returns non-negative MI on independent inputs
-  (~ 0) and substantial MI on highly correlated inputs.
-- ``_mi_to_target`` with ``estimator="bin"`` and ``estimator="knn"``
-  produce same-direction rankings on a synthetic feature set
-  (correctness sanity, not bit-equality).
-- Bin estimator handles tiny inputs gracefully (returns 0 instead
-  of raising on n < 5*nbins).
-- Discovery with ``mi_estimator="bin"`` produces specs comparable
-  to the kNN run on TVT-style data (the canonical case the bin
-  estimator was tuned for).
-- Discovery with ``tiny_model_n_jobs=3`` produces specs identical
-  to the serial run (folds-in-parallel must not change the
-  algorithm result; modulo joblib backend non-determinism on tied
-  ranks, we test by comparing kept transform names rather than
-  rmse values).
+- ``_mi_pair_bin`` returns non-negative MI on independent inputs (~ 0) and substantial MI on highly correlated inputs.
+- ``_mi_to_target`` with ``estimator="bin"`` and ``estimator="knn"`` produce same-direction rankings on a synthetic feature set (correctness sanity, not
+  bit-equality).
+- Bin estimator handles tiny inputs gracefully (returns 0 instead of raising on n < 5*nbins).
+- Discovery with ``mi_estimator="bin"`` produces specs comparable to the kNN run on TVT-style data (the canonical case the bin estimator was tuned for).
+- Discovery with ``tiny_model_n_jobs=3`` produces specs identical to the serial run (folds-in-parallel must not change the algorithm result; modulo joblib
+  backend non-determinism on tied ranks, we test by comparing kept transform names rather than rmse values).
 - Config validators reject bad ``mi_estimator`` values.
 """
 
@@ -86,8 +77,7 @@ class TestMiPairBin:
         x = np.full(2000, 7.0)  # constant
         y = np.random.default_rng(3).normal(size=2000)
         mi = _mi_pair_bin(x, y, nbins=16)
-        # Constant x -> all values fall into one bin -> p_x(i) = 1
-        # for one bin, 0 elsewhere -> MI = 0.
+        # Constant x -> all values fall into one bin -> p_x(i) = 1 for one bin, 0 elsewhere -> MI = 0.
         assert 0.0 <= mi < 0.05
 
 
@@ -120,22 +110,25 @@ class TestMiToTarget:
         assert mi_knn > 0
 
     def test_bin_estimator_faster_than_knn(self, fixture) -> None:
-        # Sanity timing: bin should beat knn on the same data. We only
-        # assert the speedup direction, not a specific factor (CI-safe).
+        # Sanity timing: bin should beat knn on the same data. We only assert the speedup direction, not a specific factor (CI-safe).
         """Bin estimator faster than knn."""
         import time
 
         X, y = fixture
-        t0 = time.perf_counter()
-        for _ in range(3):
-            _mi_to_target(X, y, n_neighbors=3, random_state=0, estimator="bin", nbins=16)
-        t_bin = (time.perf_counter() - t0) / 3
-        t0 = time.perf_counter()
-        for _ in range(3):
-            _mi_to_target(X, y, n_neighbors=3, random_state=0, estimator="knn")
-        t_knn = (time.perf_counter() - t0) / 3
-        # Bin is at least 3x faster on n=2000, k=3 (we observed ~38x
-        # in micro-benchmarks; CI is conservative).
+
+        def best_of(estimator: str, **kw) -> float:
+            """Best of five warm calls: a mean of three cold ones counted the first call's set-up and the runner's noise (2.8x on a shared macOS runner)."""
+            _mi_to_target(X, y, n_neighbors=3, random_state=0, estimator=estimator, **kw)
+            times = []
+            for _ in range(5):
+                t0 = time.perf_counter()
+                _mi_to_target(X, y, n_neighbors=3, random_state=0, estimator=estimator, **kw)
+                times.append(time.perf_counter() - t0)
+            return min(times)
+
+        t_bin = best_of("bin", nbins=16)
+        t_knn = best_of("knn")
+        # Bin is at least 3x faster on n=2000, k=3 (we observed ~38x in micro-benchmarks; CI is conservative).
         assert t_bin < t_knn / 3, f"bin should be at least 3x faster than knn; bin={t_bin * 1000:.1f}ms knn={t_knn * 1000:.1f}ms"
 
 
@@ -175,11 +168,8 @@ def _tvt_data(n: int = 1500, seed: int = 0) -> pd.DataFrame:
 
 
 class TestDeterministicScreeningModels:
-    """``deterministic_screening_models`` toggle: when True, the
-    tiny models built for Phase B rerank should carry the well-known
-    per-family determinism flags. Verified by introspecting the
-    constructed estimator's ``get_params`` / attributes (no full
-    GPU run required)."""
+    """``deterministic_screening_models`` toggle: when True, the tiny models built for Phase B rerank should carry the well-known per-family determinism flags.
+    Verified by introspecting the constructed estimator's ``get_params`` / attributes (no full GPU run required)."""
 
     def test_lightgbm_deterministic_kwargs(self) -> None:
         """Lightgbm deterministic kwargs."""
@@ -211,8 +201,7 @@ class TestDeterministicScreeningModels:
             deterministic=False,
         )
         params = m.get_params()
-        # Default mode: deterministic flag NOT set, force_col_wise on
-        # (the perf-optimised default).
+        # Default mode: deterministic flag NOT set, force_col_wise on (the perf-optimised default).
         assert params.get("deterministic") in (None, False)
         assert params.get("force_col_wise") is True
 
@@ -269,10 +258,8 @@ class TestDeterministicScreeningModels:
             random_state=0,
             deterministic=False,
         )
-        # Ridge is deterministic by construction; both branches build
-        # functionally equivalent models. Dict equality is NaN-unsafe
-        # (``imp__missing_values=nan`` is the SimpleImputer default and
-        # ``nan != nan`` per IEEE-754); compare with a NaN-safe helper.
+        # Ridge is deterministic by construction; both branches build functionally equivalent models. Dict equality is NaN-unsafe (``imp__missing_values=nan`` is the
+        # SimpleImputer default and ``nan != nan`` per IEEE-754); compare with a NaN-safe helper.
         assert type(m_det) is type(m_nondet)
         _params_det = m_det.get_params()
         _params_nondet = m_nondet.get_params()
@@ -286,17 +273,13 @@ class TestDeterministicScreeningModels:
             _both_nan = isinstance(_v_det, float) and isinstance(_v_nondet, float) and _v_det != _v_det and _v_nondet != _v_nondet
             if _both_nan:
                 continue
-            # Use repr() for non-trivially-comparable objects like sklearn
-            # estimators -- ``Ridge(random_state=0) == Ridge(random_state=0)``
-            # returns False because BaseEstimator doesn't implement __eq__.
+            # Use repr() for non-trivially-comparable objects like sklearn estimators -- ``Ridge(random_state=0) == Ridge(random_state=0)`` returns False because
+            # BaseEstimator doesn't implement __eq__.
             assert repr(_v_det) == repr(_v_nondet), f"param {_k!r} drift: det={_v_det!r} vs nondet={_v_nondet!r}"
 
     def test_discovery_with_determinism_flag_runs(self) -> None:
-        """End-to-end smoke: discovery with ``deterministic_screening_models=True``
-        should produce specs identical to the non-deterministic run on
-        the canonical TVT case (the determinism flag affects only
-        run-to-run float drift; on the same single run the result is
-        the same)."""
+        """End-to-end smoke: discovery with ``deterministic_screening_models=True`` should produce specs identical to the non-deterministic run on the canonical TVT case
+        (the determinism flag affects only run-to-run float drift; on the same single run the result is the same)."""
         from mlframe.training.composite import CompositeTargetDiscovery
 
         df = _tvt_data()

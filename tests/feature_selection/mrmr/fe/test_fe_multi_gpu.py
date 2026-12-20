@@ -1,8 +1,7 @@
 """Heterogeneous multi-GPU FE-batcher packer + executor guard (2026-06-26).
 
-CPU-only (no CUDA needed): the speed-weighted CP-SAT/greedy packer balances work across heterogeneous
-devices and CP-SAT is never worse than greedy. CUDA-gated: the multi-GPU executor produces the IDENTICAL
-MI table as the single-GPU path regardless of how columns are spread across devices (per-column MI is
+CPU-only (no CUDA needed): the speed-weighted CP-SAT/greedy packer balances work across heterogeneous devices and CP-SAT is never worse than greedy. CUDA-gated:
+the multi-GPU executor produces the IDENTICAL MI table as the single-GPU path regardless of how columns are spread across devices (per-column MI is
 assignment-invariant) -- validated by injecting two distinct device profiles onto the one physical GPU.
 """
 

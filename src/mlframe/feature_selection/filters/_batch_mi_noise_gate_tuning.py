@@ -1,11 +1,9 @@
 """CPU-vs-GPU backend chooser + kernel_tuning_cache sweep for ``batch_mi_noise_gate_gpu``.
 
-Carved out of ``batch_mi_noise_gate_gpu.py`` to keep that module under the 1k-LOC ceiling. The GPU
-kernels themselves stay in the parent module (and its own ``_batch_mi_noise_gate_kernels`` sibling);
-this module only holds the sweep grid, the per-host tuned dispatch, and the CLI/registry glue. The
-cuda/cupy entry points (``batch_mi_with_noise_gate_cuda`` / ``batch_mi_with_noise_gate_cupy``) are
-imported lazily inside the functions below to avoid a circular import with the parent module, which
-imports this module's functions at load time for re-export + ``@kernel_tuner`` registration.
+Carved out of ``batch_mi_noise_gate_gpu.py`` to keep that module under the 1k-LOC ceiling. The GPU kernels themselves stay in the parent module (and its own
+``_batch_mi_noise_gate_kernels`` sibling); this module only holds the sweep grid, the per-host tuned dispatch, and the CLI/registry glue. The cuda/cupy entry
+points (``batch_mi_with_noise_gate_cuda`` / ``batch_mi_with_noise_gate_cupy``) are imported lazily inside the functions below to avoid a circular import with
+the parent module, which imports this module's functions at load time for re-export + ``@kernel_tuner`` registration.
 """
 from __future__ import annotations
 
@@ -29,26 +27,19 @@ from ._batch_mi_noise_gate_kernels import (
     _build_shuffle_matrix,
 )
 
-# Measurement-backed fallback thresholds for the CPU-vs-GPU crossover, keyed on
-# n_rows and n_cols (the FE batch shape). The CPU njit-prange kernel wins for
-# small/medium batches (tiny joint-hist pass; the H2D copy of the discretized
-# frame + per-shuffle bincount launch overhead dominate on GPU). GPU pays off for
-# large K at moderate-to-large n. These are the source-code fallback; the live
-# dispatch consults the per-host kernel_tuning_cache first (per
-# feedback_use_kernel_tuning_cache_for_gpu) so consumer Ampere/Hopper cards learn
-# their own crossover instead of inheriting the dev box's threshold.
+# Measurement-backed fallback thresholds for the CPU-vs-GPU crossover, keyed on n_rows and n_cols (the FE batch shape). The CPU njit-prange kernel wins for
+# small/medium batches (tiny joint-hist pass; the H2D copy of the discretized frame + per-shuffle bincount launch overhead dominate on GPU). GPU pays off for
+# large K at moderate-to-large n. These are the source-code fallback; the live dispatch consults the per-host kernel_tuning_cache first (per
+# feedback_use_kernel_tuning_cache_for_gpu) so consumer Ampere/Hopper cards learn their own crossover instead of inheriting the dev box's threshold.
 #
-# Dev-box measurement (cupy 13.6.0, cuda_available=True; nbins=10, nperm=3,
-# n_classes_y=4), CPU = njit-prange, speedup = CPU/GPU:
+# Dev-box measurement (cupy 13.6.0, cuda_available=True; nbins=10, nperm=3, n_classes_y=4), CPU = njit-prange, speedup = CPU/GPU:
 #   n=700:  K=64 .16x  K=256 .16x  K=1024 .33-.45x  K=4096 .65-.82x  -> CPU all
 #   n=2407: K=64 .26-.43x  K=256 cupy 1.09x  K=1024 ~9-11x  K=4096 ~8-11x -> GPU K>=256
 #   n=100000 (LARGE-N, GTX 1050 Ti 4GB): K=256 26.3x  K=1024 32.9x  (bit-identical to
 #     the CPU kernel); K=4096 GPU OOMs on the 4GB card (3.3GB alloc) -> CPU fallback.
-# So the GPU win starts at n>=~2000 AND K>=256 on this host AND GROWS with n (the O(n*K)
-# counting amortises the fixed H2D + launch overhead); below that the launch + H2D
-# overhead loses to the tiny CPU joint-hist pass. (Note the CPU njit-prange has a sharp
-# slowdown at n=2407,K>=1024 - per-thread (nbins x K_y) joint buffers x 1024 columns
-# thrash cache - which widens the GPU win there; the cache captures it.)
+# So the GPU win starts at n>=~2000 AND K>=256 on this host AND GROWS with n (the O(n*K) counting amortises the fixed H2D + launch overhead); below that the
+# launch + H2D overhead loses to the tiny CPU joint-hist pass. (Note the CPU njit-prange has a sharp slowdown at n=2407,K>=1024 - per-thread (nbins x K_y) joint
+# buffers x 1024 columns thrash cache - which widens the GPU win there; the cache captures it.)
 GPU_MIN_ROWS = 2_000
 GPU_MIN_COLS = 256
 # Work (rows x columns of the code matrix) above which the GPU wins whatever the column count. The sweep grid ends at 100 000 rows, so a 1M-row call finds no region and takes this fallback;
@@ -56,23 +47,14 @@ GPU_MIN_COLS = 256
 # (7x): the CPU kernel degrades once the (n, K) code matrix leaves the last-level cache. The break-even is between 16M and 64M cells.
 GPU_MIN_WORK = 32_000_000
 
-# LARGE-N ROUTING FIX. The sweep grid previously topped out at
-# n_rows=10000, so EVERY query beyond it (the n=50000/100000/1M FE batches the
-# large-n MRMR path actually produces) fell through to the multi-dim grid's
-# "catch-all" region - whose winner is the decision at the LARGEST swept cell
-# (n_rows=10000, n_cols=4096). On a card where that corner does not win for GPU
-# (e.g. the 4GB 1050 Ti, where K=4096 OOMs -> CPU), the catch-all is CPU and the
-# GPU path is DEAD for ALL large n at ALL K - even though the GPU is measured
-# 26-33x FASTER and bit-identical at n=100000, K=256/1024. Extending the grid to
-# n_rows=50000/100000 makes the catch-all corner a genuine large-n cell, so on
-# capable HW (>=8GB Ampere/Hopper - e.g. the user's RTX 2070, where the
-# (100000, n_cols[-1]) corner fits in memory and GPU wins) the cache routes large
-# batches to GPU. On this 4GB box the top-K corner still OOMs -> the corner picks
-# CPU (correct locally), but the per-cell large-n bands at GPU-friendly K
-# (256/1024) now exist and the fallback heuristic (n>=2000 & K>=256 -> cupy)
-# already routes large n to GPU before any sweep lands. The GPU variants gracefully
-# skip OOMing sweep cells (sweep_backend_grid try/excepts each cell), so adding
-# large-n cells never breaks the sweep on small cards.
+# LARGE-N ROUTING FIX. The sweep grid previously topped out at n_rows=10000, so EVERY query beyond it (the n=50000/100000/1M FE batches the large-n MRMR path
+# actually produces) fell through to the multi-dim grid's "catch-all" region - whose winner is the decision at the LARGEST swept cell (n_rows=10000, n_cols=4096).
+# On a card where that corner does not win for GPU (e.g. the 4GB 1050 Ti, where K=4096 OOMs -> CPU), the catch-all is CPU and the GPU path is DEAD for ALL large n
+# at ALL K - even though the GPU is measured 26-33x FASTER and bit-identical at n=100000, K=256/1024. Extending the grid to n_rows=50000/100000 makes the
+# catch-all corner a genuine large-n cell, so on capable HW (>=8GB Ampere/Hopper - e.g. the user's RTX 2070, where the (100000, n_cols[-1]) corner fits in memory
+# and GPU wins) the cache routes large batches to GPU. On this 4GB box the top-K corner still OOMs -> the corner picks CPU (correct locally), but the per-cell
+# large-n bands at GPU-friendly K (256/1024) now exist and the fallback heuristic (n>=2000 & K>=256 -> cupy) already routes large n to GPU before any sweep lands.
+# The GPU variants gracefully skip OOMing sweep cells (sweep_backend_grid try/excepts each cell), so adding large-n cells never breaks the sweep on small cards.
 _BMING_SWEEP_N_ROWS = [700, 2_407, 10_000, 50_000, 100_000]
 _BMING_SWEEP_N_COLS = [64, 256, 1_024, 4_096]
 _BMING_SWEEP_NBINS = 10
@@ -83,10 +65,8 @@ _BMING_SALT = 2  # bump on any numerics change / grid change to invalidate stale
 
 
 def _make_batch_mi_noise_gate_inputs(dims: dict):
-    """Synthetic (disc_2d, factors_nbins, classes_y, classes_y_safe, freqs_y,
-    npermutations, base_seed, min_nonzero_confidence, use_su, dtype) tuple at
-    ``dims['n_rows']`` rows x ``dims['n_cols']`` candidate columns, matching the
-    CPU/GPU kernel call signature."""
+    """Synthetic (disc_2d, factors_nbins, classes_y, classes_y_safe, freqs_y, npermutations, base_seed, min_nonzero_confidence, use_su, dtype) tuple at
+    ``dims['n_rows']`` rows x ``dims['n_cols']`` candidate columns, matching the CPU/GPU kernel call signature."""
     rng = np.random.default_rng(0)
     n = int(dims["n_rows"])
     K = int(dims["n_cols"])
@@ -104,11 +84,9 @@ def _make_batch_mi_noise_gate_inputs(dims: dict):
 
 
 def _run_batch_mi_noise_gate_sweep() -> list:
-    """Full (n_rows x n_cols) grid sweep -> backend_choice regions: cpu / cuda /
-    cupy, fastest BIT-IDENTICAL variant per cell. The GPU variants are exact (they
-    only move the integer counting to the GPU; entropy stays on the bit-exact CPU
-    path), so equivalence holds at array_equal - a tight rtol/atol is used for the
-    sweep's equivalence harness."""
+    """Full (n_rows x n_cols) grid sweep -> backend_choice regions: cpu / cuda / cupy, fastest BIT-IDENTICAL variant per cell. The GPU variants are exact (they only
+    move the integer counting to the GPU; entropy stays on the bit-exact CPU path), so equivalence holds at array_equal - a tight rtol/atol is used for the sweep's
+    equivalence harness."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
     from .batch_mi_noise_gate_gpu import batch_mi_with_noise_gate_cuda, batch_mi_with_noise_gate_cupy
 
@@ -119,14 +97,11 @@ def _run_batch_mi_noise_gate_sweep() -> list:
         variants["cuda"] = lambda *a: batch_mi_with_noise_gate_cuda(*a)
     if cupy_available():
         variants["cupy"] = lambda *a: batch_mi_with_noise_gate_cupy(*a)
-    # MEMORY-AWARE grid filter. The CPU reference kernel allocates ~int64 (n, K) intermediates, so the
-    # top cell (100k x 4096 ~ 3 GiB) OOMs the HOST on RAM-tight boxes and - because the per-cell guard
-    # does not cover the shared input-gen + reference allocation - kills the WHOLE sweep, leaving 0
-    # regions (so the dispatch is stuck on the fallback heuristic forever). Drop the n_cols that would
-    # exceed a fraction of free host RAM at the largest n_row, so the sweep COMPLETES with the runnable
-    # cells (partial per-host tuning beats no tuning). The cartesian grid only lets us filter whole
-    # columns; that is acceptable - the dropped large-K-at-large-n cells are exactly the OOM ones, and
-    # the fallback (cupy at K>=256) already routes them correctly.
+    # MEMORY-AWARE grid filter. The CPU reference kernel allocates ~int64 (n, K) intermediates, so the top cell (100k x 4096 ~ 3 GiB) OOMs the HOST on RAM-tight boxes
+    # and - because the per-cell guard does not cover the shared input-gen + reference allocation - kills the WHOLE sweep, leaving 0 regions (so the dispatch is stuck
+    # on the fallback heuristic forever). Drop the n_cols that would exceed a fraction of free host RAM at the largest n_row, so the sweep COMPLETES with the runnable
+    # cells (partial per-host tuning beats no tuning). The cartesian grid only lets us filter whole columns; that is acceptable - the dropped large-K-at-large-n cells
+    # are exactly the OOM ones, and the fallback (cupy at K>=256) already routes them correctly.
     n_rows = list(_BMING_SWEEP_N_ROWS)
     n_cols = list(_BMING_SWEEP_N_COLS)
     try:
@@ -154,8 +129,7 @@ def _run_batch_mi_noise_gate_sweep() -> list:
 
 
 def _batch_mi_noise_gate_code_version():
-    """code_version over the CPU body + GPU bodies + the shared bit-exact reducer;
-    re-tunes on any kernel edit."""
+    """code_version over the CPU body + GPU bodies + the shared bit-exact reducer; re-tunes on any kernel edit."""
     try:
         from pyutilz.performance.kernel_tuning.code_versioning import compute_code_version
         from .batch_mi_noise_gate_gpu import batch_mi_with_noise_gate_cuda, batch_mi_with_noise_gate_cupy
@@ -175,12 +149,10 @@ def _batch_mi_noise_gate_code_version():
 def ensure_batch_mi_noise_gate_tuning(force: bool = False) -> list | None:
     """Force-run the ``batch_mi_noise_gate`` CPU-vs-GPU sweep and persist it per-host.
 
-    This is the CLI / ``refresh-all`` entry point that was MISSING - without it the noise-gate sweep
-    only ever fired ASYNC during the first real fit (a multi-minute grid sweep that thrashes the GPU
-    mid-MRMR). Pre-running it via the CLI avoids that first-fit cost. Persists with the SAME
-    ``code_version`` + ``axes`` the live dispatch's ``get_or_tune`` uses (see
-    ``_batch_mi_noise_gate_backend_choice``), so the tuned regions are a HIT for production. Returns the
-    region list (``[]``/``None`` if cupy/CUDA absent or the sweep fails -> caller reports a skip)."""
+    This is the CLI / ``refresh-all`` entry point that was MISSING - without it the noise-gate sweep only ever fired ASYNC during the first real fit (a multi-minute
+    grid sweep that thrashes the GPU mid-MRMR). Pre-running it via the CLI avoids that first-fit cost. Persists with the SAME ``code_version`` + ``axes`` the live
+    dispatch's ``get_or_tune`` uses (see ``_batch_mi_noise_gate_backend_choice``), so the tuned regions are a HIT for production. Returns the region list
+    (``[]``/``None`` if cupy/CUDA absent or the sweep fails -> caller reports a skip)."""
     try:
         from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
     except ImportError as e:
@@ -214,10 +186,8 @@ def ensure_batch_mi_noise_gate_tuning(force: bool = False) -> list | None:
 
 
 def _batch_mi_noise_gate_fallback_choice(n_rows: int, n_cols: int) -> str:
-    """Pre-sweep heuristic: GPU only for large n AND large K (where the O(n*K)
-    counting amortises the H2D copy + per-shuffle launch overhead), or for any call whose code matrix has at least ``GPU_MIN_WORK`` cells; CPU otherwise.
-    Prefers cupy over cuda (single batched bincount per shuffle vs per-column
-    block launch)."""
+    """Pre-sweep heuristic: GPU only for large n AND large K (where the O(n*K) counting amortises the H2D copy + per-shuffle launch overhead), or for any call whose
+    code matrix has at least ``GPU_MIN_WORK`` cells; CPU otherwise. Prefers cupy over cuda (single batched bincount per shuffle vs per-column block launch)."""
     if (n_rows >= GPU_MIN_ROWS and n_cols >= GPU_MIN_COLS) or n_rows * n_cols >= GPU_MIN_WORK:
         if cupy_available():
             return "cupy"
@@ -227,8 +197,7 @@ def _batch_mi_noise_gate_fallback_choice(n_rows: int, n_cols: int) -> str:
 
 
 def _batch_mi_noise_gate_backend_choice(n_rows: int, n_cols: int) -> str:
-    """Per-host backend (cpu/cuda/cupy) for this (n_rows, n_cols) via the shared
-    get_or_tune orchestrator; measurement-backed threshold fallback."""
+    """Per-host backend (cpu/cuda/cupy) for this (n_rows, n_cols) via the shared get_or_tune orchestrator; measurement-backed threshold fallback."""
     try:
         from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
 

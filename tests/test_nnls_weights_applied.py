@@ -1,21 +1,15 @@
-"""Regression sensor: NNLS weights computed by ``stacking_aware_gate`` are
-actually fed into ``combine_probs`` (AP7).
+"""Regression sensor: NNLS weights computed by ``stacking_aware_gate`` are actually fed into ``combine_probs`` (AP7).
 
-Before the AP7 wiring the NNLS gate was observational: weights were stamped to
-``res["_stacking_gate"]`` but ``combine_probs`` continued to call
+Before the AP7 wiring the NNLS gate was observational: weights were stamped to ``res["_stacking_gate"]`` but ``combine_probs`` continued to call
 ``np.mean(stacked, axis=0)`` for arithm and per-flavour equivalents elsewhere.
 This file pins the new contract:
 
-1. ``combine_probs(precomputed_weights=...)`` produces the expected weighted
-   mean / harmonic / geometric / quadratic / cubic blends.
-2. ``ensemble_probabilistic_predictions(precomputed_weights=...)`` forwards
-   weights through and re-aligns them when a None member is filtered out.
+1. ``combine_probs(precomputed_weights=...)`` produces the expected weighted mean / harmonic / geometric / quadratic / cubic blends.
+2. ``ensemble_probabilistic_predictions(precomputed_weights=...)`` forwards weights through and re-aligns them when a None member is filtered out.
 3. Validation errors fire on mismatched shape, NaN/inf, negatives, sum==0.
-4. ``score_ensemble`` with a 3-member regression suite stamps an aligned
-   weight vector on ``res["_stacking_gate"]["aligned_weights"]`` AND the
-   resulting blend matches the NNLS-weighted arithmetic mean within fp64 tol.
-5. ``use_nnls_weights=False`` keeps the diagnostic but reverts the blend to
-   the uniform 1/M arithmetic mean.
+4. ``score_ensemble`` with a 3-member regression suite stamps an aligned weight vector on ``res["_stacking_gate"]["aligned_weights"]`` AND the resulting blend
+   matches the NNLS-weighted arithmetic mean within fp64 tol.
+5. ``use_nnls_weights=False`` keeps the diagnostic but reverts the blend to the uniform 1/M arithmetic mean.
 """
 
 from __future__ import annotations
@@ -148,8 +142,7 @@ def test_ensemble_probabilistic_predictions_forwards_weights():
 
 
 def test_ensemble_probabilistic_predictions_realigns_weights_after_none():
-    """When a member is None its weight must be sliced out so downstream members
-    keep their correct factor."""
+    """When a member is None its weight must be sliced out so downstream members keep their correct factor."""
     rng = np.random.default_rng(3)
     arr_a = rng.uniform(0.1, 0.9, size=(15, 2))
     arr_c = rng.uniform(0.1, 0.9, size=(15, 2))
@@ -179,10 +172,8 @@ def test_ensemble_probabilistic_predictions_realigns_weights_after_none():
 def _make_regression_member(preds: np.ndarray, name: str) -> SimpleNamespace:
     """Build a stub member that score_ensemble accepts on the regression path.
 
-    score_ensemble keys ``is_regression`` off ``*_probs is None`` and the per-
-    method process reads ``val_preds`` / ``test_preds`` / ``oof_preds`` /
-    ``train_preds``. Setting only those (and matching ``model_name``) is enough
-    for the gate + stacking-aware-gate + per-method blend to fire end to end.
+    score_ensemble keys ``is_regression`` off ``*_probs is None`` and the per-method process reads ``val_preds`` / ``test_preds`` / ``oof_preds`` / ``train_preds``.
+    Setting only those (and matching ``model_name``) is enough for the gate + stacking-aware-gate + per-method blend to fire end to end.
     """
     p = preds.astype(np.float64).reshape(-1)
     return SimpleNamespace(
@@ -200,8 +191,7 @@ def _make_regression_member(preds: np.ndarray, name: str) -> SimpleNamespace:
 
 
 def _build_synthetic_three_member_regression():
-    """3 base regressors with predictions on a known target where the NNLS
-    optimum weighting is unique and clearly non-uniform (0.6 / 0.3 / 0.1)."""
+    """3 base regressors with predictions on a known target where the NNLS optimum weighting is unique and clearly non-uniform (0.6 / 0.3 / 0.1)."""
     rng = np.random.default_rng(7)
     n = 400
     y = rng.uniform(-5.0, 5.0, size=n)
@@ -218,8 +208,7 @@ def _build_synthetic_three_member_regression():
 
 
 def test_score_ensemble_applies_nnls_weights_to_blend():
-    """End-to-end: score_ensemble stamps ``_stacking_gate.aligned_weights`` and
-    the per-flavour arithm blend equals the NNLS-weighted sum over members."""
+    """End-to-end: score_ensemble stamps ``_stacking_gate.aligned_weights`` and the per-flavour arithm blend equals the NNLS-weighted sum over members."""
     members, y = _build_synthetic_three_member_regression()
     res = score_ensemble(
         models_and_predictions=members,
@@ -236,9 +225,8 @@ def test_score_ensemble_applies_nnls_weights_to_blend():
         build_votenrank_leaderboard=False,
         uncertainty_quantile=0.0,
         verbose=False,
-        # The gate-source predictions in this stub fixture are byte-identical
-        # across splits, so the median-distance check would fire and drop
-        # honest members on absolute-MAE thresholds. Relax for the sensor.
+        # The gate-source predictions in this stub fixture are byte-identical across splits, so the median-distance check would fire and drop honest members on
+        # absolute-MAE thresholds. Relax for the sensor.
         max_mae_relative=0.0,
         max_std_relative=0.0,
         diversity_corr_warn_threshold=2.0,
@@ -254,8 +242,7 @@ def test_score_ensemble_applies_nnls_weights_to_blend():
     assert aligned[0] > aligned[1], aligned
     assert aligned[0] > aligned[2], aligned
 
-    # The arithm flavour result must equal the NNLS-weighted blend evaluated on
-    # the same per-member predictions, NOT the uniform mean.
+    # The arithm flavour result must equal the NNLS-weighted blend evaluated on the same per-member predictions, NOT the uniform mean.
     stacked = np.column_stack([members[i].val_preds for i in range(3)]).T  # (3, N)
     expected = aligned[0] * stacked[0] + aligned[1] * stacked[1] + aligned[2] * stacked[2]
     uniform = np.mean(stacked, axis=0)
@@ -265,14 +252,12 @@ def test_score_ensemble_applies_nnls_weights_to_blend():
     arithm_ns = arithm_result[0] if isinstance(arithm_result, tuple) else arithm_result
     actual = np.asarray(arithm_ns.val_preds, dtype=np.float64).reshape(-1)
     np.testing.assert_allclose(actual, expected, rtol=1e-9, atol=1e-9)
-    # Sanity: when the weights are not uniform, the blend must differ from
-    # the uniform mean. If this fails the wire-up regressed.
+    # Sanity: when the weights are not uniform, the blend must differ from the uniform mean. If this fails the wire-up regressed.
     assert not np.allclose(actual, uniform, rtol=1e-6), "NNLS weights did not change the blend (still uniform mean)"
 
 
 def test_score_ensemble_use_nnls_weights_false_falls_back_to_uniform():
-    """With ``use_nnls_weights=False`` the gate still stamps survivors+weights but
-    ``applied_to_blend`` is False and the arithm result equals the uniform mean."""
+    """With ``use_nnls_weights=False`` the gate still stamps survivors+weights but ``applied_to_blend`` is False and the arithm result equals the uniform mean."""
     members, y = _build_synthetic_three_member_regression()
     res = score_ensemble(
         models_and_predictions=members,

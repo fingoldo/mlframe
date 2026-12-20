@@ -1,17 +1,12 @@
-"""Regression test for the ``_append_engineered`` chained-recipe replay loop's repeated ``.assign()``
-pattern (2026-07-10 wellbore 100k-row profiling).
+"""Regression test for the ``_append_engineered`` chained-recipe replay loop's repeated ``.assign()`` pattern (2026-07-10 wellbore 100k-row profiling).
 
-``.assign()`` documentedly always returns a NEW DataFrame (a full block-manager copy). The replay loop
-called it ONCE PER RECIPE inside a ``while _pending`` / ``for r in _pending`` loop -- with a wide
-candidate pool (~100 recipes per transform call, matching the production profile), cProfile attributed
-16,204 ``pandas.core.internals.blocks.py:816(copy)`` calls / 36.5s tottime to this pattern, the single
-largest ``.copy()`` contributor in the whole run.
+``.assign()`` documentedly always returns a NEW DataFrame (a full block-manager copy). The replay loop called it ONCE PER RECIPE inside a ``while _pending`` /
+``for r in _pending`` loop -- with a wide candidate pool (~100 recipes per transform call, matching the production profile), cProfile attributed 16,204
+``pandas.core.internals.blocks.py:816(copy)`` calls / 36.5s tottime to this pattern, the single largest ``.copy()`` contributor in the whole run.
 
-Fixed by taking ONE private copy of the working frame before the loop (preserving the existing
-never-mutate-the-caller's-X contract), then using cheap in-place ``chained[name] = col`` append inside
-the loop instead of ``.assign()``. These tests pin: (1) the caller's original X is never mutated (the
-safety property the one-time-copy exists to preserve), (2) engineered values/column set/order are
-unchanged, (3) a measured speedup at production-representative recipe counts.
+Fixed by taking ONE private copy of the working frame before the loop (preserving the existing never-mutate-the-caller's-X contract), then using cheap in-place
+``chained[name] = col`` append inside the loop instead of ``.assign()``. These tests pin: (1) the caller's original X is never mutated (the safety property the
+one-time-copy exists to preserve), (2) engineered values/column set/order are unchanged, (3) a measured speedup at production-representative recipe counts.
 """
 
 from __future__ import annotations
@@ -86,11 +81,9 @@ def test_append_engineered_values_and_columns_correct(monkeypatch):
 
 @pytest.mark.slow
 def test_append_engineered_scales_subquadratically_with_recipe_count(monkeypatch):
-    """Regression sensor for the O(n_recipes^2)-ish pre-fix cost: with `.assign()` per recipe, wall
-    time grows much faster than linearly as the frame widens on every iteration. Post-fix (one copy +
-    cheap in-place append) should stay close to linear. Assert a generous absolute ceiling at a
-    production-representative recipe count and row count (loose enough to not flake on a slow CI box,
-    tight enough to catch a regression back to per-recipe ``.assign()``)."""
+    """Regression sensor for the O(n_recipes^2)-ish pre-fix cost: with `.assign()` per recipe, wall time grows much faster than linearly as the frame widens on every
+    iteration. Post-fix (one copy + cheap in-place append) should stay close to linear. Assert a generous absolute ceiling at a production-representative recipe
+    count and row count (loose enough to not flake on a slow CI box, tight enough to catch a regression back to per-recipe ``.assign()``)."""
     monkeypatch.setattr(
         "mlframe.feature_selection.filters.engineered_recipes.apply_recipe",
         _fake_apply_recipe,
@@ -116,9 +109,8 @@ def test_append_engineered_scales_subquadratically_with_recipe_count(monkeypatch
     dt = min(dt, _append_wall()[1], _append_wall()[1])
 
     assert out.shape[1] == 1 + n_recipes
-    # Measured post-fix: ~0.25s at n_rows=99401/n_base_cols=500/n_recipes=103 (57.7x vs the pre-fix
-    # ~14.5s at that shape). This shape is smaller; a generous 5s ceiling catches a regression back to
-    # the O(n^2)-ish `.assign()` pattern without flaking on load.
+    # Measured post-fix: ~0.25s at n_rows=99401/n_base_cols=500/n_recipes=103 (57.7x vs the pre-fix ~14.5s at that shape). This shape is smaller; a generous 5s
+    # ceiling catches a regression back to the O(n^2)-ish `.assign()` pattern without flaking on load.
     assert dt < 5.0, f"_append_engineered took {dt:.2f}s for {n_recipes} recipes -- check for a reintroduced per-recipe .assign()"
 
 

@@ -1,10 +1,9 @@
 """biz_value test for ``feature_engineering.nested_ma_decompose.nested_ma_decompose``.
 
 Source: av_top3_rampaging_datahulk_minihack2017.md -- ``MA_last_10_3 = (Ten_Day_MA*10 - Three_Day_MA*3)/7``,
-recovering "the average of the seven days preceding the last three days" algebraically from two already-
-computed moving averages, instead of a third rolling pass over the raw series. This test confirms the
-algebraic decomposition is numerically identical to directly computing the exclusive window's average from
-raw data (the actual claimed win: same result, one fewer rolling computation).
+recovering "the average of the seven days preceding the last three days" algebraically from two already-computed moving averages, instead of a third rolling
+pass over the raw series. This test confirms the algebraic decomposition is numerically identical to directly computing the exclusive window's average from raw
+data (the actual claimed win: same result, one fewer rolling computation).
 """
 
 from __future__ import annotations
@@ -95,10 +94,9 @@ def test_nested_ma_decompose_chain_rejects_mismatched_lengths():
 def test_biz_val_nested_ma_decompose_chain_speedup_over_pairwise_calls():
     """Chained multi-window decomposition must genuinely outperform k-1 separate pairwise calls (paired A/B).
 
-    Realistic FE regime: many small MA windows (e.g. a per-symbol short-lookback ladder) rather than one huge
-    array -- here the win is real (Python/numpy per-call dispatch overhead amortized across the whole ladder
-    in a single vectorized pass) whereas on one giant array the memory-bandwidth-bound arithmetic dominates
-    and the two paths are a wash (measured separately; see bench_nested_ma_decompose.py for both regimes).
+    Realistic FE regime: many small MA windows (e.g. a per-symbol short-lookback ladder) rather than one huge array -- here the win is real (Python/numpy per-call
+    dispatch overhead amortized across the whole ladder in a single vectorized pass) whereas on one giant array the memory-bandwidth-bound arithmetic dominates and
+    the two paths are a wash (measured separately; see bench_nested_ma_decompose.py for both regimes).
     """
     rng = np.random.default_rng(2)
     n = 50

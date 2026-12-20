@@ -1,9 +1,8 @@
 """The pair family gate's numba prange kernels must run under the process-wide parallel-kernel guard.
 
-``family_pass_batches`` is reached from the FE pair sweep's joblib ``backend="threading"`` workers. Two threads inside one
-``parallel=True`` region aborts the process on macOS (numba workqueue layer), so every prange kernel the gate calls has to be
-entered while the thread holds ``parallel_kernel_entry()``. Linux does not show the abort, so these tests assert the guard
-directly rather than the platform message.
+``family_pass_batches`` is reached from the FE pair sweep's joblib ``backend="threading"`` workers. Two threads inside one ``parallel=True`` region aborts the
+process on macOS (numba workqueue layer), so every prange kernel the gate calls has to be entered while the thread holds ``parallel_kernel_entry()``. Linux does
+not show the abort, so these tests assert the guard directly rather than the platform message.
 """
 
 from __future__ import annotations

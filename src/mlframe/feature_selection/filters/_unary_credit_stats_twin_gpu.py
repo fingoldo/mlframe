@@ -1,10 +1,9 @@
 """GPU twin of ``_unary_credit_stats.robust_scaled``: the column less its median over its robust spread, clipped at +-5.
 
 The median and the quartiles are the linear-method order statistics of the column, taken by the fused rank selection of
-``_target_encoding_order_stats_twin_gpu`` (keys and one device sort of the keys). The spread decision (interquartile range over 1.349 against
-``SPREAD_FLOOR``, else the standard deviation floored) is a scalar choice made on the host from those statistics. The two fused kernels do
-the work over the rows: a block reduces the two-pass standard deviation, and an elementwise kernel writes ``clip((x - median) / spread,
--5, 5)`` in one pass.
+``_target_encoding_order_stats_twin_gpu`` (keys and one device sort of the keys). The spread decision (interquartile range over 1.349 against ``SPREAD_FLOOR``,
+else the standard deviation floored) is a scalar choice made on the host from those statistics. The two fused kernels do the work over the rows: a block reduces
+the two-pass standard deviation, and an elementwise kernel writes ``clip((x - median) / spread, -5, 5)`` in one pass.
 
 ``{REAL}`` is the value type (``real`` argument, default double); the accumulators and the scale are ``{ACC}``, double (Intentional
 double: the scale of a near-constant column is compared with ``SPREAD_FLOOR = 1e-12``, which needs double resolution). Block sizes come from

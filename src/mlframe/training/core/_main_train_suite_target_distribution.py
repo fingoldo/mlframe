@@ -1,15 +1,9 @@
-"""mini-HPT target + feature distribution analyzer, carved out of
-``train_mlframe_models_suite`` (in ``_main_train_suite``).
+"""mini-HPT target + feature distribution analyzer, carved out of ``train_mlframe_models_suite`` (in ``_main_train_suite``).
 
-Inspects the FIRST target of the most-prevalent target_type, logs any
-detected pathologies, and merges gap-fill recommendations into
-``hyperparams_config``. Both the target-side and feature-side reports
-are stamped into ``metadata`` for downstream observability regardless
-of whether anything was merged.
+Inspects the FIRST target of the most-prevalent target_type, logs any detected pathologies, and merges gap-fill recommendations into ``hyperparams_config``.
+Both the target-side and feature-side reports are stamped into ``metadata`` for downstream observability regardless of whether anything was merged.
 
-Re-imported at the parent's module bottom so historical
-``from ._main_train_suite import _run_target_distribution_analyzer``
-keeps resolving transparently.
+Re-imported at the parent's module bottom so historical ``from ._main_train_suite import _run_target_distribution_analyzer`` keeps resolving transparently.
 """
 from __future__ import annotations
 
@@ -23,18 +17,16 @@ from ._leakage_by_name import target_named_features
 logger = logging.getLogger(__name__)  # this module's own name, so per-module log levels apply (37-F44)
 
 
-# Model keys whose fitted learner takes NaN as a first-class value rather than needing it imputed away: the
-# gradient-boosting family routes a missing value down a learned default branch, so a NaN-heavy column still
-# carries its "is this field present at all" signal into the split. Anything not listed here (linear, MLP, kNN,
-# SVM) needs a finite matrix, and dropping an essentially-empty column ahead of it is a real service.
+# Model keys whose fitted learner takes NaN as a first-class value rather than needing it imputed away: the gradient-boosting family routes a missing value down a
+# learned default branch, so a NaN-heavy column still carries its "is this field present at all" signal into the split. Anything not listed here (linear, MLP,
+# kNN, SVM) needs a finite matrix, and dropping an essentially-empty column ahead of it is a real service.
 _NAN_NATIVE_MODEL_KEYS: frozenset = frozenset({"cb", "cb_rfecv", "lgb", "lgb_rfecv", "xgb", "xgb_rfecv", "hgb"})
 
 
 def _all_models_handle_nan(mlframe_models) -> bool:
     """True when EVERY model this suite will fit consumes NaN natively (so dropping a NaN-heavy column loses signal).
 
-    Returns False for an empty or unknown list: the conservative reading is that something in the run needs a
-    finite matrix, and the drop stays on.
+    Returns False for an empty or unknown list: the conservative reading is that something in the run needs a finite matrix, and the drop stays on.
     """
     keys = [str(k).strip().lower() for k in (mlframe_models or []) if str(k).strip()]
     return bool(keys) and all(k in _NAN_NATIVE_MODEL_KEYS for k in keys)
@@ -57,10 +49,9 @@ def _nan_fraction_of(_report: Any, _col: str) -> float:
 def _nan_signal_columns_to_keep(candidates: list, fd_report: Any, behavior_config: Any, verbose: bool) -> list:
     """Drop candidates flagged ONLY for NaN-heaviness (kept as missingness signal), minus those above the pre-screen null bar.
 
-    "Missingness is signal" needs the missingness to carry information the frame does not already have. Past the
-    suite's own null-fraction bar there is nothing but the present/absent bit, and the later suite-wide pre-screen
-    drops those columns anyway -- a production run kept nine of them here and dropped the same nine twelve minutes
-    later, after composite discovery had screened them four times. Keep and drop now agree on one bar.
+    "Missingness is signal" needs the missingness to carry information the frame does not already have. Past the suite's own null-fraction bar there is nothing but
+    the present/absent bit, and the later suite-wide pre-screen drops those columns anyway -- a production run kept nine of them here and dropped the same nine
+    twelve minutes later, after composite discovery had screened them four times. Keep and drop now agree on one bar.
     """
     _warn_map_nan = getattr(fd_report, "feature_warnings", {}) or {}
     nan_only = [_c for _c in candidates if (_warn_map_nan.get(_c) or []) and all(str(_m).startswith("nan_fraction") for _m in _warn_map_nan.get(_c) or [])]
@@ -82,10 +73,9 @@ def _nan_signal_columns_to_keep(candidates: list, fd_report: Any, behavior_confi
 def _warn_structural_nan_drops(nan_dropped: list, fd_report: Any, behavior_config: Any, nan_threshold: float) -> None:
     """Warn that NaN-heavy columns were dropped whose missingness may be signal -- only those the auto-drop decided.
 
-    Columns above the suite's pre-screen null bar are excluded: the pre-screen drops them regardless of this switch, so
-    advising ``auto_drop_distribution_analyzer_candidates=False`` "to keep them" was false. A production run printed that
-    advice for 9 columns directly under the line saying all 9 were dropped because the pre-screen would drop them anyway.
-    The format string also rendered ``99%%`` -- ``%%%%`` under a single logging substitution.
+    Columns above the suite's pre-screen null bar are excluded: the pre-screen drops them regardless of this switch, so advising
+    ``auto_drop_distribution_analyzer_candidates=False`` "to keep them" was false. A production run printed that advice for 9 columns directly under the line saying
+    all 9 were dropped because the pre-screen would drop them anyway. The format string also rendered ``99%%`` -- ``%%%%`` under a single logging substitution.
     """
     null_bar = float(getattr(getattr(getattr(behavior_config, "feature_selection_config", None), "pre_screen", None), "null_fraction_threshold", 0.99))
     decided_here = [c for c in nan_dropped if _nan_fraction_of(fd_report, c) <= null_bar]
@@ -104,12 +94,9 @@ def _add_redundant_pair_drops(fd_report, dup_threshold: float, drop_set: set) ->
     """Add the alphabetically-larger member of each near-duplicate pair to ``drop_set``, collapsing correlated clusters greedily."""
     # Walk the analyzer's diagnostics.redundant_feature_pairs (list of
     # (a, b, |corr|)) and drop the alphabetically-larger of each pair whose
-    # corr clears the threshold. Reproducible pick keeps train/val/test
-    # column order stable across runs.
-    # diagnostics["redundant_feature_pairs"] is capped to top-50 by the
-    # analyzer; the FULL list is still available via the warning trail.
-    # For drop purposes the top-50 captures the strongest dupes which is
-    # exactly the worthwhile target -- the long tail is sub-1.0 corr.
+    # corr clears the threshold. Reproducible pick keeps train/val/test column order stable across runs. diagnostics["redundant_feature_pairs"] is capped to top-50 by
+    # the analyzer; the FULL list is still available via the warning trail. For drop purposes the top-50 captures the strongest dupes which is exactly the worthwhile
+    # target -- the long tail is sub-1.0 corr.
     _pairs = (fd_report.diagnostics or {}).get("redundant_feature_pairs") or []
     for entry in _pairs:
         try:
@@ -122,19 +109,14 @@ def _add_redundant_pair_drops(fd_report, dup_threshold: float, drop_set: set) ->
             logger.debug("suppressed: %s", e)
             continue
         if abs(_c) >= dup_threshold:
-            # Greedy vertex-cover collapse: drop the alphabetically-larger of a pair ONLY when
-            # NEITHER side is already in drop_set. If either side is already dropped, this edge
-            # is already "covered" (at least one of its endpoints is gone) -- do nothing.
+            # Greedy vertex-cover collapse: drop the alphabetically-larger of a pair ONLY when NEITHER side is already in drop_set. If either side is already dropped, this
+            # edge is already "covered" (at least one of its endpoints is gone) -- do nothing.
             #
-            # The prior logic instead added whichever side WASN'T yet dropped whenever the OTHER
-            # side already was, which walks a 3+ way mutually-correlated cluster (a triangle A-B,
-            # B-C, A-C in the correlation graph, not just a linear chain) into dropping every
-            # single member: pair (A,B) drops B; pair (B,C) then sees B already dropped and adds
-            # C (instead of no-op'ing since the edge is already covered); pair (A,C) then sees C
-            # already dropped and adds A too -- zero survivors. The fix only drops a NEW column
-            # when the edge isn't already covered, which guarantees at least one member of every
-            # connected correlated cluster always survives (dropping requires BOTH endpoints
-            # alive, so the last alive node touching any edge is never removed).
+            # The prior logic instead added whichever side WASN'T yet dropped whenever the OTHER side already was, which walks a 3+ way mutually-correlated cluster (a
+            # triangle A-B, B-C, A-C in the correlation graph, not just a linear chain) into dropping every single member: pair (A,B) drops B; pair (B,C) then sees B already
+            # dropped and adds C (instead of no-op'ing since the edge is already covered); pair (A,C) then sees C already dropped and adds A too -- zero survivors. The fix
+            # only drops a NEW column when the edge isn't already covered, which guarantees at least one member of every connected correlated cluster always survives
+            # (dropping requires BOTH endpoints alive, so the last alive node touching any edge is never removed).
             if _a not in drop_set and _b not in drop_set:
                 drop_set.add(max(_a, _b))
 
@@ -151,36 +133,28 @@ def _maybe_auto_drop_after_feature_analyzer(
     preprocessing_config=None,
     mlframe_models=None,
 ):
-    """Apply the auto-drop knobs (auto_drop_distribution_analyzer_candidates,
-    auto_drop_near_duplicate_threshold) from behavior_config to all three split
-    frames in a single pass.
+    """Apply the auto-drop knobs (auto_drop_distribution_analyzer_candidates, auto_drop_near_duplicate_threshold) from behavior_config to all three split frames in a
+    single pass.
 
-    Train-only derivation contract: the drop SET is built from the analyzer's
-    report (drop_candidates and redundant_feature_pairs) which both come from
-    train_df + train-y only. val/test simply lose the same columns to keep
-    schemas aligned (no val/test stats touch the drop decision).
+    Train-only derivation contract: the drop SET is built from the analyzer's report (drop_candidates and redundant_feature_pairs) which both come from train_df +
+    train-y only. val/test simply lose the same columns to keep schemas aligned (no val/test stats touch the drop decision).
 
-    ``preprocessing_config.remove_constant_columns=False`` is a user's explicit "keep degenerate
-    columns" signal for ``preprocess_dataframe``'s own (gated) constant-column removal -- this
-    auto-drop is a SEPARATE mini-HPT mechanism with its own default-True knob, so without this
-    check a user who explicitly opted out of constant-column removal still silently lost those
-    exact columns here (surfaced by test_remove_constant_columns_false_keeps_them: the flag
-    correctly disabled the direct dropper, but analyze_feature_distribution's low-variance /
-    nan-heavy / insufficient-finite candidates still went through this default-on path). Only the
-    constant/all-null-flavoured candidates are exempted; redundant-pair (near-duplicate)
-    candidates are an unrelated correlation-based reason and still drop normally.
+    ``preprocessing_config.remove_constant_columns=False`` is a user's explicit "keep degenerate columns" signal for ``preprocess_dataframe``'s own (gated)
+    constant-column removal -- this auto-drop is a SEPARATE mini-HPT mechanism with its own default-True knob, so without this check a user who explicitly opted out
+    of constant-column removal still silently lost those exact columns here (surfaced by test_remove_constant_columns_false_keeps_them: the flag correctly disabled
+    the direct dropper, but analyze_feature_distribution's low-variance / nan-heavy / insufficient-finite candidates still went through this default-on path). Only
+    the constant/all-null-flavoured candidates are exempted; redundant-pair (near-duplicate) candidates are an unrelated correlation-based reason and still drop
+    normally.
 
-    Returns ``(train_df, val_df, test_df, dropped_cols)``. When nothing is
-    dropped (flags disabled, no candidates, or columns already missing) the
-    frames are returned unchanged and ``dropped_cols`` is empty.
+    Returns ``(train_df, val_df, test_df, dropped_cols)``. When nothing is dropped (flags disabled, no candidates, or columns already missing) the frames are
+    returned unchanged and ``dropped_cols`` is empty.
     """
     if behavior_config is None or fd_report is None:
         return train_df, val_df, test_df, []
     _do_drop_candidates = bool(getattr(behavior_config, "auto_drop_distribution_analyzer_candidates", False))
-    # A NaN-heavy column is only worth dropping when something downstream cannot read a NaN. With a
-    # gradient-boosting-only run, the missingness IS the signal -- it is usually structural (the field applies
-    # to a subset of rows), and the model routes it down its own default branch. The other drop reasons
-    # (low variance, no finite values, near-duplicate) still apply, because none of them are about NaN.
+    # A NaN-heavy column is only worth dropping when something downstream cannot read a NaN. With a gradient-boosting-only run, the missingness IS the signal -- it is
+    # usually structural (the field applies to a subset of rows), and the model routes it down its own default branch. The other drop reasons (low variance, no finite
+    # values, near-duplicate) still apply, because none of them are about NaN.
     _keep_nan_heavy = _all_models_handle_nan(mlframe_models)
     _dup_threshold = float(getattr(behavior_config, "auto_drop_near_duplicate_threshold", 2.0))
     _keep_constant_cols = not bool(getattr(preprocessing_config, "remove_constant_columns", True))
@@ -203,8 +177,7 @@ def _maybe_auto_drop_after_feature_analyzer(
             _warnings = getattr(fd_report, "feature_warnings", {}) or {}
 
             def _is_degenerate_reason(_col: str) -> bool:
-                """True when every warning recorded for ``_col`` is the low-variance / all-null /
-                insufficient-finite-values flavour ``remove_constant_columns`` also targets."""
+                """True when every warning recorded for ``_col`` is the low-variance / all-null / insufficient-finite-values flavour ``remove_constant_columns`` also targets."""
                 _msgs = _warnings.get(_col) or []
                 return bool(_msgs) and all(m.startswith("low_variance") or m.startswith("nan_fraction") or m == "insufficient_finite_values" for m in _msgs)
 
@@ -214,13 +187,10 @@ def _maybe_auto_drop_after_feature_analyzer(
         _add_redundant_pair_drops(fd_report, _dup_threshold, drop_set)
     if not drop_set:
         return train_df, val_df, test_df, []
-    # Filter the drop set to columns actually present in train_df.
-    # ``getattr(..., "columns", []) or []`` used to force bool() on the result to pick the `or`
-    # fallback - pandas raises ValueError ("truth value of a Index is ambiguous") for any multi-
-    # element Index in a boolean context, so this crashed (caught by the caller's best-effort
-    # except, silently falling back to the full column set) on every pandas train_df. `columns`
-    # is always a real iterable when present (getattr's default already covers "attribute
-    # missing"); guard only the "attribute exists but is None" case explicitly.
+    # Filter the drop set to columns actually present in train_df. ``getattr(..., "columns", []) or []`` used to force bool() on the result to pick the `or`
+    # fallback - pandas raises ValueError ("truth value of a Index is ambiguous") for any multi-element Index in a boolean context, so this crashed (caught by the
+    # caller's best-effort except, silently falling back to the full column set) on every pandas train_df. `columns` is always a real iterable when present (getattr's
+    # default already covers "attribute missing"); guard only the "attribute exists but is None" case explicitly.
     _train_cols_raw = getattr(train_df, "columns", None)
     train_cols = set(_train_cols_raw) if _train_cols_raw is not None else set()
     drop_list = sorted(c for c in drop_set if c in train_cols)
@@ -234,12 +204,10 @@ def _maybe_auto_drop_after_feature_analyzer(
         present = [c for c in cols if c in getattr(df, "columns", [])]
         if not present:
             return df
-        # polars + pandas both expose .drop(cols, ...), but with DIFFERENT default axes: polars'
-        # .drop(list) drops COLUMNS; pandas' .drop(list) drops ROWS by index label (axis=0) unless
-        # told columns= - so the bare df.drop(present) call silently tried to drop `present` as row
-        # labels on every pandas frame, raising KeyError ("not found in axis") rather than the
-        # TypeError this used to catch, so the fallback below never ran and the caller's best-effort
-        # except swallowed the failure (auto-drop silently no-op'd on every pandas train_df).
+        # polars + pandas both expose .drop(cols, ...), but with DIFFERENT default axes: polars' .drop(list) drops COLUMNS; pandas' .drop(list) drops ROWS by index label
+        # (axis=0) unless told columns= - so the bare df.drop(present) call silently tried to drop `present` as row labels on every pandas frame, raising KeyError ("not
+        # found in axis") rather than the TypeError this used to catch, so the fallback below never ran and the caller's best-effort except swallowed the failure
+        # (auto-drop silently no-op'd on every pandas train_df).
         try:
             return df.drop(columns=present)
         except TypeError as _exc:
@@ -257,18 +225,15 @@ def _maybe_auto_drop_after_feature_analyzer(
 def _log_auto_drop_rules(verbose, fd_report, _dup_threshold, drop_list, train_cols, behavior_config):
     """Log which rule removed each auto-dropped column, not just how many went."""
     if verbose:
-        # Report WHICH RULE removed each column, not just how many went. The pre-fix line named a count
-        # and 8 sample names, so a run that discarded 30% of its features looked identical whether the
-        # cause was one aggressive rule or a broad spread -- and the single most consequential case
-        # (a whole feature family dropped for >=50% NaN, where the missingness is STRUCTURAL rather than
-        # random, i.e. the feature only applies to a subset of rows and its absence is itself signal)
-        # was indistinguishable from the benign ones. Group by reason so an over-aggressive rule is
-        # visible at a glance and can be retargeted via BaselineDiagnostics/analyzer thresholds.
+        # Report WHICH RULE removed each column, not just how many went. The pre-fix line named a count and 8 sample names, so a run that discarded 30% of its features
+        # looked identical whether the cause was one aggressive rule or a broad spread -- and the single most consequential case (a whole feature family dropped for >=50%
+        # NaN, where the missingness is STRUCTURAL rather than random, i.e. the feature only applies to a subset of rows and its absence is itself signal) was
+        # indistinguishable from the benign ones. Group by reason so an over-aggressive rule is visible at a glance and can be retargeted via BaselineDiagnostics/analyzer
+        # thresholds.
         _warn_map = getattr(fd_report, "feature_warnings", {}) or {}
 
-        # The rule label carries the REAL threshold. It used to be the hardcoded string "(>=50% missing)",
-        # which kept claiming 50% long after the constant moved to 0.99 -- so an operator reading this line
-        # concluded the threshold change had never been applied.
+        # The rule label carries the REAL threshold. It used to be the hardcoded string "(>=50% missing)", which kept claiming 50% long after the constant moved to 0.99
+        # -- so an operator reading this line concluded the threshold change had never been applied.
         from mlframe.training.targets.shared import NAN_FRACTION_THRESHOLD as _NAN_FRACTION_THRESHOLD
 
         _nan_label = f"nan_heavy (>={_NAN_FRACTION_THRESHOLD:.0%} missing)"
@@ -299,11 +264,10 @@ def _log_auto_drop_rules(verbose, fd_report, _dup_threshold, drop_list, train_co
 
 def _flag_target_named_features(train_df: Any, target_by_type: Any, metadata: dict) -> None:
     """Warn about, and record in ``metadata``, feature columns carrying a target's naming prefix."""
-    # Name-based post-outcome check: the analyzer's correlation gate cannot see a column that is merely
-    # KNOWN after the outcome (see ``_leakage_by_name``).
-    # ``or []`` on the columns raised "The truth value of a Index is ambiguous" for every pandas frame, and the raise
-    # landed before the report was written: the name-based leakage flag AND metadata["feature_distribution_report"]
-    # were silently absent from every pandas run. Take the columns as a list and default only when there are none.
+    # Name-based post-outcome check: the analyzer's correlation gate cannot see a column that is merely KNOWN after the outcome (see ``_leakage_by_name``). ``or []``
+    # on the columns raised "The truth value of a Index is ambiguous" for every pandas frame, and the raise landed before the report was written: the name-based
+    # leakage flag AND metadata["feature_distribution_report"] were silently absent from every pandas run. Take the columns as a list and default only when there are
+    # none.
     _columns = getattr(train_df, "columns", None)
     named = target_named_features(
         [] if _columns is None else list(_columns),
@@ -323,9 +287,8 @@ def _pick_representative_target(target_by_type: Any) -> tuple[Any, Any, Any]:
     """Pick the target the analyzer inspects: returns ``(target_array, "regression"/"classification"/None, target_name)``."""
     from ..configs import TargetTypes
 
-    # Pick a representative target: prefer regression (the typical
-    # scenario class), fall back to the first available type. ``target_by_type``
-    # maps TargetTypes -> dict[target_name -> array-like]. Skip empty buckets.
+    # Pick a representative target: prefer regression (the typical scenario class), fall back to the first available type. ``target_by_type`` maps TargetTypes ->
+    # dict[target_name -> array-like]. Skip empty buckets.
     _picked_target = None
     _picked_type_name = None
     _picked_target_name = None
@@ -409,15 +372,12 @@ def _run_feature_side_analyzer(
     verbose: bool, behavior_config: Any, preprocessing_config: Any, ctx: Any,
 ) -> tuple[Any, Any, Any]:
     """Run the feature-side analyzer, stamp its report, and apply the opt-in auto-drop; returns the (possibly trimmed) ``train_df, val_df, test_df``."""
-    # FEATURE-SIDE analyzer (mini-HPT v2). The target-side detector recommends model
-    # objectives / layernorm flags / class weights; the feature-side detector surfaces
+    # FEATURE-SIDE analyzer (mini-HPT v2). The target-side detector recommends model objectives / layernorm flags / class weights; the feature-side detector surfaces
     # low-variance / NaN-heavy / high-cardinality / redundant / suspected-leakage
-    # features. Both reports are stamped into metadata so operators see the full
-    # diagnostic table on every default run.
+    # features. Both reports are stamped into metadata so operators see the full diagnostic table on every default run.
     try:
         from ..targets import analyze_feature_distribution
-        # Use train_df_polars_pre / train_df / whatever is available at this point;
-        # _phase_train_val_test_split has already returned train_df at this scope.
+        # Use train_df_polars_pre / train_df / whatever is available at this point; _phase_train_val_test_split has already returned train_df at this scope.
         if train_df is not None:
             _fd_report = analyze_feature_distribution(
                 train_df,
@@ -444,13 +404,9 @@ def _run_feature_side_analyzer(
                 "diagnostics": dict(_fd_report.diagnostics),
                 "knob_overrides": dict(_fd_report.knob_overrides),
             }
-            # Auto-drop: when behavior_config opts in (defaults ON for
-            # candidate-list, threshold 0.999 for near-duplicate), strip the
-            # nan-heavy / low-variance / exact-duplicate columns from all
-            # three splits before Phase 3. The drop SET is train-derived so
-            # val/test never enter the decision; they just lose the same
-            # columns to keep schemas aligned. The legacy diagnostic-only
-            # behaviour is preserved by setting both knobs off.
+            # Auto-drop: when behavior_config opts in (defaults ON for candidate-list, threshold 0.999 for near-duplicate), strip the nan-heavy / low-variance /
+            # exact-duplicate columns from all three splits before Phase 3. The drop SET is train-derived so val/test never enter the decision; they just lose the same
+            # columns to keep schemas aligned. The legacy diagnostic-only behaviour is preserved by setting both knobs off.
             try:
                 train_df, val_df, test_df, _dropped = _maybe_auto_drop_after_feature_analyzer(
                     fd_report=_fd_report,
@@ -463,9 +419,7 @@ def _run_feature_side_analyzer(
                     preprocessing_config=preprocessing_config,
                     mlframe_models=getattr(ctx, "mlframe_models", None),
                 )
-                # Mirror drops onto ctx so any later phase reading from ctx
-                # (the in-progress ctx-form migration in main_train_suite) sees
-                # the trimmed frames too.
+                # Mirror drops onto ctx so any later phase reading from ctx (the in-progress ctx-form migration in main_train_suite) sees the trimmed frames too.
                 if _dropped and ctx is not None:
                     for _slot in ("train_df", "val_df", "test_df"):
                         if hasattr(ctx, _slot):
@@ -506,23 +460,17 @@ def _run_target_distribution_analyzer(
 ):
     """Run the target-side and feature-side analyzers; merge recommendations.
 
-    Returns the (possibly updated) ``hyperparams_config``. ``metadata`` is
-    mutated in place. ``ctx.hyperparams_config`` is also reflected when
-    the target-side merge fires so downstream phases see the merged config.
+    Returns the (possibly updated) ``hyperparams_config``. ``metadata`` is mutated in place. ``ctx.hyperparams_config`` is also reflected when the target-side merge
+    fires so downstream phases see the merged config.
 
-    The whole block is wrapped in a broad except: the analyzer is purely
-    observational/recommendation-only, so any failure MUST NOT block
-    training. WARN once so the operator can debug.
+    The whole block is wrapped in a broad except: the analyzer is purely observational/recommendation-only, so any failure MUST NOT block training. WARN once so the
+    operator can debug.
     """
     if not (enable_target_distribution_analyzer and target_by_type):
-        # Must mirror the 4-tuple contract of the main return below
-        # (hyperparams_config, train_df, val_df, test_df); the frames pass
-        # through unchanged when the analyzer is disabled / has no targets.
-        # Returning the bare ``hyperparams_config`` here (stale from before the
-        # function grew to also thread the frames) made the caller's
-        # ``a, b, c, d = _run_target_distribution_analyzer(...)`` raise
-        # "ValueError: too many values to unpack (expected 4)" on EVERY combo
-        # with the analyzer off or an empty target_by_type.
+        # Must mirror the 4-tuple contract of the main return below (hyperparams_config, train_df, val_df, test_df); the frames pass through unchanged when the analyzer
+        # is disabled / has no targets. Returning the bare ``hyperparams_config`` here (stale from before the function grew to also thread the frames) made the caller's
+        # ``a, b, c, d = _run_target_distribution_analyzer(...)`` raise "ValueError: too many values to unpack (expected 4)" on EVERY combo with the analyzer off or an
+        # empty target_by_type.
         return hyperparams_config, train_df, val_df, test_df
 
     try:
@@ -541,18 +489,11 @@ def _run_target_distribution_analyzer(
                 _g_arr = np.asarray(group_ids).reshape(-1)
                 if _g_arr.size >= np.max(train_idx) + 1:
                     _g_train = _g_arr[train_idx]
-            # has_time_axis: rows are pre-split in the order the caller built
-            # the frame. We can only trust the AR detector when timestamps are
-            # supplied (the suite carries them as ``timestamps`` after
-            # _phase_load_and_preprocess). Also AUTO-DETECT common time-axis
-            # column names when the caller didn't explicitly pass timestamps.
-            # Some domains use a depth/position column as the sequence axis;
-            # log / event data uses timestamp/date/time. Without auto-detection
-            # the AR detector skips entirely on such data unless the caller
-            # remembers to set timestamps_column -- easy to forget in practice
-            # (the per-group AR fallback now catches it via group_ids,
-            # but auto-detected has_time_axis fires the GLOBAL detector first
-            # and provides additional diagnostics).
+            # has_time_axis: rows are pre-split in the order the caller built the frame. We can only trust the AR detector when timestamps are supplied (the suite carries
+            # them as ``timestamps`` after _phase_load_and_preprocess). Also AUTO-DETECT common time-axis column names when the caller didn't explicitly pass timestamps. Some
+            # domains use a depth/position column as the sequence axis; log / event data uses timestamp/date/time. Without auto-detection the AR detector skips entirely on
+            # such data unless the caller remembers to set timestamps_column -- easy to forget in practice (the per-group AR fallback now catches it via group_ids, but
+            # auto-detected has_time_axis fires the GLOBAL detector first and provides additional diagnostics).
             _TIME_AXIS_HINT_NAMES = ("timestamp", "date", "time", "datetime", "md", "depth")
             _has_time = timestamps is not None
             _has_time = _detect_time_axis(_has_time, train_df, _TIME_AXIS_HINT_NAMES, verbose)
@@ -563,16 +504,12 @@ def _run_target_distribution_analyzer(
                 has_time_axis=_has_time,
             )
             _stamp_target_distribution_report(metadata, _td_report, _picked_type_name, _picked_target_name, _has_time, verbose)
-            # Maintain a per-knob "hyperparams_used" provenance dict so downstream consumers (model factories, audit
-            # reports) can distinguish analyzer-injected knobs from caller-supplied defaults. User overrides take
-            # precedence: if a slot+knob already lives in caller's hyperparams_config, keep that source as "user".
+            # Maintain a per-knob "hyperparams_used" provenance dict so downstream consumers (model factories, audit reports) can distinguish analyzer-injected knobs from
+            # caller-supplied defaults. User overrides take precedence: if a slot+knob already lives in caller's hyperparams_config, keep that source as "user".
             _record_knob_provenance(metadata, hyperparams_config, _td_report)
-            # Gap-fill merge into hyperparams_config. The config can be a
-            # pydantic ModelHyperparamsConfig (dump+rebuild) or a dict (merge
-            # in place via the report helper). For the Pydantic path the merge
-            # only touches the per-model kwargs slots referenced by the
-            # recommendations (mlp_kwargs / lgb_kwargs / xgb_kwargs /
-            # cb_kwargs); other fields are left intact.
+            # Gap-fill merge into hyperparams_config. The config can be a pydantic ModelHyperparamsConfig (dump+rebuild) or a dict (merge in place via the report helper). For
+            # the Pydantic path the merge only touches the per-model kwargs slots referenced by the recommendations (mlp_kwargs / lgb_kwargs / xgb_kwargs / cb_kwargs); other
+            # fields are left intact.
             hyperparams_config = _apply_knob_overrides(_td_report, hyperparams_config, ctx)
 
             train_df, val_df, test_df = _run_feature_side_analyzer(
@@ -581,8 +518,7 @@ def _run_target_distribution_analyzer(
                 preprocessing_config=preprocessing_config, ctx=ctx,
             )
     except Exception as _td_err:
-        # The analyzer is observational + recommendation-only; any failure
-        # MUST NOT block training. WARN once so the operator can debug.
+        # The analyzer is observational + recommendation-only; any failure MUST NOT block training. WARN once so the operator can debug.
         logger.warning(
             "[mini-HPT] target_distribution_analyzer crashed (%s); proceeding without recommendations.",
             _td_err, exc_info=False,
@@ -597,14 +533,9 @@ def _detect_time_axis(_has_time, train_df, _TIME_AXIS_HINT_NAMES, verbose):
         try:
             _cols_lower_map = {str(c).lower(): str(c) for c in getattr(train_df, "columns", [])}
             _hit_lower = set(_cols_lower_map) & set(_TIME_AXIS_HINT_NAMES)
-            # Monotonicity gate: a column NAMED ``date`` does NOT
-            # automatically imply rows are sorted by it. Auto-flipping
-            # has_time_axis without checking would let the AR detector
-            # fire on randomly-shuffled data and produce spurious low-AR
-            # readings (which is worse than silently skipping the
-            # detector). Sample-check the column: if at least one
-            # matching column is monotonic (non-strictly increasing or
-            # decreasing) on a 1024-row stride, accept the time-axis hint.
+            # Monotonicity gate: a column NAMED ``date`` does NOT automatically imply rows are sorted by it. Auto-flipping has_time_axis without checking would let the AR
+            # detector fire on randomly-shuffled data and produce spurious low-AR readings (which is worse than silently skipping the detector). Sample-check the column: if
+            # at least one matching column is monotonic (non-strictly increasing or decreasing) on a 1024-row stride, accept the time-axis hint.
             _verified_hits: list[str] = []
             for _hint_lower in sorted(_hit_lower):
                 _orig_col = _cols_lower_map[_hint_lower]
@@ -622,8 +553,7 @@ def _detect_time_axis(_has_time, train_df, _TIME_AXIS_HINT_NAMES, verbose):
                     if _sample.dtype.kind in "Mm":
                         _sample = _sample.astype("int64")
                     elif _sample.dtype.kind in "OU":
-                        # Object/string columns -- can't trivially compare; skip
-                        # monotonicity check and trust the name.
+                        # Object/string columns -- can't trivially compare; skip monotonicity check and trust the name.
                         _verified_hits.append(_orig_col)
                         continue
                     if _sample.size > 1:
@@ -689,9 +619,8 @@ def _apply_knob_overrides(_td_report, hyperparams_config, ctx):
         elif hyperparams_config is not None:
             _hp_dict = hyperparams_config.model_dump() if hasattr(hyperparams_config, "model_dump") else dict(hyperparams_config.__dict__)
             _hp_merged = _td_report.merge_into_config(_hp_dict, override_existing=False)
-            # Update per-knob slots only -- avoids clobbering Pydantic-validated nested fields. Always
-            # model_copy (never setattr): the caller's config object is shared across suite runs and must not
-            # be mutated, or the next run records these knobs as user-set (audit 37-F11).
+            # Update per-knob slots only -- avoids clobbering Pydantic-validated nested fields. Always model_copy (never setattr): the caller's config object is shared across
+            # suite runs and must not be mutated, or the next run records these knobs as user-set (audit 37-F11).
             _slot_updates = {
                 _slot: _hp_merged.get(_slot)
                 for _slot in ("mlp_kwargs", "lgb_kwargs", "xgb_kwargs", "cb_kwargs", "split_config")
@@ -702,7 +631,6 @@ def _apply_knob_overrides(_td_report, hyperparams_config, ctx):
                     hyperparams_config = hyperparams_config.model_copy(update=_slot_updates)
                 except Exception as e:  # nosec B110 - swallow converted to debug-log, non-fatal by design
                     logger.debug("suppressed: %s", e)
-        # Reflect any mutation back onto ctx so downstream phases see
-        # the merged config instead of the caller's original.
+        # Reflect any mutation back onto ctx so downstream phases see the merged config instead of the caller's original.
         ctx.hyperparams_config = hyperparams_config
     return hyperparams_config

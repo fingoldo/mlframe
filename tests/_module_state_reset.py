@@ -1,10 +1,8 @@
 """Per-test snapshot and restore of module-level mutable state that production code fills from functions.
 
-The autouse fixture ``_reset_module_state`` (imported into ``tests/conftest.py``) records the contents of every
-name in ``_MODULE_STATE`` before a test and restores it afterwards: containers are restored in place (same object,
-same contents), other values are rebound. Names are listed here so a process-lifetime cache cannot leak one test's
-entries into the next. Benchmark scripts are only read when already imported, so importing them never runs their
-bodies.
+The autouse fixture ``_reset_module_state`` (imported into ``tests/conftest.py``) records the contents of every name in ``_MODULE_STATE`` before a test and
+restores it afterwards: containers are restored in place (same object, same contents), other values are rebound. Names are listed here so a process-lifetime
+cache cannot leak one test's entries into the next. Benchmark scripts are only read when already imported, so importing them never runs their bodies.
 """
 
 from __future__ import annotations
@@ -21,6 +19,13 @@ import pytest
 _MODULE_STATE = (
     ("mlframe", "_lazy_toplevel_cache"),
     ("mlframe._numba_cache_deps", "_DEPENDENCY_FILES"),
+    ("mlframe._numba_cache_deps", "_DEPENDENCY_DIGESTS"),
+    ("mlframe._numba_cache_deps", "_WALK_MEMO"),
+    ("mlframe._numba_cache_deps", "_LOCATOR_OK"),
+    ("mlframe.feature_selection.filters._permutation_mi_direct_paths", "_TARGET_MEMO"),
+    ("mlframe.feature_selection.filters._orthogonal_univariate_fe._orth_scoring_memo", "_COLUMN_HASHES"),
+    ("mlframe.feature_selection.filters._orthogonal_hsic_fe", "_Y_SIDE_MEMO"),
+    ("mlframe.feature_selection.filters._orthogonal_hsic_fe_twin_gpu", "_LC_RESIDENT"),
     ("mlframe._numba_cache_deps", "_FACTS"),
     ("mlframe.feature_selection._benchmarks.kernel_arg_dtype_audit", "_FOUND"),
     ("mlframe.feature_selection._benchmarks.target_lens.exp_target_mix", "ARMS_ON"),
@@ -113,9 +118,8 @@ _MODULE_STATE = (
 def _loaded(dotted: str) -> Any:
     """The module when it is already imported, else None.
 
-    Importing every listed module at the first test cost ~40 s of session start-up (the neural and training stacks), most of
-    it for tests that never touch that state. A module imported later by a test has its state created inside the test, so
-    it is not snapshotted and not restored.
+    Importing every listed module at the first test cost ~40 s of session start-up (the neural and training stacks), most of it for tests that never touch that
+    state. A module imported later by a test has its state created inside the test, so it is not snapshotted and not restored.
     """
     return sys.modules.get(dotted)
 

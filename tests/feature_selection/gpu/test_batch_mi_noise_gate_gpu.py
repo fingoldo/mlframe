@@ -1,14 +1,11 @@
 """Bit-identity tests for the GPU backend of ``batch_mi_with_noise_gate``.
 
-The cupy + numba.cuda twins (``batch_mi_noise_gate_gpu``) must reproduce the
-EXACT ``fe_mi`` the CPU njit ``batch_mi_with_noise_gate`` produces -- bit-identity
-is non-negotiable because the noise-gate rejection is a float comparison
-(``mi_perm >= original_mi``); a single-ULP drift would flip borderline rejections
-and change which engineered features MRMR keeps.
+The cupy + numba.cuda twins (``batch_mi_noise_gate_gpu``) must reproduce the EXACT ``fe_mi`` the CPU njit ``batch_mi_with_noise_gate`` produces -- bit-identity
+is non-negotiable because the noise-gate rejection is a float comparison (``mi_perm >= original_mi``); a single-ULP drift would flip borderline rejections and
+change which engineered features MRMR keeps.
 
 Covered: varied n / K / nbins, npermutations in {0, 3, 10}, min_nonzero_confidence
-in {0.99, 0.0}, plus tie-heavy + pure-noise (rejection-triggering) columns and
-SU-normalization mode. The dispatcher (``dispatch_batch_mi_with_noise_gate_gpu``)
+in {0.99, 0.0}, plus tie-heavy + pure-noise (rejection-triggering) columns and SU-normalization mode. The dispatcher (``dispatch_batch_mi_with_noise_gate_gpu``)
 is exercised via ``force_backend`` overrides.
 
 Auto-skips when CUDA / CuPy is unavailable (CI without GPU).
@@ -44,16 +41,13 @@ def _gpu_available() -> bool:
         return False
 
 
-# ``_CUPY_AVAIL`` (imported above) only checks that the cupy PACKAGE imports -- it stays True
-# on a host with cupy installed but no CUDA device, so shadow it with a real device probe: every
-# test in this file that runs under the cupy backend allocates a device array, which raises
-# cudaErrorNoDevice rather than skipping.
+# ``_CUPY_AVAIL`` (imported above) only checks that the cupy PACKAGE imports -- it stays True on a host with cupy installed but no CUDA device, so shadow it with
+# a real device probe: every test in this file that runs under the cupy backend allocates a device array, which raises cudaErrorNoDevice rather than skipping.
 _CUPY_AVAIL = _CUPY_AVAIL and _gpu_available()
 
 
 def _make_frame(n, K, nbins, seed):
-    """(n, K) int frame mixing informative / pure-noise / tie-heavy / strongly-
-    informative columns -- identical construction to the CPU bit-identity test."""
+    """(n, K) int frame mixing informative / pure-noise / tie-heavy / strongly-informative columns -- identical construction to the CPU bit-identity test."""
     rng = np.random.default_rng(seed)
     y = rng.integers(0, 3, size=n).astype(np.int32)
     cols = np.empty((n, K), dtype=np.int32)
@@ -249,10 +243,8 @@ def test_empty_and_single_edge_cases():
 @pytest.mark.skipif(not _CUPY_AVAIL, reason="cupy unavailable")
 @pytest.mark.parametrize("size,flatlen", [(64, 5000), (1000, 120000), (24000, 800000), (50, 200)])
 def test_cupy_bincount_known_size_byte_identical(size, flatlen):
-    """OPT-D: the known-size bincount helper (skips cupy.bincount's (x<0).any() +
-    cupy.max(x) host-sync validations) must be BYTE-IDENTICAL to cupy.bincount, for
-    every (size, flatlen) the FE-MI gate exercises. Covers a flat index whose max
-    is < size-1 (so the size-difference path is hit) and a fully-saturated one."""
+    """OPT-D: the known-size bincount helper (skips cupy.bincount's (x<0).any() + cupy.max(x) host-sync validations) must be BYTE-IDENTICAL to cupy.bincount, for every
+    (size, flatlen) the FE-MI gate exercises. Covers a flat index whose max is < size-1 (so the size-difference path is hit) and a fully-saturated one."""
     import cupy as cp
     from mlframe.feature_selection.filters.batch_mi_noise_gate_gpu import _cupy_bincount_known_size
 
@@ -278,10 +270,9 @@ def test_cupy_bincount_known_size_byte_identical(size, flatlen):
 @pytest.mark.parametrize("n,K,nbins", [(500, 13, 6), (2407, 64, 10)])
 @pytest.mark.parametrize("npermutations", [0, 5])
 def test_histgate_column_major_bit_identical(monkeypatch, n, K, nbins, npermutations):
-    """The coalesced column-major shared-hist kernel (_kernel_bs_cm, default ON, 5.59x net at the gate
-    shape) must produce a BIT-IDENTICAL fe_mi to the row-major kernel (_kernel_bs) -- counts are summed
-    over the same column values regardless of (n,K) vs (K,n) layout. MLFRAME_FE_GPU_HISTGATE_CM toggles
-    the path; both must equal the CPU reference (the histogram is load-layout-invariant)."""
+    """The coalesced column-major shared-hist kernel (_kernel_bs_cm, default ON, 5.59x net at the gate shape) must produce a BIT-IDENTICAL fe_mi to the row-major
+    kernel (_kernel_bs) -- counts are summed over the same column values regardless of (n,K) vs (K,n) layout. MLFRAME_FE_GPU_HISTGATE_CM toggles the path; both must
+    equal the CPU reference (the histogram is load-layout-invariant)."""
     disc_2d, classes_y, freqs_y = _make_frame(n, K, nbins, seed=99 + n + K)
     factors_nbins = np.full(K, nbins, dtype=np.int64)
     ref = _cpu_ref(disc_2d, factors_nbins, classes_y, freqs_y, npermutations, 0.99, False)

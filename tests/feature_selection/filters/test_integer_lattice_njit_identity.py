@@ -1,8 +1,7 @@
 """Bit-identity of the fused njit integer-lattice block vs the numpy per-op form.
 
-``_lattice_columns_for_pair`` fast-paths the default (gcd, lcm, bitwise_and) op set through a fused njit kernel;
-it must be byte-identical (incl NaN on non-finite replay-drift rows) to the numpy loop, and any other op subset
-must still take the exact numpy path.
+``_lattice_columns_for_pair`` fast-paths the default (gcd, lcm, bitwise_and) op set through a fused njit kernel; it must be byte-identical (incl NaN on
+non-finite replay-drift rows) to the numpy loop, and any other op subset must still take the exact numpy path.
 """
 
 import numpy as np
@@ -69,9 +68,8 @@ def test_kernel_gcd_lcm_correct():
 
 
 def test_perm_null_hi_batched_matches_per_perm_loop():
-    """_perm_null_hi's batched (n, n_perm) _mi_classif_batch call must be bit-identical to a manual
-    per-permutation loop calling _mi separately (the joint-reindex invariance
-    MI(feat; y[perm]) == MI(feat[inv_perm]; y) this batching relies on)."""
+    """_perm_null_hi's batched (n, n_perm) _mi_classif_batch call must be bit-identical to a manual per-permutation loop calling _mi separately (the joint-reindex
+    invariance MI(feat; y[perm]) == MI(feat[inv_perm]; y) this batching relies on)."""
     from mlframe.feature_selection.filters._integer_lattice_fe import _perm_null_hi
     from mlframe.feature_selection.filters._pairwise_modular_fe import _mi
     from mlframe.feature_selection.filters._y_encoding import encode_y_for_classif_mi

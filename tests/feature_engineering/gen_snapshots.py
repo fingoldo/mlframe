@@ -2,13 +2,10 @@
 
 Why this script exists:
 - The snapshot tests assert digest(feats, names) == DIGESTS[scenario][:16].
-- When numpy / scipy / numba versions shift, the produced floats can differ at
-  the 12-15th decimal place. That changes the bytes-digest while the feature
-  STRUCTURE (length, naming, ordering) stays identical -- not a bug, just a
-  numerical-precision drift caused by upstream stack movement.
-- Run this script after a deliberate libdep bump or a confirmed-clean run on
-  a representative machine. Output prints the canonical DIGESTS literal you
-  paste back into test_coverage_fill.py.
+- When numpy / scipy / numba versions shift, the produced floats can differ at the 12-15th decimal place. That changes the bytes-digest while the feature
+  STRUCTURE (length, naming, ordering) stays identical -- not a bug, just a numerical-precision drift caused by upstream stack movement.
+- Run this script after a deliberate libdep bump or a confirmed-clean run on a representative machine. Output prints the canonical DIGESTS literal you paste
+  back into test_coverage_fill.py.
 
 Usage:
     cd <mlframe repo root>
@@ -30,8 +27,7 @@ if str(ROOT / "tests" / "feature_engineering") not in sys.path:
 
 def main() -> None:
     """Recompute and print the DIGESTS literal for every snapshot scenario in test_coverage_fill.py."""
-    # Reuse the test module's own helpers + scenarios so we never drift away
-    # from what the test actually compares against.
+    # Reuse the test module's own helpers + scenarios so we never drift away from what the test actually compares against.
     from test_coverage_fill import (  # type: ignore[import-not-found]
         DIGESTS,
         SNAPSHOTS,

@@ -23,8 +23,7 @@ warnings.filterwarnings("ignore")
 
 
 def _linear_dup_cluster(n: int = 2000, seed: int = 0):
-    """5 features = 5 near-perfect copies of one latent + a strong
-    unrelated feature + a noise filler.
+    """5 features = 5 near-perfect copies of one latent + a strong unrelated feature + a noise filler.
 
     SU and VI should both detect the 5-dup cluster.
     """
@@ -47,16 +46,13 @@ def _linear_dup_cluster(n: int = 2000, seed: int = 0):
 
 
 def _nonlinear_cluster(n: int = 3000, seed: int = 1):
-    """3 features = (x, x**2, x**3) of a shared latent + a strong
-    unrelated feature.
+    """3 features = (x, x**2, x**3) of a shared latent + a strong unrelated feature.
 
     SU between ``x`` and ``x**2`` is depressed because ``x**2`` is
     non-monotone in ``x``: high ``|x|`` rows from both sides of zero
-    end up in the same ``x**2`` bin, making the joint distribution
-    look diffuse. VI sees that ``x**2`` is a deterministic function
+    end up in the same ``x**2`` bin, making the joint distribution look diffuse. VI sees that ``x**2`` is a deterministic function
     of ``x`` (H(x**2 | x) = 0 for noise-free x; small for slightly
-    noisy x), so VI(x, x**2) ~= 0 and the similarity score ``1 -
-    VI/log(K^2)`` stays high.
+    noisy x), so VI(x, x**2) ~= 0 and the similarity score ``1 - VI/log(K^2)`` stays high.
     """
     rng = np.random.default_rng(int(seed))
     latent = rng.standard_normal(n)
@@ -70,11 +66,8 @@ def _nonlinear_cluster(n: int = 3000, seed: int = 1):
             "noise_filler": rng.standard_normal(n),
         }
     )
-    # y depends only on ``other`` so the non-linear-cluster of
-    # transformations of ``latent`` is genuinely redundant (none of
-    # them helps for y once one is in Selected). This is the harshest
-    # test for DCD: it must catch the redundancy among (x, x**2, x**3)
-    # without help from a target signal.
+    # y depends only on ``other`` so the non-linear-cluster of transformations of ``latent`` is genuinely redundant (none of them helps for y once one is in
+    # Selected). This is the harshest test for DCD: it must catch the redundancy among (x, x**2, x**3) without help from a target signal.
     y = pd.Series((2 * other + 0.2 * rng.standard_normal(n) > 0).astype(int))
     return X, y
 
@@ -144,9 +137,8 @@ class TestLayer46_PairVI_Helper:
         assert vi == pytest.approx(0.0, abs=1e-9), f"VI of a feature with itself must be 0; got {vi}"
 
     def test_pair_vi_independent_is_large(self):
-        """VI between two independent features ~= H(X_a) + H(X_b) -- i.e.
-        zero mutual information makes the second term vanish and VI
-        equals the sum of the marginal entropies.
+        """VI between two independent features ~= H(X_a) + H(X_b) -- i.e. zero mutual information makes the second term vanish and VI equals the sum of the marginal
+        entropies.
         """
         from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
             DCDState,
@@ -167,8 +159,7 @@ class TestLayer46_PairVI_Helper:
             distance="vi",
         )
         vi = pair_vi(state, 0, 1)
-        # H(X) for uniform 4-bin = log(4) ~ 1.386 nats; two such
-        # features ~= 2.77 nats; allow some sampling slack.
+        # H(X) for uniform 4-bin = log(4) ~ 1.386 nats; two such features ~= 2.77 nats; allow some sampling slack.
         assert vi > 1.5, f"VI of independent uniform 4-bin features should be > 1.5 nats; got {vi}"
 
 
@@ -197,10 +188,8 @@ def _fit_with_distance(X, y, *, distance: str, tau: float = 0.7):
 def _linear_dup_fit(distance: str):
     """Cached ``(X, y, m)`` for ``_fit_with_distance(_linear_dup_cluster(), distance=distance, tau=0.5)``.
 
-    Shared across test_su_detects_5_dup_cluster / test_vi_detects_5_dup_cluster /
-    test_auto_produces_cluster_anchors / test_l41_cluster_anchors_names_present /
-    test_transform_deterministic -- 9 identical-config calls collapse to 3
-    (one per distance). Nothing downstream mutates X/y/m in place.
+    Shared across test_su_detects_5_dup_cluster / test_vi_detects_5_dup_cluster / test_auto_produces_cluster_anchors / test_l41_cluster_anchors_names_present /
+    test_transform_deterministic -- 9 identical-config calls collapse to 3 (one per distance). Nothing downstream mutates X/y/m in place.
     """
     X, y = _linear_dup_cluster()
     m = _fit_with_distance(X, y, distance=distance, tau=0.5)
@@ -211,9 +200,8 @@ def _linear_dup_fit(distance: str):
 def _nonlinear_fit(distance: str):
     """Cached ``(X, y, m)`` for ``_fit_with_distance(_nonlinear_cluster(), distance=distance, tau=0.5)``.
 
-    Shared across test_vi_cluster_size_at_least_su_on_nonlinear and
-    test_auto_at_least_as_tight_as_either -- 5 identical-config calls
-    collapse to 3 (one per distance). Nothing downstream mutates X/y/m in place.
+    Shared across test_vi_cluster_size_at_least_su_on_nonlinear and test_auto_at_least_as_tight_as_either -- 5 identical-config calls collapse to 3 (one per
+    distance). Nothing downstream mutates X/y/m in place.
     """
     X, y = _nonlinear_cluster()
     m = _fit_with_distance(X, y, distance=distance, tau=0.5)
@@ -245,11 +233,8 @@ class TestLayer46_NonLinearCluster:
     """VI distance must not lose to SU on a non-monotone (x, x**2, x**3) redundancy cluster."""
 
     def test_vi_cluster_size_at_least_su_on_nonlinear(self):
-        """On (x, x**2, x**3) of a shared latent, VI must detect at
-        least as many cluster members as SU at the SAME tau. VI is the
-        tighter metric for non-monotone functional dependencies; the
-        contract is "VI does not lose to SU here", not "VI strictly
-        beats SU on every fixture".
+        """On (x, x**2, x**3) of a shared latent, VI must detect at least as many cluster members as SU at the SAME tau. VI is the tighter metric for non-monotone
+        functional dependencies; the contract is "VI does not lose to SU here", not "VI strictly beats SU on every fixture".
         """
         _X, _y, m_su = _nonlinear_fit("su")
         _X2, _y2, m_vi = _nonlinear_fit("vi")
@@ -260,9 +245,7 @@ class TestLayer46_NonLinearCluster:
         ), f"VI must catch at least as many non-linear cluster members as SU; got n_pruned_vi={n_pruned_vi}, n_pruned_su={n_pruned_su}"
 
     def test_auto_at_least_as_tight_as_either(self):
-        """``"auto"`` returns max(SU, VI) per pair, so its pruned count
-        must be >= both individual distances on every fixture.
-        """
+        """``"auto"`` returns max(SU, VI) per pair, so its pruned count must be >= both individual distances on every fixture."""
         _X, _y, m_su = _nonlinear_fit("su")
         _X2, _y2, m_vi = _nonlinear_fit("vi")
         _X3, _y3, m_auto = _nonlinear_fit("auto")
@@ -295,8 +278,7 @@ class TestLayer46_AutoDistance:
             verbose=0,
             random_seed=0,
         )
-        # ``_validate_string_params`` runs on first fit, so call it
-        # explicitly via a tiny fit.
+        # ``_validate_string_params`` runs on first fit, so call it explicitly via a tiny fit.
         X, y = _linear_dup_cluster(n=400, seed=3)
         m.fit(X, y)
         assert isinstance(m.dcd_, dict)
@@ -327,9 +309,7 @@ class TestLayer46_AutoDistance:
         assert isinstance(ca, dict)
 
     def test_auto_integrates_with_swap_method_auto(self):
-        """L43/L44 swap-method ``"auto"`` bake-off must still fit
-        under ``dcd_distance="auto"``.
-        """
+        """L43/L44 swap-method ``"auto"`` bake-off must still fit under ``dcd_distance="auto"``."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _linear_dup_cluster()
@@ -439,9 +419,7 @@ class TestLayer46_RegressionL41toL45:
         assert d.branch == "none"
 
     def test_default_distance_remains_su(self):
-        """Default ``dcd_distance`` is still ``"su"`` (Layer 46 adds
-        ``"auto"`` as opt-in, does not flip the default).
-        """
+        """Default ``dcd_distance`` is still ``"su"`` (Layer 46 adds ``"auto"`` as opt-in, does not flip the default)."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         m = MRMR(
@@ -458,11 +436,9 @@ class TestLayer46_RegressionL41toL45:
 def _bimodal_su_data(n: int = 1500, seed: int = 0):
     """Bimodal SU distribution: explicit clusters + independent fillers.
 
-    8 dup-cluster features (5 around latent_A, 3 around latent_B) +
-    6 independent noise fillers. Pair SU among same-latent dups is very
-    high (~0.6-0.9); pair SU between latents and against fillers is near
-    zero. The SU histogram should be bimodal: one peak at low SU
-    (independent pairs), one peak at high SU (within-cluster pairs).
+    8 dup-cluster features (5 around latent_A, 3 around latent_B) + 6 independent noise fillers. Pair SU among same-latent dups is very high (~0.6-0.9); pair SU
+    between latents and against fillers is near zero. The SU histogram should be bimodal: one peak at low SU (independent pairs), one peak at high SU
+    (within-cluster pairs).
     """
     rng = np.random.default_rng(int(seed))
     latent_A = rng.standard_normal(n)
@@ -497,8 +473,7 @@ def _bimodal_su_data(n: int = 1500, seed: int = 0):
 def _unimodal_pure_noise(n: int = 1500, seed: int = 1):
     """Unimodal SU distribution: all features mutually independent.
 
-    No clusters; SU histogram should be a single mode near zero. The
-    auto-tau calibration should detect this and fall back to 0.7.
+    No clusters; SU histogram should be a single mode near zero. The auto-tau calibration should detect this and fall back to 0.7.
     """
     rng = np.random.default_rng(int(seed))
     n_features = 12
@@ -510,9 +485,7 @@ def _unimodal_pure_noise(n: int = 1500, seed: int = 1):
 
 
 def _quantize_X(X, n_bins: int = 10) -> tuple:
-    """Quantize a numeric DataFrame into integer bin codes matching the
-    DCDState contract. Returns ``(factors_data, factors_nbins)``.
-    """
+    """Quantize a numeric DataFrame into integer bin codes matching the DCDState contract. Returns ``(factors_data, factors_nbins)``."""
     cols = []
     nbins = []
     for c in X.columns:
@@ -600,8 +573,7 @@ class TestLayer47_BimodalDetection:
     """The valley-detection heuristic and its end-to-end auto-tau calibration wiring."""
 
     def test_valley_detector_on_synthetic_bimodal(self):
-        """Direct unit test of ``_detect_valley_between_modes``: a clearly
-        bimodal score array yields a valley in the gap between modes."""
+        """Direct unit test of ``_detect_valley_between_modes``: a clearly bimodal score array yields a valley in the gap between modes."""
         from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
             _detect_valley_between_modes,
         )
@@ -629,10 +601,9 @@ class TestLayer47_BimodalDetection:
     def test_valley_detector_small_high_su_tail_over_broad_bulk(self):
         """A SMALL high-SU redundancy mode over a BROAD decaying low-SU bulk must still be
         detected: this is the realistic sensor-mesh shape (few within-cluster near-duplicate
-        pairs at SU~0.6-0.75, many irrelevant pairs spread 0.0-0.3 by plug-in MI bias). The
-        legacy two-tallest-peaks rule paired two bulk-internal bins and missed the tail, reporting
-        unimodal -> auto-tau fell back to 0.7 and under-clustered. The detector must instead place
-        the valley BETWEEN the bulk and the high-SU tail (tau roughly in the 0.45-0.65 gap)."""
+        pairs at SU~0.6-0.75, many irrelevant pairs spread 0.0-0.3 by plug-in MI bias). The legacy two-tallest-peaks rule paired two bulk-internal bins and missed the
+        tail, reporting unimodal -> auto-tau fell back to 0.7 and under-clustered. The detector must instead place the valley BETWEEN the bulk and the high-SU tail (tau
+        roughly in the 0.45-0.65 gap)."""
         from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
             _detect_valley_between_modes,
         )
@@ -644,14 +615,12 @@ class TestLayer47_BimodalDetection:
         scores = np.concatenate([bulk, tail])
         tau = _detect_valley_between_modes(scores)
         assert tau is not None, "small high-SU tail over a broad bulk must be detected as bimodal"
-        # Valley lands in the empty gap between the bulk (clipped at ~0.35) and the tail (~0.70);
-        # the deepest (lowest-count) gap bin sits anywhere in that span. The contract is only that
-        # it separates the two modes -- i.e. above the bulk top and below the cluster tail.
+        # Valley lands in the empty gap between the bulk (clipped at ~0.35) and the tail (~0.70); the deepest (lowest-count) gap bin sits anywhere in that span. The
+        # contract is only that it separates the two modes -- i.e. above the bulk top and below the cluster tail.
         assert 0.35 <= tau <= 0.68, f"valley must sit between the low-SU bulk and the high-SU cluster tail; got tau={tau}"
 
     def test_calibrate_tau_auto_on_bimodal_data(self):
-        """End-to-end: ``_calibrate_tau_auto`` reports ``mode='bimodal'`` on
-        synthetic bimodal cluster + noise data."""
+        """End-to-end: ``_calibrate_tau_auto`` reports ``mode='bimodal'`` on synthetic bimodal cluster + noise data."""
         from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
             _calibrate_tau_auto,
         )
@@ -724,8 +693,7 @@ class TestLayer47_FitIntegration:
         assert 0.0 < m.dcd_["tau_cluster"] <= 1.0
 
     def test_default_fixed_tau_keeps_calibration_none(self):
-        """Default numeric tau leaves ``tau_calibration`` at None
-        (calibration didn't run -> legacy behaviour preserved)."""
+        """Default numeric tau leaves ``tau_calibration`` at None (calibration didn't run -> legacy behaviour preserved)."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _bimodal_su_data(n=1000, seed=21)
@@ -838,8 +806,7 @@ class TestLayer47_RegressionL41toL46:
     """Layer 47 must not regress the Layers 41-46 default-tau / cluster-anchor / swap contracts."""
 
     def test_default_tau_value_unchanged(self):
-        """The default ``dcd_tau_cluster`` constructor value stays 0.7
-        (Layer 47 adds 'auto' as opt-in, does not flip the default)."""
+        """The default ``dcd_tau_cluster`` constructor value stays 0.7 (Layer 47 adds 'auto' as opt-in, does not flip the default)."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         m = MRMR(

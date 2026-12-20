@@ -1,10 +1,7 @@
-"""Process-wide cache for ``path -> parsed AST``, shared across every meta-test that
-independently walks ``src/mlframe/**/*.py``.
+"""Process-wide cache for ``path -> parsed AST``, shared across every meta-test that independently walks ``src/mlframe/**/*.py``.
 
-Each scanner keeps its OWN directory walk and skip logic (they differ: some skip
-``_benchmarks/``, some skip ``legacy/``, etc.) -- only the ``read_text()`` +
-``ast.parse()`` pair is shared. Under pytest-xdist the cache is process-scoped
-(one cache per worker), so a file visited by several scanner tests that happen to
+Each scanner keeps its OWN directory walk and skip logic (they differ: some skip ``_benchmarks/``, some skip ``legacy/``, etc.) -- only the ``read_text()`` +
+``ast.parse()`` pair is shared. Under pytest-xdist the cache is process-scoped (one cache per worker), so a file visited by several scanner tests that happen to
 land on the same worker is read and parsed once instead of once per scanner.
 
 What is kept is bounded by ``_memory_governor``: a tree that does not fit in the memory the host has free is returned to its caller and not stored, so the next

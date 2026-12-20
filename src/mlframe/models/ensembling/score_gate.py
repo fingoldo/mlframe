@@ -54,14 +54,12 @@ def resolve_gate_target_arr(
     test_target_arr: Optional[np.ndarray] = None,
     level_models_and_predictions: Any = None,
 ) -> Optional[np.ndarray]:
-    """The target rows that match the split the member gate scored its predictions on - which is what the blend-weight
-    fit must be handed too: with the whole-frame target every member failed its length check, nothing survived, and
-    the advertised NNLS/Caruana blend was a uniform mean every time.
+    """The target rows that match the split the member gate scored its predictions on - which is what the blend-weight fit must be handed too: with the whole-frame
+    target every member failed its length check, nothing survived, and the advertised NNLS/Caruana blend was a uniform mean every time.
 
-    ``oof_*`` predictions are cross_val_predict rows and align with train; ``calib`` with the slice stamped on the
-    members; ``val`` / ``test`` / ``train`` (and their ``*-coarse`` variants) with the matching target array. Anything
-    else - including the whole-frame target - is a different number of rows, and every consumer of this value compares
-    shapes, so the mismatch silently disables the caller rather than raising.
+    ``oof_*`` predictions are cross_val_predict rows and align with train; ``calib`` with the slice stamped on the members; ``val`` / ``test`` / ``train`` (and
+    their ``*-coarse`` variants) with the matching target array. Anything else - including the whole-frame target - is a different number of rows, and every
+    consumer of this value compares shapes, so the mismatch silently disables the caller rather than raising.
     """
     if _gate_source_split in ("test", "test-coarse"):
         return test_target_arr
@@ -126,12 +124,11 @@ def select_gate_source_split(
             "[ensemble] member gate source=%s (%s; no member early-stopped on it).", _gate_source_split,
             "cross_val_predict held-out rows" if _gate_source_split == "oof" else "disjoint calibration slice",
         )
-    # COARSE-GATE-FALLBACK: with neither OOF nor a calib slice, the only ES-free surfaces left are test (forbidden for selection) and
-    # train (in-sample: an overfit member looks BEST there, the opposite of what the gate must catch). Val is the least-bad honest
-    # choice: every member early-stopped on it, so per-member val errors are optimistic, but that optimism is shared by all members
-    # and the gate compares each member to the peer median, so a FINE threshold would still over-trust val noise while a COARSE one
-    # (5x median by default) only fires on catastrophic outliers (R^2=-4.75 next to R^2~0.99 members) whose gap dwarfs any ES bias.
-    # train is kept only as the last resort for callers that stamped no val preds at all. Marked split=val-coarse in logs.
+    # COARSE-GATE-FALLBACK: with neither OOF nor a calib slice, the only ES-free surfaces left are test (forbidden for selection) and train (in-sample: an overfit
+    # member looks BEST there, the opposite of what the gate must catch). Val is the least-bad honest choice: every member early-stopped on it, so per-member val
+    # errors are optimistic, but that optimism is shared by all members and the gate compares each member to the peer median, so a FINE threshold would still
+    # over-trust val noise while a COARSE one (5x median by default) only fires on catastrophic outliers (R^2=-4.75 next to R^2~0.99 members) whose gap dwarfs any ES
+    # bias. train is kept only as the last resort for callers that stamped no val preds at all. Marked split=val-coarse in logs.
     _coarse_gate_active = False
     if require_oof_for_gate and _gate_preds_for_check is None and (coarse_gate_max_mae_relative > 0.0 or coarse_gate_max_std_relative > 0.0):
         _coarse_fallback_attrs = (

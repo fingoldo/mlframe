@@ -1,16 +1,12 @@
 """Regression: run_with_cuda_cpu_fallback must fully serialize concurrent Trainer-construction/predict calls.
 
-Lightning's ``_replace_dunder_methods`` monkeypatches the ``DataLoader`` class itself (not per-instance) for the
-duration of each Trainer call. Two threads entering concurrently -- exactly what sklearn's
-``permutation_importance(..., n_jobs=-1)`` under joblib's threading backend does when calling
-``estimator.predict()`` on ONE shared model from many worker threads -- leaves the class-level monkeypatch
-wrap depth growing without bound, eventually blowing Python's recursion limit in an unrelated LATER Trainer
-call (caught live: a fuzz combo's permutation-importance loop corrupted enough state that the SAME combo's
-later PDP/ICE predict loop crashed with "RecursionError: maximum recursion depth exceeded" inside Lightning's
-own wrapper). The identical concurrent-access root cause also underlies the CUDA device-churn race tested
-elsewhere (test_fit_cuda_cpu_fallback.py / test_predict_cuda_cpu_fallback.py). This test doesn't need real
-CUDA/Lightning -- it verifies the lock itself: run_with_cuda_cpu_fallback's run_fn never executes concurrently
-across threads.
+Lightning's ``_replace_dunder_methods`` monkeypatches the ``DataLoader`` class itself (not per-instance) for the duration of each Trainer call. Two threads
+entering concurrently -- exactly what sklearn's ``permutation_importance(..., n_jobs=-1)`` under joblib's threading backend does when calling
+``estimator.predict()`` on ONE shared model from many worker threads -- leaves the class-level monkeypatch wrap depth growing without bound, eventually blowing
+Python's recursion limit in an unrelated LATER Trainer call (caught live: a fuzz combo's permutation-importance loop corrupted enough state that the SAME
+combo's later PDP/ICE predict loop crashed with "RecursionError: maximum recursion depth exceeded" inside Lightning's own wrapper). The identical
+concurrent-access root cause also underlies the CUDA device-churn race tested elsewhere (test_fit_cuda_cpu_fallback.py / test_predict_cuda_cpu_fallback.py).
+This test doesn't need real CUDA/Lightning -- it verifies the lock itself: run_with_cuda_cpu_fallback's run_fn never executes concurrently across threads.
 """
 
 from __future__ import annotations
@@ -83,11 +79,10 @@ def test_run_with_cuda_cpu_fallback_lock_does_not_deadlock_on_reentry():
 
 def test_real_model_survives_concurrent_predict_stress():
     """End-to-end regression for the RecursionError caught live via permutation-importance's threading backend:
-    many threads calling predict() concurrently on ONE shared, already-fitted PytorchLightningRegressor must
-    all succeed with no RecursionError / no crash. This is the exact access pattern
-    sklearn.inspection.permutation_importance(..., n_jobs=-1) under joblib's threading backend uses. Runs on
-    CPU (no CUDA hardware assumed) -- the recursion bug is CUDA-independent (Lightning's DataLoader-class
-    monkeypatch race triggers regardless of accelerator), so a CPU-only repro is a faithful regression guard."""
+    many threads calling predict() concurrently on ONE shared, already-fitted PytorchLightningRegressor must all succeed with no RecursionError / no crash. This is
+    the exact access pattern sklearn.inspection.permutation_importance(..., n_jobs=-1) under joblib's threading backend uses. Runs on CPU (no CUDA hardware assumed)
+    -- the recursion bug is CUDA-independent (Lightning's DataLoader-class monkeypatch race triggers regardless of accelerator), so a CPU-only repro is a faithful
+    regression guard."""
     import pytest
 
     torch = pytest.importorskip("torch")
@@ -136,14 +131,12 @@ def test_real_model_survives_concurrent_predict_stress():
 
 def test_leaked_lightning_dunder_patch_is_repaired_after_a_failed_call():
     """Regression: ``lightning.fabric.utilities.data._replace_dunder_methods`` has no try/finally around its
-    ``yield`` -- an exception escaping mid-Trainer-call skips its own restore of DataLoader/BatchSampler's
-    patched __init__/__setattr__/__delattr__, leaving them stuck on the class. The NEXT unrelated call then wraps
-    again on top of the still-wrapped method, and depth grows monotonically across purely SEQUENTIAL (no
-    concurrency needed) calls until Python's recursion limit trips -- caught live via a fuzz combo whose 5th
-    sequential model fit in one suite run hit "RecursionError: maximum recursion depth exceeded" inside
-    Lightning's own wrapper, with no threading involved (a different manifestation than the concurrent race the
-    other tests in this file cover). ``run_with_cuda_cpu_fallback`` must unconditionally repair the leak on exit
-    of its OUTERMOST call, regardless of whether run_fn raised."""
+    ``yield`` -- an exception escaping mid-Trainer-call skips its own restore of DataLoader/BatchSampler's patched __init__/__setattr__/__delattr__, leaving them
+    stuck on the class. The NEXT unrelated call then wraps again on top of the still-wrapped method, and depth grows monotonically across purely SEQUENTIAL (no
+    concurrency needed) calls until Python's recursion limit trips -- caught live via a fuzz combo whose 5th sequential model fit in one suite run hit
+    "RecursionError: maximum recursion depth exceeded" inside Lightning's own wrapper, with no threading involved (a different manifestation than the concurrent
+    race the other tests in this file cover). ``run_with_cuda_cpu_fallback`` must unconditionally repair the leak on exit of its OUTERMOST call, regardless of
+    whether run_fn raised."""
     import torch
     from torch.utils.data import DataLoader
     from lightning.fabric.utilities.data import _replace_dunder_methods

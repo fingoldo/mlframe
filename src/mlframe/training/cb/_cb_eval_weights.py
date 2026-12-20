@@ -31,10 +31,9 @@ def _is_informative(weight: Any) -> bool:
 def apply_cb_eval_sample_weights(fit_params: dict[str, Any], model_type_name: str | None = None) -> None:
     """Pop the private weights key and apply it to ``fit_params['eval_set']`` in place.
 
-    A Pool entry (the reused val Pool) gets ``set_weight``; since that Pool is cached across fits, one that carried
-    weights from an earlier fit is reset to ones when this fit has none. A ``(X, y)`` entry with informative weights is
-    rebuilt as a weighted Pool with the fit's cat/text/embedding features. Uniform or absent weights leave the eval set
-    exactly as it was. A non-CatBoost ``model_type_name`` is a no-op.
+    A Pool entry (the reused val Pool) gets ``set_weight``; since that Pool is cached across fits, one that carried weights from an earlier fit is reset to ones
+    when this fit has none. A ``(X, y)`` entry with informative weights is rebuilt as a weighted Pool with the fit's cat/text/embedding features. Uniform or absent
+    weights leave the eval set exactly as it was. A non-CatBoost ``model_type_name`` is a no-op.
     """
     if model_type_name is not None:
         from mlframe.config import CATBOOST_MODEL_TYPES

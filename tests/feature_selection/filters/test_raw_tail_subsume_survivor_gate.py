@@ -9,9 +9,8 @@ there is a real FE-uplift regression (fe_hgb below raw_hgb).
 
 On the ``subsumed_plus_private`` / ``heavytail`` / seed-312 case the strongest replayable survivor's
 continuous ``|corr(y)|`` is only ~0.674, so the pre-fix gate of 0.6 wrongly dropped the ratio operand
-``b``. The gate default was raised to 0.85 (a near-complete proxy ~0.99 still drops, a weak ~0.67 does
-not). This test pins BOTH sides on the REAL failing case via the constructor knob: gate 0.6 drops ``b``
-(the pre-fix bug), gate 0.85 (the shipped default) keeps it.
+``b``. The gate default was raised to 0.85 (a near-complete proxy ~0.99 still drops, a weak ~0.67 does not). This test pins BOTH sides on the REAL failing case
+via the constructor knob: gate 0.6 drops ``b`` (the pre-fix bug), gate 0.85 (the shipped default) keeps it.
 """
 
 from __future__ import annotations
@@ -64,8 +63,7 @@ def test_weak_proxy_survivor_keeps_tail_concentrated_raw_b():
     kept set, either as the raw column or inside an engineered composite that carries it.
 
     The raw column itself may be dropped: the tail-concentration leg fires on ``b`` (rank |corr| collapses to ~0.14
-    against a linear ~0.24) and the surviving composite ``mul(log(b),...)`` subsumes it. Asserting the raw column
-    pinned the drop decision, not the signal."""
+    against a linear ~0.24) and the surviving composite ``mul(log(b),...)`` subsumes it. Asserting the raw column pinned the drop decision, not the signal."""
     _, names_out = _fit_kept_raws(gate=0.85)
     assert "b" in _source_tokens(names_out), f"operand 'b' lost from the kept set at the 0.85 gate; kept={names_out}"
 

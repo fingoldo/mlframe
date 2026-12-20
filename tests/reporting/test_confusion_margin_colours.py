@@ -1,10 +1,9 @@
 """The confusion-matrix marginal strips must mean the same thing on both backends.
 
-The two strips answer different questions -- how many rows each TRUE class has, and how much volume the
-model sent to each PREDICTED class -- so a reader has to be able to tell them apart. matplotlib painted
-them blue and green; plotly painted BOTH with ``TREND_LINE``, a constant whose documented job is the
-robust-fit overlay line. The same confusion matrix therefore came out blue-and-green as a PNG and two
-identical oranges as HTML, with the orange colliding with the trend line's meaning elsewhere in the report.
+The two strips answer different questions -- how many rows each TRUE class has, and how much volume the model sent to each PREDICTED class -- so a reader has to
+be able to tell them apart. matplotlib painted them blue and green; plotly painted BOTH with ``TREND_LINE``, a constant whose documented job is the robust-fit
+overlay line. The same confusion matrix therefore came out blue-and-green as a PNG and two identical oranges as HTML, with the orange colliding with the trend
+line's meaning elsewhere in the report.
 """
 
 from __future__ import annotations

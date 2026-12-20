@@ -6,10 +6,9 @@ scratch matrix for the shuffled labels. The shuffle itself is the sequential rec
 therefore the counts are bit-identical to the host generator); the copy, the histogram and the reduction are block-parallel. The test statistic is
 compared with ``original_mi`` on the device and only the failure count and the per-permutation statistics come back.
 
-Type-generic source: ``{REAL}`` is the value type; only ``"double"`` is compiled, because the statistic is compared with the observed value at double
-precision. Block size comes from ``threads_for``, rounded down to a power of two for the tree reduction. The Miller-Madow and Chao-Shen corrections have no
-device form here, so the entry point returns ``None`` for them. Returns ``None`` without a usable CUDA device, for empty inputs or for labels outside
-their marginal ranges.
+Type-generic source: ``{REAL}`` is the value type; only ``"double"`` is compiled, because the statistic is compared with the observed value at double precision.
+Block size comes from ``threads_for``, rounded down to a power of two for the tree reduction. The Miller-Madow and Chao-Shen corrections have no device form
+here, so the entry point returns ``None`` for them. Returns ``None`` without a usable CUDA device, for empty inputs or for labels outside their marginal ranges.
 """
 
 from __future__ import annotations

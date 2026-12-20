@@ -5,13 +5,10 @@ every group). At many small groups (the prof_per_group_shift_10m shape: 200k gro
 ~50 rows) the per-group Python iteration + 200k small arange allocations dominate.
 
 NEW: compute the within-group 0-based rank of every sorted row in ONE vectorized pass
-(``arange(n) - np.repeat(starts, seg_lens)``); count = rank+1 (or seg_len-rank when
-reverse). No Python per-group loop, no per-group allocation. Bit-identical.
+(``arange(n) - np.repeat(starts, seg_lens)``); count = rank+1 (or seg_len-rank when reverse). No Python per-group loop, no per-group allocation. Bit-identical.
 
-This wins only when groups are SMALL (avg <= ~30 rows). For few large groups the
-Python loop is already trivial and the full-length repeat/rank temporaries make the
-vectorized path ~2x SLOWER -- so production GATES on average group size
-(_COUNT_VECTORIZE_MAX_AVG). This bench documents the crossover the gate is set from.
+This wins only when groups are SMALL (avg <= ~30 rows). For few large groups the Python loop is already trivial and the full-length repeat/rank temporaries make
+the vectorized path ~2x SLOWER -- so production GATES on average group size (_COUNT_VECTORIZE_MAX_AVG). This bench documents the crossover the gate is set from.
 
 Run: CUDA_VISIBLE_DEVICES="" python bench_per_group_cum_count_vectorized_iter135.py
 """

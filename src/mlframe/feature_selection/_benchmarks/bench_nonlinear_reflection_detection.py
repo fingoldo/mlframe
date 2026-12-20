@@ -1,24 +1,18 @@
 """Benchmark: does the Pearson-gated cluster detector MISS monotone-nonlinear
-reflection clusters that a rank (Spearman) gate would catch? (audit
-cluster-aggregate-5). The post-hoc _discover_clusters and the orth-basis
+reflection clusters that a rank (Spearman) gate would catch? (audit cluster-aggregate-5). The post-hoc _discover_clusters and the orth-basis
 detect_clusters_by_correlation link on Pearson |corr| >= threshold. A cluster of
-monotone-nonlinear reflections of one latent (z, z^3, exp, steep-sigmoid, rank)
-shares all its information but can have Pearson well below threshold while
+monotone-nonlinear reflections of one latent (z, z^3, exp, steep-sigmoid, rank) shares all its information but can have Pearson well below threshold while
 Spearman/MI stays high -> the genuine redundancy is missed.
 
-We plant ONE monotone-nonlinear reflection group + a second independent group +
-noise, cluster via single-linkage on Pearson vs Spearman at the same threshold,
-and report recovery (ARI vs planted truth). WIN for Spearman iff it recovers the
-nonlinear group Pearson splits, without spuriously merging the two groups.
+We plant ONE monotone-nonlinear reflection group + a second independent group + noise, cluster via single-linkage on Pearson vs Spearman at the same threshold,
+and report recovery (ARI vs planted truth). WIN for Spearman iff it recovers the nonlinear group Pearson splits, without spuriously merging the two groups.
 
 RESULT (2026-06-03): NO actionable gap. Pearson recovers the monotone-nonlinear
-z-group INTACT (ARI 1.0 = Spearman). Two reasons the Pearson gate is fine for
-its purpose: (1) single-linkage CHAINS the group through its near-linear members
+z-group INTACT (ARI 1.0 = Spearman). Two reasons the Pearson gate is fine for its purpose: (1) single-linkage CHAINS the group through its near-linear members
 (rank(z)/sigmoid keep Pearson >0.6 with the rest), so one hub holds it together;
 (2) the only case Pearson truly misses is NON-monotone (z vs z^2: Pearson ~0,
-MI high) -- but z^2 is not a noisy copy of z, so it should NOT join z's DENOISING
-cluster (that is the orth-basis FE's job, not cluster aggregation). Switching the
-edge to Spearman/MI changes nothing here. Keep Pearson.
+MI high) -- but z^2 is not a noisy copy of z, so it should NOT join z's DENOISING cluster (that is the orth-basis FE's job, not cluster aggregation). Switching
+the edge to Spearman/MI changes nothing here. Keep Pearson.
 """
 from __future__ import annotations
 

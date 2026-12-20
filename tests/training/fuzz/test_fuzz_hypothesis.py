@@ -1,18 +1,11 @@
-"""Fix B — Hypothesis-driven continuous leaf-value sampling for the
-combo fuzz suite.
+"""Fix B — Hypothesis-driven continuous leaf-value sampling for the combo fuzz suite.
 
-Complement to the pairwise (``test_fuzz_suite.py``) and 3-wise
-(``test_fuzz_3way_suite.py``) suites. Those enumerate discrete axis
-values from hand-curated lists; this test runs a much smaller number
-of random configurations where the "leaf" numeric values (``n_rows``,
-``fillna_value``, ``test_size``, ``cat_feature_count``) are drawn
-continuously by Hypothesis. Benefit: when a combo fails, Hypothesis
-automatically shrinks to the minimum failing input (smallest n_rows,
-smallest test_size, etc.), giving us a tight repro instead of the
-~600-row synthetic the pairwise suite produces.
+Complement to the pairwise (``test_fuzz_suite.py``) and 3-wise (``test_fuzz_3way_suite.py``) suites. Those enumerate discrete axis values from hand-curated
+lists; this test runs a much smaller number of random configurations where the "leaf" numeric values (``n_rows``, ``fillna_value``, ``test_size``,
+``cat_feature_count``) are drawn continuously by Hypothesis. Benefit: when a combo fails, Hypothesis automatically shrinks to the minimum failing input
+(smallest n_rows, smallest test_size, etc.), giving us a tight repro instead of the ~600-row synthetic the pairwise suite produces.
 
-This file is the default Hypothesis ``max_examples=20`` — enough to
-probe the continuous space without exploding wall-clock. Raise
+This file is the default Hypothesis ``max_examples=20`` — enough to probe the continuous space without exploding wall-clock. Raise
 ``MLFRAME_HYPOTHESIS_EXAMPLES`` for deeper sweeps.
 """
 
@@ -23,8 +16,7 @@ from datetime import timedelta
 
 import pytest
 
-# Fuzz combos run hundreds of train_mlframe_models_suite iterations and are
-# deselected from the default test run; pass pytest --run-fuzz to include.
+# Fuzz combos run hundreds of train_mlframe_models_suite iterations and are deselected from the default test run; pass pytest --run-fuzz to include.
 pytestmark = pytest.mark.fuzz
 
 from hypothesis import HealthCheck, given, settings, strategies as st
@@ -48,19 +40,15 @@ from .test_fuzz_suite import (
     _skip_if_deps_missing,
 )
 
-# Drop example count to 3 under MLFRAME_FAST so the hypothesis sweep can be
-# included in --fast runs as a smoke probe; full sweep uses the env override or
-# the default 20.
+# Drop example count to 3 under MLFRAME_FAST so the hypothesis sweep can be included in --fast runs as a smoke probe; full sweep uses the env override or the
+# default 20.
 _MLFRAME_FAST = os.environ.get("MLFRAME_FAST", "").strip() not in ("", "0", "false", "False")
 _DEFAULT_EXAMPLES = "3" if _MLFRAME_FAST else "20"
 _MAX_EXAMPLES = int(os.environ.get("MLFRAME_HYPOTHESIS_EXAMPLES", _DEFAULT_EXAMPLES))
 
 
-# Continuous strategies for the leaf axes Hypothesis drives. Discrete
-# axes (input_type, models, target_type) come from ``st.sampled_from``
-# with small value sets — pairwise coverage is the job of the other
-# two suites; here we explore the continuous neighbourhood around a
-# few discrete points.
+# Continuous strategies for the leaf axes Hypothesis drives. Discrete axes (input_type, models, target_type) come from ``st.sampled_from`` with small value sets —
+# pairwise coverage is the job of the other two suites; here we explore the continuous neighbourhood around a few discrete points.
 _leaf_strategy = st.fixed_dictionaries(
     {
         "n_rows": st.integers(min_value=120, max_value=1500),
@@ -116,10 +104,8 @@ def _combo_from_hyp(leaf: dict, discrete: dict, seed: int) -> FuzzCombo:
 )
 @given(leaf=_leaf_strategy, discrete=_discrete_strategy, seed=st.integers(0, 99999))
 def test_hypothesis_leaf_sampling(tmp_path_factory, leaf, discrete, seed):
-    """Single Hypothesis test: run the suite under a combo whose
-    continuous leaves were drawn by Hypothesis. Uses tmp_path_factory
-    so each example gets a fresh tmpdir without the function_scoped
-    warning."""
+    """Single Hypothesis test: run the suite under a combo whose continuous leaves were drawn by Hypothesis. Uses tmp_path_factory so each example gets a fresh tmpdir
+    without the function_scoped warning."""
     combo = _combo_from_hyp(leaf, discrete, seed)
     _skip_if_deps_missing(combo.models)
     tmp_path = tmp_path_factory.mktemp(f"hyp_{seed}_{leaf['n_rows']}")

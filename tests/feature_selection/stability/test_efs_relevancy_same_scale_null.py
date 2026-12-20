@@ -20,8 +20,7 @@ def _weak_signal_bins(n=300, seed=0):
 def test_a_weak_real_signal_is_not_out_scored_by_its_own_bias():
     """A debiased observation against a biased (raw) null rejected genuine signals whose bias floor was large.
 
-    Measured over 20 seeds at the defaults: a 50%-copy dependency on a 15-bin pair was kept 3/20 times before and 20/20
-    after, with pure noise kept 0/20 both times.
+    Measured over 20 seeds at the defaults: a 50%-copy dependency on a 15-bin pair was kept 3/20 times before and 20/20 after, with pure noise kept 0/20 both times.
     """
     kept_weak, kept_noise = 0, 0
     for seed in range(5):

@@ -1,14 +1,12 @@
 """Isolated lever bench: does ``mi_nbins`` != 16 recover the true MI ranking better in composite-discovery screening?
 
-Screening ranks candidate (feature/transform, target) pairs by ``_mi_pair_bin``. What matters is not the absolute MI value
-but the ORDERING -- the highest-MI candidate must surface first. This bench builds scenarios whose true MI ordering is
-known (analytic for jointly-Gaussian pairs; by construction for the rest), then measures how faithfully each ``nbins``
-reproduces that ordering via Spearman rho and fraction of correctly-ordered pairs (Kendall-style concordance).
+Screening ranks candidate (feature/transform, target) pairs by ``_mi_pair_bin``. What matters is not the absolute MI value but the ORDERING -- the highest-MI
+candidate must surface first. This bench builds scenarios whose true MI ordering is known (analytic for jointly-Gaussian pairs; by construction for the rest),
+then measures how faithfully each ``nbins`` reproduces that ordering via Spearman rho and fraction of correctly-ordered pairs (Kendall-style concordance).
 
-Honest metric: rank-recovery of the known-truth ordering, averaged over 3+ seeds, 5 scenarios. The bin estimator is biased
-LOW on heavy tails (docstring), but bias that is monotone in true MI does not hurt RANKING -- only non-monotone distortion
-does. So a coarser/finer grid only matters if it flips orderings. We flip the default only if a challenger wins the
-MAJORITY of (scenario x seed) cells on mean rank-recovery.
+Honest metric: rank-recovery of the known-truth ordering, averaged over 3+ seeds, 5 scenarios. The bin estimator is biased LOW on heavy tails (docstring), but
+bias that is monotone in true MI does not hurt RANKING -- only non-monotone distortion does. So a coarser/finer grid only matters if it flips orderings. We flip
+the default only if a challenger wins the MAJORITY of (scenario x seed) cells on mean rank-recovery.
 
 Run: python -m mlframe.training.composite.discovery._benchmarks.bench_mi_bin_nbins_ranking
 """
@@ -182,8 +180,7 @@ def main() -> None:
     challengers = {nb: v for nb, v in prod.items() if nb != 16}
     best = max(challengers, key=lambda k: challengers[k])
     n_scen = len(SCENARIOS)
-    # The governing regime is N_PROD (prod n>=20k). Flip only if some challenger strictly beats 16 on a MAJORITY of
-    # N_PROD scenarios AND never loses to 16 there.
+    # The governing regime is N_PROD (prod n>=20k). Flip only if some challenger strictly beats 16 on a MAJORITY of N_PROD scenarios AND never loses to 16 there.
     if challengers[best] > n_scen // 2 and prod[16] == 0:
         print(f"VERDICT: FLIP default -> nbins={best}")
     else:

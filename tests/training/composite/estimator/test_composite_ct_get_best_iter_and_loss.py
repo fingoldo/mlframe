@@ -1,25 +1,16 @@
-"""Sensor / regression tests for CompositeTargetEstimator + loss diagnostics
-fixes shipped 2026-05-25 (round 5.5).
+"""Sensor / regression tests for CompositeTargetEstimator + loss diagnostics fixes shipped 2026-05-25 (round 5.5).
 
 Covers:
 
-* ``get_model_best_iter`` unwraps ``CompositeTargetEstimator`` and reads
-  CB's ``best_iteration_`` property (was missing -> @iter never shown
-  for composite-wrapped models).
-* ``recommend_boosting_regression_loss`` MAD-calibrates XGB's
-  ``huber_slope`` instead of letting it default to 1.0 (was causing
-  XGB pred blow-up by 30x on T-scale composite targets like
-  TVT-addres-TVT_prev: pred [-50,+340] for T in [-50,+50]).
+* ``get_model_best_iter`` unwraps ``CompositeTargetEstimator`` and reads CB's ``best_iteration_`` property (was missing -> @iter never shown for
+  composite-wrapped models).
+* ``recommend_boosting_regression_loss`` MAD-calibrates XGB's ``huber_slope`` instead of letting it default to 1.0 (was causing XGB pred blow-up by 30x on
+  T-scale composite targets like TVT-addres-TVT_prev: pred [-50,+340] for T in [-50,+50]).
 * CB's ``Huber:delta=1.345`` loss is matched by ``eval_metric=Huber:
-  delta=1.345`` (was MAE -> constant-magnitude gradient stops ES at
-  iter=1) PLUS ``od_pval=1e-5`` + ``early_stopping_rounds=100`` (the
-  canonicalised ``od_wait`` synonym; passing both raises in CB).
-* ``CompositeTargetEstimator`` clips T-scale predictions to a
-  MAD-derived envelope BEFORE applying the inverse, so any backend
-  blow-up is bounded at its source.
-* ``_update_model_name_after_training`` shows ``@iter=0`` (best_iter
-  can legitimately be 0 on tiny-residual targets; was silently dropped
-  by ``if best_iter:``).
+  delta=1.345`` (was MAE -> constant-magnitude gradient stops ES at iter=1) PLUS ``od_pval=1e-5`` + ``early_stopping_rounds=100`` (the canonicalised ``od_wait``
+  synonym; passing both raises in CB).
+* ``CompositeTargetEstimator`` clips T-scale predictions to a MAD-derived envelope BEFORE applying the inverse, so any backend blow-up is bounded at its source.
+* ``_update_model_name_after_training`` shows ``@iter=0`` (best_iter can legitimately be 0 on tiny-residual targets; was silently dropped by ``if best_iter:``).
 """
 
 from __future__ import annotations
@@ -47,11 +38,8 @@ class TestGetModelBestIterUnwrapsCTE:
         assert get_model_best_iter(_FakeCTE()) == 137
 
     def test_unwraps_transformed_target_regressor_regressor_attr(self) -> None:
-        """sklearn TransformedTargetRegressor (parent of _TTRWithEvalSetScaling)
-        exposes the inner via ``.regressor_`` NOT ``.estimator_``; without
-        the .regressor_ unwrap branch, PytorchLightningRegressor's
-        ``best_epoch`` stays invisible behind _TTRWithEvalSetScaling and
-        report headers lose @iter=N. Sensor for the 2026-05-27 fix.
+        """sklearn TransformedTargetRegressor (parent of _TTRWithEvalSetScaling) exposes the inner via ``.regressor_`` NOT ``.estimator_``; without the .regressor_ unwrap
+        branch, PytorchLightningRegressor's ``best_epoch`` stays invisible behind _TTRWithEvalSetScaling and report headers lose @iter=N. Sensor for the 2026-05-27 fix.
         """
         from mlframe.core.helpers import get_model_best_iter
 
@@ -68,8 +56,7 @@ class TestGetModelBestIterUnwrapsCTE:
         assert get_model_best_iter(_TTRLike()) == 42
 
     def test_returns_int_not_None_for_iter_zero(self) -> None:
-        """ES on iter=0 is a real outcome on tiny-residual targets.
-        Previously ``if best_iter:`` swallowed it as falsy."""
+        """ES on iter=0 is a real outcome on tiny-residual targets. Previously ``if best_iter:`` swallowed it as falsy."""
         from mlframe.core.helpers import get_model_best_iter
 
         class _ZeroIter:
@@ -79,8 +66,7 @@ class TestGetModelBestIterUnwrapsCTE:
         assert get_model_best_iter(_ZeroIter()) == 0
 
     def test_falls_back_to_tree_count_(self) -> None:
-        """CB without ES uses tree_count_ as the iter substitute for
-        chart titles."""
+        """CB without ES uses tree_count_ as the iter substitute for chart titles."""
         from mlframe.core.helpers import get_model_best_iter
 
         class _NoESCatBoost:
@@ -146,8 +132,7 @@ class TestXgbHuberSlopeMadCalibrated:
         assert "xgb_extra_params" in rec
         assert "huber_slope" in rec["xgb_extra_params"]
         slope = rec["xgb_extra_params"]["huber_slope"]
-        # MAD ~ 0.67*std ~ 8.7; 1.345 * MAD ~ 11.7. Must be MUCH greater
-        # than the default 1.0 (which is the bug we're fixing).
+        # MAD ~ 0.67*std ~ 8.7; 1.345 * MAD ~ 11.7. Must be MUCH greater than the default 1.0 (which is the bug we're fixing).
         assert slope > 2.0, f"huber_slope {slope} too close to default 1.0; MAD calibration didn't fire"
         assert "mad" in rec
 
@@ -161,7 +146,8 @@ class TestXgbHuberSlopeMadCalibrated:
         target = rng.normal(0, 1, 5000)
         rec = recommend_boosting_regression_loss(target)
         assert rec["xgb"] == "reg:squarederror"
-        assert "xgb_extra_params" not in rec
+        # Every RMSE branch carries the same keys (28-F66); the Gaussian one has no Huber slope to pass.
+        assert rec["xgb_extra_params"] == {}
 
 
 class TestCbHuberEvalMatchesLoss:
@@ -182,11 +168,8 @@ class TestCbHuberEvalMatchesLoss:
         cb_extras = rec["cb_extra_params"]
         assert cb_extras["od_type"] == "IncToDec"
         assert cb_extras["od_pval"] == pytest.approx(1e-5)
-        # CatBoost canonicalises ``od_wait`` and ``early_stopping_rounds`` into
-        # the same parameter group; passing both raises CatBoostError. The
-        # base CB params already carry ``early_stopping_rounds`` so
-        # recommend_boosting_regression_loss now emits ``early_stopping_rounds``
-        # (semantically equivalent to od_wait, no collision).
+        # CatBoost canonicalises ``od_wait`` and ``early_stopping_rounds`` into the same parameter group; passing both raises CatBoostError. The base CB params already
+        # carry ``early_stopping_rounds`` so recommend_boosting_regression_loss now emits ``early_stopping_rounds`` (semantically equivalent to od_wait, no collision).
         assert cb_extras["early_stopping_rounds"] == 100
 
     def test_eval_metric_for_cb_huber_matches_the_loss(self) -> None:
@@ -260,9 +243,8 @@ class TestApplyLossRecommendationWiresExtras:
 class TestCompositeTargetEstimatorTClip:
     """Groups tests covering composite target estimator t clip."""
     def _make_fitted_estimator(self, y_scale: float = 13.0):
-        """Build a synthetic CompositeTargetEstimator with diff transform
-        and a constant-blowup inner. Uses from_fitted_inner to bypass
-        sklearn.clone (the blowup inner is a stub, not sklearn-compat)."""
+        """Build a synthetic CompositeTargetEstimator with diff transform and a constant-blowup inner. Uses from_fitted_inner to bypass sklearn.clone (the blowup inner is
+        a stub, not sklearn-compat)."""
         from mlframe.training.composite.estimator._estimator import (
             CompositeTargetEstimator,
         )
@@ -315,16 +297,14 @@ class TestCompositeTargetEstimatorTClip:
         wrapper, X, _base, y_scale = self._make_fitted_estimator()
         y_hat = wrapper.predict(X)
         # Without T-clip: y_hat = T_blow + base where T_blow = 30 * y_scale.
-        # With T-clip: T capped at ~10*MAD < y_scale*10 < 30*y_scale.
-        # Inner returned a constant blowup so all rows hit the same clip.
-        # y-clip on top further bounds y_hat to [y_min - span*0.9, y_max + span*9].
+        # With T-clip: T capped at ~10*MAD < y_scale*10 < 30*y_scale. Inner returned a constant blowup so all rows hit the same clip. y-clip on top further bounds y_hat
+        # to [y_min - span*0.9, y_max + span*9].
         # Effective bound: |y_hat| < |y_max| + 9 * span < y_scale * (10 + 9*10).
         # Most importantly: y_hat must NOT contain the 30x outlier directly.
         assert np.all(np.abs(y_hat) < y_scale * 100), f"y_hat range [{y_hat.min():.1f}, {y_hat.max():.1f}] suggests T-clip didn't fire"
 
     def test_legacy_params_without_t_clip_dont_crash(self) -> None:
-        """Backwards-compat: existing pickled wrappers don't have
-        t_clip_* keys. Predict must still work (no-op clip)."""
+        """Backwards-compat: existing pickled wrappers don't have t_clip_* keys. Predict must still work (no-op clip)."""
         wrapper, X, _base, _ = self._make_fitted_estimator()
         del wrapper.fitted_params_["t_clip_low"]
         del wrapper.fitted_params_["t_clip_high"]

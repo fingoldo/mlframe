@@ -1,39 +1,29 @@
 """Unified MI-estimator dispatcher for MRMR.
 
-Single entry point ``score_pair_mi(x, y, estimator='plug_in', **kwargs)`` that
-routes to any of:
+Single entry point ``score_pair_mi(x, y, estimator='plug_in', **kwargs)`` that routes to any of:
 
-  * **'plug_in'** (default): bins both arrays via the WAVE 1-fixed
-    ``per_feature_edges`` strategy and computes the plug-in MI on the binned
-    arrays. Identical to MRMR's internal pre-2026-05-29 path.
+  * **'plug_in'** (default): bins both arrays via the WAVE 1-fixed ``per_feature_edges`` strategy and computes the plug-in MI on the binned arrays. Identical to
+    MRMR's internal pre-2026-05-29 path.
 
-  * **'mixed_ksg'**: ``mlframe.feature_selection.filters._ksg.mixed_ksg_mi``
-    (Gao 2017, NeurIPS). k-NN-based, robust to discrete-continuous mixtures.
+  * **'mixed_ksg'**: ``mlframe.feature_selection.filters._ksg.mixed_ksg_mi`` (Gao 2017, NeurIPS). k-NN-based, robust to discrete-continuous mixtures.
 
-  * **'ksg_lnc'**: Local-Nonuniformity-Corrected KSG (Gao 2015, AISTATS).
-    Auto-fallback to mixed_ksg when y has low entropy (binary / few-class).
+  * **'ksg_lnc'**: Local-Nonuniformity-Corrected KSG (Gao 2015, AISTATS). Auto-fallback to mixed_ksg when y has low entropy (binary / few-class).
 
   * **'mine'**: PyTorch Donsker-Varadhan neural MI (Belghazi 2018).
 
-  * **'infonet'**: Pre-trained transformer (Hu 2024). One-time 80s CUDA warm-up,
-    then ~70 ms per pair on GTX 1050 Ti.
+  * **'infonet'**: Pre-trained transformer (Hu 2024). One-time 80s CUDA warm-up, then ~70 ms per pair on GTX 1050 Ti.
 
-  * **'mist'**: Pre-trained set-transformer (Gerasimov 2025) with empirical
-    calibration to nats via Gaussian copula lookup.
+  * **'mist'**: Pre-trained set-transformer (Gerasimov 2025) with empirical calibration to nats via Gaussian copula lookup.
 
   * **'fastmi'**: Copula FFT-KDE (Purkayastha-Song 2024).
 
   * **'median'**: median(fd, qs, mixed_ksg) panel aggregator.
 
-  * **'genie'**: GENIE-weighted ensemble (Moon 2021, IEEE TIT). The mega-bench
-    v3 honest leader - MI close to truth across signal types, clean noise floor.
+  * **'genie'**: GENIE-weighted ensemble (Moon 2021, IEEE TIT). The mega-bench v3 honest leader - MI close to truth across signal types, clean noise floor.
 
-  * **'renyi_alpha'**: ``mlframe.feature_selection.filters._renyi_alpha.renyi_alpha_mi``
-    (Yu, Giraldo, Jenssen, Príncipe 2020, IEEE TPAMI). Matrix-based Rényi
-    alpha-order entropy from an RBF Gram matrix's eigen-spectrum - no
-    binning, no plug-in bias; best suited to small n (< 500) where
-    histogram-based MI is least reliable. O(n^2)/O(n^3), subsampled above
-    ``max_n`` (default 1500).
+  * **'renyi_alpha'**: ``mlframe.feature_selection.filters._renyi_alpha.renyi_alpha_mi`` (Yu, Giraldo, Jenssen, Príncipe 2020, IEEE TPAMI). Matrix-based Rényi
+    alpha-order entropy from an RBF Gram matrix's eigen-spectrum - no binning, no plug-in bias; best suited to small n (< 500) where histogram-based MI is least
+    reliable. O(n^2)/O(n^3), subsampled above ``max_n`` (default 1500).
 
 Caveats per the mega-bench v3 leaderboard:
   - 'mist' over-estimates by 90-200% on binary y; use as RANKING signal only.
@@ -43,11 +33,9 @@ Caveats per the mega-bench v3 leaderboard:
 
 Public entry: ``score_pair_mi(x, y, estimator=..., **kwargs)``.
 
-The dispatcher is bench-validated (see bench_adaptive_nbins_mega) and ready to
-plug into MRMR's per-pair MI loop - the deep internal-loop integration is
-deferred to the next sprint because it requires refactoring the njit
-``mi_direct`` kernel chain. Until then callers can use ``MRMR.score_pair_mi``
-directly for ad-hoc scoring against any estimator.
+The dispatcher is bench-validated (see bench_adaptive_nbins_mega) and ready to plug into MRMR's per-pair MI loop - the deep internal-loop integration is
+deferred to the next sprint because it requires refactoring the njit ``mi_direct`` kernel chain. Until then callers can use ``MRMR.score_pair_mi`` directly for
+ad-hoc scoring against any estimator.
 """
 from __future__ import annotations
 
@@ -62,10 +50,9 @@ from ._binning_spec import BinningSpec, make_binning_spec
 
 logger = logging.getLogger(__name__)
 
-# DORMANT PATH: ``score_pair_mi`` / ``_score_plug_in`` have no caller in the per-pair MRMR loop; the deep integration
-# this module's docstring describes was never wired in. An id(y)-keyed LRU around ``np.unique(y)`` used to sit here
-# "for a future caller"; with no caller it could never hit, so it only cost a lock, a weakref and up to eight retained
-# arrays. bench-attempt-rejected (2026-09-23): reinstating it needs a real caller that loops one y over many columns.
+# DORMANT PATH: ``score_pair_mi`` / ``_score_plug_in`` have no caller in the per-pair MRMR loop; the deep integration this module's docstring describes was never
+# wired in. An id(y)-keyed LRU around ``np.unique(y)`` used to sit here "for a future caller"; with no caller it could never hit, so it only cost a lock, a
+# weakref and up to eight retained arrays. bench-attempt-rejected (2026-09-23): reinstating it needs a real caller that loops one y over many columns.
 _PLUG_IN_DEFAULTS = {
     "binning_scheme": "quantile",
     "nbins_rule": "freedman_diaconis",
@@ -123,10 +110,9 @@ def score_pair_mi(x: np.ndarray, y: np.ndarray, *,
         return float(fastmi(x, y_arr.astype(_crit_np_dtype()), **estimator_kwargs))
     if estimator == "renyi_alpha":
         from ._renyi_alpha import renyi_alpha_mi
-        # renyi_alpha_mi returns bits (its own module's documented, internally
-        # self-consistent convention, log2-based); this dispatcher's contract is nats for every estimator
-        # (see the docstring above) - convert at this boundary rather than changing the module's own units.
-        # Operands go in at the global crit dtype, like every other estimator input.
+        # renyi_alpha_mi returns bits (its own module's documented, internally self-consistent convention, log2-based); this dispatcher's contract is nats for every
+        # estimator (see the docstring above) - convert at this boundary rather than changing the module's own units. Operands go in at the global crit dtype, like every
+        # other estimator input.
         _mi_bits = float(renyi_alpha_mi(x_raw, np.asarray(y_arr, dtype=_crit_np_dtype()), **estimator_kwargs))
         return _mi_bits * math.log(2.0)
     if estimator in ("median", "genie"):
@@ -147,12 +133,9 @@ def _score_plug_in(x: np.ndarray, y_arr: np.ndarray, *, binning: BinningSpec, bi
     if edges.size == 0:
         return 0.0
     xb = np.searchsorted(edges, x.astype(_crit_np_dtype()), side="right").astype(np.int64)
-    # Coerce low-cardinality float y (binary {0., 1.}, few-class) to int label-
-    # codes BEFORE plug_in_mi. The internal quantile-bin-of-y path inside
-    # _plug_in_mi treats float y as regression-like and collapses
-    # ``np.quantile(binary, 11pts) -> unique==2 -> degenerate 1-bin output``
-    # (verified by smoke). Detecting low cardinality up-front
-    # avoids the trap.
+    # Coerce low-cardinality float y (binary {0., 1.}, few-class) to int label-codes BEFORE plug_in_mi. The internal quantile-bin-of-y path inside _plug_in_mi treats
+    # float y as regression-like and collapses ``np.quantile(binary, 11pts) -> unique==2 -> degenerate 1-bin output`` (verified by smoke). Detecting low cardinality
+    # up-front avoids the trap.
     if y_arr.dtype.kind not in "iub":
         uniq = np.unique(y_arr)
         if uniq.size <= 32:

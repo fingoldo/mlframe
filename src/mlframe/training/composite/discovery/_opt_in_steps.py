@@ -1,36 +1,26 @@
-"""Opt-in discovery steps that wire the standalone discovery helpers into the
-main ``CompositeTargetDiscovery.fit`` flow.
+"""Opt-in discovery steps that wire the standalone discovery helpers into the main ``CompositeTargetDiscovery.fit`` flow.
 
-Three capabilities exist as committed-but-research-only standalone helpers and
-were never reachable from a plain ``fit`` call:
+Three capabilities exist as committed-but-research-only standalone helpers and were never reachable from a plain ``fit`` call:
 
-* **region-adaptive** (``_region_adaptive.fit_region_adaptive``) -- per-region
-  best-transform selection routed by frozen quantile edges of the base.
-* **auto transform-chaining** (``_auto_chain.discover_chains``) -- compose every
-  ``residual x tail-unary`` chain and keep those that beat both single stages on
+* **region-adaptive** (``_region_adaptive.fit_region_adaptive``) -- per-region best-transform selection routed by frozen quantile edges of the base.
+* **auto transform-chaining** (``_auto_chain.discover_chains``) -- compose every ``residual x tail-unary`` chain and keep those that beat both single stages on
   held-out y-scale RMSE.
 
-``run_optional_discovery_steps`` runs ONLY the enabled steps (each gated by a
-config flag that defaults ``True``) over the already-kept single-base
-specs, stashes the per-step rich artefacts on dedicated instance attributes
-(``region_adaptive_specs_`` / ``auto_chains_``), and
-returns a list of well-formed extra :class:`CompositeSpec` objects the caller
-appends to ``kept_specs``.
+``run_optional_discovery_steps`` runs ONLY the enabled steps (each gated by a config flag that defaults ``True``) over the already-kept single-base specs,
+stashes the per-step rich artefacts on dedicated instance attributes (``region_adaptive_specs_`` / ``auto_chains_``), and returns a list of well-formed extra
+:class:`CompositeSpec` objects the caller appends to ``kept_specs``.
 
 Flag discipline (CRITICAL)
 --------------------------
-``auto_chain_discovery_enabled`` defaults ``True`` (test-confirmed business value); ``region_adaptive_enabled`` defaults
-``False`` (committed-but-rejected prototype, kept behind the flag). Interaction bases are no longer a step here: they are
-added as base candidates before screening (``_interaction_specs``). With both flags ``False`` this function is a flag-gated no-op: it
-returns an empty list and sets each artefact attribute to its empty default, so
-the discovered ``specs_`` / ``report_`` are byte-identical to the pre-hook flow.
+``auto_chain_discovery_enabled`` defaults ``True`` (test-confirmed business value); ``region_adaptive_enabled`` defaults ``False`` (committed-but-rejected
+prototype, kept behind the flag). Interaction bases are no longer a step here: they are added as base candidates before screening (``_interaction_specs``). With
+both flags ``False`` this function is a flag-gated no-op: it returns an empty list and sets each artefact attribute to its empty default, so the discovered
+``specs_`` / ``report_`` are byte-identical to the pre-hook flow.
 
 Leakage / RAM discipline (CRITICAL)
 -----------------------------------
-Every step reads only ``train_idx`` rows via the narrow ``_extract_column_array``
-column pull (one ndarray per column, never a whole-frame copy) and a bounded
-``mi_sample_n`` screening sample. The auto-chain CV / region OOF splits are
-internal to the helpers (train-only by construction). No test/val row is read.
+Every step reads only ``train_idx`` rows via the narrow ``_extract_column_array`` column pull (one ndarray per column, never a whole-frame copy) and a bounded
+``mi_sample_n`` screening sample. The auto-chain CV / region OOF splits are internal to the helpers (train-only by construction). No test/val row is read.
 """
 from __future__ import annotations
 
@@ -57,12 +47,9 @@ def _run_region_adaptive(
 ) -> list[Any]:
     """Fit a :class:`RegionAdaptiveSpec` per kept single-base residual spec.
 
-    Region-adaptive needs ONE base column, so it runs only on specs that carry a
-    single base (``requires_base`` transforms with no multi-base extras). The
-    rich :class:`RegionAdaptiveSpec` objects are returned for the caller to stash
-    on ``region_adaptive_specs_``; they are NOT appended to ``specs_`` (their
-    forward/inverse signature differs from the registry ``Transform`` contract
-    ``iter_transform`` consumes).
+    Region-adaptive needs ONE base column, so it runs only on specs that carry a single base (``requires_base`` transforms with no multi-base extras). The rich
+    :class:`RegionAdaptiveSpec` objects are returned for the caller to stash on ``region_adaptive_specs_``; they are NOT appended to ``specs_`` (their
+    forward/inverse signature differs from the registry ``Transform`` contract ``iter_transform`` consumes).
     """
     k = int(getattr(self.config, "region_adaptive_k", 4))
     rs = int(self.config.random_state)
@@ -95,9 +82,8 @@ def _run_region_adaptive(
             )
             return None
 
-    # Per-base fits are independent; parallelise across physical cores (threading backend -- the
-    # tiny RegionAdaptive fits release the GIL). joblib preserves input order, so ``out`` matches
-    # the serial order. Mutation-free workers: results are reduced on the main thread.
+    # Per-base fits are independent; parallelise across physical cores (threading backend -- the tiny RegionAdaptive fits release the GIL). joblib preserves input
+    # order, so ``out`` matches the serial order. Mutation-free workers: results are reduced on the main thread.
     n_jobs = min(len(bases), cpu_count_physical())
     if n_jobs > 1:
         from joblib import Parallel, delayed
@@ -122,9 +108,8 @@ def _run_auto_chain(
 
     Runs per distinct single base among the kept residual specs. A winning
     :class:`ChainCandidate` carries a real composed ``Transform``; we register it
-    into ``_TRANSFORMS_REGISTRY`` (so ``iter_transform`` / downstream
-    ``get_transform`` resolve it) and emit a well-formed :class:`CompositeSpec`
-    the caller appends to ``kept_specs``.
+    into ``_TRANSFORMS_REGISTRY`` (so ``iter_transform`` / downstream ``get_transform`` resolve it) and emit a well-formed :class:`CompositeSpec` the caller appends
+    to ``kept_specs``.
     """
     res_names = sorted({s.transform_name for s in kept_specs if s.transform_name in ("linear_residual", "monotonic_residual")})
     if not res_names:
@@ -141,9 +126,8 @@ def _run_auto_chain(
     feat_cols = [c for c in usable_features if c != target_col]
     if not feat_cols:
         return []
-    # The chain search is tiny-model CV, the same work the tiny rerank does, so it gets the same row budget
-    # (``tiny_model_sample_n``) instead of the larger MI screen sample: 12 transforms x cv_folds fits per base scale
-    # linearly with rows, and the MI sample is sized for MI, not for 100+ GBM fits.
+    # The chain search is tiny-model CV, the same work the tiny rerank does, so it gets the same row budget (``tiny_model_sample_n``) instead of the larger MI screen
+    # sample: 12 transforms x cv_folds fits per base scale linearly with rows, and the MI sample is sized for MI, not for 100+ GBM fits.
     tiny_n = int(getattr(self.config, "tiny_model_sample_n", 20000) or 0)
     if 0 < tiny_n < screen_idx.size:
         keep = np.sort(np.random.default_rng(int(self.config.random_state)).choice(screen_idx.size, size=tiny_n, replace=False))
@@ -158,11 +142,9 @@ def _run_auto_chain(
     _chain_time_aware = _t_order is not None
     _g_full = getattr(self, "_group_ids_for_rerank", None)
     _chain_groups = np.asarray(_g_full)[screen_idx] if _g_full is not None and shape_of(_g_full)[0] > int(np.max(screen_idx, initial=-1)) else None
-    # Build the screen-sample feature matrix ONCE (per-column pull from the Polars/pandas frame),
-    # then derive each base's "all features except this base" matrix via np.delete on the in-RAM
-    # matrix -- bit-identical to a per-base ``column_stack`` of ``feat_cols`` minus the base (the
-    # surviving column order is preserved), but it re-gathers ~400 columns from the frame ONCE
-    # instead of once per base.
+    # Build the screen-sample feature matrix ONCE (per-column pull from the Polars/pandas frame), then derive each base's "all features except this base" matrix via
+    # np.delete on the in-RAM matrix -- bit-identical to a per-base ``column_stack`` of ``feat_cols`` minus the base (the surviving column order is preserved), but it
+    # re-gathers ~400 columns from the frame ONCE instead of once per base.
     x_full = np.column_stack([_extract_column_array(df, c, rows=screen_idx) for c in feat_cols])
     col_index = {c: i for i, c in enumerate(feat_cols)}
 
@@ -201,9 +183,8 @@ def _run_auto_chain(
             )
             return base_col, []
 
-    # Per-base chain searches are independent (``discover_chains`` is serial internally); run them
-    # across physical cores. Workers stay mutation-free -- registry / provenance / diag writes all
-    # happen on the main thread below so the shared ``_TRANSFORMS_REGISTRY`` is never raced.
+    # Per-base chain searches are independent (``discover_chains`` is serial internally); run them across physical cores. Workers stay mutation-free -- registry /
+    # provenance / diag writes all happen on the main thread below so the shared ``_TRANSFORMS_REGISTRY`` is never raced.
     n_jobs = min(len(bases), cpu_count_physical())
     # Bases run on n_jobs threads; the tiny-model fits inside each base share the remaining cores. They used to be pinned
     # to one thread each, so a box with more cores than bases left the surplus idle.
@@ -220,9 +201,8 @@ def _run_auto_chain(
     from ..provenance import register_chain_provenance
     for base_col, chains in per_base:
         for cand in chains:
-            # Register the composed transform so name-based lookup resolves it,
-            # plus its provenance so the chain self-describes in reports (and is
-            # not a coverage gap now that auto-chaining is default-ON).
+            # Register the composed transform so name-based lookup resolves it, plus its provenance so the chain self-describes in reports (and is not a coverage gap now that
+            # auto-chaining is default-ON).
             register_transform_if_absent(cand.chain_name, cand.transform)
             register_chain_provenance(cand.chain_name, cand.residual_name, cand.unary_name)
             spec = CompositeSpec(
@@ -263,13 +243,10 @@ def run_optional_discovery_steps(
     * ``region_adaptive_enabled`` -> ``region_adaptive_specs_`` artefact.
     * ``auto_chain_discovery_enabled`` -> appendable chain :class:`CompositeSpec`s.
 
-    With both off this is a no-op returning ``[]`` (and the empty-default
-    artefacts), so the discovered specs are byte-identical to the pre-hook flow.
-    Each step is defensively isolated: a step that raises logs a warning and is
-    skipped, never aborting ``fit``.
+    With both off this is a no-op returning ``[]`` (and the empty-default artefacts), so the discovered specs are byte-identical to the pre-hook flow. Each step is
+    defensively isolated: a step that raises logs a warning and is skipped, never aborting ``fit``.
     """
-    # Empty-default artefacts so attribute access is always safe + the OFF path
-    # is observably a no-op.
+    # Empty-default artefacts so attribute access is always safe + the OFF path is observably a no-op.
     self.region_adaptive_specs_ = []
     self.auto_chains_ = []
     # interaction_bases_ / interaction_base_records_ are set by add_interaction_bases at the start of fit.
@@ -287,8 +264,7 @@ def run_optional_discovery_steps(
     train_idx = np.asarray(train_idx)
     y_full = _extract_column_array(df, target_col)
     y_train = y_full[train_idx]
-    # Build the screen sample once and remember the train-relative offsets so the steps can index ``_auto_base_pool``
-    # (already train-restricted).
+    # Build the screen sample once and remember the train-relative offsets so the steps can index ``_auto_base_pool`` (already train-restricted).
     sample_idx = _sample_indices(
         train_idx.size, config.mi_sample_n, config.random_state,
         strategy=getattr(config, "mi_sample_strategy", 'stratified_quantile'),

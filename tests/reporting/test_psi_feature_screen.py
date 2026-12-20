@@ -1,10 +1,9 @@
 """The PSI heatmap computed every column exactly, then drew 40 of them.
 
-At 1M rows x 200 columns that was 18.6 s of per-bucket histogram sweeps to draw a 40x10 grid, and the
-frames this repo targets are wider still. The ranking now runs on a bounded stratified row sample and only
-the survivors are recomputed on all rows -- so the DRAWN numbers must stay exact, and the drawn feature SET
-must not change. Both are asserted here, along with the trap a naive screen falls into: sampling the head
-of a time-sorted frame shows the screen only the baseline period, where there is no drift to rank on.
+At 1M rows x 200 columns that was 18.6 s of per-bucket histogram sweeps to draw a 40x10 grid, and the frames this repo targets are wider still. The ranking now
+runs on a bounded stratified row sample and only the survivors are recomputed on all rows -- so the DRAWN numbers must stay exact, and the drawn feature SET
+must not change. Both are asserted here, along with the trap a naive screen falls into: sampling the head of a time-sorted frame shows the screen only the
+baseline period, where there is no drift to rank on.
 """
 
 from __future__ import annotations
@@ -110,8 +109,7 @@ def test_non_numeric_columns_are_still_skipped_under_the_screen():
 def test_within_bucket_row_order_does_not_change_any_cell():
     """Rows are gathered in sorted order inside each bucket now; a bucket is a histogram, so that is free.
 
-    If a cell ever became order-sensitive the sort would silently change every drawn number, which is the
-    one thing the speedup is not allowed to do.
+    If a cell ever became order-sensitive the sort would silently change every drawn number, which is the one thing the speedup is not allowed to do.
     """
     x, ts, _ = _frame("broad", n=4000)
     base_names, base_m = _run(x, ts, screen_rows=0)
@@ -153,8 +151,7 @@ def test_bin_counting_matches_numpy_histogram_including_values_sitting_on_an_edg
 
     ``np.histogram`` sorts the whole slice when the bin edges are not uniform, and quantile edges never are,
     so a full sort ran per (feature, bucket) cell. The replacement is only allowed if it counts identically:
-    histogram's bins are half-open with the last one closed, which is what makes a value landing exactly on
-    an interior edge the case worth pinning.
+    histogram's bins are half-open with the last one closed, which is what makes a value landing exactly on an interior edge the case worth pinning.
     """
     from mlframe.reporting.charts.drift import _binned_proportions, _quantile_edges
 

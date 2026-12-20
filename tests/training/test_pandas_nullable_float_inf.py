@@ -1,15 +1,11 @@
 """Sensor: pandas nullable Float dtype (pd.Float32Dtype / Float64Dtype) inf values
-must be scrubbed by _process_special_values and detected by _frame_contains_inf,
-matching the polars cs.float() behavior.
+must be scrubbed by _process_special_values and detected by _frame_contains_inf, matching the polars cs.float() behavior.
 
-Pre-fix shape: both functions used ``select_dtypes(include="floating")`` which
-silently SKIPPED pandas nullable Float ExtensionDtype columns (those are
-ExtensionDtype, not legacy np.floating). Inf values in pd.Float64 columns slipped
-past the diagnostic + the scrub + the loud-fail check, and crashed XGB / HGB
+Pre-fix shape: both functions used ``select_dtypes(include="floating")`` which silently SKIPPED pandas nullable Float ExtensionDtype columns (those are
+ExtensionDtype, not legacy np.floating). Inf values in pd.Float64 columns slipped past the diagnostic + the scrub + the loud-fail check, and crashed XGB / HGB
 downstream in C++ with no log line pointing back.
 
-Post-fix: _pandas_float_like_columns helper covers both legacy numpy and pandas
-nullable extension Float dtypes, mirroring polars cs.float().
+Post-fix: _pandas_float_like_columns helper covers both legacy numpy and pandas nullable extension Float dtypes, mirroring polars cs.float().
 """
 
 from __future__ import annotations

@@ -2,22 +2,15 @@
 
 Phase additions 2026-05-07:
 
-- ``Linear`` multi_class kwarg fix: sklearn 1.7 deprecated and 1.8
-  removed ``multi_class``. Helper must NOT include it. Test verifies
-  the helper output + a smoke fit doesn't crash on sklearn 1.8.
-- ``NGBoost`` multiclass via ``Dist=k_categorical(K)``: trainer now
-  picks the right Dist instead of the default Bernoulli (which crashed
-  on K>2). Test fits 3-class NGBClassifier and asserts the fitted
-  model's Dist is a Categorical.
-- ``RecurrentModel`` A+B: multiclass + multilabel native via
-  ``task_type='multilabel'`` switch. Tests exercise both via
-  ``RecurrentClassifierWrapper`` directly (smoke -- no full suite,
-  the suite path requires sequence_columns config which is its own
-  thing).
+- ``Linear`` multi_class kwarg fix: sklearn 1.7 deprecated and 1.8 removed ``multi_class``. Helper must NOT include it. Test verifies the helper output + a
+  smoke fit doesn't crash on sklearn 1.8.
+- ``NGBoost`` multiclass via ``Dist=k_categorical(K)``: trainer now picks the right Dist instead of the default Bernoulli (which crashed on K>2). Test fits
+  3-class NGBClassifier and asserts the fitted model's Dist is a Categorical.
+- ``RecurrentModel`` A+B: multiclass + multilabel native via ``task_type='multilabel'`` switch. Tests exercise both via ``RecurrentClassifierWrapper`` directly
+  (smoke -- no full suite, the suite path requires sequence_columns config which is its own thing).
 
-LTR for Recurrent is deferred (group-aware sequence batching is its
-own epic). RidgeClassifier multilabel is documented as deferred
-(``predict_proba`` missing -- eval pipeline assumes it).
+LTR for Recurrent is deferred (group-aware sequence batching is its own epic). RidgeClassifier multilabel is documented as deferred (``predict_proba`` missing
+-- eval pipeline assumes it).
 """
 
 from __future__ import annotations
@@ -34,8 +27,7 @@ import pytest
 
 
 class TestLinearMultiClassKwargFix:
-    """``_classif_objective_kwargs('linear', MULTICLASS, K)`` must NOT
-    include ``multi_class`` (removed from LogisticRegression in 1.8)."""
+    """``_classif_objective_kwargs('linear', MULTICLASS, K)`` must NOT include ``multi_class`` (removed from LogisticRegression in 1.8)."""
 
     def test_helper_output_excludes_multi_class(self):
         """Helper output excludes multi class."""
@@ -72,14 +64,12 @@ class TestLinearMultiClassKwargFix:
             TargetTypes.MULTICLASS_CLASSIFICATION,
             4,
         )
-        # Would have crashed pre-fix with TypeError: got an unexpected
-        # keyword argument 'multi_class'.
+        # Would have crashed pre-fix with TypeError: got an unexpected keyword argument 'multi_class'.
         lr = LogisticRegression(**out, max_iter=10)
         assert lr.solver == "lbfgs"
 
     def test_linear_multiclass_via_suite_smoke(self):
-        """End-to-end: linear+multiclass through the suite produces a
-        fitted LR that auto-detects K classes."""
+        """End-to-end: linear+multiclass through the suite produces a fitted LR that auto-detects K classes."""
         from mlframe.training import train_mlframe_models_suite, TargetTypes
         from tests.training.shared import SimpleFeaturesAndTargetsExtractor
 
@@ -118,8 +108,7 @@ pytest.importorskip("ngboost")
 
 
 class TestNGBoostMulticlass:
-    """``NGBClassifier`` defaults to ``Dist=Bernoulli`` (binary only).
-    For multiclass the trainer must inject ``Dist=k_categorical(K)``."""
+    """``NGBClassifier`` defaults to ``Dist=Bernoulli`` (binary only). For multiclass the trainer must inject ``Dist=k_categorical(K)``."""
 
     def test_ngb_fit_with_k_categorical_works_directly(self):
         """Sanity: NGBoost itself accepts k_categorical(3) for K=3 y."""
@@ -137,8 +126,7 @@ class TestNGBoostMulticlass:
         assert np.allclose(proba.sum(axis=1), 1, atol=1e-5)
 
     def test_ngb_default_dist_crashes_on_K3(self):
-        """Regression-guard: confirms the bug we're fixing exists in NGB
-        when defaults are kept."""
+        """Regression-guard: confirms the bug we're fixing exists in NGB when defaults are kept."""
         from ngboost import NGBClassifier
 
         rng = np.random.default_rng(42)
@@ -179,8 +167,7 @@ class TestNGBoostMulticlass:
                 verbose=0,
             )
 
-        # Drill into the fitted model + check Dist is Categorical.
-        # k_categorical(K) builds a closure-scoped class named 'Categorical'.
+        # Drill into the fitted model + check Dist is Categorical. k_categorical(K) builds a closure-scoped class named 'Categorical'.
         dist_names = [
             ns.model.Dist.__name__
             for target_models in models.values()
@@ -215,17 +202,15 @@ class TestRecurrentStrategyFlags:
         assert RecurrentModelStrategy().supports_native_multilabel is True
 
     def test_does_not_support_native_ranking(self):
-        """LTR for recurrent is deferred (group-aware sequence
-        batching is non-trivial)."""
+        """LTR for recurrent is deferred (group-aware sequence batching is non-trivial)."""
         from mlframe.training.strategies import RecurrentModelStrategy
 
         assert RecurrentModelStrategy().supports_native_ranking is False
 
 
 class TestRecurrentMultilabelDispatch:
-    """``RecurrentModelStrategy.get_classif_objective_kwargs`` returns
-    ``task_type='multilabel'`` for multilabel target -- consumed by
-    RecurrentTorchModel to switch loss + activation."""
+    """``RecurrentModelStrategy.get_classif_objective_kwargs`` returns ``task_type='multilabel'`` for multilabel target -- consumed by RecurrentTorchModel to switch
+    loss + activation."""
 
     def test_multilabel_returns_task_type_kwarg(self):
         """Multilabel returns task type kwarg."""
@@ -253,8 +238,7 @@ class TestRecurrentMultilabelEndToEnd:
     rejects 2-D y; switches to multilabel (sigmoid + BCE) under the hood."""
 
     def test_2d_y_no_longer_raises_not_implemented(self):
-        """Pre-2026-05-07 the wrapper raised NotImplementedError on 2-D y.
-        Now it should fit (smoke -- correctness covered by lower tests)."""
+        """Pre-2026-05-07 the wrapper raised NotImplementedError on 2-D y. Now it should fit (smoke -- correctness covered by lower tests)."""
         from mlframe.training.neural.recurrent import (
             RecurrentClassifierWrapper,
             RecurrentConfig,
@@ -282,8 +266,7 @@ class TestRecurrentMultilabelEndToEnd:
         wrapper = RecurrentClassifierWrapper(config=cfg)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            # Provide eval_set so OneCycleLR's estimated_stepping_batches > 0.
-            # Should NOT raise; pre-fix: NotImplementedError.
+            # Provide eval_set so OneCycleLR's estimated_stepping_batches > 0. Should NOT raise; pre-fix: NotImplementedError.
             wrapper.fit(
                 features=X[:300],
                 sequences=None,
@@ -295,8 +278,7 @@ class TestRecurrentMultilabelEndToEnd:
         assert wrapper._n_labels == 3
 
     def test_predict_proba_returns_per_label_sigmoid(self):
-        """For multilabel, predict_proba returns (N, K) sigmoid probs
-        (each in [0, 1] independently; rows do NOT sum to 1)."""
+        """For multilabel, predict_proba returns (N, K) sigmoid probs (each in [0, 1] independently; rows do NOT sum to 1)."""
         from mlframe.training.neural.recurrent import (
             RecurrentClassifierWrapper,
             RecurrentConfig,
@@ -333,7 +315,6 @@ class TestRecurrentMultilabelEndToEnd:
             probs = wrapper.predict_proba(features=X[:5], sequences=None)
         assert probs.shape == (5, 3)
         assert (probs >= 0.0).all() and (probs <= 1.0).all()
-        # Multilabel: rows should NOT sum to 1 (independent labels).
-        # Allow some leeway if model is ill-trained (accept any value not exactly 1).
-        # Just verify they're not the softmax shape.
+        # Multilabel: rows should NOT sum to 1 (independent labels). Allow some leeway if model is ill-trained (accept any value not exactly 1). Just verify they're not
+        # the softmax shape.
         assert not np.allclose(probs.sum(axis=1), 1.0, atol=0.05), f"Multilabel rows sum to ~1 -- looks like softmax not sigmoid: {probs.sum(axis=1)}"

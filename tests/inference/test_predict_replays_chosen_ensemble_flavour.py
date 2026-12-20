@@ -1,9 +1,8 @@
 """Wave-2 predict-path parity Fix 3: replay the chosen ensemble flavour at predict time.
 
-Pre-fix ``predict_mlframe_models_suite`` / ``predict_from_models`` hard-coded ``np.mean(np.stack(all_probs))`` to
-combine per-model probability arrays, ignoring the flavour that won ``compare_ensembles`` at training time. Now
-finalize_suite stamps ``metadata['ensembles_chosen'][target_type][target_name] = flavour`` and the predict path
-reads the dict, calling the right combine (arithm / harm / median / geo / quad / rrf / qube) per target slot.
+Pre-fix ``predict_mlframe_models_suite`` / ``predict_from_models`` hard-coded ``np.mean(np.stack(all_probs))`` to combine per-model probability arrays, ignoring
+the flavour that won ``compare_ensembles`` at training time. Now finalize_suite stamps ``metadata['ensembles_chosen'][target_type][target_name] = flavour`` and
+the predict path reads the dict, calling the right combine (arithm / harm / median / geo / quad / rrf / qube) per target slot.
 """
 
 from __future__ import annotations

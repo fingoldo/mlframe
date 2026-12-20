@@ -9,9 +9,8 @@ Two scenes are profiled (representative + tiny):
     B) n=300,  p=12  (4 informative + 8 noise),  LightGBM 20-tree binary, importance_measure='shap', n_trials=15
 
 Goal: isolate the mlframe-SIDE per-trial work from the (intrinsic, un-optimisable here) booster .fit + TreeSHAP
-cost. The dominant wall is third-party (LightGBM .fit + shap TreeExplainer), per the explain() perf note. This
-harness ranks ONLY the mlframe-side hotspots: shadow construction, hit counting, history accumulation, the
-binomial test, and any per-trial DataFrame rebuild / concat.
+cost. The dominant wall is third-party (LightGBM .fit + shap TreeExplainer), per the explain() perf note. This harness ranks ONLY the mlframe-side hotspots:
+shadow construction, hit counting, history accumulation, the binomial test, and any per-trial DataFrame rebuild / concat.
 
 VERDICT -- NO ACTIONABLE SPEEDUP (measured 2026-06-11, store-python 3.14, shap 0.52, lgbm 4.6):
 
@@ -32,15 +31,12 @@ Top mlframe-side hotspots (by own tottime, scene A):
       TOTAL across all 25 trials, i.e. <50us/call: pure cProfile attribution noise per the CLAUDE.md <1ms rule.)
 
 Why the hottest mlframe kernel (create_shadow_features) is NOT optimisable further here:
-  - It already runs the homogeneous-numeric FAST PATH (verified: all-float64 frame -> ``to_numpy()`` 2-D view +
-    per-column ``_rng.permutation`` into a same-dtype buffer). Warm isolated microbench = 0.75 ms/call, BELOW the
-    1ms attribution-noise floor.
-  - The per-column permutation loop MUST stay column-by-column to keep the RNG stream bit-identical: a single
-    whole-array vectorised shuffle would change which permutation each column receives -> different shadow values
-    -> different hits -> SELECTION-ALTERING. Explicitly forbidden.
-  - The ``pd.concat([self.X, self.X_shadow])`` builds ``X_boruta``, which the surrogate ``model.fit`` and
-    TreeExplainer both consume in full -- no discarded output to prune (per the "audit hot kernels for wasted
-    per-call work" rule, the caller uses the entire output).
+  - It already runs the homogeneous-numeric FAST PATH (verified: all-float64 frame -> ``to_numpy()`` 2-D view + per-column ``_rng.permutation`` into a same-dtype
+    buffer). Warm isolated microbench = 0.75 ms/call, BELOW the 1ms attribution-noise floor.
+  - The per-column permutation loop MUST stay column-by-column to keep the RNG stream bit-identical: a single whole-array vectorised shuffle would change which
+    permutation each column receives -> different shadow values -> different hits -> SELECTION-ALTERING. Explicitly forbidden.
+  - The ``pd.concat([self.X, self.X_shadow])`` builds ``X_boruta``, which the surrogate ``model.fit`` and TreeExplainer both consume in full -- no discarded
+    output to prune (per the "audit hot kernels for wasted per-call work" rule, the caller uses the entire output).
 
 Bit-identity sanity: full fit is run-to-run bit-identical (selected set + hit vector) on seeds 0 and 7 (n_sel 6
 and 9 respectively), confirming the profiled path is deterministic and any future optimisation has a stable golden.

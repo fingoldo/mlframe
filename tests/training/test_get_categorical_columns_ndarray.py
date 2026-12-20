@@ -1,10 +1,8 @@
 """Regression: ``get_categorical_columns`` must not crash on a bare ndarray input.
 
-Pre-fix (fuzz c0097_c88d18a0), the pandas branch had no ``isinstance(df, pd.DataFrame)`` guard --
-it unconditionally called ``df.select_dtypes(...)`` whenever ``df`` was not a polars DataFrame. A
-pre_pipeline that outputs numpy (sklearn's default array output) reaches ``run_confidence_analysis``
-with a transformed ndarray test split, and ``get_categorical_columns(ndarray, ...)`` raised
-``AttributeError: 'numpy.ndarray' object has no attribute 'select_dtypes'``.
+Pre-fix (fuzz c0097_c88d18a0), the pandas branch had no ``isinstance(df, pd.DataFrame)`` guard -- it unconditionally called ``df.select_dtypes(...)`` whenever
+``df`` was not a polars DataFrame. A pre_pipeline that outputs numpy (sklearn's default array output) reaches ``run_confidence_analysis`` with a transformed
+ndarray test split, and ``get_categorical_columns(ndarray, ...)`` raised ``AttributeError: 'numpy.ndarray' object has no attribute 'select_dtypes'``.
 
 A bare ndarray has no column names/dtypes to inspect, so the fix returns an empty list rather than
 crashing -- matching the function's job (categorical COLUMN NAMES; an ndarray has none).

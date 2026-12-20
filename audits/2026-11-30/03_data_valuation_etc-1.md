@@ -81,3 +81,36 @@ Scope: all 73 files of manifest `03_data_valuation_etc-1.txt` (data_valuation pa
 - 03-F15: FIXED. Added _validated_stratify (asarray, ravel, length check, ValueError). It runs eagerly in bootstrap_auc_brier_ll_ece_batch and again in _iter_resample_idx_chunks. Tests: test_fused_bundle_degraded_rule_and_stratify_validation
 
 - 03-F16: FIXED. Added _mean_pairwise_distance (chunked scipy cdist) in place of the (n,m,d) broadcasts in _energy_distance and _build_joint_ctx. The warning now also fires when n*m*d exceeds 400M. Tests: test_energy_distance_matches_broadcast_and_chunks
+
+- 03-F17: FIXED. adversarial_validator.prune_drift_features: after the loop, if the last iteration dropped features, re-run adversarial_auc on the survivors so pruning_final_auc_ describes remaining_features_; removed the no-op for/else. Tests: tests/evaluation/test_evaluation_small_correctness_fixes.py
+
+- 03-F18: FIXED. bootstrap_metric docstring corrected: warning when failures exceed n_bootstrap//4, CI over survivors, no widening on the single-metric path.
+
+- 03-F19: FIXED. expanding_window_leakage leak_tolerance docstring and the comment in _leak_verdict now describe the 2% relative-to-honest-score rule (fold spread, then 0.02, as fallbacks).
+
+- 03-F20: FIXED. imputation_sensitivity_check docstring for shift_risk_z_threshold now says the z-score uses mean/std over all variants including the scored one (+/-0.707 for two).
+
+- 03-F21: FIXED. leak_scan output sorted by max(/correlation/,/missing_correlation/) descending (stable, NaN last); docstring updated. Tests: tests/evaluation/test_evaluation_small_correctness_fixes.py
+
+- 03-F22: FIXED. early_stopping._fit_warm: for n_attr=='max_iter' each refit gets only the increment (n - prev_n); n_estimators keeps the running total. Tests: tests/estimators/test_early_stopping_warm_start_increment.py
+
+- 03-F23: FIXED. create_dummy_lagged_predictions rejects lag<1 with ValueError and drops the NaN/cval branch; the old test pinning negative-lag NaN fill was replaced by a rejection test. Tests: tests/estimators/test_custom_bugfixes.py
+
+- 03-F24: FIXED. ll_per_row casts non-float predictions to float64 before np.finfo, matching fast_log_loss. Tests: tests/evaluation/test_evaluation_small_correctness_fixes.py
+
+- 03-F25: FIXED. adversarial_feature_audit builds a params copy with setdefault('random_state', split_seed) so a caller's random_state no longer collides. Tests: tests/evaluation/test_evaluation_small_correctness_fixes.py
+
+- 03-F26: FIXED. _mc_sampling GPU-resident fallback now logs via log_throttle at WARNING with exception type before the host path. Tests: tests/data_valuation/test_valuation_weights_and_propagation.py
+
+- 03-F27: FIXED. _weights rank mode uses scipy rankdata(method='average') so ties share one weight. Tests: tests/data_valuation/test_valuation_weights_and_propagation.py
+
+- 03-F28: FIXED. bench_bootstrap_metrics_driver gained bench_fused (bootstrap_auc_brier_ll_ece_batch with ECE) timed and compared against the fallback in main; docstring updated. Tests: none (bench script)
+
+- 03-F29: FIXED. bench_stratify_groups_cache docstring no longer claims a with/without-cache comparison; states only the uncached wall is timed.
+
+- 03-F30: FIXED. reports.py: calibration title falls back to the class index when display_labels is shorter; get_predicted_classes uses np.asarray(y_test_test) instead of .values. Tests: tests/evaluation/test_evaluation_small_correctness_fixes.py
+
+- 03-F31: FIXED. evaluate_estimators gained random_state (default None, unchanged behaviour) threaded into _evaluate_estimator_block for both GroupShuffleSplit and train_test_split. Tests: none (existing reports tests not run; plumbing only)
+
+
+- 03-F32: FIXED. Resolved without an owner decision. The fused kernels now take an ll_eps argument, computed once by _prediction_log_loss_eps(p_pos) as finfo(prediction dtype).eps. It is used in the kernels, the point log-loss and the BCa jackknife clip, so float32 inputs match fast_log_loss. The module constant _LOG_LOSS_EPS_F64 was removed and the divergence docstring replaced. Tests: tests/evaluation/test_bootstrap_fused_log_loss_eps_dtype.py

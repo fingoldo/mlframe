@@ -122,9 +122,8 @@ def test_wmape_handles_zero_y():
 
 def test_wmape_mixed_dtypes_bit_equivalent():
     """iter596: fast_wmape dropped the unconditional ``dtype=np.float64``
-    cast. Bit-equivalence must hold across the dtype pairs that appear in
-    regression reporting: (int targets, float64 preds), (float64, float32),
-    and the pure float64 baseline."""
+    cast. Bit-equivalence must hold across the dtype pairs that appear in regression reporting: (int targets, float64 preds), (float64, float32), and the pure
+    float64 baseline."""
     rng = np.random.default_rng(20260530)
     n = 25_000
     y_int = rng.integers(1, 100, size=n, dtype=np.int64)
@@ -212,9 +211,8 @@ def test_nse_constant_y_true_matches_sklearn_r2_convention():
 
 def test_iter607_pearson_corr_mixed_dtypes_bit_equivalent():
     """iter607: fast_pearson_corr dropped the unconditional
-    ``dtype=np.float64`` cast. Pin bit-equivalence across the dtype
-    pairs that appear in regression reporting (fired from
-    ``fast_regression_metrics_block_extended`` per c0013 profile)."""
+    ``dtype=np.float64`` cast. Pin bit-equivalence across the dtype pairs that appear in regression reporting (fired from ``fast_regression_metrics_block_extended``
+    per c0013 profile)."""
     from mlframe.metrics.regression._regression_extras import fast_pearson_corr
     from scipy.stats import pearsonr
 
@@ -241,8 +239,7 @@ def test_iter607_pearson_corr_mixed_dtypes_bit_equivalent():
 
 def test_iter606_explained_variance_mixed_dtypes_bit_equivalent():
     """iter606: fast_explained_variance dropped the unconditional
-    ``dtype=np.float64`` cast. Pin bit-equivalence across the dtype
-    pairs that appear in regression reporting."""
+    ``dtype=np.float64`` cast. Pin bit-equivalence across the dtype pairs that appear in regression reporting."""
     from mlframe.metrics.regression._regression_extras import fast_explained_variance
     from sklearn.metrics import explained_variance_score
 
@@ -268,10 +265,8 @@ def test_iter606_explained_variance_mixed_dtypes_bit_equivalent():
 
 
 def test_iter597_mbe_nse_mixed_dtypes_bit_equivalent():
-    """iter597 dropped the unconditional ``dtype=np.float64`` cast in
-    ``fast_mean_bias_error`` and ``fast_nash_sutcliffe``. Pin bit-
-    equivalence across the dtype pairs that fire in regression
-    reporting paths."""
+    """iter597 dropped the unconditional ``dtype=np.float64`` cast in ``fast_mean_bias_error`` and ``fast_nash_sutcliffe``. Pin bit-equivalence across the dtype pairs
+    that fire in regression reporting paths."""
     rng = np.random.default_rng(20260531)
     n = 5_000
     y_int = rng.integers(0, 100, size=n, dtype=np.int64)
@@ -374,12 +369,9 @@ def test_kendall_tau_matches_scipy_small_N():
 
 
 def test_kendall_tau_mid_range_uses_scipy_and_matches_numba_kernel():
-    """For 500 < N <= 5000 the dispatch routes through scipy's O(N log N) merge-
-    sort (the historical N<=5000 threshold mis-attributed a crossover that re-
-    benching on modern scipy / numba put at ~N=400). The scalar return must
-    match the in-process O(N^2) numba kernel to fp tolerance because both
-    implement the same tie-corrected tau-b formula -- pin that equivalence so
-    the threshold cannot silently drift back."""
+    """For 500 < N <= 5000 the dispatch routes through scipy's O(N log N) merge-sort (the historical N<=5000 threshold mis-attributed a crossover that re-benching on
+    modern scipy / numba put at ~N=400). The scalar return must match the in-process O(N^2) numba kernel to fp tolerance because both implement the same
+    tie-corrected tau-b formula -- pin that equivalence so the threshold cannot silently drift back."""
     from scipy.stats import kendalltau
     from mlframe.metrics.regression._regression_extras import _kendall_tau_b_kernel
 
@@ -390,8 +382,7 @@ def test_kendall_tau_mid_range_uses_scipy_and_matches_numba_kernel():
         scipy_val = float(kendalltau(y, p, variant="b").correlation)
         numba_val = float(_kendall_tau_b_kernel(y.astype(np.float64), p.astype(np.float64)))
         dispatched = fast_kendall_tau(y, p)
-        # The dispatched scalar must match scipy (the routed path) exactly,
-        # and the underlying numba kernel must agree with scipy to fp tolerance.
+        # The dispatched scalar must match scipy (the routed path) exactly, and the underlying numba kernel must agree with scipy to fp tolerance.
         assert dispatched == pytest.approx(scipy_val, abs=1e-12)
         assert numba_val == pytest.approx(scipy_val, abs=1e-10), f"numba O(N^2) and scipy O(N log N) disagree at N={N}: numba={numba_val} scipy={scipy_val}"
 
@@ -422,8 +413,7 @@ def test_concordance_index_range():
 
 
 def test_extended_block_matches_individual_metrics():
-    """Each block-emitted scalar must equal its individual-call counterpart
-    to within fp ordering jitter (< 1e-12)."""
+    """Each block-emitted scalar must equal its individual-call counterpart to within fp ordering jitter (< 1e-12)."""
     rng = np.random.default_rng(11)
     N = 5000
     y = rng.standard_normal(N) * 10 + 100
@@ -462,11 +452,9 @@ def test_extended_block_empty_input():
 
 
 def test_extended_block_constant_y():
-    """Constant y, CONSTANT-OFFSET (uniform bias) residual -> R2=0.0 but ExplainedVariance=1.0 -- verified
-    directly against real sklearn.metrics.r2_score/explained_variance_score. R2 uses raw SSE (a constant
-    bias hurts it), EV uses Var(residual) (a perfectly constant residual has zero variance, so EV=1.0
-    regardless of its mean) -- both were previously -inf/NaN here; see F2 in
-    audits/full_audit_2026-07-21/metrics_all.md."""
+    """Constant y, CONSTANT-OFFSET (uniform bias) residual -> R2=0.0 but ExplainedVariance=1.0 -- verified directly against real
+    sklearn.metrics.r2_score/explained_variance_score. R2 uses raw SSE (a constant bias hurts it), EV uses Var(residual) (a perfectly constant residual has zero
+    variance, so EV=1.0 regardless of its mean) -- both were previously -inf/NaN here; see F2 in audits/full_audit_2026-07-21/metrics_all.md."""
     y = np.full(100, 5.0)
     p = np.full(100, 5.5)
     block = fast_regression_metrics_block_extended(y, p)

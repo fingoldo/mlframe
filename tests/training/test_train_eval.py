@@ -131,11 +131,9 @@ class TestOptimizeModelColumnsEdgeCases:
 class TestSelectTarget:
     """Lightweight tests for select_target parameter wiring."""
 
-    # ``select_target`` moved to a sibling ``_train_eval_select_target`` and now LAZILY
-    # imports ``configure_training_params`` from ``.trainer`` per call, so the patch target
-    # is ``trainer`` (the source the lazy import resolves to), not ``train_eval`` itself --
-    # ``train_eval`` no longer imports that name at all, so patching it there raises
-    # AttributeError before the test body even runs.
+    # ``select_target`` moved to a sibling ``_train_eval_select_target`` and now LAZILY imports ``configure_training_params`` from ``.trainer`` per call, so the patch
+    # target is ``trainer`` (the source the lazy import resolves to), not ``train_eval`` itself -- ``train_eval`` no longer imports that name at all, so patching it
+    # there raises AttributeError before the test body even runs.
     @patch("mlframe.training.trainer.configure_training_params")
     def test_regression_appends_mean_to_model_name(self, mock_trainer):
         """Regression appends mean to model name."""

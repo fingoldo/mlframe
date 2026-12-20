@@ -7,9 +7,8 @@ import pytest
 
 
 def test_regression_step_score_escalation_fusion_codes_use_safe_dtype():
-    """Pre-fix: np.empty(..., dtype=self.quantization_dtype) with quantization_dtype=int8 and
-    quantization_nbins=200 wraps discretize_array's widened int16 codes back to negative int8
-    on assignment. Post-fix: both call sites pre-widen via _safe_code_dtype first, so no wraparound.
+    """Pre-fix: np.empty(..., dtype=self.quantization_dtype) with quantization_dtype=int8 and quantization_nbins=200 wraps discretize_array's widened int16 codes back
+    to negative int8 on assignment. Post-fix: both call sites pre-widen via _safe_code_dtype first, so no wraparound.
     """
     from mlframe.feature_selection.filters.discretization import _safe_code_dtype, discretize_array
 
@@ -30,16 +29,14 @@ def test_regression_step_score_escalation_fusion_codes_use_safe_dtype():
     assert (buf[:, 0] >= 0).all(), "safe-dtype buffer must not wrap codes negative"
     np.testing.assert_array_equal(buf[:, 0], widened)
 
-    # Demonstrate the PRE-FIX bug mechanism directly: assigning into a buffer still pinned at the
-    # raw (narrow) dtype silently downcasts and wraps some codes negative.
+    # Demonstrate the PRE-FIX bug mechanism directly: assigning into a buffer still pinned at the raw (narrow) dtype silently downcasts and wraps some codes negative.
     buggy_buf = np.empty(shape=(len(arr), 1), dtype=raw_dtype)
     buggy_buf[:, 0] = widened
     assert (buggy_buf[:, 0] < 0).any(), "sanity check: the narrow-dtype buffer should reproduce the wraparound bug"
 
 
 # ---------------------------------------------------------------------------
-# CORE_CLASS-2 (P1): MRMR.clear_fit_cache() cleared the process-wide _FIT_CACHE
-# with no lock, unlike every other _FIT_CACHE mutation site (guarded by the
+# CORE_CLASS-2 (P1): MRMR.clear_fit_cache() cleared the process-wide _FIT_CACHE with no lock, unlike every other _FIT_CACHE mutation site (guarded by the
 # canonical _MRMR_FIT_CACHE_LOCK). Covered structurally + concurrently in
 # tests/feature_selection/mrmr/caching/test_fit_cache_thread_safety.py
 # (test_clear_fit_cache_holds_the_canonical_lock, test_clear_fit_cache_concurrent_with_in_flight_fits).
@@ -47,18 +44,15 @@ def test_regression_step_score_escalation_fusion_codes_use_safe_dtype():
 
 
 # ---------------------------------------------------------------------------
-# CORE_CLASS-3 (P1): a nested pydantic config (e.g. fast_search_config) is
-# re-applied over the flat ctor kwargs on every __init__ -- including a clone()
-# reconstruction after set_params() changed one of the config's own covered
-# fields, silently reverting it and making sklearn.base.clone() raise RuntimeError.
+# CORE_CLASS-3 (P1): a nested pydantic config (e.g. fast_search_config) is re-applied over the flat ctor kwargs on every __init__ -- including a clone()
+# reconstruction after set_params() changed one of the config's own covered fields, silently reverting it and making sklearn.base.clone() raise RuntimeError.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_evaluate_candidate_baseline_seed_is_reproducible_and_seed_sensitive(monkeypatch):
     """Pre-fix: evaluate_candidate's baseline mi_direct call always used base_seed=0 regardless of
     random_seed, so two different random_seed values produced the IDENTICAL permutation draw. Post-fix:
-    a seed derived from random_seed is threaded through, so different random_seed values produce
-    different (but each individually reproducible) draws.
+    a seed derived from random_seed is threaded through, so different random_seed values produce different (but each individually reproducible) draws.
     """
     import mlframe.feature_selection.filters.evaluation as ev_mod
 
@@ -112,11 +106,10 @@ def test_regression_evaluate_candidate_baseline_seed_is_reproducible_and_seed_se
 
 
 def test_regression_genie_weights_not_uniform_for_differentiated_bias_rates():
-    """Pre-fix: genie_mi_panel's default bias vector was a constant (identical for every estimator),
-    making the (K+2)x(K+2) constraint matrix singular by construction -- confirmed empirically (rank 4 of
-    5, det=0.0, LinAlgError), so genie_weights always fell back to plain uniform averaging (w = [1/K]*K).
-    Post-fix: _genie_default_bias_rate differentiates by estimator-name family, so the constraint system
-    is no longer degenerate and genie_weights returns a genuinely non-uniform solution.
+    """Pre-fix: genie_mi_panel's default bias vector was a constant (identical for every estimator), making the (K+2)x(K+2) constraint matrix singular by construction
+    -- confirmed empirically (rank 4 of 5, det=0.0, LinAlgError), so genie_weights always fell back to plain uniform averaging (w = [1/K]*K). Post-fix:
+    _genie_default_bias_rate differentiates by estimator-name family, so the constraint system is no longer degenerate and genie_weights returns a genuinely
+    non-uniform solution.
     """
     from mlframe.feature_selection.filters._mi_aggregator import _genie_default_bias_rate, genie_weights
 
@@ -157,9 +150,8 @@ def _require_cuda():
 
 @pytest.mark.parametrize("fusion", ["1", "0"])
 def test_regression_grand_fused_pair_mi_threads_random_seed(fusion, monkeypatch):
-    """Pre-fix: grand_fused_pair_mi ignored any caller-supplied seed (hardcoded base_seed=np.uint64(0)), and the fused
-    default path never received one at all. Post-fix: random_seed reaches the permutation null on both the fused
-    (default) and the non-fused path, and 0 remains the default."""
+    """Pre-fix: grand_fused_pair_mi ignored any caller-supplied seed (hardcoded base_seed=np.uint64(0)), and the fused default path never received one at all.
+    Post-fix: random_seed reaches the permutation null on both the fused (default) and the non-fused path, and 0 remains the default."""
     _require_cuda()
     from mlframe.feature_selection.filters import batch_mi_noise_gate_gpu as gate
     from mlframe.feature_selection.filters._gpu_resident_pair_mi import grand_fused_pair_mi
@@ -193,16 +185,14 @@ def test_regression_grand_fused_pair_mi_threads_random_seed(fusion, monkeypatch)
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_B-9 (P2): _env_gpu_default_on reimplemented the CUDA_VISIBLE_DEVICES=""/MLFRAME_DISABLE_GPU=1
-# opt-out check inline instead of calling the shared _gpu_policy.gpu_globally_disabled(), so a future change
-# to the shared policy's semantics would silently not reach this cluster's default-on gates.
+# GPU_INFRA_B-9 (P2): _env_gpu_default_on reimplemented the CUDA_VISIBLE_DEVICES=""/MLFRAME_DISABLE_GPU=1 opt-out check inline instead of calling the shared
+# _gpu_policy.gpu_globally_disabled(), so a future change to the shared policy's semantics would silently not reach this cluster's default-on gates.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_marginal_screen_weighted_differs_from_unweighted():
-    """Pre-fix: no weighted marginal-screen path existed at all. Post-fix: _marginal_screen_weighted
-    produces a genuinely different (correctly weighted) marginal MI than the unweighted screen when
-    weights are non-uniform and correlated with the column's distribution."""
+    """Pre-fix: no weighted marginal-screen path existed at all. Post-fix: _marginal_screen_weighted produces a genuinely different (correctly weighted) marginal MI
+    than the unweighted screen when weights are non-uniform and correlated with the column's distribution."""
     from mlframe.feature_selection.filters.cat_interactions import _marginal_screen_njit, _marginal_screen_weighted
 
     rng = np.random.default_rng(0)
@@ -367,8 +357,7 @@ def test_regression_cat_fe_config_rejects_out_of_range_fields(kwarg, bad_value, 
 
 
 # ---------------------------------------------------------------------------
-# CAT_INTERACTION_A-5 (P2): a mojibake-corrupted comment in cat_interactions.py ("n/30 + 1" preceded by
-# garbled encoding-round-trip bytes instead of "~=").
+# CAT_INTERACTION_A-5 (P2): a mojibake-corrupted comment in cat_interactions.py ("n/30 + 1" preceded by garbled encoding-round-trip bytes instead of "~=").
 # ---------------------------------------------------------------------------
 
 
@@ -387,9 +376,8 @@ def test_regression_cat_num_interaction_fit_docstring_no_false_stratification_cl
 
 
 # ---------------------------------------------------------------------------
-# CAT_INTERACTION_B-1 (P1): generate_rolling_window_agg_features's stats filter accepted "median" but
-# _EXPANDING_STAT_CODE never mapped it -- calling with stats=["median"] raised a bare KeyError instead of
-# computing anything or raising an actionable error.
+# CAT_INTERACTION_B-1 (P1): generate_rolling_window_agg_features's stats filter accepted "median" but _EXPANDING_STAT_CODE never mapped it -- calling with
+# stats=["median"] raised a bare KeyError instead of computing anything or raising an actionable error.
 # ---------------------------------------------------------------------------
 
 
@@ -408,9 +396,8 @@ def test_regression_grouped_agg_nunique_fallback_is_group_scale_not_population_s
     col = next(c for c in enc_df.columns if "nunique" in c)
     real_per_group_values = enc_df[col].unique()
     assert len(real_per_group_values) > 0, "grouped nunique produced no values, so the scale check below would pass vacuously"
-    # The whole-population cardinality (the pre-fix fallback) must NOT appear as a "fallback" value mixed
-    # into an otherwise per-group-scale column -- every observed value should be well below n (real groups
-    # were all seen at fit time here, so this just pins the per-group scale is sane, not degenerate).
+    # The whole-population cardinality (the pre-fix fallback) must NOT appear as a "fallback" value mixed into an otherwise per-group-scale column -- every observed
+    # value should be well below n (real groups were all seen at fit time here, so this just pins the per-group scale is sane, not degenerate).
     assert all(v < n * 0.5 for v in real_per_group_values), f"nunique values not per-group scale: {real_per_group_values}"
 
 
@@ -480,24 +467,21 @@ def test_regression_lagged_diff_replay_honours_entity_scoping():
 
 
 # ---------------------------------------------------------------------------
-# CAT_INTERACTION_B-6 (P2): _auto_detect_group_cols's two-dot `from .._grouped_agg_fe import ...` was the
-# wrong import depth (_grouped_agg_fe.py is a sibling, one dot) and always failed inside a bare except,
-# silently falling through to the correct single-dot import -- masked but dead/misleading code.
+# CAT_INTERACTION_B-6 (P2): _auto_detect_group_cols's two-dot `from .._grouped_agg_fe import ...` was the wrong import depth (_grouped_agg_fe.py is a sibling, one
+# dot) and always failed inside a bare except, silently falling through to the correct single-dot import -- masked but dead/misleading code.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_composite_group_agg_uses_the_shared_detector():
     """Post-fix: the shared group-column detector is actually reached, not silently fallen past.
 
-    The original defect was a `from .._grouped_agg_fe import ...` at the wrong depth (that module is a
-    SIBLING, one dot) sitting inside a bare `except Exception`: it always failed and fell through to the
-    inline cardinality heuristic, so the Layer-87 detector was dead code that looked live.
+    The original defect was a `from .._grouped_agg_fe import ...` at the wrong depth (that module is a SIBLING, one dot) sitting inside a bare `except Exception`:
+    it always failed and fell through to the inline cardinality heuristic, so the Layer-87 detector was dead code that looked live.
 
     This used to be checked by reading `inspect.getsource` for the import lines, which breaks on any
     harmless move of the shared implementation -- and did, when the detector was consolidated into
     `_grouped_coerce_shared`. Substituting the detector and watching for its result tests the thing itself:
-    if the import fails again for any reason, the except swallows it and the inline heuristic answers
-    instead, which this notices.
+    if the import fails again for any reason, the except swallows it and the inline heuristic answers instead, which this notices.
     """
     import mlframe.feature_selection.filters._grouped_coerce_shared as shared
     from mlframe.feature_selection.filters._composite_group_agg_fe import _auto_detect_group_cols
@@ -517,15 +501,13 @@ def test_regression_composite_group_agg_uses_the_shared_detector():
 
 
 # ---------------------------------------------------------------------------
-# FE_PAIRS_CORE-1 (P1): the chunk-pipeline feature runs chunk k+1's production concurrently with the main
-# thread consuming chunk k, and both threads reach into the un-locked _OPERAND_TABLE_CACHE /
-# _PREBUILT_OPERAND_TABLE OrderedDicts for the same transformed_vars object with no lock.
+# FE_PAIRS_CORE-1 (P1): the chunk-pipeline feature runs chunk k+1's production concurrently with the main thread consuming chunk k, and both threads reach into
+# the un-locked _OPERAND_TABLE_CACHE / _PREBUILT_OPERAND_TABLE OrderedDicts for the same transformed_vars object with no lock.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_fe_matrix_io_rejects_duplicate_column_names():
-    """Post-fix: a duplicate column name raises a clear ValueError instead of silently corrupting the
-    round-trip output."""
+    """Post-fix: a duplicate column name raises a clear ValueError instead of silently corrupting the round-trip output."""
 
     from mlframe.feature_selection.filters._fe_matrix_io import FeatureMatrix, from_feature_matrix
 
@@ -548,8 +530,7 @@ def test_regression_fe_matrix_io_rejects_duplicate_column_names():
 
 
 # ---------------------------------------------------------------------------
-# FE_ORCH_BUDGET-4 (P2): three except-Exception blocks in _fe_auto_escalation.py swallowed with no
-# logging, unlike every other exception handler in the same file.
+# FE_ORCH_BUDGET-4 (P2): three except-Exception blocks in _fe_auto_escalation.py swallowed with no logging, unlike every other exception handler in the same file.
 # ---------------------------------------------------------------------------
 
 
@@ -625,8 +606,7 @@ def test_regression_fe_auto_escalation_propose_poly_logs_pair_als_failure(monkey
 
 
 def test_regression_fe_family_budget_sanitizes_cache_key():
-    """Post-fix: a path-traversal-shaped cache_key/fingerprint cannot escape the cache directory --
-    no path separators or ".." segments survive sanitisation."""
+    """Post-fix: a path-traversal-shaped cache_key/fingerprint cannot escape the cache directory -- no path separators or ".." segments survive sanitisation."""
     from mlframe.feature_selection.filters._fe_family_budget import _sanitize_budget_file_key
 
     for bad in ("../../etc/passwd", "..\\..\\windows\\system32\\evil", "/etc/passwd", "a/../../b"):
@@ -637,9 +617,8 @@ def test_regression_fe_family_budget_sanitizes_cache_key():
 
 
 # ---------------------------------------------------------------------------
-# FE_REDUNDANCY_SYNERGY-1 (P1): decide_exhaustive_sweep's CPU-only branch hardcoded
-# _EXHAUSTIVE_CPU_FALLBACK_PAIRS_PER_SEC=2000 with no kernel_tuning_cache lookup at all, unlike the CUDA
-# branch a few lines above it and contrary to the module's own "NEVER hardcoded" docstring claim.
+# FE_REDUNDANCY_SYNERGY-1 (P1): decide_exhaustive_sweep's CPU-only branch hardcoded _EXHAUSTIVE_CPU_FALLBACK_PAIRS_PER_SEC=2000 with no kernel_tuning_cache lookup
+# at all, unlike the CUDA branch a few lines above it and contrary to the module's own "NEVER hardcoded" docstring claim.
 # ---------------------------------------------------------------------------
 
 
@@ -666,9 +645,8 @@ def test_regression_exhaustive_sweep_cpu_branch_uses_ktc(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# FE_REDUNDANCY_SYNERGY-2 (P1): the nested clean-sub-expression anchor builder iterated the CALLER'S FULL
-# raw input-feature-name set (P in the tens of thousands on a wide frame) per engineered survivor, instead
-# of just the raw names actually referenced by that survivor's recipe sub-expressions.
+# FE_REDUNDANCY_SYNERGY-2 (P1): the nested clean-sub-expression anchor builder iterated the CALLER'S FULL raw input-feature-name set (P in the tens of thousands
+# on a wide frame) per engineered survivor, instead of just the raw names actually referenced by that survivor's recipe sub-expressions.
 # ---------------------------------------------------------------------------
 
 
@@ -703,16 +681,14 @@ def test_regression_gbm_split_propensity_exception_is_logged(monkeypatch, caplog
 
 
 # ---------------------------------------------------------------------------
-# MI_GREEDY_RECIPES-1 (P1): greedy_cmi_fe_construct's noise-floor permutation RNG was hardcoded to
-# 0xC011 with no seed parameter at all, correlating the FE admission gate across nominally-independent
-# bootstrap/multi-seed replicates.
+# MI_GREEDY_RECIPES-1 (P1): greedy_cmi_fe_construct's noise-floor permutation RNG was hardcoded to 0xC011 with no seed parameter at all, correlating the FE
+# admission gate across nominally-independent bootstrap/multi-seed replicates.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_greedy_cmi_fe_construct_seed_varies_permutation(monkeypatch):
-    """Pre-fix: rng_floor was always np.random.default_rng(0xC011) regardless of caller. Post-fix: the seed reaches the
-    noise-floor permutation draws, so different seeds give different floors, the same seed reproduces its floors, and the
-    default equals the historical 0xC011."""
+    """Pre-fix: rng_floor was always np.random.default_rng(0xC011) regardless of caller. Post-fix: the seed reaches the noise-floor permutation draws, so different
+    seeds give different floors, the same seed reproduces its floors, and the default equals the historical 0xC011."""
     from mlframe.feature_selection.filters import _mi_greedy_cmi_fe as mod
 
     real_step3 = mod._greedy_cmi_fe_constr_step3_while_st_remaining
@@ -749,8 +725,7 @@ def test_regression_greedy_cmi_fe_construct_seed_varies_permutation(monkeypatch)
 
 
 def test_regression_score_candidates_by_cmi_handles_fractional_y_confined_to_one_bucket():
-    """Direct reproduction: a perfectly-separated fractional y confined to [0,1) must NOT collapse to a
-    degenerate single-class score."""
+    """Direct reproduction: a perfectly-separated fractional y confined to [0,1) must NOT collapse to a degenerate single-class score."""
     import pandas as pd
 
     from mlframe.feature_selection.filters._mi_greedy_cmi_fe import score_candidates_by_cmi
@@ -781,9 +756,8 @@ def test_regression_greedy_cmi_fe_construct_runs_on_fractional_y():
 
 
 # ---------------------------------------------------------------------------
-# MI_GREEDY_RECIPES-3 (P2): the five _grouped_recipes.py builders re-stringified already-canonicalized
-# lookup keys with a bare str(k) instead of canonical_group_token(k), unlike _encoding_recipes.py's
-# builders (the EN-1 fix, never propagated to this sibling file).
+# MI_GREEDY_RECIPES-3 (P2): the five _grouped_recipes.py builders re-stringified already-canonicalized lookup keys with a bare str(k) instead of
+# canonical_group_token(k), unlike _encoding_recipes.py's builders (the EN-1 fix, never propagated to this sibling file).
 # ---------------------------------------------------------------------------
 
 
@@ -828,8 +802,7 @@ def test_regression_fe_batched_mi_docstring_reflects_actual_wiring():
 
 
 # ---------------------------------------------------------------------------
-# MI_GREEDY_RECIPES-8 (P2): build_cluster_aggregate_recipe's flat-extra invariant was a bare `assert`,
-# stripped under -O/PYTHONOPTIMIZE.
+# MI_GREEDY_RECIPES-8 (P2): build_cluster_aggregate_recipe's flat-extra invariant was a bare `assert`, stripped under -O/PYTHONOPTIMIZE.
 # ---------------------------------------------------------------------------
 
 
@@ -869,8 +842,7 @@ def test_regression_compose_pair_fe_rejects_duplicate_feature_names():
 
 
 # ---------------------------------------------------------------------------
-# USABILITY_A-10 (P1) / USABILITY_A-11 (P2): composition.py's per-fold / per-pair exception handlers
-# swallowed ANY exception with zero (or opt-in-only) logging.
+# USABILITY_A-10 (P1) / USABILITY_A-11 (P2): composition.py's per-fold / per-pair exception handlers swallowed ANY exception with zero (or opt-in-only) logging.
 # ---------------------------------------------------------------------------
 
 
@@ -933,8 +905,7 @@ def test_regression_compose_pair_fe_logs_pair_failures_by_default(caplog):
 
 
 # ---------------------------------------------------------------------------
-# USABILITY_A-9 (P2): _rbf_fit / _sigmoid_fit did not guard NaN/Inf on the raw column before
-# np.quantile/np.std, unlike _fourier_fit / _pade_fit.
+# USABILITY_A-9 (P2): _rbf_fit / _sigmoid_fit did not guard NaN/Inf on the raw column before np.quantile/np.std, unlike _fourier_fit / _pade_fit.
 # ---------------------------------------------------------------------------
 
 
@@ -983,14 +954,12 @@ def test_regression_apply_sis_screen_polars_input():
 
 
 # ---------------------------------------------------------------------------
-# USABILITY_B-8 (P2): explain_selection's per-section except-Exception blocks never called logger, even
-# at debug level.
+# USABILITY_B-8 (P2): explain_selection's per-section except-Exception blocks never called logger, even at debug level.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_no_copy_idiom_removed_from_fe_constructors():
-    """Post-fix: none of the 39 audited FE-family files still contain the wasteful
-    `return X.copy(), ...` no-op early-exit idiom."""
+    """Post-fix: none of the 39 audited FE-family files still contain the wasteful `return X.copy(), ...` no-op early-exit idiom."""
     import re
     from pathlib import Path
 
@@ -1009,10 +978,9 @@ def test_regression_no_copy_idiom_removed_from_fe_constructors():
 
 
 # ---------------------------------------------------------------------------
-# X_TEST_COVERAGE_QUALITY-1 (P1): mrmr_audit_2026-07-20's B-4 fix (selection_stability_report's
-# bootstrap seed silently fell back to 0 for any estimator seeded via random_state=) shipped with NO
-# regression test that actually passes random_state= (the existing test file only ever uses
-# random_seed=), so it structurally cannot detect the bug class it claims to guard.
+# X_TEST_COVERAGE_QUALITY-1 (P1): mrmr_audit_2026-07-20's B-4 fix (selection_stability_report's bootstrap seed silently fell back to 0 for any estimator seeded
+# via random_state=) shipped with NO regression test that actually passes random_state= (the existing test file only ever uses random_seed=), so it structurally
+# cannot detect the bug class it claims to guard.
 # ---------------------------------------------------------------------------
 
 

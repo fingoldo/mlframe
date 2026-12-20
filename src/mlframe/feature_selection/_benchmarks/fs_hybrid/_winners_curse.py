@@ -1,19 +1,16 @@
 """The optimism of a selector's own score: what it reported at selection time versus what held up.
 
-Every arm that chooses a subset by maximising something has already used the data twice -- once to pick the
-winner, once to report how good the winner is. The reported number is therefore the maximum of a noisy
-sample, and the maximum of a noisy sample is biased upward. That bias is what "winner's curse" names, and it
+Every arm that chooses a subset by maximising something has already used the data twice -- once to pick the winner, once to report how good the winner is. The
+reported number is therefore the maximum of a noisy sample, and the maximum of a noisy sample is biased upward. That bias is what "winner's curse" names, and it
 is not a small effect for a wrapper searching hundreds of candidate subsets on a few thousand rows.
 
-This module makes it a column rather than a caveat. For every arm that reports its own optimum, the report
-carries `selection_score - honest_holdout`, averaged over seeds. A large positive value means the arm's own
-number cannot be quoted; that indicts the arm's REPORTING, not necessarily its selection, and the two are
+This module makes it a column rather than a caveat. For every arm that reports its own optimum, the report carries `selection_score - honest_holdout`, averaged
+over seeds. A large positive value means the arm's own number cannot be quoted; that indicts the arm's REPORTING, not necessarily its selection, and the two are
 kept separate because an arm can pick well and describe itself badly.
 
-The comparison is only fair when both sides measure the same quantity. An arm whose internal optimum is an
-accuracy while the holdout is an AUC would show a difference that is a unit mismatch, not optimism, so the
-metric is named in the output and an arm whose internal metric is unknown is reported as such rather than
-differenced against whatever happens to be at hand.
+The comparison is only fair when both sides measure the same quantity. An arm whose internal optimum is an accuracy while the holdout is an AUC would show a
+difference that is a unit mismatch, not optimism, so the metric is named in the output and an arm whose internal metric is unknown is reported as such rather
+than differenced against whatever happens to be at hand.
 
 Arms with no reported optimum -- most filters, which never search -- are absent from the table by design.
 Absence here means "did not claim a score", not "was not optimistic".
@@ -67,9 +64,8 @@ def optimism_rows(
 ) -> List[OptimismRow]:
     """Return one row per (scenario, arm) that reported an internal optimum.
 
-    The holdout is read at the arm's SELF-chosen cardinality, because that is the subset whose score the arm
-    reported. Reading it at a matched K would compare the arm's claim about one subset with the performance
-    of a different one.
+    The holdout is read at the arm's SELF-chosen cardinality, because that is the subset whose score the arm reported. Reading it at a matched K would compare the
+    arm's claim about one subset with the performance of a different one.
     """
     paired: Dict[Any, List[Any]] = {}
     for record in records:
@@ -85,9 +81,8 @@ def optimism_rows(
     for (scenario, arm, selection_metric), pairs in sorted(paired.items(), key=lambda item: (item[0][0], item[0][1])):
         claimed = np.asarray([pair[0] for pair in pairs], dtype=np.float64)
         honest = np.asarray([pair[1] for pair in pairs], dtype=np.float64)
-        # Subtracting across a metric mismatch produces a unit error wearing the costume of optimism: this
-        # RFECV scores internally on a probabilistic error while the report reads AUC, and the difference
-        # between the two says nothing about how optimistic the arm was.
+        # Subtracting across a metric mismatch produces a unit error wearing the costume of optimism: this RFECV scores internally on a probabilistic error while the
+        # report reads AUC, and the difference between the two says nothing about how optimistic the arm was.
         comparable = selection_metric is not None and str(selection_metric) == metric
         out.append(
             OptimismRow(

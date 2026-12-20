@@ -20,7 +20,6 @@ On by default since 2026-11-03 (``MLFRAME_FE_STAGE_CONCURRENCY=0`` turns it off)
 from __future__ import annotations
 
 import contextlib
-import copy
 import logging
 import os
 import time
@@ -93,11 +92,17 @@ def memory_allows_concurrency(n_rows: int, n_cols: int) -> bool:
 
 
 def private_copy(estimator: Any) -> Any:
-    """A shallow copy of ``estimator`` whose lists, dicts and sets are copies too, so a stage that mutates them does not touch the original or its siblings."""
-    clone = copy.copy(estimator)
-    for name, value in vars(clone).items():
+    """A shallow copy of ``estimator`` whose lists, dicts and sets are copies too, so a stage that mutates them does not touch the original or its siblings.
+
+    The copy is made from ``__dict__`` directly, not through ``copy.copy``: that route calls ``MRMR.__setstate__``, which injects the legacy-pickle roster (fitted
+    attributes such as ``multioutput_supports_ = None``) into the copy, and the merge back then wrote them onto the fitted estimator as stage results."""
+    cls: Any = type(estimator)
+    clone = cls.__new__(cls)  # not object.__new__: a class with its own C-level __new__ (types.SimpleNamespace) refuses it
+    clone.__dict__.update(vars(estimator))
+    d = clone.__dict__
+    for name, value in list(d.items()):
         if isinstance(value, (list, dict, set)):
-            setattr(clone, name, type(value)(value))
+            d[name] = type(value)(value)  # into ``__dict__`` as the copy above: a property's setter (``degenerate_columns_`` drops a pending pass) is not a copy
     return clone
 
 
@@ -147,7 +152,11 @@ def _appended_since(held: Any, before: list, rebuilt: list) -> list:
     """The items an earlier stage appended to the target's list ``held`` after ``before`` (its value at the start of the wave), left out of ``rebuilt`` (a later stage's own list): without them the rebuild dropped them (AUD23-05)."""
     if not (isinstance(held, list) and _same(held[: len(before)], before)):
         return []
-    return [item for item in held[len(before) :] if not any(_same(item, other) for other in rebuilt)]
+    new = held[len(before) :]
+    if all(isinstance(x, str) for x in new) and all(isinstance(x, str) for x in rebuilt):
+        rebuilt_names = set(rebuilt)  # name lists (the usual case): one hash lookup per item instead of a scan of the rebuilt list
+        return [item for item in new if item not in rebuilt_names]
+    return [item for item in new if not any(_same(item, other) for other in rebuilt)]
 
 
 def _collect_created(created: "dict[str, Any]", name: str, value: Any) -> None:

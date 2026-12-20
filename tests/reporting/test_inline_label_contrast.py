@@ -1,10 +1,8 @@
 """Inline point labels on plotly had neither of matplotlib's two protections.
 
-``colors.auto_text_color`` deliberately picks WHITE for a label sitting on a dark bubble. matplotlib pairs
-that with a contrasting path-effect halo, so the text stays legible when it runs off the fill onto the
-panel. plotly emitted a plain annotation with a fixed upward shift, so that white text landed on the white
-panel background and vanished -- the exact failure auto_text_color exists to prevent, defeated by the
-missing outline.
+``colors.auto_text_color`` deliberately picks WHITE for a label sitting on a dark bubble. matplotlib pairs that with a contrasting path-effect halo, so the text
+stays legible when it runs off the fill onto the panel. plotly emitted a plain annotation with a fixed upward shift, so that white text landed on the white
+panel background and vanished -- the exact failure auto_text_color exists to prevent, defeated by the missing outline.
 
 matplotlib also flips the anchors near a panel edge; plotly used one fixed anchor, so a point in the busy
 bottom-left corner of a reliability diagram had its label clipped by the axis.

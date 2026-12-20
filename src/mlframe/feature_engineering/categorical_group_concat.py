@@ -1,20 +1,16 @@
 """``concat_categorical_group``: build a composite categorical column from multiple raw categorical columns.
 
 Source: 2nd_porto-seguro-safe-driver-prediction.md -- building ``new_ind``/``new_reg``/``new_car`` by
-string-concatenating groups of raw categorical columns, then computing frequency/count encodings of both raw
-and composite categoricals. mlframe already has full frequency/count encoding coverage
-(``feature_selection.filters._count_freq_interaction_fe.frequency_encode_fit``/``count_encode_fit``) -- the
-genuinely missing piece is the CONCATENATOR itself, a standalone precursor step (feed its output into the
-existing frequency encoder) rather than the vectorized ``.str.cat`` pattern currently buried inline inside
-``two_step_target_encode.py``.
+string-concatenating groups of raw categorical columns, then computing frequency/count encodings of both raw and composite categoricals. mlframe already has
+full frequency/count encoding coverage (``feature_selection.filters._count_freq_interaction_fe.frequency_encode_fit``/``count_encode_fit``) -- the genuinely
+missing piece is the CONCATENATOR itself, a standalone precursor step (feed its output into the existing frequency encoder) rather than the vectorized
+``.str.cat`` pattern currently buried inline inside ``two_step_target_encode.py``.
 
 Extension: ``discover_categorical_groups``/``auto_concat_categorical_groups`` -- the base concatenator (and
-the sibling ``categorical_powerset_concat``, which enumerates every subset of a caller-chosen key set) both
-require the caller to already know which columns belong together. Neither proposes the GROUPING itself. This
-extension greedily partitions a whole column pool into groups by growing each group while the composite's
-mutual information with the target keeps improving over the best MI seen so far for that group (seeded at the
-lone column's own marginal MI) -- recovering the same "which specific columns must be combined" decision the
-porto-seguro entry made by hand, for pools too large to hand-pick.
+the sibling ``categorical_powerset_concat``, which enumerates every subset of a caller-chosen key set) both require the caller to already know which columns
+belong together. Neither proposes the GROUPING itself. This extension greedily partitions a whole column pool into groups by growing each group while the
+composite's mutual information with the target keeps improving over the best MI seen so far for that group (seeded at the lone column's own marginal MI) --
+recovering the same "which specific columns must be combined" decision the porto-seguro entry made by hand, for pools too large to hand-pick.
 """
 from __future__ import annotations
 
@@ -65,10 +61,9 @@ def _is_continuous_target(y: np.ndarray) -> bool:
 def _composite_mi_with_target(values: pd.Series, y: np.ndarray, random_state: int) -> float:
     """Mutual information between a (possibly composite) categorical column and the target.
 
-    Uses integer codes rather than raw strings -- the MI estimators need a numeric feature matrix, and
-    ``pd.factorize`` codes preserve the exact partition of rows into levels that MI actually depends on (the
-    numeric code values themselves carry no order the estimator relies on, since ``discrete_features=True``).
-    A continuous target goes to the k-NN (Ross) estimator, equal to ``mutual_info_regression``: ``mutual_info_classif`` refuses it outright.
+    Uses integer codes rather than raw strings -- the MI estimators need a numeric feature matrix, and ``pd.factorize`` codes preserve the exact partition of rows
+    into levels that MI actually depends on (the numeric code values themselves carry no order the estimator relies on, since ``discrete_features=True``). A
+    continuous target goes to the k-NN (Ross) estimator, equal to ``mutual_info_regression``: ``mutual_info_classif`` refuses it outright.
     """
     codes, _ = pd.factorize(values)
     if _is_continuous_target(y):
@@ -107,13 +102,11 @@ def discover_categorical_groups(
 ) -> List[List[str]]:
     """Greedily partition ``columns`` into groups by concatenated-composite MI with ``y``.
 
-    For each still-unassigned column (processed as the group seed, in ``columns`` order), repeatedly adds
-    whichever remaining candidate column maximizes the growing group's concatenated MI with ``y``, stopping a
-    group as soon as no candidate improves on the best MI seen so far for that group by more than
-    ``min_mi_gain`` (the seed's own marginal MI is the group's starting best-MI, so a column that gains
-    nothing from any partner is emitted as its own singleton group). This mirrors, automatically, the manual
-    "which raw columns combine into one meaningful composite" judgment call
-    ``2nd_porto-seguro-safe-driver-prediction.md`` made by hand for a handful of columns.
+    For each still-unassigned column (processed as the group seed, in ``columns`` order), repeatedly adds whichever remaining candidate column maximizes the growing
+    group's concatenated MI with ``y``, stopping a group as soon as no candidate improves on the best MI seen so far for that group by more than ``min_mi_gain``
+    (the seed's own marginal MI is the group's starting best-MI, so a column that gains nothing from any partner is emitted as its own singleton group). This
+    mirrors, automatically, the manual "which raw columns combine into one meaningful composite" judgment call ``2nd_porto-seguro-safe-driver-prediction.md`` made
+    by hand for a handful of columns.
 
     Parameters
     ----------
@@ -130,9 +123,8 @@ def discover_categorical_groups(
         group. ``0.0`` (default) adds no margin beyond the built-in chi-square noise floor (label targets); raise it to require a more
         decisive joint-signal gain before growing a group (guards against accepting noise-level MI wobble).
     max_group_size
-        Cap on how many columns a single group may absorb. ``None`` (default) allows a group to absorb the
-        whole remaining pool. Bounds the O(k^2) worst-case number of trial-composite MI evaluations for a
-        pool of size k.
+        Cap on how many columns a single group may absorb. ``None`` (default) allows a group to absorb the whole remaining pool. Bounds the O(k^2) worst-case number of
+        trial-composite MI evaluations for a pool of size k.
     random_state
         Seed of the estimator's noise (the continuous-target form is a k-NN estimator with a Kraskov noise stream; the label form is deterministic).
 

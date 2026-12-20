@@ -1,18 +1,13 @@
 """biz_value DELTA for ``warp_linear_margin`` -- the monotone-warp tie-break margin.
 
-When two mutually-redundant candidates are strictly-monotone twins (f and g=exp(4 f),
-rank-identical so binned MI / SU tie), DCD keeps exactly one. With
-``warp_tiebreak_prefer_linear=True`` it biases that forced choice toward the more
-linearly-usable leg -- but ONLY when the candidate's linear-usability advantage over the
-anchor strictly exceeds ``warp_linear_margin`` (``_lin_c - _lin_a > margin``).
+When two mutually-redundant candidates are strictly-monotone twins (f and g=exp(4 f), rank-identical so binned MI / SU tie), DCD keeps exactly one. With
+``warp_tiebreak_prefer_linear=True`` it biases that forced choice toward the more linearly-usable leg -- but ONLY when the candidate's linear-usability
+advantage over the anchor strictly exceeds ``warp_linear_margin`` (``_lin_c - _lin_a > margin``).
 
-The sibling test ``test_biz_val_monotone_warp_and_ts_leak.py`` toggles the master flag
-on/off but never exercises the MARGIN value itself. This file pins the margin's
-decision-influencing contract: on the SAME twin pair, a LOW margin lets the linear-usable
-raw f DISPLACE its exp-warp anchor g (the linear downstream recovers the signal), while a
-HIGH margin (above the achievable usability gap) SUPPRESSES the displacement so the
-order-decided g survives. The measured usability gap on this fixture is ~0.84
-(lin(f)~0.98 vs lin(exp(4f))~0.14); floors set with margin around that.
+The sibling test ``test_biz_val_monotone_warp_and_ts_leak.py`` toggles the master flag on/off but never exercises the MARGIN value itself. This file pins the
+margin's decision-influencing contract: on the SAME twin pair, a LOW margin lets the linear-usable raw f DISPLACE its exp-warp anchor g (the linear downstream
+recovers the signal), while a HIGH margin (above the achievable usability gap) SUPPRESSES the displacement so the order-decided g survives. The measured
+usability gap on this fixture is ~0.84 (lin(f)~0.98 vs lin(exp(4f))~0.14); floors set with margin around that.
 """
 
 from __future__ import annotations
@@ -29,9 +24,8 @@ def _binq(x, nb: int = 10):
 
 
 def _setup(margin: float, seed: int = 0, n: int = 3000):
-    """Twin pair g=exp(4 f) with g (idx 0) the already-selected anchor and f (idx 1) the
-    candidate. Returns (state, selected_vars) after running the cluster-member discovery
-    that contains the warp tie-break."""
+    """Twin pair g=exp(4 f) with g (idx 0) the already-selected anchor and f (idx 1) the candidate. Returns (state, selected_vars) after running the cluster-member
+    discovery that contains the warp tie-break."""
     from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
         make_dcd_state,
         discover_cluster_members,

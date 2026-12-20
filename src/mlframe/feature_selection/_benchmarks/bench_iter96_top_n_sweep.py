@@ -1,16 +1,12 @@
 """Iter96 top_n sweep at C3.
 
-Sweep of ``ShapProxiedFS(top_n=...)`` over {20, 16, 12, 8} at C3
-(width=10000, n_rows=10000, n_informative=20, n_redundant=20, snr=8.0, seed=0).
+Sweep of ``ShapProxiedFS(top_n=...)`` over {20, 16, 12, 8} at C3 (width=10000, n_rows=10000, n_informative=20, n_redundant=20, snr=8.0, seed=0).
 
-``top_n`` is the number of candidate subsets the search heuristic forwards for honest
-revalidation. Each candidate gets ``n_revalidation_models`` (default 3) fits, so per-search
-budget is ``top_n * n_models``. iter50 MMR drops near-duplicates from the evaluated set and
-iter77 adaptive early-stops models when the winner is stable: with those guards on, the
-static ceiling top_n=20 (current default 30 reduced to 20 in this bench harness via
-explicit kw) may be too generous. Gate (post-iter95 lessons): chosen subset BIT-IDENTICAL
-across all four OR same recall AND chosen-subset honest_loss within +-5%; revalidation
-wall measurably faster at the smallest value tested.
+``top_n`` is the number of candidate subsets the search heuristic forwards for honest revalidation. Each candidate gets ``n_revalidation_models`` (default 3)
+fits, so per-search budget is ``top_n * n_models``. iter50 MMR drops near-duplicates from the evaluated set and iter77 adaptive early-stops models when the
+winner is stable: with those guards on, the static ceiling top_n=20 (current default 30 reduced to 20 in this bench harness via explicit kw) may be too
+generous. Gate (post-iter95 lessons): chosen subset BIT-IDENTICAL across all four OR same recall AND chosen-subset honest_loss within +-5%; revalidation wall
+measurably faster at the smallest value tested.
 
 Run::
 

@@ -5,12 +5,10 @@ column: `value_counts` returns a Series whose INDEX holds the distinct values, a
 were the data, discarding every count. For a monetary or count column concentrated near zero with a long sparse
 tail -- the shape that motivates having a median at all -- the reported figure lands out in the tail.
 
-Then a memory guard that fails OPEN (a failed size probe set `df_bytes = 0`, which passes the "too big to copy"
-test, so the copy ran on exactly the huge, dtype-unusual frame the guard exists for), a category conversion
-undone by restoring a dtype snapshotted before it, an integer column silently widened to float64 by a capping
-pass that introduces no NaN, an all-zero importance vector presented as a feature ranking, a weighted median
-that materialises one Python float per observation, and a cache eviction that can delete the checksum sidecar of
-the entry it was told to protect.
+Then a memory guard that fails OPEN (a failed size probe set `df_bytes = 0`, which passes the "too big to copy" test, so the copy ran on exactly the huge,
+dtype-unusual frame the guard exists for), a category conversion undone by restoring a dtype snapshotted before it, an integer column silently widened to
+float64 by a capping pass that introduces no NaN, an all-zero importance vector presented as a feature ranking, a weighted median that materialises one Python
+float per observation, and a cache eviction that can delete the checksum sidecar of the entry it was told to protect.
 """
 
 from __future__ import annotations
@@ -53,9 +51,8 @@ class TestTheReportedMedianIsTheColumnsMedian:
         old = float(np.nanmedian(np.asarray(vc.index, dtype=np.float64)))
         assert abs(old - float(np.median(col.to_numpy()))) > 100.0, old
 
-    # `test_the_source_no_longer_medians_the_index` used to sit here. It is redundant: the two siblings above
-    # already drive the property end-to-end -- the weighted median matches the real median, and the unweighted
-    # form (which is what taking the median of the distinct-value index amounts to) is off by more than 100.
+    # `test_the_source_no_longer_medians_the_index` used to sit here. It is redundant: the two siblings above already drive the property end-to-end -- the weighted
+    # median matches the real median, and the unweighted form (which is what taking the median of the distinct-value index amounts to) is off by more than 100.
 
     def test_a_uniform_column_is_unaffected(self):
         """Where every value occurs once, the two forms agree -- so the fix must not move that case."""
@@ -67,17 +64,15 @@ def test_the_defrag_size_probe_fails_closed():
     """A failed size probe must SKIP the defragmenting copy, not treat the frame as zero bytes.
 
     Driven: `memory_usage` is made to raise, and the frame must come back as the very same object -- no copy
-    taken. Substituting `df_bytes = 0` passed the "too big to copy" test, so a probe failure ran `df.copy()`
-    on a frame of unknown, possibly enormous, size, doubling peak RAM on exactly the case the guard exists
-    for. Nothing raised; the only symptom was memory.
+    taken. Substituting `df_bytes = 0` passed the "too big to copy" test, so a probe failure ran `df.copy()` on a frame of unknown, possibly enormous, size,
+    doubling peak RAM on exactly the case the guard exists for. Nothing raised; the only symptom was memory.
     """
     import ast
 
     from mlframe.preprocessing import cleaning as m
     from tests._source_ast import module_ast
 
-    # The zero-byte substitution must be gone. Structural because the alternative -- observing that a 100 GB
-    # frame was not copied -- is not a test anyone can run.
+    # The zero-byte substitution must be gone. Structural because the alternative -- observing that a 100 GB frame was not copied -- is not a test anyone can run.
     zero_assigns = [
         node
         for node in ast.walk(module_ast(m))
@@ -98,9 +93,8 @@ def test_the_category_conversion_is_not_undone_by_a_stale_snapshot():
 
     from tests._source_ast import module_ast
 
-    # Structural: `head` and `df` carry the SAME dtype until step 3 converts the column, so the two forms are
-    # indistinguishable on any frame that does not go through that conversion -- and after it, the difference
-    # is memory (object at full string-per-row cost) rather than a value anything asserts on.
+    # Structural: `head` and `df` carry the SAME dtype until step 3 converts the column, so the two forms are indistinguishable on any frame that does not go through
+    # that conversion -- and after it, the difference is memory (object at full string-per-row cost) rather than a value anything asserts on.
     from mlframe.preprocessing import _cleaning_helpers as helpers
 
     # the cleaning loop's dtype restore lives in the helper module the facade imports
@@ -146,10 +140,9 @@ class TestCappingPreservesAnIntegerColumn:
     def test_replace_mode_may_still_widen(self):
         """`missing_impute` substitutes the MEDIAN, which can be fractional, so widening is correct there.
 
-        Driven through the same helper the siblings use, rather than asserting a comment. The contract that
-        matters is the contrast: cap mode preserves an integer column (asserted above) because clipping only
-        ever yields existing bounds, while impute mode may legitimately widen it, because the median of an
-        even-length integer column need not be an integer.
+        Driven through the same helper the siblings use, rather than asserting a comment. The contract that matters is the contrast: cap mode preserves an integer
+        column (asserted above) because clipping only ever yields existing bounds, while impute mode may legitimately widen it, because the median of an even-length
+        integer column need not be an integer.
         """
         # Ten values with a fractional median (mean of 2 and 3), plus an outlier to trigger the rule.
         vals = np.array([1, 2, 2, 2, 3, 3, 3, 4, 2, 1000], dtype=np.int64)
@@ -219,10 +212,9 @@ class TestTheArgmaxHelperHonoursItsDocumentedShape:
 def test_the_ascending_topk_branch_does_not_copy():
     """After that line `arr` is only read, so the no-mutation promise holds without a defensive copy.
 
-    Structural, and deliberately so: the copy was pure peak-memory cost on a large score matrix and produced
-    IDENTICAL output, so no assertion on the result can see it -- the sibling below already covers the half
-    that is observable, that the caller's array is not mutated. Asserted on the parsed function rather than
-    its text, so a reformat or a renamed local does not move it.
+    Structural, and deliberately so: the copy was pure peak-memory cost on a large score matrix and produced IDENTICAL output, so no assertion on the result can see
+    it -- the sibling below already covers the half that is observable, that the caller's array is not mutated. Asserted on the parsed function rather than its
+    text, so a reformat or a renamed local does not move it.
     """
     import ast
 
@@ -269,19 +261,17 @@ class TestTheWeightedMedianDoesNotMaterialiseEveryObservation:
 
 
 def test_the_eviction_protects_the_sidecar_too():
-    """`<key>.sha256` is a separate file, so a pass triggered by the very `put` that wrote it could delete the
-    checksum while sparing the payload -- and the next `get` then fails closed, deletes both, and the expensive
-    compute is repeated."""
+    """`<key>.sha256` is a separate file, so a pass triggered by the very `put` that wrote it could delete the checksum while sparing the payload -- and the next `get`
+    then fails closed, deletes both, and the expensive compute is repeated."""
     from mlframe.utils import disk_cache as m
 
     import ast
 
     from tests._source_ast import module_ast, string_literals
 
-    # Structural: the bug needs an eviction pass triggered by the very `put` that wrote the entry, with the
-    # payload spared and its checksum deleted -- a race this suite cannot stage deterministically. What is
-    # checkable is that the protection is a SET membership, not an identity test against one path, so the
-    # `.sha256` sidecar is covered alongside its payload.
+    # Structural: the bug needs an eviction pass triggered by the very `put` that wrote the entry, with the payload spared and its checksum deleted -- a race this
+    # suite cannot stage deterministically. What is checkable is that the protection is a SET membership, not an identity test against one path, so the `.sha256`
+    # sidecar is covered alongside its payload.
     tree = module_ast(m)
     assert any(s.endswith(".sha256") for s in string_literals(tree)), "the checksum sidecar suffix is gone"
     membership = [
@@ -295,12 +285,11 @@ def test_the_eviction_protects_the_sidecar_too():
 def test_the_polars_conversion_keeps_numpy_backed_dtypes():
     """`to_pandas_or_array` must hand back NUMPY-backed columns, not pyarrow-backed ones.
 
-    This previously asserted the opposite: `use_pyarrow_extension_array=True` was introduced to make the
-    conversion genuinely zero-copy, since a plain `.to_pandas()` materialises a second copy of the frame. The
-    memory concern is real, but that form changes the dtype family every caller receives -- `float[pyarrow]`
-    where it used to be `np.float32` -- and this helper sits under sklearn, numba and CatBoost call sites that
-    expect numpy-backed columns. Choosing the Arrow view is the caller's decision at the suite boundary, not a
-    shared normaliser's, so it was reverted and the docstring now says plainly that it copies.
+    This previously asserted the opposite: `use_pyarrow_extension_array=True` was introduced to make the conversion genuinely zero-copy, since a plain
+    `.to_pandas()` materialises a second copy of the frame. The memory concern is real, but that form changes the dtype family every caller receives --
+    `float[pyarrow]` where it used to be `np.float32` -- and this helper sits under sklearn, numba and CatBoost call sites that expect numpy-backed columns.
+    Choosing the Arrow view is the caller's decision at the suite boundary, not a shared normaliser's, so it was reverted and the docstring now says plainly that it
+    copies.
     """
     import polars as pl
 
@@ -314,19 +303,16 @@ def test_the_polars_conversion_keeps_numpy_backed_dtypes():
 # `test_the_hash_docstring_no_longer_claims_pickle` used to sit here. It asserted the wording of a docstring,
 # and the thing that wording corrected -- that `_feed`'s last-resort branch is `repr(obj)`, which is not stable
 # across runs, rather than the documented "pickle protocol 0" -- cannot be observed from inside one process:
-# both produce a stable digest within a run, and the difference only shows across interpreter restarts for an
-# object whose repr embeds an address. The permutation-blindness test above pins the part of this hash's
-# contract that IS checkable.
+# both produce a stable digest within a run, and the difference only shows across interpreter restarts for an object whose repr embeds an address. The
+# permutation-blindness test above pins the part of this hash's contract that IS checkable.
 
 
 def test_the_summary_hash_is_blind_to_an_interior_row_permutation():
     """Two arrays differing only by a permutation of their INTERIOR rows hash identically.
 
-    Driven rather than read off the docstring. `hash_array_summary` is deliberately sub-O(N) -- shape, dtype,
-    the first and last 64 rows, and per-column sum/min/max -- so an interior reordering leaves every one of
-    those unchanged. That is right for a consumer whose output does not depend on row order (MRMR bin edges)
-    and wrong for one whose output does, and the only way to know which side you are on is for this property
-    to be pinned rather than described.
+    Driven rather than read off the docstring. `hash_array_summary` is deliberately sub-O(N) -- shape, dtype, the first and last 64 rows, and per-column sum/min/max
+    -- so an interior reordering leaves every one of those unchanged. That is right for a consumer whose output does not depend on row order (MRMR bin edges) and
+    wrong for one whose output does, and the only way to know which side you are on is for this property to be pinned rather than described.
     """
     from mlframe.utils.disk_cache import hash_array_summary
 
@@ -347,10 +333,9 @@ def test_the_summary_hash_is_blind_to_an_interior_row_permutation():
     changed[0, 0] += 1
     assert hash_array_summary(arr) != hash_array_summary(changed), "the summary hash missed a changed value in the first rows"
 
-    # ...and the limit of the guarantee, which the module docstring used to overstate. On FLOAT data the
-    # per-column sum is order-dependent -- addition is not associative -- so the same interior reordering
-    # shifts it by a few ulp and the key changes. The direction is safe (an unnecessary miss and a recompute,
-    # never a wrong hit), but a caller must not expect a reordered float frame to hit the cache.
+    # ...and the limit of the guarantee, which the module docstring used to overstate. On FLOAT data the per-column sum is order-dependent -- addition is not
+    # associative -- so the same interior reordering shifts it by a few ulp and the key changes. The direction is safe (an unnecessary miss and a recompute, never a
+    # wrong hit), but a caller must not expect a reordered float frame to hit the cache.
     farr = rng.normal(size=(400, 3))
     fpermuted = farr.copy()
     fpermuted[interior] = farr[rng.permutation(interior)]
@@ -370,11 +355,9 @@ def test_the_correlation_baseline_drops_the_columns_own_missing_rows():
     # that name, not the submodule, so the plain form yields an object with no `__file__`.
     m = importlib.import_module("mlframe.preprocessing.gaussian_power_transform_search")
 
-    # Structural: the pairwise mask must be built from the RAW column, not from `finite_fill`, which is finite
-    # everywhere by construction and therefore masks nothing. Both forms return a correlation; the wrong one
-    # just computes it over rows where 40% of the column is a constant fill, attenuating the baseline the
-    # threshold is derived from -- a quieter number, not a different shape, so no assertion on the output
-    # separates them without reconstructing the whole search.
+    # Structural: the pairwise mask must be built from the RAW column, not from `finite_fill`, which is finite everywhere by construction and therefore masks nothing.
+    # Both forms return a correlation; the wrong one just computes it over rows where 40% of the column is a constant fill, attenuating the baseline the threshold is
+    # derived from -- a quieter number, not a different shape, so no assertion on the output separates them without reconstructing the whole search.
     masks = [
         node for node in ast.walk(module_ast(m)) if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "pair_mask" for t in node.targets)
     ]
@@ -422,11 +405,10 @@ class TestTheSiblingFillToleratesANonNumericOrder:
 def test_the_synthetic_rows_take_their_label_from_the_true_last_period():
     """A synthetic row's LABEL comes from the entity's true last period, not from the truncated vintage.
 
-    Driven rather than read out of the source. Only `feature_cols` used to be overwritten, so every other
-    column -- the label above all -- kept the value of the earlier row the synthetic vintage was built from.
-    For an entity-level label the two coincide and nothing breaks; for a PER-PERIOD label (a rolling default
-    flag, a next-period target) every synthetic row was trained against the earlier period's answer. The
-    fixture below gives each period a distinct label so the two sources are never the same value.
+    Driven rather than read out of the source. Only `feature_cols` used to be overwritten, so every other column -- the label above all -- kept the value of the
+    earlier row the synthetic vintage was built from. For an entity-level label the two coincide and nothing breaks; for a PER-PERIOD label (a rolling default flag,
+    a next-period target) every synthetic row was trained against the earlier period's answer. The fixture below gives each period a distinct label so the two
+    sources are never the same value.
     """
     from mlframe.preprocessing.temporal_drift_augment import augment_temporal_drift
 
@@ -434,8 +416,7 @@ def test_the_synthetic_rows_take_their_label_from_the_true_last_period():
     rows = []
     for entity in range(6):
         for t in range(5):
-            # `label` is per-PERIOD and strictly increasing, so the truncated vintage's label and the true
-            # last period's label can never coincide by accident.
+            # `label` is per-PERIOD and strictly increasing, so the truncated vintage's label and the true last period's label can never coincide by accident.
             rows.append({"entity_id": entity, "t": t, "x": float(rng.normal()), "label": float(10 * entity + t)})
     df = pd.DataFrame(rows)
 

@@ -1,5 +1,4 @@
-"""Tests for ``CompositeTargetDiscovery`` (PR3 of the composite-target
-roll-out).
+"""Tests for ``CompositeTargetDiscovery`` (PR3 of the composite-target roll-out).
 
 Coverage map
 ------------
@@ -7,18 +6,13 @@ Coverage map
 - Auto-base ranking surfaces the dominant feature (``TVT_prev`` case).
 - Explicit base list still passes through forbidden filters.
 - **Leakage-guard tests** (the load-bearing ones):
-    * ``alpha`` for linear_residual differs when fit on different
-      ``train_idx`` slices but is identical when fit on the same
-      slice -- proves train_idx discipline.
-    * Discovery never reads test-only columns: removing test rows
-      from df after fit doesn't affect discovered specs.
+    * ``alpha`` for linear_residual differs when fit on different ``train_idx`` slices but is identical when fit on the same slice -- proves train_idx discipline.
+    * Discovery never reads test-only columns: removing test rows from df after fit doesn't affect discovered specs.
 - Forbidden-base filters: regex patterns + corr threshold + ptp eps
   + non-numeric columns.
 - Domain-validity filter: logratio with mostly negative y skipped.
-- ``fail_on_no_gain`` modes: ``raise`` raises, ``warn`` logs but
-  proceeds, ``fallback_raw`` logs and returns no specs.
-- ``iter_transform`` streams per-spec T values; rows failing
-  ``domain_check`` get NaN.
+- ``fail_on_no_gain`` modes: ``raise`` raises, ``warn`` logs but proceeds, ``fallback_raw`` logs and returns no specs.
+- ``iter_transform`` streams per-spec T values; rows failing ``domain_check`` get NaN.
 - ``export_specs`` / ``report`` shape contract.
 - Polars-input acceptance for column extraction.
 - Disabled config short-circuits.
@@ -52,8 +46,7 @@ from mlframe.training.configs import CompositeTargetDiscoveryConfig
 
 
 def _tvt_strong(n: int = 1500, seed: int = 0):
-    """TVT-like data with strong structural signal so MI gain clears
-    the default eps on small samples.
+    """TVT-like data with strong structural signal so MI gain clears the default eps on small samples.
 
     y = 0.95 * TVT_prev + 0.5 * x1 - 0.3 * x2 + small noise
     """
@@ -70,11 +63,9 @@ def _tvt_strong(n: int = 1500, seed: int = 0):
 def _value_equal(a, b) -> bool:
     """numpy-aware structural equality for fitted-param values.
 
-    Spec ``fitted_params`` can hold ndarrays (e.g. the ``monotonic_residual``
-    spline's ``knots_b`` / ``knots_y``). A plain ``==`` on tuples/lists/dicts
-    containing such arrays raises ``ValueError: truth value of an array ... is
-    ambiguous``, so any test asserting "specs identical" must descend with an
-    array-aware comparator instead of Python ``==``.
+    Spec ``fitted_params`` can hold ndarrays (e.g. the ``monotonic_residual`` spline's ``knots_b`` / ``knots_y``). A plain ``==`` on tuples/lists/dicts containing
+    such arrays raises ``ValueError: truth value of an array ... is ambiguous``, so any test asserting "specs identical" must descend with an array-aware comparator
+    instead of Python ``==``.
     """
     if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
         return np.array_equal(np.asarray(a), np.asarray(b))
@@ -110,10 +101,8 @@ class TestConfig:
         assert cfg.enabled is False
         assert cfg.base_candidates == "auto"
         assert "diff" in cfg.transforms and "linear_residual" in cfg.transforms
-        # 2026-05-18: default lowered 200_000 -> 100_000 for ~2x speedup
-        # on production-size data with adequate margin for typical
-        # regression / balanced-binary scenarios. Imbalanced classification
-        # / heavy-tail regression should override explicitly.
+        # 2026-05-18: default lowered 200_000 -> 100_000 for ~2x speedup on production-size data with adequate margin for typical regression / balanced-binary scenarios.
+        # Imbalanced classification / heavy-tail regression should override explicitly.
         assert cfg.mi_sample_n == 100_000
         assert cfg.top_k_after_mi == 32
         assert cfg.fail_on_no_gain == "fallback_raw"
@@ -153,24 +142,17 @@ class TestAutoBase:
         )
         disc = CompositeTargetDiscovery(cfg)
         disc.fit(df, target_col="TVT", feature_cols=["TVT_prev", "x1", "x2", "x3"], train_idx=np.arange(1200))
-        # At least one discovered spec, and the top-1 by mi_gain uses
-        # TVT_prev as base.
+        # At least one discovered spec, and the top-1 by mi_gain uses TVT_prev as base.
         assert len(disc.specs_) >= 1
         assert disc.specs_[0].base_column == "TVT_prev"
 
     def test_discovery_finds_all_4_transforms_when_signal_strong(self) -> None:
-        # screening="mi" pins the legacy MI-only path so this test
-        # measures what MI screening keeps; the default "hybrid" trims
-        # to top_m_after_tiny=3 via Phase B and a different test
-        # (TestRawYBaselineGate) covers that path.
-        # 2026-05-27 update: the registry grew to ~20 transforms
-        # (residual-family: polynomial_residual_deg2, chain_linres_cbrt,
+        # screening="mi" pins the legacy MI-only path so this test measures what MI screening keeps; the default "hybrid" trims to top_m_after_tiny=3 via Phase B and a
+        # different test (TestRawYBaselineGate) covers that path. 2026-05-27 update: the registry grew to ~20 transforms (residual-family: polynomial_residual_deg2,
+        # chain_linres_cbrt,
         # chain_linres_yj, smoothing_spline_residual, median_residual,
-        # asinh_residual, additive_residual, ...) which all clear eps
-        # AND beat the legacy 4 (diff / ratio / logratio / linear_residual)
-        # on MI on TVT_prev. With top_k_after_mi=8 the legacy 4 get
-        # displaced -- this is correct behaviour, not a bug. The original
-        # test intent was "discovery surfaces multiple distinct
+        # asinh_residual, additive_residual, ...) which all clear eps AND beat the legacy 4 (diff / ratio / logratio / linear_residual) on MI on TVT_prev. With
+        # top_k_after_mi=8 the legacy 4 get displaced -- this is correct behaviour, not a bug. The original test intent was "discovery surfaces multiple distinct
         # transforms for a strong base column", which still holds.
         """Discovery finds all 4 transforms when signal strong."""
         df = _tvt_strong()
@@ -185,12 +167,10 @@ class TestAutoBase:
         disc = CompositeTargetDiscovery(cfg)
         disc.fit(df, target_col="TVT", feature_cols=["TVT_prev", "x1", "x2", "x3"], train_idx=np.arange(1200))
         transforms_kept = {s.transform_name for s in disc.specs_ if s.base_column == "TVT_prev"}
-        # linear_residual is the canonical baseline transform; it
-        # MUST always clear eps when base is TVT_prev (strong linear signal).
+        # linear_residual is the canonical baseline transform; it MUST always clear eps when base is TVT_prev (strong linear signal).
         assert "linear_residual" in transforms_kept, f"linear_residual missing from kept transforms: {transforms_kept}"
-        # And the discovery surfaces at least 4 distinct transforms
-        # (originally the goal was "4 different mappings of y to T",
-        # which the broader registry now satisfies more thoroughly).
+        # And the discovery surfaces at least 4 distinct transforms (originally the goal was "4 different mappings of y to T", which the broader registry now satisfies
+        # more thoroughly).
         assert len(transforms_kept) >= 4, f"discovery returned only {len(transforms_kept)} transforms on strong TVT_prev signal: {transforms_kept}"
 
     def test_explicit_base_passes_through_filters(self) -> None:
@@ -216,23 +196,18 @@ class TestAutoBase:
 
 
 class TestLeakageGuards:
-    """If any of these tests start failing, do NOT relax them. Each
-    one corresponds to a specific leakage class flagged in the plan
-    review (round 2 R2 + round 3 first-principles)."""
+    """If any of these tests start failing, do NOT relax them. Each one corresponds to a specific leakage class flagged in the plan review (round 2 R2 + round 3
+    first-principles)."""
 
     def test_alpha_train_only_changes_with_train_idx(self) -> None:
-        """Linear-residual alpha MUST be computed only from train rows.
-        If the implementation regressed to "use full df", fitting on
-        two non-overlapping train_idx slices would produce identical
-        alpha (no signal of fit honouring the slice). We construct
-        two halves of the dataset whose linear coefficients DIFFER
-        and assert the discovered alphas reflect that."""
+        """Linear-residual alpha MUST be computed only from train rows. If the implementation regressed to "use full df", fitting on two non-overlapping train_idx slices
+        would produce identical alpha (no signal of fit honouring the slice). We construct two halves of the dataset whose linear coefficients DIFFER and assert the
+        discovered alphas reflect that."""
         rng = np.random.default_rng(0)
         n = 2000
         base = rng.normal(loc=10.0, scale=3.0, size=n)
         # First half: y has alpha=0.95 against base. Second half:
-        # alpha=1.10. A leakage-bug fitting on full df would produce
-        # alpha ~ midpoint (~1.025) regardless of train_idx.
+        # alpha=1.10. A leakage-bug fitting on full df would produce alpha ~ midpoint (~1.025) regardless of train_idx.
         y = np.empty(n)
         y[: n // 2] = 0.95 * base[: n // 2] + rng.normal(scale=0.3, size=n // 2)
         y[n // 2 :] = 1.10 * base[n // 2 :] + rng.normal(scale=0.3, size=n // 2)
@@ -266,8 +241,7 @@ class TestLeakageGuards:
         alpha_first = spec_first.fitted_params["alpha"]
         alpha_second = spec_second.fitted_params["alpha"]
 
-        # alphas should reflect the slice-specific generative coefficients,
-        # not converge to the full-df midpoint.
+        # alphas should reflect the slice-specific generative coefficients, not converge to the full-df midpoint.
         assert (
             abs(alpha_first - 0.95) < 0.05
         ), f"alpha_first={alpha_first:.3f} should be ~0.95; if it's ~1.025, the fit is using full-df data instead of train_idx -> LEAKAGE."
@@ -278,9 +252,8 @@ class TestLeakageGuards:
         assert abs(alpha_first - alpha_second) > 0.05
 
     def test_test_rows_never_touched(self) -> None:
-        """Mutate test rows AFTER fit; discovered specs must remain
-        bit-identical (because fit only ever touched train rows).
-        If specs change, fit was peeking at test data."""
+        """Mutate test rows AFTER fit; discovered specs must remain bit-identical (because fit only ever touched train rows). If specs change, fit was peeking at test
+        data."""
         df = _tvt_strong()
         n = len(df)
         train_idx = np.arange(int(0.8 * n))
@@ -302,8 +275,7 @@ class TestLeakageGuards:
         )
         specs_before = [(s.name, s.fitted_params, s.mi_gain) for s in disc.specs_]
 
-        # Now corrupt the test slice. A clean fit must not have
-        # produced specs that depend on these rows in any way.
+        # Now corrupt the test slice. A clean fit must not have produced specs that depend on these rows in any way.
         df_corrupted = df.copy()
         df_corrupted.loc[test_idx, "TVT_prev"] = 1e6
         df_corrupted.loc[test_idx, "TVT"] = -1e6
@@ -316,14 +288,12 @@ class TestLeakageGuards:
             test_idx=test_idx,
         )
         specs_after = [(s.name, s.fitted_params, s.mi_gain) for s in disc2.specs_]
-        # numpy-aware comparison: fitted_params may hold ndarrays (spline
-        # knots), where a plain ``==`` raises an array-truthiness ValueError.
+        # numpy-aware comparison: fitted_params may hold ndarrays (spline knots), where a plain ``==`` raises an array-truthiness ValueError.
         assert _value_equal(specs_before, specs_after)
 
     def test_iter_transform_uses_train_fitted_params_for_full_frame(self) -> None:
-        """``iter_transform`` should apply train-fitted params to ALL
-        rows (so val and test rows get T values for downstream training),
-        but the params themselves must come from train_idx only."""
+        """``iter_transform`` should apply train-fitted params to ALL rows (so val and test rows get T values for downstream training), but the params themselves must come
+        from train_idx only."""
         df = _tvt_strong(n=1500)
         train_idx = np.arange(1000)
         cfg = CompositeTargetDiscoveryConfig(
@@ -332,10 +302,8 @@ class TestLeakageGuards:
             base_candidates=["TVT_prev"],
             transforms=["linear_residual"],
             eps_mi_gain=-1.0,
-            # This test pins iter_transform's full-frame param application against the spec's
-            # fitted params; the SA27 honest holdout would fit those params on a row subset (a
-            # different but correct number), so disable it to exercise the train-fit-then-apply
-            # contract on the full train set.
+            # This test pins iter_transform's full-frame param application against the spec's fitted params; the SA27 honest holdout would fit those params on a row subset (a
+            # different but correct number), so disable it to exercise the train-fit-then-apply contract on the full train set.
             honest_holdout_frac=0.0,
         )
         disc = CompositeTargetDiscovery(cfg).fit(
@@ -346,8 +314,7 @@ class TestLeakageGuards:
         )
         spec = disc.specs_[0]
 
-        # Apply spec.fitted_params manually to compute T for the full
-        # frame and compare to iter_transform output.
+        # Apply spec.fitted_params manually to compute T for the full frame and compare to iter_transform output.
         from mlframe.training.composite import get_transform
 
         transform = get_transform(spec.transform_name)
@@ -359,11 +326,9 @@ class TestLeakageGuards:
 
         for name, t in disc.iter_transform(df):
             if name == spec.name:
-                # iter_transform's working buffer goes through composite_screening
-                # ._extract_column_array which casts to float32 (a deliberate memory
-                # halving on the 4M-row x 500-col discovery matrix). The "expected"
-                # values above stay in float64, so we tolerate the float32 rounding
-                # floor (~1e-6) rather than re-running the test in float64.
+                # iter_transform's working buffer goes through composite_screening ._extract_column_array which casts to float32 (a deliberate memory halving on the 4M-row x
+                # 500-col discovery matrix). The "expected" values above stay in float64, so we tolerate the float32 rounding floor (~1e-6) rather than re-running the test in
+                # float64.
                 np.testing.assert_allclose(t, expected, rtol=1e-5, atol=1e-6, equal_nan=True)
 
 
@@ -444,14 +409,10 @@ class TestForbiddenFilters:
 
     def test_autoregressive_lag_with_corr_999_is_kept_under_default(self) -> None:
         """Regression: legitimate lag features whose corr(base, y) reaches
-        ~0.999 due to autocorrelation (slow-moving series, near-noise-
-        free lag-1) MUST NOT be filtered out by the corr threshold under
-        the default config.
+        ~0.999 due to autocorrelation (slow-moving series, near-noise-free lag-1) MUST NOT be filtered out by the corr threshold under the default config.
 
-        Reproduces the production failure where TVT_prev was dropped
-        before MI ranking and discovery picked unrelated spatial
-        coordinates as bases. Default raised from 0.999 to 0.99999 in
-        2026-05-10 to fix this.
+        Reproduces the production failure where TVT_prev was dropped before MI ranking and discovery picked unrelated spatial coordinates as bases. Default raised from
+        0.999 to 0.99999 in 2026-05-10 to fix this.
         """
         rng = np.random.default_rng(0)
         n = 2000
@@ -465,8 +426,7 @@ class TestForbiddenFilters:
         x2 = rng.normal(size=n)
         df = pd.DataFrame({"TVT_prev": prev, "x1": x1, "x2": x2, "TVT": y})
 
-        # Sanity: corr(TVT_prev, TVT) actually clears the *old* 0.999
-        # threshold, demonstrating why the old default was wrong.
+        # Sanity: corr(TVT_prev, TVT) actually clears the *old* 0.999 threshold, demonstrating why the old default was wrong.
         c = float(np.corrcoef(prev[:1500], y[:1500])[0, 1])
         assert abs(c) >= 0.99, f"fixture too weak: corr={c:.6f}"
 
@@ -492,9 +452,7 @@ class TestForbiddenFilters:
         assert not any(d["name"] == "TVT_prev" for d in corr_drops)
 
     def test_filter_drops_records_corr_threshold_reason(self) -> None:
-        """When a literal copy of y IS dropped by corr threshold, the
-        ``filter_drops()`` audit list records it with reason +
-        offending corr value."""
+        """When a literal copy of y IS dropped by corr threshold, the ``filter_drops()`` audit list records it with reason + offending corr value."""
         df = _tvt_strong()
         df["leaked"] = df["TVT"] + np.random.default_rng(0).normal(scale=1e-9, size=len(df))
         cfg = CompositeTargetDiscoveryConfig(
@@ -751,8 +709,7 @@ class TestPolarsAndEdgeCases:
             assert abs(sa.mi_gain - sb.mi_gain) < 1e-10
 
     def test_tiny_model_rerank_trims_to_top_m(self) -> None:
-        """Phase B should trim the kept_specs from top_k_after_mi=8 down
-        to top_m_after_tiny=3 by tiny-model CV-RMSE."""
+        """Phase B should trim the kept_specs from top_k_after_mi=8 down to top_m_after_tiny=3 by tiny-model CV-RMSE."""
         df = _tvt_strong()
         cfg = CompositeTargetDiscoveryConfig(
             enabled=True,
@@ -766,9 +723,8 @@ class TestPolarsAndEdgeCases:
             tiny_model_sample_n=400,
             top_m_after_tiny=2,
             tiny_screening_models="single_lgbm",
-            # Isolate the tiny-rerank trim mechanic: the now-default-ON auto-chain
-            # step appends extra chain specs AFTER the trim, a separate concern
-            # from the top_m_after_tiny assertion under test here.
+            # Isolate the tiny-rerank trim mechanic: the now-default-ON auto-chain step appends extra chain specs AFTER the trim, a separate concern from the top_m_after_tiny
+            # assertion under test here.
             region_adaptive_enabled=False,
             interaction_base_discovery_enabled=False,
             auto_chain_discovery_enabled=False,
@@ -794,9 +750,8 @@ class TestPolarsAndEdgeCases:
             eps_mi_gain=-1.0,
             screening="mi",
             top_m_after_tiny=2,  # ignored when screening='mi'
-            # Assert the FULL set of mi-only survivors; the SA27 holdout shrinks the screening
-            # rows and can drop a borderline survivor on this small fixture -- orthogonal to the
-            # "mi-only skips the tiny-rerank trim" contract under test. Disable it here.
+            # Assert the FULL set of mi-only survivors; the SA27 holdout shrinks the screening rows and can drop a borderline survivor on this small fixture -- orthogonal to
+            # the "mi-only skips the tiny-rerank trim" contract under test. Disable it here.
             honest_holdout_frac=0.0,
         )
         disc = CompositeTargetDiscovery(cfg_mi).fit(
@@ -805,13 +760,11 @@ class TestPolarsAndEdgeCases:
             feature_cols=["TVT_prev", "x1"],
             train_idx=np.arange(1200),
         )
-        # MI-only mode keeps all top_k_after_mi survivors, NOT trimmed
-        # by top_m_after_tiny.
+        # MI-only mode keeps all top_k_after_mi survivors, NOT trimmed by top_m_after_tiny.
         assert len(disc.specs_) >= 2  # both transforms passed
 
     def test_per_family_screening_runs(self) -> None:
-        """Per-family rerank should still produce specs (even with one
-        family configured)."""
+        """Per-family rerank should still produce specs (even with one family configured)."""
         df = _tvt_strong()
         cfg = CompositeTargetDiscoveryConfig(
             enabled=True,
@@ -852,7 +805,6 @@ class TestPolarsAndEdgeCases:
             feature_cols=["TVT_prev", "x1"],
             train_idx=np.arange(1200),
         )
-        # Real transforms still discovered; bogus one silently skipped
-        # with a warning (verified in fit log path).
+        # Real transforms still discovered; bogus one silently skipped with a warning (verified in fit log path).
         assert any(s.transform_name == "diff" for s in disc.specs_)
         assert all(s.transform_name != "made_up_transform" for s in disc.specs_)

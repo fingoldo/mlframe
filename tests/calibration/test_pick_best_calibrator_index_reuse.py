@@ -1,15 +1,12 @@
 """Regression: shared resample-index reuse in ``pick_best_calibrator`` (lead4).
 
-``pick_best_calibrator`` benches ~3-4 calibrator candidates; each previously
-called ``bootstrap_metric`` which REGENERATED the identical stratified resample
+``pick_best_calibrator`` benches ~3-4 calibrator candidates; each previously called ``bootstrap_metric`` which REGENERATED the identical stratified resample
 indices (same n / stratify / seed) per candidate. The index matrix is now built
 ONCE outside the candidate loop and reused. These tests pin:
 
-  * BIT-IDENTITY: the shared-index helper produces percentile CIs identical to a
-    fresh per-candidate ``bootstrap_metric`` call, on BOTH stratified and
+  * BIT-IDENTITY: the shared-index helper produces percentile CIs identical to a fresh per-candidate ``bootstrap_metric`` call, on BOTH stratified and
     unstratified resampling.
-  * SELECTION STABILITY: the chosen calibrator + every alternative's ECE mean/CI
-    match the per-candidate ``bootstrap_metric`` reconstruction exactly.
+  * SELECTION STABILITY: the chosen calibrator + every alternative's ECE mean/CI match the per-candidate ``bootstrap_metric`` reconstruction exactly.
 """
 
 from __future__ import annotations
@@ -68,8 +65,7 @@ def test_build_resample_indices_unstratified_matches_per_row_loop():
 
 
 def test_pick_best_calibrator_selection_identical_to_per_candidate_bootstrap(monkeypatch):
-    """End-to-end: chosen calibrator + alternatives match a per-candidate
-    ``bootstrap_metric`` reconstruction (the pre-reuse behaviour)."""
+    """End-to-end: chosen calibrator + alternatives match a per-candidate ``bootstrap_metric`` reconstruction (the pre-reuse behaviour)."""
     from mlframe.calibration import policy
     from mlframe.calibration.policy import pick_best_calibrator
     from mlframe.evaluation.bootstrap import bootstrap_metric

@@ -1,10 +1,8 @@
 """Shared sklearn-style contract tests for ALL mlframe feature selectors (2026-05-28).
 
-Parametrizes 3 selector implementations -- MRMR, RFECV, ShapProxiedFS -- through
-a single test class so every invariant that should hold for ANY selector is
-checked uniformly. Asymmetries that the agent scan flagged (e.g. MRMR uses
-integer-index ``support_`` while ShapProxied uses bool-mask) are absorbed
-via the ``_as_bool_mask`` adapter.
+Parametrizes 3 selector implementations -- MRMR, RFECV, ShapProxiedFS -- through a single test class so every invariant that should hold for ANY selector is
+checked uniformly. Asymmetries that the agent scan flagged (e.g. MRMR uses integer-index ``support_`` while ShapProxied uses bool-mask) are absorbed via the
+``_as_bool_mask`` adapter.
 
 Per-selector skips / xfails are explicit and documented inline.
 """
@@ -23,9 +21,8 @@ from sklearn.exceptions import NotFittedError
 from sklearn.linear_model import LogisticRegression
 
 # ---------------------------------------------------------------------------
-# Factories. Keep them tiny + identical-shaped so the contract layer is
-# uniform across the three selectors. Each factory returns an UNFITTED
-# selector configured for whatever task the test fixture provides.
+# Factories. Keep them tiny + identical-shaped so the contract layer is uniform across the three selectors. Each factory returns an UNFITTED selector configured
+# for whatever task the test fixture provides.
 
 
 def _mrmr_factory(task: str = "binary"):
@@ -63,8 +60,7 @@ def _shap_proxied_factory(task: str = "binary"):
         from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
     except ImportError as exc:
         pytest.skip(f"ShapProxiedFS not importable: {exc}")
-    # ShapProxiedFS hard-rejects non-binary y when classification=True.
-    # For regression task, allow it; otherwise keep the binary gate.
+    # ShapProxiedFS hard-rejects non-binary y when classification=True. For regression task, allow it; otherwise keep the binary gate.
     cls = task == "binary"
     from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 
@@ -114,8 +110,7 @@ def regression_df():
 
 
 # ---------------------------------------------------------------------------
-# Asymmetry adapter: normalise support_ (int-indices OR bool-mask) to a
-# canonical bool mask of length n_features_in_.
+# Asymmetry adapter: normalise support_ (int-indices OR bool-mask) to a canonical bool mask of length n_features_in_.
 
 
 def _as_bool_mask(selector) -> np.ndarray:
@@ -192,11 +187,8 @@ class TestUniversalContract:
         sel = _fit_safe(factory("binary"), X, y)
         Xt = sel.transform(X)
         mask = _as_bool_mask(sel)
-        # MRMR can append engineered-recipe columns to transform output (e.g.
-        # cluster-aggregate / hermite-pair); support_ is RAW-only, so the
-        # invariant is ``raw_selected + n_engineered == n_out``. Other
-        # selectors (RFECV, ShapProxiedFS) have no engineered tail and the
-        # default ``raw_selected == n_out`` check holds.
+        # MRMR can append engineered-recipe columns to transform output (e.g. cluster-aggregate / hermite-pair); support_ is RAW-only, so the invariant is
+        # ``raw_selected + n_engineered == n_out``. Other selectors (RFECV, ShapProxiedFS) have no engineered tail and the default ``raw_selected == n_out`` check holds.
         n_engineered = len(getattr(sel, "_engineered_recipes_", []))
         expected_cols = int(mask.sum()) + n_engineered
         assert Xt.shape == (X.shape[0], expected_cols), (
@@ -224,8 +216,7 @@ class TestUniversalContract:
         sel2 = _fit_safe(factory("binary"), X, y)
         m1 = _as_bool_mask(sel1)
         m2 = _as_bool_mask(sel2)
-        # ShapProxiedFS uses bootstrapped CV inside; allow loose equality (>=80% Jaccard).
-        # Same-RNG MRMR / RFECV should match exactly.
+        # ShapProxiedFS uses bootstrapped CV inside; allow loose equality (>=80% Jaccard). Same-RNG MRMR / RFECV should match exactly.
         inter = int((m1 & m2).sum())
         union = int((m1 | m2).sum())
         jacc = inter / union if union else 1.0
@@ -255,14 +246,11 @@ class TestUniversalContract:
 class TestSklearnParity:
     """Groups tests covering TestSklearnParity."""
     def test_pipeline_compatibility(self, name, factory, binary_df):
-        """Selector must embed in a sklearn Pipeline and fit->predict cleanly,
-        with the selected feature set propagating to the downstream estimator.
+        """Selector must embed in a sklearn Pipeline and fit->predict cleanly, with the selected feature set propagating to the downstream estimator.
 
-        Previously this guarded the embed in a try/except that XFAILed on any
-        (TypeError, ValueError, AttributeError). All three selectors (MRMR,
-        RFECV, ShapProxiedFS) now satisfy the full Pipeline contract -- clone,
-        set_output, fit->predict, and get_feature_names_out propagation -- so
-        the xfail is removed and the test asserts a real pass (no-xfail-to-defer).
+        Previously this guarded the embed in a try/except that XFAILed on any (TypeError, ValueError, AttributeError). All three selectors (MRMR, RFECV, ShapProxiedFS)
+        now satisfy the full Pipeline contract -- clone, set_output, fit->predict, and get_feature_names_out propagation -- so the xfail is removed and the test asserts
+        a real pass (no-xfail-to-defer).
         """
         from sklearn.pipeline import Pipeline
         from sklearn.linear_model import LogisticRegression
@@ -276,18 +264,16 @@ class TestSklearnParity:
             preds = pipe.predict(X)
         assert preds.shape == y.shape, f"{name}: Pipeline predict shape {preds.shape} != {y.shape}"
 
-        # Selected-feature propagation: the fitted selector's transform must
-        # feed exactly the columns the downstream estimator consumes.
+        # Selected-feature propagation: the fitted selector's transform must feed exactly the columns the downstream estimator consumes.
         fs = pipe.named_steps["fs"]
         Xt = fs.transform(X)
         n_out = Xt.shape[1]
         assert n_out >= 1, f"{name}: selector emitted zero columns into the Pipeline"
         clf = pipe.named_steps["clf"]
         assert getattr(clf, "n_features_in_", n_out) == n_out, f"{name}: downstream estimator saw {clf.n_features_in_} features but selector emitted {n_out}"
-        # get_feature_names_out must agree with transform width, i.e. the names that propagate downstream match
-        # the emitted columns. Assert the method EXISTS rather than branching on it: a selector that loses it
-        # (a refactor off SelectorMixin, a __getattr__ change) would otherwise leave this contract silently
-        # unchecked instead of failing. Same declared-exempt set as test_get_feature_names_out_matches_transform_cols.
+        # get_feature_names_out must agree with transform width, i.e. the names that propagate downstream match the emitted columns. Assert the method EXISTS rather than
+        # branching on it: a selector that loses it (a refactor off SelectorMixin, a __getattr__ change) would otherwise leave this contract silently unchecked instead of
+        # failing. Same declared-exempt set as test_get_feature_names_out_matches_transform_cols.
         has_gfno = callable(getattr(fs, "get_feature_names_out", None))
         if name in self._GFNO_EXEMPT:
             assert not has_gfno, f"{name} is listed in _GFNO_EXEMPT but now DOES expose get_feature_names_out -- remove it from the exempt set"
@@ -298,12 +284,10 @@ class TestSklearnParity:
 
     def test_pipeline_biz_value(self, name, factory, binary_df):
         """biz_value: a real FS->model Pipeline on the canonical fixture must
-        train and beat the majority-class baseline -- i.e. the selected feature
-        subset retains genuine signal end-to-end through the Pipeline.
+        train and beat the majority-class baseline -- i.e. the selected feature subset retains genuine signal end-to-end through the Pipeline.
 
-        The FS step may emit engineered features (ratios / wavelets / gate composites) whose magnitudes span
-        orders, so the realistic linear-downstream pipeline standardises before LogisticRegression -- without it
-        the unscaled extreme-scale columns stall LogReg's solver (the selected features still carry the signal:
+        The FS step may emit engineered features (ratios / wavelets / gate composites) whose magnitudes span orders, so the realistic linear-downstream pipeline
+        standardises before LogisticRegression -- without it the unscaled extreme-scale columns stall LogReg's solver (the selected features still carry the signal:
         measured acc 0.355 unscaled -> 0.910 scaled on this fixture)."""
         from sklearn.pipeline import Pipeline
         from sklearn.preprocessing import StandardScaler
@@ -329,8 +313,7 @@ class TestSklearnParity:
             pytest.fail(f"{name}: set_params roundtrip failed: {exc}")
 
     def test_get_feature_names_out_or_get_support(self, name, factory, binary_df):
-        """Either get_feature_names_out OR get_support must be defined (sklearn convention).
-        All three selectors (MRMR, RFECV, ShapProxiedFS) now expose both, so the
+        """Either get_feature_names_out OR get_support must be defined (sklearn convention). All three selectors (MRMR, RFECV, ShapProxiedFS) now expose both, so the
         downstream get_feature_names_out skip below is a non-firing defensive guard.
         """
         X, y = binary_df
@@ -339,10 +322,8 @@ class TestSklearnParity:
         has_support = callable(getattr(sel, "get_support", None))
         assert has_names or has_support, f"{name}: neither get_feature_names_out nor get_support defined"
 
-    # Selectors that are DELIBERATELY exempt from get_feature_names_out (declared
-    # sklearn-parity gap). Empty today: MRMR / RFECV / ShapProxiedFS all provide it.
-    # A regression that drops gfno on any non-exempt selector must fail loudly here,
-    # NOT skip silently.
+    # Selectors that are DELIBERATELY exempt from get_feature_names_out (declared sklearn-parity gap). Empty today: MRMR / RFECV / ShapProxiedFS all provide it. A
+    # regression that drops gfno on any non-exempt selector must fail loudly here, NOT skip silently.
     _GFNO_EXEMPT: frozenset[str] = frozenset()
 
     def test_get_feature_names_out_matches_transform_cols(self, name, factory, binary_df):
@@ -386,10 +367,8 @@ class TestRobustness:
             _fit_safe(sel, X.iloc[:-5], y)
 
     def test_handles_constant_column(self, name, factory, binary_df):
-        # Add a constant column; selector should not crash and should NOT select it.
-        # RFECV's zero-variance filter drops constant columns at fit entry, so
-        # n_features_in_ may be smaller than X.shape[1]. Either path is fine; the
-        # contract is "constant column never appears in the final selected set".
+        # Add a constant column; selector should not crash and should NOT select it. RFECV's zero-variance filter drops constant columns at fit entry, so n_features_in_
+        # may be smaller than X.shape[1]. Either path is fine; the contract is "constant column never appears in the final selected set".
         """Handles constant column."""
         X, y = binary_df
         Xc = X.copy()

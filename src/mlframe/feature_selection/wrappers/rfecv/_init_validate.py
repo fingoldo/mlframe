@@ -41,10 +41,8 @@ def validate_init_params_early(params: dict[str, Any]) -> None:
 
 def _check_estimator_family_consistency(estimators) -> None:
     """Reject an ``estimators=`` list that mixes classifiers and regressors."""
-    # E9: assert all entries in ``estimators=`` share the
-    # same type-family (classifier vs regressor). Mixing silently picks the
-    # first estimator's family for CV stratification / scoring and the other
-    # estimator crashes mid-fold with cryptic errors.
+    # E9: assert all entries in ``estimators=`` share the same type-family (classifier vs regressor). Mixing silently picks the first estimator's family for CV
+    # stratification / scoring and the other estimator crashes mid-fold with cryptic errors.
     if estimators:
         from sklearn.base import is_classifier as _is_clf
         from sklearn.base import is_regressor as _is_reg
@@ -52,8 +50,7 @@ def _check_estimator_family_consistency(estimators) -> None:
         if len(_est_list) >= 2:
             _is_clf_flags = [_is_clf(e) for e in _est_list]
             _is_reg_flags = [_is_reg(e) for e in _est_list]
-            # Allow estimators that are NEITHER (custom transformers used as importers)
-            # but reject mixing detectable classifier+regressor.
+            # Allow estimators that are NEITHER (custom transformers used as importers) but reject mixing detectable classifier+regressor.
             if any(_is_clf_flags) and any(_is_reg_flags):
                 raise ValueError(
                     "RFECV: estimators=[...] mixes classifier and regressor "
@@ -65,12 +62,9 @@ def _check_estimator_family_consistency(estimators) -> None:
 
 def _warn_unsafe_multi_estimator_aggregation(estimators, votes_aggregation_method, verbose) -> None:
     """Warn when several estimators are combined with raw arithmetic/geometric-mean vote aggregation."""
-    # F6: multi-estimator + AM/GM is unsafe.
-    # LR coef ~ 0.01..1, RF Gini ~ 0..0.1, CB split-gain ~ thousands - raw
-    # arithmetic / geometric mean is dominated by the largest-magnitude
-    # estimator (AM) or zeroed by any single zero (GM). Force rank-based
-    # rules (Borda / Copeland) for multi-estimator. User can opt back in
-    # via allow_unsafe_aggregation=True for benchmarks.
+    # F6: multi-estimator + AM/GM is unsafe. LR coef ~ 0.01..1, RF Gini ~ 0..0.1, CB split-gain ~ thousands - raw arithmetic / geometric mean is dominated by the
+    # largest-magnitude estimator (AM) or zeroed by any single zero (GM). Force rank-based rules (Borda / Copeland) for multi-estimator. User can opt back in via
+    # allow_unsafe_aggregation=True for benchmarks.
     if estimators and votes_aggregation_method in (VotesAggregation.AM, VotesAggregation.GM):
         if verbose:
             logger.warning(

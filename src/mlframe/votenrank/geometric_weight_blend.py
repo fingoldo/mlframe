@@ -1,18 +1,15 @@
 """Weighted-power (geometric-mean) blending via constrained optimization on fitted per-model exponents.
 
 Source: 1st_otto-group-product-classification.md's final blend -- ``0.85 * [XGBOOST^0.65 * NN^0.35] + 0.15 *
-[ET]``, a geometric mean of two model outputs with tuned exponents, then arithmetic-blended with a third
-model. A geometric mean (``prod(p_i^w_i)``, equivalently ``exp(sum(w_i * log(p_i)))``) is a different
-inductive bias than the arithmetic mean ``constrained_weight_blend`` already provides: it punishes any single
-model being confidently WRONG far more than an arithmetic average does (a near-zero factor from one model
-collapses the whole product), which often helps for probability-like outputs on log-loss/AUC tasks where
-models occasionally disagree sharply.
+[ET]``, a geometric mean of two model outputs with tuned exponents, then arithmetic-blended with a third model. A geometric mean (``prod(p_i^w_i)``,
+equivalently ``exp(sum(w_i * log(p_i)))``) is a different inductive bias than the arithmetic mean ``constrained_weight_blend`` already provides: it punishes any
+single model being confidently WRONG far more than an arithmetic average does (a near-zero factor from one model collapses the whole product), which often helps
+for probability-like outputs on log-loss/AUC tasks where models occasionally disagree sharply.
 
-Mirrors ``constrained_weight_blend``'s optimization machinery (SLSQP, Dirichlet-seeded multi-restart) so the
-two blend modes share the same calling convention and restart-robustness guarantees; the objective and
-constraint differ (log-space weighted sum instead of a raw weighted sum, exponents non-negative but NOT
-required to sum to 1 -- unlike a convex arithmetic blend, geometric-mean exponents are a genuinely different
-parameterization where sum-to-one isn't the natural constraint).
+Mirrors ``constrained_weight_blend``'s optimization machinery (SLSQP, Dirichlet-seeded multi-restart) so the two blend modes share the same calling convention
+and restart-robustness guarantees; the objective and constraint differ (log-space weighted sum instead of a raw weighted sum, exponents non-negative but NOT
+required to sum to 1 -- unlike a convex arithmetic blend, geometric-mean exponents are a genuinely different parameterization where sum-to-one isn't the natural
+constraint).
 """
 from __future__ import annotations
 
@@ -36,8 +33,7 @@ def geometric_weight_blend(
     Parameters
     ----------
     oof_preds
-        Sequence of ``(n_samples,)`` OOF prediction arrays (probability-like, i.e. positive), one per
-        candidate model.
+        Sequence of ``(n_samples,)`` OOF prediction arrays (probability-like, i.e. positive), one per candidate model.
     y_true
         ``(n_samples,)`` ground truth.
     loss_fn
@@ -50,14 +46,12 @@ def geometric_weight_blend(
     eps
         Floor applied to predictions before taking ``log`` (keeps the objective finite near 0).
     alpha
-        Opt-in hybrid mode. When set (and ``fit_alpha`` is False), the returned ``ensemble_pred`` is the
-        convex combination ``alpha * geometric_blend + (1 - alpha) * arithmetic_blend`` where both blends
-        share the same fitted exponents (the arithmetic side uses them L1-normalized as weights). A pure
-        geometric blend (``alpha=1``, the default when this param is omitted) can catastrophically zero out
-        an otherwise-good row's prediction whenever any single model emits a near-zero probability for that
-        row, since one factor near 0 collapses the whole product; blending in the arithmetic-mean term
-        guards against that failure mode while ``alpha`` close to 1 keeps most of the geometric mean's
-        sharper punishment of confidently-wrong models. Ignored (treated as unset) when ``fit_alpha=True``.
+        Opt-in hybrid mode. When set (and ``fit_alpha`` is False), the returned ``ensemble_pred`` is the convex combination ``alpha * geometric_blend + (1 - alpha) *
+        arithmetic_blend`` where both blends share the same fitted exponents (the arithmetic side uses them L1-normalized as weights). A pure geometric blend
+        (``alpha=1``, the default when this param is omitted) can catastrophically zero out an otherwise-good row's prediction whenever any single model emits a
+        near-zero probability for that row, since one factor near 0 collapses the whole product; blending in the arithmetic-mean term guards against that failure mode
+        while ``alpha`` close to 1 keeps most of the geometric mean's sharper punishment of confidently-wrong models. Ignored (treated as unset) when
+        ``fit_alpha=True``.
     fit_alpha
         When True, fit ``alpha`` in ``[0, 1]`` via a bounded SLSQP minimization of ``loss_fn`` on the hybrid
         blend above (using the already-fitted exponents), instead of taking a caller-supplied fixed value.
@@ -65,11 +59,9 @@ def geometric_weight_blend(
     Returns
     -------
     dict
-        ``exponents`` ``(n_models,)`` (non-negative), ``ensemble_pred`` ``(n_samples,)`` (the geometric-mean
-        blend, ``exp(sum(w_i * log(p_i)))``, or the hybrid blend when ``alpha``/``fit_alpha`` is used),
-        ``loss`` (the achieved ``loss_fn`` value on ``ensemble_pred``). When ``alpha`` or ``fit_alpha`` is
-        used, also includes ``alpha`` (the value used, fixed or fitted) and ``geometric_pred``/
-        ``arithmetic_pred`` (the two pre-blend components, for inspection).
+        ``exponents`` ``(n_models,)`` (non-negative), ``ensemble_pred`` ``(n_samples,)`` (the geometric-mean blend, ``exp(sum(w_i * log(p_i)))``, or the hybrid blend
+        when ``alpha``/``fit_alpha`` is used), ``loss`` (the achieved ``loss_fn`` value on ``ensemble_pred``). When ``alpha`` or ``fit_alpha`` is used, also includes
+        ``alpha`` (the value used, fixed or fitted) and ``geometric_pred``/ ``arithmetic_pred`` (the two pre-blend components, for inspection).
     """
     from scipy.optimize import minimize
 

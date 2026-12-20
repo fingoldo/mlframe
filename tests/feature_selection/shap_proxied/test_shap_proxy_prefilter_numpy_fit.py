@@ -1,7 +1,6 @@
 """Regression: the prefilter ranking boosters fit on a NAMELESS numpy array (speed lever
-2026-06-08) instead of a named pandas DataFrame, because they consume only ``feature_importances_``
-(a positional vector). Pin the bit-identity invariant: numpy-fit ranking == named-DataFrame-fit
-ranking (same importances, same working_cols / stage-B selection).
+2026-06-08) instead of a named pandas DataFrame, because they consume only ``feature_importances_`` (a positional vector). Pin the bit-identity invariant:
+numpy-fit ranking == named-DataFrame-fit ranking (same importances, same working_cols / stage-B selection).
 """
 
 from __future__ import annotations

@@ -1,10 +1,9 @@
 """Regression: the inference boundary must canonicalise serving-frame column ORDER to the trained schema.
 
-A predict frame that carries all trained columns but in a different order must not fail or mis-map: sklearn-API
-estimators raise on a same-names-different-order frame, and positional consumers would silently mis-map. The
-``_validate_input_columns_against_metadata`` boundary reorders to the schema order for both pandas and polars even
-when there are no extra columns to drop. Pre-fix the reorder only ran on the extra-columns path, so a benignly
-reordered frame crashed the whole predict call with ``all N supplied model(s) failed``.
+A predict frame that carries all trained columns but in a different order must not fail or mis-map: sklearn-API estimators raise on a same-names-different-order
+frame, and positional consumers would silently mis-map. The ``_validate_input_columns_against_metadata`` boundary reorders to the schema order for both pandas
+and polars even when there are no extra columns to drop. Pre-fix the reorder only ran on the extra-columns path, so a benignly reordered frame crashed the whole
+predict call with ``all N supplied model(s) failed``.
 """
 
 from __future__ import annotations

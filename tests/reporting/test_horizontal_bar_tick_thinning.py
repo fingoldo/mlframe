@@ -1,8 +1,7 @@
 """Horizontal bar labels were thinned on matplotlib and on plotly's VERTICAL branch, but not on plotly's horizontal one.
 
-A 200-row feature-importance / slice-finder / WoE chart therefore had a clean 20-label axis in the PNG and
-an unreadable band of overlapping text in the HTML -- from one spec. The bars are one per category either
-way; only the labels subsample.
+A 200-row feature-importance / slice-finder / WoE chart therefore had a clean 20-label axis in the PNG and an unreadable band of overlapping text in the HTML --
+from one spec. The bars are one per category either way; only the labels subsample.
 """
 
 from __future__ import annotations
@@ -57,9 +56,8 @@ def test_a_long_horizontal_chart_is_thinned_on_plotly():
 def test_both_backends_thin_a_200_row_chart_hard():
     """One spec, one reading -- of the POLICY, not of the count.
 
-    The counts differ by design: plotly adds its margins on top of ``figsize`` so its plot area is the full
-    requested height, while matplotlib's figsize includes the margins. Each backend thins against the axis
-    it actually has, which is the contract; pinning equality would pin one engine's margins into the other.
+    The counts differ by design: plotly adds its margins on top of ``figsize`` so its plot area is the full requested height, while matplotlib's figsize includes
+    the margins. Each backend thins against the axis it actually has, which is the contract; pinning equality would pin one engine's margins into the other.
     """
     spec = _spec(200)
     counts = (_plotly_tick_count(spec), _mpl_tick_count(spec))

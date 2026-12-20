@@ -1,6 +1,5 @@
-"""Smoke test: every symbol the post-wave-10 composite guide documents must
-import. Guards the guide against documenting a symbol that does not exist (or
-got renamed). Pure import + attribute existence checks -- no fitting.
+"""Smoke test: every symbol the post-wave-10 composite guide documents must import. Guards the guide against documenting a symbol that does not exist (or got
+renamed). Pure import + attribute existence checks -- no fitting.
 """
 
 from __future__ import annotations
@@ -53,8 +52,7 @@ PUBLIC_SYMBOLS = [
 ]
 
 
-# (estimator class, method) pairs for the uncertainty menu -- methods rebound
-# onto the estimator classes at import time.
+# (estimator class, method) pairs for the uncertainty menu -- methods rebound onto the estimator classes at import time.
 BOUND_METHODS = [
     (
         "mlframe.training.composite",
@@ -99,8 +97,7 @@ def test_documented_bound_methods_exist(module_path, cls_name, methods):
 
 
 def test_qrf_estimator_present_and_documented():
-    # CompositeQRFEstimator landed as a real public estimator (own qrf.py module + __all__ + tests),
-    # so the guide documents it and the symbol must resolve.
+    # CompositeQRFEstimator landed as a real public estimator (own qrf.py module + __all__ + tests), so the guide documents it and the symbol must resolve.
     """Qrf estimator present and documented."""
     mod = importlib.import_module("mlframe.training.composite")
     assert hasattr(mod, "CompositeQRFEstimator")

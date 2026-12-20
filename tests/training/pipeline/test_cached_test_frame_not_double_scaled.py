@@ -1,9 +1,8 @@
 """A cached test frame already transformed by the pipeline must not be transformed again on a later target.
 
-On a pipeline-cache hit the test frame is the cached pipeline OUTPUT, and ``skip_pre_pipeline_transform`` is set. The
-override that still transforms a RAW-looking frame judged rawness by column count, which a column-count-preserving
-pipeline (a scaler) cannot fail: its output has its input's width. So every target after the first in a suite scored
-its test split on doubly-scaled features - a linear composite target recorded test RMSE 0.522 where the deployed model
+On a pipeline-cache hit the test frame is the cached pipeline OUTPUT, and ``skip_pre_pipeline_transform`` is set. The override that still transforms a
+RAW-looking frame judged rawness by column count, which a column-count-preserving pipeline (a scaler) cannot fail: its output has its input's width. So every
+target after the first in a suite scored its test split on doubly-scaled features - a linear composite target recorded test RMSE 0.522 where the deployed model
 scores 0.281. The frame now carries the mark of the pipeline that transformed it, and a marked frame is left alone.
 """
 

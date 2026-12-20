@@ -3,10 +3,8 @@
 Each test pins ONE confirmed bug so the failure mode cannot return:
 
 - T1: Yeo-Johnson inverse produced NaN past its lambda-dependent asymptote.
-- T2: linear_residual_multi condition gate was scale-variant (independent
-  mixed-unit bases falsely rejected as collinear).
-- T3: smoothing_spline_residual smoothing factor had wrong units
-  (m*std(signal) instead of m*var(noise)) -> systematic oversmoothing.
+- T2: linear_residual_multi condition gate was scale-variant (independent mixed-unit bases falsely rejected as collinear).
+- T3: smoothing_spline_residual smoothing factor had wrong units (m*std(signal) instead of m*var(noise)) -> systematic oversmoothing.
 """
 
 from __future__ import annotations
@@ -33,8 +31,7 @@ class TestYeoJohnsonInverseFinite:
     @pytest.mark.parametrize("lam", [-2.0, -1.5, -0.87, 2.5, 3.0, 4.0])
     def test_inverse_finite_past_asymptote(self, lam: float) -> None:
         """T1: inverse must be finite for ALL t, including past the
-        asymptote at t = -1/lam (lam<0) / the lam>2 mirror. Pre-fix this
-        returned NaN, which np.clip could not repair."""
+        asymptote at t = -1/lam (lam<0) / the lam>2 mirror. Pre-fix this returned NaN, which np.clip could not repair."""
         t = np.linspace(-50.0, 50.0, 1001)
         y = _yj_inverse_numpy(t, lam)
         assert np.all(np.isfinite(y)), f"YJ inverse produced non-finite output for lam={lam}: {int((~np.isfinite(y)).sum())} of {y.size} rows"
@@ -50,8 +47,7 @@ class TestYeoJohnsonInverseFinite:
             np.testing.assert_allclose(scal, vec, rtol=1e-9, atol=1e-9)
 
     def test_roundtrip_still_exact_on_valid_domain(self) -> None:
-        """The base floor must not perturb the forward/inverse round-trip on
-        realistic y (the floor only bites within ~1e-12 of the asymptote)."""
+        """The base floor must not perturb the forward/inverse round-trip on realistic y (the floor only bites within ~1e-12 of the asymptote)."""
         rng = np.random.default_rng(0)
         for lam in (-1.5, -0.87, 0.5, 1.0, 2.5):
             y = rng.normal(0.0, 3.0, size=2000)
@@ -64,8 +60,7 @@ class TestLinearResidualMultiScaleInvariance:
     """Groups tests covering linear residual multi scale invariance."""
     def test_independent_mixed_unit_bases_not_flagged_collinear(self) -> None:
         """T2: two INDEPENDENT bases differing only in scale (N(0,1) and
-        N(0,1e6)) must NOT be rejected as collinear. Pre-fix the unscaled
-        condition number read ~1e6 > gate -> alphas=[0,0] fallback."""
+        N(0,1e6)) must NOT be rejected as collinear. Pre-fix the unscaled condition number read ~1e6 > gate -> alphas=[0,0] fallback."""
         rng = np.random.default_rng(1)
         n = 4000
         b1 = rng.normal(0.0, 1.0, size=n)
@@ -80,8 +75,7 @@ class TestLinearResidualMultiScaleInvariance:
         np.testing.assert_allclose(alphas[1], 2.0e-6, rtol=0.05)
 
     def test_genuinely_collinear_still_flagged(self) -> None:
-        """The fix must NOT make the gate blind: a truly collinear pair
-        (b2 = 2*b1 + tiny) is still rejected."""
+        """The fix must NOT make the gate blind: a truly collinear pair (b2 = 2*b1 + tiny) is still rejected."""
         rng = np.random.default_rng(2)
         n = 4000
         b1 = rng.normal(0.0, 1.0, size=n)
@@ -96,8 +90,7 @@ class TestSmoothingSplineNoiseUnits:
     """Groups tests covering smoothing spline noise units."""
     def test_s_in_noise_variance_units_not_signal_std(self) -> None:
         """T3: the smoothing factor must scale with m*var(noise) (~m*0.01=30),
-        NOT m*std(signal) (~m*3.5=10000). This is the unambiguous bug
-        signature -- pre-fix s was ~362x too large."""
+        NOT m*std(signal) (~m*3.5=10000). This is the unambiguous bug signature -- pre-fix s was ~362x too large."""
         rng = np.random.default_rng(3)
         n = 3000
         base = np.sort(rng.uniform(-3.0, 3.0, size=n))
@@ -105,14 +98,12 @@ class TestSmoothingSplineNoiseUnits:
         y = signal + rng.normal(0.0, 0.1, size=n)
         params = _smoothing_spline_residual_fit(y, base)
         m = int(np.unique(base).size)
-        # var(noise)=0.01 -> s ~= m*0.01; allow generous headroom but well
-        # below the m*std(signal) ~= m*3.5 the bug produced.
+        # var(noise)=0.01 -> s ~= m*0.01; allow generous headroom but well below the m*std(signal) ~= m*3.5 the bug produced.
         assert params["s"] < 0.2 * m, f"smoothing factor s={params['s']:.1f} is in signal-std units (m={m}); expected ~m*var(noise) << {0.2 * m:.0f}"
 
     def test_residual_approaches_noise_floor(self) -> None:
         """T3: with the correct s = m*var(noise), the spline recovers the
-        higher-frequency signal so the residual std is near the noise floor
-        (0.1), not ~1.9. Pre-fix the spline oversmoothed (corr 0.886)."""
+        higher-frequency signal so the residual std is near the noise floor (0.1), not ~1.9. Pre-fix the spline oversmoothed (corr 0.886)."""
         rng = np.random.default_rng(3)
         n = 3000
         base = np.sort(rng.uniform(-3.0, 3.0, size=n))

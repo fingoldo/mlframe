@@ -1,31 +1,29 @@
 """``MRMR.validate*`` + ``MRMR.transform`` + helpers for ``mlframe.feature_selection.filters.mrmr``.
 
-Split out of ``mrmr.py`` to keep the parent below the 1k-line monolith
-threshold. The methods here are bound onto the ``MRMR`` class at the
-parent's module bottom so ``self.transform(...)`` /
-``self._validate_inputs(...)`` call sites continue to work unchanged.
+Split out of ``mrmr.py`` to keep the parent below the 1k-line monolith threshold. The methods here are bound onto the ``MRMR`` class at the parent's module
+bottom so ``self.transform(...)`` / ``self._validate_inputs(...)`` call sites continue to work unchanged.
 
 Eagerly imports the parent module's ``MRMR`` class and shared symbols.
 Safe: the parent loads ``MRMR`` BEFORE the bottom-of-module
-``from ._mrmr_validate_transform import ...`` binding, so every name
-referenced here is already on the parent at the time this sibling loads.
+``from ._mrmr_validate_transform import ...`` binding, so every name referenced here is already on the parent at the time this sibling loads.
 """
 from __future__ import annotations
 
-from mlframe.feature_selection.filters._fast_host_ops import stack_columns
-
 import logging
-
-from typing import TYPE_CHECKING, Any, Optional, cast
 from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Optional, cast
 
 import numpy as np
 import pandas as pd
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 from mlframe.utils.log_throttle import log_throttle
+
 from ._fe_usability_signal import _crit_np_dtype
 
 if TYPE_CHECKING:
+    from collections.abc import Collection, Iterable
+
     import polars as pl
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
@@ -44,10 +42,9 @@ from ._mrmr_validate_strings import (  # noqa: F401
 )
 
 
-# Input validation contract: explicit guards for memory-exhaustion shapes, malformed dtypes,
-# +/-inf values, single-class y, and polars LazyFrame / Expr edge cases. Each guard raises ValueError or warns.
-# All-constant features are NOT rejected here: zero-variance columns survive validation and surface as MI=0
-# in the screening loop, which is the documented downstream behaviour.
+# Input validation contract: explicit guards for memory-exhaustion shapes, malformed dtypes, +/-inf values, single-class y, and polars LazyFrame / Expr edge
+# cases. Each guard raises ValueError or warns. All-constant features are NOT rejected here: zero-variance columns survive validation and surface as MI=0 in the
+# screening loop, which is the documented downstream behaviour.
 def _dtype_kind(canon: str) -> str:
     """Coarse LOGICAL kind of a canonical dtype string: numeric, bool, string, categorical, or the string itself for anything else.
 
@@ -148,10 +145,9 @@ def _planned_code_itemsize(self) -> int:
     """Bytes per cell of the binned codes this fit will allocate: the compact code storage plan of its binning settings, resolved from the same strategy keywords the fit passes to the binner (one byte while the codes stay below 128)."""
     import numpy as _np
 
+    from ._binning_spec import spec_from_estimator
     from ._mrmr_fit_impl._fit_impl_stages._binning import _strategy_kwargs
     from .discretization.shared import plan_code_storage
-
-    from ._binning_spec import spec_from_estimator
 
     _binning = spec_from_estimator(self)
     plan = plan_code_storage(
@@ -183,8 +179,8 @@ def _check_fit_footprint(X, code_itemsize: int = 4):
             # here never fails - the try/except guards only a RUNTIME ``virtual_memory()`` failure (some sandboxed / container
             # hosts where the syscall errors), in which case ``_available_bytes=0`` disables the headroom check (permissive).
             try:
-                import psutil as _psutil
-                _available_bytes = int(_psutil.virtual_memory().available)
+                from mlframe.system import host_memory as _host_memory
+                _available_bytes = int(_host_memory()[0])  # the shared probe: 3 us through GlobalMemoryStatusEx on Windows against 2.1 ms for psutil.virtual_memory(); a patched psutil.virtual_memory is honoured
             except Exception as e:
                 log_throttle(
                     logger, "mrmr_ram_headroom_probe_failed", logging.WARNING,
@@ -205,9 +201,8 @@ def _check_fit_footprint(X, code_itemsize: int = 4):
 
 def _validate_inputs(self, X, y):
     """Validate constructor params and ``X``/``y`` shapes/dtypes for MRMR.fit (see module-level contract above)."""
-    # Validate string-valued constructor params on every fit. We intentionally
-    # do NOT validate inside __init__ to preserve sklearn-style "no work in
-    # __init__" semantics (clone() must not raise).
+    # Validate string-valued constructor params on every fit. We intentionally do NOT validate inside __init__ to preserve sklearn-style "no work in __init__"
+    # semantics (clone() must not raise).
     self._validate_string_params()
     _snapshot_fit_dtypes(self, X)
     import warnings as _w
@@ -223,12 +218,10 @@ def _validate_inputs(self, X, y):
     try:
         import polars as _pl
         if isinstance(X, _pl.LazyFrame):
-            # MRMR genuinely REQUIRES an eager frame (it makes multiple full passes, injects target
-            # columns in place, and bins the whole matrix), so a LazyFrame cannot be kept lazy through
-            # the fit - collecting is mandatory, not an optimisation we could skip. We collect (rather
-            # than raise) to preserve the established contract, but warn loudly because materialising a
-            # frame the caller deliberately kept lazy can be large: pass a collected DataFrame to control
-            # WHEN (and whether) that materialisation happens.
+            # MRMR genuinely REQUIRES an eager frame (it makes multiple full passes, injects target columns in place, and bins the whole matrix), so a LazyFrame cannot be
+            # kept lazy through the fit - collecting is mandatory, not an optimisation we could skip. We collect (rather than raise) to preserve the established contract, but
+            # warn loudly because materialising a frame the caller deliberately kept lazy can be large: pass a collected DataFrame to control WHEN (and whether) that
+            # materialisation happens.
             _w.warn(
                 "MRMR.fit received a polars LazyFrame and is collecting it into memory; MRMR requires an "
                 "eager frame, so this materialisation is unavoidable. Call .collect() yourself before fit "
@@ -256,18 +249,15 @@ def _validate_inputs(self, X, y):
     # Numeric-column extraction for NaN / Inf validation. Object-dtype frames (numeric + cat/string mixed) used to slip through because the whole frame was
     # converted to object-dtype where dtype.kind != "f"; scan numeric columns explicitly instead.
     #
-    # This used to materialize a FULL COPY of every numeric
-    # column via a single `.select_dtypes(include=["number"]).to_numpy()` / `.select(_num_cols).to_numpy()`
-    # call - upcasting a mixed int/float frame to one common float64 block, unconditionally, on every fit,
-    # even though an all-integer numeric block can never hold inf (the dtype check that would have skipped
-    # it only ran AFTER the copy). Now: only FLOAT columns are selected (ints are skipped before any array
-    # construction, not after), and each is scanned ONE AT A TIME so at most one column's worth of memory
-    # is ever materialized, with an early exit on the first inf found - never a `(n, p)` dense copy.
+    # This used to materialize a FULL COPY of every numeric column via a single `.select_dtypes(include=["number"]).to_numpy()` / `.select(_num_cols).to_numpy()`
+    # call - upcasting a mixed int/float frame to one common float64 block, unconditionally, on every fit, even though an all-integer numeric block can never hold inf
+    # (the dtype check that would have skipped it only ran AFTER the copy). Now: only FLOAT columns are selected (ints are skipped before any array construction, not
+    # after), and each is scanned ONE AT A TIME so at most one column's worth of memory is ever materialized, with an early exit on the first inf found - never a `(n,
+    # p)` dense copy.
     _check_input_columns(X)
     # All-same y: raise (symmetric with RFECV.fit's single-class y validation). Constant y has H(y)=0 so
     # every MI(X_j, y) = 0; the entire MRMR pipeline produces zero-information output.
-    # Multilabel y is (N, K): require that AT LEAST ONE label column has variation
-    # (a single dead label is normal; all dead labels means the whole y is constant).
+    # Multilabel y is (N, K): require that AT LEAST ONE label column has variation (a single dead label is normal; all dead labels means the whole y is constant).
     try:
         _y_arr = np.asarray(y)
         # pd.unique hashes instead of sorting, so an object target of unorderable values (None, mixed types) is counted too.
@@ -287,110 +277,152 @@ def _validate_inputs(self, X, y):
     return X
 
 
+def _whole_float_array(X) -> list:
+    """``[("<all>", array)]`` when ``X`` converts to one float array, else ``[]``."""
+    arr = X.to_numpy() if hasattr(X, "to_numpy") else None
+    return [("<all>", arr)] if arr is not None and arr.dtype.kind == "f" else []
+
+
+def _float_column_arrays(X) -> list:
+    """``(name, values)`` of every float column of ``X`` (polars or pandas), or one ``("<all>", array)`` entry for an input that is a single float array."""
+    try:
+        import polars as _pl
+    except ImportError:
+        return _whole_float_array(X)
+    if isinstance(X, _pl.DataFrame):
+        return [(n, X[n].to_numpy()) for n, d in X.schema.items() if d.is_float()]
+    if hasattr(X, "select_dtypes"):
+        from ._fe_frame_ops import fe_column_values
+
+        _float_df = X.select_dtypes(include=["floating"])
+        return [(c, fe_column_values(_float_df, c)) for c in _float_df.columns]  # block views: ``_float_df[c]`` built a Series per column
+    return _whole_float_array(X)
+
+
+def _host_inf_flags(X, items: list, map_on_edge_pool) -> list:
+    """Whether each ``(name, values)`` column of ``items`` holds +/-inf, on the host: the columns of a pandas frame matrix without a non-finite cell (``finite_frame_columns``, one parallel pass over
+    the matrix) hold none; only the others are scanned, one per edge-pool job. At 100000 x 10000 the scan of every column took 6.5 s with the card idle."""
+    clean: set = set()
+    if hasattr(X, "columns") and items and items[0][0] != "<all>":
+        from mlframe.feature_selection.filters._fit_entry_finite_device import finite_frame_columns
+
+        for dt in {a.dtype for _c, a in items}:
+            clean |= finite_frame_columns(X, [c for c, a in items if a.dtype == dt], dt)
+    todo = [i for i, (c, _a) in enumerate(items) if c not in clean]
+    flags = [False] * len(items)
+    for i, hit in zip(todo, map_on_edge_pool(lambda i: bool(np.isinf(items[i][1]).any()), todo, min_items=16)):
+        flags[i] = hit
+    return flags
+
+
+def _check_object_columns_for_inf(X) -> None:
+    """Raise when an object-dtype column of the pandas frame ``X`` holds a Python float inf (such columns are outside the float scan)."""
+    if not hasattr(X, "select_dtypes"):
+        return
+    _obj = X.select_dtypes(include=["object"])
+    for _obj_col in _obj.columns:
+        # A column pandas infers as purely string-like, integer or boolean cannot hold a float inf; skip it rather than calling a Python predicate per cell.
+        if pd.api.types.infer_dtype(_obj[_obj_col], skipna=True) in ("string", "unicode", "bytes", "empty", "integer", "boolean"):
+            continue
+        _obj_col_arr = _obj[_obj_col].to_numpy()
+        if any(isinstance(v, (float, np.floating)) and np.isinf(v) for v in _obj_col_arr):
+            raise ValueError(
+                f"MRMR.fit: input X contains +/-inf values in object-dtype column {_obj_col!r}. Replace or drop these rows before fitting; the discretization step produces undefined bins on inf."
+            )
+
+
 def _check_input_columns(X):
     """Check the transform input's columns against the fitted schema."""
     try:
-        _float_col_arrays: list = []
-        try:
-            import polars as _pl
-            if isinstance(X, _pl.DataFrame):
-                _float_cols = [n for n, d in X.schema.items() if d.is_float()]
-                _float_col_arrays = [(n, X[n].to_numpy()) for n in _float_cols]
-            elif hasattr(X, "select_dtypes"):
-                _float_df = X.select_dtypes(include=["floating"])
-                _float_col_arrays = [(c, _float_df[c].to_numpy()) for c in _float_df.columns]
-            else:
-                _arr_fallback = X.to_numpy() if hasattr(X, "to_numpy") else None
-                if _arr_fallback is not None and _arr_fallback.dtype.kind == "f":
-                    _float_col_arrays = [("<all>", _arr_fallback)]
-        except ImportError:
-            _arr_fallback = X.to_numpy() if hasattr(X, "to_numpy") else None
-            if _arr_fallback is not None and _arr_fallback.dtype.kind == "f":
-                _float_col_arrays = [("<all>", _arr_fallback)]
+        _float_col_arrays = _float_column_arrays(X)
         # the columns are independent reductions that release the GIL: wide frames are scanned on the edge-jobs pool (2 s serial at 100000 x 1000), the first offending column in order is reported
         from mlframe.feature_selection.filters._edge_pool import map_on_edge_pool
 
-        _has_inf = map_on_edge_pool(lambda _item: bool(np.isinf(_item[1]).any()), _float_col_arrays, min_items=16)
+        _has_inf = None
+        if hasattr(X, "select_dtypes") and _float_col_arrays and _float_col_arrays[0][0] != "<all>":
+            from mlframe.feature_selection.filters._fit_entry_finite_device import inf_and_finite_columns_device
+            from mlframe.feature_selection.filters._fit_finite_memo import record_array_flags
+
+            _dev = inf_and_finite_columns_device(X, [c for c, _a in _float_col_arrays])  # the columns of X itself: the frame store keys them by X's memory, which the later stages read
+            if _dev is not None:
+                _has_inf = [bool(v) for v in _dev[0]]
+                record_array_flags([a for _c, a in _float_col_arrays], _dev[1].tolist())  # the honest spec's finite pass picks these up instead of reading the frame again
+        if _has_inf is None:
+            _has_inf = _host_inf_flags(X, _float_col_arrays, map_on_edge_pool)
         for (_col_name, _col_arr), _hit in zip(_float_col_arrays, _has_inf):
             if _hit:
                 raise ValueError(
                     f"MRMR.fit: input X contains +/-inf values (column {_col_name!r}). Replace or drop these rows before fitting; the discretization step produces undefined bins on inf."
                 )
-            # NaN is allowed and routed through `self.nan_strategy` (default
-            # "separate_bin": NaN rows get an honest dedicated bin instead of
-            # being merged into bin-0 or imputed silently). transform()
-            # preserves NaN in the returned X for downstream NaN-aware models
-            # (catboost, lightgbm, xgboost histogram tree).
+            # NaN is allowed and routed through `self.nan_strategy` (default "separate_bin": NaN rows get an honest dedicated bin instead of being merged into bin-0 or
+            # imputed silently). transform() preserves NaN in the returned X for downstream NaN-aware models (catboost, lightgbm, xgboost histogram tree).
         # Object-dtype columns can smuggle a Python ``float('inf')`` past the float-only scan above (they are excluded from select_dtypes("floating")
         # and the polars float set). Scan them too when present, one column at a time, so the same undefined-bin failure is caught at the boundary.
-        if hasattr(X, "select_dtypes"):
-            _obj = X.select_dtypes(include=["object"])
-            for _obj_col in _obj.columns:
-                # A column pandas infers as purely string-like cannot hold a float inf; skip it rather than calling a Python predicate per cell.
-                if pd.api.types.infer_dtype(_obj[_obj_col], skipna=True) in ("string", "unicode", "bytes", "empty"):
-                    continue
-                _obj_col_arr = _obj[_obj_col].to_numpy()
-                if any(isinstance(v, (float, np.floating)) and np.isinf(v) for v in _obj_col_arr):
-                    raise ValueError(
-                        f"MRMR.fit: input X contains +/-inf values in object-dtype column {_obj_col!r}. Replace or drop these rows before fitting; the discretization step produces undefined bins on inf."
-                    )
+        _check_object_columns_for_inf(X)
     except ValueError:
         raise  # re-raise our own ValueError
     except Exception as exc:
         logger.warning("MRMR.fit: the +/-inf input scan failed (%s: %s); inf values, if any, were NOT rejected and will produce undefined bins", type(exc).__name__, exc)
 
 
+def recipe_source_names(recipes: "Iterable[Any]", present: "Collection[str]") -> set:
+    """Names the replay of ``recipes`` can read: the transitive closure of every recipe's ``src_names`` (following ``nested_parent_a/b``, which carry their own
+    sources) plus any string, or string inside a list / tuple / set, in a recipe's ``extra`` that is one of ``present`` (a group key, ``entity_cols``, the temporal
+    families' ``time_col``). ``src_names`` are kept whether or not they are in ``present`` (an engineered intermediate is one); the caller intersects.
+
+    Shared by :func:`_recipe_reachable_columns` (which columns of a transform input the replay copies) and ``MRMR._get_required_original_feature_names`` (which
+    input columns a transform needs at all), so the two can never disagree."""
+    _present = {str(c) for c in present}
+    _needed: set = set()
+
+    def _add_named(v) -> None:
+        """Add ``v`` when it is a column name, or each column name inside a list/tuple/set of names (e.g. ``entity_cols``)."""
+        if isinstance(v, str):
+            if v in _present:
+                _needed.add(v)
+        elif isinstance(v, (list, tuple, set, frozenset)):
+            for _e in v:
+                if isinstance(_e, str) and _e in _present:
+                    _needed.add(_e)
+
+    def _walk(r, _depth: int = 0) -> None:
+        """Add ``r``'s source columns and any column-naming ``extra`` value to ``_needed``, recursing into nested parents."""
+        if r is None or _depth > 8:  # depth guard: a malformed recipe chain must not recurse forever
+            return
+        for s in tuple(getattr(r, "src_names", ()) or ()):
+            _needed.add(str(s))
+        # Recipes freeze ``extra`` into a read-only mapping, so test for ``items`` rather than ``dict``: a dict-only check skipped every
+        # recipe's extra and dropped columns read outside ``src_names`` (the temporal families' ``time_col``), breaking their replay.
+        _extra = getattr(r, "extra", None) or {}
+        if hasattr(_extra, "items"):
+            for _k, _v in _extra.items():
+                if _k in ("nested_parent_a", "nested_parent_b"):
+                    _walk(_v, _depth + 1)
+                else:
+                    _add_named(_v)
+
+    for _r in recipes or ():
+        _walk(_r)
+    return _needed
+
+
 def _recipe_reachable_columns(X, recipes) -> list:
     """Columns of ``X`` the recipe-replay loop can actually read, in ``X``'s own order.
 
-    The replay needs a PRIVATE frame it can append engineered columns onto without mutating the caller's,
-    and it used to take that ownership by deep-copying the whole of ``X`` on every ``transform()`` call.
-    Frames here reach 100+ GB, and the loop only ever reads single named columns (every recipe pulls its
-    operands through ``_extract_column(X, name)``), so copying columns no recipe can name is pure waste.
+    The replay needs a PRIVATE frame it can append engineered columns onto without mutating the caller's, and it used to take that ownership by deep-copying the
+    whole of ``X`` on every ``transform()`` call. Frames here reach 100+ GB, and the loop only ever reads single named columns (every recipe pulls its operands
+    through ``_extract_column(X, name)``), so copying columns no recipe can name is pure waste.
 
-    ``copy(deep=False)`` is NOT the fix: this repo has already been bitten by a shallow copy sharing the
-    source's BlockManager, where a later ``out[name] = arr`` promoted and mutated the SHARED block and the
-    new column surfaced on the caller's frame (see ``_build_disc_df_for_target``'s note). Narrowing keeps
-    the deep copy's ownership guarantee and just makes it small.
+    ``copy(deep=False)`` is NOT the fix: this repo has already been bitten by a shallow copy sharing the source's BlockManager, where a later ``out[name] = arr``
+    promoted and mutated the SHARED block and the new column surfaced on the caller's frame (see ``_build_disc_df_for_target``'s note). Narrowing keeps the deep
+    copy's ownership guarantee and just makes it small.
 
-    The set is a deliberate SUPERSET: the transitive closure of every recipe's ``src_names`` (following
-    ``nested_parent_a/b``, which carry their own sources), plus any string in a recipe's ``extra`` that
-    happens to name a real column -- so a kind that reaches for a column outside ``src_names`` (a group
-    key, say) is still covered without this helper needing to know every recipe kind. On any doubt it
-    returns every column, i.e. exactly the old behaviour.
+    The set is a deliberate SUPERSET: the transitive closure of every recipe's ``src_names`` (following ``nested_parent_a/b``, which carry their own sources), plus
+    any string in a recipe's ``extra`` that happens to name a real column -- so a kind that reaches for a column outside ``src_names`` (a group key, say) is still
+    covered without this helper needing to know every recipe kind. On any doubt it returns every column, i.e. exactly the old behaviour.
     """
     try:
-        _present = {str(c) for c in X.columns}
-        _needed: set = set()
-
-        def _add_named(v) -> None:
-            """Add ``v`` when it is a column name, or each column name inside a list/tuple/set of names (e.g. ``entity_cols``)."""
-            if isinstance(v, str):
-                if v in _present:
-                    _needed.add(v)
-            elif isinstance(v, (list, tuple, set, frozenset)):
-                for _e in v:
-                    if isinstance(_e, str) and _e in _present:
-                        _needed.add(_e)
-
-        def _walk(r, _depth: int = 0) -> None:
-            """Add ``r``'s source columns and any column-naming ``extra`` value to ``_needed``, recursing into nested parents."""
-            if r is None or _depth > 8:  # depth guard: a malformed recipe chain must not recurse forever
-                return
-            for s in tuple(getattr(r, "src_names", ()) or ()):
-                _needed.add(str(s))
-            # Recipes freeze ``extra`` into a read-only mapping, so test for ``items`` rather than ``dict``: a dict-only check skipped every
-            # recipe's extra and dropped columns read outside ``src_names`` (the temporal families' ``time_col``), breaking their replay.
-            _extra = getattr(r, "extra", None) or {}
-            if hasattr(_extra, "items"):
-                for _k, _v in _extra.items():
-                    if _k in ("nested_parent_a", "nested_parent_b"):
-                        _walk(_v, _depth + 1)
-                    else:
-                        _add_named(_v)
-
-        for _r in recipes or ():
-            _walk(_r)
+        _needed = recipe_source_names(recipes, {str(c) for c in X.columns})
         _keep = [c for c in X.columns if str(c) in _needed]
         # An empty intersection means the recipes name nothing in X (or the shape assumptions above did not
         # hold) -- fall back to the full frame rather than silently handing the loop an empty substrate.
@@ -422,9 +454,8 @@ def _warn_unseen_transform_columns(self, columns) -> None:
 def _identity_fastpath_is_safe(self, X) -> bool:
     """True when returning ``X`` unchanged is genuinely the identity for THIS fitted selector.
 
-    Only meaningful for named frames (pandas / polars): a matching column COUNT says nothing about whether
-    the columns are the same ones, in the same order. An ndarray carries no names, and its width was already
-    checked against ``n_features_in_`` by the caller, so it stays eligible.
+    Only meaningful for named frames (pandas / polars): a matching column COUNT says nothing about whether the columns are the same ones, in the same order. An
+    ndarray carries no names, and its width was already checked against ``n_features_in_`` by the caller, so it stays eligible.
     """
     _fitted_names = getattr(self, "feature_names_in_", None)
     if _fitted_names is None:
@@ -449,11 +480,10 @@ def _identity_fastpath_is_safe(self, X) -> bool:
 
 def _output_as_pandas_if_requested(self: Any, out: Any) -> Any:
     """Convert a polars ``out`` to Arrow-preserving pandas when the ``set_output`` config asks for pandas; else return ``out`` unchanged."""
-    # When X is polars and Pipeline has set_output(transform="pandas"), sklearn's PandasAdapter calls
-    # pd.DataFrame(out, ...) which (unlike polars' own .to_pandas()) does NOT preserve Arrow-backed
-    # dtypes: pl.Enum / pl.Categorical collapse to object; pl.Float32 turns to object-of-strings
-    # ('1.23' as text), and downstream HGB/XGB/SimpleImputer raise "could not convert string to float".
-    # Convert ourselves via polars' Arrow-preserving .to_pandas() whenever the consumer expects pandas.
+    # When X is polars and Pipeline has set_output(transform="pandas"), sklearn's PandasAdapter calls pd.DataFrame(out, ...) which (unlike polars' own .to_pandas())
+    # does NOT preserve Arrow-backed dtypes: pl.Enum / pl.Categorical collapse to object; pl.Float32 turns to object-of-strings ('1.23' as text), and downstream
+    # HGB/XGB/SimpleImputer raise "could not convert string to float". Convert ourselves via polars' Arrow-preserving .to_pandas() whenever the consumer expects
+    # pandas.
     try:
         from sklearn.utils._set_output import _get_output_config
         _cfg = _get_output_config("transform", estimator=self)
@@ -473,28 +503,18 @@ def _output_as_pandas_if_requested(self: Any, out: Any) -> Any:
 
 def _check_transform_n_features(self: Any, X: Any) -> None:
     """Raise ``ValueError`` when a plain (unnamed-column) ``X`` has a different feature count than MRMR was fitted on."""
-    # Sklearn ``n_features_in_``
-    # contract. Pre-fix ``transform()`` accepted ndarray (and any non-
-    # DataFrame array) with wrong column count and silently sliced
-    # ``X[:, support_]`` from whatever positions support_ pointed at,
-    # returning garbage columns. Confirmed live: fit on 4-col DataFrame
-    # then transform 3-col, 5-col, 7-col ndarrays all returned shape
-    # (n, k) with no error or warning. The pandas path's
-    # column-name validation at lines 297-308 protected the DataFrame
-    # surface but the positional ndarray path was naked. sklearn's
-    # canonical contract requires raising ValueError on shape mismatch.
+    # Sklearn ``n_features_in_`` contract. Pre-fix ``transform()`` accepted ndarray (and any non-DataFrame array) with wrong column count and silently sliced ``X[:,
+    # support_]`` from whatever positions support_ pointed at, returning garbage columns. Confirmed live: fit on 4-col DataFrame then transform 3-col, 5-col, 7-col
+    # ndarrays all returned shape (n, k) with no error or warning. The pandas path's column-name validation at lines 297-308 protected the DataFrame surface but the
+    # positional ndarray path was naked. sklearn's canonical contract requires raising ValueError on shape mismatch.
     _n_features_in = getattr(self, "n_features_in_", None)
     if _n_features_in is None:
-        # Fallback to feature_names_in_ length for legacy estimators
-        # missing the n_features_in_ attribute.
+        # Fallback to feature_names_in_ length for legacy estimators missing the n_features_in_ attribute.
         _n_features_in = len(self.feature_names_in_) if hasattr(self, "feature_names_in_") else None
     if _n_features_in is not None and hasattr(X, "shape") and len(X.shape) >= 2:
         if int(X.shape[1]) != int(_n_features_in):
-            # When X is a pandas / polars DataFrame the column-name validation
-            # at lines ~297-308 raises a more actionable ``RuntimeError`` that
-            # names the missing columns. Skip the bare shape check on named-
-            # column frames so the column-name path can fire (the wrappers
-            # audit + edge-coverage tests pin RuntimeError on column drift);
+            # When X is a pandas / polars DataFrame the column-name validation at lines ~297-308 raises a more actionable ``RuntimeError`` that names the missing columns.
+            # Skip the bare shape check on named-column frames so the column-name path can fire (the wrappers audit + edge-coverage tests pin RuntimeError on column drift);
             # for plain ndarrays without column names this is the only signal.
             _is_named_frame = (pd is not None and isinstance(X, pd.DataFrame)) or hasattr(X, "schema")  # polars DataFrame / LazyFrame
             if not _is_named_frame:
@@ -504,15 +524,11 @@ def _check_transform_n_features(self: Any, X: Any) -> None:
 def transform(self, X: pd.DataFrame | pl.DataFrame | np.ndarray, y: pd.Series | np.ndarray | None = None) -> pd.DataFrame | pl.DataFrame | np.ndarray:
     """Apply the fitted MRMR selection + engineered-recipe replay to ``X``.
 
-    Returns the column-subset / engineered-frame matching the layout MRMR
-    produced at fit time. Raises :class:`sklearn.exceptions.NotFittedError`
-    if called before :meth:`MRMR.fit`. Bound onto the ``MRMR`` class at the
-    parent module's bottom so ``self.transform(X)`` call sites work
-    unchanged.
+    Returns the column-subset / engineered-frame matching the layout MRMR produced at fit time. Raises :class:`sklearn.exceptions.NotFittedError` if called before
+    :meth:`MRMR.fit`. Bound onto the ``MRMR`` class at the parent module's bottom so ``self.transform(X)`` call sites work unchanged.
     """
-    # Lazy import: ``.mrmr`` re-imports this module at its bottom for method
-    # binding -> any top-level ``from .mrmr import ...`` here creates a hard
-    # import cycle that ``tests/test_meta/test_no_import_cycles.py`` flags.
+    # Lazy import: ``.mrmr`` re-imports this module at its bottom for method binding -> any top-level ``from .mrmr import ...`` here creates a hard import cycle that
+    # ``tests/test_meta/test_no_import_cycles.py`` flags.
     from .mrmr import ENSURE_ARROW_DF_SUPPORT
     # Unfitted -> NotFittedError (sklearn-canonical); previously returned X unchanged, masking config bugs.
     if not hasattr(self, "support_") or not hasattr(self, "feature_names_in_"):
@@ -523,16 +539,13 @@ def transform(self, X: pd.DataFrame | pl.DataFrame | np.ndarray, y: pd.Series | 
     support = self.support_
     recipes = getattr(self, "_engineered_recipes_", [])
 
-    # Fast-path: when MRMR selected every input column AND produced zero engineered recipes, transform()
-    # is the identity. Return X unchanged to avoid a full-copy X[selected_cols] and to let the caller detect
-    # the no-op (checked via ``_mlframe_identity_equivalent`` downstream).
+    # Fast-path: when MRMR selected every input column AND produced zero engineered recipes, transform() is the identity. Return X unchanged to avoid a full-copy
+    # X[selected_cols] and to let the caller detect the no-op (checked via ``_mlframe_identity_equivalent`` downstream).
     #
-    # A COUNT match is not enough to prove identity on a NAMED frame. The bare width check above is
-    # deliberately skipped for named frames so the actionable column-name RuntimeError below can fire -- but
-    # this fast-path returns before that check ever runs, so a same-width frame with different or merely
-    # REORDERED columns was being handed back unchanged, every column silently mis-mapped downstream (and the
-    # returned order disagreeing with ``get_feature_names_out()``). Require exact name-and-order equality for
-    # named frames; anything else falls through to the normal path, which reorders correctly or raises.
+    # A COUNT match is not enough to prove identity on a NAMED frame. The bare width check above is deliberately skipped for named frames so the actionable
+    # column-name RuntimeError below can fire -- but this fast-path returns before that check ever runs, so a same-width frame with different or merely REORDERED
+    # columns was being handed back unchanged, every column silently mis-mapped downstream (and the returned order disagreeing with ``get_feature_names_out()``).
+    # Require exact name-and-order equality for named frames; anything else falls through to the normal path, which reorders correctly or raises.
     if not recipes and hasattr(X, "shape"):
         _support_arr = np.asarray(support)
         _support_is_identity = True
@@ -546,8 +559,7 @@ def transform(self, X: pd.DataFrame | pl.DataFrame | np.ndarray, y: pd.Series | 
         if _n_selected == X.shape[1] and _support_is_identity and _identity_fastpath_is_safe(self, X):
             return X
 
-    # Empty-base-support: if no base AND no engineered recipes, return legacy empty output. Recipes but no
-    # base falls through and only the engineered cols come out.
+    # Empty-base-support: if no base AND no engineered recipes, return legacy empty output. Recipes but no base falls through and only the engineered cols come out.
     if len(support) == 0 and not recipes:
         if isinstance(X, pd.DataFrame):
             return X.iloc[:, []]
@@ -556,13 +568,11 @@ def transform(self, X: pd.DataFrame | pl.DataFrame | np.ndarray, y: pd.Series | 
 
     if isinstance(X, pd.DataFrame):
         if ENSURE_ARROW_DF_SUPPORT:
-            # Use column names to support Arrow-backed DataFrames (from polars zero-copy conversion).
-            # Arrow-backed DFs don't support .iloc[:, integer_array] reliably.
+            # Use column names to support Arrow-backed DataFrames (from polars zero-copy conversion). Arrow-backed DFs don't support .iloc[:, integer_array] reliably.
             selected_cols = [self.feature_names_in_[i] for i in support]
-            # Fuzz-caught: in a multi-model suite where a fitted MRMR is reused across models, val_df passed
-            # to transform can have a different column set than the train_df MRMR fit on (e.g. after
-            # _filter_categorical_features narrowed the frame). Detect column drift explicitly so we raise
-            # with actionable context instead of an unhelpful KeyError.
+            # Fuzz-caught: in a multi-model suite where a fitted MRMR is reused across models, val_df passed to transform can have a different column set than the train_df
+            # MRMR fit on (e.g. after _filter_categorical_features narrowed the frame). Detect column drift explicitly so we raise with actionable context instead of an
+            # unhelpful KeyError.
             missing = [c for c in selected_cols if c not in X.columns]
             if missing:
                 # Raise on column drift (symmetric with RFECV.transform); silent intersection masked
@@ -582,10 +592,9 @@ def transform(self, X: pd.DataFrame | pl.DataFrame | np.ndarray, y: pd.Series | 
             base_out = X.iloc[:, support]
         return self._append_engineered(base_out, X, recipes)
     elif hasattr(X, "schema") and hasattr(X, "columns"):
-        # Polars DataFrame. ``support`` indexes the FIT-TIME feature set positionally, but the polars frame
-        # passed at transform time may be narrower / reordered (e.g. a multi-model suite reuses one fitted MRMR
-        # across models after an upstream step narrowed the frame). Positional ``X[:, support]`` then indexes the
-        # wrong columns or raises ``IndexError`` when a fit-time index exceeds the narrower input width. Mirror the
+        # Polars DataFrame. ``support`` indexes the FIT-TIME feature set positionally, but the polars frame passed at transform time may be narrower / reordered (e.g. a
+        # multi-model suite reuses one fitted MRMR across models after an upstream step narrowed the frame). Positional ``X[:, support]`` then indexes the wrong columns
+        # or raises ``IndexError`` when a fit-time index exceeds the narrower input width. Mirror the
         # pandas-by-name branch: remap support -> fit-time names, validate them against the input, select by name.
         _support_idx = np.asarray(support)
         if _support_idx.dtype == bool:
@@ -607,12 +616,10 @@ def transform(self, X: pd.DataFrame | pl.DataFrame | np.ndarray, y: pd.Series | 
         _warn_transform_dtype_drift(self, X, _drift_check_columns(selected_cols, recipes))
         base_out = cast("pl.DataFrame", X).select(selected_cols)
     else:
-        # Plain ndarray: ``support`` indexes columns positionally (the shape check above guards the width), so it
-        # must be an integer (or boolean) array. An EMPTY full-mode selection (all signal folded into engineered
-        # recipes) stored via ``np.array([])`` is float64 and would raise ``IndexError: arrays used as indices must
-        # be of integer (or boolean) type`` here - harmless for fresh fits after the int64 dtype fix in
-        # _mrmr_fit_impl, but old pickles can still carry a float empty array, so coerce defensively. Boolean masks
-        # pass through untouched (np.intp cast would corrupt them) - only non-bool arrays are normalised to int.
+        # Plain ndarray: ``support`` indexes columns positionally (the shape check above guards the width), so it must be an integer (or boolean) array. An EMPTY
+        # full-mode selection (all signal folded into engineered recipes) stored via ``np.array([])`` is float64 and would raise ``IndexError: arrays used as indices must
+        # be of integer (or boolean) type`` here - harmless for fresh fits after the int64 dtype fix in _mrmr_fit_impl, but old pickles can still carry a float empty
+        # array, so coerce defensively. Boolean masks pass through untouched (np.intp cast would corrupt them) - only non-bool arrays are normalised to int.
         _support_idx = np.asarray(support)
         if _support_idx.dtype != bool and not np.issubdtype(_support_idx.dtype, np.integer):
             _support_idx = _support_idx.astype(np.intp)
@@ -624,13 +631,11 @@ def transform(self, X: pd.DataFrame | pl.DataFrame | np.ndarray, y: pd.Series | 
 def _assemble_engineered_output(base_out: Any, engineered_cols: list, recipes: list) -> Any:
     """Attach the replayed ``engineered_cols`` to ``base_out`` in the container flavour of ``base_out`` (pandas, polars or ndarray)."""
     if isinstance(base_out, pd.DataFrame):
-        # ``copy=False`` would risk mutating caller's view (base_out is a view into pandas X). Build a narrow
-        # new frame: engineered cols are fresh ndarrays anyway, only base cols share buffers with X.
-        # Name the engineered output columns through the SAME value-preserving canonicaliser
-        # get_feature_names_out uses (abs(div(sqr(a),neg(b))) -> abs(div(sqr(a),b))) so the two
-        # stay byte-for-byte in sync (the all-or-nothing collision guard keeps widths equal). The
-        # internal ``chained``/``_results`` replay above still keys off the RAW r.name, so replay
-        # is unaffected. Build column-by-column (positional) to tolerate any duplicate display name.
+        # ``copy=False`` would risk mutating caller's view (base_out is a view into pandas X). Build a narrow new frame: engineered cols are fresh ndarrays anyway, only
+        # base cols share buffers with X. Name the engineered output columns through the SAME value-preserving canonicaliser get_feature_names_out uses
+        # (abs(div(sqr(a),neg(b))) -> abs(div(sqr(a),b))) so the two stay byte-for-byte in sync (the all-or-nothing collision guard keeps widths equal). The internal
+        # ``chained``/``_results`` replay above still keys off the RAW r.name, so replay is unaffected. Build column-by-column (positional) to tolerate any duplicate
+        # display name.
         from mlframe.feature_selection.filters.engineered_recipes.shared import simplified_recipe_names
         _disp_names = simplified_recipe_names(recipes)
         engineered_df = pd.DataFrame(dict(zip(range(len(_disp_names)), engineered_cols)), index=base_out.index, copy=False)
@@ -641,35 +646,24 @@ def _assemble_engineered_output(base_out: Any, engineered_cols: list, recipes: l
     try:
         import polars as _pl
         if isinstance(base_out, _pl.DataFrame):
-            # Name through the SAME simplified-display-name canonicaliser get_feature_names_out uses (matches
-            # the pandas branch above); a prior version named these columns via the raw r.name, so a polars
-            # transform's output columns disagreed with get_feature_names_out for any recipe whose display
-            # name differs from its raw name.
+            # Name through the SAME simplified-display-name canonicaliser get_feature_names_out uses (matches the pandas branch above); a prior version named these columns
+            # via the raw r.name, so a polars transform's output columns disagreed with get_feature_names_out for any recipe whose display name differs from its raw name.
             from mlframe.feature_selection.filters.engineered_recipes.shared import simplified_recipe_names
             _disp_names = simplified_recipe_names(recipes)
             _eng_series = [_pl.Series(nm, col) for nm, col in zip(_disp_names, engineered_cols)]
-            # A polars frame with no columns has height 0 (also after ``select([])`` for an empty selection), so
-            # ``with_columns`` of the replayed series fails with "can't broadcast ... to length 0" on polars 2.x.
-            # Build the engineered frame directly: its height is the replayed row count, as in the fit-time path.
+            # A polars frame with no columns has height 0 (also after ``select([])`` for an empty selection), so ``with_columns`` of the replayed series fails with "can't
+            # broadcast ... to length 0" on polars 2.x. Build the engineered frame directly: its height is the replayed row count, as in the fit-time path.
             if base_out.width == 0:
                 return _pl.DataFrame(_eng_series)
             return base_out.with_columns(_eng_series)
     except ImportError:
         pass
 
-    # ndarray fallback: hstack engineered cols. Names are lost but row order matches get_feature_names_out.
-    # Promote BOTH sides to the
-    # common dtype via np.result_type instead of forcing engineered cols
-    # into ``base_out.dtype``. Pre-fix when base_out was an integer
-    # ndarray (the common case for selected categorical / binned
-    # features), every engineered recipe (target_encoding,
-    # cluster_aggregate, hermite_pair, factorize_merge, ...) returning
-    # float64 was silently truncated to 0 via int cast - downstream
-    # models saw constant columns, AUC collapsed, no warning. The
-    # pandas / polars paths above don't have this bug since they
-    # preserve per-column dtype. fit_transform(ndarray) thus diverged
-    # from fit(pd.DataFrame).transform(ndarray), violating sklearn
-    # contract.
+    # ndarray fallback: hstack engineered cols. Names are lost but row order matches get_feature_names_out. Promote BOTH sides to the common dtype via np.result_type
+    # instead of forcing engineered cols into ``base_out.dtype``. Pre-fix when base_out was an integer ndarray (the common case for selected categorical / binned
+    # features), every engineered recipe (target_encoding, cluster_aggregate, hermite_pair, factorize_merge, ...) returning float64 was silently truncated to 0 via
+    # int cast - downstream models saw constant columns, AUC collapsed, no warning. The pandas / polars paths above don't have this bug since they preserve per-column
+    # dtype. fit_transform(ndarray) thus diverged from fit(pd.DataFrame).transform(ndarray), violating sklearn contract.
     engineered_arr = stack_columns(engineered_cols) if engineered_cols else np.empty((base_out.shape[0], 0))
     common_dtype = np.result_type(base_out.dtype, engineered_arr.dtype)
     if base_out.size == 0:
@@ -685,14 +679,10 @@ def _replay_recipes_single_pass(recipes: list, _X_for_recipes: Any, _col_cache: 
     # Lazy import keeps import-time cost off MRMR users who never engage FE.
     from .engineered_recipes import apply_recipe
 
-    # ndarray / polars path: best-effort single pass (recipes that reference
-    # engineered intermediates aren't expressible without a name-indexed frame).
-    # Validate each recipe's raw source columns against the input BEFORE replay -
-    # mirroring the base-feature guard above (support_/selected_cols missing check).
-    # Without this, a recipe referencing a column that upstream dropped between fit
-    # and transform (constant-col removal / imputer drop / OD filter narrowing the
-    # frame) surfaces as a raw, unhelpful ``ColumnNotFoundError``/``KeyError`` deep
-    # inside ``apply_recipe`` instead of the actionable diagnostic used elsewhere.
+    # ndarray / polars path: best-effort single pass (recipes that reference engineered intermediates aren't expressible without a name-indexed frame). Validate each
+    # recipe's raw source columns against the input BEFORE replay - mirroring the base-feature guard above (support_/selected_cols missing check). Without this, a
+    # recipe referencing a column that upstream dropped between fit and transform (constant-col removal / imputer drop / OD filter narrowing the frame) surfaces as a
+    # raw, unhelpful ``ColumnNotFoundError``/``KeyError`` deep inside ``apply_recipe`` instead of the actionable diagnostic used elsewhere.
     _x_cols = set(getattr(_X_for_recipes, "columns", ()) or ())
     for r in recipes:
         _r_missing = [s for s in (getattr(r, "src_names", ()) or ()) if s not in _x_cols]
@@ -713,42 +703,29 @@ def _replay_recipes_chained(recipes: list, _X_for_recipes: pd.DataFrame, _col_ca
     # Lazy import keeps import-time cost off MRMR users who never engage FE.
     from .engineered_recipes import apply_recipe
 
-    # Recipe replay must support multi-level chaining: a spline / fourier / hybrid
-    # extra-basis recipe can carry ``src_names=('x__He2',)`` referencing a sibling
-    # ``orth_univariate`` recipe rather than a raw input column. The fit-time pipeline
-    # appends each level's columns to the augmented frame before the next level runs,
-    # so the recipe order recorded in ``_engineered_recipes_`` is already a valid
-    # topological order. We mirror that here: materialise each recipe's output into
-    # a per-row working frame so subsequent recipes can resolve their ``src_names``.
-    # Falls back transparently to the legacy single-pass behaviour for recipes whose
-    # src_names point only at raw input columns.
-    # Take ownership with ONE copy up front (never mutate the caller's own frame - ``chained``
-    # would otherwise alias ``_X_for_recipes``/``X`` directly). Every recipe below then does a
-    # cheap in-place column append instead of ``.assign()`` (see below) - profiling a 100k-row
-    # transform found this loop's repeated ``.assign()`` calls responsible for 36.5s of the wall
-    # (16,204 pandas block-manager copies, cProfile `wellbore_profile_99401rows.prof`).
+    # Recipe replay must support multi-level chaining: a spline / fourier / hybrid extra-basis recipe can carry ``src_names=('x__He2',)`` referencing a sibling
+    # ``orth_univariate`` recipe rather than a raw input column. The fit-time pipeline appends each level's columns to the augmented frame before the next level runs,
+    # so the recipe order recorded in ``_engineered_recipes_`` is already a valid topological order. We mirror that here: materialise each recipe's output into a
+    # per-row working frame so subsequent recipes can resolve their ``src_names``. Falls back transparently to the legacy single-pass behaviour for recipes whose
+    # src_names point only at raw input columns. Take ownership with ONE copy up front (never mutate the caller's own frame - ``chained`` would otherwise alias
+    # ``_X_for_recipes``/``X`` directly). Every recipe below then does a cheap in-place column append instead of ``.assign()`` (see below) - profiling a 100k-row
+    # transform found this loop's repeated ``.assign()`` calls responsible for 36.5s of the wall (16,204 pandas block-manager copies, cProfile
+    # `wellbore_profile_99401rows.prof`).
     chained = _X_for_recipes[_recipe_reachable_columns(_X_for_recipes, recipes)]  # a list selection is already a new frame (a copy, or a lazy copy under copy-on-write): the appends below never reach the caller's frame
-    # Dependency-aware replay: a chained recipe (e.g. modular-of-cross,
-    # spline-on-He2) references an earlier engineered column via src_names.
-    # The recorded order is USUALLY topological, but cross-family chaining
-    # (cat_pair_cross consumed by a numeric_decompose / modular recipe) can
-    # record the consumer before its producer. Resolve in passes: apply only
-    # recipes whose src_names already exist in ``chained``, defer the rest,
-    # loop until no progress - then apply any genuinely-unresolvable
-    # remainder in recorded order (surfaces a real missing-source KeyError
-    # rather than an ordering artefact).
+    # Dependency-aware replay: a chained recipe (e.g. modular-of-cross, spline-on-He2) references an earlier engineered column via src_names. The recorded order is
+    # USUALLY topological, but cross-family chaining (cat_pair_cross consumed by a numeric_decompose / modular recipe) can record the consumer before its producer.
+    # Resolve in passes: apply only recipes whose src_names already exist in ``chained``, defer the rest, loop until no progress - then apply any
+    # genuinely-unresolvable remainder in recorded order (surfaces a real missing-source KeyError rather than an ordering artefact).
     _results: dict = {}
     _pending = list(recipes)
     _unresolved: set = set()
 
     def _unresolved_sources(r) -> list:
-        """Source names a recipe still needs from ``chained`` that are NOT
-        available. NESTED-ENGINEERED PARENTS: a ``unary_binary``
-        recipe whose operand is itself engineered carries that parent's recipe
+        """Source names a recipe still needs from ``chained`` that are NOT available. NESTED-ENGINEERED PARENTS: a ``unary_binary`` recipe whose operand is itself
+        engineered carries that parent's recipe
         in ``extra['nested_parent_a'|'nested_parent_b']`` and recomputes it
-        recursively in ``apply_recipe`` - so that side is self-resolving and
-        must NOT be treated as a missing column dependency (its engineered
-        ``src_name`` is never present in the raw-only transform frame)."""
+        recursively in ``apply_recipe`` - so that side is self-resolving and must NOT be treated as a missing column dependency (its engineered ``src_name`` is never
+        present in the raw-only transform frame)."""
         _src = tuple(getattr(r, "src_names", ()) or ())
         _extra = getattr(r, "extra", {}) or {}
         _nested_by_pos = (_extra.get("nested_parent_a"), _extra.get("nested_parent_b"))
@@ -757,14 +734,10 @@ def _replay_recipes_chained(recipes: list, _X_for_recipes: pd.DataFrame, _col_ca
             if s in chained.columns:
                 continue
             if _pos < 2 and _nested_by_pos[_pos] is not None:
-                # Resolved recursively via the stored parent recipe - BUT that parent
-                # may itself reference a SEPARATE engineered column (its own src) that
-                # is not yet in ``chained`` (e.g. a nested binned_numeric_agg whose
-                # group_col is an adaptive Fourier/chirp column produced by another
-                # recipe). Surface those TRANSITIVE deps so the scheduler waits for the
-                # producing recipe to replay first, instead of KeyError-ing on the
-                # missing column. (Exposed once orth-FE/extra-basis is ON
-                # by default and binned_agg feeds-forward on a chirp operand.)
+                # Resolved recursively via the stored parent recipe - BUT that parent may itself reference a SEPARATE engineered column (its own src) that is not yet in
+                # ``chained`` (e.g. a nested binned_numeric_agg whose group_col is an adaptive Fourier/chirp column produced by another recipe). Surface those TRANSITIVE deps so
+                # the scheduler waits for the producing recipe to replay first, instead of KeyError-ing on the missing column. (Exposed once orth-FE/extra-basis is ON by default
+                # and binned_agg feeds-forward on a chirp operand.)
                 out.extend(_unresolved_sources(_nested_by_pos[_pos]))
                 continue
             out.append(s)
@@ -777,17 +750,12 @@ def _replay_recipes_chained(recipes: list, _X_for_recipes: pd.DataFrame, _col_ca
             if not _unresolved_sources(r):
                 col = apply_recipe(r, chained, col_cache=_col_cache, basis_cache=_basis_cache)
                 _results[r.name] = col
-                # In-place append, not ``.assign()`` (which ALWAYS returns a full block-manager
-                # copy - see the ownership comment above ``chained = ... .copy()``). Safe here:
-                # ``chained`` was privately copied once before this loop, so no caller-visible
-                # aliasing risk; ``__setitem__`` on a new column name is a cheap block append.
-                # This does trigger pandas' "highly fragmented" PerformanceWarning at wide recipe
-                # counts (many single-column blocks) - investigated: ``chained`` is
-                # only ever read via single named-column lookups in this loop (never a whole-frame
-                # op like ``.to_numpy()``/arithmetic across all columns) and is discarded once the
-                # loop ends (the return value is built from ``_results``, not ``chained``), so
-                # fragmentation has no measured downstream cost - confirmed absent from a fresh
-                # cProfile top-40 tottime pass on a 100k-row production run after this fix landed.
+                # In-place append, not ``.assign()`` (which ALWAYS returns a full block-manager copy - see the ownership comment above ``chained = ... .copy()``). Safe here:
+                # ``chained`` was privately copied once before this loop, so no caller-visible aliasing risk; ``__setitem__`` on a new column name is a cheap block append. This
+                # does trigger pandas' "highly fragmented" PerformanceWarning at wide recipe counts (many single-column blocks) - investigated: ``chained`` is only ever read via
+                # single named-column lookups in this loop (never a whole-frame op like ``.to_numpy()``/arithmetic across all columns) and is discarded once the loop ends (the
+                # return value is built from ``_results``, not ``chained``), so fragmentation has no measured downstream cost - confirmed absent from a fresh cProfile top-40
+                # tottime pass on a 100k-row production run after this fix landed.
                 chained[r.name] = col
                 _progress = True
             else:
@@ -795,10 +763,9 @@ def _replay_recipes_chained(recipes: list, _X_for_recipes: pd.DataFrame, _col_ca
         if not _progress:
             for r in _still:
                 _missing = _unresolved_sources(r)
-                # Raise-vs-NaN is keyed on the recipe kind's data-flow contract. Raw-seed-only kinds (``mi_greedy_transform``) consume
-                # input columns exclusively - a missing source is a genuine recipe-vs-X mismatch (corrupted/stale recipe, or wrong X)
-                # and must fail loudly and name the column. Chained-capable kinds (modular / numeric_decompose / numeric_rounding /
-                # orth_spline / cross families) may reference an engineered intermediate that fit-time pruning dropped its producer for;
+                # Raise-vs-NaN is keyed on the recipe kind's data-flow contract. Raw-seed-only kinds (``mi_greedy_transform``) consume input columns exclusively - a missing
+                # source is a genuine recipe-vs-X mismatch (corrupted/stale recipe, or wrong X) and must fail loudly and name the column. Chained-capable kinds (modular /
+                # numeric_decompose / numeric_rounding / orth_spline / cross families) may reference an engineered intermediate that fit-time pruning dropped its producer for;
                 # that source is unreconstructable at transform, so emit a NaN column rather than crash.
                 _raw_known = {str(n) for n in raw_names} if raw_names is not None else set()
                 _raw_missing = [m for m in _missing if str(m) in _raw_known]
@@ -823,12 +790,10 @@ def _replay_recipes_chained(recipes: list, _X_for_recipes: pd.DataFrame, _col_ca
                     "source(s) %s; emitting a neutral zero column (feature effectively dropped from replay).",
                     r.name, r.kind, _missing,
                 )
-                # The producer of the engineered intermediate was pruned at fit time, so this chained recipe is
-                # unreconstructable. The output width is fixed by ``get_feature_names_out`` (the recipe count), so
-                # the column cannot be physically removed without a shape mismatch - emit a zero-variance column
-                # instead. A NaN placeholder (the prior behaviour) propagates into every downstream estimator and
-                # hard-crashes the ones that reject NaN (LogisticRegression et al.); a constant 0.0 carries no
-                # signal (so it is "dropped" in effect) yet is accepted by every estimator.
+                # The producer of the engineered intermediate was pruned at fit time, so this chained recipe is unreconstructable. The output width is fixed by
+                # ``get_feature_names_out`` (the recipe count), so the column cannot be physically removed without a shape mismatch - emit a zero-variance column instead. A NaN
+                # placeholder (the prior behaviour) propagates into every downstream estimator and hard-crashes the ones that reject NaN (LogisticRegression et al.); a constant
+                # 0.0 carries no signal (so it is "dropped" in effect) yet is accepted by every estimator.
                 _results[r.name] = np.zeros(len(chained), dtype=_crit_np_dtype())
                 chained[r.name] = _results[r.name]  # in-place append; see ownership comment above
                 _unresolved.add(r.name)
@@ -840,19 +805,18 @@ def _replay_recipes_chained(recipes: list, _X_for_recipes: pd.DataFrame, _col_ca
 
 def _recipe_replay_frame(self: Any, X: Any) -> Any:
     """Return the frame recipe replay resolves source columns from: an ndarray wrapped with fit-time names, a polars frame bridged to a pandas view."""
-    # Engineered-recipe replay resolves source columns by NAME (e.g. cluster_aggregate looks
-    # up ``recipe.src_names`` via filters/engineered_recipes._extract_column). A plain 2-D
-    # ndarray has no column-name index, so wrap it in a pandas DataFrame using fit-time
-    # feature_names_in_ before replay. base_out is already projected so we keep its shape;
-    # this view is only used for engineered-column resolution.
+    # Engineered-recipe replay resolves source columns by NAME (e.g. cluster_aggregate looks up ``recipe.src_names`` via filters/engineered_recipes._extract_column).
+    # A plain 2-D ndarray has no column-name index, so wrap it in a pandas DataFrame using fit-time feature_names_in_ before replay. base_out is already projected so
+    # we keep its shape; this view is only used for engineered-column resolution.
     _X_for_recipes = X
     if isinstance(X, np.ndarray) and X.dtype.names is None and hasattr(self, "feature_names_in_"):
         try:
-            _X_for_recipes = pd.DataFrame(X, columns=list(self.feature_names_in_))  # copy-ok: the caller's array
+            _ro = X.view()
+            _ro.flags.writeable = False  # the replay frame shares the caller's buffer: a read-only view turns an accidental write into an error instead of a change of the caller's array
+            _X_for_recipes = pd.DataFrame(_ro, columns=list(self.feature_names_in_), copy=False)  # pandas 3 copies a 2-D ndarray by default (1.47 s for 100000 x 1000 float32); replay only reads, and a write goes through copy-on-write
         except (ValueError, TypeError) as _wrap_err:
-            # A length/shape mismatch means X does not match fit-time feature_names_in_. The nameless ndarray
-            # then has no column index, so every recipe that resolves its sources by name fails its
-            # missing-source check with a RuntimeError; the warning states the real cause (the shapes) first.
+            # A length/shape mismatch means X does not match fit-time feature_names_in_. The nameless ndarray then has no column index, so every recipe that resolves its
+            # sources by name fails its missing-source check with a RuntimeError; the warning states the real cause (the shapes) first.
             logger.warning(
                 "MRMR.transform: could not wrap input ndarray of shape %s in the %d fit-time feature_names_in_ (%s: %s); "
                 "engineered-recipe replay will fail to resolve its source columns by name.",
@@ -860,17 +824,13 @@ def _recipe_replay_frame(self: Any, X: Any) -> Any:
             )
             _X_for_recipes = X
     else:
-        # Polars input: bridge to a zero-copy (Arrow-backed) pandas VIEW for recipe resolution only
-        # (base_out below stays polars-native; only this local variable changes). Without this, a polars
-        # frame fell into the single-pass "ndarray / polars path" branch below, which cannot resolve a
-        # CHAINED recipe (one whose src_names are another recipe's output, e.g. a fe_max_steps>=2 nested
-        # unary_binary-of-unary_binary) - it raised RuntimeError on every chained recipe even though the
-        # recipe is perfectly reconstructable via the multi-pass topological replay a couple lines below.
-        # Confirmed live (2026-07): CompositeCrossTargetEnsemble's k-fold OOF refit passes the polars
-        # train_df through this path, so EVERY chained recipe MRMR selected made the refit + CompositeMoE
-        # evaluation fail for the whole target. get_pandas_view_of_polars_df is the project's sanctioned
-        # zero-copy polars->pandas bridge (see CLAUDE.md "polars FE path is ALREADY optimal"); using it
-        # here costs no extra copy and reuses the identical chained-resolution code the pandas branch
+        # Polars input: bridge to a zero-copy (Arrow-backed) pandas VIEW for recipe resolution only (base_out below stays polars-native; only this local variable
+        # changes). Without this, a polars frame fell into the single-pass "ndarray / polars path" branch below, which cannot resolve a CHAINED recipe (one whose
+        # src_names are another recipe's output, e.g. a fe_max_steps>=2 nested unary_binary-of-unary_binary) - it raised RuntimeError on every chained recipe even though
+        # the recipe is perfectly reconstructable via the multi-pass topological replay a couple lines below.
+        # Confirmed live (2026-07): CompositeCrossTargetEnsemble's k-fold OOF refit passes the polars train_df through this path, so EVERY chained recipe MRMR selected
+        # made the refit + CompositeMoE evaluation fail for the whole target. get_pandas_view_of_polars_df is the project's sanctioned zero-copy polars->pandas bridge
+        # (see CLAUDE.md "polars FE path is ALREADY optimal"); using it here costs no extra copy and reuses the identical chained-resolution code the pandas branch
         # already has, instead of duplicating it for polars.
         try:
             import polars as _pl
@@ -895,27 +855,21 @@ def _append_engineered(self, base_out, X, recipes):
     """Append engineered-recipe columns onto ``base_out``.
 
     Inputs:
-    - ``base_out``: DataFrame / ndarray already restricted to the base
-      ``support_`` columns. Caller's dtype is preserved.
-    - ``X``: full input frame (DataFrame, ndarray, or polars). Recipe
-      replay reads source columns from here BY NAME, so X must
-      contain at least every ``recipe.src_names`` entry.
+    - ``base_out``: DataFrame / ndarray already restricted to the base ``support_`` columns. Caller's dtype is preserved.
+    - ``X``: full input frame (DataFrame, ndarray, or polars). Recipe replay reads source columns from here BY NAME, so X must contain at least every
+      ``recipe.src_names`` entry.
     - ``recipes``: list of EngineeredRecipe to replay.
 
     Behaviour:
-    - Returns ``base_out`` unchanged when ``recipes`` is empty (legacy
-      path, zero overhead).
-    - For pandas / polars input, engineered cols are appended as
-      named columns.
-    - For ndarray input, engineered cols are stacked as additional
-      numeric columns; column names are not preserved (caller is
-      expected to use ``get_feature_names_out`` for naming).
+    - Returns ``base_out`` unchanged when ``recipes`` is empty (legacy path, zero overhead).
+    - For pandas / polars input, engineered cols are appended as named columns.
+    - For ndarray input, engineered cols are stacked as additional numeric columns; column names are not preserved (caller is expected to use
+      ``get_feature_names_out`` for naming).
 
     CAVEAT (chained recipes): a chained recipe whose engineered intermediate had its PRODUCER pruned at fit time is
-    unreconstructable at transform. Because ``get_feature_names_out`` fixes the output WIDTH (the recipe count), such a
-    column cannot be physically dropped without a shape mismatch, so it is emitted as a constant-0 (zero-variance) column
-    with only a ``logger.warning`` - the feature is effectively dropped (no signal) but silently present in the output
-    layout. A constant 0.0 (not NaN) is used so NaN-rejecting downstream estimators do not hard-crash.
+    unreconstructable at transform. Because ``get_feature_names_out`` fixes the output WIDTH (the recipe count), such a column cannot be physically dropped without
+    a shape mismatch, so it is emitted as a constant-0 (zero-variance) column with only a ``logger.warning`` - the feature is effectively dropped (no signal) but
+    silently present in the output layout. A constant 0.0 (not NaN) is used so NaN-rejecting downstream estimators do not hard-crash.
     """
     if not recipes:
         return base_out
@@ -933,14 +887,10 @@ def _append_engineered(self, base_out, X, recipes):
         return base_out
     recipes = replayable
     _X_for_recipes = _recipe_replay_frame(self, X)
-    # Recipe replay must support multi-level chaining: a spline / fourier / hybrid
-    # extra-basis recipe can carry ``src_names=('x__He2',)`` referencing a sibling
-    # ``orth_univariate`` recipe rather than a raw input column. The fit-time pipeline
-    # appends each level's columns to the augmented frame before the next level runs,
-    # so the recipe order recorded in ``_engineered_recipes_`` is already a valid
-    # topological order. We mirror that here: materialise each recipe's output into
-    # a per-row working frame so subsequent recipes can resolve their ``src_names``.
-    # Falls back transparently to the legacy single-pass behaviour for recipes whose
+    # Recipe replay must support multi-level chaining: a spline / fourier / hybrid extra-basis recipe can carry ``src_names=('x__He2',)`` referencing a sibling
+    # ``orth_univariate`` recipe rather than a raw input column. The fit-time pipeline appends each level's columns to the augmented frame before the next level runs,
+    # so the recipe order recorded in ``_engineered_recipes_`` is already a valid topological order. We mirror that here: materialise each recipe's output into a
+    # per-row working frame so subsequent recipes can resolve their ``src_names``. Falls back transparently to the legacy single-pass behaviour for recipes whose
     # src_names point only at raw input columns.
     if isinstance(_X_for_recipes, pd.DataFrame):
         engineered_cols = _replay_recipes_chained(recipes, _X_for_recipes, _col_cache, _basis_cache, getattr(self, "feature_names_in_", None))

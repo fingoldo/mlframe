@@ -1,14 +1,11 @@
-"""cProfile harness for ``filters._conditional_quantile_rank_fe.conditional_quantile_rank_fe``
-(mrmr_audit_2026-07-20 fe_expansion.md "Extend conditional-dispersion to the full conditional
-quantile").
+"""cProfile harness for ``filters._conditional_quantile_rank_fe.conditional_quantile_rank_fe`` (mrmr_audit_2026-07-20 fe_expansion.md "Extend
+conditional-dispersion to the full conditional quantile").
 
 Run: ``python -m mlframe.feature_selection._benchmarks.bench_conditional_quantile_rank_cprofile``
 
-Cost is a Python loop over the distinct conditioning bins, each doing one ``np.sort`` (fit) plus
-one ``np.searchsorted`` (apply) -- expect the sort to dominate per-bin, and the loop itself to
-dominate wall time once the bin count is large (matches the module's own note that an exact
-per-bin sort has no cupy segmented-sort primitive; a coarser cumulative-bincount approximation
-would be the GPU-resident alternative).
+Cost is a Python loop over the distinct conditioning bins, each doing one ``np.sort`` (fit) plus one ``np.searchsorted`` (apply) -- expect the sort to dominate
+per-bin, and the loop itself to dominate wall time once the bin count is large (matches the module's own note that an exact per-bin sort has no cupy
+segmented-sort primitive; a coarser cumulative-bincount approximation would be the GPU-resident alternative).
 """
 
 from __future__ import annotations

@@ -5,20 +5,15 @@ Pre-fix the gate was:
 
     defer_pandas_conv = was_polars_input and not recurrent_models and not _has_rfecv
 
-The ``polars_pipeline_applied`` flag (set in ``_phase_fit_pipeline`` to capture whether
-the polars-aware pipeline actually fitted on the polars frame) was only consumed by a log
-line. When the polars-input branch ran but the pipeline never produced a polars-side
-fitted pipeline (e.g. ``prefer_polarsds=False`` or ``pipeline is None``), the downstream
-state lives only in pandas representation; deferring the pandas conversion would silently
-strip that state from the lazy-pandas fastpath consumers.
+The ``polars_pipeline_applied`` flag (set in ``_phase_fit_pipeline`` to capture whether the polars-aware pipeline actually fitted on the polars frame) was only
+consumed by a log line. When the polars-input branch ran but the pipeline never produced a polars-side fitted pipeline (e.g. ``prefer_polarsds=False`` or
+``pipeline is None``), the downstream state lives only in pandas representation; deferring the pandas conversion would silently strip that state from the
+lazy-pandas fastpath consumers.
 
 Post-fix the gate threads the flag:
 
     defer_pandas_conv = (
-        was_polars_input
-        and polars_pipeline_applied
-        and not recurrent_models
-        and not _has_rfecv
+        was_polars_input and polars_pipeline_applied and not recurrent_models and not _has_rfecv
     )
 """
 
@@ -41,8 +36,7 @@ def _invoke_helper(
     recurrent_models: list,
     rfecv_models: list,
 ) -> bool:
-    """Drive ``_phase_pandas_conversion_and_cat_prep`` with a minimal valid input set and
-    return its resolved ``defer_pandas_conv`` (12th tuple element, index 11)."""
+    """Drive ``_phase_pandas_conversion_and_cat_prep`` with a minimal valid input set and return its resolved ``defer_pandas_conv`` (12th tuple element, index 11)."""
     from mlframe.training.core import _phase_helpers as ph
 
     train_df = _make_toy_polars_df(8) if was_polars_input else None
@@ -76,10 +70,9 @@ def _invoke_helper(
 
 
 def test_defer_pandas_conv_false_when_polars_pipeline_not_applied():
-    """The headline post-fix case: polars input was provided but the polars-aware pipeline
-    never fitted (``polars_pipeline_applied=False``). Pre-fix the gate returned True (only
-    ``was_polars_input`` mattered); post-fix it must return False so the lazy-pandas
-    fastpath is suppressed and the pandas-side pipeline state is preserved."""
+    """The headline post-fix case: polars input was provided but the polars-aware pipeline never fitted (``polars_pipeline_applied=False``). Pre-fix the gate returned
+    True (only ``was_polars_input`` mattered); post-fix it must return False so the lazy-pandas fastpath is suppressed and the pandas-side pipeline state is
+    preserved."""
     assert (
         _invoke_helper(
             was_polars_input=True,
@@ -92,8 +85,7 @@ def test_defer_pandas_conv_false_when_polars_pipeline_not_applied():
 
 
 def test_defer_pandas_conv_true_when_polars_pipeline_applied_and_no_blockers():
-    """When all three real gates are satisfied (polars input, polars pipeline actually
-    fitted, no recurrent / no RFECV), the fastpath stays on. This guards against an
+    """When all three real gates are satisfied (polars input, polars pipeline actually fitted, no recurrent / no RFECV), the fastpath stays on. This guards against an
     over-eager fix that would also strip the True branch."""
     assert (
         _invoke_helper(
@@ -107,9 +99,8 @@ def test_defer_pandas_conv_true_when_polars_pipeline_applied_and_no_blockers():
 
 
 def test_defer_pandas_conv_false_when_input_was_pandas():
-    """``was_polars_input`` is the hard gate; even with ``polars_pipeline_applied=True``
-    (which cannot actually happen in production when the input was pandas, but the gate
-    must still short-circuit), the fastpath must be off."""
+    """``was_polars_input`` is the hard gate; even with ``polars_pipeline_applied=True`` (which cannot actually happen in production when the input was pandas, but the
+    gate must still short-circuit), the fastpath must be off."""
     assert (
         _invoke_helper(
             was_polars_input=False,

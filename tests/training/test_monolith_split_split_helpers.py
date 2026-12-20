@@ -1,8 +1,7 @@
 """Sensor: splitting.py carve of index-level helpers into ``_split_helpers.py``.
 
-Verifies re-export identity AND calls into the moved bodies so a missing
-``from .parent import <name>`` (lazy NameError) would fail the suite, not just
-pass an import-only check.
+Verifies re-export identity AND calls into the moved bodies so a missing ``from .parent import <name>`` (lazy NameError) would fail the suite, not just pass an
+import-only check.
 """
 
 from __future__ import annotations

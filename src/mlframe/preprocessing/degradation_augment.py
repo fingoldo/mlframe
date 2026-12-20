@@ -1,19 +1,15 @@
 """``augment_to_match_test_distribution``: pluggable train-to-test degradation augmentation.
 
 Source: PLAsTiCC Astronomical Classification 1st place -- "took every lightcurve in the training set and
-degraded it up to 40 times to get something that looks like the less well-sampled lightcurves in the test
-set" (brightness/redshift/gaps/photo-z-error simulation). Generalizes to any production setting where
-training data is systematically higher-quality/better-sampled than what will actually be served (more
-complete sensor coverage, less noise, fewer missing values): rather than only reweighting/upsampling,
-programmatically degrade COPIES of train samples toward test's own empirically measured quality profile, so
-the model sees the degraded regime during training instead of only at serve time.
+degraded it up to 40 times to get something that looks like the less well-sampled lightcurves in the test set" (brightness/redshift/gaps/photo-z-error
+simulation). Generalizes to any production setting where training data is systematically higher-quality/better-sampled than what will actually be served (more
+complete sensor coverage, less noise, fewer missing values): rather than only reweighting/upsampling, programmatically degrade COPIES of train samples toward
+test's own empirically measured quality profile, so the model sees the degraded regime during training instead of only at serve time.
 
-Pluggable per-modality: two degradation functions ship built-in (matching the two most common quality-gap
-axes) -- ``match_missingness_rate`` (inject additional NaNs, per column, up to test's own missing rate) and
-``match_noise_level`` (inject calibrated Gaussian noise, per column, so the augmented std matches test's own
-std when test is noisier). ``augment_to_match_test_distribution`` accepts ANY additional caller-supplied
-degradation callable with the same ``(X_train, X_test, rng) -> X_degraded`` signature for other modalities
-(row-density thinning, measurement dropout patterns, ...).
+Pluggable per-modality: two degradation functions ship built-in (matching the two most common quality-gap axes) -- ``match_missingness_rate`` (inject additional
+NaNs, per column, up to test's own missing rate) and ``match_noise_level`` (inject calibrated Gaussian noise, per column, so the augmented std matches test's
+own std when test is noisier). ``augment_to_match_test_distribution`` accepts ANY additional caller-supplied degradation callable with the same ``(X_train,
+X_test, rng) -> X_degraded`` signature for other modalities (row-density thinning, measurement dropout patterns, ...).
 """
 from __future__ import annotations
 
@@ -44,15 +40,13 @@ def _write_back_column(out: pd.DataFrame, col: Any, values: np.ndarray, original
 def match_missingness_rate(X_train: pd.DataFrame, X_test: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
     """Inject additional NaNs into a COPY of ``X_train``, per column, up to ``X_test``'s own missing rate.
 
-    Only ADDS missingness (never removes existing NaNs); a column already at or above test's missing rate
-    is left unchanged. Operates on the underlying numpy array (one column pass, no per-row/per-column
-    pandas ``.loc`` indexing) -- a per-column ``.loc[idx, col] =`` loop was measured as the dominant
-    cProfile hotspot (pandas indexer resolution overhead, not real work).
+    Only ADDS missingness (never removes existing NaNs); a column already at or above test's missing rate is left unchanged. Operates on the underlying numpy array
+    (one column pass, no per-row/per-column pandas ``.loc`` indexing) -- a per-column ``.loc[idx, col] =`` loop was measured as the dominant cProfile hotspot
+    (pandas indexer resolution overhead, not real work).
     """
-    # Numeric columns only (matches match_noise_level's own dispatch): a non-numeric
-    # (categorical/object/string) column can't round-trip through a float64 numpy array, so
-    # X_train.to_numpy(dtype=np.float64) on the WHOLE frame crashed with "could not convert
-    # string to float" on any realistic mixed-dtype frame. Non-numeric columns pass through unchanged.
+    # Numeric columns only (matches match_noise_level's own dispatch): a non-numeric (categorical/object/string) column can't round-trip through a float64 numpy
+    # array, so X_train.to_numpy(dtype=np.float64) on the WHOLE frame crashed with "could not convert string to float" on any realistic mixed-dtype frame. Non-numeric
+    # columns pass through unchanged.
     numeric_cols = _numeric_columns_checked(X_train, X_test)
     out = X_train.copy(deep=False)
     n_rows = len(out)
@@ -75,11 +69,9 @@ def match_missingness_rate(X_train: pd.DataFrame, X_test: pd.DataFrame, rng: np.
 
 
 def match_noise_level(X_train: pd.DataFrame, X_test: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
-    """Inject calibrated Gaussian noise into a COPY of ``X_train``, per NUMERIC column, so the augmented
-    column's std matches ``X_test``'s own std when test is noisier (``additional_std = sqrt(max(0,
-    test_std**2 - train_std**2))`` -- the noise addition that brings variance up to test's level assuming
-    independent additive noise). Operates on the underlying numpy array, same rationale as
-    ``match_missingness_rate``.
+    """Inject calibrated Gaussian noise into a COPY of ``X_train``, per NUMERIC column, so the augmented column's std matches ``X_test``'s own std when test is noisier
+    (``additional_std = sqrt(max(0, test_std**2 - train_std**2))`` -- the noise addition that brings variance up to test's level assuming independent additive
+    noise). Operates on the underlying numpy array, same rationale as ``match_missingness_rate``.
     """
     numeric_cols = _numeric_columns_checked(X_train, X_test)
     out = X_train.copy(deep=False)
@@ -127,8 +119,7 @@ def augment_to_match_test_distribution(
     Returns
     -------
     tuple
-        ``(X_augmented, y_augmented)`` -- the original clean rows followed by ``n_augments`` degraded
-        copies, ``len(X_train) * (1 + n_augments)`` rows total.
+        ``(X_augmented, y_augmented)`` -- the original clean rows followed by ``n_augments`` degraded copies, ``len(X_train) * (1 + n_augments)`` rows total.
     """
     rng = np.random.default_rng(random_state)
     y_arr = np.asarray(y_train)

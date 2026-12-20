@@ -2,9 +2,8 @@
 
 Two behaviours a notebook user depends on:
 
-* The default ``plot_outputs`` ("plotly[html] + matplotlib[png]") asks for BOTH backends, and inline display
-  used to fire for each -- so every chart appeared TWICE in the cell, an interactive plotly figure plus a
-  static matplotlib duplicate of the same data. matplotlib is a save-only backend: its file is written
+* The default ``plot_outputs`` ("plotly[html] + matplotlib[png]") asks for BOTH backends, and inline display used to fire for each -- so every chart appeared
+  TWICE in the cell, an interactive plotly figure plus a static matplotlib duplicate of the same data. matplotlib is a save-only backend: its file is written
   exactly as before, but it never renders into the cell.
 * With saving switched off, a save-only backend has no consumer left at all, so it must not even be
   rendered -- on a multi-model suite that is seconds of matplotlib work whose output nothing ever sees.

@@ -3,8 +3,7 @@
 QR dispatcher fires when (preds is 2-D + targets 1-D + quantile_alphas
 + quantile_panels are all set). Verifies:
 - Dispatch routes to QR composer + writes ``*_quantile_panels.{ext}``
-- Missing ``quantile_alphas`` -> no-op (back-compat: regression caller
-  with 1-D preds doesn't accidentally hit QR path)
+- Missing ``quantile_alphas`` -> no-op (back-compat: regression caller with 1-D preds doesn't accidentally hit QR path)
 - Multi-backend DSL emits both files
 - Composer-side exceptions logged + swallowed
 """
@@ -57,9 +56,8 @@ class TestQRDispatch:
     def test_no_alphas_no_dispatch(self, qr_inputs, tmp_path):
         """No alphas no dispatch."""
         y, preds, _ = qr_inputs
-        # quantile_panels set but quantile_alphas missing -> falls through
-        # to multilabel/multiclass branches (which won't match 1-D y +
-        # 2-D preds without classes), then returns None.
+        # quantile_panels set but quantile_alphas missing -> falls through to multilabel/multiclass branches (which won't match 1-D y + 2-D preds without classes), then
+        # returns None.
         tag = render_multi_target_panels(
             targets=y,
             preds=preds,

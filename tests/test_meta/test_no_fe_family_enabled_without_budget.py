@@ -1,19 +1,16 @@
 """Meta-test: a test must not switch an FE family on while pinning ``fe_max_steps=0``.
 
-``fe_max_steps=0`` is the unconditional "no feature engineering at all" contract - it outranks every
-``fe_*_enable`` flag. Combining the two in one construction asks for a family and then switches it off, and
-the result is silent: the fit succeeds, the roster of engineered columns is simply empty, and the assertion
-about that roster fails for a reason that looks nothing like its cause. Where the assertion is a threshold
-rather than a membership check, it can even keep passing while measuring a raw-only fit.
+``fe_max_steps=0`` is the unconditional "no feature engineering at all" contract - it outranks every ``fe_*_enable`` flag. Combining the two in one construction
+asks for a family and then switches it off, and the result is silent: the fit succeeds, the roster of engineered columns is simply empty, and the assertion
+about that roster fails for a reason that looks nothing like its cause. Where the assertion is a threshold rather than a membership check, it can even keep
+passing while measuring a raw-only fit.
 
-Three separate test factories had drifted into this, each using ``fe_max_steps=0`` in an older sense - "no
-pair step", "isolate the general-FE competitors", "keep the run cheap" - none of which the knob means now.
-The clearest symptom was four different mechanisms in one file reporting a bit-identical +0.0048 lift,
+Three separate test factories had drifted into this, each using ``fe_max_steps=0`` in an older sense - "no pair step", "isolate the general-FE competitors",
+"keep the run cheap" - none of which the knob means now. The clearest symptom was four different mechanisms in one file reporting a bit-identical +0.0048 lift,
 because all four were measuring the same raw-only fit.
 
-Both spellings are caught: a direct ``MRMR(...)`` call, and a ``dict(...)``/dict-literal preset that is
-later splatted into one. The check is deliberately syntactic - it looks at literal keyword arguments in a
-single call - so a factory that computes the budget at runtime (the correct fix: grant a budget when the
+Both spellings are caught: a direct ``MRMR(...)`` call, and a ``dict(...)``/dict-literal preset that is later splatted into one. The check is deliberately
+syntactic - it looks at literal keyword arguments in a single call - so a factory that computes the budget at runtime (the correct fix: grant a budget when the
 caller explicitly opts a family in) is not flagged.
 
 Refresh with::
@@ -91,13 +88,11 @@ def _pins_zero_budget(node: ast.AST) -> bool:
 def _zero_budget_preset_merged_with_a_call(tree: ast.Module) -> list[tuple[int, str]]:
     """``[(lineno, "merged-preset"), ...]`` for a zero-budget preset merged with flags from a CALL.
 
-    The literal check above cannot see through ``kwargs.update(_all_on_kwargs())``: the flags live in
-    another function, so a preset pinning ``fe_max_steps=0`` and then merging in an externally-built FE
-    config reads as harmless and is not. That is exactly how the mega-fixture factory came to fit raw-only
-    while its name and its assertions both said "all on".
+    The literal check above cannot see through ``kwargs.update(_all_on_kwargs())``: the flags live in another function, so a preset pinning ``fe_max_steps=0`` and
+    then merging in an externally-built FE config reads as harmless and is not. That is exactly how the mega-fixture factory came to fit raw-only while its name and
+    its assertions both said "all on".
 
-    Reported per enclosing function, and only when the merge argument is a call - merging a literal dict is
-    already covered by the direct checks.
+    Reported per enclosing function, and only when the merge argument is a call - merging a literal dict is already covered by the direct checks.
     """
     out: list[tuple[int, str]] = []
     for fn in walk_cached(tree):
@@ -191,8 +186,7 @@ MRMR(fe_max_steps=0, fe_hybrid_orth_enable=flag)
 def test_detector_flags_only_the_real_conflicts():
     """Only the zero-budget-plus-enabled combinations are reported; a real budget or a non-literal is not.
 
-    Without this the gate would look healthy forever if the matcher broke, since a baseline-diff test is
-    green exactly when it finds nothing new.
+    Without this the gate would look healthy forever if the matcher broke, since a baseline-diff test is green exactly when it finds nothing new.
     """
     tree = ast.parse(_SAMPLE_CONFLICT)
     found = set()

@@ -1,10 +1,9 @@
 """CatBoost-on-GPU fit guard: no Python callbacks, native early stopping only, and a side thread watching progress.
 
-CatBoost rejects ANY ``callbacks=`` list when ``task_type="GPU"`` ("User defined callbacks are not supported for GPU"), so
-mlframe's UniversalCallback (time budget, patience, progress, RAM monitoring) and the monotonic-decline stop cannot run
-there. Wiring them anyway costs a guaranteed-to-fail first fit plus a Pool rebuild, and then the retry runs with no
-supervision at all: a production fit ran 3.2 h at ~1/48 of the throughput the same model had the day before and
-nothing flagged it.
+CatBoost rejects ANY ``callbacks=`` list when ``task_type="GPU"`` ("User defined callbacks are not supported for GPU"), so mlframe's UniversalCallback (time
+budget, patience, progress, RAM monitoring) and the monotonic-decline stop cannot run there. Wiring them anyway costs a guaranteed-to-fail first fit plus a Pool
+rebuild, and then the retry runs with no supervision at all: a production fit ran 3.2 h at ~1/48 of the throughput the same model had the day before and nothing
+flagged it.
 
 What this module does instead, decided from the model's resolved params right before ``fit``:
 
@@ -17,10 +16,9 @@ What this module does instead, decided from the model's resolved params right be
   disables) logs iteration, it/s, elapsed and CatBoost's ETA plus GPU utilisation / memory / other GPU processes, and
   WARNs on a throughput collapse or a stall, naming likely causes (GPU contention, VRAM pressure / spill).
 
-Time budget / runaway fits: CatBoost has no native wall-clock limit, and an interrupted fit is left UNFITTED. The guard
-therefore runs the fit with CatBoost snapshots on, and when the monitor sees the configured ``time_budget_mins`` exceeded
-or a runaway fit, it interrupts and the fit is resumed from the snapshot with ``iterations`` capped: the model trained so
-far is kept. See ``_cb_gpu_budget`` (and ``MLFRAME_CB_GPU_RUNAWAY_FACTOR`` / ``MLFRAME_CB_GPU_SNAPSHOT_S``).
+Time budget / runaway fits: CatBoost has no native wall-clock limit, and an interrupted fit is left UNFITTED. The guard therefore runs the fit with CatBoost
+snapshots on, and when the monitor sees the configured ``time_budget_mins`` exceeded or a runaway fit, it interrupts and the fit is resumed from the snapshot
+with ``iterations`` capped: the model trained so far is kept. See ``_cb_gpu_budget`` (and ``MLFRAME_CB_GPU_RUNAWAY_FACTOR`` / ``MLFRAME_CB_GPU_SNAPSHOT_S``).
 """
 from __future__ import annotations
 
@@ -245,9 +243,8 @@ class CatBoostGpuFitMonitor:
 
     def _safe_poll(self) -> None:
         """One :meth:`poll_once`; a failure is logged as a warning and never propagates into the fit."""
-        # Re-check the stop flag after the interval wait: ``stop()`` can land while this thread is between its wait
-        # returning and the poll starting, and the poll then reports a live-looking iteration count and ETA for a
-        # fit that has already returned (observed 24 ms after ``model.fit ... done``, claiming "cb-ETA=2.1m").
+        # Re-check the stop flag after the interval wait: ``stop()`` can land while this thread is between its wait returning and the poll starting, and the poll then
+        # reports a live-looking iteration count and ETA for a fit that has already returned (observed 24 ms after ``model.fit ... done``, claiming "cb-ETA=2.1m").
         if self._stop.is_set():
             return
         try:
@@ -262,8 +259,7 @@ class CatBoostGpuFitMonitor:
         if probe is None:
             from .._gpu_state_probe import gpu_snapshot
 
-            # Bound to a fresh local rather than rebinding `probe`: the lazy import is what keeps this module
-            # cheap to import when no GPU fit ever happens.
+            # Bound to a fresh local rather than rebinding `probe`: the lazy import is what keeps this module cheap to import when no GPU fit ever happens.
             probe = gpu_snapshot
         try:
             snap = probe()
@@ -417,9 +413,8 @@ class CatBoostGpuFitMonitor:
 class CatBoostGpuFitGuard:
     """Context manager around one CatBoost fit; a no-op for anything that is not a GPU CatBoost fit.
 
-    On enter (GPU only): strips ``fit_params["callbacks"]``, logs the once-per-process notice, redirects ``train_dir`` to a
-    unique temp dir and starts the monitor. On exit (also on exception): stops the monitor, restores the model's
-    ``train_dir`` / ``allow_writing_files`` and removes the temp dir.
+    On enter (GPU only): strips ``fit_params["callbacks"]``, logs the once-per-process notice, redirects ``train_dir`` to a unique temp dir and starts the monitor.
+    On exit (also on exception): stops the monitor, restores the model's ``train_dir`` / ``allow_writing_files`` and removes the temp dir.
     """
 
     def __init__(self, model: Any, model_obj: Any, model_type_name: str, fit_params: Dict[str, Any], *, interval_s: Optional[float] = None):
@@ -540,9 +535,8 @@ class CatBoostGpuFitGuard:
             logger.warning("CatBoostGpuFitGuard could not stop the monitor / log its final line: %s", e)
         try:
             if self._restore is not None:
-                # Edits _init_params directly: set_params raises "You can't change params of fitted model" once the fit
-                # succeeded, and a param that was never set must be REMOVED, not set to None (CatBoost serialises None and the
-                # next fit / clone fails with "Can't parse parameter train_dir with value: null").
+                # Edits _init_params directly: set_params raises "You can't change params of fitted model" once the fit succeeded, and a param that was never set must be REMOVED,
+                # not set to None (CatBoost serialises None and the next fit / clone fails with "Can't parse parameter train_dir with value: null").
                 init_params = getattr(self.est, "_init_params", None)
                 for k, v in self._restore.items():
                     if isinstance(init_params, dict):

@@ -246,9 +246,8 @@ def _atexit_handler() -> None:
         logger.debug("atexit exit line failed: %s", e)
     try:
         if _HEARTBEAT is not None:
-            # Bounded join, not fire-and-forget: the thread logs, and an un-joined one can be mid-``logger.info`` when
-            # logging's own atexit closes the handlers ("I/O operation on closed file"), or leave its GPU-probe
-            # subprocess outliving the process it reports on.
+            # Bounded join, not fire-and-forget: the thread logs, and an un-joined one can be mid-``logger.info`` when logging's own atexit closes the handlers ("I/O
+            # operation on closed file"), or leave its GPU-probe subprocess outliving the process it reports on.
             _HEARTBEAT.stop(join=True, timeout=_HEARTBEAT_EXIT_JOIN_S)
     except Exception as e:
         logger.debug("atexit heartbeat stop failed: %s", e)
@@ -389,10 +388,9 @@ def stop_heartbeat() -> None:
 def _process_age_line() -> str:
     """How long this interpreter has been alive plus its RSS / private commit.
 
-    A suite started in a notebook inherits whatever earlier cells committed: a production log opened with "private
-    commit 61.7 GB" before loading a 242 MB frame, which reads as a startup leak until you know the interpreter was
-    hours old. RSS beside it also shows the gap ``clean_ram()`` opens (it evicts the working set; committed memory
-    stays), so the two numbers are not mistaken for one.
+    A suite started in a notebook inherits whatever earlier cells committed: a production log opened with "private commit 61.7 GB" before loading a 242 MB frame,
+    which reads as a startup leak until you know the interpreter was hours old. RSS beside it also shows the gap ``clean_ram()`` opens (it evicts the working set;
+    committed memory stays), so the two numbers are not mistaken for one.
     """
     try:
         import psutil

@@ -1,13 +1,11 @@
 """biz_value test for ``training.composite.ChainedWindowForecaster``.
 
-The win: an AR(1) latent state ``z`` drives each window's features NONLINEARLY (``sin``/``square`` of
-``z``). A naive linear model fit directly on the target window's own (nonlinear) features can't decode
-``z`` and so can't forecast the next window's target well. A nonlinear stage-1 model, fit on the PRECEDING
-window's features predicting a proxy quantity for the current window, learns to decode the nonlinear
-encoding; applying that same fitted function one step further (to the current window's own features)
-extrapolates a clean estimate of the AR-driven component. Feeding that single extrapolated value into an
-otherwise-linear stage-2 model recovers the true next-window target far better than the naive baseline --
-mirroring the Optiver 3rd place's "300 seconds model" chaining technique.
+The win: an AR(1) latent state ``z`` drives each window's features NONLINEARLY (``sin``/``square`` of ``z``). A naive linear model fit directly on the target
+window's own (nonlinear) features can't decode ``z`` and so can't forecast the next window's target well. A nonlinear stage-1 model, fit on the PRECEDING
+window's features predicting a proxy quantity for the current window, learns to decode the nonlinear encoding; applying that same fitted function one step
+further (to the current window's own features) extrapolates a clean estimate of the AR-driven component. Feeding that single extrapolated value into an
+otherwise-linear stage-2 model recovers the true next-window target far better than the naive baseline -- mirroring the Optiver 3rd place's "300 seconds model"
+chaining technique.
 """
 
 from __future__ import annotations
@@ -86,11 +84,9 @@ def test_chained_window_forecaster_ndarray_input():
 
 
 def test_biz_val_chained_window_forecaster_transductive_stage1_pretraining_beats_labeled_only():
-    """The source technique's "trained ... using both train and test data" detail: stage 1's proxy target
-    is fully observed on unlabeled/test-like rows too (it never needs y_target), so folding those rows into
-    ONLY the stage-1 fit via X_prev_extra/y_curr_extra should improve stage 1's window-to-window mapping
-    when the labeled training set alone is small -- without touching stage 2, which still only sees real
-    labels."""
+    """The source technique's "trained ... using both train and test data" detail: stage 1's proxy target is fully observed on unlabeled/test-like rows too (it never
+    needs y_target), so folding those rows into ONLY the stage-1 fit via X_prev_extra/y_curr_extra should improve stage 1's window-to-window mapping when the
+    labeled training set alone is small -- without touching stage 2, which still only sees real labels."""
     X_prev_train, X_curr_train, y_curr_train, y_target_train = _make_ar_window_dataset(n=80, seed=0)
     X_prev_extra, _, y_curr_extra, _ = _make_ar_window_dataset(n=1500, seed=1)
     _X_prev_test, X_curr_test, _, y_target_test = _make_ar_window_dataset(n=1000, seed=2)
@@ -112,10 +108,9 @@ def test_biz_val_chained_window_forecaster_transductive_stage1_pretraining_beats
 
 
 def _make_drifting_window(n: int, seed: int, position: int, drift_per_position: float, ar_coef: float = 0.9):
-    """Window ``position`` steps past the one the forecaster was fit on: the nonlinear feature-encoding
-    FREQUENCY shifts with ``position``, so a stage-1 model fit on position 0's encoding increasingly
-    misreads ``f1``/``f2`` at later positions -- a genuine, growing extrapolation mismatch, not just fresh
-    sampling noise (a stable-encoding control keeps the frequency fixed for comparison)."""
+    """Window ``position`` steps past the one the forecaster was fit on: the nonlinear feature-encoding FREQUENCY shifts with ``position``, so a stage-1 model fit on
+    position 0's encoding increasingly misreads ``f1``/``f2`` at later positions -- a genuine, growing extrapolation mismatch, not just fresh sampling noise (a
+    stable-encoding control keeps the frequency fixed for comparison)."""
     rng = np.random.default_rng(seed * 1000 + position)
     z_curr = rng.normal(size=n)
     z_target = ar_coef * z_curr + rng.normal(scale=0.3, size=n)
@@ -131,10 +126,9 @@ def _make_drifting_window(n: int, seed: int, position: int, drift_per_position: 
 
 
 def test_biz_val_chained_window_forecaster_diagnose_error_accumulation_flags_drift():
-    """A forecaster fit once at position 0 is reused, without refitting, across later windows whose
-    nonlinear encoding drifts away from what stage 1 learned. The diagnostic should surface a materially
-    worse (bigger growth_ratio, shorter trustworthy_horizon) picture for the DRIFTING chain than for a
-    STABLE control chain with the identical process but a fixed encoding."""
+    """A forecaster fit once at position 0 is reused, without refitting, across later windows whose nonlinear encoding drifts away from what stage 1 learned. The
+    diagnostic should surface a materially worse (bigger growth_ratio, shorter trustworthy_horizon) picture for the DRIFTING chain than for a STABLE control chain
+    with the identical process but a fixed encoding."""
     X_prev, X_curr0, y_curr, y_target0 = _make_ar_window_dataset(n=3000, seed=0)
     chained = ChainedWindowForecaster(stage1_estimator=GradientBoostingRegressor(random_state=0, n_estimators=100), stage2_estimator=LinearRegression())
     chained.fit(X_prev, X_curr0, y_curr, y_target0)

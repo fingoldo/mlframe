@@ -1,8 +1,7 @@
 """Violin group labels got neither of the two guards the bar branches have.
 
-A per-class probability violin on a 20-class problem with string class names put 20 labels of ~30 characters
-under the axis at 30 degrees. They overlap into a staircase and take roughly 40% of the figure height, on
-both backends. Bars truncate and thin their category labels; violins did neither.
+A per-class probability violin on a 20-class problem with string class names put 20 labels of ~30 characters under the axis at 30 degrees. They overlap into a
+staircase and take roughly 40% of the figure height, on both backends. Bars truncate and thin their category labels; violins did neither.
 """
 
 from __future__ import annotations
@@ -65,9 +64,8 @@ def test_labels_are_truncated(reader):
 def test_both_backends_draw_the_same_label_text():
     """One spec, one vocabulary.
 
-    The COUNT can differ: each backend thins against the width its own layout engine gives the panel, and
-    plotly's violin panel really is wider than matplotlib's. What must not differ is the label TEXT -- the
-    truncation form, and which end of the name survives it -- nor which classes anchor the axis.
+    The COUNT can differ: each backend thins against the width its own layout engine gives the panel, and plotly's violin panel really is wider than matplotlib's.
+    What must not differ is the label TEXT -- the truncation form, and which end of the name survives it -- nor which classes anchor the axis.
     """
     spec = _violin()
     mpl, plotly = _matplotlib_labels(spec), _plotly_labels(spec)

@@ -135,11 +135,9 @@ _Y = 0.5 * _BASE + 1.0 + _RNG.standard_normal(_N) * 0.1
 _GROUPS = (np.arange(_N) // 75).astype(np.int64)
 
 
-# A transform can be base-free (``requires_base=False``) AND grouped
-# (``requires_groups=True``) -- e.g. ``target_encoding_residual`` is driven by
-# category labels, not a numeric base. So the ``requires_groups`` branch MUST be
-# checked BEFORE the ``not requires_base`` shortcut, otherwise the grouped fit is
-# called without its mandatory ``groups`` kwarg and raises.
+# A transform can be base-free (``requires_base=False``) AND grouped (``requires_groups=True``) -- e.g. ``target_encoding_residual`` is driven by category labels,
+# not a numeric base. So the ``requires_groups`` branch MUST be checked BEFORE the ``not requires_base`` shortcut, otherwise the grouped fit is called without its
+# mandatory ``groups`` kwarg and raises.
 def _call_fit(t, y, base):
     """Call fit."""
     if t.requires_groups:
@@ -194,9 +192,8 @@ def test_all_nan_base_predict_domain_routes_to_fallback(name: str) -> None:
         assert not pred_mask.any(), f"transform={name!r} kept rows on an all-NaN base; NaN inverse would escape"
         return
 
-    # Base-free transform: fit on real y, run a forward then inverse with a
-    # placeholder (zeros) base sized to t_hat, and assert finite output --
-    # exactly mirroring the wrapper's ``base_arr = np.zeros_like(t_hat)`` path.
+    # Base-free transform: fit on real y, run a forward then inverse with a placeholder (zeros) base sized to t_hat, and assert finite output -- exactly mirroring the
+    # wrapper's ``base_arr = np.zeros_like(t_hat)`` path.
     params = _call_fit(t, _Y, None)
     t_train = _call_forward(t, _Y, None, params)
     assert np.all(np.isfinite(t_train)), f"{name}: forward produced non-finite T on finite y"

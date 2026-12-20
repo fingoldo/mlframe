@@ -1,25 +1,21 @@
 """Round-4 synergy idea: PERMUTATION-NULL-GATED residual recall-add (the gated successor to residual-relay).
 
-MEASURED CONTEXT (round4_residual_relay_bench / round4_synergy_combine_bench): an UNGATED residual recall-add
-(screen DROPPED raw features by MI with the hybrid's OOF residual, add the top-k) RECOVERS real weak features on
-hard_synth (+0.006..0.017) but HURTS madelon (-0.008..-0.011): the tree-member hybrid already captures madelon's
-signal, so its OOF residual is essentially NOISE there, and the residual-screened additions only dilute the set.
+MEASURED CONTEXT (round4_residual_relay_bench / round4_synergy_combine_bench): an UNGATED residual recall-add (screen DROPPED raw features by MI with the
+hybrid's OOF residual, add the top-k) RECOVERS real weak features on hard_synth (+0.006..0.017) but HURTS madelon (-0.008..-0.011): the tree-member hybrid
+already captures madelon's signal, so its OOF residual is essentially NOISE there, and the residual-screened additions only dilute the set.
 
-THE FIX (this bench): a PERMUTATION NULL gate that fires the recall-add ONLY when the residual genuinely carries
-signal a dropped feature can explain.
+THE FIX (this bench): a PERMUTATION NULL gate that fires the recall-add ONLY when the residual genuinely carries signal a dropped feature can explain.
   1. Fit production HybridSelector(vote=1, use_fe=True) -> selected set S; AUC(S) via downstream().
   2. OOF residual on S (cross_val_predict, r = y - p_oof).
-  3. For DROPPED raw features compute MI(feature; binarized residual). Build a PERMUTATION NULL: shuffle the
-     residual K times, recompute the MAX dropped-feature residual-MI per shuffle -> null distribution of the max.
-     ADMIT a dropped feature iff its real residual-MI exceeds the 95th percentile of the null-max distribution.
-     -> on madelon (residual=noise) ~nothing clears the null; on hard_synth the real weak/FE features clear it.
+  3. For DROPPED raw features compute MI(feature; binarized residual). Build a PERMUTATION NULL: shuffle the residual K times, recompute the MAX dropped-feature
+     residual-MI per shuffle -> null distribution of the max. ADMIT a dropped feature iff its real residual-MI exceeds the 95th percentile of the null-max
+     distribution. -> on madelon (residual=noise) ~nothing clears the null; on hard_synth the real weak/FE features clear it.
   4. S' = S + admitted. Compare AUC(S') vs AUC(S).
 
 VERDICT TARGET: CLEAN GATED WIN iff hard_synth mean delta >= +0.01 AND madelon/synth means within +/-0.005.
 
-Memory-frugal: every lgbm/MI/RF this bench controls is capped n_jobs=4 + modest n_estimators. The hybrid itself
-uses n_jobs=-1 internally (unavoidable). Fitted hybrid outputs are CACHED to disk per (bed, seed) so multi-seed
-reruns skip the expensive (esp. madelon ~50-90s) fits.
+Memory-frugal: every lgbm/MI/RF this bench controls is capped n_jobs=4 + modest n_estimators. The hybrid itself uses n_jobs=-1 internally (unavoidable). Fitted
+hybrid outputs are CACHED to disk per (bed, seed) so multi-seed reruns skip the expensive (esp. madelon ~50-90s) fits.
 """
 from __future__ import annotations
 from mlframe.feature_selection._benchmarks.fs_hybrid._bench_out import bench_out

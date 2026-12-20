@@ -1,10 +1,9 @@
 """Multi-fixed-lookback-horizon aggregation: one aggregate feature set per horizon, in a single call.
 
-Computing a single all-history aggregate per entity discards a real signal: how RECENT the driving events
-were. A 9th-place Home-Credit team's fix was to separately aggregate at several fixed lookback horizons
-("last 3 months", "last 6 months", "last year", ...) rather than one all-history number -- recent-vs-older
-behavior divergence is itself informative (a worsening trend, a recent spike). This helper generalizes that
-pattern to an arbitrary horizon list in one call, complementing the existing leakage-safe as-of aggregate.
+Computing a single all-history aggregate per entity discards a real signal: how RECENT the driving events were. A 9th-place Home-Credit team's fix was to
+separately aggregate at several fixed lookback horizons ("last 3 months", "last 6 months", "last year", ...) rather than one all-history number --
+recent-vs-older behavior divergence is itself informative (a worsening trend, a recent spike). This helper generalizes that pattern to an arbitrary horizon list
+in one call, complementing the existing leakage-safe as-of aggregate.
 """
 from __future__ import annotations
 
@@ -15,11 +14,10 @@ import pandas as pd
 
 from mlframe.feature_engineering.as_of_aggregate import leakage_safe_aggregate
 
-# Loss-of-significance threshold for the upper-minus-lower windowed-sum/count derivation: when a horizon's
-# window is a small fraction of an entity's total history span, `upper` (cumulative-to-cutoff) and `lower`
-# (cumulative-to-window-start) can both be large and nearly equal, so their difference (the actual windowed
-# aggregate) can lose most of its significant digits to catastrophic cancellation. Flag rows where the
-# difference is smaller than this fraction of the larger operand and recompute those cells directly.
+# Loss-of-significance threshold for the upper-minus-lower windowed-sum/count derivation: when a horizon's window is a small fraction of an entity's total history
+# span, `upper` (cumulative-to-cutoff) and `lower` (cumulative-to-window-start) can both be large and nearly equal, so their difference (the actual windowed
+# aggregate) can lose most of its significant digits to catastrophic cancellation. Flag rows where the difference is smaller than this fraction of the larger
+# operand and recompute those cells directly.
 _CANCELLATION_REL_TOL: float = 1e-9
 
 
@@ -48,9 +46,8 @@ def multi_window_aggregate(
     as_of
         Query frame with the entity key and a per-row cutoff column (name given by ``query_entity_col``).
     lookback_horizons
-        Window lengths (same units as ``time_col``), e.g. ``[90, 180, 270, 365]`` for "last 3/6/9/12 months"
-        in day units. Each horizon ``h`` aggregates only rows with ``cutoff - h <= time_col < cutoff``
-        (strictly before the cutoff, same leakage-safety contract as the full-history version).
+        Window lengths (same units as ``time_col``), e.g. ``[90, 180, 270, 365]`` for "last 3/6/9/12 months" in day units. Each horizon ``h`` aggregates only rows with
+        ``cutoff - h <= time_col < cutoff`` (strictly before the cutoff, same leakage-safety contract as the full-history version).
     auto_select, target, cv, scoring, min_lift, estimator, return_selection_info
         Opt-in automatic horizon-selection mode (all default to caller-hand-picked-horizons behavior when
         ``auto_select`` is left ``False`` -- the rest of these params are then ignored). When ``auto_select``
@@ -79,16 +76,14 @@ def multi_window_aggregate(
         # history_df is read-only here (passed straight through to leakage_safe_aggregate, never
         # sliced/mutated) -- no need for a full-frame copy per horizon (frames here can be 100+ GB.
         windowed_history = history_df
-        # tag each history row with the horizon-specific "window start" so a per-horizon leakage_safe_aggregate
-        # call only sees rows within [cutoff - horizon, cutoff) -- reuse the vetted as-of aggregation machinery
-        # rather than duplicating its cumsum/searchsorted logic.
+        # tag each history row with the horizon-specific "window start" so a per-horizon leakage_safe_aggregate call only sees rows within [cutoff - horizon, cutoff) --
+        # reuse the vetted as-of aggregation machinery rather than duplicating its cumsum/searchsorted logic.
         merged_query = query[[entity_col, query_entity_col]].copy()
         merged_query["_window_start"] = merged_query[query_entity_col] - horizon
 
-        # filter history to rows that could POSSIBLY fall in ANY query row's window for this horizon is not
-        # correct per-row (different entities/cutoffs), so instead run leakage_safe_aggregate against the
-        # window-shifted cutoff, then separately re-run with the window START as an exclusion floor by
-        # dropping history rows before window start via a per-entity merge-asof-style filter is unnecessary:
+        # filter history to rows that could POSSIBLY fall in ANY query row's window for this horizon is not correct per-row (different entities/cutoffs), so instead run
+        # leakage_safe_aggregate against the window-shifted cutoff, then separately re-run with the window START as an exclusion floor by dropping history rows before
+        # window start via a per-entity merge-asof-style filter is unnecessary:
         # leakage_safe_aggregate already computes cumulative sums up to the searchsorted cutoff position; the
         # window-start floor is enforced by subtracting the cumulative aggregate AT the window start.
         upper = leakage_safe_aggregate(
@@ -102,6 +97,7 @@ def multi_window_aggregate(
             as_of=lower_query, agg_funcs=agg_funcs, query_entity_col=query_entity_col,
         )
 
+        sum_only_counts = _sum_only_count_snapshots(windowed_history, entity_col, time_col, query[[entity_col, query_entity_col]], lower_query, agg_funcs, query_entity_col)
         for col, fns in agg_funcs.items():
             for fn in fns:
                 colname = f"{col}_{fn}"
@@ -109,12 +105,7 @@ def multi_window_aggregate(
                 if fn in ("sum", "count"):
                     upper_vals = upper[colname].fillna(0.0).to_numpy()
                     lower_vals = lower[colname].fillna(0.0).to_numpy()
-                    if fn == "count":
-                        known_empty = upper_vals == lower_vals  # integer counts subtract exactly
-                    elif f"{col}_count" in upper.columns:
-                        known_empty = upper[f"{col}_count"].fillna(0.0).to_numpy() == lower[f"{col}_count"].fillna(0.0).to_numpy()
-                    else:
-                        known_empty = None
+                    known_empty = _additive_known_empty(col, fn, upper_vals, lower_vals, upper, lower, sum_only_counts)
                     out[windowed_name] = _cancellation_safe_diff(
                         upper_vals, lower_vals, history_df, entity_col, time_col, query, query_entity_col, horizon, col, fn,
                         history_groups=history_groups, known_empty=known_empty,
@@ -179,10 +170,9 @@ def _select_predictive_horizons(
 ) -> Tuple[List[float], Dict[float, float]]:
     """Greedy forward-selection of horizons by cross-validated incremental score lift.
 
-    Each horizon is scored against the *already-kept* feature set rather than in isolation, so a horizon that
-    duplicates signal already captured by a previously-kept horizon (e.g. two highly-overlapping windows) is
-    correctly dropped as non-incremental, while a horizon carrying genuinely new signal is kept even if its
-    standalone score is unremarkable.
+    Each horizon is scored against the *already-kept* feature set rather than in isolation, so a horizon that duplicates signal already captured by a
+    previously-kept horizon (e.g. two highly-overlapping windows) is correctly dropped as non-incremental, while a horizon carrying genuinely new signal is kept
+    even if its standalone score is unremarkable.
     """
     from sklearn.base import is_classifier
     from sklearn.dummy import DummyClassifier, DummyRegressor
@@ -191,10 +181,9 @@ def _select_predictive_horizons(
 
     model = estimator if estimator is not None else LogisticRegression(max_iter=1000)
     y = np.asarray(target)
-    # The baseline must match the task, like the estimator does. A prior-strategy CLASSIFIER scored against a
-    # continuous target with scoring="r2" does not raise -- it returns a large negative number (about -8.6 on a
-    # standard-normal target), so every candidate horizon cleared ``min_lift`` by roughly that margin regardless
-    # of whether it carried any signal, and the reported lift was that same meaningless offset.
+    # The baseline must match the task, like the estimator does. A prior-strategy CLASSIFIER scored against a continuous target with scoring="r2" does not raise -- it
+    # returns a large negative number (about -8.6 on a standard-normal target), so every candidate horizon cleared ``min_lift`` by roughly that margin regardless of
+    # whether it carried any signal, and the reported lift was that same meaningless offset.
     dummy = DummyClassifier(strategy="prior") if is_classifier(model) else DummyRegressor(strategy="mean")
 
     def _score(cols: List[str]) -> float:
@@ -222,6 +211,50 @@ def _select_predictive_horizons(
     return kept_horizons, lifts
 
 
+def _sum_only_count_snapshots(
+    history_df: pd.DataFrame,
+    entity_col: str,
+    time_col: str,
+    upper_query: pd.DataFrame,
+    lower_query: pd.DataFrame,
+    agg_funcs: Dict[str, Sequence[str]],
+    query_entity_col: str,
+) -> Optional[Tuple[pd.DataFrame, pd.DataFrame]]:
+    """Cumulative ``count`` snapshots (upper, lower) for the columns that request ``sum`` without ``count``, or None when there are none.
+
+    The exact integer counts tell an empty window (equal counts) from real cancellation, so a sum-only request does not send every empty window
+    through the per-row repair loop.
+    """
+    count_only: Dict[str, Sequence[str]] = {col: ["count"] for col, fns in agg_funcs.items() if "sum" in fns and "count" not in fns}
+    if not count_only:
+        return None
+    upper = leakage_safe_aggregate(history_df, entity_col=entity_col, time_col=time_col, as_of=upper_query, agg_funcs=count_only, query_entity_col=query_entity_col)
+    lower = leakage_safe_aggregate(history_df, entity_col=entity_col, time_col=time_col, as_of=lower_query, agg_funcs=count_only, query_entity_col=query_entity_col)
+    return upper, lower
+
+
+def _additive_known_empty(
+    col: str,
+    fn: str,
+    upper_vals: np.ndarray,
+    lower_vals: np.ndarray,
+    upper: pd.DataFrame,
+    lower: pd.DataFrame,
+    sum_only_counts: Optional[Tuple[pd.DataFrame, pd.DataFrame]],
+) -> Optional[np.ndarray]:
+    """Boolean mask of windows whose exact integer row count is zero for a ``sum``/``count`` column, or None when no count is available."""
+    if fn == "count":
+        return np.asarray(upper_vals == lower_vals)  # integer counts subtract exactly
+    name = f"{col}_count"
+    if name in upper.columns:
+        up, lo = upper[name], lower[name]
+    elif sum_only_counts is not None and name in sum_only_counts[0].columns:
+        up, lo = sum_only_counts[0][name], sum_only_counts[1][name]
+    else:
+        return None
+    return np.asarray(up.fillna(0.0).to_numpy() == lo.fillna(0.0).to_numpy())
+
+
 def _cancellation_safe_diff(
     upper_vals: np.ndarray,
     lower_vals: np.ndarray,
@@ -236,15 +269,12 @@ def _cancellation_safe_diff(
     history_groups: Optional[dict] = None,
     known_empty: Optional[np.ndarray] = None,
 ) -> np.ndarray:
-    """``upper_vals - lower_vals`` (a windowed sum/count derived from two cumulative snapshots), guarded
-    against catastrophic cancellation.
+    """``upper_vals - lower_vals`` (a windowed sum/count derived from two cumulative snapshots), guarded against catastrophic cancellation.
 
-    When an entity's history spans far more than the requested horizon, ``upper`` (cumulative up to the
-    query cutoff) and ``lower`` (cumulative up to the window start) can both be large and nearly equal, so
-    their difference -- the actual windowed aggregate -- can lose most of its significant digits. Rows
-    where the difference is tiny relative to the larger operand are flagged and recomputed directly (exact,
-    searchsorted-scoped) via :func:`_direct_window_agg` instead of trusting the numerically-unreliable
-    subtraction; the fast subtraction path stays in effect for every other row.
+    When an entity's history spans far more than the requested horizon, ``upper`` (cumulative up to the query cutoff) and ``lower`` (cumulative up to the window
+    start) can both be large and nearly equal, so their difference -- the actual windowed aggregate -- can lose most of its significant digits. Rows where the
+    difference is tiny relative to the larger operand are flagged and recomputed directly (exact, searchsorted-scoped) via :func:`_direct_window_agg` instead of
+    trusting the numerically-unreliable subtraction; the fast subtraction path stays in effect for every other row.
     """
     win_vals = upper_vals - lower_vals
     scale = np.maximum(np.abs(upper_vals), np.abs(lower_vals))
@@ -255,10 +285,9 @@ def _cancellation_safe_diff(
         # non-empty window (a huge early row swallowing the window's values) stays flagged.
         risky &= ~np.asarray(known_empty, dtype=bool)
     if risky.any():
-        # Only the FLAGGED rows are recomputed, which is what the docstring above has always claimed. Passing
-        # the whole query made `_direct_window_agg` walk its per-entity / per-query double loop over every row
-        # to repair a handful, and a `mean` request pays that twice per horizon (once for sum, once for count),
-        # so an H-horizon call spent 2*H full O(n_queries) Python passes on rows whose fast subtraction was fine.
+        # Only the FLAGGED rows are recomputed, which is what the docstring above has always claimed. Passing the whole query made `_direct_window_agg` walk its
+        # per-entity / per-query double loop over every row to repair a handful, and a `mean` request pays that twice per horizon (once for sum, once for count), so an
+        # H-horizon call spent 2*H full O(n_queries) Python passes on rows whose fast subtraction was fine.
         direct = _direct_window_agg(history_df, entity_col, time_col, query, query_entity_col, horizon, col, fn, rows=risky, history_groups=history_groups)
         win_vals = np.where(risky, np.where(np.isnan(direct), 0.0, direct), win_vals)
     return np.asarray(win_vals, dtype=np.float64)
@@ -307,9 +336,8 @@ def _direct_window_agg(
 ) -> np.ndarray:
     """Directly aggregate col over each query row's trailing horizon window from its entity's history, without caching intermediate windows.
 
-    ``rows`` is an optional boolean mask over ``query``; when given, only those rows are computed and the rest
-    are left NaN. The sole caller repairs a handful of cancellation-prone rows, so walking the whole frame was
-    wasted work.
+    ``rows`` is an optional boolean mask over ``query``; when given, only those rows are computed and the rest are left NaN. The sole caller repairs a handful of
+    cancellation-prone rows, so walking the whole frame was wasted work.
 
     ``history_groups`` is an optional caller-owned dict that caches the entity -> history-rows split: empty on the first call it is filled, afterwards reused, so
     the many repair calls of one ``multi_window_aggregate`` run group the history once (24-F38).

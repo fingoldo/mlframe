@@ -98,8 +98,7 @@ def test_predict_coordinates_shape():
 
 
 def test_k2_reduces_to_logistic():
-    # With K=2 alr coordinate is log(y1/y0); inverse is the logistic of the
-    # predicted log-odds. Verify the inverse matches sigmoid by construction.
+    # With K=2 alr coordinate is log(y1/y0); inverse is the logistic of the predicted log-odds. Verify the inverse matches sigmoid by construction.
     """K2 reduces to logistic."""
     rng = np.random.default_rng(3)
     z = rng.normal(size=(20, 1))
@@ -132,8 +131,7 @@ def test_handles_zeros_in_training_target():
 
 
 def test_biz_val_simplex_beats_naive_independent_regressor():
-    """Simplex composite ALWAYS yields valid compositions AND lower Aitchison
-    error than a naive per-part regressor that can predict invalid compositions.
+    """Simplex composite ALWAYS yields valid compositions AND lower Aitchison error than a naive per-part regressor that can predict invalid compositions.
 
     Measured (Ridge, n=600, K=4, seed=0): simplex mean Aitchison ~ 0.83 vs naive
     ~ 1.15; naive also emits negative parts. Floor set well below the measured gap.

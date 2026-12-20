@@ -1,37 +1,30 @@
 """Kernel variants + dispatcher for the discrete (one-hot) interaction-propensity score.
 
-The discrete branch of ``second_moment_propensity`` computes, summed over the K one-hot class
-indicators ``1[y==c]``:
+The discrete branch of ``second_moment_propensity`` computes, summed over the K one-hot class indicators ``1[y==c]``:
 
     score(x_j) = sum_c |corr(V2[:,j], 1[y==c])| + |corr(V[:,j], 1[y==c])|
 
-where V = column matrix (n, p) and V2 = V*V. The original implementation looped over classes and
-recomputed the per-column means / L2 norms of V and V2 ONCE PER CLASS (K times). Two facts make this
-wasteful:
+where V = column matrix (n, p) and V2 = V*V. The original implementation looped over classes and recomputed the per-column means / L2 norms of V and V2 ONCE PER
+CLASS (K times). Two facts make this wasteful:
 
-  * the per-column standardization of V and V2 is class-independent - hoist it OUT of the class loop
-    so it is done exactly once;
+  * the per-column standardization of V and V2 is class-independent - hoist it OUT of the class loop so it is done exactly once;
   * after standardizing the indicator columns too, ``|corr|`` is a single centered dot product, so the
     whole K-class sweep is ONE GEMM: Zc (p, n) @ Yc (n, K) -> (p, K), then sum |.| over K. Same for V2.
 
-All three variants below return the IDENTICAL score vector (the numpy variant is the bit-reference;
-the numba and cupy variants are validated to agree to a tight tolerance and produce the same RANKING,
-which is all top-k selection consumes).
+All three variants below return the IDENTICAL score vector (the numpy variant is the bit-reference; the numba and cupy variants are validated to agree to a
+tight tolerance and produce the same RANKING, which is all top-k selection consumes).
 
 Dispatch: ``compute_discrete_score`` picks the fastest variant for the (n, p, K) work via the
-kernel_tuning registry (mirrors random_features.rff_matmul); a source-default heuristic is the
-fallback when no per-host sweep entry exists.
+kernel_tuning registry (mirrors random_features.rff_matmul); a source-default heuristic is the fallback when no per-host sweep entry exists.
 
 Bench (this dev box, GTX 1050 Ti; min-of-runs wall time, discrete binary path K=2; 2026-06-19,
 machine under concurrent load - absolute numbers noisy but the ratio is stable):
-  p=10000, n=8000 : per-class loop 2.33s -> numpy-gemm 0.96s (2.4x); numba 3.08s.
-  p=100000,n=1000 : numpy-gemm 1.16s.
+  p=10000, n=8000 : per-class loop 2.33s -> numpy-gemm 0.96s (2.4x); numba 3.08s. p=100000,n=1000 : numpy-gemm 1.16s.
 The win is two parts: (1) reformulating the 2*K |corr| calls as a single (p,n)@(n,K) GEMM per matrix;
 (2) standardizing V/V2 ONCE with an in-place column-scale (einsum norm, no np.where (n,p) temporaries),
-which removed the dominant allocation cost cProfile flagged in _abs_col_corr. numba lost here (BLAS GEMM
-beats a hand loop for the standardized matmul); it is kept as a HW-dependent option the sweep may elect.
-cupy GEMM wins at large p once GPU memory is free (H2D of the (n,p) standardized matrix amortises);
-the dispatcher routes to it above _DEFAULT_CUPY_WORK_THRESHOLD when a GPU is present.
+which removed the dominant allocation cost cProfile flagged in _abs_col_corr. numba lost here (BLAS GEMM beats a hand loop for the standardized matmul); it is
+kept as a HW-dependent option the sweep may elect. cupy GEMM wins at large p once GPU memory is free (H2D of the (n,p) standardized matrix amortises); the
+dispatcher routes to it above _DEFAULT_CUPY_WORK_THRESHOLD when a GPU is present.
 """
 from __future__ import annotations
 
@@ -53,21 +46,15 @@ logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 # ---------------------------------------------------------------------------
 # MEASURED-AND-CACHED LightGBM-fit cost predictor for the "auto" pre-rank gate.
 # ---------------------------------------------------------------------------
-# The "auto" criterion in top_k_by_interaction_propensity uses the high-recall ``fused``
-# criterion (which pays one full LightGBM fit over all p candidate columns) ONLY when that
-# fit is affordable for the (n_rows, n_candidates) at hand, else it falls back to the cheap
-# ``second_moment`` score. Affordability is a PREDICTED fit wall-time vs a budget; the
-# throughput model below mirrors _fe_synergy_exhaustive (measured_pairs_per_second /
-# warm_*_cache / predict_*_seconds): the gbm cols/sec is MEASURED on a small synthetic cell
-# and cached per host via pyutilz kernel_tuning_cache, NEVER hardcoded into the decision.
+# The "auto" criterion in top_k_by_interaction_propensity uses the high-recall ``fused`` criterion (which pays one full LightGBM fit over all p candidate columns)
+# ONLY when that fit is affordable for the (n_rows, n_candidates) at hand, else it falls back to the cheap ``second_moment`` score. Affordability is a PREDICTED
+# fit wall-time vs a budget; the throughput model below mirrors _fe_synergy_exhaustive (measured_pairs_per_second / warm_*_cache / predict_*_seconds): the gbm
+# cols/sec is MEASURED on a small synthetic cell and cached per host via pyutilz kernel_tuning_cache, NEVER hardcoded into the decision.
 #
-# Bench (this dev box, GTX 1050 Ti host, LightGBM CPU fit, num_boost_round=100, binary;
-# machine under concurrent load): ~16.8 s @ p=2000 / n=8000, ~87.7 s @ p=10000
-# / n=8000 -> roughly O(p) at fixed n (the per-column split search dominates). From the two
-# points: cols/sec ~ (10000-2000)/(87.7-16.8) ~= 113 cols/s with a small fixed offset. We
-# model fit_seconds ~ p / cols_per_second(n) and store cols_per_second per (n) region. The
-# ~113 cols/s figure is ONLY the cold-cache analytic FALLBACK (per feedback_use_kernel_
-# tuning_cache_for_gpu: the live path measures-and-caches per (n) below).
+# Bench (this dev box, GTX 1050 Ti host, LightGBM CPU fit, num_boost_round=100, binary; machine under concurrent load): ~16.8 s @ p=2000 / n=8000, ~87.7 s @
+# p=10000 / n=8000 -> roughly O(p) at fixed n (the per-column split search dominates). From the two points: cols/sec ~ (10000-2000)/(87.7-16.8) ~= 113 cols/s with
+# a small fixed offset. We model fit_seconds ~ p / cols_per_second(n) and store cols_per_second per (n) region. The ~113 cols/s figure is ONLY the cold-cache
+# analytic FALLBACK (per feedback_use_kernel_ tuning_cache_for_gpu: the live path measures-and-caches per (n) below).
 _GBM_FALLBACK_COLS_PER_SEC = 113.0  # cold-cache analytic fallback (bench, n=8000)
 _GBM_FALLBACK_FIXED_SEC = 2.0  # constant fit overhead (dataset build + boosting setup)
 _GBM_COST_SWEEP_N_SAMPLES = [2000, 8000, 32000]
@@ -77,9 +64,8 @@ _GBM_BENCH_ROUNDS = 100
 
 
 def _measure_gbm_cols_per_second(n_samples: int) -> float:
-    """Time a real LightGBM fit on a small synthetic (n_samples, _GBM_BENCH_P) binary cell and
-    return achieved cols/second (p / fit_seconds, fixed-offset corrected). Used as the
-    kernel_tuning tuner body; raises on any failure so the orchestrator records the fallback."""
+    """Time a real LightGBM fit on a small synthetic (n_samples, _GBM_BENCH_P) binary cell and return achieved cols/second (p / fit_seconds, fixed-offset corrected).
+    Used as the kernel_tuning tuner body; raises on any failure so the orchestrator records the fallback."""
     import lightgbm as lgb
 
     n = int(n_samples)
@@ -128,9 +114,8 @@ def measured_gbm_cols_per_second(n_samples: int) -> tuple[float, str]:
 
 
 def warm_gbm_cost_cache() -> None:
-    """Populate the per-host gbm-fit cost cache via ``get_or_tune`` (one-time, async-safe).
-    Best effort: callers may skip this and rely on ``measured_gbm_cols_per_second``'s fallback.
-    No-op if LightGBM or pyutilz is unavailable."""
+    """Populate the per-host gbm-fit cost cache via ``get_or_tune`` (one-time, async-safe). Best effort: callers may skip this and rely on
+    ``measured_gbm_cols_per_second``'s fallback. No-op if LightGBM or pyutilz is unavailable."""
     try:
         import lightgbm  # noqa: F401
     except Exception as exc:
@@ -169,9 +154,8 @@ def warm_gbm_cost_cache() -> None:
 
 
 def predict_gbm_fit_seconds(n_samples: int, n_candidates: int) -> tuple[float, float, str]:
-    """Predicted LightGBM-fit wall-time (seconds) for one ``fused`` booster fit over
-    ``n_candidates`` columns at ``n_samples`` rows. Returns
-    ``(predicted_seconds, cols_per_second, throughput_source)``.
+    """Predicted LightGBM-fit wall-time (seconds) for one ``fused`` booster fit over ``n_candidates`` columns at ``n_samples`` rows. Returns ``(predicted_seconds,
+    cols_per_second, throughput_source)``.
 
     Model: fit_seconds ~ fixed_overhead + n_candidates / cols_per_second(n_samples), with
     cols_per_second measured-and-cached per host (analytic fallback on a cold cache)."""
@@ -191,10 +175,9 @@ def _standardize_cols(M: np.ndarray) -> np.ndarray:
     A constant (zero-variance) column becomes all-zeros, so its dot product with any
     indicator is 0 -> |corr| = 0, matching the reference's zero-for-constant contract.
 
-    In-place after the initial center copy: np.where(norm>0, Mc/norm, 0) allocated three
-    (n,p) temporaries per call (the dominant cost at p>=10k - cProfile 2026-06-19); here we
-    reciprocate the per-column norm (length p) once, zero the dead columns' scale, and scale
-    the centered matrix in place, so only the one centered copy is held."""
+    In-place after the initial center copy: np.where(norm>0, Mc/norm, 0) allocated three (n,p) temporaries per call (the dominant cost at p>=10k - cProfile
+    2026-06-19); here we reciprocate the per-column norm (length p) once, zero the dead columns' scale, and scale the centered matrix in place, so only the one
+    centered copy is held."""
     Mc = M - M.mean(axis=0)  # one (n,p) copy (centered)
     norm = np.sqrt(np.einsum("ij,ij->j", Mc, Mc))  # (p,) column L2; einsum avoids a (n,p) square temp
     inv = np.zeros_like(norm)
@@ -280,7 +263,8 @@ def discrete_score_numba(ZV: np.ndarray, ZV2: np.ndarray, Yc: np.ndarray) -> np.
 # ---------------------------------------------------------------------------
 def discrete_score_cupy(ZV: np.ndarray, ZV2: np.ndarray, Yc: np.ndarray) -> np.ndarray:
     """cupy GEMM variant of ``discrete_score_numpy``: the candidate columns go to the device in column blocks (``block_cols`` sized from the room under the pool, halved when a block runs out
-    of memory), each block is two cuBLAS GEMMs against the resident class matrix; the column scores are independent, so the blocks join to the same vector as one GEMM over all columns."""
+    of memory), each block is two cuBLAS GEMMs against the resident class matrix; the column scores are independent, so the blocks join to the same vector as one GEMM over all columns.
+    """
     import cupy as cp
 
     from ._device_blocks import first_block, run_column_blocks
@@ -309,9 +293,8 @@ _VARIANTS = {
     "cupy": discrete_score_cupy,
 }
 
-# work = n * p * K (size of the GEMM). Source-default crossover bands; replaced per-host
-# after a kernel_tuning sweep. cupy wins large; numpy GEMM is fine small (numba rarely best
-# given BLAS, but kept as a HW-dependent option the sweep can elect).
+# work = n * p * K (size of the GEMM). Source-default crossover bands; replaced per-host after a kernel_tuning sweep. cupy wins large; numpy GEMM is fine small
+# (numba rarely best given BLAS, but kept as a HW-dependent option the sweep can elect).
 _DEFAULT_CUPY_WORK_THRESHOLD = 8000 * 50000 * 2  # ~ p>=50k at n=8000,K=2
 
 # Capped at p = 10 000 columns: the work value fixes p = work / (n * K), and the inputs hold two (n, p) float64 matrices, so
@@ -353,9 +336,8 @@ def _run_sweep() -> list:
     """kernel_tuning tuner body: bench numpy-vs-cupy across ``_SWEEP_WORK`` sizes and return the crossover regions."""
     from pyutilz.dev.benchmarking import sweep_backend_crossover
 
-    # numba is benched-slower than the BLAS GEMM for the standardized matmul on this class of inputs
-    # (it is retained as a callable variant for re-bench on BLAS-poor hardware, but excluded from the
-    # default sweep so its multi-second JIT does not dominate tuning). numpy GEMM vs cupy GEMM only.
+    # numba is benched-slower than the BLAS GEMM for the standardized matmul on this class of inputs (it is retained as a callable variant for re-bench on BLAS-poor
+    # hardware, but excluded from the default sweep so its multi-second JIT does not dominate tuning). numpy GEMM vs cupy GEMM only.
     variants = {"numpy": discrete_score_numpy}
     if _gpu_available():
         variants["cupy"] = discrete_score_cupy
@@ -391,10 +373,9 @@ def _get_spec():
         logger.debug("kernel_tuning registry unavailable (%s); using the source-default backend heuristic", exc)
         _SPEC = False
     except Exception as exc:
-        # Anything else -- a TypeError from a bad `variant_fns` / `axes` payload, a transient file fault -- is
-        # NOT "no registry on this host", yet latching `_SPEC = False` made it permanent for the process: the
-        # sentinel is checked before every retry, so one bad call cost the measured per-host backend choice for
-        # the whole run, on a debug line. Warn and leave the sentinel unset so the next call re-attempts.
+        # Anything else -- a TypeError from a bad `variant_fns` / `axes` payload, a transient file fault -- is NOT "no registry on this host", yet latching `_SPEC =
+        # False` made it permanent for the process: the sentinel is checked before every retry, so one bad call cost the measured per-host backend choice for the whole
+        # run, on a debug line. Warn and leave the sentinel unset so the next call re-attempts.
         log_throttle(
             logger,
             "fe_prerank_kernel_tuning_registry_error",
@@ -422,10 +403,8 @@ def compute_discrete_score(V: np.ndarray, V2: np.ndarray, yf: np.ndarray, classe
             try:
                 backend = spec.choose(work=work)
             except Exception as exc:
-                # Throttled WARNING, not debug. The "no per-call spam" reasoning was sound and is preserved by
-                # the throttle -- a handful of lines per process, not one per call -- but debug is invisible in
-                # production, so a registry that has started failing on every call looked exactly like one that
-                # was working.
+                # Throttled WARNING, not debug. The "no per-call spam" reasoning was sound and is preserved by the throttle -- a handful of lines per process, not one per call --
+                # but debug is invisible in production, so a registry that has started failing on every call looked exactly like one that was working.
                 log_throttle(
                     logger,
                     "fe_prerank_backend_choice_failed",

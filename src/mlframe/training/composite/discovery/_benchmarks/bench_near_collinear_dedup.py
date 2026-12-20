@@ -1,25 +1,17 @@
 """Wall-time bench: numpy vs numba near-collinear keep-mask walk on a (10k, 50) matrix.
 
-``near_collinear_keep_mask`` de-duplicates a base's ``x_remaining`` with an
-``O(B^2)`` pure-numpy Pearson + boolean-fancy-index walk. On a base with ~50
-candidate remaining columns this is a measurable cost in the MI baseline sweep.
-The numba kernel (``_collinear_numba._keep_mask_kernel``) does the same walk in
-register loops over the full ``(n, B)`` matrix + a precomputed finite mask, with
-no per-pair fancy-index allocation, and is bit-identical to the numpy reference
-(borderline pairs re-decided exactly -- see the dispatcher docstring + the
-``test_collinear_numba_bit_identity`` regression test).
+``near_collinear_keep_mask`` de-duplicates a base's ``x_remaining`` with an ``O(B^2)`` pure-numpy Pearson + boolean-fancy-index walk. On a base with ~50
+candidate remaining columns this is a measurable cost in the MI baseline sweep. The numba kernel (``_collinear_numba._keep_mask_kernel``) does the same walk in
+register loops over the full ``(n, B)`` matrix + a precomputed finite mask, with no per-pair fancy-index allocation, and is bit-identical to the numpy reference
+(borderline pairs re-decided exactly -- see the dispatcher docstring + the ``test_collinear_numba_bit_identity`` regression test).
 
-This bench warms the kernel once, then times both paths on a (10_000, 50) matrix
-seeded so ~40% of the columns are near-duplicates of a few latent bases (a
-realistic dedup workload where columns actually drop), repeated several times
-(min-of-reps reported to suppress scheduler noise). It also asserts mask
+This bench warms the kernel once, then times both paths on a (10_000, 50) matrix seeded so ~40% of the columns are near-duplicates of a few latent bases (a
+realistic dedup workload where columns actually drop), repeated several times (min-of-reps reported to suppress scheduler noise). It also asserts mask
 bit-identity so a future "just rewrite the kernel" cannot silently diverge.
 
 MEASURED (this Windows host, py3.14, n=10_000 B=50, ~40% near-dup, warm, min-of-reps):
-  see the printed numbers / the JSON written under ``_results/``; the kernel
-  removes the per-pair ``col[pair]`` allocations + vectorised-dot dispatch the
-  numpy walk pays B*(B-1)/2 times, so the JIT path is materially faster while
-  returning the identical mask.
+  see the printed numbers / the JSON written under ``_results/``; the kernel removes the per-pair ``col[pair]`` allocations + vectorised-dot dispatch the numpy
+  walk pays B*(B-1)/2 times, so the JIT path is materially faster while returning the identical mask.
 
 Usage::
 

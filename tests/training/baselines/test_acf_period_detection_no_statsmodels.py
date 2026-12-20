@@ -1,9 +1,8 @@
 """The dummy-baselines ACF period detector must not depend on statsmodels.
 
-Its statsmodels import broke under pandas 3 with a TypeError (``deprecate_kwarg() missing ... 'new_arg_name'``)
-that the ``except ImportError`` guard did not catch, crashing time-series baseline detection. It now uses mlframe's
-numpy FFT ACF, which equals statsmodels' default estimator; these pins check the equality and that detection works
-with statsmodels made unimportable.
+Its statsmodels import broke under pandas 3 with a TypeError (``deprecate_kwarg() missing ... 'new_arg_name'``) that the ``except ImportError`` guard did not
+catch, crashing time-series baseline detection. It now uses mlframe's numpy FFT ACF, which equals statsmodels' default estimator; these pins check the equality
+and that detection works with statsmodels made unimportable.
 """
 
 from __future__ import annotations

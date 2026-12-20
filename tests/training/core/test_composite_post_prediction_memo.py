@@ -1,9 +1,8 @@
 """Within composite post-processing, each (model, frame) pair must be predicted once.
 
-The wrap pass predicted every composite on val and test; the cross-target ensemble report then predicted the ensemble on
-the same frames, the MoE gate predicted that ensemble and the raw model on val again, and the refit pre-screen predicted
-each component on val once more - each call re-running the shim's pre-pipeline over the whole frame. The phase now
-memoises predictions on (model, frame) for its duration.
+The wrap pass predicted every composite on val and test; the cross-target ensemble report then predicted the ensemble on the same frames, the MoE gate predicted
+that ensemble and the raw model on val again, and the refit pre-screen predicted each component on val once more - each call re-running the shim's pre-pipeline
+over the whole frame. The phase now memoises predictions on (model, frame) for its duration.
 """
 
 from __future__ import annotations

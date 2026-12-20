@@ -7,12 +7,10 @@ It is wired into MRMR behind ``fe_pairwise_modular_enable`` (default ON, wide-fr
 Contracts pinned (measured, never xfail):
 
 * PROTOTYPE-direct: ``detect_pairwise_modular`` fires on (a+b) mod 7 with a large MI lift, stays silent on controls.
-* INTEGRATION (the public-API win): MRMR with the flag ON recovers + SELECTS the modular feature; transform() replays
-  the frozen recipe identically at predict (leak-free, deterministic). Measured end-to-end LogReg AUC: 1.0 ON vs 0.49
-  OFF (lift +0.51 on (a+b) mod 7); floor pinned at +0.40 (well below measured).
+* INTEGRATION (the public-API win): MRMR with the flag ON recovers + SELECTS the modular feature; transform() replays the frozen recipe identically at predict
+  (leak-free, deterministic). Measured end-to-end LogReg AUC: 1.0 ON vs 0.49 OFF (lift +0.51 on (a+b) mod 7); floor pinned at +0.40 (well below measured).
 * ON is the default (wide-frame validated: zero FP at p=30, signal caught amid noise); opt-out (=False) is a true no-op.
-* BUDGET GUARD: above max_triple_cols the triple sweep is dropped (logged); above max_int_cols the whole sweep is
-  skipped (logged); selection still completes.
+* BUDGET GUARD: above max_triple_cols the triple sweep is dropped (logged); above max_int_cols the whole sweep is skipped (logged); selection still completes.
 * pickle / clone round-trip recipes + ctor params.
 """
 
@@ -414,11 +412,9 @@ class TestPairwiseModularTargetTypeRobustness:
         assert bool(m.fe_pairwise_modular_enable) is True
         t0 = time.time()
         m.fit(df, y)
-        # Budget raised 30s -> 90s alongside the fe_max_steps=1 change above: the modular family can only
-        # run inside an FE budget now, so this fit legitimately also pays for the core FE step. Raised again
-        # 90s -> 300s (2026-08-16): a full-matrix CI run under heavy shared-runner contention blew 90s on a
-        # fit that finishes in ~8s locally. The assertion guards the HANG class (an unbounded scan), not a
-        # perf regression, so the wider bound still holds it.
+        # Budget raised 30s -> 90s alongside the fe_max_steps=1 change above: the modular family can only run inside an FE budget now, so this fit legitimately also pays
+        # for the core FE step. Raised again 90s -> 300s (2026-08-16): a full-matrix CI run under heavy shared-runner contention blew 90s on a fit that finishes in ~8s
+        # locally. The assertion guards the HANG class (an unbounded scan), not a perf regression, so the wider bound still holds it.
         assert time.time() - t0 < 300.0, "modular fit exceeded 300s wall (hang-class bug)"
         return m
 

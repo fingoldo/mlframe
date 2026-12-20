@@ -1,15 +1,12 @@
-"""F-C + F-G + F-H regression tests (2026-05-31 silent-correctness audit
-follow-up batch 3).
+"""F-C + F-G + F-H regression tests (2026-05-31 silent-correctness audit follow-up batch 3).
 
 F-C: Lookahead.add_param_group must initialise slow weights for the new
      params eagerly, not lazily on first k-sync.
 F-G: PytorchLightningEstimator._predict_raw caches the accelerator name
-     on self before nullifying self.trainer, so a subsequent
-     predict() resolves to the same device.
+     on self before nullifying self.trainer, so a subsequent predict() resolves to the same device.
 F-H: RecurrentDataset.__getitem__ produces a sequence tensor whose
-     storage is INDEPENDENT of self.sequences[idx], not a zero-copy
-     view (which would silently corrupt the dataset if a downstream
-     subclass introduces an in-place op).
+     storage is INDEPENDENT of self.sequences[idx], not a zero-copy view (which would silently corrupt the dataset if a downstream subclass introduces an in-place
+     op).
 """
 
 from __future__ import annotations
@@ -28,9 +25,8 @@ from mlframe.training.neural._lookahead_optimizer import Lookahead
 
 
 def test_lookahead_add_param_group_eager_inits_slow():
-    """F-C fix: ``add_param_group`` must populate ``_slow_weights`` for
-    the new params immediately (matches the construction-time eager init
-    in F-A), so the first k-sync after the add runs a real interpolation.
+    """F-C fix: ``add_param_group`` must populate ``_slow_weights`` for the new params immediately (matches the construction-time eager init in F-A), so the first
+    k-sync after the add runs a real interpolation.
     """
     p_init = torch.nn.Parameter(torch.zeros(4))
     base = torch.optim.SGD([p_init], lr=0.1)
@@ -53,8 +49,7 @@ def test_lookahead_add_param_group_does_not_overwrite_existing_slow():
     lh = Lookahead(base, k=3, alpha=0.5)
     # Mutate slow to a distinctive value.
     lh._slow_weights[id(p)] = torch.full((4,), 99.0)
-    # add_param_group on the same param (would be rejected by base
-    # optimizer, but our pre-check is by id-presence).
+    # add_param_group on the same param (would be rejected by base optimizer, but our pre-check is by id-presence).
     try:
         lh.add_param_group({"params": [p]})
     except ValueError:
@@ -70,9 +65,8 @@ def test_lookahead_add_param_group_does_not_overwrite_existing_slow():
 
 
 def test_predict_raw_caches_accelerator_name_for_next_call():
-    """F-G fix: after _predict_raw returns, self._last_predict_accelerator
-    holds the accelerator name used. Pre-fix the next predict() would
-    fall through to ``accelerator="auto"`` (might silently switch device).
+    """F-G fix: after _predict_raw returns, self._last_predict_accelerator holds the accelerator name used. Pre-fix the next predict() would fall through to
+    ``accelerator="auto"`` (might silently switch device).
     """
     from sklearn.datasets import make_regression
     from sklearn.model_selection import train_test_split
@@ -122,10 +116,8 @@ def test_predict_raw_caches_accelerator_name_for_next_call():
     assert hasattr(reg, "_last_predict_accelerator")
     assert reg._last_predict_accelerator == "cpu", f"F-G: expected cached accelerator='cpu', got {reg._last_predict_accelerator!r}"
 
-    # Second predict (trainer is now None) must use the cached value
-    # rather than falling through to 'auto'. We can't directly inspect
-    # the trainer created inside _predict_raw, but we can verify the
-    # second predict doesn't crash AND returns finite predictions.
+    # Second predict (trainer is now None) must use the cached value rather than falling through to 'auto'. We can't directly inspect the trainer created inside
+    # _predict_raw, but we can verify the second predict doesn't crash AND returns finite predictions.
     pred2 = reg.predict(X_te)
     assert pred2.shape == (X_te.shape[0],)
     assert np.isfinite(pred2).all()
@@ -135,9 +127,8 @@ def test_predict_raw_caches_accelerator_name_for_next_call():
 
 
 def test_recurrent_dataset_getitem_independent_of_source_numpy():
-    """F-H fix: ``__getitem__`` returns a sequence tensor that does NOT
-    share storage with ``self.sequences[idx]``. Mutating the returned
-    tensor in place must NOT corrupt the source numpy array."""
+    """F-H fix: ``__getitem__`` returns a sequence tensor that does NOT share storage with ``self.sequences[idx]``. Mutating the returned tensor in place must NOT
+    corrupt the source numpy array."""
     from mlframe.training.neural._recurrent_data import RecurrentDataset
 
     seqs = [
@@ -156,9 +147,8 @@ def test_recurrent_dataset_getitem_independent_of_source_numpy():
     seq_t = item["sequence"]
     assert seq_t.shape == (3, 2)
 
-    # The tensor's storage MUST NOT alias the numpy array's buffer.
-    # In PyTorch 2.x, a non-zero-copy convert produces a tensor whose
-    # .data_ptr() differs from the source array.
+    # The tensor's storage MUST NOT alias the numpy array's buffer. In PyTorch 2.x, a non-zero-copy convert produces a tensor whose .data_ptr() differs from the
+    # source array.
     src_ptr = seqs[0].__array_interface__["data"][0]
     assert (
         seq_t.data_ptr() != src_ptr

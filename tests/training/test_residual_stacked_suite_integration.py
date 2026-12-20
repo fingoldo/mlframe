@@ -1,15 +1,11 @@
 """T1#6 / T2#8 2026-05-18 #4 Suite integration of fit_stacked_on_residual.
 
-Pre-fix the method existed on CompositeTargetDiscovery but the suite-level
-phase code (``_phase_composite_discovery.py``) only routed to ``fit`` or
-``fit_stacked``; ``fit_stacked_on_residual`` was unreachable from suite
-config. The new ``use_stacked_discovery_residual`` flag enables that route.
+Pre-fix the method existed on CompositeTargetDiscovery but the suite-level phase code (``_phase_composite_discovery.py``) only routed to ``fit`` or
+``fit_stacked``; ``fit_stacked_on_residual`` was unreachable from suite config. The new ``use_stacked_discovery_residual`` flag enables that route.
 
 Tests:
-1. Wiring: the suite phase calls ``fit_stacked_on_residual`` when flag is
-   set (monkey-patch the method to a counter).
-2. Mutual exclusion: when BOTH flags are True, the residual variant wins
-   and a warning is logged.
+1. Wiring: the suite phase calls ``fit_stacked_on_residual`` when flag is set (monkey-patch the method to a counter).
+2. Mutual exclusion: when BOTH flags are True, the residual variant wins and a warning is logged.
 """
 
 from __future__ import annotations
@@ -76,9 +72,7 @@ class TestSuiteRoutesToResidualStackedWhenEnabled:
             stacked_residual_aggregation="mean",
         )
 
-        # Run discovery directly with the flag - this exercises the same
-        # dispatcher logic the suite uses (the suite phase reads the same
-        # flag and calls the same method).
+        # Run discovery directly with the flag - this exercises the same dispatcher logic the suite uses (the suite phase reads the same flag and calls the same method).
         with patch.object(CompositeTargetDiscovery, "fit_stacked_on_residual", track_fsor):
             with patch.object(CompositeTargetDiscovery, "fit_stacked", track_fs):
                 with patch.object(CompositeTargetDiscovery, "fit", track_fit):
@@ -94,8 +88,7 @@ class TestSuiteRoutesToResidualStackedWhenEnabled:
                             residual_aggregation=cfg.stacked_residual_aggregation,
                         )
 
-        # fit_stacked_on_residual is the entry point; it calls .fit() internally
-        # (for pass 1). fit_stacked must NOT be called.
+        # fit_stacked_on_residual is the entry point; it calls .fit() internally (for pass 1). fit_stacked must NOT be called.
         assert "fit_stacked_on_residual" in call_log, f"residual flag did not route to fit_stacked_on_residual; call_log={call_log}"
         assert "fit_stacked" not in call_log, f"feature-stack mode was called despite residual flag; call_log={call_log}"
 
@@ -210,10 +203,8 @@ class TestStackedResidualAggregationFirst:
             residual_aggregation="first",
         )
         assert hasattr(disc, "specs_")
-        # No crash + specs_ is iterable. The "first" mode picks the best
-        # single pass-1 spec for residualisation instead of averaging;
-        # the exact specs returned depend on the synthetic problem but
-        # the API contract is preserved.
+        # No crash + specs_ is iterable. The "first" mode picks the best single pass-1 spec for residualisation instead of averaging; the exact specs returned depend on
+        # the synthetic problem but the API contract is preserved.
         list(disc.specs_)
 
 
@@ -239,10 +230,8 @@ class TestBothFlagsWarnAndPreferResidual:
             stacked_n_oof_folds=2,
         )
 
-        # Directly invoke the dispatcher logic from the phase module to
-        # verify the warning + routing without booting the full suite.
-        # The phase reads the same two flags via getattr and logs the
-        # warning when both are True.
+        # Directly invoke the dispatcher logic from the phase module to verify the warning + routing without booting the full suite. The phase reads the same two flags
+        # via getattr and logs the warning when both are True.
         with caplog.at_level(logging.WARNING, logger=phase_mod.logger.name):
             _use_stacked = bool(getattr(cfg, "use_stacked_discovery", False))
             _use_stacked_residual = bool(

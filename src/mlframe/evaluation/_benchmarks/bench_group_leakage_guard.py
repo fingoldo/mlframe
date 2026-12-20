@@ -25,9 +25,8 @@ def _run(n_entities: int, rows_per_entity: int, n_splits: int) -> None:
 
 
 def _run_near_duplicate(n_entities: int, copies_per_entity: int, n_features: int, n_splits: int) -> None:
-    # near-duplicate mode uses NearestNeighbors (ball-tree for euclidean) internally -- O(n log n) build + query,
-    # not the naive O(n_train * n_test) pairwise matrix, so this stays tractable well past the default rows/fold
-    # counts a nested-table featurizer would realistically hit.
+    # near-duplicate mode uses NearestNeighbors (ball-tree for euclidean) internally -- O(n log n) build + query, not the naive O(n_train * n_test) pairwise matrix,
+    # so this stays tractable well past the default rows/fold counts a nested-table featurizer would realistically hit.
     rng = np.random.default_rng(0)
     entity_center = rng.normal(0, 1, (n_entities, n_features))
     entity_ids = np.repeat(np.arange(n_entities), copies_per_entity)
@@ -57,9 +56,8 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"n_entities={n_entities:>7,} rows/entity={rows_per_entity:>3} n_splits={n_splits} -> {wall * 1000:9.2f} ms")
 
-    # capped well below the group-key-only sizes above: nearest-neighbor search is asymptotically cheap
-    # (ball-tree) but still far more expensive per-row than a hash-set overlap check, and this is a check
-    # meant to run once per CV setup, not in a hot per-row loop.
+    # capped well below the group-key-only sizes above: nearest-neighbor search is asymptotically cheap (ball-tree) but still far more expensive per-row than a
+    # hash-set overlap check, and this is a check meant to run once per CV setup, not in a hot per-row loop.
     for n_entities, copies_per_entity, n_features, n_splits in [(2_000, 3, 8, 5), (10_000, 3, 8, 5)]:
         t0 = time.perf_counter()
         _run_near_duplicate(n_entities, copies_per_entity, n_features, n_splits)

@@ -2,13 +2,11 @@
 
 Three tiers of tests:
 
-1. Pure unit tests for ``compute_phi_rank_stability``: identical / inverted / random per-fold matrices
-   yield the expected median pairwise Spearman.
+1. Pure unit tests for ``compute_phi_rank_stability``: identical / inverted / random per-fold matrices yield the expected median pairwise Spearman.
 2. Pure unit tests for ``_resolve_adaptive_prescreen_width``: each stability bucket maps to the
    documented cap (no narrowing at >=0.8, -4 at [0.6, 0.8), -8 below 0.6) with the floor honoured.
-3. End-to-end on a tiny synthetic where a high-SNR run yields high stability (cap stays at default)
-   and a low-SNR run yields lower stability (cap narrows). The selector's report carries the
-   resolved cap + measured stability under ``shap_proxy_report_['adaptive_prescreen']``.
+3. End-to-end on a tiny synthetic where a high-SNR run yields high stability (cap stays at default) and a low-SNR run yields lower stability (cap narrows). The
+   selector's report carries the resolved cap + measured stability under ``shap_proxy_report_['adaptive_prescreen']``.
 """
 
 from __future__ import annotations
@@ -57,9 +55,8 @@ def test_shap_prox_rank_stability_single_fold_is_one():
 
 
 def test_shap_prox_rank_stability_top_k_truncation_drops_noise_tail():
-    # 3 folds: top-5 features are stable, tail-995 features are independent noise per fold.
-    # With top_k=5, every fold's top-K is the same 5 indices -> union has size 5 -> Spearman ~ 1.0.
-    # Without truncation (top_k=n_features), the noise tail dilutes the ranking toward 0.
+    # 3 folds: top-5 features are stable, tail-995 features are independent noise per fold. With top_k=5, every fold's top-K is the same 5 indices -> union has size 5
+    # -> Spearman ~ 1.0. Without truncation (top_k=n_features), the noise tail dilutes the ranking toward 0.
     """Shap prox rank stability top k truncation drops noise tail."""
     rng = np.random.default_rng(7)
     n_features = 1000
@@ -155,12 +152,10 @@ def test_shap_prox_adaptive_prescreen_on_records_stability_and_cap():
 
 
 def test_shap_prox_adaptive_prescreen_records_valid_cap_at_each_snr():
-    # End-to-end smoke: under both high and low SNR the report should carry a stability value in
-    # [-1, 1] and an effective_cap in the valid {20, 24, 28} bucket. We don't assert a strict
-    # high-SNR > low-SNR monotonicity at this scale: with only ~6 informative columns the per-fold
-    # ranking inside the top-K=80 window picks up substantial mid-rank noise even at high SNR on a
-    # 400-row dataset. The phase-2 benchmark on C3/C3_hard tests the cap-narrowing direction at the
-    # realistic n_informative=20, width=10000 scale where the lever is meant to apply.
+    # End-to-end smoke: under both high and low SNR the report should carry a stability value in [-1, 1] and an effective_cap in the valid {20, 24, 28} bucket. We
+    # don't assert a strict high-SNR > low-SNR monotonicity at this scale: with only ~6 informative columns the per-fold ranking inside the top-K=80 window picks up
+    # substantial mid-rank noise even at high SNR on a 400-row dataset. The phase-2 benchmark on C3/C3_hard tests the cap-narrowing direction at the realistic
+    # n_informative=20, width=10000 scale where the lever is meant to apply.
     """Shap prox adaptive prescreen records valid cap at each snr."""
     for snr in (8.0, 0.4):
         X, y = _make_tiny_dataset(snr=snr, seed=11)

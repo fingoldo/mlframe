@@ -1,9 +1,8 @@
 """Shared task-detection heuristic for the cluster's ad-hoc "task-appropriate RandomForest default" helpers.
 
-``ace._default_estimator`` and ``functional_adapters._default_tree_estimator`` were byte-for-byte
-duplicates of the same low-cardinality classification-vs-regression heuristic (the latter's own docstring
-says "mirrors ace._default_estimator verbatim"). Hoisted here so the float-binary-target ambiguity fix only
-needs to exist once.
+``ace._default_estimator`` and ``functional_adapters._default_tree_estimator`` were byte-for-byte duplicates of the same low-cardinality
+classification-vs-regression heuristic (the latter's own docstring says "mirrors ace._default_estimator verbatim"). Hoisted here so the float-binary-target
+ambiguity fix only needs to exist once.
 """
 from __future__ import annotations
 
@@ -20,12 +19,10 @@ if TYPE_CHECKING:
 def is_classification_target(y: np.ndarray, n: int | None = None) -> bool:
     """Low-cardinality heuristic: integer/label/bool/string y with few unique values is classification.
 
-    A float-typed y that LOOKS like a low-cardinality classification target (e.g. ``{0.0, 1.0}`` labels,
-    all whole-number values) still routes to regression (the conservative default - a genuinely
-    continuous-but-coarse score is a real, more common case than an accidentally-float-cast label), but
-    now WARNS about the ambiguity instead of silently defaulting - unlike the int/label branch, this
-    exact ambiguity previously had no signal at all, unlike ``HybridSelector``'s explicit validate/warn on
-    the same dtype-vs-value-sniff mismatch.
+    A float-typed y that LOOKS like a low-cardinality classification target (e.g. ``{0.0, 1.0}`` labels, all whole-number values) still routes to regression (the
+    conservative default - a genuinely continuous-but-coarse score is a real, more common case than an accidentally-float-cast label), but now WARNS about the
+    ambiguity instead of silently defaulting - unlike the int/label branch, this exact ambiguity previously had no signal at all, unlike ``HybridSelector``'s
+    explicit validate/warn on the same dtype-vs-value-sniff mismatch.
     """
     y_arr = np.asarray(y)
     n_eff = int(n) if n is not None else int(y_arr.shape[0])

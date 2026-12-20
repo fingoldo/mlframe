@@ -1,10 +1,8 @@
-"""Microbench for CPX18 (count-distinct via _get_nunique fast path) and CPX19
-(fused span-mask + fence counts) in preprocessing/cleaning.py.
+"""Microbench for CPX18 (count-distinct via _get_nunique fast path) and CPX19 (fused span-mask + fence counts) in preprocessing/cleaning.py.
 
 Run:  CUDA_VISIBLE_DEVICES="" python bench_cleaning_cpx18_cpx19.py
 
-OLD side = the actual prior numpy expressions (faithfully reproduced inline).
-NEW side = the shipped helpers. Both warmed (njit JIT) before timing; best-of-N.
+OLD side = the actual prior numpy expressions (faithfully reproduced inline). NEW side = the shipped helpers. Both warmed (njit JIT) before timing; best-of-N.
 Identity is asserted inside (counts / n_outliers / values_in_span equal).
 """
 from typing import Any, cast

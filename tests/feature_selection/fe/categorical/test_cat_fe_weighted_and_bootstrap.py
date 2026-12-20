@@ -38,8 +38,7 @@ class TestWeightedKernelUnit:
         return data, nbins, cls_y
 
     def test_uniform_weights_match_unweighted(self):
-        """When all weights are equal, weighted MI must match
-        unweighted MI (modulo float noise)."""
+        """When all weights are equal, weighted MI must match unweighted MI (modulo float noise)."""
         from mlframe.feature_selection.filters.cat_interactions import (
             _pair_search_kernel_njit,
         )
@@ -71,15 +70,12 @@ class TestWeightedKernelUnit:
             weights,
             np.int32,
         )
-        # 1e-3 tolerance: the unweighted kernel uses the passed
-        # ``freqs_y`` (normalised probabilities) while the weighted
-        # kernel rebuilds marginals from row weights. Tiny float drift
-        # ~5e-4 typical at n=1000.
+        # 1e-3 tolerance: the unweighted kernel uses the passed ``freqs_y`` (normalised probabilities) while the weighted kernel rebuilds marginals from row weights. Tiny
+        # float drift ~5e-4 typical at n=1000.
         assert abs(joint_uw[0] - joint_w[0]) < 1e-3, f"Uniform weights produced different MI: uw={joint_uw[0]:.6f} vs w={joint_w[0]:.6f}"
 
     def test_zero_weights_for_signal_rows_kills_mi(self):
-        """When weights for the signal-carrying rows are 0, the
-        weighted joint MI should approach 0 (signal masked out)."""
+        """When weights for the signal-carrying rows are 0, the weighted joint MI should approach 0 (signal masked out)."""
         data, nbins, cls_y = self._make_xor(n=2000, seed=42)
         pairs_a = np.array([0], dtype=np.int64)
         pairs_b = np.array([1], dtype=np.int64)
@@ -99,17 +95,15 @@ class TestWeightedKernelUnit:
             weights,
             np.int32,
         )
-        # With only 10 rows of signal, MI is dominated by sample bias, but
-        # the value should be FINITE (not NaN/Inf). True MI on 10 rows
-        # ranges up to ln(2)≈0.69. We just check finiteness.
+        # With only 10 rows of signal, MI is dominated by sample bias, but the value should be FINITE (not NaN/Inf). True MI on 10 rows ranges up to ln(2)≈0.69. We just
+        # check finiteness.
         assert np.isfinite(joint_w[0])
 
     @pytest.mark.fast
     def test_biz_weights_can_recover_synergy_in_subset(self):
         """biz_value: signal is in the second half of rows; first half
-        has independent y. With UNWEIGHTED, the signal-to-noise ratio
-        averages to mid-strength. With WEIGHTED (zero weight on the
-        first half), the signal stands out cleanly. Quantitative
+        has independent y. With UNWEIGHTED, the signal-to-noise ratio averages to mid-strength. With WEIGHTED (zero weight on the first half), the signal stands out
+        cleanly. Quantitative
         assertion: weighted II > 2x unweighted II on this fixture."""
         from mlframe.feature_selection.filters.cat_interactions import (
             _pair_search_kernel_njit,
@@ -163,8 +157,7 @@ class TestWeightedKernelUnit:
             weights,
             np.int32,
         )
-        # Weighted should recover the full XOR signal (~ln 2 = 0.69);
-        # unweighted is dominated by the noise half (~0.2 typically).
+        # Weighted should recover the full XOR signal (~ln 2 = 0.69); unweighted is dominated by the noise half (~0.2 typically).
         # Assertion: weighted II >= 1.5x unweighted II.
         ratio = joint_w[0] / max(joint_uw[0], 1e-6)
         assert ratio >= 1.5, (
@@ -184,8 +177,7 @@ class TestBootstrapCIs:
 
     @pytest.mark.fast
     def test_bootstrap_ci_populates_diagnostics(self):
-        """When ``bootstrap_ci_n_replicates > 0``, ``state.diagnostics``
-        gains a ``bootstrap_ii_ci`` field for each engineered feature."""
+        """When ``bootstrap_ci_n_replicates > 0``, ``state.diagnostics`` gains a ``bootstrap_ii_ci`` field for each engineered feature."""
         rng = np.random.default_rng(5)
         n = 1200
         x1 = rng.integers(0, 2, n).astype(np.int32)
@@ -228,14 +220,12 @@ class TestBootstrapCIs:
         ci = diag["bootstrap_ii_ci"]
         assert ci is not None, "Bootstrap CI must be populated"
         lower, median, upper = ci
-        # Bootstrap CI should bracket the point estimate; lower > 0 for
-        # a strong XOR signal.
+        # Bootstrap CI should bracket the point estimate; lower > 0 for a strong XOR signal.
         assert lower > 0, f"XOR bootstrap lower CI should be > 0; got {lower:.4f}"
         assert lower <= median <= upper
 
     def test_bootstrap_disabled_by_default(self):
-        """Default config has ``bootstrap_ci_n_replicates=0`` -- no
-        CI computed, diagnostics field stays None."""
+        """Default config has ``bootstrap_ci_n_replicates=0`` -- no CI computed, diagnostics field stays None."""
         cfg = CatFEConfig()
         assert cfg.bootstrap_ci_n_replicates == 0
 
@@ -306,14 +296,12 @@ class TestBootstrapCIs:
 
 
 # ---------------------------------------------------------------------------
-# B-19 (mrmr_audit_2026-07-20): downstream confirmation/rerank steps must
-# honour sample weights, not just the search-phase point estimate.
+# B-19 (mrmr_audit_2026-07-20): downstream confirmation/rerank steps must honour sample weights, not just the search-phase point estimate.
 # ---------------------------------------------------------------------------
 
 
 class TestDownstreamStepsHonourWeights:
-    """Weight=2 on a row must match literally duplicating that row, for every
-    downstream confirmation/rerank step -- not just the search-phase kernel."""
+    """Weight=2 on a row must match literally duplicating that row, for every downstream confirmation/rerank step -- not just the search-phase kernel."""
 
     def _xor_fixture(self, n=600, seed=3):
         """XOR signal + one already-selected redundant column Z, for exercising both MM re-rank and anti-redundancy."""
@@ -387,11 +375,9 @@ class TestDownstreamStepsHonourWeights:
             verbose=0,
             weights=None,
         )
-        # 1e-3 (not bit-exact): the MM bias term (k_a-1)(k_b-1)(k_y-1)/(2*n_samples) uses the raw row
-        # count as its asymptotic ``n``, which is 600 for the weighted call vs 650 for the literally
-        # duplicated frame -- a real, expected second-order difference in the BIAS correction, not in
-        # the underlying weighted plug-in entropies (which are bit-exact, see the kernel-level test in
-        # test_ksg_mi.py / the module-level smoke test for ``compute_mi_from_classes_weighted``).
+        # 1e-3 (not bit-exact): the MM bias term (k_a-1)(k_b-1)(k_y-1)/(2*n_samples) uses the raw row count as its asymptotic ``n``, which is 600 for the weighted call vs
+        # 650 for the literally duplicated frame -- a real, expected second-order difference in the BIAS correction, not in the underlying weighted plug-in entropies
+        # (which are bit-exact, see the kernel-level test in test_ksg_mi.py / the module-level smoke test for ``compute_mi_from_classes_weighted``).
         assert abs(ii_w[0] - ii_dup[0]) < 1e-3, (
             f"weighted MM-rerank II ({ii_w[0]:.6f}) must closely match the literally-duplicated-rows II " f"({ii_dup[0]:.6f}); B-19 regression."
         )
@@ -453,9 +439,8 @@ class TestDownstreamStepsHonourWeights:
         )
 
     def test_run_cat_interaction_step_accepts_weights_end_to_end(self):
-        """End-to-end smoke: ``run_cat_interaction_step`` with non-uniform weights doesn't crash and
-        still surfaces the XOR pair -- the weighted downstream confirmation path is exercised, not
-        just the search-phase kernel."""
+        """End-to-end smoke: ``run_cat_interaction_step`` with non-uniform weights doesn't crash and still surfaces the XOR pair -- the weighted downstream confirmation
+        path is exercised, not just the search-phase kernel."""
         rng = np.random.default_rng(9)
         n = 1200
         x1 = rng.integers(0, 2, n).astype(np.int32)
@@ -472,9 +457,8 @@ class TestDownstreamStepsHonourWeights:
         )
         weights = np.ones(n, dtype=np.float64)
         weights[:300] = 3.0
-        # perm_budget_strategy="fixed" (not the default "bandit_ucb1") exercises the weighted
-        # joint-independence kernel this test targets -- the bandit allocator has no weighted
-        # variant yet (documented gap, separate follow-up) and would confound this assertion.
+        # perm_budget_strategy="fixed" (not the default "bandit_ucb1") exercises the weighted joint-independence kernel this test targets -- the bandit allocator has no
+        # weighted variant yet (documented gap, separate follow-up) and would confound this assertion.
         cfg = CatFEConfig(
             enable=True,
             top_k_pairs=2,

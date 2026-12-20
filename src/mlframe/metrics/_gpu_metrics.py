@@ -1,30 +1,19 @@
 """GPU-accelerated batch metrics for ``mlframe.metrics.core``.
 
-Split out from ``core.py`` to keep that file below the 1k-line monolith
-threshold. Behaviour preserved bit-for-bit; every moved symbol is
-re-exported from ``core`` so existing
-``from mlframe.metrics.core import compute_batch_aucs`` (and the other
-moved names) imports continue to work.
+Split out from ``core.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; every moved symbol is re-exported from
+``core`` so existing ``from mlframe.metrics.core import compute_batch_aucs`` (and the other moved names) imports continue to work.
 
 What lives here:
-  - Constants + sentinels: ``_GPU_BATCH_THRESHOLD_N`` /
-    ``_GPU_BATCH_THRESHOLD_M``, ``_GPU_AVAILABLE``,
-    ``_NUMBA_CUDA_AVAILABLE``, ``_CUPY_SSE_PER_COL``,
+  - Constants + sentinels: ``_GPU_BATCH_THRESHOLD_N`` / ``_GPU_BATCH_THRESHOLD_M``, ``_GPU_AVAILABLE``, ``_NUMBA_CUDA_AVAILABLE``, ``_CUPY_SSE_PER_COL``,
     ``_NUMBA_RMSE_KERNEL``.
-  - Probes: ``set_gpu_thresholds``, ``is_gpu_metrics_available``,
-    ``_is_numba_cuda_available``, ``_require_cupy``.
+  - Probes: ``set_gpu_thresholds``, ``is_gpu_metrics_available``, ``_is_numba_cuda_available``, ``_require_cupy``.
   - Kernel factories: ``_get_cupy_sse_kernel``, ``_get_numba_rmse_kernel``.
-  - GPU primitives: ``gpu_multiple_rmse_scores``,
-    ``gpu_multiple_roc_auc_scores``, ``gpu_multiple_pr_auc_scores``.
-  - CPU/GPU auto-dispatchers: ``_normalize_scores_2d``,
-    ``compute_batch_rmse``, ``compute_batch_aucs``, ``_resolve_backend``.
+  - GPU primitives: ``gpu_multiple_rmse_scores``, ``gpu_multiple_roc_auc_scores``, ``gpu_multiple_pr_auc_scores``.
+  - CPU/GPU auto-dispatchers: ``_normalize_scores_2d``, ``compute_batch_rmse``, ``compute_batch_aucs``, ``_resolve_backend``.
 
-GPU batch metrics vectorize RMSE / ROC-AUC / PR-AUC across multiple
-prediction columns. cupy is optional - the helpers raise a clear
-ImportError when missing and callers fall back to CPU (see
-``compute_batch_aucs`` / ``compute_batch_rmse`` dispatchers). Below
-N=100k the CPU/numba path wins (kernel-launch and host->device transfer
-dominate sub-ms workloads).
+GPU batch metrics vectorize RMSE / ROC-AUC / PR-AUC across multiple prediction columns. cupy is optional - the helpers raise a clear ImportError when missing
+and callers fall back to CPU (see ``compute_batch_aucs`` / ``compute_batch_rmse`` dispatchers). Below N=100k the CPU/numba path wins (kernel-launch and
+host->device transfer dominate sub-ms workloads).
 """
 
 from __future__ import annotations
@@ -39,13 +28,11 @@ logger = logging.getLogger(__name__)
 
 
 def _device_error_classes() -> tuple:
-    """Exception classes of a genuine cupy/device fault, so a dispatcher can fall back to CPU on an actual
-    GPU failure (OOM, driver fault) while letting a real bug (``TypeError``, a shape ``ValueError``, ...)
-    surface. Includes the plain built-in ``MemoryError`` -- cupy's thrust-backed ``argsort`` (the ROC/PR-AUC
-    sort) raises that directly on a bad allocation rather than ``cupy.cuda.memory.OutOfMemoryError``, so
-    omitting it would miss the exact failure this helper exists to catch. Mirrors
-    ``_orth_mi_backends._device_error_classes``; kept local here (not shared) per this project's existing
-    one-helper-per-module convention for this exact function."""
+    """Exception classes of a genuine cupy/device fault, so a dispatcher can fall back to CPU on an actual GPU failure (OOM, driver fault) while letting a real bug
+    (``TypeError``, a shape ``ValueError``, ...) surface. Includes the plain built-in ``MemoryError`` -- cupy's thrust-backed ``argsort`` (the ROC/PR-AUC sort)
+    raises that directly on a bad allocation rather than ``cupy.cuda.memory.OutOfMemoryError``, so omitting it would miss the exact failure this helper exists to
+    catch. Mirrors ``_orth_mi_backends._device_error_classes``; kept local here (not shared) per this project's existing one-helper-per-module convention for this
+    exact function."""
     _dev_errs: list = [MemoryError]
     try:
         import cupy as _cp_e
@@ -59,15 +46,11 @@ def _device_error_classes() -> tuple:
 
 # Default crossover thresholds. Tunable via ``set_gpu_thresholds(...)``.
 #
-# ``_GPU_BATCH_THRESHOLD_M = 5`` (was 1) so binary-classification single-target callers
-# (M=1) stay on the numba CPU path. The GPU AUC kernels carry ~1-3 s of cupy compile +
-# host<->device transfer overhead per call and contain a Python loop over M columns
-# inside ``gpu_multiple_roc_auc_scores``; below M=5 the per-column ``fast_aucs`` numba
-# path wins decisively (~10x at N=1M, M=1 in fuzz iter#194). The
-# ``gpu_multiple_*_auc_scores`` docstrings document "Use when N >= 100k AND M >= 5";
-# the threshold previously contradicted that guidance, dispatching GPU for every binary
-# classifier and inflating ``compute_batch_aucs`` to ~32 s of the ~55 s suite wall on a
-# 1M-row binary classification run.
+# ``_GPU_BATCH_THRESHOLD_M = 5`` (was 1) so binary-classification single-target callers (M=1) stay on the numba CPU path. The GPU AUC kernels carry ~1-3 s of cupy
+# compile + host<->device transfer overhead per call and contain a Python loop over M columns inside ``gpu_multiple_roc_auc_scores``; below M=5 the per-column
+# ``fast_aucs`` numba path wins decisively (~10x at N=1M, M=1 in fuzz iter#194). The ``gpu_multiple_*_auc_scores`` docstrings document "Use when N >= 100k AND M
+# >= 5"; the threshold previously contradicted that guidance, dispatching GPU for every binary classifier and inflating ``compute_batch_aucs`` to ~32 s of the ~55
+# s suite wall on a 1M-row binary classification run.
 _GPU_BATCH_THRESHOLD_N: int = 100_000
 _GPU_BATCH_THRESHOLD_M: int = 5
 
@@ -77,8 +60,7 @@ _GPU_AVAILABLE: Optional[bool] = None
 # so it is retried on the next call, as before.
 _KERNEL_TUNING_CACHE: Any = None
 
-# numba.cuda used by the RMSE fast-path; cupy ReductionKernel stays as fallback when
-# numba CUDA isn't usable (no toolkit, mismatched runtime, etc.).
+# numba.cuda used by the RMSE fast-path; cupy ReductionKernel stays as fallback when numba CUDA isn't usable (no toolkit, mismatched runtime, etc.).
 _NUMBA_CUDA_AVAILABLE: Optional[bool] = None
 
 
@@ -110,22 +92,15 @@ def is_gpu_metrics_available() -> bool:
 def _probe_gpu_metrics_available() -> bool:
     """True iff cupy is importable AND a CUDA device is visible AND a small reduction kernel actually compiles via NVRTC.
 
-    The NVRTC compile probe is essential: cupy can import cleanly and report
-    devices on hosts with renamed/mismatched cublas/nvrtc DLLs, then crash
-    later inside ``_SimpleReductionKernel._get_function`` with a RecursionError
-    when its softlink-retry path re-enters itself (observed on a full-suite run
-    after renaming cublas64_11.dll to unblock torch).
+    The NVRTC compile probe is essential: cupy can import cleanly and report devices on hosts with renamed/mismatched cublas/nvrtc DLLs, then crash later inside
+    ``_SimpleReductionKernel._get_function`` with a RecursionError when its softlink-retry path re-enters itself (observed on a full-suite run after renaming
+    cublas64_11.dll to unblock torch).
 
-    On some misconfigured hosts (no NVIDIA driver but a CUDA runtime lib still
-    present, or a stuck GPU) the underlying ``cudaGetDeviceCount`` call can
-    HANG indefinitely rather than raise -- ``except Exception`` never triggers
-    for a hang, only for a raised error (observed on a GPU-less CI runner: this
-    probe blocked past pytest-timeout's 300s per-test cap since it runs from a
-    session-scoped conftest fixture, then cascaded a "Timeout" failure onto
-    every subsequent test in that worker since the session fixture's cached
-    failure is reported, unretried, for the rest of the session). The actual
-    probe runs on a daemon thread with a bounded join so a driver hang costs
-    at most ``_GPU_PROBE_TIMEOUT_S`` once, never the whole session.
+    On some misconfigured hosts (no NVIDIA driver but a CUDA runtime lib still present, or a stuck GPU) the underlying ``cudaGetDeviceCount`` call can HANG
+    indefinitely rather than raise -- ``except Exception`` never triggers for a hang, only for a raised error (observed on a GPU-less CI runner: this probe blocked
+    past pytest-timeout's 300s per-test cap since it runs from a session-scoped conftest fixture, then cascaded a "Timeout" failure onto every subsequent test in
+    that worker since the session fixture's cached failure is reported, unretried, for the rest of the session). The actual probe runs on a daemon thread with a
+    bounded join so a driver hang costs at most ``_GPU_PROBE_TIMEOUT_S`` once, never the whole session.
 
     A definite answer is cached after the first call; a transient probe failure (``except Exception``) is not cached and the next call probes again.
     """
@@ -152,10 +127,9 @@ def _probe_gpu_metrics_available() -> bool:
             logger.debug("cupy not importable, GPU metrics unavailable: %s", e)
             result["available"] = False
         except Exception as e:  # nosec B110 - best-effort/optional path
-            # Anything else is not a fact about the machine: a concurrent process holding the device, a CUDA
-            # OOM at probe time, a WDDM TDR reset, a driver hiccup. Latching on the first of those cost the
-            # whole run -- this module's own header measures the CPU path at ~32s of a ~55s suite wall -- and
-            # said so only at debug. Report it, and leave the cache unset so the next call re-probes.
+            # Anything else is not a fact about the machine: a concurrent process holding the device, a CUDA OOM at probe time, a WDDM TDR reset, a driver hiccup. Latching on
+            # the first of those cost the whole run -- this module's own header measures the CPU path at ~32s of a ~55s suite wall -- and said so only at debug. Report it,
+            # and leave the cache unset so the next call re-probes.
             logger.warning("cupy GPU availability probe failed transiently (%s: %s); will re-probe rather than disabling GPU metrics for the process", type(e).__name__, e)
             result["transient"] = True
 
@@ -163,8 +137,7 @@ def _probe_gpu_metrics_available() -> bool:
     probe_thread.start()
     probe_thread.join(timeout=_GPU_PROBE_TIMEOUT_S)
     if probe_thread.is_alive():
-        # Driver call hung past the bound -- treat as unavailable and never wait on this
-        # leaked daemon thread again; cached False makes every later call an instant no-op.
+        # Driver call hung past the bound -- treat as unavailable and never wait on this leaked daemon thread again; cached False makes every later call an instant no-op.
         logger.debug("cupy GPU availability probe hung past %.0fs; treating GPU as unavailable", _GPU_PROBE_TIMEOUT_S)
         _GPU_AVAILABLE = False
         return False
@@ -178,9 +151,8 @@ def _probe_gpu_metrics_available() -> bool:
 def reset_gpu_metrics_probe() -> None:
     """Clear the cached GPU-availability flags so the next call re-probes.
 
-    Mirrors ``feature_engineering.transformer._utils.reset_gpu_probe``. Production callers should not need
-    it -- the per-process cache is intentional for a genuine absence -- but a test that monkeypatches cupy,
-    or a caller that has just resolved a device problem, has no other way back.
+    Mirrors ``feature_engineering.transformer._utils.reset_gpu_probe``. Production callers should not need it -- the per-process cache is intentional for a genuine
+    absence -- but a test that monkeypatches cupy, or a caller that has just resolved a device problem, has no other way back.
     """
     global _GPU_AVAILABLE, _NUMBA_CUDA_AVAILABLE
     _GPU_AVAILABLE = None
@@ -204,11 +176,10 @@ def _is_numba_cuda_available() -> bool:
         _NUMBA_CUDA_AVAILABLE = False
         return False
     except Exception as e:  # nosec B110 - best-effort/optional path
-        # `cuda.is_available()` initialises a CUDA context, which faults for reasons that are moments rather
-        # than facts: another process holding the device, a driver reset, an NVRTC hiccup. Caching the first
-        # one puts every later metrics call in this process on the CPU kernels, with a debug line as the only
-        # trace. Left uncached so the next call re-probes -- the same line already drawn for the cupy probe
-        # in this module and for its siblings in _core_auc_brier and transformer/_utils.
+        # `cuda.is_available()` initialises a CUDA context, which faults for reasons that are moments rather than facts: another process holding the device, a driver
+        # reset, an NVRTC hiccup. Caching the first one puts every later metrics call in this process on the CPU kernels, with a debug line as the only trace. Left
+        # uncached so the next call re-probes -- the same line already drawn for the cupy probe in this module and for its siblings in _core_auc_brier and
+        # transformer/_utils.
         logger.warning("numba.cuda availability probe failed transiently (%s: %s); will re-probe rather than pinning metrics to the CPU kernels", type(e).__name__, e)
         return False
     # `cuda.is_available()` returned False without raising: a genuine, stable 'no visible device' answer.
@@ -226,8 +197,7 @@ def _require_cupy():
         raise ImportError("GPU metrics require cupy. Install for your CUDA version, e.g. " "`pip install cupy-cuda12x` (CUDA 12) or `cupy-cuda11x` (CUDA 11).") from e
 
 
-# Cached cupy ReductionKernel for fused (y-p)**2 sum-per-col, avoids materialising
-# the (y-p)**2 intermediate. Bit-equivalent to numpy. Used as fallback when
+# Cached cupy ReductionKernel for fused (y-p)**2 sum-per-col, avoids materialising the (y-p)**2 intermediate. Bit-equivalent to numpy. Used as fallback when
 # numba.cuda is unavailable.
 _CUPY_SSE_PER_COL = None
 _NUMBA_RMSE_KERNEL = None
@@ -283,28 +253,19 @@ def _get_numba_rmse_kernel():
 def gpu_multiple_rmse_scores(actual: Any, predicted: Any) -> Any:
     """Vectorized RMSE across columns on GPU.
 
-    Computes ``sqrt(mean((actual - predicted)**2, axis=0))`` for an ``(N,)``
-    or ``(N, M)`` ``actual`` and an ``(N, M)`` ``predicted``, returning
-    ``(M,)`` RMSEs as a cupy array.
+    Computes ``sqrt(mean((actual - predicted)**2, axis=0))`` for an ``(N,)`` or ``(N, M)`` ``actual`` and an ``(N, M)`` ``predicted``, returning ``(M,)`` RMSEs as a
+    cupy array.
 
     Backend selection (auto):
-      - ``numba.cuda`` kernel when available: fused (subtract, square,
-        atomic-add) in one pass; per-block partials finalised by cupy.sum.
-        NOT RUN-TO-RUN REPRODUCIBLE: ``cuda.atomic.add`` orders the within-block-row
-        accumulation nondeterministically, so the same call on the same data returns a
-        slightly different value each time (~1e-15). The CPU path IS reproducible, so a
-        metric logged from this backend cannot be reproduced exactly by re-running it,
-        and an exact-equality comparison against a stored value will fail. If that
-        matters, accumulate into shared memory per block and do one atomic per block.
-      - ``cupy.ReductionKernel`` fallback: fuses subtract+square+reduce into
-        one kernel pass, avoiding the ``(N, M)`` fp64 intermediate. Bit-
-        equivalent to numpy.
+      - ``numba.cuda`` kernel when available: fused (subtract, square, atomic-add) in one pass; per-block partials finalised by cupy.sum. NOT RUN-TO-RUN REPRODUCIBLE:
+        ``cuda.atomic.add`` orders the within-block-row accumulation nondeterministically, so the same call on the same data returns a slightly different value each
+        time (~1e-15). The CPU path IS reproducible, so a metric logged from this backend cannot be reproduced exactly by re-running it, and an exact-equality
+        comparison against a stored value will fail. If that matters, accumulate into shared memory per block and do one atomic per block.
+      - ``cupy.ReductionKernel`` fallback: fuses subtract+square+reduce into one kernel pass, avoiding the ``(N, M)`` fp64 intermediate. Bit-equivalent to numpy.
 
-    Use when N >= 100k. Below that the numpy path is faster. For automatic
-    dispatch see ``compute_batch_rmse``.
+    Use when N >= 100k. Below that the numpy path is faster. For automatic dispatch see ``compute_batch_rmse``.
 
-    Inputs may be cupy or numpy arrays. Output is a cupy array; call
-    ``cp.asnumpy(...)`` to bring back to host.
+    Inputs may be cupy or numpy arrays. Output is a cupy array; call ``cp.asnumpy(...)`` to bring back to host.
     """
     cp = _require_cupy()
     actual = cp.asarray(actual, dtype=cp.float64)
@@ -321,12 +282,9 @@ def gpu_multiple_rmse_scores(actual: Any, predicted: Any) -> Any:
         from numba import cuda
 
         kernel = _get_numba_rmse_kernel()
-        # ``BLOCK_N`` was hardcoded at 256 (Ampere-tuned default; wrong on
-        # Pascal at 128 and Hopper at 512+). Per
-        # ``feedback_use_kernel_tuning_cache_for_gpu`` route through
-        # ``kernel_tuning_cache`` so the dispatcher adapts to live HW. Fall
-        # back to 256 when the cache helper is unavailable or no entry
-        # exists for the live HW yet.
+        # ``BLOCK_N`` was hardcoded at 256 (Ampere-tuned default; wrong on Pascal at 128 and Hopper at 512+). Per ``feedback_use_kernel_tuning_cache_for_gpu`` route
+        # through ``kernel_tuning_cache`` so the dispatcher adapts to live HW. Fall back to 256 when the cache helper is unavailable or no entry exists for the live HW
+        # yet.
         try:
             _cache = _load_kernel_tuning_cache()
             _choice = _cache.lookup(
@@ -415,13 +373,10 @@ def _load_kernel_tuning_cache() -> Any:
 def gpu_multiple_roc_auc_scores(actual: Any, predicted: Any) -> Any:
     """Vectorized ROC AUC across columns on GPU (cupy), tie-correct.
 
-    Computes ROC AUC via Mann-Whitney U with fractional (average) ranks on
-    tied scores, matching ``sklearn.metrics.roc_auc_score`` and
-    ``mlframe.metrics.core.fast_roc_auc`` bit-for-bit on continuous data and
-    within fp64 noise on tied data.
+    Computes ROC AUC via Mann-Whitney U with fractional (average) ranks on tied scores, matching ``sklearn.metrics.roc_auc_score`` and
+    ``mlframe.metrics.core.fast_roc_auc`` bit-for-bit on continuous data and within fp64 noise on tied data.
 
-    Use when N >= 100k AND M >= 5. Below N=100k the per-column numba loop is
-    faster. For automatic dispatch see ``compute_batch_aucs``.
+    Use when N >= 100k AND M >= 5. Below N=100k the per-column numba loop is faster. For automatic dispatch see ``compute_batch_aucs``.
 
     Args:
         actual: ``(N,)`` binary 0/1 labels (numpy or cupy).
@@ -429,15 +384,11 @@ def gpu_multiple_roc_auc_scores(actual: Any, predicted: Any) -> Any:
             = more likely positive.
 
     Returns:
-        ``(M,)`` cupy array of AUCs. NaN for columns where the label column
-        is degenerate (all 0 or all 1).
+        ``(M,)`` cupy array of AUCs. NaN for columns where the label column is degenerate (all 0 or all 1).
 
     Notes:
-        The naive ``argsort(argsort(x))+1`` Mann-Whitney trick gives strict
-        (not fractional) ranks on tied scores, producing ~1e-5 error vs
-        sklearn on calibrated probability bins. This impl replaces the second
-        argsort with a cumsum-based fractional-rank computation: O(N) vs
-        O(N log N).
+        The naive ``argsort(argsort(x))+1`` Mann-Whitney trick gives strict (not fractional) ranks on tied scores, producing ~1e-5 error vs sklearn on calibrated
+        probability bins. This impl replaces the second argsort with a cumsum-based fractional-rank computation: O(N) vs O(N log N).
     """
     cp = _require_cupy()
     actual = cp.asarray(_gpu_binary_labels(actual))
@@ -469,9 +420,8 @@ def gpu_multiple_roc_auc_scores(actual: Any, predicted: Any) -> Any:
 def _average_precision_block(cp: Any, actual: Any, predicted: Any, orders: Any, total_pos: Any) -> Any:
     """Average precision of the ``B`` columns of ``predicted`` (N, B) whose descending sort orders are the rows of ``orders`` (B, N).
 
-    One threshold per tie run: a position is a boundary iff its score differs from the next one's (the last always is). The previous
-    boundary's recall is the previous entry of the flat boundary list (0 at a column's first), so the Riemann sum
-    ``sum (R_n - R_prev) * P_n`` runs for all columns in one pass.
+    One threshold per tie run: a position is a boundary iff its score differs from the next one's (the last always is). The previous boundary's recall is the
+    previous entry of the flat boundary list (0 at a column's first), so the Riemann sum ``sum (R_n - R_prev) * P_n`` runs for all columns in one pass.
     """
     B, N = orders.shape
     cols = predicted.T
@@ -496,26 +446,21 @@ def _average_precision_block(cp: Any, actual: Any, predicted: Any, orders: Any, 
 def gpu_multiple_pr_auc_scores(actual: Any, predicted: Any) -> Any:
     """Vectorized PR AUC (Average Precision) across columns on GPU.
 
-    Computes Riemann-sum AP matching ``sklearn.metrics.average_precision_score``
-    and ``mlframe.metrics.core.fast_aucs`` bit-for-bit (verified <= 5.55e-17 on
+    Computes Riemann-sum AP matching ``sklearn.metrics.average_precision_score`` and ``mlframe.metrics.core.fast_aucs`` bit-for-bit (verified <= 5.55e-17 on
     continuous and tied data).
 
     Algorithm: descending-sort by score, build cumulative-TP / FP arrays,
-    detect tie-run boundaries (one threshold per run), sum
-    ``(R_n - R_{n-1}) * P_n`` anchored at R_0 = 0.
+    detect tie-run boundaries (one threshold per run), sum ``(R_n - R_{n-1}) * P_n`` anchored at R_0 = 0.
 
-    Use when N >= 100k AND M >= 5. PR AUC is the most GPU-friendly of the
-    three metrics here: at 1M x 20 cols, GPU = 170 ms vs CPU loop = 2016 ms
-    (**11.8x speedup**); at 5M x 5 cols, GPU = 213 ms vs CPU = 4141 ms
-    (**19.5x speedup**). For automatic dispatch see ``compute_batch_aucs``.
+    Use when N >= 100k AND M >= 5. PR AUC is the most GPU-friendly of the three metrics here: at 1M x 20 cols, GPU = 170 ms vs CPU loop = 2016 ms (**11.8x
+    speedup**); at 5M x 5 cols, GPU = 213 ms vs CPU = 4141 ms (**19.5x speedup**). For automatic dispatch see ``compute_batch_aucs``.
 
     Args:
         actual: ``(N,)`` binary 0/1 labels.
         predicted: ``(N,)`` or ``(N, M)`` scores.
 
     Returns:
-        ``(M,)`` cupy array of average-precision scores. NaN for
-        single-class label columns (sklearn behavior would raise).
+        ``(M,)`` cupy array of average-precision scores. NaN for single-class label columns (sklearn behavior would raise).
     """
     cp = _require_cupy()
     actual = cp.asarray(_gpu_binary_labels(actual)).astype(cp.float64)
@@ -563,27 +508,22 @@ def compute_batch_rmse(
 ) -> np.ndarray:
     """RMSE per column with auto GPU/CPU dispatch.
 
-    Returns an ``(M,)`` numpy array (always host-side; the GPU result
-    is copied back via ``cp.asnumpy``) so callers don't need to know
-    which backend ran.
+    Returns an ``(M,)`` numpy array (always host-side; the GPU result is copied back via ``cp.asnumpy``) so callers don't need to know which backend ran.
 
     Dispatch:
       - ``force_backend='gpu'``: always GPU (raises if cupy missing).
       - ``force_backend='cpu'``: always numpy reference.
-      - ``None`` (default): GPU iff cupy + CUDA visible AND N >=
-        ``_GPU_BATCH_THRESHOLD_N``; else CPU.
+      - ``None`` (default): GPU iff cupy + CUDA visible AND N >= ``_GPU_BATCH_THRESHOLD_N``; else CPU.
     """
     yt = np.asarray(y_true)
     yp = _normalize_scores_2d(np.asarray(y_pred))
     N = yp.shape[0]
 
     # Both backends accumulate in float64 and return the CALLER's dtype. They used to disagree in both:
-    # the GPU upcast and returned float64 while the CPU reduced in the input's own dtype and returned
-    # float32, so the same public call changed a caller's downstream container dtype depending on whether
-    # a device happened to be available, and the two values sat 1.33e-08 apart on 2M float32 rows.
-    # Widening only the ACCUMULATOR costs no copy of the (N, M) operands: `np.mean(dtype=...)` widens the
-    # reduction, and the GPU path already upcast internally.
-    # 33-F3: float floor, else two integer inputs would truncate the fractional RMSE to an integer.
+    # the GPU upcast and returned float64 while the CPU reduced in the input's own dtype and returned float32, so the same public call changed a caller's downstream
+    # container dtype depending on whether a device happened to be available, and the two values sat 1.33e-08 apart on 2M float32 rows. Widening only the ACCUMULATOR
+    # costs no copy of the (N, M) operands: `np.mean(dtype=...)` widens the reduction, and the GPU path already upcast internally. 33-F3: float floor, else two
+    # integer inputs would truncate the fractional RMSE to an integer.
     _out_dtype = np.result_type(yt.dtype, yp.dtype, np.float32)
     use_gpu = _resolve_backend(force_backend, N, yp.shape[1], "batch_rmse")
     if use_gpu:
@@ -593,9 +533,8 @@ def compute_batch_rmse(
             out = gpu_multiple_rmse_scores(yt, yp)
             return np.asarray(cp.asnumpy(out)).astype(_out_dtype, copy=False)
         except _device_error_classes() as e:
-            # An explicit force_backend='gpu' means the caller wants GPU or an error, not a silent
-            # degrade; auto-dispatch (the common case) falls back to the CPU reference below instead of
-            # crashing the whole suite on a transient OOM/driver fault under VRAM pressure.
+            # An explicit force_backend='gpu' means the caller wants GPU or an error, not a silent degrade; auto-dispatch (the common case) falls back to the CPU reference
+            # below instead of crashing the whole suite on a transient OOM/driver fault under VRAM pressure.
             if force_backend == "gpu":
                 raise
             logger.warning("compute_batch_rmse: GPU dispatch failed (%s: %s); falling back to the CPU reference.", type(e).__name__, e)
@@ -627,13 +566,10 @@ def compute_batch_aucs(
     A score column holding any NaN yields NaN for both AUCs on either backend: the kernels would otherwise rank the NaNs as one more tie run and return a
     finite number for a column that has no defined ranking.
 
-    Returns ``(roc_aucs, pr_aucs)`` as host-side numpy arrays of shape
-    ``(M,)``. NaNs are returned for label columns where ROC/PR is
-    undefined (single-class).
+    Returns ``(roc_aucs, pr_aucs)`` as host-side numpy arrays of shape ``(M,)``. NaNs are returned for label columns where ROC/PR is undefined (single-class).
 
-    Dispatch policy: same as ``compute_batch_rmse`` -- GPU when
-    ``cupy`` is present, a CUDA device is visible, and N exceeds the
-    threshold (default 100k). Override via ``force_backend``.
+    Dispatch policy: same as ``compute_batch_rmse`` -- GPU when ``cupy`` is present, a CUDA device is visible, and N exceeds the threshold (default 100k). Override
+    via ``force_backend``.
     """
     yt = np.asarray(y_true)
     ys = _normalize_scores_2d(np.asarray(y_score))
@@ -656,16 +592,14 @@ def compute_batch_aucs(
             pr = cp.asnumpy(gpu_multiple_pr_auc_scores(yt, ys))
             return _mask_nan_score_columns(ys, roc, pr)
         except _device_error_classes() as e:
-            # See compute_batch_rmse's identical guard: force_backend='gpu' still raises, auto-dispatch
-            # falls back instead of crashing the whole suite. Found live via a 2M-row fuzz-optimization
-            # profiling run (combo c0685): cupy's thrust-backed argsort raised a plain MemoryError under
-            # VRAM pressure and this function had NO fallback at all, aborting the entire training suite.
+            # See compute_batch_rmse's identical guard: force_backend='gpu' still raises, auto-dispatch falls back instead of crashing the whole suite. Found live via a
+            # 2M-row fuzz-optimization profiling run (combo c0685): cupy's thrust-backed argsort raised a plain MemoryError under VRAM pressure and this function had NO
+            # fallback at all, aborting the entire training suite.
             if force_backend == "gpu":
                 raise
             logger.warning("compute_batch_aucs: GPU dispatch failed (%s: %s); falling back to the CPU reference.", type(e).__name__, e)
-    # CPU loop over per-column ``fast_aucs`` (returns roc, pr in one pass).
-    # ``fast_aucs`` lives in ``core`` and is imported lazily here to
-    # sidestep the core <-> _gpu_metrics circular dependency.
+    # CPU loop over per-column ``fast_aucs`` (returns roc, pr in one pass). ``fast_aucs`` lives in ``core`` and is imported lazily here to sidestep the core <->
+    # _gpu_metrics circular dependency.
     from .core import fast_aucs as _fast_aucs
 
     roc = np.empty(M, dtype=np.float64)
@@ -678,11 +612,8 @@ def compute_batch_aucs(
 
 
 def _resolve_backend(force: Optional[str], N: int, M: int, kernel_name: str = "batch_rmse") -> bool:
-    """Return True iff the GPU path should be used. ``force`` may be
-    ``'gpu'`` / ``'cpu'`` / ``None``. For ``None`` (auto) the per-host
-    kernel_tuning_cache decides GPU-vs-CPU for this ``kernel_name`` at
-    ``(N, M)`` -- the old hardcoded ``_GPU_BATCH_THRESHOLD_*`` is the
-    measurement-backed fallback."""
+    """Return True iff the GPU path should be used. ``force`` may be ``'gpu'`` / ``'cpu'`` / ``None``. For ``None`` (auto) the per-host kernel_tuning_cache decides
+    GPU-vs-CPU for this ``kernel_name`` at ``(N, M)`` -- the old hardcoded ``_GPU_BATCH_THRESHOLD_*`` is the measurement-backed fallback."""
     if force == "gpu":
         if not is_gpu_metrics_available():
             raise RuntimeError("compute_batch_*: force_backend='gpu' but no GPU is " "available (cupy missing or no CUDA device).")
@@ -696,22 +627,17 @@ def _resolve_backend(force: Optional[str], N: int, M: int, kernel_name: str = "b
     return _batch_metric_backend_choice(kernel_name, int(N), int(M)) == "gpu"
 
 
-# ----- per-host GPU-vs-CPU tuning for the batch-metric dispatchers -----
-# RMSE (cheap elementwise) and AUC (sort-heavy) have DIFFERENT crossovers, so
-# they tune as separate kernels. Inputs are host-resident (eval feeds host
-# arrays) -> no residency axis. The old _GPU_BATCH_THRESHOLD_* (N>=100k AND
-# M>=5) is the measurement-backed fallback.
-# Grid bounded so the one-time AUCS sweep stays reasonable: its CPU reference
-# loops fast_aucs over M columns (O(M * N log N)), so huge N*M cells are avoided.
-# The catch-all region extrapolates the largest-cell winner beyond the grid.
+# ----- per-host GPU-vs-CPU tuning for the batch-metric dispatchers ----- RMSE (cheap elementwise) and AUC (sort-heavy) have DIFFERENT crossovers, so they tune as
+# separate kernels. Inputs are host-resident (eval feeds host arrays) -> no residency axis. The old _GPU_BATCH_THRESHOLD_* (N>=100k AND M>=5) is the
+# measurement-backed fallback. Grid bounded so the one-time AUCS sweep stays reasonable: its CPU reference loops fast_aucs over M columns (O(M * N log N)), so
+# huge N*M cells are avoided. The catch-all region extrapolates the largest-cell winner beyond the grid.
 _BATCH_METRIC_SWEEP_N = [50_000, 200_000, 1_000_000]
 _BATCH_METRIC_SWEEP_M = [1, 5, 20]
 _BATCH_METRIC_SALT = 1
 
 
 def _make_batch_metric_inputs(dims: dict):
-    """``(y_true, y_pred)`` at ``dims['n_samples']`` rows x ``dims['n_targets']``
-    columns. Binary labels (valid for ROC/PR; rmse timing is label-agnostic)."""
+    """``(y_true, y_pred)`` at ``dims['n_samples']`` rows x ``dims['n_targets']`` columns. Binary labels (valid for ROC/PR; rmse timing is label-agnostic)."""
     rng = np.random.default_rng(0)
     N = int(dims["n_samples"])
     M = int(dims["n_targets"])
@@ -721,8 +647,7 @@ def _make_batch_metric_inputs(dims: dict):
 
 
 def _run_batch_metric_sweep(metric: str) -> list:
-    """Full (n_samples x n_targets) grid sweep, cpu vs gpu, fastest equivalent per
-    cell. ``metric`` in {"rmse", "aucs"}. Both backends agree to ~1e-9 (the GPU
+    """Full (n_samples x n_targets) grid sweep, cpu vs gpu, fastest equivalent per cell. ``metric`` in {"rmse", "aucs"}. Both backends agree to ~1e-9 (the GPU
     primitives match the CPU reference bit-for-bit on continuous data)."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
@@ -768,20 +693,17 @@ def _run_batch_metric_sweep(metric: str) -> list:
 
 
 def _batch_metric_fallback_choice(n_samples: int, n_targets: int) -> str:
-    """Pre-sweep heuristic (the specs' dynamic fallback callable): the old N>=100k
-    AND M>=5 threshold."""
+    """Pre-sweep heuristic (the specs' dynamic fallback callable): the old N>=100k AND M>=5 threshold."""
     return "gpu" if (n_samples >= _GPU_BATCH_THRESHOLD_N and n_targets >= _GPU_BATCH_THRESHOLD_M) else "cpu"
 
 
 def _batch_metric_backend_choice(kernel_name: str, N: int, M: int) -> str:
-    """Per-host cpu/gpu choice for a batch-metric kernel at (N, M) via the matching
-    spec's choose() (memoized per dims)."""
+    """Per-host cpu/gpu choice for a batch-metric kernel at (N, M) via the matching spec's choose() (memoized per dims)."""
     spec = _BATCH_RMSE_SPEC if kernel_name == "batch_rmse" else _BATCH_AUCS_SPEC
     return str(spec.choose(n_samples=int(N), n_targets=int(M)))
 
 
-# Register the two batch-metric dispatchers with the kernel-tuner registry so
-# retune_all / mlframe-tune-kernels tune their per-host GPU-vs-CPU crossover.
+# Register the two batch-metric dispatchers with the kernel-tuner registry so retune_all / mlframe-tune-kernels tune their per-host GPU-vs-CPU crossover.
 # GPU-capable; CPU reference covered by salt. Inputs host-resident -> no residency.
 from pyutilz.performance.kernel_tuning.registry import kernel_tuner
 

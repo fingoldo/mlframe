@@ -1,13 +1,10 @@
 """Regression tests for the tied-score bootstrap AUC resampler fast path.
 
-``make_bootstrap_auc_resampler`` scores each bootstrap resample without re-argsorting.
-On TIED base scores it now uses the O(n+K) grouped path (``_fused_resample_auc_grouped``)
-instead of a per-resample argsort. The grouped AUC must be BIT-IDENTICAL to the exact
-``fast_roc_auc_unstable(y[idx], score[idx])`` reference, because AUC is invariant to the
-within-tie argsort order.
+``make_bootstrap_auc_resampler`` scores each bootstrap resample without re-argsorting. On TIED base scores it now uses the O(n+K) grouped path
+(``_fused_resample_auc_grouped``) instead of a per-resample argsort. The grouped AUC must be BIT-IDENTICAL to the exact ``fast_roc_auc_unstable(y[idx],
+score[idx])`` reference, because AUC is invariant to the within-tie argsort order.
 
-These tests would FAIL if the grouped kernel emitted an AUC boundary per tied element
-(the naive rank-binning bug) instead of per distinct score group.
+These tests would FAIL if the grouped kernel emitted an AUC boundary per tied element (the naive rank-binning bug) instead of per distinct score group.
 """
 
 from __future__ import annotations

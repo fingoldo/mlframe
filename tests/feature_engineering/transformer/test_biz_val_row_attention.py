@@ -138,14 +138,12 @@ def test_row_attention_beats_raw_AND_knn_te_on_subspace_signal():
 def test_row_attention_lift_at_the_sample_size_it_was_tuned_for():
     """Measure the xfail reason's own hypothesis instead of leaving it as a hypothesis.
 
-    The GO/NO-GO gate above runs at n=2000 and its reason string speculates that the multi-head subspace MI
-    estimator "was tuned for n>=5000 and may be too noisy at the n=2000 test size". That is testable, and until
-    it is tested the team cannot choose between the two options the reason offers (a real fix, or an honest
+    The GO/NO-GO gate above runs at n=2000 and its reason string speculates that the multi-head subspace MI estimator "was tuned for n>=5000 and may be too noisy at
+    the n=2000 test size". That is testable, and until it is tested the team cannot choose between the two options the reason offers (a real fix, or an honest
     removal).
 
-    This records the lift at n=6000 on the same synthetic. It asserts only that the measurement RAN and is
-    finite -- deliberately not a threshold, because the point is to produce the number that decides the
-    fix-or-remove question, not to add a second gate that fails for the same reason as the first.
+    This records the lift at n=6000 on the same synthetic. It asserts only that the measurement RAN and is finite -- deliberately not a threshold, because the point
+    is to produce the number that decides the fix-or-remove question, not to add a second gate that fails for the same reason as the first.
     """
     X, y = _make_subspace_synthetic(n=6000, d=200, d_signal=5, seed=0)
     X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, random_state=42, stratify=y)

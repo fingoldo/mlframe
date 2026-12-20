@@ -1,21 +1,14 @@
 """C6 (F-31): ResNet-tabular residual block variant of generate_mlp.
 
-Gorishniy 2021 "Revisiting Deep Learning Models for Tabular Data"
-showed a properly-tuned residual MLP outperforms TabNet / NODE /
-TabTransformer on standard tabular benchmarks. The mlframe variant
-ships as ``use_residual=True`` flag on generate_mlp — minimal patch,
-no new deps.
+Gorishniy 2021 "Revisiting Deep Learning Models for Tabular Data" showed a properly-tuned residual MLP outperforms TabNet / NODE / TabTransformer on standard
+tabular benchmarks. The mlframe variant ships as ``use_residual=True`` flag on generate_mlp — minimal patch, no new deps.
 
 Test contract:
-  * use_residual=False (default): vanilla MLP, no _ResidualLinearBlock
-    instances in the network.
-  * use_residual=True with constant-width arch (in==out): residual
-    skip is nn.Identity (parameter-free).
-  * use_residual=True with differing widths: skip is a Linear projection
-    (added params, but shape-safe).
-  * use_residual=True trains end-to-end and matches or beats the
-    vanilla MLP on a synthetic linear regression problem (sanity, not
-    a strict win — the residual path's lift on simple linear is small).
+  * use_residual=False (default): vanilla MLP, no _ResidualLinearBlock instances in the network.
+  * use_residual=True with constant-width arch (in==out): residual skip is nn.Identity (parameter-free).
+  * use_residual=True with differing widths: skip is a Linear projection (added params, but shape-safe).
+  * use_residual=True trains end-to-end and matches or beats the vanilla MLP on a synthetic linear regression problem (sanity, not a strict win — the residual
+    path's lift on simple linear is small).
 """
 
 from __future__ import annotations
@@ -42,8 +35,7 @@ from mlframe.training.neural.flat import _ResidualLinearBlock
 
 
 def test_use_residual_false_default_no_residual_blocks():
-    """Default (use_residual=False) builds vanilla MLP — no
-    _ResidualLinearBlock anywhere."""
+    """Default (use_residual=False) builds vanilla MLP — no _ResidualLinearBlock anywhere."""
     net = generate_mlp(
         num_features=8,
         num_classes=1,
@@ -57,9 +49,7 @@ def test_use_residual_false_default_no_residual_blocks():
 
 
 def test_use_residual_true_inserts_blocks_constant_width():
-    """use_residual=True with constant-width: each hidden layer
-    is a _ResidualLinearBlock; the skip is nn.Identity for same-width
-    blocks."""
+    """use_residual=True with constant-width: each hidden layer is a _ResidualLinearBlock; the skip is nn.Identity for same-width blocks."""
     net = generate_mlp(
         num_features=16,
         num_classes=1,
@@ -79,8 +69,7 @@ def test_use_residual_true_inserts_blocks_constant_width():
 
 
 def test_use_residual_true_skip_projection_when_dims_differ():
-    """When the architecture varies width across layers, the skip
-    becomes a Linear projection (bias-free)."""
+    """When the architecture varies width across layers, the skip becomes a Linear projection (bias-free)."""
     net = generate_mlp(
         num_features=8,
         num_classes=1,
@@ -100,9 +89,8 @@ def test_use_residual_true_skip_projection_when_dims_differ():
 
 
 def test_use_residual_true_trains_on_synthetic_data():
-    """End-to-end fit + predict on a clean linear regression problem;
-    R^2 must reach respectable levels (>0.8) — confirms the residual
-    path actually trains, not just builds."""
+    """End-to-end fit + predict on a clean linear regression problem; R^2 must reach respectable levels (>0.8) — confirms the residual path actually trains, not just
+    builds."""
     X, y = make_regression(n_samples=300, n_features=6, noise=0.1, random_state=0)
     X = X.astype(np.float32)
     y = y.astype(np.float32)
@@ -146,9 +134,8 @@ def test_use_residual_true_trains_on_synthetic_data():
 
 
 def test_use_residual_with_spectral_norm_warns_but_works(caplog):
-    """use_residual=True + spectral_norm=True: spectral norm wraps the
-    body Linear but NOT the skip projection -> log WARN about the
-    approximate Lipschitz bound. Network still trains."""
+    """use_residual=True + spectral_norm=True: spectral norm wraps the body Linear but NOT the skip projection -> log WARN about the approximate Lipschitz bound.
+    Network still trains."""
     import logging
 
     with caplog.at_level(logging.WARNING, logger="mlframe.training.neural.flat"):

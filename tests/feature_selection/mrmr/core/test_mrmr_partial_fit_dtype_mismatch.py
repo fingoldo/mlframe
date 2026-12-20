@@ -1,8 +1,7 @@
-"""mrmr_audit_2026-07-20 edge_cases.md #171: partial_fit resumption across mismatched dtypes. A
-float32 batch followed by a float64 (or int64) batch on the SAME column must not silently corrupt
-or crash -- pandas.concat's automatic dtype-upcast on the accumulated buffer means every subsequent
-fit() re-bins the WHOLE (now-homogeneous) buffer from scratch, so there is no cross-batch binning-
-edge drift; this test pins that the values survive the upcast exactly and the fit does not crash."""
+"""mrmr_audit_2026-07-20 edge_cases.md #171: partial_fit resumption across mismatched dtypes. A float32 batch followed by a float64 (or int64) batch on the SAME
+column must not silently corrupt or crash -- pandas.concat's automatic dtype-upcast on the accumulated buffer means every subsequent fit() re-bins the WHOLE
+(now-homogeneous) buffer from scratch, so there is no cross-batch binning-edge drift; this test pins that the values survive the upcast exactly and the fit does
+not crash."""
 
 from __future__ import annotations
 

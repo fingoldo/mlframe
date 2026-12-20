@@ -9,8 +9,7 @@ Mechanism:
 4. Apply 3 temperatures (sharp 0.3, medium 1.0, soft 3.0) to softmax(−||q − μ_b||²) over 5 bands.
 5. Output: 3 × (n_bands + 4) = 27 features (regression) / 18 features (binary).
 
-Iter 60 set the diabetes CB PR_AUC record with single temperature; iter 61 sweeps three temperatures
-for multi-resolution adaptive-band membership signal.
+Iter 60 set the diabetes CB PR_AUC record with single temperature; iter 61 sweeps three temperatures for multi-resolution adaptive-band membership signal.
 
 Why this is structurally additive over iter 60:
 - Iter 60 used a single fixed temp (1.0) → query sees one residual-band membership distribution.
@@ -101,9 +100,8 @@ def compute_multi_temp_residual_band_features(
         quantiles = np.quantile(residuals, np.linspace(0.0, 1.0, effective_n_bands + 1))
         masks = _residual_band_masks(residuals, quantiles, effective_n_bands)
 
-        # Global fallback for a band that ends up empty (tied residual values collapsing a quantile
-        # boundary) -- a phantom band left at 0.0 would otherwise sit near the origin in standardised
-        # space and receive a spurious near-zero-distance softmax weight instead of a neutral one.
+        # Global fallback for a band that ends up empty (tied residual values collapsing a quantile boundary) -- a phantom band left at 0.0 would otherwise sit near the
+        # origin in standardised space and receive a spurious near-zero-distance softmax weight instead of a neutral one.
         global_centroid = Xt_s.mean(axis=0)
         global_y_mean = float(y_t.mean())
         global_y_std = float(y_t.std()) + 1e-9

@@ -1,14 +1,10 @@
-"""F-68 (2026-05-31) tests for recurrent EMA. Mirrors MLP's F-28 EMA
-wiring for the recurrent path: when use_ema=True, Lightning's
-WeightAveraging callback maintains an EMA copy of the weights and
-swaps it in on on_train_end so predict() uses the averaged weights.
+"""F-68 (2026-05-31) tests for recurrent EMA. Mirrors MLP's F-28 EMA wiring for the recurrent path: when use_ema=True, Lightning's WeightAveraging callback
+maintains an EMA copy of the weights and swaps it in on on_train_end so predict() uses the averaged weights.
 
 Two layers:
-  1. Config-surface: ``use_ema`` + ``ema_decay`` fields exist with the
-     right defaults.
-  2. Integration: ``RecurrentRegressorWrapper.fit(...)`` with
-     ``use_ema=True`` adds an EMA callback to the Lightning Trainer
-     and the fit converges without exceptions.
+  1. Config-surface: ``use_ema`` + ``ema_decay`` fields exist with the right defaults.
+  2. Integration: ``RecurrentRegressorWrapper.fit(...)`` with ``use_ema=True`` adds an EMA callback to the Lightning Trainer and the fit converges without
+     exceptions.
 """
 
 from __future__ import annotations
@@ -50,10 +46,8 @@ def test_recurrent_config_accepts_custom_ema_kwargs():
 
 def test_recurrent_fit_with_ema_does_not_crash():
     """Smoke: recurrent regression fit + predict with use_ema=True
-    completes and the predictions are finite. Without an EMA callback
-    fit() doesn't crash either; this test guards against the EMA wiring
-    introducing a callback misconfig (e.g. invalid avg_fn signature,
-    missing import path)."""
+    completes and the predictions are finite. Without an EMA callback fit() doesn't crash either; this test guards against the EMA wiring introducing a callback
+    misconfig (e.g. invalid avg_fn signature, missing import path)."""
     from mlframe.training.neural.recurrent import RecurrentRegressorWrapper
 
     rng = np.random.default_rng(0)
@@ -88,10 +82,8 @@ def test_recurrent_fit_with_ema_does_not_crash():
 
 
 def test_recurrent_ema_callback_attached_when_use_ema_true(monkeypatch):
-    """White-box: when use_ema=True, _create_trainer attaches either
-    a WeightAveraging or StochasticWeightAveraging callback to the
-    Trainer's callbacks list. We don't care which (depends on Lightning
-    version); we DO care that *something* was added."""
+    """White-box: when use_ema=True, _create_trainer attaches either a WeightAveraging or StochasticWeightAveraging callback to the Trainer's callbacks list. We don't
+    care which (depends on Lightning version); we DO care that *something* was added."""
     from mlframe.training.neural.recurrent import RecurrentRegressorWrapper
 
     cfg = RecurrentConfig(

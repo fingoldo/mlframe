@@ -1,8 +1,7 @@
 """``AdversarialValidator``: a coherent facade over mlframe's existing adversarial-validation primitives.
 
 Source: best-practice writeup -- build a classifier to distinguish train vs test rows; AUC near 1.0 signals
-distribution shift; "select the training rows most similar to the test set... to use as your validation
-fold."
+distribution shift; "select the training rows most similar to the test set... to use as your validation fold."
 
 Both underlying mechanisms already existed in mlframe as separate functions (search-for-reuse confirmed no
 gap in the actual DIAGNOSTIC or SELECTION logic itself):
@@ -104,9 +103,8 @@ class AdversarialValidator:
     ) -> Tuple[np.ndarray, np.ndarray]:
         """Select the train rows most similar to the test distribution as a validation fold.
 
-        ``X_train``/``X_test`` default to the frames passed to ``fit()``. Must be already-numeric (same
-        contract as :func:`build_test_like_validation_fold` -- encode categoricals before calling this,
-        unlike ``fit()``/``report()`` which handle them internally via ``adversarial_auc``).
+        ``X_train``/``X_test`` default to the frames passed to ``fit()``. Must be already-numeric (same contract as :func:`build_test_like_validation_fold` -- encode
+        categoricals before calling this, unlike ``fit()``/``report()`` which handle them internally via ``adversarial_auc``).
 
         Returns
         -------
@@ -132,14 +130,12 @@ class AdversarialValidator:
     ) -> "AdversarialValidator":
         """Opt-in: iteratively drop the top drift-driving feature(s) and refit until AUC falls below ``target_auc``.
 
-        Repeatedly fits the adversarial discriminator on the remaining feature set, drops the
-        ``features_per_iteration`` highest-importance features, and refits -- isolating the minimal subset of
-        features actually responsible for train/test separability. Stops when the discriminator AUC drops
-        below ``target_auc``, ``max_iterations`` is hit, or no features remain to drop.
+        Repeatedly fits the adversarial discriminator on the remaining feature set, drops the ``features_per_iteration`` highest-importance features, and refits --
+        isolating the minimal subset of features actually responsible for train/test separability. Stops when the discriminator AUC drops below ``target_auc``,
+        ``max_iterations`` is hit, or no features remain to drop.
 
-        ``X_train``/``X_test`` default to the frames passed to ``fit()``, same as ``select_validation_fold``.
-        Does not mutate anything set by ``fit()``/``report()`` -- results live in their own
-        ``pruned_features_``/``remaining_features_``/``pruning_history_`` attributes.
+        ``X_train``/``X_test`` default to the frames passed to ``fit()``, same as ``select_validation_fold``. Does not mutate anything set by ``fit()``/``report()`` --
+        results live in their own ``pruned_features_``/``remaining_features_``/``pruning_history_`` attributes.
 
         Returns
         -------
@@ -181,9 +177,9 @@ class AdversarialValidator:
             history.append({"auc": auc, "dropped": list(drop_now)})
             pruned.extend(drop_now)
             remaining = [n for n in remaining if n not in drop_now]
-        else:
-            # max_iterations exhausted without crossing target_auc: record the last-seen AUC for the survivors.
-            pass
+        if history and history[-1]["dropped"] and remaining:
+            # The last measured AUC predates the final drop; re-measure on the survivors so the attribute describes them.
+            auc = float(adversarial_auc(X_train, X_test, feature_names=remaining, **kwargs)[0])
 
         self.pruned_features_: Tuple[str, ...] = tuple(pruned)
         self.remaining_features_: Tuple[str, ...] = tuple(remaining)

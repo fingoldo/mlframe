@@ -55,17 +55,11 @@ def _run_aggregated(window_df: pd.DataFrame, nested: bool) -> Tuple[List[float],
 def test_create_aggregated_features_byte_identical_pre_post():
     """Snapshot-equivalence sensor. First run captures baseline; subsequent runs must match within rtol=1e-12.
 
-    The byte-identical baseline is captured against the author's local
-    machine. On other platforms (GitHub-hosted ubuntu / windows / macOS
-    CI runners verified 2026-05-26 with up to 13.36% relative drift on
-    1.81% of elements) the BLAS / categorical-hash-order paths produce
-    measurably different aggregation outputs while staying behaviourally
-    equivalent. Run the equivalence sensor with the BASELINE-EXISTS path
-    only when the committed snapshot is known to match the runner (i.e.
-    locally or on the author-pinned machine); on CI, regenerate the
-    baseline in-process so the sensor still catches pre/post-refactor
-    drift WITHIN a single CI run (which is what the regression is
-    actually about -- the BlockManager-copy optimisation).
+    The byte-identical baseline is captured against the author's local machine. On other platforms (GitHub-hosted ubuntu / windows / macOS CI runners verified
+    2026-05-26 with up to 13.36% relative drift on 1.81% of elements) the BLAS / categorical-hash-order paths produce measurably different aggregation outputs while
+    staying behaviourally equivalent. Run the equivalence sensor with the BASELINE-EXISTS path only when the committed snapshot is known to match the runner (i.e.
+    locally or on the author-pinned machine); on CI, regenerate the baseline in-process so the sensor still catches pre/post-refactor drift WITHIN a single CI run
+    (which is what the regression is actually about -- the BlockManager-copy optimisation).
     """
     df = _build_three_level_subset_frame()
     feats, names = _run_aggregated(df, nested=True)
@@ -75,17 +69,13 @@ def test_create_aggregated_features_byte_identical_pre_post():
     numeric_vals = np.asarray([float(x) for x in arr[numeric_mask]], dtype=np.float64)
 
     _CI = bool(os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"))
-    # The committed baseline npz is captured against the author's local machine
-    # only. Any other environment (CI runner OR a second author box with a
-    # different BLAS / pandas version) is expected to land on different
-    # numeric values while staying behaviourally equivalent. Take the in-
-    # process re-run path UNLESS the caller explicitly opted into the
-    # committed-baseline comparison via ``MLFRAME_W16C_USE_COMMITTED_BASELINE=1``.
+    # The committed baseline npz is captured against the author's local machine only. Any other environment (CI runner OR a second author box with a different BLAS /
+    # pandas version) is expected to land on different numeric values while staying behaviourally equivalent. Take the in-process re-run path UNLESS the caller
+    # explicitly opted into the committed-baseline comparison via ``MLFRAME_W16C_USE_COMMITTED_BASELINE=1``.
     _use_committed = os.environ.get("MLFRAME_W16C_USE_COMMITTED_BASELINE") == "1"
     if _CI or not _use_committed:
-        # Re-run the helper and assert in-process equivalence (the only
-        # contract the refactor must hold). The author-committed baseline is
-        # platform-specific and not portable.
+        # Re-run the helper and assert in-process equivalence (the only contract the refactor must hold). The author-committed baseline is platform-specific and not
+        # portable.
         feats_again, names_again = _run_aggregated(df, nested=True)
         arr_again = np.asarray(feats_again, dtype=object)
         mask_again = np.array([isinstance(x, (int, float, np.floating, np.integer, bool, np.bool_)) for x in feats_again])

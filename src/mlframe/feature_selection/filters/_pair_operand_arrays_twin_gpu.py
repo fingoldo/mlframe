@@ -1,9 +1,8 @@
 """GPU twin of ``_pair_operand_arrays.pair_operand_arrays``: the ``(pair_a, pair_b)`` operands of every ``i < j`` pair over ``k_vars``, in
 ``itertools.combinations`` order, in one fused launch.
 
-One thread per pair index ``m``: it finds its row ``i`` by a binary search over the row start offsets of the upper triangle, takes ``j = i + 1 +
-(m - start_i)``, and writes ``k_vars[i]`` and ``k_vars[j]``. The indices are exact integers. Returns None when no CUDA device is available, so the
-host path stays.
+One thread per pair index ``m``: it finds its row ``i`` by a binary search over the row start offsets of the upper triangle, takes ``j = i + 1 + (m -
+start_i)``, and writes ``k_vars[i]`` and ``k_vars[j]``. The indices are exact integers. Returns None when no CUDA device is available, so the host path stays.
 
 The kernel is integer-only, so it has no ``{REAL}`` placeholder; the index type is ``long long`` on both sides.
 

@@ -1,7 +1,6 @@
-"""REPORTING_A-7 regression test: when target_type authoritatively selects the multiclass or binary
-branch of render_multi_target_panels but the actual probs shape doesn't satisfy that branch's guard, the
-function must log a warning before returning None -- matching the multilabel branch's existing behavior
-on its analogous shape mismatch, instead of silently falling through with no log line.
+"""REPORTING_A-7 regression test: when target_type authoritatively selects the multiclass or binary branch of render_multi_target_panels but the actual probs shape
+doesn't satisfy that branch's guard, the function must log a warning before returning None -- matching the multilabel branch's existing behavior on its
+analogous shape mismatch, instead of silently falling through with no log line.
 """
 
 from __future__ import annotations

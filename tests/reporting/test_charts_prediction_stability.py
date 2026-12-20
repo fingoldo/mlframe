@@ -241,8 +241,7 @@ def test_biz_val_prediction_stability_spread_tracks_error():
 def test_biz_val_uncertainty_calibration_curve_monotone_increasing():
     """The mean |error| per spread bin must trend upward (higher disagreement bins => higher mean error).
 
-    A robust monotonicity check: the top spread bin's mean error >> the bottom bin's, and the Spearman of the
-    (bin spread, bin error) curve is strongly positive.
+    A robust monotonicity check: the top spread bin's mean error >> the bottom bin's, and the Spearman of the (bin spread, bin error) curve is strongly positive.
     """
     preds, yt, _ = _easy_hard_ensemble(n=6000, m=10, seed=1)
     res = compute_prediction_stability(preds)
@@ -281,10 +280,8 @@ def _stability_time(n: int, m: int) -> float:
 def test_compute_stays_linear_in_n():
     """The claim is O(n*M); this measures the n half of it as a per-doubling ratio.
 
-    The previous form asserted `elapsed < 8.0` around a cProfile-enabled region at one fixed shape. That
-    number had already been ratcheted 5.0 -> 8.0 purely because of concurrent CI load, which is the tell
-    that it was measuring the host rather than the code. A ratio is dimensionless and says the same thing
-    everywhere.
+    The previous form asserted `elapsed < 8.0` around a cProfile-enabled region at one fixed shape. That number had already been ratcheted 5.0 -> 8.0 purely because
+    of concurrent CI load, which is the tell that it was measuring the host rather than the code. A ratio is dimensionless and says the same thing everywhere.
     """
     sizes = (125_000, 250_000, 500_000, 1_000_000)
     times = [_stability_time(n, 10) for n in sizes]
@@ -315,9 +312,8 @@ def test_spearman_njit_path_bit_identical_to_numpy_reference(monkeypatch):
         (rng.integers(0, 40, n).astype(float), rng.integers(0, 40, n).astype(float)),  # heavy ties
     ):
         njit_val = ps._spearman(a, b)
-        # Force the pure-numpy reference path (the pre-iter83 behaviour) by lifting the threshold above any input.
-        # The dispatch threshold moved into the shared _rank_stats helper when the two panels' duplicate Spearmans
-        # were unified, so that is the module the patch has to land on.
+        # Force the pure-numpy reference path (the pre-iter83 behaviour) by lifting the threshold above any input. The dispatch threshold moved into the shared
+        # _rank_stats helper when the two panels' duplicate Spearmans were unified, so that is the module the patch has to land on.
         from mlframe.reporting.charts import _rank_stats
 
         monkeypatch.setattr(_rank_stats, "SPEARMAN_NJIT_MIN_N", 10**12)

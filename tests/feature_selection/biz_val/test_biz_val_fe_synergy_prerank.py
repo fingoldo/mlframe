@@ -2,12 +2,10 @@
 operands on a frame WIDER than fe_synergy_screen_max_features, where the legacy skip-past-cap missed them.
 
 Construction (the isolating regime, probed 2026-06-19): n=8000, p=300 > cap 250, almost all pure noise;
-TWO planted pure sign-product pair interactions whose operands carry only a FAINT main-effect leak
-(L=0.05) -- weak enough that marginal screening alone misses most operands (so the legacy skip arm engineers
-nothing and recovers ~1 operand), but with enough higher-moment leakage that the second-moment pre-rank
-ranks the operands into the swept top-250 and the all-pairs joint-MI sweep + raw-retention recover them.
-This is the realistic L>=0.05 band, NOT the irreducible perfectly-balanced L=0 case (pinned separately in
-test_fe_interaction_prerank). Multi-seed, fixed train/test split.
+TWO planted pure sign-product pair interactions whose operands carry only a FAINT main-effect leak (L=0.05) -- weak enough that marginal screening alone misses
+most operands (so the legacy skip arm engineers nothing and recovers ~1 operand), but with enough higher-moment leakage that the second-moment pre-rank ranks
+the operands into the swept top-250 and the all-pairs joint-MI sweep + raw-retention recover them. This is the realistic L>=0.05 band, NOT the irreducible
+perfectly-balanced L=0 case (pinned separately in test_fe_interaction_prerank). Multi-seed, fixed train/test split.
 
 Measured (seed 0): pre-rank ON recovers 4/4 operands; OFF recovers 1/4.
 """
@@ -47,11 +45,10 @@ def _make_wide_interaction(seed):
 
 
 def _fit(prerank, Xtr, ytr):
-    # fe_synergy_exhaustive="never" isolates the lever under test. The default "auto" mode now escalates to the
-    # FULL C(p,2) exhaustive sweep whenever it is affordable (no time budget set -> always), which runs over ALL
-    # raw columns regardless of fe_synergy_prerank -- so ON and OFF become identical and the knob looks like a
-    # no-op. Pinning "never" forces the pre-rank-vs-legacy-skip path this test exists to exercise (the production
-    # regime where the exhaustive sweep is declined as too expensive on a very wide frame).
+    # fe_synergy_exhaustive="never" isolates the lever under test. The default "auto" mode now escalates to the FULL C(p,2) exhaustive sweep whenever it is affordable
+    # (no time budget set -> always), which runs over ALL raw columns regardless of fe_synergy_prerank -- so ON and OFF become identical and the knob looks like a
+    # no-op. Pinning "never" forces the pre-rank-vs-legacy-skip path this test exists to exercise (the production regime where the exhaustive sweep is declined as too
+    # expensive on a very wide frame).
     """Helper that fit."""
     m = MRMR(fe_synergy_prerank=prerank, fe_synergy_screen_max_features=250, fe_synergy_exhaustive="never")
     m.fit(Xtr, ytr)

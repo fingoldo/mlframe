@@ -1,8 +1,7 @@
 """The matplotlib heatmap panels, carved out of ``matplotlib.py`` for the 1000-LOC ceiling.
 
-``_heatmap`` and ``_confusion_margins`` are the two largest panel builders in that renderer and they share
-the same machinery -- a colour scale, per-cell text whose colour is flipped by luminance, and a colorbar
-that shrinks the axes it attaches to. They are bound back onto ``MatplotlibRenderer`` at the bottom of
+``_heatmap`` and ``_confusion_margins`` are the two largest panel builders in that renderer and they share the same machinery -- a colour scale, per-cell text
+whose colour is flipped by luminance, and a colorbar that shrinks the axes it attaches to. They are bound back onto ``MatplotlibRenderer`` at the bottom of
 ``matplotlib.py``, which mirrors how ``_plotly_heatmap.py`` already relates to ``plotly.py``.
 
 Both keep their ``self`` parameter: they are methods that happen to live in another module, not free
@@ -40,13 +39,11 @@ _DASH_STYLES: Dict[str, Literal["-", "--", ":", "-."]] = {"solid": "-", "dash": 
 def _calmest_corner(matrix: np.ndarray) -> str:
     """The legend ``loc`` whose quadrant carries the least extreme values.
 
-    A fixed corner covers whatever happens to be there, and on a drift heatmap the rows are ordered by peak
-    PSI and the columns by time -- so "lower right" is exactly where the worst feature's latest, largest
-    numbers live. Seen directly: the legend sat on the two biggest cells of the two worst rows.
+    A fixed corner covers whatever happens to be there, and on a drift heatmap the rows are ordered by peak PSI and the columns by time -- so "lower right" is
+    exactly where the worst feature's latest, largest numbers live. Seen directly: the legend sat on the two biggest cells of the two worst rows.
 
-    Ranking quadrants by mean magnitude puts it over the calmest one instead. It cannot avoid covering
-    something on a grid that is interesting everywhere, but it can avoid covering the part a reader came
-    for. All-NaN quadrants sort as calm, which is right: a blank corner is the best possible place for it.
+    Ranking quadrants by mean magnitude puts it over the calmest one instead. It cannot avoid covering something on a grid that is interesting everywhere, but it
+    can avoid covering the part a reader came for. All-NaN quadrants sort as calm, which is right: a blank corner is the best possible place for it.
     """
     quadrants = {
         "upper left": np.s_[: matrix.shape[0] // 2, : matrix.shape[1] // 2],
@@ -69,9 +66,8 @@ def _draw_threshold_contours(ax, p, drew_cell_text):
     contour_legend: list = []
     if mat.ndim == 2 and mat.shape[0] >= 2 and mat.shape[1] >= 2:
         gx, gy = np.meshgrid(np.arange(mat.shape[1]), np.arange(mat.shape[0]))
-        # Hoisted out of the loop: both are full-matrix reductions over the same unchanged matrix,
-        # so recomputing them per contour level was O(levels * cells) for an O(cells) answer. The
-        # plotly twin already hoists them.
+        # Hoisted out of the loop: both are full-matrix reductions over the same unchanged matrix, so recomputing them per contour level was O(levels * cells) for an
+        # O(cells) answer. The plotly twin already hoists them.
         lo, hi = float(np.nanmin(mat)), float(np.nanmax(mat))
         for _entry in p.threshold_contours:
             level, color = _entry[0], _entry[1]
@@ -82,12 +78,9 @@ def _draw_threshold_contours(ax, p, drew_cell_text):
                 if label and not drew_cell_text:
                     ax.clabel(cs, fmt={level: label}, fontsize=7)
                 elif label:
-                    # An inline contour label follows the contour, so on a grid that also carries
-                    # per-cell numbers it runs diagonally across them: seen writing "significant 0.25"
-                    # over two cells of a drift heatmap. The cell values are the more precise reading,
-                    # so the wording moves to the legend rather than competing for the same pixels.
-                    # The plotly twin suppresses its own inline label in the same case and keeps the
-                    # trace name, so both backends still name the threshold.
+                    # An inline contour label follows the contour, so on a grid that also carries per-cell numbers it runs diagonally across them: seen writing "significant 0.25"
+                    # over two cells of a drift heatmap. The cell values are the more precise reading, so the wording moves to the legend rather than competing for the same pixels.
+                    # The plotly twin suppresses its own inline label in the same case and keeps the trace name, so both backends still name the threshold.
                     from matplotlib.lines import Line2D as _CLine
 
                     contour_legend.append(_CLine([], [], color=color, linewidth=1.4, label=label, linestyle=_DASH_STYLES.get(dash, "-")))
@@ -99,10 +92,9 @@ def _draw_trend_line(ax, p):
     from .matplotlib import _place_legend
 
     from mlframe.reporting.renderers._trend import robust_fit_endpoints
-    # The imshow axes live in BIN-INDEX space (0..nbins-1); robust_fit_endpoints + the y=x
-    # diagonal are in VALUE space. Map value -> index using the SAME (lo, hi) the panel binned on
-    # (lo = min over both arrays, hi = max), else the line is plotted at value coords (~1e4) on a
-    # 0..79 axis, auto-expanding the axis and squishing the density into a corner.
+    # The imshow axes live in BIN-INDEX space (0..nbins-1); robust_fit_endpoints + the y=x diagonal are in VALUE space. Map value -> index using the SAME (lo, hi) the
+    # panel binned on (lo = min over both arrays, hi = max), else the line is plotted at value coords (~1e4) on a 0..79 axis, auto-expanding the axis and squishing
+    # the density into a corner.
     _xv = np.asarray(p.trend_xy[0], dtype=np.float64).ravel()
     _yv = np.asarray(p.trend_xy[1], dtype=np.float64).ravel()
     _fin = np.isfinite(_xv) & np.isfinite(_yv)
@@ -137,9 +129,8 @@ def _heatmap(self, ax, p: HeatmapPanelSpec, fig) -> None:
     import matplotlib
     cmap_name = resolve_heatmap_cmap(p.colormap)
     cm = matplotlib.colormaps[cmap_name]
-    # A density panel carrying ``trend_xy`` (the regression pred-vs-true heatmap) reads "bottom-up"
-    # (row 0 = lowest value), so it needs origin="lower"; other heatmaps (confusion / drift) keep the
-    # default top-down matrix orientation.
+    # A density panel carrying ``trend_xy`` (the regression pred-vs-true heatmap) reads "bottom-up" (row 0 = lowest value), so it needs origin="lower"; other heatmaps
+    # (confusion / drift) keep the default top-down matrix orientation.
     _heatmap_origin = "lower" if getattr(p, "trend_xy", None) is not None else "upper"
     # Explicit colour bounds when the builder pinned them: a diverging colormap's midpoint means nothing
     # unless the scale is anchored, and autoscale anchors it to whatever the data happens to span.
@@ -149,12 +140,10 @@ def _heatmap(self, ax, p: HeatmapPanelSpec, fig) -> None:
     if p.color_vmax is not None:
         _clim["vmax"] = p.color_vmax
     im = ax.imshow(p.matrix, cmap=cm, aspect="auto", origin=_heatmap_origin, **_clim)
-    # How many names the axis can actually hold, from its real size rather than a fixed 8. A drift heatmap
-    # grows its figure with the feature count (40 rows over ~14 inches) and then named 8 of them, so the
-    # height it bought went to unlabelled rows. Labels are truncated as well, which the bar branches have
-    # always done and this one never did -- a generated feature name runs off the left edge otherwise.
-    # Deferred until after the colorbar, which shrinks the axes it is attached to: budgeting against the
-    # pre-colorbar width bought a fifth more labels than the axes ends up able to hold.
+    # How many names the axis can actually hold, from its real size rather than a fixed 8. A drift heatmap grows its figure with the feature count (40 rows over ~14
+    # inches) and then named 8 of them, so the height it bought went to unlabelled rows. Labels are truncated as well, which the bar branches have always done and
+    # this one never did -- a generated feature name runs off the left edge otherwise. Deferred until after the colorbar, which shrinks the axes it is attached to:
+    # budgeting against the pre-colorbar width bought a fifth more labels than the axes ends up able to hold.
     def _apply_tick_budget() -> None:
         """Set both axes' ticks to what the axes can hold, measured at its post-colorbar size."""
         try:
@@ -210,6 +199,8 @@ def _draw_cell_text(ax: Any, p: Any, cmap_name: str, vmin: float, vmax: float) -
     text_colors = auto_text_colors_batch(np.where(np.isfinite(mat), mat, vmin), cmap_name, vmin=vmin, vmax=vmax)
     for i in range(mat.shape[0]):
         for j in range(mat.shape[1]):
+            if not np.isfinite(mat[i, j]):
+                continue  # a non-finite cell is drawn blank (no "nan" literal)
             ax.text(j, i, format(p.cell_text[i, j], p.text_format), ha="center", va="center", fontsize=7, color=text_colors[i, j])
 
 
@@ -221,9 +212,8 @@ def _confusion_margins(self, ax, p: ConfusionMarginsPanelSpec, fig) -> None:
 
     import matplotlib
     from mlframe.reporting.colors import resolve_heatmap_cmap
-    # The single panel cell hosts a 2x2 small-multiple: top bar (predicted volume), heatmap + right bar (true
-    # support). Subdividing the cell's own subplotspec keeps the layout grid-driven and aligned with siblings;
-    # the passed ``ax`` is the placeholder we replace with the sub-axes.
+    # The single panel cell hosts a 2x2 small-multiple: top bar (predicted volume), heatmap + right bar (true support). Subdividing the cell's own subplotspec keeps
+    # the layout grid-driven and aligned with siblings; the passed ``ax`` is the placeholder we replace with the sub-axes.
     cmap_name = resolve_heatmap_cmap(p.colormap)
     cm = matplotlib.colormaps[cmap_name]
     K = p.matrix.shape[0]
@@ -234,9 +224,8 @@ def _confusion_margins(self, ax, p: ConfusionMarginsPanelSpec, fig) -> None:
     ax_right = fig.add_subplot(gs[1, 1])
 
     im = ax_hm.imshow(p.matrix, cmap=cm, aspect="auto")
-    # Thin to the shared ceiling on BOTH axes. One tick per class smears past ~30 classes, and the plotly
-    # twin already thins to _HEATMAP_MAX_TICKS -- so a large-K confusion matrix rendered with a readable
-    # axis on one backend and an unreadable band on the other, from the same spec.
+    # Thin to the shared ceiling on BOTH axes. One tick per class smears past ~30 classes, and the plotly twin already thins to _HEATMAP_MAX_TICKS -- so a large-K
+    # confusion matrix rendered with a readable axis on one backend and an unreadable band on the other, from the same spec.
     _xt = _thin_tick_positions(len(p.col_labels))
     _yt = _thin_tick_positions(len(p.row_labels))
     ax_hm.set_xticks(_xt)

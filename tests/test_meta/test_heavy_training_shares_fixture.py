@@ -1,10 +1,9 @@
 """A test module that trains the full suite from three or more tests shares one training through a fixture.
 
-``train_mlframe_models_suite`` is the most expensive call a test can make. test_composite_integration.py ran it from eight
-test functions, six of them on the same frame with nearly the same config, each to inspect one metadata slot - ten minutes
-for assertions that needed one run. A module-scoped fixture that trains once and lets each test assert against the result
-did the same job in 45 seconds. Modules where three or more test functions call the suite directly are recorded in
-``_heavy_training_baseline.json`` with their count, which may only shrink.
+``train_mlframe_models_suite`` is the most expensive call a test can make. test_composite_integration.py ran it from eight test functions, six of them on the
+same frame with nearly the same config, each to inspect one metadata slot - ten minutes for assertions that needed one run. A module-scoped fixture that trains
+once and lets each test assert against the result did the same job in 45 seconds. Modules where three or more test functions call the suite directly are
+recorded in ``_heavy_training_baseline.json`` with their count, which may only shrink.
 """
 
 from __future__ import annotations

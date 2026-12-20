@@ -130,7 +130,8 @@ def abs_corr_zerofill_fused(a_dev: Any, b: np.ndarray) -> float:
     """:func:`abs_corr_zerofill_gpu` in one launch and one read of five doubles.
 
     Both columns stay in their own precision on the card: two float32 columns (the criterion dtype of the pair path) are read as float32 and widened only inside the kernel, where the sums run in double
-    precision (a float32 running sum of a column at offset 1e7 keeps no variance); a pair that is not float32 on both sides is read as double, as the reference chain does. No widened copy is made."""
+    precision (a float32 running sum of a column at offset 1e7 keeps no variance); a pair that is not float32 on both sides is read as double, as the reference chain does. No widened copy is made.
+    """
     import cupy as cp
 
     from mlframe.feature_selection.filters._fe_resident_operands import resident_operand

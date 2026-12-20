@@ -95,9 +95,8 @@ def main(n: int = 4000, seeds: int = 25) -> None:
     dll = np.array(overall_ll_delta)
     print(f"\nOVERALL: mean dAUC(caruana-nnls)={da.mean():+.5f}  median={np.median(da):+.5f}  " f"scenario AUC win-rates={[round(w, 2) for w in overall_win]}")
     print(f"         mean dLogLoss(caruana-nnls)={dll.mean():+.5f}  (positive = caruana WORSE calibrated)")
-    # Flip the default ONLY on a majority AUC win AND no calibration regression -- caruana optimizes ranking (AUC)
-    # directly, so it can improve AUC while degrading log-loss; mlframe's ensemble consumes calibrated probs and many
-    # downstream metrics/decisions need probability quality, so a log-loss regression blocks the flip.
+    # Flip the default ONLY on a majority AUC win AND no calibration regression -- caruana optimizes ranking (AUC) directly, so it can improve AUC while degrading
+    # log-loss; mlframe's ensemble consumes calibrated probs and many downstream metrics/decisions need probability quality, so a log-loss regression blocks the flip.
     flip = da.mean() > 0.001 and np.mean(overall_win) > 0.6 and dll.mean() <= 0.0
     verdict = "FLIP to caruana" if flip else "KEEP nnls default (caruana stays opt-in for AUC-primary tasks)"
     print(f"VERDICT: {verdict}")

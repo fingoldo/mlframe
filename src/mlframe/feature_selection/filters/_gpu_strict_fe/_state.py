@@ -1,20 +1,17 @@
 """Multi-device GPU-resident FE state for the KTC-free ``MLFRAME_FE_GPU_STRICT`` path.
 
 STATUS: this is Phase-0 SCAFFOLD, superseded by the
-per-family ``device_born_*`` mechanism (``_gpu_strict_fe/_entry.py``) that actually delivers
-residency today. ``run_fe_step_gpu_strict`` (the only caller of ``ResidentFEState.build``) always
-raises ``NotImplementedError``, caught by ``_mrmr_fe_step/_step_core.py`` which falls through to
-the per-family path - so nothing here executes in production. Kept (not deleted) because it is a
-real, tested, ready-to-resume Phase-1+ design for a fully multi-device-resident FE step; do NOT
-wire it up piecemeal - either finish it as a unit or remove it, per ``_entry.py``'s own warning.
+per-family ``device_born_*`` mechanism (``_gpu_strict_fe/_entry.py``) that actually delivers residency today. ``run_fe_step_gpu_strict`` (the only caller of
+``ResidentFEState.build``) always raises ``NotImplementedError``, caught by ``_mrmr_fe_step/_step_core.py`` which falls through to the per-family path - so
+nothing here executes in production. Kept (not deleted) because it is a real, tested, ready-to-resume Phase-1+ design for a fully multi-device-resident FE step;
+do NOT wire it up piecemeal - either finish it as a unit or remove it, per ``_entry.py``'s own warning.
 
 The residency contract this state enforces (see the plan + ``_audit.py``):
   * Operands + y are uploaded ONCE PER PARTICIPATING DEVICE (G devices -> G bulk H2D, never per-candidate).
   * The shared operand table is REPLICATED per device (every candidate needs every operand); candidate COLUMNS
     are the shard axis (assigned by ``_fe_gpu_batch/_packer.pack_blocks_to_devices`` on ``DeviceProfile.speed``).
-  * Per device, the growing candidate buffer is VRAM-chunked via ``DeviceProfile.capacity_bytes`` /
-    ``_gpu_resident_fe._gpu_k_chunk``; the launch config (threads, fused-vs-codes path) is chosen from the
-    device's queried ``maxThreadsPerBlock`` / ``shared_per_block`` rather than hardcoded.
+  * Per device, the growing candidate buffer is VRAM-chunked via ``DeviceProfile.capacity_bytes`` / ``_gpu_resident_fe._gpu_k_chunk``; the launch config (threads,
+    fused-vs-codes path) is chosen from the device's queried ``maxThreadsPerBlock`` / ``shared_per_block`` rather than hardcoded.
   * Only HOST metadata (operand names, recipes, op-specs) lives off-device; no bulk array returns mid-pipeline.
 
 Collapses to a single entry when one (or zero) device is visible, so the multi-GPU code runs unchanged on a
@@ -35,9 +32,8 @@ logger = logging.getLogger(__name__)
 class ResidentFEState:
     """GPU-resident, multi-device operand/candidate state for one FE step under STRICT.
 
-    Built via :meth:`build`; holds per-device resident replicas of the operand table + y and the per-device
-    launch config. The candidate generation/scoring (Phase 1+) shards columns across ``profiles`` and reads
-    these resident replicas with zero per-candidate H2D."""
+    Built via :meth:`build`; holds per-device resident replicas of the operand table + y and the per-device launch config. The candidate generation/scoring (Phase
+    1+) shards columns across ``profiles`` and reads these resident replicas with zero per-candidate H2D."""
 
     profiles: list  # list[DeviceProfile] (>=1; collapses to 1 entry single-GPU)
     op_names: list  # host: operand column names, len == n_ops (column order is canonical)
@@ -56,9 +52,8 @@ class ResidentFEState:
               *, y_cont_host: Optional[np.ndarray] = None, profiles=None, f32: bool = False) -> "ResidentFEState":
         """Upload the (n_sub, n_ops) host operand table + y to EVERY participating device exactly once.
 
-        ``operands_host`` is the canonical-order operand columns (float); ``y_codes_host`` the int label codes;
-        ``y_cont_host`` the continuous y for correlation/routing (optional). ``profiles`` overrides device
-        enumeration (tests). Raises on no-cupy / no-device so the caller falls back to the CPU FE path."""
+        ``operands_host`` is the canonical-order operand columns (float); ``y_codes_host`` the int label codes; ``y_cont_host`` the continuous y for correlation/routing
+        (optional). ``profiles`` overrides device enumeration (tests). Raises on no-cupy / no-device so the caller falls back to the CPU FE path."""
         import cupy as cp
 
         from .._fe_gpu_batch._devices import enumerate_device_profiles
@@ -113,9 +108,8 @@ class ResidentFEState:
         raise KeyError(device)
 
     def launch_config(self, device: int, ky: Optional[int] = None) -> dict:
-        """Per-device kernel launch config from the QUERIED hw specs (not hardcoded). ``threads`` clamps to the
-        device max; ``use_fused`` is True when the (nbins*ky) shared histogram tile fits the device's
-        per-block shared memory (else the codes/global-atomic path)."""
+        """Per-device kernel launch config from the QUERIED hw specs (not hardcoded). ``threads`` clamps to the device max; ``use_fused`` is True when the (nbins*ky)
+        shared histogram tile fits the device's per-block shared memory (else the codes/global-atomic path)."""
         p = self.profile(device)
         shared = int(getattr(p, "shared_per_block", 48 * 1024))
         max_threads = int(getattr(p, "max_threads_per_block", 1024) or 1024)
@@ -125,9 +119,8 @@ class ResidentFEState:
         return cfg
 
     def k_chunk(self, device: int, n_cols: int, *, working_multiple: int = 5) -> int:
-        """Max candidate columns to materialize+score in one on-device batch on ``device`` so peak VRAM stays
-        within the per-device budget. Reuses the FE VRAM governor (``_gpu_k_chunk``) under the device's free
-        VRAM, bounded by ``DeviceProfile.capacity_bytes``."""
+        """Max candidate columns to materialize+score in one on-device batch on ``device`` so peak VRAM stays within the per-device budget. Reuses the FE VRAM governor
+        (``_gpu_k_chunk``) under the device's free VRAM, bounded by ``DeviceProfile.capacity_bytes``."""
         from .._gpu_resident_fe import _gpu_k_chunk
 
         p = self.profile(device)

@@ -1,22 +1,15 @@
 """Round-5.4 follow-up tests covering 3 surgical fixes from the TVT
 2026-05-24 production run analysis:
 
-* Fix #1: MLP-skip on extreme-AR + group-aware regressions. The MLP
-  cannot learn a transferable residual when lag1_corr >= 0.99 and the
-  splitter is group-aware (R2=-286 on test, ensemble quality-gate
-  always excludes MLP). Skip saves 2.7 min training + 126 MB save
-  dump per run. Mirror of composite-discovery extreme_ar_group_aware_skip
-  from round 5.3.
+* Fix #1: MLP-skip on extreme-AR + group-aware regressions. The MLP cannot learn a transferable residual when lag1_corr >= 0.99 and the splitter is group-aware
+  (R2=-286 on test, ensemble quality-gate always excludes MLP). Skip saves 2.7 min training + 126 MB save dump per run. Mirror of composite-discovery
+  extreme_ar_group_aware_skip from round 5.3.
 
-* Fix #2: CT_ENSEMBLE for raw-only targets. When 0 composite specs
-  exist (extreme-AR skip fired), the legacy entry guard bypasses
-  dummy-floor gate + lag_predict injection, leaving the suite shipping
-  an arithmetic ensemble that's WORSE than the best single component.
-  Synthesise raw-only entries so the gates run.
+* Fix #2: CT_ENSEMBLE for raw-only targets. When 0 composite specs exist (extreme-AR skip fired), the legacy entry guard bypasses dummy-floor gate + lag_predict
+  injection, leaving the suite shipping an arithmetic ensemble that's WORSE than the best single component. Synthesise raw-only entries so the gates run.
 
-* Fix #3: verdict table best_model column falls back to TEST when VAL
-  is unpopulated. Prevents the suite-end summary from showing "-" when
-  the trained models did get evaluated (just not on val).
+* Fix #3: verdict table best_model column falls back to TEST when VAL is unpopulated. Prevents the suite-end summary from showing "-" when the trained models
+  did get evaluated (just not on val).
 """
 
 from __future__ import annotations
@@ -25,10 +18,8 @@ from pathlib import Path
 
 
 def _module_source(mod) -> str:
-    """Read a module's source via ``Path.read_text``. ``inspect.getsource``
-    is forbidden in tests per ``feedback_behavioral_tests`` (the meta-test
-    ``tests/test_meta/test_no_inspect_getsource.py`` enforces this);
-    file-based read achieves the same source-grep contract."""
+    """Read a module's source via ``Path.read_text``. ``inspect.getsource`` is forbidden in tests per ``feedback_behavioral_tests`` (the meta-test
+    ``tests/test_meta/test_no_inspect_getsource.py`` enforces this); file-based read achieves the same source-grep contract."""
     return Path(mod.__file__).read_text(encoding="utf-8")
 
 
@@ -36,10 +27,8 @@ class TestMlpExtremeArGroupAwareSkip:
     """Groups tests covering mlp extreme ar group aware skip."""
     def test_behavior_config_has_mlp_knobs_default_off(self) -> None:
         """Skip is a TrainingBehaviorConfig field (2026-05-25 rework:
-        previously env-var-gated to avoid the kwarg-splat rejection,
-        but configure_training_params now has **_unused_behavior_kwargs
-        catch-all so adding behavior knobs is safe). Default off so
-        MLP trains by default; opt-in for extreme-AR group-aware regimes."""
+        previously env-var-gated to avoid the kwarg-splat rejection, but configure_training_params now has **_unused_behavior_kwargs catch-all so adding behavior knobs
+        is safe). Default off so MLP trains by default; opt-in for extreme-AR group-aware regimes."""
         from mlframe.training._model_configs import TrainingBehaviorConfig
 
         fields = getattr(TrainingBehaviorConfig, "model_fields", {})
@@ -96,9 +85,8 @@ class TestAlwaysBuildCtEnsembleForRaw:
         assert cfg.always_build_ct_ensemble_for_raw is True
 
     def test_phase_composite_post_synthesises_raw_specs(self) -> None:
-        """When composite_specs_by_target_type is empty AND the knob
-        is on AND a regression target has trained models, synthesise
-        an empty-spec entry so the existing loop covers raw-only."""
+        """When composite_specs_by_target_type is empty AND the knob is on AND a regression target has trained models, synthesise an empty-spec entry so the existing loop
+        covers raw-only."""
         from mlframe.training.core import _phase_composite_post
         from mlframe.training.configs import CompositeTargetDiscoveryConfig, TargetTypes
 
@@ -125,9 +113,8 @@ class TestAlwaysBuildCtEnsembleForRaw:
         assert specs == {TargetTypes.REGRESSION: {"y": [{"name": "y-chain_linear_residual_cbrt-b"}]}}, "the metadata-owned mapping must not be mutated"
 
     def test_target_types_import_path_is_correct(self) -> None:
-        """Regression guard: the raw-only synthesis block imports TargetTypes from ``mlframe.training.configs``.
-        A wrong module path (``..target_types``, which does not exist) surfaced in TVT prod as ModuleNotFoundError
-        at the end of Phase 4, killing the suite right before the ensemble verdict; the import runs inside the
+        """Regression guard: the raw-only synthesis block imports TargetTypes from ``mlframe.training.configs``. A wrong module path (``..target_types``, which does not
+        exist) surfaced in TVT prod as ModuleNotFoundError at the end of Phase 4, killing the suite right before the ensemble verdict; the import runs inside the
         function, so calling it with a regression target is what exercises it.
         """
         from mlframe.training.core import _phase_composite_post
@@ -143,11 +130,8 @@ class TestAlwaysBuildCtEnsembleForRaw:
 class TestVerdictTableTestFallback:
     """Groups tests covering verdict table test fallback."""
     def _summary_src(self) -> str:
-        """Concatenated source of both candidate modules: the legacy
-        ``_phase_composite_post`` (kept for back-compat) and the
-        carved-out ``_phase_composite_post_summary`` introduced when
-        the file crossed the monolith threshold. Either one may host
-        the fallback logic depending on the current split."""
+        """Concatenated source of both candidate modules: the legacy ``_phase_composite_post`` (kept for back-compat) and the carved-out ``_phase_composite_post_summary``
+        introduced when the file crossed the monolith threshold. Either one may host the fallback logic depending on the current split."""
         from mlframe.training.core import (
             _phase_composite_post,
             _phase_composite_post_summary,
@@ -156,9 +140,8 @@ class TestVerdictTableTestFallback:
         return _module_source(_phase_composite_post) + "\n" + _module_source(_phase_composite_post_summary)
 
     def test_fallback_logic_present(self) -> None:
-        """When val metrics are missing for all trained models, the
-        suite-end summary must fall back to test metrics (tagged so
-        the operator sees the cross-split comparison)."""
+        """When val metrics are missing for all trained models, the suite-end summary must fall back to test metrics (tagged so the operator sees the cross-split
+        comparison)."""
         import logging
         import types
 
@@ -185,19 +168,14 @@ class TestVerdictTableTestFallback:
             assert ("ridge (test" in text) is tagged, text  # the verdict table truncates the name column
 
     def test_fallback_tag_in_display_name(self) -> None:
-        """The fallback tag '(test fallback)' is what operators see in
-        the verdict table; lock in the exact string so log-grep
-        playbooks remain stable."""
+        """The fallback tag '(test fallback)' is what operators see in the verdict table; lock in the exact string so log-grep playbooks remain stable."""
         src = self._summary_src()
         assert '"(test fallback)"' in src or "'(test fallback)'" in src
 
 
 class TestSlidingWindowGrMatchBatchedAgreesWithLoop:
-    """Lock in numerical equivalence of the batched matmul variant of
-    sliding-window GR match with the original per-row loop. The
-    batched variant lives in wellbore.py (contests_wellbore repo) but
-    has no upstream mlframe dependency; this test mirrors the same
-    logic so a regression here is caught even if wellbore.py drifts.
+    """Lock in numerical equivalence of the batched matmul variant of sliding-window GR match with the original per-row loop. The batched variant lives in wellbore.py
+    (contests_wellbore repo) but has no upstream mlframe dependency; this test mirrors the same logic so a regression here is caught even if wellbore.py drifts.
     """
 
     def test_batched_matches_loop_within_fp32_tolerance(self) -> None:
@@ -285,11 +263,8 @@ class TestSlidingWindowGrMatchBatchedAgreesWithLoop:
             assert (np.isnan(x) == np.isnan(y)).all(), f"NaN-mask mismatch on {name}"
             m = np.isfinite(x) & np.isfinite(y)
             if name == "idx":
-                # Argmax may tie-break differently between sequential
-                # and matmul paths when two windows score identically;
-                # allow off-by-one ties only if scores at both indices
-                # are within fp32 tolerance. On random data ties are
-                # vanishingly rare so we require exact match here.
+                # Argmax may tie-break differently between sequential and matmul paths when two windows score identically; allow off-by-one ties only if scores at both indices
+                # are within fp32 tolerance. On random data ties are vanishingly rare so we require exact match here.
                 import numpy as np
 
                 assert (x[m] == y[m]).all(), f"argmax differs on {name}"
@@ -304,9 +279,8 @@ class TestSlidingWindowGrMatchBatchedAgreesWithLoop:
 
 
 class TestDtwBincountAggregation:
-    """Lock in equivalence of the bincount-vectorised DTW per-row
-    aggregation with the original Python loop. Same locking-test
-    pattern as the sliding-window batched fixture above.
+    """Lock in equivalence of the bincount-vectorised DTW per-row aggregation with the original Python loop. Same locking-test pattern as the sliding-window batched
+    fixture above.
     """
 
     def test_bincount_matches_python_loop(self) -> None:
@@ -349,8 +323,7 @@ class TestDtwBincountAggregation:
         rng = np.random.default_rng(0)
         n_q = 200
         tw_tvt = rng.standard_normal(300)
-        # Synthesise a plausible DTW path: monotone non-decreasing in
-        # both indices, with some many-to-one and one-to-many cells.
+        # Synthesise a plausible DTW path: monotone non-decreasing in both indices, with some many-to-one and one-to-many cells.
         path = [(0, 0)]
         i, j = 0, 0
         while i < n_q - 1 or j < len(tw_tvt) - 1:

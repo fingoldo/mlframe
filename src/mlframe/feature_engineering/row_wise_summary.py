@@ -4,9 +4,8 @@ Source: Ubiquant Market Prediction 2nd place -- per-row cross-sectional aggregat
 0.1/0.5/0.9 across all numeric features) as "macro" features summarizing an asset's overall state at a
 timestamp. Distinct from every existing row-wise ``axis=1`` utility in mlframe (k-nearest-neighbour-weighted
 aggregates in ``transformer/_aggregation.py``, spatial-neighbor distances, windowed TIME-series quantiles):
-those all aggregate across ROWS (neighbors/time); this aggregates across COLUMNS for a single row -- a
-"how does this row look overall, right now" summary rather than a "how does this row compare to its
-neighbors/history" one.
+those all aggregate across ROWS (neighbors/time); this aggregates across COLUMNS for a single row -- a "how does this row look overall, right now" summary
+rather than a "how does this row compare to its neighbors/history" one.
 """
 from __future__ import annotations
 
@@ -25,9 +24,8 @@ try:
     def _row_nanquantile_njit(values: np.ndarray, qs: np.ndarray) -> np.ndarray:
         """Per-row (axis=1) NaN-aware quantile: one sort of the row's finite values, all ``qs`` read off it.
 
-        ``np.nanquantile(values, qs, axis=1)`` dispatches to ``apply_along_axis`` (one Python-level call per
-        row) regardless of row count; this does the same finite-value sort + linear-interpolation numpy uses,
-        but as a single ``prange``-parallel pass with no per-row Python dispatch. Bit-identical to
+        ``np.nanquantile(values, qs, axis=1)`` dispatches to ``apply_along_axis`` (one Python-level call per row) regardless of row count; this does the same
+        finite-value sort + linear-interpolation numpy uses, but as a single ``prange``-parallel pass with no per-row Python dispatch. Bit-identical to
         ``np.nanquantile`` to ~1e-15 (float64 rounding order only)."""
         n, p = values.shape
         nq = qs.shape[0]
@@ -73,29 +71,24 @@ def _summary_stats_block(values: np.ndarray, stats: Sequence[Union[str, float]],
 
     Shared reduction core reused by both the flat (single-block) and grouped (multi-block) entry points.
     """
-    # np.nanquantile/np.nanmedian unconditionally take a slow per-ROW apply_along_axis path (one Python-level
-    # call per row) regardless of whether any NaN is actually present, unlike np.nanmean/nanstd/nanmin/nanmax
-    # (proper vectorized ufuncs) -- measured 39-54s at n=100,000 for a 5-stat block including 3 quantiles.
-    # When the block has no NaN at all, np.quantile/np.median are fully vectorized C-level reductions with
-    # identical results -- dispatching to them when safe cuts this to well under 1s (see bench_row_wise_
-    # summary.py for the exact before/after numbers).
+    # np.nanquantile/np.nanmedian unconditionally take a slow per-ROW apply_along_axis path (one Python-level call per row) regardless of whether any NaN is actually
+    # present, unlike np.nanmean/nanstd/nanmin/nanmax (proper vectorized ufuncs) -- measured 39-54s at n=100,000 for a 5-stat block including 3 quantiles. When the
+    # block has no NaN at all, np.quantile/np.median are fully vectorized C-level reductions with identical results -- dispatching to them when safe cuts this to well
+    # under 1s (see bench_row_wise_ summary.py for the exact before/after numbers).
     has_nan = bool(np.isnan(values).any())
-    # When NaN IS present, np.nanquantile's apply_along_axis dominates the block cost regardless of the
-    # single-call q-batching below (measured 20.2s -> 2.78s at n=200k/p=30/5% NaN, ~1e-16 max abs diff) --
-    # the njit prange kernel does the identical finite-sort + linear-interpolation per row without the
-    # per-row Python dispatch. "median" is routed through the SAME kernel (q=0.5 is the median by
-    # definition) so it shares the one sort-per-row with the other quantile stats instead of a separate
-    # np.nanmedian apply_along_axis pass. Falls back to np.nanquantile/np.nanmedian when numba is unavailable.
+    # When NaN IS present, np.nanquantile's apply_along_axis dominates the block cost regardless of the single-call q-batching below (measured 20.2s -> 2.78s at
+    # n=200k/p=30/5% NaN, ~1e-16 max abs diff) -- the njit prange kernel does the identical finite-sort + linear-interpolation per row without the per-row Python
+    # dispatch. "median" is routed through the SAME kernel (q=0.5 is the median by definition) so it shares the one sort-per-row with the other quantile stats instead
+    # of a separate np.nanmedian apply_along_axis pass. Falls back to np.nanquantile/np.nanmedian when numba is unavailable.
     _use_njit_nan_path = has_nan and _HAS_NUMBA
     quantile_fn = np.nanquantile if has_nan else np.quantile
     median_fn = np.nanmedian if has_nan else np.median
 
     out: dict[str, np.ndarray] = {}
-    # Batch every quantile-type stat (q10/q50/q90/qNN/bare-float) into ONE quantile_fn call with a q-array
-    # instead of one call per stat: np.quantile/np.nanquantile sort (partition) each row once per call
-    # regardless of how many q values are requested, so N separate calls redundantly re-sort every row N
-    # times -- one call with q=[q1, q2, ...] sorts each row once and reads off all requested percentiles.
-    # Bit-identical to the per-stat calls (same algorithm, same interpolation default, just one shared sort).
+    # Batch every quantile-type stat (q10/q50/q90/qNN/bare-float) into ONE quantile_fn call with a q-array instead of one call per stat: np.quantile/np.nanquantile
+    # sort (partition) each row once per call regardless of how many q values are requested, so N separate calls redundantly re-sort every row N times -- one call
+    # with q=[q1, q2, ...] sorts each row once and reads off all requested percentiles. Bit-identical to the per-stat calls (same algorithm, same interpolation
+    # default, just one shared sort).
     _quantile_names: list[str] = []
     _quantile_qs: list[float] = []
     for stat in stats:
@@ -153,24 +146,18 @@ def row_wise_summary_stats(
     X
         Feature frame.
     columns
-        Column subset to summarize per row (default: every numeric column of ``X``). Ignored when ``groups``
-        is given.
+        Column subset to summarize per row (default: every numeric column of ``X``). Ignored when ``groups`` is given.
     stats
-        Any of ``"mean"``, ``"std"``, ``"min"``, ``"max"``, ``"median"``; ``"q{P}"`` (e.g. ``"q10"``) or a
-        bare float in ``[0, 1]`` for an arbitrary quantile.
+        Any of ``"mean"``, ``"std"``, ``"min"``, ``"max"``, ``"median"``; ``"q{P}"`` (e.g. ``"q10"``) or a bare float in ``[0, 1]`` for an arbitrary quantile.
     column_prefix
         Output column-name prefix (flat mode) / prefix stem (grouped mode, see below).
     groups
-        Opt-in: ``{group_name: column_names}`` to compute the SAME ``stats`` separately per named column
-        group in one call instead of flattening every column into a single summary. Different feature
-        families (e.g. price-scale vs volume-scale vs ratio columns) have very different scales/meanings --
-        a flat mean/std across all of them blurs the families together, while per-group stats keep each
-        family's signal intact. Output columns are named ``{column_prefix}_{group_name}_{stat}``. Reuses the
-        same per-row reduction core once per group -- equivalent to (but faster and more convenient than)
-        calling ``row_wise_summary_stats`` once per group and ``pd.concat``-ing the results, since the
-        source ``DataFrame`` is sliced to ``float64`` only once overall (one ``.to_numpy()`` per group,
-        same as the manual-loop alternative would need, but without per-call Python/pandas overhead or the
-        caller having to manage the concat/naming itself).
+        Opt-in: ``{group_name: column_names}`` to compute the SAME ``stats`` separately per named column group in one call instead of flattening every column into a
+        single summary. Different feature families (e.g. price-scale vs volume-scale vs ratio columns) have very different scales/meanings -- a flat mean/std across all
+        of them blurs the families together, while per-group stats keep each family's signal intact. Output columns are named ``{column_prefix}_{group_name}_{stat}``.
+        Reuses the same per-row reduction core once per group -- equivalent to (but faster and more convenient than) calling ``row_wise_summary_stats`` once per group
+        and ``pd.concat``-ing the results, since the source ``DataFrame`` is sliced to ``float64`` only once overall (one ``.to_numpy()`` per group, same as the
+        manual-loop alternative would need, but without per-call Python/pandas overhead or the caller having to manage the concat/naming itself).
 
     Returns
     -------

@@ -1,15 +1,10 @@
-"""Measurement-only bench for joblib site 1: ``permutation.py``'s outer-parallel
-``Parallel(n_jobs=n_workers, **parallel_kwargs)(delayed(parallel_mi)(...))`` pool
-(``permutation.py:881-928``), gated by ``npermutations > NMAX_NONPARALLEL_ITERS`` (=2).
+"""Measurement-only bench for joblib site 1: ``permutation.py``'s outer-parallel ``Parallel(n_jobs=n_workers, **parallel_kwargs)(delayed(parallel_mi)(...))`` pool
+(``permutation._permutation_test_mi``), gated by ``npermutations > NMAX_NONPARALLEL_ITERS`` (=2).
 
-Production MRMR defaults ``fe_npermutations=3`` / ``baseline_npermutations=2`` (see
-``mrmr/_mrmr_class.py:427-428``, ``_screen_predictors.py:104-105``) -- both AT or BARELY
-above the ``NMAX_NONPARALLEL_ITERS=2`` gate, so this pool almost never dispatches in a
-real fit. This bench measures (a) the realistic case (npermutations=3) to confirm the
-guard suppresses the pool entirely, and (b) a swept range of larger npermutations values
-to find where (if ever) n_jobs=2/4 pays off over n_jobs=1 for THIS specific worker
-function (``parallel_mi``, a hand-rolled pure-Python Fisher-Yates + MI loop -- no numba,
-no GIL release).
+Production MRMR defaults ``fe_npermutations=3`` / ``baseline_npermutations=2`` (see ``mrmr/_mrmr_class.py:427-428``, ``_screen_predictors.py:104-105``) -- both
+AT or BARELY above the ``NMAX_NONPARALLEL_ITERS=2`` gate, so this pool almost never dispatches in a real fit. This bench measures (a) the realistic case
+(npermutations=3) to confirm the guard suppresses the pool entirely, and (b) a swept range of larger npermutations values to find where (if ever) n_jobs=2/4
+pays off over n_jobs=1 for THIS specific worker function (``parallel_mi``, a hand-rolled pure-Python Fisher-Yates + MI loop -- no numba, no GIL release).
 
 Run: PYTHONPATH=src python src/mlframe/feature_selection/filters/_benchmarks/bench_joblib_njobs_site1_outer_permutation_mi.py
 """

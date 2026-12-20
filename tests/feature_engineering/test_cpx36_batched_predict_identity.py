@@ -1,10 +1,8 @@
 """CPX36 identity regression: batched-stack predict must be BIT-IDENTICAL to per-perturbation predict.
 
-Three FE transformers (counterfactual_substitution, adversarial_flip, fisher_weighted_residual)
-replaced a per-feature loop of full LightGBM predict calls with ONE predict over a vertically-
-stacked perturbation matrix. For tree models predict is per-row independent, so the stacked
-predict equals the per-perturbation predict EXACTLY. These tests pin that identity against the
-frozen pre-optimization baseline snapshot under _benchmarks/_cpx36_baseline/ — they FAIL if the
+Three FE transformers (counterfactual_substitution, adversarial_flip, fisher_weighted_residual) replaced a per-feature loop of full LightGBM predict calls with
+ONE predict over a vertically-stacked perturbation matrix. For tree models predict is per-row independent, so the stacked predict equals the per-perturbation
+predict EXACTLY. These tests pin that identity against the frozen pre-optimization baseline snapshot under _benchmarks/_cpx36_baseline/ — they FAIL if the
 current (batched) code diverges by even one ULP from the original per-perturbation code.
 """
 
@@ -56,10 +54,9 @@ def test_batched_predict_bit_identical(old_fn, new_fn, task):
     assert np.array_equal(a, b), f"batched predict diverged from per-perturbation: max|d|={np.max(np.abs(a - b)):.3e}"
 
 
-# adversarial_flip and fisher_weighted_residual changed their semantics on purpose after the frozen baseline was taken (out-of-fold
-# banding and flip threshold; out-of-fold train predictions for the residual bands), so the frozen snapshot is no longer their
-# reference. The identity that still holds is batched vs per-perturbation within the current code: forcing the stack gate to 0
-# runs the per-feature loop, which must produce the same array as the stacked predict.
+# adversarial_flip and fisher_weighted_residual changed their semantics on purpose after the frozen baseline was taken (out-of-fold banding and flip threshold;
+# out-of-fold train predictions for the residual bands), so the frozen snapshot is no longer their reference. The identity that still holds is batched vs
+# per-perturbation within the current code: forcing the stack gate to 0 runs the per-feature loop, which must produce the same array as the stacked predict.
 @pytest.mark.parametrize("task", ["regression", "binary"])
 @pytest.mark.parametrize(
     "module,new_fn",

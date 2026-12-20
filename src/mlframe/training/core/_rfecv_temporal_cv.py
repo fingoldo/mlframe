@@ -1,9 +1,8 @@
 """Give the suite's RFECV selectors a time-ordered CV when the suite's own split is chronological.
 
-The suite knows the rows are temporal whenever the features-and-targets extractor returns ``timestamps`` (its
-``ts_field``): the main split then sorts by them and carves val / test from the newest rows. RFECV never saw that
-signal, because the timestamp column is normally in ``columns_to_drop`` and the suite passed no hint, so its inner CV
-shuffled freely across time and chose features on future-into-past folds that the chronological test cannot reward.
+The suite knows the rows are temporal whenever the features-and-targets extractor returns ``timestamps`` (its ``ts_field``): the main split then sorts by them
+and carves val / test from the newest rows. RFECV never saw that signal, because the timestamp column is normally in ``columns_to_drop`` and the suite passed no
+hint, so its inner CV shuffled freely across time and chose features on future-into-past folds that the chronological test cannot reward.
 
 The train rows keep the caller's row order, so ``TimeSeriesSplit`` over them would only be right on a frame already
 sorted by time. The folds come from ``TimestampOrderedSplit`` holding the train rows' own timestamps instead.

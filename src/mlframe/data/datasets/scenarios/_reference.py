@@ -1,10 +1,8 @@
 """Beds defined by published formulas, so at least part of this suite is comparable to somebody else.
 
-Every other bed here was written by the author of one of the arms being judged. These were not. Friedman's
-three functions (Friedman 1991, "Multivariate Adaptive Regression Splines", Annals of Statistics 19(1)) and
-the Weston-Guyon design (Weston et al. 2003, "Use of the Zero-Norm with Linear Models and Kernel Methods",
-JMLR 3) have been used as feature-selection beds for decades, which buys two things this suite cannot
-generate for itself:
+Every other bed here was written by the author of one of the arms being judged. These were not. Friedman's three functions (Friedman 1991, "Multivariate
+Adaptive Regression Splines", Annals of Statistics 19(1)) and the Weston-Guyon design (Weston et al. 2003, "Use of the Zero-Norm with Linear Models and Kernel
+Methods", JMLR 3) have been used as feature-selection beds for decades, which buys two things this suite cannot generate for itself:
 
 * **an outside check on the harness.** If a method recovers Friedman-1's five informative columns here and
   not in the literature, the harness is wrong, not the method. No self-written bed can produce that signal.
@@ -13,16 +11,13 @@ generate for itself:
 
 Two honest caveats about what the port does and does not preserve:
 
-* **Friedman-1 is reproduced exactly; Friedman-2 and -3 are APPROXIMATIONS (audit 02-F9).** The link vocabulary
-  has no ``x1*x2 - 1/(x1*x3)`` inner term, so those two beds use ``x1*x2 + x0/x3`` and ``x1/x0 - x1*x2`` and
-  say so in their provenance; do not cite them as the published functions.
-* **Friedman's functions are regression targets and this suite's protocol is binary.** The score
-  is the published one for Friedman-1 only, and the binary label is drawn from it through the same calibrated
-  link every other bed uses. So the STRUCTURE is the published one and the recovery task is the published
-  one; the achievable AUC is not comparable to a published R-squared, and no table here claims it is.
-* **Friedman-1 canonically carries five irrelevant columns.** That is too few to say anything about false
-  discovery at this suite's widths, so the probe count is a parameter with the canonical value as its
-  default and wider variants available by name. A bed run at a non-canonical width says so in its name.
+* **Friedman-1, -2 and -3 are reproduced exactly as latent scores.** The second and third use the
+  ``friedman_impedance`` / ``friedman_phase`` basis kinds, which implement the published inner term ``x1*x2 - 1/(x1*x3)``.
+* **Friedman's functions are regression targets and this suite's protocol is binary.** The score is the published one for Friedman-1 only, and the binary label
+  is drawn from it through the same calibrated link every other bed uses. So the STRUCTURE is the published one and the recovery task is the published one; the
+  achievable AUC is not comparable to a published R-squared, and no table here claims it is.
+* **Friedman-1 canonically carries five irrelevant columns.** That is too few to say anything about false discovery at this suite's widths, so the probe count
+  is a parameter with the canonical value as its default and wider variants available by name. A bed run at a non-canonical width says so in its name.
 """
 
 from __future__ import annotations
@@ -38,9 +33,8 @@ __all__ = ["friedman1_spec", "friedman2_spec", "friedman3_spec", "weston_guyon_s
 def _uniform_columns(count: int, prefix: str, low: float = 0.0, high: float = 1.0) -> Tuple[FeatureSpec, ...]:
     """Return uniform columns on ``[low, high]``, left UNSTANDARDIZED.
 
-    Friedman's functions are defined on the unit hypercube and their constants -- the ``0.5`` centre of the
-    squared term, the ``pi`` inside the sine -- are calibrated to that range. Standardising the columns to
-    unit variance would move every one of those constants relative to the data and quietly produce a
+    Friedman's functions are defined on the unit hypercube and their constants -- the ``0.5`` centre of the squared term, the ``pi`` inside the sine -- are
+    calibrated to that range. Standardising the columns to unit variance would move every one of those constants relative to the data and quietly produce a
     different function with the same name.
     """
     return tuple(FeatureSpec(name=f"{prefix}{i}", family="uniform", params={"low": low, "high": high}, standardize=False) for i in range(count))
@@ -49,10 +43,9 @@ def _uniform_columns(count: int, prefix: str, low: float = 0.0, high: float = 1.
 def friedman1_spec(n_probes: int = 5, n_samples: int = 5000, ceiling: float = 0.85, seed: int = 0) -> DatasetSpec:
     """Return Friedman's first function: ``10 sin(pi x0 x1) + 20 (x2 - 0.5)^2 + 10 x3 + 5 x4``.
 
-    Five informative columns spanning three shapes in one bed, which is what has kept it in use: a
-    two-column non-monotone interaction, a symmetric quadratic no linear statistic can see, and two plain
-    linear terms of unequal weight. A method can succeed on part of it and fail on the rest, and the answer
-    key says which part.
+    Five informative columns spanning three shapes in one bed, which is what has kept it in use: a two-column non-monotone interaction, a symmetric quadratic no
+    linear statistic can see, and two plain linear terms of unequal weight. A method can succeed on part of it and fail on the rest, and the answer key says which
+    part.
 
     Args:
         n_probes: Irrelevant uniform columns. The canonical design uses five.
@@ -94,14 +87,11 @@ def friedman1_spec(n_probes: int = 5, n_samples: int = 5000, ceiling: float = 0.
 def friedman2_spec(n_probes: int = 6, n_samples: int = 5000, ceiling: float = 0.85, seed: int = 0) -> DatasetSpec:
     """Return Friedman's second function, an impedance formula dominated by one ratio term.
 
-    Published as ``sqrt(x0^2 + (x1 x2 - 1/(x1 x3))^2)`` over wildly different column ranges: ``x0`` in the
-    hundreds, ``x3`` in the single digits. The ranges are the point. A method that standardises before
-    scoring sees a different problem from one that does not, and this is the only bed here where that
-    difference is built into the published design rather than added by this suite.
+    Published as ``sqrt(x0^2 + (x1 x2 - 1/(x1 x3))^2)`` over wildly different column ranges: ``x0`` in the hundreds, ``x3`` in the single digits. The ranges are the
+    point. A method that standardises before scoring sees a different problem from one that does not, and this is the only bed here where that difference is built
+    into the published design rather than added by this suite.
 
-    APPROXIMATION, not the published function (audit 02-F9): the inner term ``x1*x2 - 1/(x1*x3)`` is not
-    expressible in the link vocabulary, so the score is ``x1*x2 + x0/x3`` (``x0`` enters as a ratio, not
-    squared). Do not report results on this bed as "Friedman-2 recovery".
+    The score is the published one, built from the ``friedman_impedance`` basis kind.
 
     Args:
         n_probes: Irrelevant columns, drawn over the same span as the informative ones.
@@ -130,23 +120,21 @@ def friedman2_spec(n_probes: int = 6, n_samples: int = 5000, ceiling: float = 0.
                 prevalence=0.5,
                 link=LinkSpec(
                     kind="linear",
-                    interactions=(("x1", "x2"),),
-                    interaction_weights=(1.0,),
-                    basis_terms=(BasisTerm(kind="ratio", columns=("x0", "x3"), weight=1.0, params={"floor": 1.0}),),
+                    basis_terms=(BasisTerm(kind="friedman_impedance", columns=("x0", "x1", "x2", "x3"), weight=1.0),),
                 ),
                 calibrate_to=CeilingTarget(metric="auc", value=ceiling),
             ),
         ),
         edges=tuple(EdgeSpec(source=name, target="y") for name in ("x0", "x1", "x2", "x3")),
-        provenance={"family": "reference", "source": "Friedman 1991, Annals of Statistics 19(1)", "purpose": "Friedman-inspired approximation (x1*x2 + x0/x3), NOT the published Friedman-2 function; the link vocabulary cannot express it exactly (04-F11)"},
+        provenance={"family": "reference", "source": "Friedman 1991, Annals of Statistics 19(1)", "purpose": "the published Friedman-2 impedance function as the latent score"},
     )
 
 
 def friedman3_spec(n_probes: int = 6, n_samples: int = 5000, ceiling: float = 0.85, seed: int = 0) -> DatasetSpec:
     """Return Friedman's third function, the same four columns in a ratio the arctangent compresses.
 
-    Uses the same column ranges as :func:`friedman2_spec`. APPROXIMATION, not the published function
-    (audit 02-F9): the score is ``x1/x0 - x1*x2``, not ``atan((x1 x2 - 1/(x1 x3))/x0)``.
+    Uses the same column ranges as :func:`friedman2_spec`. The score is the published
+    ``atan((x1 x2 - 1/(x1 x3))/x0)``, built from the ``friedman_phase`` basis kind.
 
     Args:
         n_probes: Irrelevant columns.
@@ -158,18 +146,13 @@ def friedman3_spec(n_probes: int = 6, n_samples: int = 5000, ceiling: float = 0.
         The specification.
     """
     base = friedman2_spec(n_probes=n_probes, n_samples=n_samples, ceiling=ceiling, seed=seed)
-    link = LinkSpec(
-        kind="linear",
-        basis_terms=(BasisTerm(kind="ratio", columns=("x1", "x0"), weight=1.0, params={"floor": 1.0}),),
-        interactions=(("x1", "x2"),),
-        interaction_weights=(-1.0,),
-    )
+    link = LinkSpec(kind="linear", basis_terms=(BasisTerm(kind="friedman_phase", columns=("x0", "x1", "x2", "x3"), weight=1.0),))
     target = TargetSpec(name="y", prevalence=0.5, link=link, calibrate_to=CeilingTarget(metric="auc", value=ceiling))
     return base.model_copy(
         update={
             "name": "friedman3" if n_probes == 6 else f"friedman3_p{4 + n_probes}",
             "targets": (target,),
-            "provenance": {"family": "reference", "source": "Friedman 1991, Annals of Statistics 19(1)", "purpose": "Friedman-inspired approximation (x1/x0 - x1*x2), NOT the published Friedman-3 function; the link vocabulary cannot express it exactly (04-F11)"},
+            "provenance": {"family": "reference", "source": "Friedman 1991, Annals of Statistics 19(1)", "purpose": "the published Friedman-3 phase function as the latent score"},
         }
     )
 
@@ -177,10 +160,9 @@ def friedman3_spec(n_probes: int = 6, n_samples: int = 5000, ceiling: float = 0.
 def weston_guyon_spec(n_probes: int = 96, n_samples: int = 5000, ceiling: float = 0.85, seed: int = 0) -> DatasetSpec:
     """Return the Weston-Guyon linear design: a handful of informative columns against many probes.
 
-    The design that the zero-norm and SVM-RFE literature is reported on: a small informative set with
-    equal weights, buried in probes drawn from the same marginal so that nothing but the target
-    distinguishes them. Equal weights matter -- a decaying weight vector lets a method score well by
-    finding only the loudest column, and this design deliberately refuses that partial credit.
+    The design that the zero-norm and SVM-RFE literature is reported on: a small informative set with equal weights, buried in probes drawn from the same marginal
+    so that nothing but the target distinguishes them. Equal weights matter -- a decaying weight vector lets a method score well by finding only the loudest column,
+    and this design deliberately refuses that partial credit.
 
     It is the closest thing here to a pure false-discovery bed with a non-empty answer key, which is why
     the arms it expects to defeat are the ones that select generously.

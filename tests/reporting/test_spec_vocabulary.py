@@ -1,9 +1,8 @@
 """New LinePanelSpec / AnnotationPanelSpec vocabulary + sampling helper + INV-4 show().
 
-Every additive spec field (vlines, vspans, markers / lines+markers line_styles, band, x_is_time,
-AnnotationPanelSpec) must render on BOTH backends without error. Also pins
-``subsample_preserving_extremes`` determinism + all-extremes-present + size cap, and the
-MatplotlibRenderer.show() IPython-display path (INV-4) under a faked __IPYTHON__ / IPython.display.
+Every additive spec field (vlines, vspans, markers / lines+markers line_styles, band, x_is_time, AnnotationPanelSpec) must render on BOTH backends without
+error. Also pins ``subsample_preserving_extremes`` determinism + all-extremes-present + size cap, and the MatplotlibRenderer.show() IPython-display path (INV-4)
+under a faked __IPYTHON__ / IPython.display.
 """
 
 from __future__ import annotations

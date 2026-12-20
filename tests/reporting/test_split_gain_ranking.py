@@ -1,8 +1,7 @@
 """The weak-segment diagnostic fitted an exact sklearn tree only to RANK columns.
 
-sklearn's exact splitter sorts every feature at every node to do that, which made the fit the single
-largest cost in the reporting package. Ranking does not need an exact tree: what the chart asks for is
-"which columns, split somewhere, separate the high-error rows", and that is each column's depth-1 variance
+sklearn's exact splitter sorts every feature at every node to do that, which made the fit the single largest cost in the reporting package. Ranking does not
+need an exact tree: what the chart asks for is "which columns, split somewhere, separate the high-error rows", and that is each column's depth-1 variance
 reduction, readable off a quantile-binned (count, error-sum) histogram in one pass per column.
 """
 

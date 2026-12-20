@@ -1,16 +1,12 @@
 """cProfile + warm microbench harness for ``mlframe.feature_selection.importance``.
 
 TARGET: the importance-vector sanitize/aggregation public entrypoint
-``plot_feature_importance`` (returns the magnitude-sorted FI DataFrame) and the
-text-log helper ``_format_top_fi_for_log``. The SHAP beeswarm path
-(``show_shap_beeswarm_plot`` / ``explain_top_feature_importances``) is dominated
-by ``shap.TreeExplainer`` (third-party) + matplotlib render and is not the
+``plot_feature_importance`` (returns the magnitude-sorted FI DataFrame) and the text-log helper ``_format_top_fi_for_log``. The SHAP beeswarm path
+(``show_shap_beeswarm_plot`` / ``explain_top_feature_importances``) is dominated by ``shap.TreeExplainer`` (third-party) + matplotlib render and is not the
 optimisation seam, so this harness profiles the pure-data FI aggregation path.
 
-Representative shape: p=40 features (a wide engineered importance vector), plus a
-small p=8 shape; both the suite-common data-return path (``show_plots=True`` in a
-non-interactive session -> returns ``df`` BEFORE rendering) and the explicit
-render path (``plot_file`` set, Agg backend).
+Representative shape: p=40 features (a wide engineered importance vector), plus a small p=8 shape; both the suite-common data-return path (``show_plots=True``
+in a non-interactive session -> returns ``df`` BEFORE rendering) and the explicit render path (``plot_file`` set, Agg backend).
 
 ----------------------------------------------------------------------------
 FINDING (cProfile, p=40, 20000 data-return calls):
@@ -23,17 +19,13 @@ FINDING (cProfile, p=40, 20000 data-return calls):
                    index=sorted_columns).to_frame() \
             .sort_values(by="fi", ascending=False)             # SECOND full sort
 
-The leading ``np.argsort`` + two fancy-index gathers are pure waste: pandas
-``sort_values`` re-sorts the Series from scratch, so the ascending pre-sort only
-permutes the data into an order that ``sort_values`` immediately discards. The
-final frame is identical whether or not the rows were pre-permuted (pandas sort
+The leading ``np.argsort`` + two fancy-index gathers are pure waste: pandas ``sort_values`` re-sorts the Series from scratch, so the ascending pre-sort only
+permutes the data into an order that ``sort_values`` immediately discards. The final frame is identical whether or not the rows were pre-permuted (pandas sort
 is a total order over the ``fi`` values; row identity is carried by the index).
 
 FIX: drop the pre-sort. Build the Series directly from the raw aligned
-``feature_importances`` / ``columns`` and let the single ``sort_values`` do the
-one sort that actually matters. Bit-identical: same values, same index labels,
-same descending order. Saves one O(p log p) argsort + two length-p ndarray
-copies + one ``np.array(columns)`` build per call.
+``feature_importances`` / ``columns`` and let the single ``sort_values`` do the one sort that actually matters. Bit-identical: same values, same index labels,
+same descending order. Saves one O(p log p) argsort + two length-p ndarray copies + one ``np.array(columns)`` build per call.
 
 Run:
   PYTHONPATH=src CUDA_VISIBLE_DEVICES="" NUMBA_DISABLE_CUDA=1 \
@@ -64,8 +56,7 @@ def _make_fi(p: int, seed: int) -> tuple[np.ndarray, list[str]]:
 
 
 def _call_data_return(fi: np.ndarray, cols: list[str]):
-    # Suite-common path: show_plots default True but headless/non-interactive ->
-    # returns df BEFORE any rendering. log_fi off to isolate the aggregation cost.
+    # Suite-common path: show_plots default True but headless/non-interactive -> returns df BEFORE any rendering. log_fi off to isolate the aggregation cost.
     return plot_feature_importance(fi, cols, kind="bench", show_plots=True, plot_file="", log_fi=False)
 
 
@@ -84,8 +75,7 @@ def _profile():
 
 
 def _old_impl(fi, columns):
-    """The pre-fix double-sort body, kept here so the bench can measure the
-    drop-the-pre-sort ceiling and document the verdict reproducibly."""
+    """The pre-fix double-sort body, kept here so the bench can measure the drop-the-pre-sort ceiling and document the verdict reproducibly."""
     import numpy as _np
     import pandas as _pd
 
@@ -98,9 +88,8 @@ def _old_impl(fi, columns):
 
 def _new_drop_presort(fi, columns):
     """Candidate: single ``sort_values`` on the raw aligned Series (no pre-sort).
-    Bit-identical ONLY when all importances are distinct; tie order diverges (two
-    chained unstable quicksorts in the old body produce an arbitrary-but-fixed
-    tie arrangement no single sort reproduces). Measured here as the CEILING."""
+    Bit-identical ONLY when all importances are distinct; tie order diverges (two chained unstable quicksorts in the old body produce an arbitrary-but-fixed tie
+    arrangement no single sort reproduces). Measured here as the CEILING."""
     import numpy as _np
     import pandas as _pd
 
@@ -119,8 +108,7 @@ def _bench_fn(fn, fi, cols, n):
 
 
 def _microbench():
-    # Public-entrypoint wall (data-return path), then the old-vs-ceiling A/B that
-    # underpins the no-actionable-speedup verdict in the module docstring.
+    # Public-entrypoint wall (data-return path), then the old-vs-ceiling A/B that underpins the no-actionable-speedup verdict in the module docstring.
     for p in (8, 40):
         fi, cols = _make_fi(p, 1)
         for _ in range(200):

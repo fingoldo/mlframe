@@ -1,15 +1,10 @@
-"""``check_prospective_fe_pairs`` carved out of
-``mlframe.feature_selection.filters.feature_engineering``.
+"""``check_prospective_fe_pairs`` carved out of ``mlframe.feature_selection.filters.feature_engineering``.
 
-Re-imported at the parent's module bottom so historical
-``from mlframe.feature_selection.filters.feature_engineering import check_prospective_fe_pairs``
-resolves transparently. The pair-search orchestrates MRMR's FE candidate
-generation (unary+binary ops), batched MI + permutation noise-gate,
-prewarp / median-gate pseudo-unaries, chunked materialise, and the per-host
-kernel-tuning dispatch; the body + supporting kernels are split across the
-submodules below and re-exported here so every historical import path
-(public ``check_prospective_fe_pairs`` and the private helpers the tests +
-sibling modules pull) resolves from the package surface.
+Re-imported at the parent's module bottom so historical ``from mlframe.feature_selection.filters.feature_engineering import check_prospective_fe_pairs``
+resolves transparently. The pair-search orchestrates MRMR's FE candidate generation (unary+binary ops), batched MI + permutation noise-gate, prewarp /
+median-gate pseudo-unaries, chunked materialise, and the per-host kernel-tuning dispatch; the body + supporting kernels are split across the submodules below
+and re-exported here so every historical import path (public ``check_prospective_fe_pairs`` and the private helpers the tests + sibling modules pull) resolves
+from the package surface.
 """
 from __future__ import annotations
 

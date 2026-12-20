@@ -1,11 +1,9 @@
 """The outlier gate made its caller's prediction arrays permanently read-only.
 
-Its memo key was `id()`-based, which is only meaningful while the objects are alive and unmutated. To defend
-that assumption it marked every member array `writeable = False` and held a reference to each -- so
-`ensemble_probabilistic_predictions`, a public entry point whose docstring says nothing about it, silently
-froze its inputs for the rest of the process and pinned up to 16 complete member sets in memory. The caller's
-next in-place clip or calibration then raised `ValueError: assignment destination is read-only`, with a
-traceback pointing nowhere near the call that caused it.
+Its memo key was `id()`-based, which is only meaningful while the objects are alive and unmutated. To defend that assumption it marked every member array
+`writeable = False` and held a reference to each -- so `ensemble_probabilistic_predictions`, a public entry point whose docstring says nothing about it,
+silently froze its inputs for the rest of the process and pinned up to 16 complete member sets in memory. The caller's next in-place clip or calibration then
+raised `ValueError: assignment destination is read-only`, with a traceback pointing nowhere near the call that caused it.
 
 A content fingerprint needs neither: a mutated member simply keys differently and is recomputed.
 """

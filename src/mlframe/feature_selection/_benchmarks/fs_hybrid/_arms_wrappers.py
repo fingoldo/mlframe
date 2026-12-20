@@ -1,27 +1,21 @@
 """Wrappers, stability selection, bandits and cascades: the arms that fit a model to decide.
 
-Every selector here is in the repository and none was in the roster, including two whose ranking output
-was upgraded specifically so the benchmark could read it and then never read. Each `score_kind` below was
-set by running the selector and looking at what came back, and three of them differ from what the plan
-assumed:
+Every selector here is in the repository and none was in the roster, including two whose ranking output was upgraded specifically so the benchmark could read it
+and then never read. Each `score_kind` below was set by running the selector and looking at what came back, and three of them differ from what the plan assumed:
 
-* **Greedy backward elimination is ordinal, not a selection order.** Its trace records the order columns
-  were REMOVED; the survivors are a set with no order among them. So the survivors share the top rank and
-  the removed columns rank by how late they went -- ties included, the same shape as RFECV.
-* **Zero-importance pruning is a no-op with a linear model.** Its threshold is zero and a fitted
-  coefficient is essentially never exactly zero, so with logistic regression the trace was empty and all
-  twelve probe columns survived. A tree gives an unused column exactly zero importance, which is the case
-  the method was written for, so the arm uses one.
-* **The ridge prefilter cannot prune at all below sixteen columns** with its default size grid, which
-  starts at sixteen and is capped at the column count -- leaving a single candidate, "everything". On a
-  twelve-column probe it returned all twelve; given a grid it returned exactly the three informative
-  columns. The arm passes a grid derived from `k`.
+* **Greedy backward elimination is ordinal, not a selection order.** Its trace records the order columns were REMOVED; the survivors are a set with no order
+  among them. So the survivors share the top rank and the removed columns rank by how late they went -- ties included, the same shape as RFECV.
+* **Zero-importance pruning is a no-op with a linear model.** Its threshold is zero and a fitted coefficient is essentially never exactly zero, so with logistic
+  regression the trace was empty and all twelve probe columns survived. A tree gives an unused column exactly zero importance, which is the case the method was
+  written for, so the arm uses one.
+* **The ridge prefilter cannot prune at all below sixteen columns** with its default size grid, which starts at sixteen and is capped at the column count --
+  leaving a single candidate, "everything". On a twelve-column probe it returned all twelve; given a grid it returned exactly the three informative columns. The
+  arm passes a grid derived from `k`.
 
-Wrappers score subsets by cross-validating a model on `predict`. For a classifier that is a hard label,
-and an AUC over hard labels is one threshold -- nearly balanced accuracy -- which makes the elimination
-signal coarse. The arms therefore hand these selectors an estimator whose `predict` returns the positive
-class probability. That is a decision about the benchmark's inputs, not a change to the selectors, whose
-`predict`-based scoring is left exactly as callers already rely on.
+Wrappers score subsets by cross-validating a model on `predict`. For a classifier that is a hard label, and an AUC over hard labels is one threshold -- nearly
+balanced accuracy -- which makes the elimination signal coarse. The arms therefore hand these selectors an estimator whose `predict` returns the positive class
+probability. That is a decision about the benchmark's inputs, not a change to the selectors, whose `predict`-based scoring is left exactly as callers already
+rely on.
 
 Wrapper arms are O(d^2) model fits and are registered only up to `WRAPPER_MAX_WIDTH` columns, as the plan's
 tiering requires; past it they are absent from the roster rather than present and timing out.
@@ -415,8 +409,7 @@ class HeteroVoteArm(BaseArm):
 class NullImportanceArm(BaseArm):
     """`null_importance_filter`: real importance against a label-shuffled null; the margin is the score.
 
-    It shuffles the TARGET, not the columns -- a different null from Boruta's shadow columns, which is why
-    it is its own arm rather than a Boruta setting.
+    It shuffles the TARGET, not the columns -- a different null from Boruta's shadow columns, which is why it is its own arm rather than a Boruta setting.
     """
 
     name = "null-importance"
@@ -465,8 +458,7 @@ class RidgePrefilterArm(BaseArm):
         names = _feature_names(X)
         sizes = sorted({s for s in (max(1, self.k // 2), self.k, 2 * self.k, 4 * self.k) if s <= len(names)} | {len(names)})
         values = np.asarray(X.to_numpy(dtype=np.float64))
-        # Standardised inside the arm: a ridge penalty is scale-dependent, and ranking raw coefficients would
-        # rank columns partly by their units.
+        # Standardised inside the arm: a ridge penalty is scale-dependent, and ranking raw coefficients would rank columns partly by their units.
         values = (values - values.mean(axis=0)) / np.where(values.std(axis=0) > 0, values.std(axis=0), 1.0)
         chosen = [str(c) for c in ridge_coefficient_prefilter(values, np.asarray(y), names, candidate_sizes=sizes, is_classifier=True, random_state=self.random_state)]
         return {
@@ -480,11 +472,10 @@ class RidgePrefilterArm(BaseArm):
 class RegistryWrappedArm(BaseArm):
     """A selector exactly as `feature_selection.registry` builds it, cluster-medoid wrapper included.
 
-    The pre-registration requires RFECV and BorutaShap to be measured both bare and as the registry ships
-    them, because the registry wraps both in a `CorrelatedFeaturesSelector` with `expand=True` that drags a selected
-    medoid's whole cluster back in. The registry's own factory is called rather than the wrapper being
-    rebuilt here, so what is measured is what runs. The wrapper returns its support sorted by column index,
-    which is a set and not an order, so the kind is `none`.
+    The pre-registration requires RFECV and BorutaShap to be measured both bare and as the registry ships them, because the registry wraps both in a
+    `CorrelatedFeaturesSelector` with `expand=True` that drags a selected medoid's whole cluster back in. The registry's own factory is called rather than the
+    wrapper being rebuilt here, so what is measured is what runs. The wrapper returns its support sorted by column index, which is a set and not an order, so the
+    kind is `none`.
     """
 
     score_kind = "none"

@@ -1,29 +1,21 @@
 """Suite-level business-value tests for `preprocessing_extensions`.
 
 NOTE: These are regression sensors, not scientific benchmarks. Synthetic data parameters
-are intentionally tuned so that the effect is stably visible across all seeds. If a
-wiring/logic change breaks preprocessing extensions tomorrow, these tests will catch it.
-They do NOT prove the features work on real-world data.
+are intentionally tuned so that the effect is stably visible across all seeds. If a wiring/logic change breaks preprocessing extensions tomorrow, these tests
+will catch it. They do NOT prove the features work on real-world data.
 
-Companion to `test_bizvalue_preproc_extensions.py` — that file establishes the
-baseline contract on a single seed/dataset shape; this file adds independent
-suite-level evidence under different seeds and stricter model-count checks so
-a regression that happens to pass on one fixture is still caught here.
+Companion to `test_bizvalue_preproc_extensions.py` — that file establishes the baseline contract on a single seed/dataset shape; this file adds independent
+suite-level evidence under different seeds and stricter model-count checks so a regression that happens to pass on one fixture is still caught here.
 
 Coverage gap motivating this file:
-  Existing `test_preprocessing_extensions.py` is unit-level only (calls
-  `apply_preprocessing_extensions` directly with arrays). Suite-level wiring
-  (preprocessing_extensions plumbed through `train_mlframe_models_suite` →
-  `fit_and_transform_pipeline` → per-model strategy) is exercised here.
+  Existing `test_preprocessing_extensions.py` is unit-level only (calls `apply_preprocessing_extensions` directly with arrays). Suite-level wiring
+  (preprocessing_extensions plumbed through `train_mlframe_models_suite` → `fit_and_transform_pipeline` → per-model strategy) is exercised here.
 
 Tests:
-  1. PCA dim_reducer end-to-end at suite level: enabled run AUROC stays within
-     5% of the baseline AND suite returns >=1 fitted model entry.
-  2. PolynomialFeatures(degree=2, interaction_only=True) materially lifts a
-     linear classifier on XOR-like interaction-only signal (>=0.05 AUROC lift).
-  3. TF-IDF column path — currently skipped: the FTE used by the suite does
-     not declare/preserve raw text columns through the Polars-native preflight,
-     so the baseline-without-tfidf run would crash on the string column.
+  1. PCA dim_reducer end-to-end at suite level: enabled run AUROC stays within 5% of the baseline AND suite returns >=1 fitted model entry.
+  2. PolynomialFeatures(degree=2, interaction_only=True) materially lifts a linear classifier on XOR-like interaction-only signal (>=0.05 AUROC lift).
+  3. TF-IDF column path — currently skipped: the FTE used by the suite does not declare/preserve raw text columns through the Polars-native preflight, so the
+     baseline-without-tfidf run would crash on the string column.
 """
 
 from __future__ import annotations
@@ -33,8 +25,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-# Skip whole module if config feature isn't present (audit #02 plan partially
-# pending). Do NOT invent imports.
+# Skip whole module if config feature isn't present (audit #02 plan partially pending). Do NOT invent imports.
 try:
     from mlframe.training.configs import PreprocessingExtensionsConfig, TargetTypes
     from mlframe.training.core import train_mlframe_models_suite
@@ -190,11 +181,9 @@ def test_suite_polynomial_features_lift_on_xor(tmp_path, seed):
 
 
 # Fixed 2026-05-24 (see companion bizvalue_preproc_extensions.py):
-# root cause was the unsupervised pre-screen treating pd.SparseDtype
-# fill cells as nulls; TF-IDF columns dropped en masse before the
-# linear model ever saw them. Pre-screen now walks sp_values for
-# Sparse columns. Suite-level AUROC now lifts ~+0.49 (1.00 vs 0.51
-# baseline) -- the contract this test enforces is finally honest.
+# root cause was the unsupervised pre-screen treating pd.SparseDtype fill cells as nulls; TF-IDF columns dropped en masse before the linear model ever saw them.
+# Pre-screen now walks sp_values for Sparse columns. Suite-level AUROC now lifts ~+0.49 (1.00 vs 0.51 baseline) -- the contract this test enforces is finally
+# honest.
 @pytest.mark.parametrize("seed", [42, 7])
 def test_suite_tfidf_column_path_lifts_auroc(tmp_path, seed):
     """Suite tfidf column path lifts auroc."""

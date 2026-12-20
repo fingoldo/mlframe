@@ -1,5 +1,6 @@
 """Stress test of the zero-crossing / OLS / grid shift estimators across scenarios (monotone, non-monotone, multi-crossing, heavy tail, discrete u, no shift) and noise levels.
-Run: ``python -m mlframe.feature_selection._benchmarks.fe_operator_factory.stat_study.exp8_zc_stress <reps> <A|B|C>  (A: monotone n x SNR sweep, B: bin-count sweep, C: other scenarios)``."""
+Run: ``python -m mlframe.feature_selection._benchmarks.fe_operator_factory.stat_study.exp8_zc_stress <reps> <A|B|C>  (A: monotone n x SNR sweep, B: bin-count sweep, C: other scenarios)``.
+"""
 
 from typing import Any
 import sys

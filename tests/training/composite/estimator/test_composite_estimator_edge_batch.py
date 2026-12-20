@@ -1,5 +1,4 @@
-"""Estimator-side FUTURE batch: E13 (update envelope refresh), E23 (robust
-allowlist), E6/DX3 (grouped predict_quantile)."""
+"""Estimator-side FUTURE batch: E13 (update envelope refresh), E23 (robust allowlist), E6/DX3 (grouped predict_quantile)."""
 
 from __future__ import annotations
 
@@ -35,8 +34,7 @@ class TestE13EnvelopeRefresh:
         yd = 5.0 * bd + rng.normal(0.0, 0.1, 300)
         info = est.update(yd, bd)
         assert info.get("refit") is True
-        # The drifted regime (y ~ 25) must widen the clip envelope so the
-        # corrected prediction is not pulled back toward the dead regime.
+        # The drifted regime (y ~ 25) must widen the clip envelope so the corrected prediction is not pulled back toward the dead regime.
         assert est.fitted_params_["y_clip_high"] > hi0 * 1.2
 
 
@@ -78,8 +76,7 @@ class TestE23RobustAllowlist:
 
 
 class _GroupedQuantileInner(BaseEstimator, RegressorMixin):
-    """Inner exposing predict + predict_quantile; records the columns it sees
-    so the test can assert the group column was stripped."""
+    """Inner exposing predict + predict_quantile; records the columns it sees so the test can assert the group column was stripped."""
 
     seen_cols = None
 

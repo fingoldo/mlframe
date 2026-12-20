@@ -1,15 +1,14 @@
 """PipelineCache byte budget = fraction of TOTAL host RAM (clamped to free).
 
-The old "available - 8 GB" budget drifted up to a 64 GB cap and, on a box
-where model training itself used 100 GB+, the cache + in-flight float64
-transforms overran RAM (OOM at 174 GB). The budget is now a fraction of
-TOTAL host RAM (host-predictable, tunable via
-train_mlframe_models_suite(pipeline_cache_ram_budget_fraction=...)), still
-clamped to currently-available RAM minus a floor.
+The old "available - 8 GB" budget drifted up to a 64 GB cap and, on a box where model training itself used 100 GB+, the cache + in-flight float64 transforms
+overran RAM (OOM at 174 GB). The budget is now a fraction of TOTAL host RAM (host-predictable, tunable via
+train_mlframe_models_suite(pipeline_cache_ram_budget_fraction=...)), still clamped to currently-available RAM minus a floor.
 """
 
 from __future__ import annotations
 
+
+from types import SimpleNamespace
 
 import psutil
 
@@ -33,22 +32,21 @@ def test_absolute_bytes_env_override_wins(monkeypatch):
     assert _resolve_pipeline_cache_budget(0.4) == 1234567
 
 
+def _fake_host(monkeypatch, total: int, available: int) -> None:
+    """psutil reports a host of ``total`` bytes with ``available`` free, so the budget is checked against known numbers on any runner."""
+    monkeypatch.setattr(psutil, "virtual_memory", lambda: SimpleNamespace(total=total, available=available))
+
+
 def test_budget_never_exceeds_available_or_total_fraction(monkeypatch):
-    """Budget never exceeds available or total fraction."""
+    """The budget is the fraction of total RAM, capped at the free RAM minus the 16 GiB headroom, and never below zero (no 2 GiB floor overrides the cap)."""
     _clear_env(monkeypatch)
-    vm = psutil.virtual_memory()
+    _fake_host(monkeypatch, 128 * _GiB, 100 * _GiB)
     for frac in (0.1, 0.4, 0.6):
-        b = _resolve_pipeline_cache_budget(frac)
-        # Never more than the fraction of total, UNLESS the 2 GiB hard floor exceeds it -- on a
-        # small-RAM host (a GitHub Actions macOS runner: 7 GiB total) `total * 0.1 + 1 GiB` is
-        # itself under 2 GiB, so the floor legitimately dominates every fraction tested here.
-        # Mirrors the very next assertion's own max(2 GiB, ...) pattern; confirmed live (CI run
-        # 34703435856): frac=0.1 -> b=2 GiB exactly on that runner, failing the un-floored form.
-        assert b <= max(2 * _GiB, int(vm.total * frac) + _GiB), (frac, b)
-        # ... and never more than (available - 4 GB floor), unless the
-        # 2 GiB hard floor applies.
-        assert b <= max(2 * _GiB, vm.available), (frac, b)
-        assert b >= 2 * _GiB or b == int(vm.total * frac)
+        assert _resolve_pipeline_cache_budget(frac) == min(int(128 * _GiB * frac), 84 * _GiB), frac
+    # a 7 GiB host with under 16 GiB free (a GitHub Actions macOS runner) gets no cache rather than a budget that pushes it into swap
+    _fake_host(monkeypatch, 7 * _GiB, int(2.7 * _GiB))
+    for frac in (0.1, 0.4, 0.6):
+        assert _resolve_pipeline_cache_budget(frac) == 0, frac
 
 
 def test_fraction_env_is_read_when_no_arg(monkeypatch):
@@ -68,5 +66,6 @@ def test_fraction_clamped_to_sane_band(monkeypatch):
     b_neg = _resolve_pipeline_cache_budget(-1.0)
     b_huge = _resolve_pipeline_cache_budget(5.0)
     vm = psutil.virtual_memory()
-    assert b_neg >= 2 * _GiB
+    # Negative clamps to a 0 fraction -> 0 budget (no 2 GiB floor: audit 41-F19 removed it so a low-memory host is not pushed into swap).
+    assert b_neg == 0
     assert b_huge <= int(vm.total * 0.9) + _GiB

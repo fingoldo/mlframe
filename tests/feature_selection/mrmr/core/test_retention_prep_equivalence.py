@@ -1,12 +1,10 @@
-"""Wave 13 (1a): retain_usable_pure_forms / retain_usable_raw_columns must return IDENTICAL results
-whether they recompute their base_names/trim/subsample prep internally (standalone call, ``_prep=None``)
-or receive it precomputed via the shared ``_retention_prep`` helper -- the fix that lets the shared
-_fit_impl_core.py call site compute the prep ONCE instead of each function duplicating the identical
-seeded row-subsample draw (and the second ``X.iloc[_idx]`` copy) on the same (X, y_cont).
+"""Wave 13 (1a): retain_usable_pure_forms / retain_usable_raw_columns must return IDENTICAL results whether they recompute their base_names/trim/subsample prep
+internally (standalone call, ``_prep=None``) or receive it precomputed via the shared ``_retention_prep`` helper -- the fix that lets the shared
+_fit_impl_core.py call site compute the prep ONCE instead of each function duplicating the identical seeded row-subsample draw (and the second ``X.iloc[_idx]``
+copy) on the same (X, y_cont).
 
-n=5000 (> the default max_rows=3000) so the row-subsample branch actually fires; p=16 (> the default
-max_base_features=14) so the std-trim branch also fires -- exercising both duplicated blocks findings
-1a flags.
+n=5000 (> the default max_rows=3000) so the row-subsample branch actually fires; p=16 (> the default max_base_features=14) so the std-trim branch also fires --
+exercising both duplicated blocks findings 1a flags.
 """
 
 from __future__ import annotations

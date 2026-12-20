@@ -3,20 +3,16 @@ fe_expansion.md "Extend conditional-dispersion to the full conditional quantile"
 
 Validates ``conditional_quantile_rank_fe`` (``_conditional_quantile_rank_fe``): the 4th member of
 the grouped_agg mean/std -> composite_group_agg -> conditional-dispersion z-score/|z| ->
-conditional quantile-rank family, resolving "how extreme within its peer group" correctly on a
-skewed conditional distribution where a z-score cannot.
+conditional quantile-rank family, resolving "how extreme within its peer group" correctly on a skewed conditional distribution where a z-score cannot.
 
 Contracts pinned
 -----------------
 * ``TestBasicRankCorrectness``: hand-checked bins recover the exact expected percentile ranks.
-* ``TestBizValueSkewedDistributionZScoreFails`` (biz_value): on a log-normal (heavily right-skewed)
-  conditional distribution, two rows with IDENTICAL z-scores within their bin sit at materially
-  DIFFERENT true percentiles -- quantile-rank resolves this correctly while z-score cannot, by
-  construction.
+* ``TestBizValueSkewedDistributionZScoreFails`` (biz_value): on a log-normal (heavily right-skewed) conditional distribution, two rows with IDENTICAL z-scores
+  within their bin sit at materially DIFFERENT true percentiles -- quantile-rank resolves this correctly while z-score cannot, by construction.
 * Leak-safe fit/apply: quantile edges fit on X_fit are frozen and applied unchanged to new rows
   (a row above the fitted max in its bin reads exactly 1.0, not an extrapolated value > 1).
-* Degenerate inputs (unseen bin at apply time, non-finite values, mismatched lengths) return NaN /
-  raise cleanly.
+* Degenerate inputs (unseen bin at apply time, non-finite values, mismatched lengths) return NaN / raise cleanly.
 """
 
 from __future__ import annotations
@@ -56,9 +52,8 @@ class TestBizValueSkewedDistributionZScoreFails:
         rng = np.random.default_rng(0)
         n = 200000
         # Bin 0: standard normal (z and percentile move together in the textbook way).
-        # Bin 1: Pareto (heavy power-law right tail) -- empirically verified to give a >0.05 gap in
-        # true percentile at a fixed z=1.0 vs the normal bin (a lognormal's tail is not fat enough
-        # at moderate z to produce a robustly-detectable gap; Pareto's power-law tail is).
+        # Bin 1: Pareto (heavy power-law right tail) -- empirically verified to give a >0.05 gap in true percentile at a fixed z=1.0 vs the normal bin (a lognormal's tail
+        # is not fat enough at moderate z to produce a robustly-detectable gap; Pareto's power-law tail is).
         x_normal = rng.standard_normal(n)
         x_pareto = rng.pareto(3.0, size=n)
         x_i = np.concatenate([x_normal, x_pareto])
@@ -66,8 +61,7 @@ class TestBizValueSkewedDistributionZScoreFails:
 
         ranks = conditional_quantile_rank_fe(x_i, bins)
 
-        # Find, in EACH bin, the row whose z-score is closest to z=1.0, and compare their TRUE
-        # quantile-rank.
+        # Find, in EACH bin, the row whose z-score is closest to z=1.0, and compare their TRUE quantile-rank.
         mu_n, sigma_n = x_normal.mean(), x_normal.std()
         mu_p, sigma_p = x_pareto.mean(), x_pareto.std()
         z_normal = (x_normal - mu_n) / sigma_n
@@ -85,9 +79,8 @@ class TestBizValueSkewedDistributionZScoreFails:
             "-- a z-score threshold is not a fixed percentile cutoff across differently-shaped conditioning bins"
         )
 
-        # Direct construction: the single largest value in each bin must rank exactly 1.0,
-        # regardless of the bin's shape -- quantile-rank correctly resolves true extremeness where
-        # a raw z-score comparison across differently-skewed bins would not.
+        # Direct construction: the single largest value in each bin must rank exactly 1.0, regardless of the bin's shape -- quantile-rank correctly resolves true
+        # extremeness where a raw z-score comparison across differently-skewed bins would not.
         top_normal = int(np.argmax(x_normal))
         top_pareto = int(np.argmax(x_pareto))
         assert ranks[top_normal] == 1.0
@@ -98,8 +91,7 @@ class TestLeakSafeFitApply:
     """Quantile edges fit on X_fit must be frozen and applied unchanged to new rows."""
 
     def test_row_above_fitted_max_reads_exactly_one(self):
-        """A new row's value ABOVE every fitted value in its bin must read exactly 1.0, not an
-        extrapolated value beyond the [0, 1] range."""
+        """A new row's value ABOVE every fitted value in its bin must read exactly 1.0, not an extrapolated value beyond the [0, 1] range."""
         x_i_fit = np.array([1.0, 2.0, 3.0])
         bins_fit = np.zeros(3, dtype=int)
         x_i_new = np.array([100.0])
@@ -108,8 +100,7 @@ class TestLeakSafeFitApply:
         assert ranks[0] == 1.0
 
     def test_apply_rows_do_not_change_the_fitted_reference(self):
-        """Two different apply-time X arrays against the SAME fit must both use the frozen
-        fit-time quantile reference (byte-identical rank for the same value)."""
+        """Two different apply-time X arrays against the SAME fit must both use the frozen fit-time quantile reference (byte-identical rank for the same value)."""
         x_i_fit = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
         bins_fit = np.zeros(5, dtype=int)
         r1 = conditional_quantile_rank_fe(np.array([3.0]), np.zeros(1, dtype=int), x_i_fit=x_i_fit, x_j_bins_fit=bins_fit)

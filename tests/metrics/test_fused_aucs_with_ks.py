@@ -1,9 +1,8 @@
 """iter86: fused ROC/PR/KS single-pass kernel (fast_numba_aucs_with_ks) + return_ks
 threading through fast_aucs_per_group_optimized, and reuse in fast_calibration_report.
 
-The fused kernel folds KS into the descending-order AUC walk, eliminating the separate
-ascending KS re-scan (~30% wall on the 1M calibration report). ROC/PR stay bit-identical;
-KS within FP reduction-order (~1e-12) of the standalone ks_statistic.
+The fused kernel folds KS into the descending-order AUC walk, eliminating the separate ascending KS re-scan (~30% wall on the 1M calibration report). ROC/PR
+stay bit-identical; KS within FP reduction-order (~1e-12) of the standalone ks_statistic.
 """
 
 import numpy as np

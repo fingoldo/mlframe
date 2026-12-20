@@ -1,16 +1,13 @@
 """``boolean_pair_interactions``: pairwise AND/OR/XOR expansion for binary/one-hot columns.
 
 Source: 2nd_playground-series-s3e13.md -- combined every pair of one-hot binary features with AND, OR, and
-XOR operators, generating 6000+ candidate features, then filtered via forward selection using the actual
-competition metric (MAP@3). Analogous to mlframe's existing continuous-valued pairwise recipe generators
-(``fe_baselines.trivial_pair_features``, ``polynom_pair_fe``) but for boolean logic specifically -- ``mul``/
-``maxab``/``minab`` coincide numerically with AND/OR for strict ``{0, 1}`` inputs, but no existing recipe
-detects binary-valued columns and routes them here; XOR in particular has no continuous-arithmetic equivalent
-already in the recipe set.
+XOR operators, generating 6000+ candidate features, then filtered via forward selection using the actual competition metric (MAP@3). Analogous to mlframe's
+existing continuous-valued pairwise recipe generators (``fe_baselines.trivial_pair_features``, ``polynom_pair_fe``) but for boolean logic specifically --
+``mul``/ ``maxab``/``minab`` coincide numerically with AND/OR for strict ``{0, 1}`` inputs, but no existing recipe detects binary-valued columns and routes them
+here; XOR in particular has no continuous-arithmetic equivalent already in the recipe set.
 
-Generates candidates only, wholesale keeping is NOT the intent -- the source itself pruned the combinatorial
-explosion via forward selection on the real metric; callers should feed the output through mlframe's existing
-MRMR/forward-selection tooling rather than using every generated column.
+Generates candidates only, wholesale keeping is NOT the intent -- the source itself pruned the combinatorial explosion via forward selection on the real metric;
+callers should feed the output through mlframe's existing MRMR/forward-selection tooling rather than using every generated column.
 """
 from __future__ import annotations
 
@@ -20,9 +17,8 @@ from typing import Dict, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-# ``mlframe.feature_selection`` is imported lazily inside the one function that uses it: importing it at module scope
-# pulled the whole filters stack (and, through it, cupy and the numba warm-up) into every process that merely touches
-# feature engineering, e.g. ``import mlframe.reporting``.
+# ``mlframe.feature_selection`` is imported lazily inside the one function that uses it: importing it at module scope pulled the whole filters stack (and, through
+# it, cupy and the numba warm-up) into every process that merely touches feature engineering, e.g. ``import mlframe.reporting``.
 
 
 def is_binary_column(series: pd.Series) -> bool:
@@ -46,18 +42,15 @@ def boolean_pair_interactions(
     df
         Source frame.
     columns
-        Binary/one-hot column names to combine; defaults to auto-detecting every column satisfying
-        ``is_binary_column``.
+        Binary/one-hot column names to combine; defaults to auto-detecting every column satisfying ``is_binary_column``.
     operators
         Subset of ``{"and", "or", "xor"}``.
     prune_against_target
-        Optional ``(y, tolerance)``. The combinatorial explosion (``n choose 2`` per operator) is mostly
-        uninformative noise once ``n`` grows past a handful of columns -- when supplied, every generated
-        column is screened by
+        Optional ``(y, tolerance)``. The combinatorial explosion (``n choose 2`` per operator) is mostly uninformative noise once ``n`` grows past a handful of columns
+        -- when supplied, every generated column is screened by
         :func:`mlframe.feature_selection.drop_near_noise_univariate_auc.drop_near_noise_univariate_auc`
-        against ``y`` and dropped when its own univariate AUC sits within ``tolerance`` of chance (0.5).
-        ``None`` (default) keeps every generated column, matching the original unconditional behaviour --
-        default output is bit-identical to calling without this parameter.
+        against ``y`` and dropped when its own univariate AUC sits within ``tolerance`` of chance (0.5). ``None`` (default) keeps every generated column, matching the
+        original unconditional behaviour -- default output is bit-identical to calling without this parameter.
 
     Returns
     -------

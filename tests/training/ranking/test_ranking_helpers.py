@@ -1,9 +1,7 @@
 """Unit tests for `training.ranking` helpers.
 
-Pre-existing `test_ranking_strategies.py` / `test_ranking_ensemble.py` /
-`test_ranking_metrics.py` / `test_ranking_splitting.py` exercise suite-level
-paths. This file adds focused per-function tests for `qid_to_group_sizes`
-and the three `prepare_*_inputs` backends to lock parity contracts.
+Pre-existing `test_ranking_strategies.py` / `test_ranking_ensemble.py` / `test_ranking_metrics.py` / `test_ranking_splitting.py` exercise suite-level paths.
+This file adds focused per-function tests for `qid_to_group_sizes` and the three `prepare_*_inputs` backends to lock parity contracts.
 """
 
 from __future__ import annotations
@@ -61,9 +59,8 @@ def test_qid_to_group_sizes_total_equals_n_rows():
 
 
 def test_qid_to_group_sizes_parity_with_unique_return_counts():
-    # The numpy reference: np.unique(..., return_counts=True) matches when
-    # group_ids are contiguous AND sorted. (Otherwise diff path is correct
-    # per the docstring; unique sums duplicates across the array.)
+    # The numpy reference: np.unique(..., return_counts=True) matches when group_ids are contiguous AND sorted. (Otherwise diff path is correct per the docstring;
+    # unique sums duplicates across the array.)
     """Qid to group sizes parity with unique return counts."""
     g = np.array([0, 0, 1, 1, 1, 2, 2])
     sizes = qid_to_group_sizes(g)
@@ -147,8 +144,7 @@ def test_prepare_lgb_inputs_unsorted_returns_sorted_group_sizes():
 
 
 def test_prepare_inputs_parity_row_counts_across_backends():
-    # CB / XGB / LGB MUST agree on row counts on the same input. A silent
-    # divergence here was historically the most common ranking-suite bug.
+    # CB / XGB / LGB MUST agree on row counts on the same input. A silent divergence here was historically the most common ranking-suite bug.
     """Prepare inputs parity row counts across backends."""
     X, y, g = _make_synthetic(seed=6)
     _cb_X, cb_y, cb_g, _ = prepare_cb_inputs(X, y, g)

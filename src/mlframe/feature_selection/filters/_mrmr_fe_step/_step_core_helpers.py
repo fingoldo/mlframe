@@ -57,15 +57,11 @@ def _run_fe_step_impl_pure_noise_risk(_synergy_added_idx, _screening_returned_em
     """Block of _run_fe_step_impl starting at ``if _synergy_added_idx and not _screening_returned_empty:``."""
     if _synergy_added_idx and not _screening_returned_empty:
         _filtered_for_polynom = {k: v for k, v in prospective_pairs.items() if not (k[0][0] in _synergy_added_idx or k[0][1] in _synergy_added_idx)}
-        # (see default_filtering.py:165): apply the
-        # speculative-synergy exclusion ONLY if it leaves a non-empty pool.
-        # When the selected pool is too small to form any NON-synergy pair
-        # (screening kept 0-1 features on an interaction-only target, so
-        # every surviving pair has a synergy-added operand), excluding them
-        # would withhold EVERY pair and silently disable the polynom search
+        # (see default_filtering.py:165): apply the speculative-synergy exclusion ONLY if it leaves a non-empty pool. When the selected pool is too small to form any
+        # NON-synergy pair (screening kept 0-1 features on an interaction-only target, so every surviving pair has a synergy-added operand), excluding them would withhold
+        # EVERY pair and silently disable the polynom search
         # - yet those pairs ARE the signal. Keep them in that case; the
-        # synergy max-pairs cap + the downstream pair-MI / engineered-MI /
-        # uplift gates already bound the pure-noise risk.
+        # synergy max-pairs cap + the downstream pair-MI / engineered-MI / uplift gates already bound the pure-noise risk.
         if _filtered_for_polynom:
             _prospective_for_polynom = _filtered_for_polynom
     return _prospective_for_polynom
@@ -135,13 +131,10 @@ def _resolve_prevalence_and_stratify_knobs(self, classes_y, fe_min_pair_mi_preva
     prevalence_debias_auto = isinstance(fe_min_pair_mi_prevalence, str) and fe_min_pair_mi_prevalence.strip().lower() == "auto"
     if prevalence_debias_auto:
         fe_min_pair_mi_prevalence = 1.05
-    # SYNERGY prevalence "auto": the synergy-pair bar
-    # (``max(fe_min_pair_mi_prevalence, fe_synergy_min_prevalence)``, default 1.5) gates the
-    # bootstrap-added synergy operands. "auto" activates the SAME MM-debias mechanism for the
-    # prevalence comparison and resolves the bar to its 1.5 default float - so a synergy pair is
-    # admitted only when its DEBIASED joint MI clears 1.5x the marginal sum, tightening against the
-    # finite-sample noise that a fixed 1.5 on the RAW MI lets through. ``_synergy_prev_resolved`` is
-    # the float used at the gate; an explicit float (incl. the 1.15/1.5 defaults) is honoured verbatim.
+    # SYNERGY prevalence "auto": the synergy-pair bar (``max(fe_min_pair_mi_prevalence, fe_synergy_min_prevalence)``, default 1.5) gates the bootstrap-added synergy
+    # operands. "auto" activates the SAME MM-debias mechanism for the prevalence comparison and resolves the bar to its 1.5 default float - so a synergy pair is
+    # admitted only when its DEBIASED joint MI clears 1.5x the marginal sum, tightening against the finite-sample noise that a fixed 1.5 on the RAW MI lets through.
+    # ``_synergy_prev_resolved`` is the float used at the gate; an explicit float (incl. the 1.15/1.5 defaults) is honoured verbatim.
     synergy_prev_raw = getattr(self, "fe_synergy_min_prevalence", 1.15)
     if isinstance(synergy_prev_raw, str) and synergy_prev_raw.strip().lower() == "auto":
         prevalence_debias_auto = True  # share the prevalence-comparison debias (consistent mechanism)

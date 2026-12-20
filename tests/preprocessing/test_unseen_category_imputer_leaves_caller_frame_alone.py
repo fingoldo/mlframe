@@ -1,9 +1,8 @@
 """`transform` rewrote categories in the caller's own DataFrame, on one branch only.
 
-`out = df.copy(deep=False)` shares blocks with the input, and `out.loc[mask, col] = replacement` writes through
-them. So `imp.transform(X_test)` mutated `X_test`. A caller keeping that frame for a second model, a baseline
-comparison, or an error-analysis join silently got the substituted categories -- and a second `transform` on the
-same frame reported a fallback rate of 0, because the substitution had already been applied.
+`out = df.copy(deep=False)` shares blocks with the input, and `out.loc[mask, col] = replacement` writes through them. So `imp.transform(X_test)` mutated
+`X_test`. A caller keeping that frame for a second model, a baseline comparison, or an error-analysis join silently got the substituted categories -- and a
+second `transform` on the same frame reported a fallback rate of 0, because the substitution had already been applied.
 
 Only `similarity_mode="nearest"` was affected. The `mode` branch two lines below used a whole-column rebind
 (`out[col] = df[col].where(...)`), which is safe, so the two branches of the same loop body disagreed.

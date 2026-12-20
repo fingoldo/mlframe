@@ -1,10 +1,9 @@
 """biz_value test for ``feature_selection.filters.monotonic_deviation_stability_filter``.
 
-The win: a feature whose deviation-from-own-group-baseline genuinely and consistently predicts the target
-sign across every group subsample should be flagged stable, while a feature with no real relationship (pure
-noise, so its apparent sign under any one subsample is a coin flip) should be flagged jumpy/unstable -- this
-is the resampling-robustness check the source writeup used to discard features that "looked informative" on
-one pass but broke down across different entity baskets.
+The win: a feature whose deviation-from-own-group-baseline genuinely and consistently predicts the target sign across every group subsample should be flagged
+stable, while a feature with no real relationship (pure noise, so its apparent sign under any one subsample is a coin flip) should be flagged jumpy/unstable --
+this is the resampling-robustness check the source writeup used to discard features that "looked informative" on one pass but broke down across different entity
+baskets.
 """
 
 from __future__ import annotations
@@ -58,9 +57,8 @@ def test_monotonic_stability_filter_returns_expected_columns():
 def _make_segment_flip_data(seed: int):
     """A feature whose deviation-sign relationship is flipped inside one minority segment.
 
-    Random group subsampling draws groups uniformly across all segments, so most draws still contain a
-    majority of "good" (non-flipped) groups and keep the global sign -- the feature reads as globally stable.
-    The flip only shows up when the check is stratified by the actual segment column.
+    Random group subsampling draws groups uniformly across all segments, so most draws still contain a majority of "good" (non-flipped) groups and keep the global
+    sign -- the feature reads as globally stable. The flip only shows up when the check is stratified by the actual segment column.
     """
     rng = np.random.default_rng(seed)
     n_groups = 200

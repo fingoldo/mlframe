@@ -1,19 +1,13 @@
 """Per-Transform contract tests for the composite-target registry.
 
-A2#20 backed the audit gap: per-transform unit suites were missing -- the
-public contract (fit returns JSON-serialisable dict, forward / inverse are
-shape-preserving, domain_check rejects non-finite, round-trip on training
-data is identity within epsilon) was only verified through
-``CompositeTargetEstimator`` integration. This file exercises every entry in
-``TRANSFORMS_REGISTRY`` against that contract with cheap synthetic data, so
-adding a new transform to the registry without a unit either passes the
-shared contract or fails fast.
+A2#20 backed the audit gap: per-transform unit suites were missing -- the public contract (fit returns JSON-serialisable dict, forward / inverse are
+shape-preserving, domain_check rejects non-finite, round-trip on training data is identity within epsilon) was only verified through
+``CompositeTargetEstimator`` integration. This file exercises every entry in ``TRANSFORMS_REGISTRY`` against that contract with cheap synthetic data, so adding
+a new transform to the registry without a unit either passes the shared contract or fails fast.
 
 Why one file with parametrised tests rather than one file per transform:
-the contract is identical across all 24 entries; per-transform files would
-multiply boilerplate without adding signal. Per-transform behavioural
-asserts (e.g. ``y_quantile_clip`` clips to bounds, ``ratio`` divides by
-base) already exist in the older ``test_composite_*`` files.
+the contract is identical across all 24 entries; per-transform files would multiply boilerplate without adding signal. Per-transform behavioural asserts (e.g.
+``y_quantile_clip`` clips to bounds, ``ratio`` divides by base) already exist in the older ``test_composite_*`` files.
 """
 
 from __future__ import annotations
@@ -64,10 +58,8 @@ def _grid_data(n: int, scale: float, offset: float, seed: int = 0):
     return y, base, base2, groups
 
 
-# Groups is checked FIRST: a transform can be requires_groups=True AND
-# requires_base=False (target_encoding_residual -- the category column carries
-# the signal, no numeric base), in which case it still needs groups and takes
-# base=None.
+# Groups is checked FIRST: a transform can be requires_groups=True AND requires_base=False (target_encoding_residual -- the category column carries the signal, no
+# numeric base), in which case it still needs groups and takes base=None.
 def _call_fit(t, y: np.ndarray, base: np.ndarray, groups: np.ndarray | None = None) -> dict[str, Any]:
     """Call fit."""
     if t.requires_groups:
@@ -104,18 +96,15 @@ def _call_domain(t, y: np.ndarray, base: np.ndarray) -> np.ndarray:
 
 @pytest.mark.parametrize("name", sorted(TRANSFORMS_REGISTRY))
 def test_transform_fit_returns_json_serializable_dict(name: str):
-    """The Transform contract docstring requires ``fit`` to return a
-    JSON-serialisable dict so model state survives pickle / round-trip."""
+    """The Transform contract docstring requires ``fit`` to return a JSON-serialisable dict so model state survives pickle / round-trip."""
     t = TRANSFORMS_REGISTRY[name]
     base = _base_for(name, _BASE, _BASE2)
     domain = _call_domain(t, _Y, base)
     params = _call_fit(t, _Y[domain], base[domain])
     assert isinstance(params, dict)
 
-    # Numpy arrays are not directly JSON-serialisable but Transform contract
-    # allows ndarray-valued params (bin_edges, knots_y, ...). Round-trip
-    # through a thin coercion to numpy -> list so we exercise the same
-    # encoder path used downstream by io.save_mlframe_model.
+    # Numpy arrays are not directly JSON-serialisable but Transform contract allows ndarray-valued params (bin_edges, knots_y, ...). Round-trip through a thin
+    # coercion to numpy -> list so we exercise the same encoder path used downstream by io.save_mlframe_model.
     def _coerce(o):
         """Coerce."""
         if isinstance(o, np.ndarray):
@@ -223,10 +212,8 @@ def test_a_second_batch_round_trips_with_the_first_batchs_params(name: str):
 
 @pytest.mark.parametrize("name", sorted(TRANSFORMS_REGISTRY))
 def test_transform_domain_check_rejects_non_finite(name: str):
-    """The wrapper relies on domain_check to drop NaN / Inf rows. If a
-    transform's domain_check ever returns ``True`` for a non-finite y
-    or base, the inverse path can produce silent NaN outputs that bypass
-    the y_train_median fallback."""
+    """The wrapper relies on domain_check to drop NaN / Inf rows. If a transform's domain_check ever returns ``True`` for a non-finite y or base, the inverse path can
+    produce silent NaN outputs that bypass the y_train_median fallback."""
     t = TRANSFORMS_REGISTRY[name]
     y_with_nan = _Y.copy()
     y_with_nan[0] = np.nan
@@ -234,9 +221,8 @@ def test_transform_domain_check_rejects_non_finite(name: str):
     base_with_nan = _base_for(name, _BASE, _BASE2).copy()
     base_with_nan[2] = np.nan
     domain = _call_domain(t, y_with_nan, base_with_nan)
-    # At minimum rows 0 + 1 must be rejected (non-finite y). For transforms
-    # that require base, row 2 must also be rejected. The unary transforms
-    # do not consume base so they may legitimately keep row 2.
+    # At minimum rows 0 + 1 must be rejected (non-finite y). For transforms that require base, row 2 must also be rejected. The unary transforms do not consume base
+    # so they may legitimately keep row 2.
     assert not domain[0], f"transform={name!r} domain_check accepted NaN y"
     assert not domain[1], f"transform={name!r} domain_check accepted inf y"
     if t.requires_base:
@@ -245,8 +231,7 @@ def test_transform_domain_check_rejects_non_finite(name: str):
 
 @pytest.mark.parametrize("name", sorted(TRANSFORMS_REGISTRY))
 def test_transform_fit_does_not_mutate_inputs(name: str):
-    """``fit`` is contractually pure; mutating y_train / base_train would
-    leak per-target state across the suite's per-target loop."""
+    """``fit`` is contractually pure; mutating y_train / base_train would leak per-target state across the suite's per-target loop."""
     t = TRANSFORMS_REGISTRY[name]
     base = _base_for(name, _BASE, _BASE2)
     domain = _call_domain(t, _Y, base)

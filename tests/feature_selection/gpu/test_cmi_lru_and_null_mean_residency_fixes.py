@@ -1,13 +1,10 @@
 """Regression tests for two mrmr_audit_2026-07-20 gpu_residency.md fixes:
 
-1. (#1) ``info_theory._cmi_cuda._CMI_RESIDENT_CACHE`` was a plain dict cleared WHOLESALE past 16
-   entries, undoing its own re-upload-avoidance on any greedy round touching >16 distinct y/z
-   roles. Fixed to a real OrderedDict LRU (move-to-end on hit, evict only the coldest on
-   overflow), mirroring ``_fe_resident_operands._FE_RESIDENT_OPERANDS``.
-2. (#2) ``gpu.mi_direct_gpu``'s ``return_null_mean=True`` branch (which always disables
-   early-stop, so the permutation loop already runs to completion) did a blocking
-   ``totals.get()[0]`` EVERY iteration. Fixed to stage each iteration's scalar into a resident
-   device buffer and read back once after the loop.
+1. (#1) ``info_theory._cmi_cuda._CMI_RESIDENT_CACHE`` was a plain dict cleared WHOLESALE past 16 entries, undoing its own re-upload-avoidance on any greedy
+   round touching >16 distinct y/z roles. Fixed to a real OrderedDict LRU (move-to-end on hit, evict only the coldest on overflow), mirroring
+   ``_fe_resident_operands._FE_RESIDENT_OPERANDS``.
+2. (#2) ``gpu.mi_direct_gpu``'s ``return_null_mean=True`` branch (which always disables early-stop, so the permutation loop already runs to completion) did a
+   blocking ``totals.get()[0]`` EVERY iteration. Fixed to stage each iteration's scalar into a resident device buffer and read back once after the loop.
 """
 
 from __future__ import annotations
@@ -40,9 +37,8 @@ class TestCmiResidentCacheLru:
     """#1: the resident y/z cache must evict only the single coldest entry, never clear whole."""
 
     def test_overflow_evicts_coldest_only_not_whole_cache(self):
-        """Pushing 17 distinct roles past the 16-entry cap must drop exactly the coldest (first)
-        entry, not every previously-cached entry -- the bug this fix replaces would leave the
-        cache EMPTY the moment a 17th distinct role is touched."""
+        """Pushing 17 distinct roles past the 16-entry cap must drop exactly the coldest (first) entry, not every previously-cached entry -- the bug this fix replaces
+        would leave the cache EMPTY the moment a 17th distinct role is touched."""
         from mlframe.feature_selection.filters.info_theory._cmi_cuda import (
             _CMI_RESIDENT_CACHE,
             _resident_upload,
@@ -63,9 +59,8 @@ class TestCmiResidentCacheLru:
         clear_cmi_resident_cache()
 
     def test_reaccessed_entry_survives_subsequent_overflow(self):
-        """Re-touching an entry (a cache HIT) must move it to the hot end, so a later overflow
-        evicts a genuinely colder entry instead -- the defining LRU behavior a plain dict-with-
-        clear() cannot express."""
+        """Re-touching an entry (a cache HIT) must move it to the hot end, so a later overflow evicts a genuinely colder entry instead -- the defining LRU behavior a plain
+        dict-with-clear() cannot express."""
         from mlframe.feature_selection.filters.info_theory._cmi_cuda import (
             _CMI_RESIDENT_CACHE,
             _resident_upload,
@@ -89,9 +84,8 @@ class TestMiDirectGpuNullMeanBatchedReadback:
     """#2: return_null_mean=True must not pay a blocking D2H per permutation."""
 
     def test_return_null_mean_d2h_ops_do_not_scale_with_npermutations(self):
-        """The number of D2H transfers recorded by residency_audit() must stay roughly constant
-        as npermutations grows (one batched readback), not scale linearly with it (the bug this
-        fix replaces: one ``.get()`` per permutation)."""
+        """The number of D2H transfers recorded by residency_audit() must stay roughly constant as npermutations grows (one batched readback), not scale linearly with it
+        (the bug this fix replaces: one ``.get()`` per permutation)."""
         from mlframe.feature_selection.filters.gpu import mi_direct_gpu
         from mlframe.feature_selection.filters._gpu_strict_fe import residency_audit
 
@@ -112,9 +106,8 @@ class TestMiDirectGpuNullMeanBatchedReadback:
         )
 
     def test_null_mean_and_pvalue_match_unbatched_reference_computation(self):
-        """The batched-readback null mean / nfailed-derived p-value must equal a manual host-side
-        recompute from the SAME per-permutation MI values (sanity: the refactor is a readback-
-        timing change, not a numerical one)."""
+        """The batched-readback null mean / nfailed-derived p-value must equal a manual host-side recompute from the SAME per-permutation MI values (sanity: the refactor
+        is a readback-timing change, not a numerical one)."""
         from mlframe.feature_selection.filters.gpu import mi_direct_gpu
         from mlframe.feature_selection.filters.permutation import _perm_pvalue
 

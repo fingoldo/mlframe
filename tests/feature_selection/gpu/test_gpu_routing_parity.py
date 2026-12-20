@@ -1,9 +1,8 @@
 """Parity: the GPU batched basis router (_gpu_route_bases_batched) must pick the SAME
 orth-polynomial basis per column as the host basis_route_by_signal.
 
-Routing is SELECTION-BEARING (the chosen basis is baked into the EngineeredRecipe), and the GPU basis
-eval is parity-<1e-6 (not bit-identical), so a near-tie between two bases can legitimately flip the
-argmax. This test asserts identical per-column choices on columns where the host decision has a clear
+Routing is SELECTION-BEARING (the chosen basis is baked into the EngineeredRecipe), and the GPU basis eval is parity-<1e-6 (not bit-identical), so a near-tie
+between two bases can legitimately flip the argmax. This test asserts identical per-column choices on columns where the host decision has a clear
 margin (top-2 |corr| gap >= GAP); a flip on a genuine <GAP tie is reported, not failed, since that is the
 exact case the opt-in default (MLFRAME_FE_GPU_ROUTING off) guards. A clean run here is the selection-
 equivalence evidence required before flipping the default to opt-out.

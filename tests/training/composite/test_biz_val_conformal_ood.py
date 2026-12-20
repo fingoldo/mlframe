@@ -1,18 +1,12 @@
-"""Unit + biz_value + cProfile tests for OOD-adaptive Mondrian conformal width and
-the do-not-deploy verdict (feature T2-K).
+"""Unit + biz_value + cProfile tests for OOD-adaptive Mondrian conformal width and the do-not-deploy verdict (feature T2-K).
 
-Mechanism under test (``composite/conformal.py``): a predict-time group that was
-UNSEEN at calibration -- or seen but too small to certify the level -- no longer gets
-the raw pooled ``global`` radius (which under-covers exactly the OOD groups whose
-residual spread exceeds the pooled bulk). Instead it gets an OOD-adaptive radius: a
-conservative group-level conformal upper quantile of the calibration groups' OWN radii
-(``ceil((G+1)(1-alpha))`` order statistic, floored at the pooled radius), MEASURED from
-the between-group dispersion -- no magic constant. Every such row is flagged
-low-confidence (``return_ood=True`` mask); the fraction is surfaced in ``runtime_stats_``
-and via ``mondrian_ood_summary``. The per-SEEN-CERTIFIED-group path is bit-identical.
+Mechanism under test (``composite/conformal.py``): a predict-time group that was UNSEEN at calibration -- or seen but too small to certify the level -- no
+longer gets the raw pooled ``global`` radius (which under-covers exactly the OOD groups whose residual spread exceeds the pooled bulk). Instead it gets an
+OOD-adaptive radius: a conservative group-level conformal upper quantile of the calibration groups' OWN radii (``ceil((G+1)(1-alpha))`` order statistic, floored
+at the pooled radius), MEASURED from the between-group dispersion -- no magic constant. Every such row is flagged low-confidence (``return_ood=True`` mask); the
+fraction is surfaced in ``runtime_stats_`` and via ``mondrian_ood_summary``. The per-SEEN-CERTIFIED-group path is bit-identical.
 
-cProfile (calibrate + predict, 200k rows / 500 groups, 2 alphas; see
-``_profile_mondrian_ood``): calibrate wall ~106ms, predict wall ~31ms. Top hotspots by
+cProfile (calibrate + predict, 200k rows / 500 groups, 2 alphas; see ``_profile_mondrian_ood``): calibrate wall ~106ms, predict wall ~31ms. Top hotspots by
 tottime are all PRE-EXISTING grouping cost, not the OOD additions:
   1. ``numpy.ndarray.argsort`` (~0.11s) -- the CPX29 factorize+stable-argsort grouping.
   2. ``conformal_quantile`` sort (3012 calls) -- the per-group radius quantiles.
@@ -38,9 +32,8 @@ from mlframe.training.composite.conformal import conformal_quantile
 
 
 class _Stub:
-    """Minimal CompositeTargetEstimator surface the conformal functions read: an
-    ``estimator_`` flag, a ``predict`` returning zeros (so residual == y_cal and the
-    band is symmetric ``+/- radius``), and a mutable ``runtime_stats_`` dict."""
+    """Minimal CompositeTargetEstimator surface the conformal functions read: an ``estimator_`` flag, a ``predict`` returning zeros (so residual == y_cal and the band
+    is symmetric ``+/- radius``), and a mutable ``runtime_stats_`` dict."""
 
     def __init__(self) -> None:
         self.estimator_ = object()
@@ -59,8 +52,7 @@ def _cal_stub(y_cal, groups_cal, alpha):
 
 
 def _grouped(rng, spec, prefix):
-    """Build (y, groups) where ``spec`` is a list of (sigma, n_rows); residuals are
-    N(0, sigma) per group and the point prediction is 0, so the group's own radius
+    """Build (y, groups) where ``spec`` is a list of (sigma, n_rows); residuals are N(0, sigma) per group and the point prediction is 0, so the group's own radius
     is directly its |residual| quantile."""
     ys, gs = [], []
     for i, (sigma, n) in enumerate(spec):
@@ -70,14 +62,12 @@ def _grouped(rng, spec, prefix):
 
 
 # --------------------------------------------------------------------------- #
-# Seen-group bit-identity: the OOD change must not touch the certified path.
-# --------------------------------------------------------------------------- #
+# Seen-group bit-identity: the OOD change must not touch the certified path. --------------------------------------------------------------------------- #
 class TestSeenGroupBitIdentity:
     """Groups tests covering seen group bit identity."""
     def test_stored_seen_radius_equals_reference_quantile(self) -> None:
-        # The stored per-group radius for a CERTIFIED group must be exactly the
-        # independent split-conformal reference. This assertion FAILS if the seen
-        # path is ever changed to inflate / route through the OOD fallback.
+        # The stored per-group radius for a CERTIFIED group must be exactly the independent split-conformal reference. This assertion FAILS if the seen path is ever
+        # changed to inflate / route through the OOD fallback.
         """Stored seen radius equals reference quantile."""
         rng = np.random.default_rng(0)
         y, g = _grouped(rng, [(0.7, 500), (2.5, 500), (1.2, 500)], "cal")
@@ -91,8 +81,7 @@ class TestSeenGroupBitIdentity:
             assert table[lab] != st._mondrian_ood_[round(alpha, 6)] or ref == st._mondrian_ood_[round(alpha, 6)]
 
     def test_predict_seen_radius_bit_identical_across_ood_toggle(self) -> None:
-        # Flipping the OOD gate must leave the applied radius on a SEEN certified
-        # group bit-identical (only unseen / uncertifiable rows may change).
+        # Flipping the OOD gate must leave the applied radius on a SEEN certified group bit-identical (only unseen / uncertifiable rows may change).
         """Predict seen radius bit identical across ood toggle."""
         rng = np.random.default_rng(1)
         y, g = _grouped(rng, [(0.6, 600), (3.0, 600)], "cal")
@@ -111,8 +100,7 @@ class TestSeenGroupBitIdentity:
         assert applied[0] == table["cal0"] and applied[-1] == table["cal1"]
 
 
-# --------------------------------------------------------------------------- #
-# OOD unseen + too-small routing and the low-confidence flag.
+# --------------------------------------------------------------------------- # OOD unseen + too-small routing and the low-confidence flag.
 # --------------------------------------------------------------------------- #
 class TestOODRouting:
     """Groups tests covering o o d routing."""
@@ -139,9 +127,8 @@ class TestOODRouting:
         assert flag.all(), "every unseen row must be flagged OOD"
 
     def test_too_small_group_stored_global_but_predicts_inflated(self) -> None:
-        # A 2-row group cannot certify alpha=0.1 -> its STORED radius stays the pooled
-        # global (bit-identical), but at PREDICT time it routes to the OOD inflation
-        # and is flagged. Regression: too-small groups must fall back WITH inflation.
+        # A 2-row group cannot certify alpha=0.1 -> its STORED radius stays the pooled global (bit-identical), but at PREDICT time it routes to the OOD inflation and is
+        # flagged. Regression: too-small groups must fall back WITH inflation.
         """Too small group stored global but predicts inflated."""
         rng = np.random.default_rng(2)
         spec = [(0.6, 180)] * 15 + [(2.8, 180)] * 5 + [(1.0, 2)]  # last = tiny
@@ -197,8 +184,7 @@ class TestOODRouting:
         assert any("global radius" in str(w.message) for w in rec)
 
 
-# --------------------------------------------------------------------------- #
-# Degenerate cases.
+# --------------------------------------------------------------------------- # Degenerate cases.
 # --------------------------------------------------------------------------- #
 class TestDegenerate:
     """Groups tests covering degenerate."""
@@ -243,8 +229,7 @@ class TestDegenerate:
         assert s == {"n_rows": 0, "n_ood": 0, "fraction_ood": 0.0}
 
 
-# --------------------------------------------------------------------------- #
-# Verdict accessor + runtime_stats_ aggregate.
+# --------------------------------------------------------------------------- # Verdict accessor + runtime_stats_ aggregate.
 # --------------------------------------------------------------------------- #
 class TestVerdictAccessor:
     """Groups tests covering verdict accessor."""
@@ -283,8 +268,7 @@ class TestVerdictAccessor:
             conf.predict_interval_mondrian(st, np.arange(1), np.array(["a"], dtype=object), 0.1)
 
 
-# --------------------------------------------------------------------------- #
-# biz_value: OOD-adaptive covers unseen groups; legacy global under-covers.
+# --------------------------------------------------------------------------- # biz_value: OOD-adaptive covers unseen groups; legacy global under-covers.
 # --------------------------------------------------------------------------- #
 class TestBizValueOODCoverage:
     """Groups tests covering biz value o o d coverage."""
@@ -320,12 +304,10 @@ class TestBizValueOODCoverage:
         return cov_ood, cov_legacy, width_seen_on, width_seen_off
 
     def test_biz_val_mondrian_ood_covers_unseen_while_global_undercovers(self) -> None:
-        """OOD-adaptive width reaches >= 1-alpha on UNSEEN (larger-spread) groups
-        while the legacy raw-global fallback UNDER-covers the very same rows.
+        """OOD-adaptive width reaches >= 1-alpha on UNSEEN (larger-spread) groups while the legacy raw-global fallback UNDER-covers the very same rows.
 
         Measured (4 seeds): cov_ood 0.96-0.97, cov_legacy 0.68-0.74, delta ~0.23-0.28.
-        Floors set with margin. Seen-group width must be IDENTICAL across the gate
-        (the OOD change must not blow up seen intervals)."""
+        Floors set with margin. Seen-group width must be IDENTICAL across the gate (the OOD change must not blow up seen intervals)."""
         oods, legs = [], []
         for seed in range(4):
             cov_ood, cov_legacy, w_on, w_off = self._run(seed)
@@ -341,8 +323,7 @@ class TestBizValueOODCoverage:
 
 
 # --------------------------------------------------------------------------- #
-# Integration: the real estimator binds return_ood + the verdict accessors.
-# --------------------------------------------------------------------------- #
+# Integration: the real estimator binds return_ood + the verdict accessors. --------------------------------------------------------------------------- #
 class TestRealEstimatorIntegration:
     """Groups tests covering real estimator integration."""
     def test_real_estimator_return_ood_and_runtime_stats(self) -> None:

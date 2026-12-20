@@ -1,7 +1,6 @@
-"""METRICS-14 (2026-08-05 audit): ``_multiclass_metrics``'s inline log-loss must warn (with the count) when
-it silently drops out-of-range ``y_true`` labels, matching the package's established pattern (e.g.
-``fast_mape_mean``, ``fast_rmspe``) of surfacing a dropped-row count via a rate-limited RuntimeWarning
-instead of dropping rows with no trace.
+"""METRICS-14 (2026-08-05 audit): ``_multiclass_metrics``'s inline log-loss must warn (with the count) when it silently drops out-of-range ``y_true`` labels,
+matching the package's established pattern (e.g. ``fast_mape_mean``, ``fast_rmspe``) of surfacing a dropped-row count via a rate-limited RuntimeWarning instead
+of dropping rows with no trace.
 """
 
 from __future__ import annotations

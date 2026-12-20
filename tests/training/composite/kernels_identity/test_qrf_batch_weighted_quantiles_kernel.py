@@ -1,10 +1,8 @@
 """Regression sensor for the QRF batched weighted-quantile prange kernel.
 
-``_LeafResidualForest.predict_quantile`` originally inverted the conditional ECDF one query
-row at a time in Python (mask-nonzero -> ``np.argsort`` -> ``np.cumsum`` -> ``np.interp`` per
-row). ``_batch_weighted_quantiles_kernel`` replaces that with a single njit(parallel) pass
-over the dense membership batch. These tests pin (1) the kernel exists and is wired into the
-predict path and (2) the kernel output is numerically identical (within FP reduction-order
+``_LeafResidualForest.predict_quantile`` originally inverted the conditional ECDF one query row at a time in Python (mask-nonzero -> ``np.argsort`` ->
+``np.cumsum`` -> ``np.interp`` per row). ``_batch_weighted_quantiles_kernel`` replaces that with a single njit(parallel) pass over the dense membership batch.
+These tests pin (1) the kernel exists and is wired into the predict path and (2) the kernel output is numerically identical (within FP reduction-order
 tolerance) to the Python per-row path it replaced, including the all-zero-weight NaN row.
 """
 

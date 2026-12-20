@@ -1,8 +1,7 @@
 """Before/after wall-clock benchmarks for the njit/vectorization fixes.
 
-Each section times the OLD (frozen reference copy of the pre-fix implementation) against the NEW (current
-shipped) code path at a realistic scale, and asserts the equivalence already proven by the paired pytest
-tests (this file focuses on the numbers, not exhaustive correctness coverage).
+Each section times the OLD (frozen reference copy of the pre-fix implementation) against the NEW (current shipped) code path at a realistic scale, and asserts
+the equivalence already proven by the paired pytest tests (this file focuses on the numbers, not exhaustive correctness coverage).
 
 Run: ``python -m mlframe.feature_selection._benchmarks.bench_wave11_category3_njit_fixes``
 """

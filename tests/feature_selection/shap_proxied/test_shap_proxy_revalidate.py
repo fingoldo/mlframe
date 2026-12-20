@@ -1,8 +1,7 @@
 """Tests for honest re-validation, the proxy-trust guard, and the importance-top-k ablation.
 
-These exercise the guards that turn the cheap proxy into a defensible selector: a disjoint-holdout
-honest retrain (winner's curse), a measured proxy-vs-honest fidelity report, and the unique-value
-gate vs plain SHAP importance.
+These exercise the guards that turn the cheap proxy into a defensible selector: a disjoint-holdout honest retrain (winner's curse), a measured proxy-vs-honest
+fidelity report, and the unique-value gate vs plain SHAP importance.
 """
 
 from __future__ import annotations
@@ -178,8 +177,7 @@ def _refine_planted_redundant(n=600, n_red=4, seed=0):
 
 
 def _refine_planted_groups():
-    """``member_groups`` for the planted-redundant fixture: cols 0 + 3..6 form ONE multi-cluster
-    (the redundancy cluster), cols 1, 2, 7..12 are singletons."""
+    """``member_groups`` for the planted-redundant fixture: cols 0 + 3..6 form ONE multi-cluster (the redundancy cluster), cols 1, 2, 7..12 are singletons."""
     return [[0, 3, 4, 5, 6], [1], [2], [7], [8], [9], [10], [11], [12]]
 
 
@@ -190,10 +188,9 @@ def test_within_cluster_refine_collapses_redundant_in_fewer_fits():
     Fit count is measured via a fresh ``HonestLossCache`` per call -- ``misses + hits`` equals every
     invocation of ``_honest_loss`` along the refine path (the inner cache is consulted on every fit).
 
-    Stage 1 is gated on ``>= min_multi_clusters`` multi-member groups; this test uses
-    ``min_multi_clusters=1`` to exercise the cluster-collapse path with a single-multi-cluster fixture
-    (the cluster-aware mechanic itself). The companion ``..._gate_preserves_collapse_with_enough_clusters``
-    test exercises the DEFAULT threshold on a 3-multi-cluster fixture."""
+    Stage 1 is gated on ``>= min_multi_clusters`` multi-member groups; this test uses ``min_multi_clusters=1`` to exercise the cluster-collapse path with a
+    single-multi-cluster fixture (the cluster-aware mechanic itself). The companion ``..._gate_preserves_collapse_with_enough_clusters`` test exercises the DEFAULT
+    threshold on a 3-multi-cluster fixture."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import HonestLossCache, within_cluster_refine
 
     X, y = _refine_planted_redundant(seed=0)
@@ -249,9 +246,8 @@ def test_within_cluster_refine_collapses_redundant_in_fewer_fits():
 
 
 def test_within_cluster_refine_equivalent_to_legacy_when_no_safe_multi_drop():
-    """When every member is informative (no safe drop), multi-drop refine must produce the SAME
-    output as legacy (no behavior change for the non-redundant case). The early-exit "no single drop
-    helps" branch fires before multi-drop, preserving identity."""
+    """When every member is informative (no safe drop), multi-drop refine must produce the SAME output as legacy (no behavior change for the non-redundant case). The
+    early-exit "no single drop helps" branch fires before multi-drop, preserving identity."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import within_cluster_refine
 
     rng = np.random.default_rng(1)
@@ -322,12 +318,10 @@ def test_within_cluster_refine_gates_stage1_on_low_redundancy():
     """When the selected unit set has < ``min_multi_clusters`` multi-member groups, refine must SKIP
     stage-1 cluster collapse and route directly to stage-2 legacy greedy.
 
-    On essentially-clean (no-redundancy) data the proxy still picks a tiny pseudo-cluster from spurious
-    correlations; firing stage-1 on it wastes k+1 fits for an unhelpful collapse and routes the same
-    columns into stage-2 unchanged. This regressed wall-clock at 2k-clean vs the pre-iter7 baseline.
+    On essentially-clean (no-redundancy) data the proxy still picks a tiny pseudo-cluster from spurious correlations; firing stage-1 on it wastes k+1 fits for an
+    unhelpful collapse and routes the same columns into stage-2 unchanged. This regressed wall-clock at 2k-clean vs the pre-iter7 baseline.
 
-    Verified by routing: when stage-1 is gated off, the function takes the SAME path as
-    ``member_groups=None`` (legacy), so the fit count must match exactly."""
+    Verified by routing: when stage-1 is gated off, the function takes the SAME path as ``member_groups=None`` (legacy), so the fit count must match exactly."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import HonestLossCache, within_cluster_refine
 
     # All-informative data with no redundancy: legacy refine fires its early-exit (no single drop
@@ -394,9 +388,8 @@ def test_within_cluster_refine_gates_stage1_on_low_redundancy():
 
 
 def test_within_cluster_refine_gate_preserves_collapse_with_enough_clusters():
-    """The gate must NOT block stage-1 when there are >= min_multi_clusters multi-member groups
-    (the cluster-rich case that wins). Build 3 redundancy clusters and verify stage-1 fires
-    (fit count > legacy single-drop)."""
+    """The gate must NOT block stage-1 when there are >= min_multi_clusters multi-member groups (the cluster-rich case that wins). Build 3 redundancy clusters and
+    verify stage-1 fires (fit count > legacy single-drop)."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import HonestLossCache, within_cluster_refine
 
     rng = np.random.default_rng(11)
@@ -434,11 +427,9 @@ def test_within_cluster_refine_gate_preserves_collapse_with_enough_clusters():
     )
     fits_legacy = cache_legacy.misses + cache_legacy.hits
 
-    # Stage-1 collapse must shrink the column count BELOW legacy greedy alone could on its own (the
-    # net win is the canonical 4.7x at 5k-clean).
+    # Stage-1 collapse must shrink the column count BELOW legacy greedy alone could on its own (the net win is the canonical 4.7x at 5k-clean).
     assert len(refined) <= 6, f"stage-1 collapse should drop most duplicates; got {len(refined)} cols"
-    # Stage-1 collapse strictly REDUCES total fits vs legacy single-drop greedy because each
-    # collapse skips a full single-drop round (n_features fits each).
+    # Stage-1 collapse strictly REDUCES total fits vs legacy single-drop greedy because each collapse skips a full single-drop round (n_features fits each).
     assert fits_with_stage1 < fits_legacy, f"stage-1 fits {fits_with_stage1} not < legacy {fits_legacy}"
 
 
@@ -512,9 +503,8 @@ def test_try_cap_n_estimators_sets_first_recognised_param_only():
 
 
 def test_within_cluster_refine_cap_namespaces_cache_entries():
-    """The cap puts entries into a distinct cache namespace (template_id != None), so the same
-    ``(cols, seed=None)`` retrain at the FULL template vs the CAPPED template is two cache slots --
-    a final full-template re-eval of the winner CANNOT be served by a capped-template entry."""
+    """The cap puts entries into a distinct cache namespace (template_id != None), so the same ``(cols, seed=None)`` retrain at the FULL template vs the CAPPED
+    template is two cache slots -- a final full-template re-eval of the winner CANNOT be served by a capped-template entry."""
     from sklearn.ensemble import GradientBoostingClassifier
 
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import HonestLossCache, _honest_loss
@@ -556,10 +546,9 @@ def test_within_cluster_refine_cap_namespaces_cache_entries():
 
 
 def test_within_cluster_refine_cap_keeps_redundancy_decisions():
-    """With ``refine_n_estimators`` set (capped booster), refine still keeps the unique informatives
-    and drops most redundant duplicates -- the relative ranking is preserved. The CHOSEN subset is the
-    user-visible business value here; exact identity to the uncapped path isn't required (the cap is a
-    speed/quality trade-off), only that the informatives survive and the duplicates collapse.
+    """With ``refine_n_estimators`` set (capped booster), refine still keeps the unique informatives and drops most redundant duplicates -- the relative ranking is
+    preserved. The CHOSEN subset is the user-visible business value here; exact identity to the uncapped path isn't required (the cap is a speed/quality trade-off),
+    only that the informatives survive and the duplicates collapse.
 
     Uses a tree booster (the cap is a no-op for the linear model used elsewhere in this file)."""
     from sklearn.ensemble import GradientBoostingClassifier
@@ -603,9 +592,8 @@ def test_within_cluster_refine_cap_keeps_redundancy_decisions():
 
 
 def test_shap_proxied_fs_records_honest_loss_full_for_refined_subset():
-    """End-to-end: the report's ``within_cluster_refine`` block exposes a ``honest_loss_full`` measured
-    at the FULL template (uncapped) for the chosen refined subset, so downstream consumers see a value
-    consistent with the surrounding guards' booster size."""
+    """End-to-end: the report's ``within_cluster_refine`` block exposes a ``honest_loss_full`` measured at the FULL template (uncapped) for the chosen refined subset,
+    so downstream consumers see a value consistent with the surrounding guards' booster size."""
     pytest = __import__("pytest")
     pytest.importorskip("xgboost")
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
@@ -643,10 +631,9 @@ def test_shap_proxied_fs_records_honest_loss_full_for_refined_subset():
 
 
 def test_permutation_importance_ranking_is_deterministic_across_calls():
-    """``_permutation_importance_ranking`` with the same ``seed`` must return BYTE-IDENTICAL importance
-    vectors across separate calls -- the function is the basis of ``within_cluster_refine``'s drop
-    ranking and a non-deterministic ranking would silently change which members are dropped under
-    n_jobs=1 (the same seed should reproduce the same refined subset)."""
+    """``_permutation_importance_ranking`` with the same ``seed`` must return BYTE-IDENTICAL importance vectors across separate calls -- the function is the basis of
+    ``within_cluster_refine``'s drop ranking and a non-deterministic ranking would silently change which members are dropped under n_jobs=1 (the same seed should
+    reproduce the same refined subset)."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import _permutation_importance_ranking
 
     rng = np.random.default_rng(0)
@@ -670,14 +657,12 @@ def test_permutation_importance_ranking_is_deterministic_across_calls():
 
 
 def test_within_cluster_refine_batch_drop_falls_back_to_single_drop_when_all_essential():
-    """When every member is informative (no individually-safe drop exists), the batch-drop path must
-    NOT delete essentials. The iter11 algorithm starts with ``batch_size = max(n_safe, 1)`` and halves
-    on rejection; with all-essential data the first attempt drops the single least-important member
-    and the retrain rejects it -> the loop exits, keeping every column. This matches legacy single-drop
-    greedy's behaviour on the same input (the canonical "no safe drop" fall-through).
+    """When every member is informative (no individually-safe drop exists), the batch-drop path must NOT delete essentials. The iter11 algorithm starts with
+    ``batch_size = max(n_safe, 1)`` and halves on rejection; with all-essential data the first attempt drops the single least-important member and the retrain
+    rejects it -> the loop exits, keeping every column. This matches legacy single-drop greedy's behaviour on the same input (the canonical "no safe drop"
+    fall-through).
 
-    Verified by: refined == cols (no drops) AND a separate legacy run on the same input also returns
-    every column. This is the iter11 fallback guarantee."""
+    Verified by: refined == cols (no drops) AND a separate legacy run on the same input also returns every column. This is the iter11 fallback guarantee."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import within_cluster_refine
 
     rng = np.random.default_rng(2)
@@ -702,15 +687,12 @@ def test_within_cluster_refine_batch_drop_falls_back_to_single_drop_when_all_ess
 
 
 def test_within_cluster_refine_batch_drop_strictly_fewer_fits_on_redundant_data():
-    """iter11 batch-drop must produce STRICTLY FEWER honest retrains than the legacy O(k) per-round
-    trial fits on a redundancy-heavy union -- the speedup is the headline win. We measure cache
-    invocations (every honest retrain goes through ``_honest_loss``, hence the cache); the
-    permutation-importance ranking pass is OUTSIDE the cache (one direct fit + k cheap predicts), so a
-    decrease in cache events is the batch-drop saving.
+    """iter11 batch-drop must produce STRICTLY FEWER honest retrains than the legacy O(k) per-round trial fits on a redundancy-heavy union -- the speedup is the
+    headline win. We measure cache invocations (every honest retrain goes through ``_honest_loss``, hence the cache); the permutation-importance ranking pass is
+    OUTSIDE the cache (one direct fit + k cheap predicts), so a decrease in cache events is the batch-drop saving.
 
-    The baseline is the legacy refine pre-iter11 -- captured here by ``member_groups=None`` (legacy
-    pure greedy-backward, no stage-1 cluster collapse, no batch-drop) so the comparison isolates the
-    stage-2 algorithm change."""
+    The baseline is the legacy refine pre-iter11 -- captured here by ``member_groups=None`` (legacy pure greedy-backward, no stage-1 cluster collapse, no
+    batch-drop) so the comparison isolates the stage-2 algorithm change."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import HonestLossCache, within_cluster_refine
 
     X, y = _refine_planted_redundant(seed=3, n_red=4)  # 13 cols total, 4 are duplicates of col 0
@@ -725,8 +707,7 @@ def test_within_cluster_refine_batch_drop_strictly_fewer_fits_on_redundant_data(
     )
     fits_new = cache_new.misses + cache_new.hits
 
-    # Both must still drop the redundant duplicates (the unique informatives + at least one of the
-    # redundancy-cluster members survive).
+    # Both must still drop the redundant duplicates (the unique informatives + at least one of the redundancy-cluster members survive).
     assert {1, 2}.issubset(set(r_new)), f"batch-drop refine dropped informatives: {r_new}"
     assert any(c in (0, 3, 4, 5, 6) for c in r_new), f"batch-drop refine dropped cluster: {r_new}"
 
@@ -734,9 +715,8 @@ def test_within_cluster_refine_batch_drop_strictly_fewer_fits_on_redundant_data(
     n_cluster_kept = sum(1 for c in r_new if c in (0, 3, 4, 5, 6))
     assert n_cluster_kept < 5, f"batch-drop refine kept ALL redundancy members: {r_new}"
 
-    # The honest-retrain count is bounded by O(log k) batched retrains per ranking round + at most
-    # ``rounds`` ranking rounds. For a 13-col input the legacy upper bound is O(k^2) = 169 cache
-    # events; iter11 must be a fraction of that.
+    # The honest-retrain count is bounded by O(log k) batched retrains per ranking round + at most ``rounds`` ranking rounds. For a 13-col input the legacy upper
+    # bound is O(k^2) = 169 cache events; iter11 must be a fraction of that.
     assert fits_new <= 30, f"iter11 refine ran {fits_new} cache events; expected far fewer than O(k^2)"
 
 
@@ -744,11 +724,10 @@ def test_within_cluster_refine_batch_drop_strictly_fewer_fits_on_redundant_data(
 
 
 def test_stratified_anchor_sampler_overweights_high_f_columns():
-    """The F-score-weighted anchor sampler must pick high-F columns MORE OFTEN than a uniform sampler
-    on a fixture with a clear F-score gradient. We measure the empirical pick frequency over many
-    draws and assert the high-F end of the score gradient is over-represented under weights and not
-    under uniform. The 20% uniform tail is intentional headroom for low-F columns so we don't assert
-    "low-F is never picked"; we assert the HIGH-F end gets >= 1.5x its uniform-baseline frequency."""
+    """The F-score-weighted anchor sampler must pick high-F columns MORE OFTEN than a uniform sampler on a fixture with a clear F-score gradient. We measure the
+    empirical pick frequency over many draws and assert the high-F end of the score gradient is over-represented under weights and not under uniform. The 20%
+    uniform tail is intentional headroom for low-F columns so we don't assert "low-F is never picked"; we assert the HIGH-F end gets >= 1.5x its uniform-baseline
+    frequency."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import _sample_anchor_subsets
 
     n_features = 50
@@ -783,13 +762,10 @@ def test_stratified_anchor_sampler_overweights_high_f_columns():
 
 
 def test_softmax_weights_auto_temperature_is_scale_invariant():
-    """Regression for iter97: ``_softmax_weights`` must keep the softmax entropy bounded regardless
-    of input score magnitude. A length-N vector with std=40 (raw F-scores on a real cohort) MUST give
-    roughly the same effective sample size as the same vector divided by 40 (z-scored). Before iter97
-    the default ``temperature=1.0`` collapsed raw F-scores to a near-one-hot distribution (ESS ~1.1),
-    making the stratified anchor sampler draw essentially identical anchors and killing the
-    trust-guard Spearman signal at iter14's width=6000 biz_val regime (dropped to 0.55 from a
-    measured 0.88)."""
+    """Regression for iter97: ``_softmax_weights`` must keep the softmax entropy bounded regardless of input score magnitude. A length-N vector with std=40 (raw
+    F-scores on a real cohort) MUST give roughly the same effective sample size as the same vector divided by 40 (z-scored). Before iter97 the default
+    ``temperature=1.0`` collapsed raw F-scores to a near-one-hot distribution (ESS ~1.1), making the stratified anchor sampler draw essentially identical anchors
+    and killing the trust-guard Spearman signal at iter14's width=6000 biz_val regime (dropped to 0.55 from a measured 0.88)."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import _softmax_weights
 
     rng = np.random.default_rng(0)
@@ -810,10 +786,9 @@ def test_softmax_weights_auto_temperature_is_scale_invariant():
 
 
 def test_stratified_anchor_sampler_falls_back_to_uniform_when_weights_none():
-    """When ``weights=None`` the sampler MUST match the legacy (now ``cardinality_dist='uniform'``)
-    sampler bit-for-bit (same RNG state -> same anchor list). This is the safety net: non-two-stage
-    prefilter paths see no F-scores, so the trust guard degrades to legacy behaviour with zero risk
-    of a sampler-induced regression."""
+    """When ``weights=None`` the sampler MUST match the legacy (now ``cardinality_dist='uniform'``) sampler bit-for-bit (same RNG state -> same anchor list). This is
+    the safety net: non-two-stage prefilter paths see no F-scores, so the trust guard degrades to legacy behaviour with zero risk of a sampler-induced
+    regression."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import _sample_anchor_subsets
 
     n_features = 30
@@ -851,9 +826,8 @@ def test_uniform_cardinality_matches_legacy_rngs_bit_for_bit():
 
 
 def test_zipf_cardinality_prior_is_small_k_heavy():
-    """The iter15 Zipf cardinality prior MUST place more mass on small k than the uniform prior over
-    the same range -- this is the structural premise of the lift. Asserts mean-k under Zipf is
-    materially smaller than mean-k under uniform on a wide range ([1, 50])."""
+    """The iter15 Zipf cardinality prior MUST place more mass on small k than the uniform prior over the same range -- this is the structural premise of the lift.
+    Asserts mean-k under Zipf is materially smaller than mean-k under uniform on a wide range ([1, 50])."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import _sample_anchor_subsets
 
     n_features, n_anchors = 200, 400
@@ -873,10 +847,8 @@ def test_zipf_cardinality_prior_is_small_k_heavy():
 
 
 def test_zipf_alpha_zero_is_uniform_over_k():
-    """``zipf_alpha=0`` MUST degenerate the Zipf prior to a uniform-over-k distribution (P(k) ∝ 1
-    for every k); the mean-k under alpha=0 over a wide range should match the uniform mean within
-    sample noise. This is the tuning safety net: a future caller asking for alpha=0 gets uniform,
-    not a NaN-out."""
+    """``zipf_alpha=0`` MUST degenerate the Zipf prior to a uniform-over-k distribution (P(k) ∝ 1 for every k); the mean-k under alpha=0 over a wide range should match
+    the uniform mean within sample noise. This is the tuning safety net: a future caller asking for alpha=0 gets uniform, not a NaN-out."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import _zipf_card_probs
 
     probs = _zipf_card_probs(1, 50, alpha=0.0)
@@ -885,11 +857,9 @@ def test_zipf_alpha_zero_is_uniform_over_k():
 
 
 def test_proxy_trust_guard_records_cardinality_dist():
-    """The trust-guard report MUST expose ``anchor_cardinality_dist`` so downstream consumers can see
-    whether the iter15 Zipf prior was active or the legacy uniform mode was selected. Default after
-    iter15's honest-negative bench is ``'uniform'`` (Zipf regressed Spearman across all alpha values
-    on the iter14 width=6000 regime). Pairs with the long-standing ``anchor_sampling`` field that
-    tracks the F-score stratification mode."""
+    """The trust-guard report MUST expose ``anchor_cardinality_dist`` so downstream consumers can see whether the iter15 Zipf prior was active or the legacy uniform
+    mode was selected. Default after iter15's honest-negative bench is ``'uniform'`` (Zipf regressed Spearman across all alpha values on the iter14 width=6000
+    regime). Pairs with the long-standing ``anchor_sampling`` field that tracks the F-score stratification mode."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import proxy_trust_guard
 
     rng = np.random.default_rng(0)
@@ -929,8 +899,7 @@ def test_proxy_trust_guard_records_cardinality_dist():
 
 
 def test_sample_anchor_subsets_rejects_unknown_cardinality_dist():
-    """A typo'd ``cardinality_dist`` MUST raise ValueError -- silent fallback would mask a caller's
-    intent and ship the wrong prior."""
+    """A typo'd ``cardinality_dist`` MUST raise ValueError -- silent fallback would mask a caller's intent and ship the wrong prior."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import _sample_anchor_subsets
 
     with pytest.raises(ValueError, match="cardinality_dist"):
@@ -938,9 +907,8 @@ def test_sample_anchor_subsets_rejects_unknown_cardinality_dist():
 
 
 def test_proxy_trust_guard_records_anchor_sampling_mode():
-    """The trust-guard report must expose ``anchor_sampling`` so downstream consumers can see when
-    the F-score prior was active. With ``unit_f_scores=None`` it stays ``'uniform'``; with a vector it
-    flips to ``'stratified'`` AND records the uniform-tail fraction."""
+    """The trust-guard report must expose ``anchor_sampling`` so downstream consumers can see when the F-score prior was active. With ``unit_f_scores=None`` it stays
+    ``'uniform'``; with a vector it flips to ``'stratified'`` AND records the uniform-tail fraction."""
     from sklearn.linear_model import LinearRegression
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import proxy_trust_guard
 
@@ -980,9 +948,8 @@ def test_proxy_trust_guard_records_anchor_sampling_mode():
 
 
 def test_proxy_trust_guard_degrades_to_uniform_on_misaligned_weights():
-    """A wrong-length ``unit_f_scores`` vector must NOT crash the guard; it logs a warning and the
-    report records ``anchor_sampling='uniform'``. Defends the wide-data path where a future caller
-    might pass a vector in original space instead of unit space by accident."""
+    """A wrong-length ``unit_f_scores`` vector must NOT crash the guard; it logs a warning and the report records ``anchor_sampling='uniform'``. Defends the wide-data
+    path where a future caller might pass a vector in original space instead of unit space by accident."""
     from sklearn.linear_model import LinearRegression
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import proxy_trust_guard
 
@@ -1015,12 +982,10 @@ def test_proxy_trust_guard_degrades_to_uniform_on_misaligned_weights():
 
 
 def test_proxy_fidelity_score_is_weighted_composite_of_spearman_and_recall():
-    """Iter16+iter17 composite metric: ``proxy_fidelity_score = w_spearman * max(0, spearman) +
-    w_recall * recall_at_k`` with weights normalised to sum to 1. The report MUST expose the
-    composite + the normalised weights + the metric name that gated ``trustworthy`` so downstream
-    consumers can audit the gate decision without recomputing. Iter17 calibrated the default to
-    (0.6, 0.4) -- see ``test_iter17_fidelity_weights_default_is_calibrated_value`` for the sentinel
-    that locks the value."""
+    """Iter16+iter17 composite metric: ``proxy_fidelity_score = w_spearman * max(0, spearman) + w_recall * recall_at_k`` with weights normalised to sum to 1. The
+    report MUST expose the composite + the normalised weights + the metric name that gated ``trustworthy`` so downstream consumers can audit the gate decision
+    without recomputing. Iter17 calibrated the default to (0.6, 0.4) -- see ``test_iter17_fidelity_weights_default_is_calibrated_value`` for the sentinel that locks
+    the value."""
     from sklearn.linear_model import LinearRegression
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import proxy_trust_guard
 
@@ -1062,15 +1027,13 @@ def test_proxy_fidelity_score_is_weighted_composite_of_spearman_and_recall():
 
 
 def test_iter17_fidelity_weights_default_is_calibrated_value():
-    """Iter17 regression sentinel: pin the calibrated default ``fidelity_weights=(0.6, 0.4)`` so a
-    future change to the module-level default is deliberate (test must be updated together with the
-    default). Calibrated by ``_benchmarks/calib_iter17_fidelity_weights.py`` against recovery rate
-    across 5 regimes (additive high-SNR, redundancy-heavy, interaction order-2, xor, noise-heavy):
+    """Iter17 regression sentinel: pin the calibrated default ``fidelity_weights=(0.6, 0.4)`` so a future change to the module-level default is deliberate (test must
+    be updated together with the default). Calibrated by ``_benchmarks/calib_iter17_fidelity_weights.py`` against recovery rate across 5 regimes (additive high-SNR,
+    redundancy-heavy, interaction order-2, xor, noise-heavy):
     corr(spearman, recovery_rate)=0.93 vs corr(recall@k, recovery_rate)=0.55, rounded to (0.6, 0.4).
 
-    Also pins the facade-level default ``ShapProxiedFS.trust_guard_fidelity_weights = (0.6, 0.4)``
-    -- the calibrated value must propagate end-to-end so a user-facing fit picks it up without
-    needing to touch the kwarg."""
+    Also pins the facade-level default ``ShapProxiedFS.trust_guard_fidelity_weights = (0.6, 0.4)`` -- the calibrated value must propagate end-to-end so a
+    user-facing fit picks it up without needing to touch the kwarg."""
     import inspect
 
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import proxy_trust_guard
@@ -1091,9 +1054,8 @@ def test_iter17_fidelity_weights_default_is_calibrated_value():
 
 
 def test_trustworthy_metric_kwarg_switches_gate_to_raw_spearman():
-    """``trustworthy_metric='spearman'`` MUST preserve pre-iter16 backwards-compat semantics: gate
-    fires against the raw Spearman scale, not the composite. The raw ``spearman`` field stays
-    unchanged across the two modes (it's a diagnostic, not the gate input). Unknown values raise."""
+    """``trustworthy_metric='spearman'`` MUST preserve pre-iter16 backwards-compat semantics: gate fires against the raw Spearman scale, not the composite. The raw
+    ``spearman`` field stays unchanged across the two modes (it's a diagnostic, not the gate input). Unknown values raise."""
     from sklearn.linear_model import LinearRegression
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import proxy_trust_guard
 
@@ -1148,9 +1110,8 @@ def test_trustworthy_metric_kwarg_switches_gate_to_raw_spearman():
 
 
 def test_proxy_fidelity_score_clips_negative_spearman_in_composite():
-    """A broken-proxy negative Spearman MUST clip to 0 inside the composite so a trivially-high
-    recall@k (1-anchor top-k of 1.0) cannot mask it. The raw ``spearman`` field still records the
-    negative value for diagnostics."""
+    """A broken-proxy negative Spearman MUST clip to 0 inside the composite so a trivially-high recall@k (1-anchor top-k of 1.0) cannot mask it. The raw ``spearman``
+    field still records the negative value for diagnostics."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import proxy_trust_guard
     from sklearn.linear_model import LinearRegression
 
@@ -1168,8 +1129,7 @@ def test_proxy_fidelity_score_clips_negative_spearman_in_composite():
     rep = proxy_trust_guard(
         phi[:450], base[:450], ys, LinearRegression(), Xs, Xh, yh, classification=False, metric="rmse", n_anchors=10, rng=np.random.default_rng(0)
     )
-    # Composite uses max(0, spearman); negative Spearman must NOT lift the composite above
-    # w_recall * recall_at_k (iter17 default w_recall=0.4).
+    # Composite uses max(0, spearman); negative Spearman must NOT lift the composite above w_recall * recall_at_k (iter17 default w_recall=0.4).
     assert rep["proxy_fidelity_score"] <= 0.4 * rep["recall_at_k"] + 1e-12
 
 
@@ -1205,17 +1165,13 @@ def test_fidelity_weights_must_sum_to_positive_value():
 
 
 def test_iter18_fidelity_floor_default_is_calibrated_value():
-    """Iter18 regression sentinel: pin the calibrated default ``fidelity_floor=0.5`` so a future
-    change is deliberate (test must move together with the default). The legacy 0.6 default was set
-    against the raw-Spearman scale (pre-iter16); on the composite scale it was too conservative and
-    tripped on the partial-recovery ``interaction_heavy`` regime. The new floor cleanly separates
-    regimes with ``recovery_rate >= 0.7`` (min composite 0.5384) from regimes with
-    ``recovery_rate < 0.5`` (max composite 0.4742). See
-    ``_benchmarks/calib_iter18_fidelity_floor.py``.
+    """Iter18 regression sentinel: pin the calibrated default ``fidelity_floor=0.5`` so a future change is deliberate (test must move together with the default). The
+    legacy 0.6 default was set against the raw-Spearman scale (pre-iter16); on the composite scale it was too conservative and tripped on the partial-recovery
+    ``interaction_heavy`` regime. The new floor cleanly separates regimes with ``recovery_rate >= 0.7`` (min composite 0.5384) from regimes with ``recovery_rate <
+    0.5`` (max composite 0.4742). See ``_benchmarks/calib_iter18_fidelity_floor.py``.
 
-    The facade ``ShapProxiedFS.__init__`` default is the ``None`` sentinel (so the conflict guard can
-    distinguish a user who pinned ``fidelity_floor=0.5`` from one who left it unset, and so ``clone()``
-    round-trips identically); the sentinel RESOLVES to the calibrated 0.5 effective floor at fit time."""
+    The facade ``ShapProxiedFS.__init__`` default is the ``None`` sentinel (so the conflict guard can distinguish a user who pinned ``fidelity_floor=0.5`` from one
+    who left it unset, and so ``clone()`` round-trips identically); the sentinel RESOLVES to the calibrated 0.5 effective floor at fit time."""
     import inspect
 
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import proxy_trust_guard
@@ -1238,9 +1194,8 @@ def test_iter18_fidelity_floor_default_is_calibrated_value():
 
 
 def test_spearman_floor_kwarg_is_deprecated_alias_for_fidelity_floor():
-    """Iter18 rename sentinel: ``spearman_floor=...`` must still work but emit a DeprecationWarning
-    and copy through to ``fidelity_floor`` (same semantics). Supplying BOTH must raise
-    ``ValueError`` -- silently picking one would hide a config error."""
+    """Iter18 rename sentinel: ``spearman_floor=...`` must still work but emit a DeprecationWarning and copy through to ``fidelity_floor`` (same semantics). Supplying
+    BOTH must raise ``ValueError`` -- silently picking one would hide a config error."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import proxy_trust_guard
 
     rng = np.random.default_rng(0)
@@ -1291,14 +1246,11 @@ def test_spearman_floor_kwarg_is_deprecated_alias_for_fidelity_floor():
 
 
 def test_fidelity_floor_default_passes_interaction_heavy_composite():
-    """Iter18 floor calibration directly validates the threshold: at the iter17-measured
-    ``interaction_heavy`` composite (0.5384), the new default floor 0.5 must NOT trip the gate;
-    at the ``xor_interaction`` composite (0.4742) it MUST trip. This is the principled
-    PASS/FAIL separation the floor was chosen to encode."""
-    # Direct check on the gate threshold semantics: gate fires iff gate_value < floor.
-    # We use the empirically-measured composites from calib_iter18 (logged in the docstring of
-    # proxy_trust_guard.fidelity_floor) rather than re-running the bench, since the calibration
-    # script lives in _benchmarks and is the source of truth for those numbers.
+    """Iter18 floor calibration directly validates the threshold: at the iter17-measured ``interaction_heavy`` composite (0.5384), the new default floor 0.5 must NOT
+    trip the gate; at the ``xor_interaction`` composite (0.4742) it MUST trip. This is the principled PASS/FAIL separation the floor was chosen to encode."""
+    # Direct check on the gate threshold semantics: gate fires iff gate_value < floor. We use the empirically-measured composites from calib_iter18 (logged in the
+    # docstring of proxy_trust_guard.fidelity_floor) rather than re-running the bench, since the calibration script lives in _benchmarks and is the source of truth
+    # for those numbers.
     floor_default = 0.5
     interaction_heavy_composite = 0.5384
     xor_composite = 0.4742
@@ -1314,11 +1266,9 @@ def test_fidelity_floor_default_passes_interaction_heavy_composite():
 
 
 def test_revalidation_n_estimators_cap_namespaces_cache(planted):
-    """The cap (when set) must namespace cache entries via ``template_id`` so capped fits never
-    collide with full-template entries from elsewhere in the pipeline. A LinearRegression template
-    has no n_estimators param so the cap is a silent no-op at fit-time, but the template_id
-    namespace separation MUST still hold (other tests rely on this isolation; namespace correctness
-    is independent of whether the underlying estimator honored the cap)."""
+    """The cap (when set) must namespace cache entries via ``template_id`` so capped fits never collide with full-template entries from elsewhere in the pipeline. A
+    LinearRegression template has no n_estimators param so the cap is a silent no-op at fit-time, but the template_id namespace separation MUST still hold (other
+    tests rely on this isolation; namespace correctness is independent of whether the underlying estimator honored the cap)."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import HonestLossCache, _honest_loss
 
     X, y, _phi, _base = planted
@@ -1330,8 +1280,7 @@ def test_revalidation_n_estimators_cap_namespaces_cache(planted):
     # Full-template entry (template_id=None).
     full = _honest_loss(LinearRegression(), Xs, ys, Xh, yh, cols, False, "rmse", seed=None, cache=cache, n_estimators_cap=None)
     full_misses = cache.misses
-    # A capped-template lookup with a distinct template_id MUST miss the full-template slot
-    # (different cache key), proving the namespacing.
+    # A capped-template lookup with a distinct template_id MUST miss the full-template slot (different cache key), proving the namespacing.
     capped = _honest_loss(LinearRegression(), Xs, ys, Xh, yh, cols, False, "rmse", seed=None, cache=cache, n_estimators_cap=50, template_id=("reval_cap", 50))
     assert cache.misses == full_misses + 1, "capped entry must miss the full-template slot"
     # The values are equal numerically (LinearRegression ignores the cap) but stored under distinct keys.
@@ -1339,10 +1288,8 @@ def test_revalidation_n_estimators_cap_namespaces_cache(planted):
 
 
 def test_revalidate_top_n_cap_preserves_winner_selection(planted):
-    """With the cap on, the parsimony rule's winner must match the legacy (uncapped) winner on a
-    clean fixture: the cap changes the absolute losses (per-trial booster has fewer trees) but the
-    RELATIVE ranking (and hence the parsimony argmin) is preserved. Mirrors the iter9 refine
-    behaviour-preservation test."""
+    """With the cap on, the parsimony rule's winner must match the legacy (uncapped) winner on a clean fixture: the cap changes the absolute losses (per-trial booster
+    has fewer trees) but the RELATIVE ranking (and hence the parsimony argmin) is preserved. Mirrors the iter9 refine behaviour-preservation test."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import revalidate_top_n
 
     X, y, _phi, _base = planted
@@ -1399,10 +1346,9 @@ def test_selector_exposes_revalidation_n_estimators_default():
 @pytest.mark.timeout(1800)
 def test_biz_value_revalidation_cap_faster_recovery_preserved(monkeypatch):
     """biz_value (iter28): on the live regime (width=1000, n_rows=5000, snr=8, 12 informatives) the
-    ``revalidation_n_estimators=100`` cap must (1) speed the revalidation stage by >=30% over the
-    legacy cap=None path AND (2) preserve informative recovery within 1 feature of the legacy run.
-    Mirrors the iter9 refine biz_value contract: same fixture, same selector config, only the cap
-    knob differs. Run sequentially (A/B in the same process) so any system load shows on both."""
+    ``revalidation_n_estimators=100`` cap must (1) speed the revalidation stage by >=30% over the legacy cap=None path AND (2) preserve informative recovery within
+    1 feature of the legacy run. Mirrors the iter9 refine biz_value contract: same fixture, same selector config, only the cap knob differs. Run sequentially (A/B
+    in the same process) so any system load shows on both."""
     import time as _time
 
     pytest.importorskip("shap")
@@ -1438,10 +1384,9 @@ def test_biz_value_revalidation_cap_faster_recovery_preserved(monkeypatch):
             verbose=False,
         )
 
-    # Run AFTER first to warm any one-shot global caches, then BEFORE, then AFTER again for the
-    # headline. Mirrors the iter28 _iter28_ab.py bench discipline.
-    # The revalidation stage is timed in process CPU seconds (all pool threads summed), not wall: the stage's wall time moves 3x with whatever else runs
-    # on the box, which made the A/B flip on a loaded machine while the per-fit saving stayed intact.
+    # Run AFTER first to warm any one-shot global caches, then BEFORE, then AFTER again for the headline. Mirrors the iter28 _iter28_ab.py bench discipline. The
+    # revalidation stage is timed in process CPU seconds (all pool threads summed), not wall: the stage's wall time moves 3x with whatever else runs on the box, which
+    # made the A/B flip on a loaded machine while the per-fit saving stayed intact.
     import mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate as _reval_pkg
 
     reval_cpu = {"s": 0.0}
@@ -1557,11 +1502,9 @@ def test_ucb_disabled_is_legacy_path(planted):
 
 
 def test_ucb_stops_dispatch_when_winner_provably_beats_remaining(planted):
-    """UCB must reduce ``n_candidates_evaluated`` below ``len(candidates)`` on a fixture where the
-    proxy ranking is faithful AND the tail candidates are clearly worse (large proxy_loss gap).
-    Uses a synthetic 10-candidate list where only the first 3 are competitive; the remaining 7 sit
-    at proxy_loss >= 1.0 so the UCB lower bound at any plausible slack exceeds the best stable_score
-    within the parsimony band."""
+    """UCB must reduce ``n_candidates_evaluated`` below ``len(candidates)`` on a fixture where the proxy ranking is faithful AND the tail candidates are clearly worse
+    (large proxy_loss gap). Uses a synthetic 10-candidate list where only the first 3 are competitive; the remaining 7 sit at proxy_loss >= 1.0 so the UCB lower
+    bound at any plausible slack exceeds the best stable_score within the parsimony band."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import revalidate_top_n
 
     X, y, _phi, _base = planted
@@ -1605,9 +1548,8 @@ def test_ucb_stops_dispatch_when_winner_provably_beats_remaining(planted):
 
 
 def test_ucb_min_eval_size_boundary_no_op(planted):
-    """When ``n_candidates <= ucb_min_eval_size``, UCB MUST be a no-op: first batch covers
-    everything, no early-stop opportunity. Verifies the boundary condition that protects small lists
-    from accidental gate activation."""
+    """When ``n_candidates <= ucb_min_eval_size``, UCB MUST be a no-op: first batch covers everything, no early-stop opportunity. Verifies the boundary condition that
+    protects small lists from accidental gate activation."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import revalidate_top_n
 
     X, y, _phi, _base = planted
@@ -1680,10 +1622,9 @@ def test_ucb_determinism_across_reruns(planted):
 
 
 def test_ucb_njobs_1_short_circuits_to_legacy(planted):
-    """``n_jobs=1`` MUST disable UCB even when ``ucb_enabled=True``: serial dispatch has no batches
-    to skip, so the gate only opens a window for the small-batch slack calibration to mis-stop on a
-    winner that landed in the un-evaluated tail. Mirrors the biz_val_shap_proxied_fs failure mode
-    where ``n_jobs=1`` test fixtures evaluated only 3 candidates and kept a noise feature."""
+    """``n_jobs=1`` MUST disable UCB even when ``ucb_enabled=True``: serial dispatch has no batches to skip, so the gate only opens a window for the small-batch slack
+    calibration to mis-stop on a winner that landed in the un-evaluated tail. Mirrors the biz_val_shap_proxied_fs failure mode where ``n_jobs=1`` test fixtures
+    evaluated only 3 candidates and kept a noise feature."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import revalidate_top_n
 
     X, y, _phi, _base = planted
@@ -1722,11 +1663,9 @@ def test_ucb_njobs_1_short_circuits_to_legacy(planted):
 
 
 def test_selector_exposes_revalidation_ucb_defaults():
-    """Facade defaults for the iter34 lever: enabled by default, slack/min_eval_size auto-calibrated.
-    Iter41 changed ``stdev_multiplier`` default from 1.0 to ``None`` (width-dependent auto: 0.6 at
-    ``n_features >= 10000``, 1.0 below). The auto routing is covered separately in
-    ``test_shap_proxy_revalidation_ucb_width_default.py``; here we verify the sentinel + that an
-    explicit user value is preserved on the instance."""
+    """Facade defaults for the iter34 lever: enabled by default, slack/min_eval_size auto-calibrated. Iter41 changed ``stdev_multiplier`` default from 1.0 to ``None``
+    (width-dependent auto: 0.6 at ``n_features >= 10000``, 1.0 below). The auto routing is covered separately in
+    ``test_shap_proxy_revalidation_ucb_width_default.py``; here we verify the sentinel + that an explicit user value is preserved on the instance."""
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
     sel = ShapProxiedFS()
@@ -1763,9 +1702,8 @@ def test_selector_exposes_refine_ucb_defaults():
 
 
 def test_refine_ucb_disabled_matches_legacy_bit_identical():
-    """``ucb_enabled=False`` must produce the same refined column list AND same fit count as the
-    pre-iter35 legacy path on a redundancy-heavy fixture. The flag flip is a pure dispatch-mode
-    toggle; the legacy single-batch-per-round path is preserved bit-identical."""
+    """``ucb_enabled=False`` must produce the same refined column list AND same fit count as the pre-iter35 legacy path on a redundancy-heavy fixture. The flag flip is
+    a pure dispatch-mode toggle; the legacy single-batch-per-round path is preserved bit-identical."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import HonestLossCache, within_cluster_refine
 
     X, y = _refine_planted_redundant(seed=4, n_red=4)
@@ -1794,9 +1732,8 @@ def test_refine_ucb_disabled_matches_legacy_bit_identical():
 
 
 def test_refine_ucb_n_jobs_one_short_circuits_to_legacy():
-    """``n_jobs in (1, 0, None)`` must skip the UCB path (no batching to save on) and produce
-    identical results to the legacy single-batch-per-round path. Critical: the bug iter34 explicitly
-    flagged (UCB stops on a too-small evaluated batch in serial test fixtures) must NOT be repeated."""
+    """``n_jobs in (1, 0, None)`` must skip the UCB path (no batching to save on) and produce identical results to the legacy single-batch-per-round path. Critical:
+    the bug iter34 explicitly flagged (UCB stops on a too-small evaluated batch in serial test fixtures) must NOT be repeated."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import HonestLossCache, within_cluster_refine
 
     X, y = _refine_planted_redundant(seed=5, n_red=4)
@@ -1842,9 +1779,8 @@ def test_refine_ucb_n_jobs_one_short_circuits_to_legacy():
 
 
 def test_refine_ucb_determinism_across_repeated_calls():
-    """Two refine calls with identical (data, seed, knobs) must produce identical refined column lists.
-    UCB introduces order-dependent state (per-batch slack auto-calibration); the gate's stop predicate
-    must be a pure function of the evaluated trials, not the dispatch wall time."""
+    """Two refine calls with identical (data, seed, knobs) must produce identical refined column lists. UCB introduces order-dependent state (per-batch slack
+    auto-calibration); the gate's stop predicate must be a pure function of the evaluated trials, not the dispatch wall time."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import within_cluster_refine
 
     X, y = _refine_planted_redundant(seed=7, n_red=4)
@@ -1862,9 +1798,8 @@ def test_refine_ucb_determinism_across_repeated_calls():
 
 
 def test_refine_ucb_preserves_informatives_on_redundant_fixture():
-    """The headline correctness guarantee: UCB stage-2b must NEVER drop a unique informative even
-    when the gate stops dispatch early. The fixture has 3 informatives + 4 near-duplicates + 6 noise;
-    the unique informatives (1, 2) must survive ANY UCB stop semantics."""
+    """The headline correctness guarantee: UCB stage-2b must NEVER drop a unique informative even when the gate stops dispatch early. The fixture has 3 informatives +
+    4 near-duplicates + 6 noise; the unique informatives (1, 2) must survive ANY UCB stop semantics."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import within_cluster_refine
 
     X, y = _refine_planted_redundant(seed=9, n_red=4)
@@ -1881,9 +1816,8 @@ def test_refine_ucb_preserves_informatives_on_redundant_fixture():
 
 
 def test_refine_ucb_min_eval_size_boundary():
-    """When the number of stage-2b trials is <= ``ucb_min_eval_size``, the round must NOT engage the
-    UCB gate (every trial is in the first batch -> nothing to skip). Verified by passing a forced
-    large min_eval_size that exceeds the column count: result must equal the legacy-path output."""
+    """When the number of stage-2b trials is <= ``ucb_min_eval_size``, the round must NOT engage the UCB gate (every trial is in the first batch -> nothing to skip).
+    Verified by passing a forced large min_eval_size that exceeds the column count: result must equal the legacy-path output."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import within_cluster_refine
 
     X, y = _refine_planted_redundant(seed=11, n_red=4)
@@ -1914,10 +1848,9 @@ def test_refine_ucb_min_eval_size_boundary():
 
 
 def test_refine_ucb_auto_slack_with_pinned_slack_still_runs():
-    """When the caller pins ``ucb_slack`` to an explicit float, the auto-calibration is skipped but
-    the gate still works. Pinning a large positive slack widens the lower bound so the gate rarely
-    fires; pinning a large negative slack tightens it so the gate fires aggressively. Either way,
-    the refined output must still preserve the unique informatives."""
+    """When the caller pins ``ucb_slack`` to an explicit float, the auto-calibration is skipped but the gate still works. Pinning a large positive slack widens the
+    lower bound so the gate rarely fires; pinning a large negative slack tightens it so the gate fires aggressively. Either way, the refined output must still
+    preserve the unique informatives."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate import within_cluster_refine
 
     X, y = _refine_planted_redundant(seed=13, n_red=4)

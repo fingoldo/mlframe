@@ -1,13 +1,8 @@
-"""Tests for the basis-matrix precompute path used by the GEMV
-optimisation in ``hermite_fe._eval_coef_pair``.
+"""Tests for the basis-matrix precompute path used by the GEMV optimisation in ``hermite_fe._eval_coef_pair``.
 
-The builders ``_build_basis_{hermite,legendre,chebyshev,laguerre}``
-must reproduce the columnwise output of the matching numpy polynomial
-``*val`` evaluator on every input row + every degree k <= max_degree.
-The GEMV path computes ``B[:, :k] @ c`` so the column slice MUST match
-``polyval(z, c)`` exactly (up to fp round-off in the recurrence) -- any
-column-k drift would break Horner equivalence at runtime and only show
-up as biased MI scores under multi_fidelity=False.
+The builders ``_build_basis_{hermite,legendre,chebyshev,laguerre}`` must reproduce the columnwise output of the matching numpy polynomial ``*val`` evaluator on
+every input row + every degree k <= max_degree. The GEMV path computes ``B[:, :k] @ c`` so the column slice MUST match ``polyval(z, c)`` exactly (up to fp
+round-off in the recurrence) -- any column-k drift would break Horner equivalence at runtime and only show up as biased MI scores under multi_fidelity=False.
 """
 
 from __future__ import annotations
@@ -48,10 +43,8 @@ class TestBasisBuildersAgreeWithNumpyPolyval:
         """Basis matrix matches polyval for random coefs."""
         builder, polyval_fn = _BUILDERS[basis]
         rng = np.random.default_rng(seed=11 + max_degree)
-        # Each basis has a natural domain; pick a representative sample
-        # inside it. Out-of-domain inputs cause numerical blow-up that
-        # the GEMV path is NOT expected to handle (preprocess is the
-        # caller's job).
+        # Each basis has a natural domain; pick a representative sample inside it. Out-of-domain inputs cause numerical blow-up that the GEMV path is NOT expected to
+        # handle (preprocess is the caller's job).
         if basis == "hermite":
             z = rng.normal(size=300)  # std-normal support.
         elif basis in ("legendre", "chebyshev"):
@@ -136,11 +129,9 @@ class TestBasisBuilderEdgeCases:
 
 
 class TestBasisGEMVNumericalEquivalence:
-    """For each basis the GEMV path ``B @ c`` must agree with the
-    Horner backend ``polyeval_dispatch`` to fp round-off. This is the
-    invariant that justifies the basis-matrix optimisation kept in the
-    discovery codepath -- if it ever drifts, the optimisation produces
-    biased fitness scores and CMA-ES converges to a different optimum.
+    """For each basis the GEMV path ``B @ c`` must agree with the Horner backend ``polyeval_dispatch`` to fp round-off. This is the invariant that justifies the
+    basis-matrix optimisation kept in the discovery codepath -- if it ever drifts, the optimisation produces biased fitness scores and CMA-ES converges to a
+    different optimum.
     """
 
     @pytest.mark.parametrize("basis", sorted(_BUILDERS))

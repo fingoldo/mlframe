@@ -1,8 +1,7 @@
 """Regression: the final p>=n raw cap must hand its capped list back to ``_assign_support_tail``.
 
-Before the fix ``_assign_support_tai_adds_more_raw_columns`` re-capped the raw support into a local
-``selected_vars`` and returned nothing, so the caller kept the uncapped list. Every later stage that
-recomputes ``n_features_`` from that list could push the count back over the ``max(20, p//3)`` ceiling.
+Before the fix ``_assign_support_tai_adds_more_raw_columns`` re-capped the raw support into a local ``selected_vars`` and returned nothing, so the caller kept
+the uncapped list. Every later stage that recomputes ``n_features_`` from that list could push the count back over the ``max(20, p//3)`` ceiling.
 """
 
 from __future__ import annotations
@@ -33,9 +32,8 @@ class _FitState:
 def test_pgn_cap_helper_returns_capped_selection_for_caller():
     """Pre-fix: the helper returned None, so the caller could not adopt the capped list (TypeError on len).
 
-    p=60, n=30 gives ceiling max(20, 60//3)=20 with no engineered survivors, so 40 raw selections must be
-    trimmed to the 20 most relevant ones. The returned list must be that trimmed set, and the instance's
-    support_/n_features_ must agree with it.
+    p=60, n=30 gives ceiling max(20, 60//3)=20 with no engineered survivors, so 40 raw selections must be trimmed to the 20 most relevant ones. The returned list
+    must be that trimmed set, and the instance's support_/n_features_ must agree with it.
     """
     p, n = 60, 30
     names = [f"x{i}" for i in range(p)]
@@ -68,9 +66,8 @@ def test_pgn_cap_helper_returns_selection_unchanged_under_budget():
 def test_assign_support_tail_passes_capped_selection_to_downstream_stages(monkeypatch):
     """Caller path: the list handed to the stage after the cap must be the capped list, not the uncapped one.
 
-    Pre-fix the caller discarded the helper's (absent) return, so ``run_residual_rescue`` received all 40 raw
-    selections and any later ``n_features_`` recount exceeded the ceiling of 20. The downstream stages are
-    stubbed to pass-through so the only thing under test is what the caller threads through the cap.
+    Pre-fix the caller discarded the helper's (absent) return, so ``run_residual_rescue`` received all 40 raw selections and any later ``n_features_`` recount
+    exceeded the ceiling of 20. The downstream stages are stubbed to pass-through so the only thing under test is what the caller threads through the cap.
     """
     p, n = 60, 30
     names = [f"x{i}" for i in range(p)]

@@ -1,23 +1,17 @@
 """Benchmark: is the flat homogeneity_tau=0.6 PC1-variance gate miscalibrated at
-small k? (audit cluster-aggregate-4). The gate accepts a cluster as
-"unidimensional" (safe to collapse to one aggregate) iff
+small k? (audit cluster-aggregate-4). The gate accepts a cluster as "unidimensional" (safe to collapse to one aggregate) iff
     var_ratio = sv[0]^2 / sum(sv^2) >= homogeneity_tau (0.6).
 Concern: a genuine 2-FACTOR cluster (members loading on two distinct latents)
 at small k may still clear 0.6 -> wrongly collapsed, losing the 2nd factor.
 
-We measure var_ratio for 1-factor vs 2-factor clusters across k, and compare the
-flat 0.6 cut to a Horn parallel-analysis cut (95th pct of var_ratio for k
-INDEPENDENT standardized Gaussians at the same n,k). A WIN for k-aware Horn iff
-it rejects 2-factor clusters the flat 0.6 wrongly accepts, while still accepting
+We measure var_ratio for 1-factor vs 2-factor clusters across k, and compare the flat 0.6 cut to a Horn parallel-analysis cut (95th pct of var_ratio for k
+INDEPENDENT standardized Gaussians at the same n,k). A WIN for k-aware Horn iff it rejects 2-factor clusters the flat 0.6 wrongly accepts, while still accepting
 true 1-factor clusters.
 
 RESULT (2026-06-03): NO ACTIONABLE WIN, and the proposed Horn fix is WRONG.
-1-factor var_ratio 0.88-0.91 (accepted); 2-factor var_ratio 0.45-0.55 for k>=4
-(flat 0.6 correctly REJECTS). The only mis-accept is k=3 (2-factor=0.621, barely
-over 0.6). Horn parallel-analysis is the WRONG criterion: its cut (0.35 at k=3
-down to 0.10 at k=12) ACCEPTS even the 2-factor clusters, because Horn tests
-"is there ANY shared structure" not "is it UNIDIMENSIONAL" -- adopting it would
-make the gate accept MORE multi-factor blobs. Keep the flat 0.6; the k=3 edge is
+1-factor var_ratio 0.88-0.91 (accepted); 2-factor var_ratio 0.45-0.55 for k>=4 (flat 0.6 correctly REJECTS). The only mis-accept is k=3 (2-factor=0.621, barely
+over 0.6). Horn parallel-analysis is the WRONG criterion: its cut (0.35 at k=3 down to 0.10 at k=12) ACCEPTS even the 2-factor clusters, because Horn tests "is
+there ANY shared structure" not "is it UNIDIMENSIONAL" -- adopting it would make the gate accept MORE multi-factor blobs. Keep the flat 0.6; the k=3 edge is
 marginal and in an off-default-path discovery step.
 """
 from __future__ import annotations
@@ -50,8 +44,7 @@ def main():
             # 1-factor: all members reflect one latent.
             z = rng.standard_normal(n)
             M1 = np.column_stack([z + 0.4 * rng.standard_normal(n) for _ in range(k)])
-            # 2-factor: two latents, members split (loadings on z1 OR z2), so PC1
-            # cannot explain >~ half the standardized variance.
+            # 2-factor: two latents, members split (loadings on z1 OR z2), so PC1 cannot explain >~ half the standardized variance.
             z1, z2 = rng.standard_normal(n), rng.standard_normal(n)
             cols = []
             for i in range(k):

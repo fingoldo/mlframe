@@ -1,18 +1,14 @@
 """Every sklearn mixin must precede `BaseEstimator` in the class bases, repo-wide.
 
-sklearn resolves `__sklearn_tags__` through the MRO and `BaseEstimator`'s implementation is terminal: once it
-precedes a mixin, the mixin's override is never reached. Under sklearn >= 1.6 that makes `is_classifier` and
-`is_regressor` answer False for the estimator -- silently, with no error at import or at fit.
+sklearn resolves `__sklearn_tags__` through the MRO and `BaseEstimator`'s implementation is terminal: once it precedes a mixin, the mixin's override is never
+reached. Under sklearn >= 1.6 that makes `is_classifier` and `is_regressor` answer False for the estimator -- silently, with no error at import or at fit.
 
-The 2026-09-01 audit found this on the seven estimators in `estimators/`, where the visible symptom was
-`get_best_dummy_score` raising `TypeError: estimator must be a sklearn classifier or regressor`. Sweeping the
-tree found 66 classes with the same ordering. The wider costs are quieter: `GridSearchCV` and `cross_val_score`
-pick plain `KFold` instead of `StratifiedKFold` for a classifier they cannot recognise, and default-scoring
-resolution picks the wrong metric.
+The 2026-09-01 audit found this on the seven estimators in `estimators/`, where the visible symptom was `get_best_dummy_score` raising `TypeError: estimator
+must be a sklearn classifier or regressor`. Sweeping the tree found 66 classes with the same ordering. The wider costs are quieter: `GridSearchCV` and
+`cross_val_score` pick plain `KFold` instead of `StratifiedKFold` for a classifier they cannot recognise, and default-scoring resolution picks the wrong metric.
 
-This is a source-shape gate rather than an instantiate-everything gate on purpose: many of these estimators
-require constructor arguments, and a shape check has no import-order or heavy-dependency cost. The behavioural
-half is covered by the spot checks at the bottom.
+This is a source-shape gate rather than an instantiate-everything gate on purpose: many of these estimators require constructor arguments, and a shape check has
+no import-order or heavy-dependency cost. The behavioural half is covered by the spot checks at the bottom.
 """
 
 from __future__ import annotations
@@ -84,11 +80,9 @@ def _is_estimator_base(name: str, graph: dict, seen: "set | None" = None) -> boo
 def _offenders() -> list:
     """Every class where a sklearn mixin is declared after a base that carries `BaseEstimator`.
 
-    The rule is specifically about `BaseEstimator`, not about ordering against project bases generally. A
-    project mixin may legitimately need to come FIRST -- `SelectorMixin` declares `_get_support_mask` abstract
-    and also defines `transform`, so a local mixin supplying both has to precede it or the class is left
-    abstract and its own `transform` is shadowed. Both of those happened while this gate was written as
-    "before any non-mixin base".
+    The rule is specifically about `BaseEstimator`, not about ordering against project bases generally. A project mixin may legitimately need to come FIRST --
+    `SelectorMixin` declares `_get_support_mask` abstract and also defines `transform`, so a local mixin supplying both has to precede it or the class is left
+    abstract and its own `transform` is shadowed. Both of those happened while this gate was written as "before any non-mixin base".
     """
     graph = _class_bases()
     found = []
@@ -154,10 +148,9 @@ def test_the_dummy_baseline_helper_accepts_our_own_estimators():
 def test_every_estimator_in_the_registry_is_instantiable():
     """`SelectorMixin` declares `_get_support_mask` abstract, so a local mixin supplying it must come FIRST.
 
-    Getting that backwards leaves the class abstract, and the failure surfaces far away -- `MRMR` became
-    uninstantiable through the registry factory with `TypeError: Can't instantiate abstract class MRMR without
-    an implementation for abstract method '_get_support_mask'`, from a suite-level end-to-end test. A base-order
-    gate that only reads source shape cannot see this; instantiating can.
+    Getting that backwards leaves the class abstract, and the failure surfaces far away -- `MRMR` became uninstantiable through the registry factory with
+    `TypeError: Can't instantiate abstract class MRMR without an implementation for abstract method '_get_support_mask'`, from a suite-level end-to-end test. A
+    base-order gate that only reads source shape cannot see this; instantiating can.
     """
     from mlframe.feature_selection.filters import MRMR
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
@@ -180,9 +173,8 @@ def test_the_local_implementation_wins_over_the_sklearn_mixin():
 
 
 def test_both_sklearn_init_subclass_chains_still_run():
-    """Moving a mixin ahead of `BaseEstimator` changes which `__init_subclass__` is the entry point
-    (`_SetOutputMixin` instead of `_MetadataRequester`). Both must still run, or metadata routing or the
-    set_output transform wrapping goes missing with no error anywhere."""
+    """Moving a mixin ahead of `BaseEstimator` changes which `__init_subclass__` is the entry point (`_SetOutputMixin` instead of `_MetadataRequester`). Both must
+    still run, or metadata routing or the set_output transform wrapping goes missing with no error anywhere."""
     from mlframe.feature_selection.ace import ACESelector
 
     inst = ACESelector()

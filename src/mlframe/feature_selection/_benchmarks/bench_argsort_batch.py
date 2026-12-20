@@ -1,18 +1,14 @@
-"""Re-validates the 2026-07-21 bench-attempt-rejected verdict in ``_fe_cmi_redundancy_null.py``'s
-``_conditional_perm_null`` (the per-permutation within-stratum-shuffle argsort loop): does batching all
-``n_perm`` per-perm ``np.argsort(z_rank + keys, kind="stable")`` calls into one ``axis=0`` argsort over a
-``(n, n_perm)`` key matrix beat the streaming per-perm loop CatBoost-cProfile flagged (1279s tottime / 19%
-of a wellbore-50k STRICT-CPU MRMR.fit)?
+"""Re-validates the 2026-07-21 bench-attempt-rejected verdict in ``_fe_cmi_redundancy_null.py``'s ``_conditional_perm_null`` (the per-permutation
+within-stratum-shuffle argsort loop): does batching all ``n_perm`` per-perm ``np.argsort(z_rank + keys, kind="stable")`` calls into one ``axis=0`` argsort over
+a ``(n, n_perm)`` key matrix beat the streaming per-perm loop CatBoost-cProfile flagged (1279s tottime / 19% of a wellbore-50k STRICT-CPU MRMR.fit)?
 
-The original verdict (0.63-0.75x, i.e. SLOWER) carried a caveat: the microbench ran on a machine under
-heavy concurrent load, so a genuine allocator/cache-contention artifact from that load could have inflated
-the batched variant's cost. This script re-measures with PAIRED, INTERLEAVED trials (alternating which
-variant runs first each trial, cancelling systematic drift) specifically to resolve that caveat -- it does
-NOT require an idle machine, by construction.
+The original verdict (0.63-0.75x, i.e. SLOWER) carried a caveat: the microbench ran on a machine under heavy concurrent load, so a genuine
+allocator/cache-contention artifact from that load could have inflated the batched variant's cost. This script re-measures with PAIRED, INTERLEAVED trials
+(alternating which variant runs first each trial, cancelling systematic drift) specifically to resolve that caveat -- it does NOT require an idle machine, by
+construction.
 
-2026-08-16 re-run: median ratio (batched/per_perm) 1.43x SLOWER, 14/15 interleaved trials slower, ratio of
-per-trial minimums 1.50x slower. Confirms the original rejection; not a load artifact. See the source
-comment for the full writeup.
+2026-08-16 re-run: median ratio (batched/per_perm) 1.43x SLOWER, 14/15 interleaved trials slower, ratio of per-trial minimums 1.50x slower. Confirms the
+original rejection; not a load artifact. See the source comment for the full writeup.
 """
 
 from __future__ import annotations

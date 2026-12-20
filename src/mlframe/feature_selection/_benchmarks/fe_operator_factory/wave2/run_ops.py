@@ -90,7 +90,7 @@ def one_case(op: str, case: str, n: int, seed: int, downstream: bool = True, hgb
         row["newfa_te"] = heldout_mi(fa, fb_avg, yb)[1]
     if truth is not None:
         row["truth_te"] = heldout_mi(truth[:h], truth[h:], yb)[1]
-    ref = rep(rec, XB)
+    ref = rep(rec, XB)  # a repeat replay: determinism check only; no independent fit-time column exists on the held-out half
     row["replay"] = replay_proof(rec, rep, XB, ref, rng)
     if downstream:
         sets = {"raw": XB, "ex": np.column_stack([XB, prep(ex[2], ex[3])]), "new": np.column_stack([XB, prep(fa, fb)])}

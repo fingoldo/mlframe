@@ -1,14 +1,11 @@
 """Regression: ``categorize_dataset``'s dense discretisation-input copy defaults to float32.
 
-Pre-fix, ``_discretize_input_dtype()`` defaulted to float64 and float32 was opt-in only via
-``MLFRAME_DISCRETIZE_FLOAT32=1``. This is the dominant term of the large-n FE memory peak (a 1M-row
-fit projects to ~21GB, OOMing a 16GB box -- see ``tests/feature_selection/MRMR_FE_PERF_NOTES.md``
-2026-06-17 entry, which measured the ~21GB->~10GB cut with selection IDENTICAL float32-vs-float64 on
-the canonical 60k fit). Per the "enable corrective mechanisms by default" convention, an
-already-validated corrective mechanism must default ON. This module pins: (a) the new default is
-float32, (b) ``MLFRAME_DISCRETIZE_FLOAT32=0`` still forces the legacy float64 path, and (c) MRMR
-selection is IDENTICAL between the float64-forced and float32-default paths on a synthetic dataset
-with real signal.
+Pre-fix, ``_discretize_input_dtype()`` defaulted to float64 and float32 was opt-in only via ``MLFRAME_DISCRETIZE_FLOAT32=1``. This is the dominant term of the
+large-n FE memory peak (a 1M-row fit projects to ~21GB, OOMing a 16GB box -- see ``tests/feature_selection/MRMR_FE_PERF_NOTES.md`` 2026-06-17 entry, which
+measured the ~21GB->~10GB cut with selection IDENTICAL float32-vs-float64 on the canonical 60k fit). Per the "enable corrective mechanisms by default"
+convention, an already-validated corrective mechanism must default ON. This module pins: (a) the new default is float32, (b) ``MLFRAME_DISCRETIZE_FLOAT32=0``
+still forces the legacy float64 path, and (c) MRMR selection is IDENTICAL between the float64-forced and float32-default paths on a synthetic dataset with real
+signal.
 """
 
 from __future__ import annotations

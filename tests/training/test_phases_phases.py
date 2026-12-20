@@ -55,9 +55,8 @@ def test_validate_input_columns_falls_back_to_legacy_keys():
 
 
 def test_apply_recurrent_to_ensemble_is_importable_and_idempotent_on_empty():
-    """The shared helper must be importable from _phase_recurrent and degrade to the prior dict
-    when the member list is too short to support an ensemble. Idempotency = calling twice
-    returns the same shape."""
+    """The shared helper must be importable from _phase_recurrent and degrade to the prior dict when the member list is too short to support an ensemble. Idempotency =
+    calling twice returns the same shape."""
     from mlframe.training.core._phase_recurrent import _apply_recurrent_to_ensemble
 
     ctx = SimpleNamespace(

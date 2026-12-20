@@ -38,9 +38,8 @@ def _contaminated(
     contam_sigma: float = 5.0,
     seed: int = 3,
 ) -> np.ndarray:
-    """Mildly contaminated Normal. Default ``contam_sigma=5`` lands kurt
-    in the moderate-heavy Huber band [1.5, 20]; bump to 30 for the
-    extreme regime (> 20) where Huber collapses."""
+    """Mildly contaminated Normal. Default ``contam_sigma=5`` lands kurt in the moderate-heavy Huber band [1.5, 20]; bump to 30 for the extreme regime (> 20) where
+    Huber collapses."""
     rng = np.random.default_rng(seed)
     main = rng.standard_normal(n)
     n_contam = int(n * contam_frac)
@@ -60,14 +59,10 @@ class TestRecommendation:
         assert abs(rec["excess_kurt"]) < 0.5  # well within Gaussian tolerance
 
     def test_laplace_picks_huber(self) -> None:
-        """2026-05-23 round-5 policy: kurt > 1.5 routes to Huber across the
-        whole leptokurtic range. The previous (1.5, 10] MAE band was
-        collapsed because pure L1 was triggering the "MAE-gradient-is-
-        noise" pathology (CB es_best_iter=1 / LGB es_best_iter=5) on
-        production TVT composite residuals at kurt=6.37. Huber's
-        bounded-influence loss retains a useful gradient on small
-        residuals AND attenuates outlier influence; pure L1 / MAE is
-        now reserved for the explicit ``target_quantile=0.5`` opt-in."""
+        """2026-05-23 round-5 policy: kurt > 1.5 routes to Huber across the whole leptokurtic range. The previous (1.5, 10] MAE band was collapsed because pure L1 was
+        triggering the "MAE-gradient-is-noise" pathology (CB es_best_iter=1 / LGB es_best_iter=5) on production TVT composite residuals at kurt=6.37. Huber's
+        bounded-influence loss retains a useful gradient on small residuals AND attenuates outlier influence; pure L1 / MAE is now reserved for the explicit
+        ``target_quantile=0.5`` opt-in."""
         rec = recommend_boosting_regression_loss(_laplace())
         assert rec["cb"] == f"Huber:delta={rec['lgb_extra_params']['alpha']:.6g}"  # one raw-unit threshold for every backend
         assert rec["lgb"] == "huber"
@@ -75,17 +70,15 @@ class TestRecommendation:
         assert rec["excess_kurt"] > 1.5
 
     def test_student_t_moderate_picks_huber(self) -> None:
-        """Student-t with df=5 has theoretical kurt = 6 (well in
-        ``(1.5, 20]`` Huber band)."""
+        """Student-t with df=5 has theoretical kurt = 6 (well in ``(1.5, 20]`` Huber band)."""
         rec = recommend_boosting_regression_loss(_student_t(df=5.0))
         assert 1.5 < rec["excess_kurt"] <= 20.0, f"setup drift: df=5 sample kurt={rec['excess_kurt']:.2f}"
         assert rec["cb"] == f"Huber:delta={rec['lgb_extra_params']['alpha']:.6g}"  # one raw-unit threshold for every backend
         assert rec["lgb"] == "huber"
 
     def test_student_t_heavy_picks_rmse(self) -> None:
-        """Student-t with df=3 has theoretical kurt -> infinity; sample
-        kurt typically > 20 -> the extreme band recommends RMSE (Huber
-        gradient collapses on the heavy tail)."""
+        """Student-t with df=3 has theoretical kurt -> infinity; sample kurt typically > 20 -> the extreme band recommends RMSE (Huber gradient collapses on the heavy
+        tail)."""
         rec = recommend_boosting_regression_loss(_student_t(df=3.0))
         assert rec["excess_kurt"] > 20.0, f"setup drift: df=3 sample kurt={rec['excess_kurt']:.2f}"
         assert rec["cb"] == "RMSE"
@@ -103,11 +96,8 @@ class TestRecommendation:
     def test_extreme_contamination_picks_rmse(self) -> None:
         """5% contamination at sigma=30 -> excess_kurt > 20 -> RMSE.
 
-        Pre-2026-05-26 this routed to Huber regardless and CB/LGB/XGB
-        early-stopped at iter=0 (Huber gradient ``delta * sign(r)`` is
-        approx 0 when most rows have r ~ 0). The new upper band reverts
-        to RMSE so training proceeds; less robust to outliers but the
-        2*r gradient always carries signal."""
+        Pre-2026-05-26 this routed to Huber regardless and CB/LGB/XGB early-stopped at iter=0 (Huber gradient ``delta * sign(r)`` is approx 0 when most rows have r ~
+        0). The new upper band reverts to RMSE so training proceeds; less robust to outliers but the 2*r gradient always carries signal."""
         rec = recommend_boosting_regression_loss(_contaminated(contam_sigma=30.0))
         assert rec["excess_kurt"] > 20.0, f"setup drift: kurt={rec['excess_kurt']:.2f} not in extreme regime"
         assert rec["cb"] == "RMSE"
@@ -136,17 +126,12 @@ class TestProductionRepro:
     """
 
     def test_addres_extreme_kurt_picks_rmse_not_huber(self) -> None:
-        """2026-05-26 reproduction: a TVT-addres-TVT_prev composite (additive
-        residual on a near-AR target) produced excess_kurt=+42.67 / skew=-4.96
-        in prod -- most rows had ``r ~ 0`` with a heavy LEFT tail of large
-        absolute residuals. CatBoost on the Huber loss ES'd at iter=0
-        (delta*sign(r) approx 0 most everywhere; the overfit-detector never
-        registered improvement). The post-fix recommendation must NOT
-        propose Huber in this regime; RMSE is the only loss that trains."""
+        """2026-05-26 reproduction: a TVT-addres-TVT_prev composite (additive residual on a near-AR target) produced excess_kurt=+42.67 / skew=-4.96 in prod -- most rows
+        had ``r ~ 0`` with a heavy LEFT tail of large absolute residuals. CatBoost on the Huber loss ES'd at iter=0 (delta*sign(r) approx 0 most everywhere; the
+        overfit-detector never registered improvement). The post-fix recommendation must NOT propose Huber in this regime; RMSE is the only loss that trains."""
         rng = np.random.default_rng(20260526)
         n = 8000
-        # Near-zero centre + sparse heavy LEFT tail; mimics the addres
-        # production residual shape.
+        # Near-zero centre + sparse heavy LEFT tail; mimics the addres production residual shape.
         main = rng.standard_normal(n) * 0.5
         tail_idx = rng.choice(n, size=max(int(n * 0.005), 1), replace=False)
         main[tail_idx] = -rng.uniform(50.0, 200.0, size=tail_idx.size)
@@ -157,9 +142,8 @@ class TestProductionRepro:
         assert rec["xgb"] == "reg:squarederror"
 
     def test_kurt_around_2_4_picks_huber(self) -> None:
-        """A target with excess_kurt ~ +2.4 (between Laplace 3 and
-        Logistic 1.2) must pick Huber under the post-round-5 single-Huber
-        policy (threshold is 1.5 for Huber, was 1.5 for MAE pre-round-5)."""
+        """A target with excess_kurt ~ +2.4 (between Laplace 3 and Logistic 1.2) must pick Huber under the post-round-5 single-Huber policy (threshold is 1.5 for Huber,
+        was 1.5 for MAE pre-round-5)."""
         rng = np.random.default_rng(20260517)
         # Mix 80% Normal + 20% scaled Normal: gives excess_kurt ~ 2-3 reliably.
         n = 8000

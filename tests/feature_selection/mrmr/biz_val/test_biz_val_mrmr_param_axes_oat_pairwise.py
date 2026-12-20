@@ -124,14 +124,12 @@ def _assert_both_contracts(label, **axis_kwargs):
 # from the strict exact_dup OAT but still covered where the looser confounder contract permits.
 # ---------------------------------------------------------------------------
 # mi_normalization: only 'none' | 'su' are accepted (inline validator).
-# mi_correction: _VALID_MI_CORRECTIONS = ('none','miller_madow','chao_shen').
-# cardinality_bias_correction: bool.
-# binning_scheme: 'optimal_joint' admits a noise col on the confounder case so it is excluded from the both-contracts OAT (covered separately on exact_dup only).
-# quantization_method: _VALID_QUANTIZATION_METHODS = ('quantile','uniform').
-# nan_strategy: _VALID_NAN_STRATEGIES = ('separate_bin','fillna_zero','ffill_bfill','propagate','raise'); all pass on NaN-free data.
+# mi_correction: _VALID_MI_CORRECTIONS = ('none','miller_madow','chao_shen'). cardinality_bias_correction: bool. binning_scheme: 'optimal_joint' admits a noise
+# col on the confounder case so it is excluded from the both-contracts OAT (covered separately on exact_dup only). quantization_method:
+# _VALID_QUANTIZATION_METHODS = ('quantile','uniform'). nan_strategy: _VALID_NAN_STRATEGIES = ('separate_bin','fillna_zero','ffill_bfill','propagate','raise');
+# all pass on NaN-free data.
 # min_relevance_gain_mode: 'relative_to_entropy' | 'absolute'.
-# mrmr_relevance_algo: _VALID_MRMR_RELEVANCE_ALGOS = ('fleuret','pld').
-# mrmr_redundancy_algo: _VALID_MRMR_REDUNDANCY_ALGOS = ('fleuret','pld_max','pld_mean').
+# mrmr_relevance_algo: _VALID_MRMR_RELEVANCE_ALGOS = ('fleuret','pld'). mrmr_redundancy_algo: _VALID_MRMR_REDUNDANCY_ALGOS = ('fleuret','pld_max','pld_mean').
 # redundancy_aggregator: _VALID_REDUNDANCY_AGGREGATORS = (None,'jmim').
 
 

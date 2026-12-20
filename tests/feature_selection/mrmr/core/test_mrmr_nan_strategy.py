@@ -3,10 +3,8 @@
 Strategies under test:
     - ``"separate_bin"``  (default, post-2026-05-15): NaN gets a dedicated
       max+1 bin per column; transform preserves NaN in output X.
-    - ``"ffill_bfill"``: legacy time-series fill (forward then backward);
-      kept for reproducibility of pre-2026-05-15 runs.
-    - ``"fillna_zero"``: legacy NaN->0.0; mixes NaN rows into bin-0 with
-      true-zero values (biases MI; kept only for reproducibility).
+    - ``"ffill_bfill"``: legacy time-series fill (forward then backward); kept for reproducibility of pre-2026-05-15 runs.
+    - ``"fillna_zero"``: legacy NaN->0.0; mixes NaN rows into bin-0 with true-zero values (biases MI; kept only for reproducibility).
 """
 
 import re
@@ -32,18 +30,14 @@ _IDENT = re.compile(r"[A-Za-z_]\w*")
 
 
 def _output_names(m: MRMR) -> list[str]:
-    """transform()-order selected feature names (raw survivors + engineered),
-    the dedup-aware view that survives full-mode redundancy folding."""
+    """transform()-order selected feature names (raw survivors + engineered), the dedup-aware view that survives full-mode redundancy folding."""
     return [str(n) for n in m.get_feature_names_out()]
 
 
 def _col_referenced(col: str, out_names: list[str]) -> bool:
-    """True iff input column ``col`` is used by ANY selected feature -- either
-    as a raw survivor or folded into an engineered feature whose name embeds it
-    (e.g. ``add(signal_a,signal_b)`` references both ``signal_a`` and
-    ``signal_b``). Under the full-mode default a linear signal pair is routinely
-    de-duplicated into one engineered column, so raw ``support_`` membership
-    undercounts; token-reference membership is the faithful recovery view."""
+    """True iff input column ``col`` is used by ANY selected feature -- either as a raw survivor or folded into an engineered feature whose name embeds it (e.g.
+    ``add(signal_a,signal_b)`` references both ``signal_a`` and ``signal_b``). Under the full-mode default a linear signal pair is routinely de-duplicated into one
+    engineered column, so raw ``support_`` membership undercounts; token-reference membership is the faithful recovery view."""
     for nm in out_names:
         if col in set(_IDENT.findall(nm)):
             return True
@@ -57,10 +51,8 @@ def _col_referenced(col: str, out_names: list[str]) -> bool:
 
 @pytest.fixture
 def df_with_random_nan():
-    """1000 rows x 6 cols, MCAR-style NaN (30% / 50% in 2 of 6 cols) with a
-    real signal: y depends only on cols ``signal_a`` + ``signal_b`` (no NaN).
-    Other cols are pure noise; the noise-with-NaN cols should NOT outrank the
-    true signal cols under any reasonable MI estimator."""
+    """1000 rows x 6 cols, MCAR-style NaN (30% / 50% in 2 of 6 cols) with a real signal: y depends only on cols ``signal_a`` + ``signal_b`` (no NaN). Other cols are
+    pure noise; the noise-with-NaN cols should NOT outrank the true signal cols under any reasonable MI estimator."""
     rng = np.random.default_rng(7)
     n = 1000
     sig_a = rng.normal(size=n)
@@ -86,10 +78,8 @@ def df_with_random_nan():
 
 @pytest.fixture
 def df_informative_missingness():
-    """y depends ONLY on whether ``measured_value`` is missing -- the
-    presence/absence pattern carries 100% of the signal. A correct MI
-    estimator with NaN-as-separate-bin should detect this column as
-    informative."""
+    """y depends ONLY on whether ``measured_value`` is missing -- the presence/absence pattern carries 100% of the signal. A correct MI estimator with
+    NaN-as-separate-bin should detect this column as informative."""
     rng = np.random.default_rng(11)
     n = 1500
     is_missing = rng.random(n) < 0.4
@@ -142,34 +132,24 @@ class TestEveryStrategyRunsCleanly:
 
 
 class TestSeparateBinDoesNotPickPureNanNoiseOverSignal:
-    """Under MCAR NaN that's uncorrelated with y, MRMR with separate_bin must
-    rank the actual signal columns ABOVE the noise-with-NaN columns. The OLD
-    fillna_zero path used to inflate MI on noise-with-NaN columns because the
-    NaN rows landed in bin-0 alongside true-zero rows."""
+    """Under MCAR NaN that's uncorrelated with y, MRMR with separate_bin must rank the actual signal columns ABOVE the noise-with-NaN columns. The OLD fillna_zero path
+    used to inflate MI on noise-with-NaN columns because the NaN rows landed in bin-0 alongside true-zero rows."""
 
     def test_signal_cols_are_selected(self, df_with_random_nan):
         """Signal cols are selected."""
         X, y = df_with_random_nan
         m = MRMR(quantization_nbins=4, nan_strategy="separate_bin", verbose=0)
         m.fit(X, y)
-        # Re-baselined for full-mode default (use_simple_mode=False): on the
-        # linear target y=2*signal_a+1.5*signal_b full mode de-duplicates the
-        # two correlated-to-y signal columns into a SINGLE engineered feature
-        # (e.g. add(signal_a,signal_b)) that lives in get_feature_names_out()
-        # with an EMPTY/partial raw ``support_``, so the old "both signal cols
-        # in support_ names" check fails despite a perfect recovery. Credit a
-        # signal column when it is referenced by ANY selected feature (raw or
-        # engineered). Still falsifiable: a separate_bin regression that
-        # inflated MI on the noise-with-NaN columns would surface those columns
-        # and drop the signal references.
+        # Re-baselined for full-mode default (use_simple_mode=False): on the linear target y=2*signal_a+1.5*signal_b full mode de-duplicates the two correlated-to-y
+        # signal columns into a SINGLE engineered feature (e.g. add(signal_a,signal_b)) that lives in get_feature_names_out() with an EMPTY/partial raw ``support_``, so
+        # the old "both signal cols in support_ names" check fails despite a perfect recovery. Credit a signal column when it is referenced by ANY selected feature (raw
+        # or engineered). Still falsifiable: a separate_bin regression that inflated MI on the noise-with-NaN columns would surface those columns and drop the signal
+        # references.
         out_names = _output_names(m)
         assert _col_referenced("signal_a", out_names), f"signal_a not used by any selected feature; out={out_names}"
         assert _col_referenced("signal_b", out_names), f"signal_b not used by any selected feature; out={out_names}"
-        # The NaN-handling contract this test guards: noise-with-NaN columns
-        # must NOT be selected ahead of the signal. Reframed for dedup -- the
-        # first selected output feature that references signal must precede any
-        # selected noise-with-NaN raw column (a separate_bin bug would surface
-        # the NaN-noise columns first).
+        # The NaN-handling contract this test guards: noise-with-NaN columns must NOT be selected ahead of the signal. Reframed for dedup -- the first selected output
+        # feature that references signal must precede any selected noise-with-NaN raw column (a separate_bin bug would surface the NaN-noise columns first).
         signal_positions = [i for i, nm in enumerate(out_names) if _col_referenced("signal_a", [nm]) or _col_referenced("signal_b", [nm])]
         nan_noise_positions = [i for i, nm in enumerate(out_names) if nm in ("noise_with_nan_30pct", "noise_with_nan_50pct")]
         if nan_noise_positions and signal_positions:
@@ -182,8 +162,7 @@ class TestSeparateBinDoesNotPickPureNanNoiseOverSignal:
 
 
 class TestSeparateBinSurfacesInformativeNan:
-    """If the missingness pattern carries the signal (y == is_missing), the
-    dedicated NaN bin gives that column high MI(X_disc, y) and MRMR picks it."""
+    """If the missingness pattern carries the signal (y == is_missing), the dedicated NaN bin gives that column high MI(X_disc, y) and MRMR picks it."""
 
     def test_pick_the_informative_nan_column(self, df_informative_missingness):
         """Pick the informative nan column."""
@@ -191,9 +170,11 @@ class TestSeparateBinSurfacesInformativeNan:
         m = MRMR(quantization_nbins=4, nan_strategy="separate_bin", verbose=0)
         m.fit(X, y)
         # The informative column can reach the output as itself or as an engineered form of it (the periodic family emits ``<column>__modcos_12`` on this frame), and the raw
-        # ``support_`` is then empty, so the order is read from the finished output.
+        # ``support_`` is then empty, so the order is read from the finished output. The missingness-indicator family (default on since 826abd493) emits
+        # ``is_missing__<column>``, which is the informative pattern itself (y == is_missing), so it counts as the column.
         order = [str(n) for n in m.get_feature_names_out()]
-        assert order and order[0].startswith("measured_value_with_meaningful_nan"), f"Informative NaN pattern should be picked first; got order={order}"
+        col = "measured_value_with_meaningful_nan"
+        assert order and (order[0].startswith(col) or order[0] == f"is_missing__{col}"), f"Informative NaN pattern should be picked first; got order={order}"
 
 
 # ---------------------------------------------------------------------------
@@ -325,9 +306,8 @@ class TestCategorizeDatasetSeparateBinDirect:
 class TestAllNanColumn:
     """Groups tests covering TestAllNanColumn."""
     def test_all_nan_column_under_separate_bin(self):
-        """An all-NaN column has no finite values for percentile edges;
-        _handle_missing must fall back to a sentinel so discretize doesn't
-        crash, then the dedicated NaN bin captures all rows."""
+        """An all-NaN column has no finite values for percentile edges; _handle_missing must fall back to a sentinel so discretize doesn't crash, then the dedicated NaN
+        bin captures all rows."""
         import warnings
 
         df = pd.DataFrame(
@@ -337,8 +317,7 @@ class TestAllNanColumn:
             }
         )
         with warnings.catch_warnings():
-            # nanmedian on all-NaN col emits "All-NaN slice" RuntimeWarning;
-            # we handle that case and the warning is expected.
+            # nanmedian on all-NaN col emits "All-NaN slice" RuntimeWarning; we handle that case and the warning is expected.
             warnings.simplefilter("ignore", RuntimeWarning)
             data, cols, _nbins = categorize_dataset(
                 df=df,

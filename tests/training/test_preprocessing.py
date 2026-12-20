@@ -97,12 +97,10 @@ class TestDataLoading:
         assert len(result) == 3
 
     def test_load_from_pandas_passes_through_unconverted(self):
-        """train_mlframe_models_suite's public df parameter documents pandas as a supported input
-        (Union[pl.DataFrame, pd.DataFrame, str]), but load_and_prepare_dataframe previously asserted
-        isinstance(_df, pl.DataFrame) unconditionally at the end -- a pandas DataFrame skipped both
-        the file-loading and LazyFrame-collect branches and hit the bare assert, raising a bare
-        AssertionError (fuzz c0086/c0100, input_type='pandas'). A pandas frame must pass through
-        AS-IS (no forced polars conversion -- avoids doubling peak RAM on a large frame)."""
+        """train_mlframe_models_suite's public df parameter documents pandas as a supported input (Union[pl.DataFrame, pd.DataFrame, str]), but load_and_prepare_dataframe
+        previously asserted isinstance(_df, pl.DataFrame) unconditionally at the end -- a pandas DataFrame skipped both the file-loading and LazyFrame-collect branches
+        and hit the bare assert, raising a bare AssertionError (fuzz c0086/c0100, input_type='pandas'). A pandas frame must pass through AS-IS (no forced polars
+        conversion -- avoids doubling peak RAM on a large frame)."""
         df = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]})
         config = PreprocessingConfig()
 
@@ -192,13 +190,10 @@ class TestPreprocessing:
         assert int(result.isna().sum().sum()) == 2
 
     def test_preprocess_dataframe_normalises_string_dtype_to_object(self):
-        """A pandas StringDtype column must be normalised to plain object dtype, matching legacy
-        object-dtype string columns. mlframe's downstream cat-feature auto-detection / LGB-XGB
-        categorical conversion / model Pool building all gate on object-dtype (is_object_dtype /
-        dtype == object); a StringDtype column that survives preprocess_dataframe unconverted
-        silently skips those code paths and reaches the model as an un-declared, un-encoded
-        string column -- e.g. CatBoost's own error 'Cannot convert 'A' to float' when it tries to
-        treat an undetected string column as a numeric feature."""
+        """A pandas StringDtype column must be normalised to plain object dtype, matching legacy object-dtype string columns. mlframe's downstream cat-feature
+        auto-detection / LGB-XGB categorical conversion / model Pool building all gate on object-dtype (is_object_dtype / dtype == object); a StringDtype column that
+        survives preprocess_dataframe unconverted silently skips those code paths and reaches the model as an un-declared, un-encoded string column -- e.g. CatBoost's
+        own error 'Cannot convert 'A' to float' when it tries to treat an undetected string column as a numeric feature."""
         n = 50
         df = pd.DataFrame(
             {
@@ -251,8 +246,7 @@ class TestTrainTestSplit:
         total = len(train_idx) + len(val_idx) + len(test_idx)
         assert total == len(df)
         assert len(test_idx) == pytest.approx(len(df) * 0.2, abs=2)
-        # Val size is 0.1 of remaining after test is taken out
-        # So actual val size ≈ 0.1 * (1 - 0.2) * len(df) = 0.08 * len(df)
+        # Val size is 0.1 of remaining after test is taken out So actual val size ≈ 0.1 * (1 - 0.2) * len(df) = 0.08 * len(df)
         assert len(val_idx) == pytest.approx(len(df) * 0.1 * (1 - 0.2), abs=2)
 
     def test_split_with_timestamps(self, sample_timeseries_data):
@@ -276,8 +270,7 @@ class TestTrainTestSplit:
             timestamps=timestamps,
         )
 
-        # With sequential splitting, test and val should come after train
-        # Indices are sorted, so we just check that sets don't overlap
+        # With sequential splitting, test and val should come after train Indices are sorted, so we just check that sets don't overlap
         assert len(set(train_idx) & set(test_idx)) == 0
         assert len(set(train_idx) & set(val_idx)) == 0
         assert len(set(val_idx) & set(test_idx)) == 0
@@ -509,8 +502,8 @@ class TestSaveSplitArtifacts:
         # No files should be created anywhere
         assert not os.path.exists(os.path.join(str(tmp_path), "models"))
 
-    def test_does_not_overwrite_existing_files(self, tmp_path):
-        """Test that existing files are not overwritten."""
+    def test_rewrites_existing_files_with_the_current_split(self, tmp_path):
+        """A same-named artifact from an earlier run is replaced, so a later split never reads stale timestamps."""
         train_idx = np.arange(0, 70)
         val_idx = np.arange(70, 85)
         test_idx = np.arange(85, 100)
@@ -535,8 +528,7 @@ class TestSaveSplitArtifacts:
 
         base_path = os.path.join(data_dir, models_dir, "target", "test_model")
         file_path = os.path.join(base_path, "train_timestamps.parquet")
-        # Stamp file with a known old mtime so any rewrite will shift it forward.
-        # Avoids a flaky sleep(0.01) that won't register on coarse-precision filesystems.
+        # Stamp file with a known old mtime so any rewrite will shift it forward. Avoids a flaky sleep(0.01) that won't register on coarse-precision filesystems.
         past = time.time() - 3600
         os.utime(file_path, (past, past))
         mtime_before = os.path.getmtime(file_path)
@@ -557,7 +549,10 @@ class TestSaveSplitArtifacts:
         )
 
         mtime_after = os.path.getmtime(file_path)
-        assert mtime_before == mtime_after  # File should not be modified
+        assert mtime_after > mtime_before  # File is rewritten, not left stale
+        rewritten = pd.read_parquet(file_path)
+        assert len(rewritten) == len(train_idx)
+        assert rewritten.iloc[:, 0].tolist() == new_timestamps.iloc[train_idx].tolist()
 
     def test_slugifies_target_and_model_names(self, tmp_path):
         """Test that target and model names are slugified."""

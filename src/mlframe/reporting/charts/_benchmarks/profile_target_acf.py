@@ -2,11 +2,9 @@
 
 Run: ``python -m mlframe.reporting.charts._benchmarks.profile_target_acf``
 
-Both panels run on the shared FFT autocovariance (``_acf.acf_fft``). The series is tail-capped to
-``_acf.MAX_ACF_SERIES`` (200k) before the FFT, so the cost is bounded regardless of n: at n=1e6 the work
-is the ``np.isfinite`` mask + mean-centre over n, then two rfft/irfft over the 200k tail. TARGET_PACF
-adds the Durbin-Levinson recursion, which runs over the 50-length ACF vector (O(nlags^2)=O(2500)),
-negligible next to the FFT.
+Both panels run on the shared FFT autocovariance (``_acf.acf_fft``). The series is tail-capped to ``_acf.MAX_ACF_SERIES`` (200k) before the FFT, so the cost is
+bounded regardless of n: at n=1e6 the work is the ``np.isfinite`` mask + mean-centre over n, then two rfft/irfft over the 200k tail. TARGET_PACF adds the
+Durbin-Levinson recursion, which runs over the 50-length ACF vector (O(nlags^2)=O(2500)), negligible next to the FFT.
 
 Conclusion (numbers below): both panels are bounded by the 200k FFT cap (<100ms at any n). The only
 length-n work is the finite-mask + mean-centre, both single C passes. No actionable speedup -- the FFT

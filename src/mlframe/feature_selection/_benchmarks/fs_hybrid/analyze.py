@@ -1,22 +1,17 @@
 """Aggregate the Phase 0 JSONL cells into the pre-registered decision tables.
 
-Disclaimer, reproduced on every report this module prints: this benchmark was designed and run by the
-author of one of the arms it judges, and the scenario distribution is not a sample from any real problem
-population.
+Disclaimer, reproduced on every report this module prints: this benchmark was designed and run by the author of one of the arms it judges, and the scenario
+distribution is not a sample from any real problem population.
 
 What gets printed, in the order the pre-registration prescribes:
 
-1. **Headline** -- per `(scenario, panel model, matched K)`, every arm as a paired per-`dataset_seed`
-   difference against the `all-features` null hypothesis, tested with the paired `t`
-   (`SE = sd(delta)/sqrt(m)`, `m-1` df). Scenarios where nothing clears the null print the
-   `FS does not pay here` row explicitly.
+1. **Headline** -- per `(scenario, panel model, matched K)`, every arm as a paired per-`dataset_seed` difference against the `all-features` null hypothesis,
+   tested with the paired `t` (`SE = sd(delta)/sqrt(m)`, `m-1` df). Scenarios where nothing clears the null print the `FS does not pay here` row explicitly.
 2. **Self-chosen K**, reported separately: it measures the stopping rule, not the ranking.
-3. **Control-adjusted skill**: the same delta net of the matched-cardinality (`random-<k>`) and
-   unsupervised-ranking (`variance-sort`) controls, with a loud line wherever a control itself beats the
-   null -- that delta is the ceiling on the credit any arm on that bed can honestly claim.
+3. **Control-adjusted skill**: the same delta net of the matched-cardinality (`random-<k>`) and unsupervised-ranking (`variance-sort`) controls, with a loud
+   line wherever a control itself beats the null -- that delta is the ceiling on the credit any arm on that bed can honestly claim.
 4. **Selector-by-model interaction**, flagged wherever an arm's verdict flips between panel members.
-5. **Reliability and intention-to-treat**: the fraction of cells completed per arm and scenario, plus an
-   aggregate charging every crashed cell the base rate.
+5. **Reliability and intention-to-treat**: the fraction of cells completed per arm and scenario, plus an aggregate charging every crashed cell the base rate.
 6. **Cost**, on `n_model_fits`; wall-clock is printed with an explicit contention caption.
 """
 
@@ -49,9 +44,8 @@ __all__ = ["MATCHED_K_LABELS", "matched_k_labels_present", "DISCLAIMER", "WALL_C
 
 MATCHED_K_LABELS: Sequence[str] = ("1k", "2k", "5k")
 
-# The multiplier labels above only exist on a bed that declares a target set. A real bed uses the absolute
-# grid (`k5`, `k10`, ...), so a hardcoded label list silently renders the PRIMARY outcome as empty there --
-# which is how the first confirmatory run came back with a self-chosen-K section and nothing else.
+# The multiplier labels above only exist on a bed that declares a target set. A real bed uses the absolute grid (`k5`, `k10`, ...), so a hardcoded label list
+# silently renders the PRIMARY outcome as empty there -- which is how the first confirmatory run came back with a self-chosen-K section and nothing else.
 def matched_k_labels_present(records: Sequence[Dict[str, Any]]) -> List[str]:
     """Every non-self K label actually present in `records`, multiplier labels first then the absolute grid."""
     labels: set = set()
@@ -80,9 +74,8 @@ def format_report(records: Sequence[Dict[str, Any]], models: Sequence[str] = PAN
     # The section header above replaces the block's own banner.
     lines += _headline_block(self_k, with_banner=False)
 
-    # `self` is included here even though the headline reports it separately: the cardinality control
-    # declares `score_kind='none'` and so has NO matched-K row at all, making `self` the only K at which
-    # the vs-random column can be computed. Omitting it would leave the whole column empty.
+    # `self` is included here even though the headline reports it separately: the cardinality control declares `score_kind='none'` and so has NO matched-K row at all,
+    # making `self` the only K at which the vs-random column can be computed. Omitting it would leave the whole column empty.
     lines += _control_adjusted_block(records, models=models, k_labels=[*k_labels, SELF_CHOSEN_K])
     lines += _pooled_block(records, models=models, k_labels=k_labels)
     lines += _variance_block(records, models=models, k_labels=k_labels)
@@ -112,10 +105,9 @@ def format_report(records: Sequence[Dict[str, Any]], models: Sequence[str] = PAN
 def main() -> None:
     """Print the report for the default results file, optionally with the arms blinded.
 
-    `FS_HYBRID_BLIND=<salt>` relabels every arm before the report is built and writes the mapping beside the
-    results. The point is to read the tables before knowing which row is one's own method: any explanation
-    found while blind applies to whichever arm it turns out to be. Reveal with `_blinding.unblind_text` once
-    the report is committed.
+    `FS_HYBRID_BLIND=<salt>` relabels every arm before the report is built and writes the mapping beside the results. The point is to read the tables before knowing
+    which row is one's own method: any explanation found while blind applies to whichever arm it turns out to be. Reveal with `_blinding.unblind_text` once the
+    report is committed.
     """
     path = os.environ.get("FS_HYBRID_RESULTS", RESULTS_PATH)
     records = JsonlCellStore(path).load()

@@ -1,11 +1,9 @@
 """Edge-case contracts three metrics did not keep.
 
-MET-11: pinball / coverage / Winkler returned 0.0 on empty input - the BEST value of a lower-is-better loss - so an
-empty slice won every min() selection. The numpy fallbacks already returned NaN.
-MET-12: `fast_roc_auc` / `fast_aucs` counted `tps += y` / `fps += 1 - y`, so {-1, 1} labels gave NaN where sklearn
-returns the real AUC.
-MET-15: `lift_at_k` picked the tied rows at the cutoff with `np.argpartition`, arbitrarily, so tie-heavy scores gave
-different lift on identical data.
+MET-11: pinball / coverage / Winkler returned 0.0 on empty input - the BEST value of a lower-is-better loss - so an empty slice won every min() selection. The
+numpy fallbacks already returned NaN. MET-12: `fast_roc_auc` / `fast_aucs` counted `tps += y` / `fps += 1 - y`, so {-1, 1} labels gave NaN where sklearn returns
+the real AUC. MET-15: `lift_at_k` picked the tied rows at the cutoff with `np.argpartition`, arbitrarily, so tie-heavy scores gave different lift on identical
+data.
 """
 
 from __future__ import annotations

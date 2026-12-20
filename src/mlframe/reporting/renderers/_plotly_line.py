@@ -1,13 +1,11 @@
 """The plotly line panel and the marker-label placement it needs.
 
-Carved out of ``plotly.py`` for the same reason the heatmap and network families were: that module is over
-the 1000-LOC house limit, and this is the largest self-contained piece of it. The functions are bound back
-onto ``PlotlyRenderer`` at the bottom of the parent, so ``PlotlyRenderer._line`` and the ``_render_panel``
-dispatch keep resolving unchanged.
+Carved out of ``plotly.py`` for the same reason the heatmap and network families were: that module is over the 1000-LOC house limit, and this is the largest
+self-contained piece of it. The functions are bound back onto ``PlotlyRenderer`` at the bottom of the parent, so ``PlotlyRenderer._line`` and the
+``_render_panel`` dispatch keep resolving unchanged.
 
-Vertical bands, change points and point markers are all drawn in BATCHES: ``add_vrect`` / ``add_trace`` /
-``add_annotation`` each re-validate their whole growing collection per call, which made a per-item loop
-super-quadratic across the three together (2 spans 82 ms, 300 spans 150.8 s before batching).
+Vertical bands, change points and point markers are all drawn in BATCHES: ``add_vrect`` / ``add_trace`` / ``add_annotation`` each re-validate their whole
+growing collection per call, which made a per-item loop super-quadratic across the three together (2 spans 82 ms, 300 spans 150.8 s before batching).
 """
 
 from __future__ import annotations
@@ -36,9 +34,8 @@ _DEFAULT_FIGURE_WIDTH_PX = 600
 def _figure_width_px(fig) -> float:
     """The figure's width in px, falling back to plotly's default only when none is set.
 
-    Explicit ``is None`` rather than ``fig.layout.width or 600``: a caller that legitimately sets width 0
-    would have been silently rewritten to 600, and a zero-width figure is a bug worth surfacing rather than
-    papering over with a default that makes the tick budget lie.
+    Explicit ``is None`` rather than ``fig.layout.width or 600``: a caller that legitimately sets width 0 would have been silently rewritten to 600, and a
+    zero-width figure is a bug worth surfacing rather than papering over with a default that makes the tick budget lie.
     """
     width = fig.layout.width
     return float(_DEFAULT_FIGURE_WIDTH_PX if width is None else width)
@@ -46,9 +43,8 @@ def _figure_width_px(fig) -> float:
 
 def _line(self, fig, p: LinePanelSpec, row: int, col: int) -> None:
     """Render a multi-series line panel: per-series style/color/secondary-y/fill-to-baseline, an optional uncertainty band, vspans/vlines (datetime-safe), and point markers; secondary-y series get their own right-hand axis when any series requests it."""
-    # Lazy, matching the heatmap sibling: the parent imports THIS module at its own bottom, so a
-    # module-level import of the parent's lazy plotly handle or its label constants would be a hard cycle.
-    # By call time the parent is fully loaded.
+    # Lazy, matching the heatmap sibling: the parent imports THIS module at its own bottom, so a module-level import of the parent's lazy plotly handle or its label
+    # constants would be a hard cycle. By call time the parent is fully loaded.
     from .plotly import _STACKED_LABEL_SHIFT_PX, _go, _marker_symbol, pd_timestamp
 
     go = _go()
@@ -89,9 +85,8 @@ def _line(self, fig, p: LinePanelSpec, row: int, col: int) -> None:
     _line_vspans_and_vlines(self, fig, p, go, row, col, _STACKED_LABEL_SHIFT_PX, pd_timestamp)
 
     _marker_traces = [
-        # Marker only, with the label on the legend entry and the hover -- not printed beside the point as
-        # well. Carrying it in both places captioned every operating point twice, and the printed copy
-        # overhung the panel exactly as it did on the matplotlib twin.
+        # Marker only, with the label on the legend entry and the hover -- not printed beside the point as well. Carrying it in both places captioned every operating
+        # point twice, and the printed copy overhung the panel exactly as it did on the matplotlib twin.
         go.Scatter(x=[mx], y=[my], mode="markers",
                    marker=dict(color=mcolor, size=13, symbol=_marker_symbol(msym),
                                line=dict(color="black", width=0.6)),
@@ -102,9 +97,8 @@ def _line(self, fig, p: LinePanelSpec, row: int, col: int) -> None:
     if _marker_traces:
         fig.add_traces(_marker_traces, rows=[row] * len(_marker_traces), cols=[col] * len(_marker_traces))
 
-    # ``x_is_time`` with a NUMERIC x means epoch nanoseconds; rotating the labels (all this used to do)
-    # leaves them reading "1.62e18". ``epoch_ns_ticks`` no-ops on an already-datetime axis.
-    # See the matplotlib twin: builders set ylim deliberately and no line-panel path honoured it.
+    # ``x_is_time`` with a NUMERIC x means epoch nanoseconds; rotating the labels (all this used to do) leaves them reading "1.62e18". ``epoch_ns_ticks`` no-ops on an
+    # already-datetime axis. See the matplotlib twin: builders set ylim deliberately and no line-panel path honoured it.
     _ylim = getattr(p, "ylim", None)
     if _ylim is not None:
         fig.update_yaxes(range=[float(_ylim[0]), float(_ylim[1])], row=row, col=col, secondary_y=False)
@@ -164,11 +158,9 @@ def _line_series_traces(
         else:
             mode, dash = "lines", _STYLE_MAP.get(token, "solid")
         yv = np.asarray(y) if isinstance(y, np.ndarray) else y
-        # Area fill under the curve down to the panel baseline. plotly has no "fill to an arbitrary y", and
-        # "tonexty" fills to the PREVIOUS TRACE -- so with a non-zero baseline it shaded the gap to whatever
-        # series happened to precede this one, a region that encodes nothing, while matplotlib shaded the gap
-        # to `fill_baseline`. Lay down an invisible constant-baseline trace first so "tonexty" has the right
-        # thing to fill against and both backends shade the same region.
+        # Area fill under the curve down to the panel baseline. plotly has no "fill to an arbitrary y", and "tonexty" fills to the PREVIOUS TRACE -- so with a non-zero
+        # baseline it shaded the gap to whatever series happened to precede this one, a region that encodes nothing, while matplotlib shaded the gap to `fill_baseline`.
+        # Lay down an invisible constant-baseline trace first so "tonexty" has the right thing to fill against and both backends shade the same region.
         trace_kw = {}
         if fills[i]:
             if p.fill_baseline == 0.0:
@@ -189,10 +181,9 @@ def _line_series_traces(
                 trace_kw["fill"] = "tonexty"
             trace_kw["fillcolor"] = _rgba(cols[i % len(cols)], 0.2)
             if p.step_fill:
-                # matplotlib's step="post" steps the FILL EDGE and leaves the line straight. plotly steps a fill only through its own trace's
-                # line_shape, so the fill moves to an invisible "hv" trace laid down right before the (straight) series line; "tonexty" then fills
-                # between it and the baseline trace above it. Before, line_shape="linear" was simply the default and the fill stayed a
-                # polyline (21-F8).
+                # matplotlib's step="post" steps the FILL EDGE and leaves the line straight. plotly steps a fill only through its own trace's line_shape, so the fill moves to an
+                # invisible "hv" trace laid down right before the (straight) series line; "tonexty" then fills between it and the baseline trace above it. Before,
+                # line_shape="linear" was simply the default and the fill stayed a polyline (21-F8).
                 _fill_mode = trace_kw.pop("fill")
                 _fill_color = trace_kw.pop("fillcolor")
                 fig.add_trace(
@@ -211,11 +202,9 @@ def _line_series_traces(
                        line=dict(color=cols[i % len(cols)], dash=dash),
                        marker=dict(color=cols[i % len(cols)], size=5),
                        name=labels[i] if i < len(labels) else None,
-                       # Per-series, not any(labels) applied identically to every trace: the latter set
-                       # showlegend=True on an UNLABELED series whenever ANY other series in the same
-                       # panel had a label, rendering a blank/"undefined" legend row for it. matplotlib
-                       # doesn't have this problem (ax.get_legend_handles_labels() omits unlabeled
-                       # artists automatically).
+                       # Per-series, not any(labels) applied identically to every trace: the latter set showlegend=True on an UNLABELED series whenever ANY other series in the same
+                       # panel had a label, rendering a blank/"undefined" legend row for it. matplotlib doesn't have this problem (ax.get_legend_handles_labels() omits unlabeled artists
+                       # automatically).
                        showlegend=bool(labels[i]) if i < len(labels) else False,
                        **trace_kw),
             row=row, col=col, **sec_kw,
@@ -238,11 +227,10 @@ def _line_vspans_and_vlines(
         [(sp[4] if len(sp) > 4 else "") for sp in (p.vspans or ())],
         fig, p,
     )
-    # Batched. Every one of ``add_vrect`` / ``add_trace`` / ``add_annotation`` re-validates its whole
-    # growing collection per call, so a per-item loop is super-quadratic over the three of them
-    # together: measured on this panel, 2 spans 82 ms, 20 spans 737 ms, 100 spans 14.3 s and 300 spans
-    # 150.8 s. The audit called this latent because today's callers pass one or two bands; a regime
-    # chart is exactly the thing that grows with the data, and 100 regimes is not an exotic input.
+    # Batched. Every one of ``add_vrect`` / ``add_trace`` / ``add_annotation`` re-validates its whole growing collection per call, so a per-item loop is
+    # super-quadratic over the three of them together: measured on this panel, 2 spans 82 ms, 20 spans 737 ms, 100 spans 14.3 s and 300 spans 150.8 s. The audit
+    # called this latent because today's callers pass one or two bands; a regime chart is exactly the thing that grows with the data, and 100 regimes is not an exotic
+    # input.
     _suffix = plotly_axis_suffix(fig, row, col, len(fig._grid_ref[0]) if getattr(fig, "_grid_ref", None) else 1)
     _xref, _yref = f"x{_suffix}", f"y{_suffix}"
     _span_shapes: list[Any] = []
@@ -255,9 +243,8 @@ def _line_vspans_and_vlines(
         fig.add_traces(_span_traces, rows=[row] * len(_span_traces), cols=[col] * len(_span_traces))
     if _span_annotations:
         fig.layout.annotations = tuple(fig.layout.annotations) + tuple(_span_annotations)
-    # Same batching as the bands above. ``add_vline`` also does arithmetic on x that raises on a datetime
-    # axis, so the line is a shape with x in data coords and y spanning the panel's y-domain, which works
-    # on numeric AND datetime axes alike.
+    # Same batching as the bands above. ``add_vline`` also does arithmetic on x that raises on a datetime axis, so the line is a shape with x in data coords and y
+    # spanning the panel's y-domain, which works on numeric AND datetime axes alike.
     _vline_rows = self._label_rows([v[0] for v in (p.vlines or ())], [v[2] for v in (p.vlines or ())], fig, p)
     _line_shapes = []
     _line_annotations = []
@@ -293,20 +280,17 @@ def _add_vspans(p, _span_shapes, go, _xref, _yref, _span_traces, _span_annotatio
                             fillcolor=_rgba(vcolor, valpha), line=dict(width=0), layer="below")
         )
         if vlabel:
-            # No native per-vrect legend in plotly; the invisible scatter proxy carries the label INTO the
-            # legend, and the annotation carries it onto the band itself -- which is the only one that survives
-            # on a multi-panel interactive figure, where the legend is off (hover identifies the series).
+            # No native per-vrect legend in plotly; the invisible scatter proxy carries the label INTO the legend, and the annotation carries it onto the band itself -- which
+            # is the only one that survives on a multi-panel interactive figure, where the legend is off (hover identifies the series).
             _span_traces.append(
                 go.Scatter(x=[None], y=[None], mode="markers",
                            marker=dict(size=8, color=_rgba(vcolor, max(valpha, 0.3)), symbol="square"),
                            name=vlabel, showlegend=True)
             )
-            # Staggered by measured overlap: every vspan label used to be stamped at the same y just
-            # above the panel, so two adjacent regimes -- which is what a regime chart is FOR -- printed
-            # on top of each other. The colour still ties each label to its band. Hanging DOWNWARD from
-            # the top of the plot area, like the vline labels below and for the same reason: stacked
-            # upward, the top row lands in the subplot title's strip and prints over it -- seen in the
-            # render, with "recovery" written across "regimes and change points".
+            # Staggered by measured overlap: every vspan label used to be stamped at the same y just above the panel, so two adjacent regimes -- which is what a regime chart
+            # is FOR -- printed on top of each other. The colour still ties each label to its band. Hanging DOWNWARD from the top of the plot area, like the vline labels
+            # below and for the same reason: stacked upward, the top row lands in the subplot title's strip and prints over it -- seen in the render, with "recovery" written
+            # across "regimes and change points".
             _span_annotations.append(
                 go.layout.Annotation(x=vx0, y=1.0, xref=_xref, yref=f"{_yref} domain", yanchor="top", xanchor="left",
                                      xshift=3, yshift=-3 - _STACKED_LABEL_SHIFT_PX * _vspan_rows[_vspan_i],
@@ -364,9 +348,8 @@ def _label_rows(self, xs, texts, fig, p) -> list:
     _xs = [x for x in xs if x is not None]
     if not _xs:
         return [0] * len(xs)
-    # The AXIS range, not the range of the markers themselves: three change points 0.01 apart on a
-    # unit axis are 1% of the panel, and measuring their labels against their own 0.02-wide extent
-    # makes every one of them look as though it has the whole panel to itself.
+    # The AXIS range, not the range of the markers themselves: three change points 0.01 apart on a unit axis are 1% of the panel, and measuring their labels against
+    # their own 0.02-wide extent makes every one of them look as though it has the whole panel to itself.
     _num_xs = self._as_numeric_axis(_xs)
     _x_span = self._panel_x_span(p, _num_xs) if _num_xs is not None else None
     if _num_xs is None or _x_span is None:

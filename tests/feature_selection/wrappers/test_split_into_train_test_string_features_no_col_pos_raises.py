@@ -1,6 +1,5 @@
-"""FS_WRAPPERS-7 (2026-08-05 audit): ``split_into_train_test``'s X_estimator fast-path must raise a clear
-error naming ``col_pos`` when ``X_estimator`` is supplied, ``col_pos=None``, and ``features_indices`` are
-column-name strings -- not an opaque numpy string-to-int cast ``ValueError`` from the fallback branch.
+"""FS_WRAPPERS-7 (2026-08-05 audit): ``split_into_train_test``'s X_estimator fast-path must raise a clear error naming ``col_pos`` when ``X_estimator`` is
+supplied, ``col_pos=None``, and ``features_indices`` are column-name strings -- not an opaque numpy string-to-int cast ``ValueError`` from the fallback branch.
 """
 
 from __future__ import annotations

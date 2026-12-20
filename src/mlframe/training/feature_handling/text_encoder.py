@@ -2,28 +2,18 @@
 :class:`TextColumnEncoder` -- TF-IDF / Hashing per-column encoder
 with polars / pandas / sparse symmetry.
 
-Round-3 plan §1.4 + user's "polars-ds dispatch" requirement: the
-encoder probes :class:`PolarsNativeDispatcher` first and uses
-polars-ds' native ``Blueprint.tfidf`` / ``Blueprint.hashing_encode``
-when available; otherwise falls back to sklearn ``TfidfVectorizer``
-/ ``HashingVectorizer``.
+Round-3 plan §1.4 + user's "polars-ds dispatch" requirement: the encoder probes :class:`PolarsNativeDispatcher` first and uses polars-ds' native
+``Blueprint.tfidf`` / ``Blueprint.hashing_encode`` when available; otherwise falls back to sklearn ``TfidfVectorizer`` / ``HashingVectorizer``.
 
 Output format follows input by default (``set_output_kind="auto"``):
-  * polars input -> polars output (or sparse matrix when handler is
-    sparse-block; the cache layer in phase D handles concat).
-  * pandas input -> sparse ``scipy.sparse.csr_matrix`` (default for
-    TF-IDF / hashing; tree models accept sparse natively).
+  * polars input -> polars output (or sparse matrix when handler is sparse-block; the cache layer in phase D handles concat).
+  * pandas input -> sparse ``scipy.sparse.csr_matrix`` (default for TF-IDF / hashing; tree models accept sparse natively).
 
-Round-3 R2-9 + plan §3 sparse/dense routing: when downstream model
-is dense-only (HGB / RF / NGB / MLP / TabNet / Recurrent) AND the
-sparse output exceeds 512 cols, the cache layer auto-applies
-TruncatedSVD with a WARN (phase E wires that). Phase C is just the
-encoder; the routing decision lives upstream.
+Round-3 R2-9 + plan §3 sparse/dense routing: when downstream model is dense-only (HGB / RF / NGB / MLP / TabNet / Recurrent) AND the sparse output exceeds 512
+cols, the cache layer auto-applies TruncatedSVD with a WARN (phase E wires that). Phase C is just the encoder; the routing decision lives upstream.
 
-Phase C v1: sklearn-only fallback (polars-ds 0.11.x doesn't ship
-TF-IDF / hashing as Blueprint ops -- audit confirmed). When polars-ds
-adds them upstream (the user is contributing!) the dispatcher picks
-them up automatically without a code change here.
+Phase C v1: sklearn-only fallback (polars-ds 0.11.x doesn't ship TF-IDF / hashing as Blueprint ops -- audit confirmed). When polars-ds adds them upstream (the
+user is contributing!) the dispatcher picks them up automatically without a code change here.
 """
 
 from __future__ import annotations
@@ -66,18 +56,15 @@ def _column_to_string_iter(
     Coerces None / NaN to "" so the underlying vectoriser doesn't crash. Non-string types
     are stringified -- caller should not pass numeric columns here (auto-detector excludes them).
 
-    Returns a LAZY generator, not a materialised list, which avoids an O(n) list of string objects
-    when the consumer streams the values. The TF-IDF fit path in ``TextEncoder`` materialises it
-    once with ``list(texts)`` because a generator is consumed by ``fit`` and the fallback needs the
-    row count (39-F49).
+    Returns a LAZY generator, not a materialised list, which avoids an O(n) list of string objects when the consumer streams the values. The TF-IDF fit path in
+    ``TextEncoder`` materialises it once with ``list(texts)`` because a generator is consumed by ``fit`` and the fallback needs the row count (39-F49).
     """
     try:
         import polars as pl
         if isinstance(df, pl.DataFrame):
             ser = df[column]
-            # Polars Series.to_list() unavoidably materialises one Python str per cell -- but iterating
-            # the resulting list in a generator instead of returning the list lets garbage collection
-            # release each str right after it's consumed by the vectoriser (saves the peak: list+vocab).
+            # Polars Series.to_list() unavoidably materialises one Python str per cell -- but iterating the resulting list in a generator instead of returning the list lets
+            # garbage collection release each str right after it's consumed by the vectoriser (saves the peak: list+vocab).
             def _gen():
                 """Yields each polars cell as str, coercing None to "" and non-str values via ``str()``."""
                 for v in ser.to_list():
@@ -116,28 +103,20 @@ def _column_to_string_list(
     df: Any,
     column: str,
 ) -> List[str]:
-    """Materialised List[str] form for legacy callers / tests; prefer ``_column_to_string_iter`` in
-    hot paths."""
+    """Materialised List[str] form for legacy callers / tests; prefer ``_column_to_string_iter`` in hot paths."""
     return list(_column_to_string_iter(df, column))
 
 
 class TextColumnEncoder:
-    """Per-column text vectoriser. Constructed by phase E for each
-    text column the FHC marks for ``method="tfidf"`` or ``"hashing"``.
+    """Per-column text vectoriser. Constructed by phase E for each text column the FHC marks for ``method="tfidf"`` or ``"hashing"``.
 
     Invariants (locked by tests):
-      * Output column count matches ``params.max_features`` (TF-IDF)
-        or ``params.n_features`` (hashing).
-      * Vocab fitted on TRAIN rows only (caller passes ``train_df``);
-        ``transform()`` applies the fitted vocab to any frame.
-      * ``transform()`` on a fit-row frame returns the same matrix as
-        ``fit_transform()`` (idempotency).
-      * Sparse output by default (csr_matrix). Caller densifies if
-        needed.
-      * Polars input + polars-ds capability available -> polars-native
-        path. Phase C v1 doesn't yet hit this branch (polars-ds 0.11.x
-        lacks TF-IDF as a Blueprint op); reserved for upstream
-        coverage.
+      * Output column count matches ``params.max_features`` (TF-IDF) or ``params.n_features`` (hashing).
+      * Vocab fitted on TRAIN rows only (caller passes ``train_df``); ``transform()`` applies the fitted vocab to any frame.
+      * ``transform()`` on a fit-row frame returns the same matrix as ``fit_transform()`` (idempotency).
+      * Sparse output by default (csr_matrix). Caller densifies if needed.
+      * Polars input + polars-ds capability available -> polars-native path. Phase C v1 doesn't yet hit this branch (polars-ds 0.11.x lacks TF-IDF as a Blueprint op);
+        reserved for upstream coverage.
     """
 
     def __init__(
@@ -152,9 +131,8 @@ class TextColumnEncoder:
         self._vectorizer: Optional[Any] = None
         self._fitted: bool = False
         self._n_features_out: Optional[int] = None
-        # Set when the TRAIN corpus has no tokens (all-empty / all-missing text
-        # column). sklearn TfidfVectorizer raises "empty vocabulary" in that
-        # case; we degrade to a faithful 0-width matrix instead of crashing.
+        # Set when the TRAIN corpus has no tokens (all-empty / all-missing text column). sklearn TfidfVectorizer raises "empty vocabulary" in that case; we degrade to a
+        # faithful 0-width matrix instead of crashing.
         self._empty_vocab: bool = False
 
     @property
@@ -169,14 +147,11 @@ class TextColumnEncoder:
 
     @property
     def output_kind(self) -> Literal["sparse", "dense"]:
-        """Both TF-IDF and Hashing emit sparse CSR by default. The
-        consumer (phase E concat layer) decides whether to densify."""
+        """Both TF-IDF and Hashing emit sparse CSR by default. The consumer (phase E concat layer) decides whether to densify."""
         return "sparse"
 
     def signature(self) -> str:
-        """Stable string for cache keys. Phase D upgrades to the
-        full :class:`ProviderIdentity`-style canonical hash; phase C
-        uses a simple representation."""
+        """Stable string for cache keys. Phase D upgrades to the full :class:`ProviderIdentity`-style canonical hash; phase C uses a simple representation."""
         return f"{type(self.params).__name__}:{self.params.kind}:{self.params.model_dump_json()}"
 
     # ------------------------------------------------------------------
@@ -184,17 +159,14 @@ class TextColumnEncoder:
     # ------------------------------------------------------------------
 
     def fit(self, train_df: Any) -> TextColumnEncoder:
-        """Fit the vectoriser on the column extracted from
-        ``train_df``. Returns self."""
+        """Fit the vectoriser on the column extracted from ``train_df``. Returns self."""
         texts = _column_to_string_iter(train_df, self.column)
         self._fit_vectorizer(texts)
         self._fitted = True
         return self
 
     def transform(self, df: Any) -> sp.csr_matrix:
-        """Apply the fitted vectoriser to ``df[self.column]``. Returns
-        a sparse CSR matrix.
-        """
+        """Apply the fitted vectoriser to ``df[self.column]``. Returns a sparse CSR matrix."""
         if not self._fitted:
             # NotFittedError per sklearn.
             from sklearn.exceptions import NotFittedError
@@ -203,8 +175,7 @@ class TextColumnEncoder:
         if self._empty_vocab:
             return self._empty_matrix(df)
         texts = _column_to_string_iter(df, self.column)
-        # sklearn's TfidfVectorizer.transform / HashingVectorizer.transform
-        # both return scipy.sparse.csr_matrix.
+        # sklearn's TfidfVectorizer.transform / HashingVectorizer.transform both return scipy.sparse.csr_matrix.
         assert self._vectorizer is not None, "TextColumnEncoder: _vectorizer must be fitted before transform"
         return self._vectorizer.transform(texts)
 
@@ -255,12 +226,9 @@ class TextColumnEncoder:
         else:
             raise TypeError(f"unsupported params type {type(self.params).__name__}; " f"expected TfidfParams or HashingParams")
 
-        # TF-IDF on an all-empty / all-missing column yields no tokens; sklearn
-        # raises ValueError("empty vocabulary ..."). Degrade to a faithful
-        # 0-width matrix so the concat layer keeps a stable schema and tiny
-        # inner-CV folds don't abort the fit. Hashing has a fixed width and
-        # never hits this path. Materialise once (a generator is consumed by
-        # fit) so the fallback can recover the row count.
+        # TF-IDF on an all-empty / all-missing column yields no tokens; sklearn raises ValueError("empty vocabulary ..."). Degrade to a faithful 0-width matrix so the
+        # concat layer keeps a stable schema and tiny inner-CV folds don't abort the fit. Hashing has a fixed width and never hits this path. Materialise once (a
+        # generator is consumed by fit) so the fallback can recover the row count.
         if isinstance(self.params, TfidfParams):
             texts = list(texts)
         try:
@@ -280,8 +248,7 @@ class TextColumnEncoder:
                 return self._empty_matrix_from_count(len(texts)) if also_transform else None
             raise
 
-        # Determine n_features_out: TF-IDF can be smaller than max_features
-        # if the corpus has fewer unique tokens; hashing always exact.
+        # Determine n_features_out: TF-IDF can be smaller than max_features if the corpus has fewer unique tokens; hashing always exact.
         if isinstance(self.params, TfidfParams):
             self._n_features_out = len(self._vectorizer.vocabulary_)
         else:

@@ -1,51 +1,36 @@
 """One-call SELECTION-STABILITY / CONFIDENCE report for MRMR (backlog W3, 2026-06-11).
 
-A fitted ``MRMR`` gives users a POINT selection - a set of survivor features -
-with no readout of how CONFIDENT that selection is. A feature that barely cleared
-the relevance screen on the one full-data split is indistinguishable, in the
-public surface, from one that dominates every resample. This accessor closes that
+A fitted ``MRMR`` gives users a POINT selection - a set of survivor features - with no readout of how CONFIDENT that selection is. A feature that barely cleared
+the relevance screen on the one full-data split is indistinguishable, in the public surface, from one that dominates every resample. This accessor closes that
 gap at near-replay cost.
 
 The "replay not refit" trick (#15 precedent)
 --------------------------------------------
-The cheap cross-fold confirmation vote (#15, ``_fe_stability_vote.confirm_recipes_
-cross_fold``) made stability cheap by REPLAYING the already-fitted recipes on row
-subsets and recomputing only the cheap plug-in-MI gate statistic - never refitting
+The cheap cross-fold confirmation vote (#15, ``_fe_stability_vote.confirm_recipes_ cross_fold``) made stability cheap by REPLAYING the already-fitted recipes on
+row subsets and recomputing only the cheap plug-in-MI gate statistic - never refitting
 MRMR. Layer 36 (``_stability_fe.StabilityFESelector``) takes the expensive route:
 it REFITS the whole MRMR ``n_bootstraps`` times.
 
-This report reuses the #15 philosophy. At fit time MRMR already discretised every
-candidate column into integer bins (the ``data`` matrix the screen scores against)
-and quantised the target into ``classes_y`` codes. We STORE a compact slice of that
-binned screening matrix + the target codes + the per-column selection outcome
-(``_stability_replay_state_``). The report then, for each of K bootstrap row
-resamples, recomputes the cheap marginal ``MI(column_codes; y_codes)`` for every
-candidate - the EXACT debiased primitive the in-fit screen used
-(``_cmi_from_binned(x, y, None)``) - ranks the candidates, and records which would
-have been selected. No MRMR refit, no recipe re-search, no quantile re-fitting:
+This report reuses the #15 philosophy. At fit time MRMR already discretised every candidate column into integer bins (the ``data`` matrix the screen scores
+against) and quantised the target into ``classes_y`` codes. We STORE a compact slice of that binned screening matrix + the target codes + the per-column
+selection outcome (``_stability_replay_state_``). The report then, for each of K bootstrap row resamples, recomputes the cheap marginal ``MI(column_codes;
+y_codes)`` for every candidate - the EXACT debiased primitive the in-fit screen used (``_cmi_from_binned(x, y, None)``) - ranks the candidates, and records
+which would have been selected. No MRMR refit, no recipe re-search, no quantile re-fitting:
 the bins are frozen from the full fit, only the rows are resampled. Cost is K cheap
 MI sweeps over the stored matrix == K screen-replays, NOT K * single-fit-time.
 
 What the report measures
 ------------------------
-* per-feature RELEVANCE-RANK FREQUENCY: the fraction of the K bootstrap resamples
-  on which the feature's replayed marginal MI lands in the top-``n_selected`` of
-  the candidate pool. A genuine signal feature clears on nearly every resample
-  (-> ~1.0); a noise feature that won the point selection by chance does not
-  (-> low).
+* per-feature RELEVANCE-RANK FREQUENCY: the fraction of the K bootstrap resamples on which the feature's replayed marginal MI lands in the top-``n_selected`` of
+  the candidate pool. A genuine signal feature clears on nearly every resample (-> ~1.0); a noise feature that won the point selection by chance does not (->
+  low).
 
-  This is a relevance statistic, NOT a replay of the selection. MRMR picks on
-  relevance MINUS redundancy against what it has already picked, and this column
-  has no redundancy term: replaying the real greedy step would cost
-  ``K * n_selected * n_cand`` conditional MIs, which is the single-fit cost this
-  whole accessor exists to avoid. So two duplicated strong features BOTH score
-  ~1.0 here, though MRMR deliberately kept one and dropped the other, and a
-  feature admitted for its low redundancy despite middling relevance can score
-  low while being a sound pick. Read the column as "is this feature's relevance
-  robust to resampling", and the ``*`` as "MRMR picked it", which are different
-  questions.
-* per-recipe SURVIVAL-FREQUENCY: for engineered (``unary_binary``) recipes, the
-  fraction of resamples on which the recipe still clears its held-out uplift gate
+  This is a relevance statistic, NOT a replay of the selection. MRMR picks on relevance MINUS redundancy against what it has already picked, and this column has
+  no redundancy term: replaying the real greedy step would cost ``K * n_selected * n_cand`` conditional MIs, which is the single-fit cost this whole accessor
+  exists to avoid. So two duplicated strong features BOTH score ~1.0 here, though MRMR deliberately kept one and dropped the other, and a feature admitted for its
+  low redundancy despite middling relevance can score low while being a sound pick. Read the column as "is this feature's relevance robust to resampling", and the
+  ``*`` as "MRMR picked it", which are different questions.
+* per-recipe SURVIVAL-FREQUENCY: for engineered (``unary_binary``) recipes, the fraction of resamples on which the recipe still clears its held-out uplift gate
   (the #15 ``_recipe_clears_fold`` statistic re-used verbatim on the resample).
 
 Both are confidence readouts at replay cost, surfaced by one method call.
@@ -109,43 +94,32 @@ def selection_stability_report(
     as_text: bool = True,
     verbose: int = 0,
 ) -> Any:
-    """Per-feature SELECTION-FREQUENCY + per-recipe SURVIVAL-FREQUENCY confidence
-    report for a fitted ``MRMR``, computed by REPLAY (no MRMR refit).
+    """Per-feature SELECTION-FREQUENCY + per-recipe SURVIVAL-FREQUENCY confidence report for a fitted ``MRMR``, computed by REPLAY (no MRMR refit).
 
-    For each of ``n_boot`` bootstrap row resamples of the stored fit-time binned
-    screening matrix, the cheap marginal ``MI(column; y)`` is recomputed for every
-    candidate column (the exact debiased primitive the in-fit relevance screen
-    used), the candidates are ranked, and the top-``n_selected`` are recorded as
-    "selected on this resample". The selection-frequency of a feature is the
-    fraction of resamples on which it was selected - a confidence readout that
-    separates genuine signal (high frequency) from features that won the single
-    point selection by chance (low frequency).
+    For each of ``n_boot`` bootstrap row resamples of the stored fit-time binned screening matrix, the cheap marginal ``MI(column; y)`` is recomputed for every
+    candidate column (the exact debiased primitive the in-fit relevance screen used), the candidates are ranked, and the top-``n_selected`` are recorded as
+    "selected on this resample". The selection-frequency of a feature is the fraction of resamples on which it was selected - a confidence readout that separates
+    genuine signal (high frequency) from features that won the single point selection by chance (low frequency).
 
     Parameters
     ----------
     n_boot
-        Number of bootstrap resamples (K). Each is one cheap MI screen-replay over
-        the stored matrix. Cost is ~K replays, NOT K MRMR refits.
+        Number of bootstrap resamples (K). Each is one cheap MI screen-replay over the stored matrix. Cost is ~K replays, NOT K MRMR refits.
     random_state
         Seed for the bootstrap RNG; falls back to the estimator's ``random_seed``.
     quorum
-        Fraction of resamples a recipe must clear to be reported as stable (recipe
-        survival uses the #15 held-out uplift gate). Informational only here.
+        Fraction of resamples a recipe must clear to be reported as stable (recipe survival uses the #15 held-out uplift gate). Informational only here.
     as_text
-        When True (default) return a formatted human-readable table (str). When
-        False return the raw ``dict`` (per-feature + per-recipe frequencies).
+        When True (default) return a formatted human-readable table (str). When False return the raw ``dict`` (per-feature + per-recipe frequencies).
     verbose
         >0 logs a one-line summary.
 
     Returns
     -------
-    A formatted report string (``as_text=True``) or a dict with keys
-    ``feature_relevance_rank_frequency`` ({name -> freq}; also returned under the
-    older, less accurate name ``feature_selection_frequency`` for callers that
-    still read it), ``selected_features``
-    (the point selection), ``recipe_survival_frequency`` ({name -> freq}),
-    ``n_boot``, ``n_selected``, ``n_candidates``. Returns a short notice string /
-    empty dict when the replay state was not stored (e.g. a degenerate fit).
+    A formatted report string (``as_text=True``) or a dict with keys ``feature_relevance_rank_frequency`` ({name -> freq}; also returned under the older, less
+    accurate name ``feature_selection_frequency`` for callers that still read it), ``selected_features`` (the point selection), ``recipe_survival_frequency`` ({name
+    -> freq}), ``n_boot``, ``n_selected``, ``n_candidates``. Returns a short notice string / empty dict when the replay state was not stored (e.g. a degenerate
+    fit).
     """
     state = getattr(self, "_stability_replay_state_", None)
     _dropped = getattr(self, "_stability_replay_state_dropped_nbytes_", None)
@@ -170,11 +144,9 @@ def selection_stability_report(
     n_cand = int(cand_codes.shape[1])
     n_selected = int(selected_mask.sum())
 
-    # (P1): this used to fall back only to the deprecated ``random_seed`` alias
-    # (``getattr(self, "random_seed", 0)``), never to the canonical ``random_state``. ``_fit_body`` writes
-    # the resolved seed onto ``self.random_seed`` only for the DURATION of fit() and restores the pre-fit
-    # value (None, for a caller who used ``random_state=``) in its finally block, so by the time this
-    # post-fit accessor ran, an estimator seeded via ``MRMR(random_state=42)`` silently reseeded its
+    # (P1): this used to fall back only to the deprecated ``random_seed`` alias (``getattr(self, "random_seed", 0)``), never to the canonical ``random_state``.
+    # ``_fit_body`` writes the resolved seed onto ``self.random_seed`` only for the DURATION of fit() and restores the pre-fit value (None, for a caller who used
+    # ``random_state=``) in its finally block, so by the time this post-fit accessor ran, an estimator seeded via ``MRMR(random_state=42)`` silently reseeded its
     # bootstrap at 0 instead of 42. ``_effective_random_seed()`` resolves both aliases correctly.
     seed = random_state if random_state is not None else int(self._effective_random_seed() or 0)
     rng = np.random.default_rng(seed)
@@ -209,8 +181,7 @@ def selection_stability_report(
     # ---- per-recipe SURVIVAL-FREQUENCY (engineered unary_binary recipes) --------
     recipe_freq: dict = {}
     recipes = getattr(self, "_engineered_recipes_", None) or {}
-    # ``_engineered_recipes_`` is normally a {name -> recipe} dict but some fit
-    # paths leave it a list of recipe objects (each carrying ``.name``); normalise.
+    # ``_engineered_recipes_`` is normally a {name -> recipe} dict but some fit paths leave it a list of recipe objects (each carrying ``.name``); normalise.
     if isinstance(recipes, (list, tuple)):
         recipes = {getattr(r, "name", str(i)): r for i, r in enumerate(recipes)}
     voted = {nm: r for nm, r in recipes.items() if getattr(r, "kind", None) == "unary_binary"}
@@ -246,12 +217,10 @@ def selection_stability_report(
 
 
 def _replay_recipe_survival(*, voted, rec_state, y_codes, n_boot, rng) -> dict:
-    """Per-recipe held-out survival frequency via the #15 uplift-gate statistic,
-    replayed on bootstrap resamples of the stored engineered/source bin codes.
+    """Per-recipe held-out survival frequency via the #15 uplift-gate statistic, replayed on bootstrap resamples of the stored engineered/source bin codes.
 
-    ``rec_state`` maps engineered_name -> {"eng_codes", "a_codes", "b_codes",
-    "alt"} - all frozen at fit time (the engineered column + its source operands,
-    already binned). No recipe re-application, no MRMR refit: pure bin-code replay.
+    ``rec_state`` maps engineered_name -> {"eng_codes", "a_codes", "b_codes", "alt"} - all frozen at fit time (the engineered column + its source operands, already
+    binned). No recipe re-application, no MRMR refit: pure bin-code replay.
     """
     from ._fe_stability_vote import _recipe_clears_fold
 

@@ -20,9 +20,8 @@ _HAS_CUPY_CACHED: "bool | None" = None
 def _has_cupy() -> bool:
     """Whether cupy is importable, probed on FIRST USE rather than at import.
 
-    Probing at import made ``import mlframe.models`` - and everything that reaches it, which on this tree includes
-    ``import mlframe.feature_selection`` - pay cupy's ~1.7s import and a CUDA context, for a dispatcher branch that
-    only fires on wide or very long stacks.
+    Probing at import made ``import mlframe.models`` - and everything that reaches it, which on this tree includes ``import mlframe.feature_selection`` - pay cupy's
+    ~1.7s import and a CUDA context, for a dispatcher branch that only fires on wide or very long stacks.
     """
     global _HAS_CUPY_CACHED
     if _HAS_CUPY_CACHED is None:
@@ -35,9 +34,8 @@ def _has_cupy() -> bool:
 def _stacked_corrcoef(M: np.ndarray) -> np.ndarray:
     """Correlation matrix of (K, N) stacked vectors with a size-dispatcher.
 
-    Replaces the previous O(K^2) Python pair loop. Routes to cupy when both available and (K>50 OR
-    N>1M); falls back to plain numpy otherwise. Both paths emit a (K, K) ndarray of Pearson
-    correlations; constant rows surface as NaN entries (caller is expected to filter).
+    Replaces the previous O(K^2) Python pair loop. Routes to cupy when both available and (K>50 OR N>1M); falls back to plain numpy otherwise. Both paths emit a (K,
+    K) ndarray of Pearson correlations; constant rows surface as NaN entries (caller is expected to filter).
     """
     K = M.shape[0]
     N = M.shape[1] if M.ndim > 1 else 1
@@ -129,13 +127,10 @@ def compute_high_correlation_pairs(
             arrays = [np.asarray(p, dtype=np.float64).ravel() for p in cand]
             split_used = attr
             break
-    # When no preds attribute is available, fall back to probs. For multiclass (C>=3) we compute
-    # per-class correlation matrices and AVERAGE the off-diagonal pair entries across classes --
-    # the pre-fix flatten-then-Pearson interleaved per-row class entries into a single long vector
-    # and computed Pearson over that, which mixes intra-row class structure with inter-row variation
-    # and is not a meaningful diversity measure. Binary (C==2) collapses to a 1-column proxy because
-    # the two columns are perfectly linearly dependent (sum to 1); the per-class average over the
-    # two redundant columns equals the single-column Pearson by construction.
+    # When no preds attribute is available, fall back to probs. For multiclass (C>=3) we compute per-class correlation matrices and AVERAGE the off-diagonal pair
+    # entries across classes -- the pre-fix flatten-then-Pearson interleaved per-row class entries into a single long vector and computed Pearson over that, which
+    # mixes intra-row class structure with inter-row variation and is not a meaningful diversity measure. Binary (C==2) collapses to a 1-column proxy because the two
+    # columns are perfectly linearly dependent (sum to 1); the per-class average over the two redundant columns equals the single-column Pearson by construction.
     probs_arrays: list[np.ndarray] = []
     if not arrays:
         for attr in ("val_probs", "test_probs", "train_probs"):
@@ -154,11 +149,9 @@ def compute_high_correlation_pairs(
 def _pairwise_corr_or_nan(M_stack: np.ndarray, *, return_full_shape: bool = False, original_k: Optional[int] = None) -> Optional[np.ndarray]:
     """Compute the (K, K) Pearson corr matrix of a stacked (K, N) array.
 
-    Masks NaN-bearing columns and constant-row members (std==0). Returns ``None`` when fewer than
-    2 finite columns OR fewer than 2 non-constant members remain. When ``return_full_shape=True``
-    AND ``original_k`` is supplied, returns a (original_k, original_k) matrix with NaN-padded rows
-    for skipped members; callers averaging across classes can then ``np.nanmean`` over per-class
-    matrices of the same shape.
+    Masks NaN-bearing columns and constant-row members (std==0). Returns ``None`` when fewer than 2 finite columns OR fewer than 2 non-constant members remain. When
+    ``return_full_shape=True`` AND ``original_k`` is supplied, returns a (original_k, original_k) matrix with NaN-padded rows for skipped members; callers averaging
+    across classes can then ``np.nanmean`` over per-class matrices of the same shape.
     """
     K = M_stack.shape[0]
     finite_cols = np.all(np.isfinite(M_stack), axis=0)
@@ -182,11 +175,9 @@ def _pairwise_corr_or_nan(M_stack: np.ndarray, *, return_full_shape: bool = Fals
         # replaces the O(K_use^2) Python double loop (bit-identical; 5-17x at K=10-20).
         out[np.ix_(idx_use, idx_use)] = corr_used
         return out
-    # When return_full_shape=False the caller expects an indexed-by-use matrix and will iterate
-    # via idx_use externally; we return the dense submatrix and let the caller pass idx_use to
-    # ``_emit_pairs_above_threshold``.
-    # We need to expose idx_use to the caller; pack the corr_used into a full (K, K) NaN-padded
-    # matrix so the iteration sites stay symmetric.
+    # When return_full_shape=False the caller expects an indexed-by-use matrix and will iterate via idx_use externally; we return the dense submatrix and let the
+    # caller pass idx_use to ``_emit_pairs_above_threshold``. We need to expose idx_use to the caller; pack the corr_used into a full (K, K) NaN-padded matrix so the
+    # iteration sites stay symmetric.
     out = np.full((K, K), np.nan, dtype=np.float64)
     # Same vectorised np.ix_ block-scatter as the return_full_shape branch above (bit-identical).
     out[np.ix_(idx_use, idx_use)] = corr_used

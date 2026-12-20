@@ -1,39 +1,26 @@
 """``second_diff`` composite transform.
 
-``T = y - 2*b1 + b2``, inverse ``y = T_hat + 2*b1 - b2``, where ``b1`` is the
-causal lag-1 anchor (``base_prev``) and ``b2`` the lag-2 anchor (``base_prev2``).
+``T = y - 2*b1 + b2``, inverse ``y = T_hat + 2*b1 - b2``, where ``b1`` is the causal lag-1 anchor (``base_prev``) and ``b2`` the lag-2 anchor (``base_prev2``).
 
-Motivation. For a strongly-trending / doubly-integrated (I(2)) series the FIRST
-difference ``y - b1`` still trends (it is itself an I(1) random walk), so a
-``diff``-reconstruction of ``y`` degenerates to a persistence forecast whose
-error grows with the accumulated drift. The SECOND difference
-``y - 2*b1 + b2`` cancels both the level AND the linear-drift term, leaving the
-stationary innovation, which a downstream model can actually predict -- the
-inverse then reconstructs ``y`` from the two real per-row lags with only the
-innovation residual left over. The inverse is PURE ADDITIVE and in-range by
-construction (the two lag columns are real observed rows, no learned scale), so
-any ``T_hat`` extrapolation maps back to ``y`` by a single bounded combination,
-keeping the composite MLP-friendly like ``diff`` / ``additive_residual``.
+Motivation. For a strongly-trending / doubly-integrated (I(2)) series the FIRST difference ``y - b1`` still trends (it is itself an I(1) random walk), so a
+``diff``-reconstruction of ``y`` degenerates to a persistence forecast whose error grows with the accumulated drift. The SECOND difference ``y - 2*b1 + b2``
+cancels both the level AND the linear-drift term, leaving the stationary innovation, which a downstream model can actually predict -- the inverse then
+reconstructs ``y`` from the two real per-row lags with only the innovation residual left over. The inverse is PURE ADDITIVE and in-range by construction (the
+two lag columns are real observed rows, no learned scale), so any ``T_hat`` extrapolation maps back to ``y`` by a single bounded combination, keeping the
+composite MLP-friendly like ``diff`` / ``additive_residual``.
 
 Base contract. ``base`` is the ``linear_residual_multi``-style ``(n, K)`` matrix
 (wire it via ``base_column`` = lag-1 + ``extra_base_columns`` = [lag-2]):
-column 0 is the lag-1 anchor ``b1`` (``y`` shifted by one causal step) and column
-1 is the lag-2 anchor ``b2`` (shifted by two). Only the first two columns are
-consulted; extra columns are ignored. A 1-D base (or a single-column matrix)
-carries no lag-2 term. Treating the missing lag as zero would give ``T = y - 2*b1``,
-which is NOT a detrend: with ``b1 ~ y`` it is ``~ -y``, the full level with the sign
-flipped. So a fit on a single lag column degrades to ``diff`` (``T = y - b1``, exact
-additive inverse), records that in params (``single_lag_as_diff``) and logs a warning
-naming the missing ``extra_base_columns=[lag2]`` wiring. There are no other fitted
-parameters, so the transform is free of any train/predict scale drift. Params
-fitted before the flag existed (``{}``) keep their original ``y - 2*b1`` algebra.
+column 0 is the lag-1 anchor ``b1`` (``y`` shifted by one causal step) and column 1 is the lag-2 anchor ``b2`` (shifted by two). Only the first two columns are
+consulted; extra columns are ignored. A 1-D base (or a single-column matrix) carries no lag-2 term. Treating the missing lag as zero would give ``T = y -
+2*b1``, which is NOT a detrend: with ``b1 ~ y`` it is ``~ -y``, the full level with the sign flipped. So a fit on a single lag column degrades to ``diff`` (``T
+= y - b1``, exact additive inverse), records that in params (``single_lag_as_diff``) and logs a warning naming the missing ``extra_base_columns=[lag2]`` wiring.
+There are no other fitted parameters, so the transform is free of any train/predict scale drift. Params fitted before the flag existed (``{}``) keep their
+original ``y - 2*b1`` algebra.
 
-cProfile (see ``_benchmarks/bench_second_diff.py``). fit / forward / inverse are
-each a single fused AXPY over the ``(n, 2)`` base at the representative shape
-(n=200k); there is no reduction, sort, or solve to accelerate. An ``@njit``
-rewrite of the ``y - 2*b1 + b2`` combination was considered but rejected: numpy's
-C loop already saturates memory bandwidth on the three-array read and numba adds
-only JIT + dispatch overhead with no arithmetic to fuse. No actionable speedup;
+cProfile (see ``_benchmarks/bench_second_diff.py``). fit / forward / inverse are each a single fused AXPY over the ``(n, 2)`` base at the representative shape
+(n=200k); there is no reduction, sort, or solve to accelerate. An ``@njit`` rewrite of the ``y - 2*b1 + b2`` combination was considered but rejected: numpy's C
+loop already saturates memory bandwidth on the three-array read and numba adds only JIT + dispatch overhead with no arithmetic to fuse. No actionable speedup;
 the numpy path is the default and at the vectorised floor.
 """
 from __future__ import annotations
@@ -105,8 +92,7 @@ def _second_diff_domain(
     if base_f.ndim == 1:
         base_ok = np.isfinite(base_f)
     else:
-        # Only the two consulted lag columns must be finite; a NaN in an
-        # ignored extra column must not drop an otherwise-valid row.
+        # Only the two consulted lag columns must be finite; a NaN in an ignored extra column must not drop an otherwise-valid row.
         cols = base_f[:, : min(2, base_f.shape[1])]
         base_ok = np.all(np.isfinite(cols), axis=1)
     if y is None:

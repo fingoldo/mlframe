@@ -1,8 +1,7 @@
 """Regression tests for audits/full_audit_2026-07-21/training_composite_loose_b.md (F1-F14 + PR1-PR3 test-coverage gaps).
 
-PR4 (X_cal/y_cal), PR5 (sort+segment perf), PR6 (random_state API), PR7 (NaN sentinel) and PR8 (grid
-validation) are the SAME code paths as F6, F7/F9, F8/F9, F10 and F2 respectively -- covered by those tests,
-not duplicated. PR5's perf claim is separately verified by
+PR4 (X_cal/y_cal), PR5 (sort+segment perf), PR6 (random_state API), PR7 (NaN sentinel) and PR8 (grid validation) are the SAME code paths as F6, F7/F9, F8/F9,
+F10 and F2 respectively -- covered by those tests, not duplicated. PR5's perf claim is separately verified by
 ``src/mlframe/training/composite/_benchmarks/bench_ranking_group_loop_o_n.py`` (bit-identity + speedup).
 """
 
@@ -42,9 +41,8 @@ from mlframe.training.composite.ranking import _sorted_group_segments
 def test_f1_calendar_anomaly_low_side_correction_moves_toward_baseline():
     """A LOW-value spike (y << baseline) must be corrected TOWARD baseline, not squared further away.
 
-    Pre-fix, ``corrected = y / deviation_ratio`` for every flagged day regardless of side: for a low-side
-    spike (ratio = baseline/y), ``y / ratio = y**2 / baseline`` -- e.g. baseline=100, y=10 gave corrected=1.0
-    (further from 100, not closer). Post-fix low-side days MULTIPLY by the ratio instead.
+    Pre-fix, ``corrected = y / deviation_ratio`` for every flagged day regardless of side: for a low-side spike (ratio = baseline/y), ``y / ratio = y**2 /
+    baseline`` -- e.g. baseline=100, y=10 gave corrected=1.0 (further from 100, not closer). Post-fix low-side days MULTIPLY by the ratio instead.
     """
     n = 40
     y = np.full(n, 100.0)
@@ -243,11 +241,9 @@ class _SoftLabelClf(BaseEstimator, ClassifierMixin):
 
 
 def test_f5_pseudo_labeling_final_fit_receives_soft_labels_when_supported():
-    """When estimator_factory's estimator accepts a continuous target, the final fit must use the SOFT
-    (continuous mean_pred) labels, not hardened {0,1} labels -- verified by checking predict_proba's output
-    actually varies continuously (a classifier fit purely on hardened 0/1 pseudo-labels would still vary
-    continuously too via RandomForestRegressor, so we instead check the recorded soft-label history carries
-    genuinely non-binary values feeding the final fit)."""
+    """When estimator_factory's estimator accepts a continuous target, the final fit must use the SOFT (continuous mean_pred) labels, not hardened {0,1} labels --
+    verified by checking predict_proba's output actually varies continuously (a classifier fit purely on hardened 0/1 pseudo-labels would still vary continuously
+    too via RandomForestRegressor, so we instead check the recorded soft-label history carries genuinely non-binary values feeding the final fit)."""
     rng = np.random.default_rng(0)
     n_labeled, n_unlabeled = 200, 200
     X_labeled = pd.DataFrame({"x": rng.normal(size=n_labeled)})
@@ -266,9 +262,8 @@ def test_f5_pseudo_labeling_final_fit_receives_soft_labels_when_supported():
 
 
 def test_f5_pseudo_labeling_falls_back_to_hard_labels_on_genuine_hard_classifier(caplog):
-    """A genuine hard sklearn classifier (rejects a continuous target) must not crash the final fit -- it
-    falls back to hardened labels, WITH a warning (this is the existing multi-round biz_value fixture's
-    exact configuration: DecisionTreeClassifier, n_rounds=2)."""
+    """A genuine hard sklearn classifier (rejects a continuous target) must not crash the final fit -- it falls back to hardened labels, WITH a warning (this is the
+    existing multi-round biz_value fixture's exact configuration: DecisionTreeClassifier, n_rounds=2)."""
     rng = np.random.default_rng(0)
     n_labeled, n_unlabeled = 200, 200
     X_labeled = pd.DataFrame({"x": rng.normal(size=n_labeled)})
@@ -292,9 +287,8 @@ def test_f5_pseudo_labeling_falls_back_to_hard_labels_on_genuine_hard_classifier
 
 
 def test_f6_heteroscedastic_held_out_calibration_differs_from_in_sample():
-    """In-sample calibration is optimistic almost by construction (the variance head is trained to predict
-    close to exactly the training residuals, so resid/sigma is close to 1 in-sample regardless of true
-    predictive quality). A genuinely held-out (X_cal, y_cal) pair should NOT be pinned to ~1."""
+    """In-sample calibration is optimistic almost by construction (the variance head is trained to predict close to exactly the training residuals, so resid/sigma is
+    close to 1 in-sample regardless of true predictive quality). A genuinely held-out (X_cal, y_cal) pair should NOT be pinned to ~1."""
     from sklearn.tree import DecisionTreeRegressor
 
     rng = np.random.default_rng(0)
@@ -320,8 +314,7 @@ def test_f6_heteroscedastic_held_out_calibration_differs_from_in_sample():
 
     in_sample = _fit()
     held_out = _fit(X_cal=X_cal, y_cal=y_cal)
-    # A deep unconstrained tree memorises the TRAIN residuals near-perfectly (in-sample calibration ~= 1);
-    # the held-out calibration factor must differ measurably.
+    # A deep unconstrained tree memorises the TRAIN residuals near-perfectly (in-sample calibration ~= 1); the held-out calibration factor must differ measurably.
     assert abs(in_sample.sigma_calibration_ - 1.0) < 0.25
     assert abs(held_out.sigma_calibration_ - in_sample.sigma_calibration_) > 0.25
 
@@ -458,10 +451,9 @@ def test_f11_set_inner_objective_still_sets_objective_on_success():
 
 
 class _PerfectMemorizer(BaseEstimator, RegressorMixin):
-    """A regressor that recalls the EXACT training target for a row it was fit on (table lookup by exact
-    feature match), and falls back to the training-fold target mean for any row it never saw. This isolates
-    the exact mechanism F12 concerns: an in-sample prediction on a row the model was fit on is ~perfect
-    regardless of data pattern, while a genuinely out-of-fold prediction reflects real generalisation error.
+    """A regressor that recalls the EXACT training target for a row it was fit on (table lookup by exact feature match), and falls back to the training-fold target
+    mean for any row it never saw. This isolates the exact mechanism F12 concerns: an in-sample prediction on a row the model was fit on is ~perfect regardless of
+    data pattern, while a genuinely out-of-fold prediction reflects real generalisation error.
     """
 
     def fit(self, X, y):
@@ -479,9 +471,8 @@ class _PerfectMemorizer(BaseEstimator, RegressorMixin):
 
 
 def test_f12_missing_offset_uses_oof_closer_to_true_shift_than_in_sample():
-    """The OLD in-sample offset collapses to exactly 0 for a memorising base_estimator regardless of the
-    true MNAR shift (it evaluates the composite on the SAME rows it was just fit on); the NEW OOF-based
-    offset must land closer to the true injected shift than that (optimistic) in-sample computation."""
+    """The OLD in-sample offset collapses to exactly 0 for a memorising base_estimator regardless of the true MNAR shift (it evaluates the composite on the SAME rows
+    it was just fit on); the NEW OOF-based offset must land closer to the true injected shift than that (optimistic) in-sample computation."""
     rng = np.random.default_rng(0)
     n = 300
     f = rng.normal(size=n)

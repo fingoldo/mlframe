@@ -1,21 +1,16 @@
-"""Bit-identity regression for the preallocated-trial-buffer optimization in
-``forward_stepwise_multi_base``.
+"""Bit-identity regression for the preallocated-trial-buffer optimization in ``forward_stepwise_multi_base``.
 
-The greedy forward-stepwise selector used to rebuild the ``(n, K+1)`` OLS design
-matrix with ``np.column_stack`` on EVERY candidate trial. The current code stacks
-the kept-prefix into a single reused buffer ONCE per round and overwrites only the
-candidate column per trial. The matrix handed to OLS is byte-identical, so the
-selection and the per-fold RMSEs MUST be identical between the two paths.
+The greedy forward-stepwise selector used to rebuild the ``(n, K+1)`` OLS design matrix with ``np.column_stack`` on EVERY candidate trial. The current code
+stacks the kept-prefix into a single reused buffer ONCE per round and overwrites only the candidate column per trial. The matrix handed to OLS is
+byte-identical, so the selection and the per-fold RMSEs MUST be identical between the two paths.
 
 The ``_legacy_per_trial_stack`` A/B knob exposes the old behaviour at the public
 API:
   * ``_legacy_per_trial_stack=True``  -> legacy ``np.column_stack`` per trial.
   * ``_legacy_per_trial_stack=False`` -> reused preallocated buffer (default).
 
-These tests pin BOTH sides equal across the splitter modes the helper supports
-(shuffled KFold, TimeSeriesSplit, GroupKFold) and with fold-score persistence on,
-so a future refactor that broke the buffer fill order / dtype / contiguity (and
-thus silently changed an OLS input) trips the per-fold-RMSE comparison, not just
+These tests pin BOTH sides equal across the splitter modes the helper supports (shuffled KFold, TimeSeriesSplit, GroupKFold) and with fold-score persistence on,
+so a future refactor that broke the buffer fill order / dtype / contiguity (and thus silently changed an OLS input) trips the per-fold-RMSE comparison, not just
 the final ``kept`` list.
 """
 
@@ -132,9 +127,8 @@ def test_buffer_vs_legacy_bit_identical_with_gate_and_paired() -> None:
 
 
 def test_buffer_path_is_the_default() -> None:
-    """Guard against a future flip of the optimization off-by-default: calling WITHOUT the knob
-    must equal the explicit buffer path, never the legacy path (when they would differ they don't,
-    but this pins that the public default routes through the buffer code)."""
+    """Guard against a future flip of the optimization off-by-default: calling WITHOUT the knob must equal the explicit buffer path, never the legacy path (when they
+    would differ they don't, but this pins that the public default routes through the buffer code)."""
     y, cols, seeds = _make_pool(800, n_seed=1, n_cand=10, seed=55)
     kw = dict(max_k=3, min_marginal_rmse_gain=0.0, cv_folds=3)
     default = forward_stepwise_multi_base(y, candidate_bases=cols, seed_bases=seeds, cv_persist_fold_scores=True, **kw)

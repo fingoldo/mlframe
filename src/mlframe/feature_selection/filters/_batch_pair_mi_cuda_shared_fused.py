@@ -4,54 +4,48 @@ Numerics: the per-cell terms of the MI are reduced by a warp shuffle tree and th
 sequentially. The two agree to the last ulp, so an exact-equality argmax over pairs can break a tie differently on the device.
 
 Motivation (2026-07-16, wellbore-100k profiling, quiet machine): the production shape (n_classes_y=20,
-max_joint up to 441 for a 21x21 numeric-numeric pair) exceeds ``MAX_JOINT_BINS_CUDA=256`` /
-``MAX_Y_BINS_CUDA=16`` - compile-time caps on :func:`batch_pair_mi_cuda`'s STATIC (``cuda.shared.array``
-with a fixed shape) shared-memory histogram, sized to fit the conservative 48KB-per-block budget every
-CUDA device guarantees without opt-in. Raising those two constants was already tried and rejected
-(2026-07-14, see ``_batch_pair_mi_cuda_kernels.py``'s ``MAX_Y_BINS_CUDA`` docstring): even the max value
-that still fits 48KB static shared memory (joint<=256) is smaller than this shape's ``max_joint=441``, so
-the full kernel stays rejected regardless of the Y-bins cap. Every rejection falls through to
+max_joint up to 441 for a 21x21 numeric-numeric pair) exceeds ``MAX_JOINT_BINS_CUDA=256`` / ``MAX_Y_BINS_CUDA=16`` - compile-time caps on
+:func:`batch_pair_mi_cuda`'s STATIC (``cuda.shared.array`` with a fixed shape) shared-memory histogram, sized to fit the conservative 48KB-per-block budget
+every CUDA device guarantees without opt-in. Raising those two constants was already tried and rejected (2026-07-14, see ``_batch_pair_mi_cuda_kernels.py``'s
+``MAX_Y_BINS_CUDA`` docstring): even the max value that still fits 48KB static shared memory (joint<=256) is smaller than this shape's ``max_joint=441``, so the
+full kernel stays rejected regardless of the Y-bins cap. Every rejection falls through to
 :func:`batch_pair_mi_cuda_row_chunked`, whose fragmentation-driven per-launch overhead measured 78-92s of
-a ~500-585s wellbore-100k fit wall (cProfile, clean/uncontended machine) - the single largest reproducible
-CPU-orchestration-adjacent hotspot in that profile.
+a ~500-585s wellbore-100k fit wall (cProfile, clean/uncontended machine) - the single largest reproducible CPU-orchestration-adjacent hotspot in that profile.
 
-The row-chunked kernel's OWN inner histogram kernel is already efficient (shared-memory-staged, see
-``_cuda_hist_kernel_shared_factory``) - the actual cost is the OUTER row/pair-chunking loop, which exists
-solely because that kernel accumulates into a device-PERSISTENT GLOBAL buffer across multiple launches (a
-requirement of processing ``factors_data`` in row-chunks). At the wellbore-100k scale ``factors_data`` is
-~206MB (99401 rows x 518 cols x int32) - it fits a 4GB card's VRAM whole, so row-chunking is unnecessary
-architecturally; only the STATIC 48KB shared-memory cap forced the chunked fallback.
+The row-chunked kernel's OWN inner histogram kernel is already efficient (shared-memory-staged, see ``_cuda_hist_kernel_shared_factory``) - the actual cost is
+the OUTER row/pair-chunking loop, which exists solely because that kernel accumulates into a device-PERSISTENT GLOBAL buffer across multiple launches (a
+requirement of processing ``factors_data`` in row-chunks). At the wellbore-100k scale ``factors_data`` is ~206MB (99401 rows x 518 cols x int32) - it fits a 4GB
+card's VRAM whole, so row-chunking is unnecessary architecturally; only the STATIC 48KB shared-memory cap forced the chunked fallback.
 
-This module removes BOTH constraints in one step: a RawKernel (not ``numba.cuda.jit``, whose shared memory
-is always a Python-level, compile-time-constant-shaped ``cuda.shared.array`` and offers no supported way to
-opt into >48KB dynamic shared memory in this numba version - checked directly, no public API found) using
-``extern __shared__`` DYNAMIC shared memory, sized at RUNTIME to the actual ``(max_joint, n_classes_y)``
-of the call, with the kernel's ``max_dynamic_shared_size_bytes`` property (CuPy-native, verified working)
-set to opt into the device's EXTENDED per-block budget wherever the driver allows it (cc>=7.0: 96KB+;
-verified live on this host's RTX 500 Ada Laptop GPU, cc 8.9: 48KB static vs 99KB opt-in). One kernel
-launch (grid=n_pairs blocks) walks the FULL ``n_samples`` in one pass per pair, accumulates the joint
-histogram in shared memory, and reduces straight to the final ``(n_pairs,)`` MI vector - no global
-accumulator, no row-chunking, no pair-subchunking.
+This module removes BOTH constraints in one step: a RawKernel (not ``numba.cuda.jit``, whose shared memory is always a Python-level,
+compile-time-constant-shaped ``cuda.shared.array`` and offers no supported way to opt into >48KB dynamic shared memory in this numba version - checked directly,
+no public API found) using ``extern __shared__`` DYNAMIC shared memory, sized at RUNTIME to the actual ``(max_joint, n_classes_y)`` of the call, with the
+kernel's ``max_dynamic_shared_size_bytes`` property (CuPy-native, verified working) set to opt into the device's EXTENDED per-block budget wherever the driver
+allows it (cc>=7.0: 96KB+; verified live on this host's RTX 500 Ada Laptop GPU, cc 8.9: 48KB static vs 99KB opt-in). One kernel launch (grid=n_pairs blocks)
+walks the FULL ``n_samples`` in one pass per pair, accumulates the joint histogram in shared memory, and reduces straight to the final ``(n_pairs,)`` MI
+vector - no global accumulator, no row-chunking, no pair-subchunking.
 
-Falls back cleanly (returns ``None`` from the gate function) whenever the shape doesn't fit even the
-opt-in budget, or CUDA/CuPy/the opt-in probe are unavailable - the existing ``batch_pair_mi_cuda`` /
-``batch_pair_mi_cuda_row_chunked`` / CPU njit chain is untouched and remains the fallback of last resort.
+Falls back cleanly (returns ``None`` from the gate function) whenever the shape doesn't fit even the opt-in budget, or CUDA/CuPy/the opt-in probe are
+unavailable - the existing ``batch_pair_mi_cuda`` / ``batch_pair_mi_cuda_row_chunked`` / CPU njit chain is untouched and remains the fallback of last resort.
 """
 
 from __future__ import annotations
 
 import logging
 import threading
-from typing import Optional, Any
+from typing import Any, Optional
 
 import numpy as np
 from numba import njit, prange
 from pyutilz.performance.gpu_hw_launch import block_size_for
+
+from mlframe._numba_parallel_guard import parallel_kernel_entry
+from mlframe.feature_selection.filters._fast_host_ops import take_columns
 from mlframe.utils.log_throttle import log_throttle
+
 from ._kernel_types import render
 
-# Guards the max_dynamic_shared_size_bytes property-set +
-# launch pair below so a concurrent call with a different shared_bytes requirement cannot race and
+# Guards the max_dynamic_shared_size_bytes property-set + launch pair below so a concurrent call with a different shared_bytes requirement cannot race and
 # under-provision another thread's launch (same pattern/fix as _gpu_pairs.py's _SHARED_MEM_SET_LOCK).
 _SHARED_MEM_SET_LOCK = threading.Lock()
 
@@ -65,9 +59,8 @@ except ImportError:
     _cp = None
     _CUPY_AVAIL = False
 
-# Driver-reserved shared memory per block (observed ~1KB on cc 8.9 via ncu "Driver Shared Memory Per
-# Block"; mirrors the headroom ``_hist_kernel_shared_fits_budget`` already uses for the row-chunked
-# kernel's own shared-memory gate).
+# Driver-reserved shared memory per block (observed ~1KB on cc 8.9 via ncu "Driver Shared Memory Per Block"; mirrors the headroom
+# ``_hist_kernel_shared_fits_budget`` already uses for the row-chunked kernel's own shared-memory gate).
 _DRIVER_SHARED_MEM_HEADROOM_BYTES = 2048
 
 _SHARED_FUSED_KERNEL: Any = None  # lazy-compiled cp.RawKernel, cached process-wide
@@ -177,7 +170,8 @@ def column_code_bounds(factors_data: np.ndarray) -> tuple[np.ndarray, np.ndarray
     """Per-column ``(min, max)`` int64 vectors of a non-empty 2-D integer code matrix, from one parallel pass."""
     lo = np.empty(factors_data.shape[1], dtype=np.int64)
     hi = np.empty(factors_data.shape[1], dtype=np.int64)
-    _col_min_max_pass(factors_data, lo, hi)
+    with parallel_kernel_entry():  # callers fan out over threads (the binned-agg redundancy pool)
+        _col_min_max_pass(factors_data, lo, hi)
     return lo, hi
 
 
@@ -310,12 +304,11 @@ def check_codes_on_device(
 
 
 def _opt_in_shared_mem_budget() -> int:
-    """The device's extended (opt-in) per-block shared-memory budget in bytes, or the conservative
-    49152-byte static default if the probe is unavailable (matches ``_hist_kernel_shared_fits_budget``'s
-    own fallback)."""
+    """The device's extended (opt-in) per-block shared-memory budget in bytes, or the conservative 49152-byte static default if the probe is unavailable (matches
+    ``_hist_kernel_shared_fits_budget``'s own fallback)."""
     try:
         from pyutilz.performance.gpu_hw_launch import launch_device_id
-        from pyutilz.system.gpu_dispatch import gpu_capability_summary, get_shared_mem_budget_per_block
+        from pyutilz.system.gpu_dispatch import get_shared_mem_budget_per_block, gpu_capability_summary
 
         summary = gpu_capability_summary(launch_device_id())
         if summary is None:
@@ -328,10 +321,9 @@ def _opt_in_shared_mem_budget() -> int:
 
 
 def shared_fused_kernel_fits_budget(max_joint: int, n_classes_y: int) -> int:
-    """Bytes needed for :data:`_PAIR_MI_SHARED_FUSED_SRC`'s dynamic shared buffer, or 0 if it would
-    exceed the device's per-block shared-memory budget INCLUDING the opt-in extension (caller falls
-    back to the row-chunked kernel in that case - gating the fast path on its safe condition rather
-    than risking a launch failure)."""
+    """Bytes needed for :data:`_PAIR_MI_SHARED_FUSED_SRC`'s dynamic shared buffer, or 0 if it would exceed the device's per-block shared-memory budget INCLUDING the
+    opt-in extension (caller falls back to the row-chunked kernel in that case - gating the fast path on its safe condition rather than risking a launch
+    failure)."""
     needed = (max_joint * n_classes_y + max_joint) * 4  # int32
     budget = _opt_in_shared_mem_budget()
     return needed if needed <= budget - _DRIVER_SHARED_MEM_HEADROOM_BYTES else 0
@@ -354,17 +346,14 @@ def batch_pair_mi_cuda_shared_fused(
     freqs_y: np.ndarray,
     threads_per_block: Optional[int] = None,
 ) -> np.ndarray:
-    """Single full-pass CUDA pair-MI kernel: one launch, one block per pair, dynamic (opt-in-extended)
-    shared-memory histogram, no row/pair chunking. Requires the FULL ``factors_data`` to fit VRAM (the
-    same precondition :func:`batch_pair_mi_cuda` uses) - callers must check
+    """Single full-pass CUDA pair-MI kernel: one launch, one block per pair, dynamic (opt-in-extended) shared-memory histogram, no row/pair chunking. Requires the FULL
+    ``factors_data`` to fit VRAM (the same precondition :func:`batch_pair_mi_cuda` uses) - callers must check
     :func:`shared_fused_kernel_fits_budget` themselves before calling (this function does not re-probe
-    VRAM fit; that's the caller's ``_gpu_upload_fits`` responsibility, matching the sibling backends'
-    contract).
+    VRAM fit; that's the caller's ``_gpu_upload_fits`` responsibility, matching the sibling backends' contract).
 
-    Bit-identical to :func:`batch_pair_mi_cuda_row_chunked`/:func:`batch_pair_mi_njit_prange` (the ``@njit`` host kernel) (same
-    ``sum jf*log(jf/(px*py))`` reduction over occupied cells, same iteration order i-then-j) up to ~1e-15
-    ULP floating-point reduction-order difference vs those backends (this kernel's own reduction order is fixed, so repeated
-    launches are bit-identical) - verified in ``tests/feature_selection/gpu/test_batch_pair_mi_shared_fused.py``.
+    Bit-identical to :func:`batch_pair_mi_cuda_row_chunked`/:func:`batch_pair_mi_njit_prange` (the ``@njit`` host kernel) (same ``sum jf*log(jf/(px*py))`` reduction
+    over occupied cells, same iteration order i-then-j) up to ~1e-15 ULP floating-point reduction-order difference vs those backends (this kernel's own reduction
+    order is fixed, so repeated launches are bit-identical) - verified in ``tests/feature_selection/gpu/test_batch_pair_mi_shared_fused.py``.
     """
     if not _CUPY_AVAIL:
         raise RuntimeError("cupy is not available on this host")
@@ -380,9 +369,8 @@ def batch_pair_mi_cuda_shared_fused(
     n_features = int(factors_data.shape[1])
     n_classes_y = int(freqs_y.shape[0])
     if n_samples == 0:
-        # Mirrors batch_pair_mi_cupy's explicit
-        # `if n_samples == 0: return zeros` guard - without it, `inv_n = 1.0 / float(n_samples)` below
-        # raises ZeroDivisionError for an empty input.
+        # Mirrors batch_pair_mi_cupy's explicit `if n_samples == 0: return zeros` guard - without it, `inv_n = 1.0 / float(n_samples)` below raises ZeroDivisionError for
+        # an empty input.
         return np.zeros(n_pairs, dtype=np.float64)  # Intentional float64: MI statistic output compared at full precision
 
     nbins_i = np.ascontiguousarray(nbins, dtype=np.int32)
@@ -450,7 +438,8 @@ def _launch_pairs(
     gather_on_host: bool = False,
 ) -> np.ndarray:
     """Gather the columns the given pairs reference, upload them column-major with the pair indices remapped into the block, and run the kernel once: the ``(len(pair_a),)`` MI vector."""
-    from .info_theory.shared import host_codes_for_upload as _host_codes_for_upload, widen_on_device as _widen_on_device
+    from .info_theory.shared import host_codes_for_upload as _host_codes_for_upload
+    from .info_theory.shared import widen_on_device as _widen_on_device
 
     n_pairs = int(pair_a.shape[0])
     n_classes_y = int(freqs_y.shape[0])
@@ -458,7 +447,7 @@ def _launch_pairs(
     # neighbouring threads n_features elements apart; 100000 rows, 2000 pairs: 173 ms -> 45 ms end to end). The gather happens on the HOST, so only the referenced columns cross the bus.
     used, inverse = np.unique(np.concatenate([pair_a, pair_b]), return_inverse=True)
     if gather_on_host:
-        d_rows = _widen_on_device(_cp, _host_codes_for_upload(np.ascontiguousarray(factors_data[:, used])))
+        d_rows = _widen_on_device(_cp, _host_codes_for_upload(take_columns(factors_data, used)))
         d_factors = _cp.ascontiguousarray(d_rows.T)
     else:
         d_rows = _widen_on_device(_cp, _host_codes_for_upload(factors_data))
@@ -474,14 +463,12 @@ def _launch_pairs(
     d_mi_out = _cp.zeros(n_pairs, dtype=_cp.float64)  # Intentional float64: the CUDA kernel signature declares double, so this must stay float64
 
     inv_n = 1.0 / float(n_samples)
-    # The property set + launch must be atomic together, or a
-    # concurrent call with a different shared_bytes requirement could race and under-provision this launch
+    # The property set + launch must be atomic together, or a concurrent call with a different shared_bytes requirement could race and under-provision this launch
     # (same shared singleton-kernel-attribute pattern as _gpu_pairs.py's identical fix; see its module note).
     with _SHARED_MEM_SET_LOCK:
         if shared_bytes > static_budget:
-            # Only touch the opt-in property when actually needed - CuPy raises if this is set below the
-            # device's static default on some driver versions, so avoid the call on the common (small-shape)
-            # path where the static budget already suffices.
+            # Only touch the opt-in property when actually needed - CuPy raises if this is set below the device's static default on some driver versions, so avoid the call on
+            # the common (small-shape) path where the static budget already suffices.
             kernel.max_dynamic_shared_size_bytes = shared_bytes
         kernel(
             (n_pairs,),

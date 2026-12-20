@@ -1,10 +1,8 @@
 """cProfile-based hotspot profiler for the refactored ``filters/`` package.
 
-Runs a representative MRMR.fit on a moderately sized synthetic classification
-dataset, captures the cProfile stats, and prints the top-30 cumulative-time
-functions plus their breakdown by call count. Saves the raw stats to
-``_results/profile_<git_sha>.prof`` for later visual inspection
-(``snakeviz`` / ``gprof2dot``).
+Runs a representative MRMR.fit on a moderately sized synthetic classification dataset, captures the cProfile stats, and prints the top-30 cumulative-time
+functions plus their breakdown by call count. Saves the raw stats to ``_results/profile_<git_sha>.prof`` for later visual inspection (``snakeviz`` /
+``gprof2dot``).
 
 Usage::
 
@@ -84,8 +82,7 @@ def _profile_one(n: int, p: int, informative: int, seed: int) -> tuple[pstats.St
 
 
 def _format_top(stats: pstats.Stats, top_n: int = 30) -> str:
-    """Return a markdown-formatted top-N table by cumulative time, filtered to
-    mlframe + numba-dispatched functions (drops Python stdlib noise)."""
+    """Return a markdown-formatted top-N table by cumulative time, filtered to mlframe + numba-dispatched functions (drops Python stdlib noise)."""
     out = io.StringIO()
     cast(Any, stats).stream = out
     stats.sort_stats("cumulative")

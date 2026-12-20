@@ -1,22 +1,18 @@
 """A/B: per-row summary stats via the pandas/numpy path vs every polars-native formulation tried.
 
-The production log spent 11.3s in ``row_wise_summary_stats`` on a 2.18M x 85 frame, after a polars->pandas
-conversion the run did not otherwise need. This measures whether polars can do it natively, and -- because the
-first attempt was 8x SLOWER -- which polars construct is the right one.
+The production log spent 11.3s in ``row_wise_summary_stats`` on a 2.18M x 85 frame, after a polars->pandas conversion the run did not otherwise need. This
+measures whether polars can do it natively, and -- because the first attempt was 8x SLOWER -- which polars construct is the right one.
 
-The answer turned out to be a property of the *engine*, not of the expression. Eagerly, every per-row array
-kernel polars offers costs ~2.0-2.6s over 400k x 85 on a 16-core box, while the numba reference does the same
-work in 0.26s purely by running ``prange`` across rows. Collecting the same plan with ``engine="streaming"``
-splits the frame into morsels and runs them on all cores, which recovers that ~9x.
+The answer turned out to be a property of the *engine*, not of the expression. Eagerly, every per-row array kernel polars offers costs ~2.0-2.6s over 400k x 85
+on a 16-core box, while the numba reference does the same work in 0.26s purely by running ``prange`` across rows. Collecting the same plan with
+``engine="streaming"`` splits the frame into morsels and runs them on all cores, which recovers that ~9x.
 
-Beware one trap when re-deriving this: an eager ``select`` holding exactly ONE expression takes a much slower
-path than the same expression alongside any second one. Measured at 400k x 85 in a fresh process per case,
-``select(concat_arr.arr.median())`` alone is 20.1s, but ``select([concat_arr.arr.median(), mean_horizontal])``
--- strictly more work -- is 2.0s, and two medians together are 2.3s. ``run_single_expression_trap()`` below
-reproduces it. Any conclusion drawn from a lone per-row array expression is about that path, not about the
-expression, and does not transfer to a real multi-stat call: an early pass through this bench concluded from
-exactly such a microbench that ``.arr.median()`` was intrinsically 8x more expensive than reading the median
-position off a sorted array. It is not -- in a multi-expression select the two are within 10% of each other.
+Beware one trap when re-deriving this: an eager ``select`` holding exactly ONE expression takes a much slower path than the same expression alongside any second
+one. Measured at 400k x 85 in a fresh process per case, ``select(concat_arr.arr.median())`` alone is 20.1s, but ``select([concat_arr.arr.median(),
+mean_horizontal])`` -- strictly more work -- is 2.0s, and two medians together are 2.3s. ``run_single_expression_trap()`` below reproduces it. Any conclusion
+drawn from a lone per-row array expression is about that path, not about the expression, and does not transfer to a real multi-stat call: an early pass through
+this bench concluded from exactly such a microbench that ``.arr.median()`` was intrinsically 8x more expensive than reading the median position off a sorted
+array. It is not -- in a multi-expression select the two are within 10% of each other.
 
 Every variant below is kept runnable so its number stays reproducible:
 
@@ -32,9 +28,8 @@ Every variant below is kept runnable so its number stays reproducible:
     The winner, but with the median taken from ``.arr.median()`` instead of off the already-sorted array. The
     two agree to 2.8e-17, so the difference is purely the cost of a second per-row pass.
 ``horizontal``
-    ``pl.mean_horizontal`` / ``min_horizontal`` / ``max_horizontal`` plus std from the horizontal sums of ``x``
-    and ``x*x`` -- no intermediate nested column at all. Fast, cannot express order statistics, and its std
-    identity ``(s2 - s1^2/k)/k`` is the catastrophically cancellation-prone form this repo has been bitten by
+    ``pl.mean_horizontal`` / ``min_horizontal`` / ``max_horizontal`` plus std from the horizontal sums of ``x`` and ``x*x`` -- no intermediate nested column at all.
+    Fast, cannot express order statistics, and its std identity ``(s2 - s1^2/k)/k`` is the catastrophically cancellation-prone form this repo has been bitten by
     three times. Kept for the measurement only; never for production.
 ``eager_interp``
     Exact interpolated quantiles via ``.arr.sort().arr.get(<per-row expr>)``, collected eagerly.
@@ -45,12 +40,10 @@ Every variant below is kept runnable so its number stays reproducible:
 ``streaming_sorted``
     Streaming, with the sorted row and the per-row valid count materialised once as helper columns.
 ``streaming_row_sorted``
-    Streaming, with ``concat_arr`` materialised first and the sort/count derived from it. **The winner**, and
-    what ``row_wise_summary_stats_polars`` now does.
+    Streaming, with ``concat_arr`` materialised first and the sort/count derived from it. **The winner**, and what ``row_wise_summary_stats_polars`` now does.
 ``nan_native``
-    Streaming, skipping ``fill_nan(None)`` entirely and relying on NaN sorting after real values under
-    ``nulls_last=True``, with the valid count taken from ``is_not_nan``. Fastest of all -- and INEXACT: the
-    order statistics are bit-identical, but ``mean``/``std``/``min``/``max`` propagate the NaN they never
+    Streaming, skipping ``fill_nan(None)`` entirely and relying on NaN sorting after real values under ``nulls_last=True``, with the valid count taken from
+    ``is_not_nan``. Fastest of all -- and INEXACT: the order statistics are bit-identical, but ``mean``/``std``/``min``/``max`` propagate the NaN they never
     converted (measured max|diff| 6.4 on ``min`` at 2M rows). Reported for the order-statistic cost only.
 ``inline_fillnan``
     Exact, and the honest version of ``nan_native``: ``fill_nan(None)`` folded into each consumer expression
@@ -60,11 +53,9 @@ Every variant below is kept runnable so its number stays reproducible:
 ``arr_agg``
     ``.arr.agg(pl.element().quantile(q))``, polars' generic per-row sub-expression escape hatch.
 ``unpivot_groupby``
-    ``with_row_index`` + ``unpivot`` + ``group_by(row).agg(quantile)`` -- order stats over a tall layout
-    instead of a per-row array.
+    ``with_row_index`` + ``unpivot`` + ``group_by(row).agg(quantile)`` -- order stats over a tall layout instead of a per-row array.
 ``chunked``
-    Manual row-chunking into N LazyFrames run through ``pl.collect_all``, the hand-rolled alternative to
-    letting the streaming engine do the morsel splitting.
+    Manual row-chunking into N LazyFrames run through ``pl.collect_all``, the hand-rolled alternative to letting the streaming engine do the morsel splitting.
 
 Run: ``python -m mlframe.feature_engineering._benchmarks.bench_row_wise_polars``
 Add sizes with e.g. ``... bench_row_wise_polars 50000 400000 2000000``.
@@ -78,9 +69,8 @@ import time
 import numpy as np
 import polars as pl
 
-# NaN semantics differ between the two worlds: numpy's nan-aware reductions SKIP NaN, while polars treats NaN
-# as a float value and null as missing. Every polars variant below converts NaN to null first so both sides
-# answer the same question -- except ``nan_native``, whose whole point is skipping that step.
+# NaN semantics differ between the two worlds: numpy's nan-aware reductions SKIP NaN, while polars treats NaN as a float value and null as missing. Every polars
+# variant below converts NaN to null first so both sides answer the same question -- except ``nan_native``, whose whole point is skipping that step.
 _TO_NULL = [pl.col(pl.Float32, pl.Float64).fill_nan(None)]
 
 FULL_STATS = ["mean", "std", "min", "max", "median", "q10", "q90"]
@@ -449,10 +439,9 @@ def _exactness(df, ref, stats, fn, label) -> None:
 def run_single_expression_trap(n_rows: int = 400_000, n_cols: int = 85, repeats: int = 3) -> None:
     """Reproduce the lone-expression eager-select trap that makes any single-kernel microbench unusable here.
 
-    Run this in a FRESH process per case for the clean number -- that is how the 20.1s-vs-2.0s figure quoted in
-    the module docstring was obtained. Run in one process, as here, the allocator is already warm and the gap
-    narrows to roughly 4.9s vs 2.4s, but the direction is the same: adding a trivial second expression makes a
-    strictly larger select several times faster.
+    Run this in a FRESH process per case for the clean number -- that is how the 20.1s-vs-2.0s figure quoted in the module docstring was obtained. Run in one
+    process, as here, the allocator is already warm and the gap narrows to roughly 4.9s vs 2.4s, but the direction is the same: adding a trivial second expression
+    makes a strictly larger select several times faster.
     """
     df = make_frame(n_rows, n_cols).with_columns(_TO_NULL)
     cols = df.columns

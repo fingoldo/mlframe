@@ -1,7 +1,5 @@
-"""Regression tests for ``discovery._ktc_dispatch``'s KernelTuningCache-backed
-backend lookup: with a pre-populated cache entry the dispatcher must use the
-cached ``backend_choice``, and with no cache entry it must fall back cleanly to
-the hardcoded size gate (never raise, never leave the choice undefined)."""
+"""Regression tests for ``discovery._ktc_dispatch``'s KernelTuningCache-backed backend lookup: with a pre-populated cache entry the dispatcher must use the cached
+``backend_choice``, and with no cache entry it must fall back cleanly to the hardcoded size gate (never raise, never leave the choice undefined)."""
 
 import pytest
 
@@ -13,10 +11,8 @@ from mlframe.training.composite.discovery._ktc_dispatch import (
 
 @pytest.fixture
 def _fresh_ktc_cache_dir(tmp_path, monkeypatch):
-    """Isolated per-host cache dir + a reset process-wide KTC singleton, so this
-    test's lookups can never be short-circuited by a guard another test already
-    tripped for the real user cache (same pattern as
-    ``tests/feature_selection/fe/adaptive/test_fe_rung_schedule.py``)."""
+    """Isolated per-host cache dir + a reset process-wide KTC singleton, so this test's lookups can never be short-circuited by a guard another test already tripped
+    for the real user cache (same pattern as ``tests/feature_selection/fe/adaptive/test_fe_rung_schedule.py``)."""
     from pyutilz.performance.kernel_tuning import cache as ktc
 
     monkeypatch.setenv("PYUTILZ_KERNEL_CACHE_DIR", str(tmp_path))
@@ -29,18 +25,16 @@ def _fresh_ktc_cache_dir(tmp_path, monkeypatch):
 
 
 def _clear_ktc_singleton(monkeypatch):
-    """``_ktc_dispatch._get_cache`` memoises the singleton on the FS-side module
-    (``mlframe.feature_selection.filters``); force it to re-resolve against the
-    fresh in-process cache dir set by ``_fresh_ktc_cache_dir``."""
+    """``_ktc_dispatch._get_cache`` memoises the singleton on the FS-side module (``mlframe.feature_selection.filters``); force it to re-resolve against the fresh
+    in-process cache dir set by ``_fresh_ktc_cache_dir``."""
     from mlframe.feature_selection.filters import _kernel_tuning as fs_ktc
 
     monkeypatch.setattr(fs_ktc, "_CACHE_SINGLETON", None, raising=False)
 
 
 def test_choose_corr_backend_uses_cached_entry(_fresh_ktc_cache_dir, monkeypatch):
-    """With a persisted ``composite_corr_dispatch`` region covering the queried
-    dims, the dispatcher must return the CACHED backend, even when it disagrees
-    with the hardcoded size-gate fallback."""
+    """With a persisted ``composite_corr_dispatch`` region covering the queried dims, the dispatcher must return the CACHED backend, even when it disagrees with the
+    hardcoded size-gate fallback."""
     _clear_ktc_singleton(monkeypatch)
     monkeypatch.delenv("MLFRAME_COMPOSITE_CORR_BACKEND", raising=False)
     from mlframe.feature_selection.filters import get_kernel_tuning_cache
@@ -48,10 +42,8 @@ def test_choose_corr_backend_uses_cached_entry(_fresh_ktc_cache_dir, monkeypatch
     cache = get_kernel_tuning_cache()
     assert cache is not None, "pyutilz KernelTuningCache unavailable -- cannot exercise the cache-hit path"
 
-    # Hardcoded gate (see ``_corr_numba.py``) would pick "numpy" at these dims
-    # (n_rows below any realistic min_rows); persist a region that says the
-    # opposite ("numba") so a cache-hit is unambiguously distinguishable from
-    # the fallback.
+    # Hardcoded gate (see ``_corr_numba.py``) would pick "numpy" at these dims (n_rows below any realistic min_rows); persist a region that says the opposite
+    # ("numba") so a cache-hit is unambiguously distinguishable from the fallback.
     cache.update(
         "composite_corr_dispatch",
         axes=["n_samples", "n_cols"],
@@ -65,8 +57,7 @@ def test_choose_corr_backend_uses_cached_entry(_fresh_ktc_cache_dir, monkeypatch
 
 
 def test_choose_corr_backend_falls_back_on_cache_miss(_fresh_ktc_cache_dir, monkeypatch):
-    """With no persisted tuning for this kernel, the dispatcher must fall back to
-    the hardcoded size gate cleanly (no exception, no sweep triggered since
+    """With no persisted tuning for this kernel, the dispatcher must fall back to the hardcoded size gate cleanly (no exception, no sweep triggered since
     ``run_auto_tune`` defaults to False)."""
     _clear_ktc_singleton(monkeypatch)
     monkeypatch.delenv("MLFRAME_COMPOSITE_CORR_BACKEND", raising=False)
@@ -115,8 +106,7 @@ def test_choose_collinear_backend_falls_back_on_cache_miss(_fresh_ktc_cache_dir,
 
 
 def test_env_override_wins_over_cached_entry(_fresh_ktc_cache_dir, monkeypatch):
-    """The env-var force-override is documented as taking priority over the KTC
-    lookup; a cached region that disagrees must never win."""
+    """The env-var force-override is documented as taking priority over the KTC lookup; a cached region that disagrees must never win."""
     _clear_ktc_singleton(monkeypatch)
     from mlframe.feature_selection.filters import get_kernel_tuning_cache
 
@@ -133,10 +123,8 @@ def test_env_override_wins_over_cached_entry(_fresh_ktc_cache_dir, monkeypatch):
 
 
 def test_no_auto_tune_never_triggers_a_sweep(_fresh_ktc_cache_dir, monkeypatch):
-    """``run_auto_tune`` defaults to False in every production call site
-    (``_corr_numba.py`` / ``_collinear_numba.py``); a cache miss with the default
-    must go through ``cache.lookup`` (silent None -> fallback), never
-    ``cache.get_or_tune`` (which would run the real inline sweep)."""
+    """``run_auto_tune`` defaults to False in every production call site (``_corr_numba.py`` / ``_collinear_numba.py``); a cache miss with the default must go through
+    ``cache.lookup`` (silent None -> fallback), never ``cache.get_or_tune`` (which would run the real inline sweep)."""
     _clear_ktc_singleton(monkeypatch)
     monkeypatch.delenv("MLFRAME_COMPOSITE_CORR_BACKEND", raising=False)
     from mlframe.feature_selection.filters import get_kernel_tuning_cache

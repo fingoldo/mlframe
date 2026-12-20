@@ -1,18 +1,13 @@
-"""Wave 9.1 loop-iter-19 regression: ``MRMR.transform`` must enforce
-sklearn's ``n_features_in_`` shape contract.
+"""Wave 9.1 loop-iter-19 regression: ``MRMR.transform`` must enforce sklearn's ``n_features_in_`` shape contract.
 
-Pre-fix at ``_mrmr_validate_transform.py``: when ``X`` was a non-pandas
-array (e.g. ``np.ndarray``), ``transform()`` accepted ANY column count
-and silently positional-sliced ``X[:, support_]`` from whatever slots
-the support array pointed at. Confirmed live: fit on a 4-col DataFrame
-then transform a 3-col, 5-col, 7-col ndarray returned shape (n, k)
-with no error or warning.
+Pre-fix at ``_mrmr_validate_transform.py``: when ``X`` was a non-pandas array (e.g. ``np.ndarray``), ``transform()`` accepted ANY column count and silently
+positional-sliced ``X[:, support_]`` from whatever slots the support array pointed at. Confirmed live: fit on a 4-col DataFrame then transform a 3-col, 5-col,
+7-col ndarray returned shape (n, k) with no error or warning.
 
 Effect: silent column-position corruption. Concrete production
 scenario: an ETL step prepended an ID column before predict-time;
-``MRMR.transform`` happily indexed the ID column as if it were
-feature 0. The downstream model received wrong-position features
-without any signal that something was off.
+``MRMR.transform`` happily indexed the ID column as if it were feature 0. The downstream model received wrong-position features without any signal that
+something was off.
 
 Fix: early ``n_features_in_`` shape check in ``transform()``, mirroring
 sklearn's canonical ``BaseEstimator._check_n_features`` behaviour.
@@ -38,9 +33,7 @@ def _fit():
 
 @pytest.mark.parametrize("wrong_cols", [3, 5, 7])
 def test_transform_ndarray_wrong_cols_raises(wrong_cols):
-    """ndarray with wrong column count must raise ValueError, not
-    silently return positional-sliced garbage.
-    """
+    """ndarray with wrong column count must raise ValueError, not silently return positional-sliced garbage."""
     sel, _ = _fit()
     X_wrong = np.random.standard_normal((200, wrong_cols))
     with pytest.raises(ValueError, match="features"):
@@ -65,11 +58,8 @@ def test_transform_dataframe_correct_cols_succeeds():
 
 
 def test_transform_dataframe_extra_columns_realigned():
-    """sklearn-canonical: DataFrame with EXTRA columns is allowed
-    (realigned by name; fit-time columns must all be present).
-    Pre-iter-19 the test asserted this raises - that was wrong per
-    sklearn ``_check_feature_names(reset=False)`` semantics. The
-    iter-19 strict shape check applies only to unnamed arrays.
+    """sklearn-canonical: DataFrame with EXTRA columns is allowed (realigned by name; fit-time columns must all be present). Pre-iter-19 the test asserted this
+    raises - that was wrong per sklearn ``_check_feature_names(reset=False)`` semantics. The iter-19 strict shape check applies only to unnamed arrays.
     """
     sel, _ = _fit()
     rng = np.random.default_rng(1)
@@ -99,9 +89,7 @@ def test_transform_dataframe_missing_column_raises():
 
 
 def test_n_features_in_attribute_set_after_fit():
-    """sklearn convention: ``n_features_in_`` MUST be an attribute on
-    fitted estimators per BaseEstimator._check_n_features.
-    """
+    """sklearn convention: ``n_features_in_`` MUST be an attribute on fitted estimators per BaseEstimator._check_n_features."""
     sel, _ = _fit()
     assert hasattr(sel, "n_features_in_")
     assert sel.n_features_in_ == 4

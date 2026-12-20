@@ -1,9 +1,7 @@
 """biz_val + regression for the WoE Laplace-alpha default flip (10.0 -> 0.5).
 
-The WoE method's Laplace smoothing is now a SEPARATE knob (``woe_smoothing``,
-default 0.5) from the mean-encoder ``smoothing`` (default 10.0). A small alpha
-preserves real per-category signal on rare / high-card / imbalanced data, where
-the old shared alpha=10 over-shrank every WoE log-odds toward 0.
+The WoE method's Laplace smoothing is now a SEPARATE knob (``woe_smoothing``, default 0.5) from the mean-encoder ``smoothing`` (default 10.0). A small alpha
+preserves real per-category signal on rare / high-card / imbalanced data, where the old shared alpha=10 over-shrank every WoE log-odds toward 0.
 
 Bench: ``_benchmarks/bench_woe_laplace_alpha.py`` (alpha=0.5 wins 9/15 cells,
 best mean test-AUC 0.7383 vs 0.7263 at alpha=10).
@@ -48,9 +46,8 @@ def test_biz_val_woe_smoothing_default_is_half():
 def test_biz_val_woe_smoothing_small_alpha_beats_large_on_rare_highcard():
     """alpha=0.5 must beat alpha=10 in test-AUC on the majority of seeds.
 
-    Regression sensor for the flip: pre-fix WoE used the shared smoothing=10,
-    which on this rare/high-card synthetic loses ~0.04-0.06 AUC. Floor margin
-    +0.02 (measured ~+0.04 mean) absorbs seed noise but trips a revert.
+    Regression sensor for the flip: pre-fix WoE used the shared smoothing=10, which on this rare/high-card synthetic loses ~0.04-0.06 AUC. Floor margin +0.02
+    (measured ~+0.04 mean) absorbs seed noise but trips a revert.
     """
     seeds = [0, 1, 2]
     deltas = [_woe_test_auc(0.5, s) - _woe_test_auc(10.0, s) for s in seeds]

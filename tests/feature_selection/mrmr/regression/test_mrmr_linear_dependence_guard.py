@@ -1,8 +1,7 @@
 """Regression tests for the MRMR exact-linear-dependence guard.
 
-Pre-fix, MRMR kept the exact combination x3 = 2*x1 - x2 beside x1 and x2 on the multicollinear fixture, so the kept
-raw block had a singular Gram matrix. The guard keeps the first representative in relevance order and drops any
-later column that the kept columns already span.
+Pre-fix, MRMR kept the exact combination x3 = 2*x1 - x2 beside x1 and x2 on the multicollinear fixture, so the kept raw block had a singular Gram matrix. The
+guard keeps the first representative in relevance order and drops any later column that the kept columns already span.
 """
 
 import numpy as np

@@ -18,9 +18,8 @@ Invocation::
 Both ``--baseline`` and ``--out`` are optional; without ``--baseline`` only the numba-disabled snapshot is emitted, without
 ``--out`` the JSON is printed to stdout.
 
-The script intentionally has zero hard dependencies beyond the stdlib so it can be invoked from the
-``numba-coverage-nightly`` workflow without an extra ``pip install`` step. The XML it reads is the standard cobertura-style
-schema produced by ``pytest --cov-report=xml``.
+The script intentionally has zero hard dependencies beyond the stdlib so it can be invoked from the ``numba-coverage-nightly`` workflow without an extra ``pip
+install`` step. The XML it reads is the standard cobertura-style schema produced by ``pytest --cov-report=xml``.
 """
 from __future__ import annotations
 
@@ -60,8 +59,7 @@ def _normalise_path(raw: str) -> str:
     """Lower-noise file-path key: forward slashes, drop leading ``./``, drop a single leading ``src/`` segment.
 
     Both cobertura XMLs and the on-disk scan are normalised through this helper so a coverage entry stored as
-    ``src/mlframe/feature_selection/filters/permutation.py`` matches a scan entry stored as
-    ``mlframe/feature_selection/filters/permutation.py``."""
+    ``src/mlframe/feature_selection/filters/permutation.py`` matches a scan entry stored as ``mlframe/feature_selection/filters/permutation.py``."""
     norm = raw.replace("\\", "/").lstrip("./")
     if norm.startswith("src/"):
         norm = norm[len("src/") :]

@@ -1,10 +1,8 @@
 """Regression test: partial_fit must NOT re-factorize categorical columns from scratch.
 
-The CategoricalEmbedding table's cardinality/shape is frozen at the initial fit() call. Pre-fix,
-``_fit_common`` called ``_factorize_cats_fit`` unconditionally on every partial_fit call too, which
-rebuilds the value->code map via a fresh ``pd.factorize()`` over just that batch -- assigning codes
-by THAT batch's own value order, desyncing every subsequent forward pass from the codes the
-embedding table was actually trained against on the first fit() call.
+The CategoricalEmbedding table's cardinality/shape is frozen at the initial fit() call. Pre-fix, ``_fit_common`` called ``_factorize_cats_fit`` unconditionally
+on every partial_fit call too, which rebuilds the value->code map via a fresh ``pd.factorize()`` over just that batch -- assigning codes by THAT batch's own
+value order, desyncing every subsequent forward pass from the codes the embedding table was actually trained against on the first fit() call.
 """
 
 from __future__ import annotations
@@ -46,8 +44,7 @@ def _common():
 
 
 def test_partial_fit_does_not_change_frozen_cat_code_map():
-    """A second partial_fit call, with a DIFFERENT row order for the same category values, must
-    not change the code map fixed by the initial fit() call."""
+    """A second partial_fit call, with a DIFFERENT row order for the same category values, must not change the code map fixed by the initial fit() call."""
     rng = np.random.default_rng(0)
     n = 64
     # First batch: "blue" appears first (so pd.factorize would give it code 0 if re-run here).

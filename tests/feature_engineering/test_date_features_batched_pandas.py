@@ -1,12 +1,10 @@
-"""Regression tests for the batched (single pd.concat) pandas insertion path in
-``create_date_features`` / ``add_cyclical_date_features``.
+"""Regression tests for the batched (single pd.concat) pandas insertion path in ``create_date_features`` / ``add_cyclical_date_features``.
 
 Locks in FINDING #3: the pandas branch must accumulate derived columns and insert
 them in ONE pd.concat instead of column-at-a-time assignment. Asserts:
 
 * no ``pandas.errors.PerformanceWarning`` (block-manager fragmentation) is raised, and
-* the batched output is column-for-column, dtype-for-dtype, value-for-value identical
-  to the reference column-at-a-time implementation (captured expected).
+* the batched output is column-for-column, dtype-for-dtype, value-for-value identical to the reference column-at-a-time implementation (captured expected).
 """
 
 from __future__ import annotations

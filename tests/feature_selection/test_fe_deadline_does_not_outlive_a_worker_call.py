@@ -1,18 +1,14 @@
 """A deadline republished inside a worker must not outlive the call that published it.
 
-`_fe_deadline`'s state is a `threading.local`, which crosses neither the loky process boundary nor the
-big-stack sub-thread the polynom-pair search runs on, so `_eval_one_pair_impl` re-publishes the caller's
-absolute deadline into its own execution context. It did so with a bare `set_fe_deadline` and no matching
-clear on any exit path.
+`_fe_deadline`'s state is a `threading.local`, which crosses neither the loky process boundary nor the big-stack sub-thread the polynom-pair search runs on, so
+`_eval_one_pair_impl` re-publishes the caller's absolute deadline into its own execution context. It did so with a bare `set_fe_deadline` and no matching clear
+on any exit path.
 
-loky REUSES its worker processes across `Parallel(...)` invocations. The absolute `timer()` timestamp
-therefore survived in the worker after the function returned, and once it elapsed every
-`fe_deadline_passed()` consumer running in that worker returned True for the rest of its life -- across
-later FE steps and later `MRMR.fit()` calls, including ones given no budget at all. The `finally` in
-`MRMR.fit` clears the main thread's copy and cannot reach a worker process.
+loky REUSES its worker processes across `Parallel(...)` invocations. The absolute `timer()` timestamp therefore survived in the worker after the function
+returned, and once it elapsed every `fe_deadline_passed()` consumer running in that worker returned True for the rest of its life -- across later FE steps and
+later `MRMR.fit()` calls, including ones given no budget at all. The `finally` in `MRMR.fit` clears the main thread's copy and cannot reach a worker process.
 
-The tests below model that reuse directly: one thread runs the worker body twice, the second time with no
-budget, and the second run must not be truncated.
+The tests below model that reuse directly: one thread runs the worker body twice, the second time with no budget, and the second run must not be truncated.
 """
 
 from __future__ import annotations

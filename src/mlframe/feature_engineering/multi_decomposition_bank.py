@@ -1,13 +1,11 @@
 """``multi_decomposition_feature_bank``: SVD/PCA/ICA/GRP/SRP projections as ADDITIVE stacking input.
 
 Source: 3rd_mercedes-benz-greener-manufacturing.md -- TruncatedSVD, PCA, FastICA, GaussianRandomProjection,
-SparseRandomProjection, each producing 10 components, all 50 appended as extra features feeding the base
-learners (not just the meta-model). Distinct use from a single PCA-for-dim-reduction step: here the
-decompositions are ADDITIVE signal alongside the original features, not a replacement for them -- each method
+SparseRandomProjection, each producing 10 components, all 50 appended as extra features feeding the base learners (not just the meta-model). Distinct use from a
+single PCA-for-dim-reduction step: here the decompositions are ADDITIVE signal alongside the original features, not a replacement for them -- each method
 captures a different geometric structure (SVD/PCA: variance-maximizing linear directions; ICA:
-statistically-independent components; GRP/SRP: distance-preserving random projections, cheap and
-regularization-like), so their concatenation gives downstream models several complementary "views" of the
-same feature space to draw from.
+statistically-independent components; GRP/SRP: distance-preserving random projections, cheap and regularization-like), so their concatenation gives downstream
+models several complementary "views" of the same feature space to draw from.
 """
 from __future__ import annotations
 
@@ -62,6 +60,7 @@ def fit_multi_decomposition_bank(
     prune_tolerance: float = 0.02,
     auto_k: bool = False,
     auto_k_variance_ratio: float = 0.95,
+    prune_holdout_fraction: float = 0.0,
 ) -> Tuple[pd.DataFrame, FittedDecompositionBank]:
     """Fit several unsupervised decomposition methods; return their concatenated projections AND the fitted bank for later frames.
 
@@ -74,8 +73,7 @@ def fit_multi_decomposition_bank(
     columns
         Numeric columns to decompose; defaults to every numeric column of ``df``.
     n_components
-        Number of components per method (capped at ``min(n_components, len(columns), len(df) - 1)`` for
-        methods with a hard rank ceiling -- SVD/PCA/ICA).
+        Number of components per method (capped at ``min(n_components, len(columns), len(df) - 1)`` for methods with a hard rank ceiling -- SVD/PCA/ICA).
     methods
         Subset of ``{"svd", "pca", "ica", "grp", "srp"}``.
     random_state
@@ -83,38 +81,32 @@ def fit_multi_decomposition_bank(
     column_prefix
         Output column-name prefix.
     y
-        Optional binary target, same row order as ``df``. Required (and only used) when
-        ``prune_uninformative_methods=True``.
+        Optional binary target, same row order as ``df``. Required (and only used) when ``prune_uninformative_methods=True``.
     prune_uninformative_methods
-        Opt-in target-aware pruning pass, OFF by default (default behavior is bit-identical to the plain
-        unsupervised bank). When ``True``, each method's whole column GROUP is screened at once with
-        ``feature_selection.drop_near_noise_univariate_auc`` against ``y``: a method is dropped entirely only
-        when EVERY one of its components independently comes back nea-chance-AUC (no single component beats a
-        near-chance AUC band of ``0.5 +/- prune_tolerance``) -- so a method contributing even one informative component survives
-        intact. This targets the common failure mode where a shotgun of 5 decompositions includes methods
-        (typically ICA on data without independent latent sources, or GRP/SRP on small data) that are pure
-        noise for a *given* target, diluting downstream models with useless columns. The decompositions themselves never see ``y``, so the
-        AUC screen on the fit rows scores unsupervised components against the label; only the keep/drop choice of whole methods uses ``y``
-        (audit 05-F25: score a held-out split yourself if that method choice must be validated).
+        Opt-in target-aware pruning pass, OFF by default (default behavior is bit-identical to the plain unsupervised bank). When ``True``, each method's whole column
+        GROUP is screened at once with ``feature_selection.drop_near_noise_univariate_auc`` against ``y``: a method is dropped entirely only when EVERY one of its
+        components independently comes back nea-chance-AUC (no single component beats a near-chance AUC band of ``0.5 +/- prune_tolerance``) -- so a method contributing
+        even one informative component survives intact. This targets the common failure mode where a shotgun of 5 decompositions includes methods (typically ICA on data
+        without independent latent sources, or GRP/SRP on small data) that are pure noise for a *given* target, diluting downstream models with useless columns. The
+        decompositions themselves never see ``y``, so the AUC screen on the fit rows scores unsupervised components against the label; only the keep/drop choice of
+        whole methods uses ``y`` (audit 05-F25: score a held-out split yourself if that method choice must be validated).
     prune_tolerance
-        Passed through to ``drop_near_noise_univariate_auc`` -- a component is "near noise" when
-        ``abs(auc - 0.5) <= prune_tolerance``.
+        Passed through to ``drop_near_noise_univariate_auc`` -- a component is "near noise" when ``abs(auc - 0.5) <= prune_tolerance``.
     auto_k
-        Opt-in per-method automatic component-count selection, OFF by default (default behavior is
-        bit-identical to passing a single fixed ``n_components`` to every method). When ``True``,
-        ``n_components`` becomes a CEILING each method is fit at once, and the number of components actually
-        kept is chosen per method: SVD/PCA keep the smallest prefix whose cumulative
-        ``explained_variance_ratio_`` clears ``auto_k_variance_ratio`` (closed-form, no extra fitting); ICA/GRP/SRP
-        have no such closed-form ratio, so they use a reconstruction-error elbow instead -- inverse-transforming
-        successively longer zero-padded component prefixes and picking the point of maximum perpendicular
-        distance from the chord joining the 1-component and full-ceiling error (the classic diminishing-returns
-        "knee"). This replaces one uniform hand-picked k for every decomposer with a k that matches each
-        method's own recovered structure -- e.g. a manifold with true rank 8 needs ~8 SVD/PCA components to hit
-        a 0.9 variance-ratio bar, not whatever fixed k happened to be passed for all five methods at once.
+        Opt-in per-method automatic component-count selection, OFF by default (default behavior is bit-identical to passing a single fixed ``n_components`` to every
+        method). When ``True``, ``n_components`` becomes a CEILING each method is fit at once, and the number of components actually kept is chosen per method: SVD/PCA
+        keep the smallest prefix whose cumulative ``explained_variance_ratio_`` clears ``auto_k_variance_ratio`` (closed-form, no extra fitting); ICA/GRP/SRP have no
+        such closed-form ratio, so they use a reconstruction-error elbow instead -- inverse-transforming successively longer zero-padded component prefixes and picking
+        the point of maximum perpendicular distance from the chord joining the 1-component and full-ceiling error (the classic diminishing-returns "knee"). This
+        replaces one uniform hand-picked k for every decomposer with a k that matches each method's own recovered structure -- e.g. a manifold with true rank 8 needs ~8
+        SVD/PCA components to hit a 0.9 variance-ratio bar, not whatever fixed k happened to be passed for all five methods at once.
+    prune_holdout_fraction
+        Only used when ``prune_uninformative_methods=True``. ``0.0`` (default) screens each method on the same rows it was fit on. A fraction in
+        ``(0, 1)`` holds that share of rows out: the methods are fit on the remaining rows, their components are scored against ``y`` on the held-out
+        rows only, and the surviving methods are then refit on ALL rows, so the keep/drop choice never sees a row the screened basis was fit on.
     auto_k_variance_ratio
-        Only used when ``auto_k=True``. Target cumulative explained-variance ratio for SVD/PCA's closed-form
-        selection; unused by ICA/GRP/SRP, whose elbow heuristic needs no target since it picks the curve's
-        knee regardless of scale.
+        Only used when ``auto_k=True``. Target cumulative explained-variance ratio for SVD/PCA's closed-form selection; unused by ICA/GRP/SRP, whose elbow heuristic
+        needs no target since it picks the curve's knee regardless of scale.
 
     Returns
     -------
@@ -131,11 +123,18 @@ def fit_multi_decomposition_bank(
     if auto_k and not (0.0 < auto_k_variance_ratio <= 1.0):
         raise ValueError(f"multi_decomposition_feature_bank: auto_k_variance_ratio must be in (0, 1], got {auto_k_variance_ratio}")
 
+    if not 0.0 <= prune_holdout_fraction < 1.0:
+        raise ValueError(f"multi_decomposition_feature_bank: prune_holdout_fraction must be in [0, 1), got {prune_holdout_fraction}")
+    if prune_uninformative_methods and prune_holdout_fraction > 0.0:
+        methods = _methods_surviving_holdout(
+            df, columns, n_components, methods, random_state, column_prefix, np.asarray(y), prune_tolerance, auto_k, auto_k_variance_ratio, prune_holdout_fraction
+        )
+        prune_uninformative_methods = False
+
     cols = list(columns) if columns is not None else list(df.select_dtypes(include=[np.number]).columns)
     X = df[cols].to_numpy(dtype=np.float64)
-    # Unconditional df.fillna(df.median()) pays a full-frame median reduction even when no NaN is present
-    # (same wasted-work pattern as np.nanquantile's unconditional slow path, fixed earlier this session in
-    # row_wise_summary.py) -- only compute/apply the median fill when a NaN is actually there.
+    # Unconditional df.fillna(df.median()) pays a full-frame median reduction even when no NaN is present (same wasted-work pattern as np.nanquantile's unconditional
+    # slow path, fixed earlier this session in row_wise_summary.py) -- only compute/apply the median fill when a NaN is actually there.
     col_medians = np.zeros(X.shape[1], dtype=np.float64)
     if np.isnan(X).any():
         with np.errstate(all="ignore"):
@@ -186,6 +185,38 @@ def fit_multi_decomposition_bank(
     return bank, fitted
 
 
+def _methods_surviving_holdout(
+    df: pd.DataFrame,
+    columns: Optional[Sequence[str]],
+    n_components: int,
+    methods: Sequence[str],
+    random_state: int,
+    column_prefix: str,
+    y: np.ndarray,
+    prune_tolerance: float,
+    auto_k: bool,
+    auto_k_variance_ratio: float,
+    holdout_fraction: float,
+) -> List[str]:
+    """Methods that keep at least one informative component when scored against ``y`` on rows the methods were NOT fit on."""
+    from mlframe.feature_selection.drop_near_noise_univariate_auc import drop_near_noise_univariate_auc
+
+    n = len(df)
+    perm = np.random.default_rng(random_state).permutation(n)
+    n_hold = min(max(1, round(n * holdout_fraction)), n - 3)
+    hold_idx, fit_idx = np.sort(perm[:n_hold]), np.sort(perm[n_hold:])
+    y_hold = y[hold_idx]
+    if np.unique(y_hold).size < 2:
+        raise ValueError("multi_decomposition_feature_bank: the held-out prune split holds a single class; raise prune_holdout_fraction or pass more rows")
+    _, fitted = fit_multi_decomposition_bank(
+        df.iloc[fit_idx], columns, n_components, methods, random_state, column_prefix, auto_k=auto_k, auto_k_variance_ratio=auto_k_variance_ratio
+    )
+    hold_bank = fitted.transform(df.iloc[hold_idx])
+    near_noise = set(drop_near_noise_univariate_auc(hold_bank, y_hold, columns=list(hold_bank.columns), tolerance=prune_tolerance))
+    prefix = f"{column_prefix}_"
+    return [m for m in methods if not all(c in near_noise for c in hold_bank.columns if c.startswith(f"{prefix}{m}_"))]
+
+
 @wraps(fit_multi_decomposition_bank)
 def multi_decomposition_feature_bank(*args: Any, **kwargs: Any) -> pd.DataFrame:
     """Projection frame of :func:`fit_multi_decomposition_bank` (no fitted object). Use the fit variant to project NEW rows consistently."""
@@ -229,9 +260,8 @@ def _select_k_by_variance_threshold(cum_ratios: np.ndarray, threshold: float) ->
 
 
 def _select_k_by_reconstruction_elbow(errors: np.ndarray) -> int:
-    """Kneedle-style elbow: 1-indexed k of the point farthest (perpendicular distance) from the chord joining
-    the first and last points of a monotonic reconstruction-error curve -- the classic diminishing-returns
-    "knee", used for ICA/GRP/SRP which have no closed-form explained-variance-ratio attribute."""
+    """Kneedle-style elbow: 1-indexed k of the point farthest (perpendicular distance) from the chord joining the first and last points of a monotonic
+    reconstruction-error curve -- the classic diminishing-returns "knee", used for ICA/GRP/SRP which have no closed-form explained-variance-ratio attribute."""
     n = len(errors)
     if n <= 2:
         return n

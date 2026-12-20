@@ -1,9 +1,8 @@
 """A level-wise PSI was reported for a column with 981_873 levels, and it read as catastrophic drift.
 
-The production log: ``skills_text(PSI=42.666)`` on the same 0.10 / 0.25 credit-risk scale as a five-level column.
-With 2.18M train rows over 981_873 levels that is 2.2 rows per level -- nearly every level a singleton, so the
-number measures sampling noise, not drift, and inviting an operator to act on it is worse than saying nothing.
-The floor reuses ``bin_min_count``: a level-wise frequency needs at least that many rows per level on average.
+The production log: ``skills_text(PSI=42.666)`` on the same 0.10 / 0.25 credit-risk scale as a five-level column. With 2.18M train rows over 981_873 levels that
+is 2.2 rows per level -- nearly every level a singleton, so the number measures sampling noise, not drift, and inviting an operator to act on it is worse than
+saying nothing. The floor reuses ``bin_min_count``: a level-wise frequency needs at least that many rows per level on average.
 """
 
 from __future__ import annotations

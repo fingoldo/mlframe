@@ -1,7 +1,6 @@
 """Sensor: ``pick_best_calibrator`` picks a sensible method per Kull-2017.
 
-Synthetic miscalibrated probs (sigmoid-shifted noise) should let an Isotonic /
-Beta calibrator beat raw probs on OOF ECE; the policy helper should return a
+Synthetic miscalibrated probs (sigmoid-shifted noise) should let an Isotonic / Beta calibrator beat raw probs on OOF ECE; the policy helper should return a
 valid disposition with ECE CI populated, and emit a PNG when ``emit_plot=True``.
 """
 
@@ -56,10 +55,9 @@ def test_pick_best_calibrator_picks_isotonic_on_large_n():
     # Either the lowest-ECE candidate wins outright (CI separated), or the Isotonic default fires when CIs overlap.
     if out["rule"] == "default_isotonic":
         assert out["chosen"] == "Isotonic"
-    # The comment states the contract -- default_beta is an n_oof < 1000 rule and must not fire at n=2000 --
-    # and then the body is `pass`, so the code permits exactly what the comment calls wrong. An inverted or
-    # dropped n-threshold in the selection policy passes silently. (The preceding assertion already admits
-    # default_beta into the allowed rule set, so nothing else catches it either.)
+    # The comment states the contract -- default_beta is an n_oof < 1000 rule and must not fire at n=2000 -- and then the body is `pass`, so the code permits exactly
+    # what the comment calls wrong. An inverted or dropped n-threshold in the selection policy passes silently. (The preceding assertion already admits default_beta
+    # into the allowed rule set, so nothing else catches it either.)
     assert out["rule"] != "default_beta", (
         f"default_beta fired at n=2000; it is an n_oof<1000 fallback, so the selection policy's n-threshold has "
         f"been inverted or dropped. Full result: {out}"
@@ -114,9 +112,8 @@ def test_pick_best_calibrator_emit_plot_writes_png():
 
 
 def test_pick_best_calibrator_survives_reliability_spec_build_failure(monkeypatch):
-    """CALIBRATION-4: pick_best_calibrator must NOT crash when build_reliability_overlay_spec (the
-    plot-spec builder, called before render_and_save) raises -- selection already succeeded and
-    plotting is documented as an opt-in, failure-tolerant diagnostic."""
+    """CALIBRATION-4: pick_best_calibrator must NOT crash when build_reliability_overlay_spec (the plot-spec builder, called before render_and_save) raises --
+    selection already succeeded and plotting is documented as an opt-in, failure-tolerant diagnostic."""
     import mlframe.reporting.charts.calibration as calibration_charts
     from mlframe.calibration.policy import pick_best_calibrator
 
@@ -178,11 +175,9 @@ def test_calibration_config_default_policy_on():
 
 
 def test_iter598_ece_score_mixed_dtype_bit_equivalent():
-    """iter598 dropped the unconditional ``dtype=np.float64`` cast on
-    ``y_true`` inside ``_ece_score``. The numba kernel only uses ``yi``
-    in ``sum_y[b] += yi`` where sum_y is float64 -- mixed-dtype dispatch
-    widens at the accumulator just like the explicit cast did. Pin
-    bit-equivalence across (int64, int8, float64) labels."""
+    """iter598 dropped the unconditional ``dtype=np.float64`` cast on ``y_true`` inside ``_ece_score``. The numba kernel only uses ``yi`` in ``sum_y[b] += yi`` where
+    sum_y is float64 -- mixed-dtype dispatch widens at the accumulator just like the explicit cast did. Pin bit-equivalence across (int64, int8, float64) labels.
+    """
     from mlframe.calibration import policy as _policy
 
     rng = np.random.default_rng(20260531)

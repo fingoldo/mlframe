@@ -1,8 +1,7 @@
 """Unit coverage for ``_usability_gpu.py``'s gated cupy usability-scoring primitives.
 
-X_TEST_COVERAGE_QUALITY-6 fix (mrmr_audit_2026-07-22): this module had zero test references anywhere in
-the suite. Pins the gate contract (``fe_gpu_usability_enabled``) fully offline, plus numeric parity of
-the cupy primitives against their numpy equivalents on a real CUDA device when available.
+X_TEST_COVERAGE_QUALITY-6 fix (mrmr_audit_2026-07-22): this module had zero test references anywhere in the suite. Pins the gate contract
+(``fe_gpu_usability_enabled``) fully offline, plus numeric parity of the cupy primitives against their numpy equivalents on a real CUDA device when available.
 """
 
 from __future__ import annotations
@@ -45,16 +44,14 @@ def _abscorr_numpy(u, v):
 
 
 def test_disabled_when_cupy_unavailable(monkeypatch):
-    """Even with the env flag on, an absent cupy install must keep the gate OFF -- it's the primary
-    'no GPU path at all' guard."""
+    """Even with the env flag on, an absent cupy install must keep the gate OFF -- it's the primary 'no GPU path at all' guard."""
     monkeypatch.setattr(_usability_gpu, "_CUPY_AVAIL", False)
     monkeypatch.setenv("MLFRAME_FE_GPU_USABILITY", "1")
     assert _usability_gpu.fe_gpu_usability_enabled() is False
 
 
 def test_disabled_by_default_without_env_flag(monkeypatch):
-    """The gate defaults OFF: even with cupy importable, no ``MLFRAME_FE_GPU_USABILITY`` set means the
-    proven CPU numpy/sklearn path stays in charge."""
+    """The gate defaults OFF: even with cupy importable, no ``MLFRAME_FE_GPU_USABILITY`` set means the proven CPU numpy/sklearn path stays in charge."""
     monkeypatch.setattr(_usability_gpu, "_CUPY_AVAIL", True)
     monkeypatch.delenv("MLFRAME_FE_GPU_USABILITY", raising=False)
     assert _usability_gpu.fe_gpu_usability_enabled() is False
@@ -70,8 +67,7 @@ def test_disabled_for_falsey_env_values(monkeypatch, falsey):
 
 @pytest.mark.parametrize("truthy", ["1", "true", "True", "on", "ON", "yes"])
 def test_enabled_for_truthy_env_values_when_not_globally_disabled(monkeypatch, truthy):
-    """Common truthy spellings all enable the gate when cupy is present and the global GPU off-switch is
-    not engaged."""
+    """Common truthy spellings all enable the gate when cupy is present and the global GPU off-switch is not engaged."""
     monkeypatch.setattr(_usability_gpu, "_CUPY_AVAIL", True)
     monkeypatch.setenv("MLFRAME_FE_GPU_USABILITY", truthy)
     monkeypatch.setattr("mlframe.feature_selection.filters._gpu_policy.gpu_globally_disabled", lambda: False)
@@ -90,8 +86,7 @@ def test_disabled_when_globally_disabled(monkeypatch):
 @pytest.mark.gpu
 @pytest.mark.skipif(not _need_cuda(), reason="no CUDA")
 def test_gpu_abscorr_matches_numpy_reference():
-    """``gpu_abscorr`` must match the CPU ``_abscorr`` reference to float64 precision on informative,
-    correlated data."""
+    """``gpu_abscorr`` must match the CPU ``_abscorr`` reference to float64 precision on informative, correlated data."""
     pytest.importorskip("cupy")
     rng = np.random.default_rng(0)
     u = rng.normal(size=2000)
@@ -104,8 +99,7 @@ def test_gpu_abscorr_matches_numpy_reference():
 @pytest.mark.gpu
 @pytest.mark.skipif(not _need_cuda(), reason="no CUDA")
 def test_gpu_abscorr_zero_std_column_returns_zero():
-    """A constant column has std < 1e-12 -- the guard must return exactly 0.0, matching the CPU path's
-    degenerate-input contract (not NaN, not an exception)."""
+    """A constant column has std < 1e-12 -- the guard must return exactly 0.0, matching the CPU path's degenerate-input contract (not NaN, not an exception)."""
     pytest.importorskip("cupy")
     u = np.full(500, 3.0)
     v = np.random.default_rng(1).normal(size=500)
@@ -146,9 +140,8 @@ def test_gpu_abscorr_batch_empty_pool_returns_empty_array():
 @pytest.mark.gpu
 @pytest.mark.skipif(not _need_cuda(), reason="no CUDA")
 def test_gpu_additive_basis_residual_matches_sklearn_reference():
-    """``gpu_additive_basis_residual`` (mean-centered-OLS) must match an equivalent
-    StandardScaler+LinearRegression residual on the CPU to float64 precision -- the documented
-    equivalence this module's docstring relies on."""
+    """``gpu_additive_basis_residual`` (mean-centered-OLS) must match an equivalent StandardScaler+LinearRegression residual on the CPU to float64 precision -- the
+    documented equivalence this module's docstring relies on."""
     pytest.importorskip("cupy")
     from sklearn.linear_model import LinearRegression
     from sklearn.pipeline import make_pipeline

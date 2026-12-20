@@ -1,11 +1,9 @@
 """Bench: ``_causal_rolling``'s numba-accelerated running-window kernels vs the original
 per-row ``np.median``/``.mean()`` Python loop.
 
-Mean case: O(n) running-window sum (add entering element, drop leaving element) instead of an
-O(n*window) per-row ``.mean()`` rescan -- mirrors ``_grouped_causal_bases.py::_grouped_trailing_impl``'s
-single-series case.
-Median case: same O(n*window) algorithm, just JIT-compiled (a true O(1)-amortized sliding-window
-median needs a balanced-heap structure numba can't easily express).
+Mean case: O(n) running-window sum (add entering element, drop leaving element) instead of an O(n*window) per-row ``.mean()`` rescan -- mirrors
+``_grouped_causal_bases.py::_grouped_trailing_impl``'s single-series case. Median case: same O(n*window) algorithm, just JIT-compiled (a true O(1)-amortized
+sliding-window median needs a balanced-heap structure numba can't easily express).
 
 Bit-identity is asserted (NaN-mask + np.allclose on finite entries) at every size before any timing
 counts, so a speedup number is never reported for a result that silently changed.

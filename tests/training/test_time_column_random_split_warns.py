@@ -1,6 +1,5 @@
 """Regression: a configured ``time_column`` combined with the default
-``cv_strategy="random"`` emits a loud lookahead-leakage WARNING (but does NOT
-silently override the split). Guards the time-data random-shuffle foot-gun.
+``cv_strategy="random"`` emits a loud lookahead-leakage WARNING (but does NOT silently override the split). Guards the time-data random-shuffle foot-gun.
 """
 
 from __future__ import annotations

@@ -1,9 +1,7 @@
 """Tests for ``mlframe.training._format`` helpers.
 
-Locks the contract: adaptive ``format_metric`` keeps ~``ndigits``
-significant figures regardless of magnitude, and shim-name strippers
-collapse the internal ``WithDMatrixReuse`` / ``WithDatasetReuse`` tags
-out of user-facing model names.
+Locks the contract: adaptive ``format_metric`` keeps ~``ndigits`` significant figures regardless of magnitude, and shim-name strippers collapse the internal
+``WithDMatrixReuse`` / ``WithDatasetReuse`` tags out of user-facing model names.
 """
 
 from __future__ import annotations

@@ -1,18 +1,14 @@
-"""residency_audit()-based parity+traffic tests for the 5 under-tested DEFAULT-ON device_born_* flags
-(mrmr_audit_2026-07-20 gpu_residency.md #3 + #4).
+"""residency_audit()-based parity+traffic tests for the 5 under-tested DEFAULT-ON device_born_* flags (mrmr_audit_2026-07-20 gpu_residency.md #3 + #4).
 
-Prior to this file, grepping the repo for MLFRAME_FE_GPU_DEVICE_BORN_BINAGG / _DISPERSION /
-_DUAL_UPLIFT / _WAVELET returned zero hits anywhere -- none of these DEFAULT-ON flags had a test that
-actually flips the env var and compares host vs device-born output, even though each carries a specific
-bit-identity/selection-equivalence claim in its own docstring. This file adds that toggle + compare for
-all five (the four named above, plus an explicit toggle for the previously-untoggled EXTRA_BASIS test),
-using ``tests/feature_selection/gpu/test_resident_311_residual_parity.py``'s pattern (monkeypatch env
-var + before/after selection comparison).
+Prior to this file, grepping the repo for MLFRAME_FE_GPU_DEVICE_BORN_BINAGG / _DISPERSION / _DUAL_UPLIFT / _WAVELET returned zero hits anywhere -- none of these
+DEFAULT-ON flags had a test that actually flips the env var and compares host vs device-born output, even though each carries a specific
+bit-identity/selection-equivalence claim in its own docstring. This file adds that toggle + compare for all five (the four named above, plus an explicit toggle
+for the previously-untoggled EXTRA_BASIS test), using ``tests/feature_selection/gpu/test_resident_311_residual_parity.py``'s pattern (monkeypatch env var +
+before/after selection comparison).
 
-``test_wavelet_batched_mi_parity`` here also resolves gpu_residency.md #4: the wavelet device-born
-docstring (``_gpu_strict_fe/_entry.py::fe_gpu_device_born_wavelet_enabled``) and
-``_wavelet_basis_fe_batched.py`` both cite a test of exactly this name as the thing that "pins" the
-partition-equivalence claim; before this file no such test existed anywhere in the repo.
+``test_wavelet_batched_mi_parity`` here also resolves gpu_residency.md #4: the wavelet device-born docstring
+(``_gpu_strict_fe/_entry.py::fe_gpu_device_born_wavelet_enabled``) and ``_wavelet_basis_fe_batched.py`` both cite a test of exactly this name as the thing that
+"pins" the partition-equivalence claim; before this file no such test existed anywhere in the repo.
 """
 
 from __future__ import annotations
@@ -48,9 +44,8 @@ def _strict(monkeypatch):
 # BINAGG
 # ---------------------------------------------------------------------------
 def test_binagg_device_born_parity(monkeypatch):
-    """DEVICE_BORN_BINAGG toggled off vs on must select the SAME binned_numeric_agg survivor columns
-    (the device gate scores an on-device-rebuilt OOF from the SAME recipes, never reading host OOF
-    values, so the survivor set is byte-identical to fitting every candidate on the host)."""
+    """DEVICE_BORN_BINAGG toggled off vs on must select the SAME binned_numeric_agg survivor columns (the device gate scores an on-device-rebuilt OOF from the SAME
+    recipes, never reading host OOF values, so the survivor set is byte-identical to fitting every candidate on the host)."""
     _strict(monkeypatch)
     from mlframe.feature_selection.filters._binned_numeric_agg_fe import binned_numeric_agg_with_recipes
     from mlframe.feature_selection.filters._gpu_strict_fe import residency_audit
@@ -85,10 +80,9 @@ def test_binagg_device_born_parity(monkeypatch):
 # DISPERSION + DUAL_UPLIFT (both gate inside hybrid_conditional_dispersion_fe)
 # ---------------------------------------------------------------------------
 def _hetero_fixture(seed: int = 0, n: int = 5000):
-    """Two-bin heteroscedastic fixture (shared with test_conditional_dispersion_fe.py): bin A x_i~N(0,1),
-    bin B x_i~N(0,5); y flags rows anomalous for their OWN conditional spread. Decoy noise columns
-    (g1, g2) give a non-degenerate raw noise floor -- a bare 2-col raw frame yields a degenerate MAD
-    floor that gates everything out (mirrors test_conditional_dispersion_fe.py's own fixture note)."""
+    """Two-bin heteroscedastic fixture (shared with test_conditional_dispersion_fe.py): bin A x_i~N(0,1), bin B x_i~N(0,5); y flags rows anomalous for their OWN
+    conditional spread. Decoy noise columns (g1, g2) give a non-degenerate raw noise floor -- a bare 2-col raw frame yields a degenerate MAD floor that gates
+    everything out (mirrors test_conditional_dispersion_fe.py's own fixture note)."""
     rng = np.random.default_rng(seed)
     xj = rng.random(n)
     binB = xj > 0.5
@@ -101,9 +95,8 @@ def _hetero_fixture(seed: int = 0, n: int = 5000):
 
 
 def test_dispersion_device_born_parity(monkeypatch):
-    """DEVICE_BORN_DISPERSION toggled off vs on must admit the SAME conditional-dispersion columns (the
-    device gate rebuilds the candidate matrix from the frozen recipes; only the per-row f64 divide
-    differs at ULP per the flag's own docstring, well below the binning edges)."""
+    """DEVICE_BORN_DISPERSION toggled off vs on must admit the SAME conditional-dispersion columns (the device gate rebuilds the candidate matrix from the frozen
+    recipes; only the per-row f64 divide differs at ULP per the flag's own docstring, well below the binning edges)."""
     _strict(monkeypatch)
     from mlframe.feature_selection.filters._extra_fe_families_dispersion import hybrid_conditional_dispersion_fe
     from mlframe.feature_selection.filters._gpu_strict_fe import residency_audit
@@ -149,10 +142,9 @@ def test_dual_uplift_device_born_parity(monkeypatch):
 # test_wavelet_batched_mi_parity by _wavelet_basis_fe_batched.py and _gpu_strict_fe/_entry.py.
 # ---------------------------------------------------------------------------
 def test_wavelet_batched_mi_parity(monkeypatch):
-    """The DEVICE-BORN batched wavelet leg-rank MI (select_wavelet_legs_batched, gated by
-    fe_gpu_device_born_wavelet_enabled) must admit the SAME (j, k) legs as the exact host per-leg path --
-    the partition-equivalence claim both _wavelet_basis_fe_batched.py's module docstring and
-    _gpu_strict_fe/_entry.py's fe_gpu_device_born_wavelet_enabled docstring cite this exact test name for."""
+    """The DEVICE-BORN batched wavelet leg-rank MI (select_wavelet_legs_batched, gated by fe_gpu_device_born_wavelet_enabled) must admit the SAME (j, k) legs as the
+    exact host per-leg path -- the partition-equivalence claim both _wavelet_basis_fe_batched.py's module docstring and _gpu_strict_fe/_entry.py's
+    fe_gpu_device_born_wavelet_enabled docstring cite this exact test name for."""
     _strict(monkeypatch)
     from mlframe.feature_selection.filters._wavelet_basis_fe_batched import select_wavelet_legs_batched
 
@@ -175,14 +167,12 @@ def test_wavelet_batched_mi_parity(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# EXTRA_BASIS -- an explicit on/off toggle comparison (the existing
-# test_extra_basis_device_born_parity.py exercises the device builder function directly but never
-# flips the env var to compare against the actual gated caller's host fallback).
+# EXTRA_BASIS -- an explicit on/off toggle comparison (the existing test_extra_basis_device_born_parity.py exercises the device builder function directly but
+# never flips the env var to compare against the actual gated caller's host fallback).
 # ---------------------------------------------------------------------------
 def test_extra_basis_device_born_toggle_matches_host_uplift_mi(monkeypatch):
-    """extra_basis_eng_mi_resident (gated by DEVICE_BORN_EXTRA_BASIS) must return the SAME MI values
-    (within the documented ~1e-5 relaxed-dtype tolerance) as the exact host mi_classif_batch scorer over
-    the same engineered matrix, when the flag is explicitly toggled on vs off."""
+    """extra_basis_eng_mi_resident (gated by DEVICE_BORN_EXTRA_BASIS) must return the SAME MI values (within the documented ~1e-5 relaxed-dtype tolerance) as the exact
+    host mi_classif_batch scorer over the same engineered matrix, when the flag is explicitly toggled on vs off."""
     _strict(monkeypatch)
     from mlframe.feature_selection.filters._orthogonal_univariate_fe._orth_extra_basis_fe_generate import generate_extra_basis_features
     from mlframe.feature_selection.filters._orthogonal_univariate_fe._extra_basis_resident import extra_basis_eng_mi_resident

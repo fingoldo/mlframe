@@ -8,8 +8,9 @@ import math
 from mlframe.utils.log_throttle import log_throttle
 
 import numpy as np
+from mlframe._finite import all_finite
 
-from ._binned_agg_linear_usability import linear_usability_keeps
+from ._binned_agg_linear_usability import keeps_from_observed, linear_usability_keeps
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +21,7 @@ def _candidate_codes(col: np.ndarray, nbins: int, quantile_bin):
     try:
         from mlframe.feature_selection.filters._gpu_strict_fe import fe_gpu_strict_resident_enabled
 
-        if fe_gpu_strict_resident_enabled() and np.isfinite(col).all():
+        if fe_gpu_strict_resident_enabled() and all_finite(col):
             from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _quantile_bin_gpu_resident
 
             dev = _quantile_bin_gpu_resident(col, nbins)
@@ -80,6 +81,37 @@ def _labels_for_pair(cache: dict, key: tuple, y_cls, strata, n_perm: int, seed: 
     return matrix
 
 
+def _conditioning_codes(nm: str, srcs, raw: dict, X, src_bins, cache: dict) -> list:
+    """The codes ``CMI(candidate; y | z)`` conditions on: the quantile bins of the sources plus the candidate's OWN cells of its group column (the recipe's edges).
+
+    A binned aggregate is a function of its own cells and the fold. Its edges are not the gate's ``nbins_base`` quantile bins, so conditioning on those bins
+    alone left the column carrying which side of its own edges the group value falls on: real information about the group column, not about the aggregate.
+    On ``y = sign(x1**2 - 1)`` ten of sixteen aggregates of pure-noise columns over ``qbin(x1)`` cleared the null that way (CMI 0.07-0.09 against ceilings near
+    0.07); one of them displaced ``x1__He2`` and the held-out AUC of a linear model fell from 0.99 to 0.54."""
+    codes = [src_bins(c) for c in srcs]
+    own = _own_cells(nm, raw, X, cache)
+    if own is not None:
+        codes.append(own)
+    return codes
+
+
+def _own_cells(nm: str, raw: dict, X, cache: dict) -> "np.ndarray | None":
+    """The cell of the group column each row falls in under the candidate's OWN edges (the recipe's), or ``None`` without edges."""
+    r = raw.get(nm) or {}
+    gcol, edges = r.get("group_col"), r.get("edges")
+    if gcol is None or edges is None or gcol not in X.columns:
+        return None
+    key = (gcol, len(edges), float(np.sum(edges)) if len(edges) else 0.0)
+    own = cache.get(key)
+    if own is None:
+        from ._binned_numeric_agg_fe import searchsorted_right
+
+        # Intentional float64: the group column is binned against the recipe's float64 edges, as the replay does
+        own = np.asarray(searchsorted_right(np.asarray(edges, dtype=np.float64), np.asarray(X[gcol].to_numpy(), dtype=np.float64)), dtype=np.int64)
+        cache[key] = own
+    return own
+
+
 def _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls) -> dict:
     """``CMI(candidate; y | z)`` of every candidate, the statistics of one (group, aggregate) pair sharing their conditioning code, for ALL pairs in one device workload and two reads.
 
@@ -103,8 +135,9 @@ def _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls) -> dict:
 
         names_of: list = []
         groups: list = []
+        own_cache: dict = {}
         for srcs, names in pairs.items():
-            z_joint, z_card = _renumber_joint(*[_src_bins(c) for c in srcs])
+            z_joint, z_card = _renumber_joint(*_conditioning_codes(names[0], srcs, raw, X, _src_bins, own_cache))
             if not isinstance(z_card, (int, np.integer)) or int(z_card) <= 0:
                 return {}
             cols = [cp.asarray(cands.codes(nm, nbins_base)).ravel() for nm in names]  # resident codes stay on the card; host ones go up once
@@ -116,7 +149,7 @@ def _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls) -> dict:
         kx, ky = int(bounds[1::2].max()) + 1, int(y.max()) + 1
         vals = batched_cmi_groups_gpu(groups, y, kx, ky)
         flat = [nm for names in names_of for nm in names]
-        if vals.shape != (len(flat),) or not np.isfinite(vals).all():
+        if vals.shape != (len(flat),) or not all_finite(vals):
             return {}
         return {nm: float(v) for nm, v in zip(flat, vals)}
     except Exception as exc:
@@ -130,15 +163,20 @@ def _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_c
 
     rejected: dict = {}
     labels_cache: dict = {}
+    own_cache: dict = {}
     _grouped_cmi = _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls)
+    # One draw from `_rng` for the permutation seed of EVERY (group, agg) pair, in pair order, before any candidate is scored:
+    # the seeds do not depend on which candidates pass the CMI floor, on the device path or on a host fallback, so the null of a pair
+    # is the same whichever candidate reaches it first.
+    pair_keys = list(dict.fromkeys((raw[nm].get("group_col"), raw[nm].get("agg_col")) for nm in cands.names))
+    pair_seed_draws = _rng.integers(0, 2**63 - 1, size=len(pair_keys))
+    pair_seeds = {key: int(seed) for key, seed in zip(pair_keys, pair_seed_draws)}
     for nm in cands.names:
         srcs = [c for c in (raw[nm].get("group_col"), raw[nm].get("agg_col")) if c in X.columns]
-        z_joint = _renumber_joint(*[_src_bins(c) for c in srcs])[0] if srcs else None
-        # bench-attempt-rejected (2026-07-02): routing this binning through batched_quantile_bin_gpu (with a
-        # _renumber_joint_gpu joint) FAILED the redundancy suite - its partition differs from _quantile_bin
-        # (a genuinely redundant binagg column survived). Unnecessary anyway: _quantile_bin itself already
-        # routes large columns to its device twin under the STRICT-resident path (size-gated
-        # _quantile_bin_gpu), so this gate's binning is device-backed without a partition change.
+        z_joint = _renumber_joint(*_conditioning_codes(nm, srcs, raw, X, _src_bins, own_cache))[0] if srcs else None
+        # bench-attempt-rejected (2026-07-02): routing this binning through batched_quantile_bin_gpu (with a _renumber_joint_gpu joint) FAILED the redundancy suite - its
+        # partition differs from _quantile_bin (a genuinely redundant binagg column survived). Unnecessary anyway: _quantile_bin itself already routes large columns to
+        # its device twin under the STRICT-resident path (size-gated _quantile_bin_gpu), so this gate's binning is device-backed without a partition change.
         cand_bin = cands.codes(nm, nbins_base)
         cmi = _grouped_cmi[nm] if nm in _grouped_cmi else _cmi_from_binned(cand_bin, y_cls, z_joint)
         null_ceiling = 0.0
@@ -146,18 +184,11 @@ def _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_c
             # BATCHED null (launch-reduction): cand_bin / z_joint are FIXED across the _n_perm shuffles;
             # only the permuted y varies. Plug-in CMI is symmetric in X and Y, so CMI(cand; yp | z) ==
             # CMI(yp; cand | z) - stack the SAME _rng-drawn permuted-y columns into one (n, nperm) matrix
-            # and score them all in ONE batched_cmi_gpu workload (cand as the fixed 'y', z as support),
-            # replacing _n_perm per-perm _cmi_from_binned calls. Identical permutations -> the null ceiling
-            # is selection-equivalent; falls back to the per-perm loop on any error / when GPU is off.
-            # ONE draw from `_rng` for the permutation seed, then a child generator both paths rebuild
-            # identically. The GPU path used to consume `_n_perm` draws BEFORE the call that can fail, and
-            # the host fallback then drew `_n_perm` MORE from the now-advanced generator -- so a GPU failure
-            # silently produced a DIFFERENT null ceiling and therefore a different keep/reject verdict, which
-            # is exactly the selection-equivalence the comment above claims. Seeding a child also leaves
-            # `_rng` equally advanced whichever path runs, so everything downstream is unaffected too, and it
-            # costs no extra memory (the fallback still permutes one column at a time).
-            _perm_seed = int(_rng.integers(0, 2**63 - 1))
+            # and score them all in ONE batched_cmi_gpu workload (cand as the fixed 'y', z as support), replacing _n_perm per-perm _cmi_from_binned calls. Identical
+            # permutations -> the null ceiling is selection-equivalent; falls back to the per-perm loop on any error / when GPU is off. The permutation seed is the pair's,
+            # drawn above; both paths rebuild the same label matrix from it, so a GPU failure cannot move the verdict (the host fallback still permutes one column at a time).
             _pair_key = (raw[nm].get("group_col"), raw[nm].get("agg_col"))
+            _perm_seed = pair_seeds[_pair_key]
             _null = None
             try:
                 if _cmi_gpu_enabled(n=int(y_cls.shape[0]), p=int(_n_perm), min_p=2) and int(_n_perm) > 1:
@@ -213,13 +244,18 @@ def _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_c
             pass
 
 
-def _pair_usability_tasks(cands, rejected, by_pair, nbins_base, src_bins):
-    """Yield ``(names, source columns, host codes, cell ids, pair key)`` of each (group, agg) pair, building the pair's device codes when it is asked for."""
+def _pair_usability_tasks(cands, rejected, by_pair, nbins_base, src_bins, raw=None, X=None):
+    """Yield ``(names, source columns, host codes, cell ids, pair key)`` of each (group, agg) pair, building the pair's device codes when it is asked for.
+
+    The cell ids are the candidates' own cells of the group column (the recipe's edges) when known: the replayed column is constant on those, so its gain and
+    the null of permuted cells are taken over them, not over the gate's finer quantile bins of the group."""
+    own_cache: dict = {}
     for (group_col, agg_col), names in by_pair.items():
         # the codes stay where ``cands`` built them (the test reads only its subsampled rows, so a device array is indexed there); copying every full column to the host
         # here held 80 MB per column of every pair in flight at 10 million rows
         codes = {nm: cands.codes(nm, nbins_base) for nm in names}
-        yield names, rejected[names[0]][0], codes, src_bins(group_col), f"{group_col}|{agg_col}"
+        own = _own_cells(names[0], raw, X, own_cache) if raw is not None and X is not None else None
+        yield names, rejected[names[0]][0], codes, own if own is not None else src_bins(group_col), f"{group_col}|{agg_col}"
 
 
 def _keep_linearly_usable(cands, raw, X, _src_bins, nbins_base, y_cls, rejected, kept_cols) -> None:
@@ -243,13 +279,20 @@ def _keep_linearly_usable(cands, raw, X, _src_bins, nbins_base, y_cls, rejected,
 
     deadline = getattr(_deadline_state, "deadline", None)
 
-    def _run(task):
-        """The usability test of one pair, with the fit's wall-clock budget published to the worker thread."""
+    def _run(item):
+        """The usability test of one pair, with the fit's wall-clock budget published to the worker thread: from its batched device state when there is one,
+        else the host form."""
+        task, dev = item
         names, srcs, codes, cell_ids, pair_key = task
         with fe_deadline_scope(deadline):
+            if dev is not None:
+                return sorted(keeps_from_observed(dev, level, pair_key), key=names.index)
             return sorted(linear_usability_keeps(X, srcs, codes, y_cls, cell_ids, level, pair_key), key=names.index)
 
-    tasks = _pair_usability_tasks(cands, rejected, by_pair, nbins_base, _src_bins)  # lazy: the device codes of pair i + 1 are built while the pool tests pair i
+    from ._binned_agg_linear_usability_batch_gpu import observed_gains_batches
+
+    # lazy: the device codes of a chunk of pairs are built and their states computed in one device pass while the pool tests the previous chunk's pairs
+    tasks = observed_gains_batches(X, _pair_usability_tasks(cands, rejected, by_pair, nbins_base, _src_bins, raw, X), y_cls)
     jobs = _resolve_edge_jobs(None, len(by_pair))
     if jobs > 1 and len(by_pair) > 3:
         with ThreadPoolExecutor(max_workers=jobs) as pool:

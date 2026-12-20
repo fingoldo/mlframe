@@ -76,6 +76,7 @@ _SHARED = (
     "test_details", "calib_details", "fairness_features", "pipeline", "extensions_pipeline", "was_polars_input", "all_models_polars_native",
     "polars_pipeline_applied", "train_df_pandas_pre_meta", "preprocessing_extensions", "cat_features", "cat_features_polars", "text_features",
     "embedding_features", "text_emb_set", "category_encoder", "imputer", "scaler", "trainset_features_stats", "defer_pandas_conv",
+    "group_column_name", "timestamp_column_name",
 )
 ROW_REGISTRY.update({f: "shared" for f in _SHARED})
 

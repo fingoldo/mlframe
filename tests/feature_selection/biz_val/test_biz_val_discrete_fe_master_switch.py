@@ -1,9 +1,8 @@
 """Master switch for the discrete structural FE operator suite.
 
-``fe_discrete_structural_operators_enable`` (default True) toggles all four discrete operators -- pairwise-modular,
-integer-lattice, row-argmax, conditional-gate -- at once. False disables every one regardless of the individual
-``fe_*_enable`` flags (pure classical FE); True lets the per-operator flags govern. This is the single UX knob a caller
-flips to opt the whole family out without hunting down four separate flags.
+``fe_discrete_structural_operators_enable`` (default True) toggles all four discrete operators -- pairwise-modular, integer-lattice, row-argmax,
+conditional-gate -- at once. False disables every one regardless of the individual ``fe_*_enable`` flags (pure classical FE); True lets the per-operator flags
+govern. This is the single UX knob a caller flips to opt the whole family out without hunting down four separate flags.
 """
 
 from __future__ import annotations

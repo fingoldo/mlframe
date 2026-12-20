@@ -1,8 +1,7 @@
 """Rank / correlation regression metrics carved out of _regression_extras.py (single-sibling split).
 
-Pearson / Spearman / Kendall tau-b / concordance-index scalar metrics + their njit kernels.
-_regression_extras.py re-exports these so the public fast_pearson_corr / fast_spearman_corr /
-fast_kendall_tau / fast_concordance_index import surface is unchanged.
+Pearson / Spearman / Kendall tau-b / concordance-index scalar metrics + their njit kernels. _regression_extras.py re-exports these so the public
+fast_pearson_corr / fast_spearman_corr / fast_kendall_tau / fast_concordance_index import surface is unchanged.
 """
 
 from __future__ import annotations
@@ -10,6 +9,7 @@ from __future__ import annotations
 from math import sqrt
 
 import numpy as np
+from mlframe._finite import all_finite
 import numba
 
 from .._numba_params import NUMBA_NJIT_PARAMS, _check_equal_length
@@ -39,8 +39,7 @@ def _pearson_corr_kernel(x: np.ndarray, y: np.ndarray) -> float:
         sxy += dx * dy
         sxx += dx * dx
         syy += dy * dy
-    # sqrt(sxx)*sqrt(syy) not sqrt(sxx*syy): the product overflows to inf on large-scale data,
-    # which would silently collapse a genuine correlation to sxy/inf == 0.0.
+    # sqrt(sxx)*sqrt(syy) not sqrt(sxx*syy): the product overflows to inf on large-scale data, which would silently collapse a genuine correlation to sxy/inf == 0.0.
     denom = sqrt(sxx) * sqrt(syy)
     if denom == 0.0:
         return np.nan
@@ -50,15 +49,12 @@ def _pearson_corr_kernel(x: np.ndarray, y: np.ndarray) -> float:
 def fast_pearson_corr(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Pearson product-moment correlation between y_true and y_pred.
 
-    R^2 is correlation^2 for an UNBIASED model; for biased models R^2 and
-    Pearson r differ - report both so the reader can see if the model
-    has a scale/bias mismatch on top of its rank quality.
+    R^2 is correlation^2 for an UNBIASED model; for biased models R^2 and Pearson r differ - report both so the reader can see if the model has a scale/bias
+    mismatch on top of its rank quality.
 
     iter607: dropped the unconditional ``dtype=np.float64`` cast (same
-    pattern as iter595/596/597/598/606). Kernel has two scalar reduction
-    passes; numba dispatches on mixed-dtype signatures natively. Bench
-    n=100k: int64+float64 1.07x, float64+float64 0.98x (noise band),
-    float64+float32 1.12x. Bit-equiv vs scipy.stats.pearsonr."""
+    pattern as iter595/596/597/598/606). Kernel has two scalar reduction passes; numba dispatches on mixed-dtype signatures natively. Bench n=100k: int64+float64
+    1.07x, float64+float64 0.98x (noise band), float64+float32 1.12x. Bit-equiv vs scipy.stats.pearsonr."""
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(y_true)
     yp = np.ascontiguousarray(y_pred)
@@ -81,12 +77,10 @@ def fast_spearman_corr(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 
 @numba.njit(**NUMBA_NJIT_PARAMS)
 def _kendall_tau_b_kernel(x: np.ndarray, y: np.ndarray) -> float:
-    """O(N^2) Kendall's tau-b. Adequate for N up to ~5000; above that
-    callers should batch via scipy.stats.kendalltau which uses a
-    merge-sort O(N log N) implementation.
+    """O(N^2) Kendall's tau-b. Adequate for N up to ~5000; above that callers should batch via scipy.stats.kendalltau which uses a merge-sort O(N log N)
+    implementation.
 
-    tau_b corrects for ties: (concordant - discordant) /
-    sqrt((P - T_x)(P - T_y)) where P = N(N-1)/2.
+    tau_b corrects for ties: (concordant - discordant) / sqrt((P - T_x)(P - T_y)) where P = N(N-1)/2.
     """
     n = x.shape[0]
     if n < 2:
@@ -125,16 +119,11 @@ _KENDALL_NUMBA_MAX_N = 500
 def fast_kendall_tau(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Kendall's tau-b (tie-corrected) rank correlation.
 
-    Below ``_KENDALL_NUMBA_MAX_N`` rows the in-process O(N^2) numba kernel
-    wins (its tight machine-code loop beats scipy's per-call dispatch); above
-    that scipy's merge-sort O(N log N) ``kendalltau`` is dramatically faster.
-    The threshold was 5000 historically, but a re-bench on modern scipy /
-    numba (2026-05-28) puts the crossover at N~400: scipy beats the numba
-    kernel 1.38x at N=400, 12.8x at N=1500, 41x at N=3000, 54x at N=5000.
-    Values are identical to 4 decimals across the range (both implement the
-    same tie-corrected tau-b formula), so changing the threshold is bit-
-    equivalent for the returned scalar but unlocks the O(N log N) algorithm
-    on every typical regression-metric shape.
+    Below ``_KENDALL_NUMBA_MAX_N`` rows the in-process O(N^2) numba kernel wins (its tight machine-code loop beats scipy's per-call dispatch); above that scipy's
+    merge-sort O(N log N) ``kendalltau`` is dramatically faster. The threshold was 5000 historically, but a re-bench on modern scipy / numba (2026-05-28) puts the
+    crossover at N~400: scipy beats the numba kernel 1.38x at N=400, 12.8x at N=1500, 41x at N=3000, 54x at N=5000. Values are identical to 4 decimals across the
+    range (both implement the same tie-corrected tau-b formula), so changing the threshold is bit-equivalent for the returned scalar but unlocks the O(N log N)
+    algorithm on every typical regression-metric shape.
     """
     _check_equal_length(y_true, y_pred)
     yt = np.asarray(y_true, dtype=np.float64)
@@ -159,13 +148,10 @@ def fast_kendall_tau(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 def _concordance_counts_kernel(x: np.ndarray, y: np.ndarray) -> "tuple[float, float, float]":
     """Exact O(N log N) (concordant, discordant, tied_y) counts among pairs NOT tied in ``x``.
 
-    Sorts by ``x`` (stable, so equal-``x`` points stay contiguous as a group), then sweeps
-    groups of equal ``x`` in ascending order while maintaining a Fenwick tree (binary indexed
-    tree) over ``y``'s dense rank: each point's relationship to every already-inserted point
-    (all of which have strictly smaller ``x``, since a group's own points are only inserted
-    AFTER that whole group has been queried) is resolved via two O(log N) prefix-sum queries
-    instead of an O(N) inner scan. Verified against an O(N^2) brute-force reference across
-    500 randomized heavily-tied trials (0 mismatches) before being wired into any public metric.
+    Sorts by ``x`` (stable, so equal-``x`` points stay contiguous as a group), then sweeps groups of equal ``x`` in ascending order while maintaining a Fenwick tree
+    (binary indexed tree) over ``y``'s dense rank: each point's relationship to every already-inserted point (all of which have strictly smaller ``x``, since a
+    group's own points are only inserted AFTER that whole group has been queried) is resolved via two O(log N) prefix-sum queries instead of an O(N) inner scan.
+    Verified against an O(N^2) brute-force reference across 500 randomized heavily-tied trials (0 mismatches) before being wired into any public metric.
     """
     n = x.shape[0]
     order = np.argsort(x, kind="mergesort")
@@ -223,25 +209,19 @@ def _concordance_counts_kernel(x: np.ndarray, y: np.ndarray) -> "tuple[float, fl
 
 
 def fast_concordance_index(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """Harrell's C-index: fraction of concordant pairs among pairs not tied in ``y_true``,
-    with a pair tied in ``y_pred`` counting as half a concordance.
+    """Harrell's C-index: fraction of concordant pairs among pairs not tied in ``y_true``, with a pair tied in ``y_pred`` counting as half a concordance.
 
-    ``C = (concordant + 0.5 * tied_y) / (concordant + discordant + tied_y)``. Range [0, 1];
-    0.5 = chance; 1.0 = perfect rank agreement. NOT the same as ``(Kendall tau-b + 1) / 2`` once
-    ``y_pred`` has ties (a prior version used that identity, which only holds in the fully
-    tie-free case -- tau-b's denominator is the geometric mean of pairs-not-tied-in-x and
-    pairs-not-tied-in-y, whereas the C-index denominator is pairs-not-tied-in-x alone; the two
-    diverge whenever ``y_pred`` carries ties, e.g. a tree-ensemble risk score with repeated
-    leaf outputs). Computed via the exact O(N log N) Fenwick-tree kernel above at every N.
+    ``C = (concordant + 0.5 * tied_y) / (concordant + discordant + tied_y)``. Range [0, 1]; 0.5 = chance; 1.0 = perfect rank agreement. NOT the same as ``(Kendall
+    tau-b + 1) / 2`` once ``y_pred`` has ties (a prior version used that identity, which only holds in the fully tie-free case -- tau-b's denominator is the
+    geometric mean of pairs-not-tied-in-x and pairs-not-tied-in-y, whereas the C-index denominator is pairs-not-tied-in-x alone; the two diverge whenever ``y_pred``
+    carries ties, e.g. a tree-ensemble risk score with repeated leaf outputs). Computed via the exact O(N log N) Fenwick-tree kernel above at every N.
     """
-    # Coerce + validate up front, matching every sibling in this module (fast_pearson_corr,
-    # fast_kendall_tau, ...) -- a plain Python list (a legal input to every sibling here) has no .shape
-    # attribute, so the un-coerced access below raised an unhelpful AttributeError instead of a validated
-    # error or a graceful result.
+    # Coerce + validate up front, matching every sibling in this module (fast_pearson_corr, fast_kendall_tau, ...) -- a plain Python list (a legal input to every
+    # sibling here) has no .shape attribute, so the un-coerced access below raised an unhelpful AttributeError instead of a validated error or a graceful result.
     _check_equal_length(y_true, y_pred)
     y_true = np.asarray(y_true, dtype=np.float64)
     y_pred = np.asarray(y_pred, dtype=np.float64)
-    if y_true.shape[0] < 2 or not (np.isfinite(y_true).all() and np.isfinite(y_pred).all()):
+    if y_true.shape[0] < 2 or not (all_finite(y_true) and all_finite(y_pred)):
         # A NaN never equals itself, so the tie-group scan in the kernel would stop advancing and loop forever.
         return np.nan
     concordant, discordant, tied_y = _concordance_counts_kernel(y_true, y_pred)

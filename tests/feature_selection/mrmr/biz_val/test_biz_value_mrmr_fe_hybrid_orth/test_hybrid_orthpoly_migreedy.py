@@ -3,51 +3,37 @@
 Layer 21 biz_value: HYBRID ORTHOGONAL-POLYNOMIAL + MI-GREEDY FEATURE ENGINEERING.
 
 Validates the new ``hybrid_orth_mi_fe`` pipeline introduced 2026-05-31:
-univariate orthogonal-polynomial basis expansion (Hermite for Gaussian,
-Legendre / Chebyshev for bounded, Laguerre for positive-skewed) followed
-by MI-greedy selection with TWO gates (relative uplift + absolute floor).
+univariate orthogonal-polynomial basis expansion (Hermite for Gaussian, Legendre / Chebyshev for bounded, Laguerre for positive-skewed) followed by MI-greedy
+selection with TWO gates (relative uplift + absolute floor).
 
 Why this layer matters
 ----------------------
 
-The existing polynom_pair_fe path discovers two-arg interactions via CMA-ES
-on a 2-arg bin_func, which is expensive (~1000 opt steps per pair) and gated
-by ``fe_smart_polynom_iters > 0``. The univariate orthogonal-poly path
-covers a complementary failure mode: SINGLE-FEATURE non-linearities like
-``y = sign(x^2 - 1)`` (Hermite He_2) or ``y = sign(x^3 + a)`` (Legendre
-L_3 on uniform x) that the pair path doesn't even consider. Combined with
-MI-greedy selection it gives MRMR a cheap, principled non-linear FE step
-that does NOT require user-side CMA-ES configuration.
+The existing polynom_pair_fe path discovers two-arg interactions via CMA-ES on a 2-arg bin_func, which is expensive (~1000 opt steps per pair) and gated by
+``fe_smart_polynom_iters > 0``. The univariate orthogonal-poly path covers a complementary failure mode: SINGLE-FEATURE non-linearities like ``y = sign(x^2 -
+1)`` (Hermite He_2) or ``y = sign(x^3 + a)`` (Legendre L_3 on uniform x) that the pair path doesn't even consider. Combined with MI-greedy selection it gives
+MRMR a cheap, principled non-linear FE step that does NOT require user-side CMA-ES configuration.
 
 What the six contract classes pin
 ---------------------------------
 
-* TestUnivariateGeneration: ``generate_univariate_basis_features`` produces
-  the expected per-column / per-degree output with the right naming
-  convention. No silent failures.
+* TestUnivariateGeneration: ``generate_univariate_basis_features`` produces the expected per-column / per-degree output with the right naming convention. No
+  silent failures.
 
-* TestBasisAutoRouting: ``basis='auto'`` correctly routes Gaussian -> Hermite,
-  bounded -> Chebyshev / Legendre, positive-skewed -> Laguerre. Names in the
+* TestBasisAutoRouting: ``basis='auto'`` correctly routes Gaussian -> Hermite, bounded -> Chebyshev / Legendre, positive-skewed -> Laguerre. Names in the
   emitted output reveal which basis was chosen.
 
-* TestMiUpliftRanking: ``score_features_by_mi_uplift`` returns columns
-  sorted by uplift descending, with non-negative MI everywhere; the
-  transform of a real-signal source ranks ABOVE the transform of a noise
-  source.
+* TestMiUpliftRanking: ``score_features_by_mi_uplift`` returns columns sorted by uplift descending, with non-negative MI everywhere; the transform of a
+  real-signal source ranks ABOVE the transform of a noise source.
 
-* TestHybridDiscoversQuadraticSignal: ``y = sign(x1^2 - 1)`` -- MRMR
-  without FE keeps x1 (the only signal); with hybrid FE, ``x1__He2``
-  enters the augmented support AND its MI to y is greater than raw
-  ``x1``'s MI.
+* TestHybridDiscoversQuadraticSignal: ``y = sign(x1^2 - 1)`` -- MRMR without FE keeps x1 (the only signal); with hybrid FE, ``x1__He2`` enters the augmented
+  support AND its MI to y is greater than raw ``x1``'s MI.
 
-* TestHybridDiscoversCubicUniform: ``y = sign(x_uni^3 - 0.3)`` on uniform
-  x_uni -- the Chebyshev / Legendre transform ``x_uni__T3`` or ``x_uni__L3``
-  enters the augmented support.
+* TestHybridDiscoversCubicUniform: ``y = sign(x_uni^3 - 0.3)`` on uniform x_uni -- the Chebyshev / Legendre transform ``x_uni__T3`` or ``x_uni__L3`` enters the
+  augmented support.
 
-* TestHybridDownstreamLogRegLift: end-to-end downstream metric. LogReg
-  on the augmented support beats LogReg on raw support on a target
-  built from polynomial signal. The lift confirms biz_value, not just
-  selector recall.
+* TestHybridDownstreamLogRegLift: end-to-end downstream metric. LogReg on the augmented support beats LogReg on raw support on a target built from polynomial
+  signal. The lift confirms biz_value, not just selector recall.
 """
 
 from __future__ import annotations
@@ -90,10 +76,7 @@ def _import_mrmr():
 
 
 def _build_quadratic_signal(seed: int, n: int = 2000):
-    """y = sign(x1^2 - 1) + noise. Raw x1 has SOME MI with y (the
-    squared-detector falls at +/-1) but He_2(x1) = x1^2 - 1 should rank
-    much higher.
-    """
+    """y = sign(x1^2 - 1) + noise. Raw x1 has SOME MI with y (the squared-detector falls at +/-1) but He_2(x1) = x1^2 - 1 should rank much higher."""
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
     X = pd.DataFrame(
@@ -109,9 +92,7 @@ def _build_quadratic_signal(seed: int, n: int = 2000):
 
 
 def _build_cubic_uniform(seed: int, n: int = 2000):
-    """y = sign(x_uni^3 - 0.3). Raw x_uni already has MI with y; cubic
-    transform should improve it (the threshold-induced asymmetry).
-    """
+    """y = sign(x_uni^3 - 0.3). Raw x_uni already has MI with y; cubic transform should improve it (the threshold-induced asymmetry)."""
     rng = np.random.default_rng(seed)
     x_uni = rng.uniform(-1, 1, n)
     X = pd.DataFrame(
@@ -126,9 +107,7 @@ def _build_cubic_uniform(seed: int, n: int = 2000):
 
 
 def _build_mixed_moments(seed: int, n: int = 2000):
-    """Mixed distributions: x_gauss N(0,1), x_uni U(-1,1), x_exp Exp(1).
-    Used to test basis_route_by_moments via the engineered column naming.
-    """
+    """Mixed distributions: x_gauss N(0,1), x_uni U(-1,1), x_exp Exp(1). Used to test basis_route_by_moments via the engineered column naming."""
     rng = np.random.default_rng(seed)
     return pd.DataFrame(
         {
@@ -184,8 +163,7 @@ class TestBasisAutoRouting:
         gen, _, _ = _import_fe()
         X = _build_mixed_moments(seed)
         eng = gen(X, degrees=(2,), basis="auto")
-        # Each source emits exactly one He_2 / L_2 / T_2 / LL_2 column.
-        # x_exp is one-sided-positive with skew > 1 -> should route to laguerre.
+        # Each source emits exactly one He_2 / L_2 / T_2 / LL_2 column. x_exp is one-sided-positive with skew > 1 -> should route to laguerre.
         codes_per_source = {}
         for col in eng.columns:
             src, tail = col.split("__", 1)
@@ -193,8 +171,7 @@ class TestBasisAutoRouting:
             codes_per_source[src] = code
         # x_gauss: Gaussian -> He (hermite) when near-Gaussian (|skew|<0.5,
         # |kurt|<1). At n=2000 the empirical moments may not cleanly clear
-        # those thresholds; the moment router falls back to Chebyshev which
-        # is "never bad". Accept either.
+        # those thresholds; the moment router falls back to Chebyshev which is "never bad". Accept either.
         assert codes_per_source.get("x_gauss") in {"He", "T"}, f"x_gauss got basis {codes_per_source.get('x_gauss')}, expected He or T (chebyshev fallback)"
         # x_exp: positive-skewed exponential should route to Laguerre.
         assert codes_per_source.get("x_exp") == "LL", f"x_exp expected LL (laguerre), got {codes_per_source.get('x_exp')}"
@@ -287,10 +264,8 @@ class TestHybridDiscoversQuadraticSignal:
             min_uplift=1.05,
             min_abs_mi_frac=0.1,
         )
-        # noise__He3 / noise__He2 should NOT enter via the spurious
-        # tiny-baseline ratio inflation (uplift 1.4x but absolute MI is
-        # noise floor); the absolute floor at 0.1*max_raw_baseline filters
-        # them out.
+        # noise__He3 / noise__He2 should NOT enter via the spurious tiny-baseline ratio inflation (uplift 1.4x but absolute MI is noise floor); the absolute floor at
+        # 0.1*max_raw_baseline filters them out.
         noise_eng_cols = [c for c in X_aug.columns if c.startswith("noise_") and "__" in c]
         assert len(noise_eng_cols) == 0, f"noise-source basis transforms should be excluded by the absolute MI floor; seed={seed}, got {noise_eng_cols}"
 
@@ -318,9 +293,8 @@ class TestHybridDiscoversCubicUniform:
             min_uplift=1.02,
             min_abs_mi_frac=0.05,
         )
-        # On uniform x, basis_route_by_moments may pick either Chebyshev (T)
-        # or Legendre (L) depending on which "bounded" branch fires. Accept
-        # any non-trivial basis_code suffix for the cubic.
+        # On uniform x, basis_route_by_moments may pick either Chebyshev (T) or Legendre (L) depending on which "bounded" branch fires. Accept any non-trivial basis_code
+        # suffix for the cubic.
         aug_cols = [c for c in X_aug.columns if c.startswith("x_uni__")]
         assert len(aug_cols) >= 1 or all(
             scores[scores["source_col"] == "x_uni"]["uplift"] < 1.02
@@ -358,10 +332,8 @@ class TestHybridDownstreamLogRegLift:
             min_uplift=1.05,
             min_abs_mi_frac=0.05,
         )
-        # Reuse the same basis params -- regenerate on the joint frame
-        # (or via the recipe path) at test time. For the contract here we
-        # just regenerate on the full frame to keep the test focused on the
-        # AUC-lift claim, not on serialisation.
+        # Reuse the same basis params -- regenerate on the joint frame (or via the recipe path) at test time. For the contract here we just regenerate on the full frame
+        # to keep the test focused on the AUC-lift claim, not on serialisation.
         X_aug_joint, _ = hybrid(
             X,
             y.values,
@@ -376,8 +348,7 @@ class TestHybridDownstreamLogRegLift:
         Xte_aug = X_aug_joint.iloc[n_train:]
         m_aug = LogisticRegression(max_iter=500).fit(Xtr_aug.to_numpy(), ytr.to_numpy())
         auc_aug = roc_auc_score(yte.to_numpy(), m_aug.predict_proba(Xte_aug.to_numpy())[:, 1])
-        # On y = sign(x^2 - 1) linear LogReg has near-50% AUC on raw x1.
-        # With He_2(x1) (= x1^2 - 1) it should jump to >= 0.85.
+        # On y = sign(x^2 - 1) linear LogReg has near-50% AUC on raw x1. With He_2(x1) (= x1^2 - 1) it should jump to >= 0.85.
         assert (
             auc_aug > auc_raw + 0.10
         ), f"seed={seed}: hybrid FE should lift LogReg holdout AUC by >= 0.10 on a quadratic-signal target. raw={auc_raw:.3f}, aug={auc_aug:.3f}"

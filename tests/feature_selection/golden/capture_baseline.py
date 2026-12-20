@@ -8,8 +8,7 @@ Run with::
     # etap 9 (intermediate, post-cleanup)
     python -m mlframe.tests.feature_selection.golden.capture_baseline --tier intermediate
 
-The fixed scenario list below mirrors the bench scenarios but uses smaller n
-(faster capture, still covers the algorithmic surface).
+The fixed scenario list below mirrors the bench scenarios but uses smaller n (faster capture, still covers the algorithmic surface).
 """
 
 from __future__ import annotations

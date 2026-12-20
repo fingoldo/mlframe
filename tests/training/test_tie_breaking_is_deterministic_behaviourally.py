@@ -1,11 +1,9 @@
 """Tie-breaking determinism was asserted by pinning the exact source text of a lambda.
 
-`assert "key=lambda f: (fi_mean.get(f, 0.0), str(f))" in src` passes if that literal appears anywhere in the
-concatenated module -- a dead branch, a comment -- and fails if someone renames `fi_mean` to `fi_means`. The
-regression it is meant to catch (the secondary key dropped from one of the two swap directions while the
-literal survives elsewhere in the file) is invisible to it. The `np.lexsort` twin has the same shape: renaming
-the local variable breaks the test, while swapping `np.lexsort` for an unstable `argsort` on a renamed variable
-does not.
+`assert "key=lambda f: (fi_mean.get(f, 0.0), str(f))" in src` passes if that literal appears anywhere in the concatenated module -- a dead branch, a comment --
+and fails if someone renames `fi_mean` to `fi_means`. The regression it is meant to catch (the secondary key dropped from one of the two swap directions while
+the literal survives elsewhere in the file) is invisible to it. The `np.lexsort` twin has the same shape: renaming the local variable breaks the test, while
+swapping `np.lexsort` for an unstable `argsort` on a renamed variable does not.
 
 These run the code on deliberately tied inputs instead. `_read()`-based source assertions also defeat the
 repo's own source-proxy meta-gates by one level of indirection, which is what let this cluster grow.

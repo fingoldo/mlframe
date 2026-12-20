@@ -4,17 +4,14 @@ Ports the user's proven incremental-sum kernel (``find_top_n_combinations``) wit
   1. double accumulator (the research had to switch from float32 to avoid running-sum drift over
      ~1e6+ combos - notebook cell re-ran with ``float_dtype=_crit_np_dtype()``).
   2. per-row base value (OOF folds carry distinct base values) instead of a scalar.
-  3. a *proper* objective (``score_margin``: Brier/log-loss/RMSE/MAE) applied per combo instead of
-     MAE-of-0/1-labels-vs-log-odds-margin.
+  3. a *proper* objective (``score_margin``: Brier/log-loss/RMSE/MAE) applied per combo instead of MAE-of-0/1-labels-vs-log-odds-margin.
 
-The incremental trick: combinations of a fixed cardinality ``r`` share long prefixes; ``level_sums``
-caches the running selected-phi sum per prefix position, so each new combo only re-adds the suffix
-past the first index that changed. Correctness is order-independent (we recompute from the first
-differing index every time); the recursive generator just makes shared prefixes frequent.
+The incremental trick: combinations of a fixed cardinality ``r`` share long prefixes; ``level_sums`` caches the running selected-phi sum per prefix position, so
+each new combo only re-adds the suffix past the first index that changed. Correctness is order-independent (we recompute from the first differing index every
+time); the recursive generator just makes shared prefixes frequent.
 
-Two kernels kept (keep-all-kernels rule): serial ``_topn_fixed_r`` and chunk-parallel
-``_topn_fixed_r_parallel`` (prange over independent combo chunks, each with private accumulators).
-Exact enumeration is intended for ``n_features <= ~22``; larger n routes to the heuristics module.
+Two kernels kept (keep-all-kernels rule): serial ``_topn_fixed_r`` and chunk-parallel ``_topn_fixed_r_parallel`` (prange over independent combo chunks, each
+with private accumulators). Exact enumeration is intended for ``n_features <= ~22``; larger n routes to the heuristics module.
 """
 
 from __future__ import annotations
@@ -73,9 +70,8 @@ def _insert_top(top_losses: np.ndarray, top_combos: np.ndarray, loss: float, com
 def _topn_fixed_r(phi, base, y, combos, metric_code, top_n):
     """Serial top-N scan over fixed-cardinality combinations with incremental prefix sums.
 
-    Row-major variant: ``phi`` shape ``(n, f)``. Kept for backward compatibility and rollback
-    benchmarking; ``brute_force_top_n`` routes to the column-major variant by default since
-    ``phi[t, fcol]`` strided access here is 2-3x slower than the contiguous column-major form.
+    Row-major variant: ``phi`` shape ``(n, f)``. Kept for backward compatibility and rollback benchmarking; ``brute_force_top_n`` routes to the column-major variant
+    by default since ``phi[t, fcol]`` strided access here is 2-3x slower than the contiguous column-major form.
     """
     C = combos.shape[0]
     r = combos.shape[1]
@@ -112,9 +108,8 @@ def _topn_fixed_r(phi, base, y, combos, metric_code, top_n):
 
 @njit(cache=True)
 def _topn_fixed_r_colmajor(phi_T, base, y, combos, metric_code, top_n):
-    """Column-major variant of ``_topn_fixed_r``: ``phi_T`` shape ``(f, n)`` so each feature column is
-    a contiguous row, making the inner ``phi_T[fcol]`` access a unit-stride read instead of the
-    strided ``phi[:, fcol]`` of the row-major variant. End-to-end speedup on f=18, n=1000, r=6:
+    """Column-major variant of ``_topn_fixed_r``: ``phi_T`` shape ``(f, n)`` so each feature column is a contiguous row, making the inner ``phi_T[fcol]`` access a
+    unit-stride read instead of the strided ``phi[:, fcol]`` of the row-major variant. End-to-end speedup on f=18, n=1000, r=6:
     ~2.5-3x for MAE/MSE (memory-bound), wash for Brier/log-loss (exp-bound) - selected as default.
     """
     C = combos.shape[0]
@@ -155,9 +150,8 @@ def _topn_fixed_r_parallel(phi, base, y, combos, metric_code, top_n, n_chunks):
     """Chunk-parallel variant: each prange chunk runs an independent incremental scan with private
     accumulators, producing a local top-N; locals are concatenated for a serial final merge.
 
-    Row-major variant (``phi`` shape ``(n, f)``). Kept for backward compatibility; the dispatcher in
-    ``brute_force_top_n`` routes parallel paths to ``_topn_fixed_r_parallel_colmajor`` for the same
-    cache-locality reason as the serial kernel.
+    Row-major variant (``phi`` shape ``(n, f)``). Kept for backward compatibility; the dispatcher in ``brute_force_top_n`` routes parallel paths to
+    ``_topn_fixed_r_parallel_colmajor`` for the same cache-locality reason as the serial kernel.
     """
     C = combos.shape[0]
     r = combos.shape[1]
@@ -247,13 +241,12 @@ _brute_force_n_chunks_cache: int | None = None
 def _resolve_brute_force_n_chunks() -> int:
     """Chunk count for the prange brute-force kernels - HW-aware, not a dev-box constant.
 
-    The prior hardcoded ``n_chunks=8`` left every core past the 8th idle on a many-core host: on a
-    22-core box the n=540/f=25/max_card=10 (7.1M-subset) brute force ran 1.28x slower at 8 chunks than
-    at ``2 * NUMBA_NUM_THREADS`` (11.7s -> 9.2s, selection bit-identical - chunking only partitions the
-    combo enumeration, every subset's loss and the deterministic ``_merge_topn`` are unchanged). 2x the
-    thread count (not 1x) load-balances the uneven per-cardinality tail. Resolved once and memoized. The
-    chunk count is not tuned per host: on an 8-thread host 8 to 256 chunks differ by at most 10 percent (27 percent, 10 ms, at 42504 combos; 1.05 s, 1.1 s, 2.4 s at 7 and 8 cards), so a sweep
-    would pick between noise-level options; pass ``n_chunks`` to pin it. The chunking never changes the numeric result, only the wall-clock."""
+    The prior hardcoded ``n_chunks=8`` left every core past the 8th idle on a many-core host: on a 22-core box the n=540/f=25/max_card=10 (7.1M-subset) brute force
+    ran 1.28x slower at 8 chunks than at ``2 * NUMBA_NUM_THREADS`` (11.7s -> 9.2s, selection bit-identical - chunking only partitions the combo enumeration, every
+    subset's loss and the deterministic ``_merge_topn`` are unchanged). 2x the thread count (not 1x) load-balances the uneven per-cardinality tail. Resolved once
+    and memoized. The chunk count is not tuned per host: on an 8-thread host 8 to 256 chunks differ by at most 10 percent (27 percent, 10 ms, at 42504 combos; 1.05
+    s, 1.1 s, 2.4 s at 7 and 8 cards), so a sweep would pick between noise-level options; pass ``n_chunks`` to pin it. The chunking never changes the numeric
+    result, only the wall-clock."""
     global _brute_force_n_chunks_cache
     if _brute_force_n_chunks_cache is not None:
         return _brute_force_n_chunks_cache
@@ -273,10 +266,9 @@ def _merge_topn(
     top_n: int,
     keep_best_per_card: bool = True,
 ) -> list[tuple[float, tuple[int, ...]]]:
-    """Dedup candidates, keep the global top-N, and (default) force-include the single best subset of
-    every cardinality present. Per-cardinality coverage matters because the proxy loss is monotonically
-    non-increasing as features are added (more phi to fit y), so a pure global top-N skews toward large
-    subsets and starves the parsimonious sizes that honest re-validation needs to compare against."""
+    """Dedup candidates, keep the global top-N, and (default) force-include the single best subset of every cardinality present. Per-cardinality coverage matters
+    because the proxy loss is monotonically non-increasing as features are added (more phi to fit y), so a pure global top-N skews toward large subsets and starves
+    the parsimonious sizes that honest re-validation needs to compare against."""
     seen: dict[tuple[int, ...], float] = {}
     for loss, comb in candidates:
         if not np.isfinite(loss):
@@ -318,10 +310,9 @@ def brute_force_top_n(
 ) -> list[tuple[float, tuple[int, ...]]]:
     """Exhaustively rank feature subsets by proxy loss; return the top-N as (loss, feature_idx tuple).
 
-    Enumerates every cardinality in ``[min_card, max_card]`` and merges per-cardinality winners.
-    ``n_chunks=None`` (default) resolves to a HW-aware ``2 * NUMBA_NUM_THREADS`` so many-core hosts are
-    not stuck at the legacy 8-chunk fan-out; the chunking is bit-identical (it only partitions the combo
-    enumeration), so the route is purely a wall-clock choice. Pass an int to pin it (tests / replay)."""
+    Enumerates every cardinality in ``[min_card, max_card]`` and merges per-cardinality winners. ``n_chunks=None`` (default) resolves to a HW-aware ``2 *
+    NUMBA_NUM_THREADS`` so many-core hosts are not stuck at the legacy 8-chunk fan-out; the chunking is bit-identical (it only partitions the combo enumeration), so
+    the route is purely a wall-clock choice. Pass an int to pin it (tests / replay)."""
     if n_chunks is None:
         n_chunks = _resolve_brute_force_n_chunks()
     metric_name = resolve_metric(classification, metric)
@@ -339,9 +330,8 @@ def brute_force_top_n(
         raise ValueError(f"brute_force_top_n: y has shape {y.shape}, expected ({n_rows_phi},) to match phi rows")
     n_features = phi.shape[1]
     max_card = n_features if max_card is None else min(max_card, n_features)
-    # Transpose once: column-major (f, n) layout turns the strided ``phi[t, fcol]`` reads inside the
-    # numba hot loop into unit-stride row reads, ~2-3x faster end-to-end at f=18, n=1000, r=6 for
-    # MAE/MSE (memory-bound) and neutral for Brier/log-loss (exp-bound).
+    # Transpose once: column-major (f, n) layout turns the strided ``phi[t, fcol]`` reads inside the numba hot loop into unit-stride row reads, ~2-3x faster
+    # end-to-end at f=18, n=1000, r=6 for MAE/MSE (memory-bound) and neutral for Brier/log-loss (exp-bound).
     phi_T = np.ascontiguousarray(phi.T)
 
     seq = np.arange(n_features, dtype=np.int32)

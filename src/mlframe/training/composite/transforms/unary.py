@@ -6,12 +6,13 @@ Production motivator: composite-CB on ``y-linres-lag1`` reported ``excess_kurt=+
 
 This module ships:
 
-- 4 unary y-transforms as pure-numpy ``forward / inverse / fit / domain_check`` tuples, no base argument:
+- 6 unary y-transforms as pure-numpy ``forward / inverse / fit / domain_check`` tuples, no base argument:
 
   - ``cbrt_y`` -- signed cube-root: ``T = sign(y) * |y|^(1/3)``. Inverse: ``y = T^3``. No fitted params. Defined for all real y. Compresses heavy tails without breaking sign.
   - ``log_y`` -- shifted log: ``T = log(y + offset)`` where offset is fitted so ``min(y_train) + offset > 0``. Inverse: ``y = exp(T) - offset``. Caller restricted to ``y > -offset``.
   - ``yeo_johnson_y`` -- Yeo-Johnson power transform: ``lambda`` fitted via MLE on train. Works on all real y (unlike Box-Cox). Inverse uses the closed-form Yeo-Johnson inverse.
-  - ``quantile_normal_y`` -- empirical-CDF -> standard Normal: ``T = Phi^{-1}(rank(y) / (n+1))``. Inverse interpolates the fitted CDF. Robust to any monotone distortion of y but loses absolute scale.
+  - ``signed_power_y`` and ``box_cox_y`` -- signed power and Box-Cox power transforms (see their definitions below).
+  - ``quantile_normal_y`` -- empirical-CDF -> standard Normal: ``T = Phi^{-1}((i + 0.5) / n)`` (Smith plotting positions, ties averaged). Inverse interpolates the fitted CDF. Robust to any monotone distortion of y but loses absolute scale.
 
 - A ``chain_bivariate_then_unary`` composer that:
   - applies a bivariate transform first (``T1 = bivariate.forward(y, base)``),
@@ -41,11 +42,8 @@ except ImportError:  # pragma: no cover - numba is a hard dep but allow graceful
     _numba = None
     _HAS_NUMBA = False
 
-# numba JIT'd YJ forward/inverse beats numpy fancy-indexing from n>=~10k
-# upward (bench at tests/perf/bench_yj_forward.py). Below this threshold the
-# numpy path's lower per-call overhead wins, and the JIT compile cost
-# (one-shot, but still ~100ms) doesn't amortise over a single Brent step on
-# tiny data.
+# numba JIT'd YJ forward/inverse beats numpy fancy-indexing from n>=~10k upward (bench at tests/perf/bench_yj_forward.py). Below this threshold the numpy path's
+# lower per-call overhead wins, and the JIT compile cost (one-shot, but still ~100ms) doesn't amortise over a single Brent step on tiny data.
 _YJ_NUMBA_MIN_N: int = 10_000
 
 # Yeo-Johnson inverse has a lambda-dependent asymptote: for lam<0 the nonneg branch base ``t*lam+1`` reaches 0 at t=-1/lam (y->+inf) and goes negative beyond it; for lam>2 the neg branch base does the same. ``base**(1/lam)`` on a non-positive base is NaN, which ``np.clip`` cannot repair, so an out-of-range inner T-prediction silently poisoned predict()/predict_pre_clip. We floor the base to a tiny positive value so the inverse SATURATES at the asymptote (large finite y, then bounded by the post-inverse y-clip) instead of returning NaN. Floor only bites within ~1e-12 of the asymptote, so the forward/inverse round-trip stays value-identical on every realistic y.
@@ -54,7 +52,8 @@ _YJ_INV_BASE_FLOOR: float = 1e-12
 
 if _HAS_NUMBA:
 
-    @_numba.njit(cache=True, fastmath=True, parallel=True)
+    # No ``nnan``/``ninf`` in fastmath: the forward path receives NaN rows, which must stay NaN as in the numpy twin.
+    @_numba.njit(cache=True, fastmath={"nsz", "arcp", "contract"}, parallel=True)
     def _yj_forward_numba_kernel(y, lam):
         """Parallel numba kernel computing the Yeo-Johnson forward transform elementwise (branching on sign(y) and the lambda~0 / lambda~2 special cases), used by ``_yj_forward`` for n >= ``_YJ_NUMBA_MIN_N``."""
         n = y.shape[0]
@@ -78,10 +77,8 @@ if _HAS_NUMBA:
                     out[i] = -((-yi + 1.0) ** two_minus_lam - 1.0) * inv_2ml
         return out
 
-    # fastmath=False on the inverse kernel: predict-time correctness needs
-    # bit-exact match vs the numpy reference (the Brent fit hotspot is on
-    # the forward path only, so dropping fastmath here costs nothing the
-    # 5-10x speedup target cares about).
+    # fastmath=False on the inverse kernel: predict-time correctness needs bit-exact match vs the numpy reference (the Brent fit hotspot is on the forward path only,
+    # so dropping fastmath here costs nothing the 5-10x speedup target cares about).
     @_numba.njit(cache=True, fastmath=False, parallel=True)
     def _yj_inverse_numba_kernel(t, lam):
         """Parallel numba kernel computing the closed-form Yeo-Johnson inverse elementwise, flooring the intermediate power base at ``_YJ_INV_BASE_FLOOR`` so out-of-range ``t`` saturates instead of producing NaN. Used by ``_yj_inverse`` for n >= ``_YJ_NUMBA_MIN_N``; runs with ``fastmath=False`` for bit-exact match against the numpy reference."""
@@ -143,9 +140,8 @@ def cbrt_y_domain(y: np.ndarray) -> np.ndarray:
 # signed_power_y -- Tweedie-style signed power: T = sign(y) * |y|^p with p
 # fitted to minimise |skew(T)| on train (a small 1-D grid search). Inverse
 # y = sign(T) * |T|^(1/p). Generalises ``cbrt_y`` (fixed p=1/3): the fitted
-# exponent adapts the tail-compression strength to the actual skew of the
-# target, so a strongly right-skewed y (e.g. lognormal duration / cost) maps
-# to a near-symmetric T that an RMSE-trained downstream model fits cleanly.
+# exponent adapts the tail-compression strength to the actual skew of the target, so a strongly right-skewed y (e.g. lognormal duration / cost) maps to a
+# near-symmetric T that an RMSE-trained downstream model fits cleanly.
 # ----------------------------------------------------------------------
 
 _SIGNED_POWER_GRID: np.ndarray = np.linspace(0.1, 0.9, 17)
@@ -228,10 +224,9 @@ _LOG_OFFSET_REL: float = 0.1
 def log_y_fit(y: np.ndarray) -> Dict[str, Any]:
     """Fit the shifted-log offset so ``min(y_train) + offset > 0``.
 
-    A strictly positive target takes the plain log (offset 0). The offset used to add 1.0 in raw y units even then, so on
-    a target of order 1e-3 ``log(y + 1)`` was nearly the identity (no compression at all) while on 1e6 it was a log: the
-    transform's shape depended on the target's units. A non-positive target is lifted by a margin relative to its own
-    spread, so the shape is the same at every scale.
+    A strictly positive target takes the plain log (offset 0). The offset used to add 1.0 in raw y units even then, so on a target of order 1e-3 ``log(y + 1)`` was
+    nearly the identity (no compression at all) while on 1e6 it was a log: the transform's shape depended on the target's units. A non-positive target is lifted by
+    a margin relative to its own spread, so the shape is the same at every scale.
     """
     arr = np.asarray(y, dtype=np.float64)
     finite = arr[np.isfinite(arr)]
@@ -306,10 +301,9 @@ def _yj_inverse_scalar(t: float, lam: float) -> float:
 def _fitted_t_range(t: np.ndarray) -> Dict[str, float]:
     """Train-time range of the forward-transformed target, stored so the inverse can clamp an inner prediction to it.
 
-    For lambda < 0 the power inverse has an asymptote at ``t = -1/lambda``; an inner model predicting past it hit the
-    base floor and saturated at ``floor**(1/lambda)`` (1e6 at lambda=-2), so one such row out of ~15k val rows made a
-    y-scale RMSE of ~8167 on two unrelated targets. Clamping to the train T range keeps the inverse inside the y range
-    the transform was fitted on, which is where it is invertible without saturation.
+    For lambda < 0 the power inverse has an asymptote at ``t = -1/lambda``; an inner model predicting past it hit the base floor and saturated at
+    ``floor**(1/lambda)`` (1e6 at lambda=-2), so one such row out of ~15k val rows made a y-scale RMSE of ~8167 on two unrelated targets. Clamping to the train T
+    range keeps the inverse inside the y range the transform was fitted on, which is where it is invertible without saturation.
     """
     finite_t = t[np.isfinite(t)]
     if finite_t.size == 0:
@@ -365,19 +359,16 @@ def _yj_inverse_numpy(t: np.ndarray, lam: float) -> np.ndarray:
 
 
 def _yj_forward(y: np.ndarray, lam: float) -> np.ndarray:
-    """Yeo-Johnson forward transform. Size-dispatches to a numba parallel
-    kernel when ``n >= _YJ_NUMBA_MIN_N`` (5-10x speedup at n>=50k, bench
-    at tests/perf/bench_yj_forward.py). Falls back to the numpy reference
-    on tiny inputs or when numba is unavailable; the numba path matches
-    the numpy reference within ~1e-13 (fastmath=True)."""
+    """Yeo-Johnson forward transform. Size-dispatches to a numba parallel kernel when ``n >= _YJ_NUMBA_MIN_N`` (5-10x speedup at n>=50k, bench at
+    tests/perf/bench_yj_forward.py). Falls back to the numpy reference on tiny inputs or when numba is unavailable; the numba path matches the numpy reference
+    within ~1e-13 (fastmath=True)."""
     if _HAS_NUMBA and y.shape[0] >= _YJ_NUMBA_MIN_N:
         return np.asarray(_yj_forward_numba_kernel(y, lam))
     return _yj_forward_numpy(y, lam)
 
 
 def _yj_inverse(t: np.ndarray, lam: float) -> np.ndarray:
-    """Yeo-Johnson inverse transform. See ``_yj_forward`` for the
-    dispatch contract; same numba/numpy size-dispatch."""
+    """Yeo-Johnson inverse transform. See ``_yj_forward`` for the dispatch contract; same numba/numpy size-dispatch."""
     if _HAS_NUMBA and t.shape[0] >= _YJ_NUMBA_MIN_N:
         return np.asarray(_yj_inverse_numba_kernel(t, lam))
     return _yj_inverse_numpy(t, lam)
@@ -442,10 +433,8 @@ def yeo_johnson_y_domain(y: np.ndarray, params: Dict[str, Any] | None = None) ->
 
 
 # ----------------------------------------------------------------------
-# box_cox_y -- Box-Cox power transform with lambda fitted by MLE.
-# Sibling of yeo_johnson_y for STRICTLY-POSITIVE targets: on y > 0 the
-# Box-Cox MLE is the classical, slightly tighter fit (no negative-branch
-# compromise in the likelihood). Mixed-sign targets must use yeo_johnson_y.
+# box_cox_y -- Box-Cox power transform with lambda fitted by MLE. Sibling of yeo_johnson_y for STRICTLY-POSITIVE targets: on y > 0 the Box-Cox MLE is the
+# classical, slightly tighter fit (no negative-branch compromise in the likelihood). Mixed-sign targets must use yeo_johnson_y.
 # ----------------------------------------------------------------------
 
 _BOX_COX_LAMBDA_RANGE: tuple[float, float] = (-2.0, 4.0)
@@ -458,10 +447,9 @@ _BC_INV_BASE_FLOOR: float = 1e-12
 def box_cox_y_fit(y: np.ndarray) -> Dict[str, Any]:
     """Fit lambda by MLE via ``scipy.stats.boxcox`` on the finite strictly-positive train rows, in the normalised form.
 
-    ``y`` is divided by its geometric mean ``y_scale`` before the power: the MLE lambda is unchanged by that rescaling, but
-    on a target far from 1 (y ~ 5.7e8 with a spread of 5e5) a bounded lambda of -2 made ``(y**lam - 1) / lam`` equal 0.5
-    for every row in float64, so the inverse could not recover y at all. Falls back to lambda=1.0 (identity-ish) when
-    fewer than 4 usable rows, constant y, or numerical failure.
+    ``y`` is divided by its geometric mean ``y_scale`` before the power: the MLE lambda is unchanged by that rescaling, but on a target far from 1 (y ~ 5.7e8 with a
+    spread of 5e5) a bounded lambda of -2 made ``(y**lam - 1) / lam`` equal 0.5 for every row in float64, so the inverse could not recover y at all. Falls back to
+    lambda=1.0 (identity-ish) when fewer than 4 usable rows, constant y, or numerical failure.
     """
     arr = np.asarray(y, dtype=np.float64)
     pos = arr[np.isfinite(arr) & (arr > 0.0)]
@@ -670,11 +658,8 @@ def chain_bivariate_then_unary_inverse(
 
 
 # ----------------------------------------------------------------------
-# Multi-stage chains: bivariate + 2+ unary stages. E.g.
-# chain([linres, cbrt, quantile_normal]) for very heavy-tail residuals
-# where a single unary does not bring the distribution close to Gaussian.
-# The composer applies stages in order at forward time and in reverse order
-# at inverse time.
+# Multi-stage chains: bivariate + 2+ unary stages. E.g. chain([linres, cbrt, quantile_normal]) for very heavy-tail residuals where a single unary does not bring
+# the distribution close to Gaussian. The composer applies stages in order at forward time and in reverse order at inverse time.
 # ----------------------------------------------------------------------
 
 
@@ -689,9 +674,8 @@ def chain_multi_stage_fit(
 ) -> Dict[str, Any]:
     """Fit a bivariate composite + N unary stages sequentially.
 
-    Returns ``{"bivariate_params": ..., "unary_stage_params": [params_1, params_2, ...]}``.
-    Each unary's ``fit`` runs on the OUTPUT of the previous stage so the per-stage params reflect the actual distribution that stage sees.
-    ``sample_weight`` is honoured as in :func:`chain_bivariate_then_unary_fit`.
+    Returns ``{"bivariate_params": ..., "unary_stage_params": [params_1, params_2, ...]}``. Each unary's ``fit`` runs on the OUTPUT of the previous stage so the
+    per-stage params reflect the actual distribution that stage sees. ``sample_weight`` is honoured as in :func:`chain_bivariate_then_unary_fit`.
     """
     bi_params, keep = _chain_fit_bivariate(bivariate_fit, y, base, sample_weight)
     t = bivariate_forward(y, base, bi_params)

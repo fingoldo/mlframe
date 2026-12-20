@@ -1,18 +1,13 @@
-"""Wave 9.1 loop-iter-9 regression: ``categorize_dataset`` NaN bin code
-MUST NOT collide with real-data bins under any binning.
+"""Wave 9.1 loop-iter-9 regression: ``categorize_dataset`` NaN bin code MUST NOT collide with real-data bins under any binning.
 
-Pre-fix: the NaN-bin code was hardcoded to the constructor ``n_bins``
-argument (default 4), but the adaptive per-column binning branch
-produces per-column bin counts that often exceed 4 (e.g. Freedman-
-Diaconis gives ~22 bins for N(0,1) at n=600). So NaN observations got
-written to bin index 4 - the same index a regular real-data row landed
-in. Missingness signal destroyed; MI / SU / MRMR rankings biased.
+Pre-fix: the NaN-bin code was hardcoded to the constructor ``n_bins`` argument (default 4), but the adaptive per-column binning branch produces per-column bin
+counts that often exceed 4 (e.g. Freedman-Diaconis gives ~22 bins for N(0,1) at n=600). So NaN observations got written to bin index 4 - the same index a
+regular real-data row landed in. Missingness signal destroyed; MI / SU / MRMR rankings biased.
 
 Effect: silent corruption whenever ``missing_strategy='separate_bin'``
 (the default) is combined with any of:
-``fd``, ``sturges``, ``qs``, ``knuth``, ``blocks``, ``mdlp``,
-``fayyad_irani``, ``optimal_joint``, ``cv``, ``mah``, ``mah_sci``,
-``sci``, ``marx`` - 12 of 13 adaptive strategies.
+``fd``, ``sturges``, ``qs``, ``knuth``, ``blocks``, ``mdlp``, ``fayyad_irani``, ``optimal_joint``, ``cv``, ``mah``, ``mah_sci``, ``sci``, ``marx`` - 12 of 13
+adaptive strategies.
 
 Fix: per-column NaN code = one past the column's highest regular bin.
 """
@@ -24,8 +19,7 @@ import pandas as pd
 import pytest
 from tests.feature_selection.binning_cases import binning_spec
 
-# Strategies whose per-column nbins commonly exceeds ctor n_bins=4 and
-# therefore trigger the collision pre-fix.
+# Strategies whose per-column nbins commonly exceeds ctor n_bins=4 and therefore trigger the collision pre-fix.
 COLLIDING_STRATEGIES = ["freedman_diaconis", "sturges", "rice_capped"]
 
 
@@ -61,9 +55,7 @@ def test_nan_code_does_not_collide_with_real_data_bins(strategy):
 
 @pytest.mark.parametrize("strategy", COLLIDING_STRATEGIES)
 def test_nan_code_is_one_past_max_real_code(strategy):
-    """The NaN code per column should sit at ``per_col_real_bins`` --
-    exactly one past the highest regular code.
-    """
+    """The NaN code per column should sit at ``per_col_real_bins`` -- exactly one past the highest regular code."""
     from mlframe.feature_selection.filters.discretization import categorize_dataset
 
     rng = np.random.default_rng(1)
@@ -86,10 +78,7 @@ def test_nan_code_is_one_past_max_real_code(strategy):
 
 
 def test_non_adaptive_path_unchanged():
-    """Negative control: the non-adaptive path (no per-column ``binning``)
-    still uses the ctor ``n_bins`` as NaN code, matching pre-fix behaviour
-    on this branch.
-    """
+    """Negative control: the non-adaptive path (no per-column ``binning``) still uses the ctor ``n_bins`` as NaN code, matching pre-fix behaviour on this branch."""
     from mlframe.feature_selection.filters.discretization import categorize_dataset
 
     rng = np.random.default_rng(2)
@@ -98,10 +87,9 @@ def test_non_adaptive_path_unchanged():
     nan_idx = rng.choice(n, 20, replace=False)
     x[nan_idx] = np.nan
 
-    # Contract sweep: across seeds + n_bins the dedicated NaN code must never collide with a real
-    # bin on the legacy path. (In practice the unsupervised discretizer clips to n_bins-1 so the
-    # collision is not reachable here; the prod hardening makes the NaN code one past the real max
-    # so it stays correct even if a future discretizer emits the full [0..n_bins] range.)
+    # Contract sweep: across seeds + n_bins the dedicated NaN code must never collide with a real bin on the legacy path. (In practice the unsupervised discretizer
+    # clips to n_bins-1 so the collision is not reachable here; the prod hardening makes the NaN code one past the real max so it stays correct even if a future
+    # discretizer emits the full [0..n_bins] range.)
     for seed in range(24):
         for n_bins in (4, 5, 8):
             r = np.random.default_rng(seed)

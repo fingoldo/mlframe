@@ -3,11 +3,9 @@ instead of re-running ``grouped.agg("mean"|"std")`` inside the stat loop.
 
 Run: ``python -m mlframe.feature_selection.filters._benchmarks.bench_composite_group_agg_mean_std_reuse``
 
-The z-within / ratio residuals always materialise ``grouped.mean()`` and ``grouped.std(ddof=1)``.
-The default stats include ``mean`` and ``std``, so the prior stat loop ran the identical cython
-groupby a second time per (key-set, num_col). Reusing the already-computed series removes those two
-O(n) aggregations; ``grouped.mean() == grouped.agg("mean")`` and ``grouped.std(ddof=1) ==
-grouped.agg("std")`` bit-for-bit, so the encoding is unchanged.
+The z-within / ratio residuals always materialise ``grouped.mean()`` and ``grouped.std(ddof=1)``. The default stats include ``mean`` and ``std``, so the prior
+stat loop ran the identical cython groupby a second time per (key-set, num_col). Reusing the already-computed series removes those two O(n) aggregations;
+``grouped.mean() == grouped.agg("mean")`` and ``grouped.std(ddof=1) == grouped.agg("std")`` bit-for-bit, so the encoding is unchanged.
 
 The win scales with the groupby-agg fraction of wall: it is largest when there are many num_cols and
 the composite key is low-cardinality (cheap ``np.unique``, so the removed aggregations dominate).
@@ -17,9 +15,8 @@ Measured (store-py 3.14, CPU, warm best-of-6, this dev box):
     -- the removed aggs are a small slice when the object-key sort is the bottleneck.
   - n=150k, 1 low-card key-set (8x6) x 12 num_cols (groupby aggs dominate): old ~430ms -> new ~385ms
     = 1.04-1.12x, new consistently <= old across interleaved A/B runs.
-Output BIT-IDENTICAL (0.0 max-abs diff across 5 adversarial-magnitude trials incl mean/std/count/
-min/max/median); regression sensor: tests/feature_selection/test_biz_value_mrmr_grouped_cat_fe/
-test_composite_group_key.py::TestMeanStdReuseBitIdentical.
+Output BIT-IDENTICAL (0.0 max-abs diff across 5 adversarial-magnitude trials incl mean/std/count/ min/max/median); regression sensor:
+tests/feature_selection/test_biz_value_mrmr_grouped_cat_fe/ test_composite_group_key.py::TestMeanStdReuseBitIdentical.
 """
 from __future__ import annotations
 from typing import Any

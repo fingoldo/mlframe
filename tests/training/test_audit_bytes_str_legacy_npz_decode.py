@@ -1,18 +1,14 @@
 """Wave 77 (2026-05-21): bytes-vs-str confusion in legacy npz cache decode.
 
 Audit class: Python 3 strictly separates b"foo" from "foo". Audit found 1 P2:
-legacy-format npz reader's `str(kind_arr[0])` branch in
-training/feature_handling/cache.py:514 would misdecode if any historical
-writer ever serialised `kind` as a bytes-typed object array
-(`str(b"ndarray") == "b'ndarray'"` -- does NOT equal "ndarray").
+legacy-format npz reader's `str(kind_arr[0])` branch in training/feature_handling/cache.py:514 would misdecode if any historical writer ever serialised `kind`
+as a bytes-typed object array (`str(b"ndarray") == "b'ndarray'"` -- does NOT equal "ndarray").
 
 Fix: handle bytes/bytearray separately via .decode("ascii") before falling
 back to str().
 
-Everywhere else (cache key construction, fingerprint digests, recurrent
-prediction cache, RFECV signatures, kernel_tuning_cache) bytes are confined
-to hashlib.update()/int.from_bytes() and exit to str via .hexdigest()
-consistently on both write and read sides.
+Everywhere else (cache key construction, fingerprint digests, recurrent prediction cache, RFECV signatures, kernel_tuning_cache) bytes are confined to
+hashlib.update()/int.from_bytes() and exit to str via .hexdigest() consistently on both write and read sides.
 """
 
 from __future__ import annotations
@@ -46,8 +42,7 @@ def test_cache_legacy_kind_decode_handles_bytes(tmp_path) -> None:
 
 
 def test_legacy_bytes_kind_decode_path_returns_correct_string() -> None:
-    """Document the invariant: bytes-kind in legacy npz must decode to 'ndarray',
-    not to the repr 'b\\'ndarray\\''."""
+    """Document the invariant: bytes-kind in legacy npz must decode to 'ndarray', not to the repr 'b\\'ndarray\\''."""
     # Simulate the legacy object-dtype branch.
     kind_arr = np.array([b"ndarray"], dtype=object)
     raw = kind_arr[0]

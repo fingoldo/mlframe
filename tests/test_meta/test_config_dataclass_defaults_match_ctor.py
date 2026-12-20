@@ -1,14 +1,12 @@
 """Meta-test: every nested-config field default equals the flat ``MRMR.__init__`` default it overwrites.
 
-``apply_mrmr_config_objects`` copies EVERY field of a passed nested config onto its flat attribute, and it does
-so unconditionally - so a config the caller left at its defaults still overwrites the flats. If a config field's
-default drifts from the flat ctor default, then merely passing ``MRMR(hybrid_orth_config=HybridOrthConfig())``
-silently changes behaviour, with nothing in the call to hint at it. That is exactly how the ensemble-scorer
+``apply_mrmr_config_objects`` copies EVERY field of a passed nested config onto its flat attribute, and it does so unconditionally - so a config the caller left
+at its defaults still overwrites the flats. If a config field's default drifts from the flat ctor default, then merely passing
+``MRMR(hybrid_orth_config=HybridOrthConfig())`` silently changes behaviour, with nothing in the call to hint at it. That is exactly how the ensemble-scorer
 roster was once emptied by an all-defaults config.
 
-The gate enumerates ALL mapping sources, not just ``_CONFIG_ATTR_FIELD_MAPS``: the two hybrid-orth maps are
-applied separately by ``apply_mrmr_config_objects``, and a gate that missed them would have missed the exact
-field the original bug was about.
+The gate enumerates ALL mapping sources, not just ``_CONFIG_ATTR_FIELD_MAPS``: the two hybrid-orth maps are applied separately by ``apply_mrmr_config_objects``,
+and a gate that missed them would have missed the exact field the original bug was about.
 """
 
 from __future__ import annotations

@@ -1,12 +1,9 @@
 """Wave 9.1 biz_value Layer 5: strict quality metrics.
 
-Where Layers 1-4 tested binary "does signal surface", this layer
-quantifies HOW WELL MRMR ranks signals vs noise across realistic
-production scenarios. Each test computes a metric (precision, recall,
-top-k AUC) on a synthetic benchmark and asserts a threshold.
+Where Layers 1-4 tested binary "does signal surface", this layer quantifies HOW WELL MRMR ranks signals vs noise across realistic production scenarios. Each
+test computes a metric (precision, recall, top-k AUC) on a synthetic benchmark and asserts a threshold.
 
-The metrics here are intentionally STRICT to catch ranking-quality
-regressions even when binary tests would still pass.
+The metrics here are intentionally STRICT to catch ranking-quality regressions even when binary tests would still pass.
 """
 
 from __future__ import annotations
@@ -40,28 +37,17 @@ def _signal_recall(selected: list[str], true_signals: set[str]) -> float:
 class TestRankingQuality:
     """Groups tests covering TestRankingQuality."""
     def test_top_k_precision_5_signals_15_noise(self):
-        """5 truly informative + 15 pure noise. The top-5 selected
-        features must be dominated by signal (precision >= 0.4) and at
-        least 40% of the signals must be recovered (recall >= 0.4).
+        """5 truly informative + 15 pure noise. The top-5 selected features must be dominated by signal (precision >= 0.4) and at least 40% of the signals must be
+        recovered (recall >= 0.4).
 
-        Rebaselined to credit ENGINEERED composites that fold in signal
-        columns. The old version did exact name-membership of the raw
-        ``sig0..sig4`` columns in ``support_``; that was simple-mode
-        specific. Under the new default (``use_simple_mode=False`` ->
-        full-mode redundancy + directed FE) MRMR returns a COMPACT,
-        de-duplicated selection in which the linear signals are folded
-        into engineered combinations like ``add(neg(sig0),neg(sig1))``
-        rather than kept as raw columns -- so raw-name precision reads
-        0.00 even though every signal is genuinely used. ``signal_recovery_count``
-        (the project's dedup-aware metric) credits a signal column as
-        recovered when ``sigK`` appears in ANY selected feature name, raw
-        or engineered. Measured (seed 200): recovery=5/5 even within the
-        top-5, and downstream 5-fold ROC-AUC on the selection is 0.961 vs
-        0.965 on the five raw signals -- statistically identical, so the
-        engineered selection is NOT a quality loss. We additionally pin
-        that downstream parity so the contract stays falsifiable: if MRMR
-        actually dropped signal (selected noise) recovery and AUC would
-        both collapse and the asserts fire.
+        Rebaselined to credit ENGINEERED composites that fold in signal columns. The old version did exact name-membership of the raw ``sig0..sig4`` columns in
+        ``support_``; that was simple-mode specific. Under the new default (``use_simple_mode=False`` -> full-mode redundancy + directed FE) MRMR returns a COMPACT,
+        de-duplicated selection in which the linear signals are folded into engineered combinations like ``add(neg(sig0),neg(sig1))`` rather than kept as raw columns --
+        so raw-name precision reads 0.00 even though every signal is genuinely used. ``signal_recovery_count`` (the project's dedup-aware metric) credits a signal
+        column as recovered when ``sigK`` appears in ANY selected feature name, raw or engineered. Measured (seed 200): recovery=5/5 even within the top-5, and
+        downstream 5-fold ROC-AUC on the selection is 0.961 vs 0.965 on the five raw signals -- statistically identical, so the engineered selection is NOT a quality
+        loss. We additionally pin that downstream parity so the contract stays falsifiable: if MRMR actually dropped signal (selected noise) recovery and AUC would both
+        collapse and the asserts fire.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
         from tests.feature_selection._biz_val_synth import (
@@ -88,16 +74,14 @@ class TestRankingQuality:
             sel = MRMR(verbose=0).fit(X, y)
         selected = list(sel.get_feature_names_out())
         sig_idx = list(range(5))
-        # Top-5 precision: distinct signals recovered among the top-5
-        # selected features (engineered names credited), over the top-5 size.
+        # Top-5 precision: distinct signals recovered among the top-5 selected features (engineered names credited), over the top-5 size.
         recovered_top5 = signal_recovery_count(sel, sig_idx, top_k=5, prefix="sig")
         prec_at_5 = recovered_top5 / float(min(5, len(selected))) if selected else 0.0
         recovered_total = signal_recovery_count(sel, sig_idx, prefix="sig")
         recall = recovered_total / 5.0
         assert prec_at_5 >= 0.4, f"top-5 signal-recovery precision too low: {prec_at_5:.2f} ({recovered_top5} signals folded into top-5); selected={selected}"
         assert recall >= 0.4, f"signal recovery recall too low: {recall:.2f} ({recovered_total}/5 signals recovered); selected={selected}"
-        # Falsifiability anchor: downstream AUC parity with the all-signal
-        # baseline -- if signal were actually lost this would fail too.
+        # Falsifiability anchor: downstream AUC parity with the all-signal baseline -- if signal were actually lost this would fail too.
         auc_sel = downstream_auc(sel, X, y.to_numpy(), cv=5)
         auc_base = cross_val_score(
             LogisticRegression(max_iter=400),
@@ -111,9 +95,7 @@ class TestRankingQuality:
         ), f"selection downstream AUC={auc_sel:.4f} vs all-signal baseline {auc_base:.4f} (gap > 0.03); selection lost signal. selected={selected}"
 
     def test_no_noise_in_top_3_with_strong_signal(self):
-        """3 STRONG signals + 10 weak noise. Top-3 must be pure
-        signals (precision = 1.0).
-        """
+        """3 STRONG signals + 10 weak noise. Top-3 must be pure signals (precision = 1.0)."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(201)
@@ -131,16 +113,13 @@ class TestRankingQuality:
             sel = MRMR(verbose=0).fit(X, pd.Series(y_arr))
         selected = list(sel.get_feature_names_out())
         true_signals = {f"sig{k}" for k in range(3)}
-        # The contract this test's own NAME states is "no noise in top 3", which is stronger and more accurate
-        # than what was asserted. Two weaknesses: the `if len(selected) >= 3` guard meant a regression selecting
-        # FEWER than three features -- a stronger failure of the same subsystem -- skipped the check entirely,
-        # and `>= 0.66` tolerates one genuine noise feature in the top three on a fixture with three unambiguous
-        # signals.
+        # The contract this test's own NAME states is "no noise in top 3", which is stronger and more accurate than what was asserted. Two weaknesses: the `if
+        # len(selected) >= 3` guard meant a regression selecting FEWER than three features -- a stronger failure of the same subsystem -- skipped the check entirely, and
+        # `>= 0.66` tolerates one genuine noise feature in the top three on a fixture with three unambiguous signals.
         #
         # Asserted on NOISE CONTENT rather than on name-equality precision, because MRMR legitimately surfaces
-        # ENGINEERED columns: an observed top-3 here was `['sig2', 'sig1', 'add(sig0,sin(sig1))']`, which is a
-        # pure-signal result that a literal-name precision scores 0.67. What must never appear is a noise
-        # column, in raw or engineered form.
+        # ENGINEERED columns: an observed top-3 here was `['sig2', 'sig1', 'add(sig0,sin(sig1))']`, which is a pure-signal result that a literal-name precision scores
+        # 0.67. What must never appear is a noise column, in raw or engineered form.
         assert len(selected) >= 3, f"fewer than 3 features selected on a strong-signal fixture: {selected}"
         _noise_names = {c for c in X.columns if c not in true_signals}
         _top3 = selected[:3]
@@ -156,10 +135,7 @@ class TestRankingQuality:
 class TestClusterRecall:
     """Groups tests covering TestClusterRecall."""
     def test_three_clusters_each_represented(self):
-        """3 disjoint latent factors x 4 collinear copies. y depends
-        on all three. DCD-enabled MRMR must surface at least 1
-        feature from EACH cluster.
-        """
+        """3 disjoint latent factors x 4 collinear copies. y depends on all three. DCD-enabled MRMR must surface at least 1 feature from EACH cluster."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(202)
@@ -183,8 +159,7 @@ class TestClusterRecall:
             ).fit(X, y)
         selected = list(sel.get_feature_names_out())
         clusters_represented = sum(1 for c in range(3) if any(n.startswith(f"clu{c}_") or f"clu{c}" in n for n in selected))
-        # At least 2 of 3 clusters must surface (3/3 is harder for
-        # finite n).
+        # At least 2 of 3 clusters must surface (3/3 is harder for finite n).
         assert clusters_represented >= 2, f"cluster recall too low: only {clusters_represented}/3 clusters; selected={selected}"
 
 
@@ -196,9 +171,7 @@ class TestClusterRecall:
 class TestStabilityQuant:
     """Groups tests covering TestStabilityQuant."""
     def test_same_seed_overlap_100pct(self):
-        """Two fits with same seed must produce IDENTICAL support_
-        (Jaccard = 1.0).
-        """
+        """Two fits with same seed must produce IDENTICAL support_ (Jaccard = 1.0)."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(203)
@@ -218,9 +191,7 @@ class TestStabilityQuant:
         assert jaccard == 1.0, f"same-seed reproducibility: Jaccard={jaccard:.3f}; sup1={sup1}, sup2={sup2}"
 
     def test_different_seed_high_overlap_on_clear_signal(self):
-        """Two fits with DIFFERENT seeds on a clear-signal benchmark
-        should still have high Jaccard overlap (>= 0.5).
-        """
+        """Two fits with DIFFERENT seeds on a clear-signal benchmark should still have high Jaccard overlap (>= 0.5)."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(204)
@@ -250,10 +221,8 @@ class TestStabilityQuant:
 class TestVsBaselineRanking:
     """Groups tests covering TestVsBaselineRanking."""
     def test_mrmr_with_dcd_avoids_redundant_copies(self):
-        """When features include 5 copies of strong signal_a + 1
-        unique signal_b, MRMR with DCD must include signal_b in
-        support_ (diversification), and at most 4 sig_a copies (so
-        cluster pruning is doing something).
+        """When features include 5 copies of strong signal_a + 1 unique signal_b, MRMR with DCD must include signal_b in support_ (diversification), and at most 4 sig_a
+        copies (so cluster pruning is doing something).
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -269,10 +238,9 @@ class TestVsBaselineRanking:
         y = pd.Series(((sig_a + 0.7 * sig_b) > 0).astype(np.int64))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            # Pin the FE stage OFF so support_ carries the RAW sig_a*/sig_b column names;
-            # this contract observes DCD cluster pruning on the raw redundant copies, which the
-            # default-on FE stage would otherwise consume into composite ``add(...)`` features
-            # (making the ``startswith("sig_a")`` count vacuous and hiding sig_b inside a compound).
+            # Pin the FE stage OFF so support_ carries the RAW sig_a*/sig_b column names; this contract observes DCD cluster pruning on the raw redundant copies, which the
+            # default-on FE stage would otherwise consume into composite ``add(...)`` features (making the ``startswith("sig_a")`` count vacuous and hiding sig_b inside a
+            # compound).
             sel = MRMR(
                 verbose=0,
                 dcd_enable=True,
@@ -301,11 +269,10 @@ class TestFalsePositiveRate:
         """When ALL features are pure noise, MRMR surfaces at most a small fraction of them: the mean false-positive rate
         over several independent noise sets stays <= 30%, and no set has every noise feature selected.
 
-        The rate is measured over seeds because one seed cannot measure a rate. With the production defaults
-        (``full_npermutations=3``, mnc=0.99) the 3-permutation confirmation has limited power, so a single noise set lands
-        anywhere from 0 to 5 of 10: seed 206 went from 2 to 5 when near-collapsed supervised bins started being refined
-        (717d5bc7e), while the mean over these eight sets moved only from 1.9 to 2.1. A fixed single-seed ceiling of 4
-        therefore flipped on a change that did not move the rate.
+        The rate is measured over seeds because one seed cannot measure a rate. With the production defaults (``full_npermutations=3``, mnc=0.99) the 3-permutation
+        confirmation has limited power, so a single noise set lands anywhere from 0 to 5 of 10: seed 206 went from 2 to 5 when near-collapsed supervised bins started
+        being refined (717d5bc7e), while the mean over these eight sets moved only from 1.9 to 2.1. A fixed single-seed ceiling of 4 therefore flipped on a change that
+        did not move the rate.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 

@@ -1,10 +1,9 @@
 """biz_value + unit tests for ``feature_engineering.entity_inter_event.entity_inter_event_features``.
 
-The win: on synthetic transaction data where the TARGET is driven by an entity's behavioral tempo (bursty
-entities with short inter-event gaps are fraud-like) rather than any raw per-row value, the engineered
-``group_mean_time_delta`` feature carries strong correlation with the target while the raw timestamp column
-alone carries essentially none — quantifying that the group-level aggregate genuinely extracts entity-level
-behavioral signal a raw per-row column cannot express.
+The win: on synthetic transaction data where the TARGET is driven by an entity's behavioral tempo (bursty entities with short inter-event gaps are fraud-like)
+rather than any raw per-row value, the engineered ``group_mean_time_delta`` feature carries strong correlation with the target while the raw timestamp column
+alone carries essentially none — quantifying that the group-level aggregate genuinely extracts entity-level behavioral signal a raw per-row column cannot
+express.
 """
 
 from __future__ import annotations
@@ -64,8 +63,7 @@ def test_entity_inter_event_features_first_and_last_row_of_group_are_nan():
 def test_entity_inter_event_features_value_col_adds_value_stats():
     """The value stats are to-date: row 0 of an entity sees only its own value, row 1 the mean of both.
 
-    They used to be the whole-segment mean repeated on every row ([15, 15, 200, 200] here), i.e. row 0 already knew
-    the value of an event that had not happened yet.
+    They used to be the whole-segment mean repeated on every row ([15, 15, 200, 200] here), i.e. row 0 already knew the value of an event that had not happened yet.
     """
     entity_ids = np.array([1, 1, 2, 2])
     timestamps = np.array([0.0, 1.0, 0.0, 1.0])
@@ -79,9 +77,8 @@ def test_entity_inter_event_features_value_col_adds_value_stats():
 def test_entity_inter_event_features_group_stat_never_looks_past_the_row():
     """Each row's group stat covers that entity's gaps TO DATE, and its last row equals the whole-segment mean.
 
-    The stat used to be one whole-segment number repeated on every row, which for any row but the last was partly
-    determined by events in that row's future; ``causal=False`` still produces exactly that, and this test pins the
-    relationship between the two.
+    The stat used to be one whole-segment number repeated on every row, which for any row but the last was partly determined by events in that row's future;
+    ``causal=False`` still produces exactly that, and this test pins the relationship between the two.
     """
     entity_ids, timestamps, _ = _make_entity_tempo_data(6, 8, seed=1)
     out = entity_inter_event_features(entity_ids, timestamps)
@@ -100,10 +97,9 @@ def test_entity_inter_event_features_group_stat_never_looks_past_the_row():
 
 
 def _make_entity_tempo_shift_data(n_entities: int, events_per_entity: int, switch_idx: int, seed: int):
-    """Each entity has a baseline tempo (shared across all entities, same distribution) for its first
-    ``switch_idx`` events, then abruptly switches to its OWN recent tempo for the remaining events -- a
-    churning/accelerating-customer regime change. ``recent_gap_row`` is the ground-truth per-row recent-regime
-    mean gap (what a windowed feature should recover); the shared baseline carries zero information about it.
+    """Each entity has a baseline tempo (shared across all entities, same distribution) for its first ``switch_idx`` events, then abruptly switches to its OWN recent
+    tempo for the remaining events -- a churning/accelerating-customer regime change. ``recent_gap_row`` is the ground-truth per-row recent-regime mean gap (what a
+    windowed feature should recover); the shared baseline carries zero information about it.
     """
     rng = np.random.default_rng(seed)
     entity_ids = np.repeat(np.arange(n_entities), events_per_entity)

@@ -1,15 +1,13 @@
 """`TrainingSplitConfig.conformal_size` was accepted, range-validated, counted in the split budget -- and read by nothing.
 
-`grep -rn conformal_size src/` returns the field declaration, the sum validator, one docstring, and
-`_conformal_split.py`'s own internals. The production split path is `splitting.make_train_test_split` ->
-`_split_helpers._carve_calib_from_train`, which carves a calib slice and no conformal slice; the four
+`grep -rn conformal_size src/` returns the field declaration, the sum validator, one docstring, and `_conformal_split.py`'s own internals. The production split
+path is `splitting.make_train_test_split` -> `_split_helpers._carve_calib_from_train`, which carves a calib slice and no conformal slice; the four
 structure-aware carvers in `_conformal_split.py` are imported only by their own test module.
 
-So a user setting `conformal_size=0.05` to get the documented behaviour -- "calib_size fits the recalibration
-map g, conformal_size scores g(model) so the interval reflects what ships" -- got no conformal slice at all.
-Finalize fell back to reusing the calib slice, which makes the residuals in-sample for g: precisely the
-optimistic-coverage regime the field exists to avoid, with intervals narrower than the truth and nothing
-warning. Refusing the setting is the honest behaviour until the carve is wired.
+So a user setting `conformal_size=0.05` to get the documented behaviour -- "calib_size fits the recalibration map g, conformal_size scores g(model) so the
+interval reflects what ships" -- got no conformal slice at all. Finalize fell back to reusing the calib slice, which makes the residuals in-sample for g:
+precisely the optimistic-coverage regime the field exists to avoid, with intervals narrower than the truth and nothing warning. Refusing the setting is the
+honest behaviour until the carve is wired.
 """
 
 from __future__ import annotations
@@ -55,9 +53,8 @@ class TestTheUnwiredKnobIsRefused:
 def test_nothing_in_src_reads_the_field():
     """The premise of the refusal. If someone wires the carve, this test tells them to lift it.
 
-    AST rather than a text search: the field is legitimately NAMED in prose (its own comment, and the
-    recalibration module's docstring explaining why the intervals are optimistic without it). What matters is
-    whether any code READS it.
+    AST rather than a text search: the field is legitimately NAMED in prose (its own comment, and the recalibration module's docstring explaining why the intervals
+    are optimistic without it). What matters is whether any code READS it.
     """
     import ast
     import pathlib

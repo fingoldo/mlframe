@@ -1,7 +1,6 @@
-"""Focused HybridSelector combine-rule bench: does the FI-credibility guard cut the vote=1 noise leak while
-keeping the recall champion's base recovery? Runs the hybrid variants on make_dataset (the big-benchmark dataset)
-across 3 seeds and reports base_recall / noise / downstream AUC, to compare against the big-benchmark baselines
-(rfecv_lgbm_perm auc_mean 0.792 base_recall 0.875; boruta 0.772/0.875; hybrid no-guard 0.786/0.958).
+"""Focused HybridSelector combine-rule bench: does the FI-credibility guard cut the vote=1 noise leak while keeping the recall champion's base recovery? Runs the
+hybrid variants on make_dataset (the big-benchmark dataset) across 3 seeds and reports base_recall / noise / downstream AUC, to compare against the
+big-benchmark baselines (rfecv_lgbm_perm auc_mean 0.792 base_recall 0.875; boruta 0.772/0.875; hybrid no-guard 0.786/0.958).
 """
 from __future__ import annotations
 import os, sys, time

@@ -1,20 +1,17 @@
 """Meta-test: a test module must not mutate ``os.environ`` at import time.
 
-Under ``pytest-xdist`` one worker process imports many test modules and then runs tests from all of them.
-A module-level ``os.environ[...] = ...`` therefore applies to every test that worker runs afterwards, not
-just to the file that wrote it - and which files share a worker depends on the distribution, so the damage
-lands on a different, innocent test on each run. The symptom is a cross-file failure that disappears the
-moment the victim is run alone, which is the most expensive kind of failure to chase.
+Under ``pytest-xdist`` one worker process imports many test modules and then runs tests from all of them. A module-level ``os.environ[...] = ...`` therefore
+applies to every test that worker runs afterwards, not just to the file that wrote it - and which files share a worker depends on the distribution, so the
+damage lands on a different, innocent test on each run. The symptom is a cross-file failure that disappears the moment the victim is run alone, which is the
+most expensive kind of failure to chase.
 
-``os.environ.setdefault`` is the worst form: it looks defensive, is silent when the variable is already
-set, and is never restored. ``tests/feature_selection/biz_val/test_biz_val_hybrid_cooccur_clusterrep.py``
-blanked ``CUDA_VISIBLE_DEVICES`` this way at import, which disabled the GPU for every later test in the
-same worker. That stayed invisible while no production code read the variable live; once the GPU opt-out
-became a hard contract, it turned into ~70 spurious GPU-test failures.
+``os.environ.setdefault`` is the worst form: it looks defensive, is silent when the variable is already set, and is never restored.
+``tests/feature_selection/biz_val/test_biz_val_hybrid_cooccur_clusterrep.py`` blanked ``CUDA_VISIBLE_DEVICES`` this way at import, which disabled the GPU for
+every later test in the same worker. That stayed invisible while no production code read the variable live; once the GPU opt-out became a hard contract, it
+turned into ~70 spurious GPU-test failures.
 
-The fix is always ``monkeypatch.setenv`` inside the test or a fixture, which pytest restores. If a variable
-genuinely must be set before an import that happens at module scope, do it in ``conftest.py`` with an
-autouse fixture, or move the import inside the test.
+The fix is always ``monkeypatch.setenv`` inside the test or a fixture, which pytest restores. If a variable genuinely must be set before an import that happens
+at module scope, do it in ``conftest.py`` with an autouse fixture, or move the import inside the test.
 
 The scan is ``py_ci_shared.import_side_effects``. Its baseline keys a site by file and statement text rather
 than line number, so a comment added above one does not re-report it, and an entry nothing reproduces fails:

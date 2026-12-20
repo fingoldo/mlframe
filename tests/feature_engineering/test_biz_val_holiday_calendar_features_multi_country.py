@@ -1,12 +1,10 @@
 """biz_value test for ``holiday_calendar_features(..., countries=[...])`` (opt-in multi-region blend mode).
 
 Source: same av_top3_mini_datahack_timeseries2016.md / av_top3_xtreme_mlhack_datafest2017.md motivation as the
-single-country test -- a demand spike lands on a KNOWN calendar date. For a multinational entity operating
-across several regions, the spike-causing holiday can be a LOCAL one that only exists in a subsidiary's
-calendar (e.g. Canada Day, July 1) and never appears on the parent country's calendar (e.g. US). A feature
-pipeline hard-coded to one fixed ``country`` structurally cannot see those spikes -- it isn't a modeling
-weakness, it's a missing column. The new ``countries=[...]`` blend mode's combined ``{prefix}_any_is_holiday``
-flag is built to catch a spike driven by EITHER region's calendar.
+single-country test -- a demand spike lands on a KNOWN calendar date. For a multinational entity operating across several regions, the spike-causing holiday can
+be a LOCAL one that only exists in a subsidiary's calendar (e.g. Canada Day, July 1) and never appears on the parent country's calendar (e.g. US). A feature
+pipeline hard-coded to one fixed ``country`` structurally cannot see those spikes -- it isn't a modeling weakness, it's a missing column. The new
+``countries=[...]`` blend mode's combined ``{prefix}_any_is_holiday`` flag is built to catch a spike driven by EITHER region's calendar.
 """
 
 from __future__ import annotations
@@ -65,9 +63,8 @@ def test_holiday_calendar_features_multi_country_any_flag_matches_manual_or():
     dates = pd.Series(pd.to_datetime(["2024-07-01", "2024-07-04", "2024-12-25", "2024-03-29"]))
     multi = holiday_calendar_features(dates, country="US", countries=["US", "CA"])
 
-    # 2024-07-01 is Canada Day (CA-only), 2024-07-04 is US Independence Day (US-only), 2024-12-25 is a
-    # holiday in both, 2024-03-29 is Good Friday (CA-only per the ``holidays`` package's federal CA calendar,
-    # not observed as a US federal holiday).
+    # 2024-07-01 is Canada Day (CA-only), 2024-07-04 is US Independence Day (US-only), 2024-12-25 is a holiday in both, 2024-03-29 is Good Friday (CA-only per the
+    # ``holidays`` package's federal CA calendar, not observed as a US federal holiday).
     manual_any = multi["holiday_US_is_holiday"] | multi["holiday_CA_is_holiday"]
     assert (multi["holiday_any_is_holiday"] == manual_any).all()
     assert multi["holiday_any_is_holiday"].tolist() == [True, True, True, True]

@@ -1,15 +1,11 @@
 """Regression sensor for A2#4 (S32): `_DEFAULT_DATE_METHODS` mutable module-level default.
 
-Verifies that ``create_date_features`` does NOT leak mutations from the returned/used
-``methods`` mapping back into the module-level singleton. A future patch that did
-``methods.pop("hour", None)`` inside the function would silently corrupt every
-subsequent invocation; we pin both invariants:
+Verifies that ``create_date_features`` does NOT leak mutations from the returned/used ``methods`` mapping back into the module-level singleton. A future patch
+that did ``methods.pop("hour", None)`` inside the function would silently corrupt every subsequent invocation; we pin both invariants:
 
 1. The singleton ``_DEFAULT_DATE_METHODS`` exposes a snapshot of its expected keys.
-2. After a call that mutates a caller-supplied ``methods`` dict, the singleton stays
-   unchanged.
-3. Two back-to-back calls with ``methods=None`` see the same keys; mutation of the
-   first call's internal dict does not propagate.
+2. After a call that mutates a caller-supplied ``methods`` dict, the singleton stays unchanged.
+3. Two back-to-back calls with ``methods=None`` see the same keys; mutation of the first call's internal dict does not propagate.
 """
 
 from __future__ import annotations
@@ -42,8 +38,7 @@ def test_default_methods_singleton_keys_pinned():
 
 
 def test_call_does_not_share_singleton_with_caller():
-    # Provoke any internal mutation by passing methods=None, then mutate the singleton
-    # snapshot ourselves -- the singleton must remain intact.
+    # Provoke any internal mutation by passing methods=None, then mutate the singleton snapshot ourselves -- the singleton must remain intact.
     """Call does not share singleton with caller."""
     before = dict(_DEFAULT_DATE_METHODS)
     out = create_date_features(_frame(), cols=["d"], delete_original_cols=False)

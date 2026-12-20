@@ -8,6 +8,7 @@ which dominate a fit this small. A non-finite result returns ``None`` and the ca
 from __future__ import annotations
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import get_num_threads, njit, prange
 from scipy import linalg as _sla
 
@@ -93,7 +94,7 @@ def fit_ridge_closed_form(X: np.ndarray, y: np.ndarray, alpha: float) -> "tuple[
             w = np.linalg.solve(gram, rhs)
         except np.linalg.LinAlgError:  # best-effort: None is the singular signal; each caller then solves by least squares or ScaledRidge
             return None
-    if not np.isfinite(w).all():
+    if not all_finite(w):
         return None
     return w, y_mean - float(x_mean @ w)
 
@@ -122,6 +123,6 @@ def fit_ridge_closed_form_multi(X: np.ndarray, Y: np.ndarray, alpha: float) -> "
             w = np.linalg.solve(gram, rhs)
         except np.linalg.LinAlgError:  # best-effort: a singular probe design means no ridge fit; the caller reads None as no candidate, the same outcome as a rejected fit
             return None
-    if not np.isfinite(w).all():
+    if not all_finite(w):
         return None
     return w, y_mean - x_mean @ w

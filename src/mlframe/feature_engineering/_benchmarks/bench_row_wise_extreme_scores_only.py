@@ -1,9 +1,8 @@
 """A/B: does materialising the top-k COLUMN NAMES dominate ``row_wise_top_k_extreme_columns``?
 
-The suite's only caller (``_pipeline_extensions._extreme_scores_only``) keeps the ``topN_score`` columns and
-throws the ``topN_column`` name columns away -- but the function builds them anyway, which on a 2.18M-row frame
-means materialising millions of python string objects into an object-dtype array nobody reads. The production
-log spent 45.2s in this stage.
+The suite's only caller (``_pipeline_extensions._extreme_scores_only``) keeps the ``topN_score`` columns and throws the ``topN_column`` name columns away -- but
+the function builds them anyway, which on a 2.18M-row frame means materialising millions of python string objects into an object-dtype array nobody reads. The
+production log spent 45.2s in this stage.
 
 Run: ``python -m mlframe.feature_engineering._benchmarks.bench_row_wise_extreme_scores_only``
 """

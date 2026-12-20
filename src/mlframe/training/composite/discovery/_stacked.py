@@ -1,7 +1,6 @@
 """Two-pass stacked variants of :meth:`CompositeTargetDiscovery.fit`.
 
-Bound onto the class via method-rebinding at the parent module's bottom;
-``self`` stays the first arg so identity and behaviour are preserved.
+Bound onto the class via method-rebinding at the parent module's bottom; ``self`` stays the first arg so identity and behaviour are preserved.
 """
 from __future__ import annotations
 
@@ -18,21 +17,17 @@ from mlframe.utils.log_throttle import log_throttle
 logger = logging.getLogger(__name__)
 
 
-# Prefix marking the ephemeral OOF feature columns appended in pass 1. Pass-2
-# specs that adopt one of these as their ``base_column`` are NOT reconstructable
-# by the suite at integration time (the column lives only in the local
-# ``df_aug`` and the suite's ``_build_full_column_from_splits`` silently returns
-# an all-NaN column for any name absent from the per-split frames -> a composite
-# trained on garbage).
+# Prefix marking the ephemeral OOF feature columns appended in pass 1. Pass-2 specs that adopt one of these as their ``base_column`` are NOT reconstructable by
+# the suite at integration time (the column lives only in the local ``df_aug`` and the suite's ``_build_full_column_from_splits`` silently returns an all-NaN
+# column for any name absent from the per-split frames -> a composite trained on garbage).
 _OOF_FEATURE_PREFIX = "_oof_"
 
 
 def _spec_base_columns(spec: Any) -> tuple[str, ...] | None:
     """Full base-column tuple for a spec, or ``None`` for a single-base spec.
 
-    A multi-base spec's OOF estimator must reconstruct the SAME multi-column base matrix the
-    spec represents; dropping ``extra_base_columns`` silently substitutes a different
-    single-base transform, so its OOF column no longer matches the spec it feeds.
+    A multi-base spec's OOF estimator must reconstruct the SAME multi-column base matrix the spec represents; dropping ``extra_base_columns`` silently substitutes a
+    different single-base transform, so its OOF column no longer matches the spec it feeds.
     """
     extra = tuple(getattr(spec, "extra_base_columns", ()) or ())
     if not extra:
@@ -56,11 +51,9 @@ def _ridge_composite_factory(spec: Any) -> Any:
 def _warn_unrebuildable_oof_specs(pass2_specs, existing_names):
     """Warn for any *new* pass-2 spec whose base is an ephemeral ``_oof_*`` column.
 
-    Such a spec references a feature that exists only in the in-memory augmented
-    frame; the suite cannot rebuild it from the persisted split frames, so the
-    composite would train on an all-NaN base. We surface this loudly rather than
-    let it degrade silently (the full fix is to persist the OOF recipe and
-    rebuild it before training -- architectural, suite-side).
+    Such a spec references a feature that exists only in the in-memory augmented frame; the suite cannot rebuild it from the persisted split frames, so the
+    composite would train on an all-NaN base. We surface this loudly rather than let it degrade silently (the full fix is to persist the OOF recipe and rebuild it
+    before training -- architectural, suite-side).
 
     Returns the list of unrebuildable spec names (for callers/tests).
     """
@@ -150,9 +143,8 @@ def _attach_residual_column(df: Any, residual_col: str, train_idx_arr: np.ndarra
 def _annotate_residual_specs(self: Any, pass1_specs: list) -> list:
     """Flag the pass-2 residual-target specs, warn that they are inspection-only, and return those not already in pass 1."""
     pass2_specs = list(self.specs_) if self.specs_ else []
-    # Annotate pass-2 specs so suite-side training can route them to the
-    # residual-aware fit path (future work; today the specs are stored
-    # but not auto-trained on residual).
+    # Annotate pass-2 specs so suite-side training can route them to the residual-aware fit path (future work; today the specs are stored but not auto-trained on
+    # residual).
     for spec in pass2_specs:
         try:
             object.__setattr__(spec, "discovered_on_residual", True)
@@ -162,13 +154,10 @@ def _annotate_residual_specs(self: Any, pass1_specs: list) -> list:
 
     existing_names = {s.name for s in pass1_specs}
     _new_residual_specs = [s for s in pass2_specs if s.name not in existing_names]
-    # These pass-2 specs carry ``fitted_params`` fit against the RESIDUAL
-    # target, but the suite has no residual-aware training route yet -- it would
-    # apply them against raw ``y``, mis-using the residual-fitted params. The
-    # ``discovered_on_residual`` flag is currently read only by tests, not by
-    # suite routing, so surface the hazard explicitly rather than let it merge
-    # silently into ``specs_``. (Full fix: a residual-aware training path or not
-    # merging these into ``specs_`` at all -- cross-file, suite-side.)
+    # These pass-2 specs carry ``fitted_params`` fit against the RESIDUAL target, but the suite has no residual-aware training route yet -- it would apply them
+    # against raw ``y``, mis-using the residual-fitted params. The ``discovered_on_residual`` flag is currently read only by tests, not by suite routing, so surface
+    # the hazard explicitly rather than let it merge silently into ``specs_``. (Full fix: a residual-aware training path or not merging these into ``specs_`` at all
+    # -- cross-file, suite-side.)
     if _new_residual_specs:
         logger.warning(
             "[CompositeTargetDiscovery.stacked_on_residual] %d pass-2 spec(s) "
@@ -214,28 +203,18 @@ def fit_stacked(
 ) -> Any:
     """2-pass stacked composite discovery.
 
-    Pass 1 runs the standard :meth:`fit`. For each of the top
-    ``max_pass1_specs_to_stack`` specs (ranked by tiny CV-RMSE),
-    compute OOF predictions on the train rows via
+    Pass 1 runs the standard :meth:`fit`. For each of the top ``max_pass1_specs_to_stack`` specs (ranked by tiny CV-RMSE), compute OOF predictions on the train rows
+    via
     :func:`composite_oof_predictions` and append them as new feature
-    columns to ``df``. Pass 2 calls :meth:`fit` again on the
-    augmented feature set; it may find composites where the
-    residual-of-residual structure becomes the new dominant base
-    (e.g. ``y = f(x_a) + g(x_b)``: pass 1 absorbs ``f(x_a)`` via
-    ``linres-x_a``, pass 2 then finds ``linres-x_b`` on the
-    leftover residual).
+    columns to ``df``. Pass 2 calls :meth:`fit` again on the augmented feature set; it may find composites where the residual-of-residual structure becomes the new
+    dominant base (e.g. ``y = f(x_a) + g(x_b)``: pass 1 absorbs ``f(x_a)`` via ``linres-x_a``, pass 2 then finds ``linres-x_b`` on the leftover residual).
 
-    Resulting ``self.specs_`` = pass1_specs UNION pass2_specs
-    (collisions dropped, pass-1 wins).
+    Resulting ``self.specs_`` = pass1_specs UNION pass2_specs (collisions dropped, pass-1 wins).
 
-    ``time_aware`` / ``cv_splitter``: control the fold scheme of the
-    OOF-prediction step. By default the OOF uses a shuffled K-fold, which
-    leaks future->past on temporal data (a pass-2 base built from
-    future-contaminated OOF predictions). Pass ``time_aware=True`` (or an
-    explicit ``cv_splitter``) on temporally-ordered data so the OOF folds
-    respect time order. The suite forwards ``time_aware=True`` automatically
-    when a ``time_column`` is configured. Defaults preserve the historical
-    shuffled-K-fold numerics for non-temporal callers.
+    ``time_aware`` / ``cv_splitter``: control the fold scheme of the OOF-prediction step. By default the OOF uses a shuffled K-fold, which leaks future->past on
+    temporal data (a pass-2 base built from future-contaminated OOF predictions). Pass ``time_aware=True`` (or an explicit ``cv_splitter``) on temporally-ordered
+    data so the OOF folds respect time order. The suite forwards ``time_aware=True`` automatically when a ``time_column`` is configured. Defaults preserve the
+    historical shuffled-K-fold numerics for non-temporal callers.
 
     ``time_ordering`` / ``val_df`` / ``val_y`` forward to :meth:`fit`; pass 2 keeps only ``time_ordering`` (its OOF columns are absent from val).
     """
@@ -254,9 +233,8 @@ def fit_stacked(
     # float64: a float32 target made the residual y - pass1_pred inherit float32 rounding (audit 35-F6).
     y_full = _extract_column_array(df, target_col).astype(np.float64)
     y_train = y_full[_train_idx_arr]
-    # Slice the train frame ONCE -- X_train is invariant across specs, so the
-    # prior per-spec rebuild materialised the same train slice N times (the
-    # sibling fit_stacked_on_residual already hoists this).
+    # Slice the train frame ONCE -- X_train is invariant across specs, so the prior per-spec rebuild materialised the same train slice N times (the sibling
+    # fit_stacked_on_residual already hoists this).
     X_train = _slice_train_frame(df, _train_idx_arr)
     if X_train is None:
         logger.warning(
@@ -292,8 +270,7 @@ def fit_stacked(
     if not oof_cols:
         return self
 
-    # Augment df: write OOF cols on TRAIN rows only; NaN on val/test rows
-    # (pass 2 only inspects train_idx so val/test fill is irrelevant).
+    # Augment df: write OOF cols on TRAIN rows only; NaN on val/test rows (pass 2 only inspects train_idx so val/test fill is irrelevant).
     try:
         df_aug, new_feature_cols = _augment_with_oof_columns(df, feature_cols, oof_cols, _train_idx_arr)
     except Exception as _aug_err:
@@ -314,9 +291,8 @@ def fit_stacked(
         return self
     pass2_specs = list(self.specs_) if self.specs_ else []
     existing_names = {s.name for s in pass1_specs}
-    # Pass-2 specs that adopted an ephemeral ``_oof_*`` column as their base
-    # cannot be rebuilt by the suite -> warn loudly so they aren't trained on an
-    # all-NaN base silently.
+    # Pass-2 specs that adopted an ephemeral ``_oof_*`` column as their base cannot be rebuilt by the suite -> warn loudly so they aren't trained on an all-NaN base
+    # silently.
     _warn_unrebuildable_oof_specs(pass2_specs, existing_names)
     _new_specs = [s for s in pass2_specs if s.name not in existing_names]
     merged = pass1_specs + _new_specs
@@ -351,20 +327,13 @@ def fit_stacked_on_residual(
     - ``"mean"``: ``pass1_pred = mean(oof_preds_per_spec)``. Robust to a single overfit spec.
     - ``"first"``: ``pass1_pred = oof_preds_of_best_spec`` (best by tiny CV-RMSE).
 
-    ``max_pass1_specs_to_aggregate``: cap on how many top-ranked pass-1
-    specs (best tiny CV-RMSE first) contribute their OOF predictions to
-    ``pass1_pred``. Previously this path aggregated EVERY pass-1 spec
-    (``ranked[:max(1,len(ranked))]`` is a no-op slice), so weak/overfit tail
-    specs polluted the ``mean`` aggregate and the leftover residual. The cap
-    now matches the feature-stack sibling's behaviour (default 3). For
-    ``residual_aggregation="first"`` only the single best spec is used, so the
-    cap is immaterial there. Set to ``0`` or a negative value to disable the
-    cap (aggregate all pass-1 specs, the historical behaviour).
+    ``max_pass1_specs_to_aggregate``: cap on how many top-ranked pass-1 specs (best tiny CV-RMSE first) contribute their OOF predictions to ``pass1_pred``.
+    Previously this path aggregated EVERY pass-1 spec (``ranked[:max(1,len(ranked))]`` is a no-op slice), so weak/overfit tail specs polluted the ``mean`` aggregate
+    and the leftover residual. The cap now matches the feature-stack sibling's behaviour (default 3). For ``residual_aggregation="first"`` only the single best spec
+    is used, so the cap is immaterial there. Set to ``0`` or a negative value to disable the cap (aggregate all pass-1 specs, the historical behaviour).
 
-    ``time_aware`` / ``cv_splitter``: control the OOF fold scheme exactly
-    as in :func:`fit_stacked` -- default shuffled K-fold (historical numerics);
-    pass ``time_aware=True`` on temporal data to avoid future->past leakage in
-    the OOF predictions that define the residual target. The suite forwards
+    ``time_aware`` / ``cv_splitter``: control the OOF fold scheme exactly as in :func:`fit_stacked` -- default shuffled K-fold (historical numerics); pass
+    ``time_aware=True`` on temporal data to avoid future->past leakage in the OOF predictions that define the residual target. The suite forwards
     ``time_aware=True`` automatically when a ``time_column`` is configured.
 
     Returns: ``self.specs_`` = pass1_specs UNION pass2_specs, with ``discovered_on_residual=True`` annotation in spec metadata for pass-2 entries. Suite-side training integration (fit pass-2 specs on the actual residual not raw y) is the follow-up step -- the current scaffolding returns the specs for inspection / experimentation. Because the suite does NOT yet route these specs through a residual-aware training path, a WARNING is emitted listing them: their ``fitted_params`` were fit against the residual but training would apply them against raw ``y``, so they must be treated as inspection-only until the residual-aware path lands.
@@ -392,10 +361,8 @@ def fit_stacked_on_residual(
         )
         return self
 
-    # Cap the number of pass-1 specs whose OOF predictions feed the aggregate.
-    # The old ``ranked[:max(1,len(ranked))]`` was a no-op slice (selected ALL
-    # specs), letting weak tail specs pollute the ``mean`` aggregate. ``<=0``
-    # disables the cap (historical aggregate-all behaviour).
+    # Cap the number of pass-1 specs whose OOF predictions feed the aggregate. The old ``ranked[:max(1,len(ranked))]`` was a no-op slice (selected ALL specs), letting
+    # weak tail specs pollute the ``mean`` aggregate. ``<=0`` disables the cap (historical aggregate-all behaviour).
     _cap = int(max_pass1_specs_to_aggregate)
     if _cap <= 0:
         _ranked_capped = list(ranked)

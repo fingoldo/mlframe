@@ -1,14 +1,12 @@
 """plotly renderer.
 
-Builds a plotly ``go.Figure`` from a ``FigureSpec``. Multi-panel figures
-use ``plotly.subplots.make_subplots`` with row_heights / column_widths
-matching the matplotlib gridspec.
+Builds a plotly ``go.Figure`` from a ``FigureSpec``. Multi-panel figures use ``plotly.subplots.make_subplots`` with row_heights / column_widths matching the
+matplotlib gridspec.
 
 Save formats:
 - ``html``: ``write_html`` (interactive, includes plotly.js)
 - ``json``: ``to_json`` (data + layout, embed-friendly)
-- ``png/svg/pdf``: ``write_image`` (requires kaleido package; falls back to
-  html with WARN if missing)
+- ``png/svg/pdf``: ``write_image`` (requires kaleido package; falls back to html with WARN if missing)
 """
 
 from __future__ import annotations
@@ -26,9 +24,8 @@ from mlframe.reporting.spec import (
     ScatterPanelSpec, ViolinPanelSpec,
 )
 
-# Kaleido lifecycle + static-image write plumbing lives in the sibling module; re-exported here so
-# ``from mlframe.reporting.renderers.plotly import get_kaleido_oneshot_stats`` (and the recovery-test
-# imports of ``_restart_kaleido_server`` etc.) keep resolving from the same place.
+# Kaleido lifecycle + static-image write plumbing lives in the sibling module; re-exported here so ``from mlframe.reporting.renderers.plotly import
+# get_kaleido_oneshot_stats`` (and the recovery-test imports of ``_restart_kaleido_server`` etc.) keep resolving from the same place.
 from ._kaleido import (
     _ensure_kaleido_server_started,  # noqa: F401 -- re-exported, pinned by test_inv57_public_kaleido_surface_reexported_from_plotly
     _is_kaleido_persistent_burned,  # noqa: F401 -- re-exported, pinned by test_inv57_public_kaleido_surface_reexported_from_plotly
@@ -74,8 +71,7 @@ def _go():
 _SUPTITLE_WRAP_CHARS = SUPTITLE_WRAP_CHARS
 # Caption point size, shared with the width measurement that wraps it AND with the matplotlib twin.
 _CAPTION_FONTSIZE = CAPTION_FONTSIZE
-# Subplot-title font. plotly's own default (16) overflows horizontally into the adjacent subplot at a
-# typical 3-column figsize.
+# Subplot-title font. plotly's own default (16) overflows horizontally into the adjacent subplot at a typical 3-column figsize.
 _PANEL_TITLE_FONTSIZE = PANEL_TITLE_FONTSIZE
 # matplotlib's default gridline (#b0b0b0) at the alpha=0.3 every panel draws it with, flattened against the
 # white panel background so plotly's opaque gridlines read at the same weight.
@@ -83,12 +79,10 @@ _GRID_COLOR = "#e7e7e7"
 # One definition in ._shared_helpers: the heatmap tick budget converts a plotly pixel extent back to inches
 # and has to agree with whatever this renderer sized the figure at.
 _PX_PER_INCH = PX_PER_INCH
-# Past this many bar categories thin x-tick labels to ~20 evenly-spaced (matches matplotlib); truncate labels over _BAR_XTICK_MAXLEN chars so long feature names don't crowd.
-# Labels stamped just above a panel (vspan regimes, vline change points) all share one y, so neighbours
-# overprint. Staggering across a few rows separates them without arrows or a de-collision solver.
-# How many rows a stack of marker labels may use. Three, not two: a threshold sweep routinely carries three
-# operating points within a percent of each other, and two rows put the first and third back on top of one
-# another.
+# Past this many bar categories thin x-tick labels to ~20 evenly-spaced (matches matplotlib); truncate labels over _BAR_XTICK_MAXLEN chars so long feature names
+# don't crowd. Labels stamped just above a panel (vspan regimes, vline change points) all share one y, so neighbours overprint. Staggering across a few rows
+# separates them without arrows or a de-collision solver. How many rows a stack of marker labels may use. Three, not two: a threshold sweep routinely carries
+# three operating points within a percent of each other, and two rows put the first and third back on top of one another.
 _STACKED_LABEL_ROWS = 3
 _MARGIN_L = 60
 _MARGIN_R = 40
@@ -99,11 +93,10 @@ _VIOLIN_LABEL_MAXLEN = 20  # matches the matplotlib twin; a 30-deg rotated label
 # Past this many categories the vertical branch switches to explicit, rotated tick text; how many of
 # them survive is then decided by ``_bar_tick_budget`` from the axis's real length.
 _BAR_XTICK_THIN_THRESHOLD = 25
-# 60, not 24: the matplotlib renderer truncates nothing at all and stays readable at the same figsize
-# because both backends already rotate these labels -- so a 24-char cap only made the plotly twin LESS
-# informative than its matplotlib counterpart, turning e.g. "job_posted_at_day_of_year_cos" into
-# "job_posted_at_day_of_ye...". The cap is kept purely as a safety valve against a pathological name
-# (a 200-char generated column) blowing out the bottom margin; ordinary feature names now render in full.
+# 60, not 24: the matplotlib renderer truncates nothing at all and stays readable at the same figsize because both backends already rotate these labels -- so a
+# 24-char cap only made the plotly twin LESS informative than its matplotlib counterpart, turning e.g. "job_posted_at_day_of_year_cos" into
+# "job_posted_at_day_of_ye...". The cap is kept purely as a safety valve against a pathological name (a 200-char generated column) blowing out the bottom margin;
+# ordinary feature names now render in full.
 _BAR_XTICK_MAXLEN = 60
 
 
@@ -156,10 +149,9 @@ def pd_timestamp(value: Any) -> Any:
 def _marker_symbol(msym: str) -> str:
     """Map a matplotlib marker token to a plotly symbol, warning ONCE per unmapped token.
 
-    The previous ``_MARKER_MAP.get(msym, "star")`` turned every unmapped marker into a star, so a builder's
-    deliberate choice (say ``"v"`` for a downward-pointing threshold marker) silently became a different
-    glyph on plotly than on matplotlib, with nothing anywhere saying so. Falling back is still the right
-    behaviour -- a chart should not fail over a marker -- but it should be audible.
+    The previous ``_MARKER_MAP.get(msym, "star")`` turned every unmapped marker into a star, so a builder's deliberate choice (say ``"v"`` for a downward-pointing
+    threshold marker) silently became a different glyph on plotly than on matplotlib, with nothing anywhere saying so. Falling back is still the right behaviour --
+    a chart should not fail over a marker -- but it should be audible.
     """
     sym = _MARKER_MAP.get(msym)
     if sym is not None:
@@ -177,10 +169,9 @@ def _marker_symbol(msym: str) -> str:
 # ``_truncate_label`` is ``truncate_bar_label`` from ._shared_helpers -- one definition, both backends.
 _truncate_label = truncate_bar_label
 
-# Renderer-level safety nets for specs carrying raw large-n data. Builders are expected to
-# pre-sample / pre-bin, but the renderer is public API: above these thresholds a raw spec would
-# embed n values into the HTML (37 MB / 73 MB per panel at 2M, browser-freezing).
-# WebGL traces render large scatters orders of magnitude faster than SVG-mode go.Scatter.
+# Renderer-level safety nets for specs carrying raw large-n data. Builders are expected to pre-sample / pre-bin, but the renderer is public API: above these
+# thresholds a raw spec would embed n values into the HTML (37 MB / 73 MB per panel at 2M, browser-freezing). WebGL traces render large scatters orders of
+# magnitude faster than SVG-mode go.Scatter.
 _SCATTER_WEBGL_THRESHOLD = 10_000
 _SCATTER_DOWNSAMPLE_WARNED = False
 # Above this many heatmap cells, per-cell text is unreadable soup AND the plotly add_annotation loop (one layout
@@ -224,12 +215,10 @@ def _single_panel_has_labelled_series(spec: FigureSpec) -> bool:
 def _any_panel_needs_a_legend(spec: FigureSpec) -> bool:
     """True when some panel carries its own legend keys, independent of series labels.
 
-    A network panel names its node CLASSES rather than series, so it has no ``series_labels`` and the
-    single-panel test above answers False for it. The panel used to compensate by calling
-    ``update_layout(showlegend=True)`` from inside its own body -- but ``render`` sets ``layout.showlegend``
-    AFTER every panel has run, so that was overwritten and the node-class legend silently vanished on the
-    interactive HTML backend while matplotlib drew it. Same figure-level-property-set-from-one-panel trap the
-    ``barmode`` comment further down already documents.
+    A network panel names its node CLASSES rather than series, so it has no ``series_labels`` and the single-panel test above answers False for it. The panel used
+    to compensate by calling ``update_layout(showlegend=True)`` from inside its own body -- but ``render`` sets ``layout.showlegend`` AFTER every panel has run, so
+    that was overwritten and the node-class legend silently vanished on the interactive HTML backend while matplotlib drew it. Same
+    figure-level-property-set-from-one-panel trap the ``barmode`` comment further down already documents.
     """
     return any(getattr(p, "node_legend", None) for row in spec.panels for p in row if p is not None)
 
@@ -252,9 +241,8 @@ class PlotlyRenderer:
 
     backend = "plotly"
 
-    # Bound at this module's bottom from ``._plotly_network`` (that panel was carved out to keep this file
-    # under the 1000-LOC house limit). Declared here so the dynamic assignment is visible to type-checkers
-    # and to anyone reading the class surface.
+    # Bound at this module's bottom from ``._plotly_network`` (that panel was carved out to keep this file under the 1000-LOC house limit). Declared here so the
+    # dynamic assignment is visible to type-checkers and to anyone reading the class surface.
     _NETWORK_MAX_ARROWS: ClassVar[int]
     _network: ClassVar[Any]
     # Bound at the bottom of this module from ``._plotly_heatmap`` (carved out for the LOC limit);
@@ -274,9 +262,8 @@ class PlotlyRenderer:
     def render(self, spec: FigureSpec, *, static_legend: bool = False) -> Any:
         """Build a plotly figure from the spec.
 
-        ``static_legend`` enables a figure-level legend. The interactive HTML output identifies series via
-        hover tooltips, so legends stay off there; a STATIC export (png/svg/pdf) has no hover, so when the
-        save-format set includes one the caller passes ``static_legend=True`` to make the export readable.
+        ``static_legend`` enables a figure-level legend. The interactive HTML output identifies series via hover tooltips, so legends stay off there; a STATIC export
+        (png/svg/pdf) has no hover, so when the save-format set includes one the caller passes ``static_legend=True`` to make the export readable.
         """
         _go()  # prime the cached plotly.graph_objects module for the render helpers below
         from plotly.subplots import make_subplots
@@ -290,9 +277,8 @@ class PlotlyRenderer:
 
         subplot_titles = _subplot_titles(spec, cols)
 
-        # A colorbar is pinned just outside its own subplot's right edge, and its TICK LABELS stick out further
-        # still -- straight into the next column's y-axis title. The gap has to hold the bar, its labels and the
-        # neighbour's axis furniture, which the default 0.08 does not on a multi-column figure.
+        # A colorbar is pinned just outside its own subplot's right edge, and its TICK LABELS stick out further still -- straight into the next column's y-axis title. The
+        # gap has to hold the bar, its labels and the neighbour's axis furniture, which the default 0.08 does not on a multi-column figure.
         _has_colorbar = any(isinstance(pn, HeatmapPanelSpec) for rw in spec.panels for pn in rw if pn is not None)
         _hspace = horizontal_spacing_fraction(spec.panels, cols, spec.figsize[0] * _PX_PER_INCH - _MARGIN_L - _MARGIN_R)
         if _has_colorbar and cols > 1:
@@ -318,9 +304,8 @@ class PlotlyRenderer:
             subplots_kwargs["column_widths"] = [c / total for c in spec.col_width_ratios]
 
         fig = make_subplots(**subplots_kwargs)
-        # Panels are drawn before ``update_layout`` sets width/height below, so a panel that needs to know how
-        # much room it has (the heatmap's tick budget) cannot read it off the figure yet. Stamp the requested
-        # size on the figure now, in the same px-per-inch the final layout uses, so the two agree.
+        # Panels are drawn before ``update_layout`` sets width/height below, so a panel that needs to know how much room it has (the heatmap's tick budget) cannot read it
+        # off the figure yet. Stamp the requested size on the figure now, in the same px-per-inch the final layout uses, so the two agree.
         fig.layout.width = int(spec.figsize[0] * _PX_PER_INCH)
         fig.layout.height = int(spec.figsize[1] * _PX_PER_INCH)
 
@@ -344,10 +329,9 @@ class PlotlyRenderer:
                 x=0.5, xanchor="center", yanchor="top",
             ))
 
-        # The top band has to hold BOTH the suptitle and the first row's subplot titles: plotly stamps a
-        # subplot title as an annotation just ABOVE its subplot domain, i.e. inside this margin. Sizing the
-        # band from the suptitle alone made a multi-line panel title land on top of the suptitle -- the
-        # overlap seen on every wide multi-panel diagnostic figure. Reserve for the tallest row-1 title too.
+        # The top band has to hold BOTH the suptitle and the first row's subplot titles: plotly stamps a subplot title as an annotation just ABOVE its subplot domain,
+        # i.e. inside this margin. Sizing the band from the suptitle alone made a multi-line panel title land on top of the suptitle -- the overlap seen on every wide
+        # multi-panel diagnostic figure. Reserve for the tallest row-1 title too.
         _row1_title_lines = max((t.count("<br>") + 1) for t in subplot_titles[:cols] if t) if any(subplot_titles[:cols]) else 0
         _panel_title_band = _row1_title_lines * (_PANEL_TITLE_FONTSIZE + 4)
         top_margin = (40 + n_suptitle_lines * (spec.suptitle_fontsize + 8) if spec.suptitle else 30) + _panel_title_band
@@ -368,28 +352,24 @@ class PlotlyRenderer:
         bottom_margin = max(_below_axis_px + _legend_band_px + n_caption_lines * 16 + 12, 50)
 
         fig.update_layout(
-            # ``figsize`` is in matplotlib inches and matplotlib renders at 100 dpi by default, so 80 px/in
-            # rendered every plotly figure 20% smaller than its matplotlib twin built from the SAME spec --
-            # the "plotly version looks cramped" difference. Match the backends at 100 px/in.
+            # ``figsize`` is in matplotlib inches and matplotlib renders at 100 dpi by default, so 80 px/in rendered every plotly figure 20% smaller than its matplotlib twin
+            # built from the SAME spec -- the "plotly version looks cramped" difference. Match the backends at 100 px/in.
             width=int(spec.figsize[0] * _PX_PER_INCH),
-            # BOTH margins are added on top of the requested figure height. Adding only the top one made the
-            # plot AREA come out short of figsize -- measured 550px interactive / 510px static against
-            # matplotlib's 600px for the same spec -- which is the same "plotly twin looks cramped" class of
-            # bug as the px/in mismatch above, just from the other direction.
+            # BOTH margins are added on top of the requested figure height. Adding only the top one made the plot AREA come out short of figsize -- measured 550px interactive
+            # / 510px static against matplotlib's 600px for the same spec -- which is the same "plotly twin looks cramped" class of bug as the px/in mismatch above, just from
+            # the other direction.
             height=int(spec.figsize[1] * _PX_PER_INCH) + top_margin + bottom_margin,
             # Bottom margin grows when the legend is shown so the below-figure legend has room.
             margin=dict(l=_MARGIN_L, r=_MARGIN_R, t=top_margin, b=bottom_margin),
-            # Interactive HTML identifies series via hover, so the legend stays off on MULTI-panel figures to
-            # avoid the legend soup (every panel's series pooled into one list: precision/recall/F1 mixed with
-            # reliability lines). That reasoning does not hold for a SINGLE labelled panel -- there is no soup,
-            # and without a legend a chart like the decision curve renders three unlabelled lines that a reader
-            # cannot tell apart at a glance. A static export has no hover at all, so it always gets the legend.
+            # Interactive HTML identifies series via hover, so the legend stays off on MULTI-panel figures to avoid the legend soup (every panel's series pooled into one
+            # list: precision/recall/F1 mixed with reliability lines). That reasoning does not hold for a SINGLE labelled panel -- there is no soup, and without a legend a
+            # chart like the decision curve renders three unlabelled lines that a reader cannot tell apart at a glance. A static export has no hover at all, so it always gets
+            # the legend.
             showlegend=True if static_legend else (True if _single_panel_has_labelled_series(spec) else _any_panel_needs_a_legend(spec)),
         )
         _apply_legend_layout(fig, spec, static_legend, _below_axis_px, _PX_PER_INCH)
-        # Plotly's cartesian gridlines are drawn at full strength; matplotlib's are alpha=0.3 over the same
-        # data, so the two backends printed the same chart at two visual densities. Pin the weight here, once,
-        # rather than on every axis call.
+        # Plotly's cartesian gridlines are drawn at full strength; matplotlib's are alpha=0.3 over the same data, so the two backends printed the same chart at two visual
+        # densities. Pin the weight here, once, rather than on every axis call.
         fig.update_xaxes(gridcolor=_GRID_COLOR, gridwidth=1)
         fig.update_yaxes(gridcolor=_GRID_COLOR, gridwidth=1)
         # Heatmap ticks are budgeted against the axes' real extent, and the margins that decide that extent
@@ -416,10 +396,9 @@ class PlotlyRenderer:
         """Write ``fig`` to ``path`` in ``fmt`` (case-insensitive): ``html`` via ``write_html``, ``json`` via ``to_json``, ``png/svg/pdf`` via kaleido (falls back to html with a WARN if kaleido is missing). Raises ``ValueError`` on an unsupported format."""
         fmt = fmt.lower()
         if fmt == "html":
-            # include_plotlyjs="cdn" (the default) references plotly.js instead of inlining ~3-4 MB into every report -- a
-            # deliberate file-size tradeoff that renders as BLANK PANELS, with no error shown to the viewer, on a
-            # host with no outbound internet (air-gapped training box, audited enterprise network). See
-            # ``_plotlyjs_mode`` for the escape hatch.
+            # include_plotlyjs="cdn" (the default) references plotly.js instead of inlining ~3-4 MB into every report -- a deliberate file-size tradeoff that renders as BLANK
+            # PANELS, with no error shown to the viewer, on a host with no outbound internet (air-gapped training box, audited enterprise network). See ``_plotlyjs_mode`` for
+            # the escape hatch.
             fig.write_html(ensure_parent_dir(path), include_plotlyjs=_plotlyjs_mode(), auto_open=False, config=html_config())
         elif fmt == "json":
             # Temp file then os.replace: a failed write must not truncate the previous file at this path.
@@ -499,8 +478,7 @@ class PlotlyRenderer:
         heights = None
         width0 = None
         if bin_centers is None and length_of(p.values) > _HIST_PREBIN_THRESHOLD:
-            # Raw spec with n above the embed-hazard ceiling: bin once with numpy instead of shipping n values
-            # into the HTML (37 MB / browser-freezing at 2M).
+            # Raw spec with n above the embed-hazard ceiling: bin once with numpy instead of shipping n values into the HTML (37 MB / browser-freezing at 2M).
             from mlframe.reporting.charts import prebin_histogram
             heights, centers, width0 = prebin_histogram(np.asarray(p.values), p.bins, p.density)
             if heights is not None:
@@ -534,15 +512,11 @@ class PlotlyRenderer:
                 _hw_in = float(fig.layout.width if fig.layout.width else (_PX_PER_INCH * 8)) / _PX_PER_INCH / _hcols
                 _hkeep = _thin_tick_positions(len(_tt), ticks_that_fit(_hw_in, len(_tt), pitch_in=rotated_tick_pitch_in(8, 0) * 4.0))
                 fig.update_xaxes(tickmode="array", tickvals=[_tv[i] for i in _hkeep], ticktext=[_tt[i] for i in _hkeep], row=row, col=col)
-        # Tick DENSITY, not just the scale type. The matplotlib twin installs a LogLocator with the 2/5
-        # subdivisions (or a MaxNLocator on a linear axis) because the stock locators label one decade on a
-        # histogram spanning a decade and a bit -- an axis carrying a scale name and no readable values.
-        # Setting only ``type="log"`` here left this backend with exactly that.
-        # "D2" is plotly's own name for the 1/2/5 subdivisions within each decade -- the same set the
-        # matplotlib LogLocator asks for with subs=(1, 2, 5).
-        # Same notice the matplotlib twin draws: an empty bin vanishes entirely on a log axis. The counts
-        # have to be computed here rather than read back off the trace, because ``go.Histogram`` bins
-        # internally and carries no y values at all.
+        # Tick DENSITY, not just the scale type. The matplotlib twin installs a LogLocator with the 2/5 subdivisions (or a MaxNLocator on a linear axis) because the stock
+        # locators label one decade on a histogram spanning a decade and a bit -- an axis carrying a scale name and no readable values. Setting only ``type="log"`` here
+        # left this backend with exactly that. "D2" is plotly's own name for the 1/2/5 subdivisions within each decade -- the same set the matplotlib LogLocator asks for
+        # with subs=(1, 2, 5). Same notice the matplotlib twin draws: an empty bin vanishes entirely on a log axis. The counts have to be computed here rather than read
+        # back off the trace, because ``go.Histogram`` bins internally and carries no y values at all.
         _log_counts: Any = ()
         if p.yscale == "log":
             if heights is not None:
@@ -558,9 +532,8 @@ class PlotlyRenderer:
         _scale_kw = dict(type="log", dtick="D2", tickformat=".3~g") if p.yscale == "log" else dict(type="linear", nticks=6)
         fig.update_yaxes(title_text=p.ylabel, row=row, col=col, showgrid=p.grid, **_scale_kw)
 
-    # ``_confusion_margins`` / ``_colorbar_placement`` / ``_heatmap`` live in ``._plotly_heatmap`` and are
-    # bound onto this class at the bottom of the module. Carved out to keep this file under the house
-    # 1000-LOC limit; they are the largest self-contained group here and share no state with the rest.
+    # ``_confusion_margins`` / ``_colorbar_placement`` / ``_heatmap`` live in ``._plotly_heatmap`` and are bound onto this class at the bottom of the module. Carved
+    # out to keep this file under the house 1000-LOC limit; they are the largest self-contained group here and share no state with the rest.
 
     def _draw_prebinned_bars(self, fig, p: HistogramPanelSpec, row: int, col: int, bin_centers, heights, width0):
         """Draw a bar trace from pre-binned counts; return the ``(lo, hi)`` x-extent for the Normal overlay and the bar heights."""
@@ -587,10 +560,9 @@ class PlotlyRenderer:
             _x_bars, width = (_t_lo + _t_hi) / 2.0, _t_hi - _t_lo
         colors_kw: dict[str, Any] = dict(color=p.color)
         if p.bar_colors is not None:
-            # The range and its degeneracy guard were computed and then discarded -- `colors_kw` was
-            # reassigned without them -- so plotly auto-scaled per trace while matplotlib's twin pinned
-            # cmin/cmax. On a constant bar_colors vector plotly's autoscale is undefined; the guard exists
-            # precisely for that, so pass both through as matplotlib already does.
+            # The range and its degeneracy guard were computed and then discarded -- `colors_kw` was reassigned without them -- so plotly auto-scaled per trace while
+            # matplotlib's twin pinned cmin/cmax. On a constant bar_colors vector plotly's autoscale is undefined; the guard exists precisely for that, so pass both through
+            # as matplotlib already does.
             _h_min = float(np.min(p.bar_colors))
             _h_max = float(np.max(p.bar_colors))
             if _h_max <= _h_min:
@@ -629,9 +601,8 @@ class PlotlyRenderer:
                 row=row, col=col,
             )
         else:
-            # A subplot cell holding no trace at all is never laid out, and an annotation anchored to its
-            # (undrawn) axes silently lands on a neighbouring panel. One empty scatter forces the cell to
-            # exist, which also gives the reader the same framed-but-empty axes matplotlib draws.
+            # A subplot cell holding no trace at all is never laid out, and an annotation anchored to its (undrawn) axes silently lands on a neighbouring panel. One empty
+            # scatter forces the cell to exist, which also gives the reader the same framed-but-empty axes matplotlib draws.
             fig.add_trace(go.Scatter(x=[], y=[], mode="markers", showlegend=False, hoverinfo="skip"), row=row, col=col)
             fig.add_annotation(text="no finite values", x=0.5, y=0.5, xref="x domain", yref="y domain", showarrow=False, font=dict(size=9), row=row, col=col)
 
@@ -698,11 +669,9 @@ class PlotlyRenderer:
                 # back to ``line_color(i)`` (tab10) when the spec doesn't pin colors for cross-backend parity.
                 color = p.colors[i] if (p.colors is not None and i < len(p.colors)) else line_color(i)
                 _add_bar(series, color, lbl, True, p.hatches[i] if (p.hatches and i < len(p.hatches)) else "")
-            # ``barmode`` is a FIGURE-level property, so setting it here from inside one panel silently
-            # applies to every bar and histogram trace in the whole figure -- a sibling histogram panel that
-            # wants "overlay" can never get it, and the setting arrives depending on panel ORDER. Only set it
-            # when nothing else has, so the first grouped-bar panel establishes it and no panel overrides a
-            # value another one already needs.
+            # ``barmode`` is a FIGURE-level property, so setting it here from inside one panel silently applies to every bar and histogram trace in the whole figure -- a
+            # sibling histogram panel that wants "overlay" can never get it, and the setting arrives depending on panel ORDER. Only set it when nothing else has, so the first
+            # grouped-bar panel establishes it and no panel overrides a value another one already needs.
             if fig.layout.barmode is None:
                 fig.update_layout(barmode="group")
         else:
@@ -711,19 +680,16 @@ class PlotlyRenderer:
             _bar_color = list(p.colors) if (p.colors and len(p.colors) == len(p.values) and len(p.colors) > 1) else (p.colors[0] if p.colors else BAR_PRIMARY)
             _add_bar(p.values, _bar_color, "", False, p.hatches[0] if p.hatches else "", p.value_err)
 
-        # Reference line perpendicular to the bars (global metric). vline for horizontal bars (value axis is x),
-        # hline for vertical bars (value axis is y).
+        # Reference line perpendicular to the bars (global metric). vline for horizontal bars (value axis is x), hline for vertical bars (value axis is y).
         if p.hline is not None:
             hval, hcolor, hlabel = p.hline
             # Mirrors the matplotlib twin: a symmetric band draws both bounds and annotates only the first, so
             # the reader sees the threshold on the side their data actually falls on.
             for _i, _v in enumerate((hval, -hval) if p.hline_symmetric else (hval,)):
-                # A vline's label belongs at the line it names. "top right" pinned it to the panel corner,
-                # metres from the vertical reference on a horizontal bar chart and usually on top of the
-                # longest bar; matplotlib puts it in a legend that loc="best" moves out of the way. The
-                # label is placed by hand rather than through ``annotation_position`` because every "top"
-                # variant that library offers sits in the same strip as the subplot title, which is the
-                # collision this fix exists to avoid -- it has to hang INSIDE the plot area.
+                # A vline's label belongs at the line it names. "top right" pinned it to the panel corner, metres from the vertical reference on a horizontal bar chart and
+                # usually on top of the longest bar; matplotlib puts it in a legend that loc="best" moves out of the way. The label is placed by hand rather than through
+                # ``annotation_position`` because every "top" variant that library offers sits in the same strip as the subplot title, which is the collision this fix exists to
+                # avoid -- it has to hang INSIDE the plot area.
                 _label_here = (hlabel or None) if _i == 0 else None
                 line_kw = dict(line=dict(color=hcolor, dash="dash", width=1.3), row=row, col=col)
                 if horizontal:
@@ -735,19 +701,15 @@ class PlotlyRenderer:
                     fig.add_hline(y=_v, annotation_text=_label_here, annotation_position="top right", annotation_font=dict(size=9, color=hcolor), **line_kw)
 
         if horizontal:
-            # THINNED as well as truncated, matching the matplotlib twin and this renderer's own VERTICAL
-            # branch -- only the horizontal one was left out. A 200-row feature-importance chart had a clean
-            # 20-label axis in the PNG and an unreadable band of overlapping text in the HTML, from one spec.
-            # The bars stay one per category; only the labels subsample.
-            # Truncation here; the SUBSAMPLING runs after the layout is final (``_bar_tick_budget``), because
-            # the axis length it has to fit into is not known while panels are being drawn.
+            # THINNED as well as truncated, matching the matplotlib twin and this renderer's own VERTICAL branch -- only the horizontal one was left out. A 200-row
+            # feature-importance chart had a clean 20-label axis in the PNG and an unreadable band of overlapping text in the HTML, from one spec. The bars stay one per
+            # category; only the labels subsample. Truncation here; the SUBSAMPLING runs after the layout is final (``_bar_tick_budget``), because the axis length it has to
+            # fit into is not known while panels are being drawn.
             fig.update_yaxes(tickmode="array", tickvals=list(cats), ticktext=[_truncate_label(c, maxlen=p.label_maxlen, keep_tail=p.label_keep_tail) for c in cats], row=row, col=col)
             fig.update_yaxes(autorange="reversed", row=row, col=col)
-            # ``xlabel`` names the VALUE and ``ylabel`` the CATEGORY, whatever the orientation -- that is what
-            # every horizontal-bar builder in charts/ passes ("ECE (lower = better calibrated)" / "subgroup",
-            # "quality (higher is better)" / "metric") and what the matplotlib twin draws. Swapping them here
-            # put "subgroup", "model" and "metric" along the value axis of six chart types in the HTML report
-            # while the PNG of the same spec read correctly.
+            # ``xlabel`` names the VALUE and ``ylabel`` the CATEGORY, whatever the orientation -- that is what every horizontal-bar builder in charts/ passes ("ECE (lower =
+            # better calibrated)" / "subgroup", "quality (higher is better)" / "metric") and what the matplotlib twin draws. Swapping them here put "subgroup", "model" and
+            # "metric" along the value axis of six chart types in the HTML report while the PNG of the same spec read correctly.
             fig.update_xaxes(title_text=p.xlabel, row=row, col=col, showgrid=p.grid)
             fig.update_yaxes(title_text=p.ylabel, row=row, col=col, showgrid=False)
         else:
@@ -781,11 +743,10 @@ class PlotlyRenderer:
     def _violin(self, fig, p: ViolinPanelSpec, row: int, col: int) -> None:
         """Render one ``go.Violin`` trace per group in ``p.groups`` (tab10 color cycle for cross-backend parity with matplotlib), with an optional inner box overlay.
 
-        Empty groups are dropped and NAMED in the title, and the inner box's whiskers span the 5th-95th
-        percentiles -- both matching the matplotlib twin. Previously this iterated every group unfiltered, so an
-        empty one rendered as a labelled category with nothing in it and no note, while matplotlib dropped it and
-        said so; and the box drew plotly's default 1.5x IQR fences against matplotlib's 5/95. One spec made two
-        different claims about the same data, which is what the matplotlib box was added to stop.
+        Empty groups are dropped and NAMED in the title, and the inner box's whiskers span the 5th-95th percentiles -- both matching the matplotlib twin. Previously
+        this iterated every group unfiltered, so an empty one rendered as a labelled category with nothing in it and no note, while matplotlib dropped it and said so;
+        and the box drew plotly's default 1.5x IQR fences against matplotlib's 5/95. One spec made two different claims about the same data, which is what the
+        matplotlib box was added to stop.
         """
         go = _go()
         from mlframe.reporting.colors import line_color
@@ -796,14 +757,12 @@ class PlotlyRenderer:
         empty = [str(lab) for g, lab in kept if g.size == 0]
 
         for i, (group, label) in enumerate(drawable):
-            # tab10 cycle for cross-backend parity (plotly default
-            # 'Plotly' qualitative is over-saturated next to mpl bars).
+            # tab10 cycle for cross-backend parity (plotly default 'Plotly' qualitative is over-saturated next to mpl bars).
             color = line_color(i)
             fig.add_trace(
                 go.Violin(
-                    # The trace NAME is the category label on the x axis, so it is truncated here the same way
-                    # and to the same length as the matplotlib twin -- 20 rotated 30-char class names overlap
-                    # into a staircase on either backend. The full name stays on the hover.
+                    # The trace NAME is the category label on the x axis, so it is truncated here the same way and to the same length as the matplotlib twin -- 20 rotated 30-char
+                    # class names overlap into a staircase on either backend. The full name stays on the hover.
                     y=group, name=_truncate_label(label, _VIOLIN_LABEL_MAXLEN, keep_tail=6), box_visible=False,
                     meanline_visible=False, line_color=color, fillcolor=color, opacity=0.6, showlegend=False,
                     hovertext=str(label), hoverinfo="y+text",
@@ -812,10 +771,9 @@ class PlotlyRenderer:
                 col=col,
             )
         if p.show_box:
-            # matplotlib overlays a real boxplot with `whis=(5, 95)`. `box_visible` plus `quartilemethod`
-            # does NOT reproduce that: quartilemethod only picks how the quartiles are COMPUTED, and
-            # go.Violin's inner box always whiskers to the data range -- so the same group showed a visibly
-            # longer whisker in the HTML than in the PNG. Draw the box explicitly with the fences named.
+            # matplotlib overlays a real boxplot with `whis=(5, 95)`. `box_visible` plus `quartilemethod` does NOT reproduce that: quartilemethod only picks how the quartiles
+            # are COMPUTED, and go.Violin's inner box always whiskers to the data range -- so the same group showed a visibly longer whisker in the HTML than in the PNG. Draw
+            # the box explicitly with the fences named.
             for group, label in drawable:
                 _q1, _med, _q3 = (float(v) for v in np.percentile(group, (25, 50, 75)))
                 _lo, _hi = (float(v) for v in np.percentile(group, (5, 95)))
@@ -829,10 +787,9 @@ class PlotlyRenderer:
                     row=row, col=col,
                 )
         if empty:
-            # A violin that silently vanishes reads as "this group has no spread", which is a different statement
-            # from "this group has no data". matplotlib names the dropped groups in the panel title; plotly's
-            # subplot titles are fixed at `make_subplots` time, before this runs, so the note goes in as a
-            # subplot annotation carrying the same information.
+            # A violin that silently vanishes reads as "this group has no spread", which is a different statement from "this group has no data". matplotlib names the dropped
+            # groups in the panel title; plotly's subplot titles are fixed at `make_subplots` time, before this runs, so the note goes in as a subplot annotation carrying the
+            # same information.
             fig.add_annotation(
                 x=0.5, y=1.0, xref="x domain", yref="y domain", xanchor="center", yanchor="bottom",
                 text=f"no data: {', '.join(empty)}", showarrow=False, font=dict(size=8), row=row, col=col,
@@ -909,12 +866,10 @@ from ._plotly_network import _NETWORK_MAX_ARROWS, _network as _network_impl
 PlotlyRenderer._NETWORK_MAX_ARROWS = _NETWORK_MAX_ARROWS
 PlotlyRenderer._network = _network_impl
 
-# Same pattern for the heatmap family (``_heatmap`` / ``_confusion_margins`` / ``_colorbar_placement``),
-# carved out for the same LOC reason. ``_colorbar_placement`` is a staticmethod on the class, so it is
-# wrapped back into one -- binding the bare function would silently pass ``self`` as ``fig``.
-# Same pattern for the line family, carved out for the same LOC reason. ``_line`` and the marker-label
-# helpers it needs are bound back onto the class; the staticmethods are re-wrapped, since binding the bare
-# function would silently pass ``self`` as the first argument.
+# Same pattern for the heatmap family (``_heatmap`` / ``_confusion_margins`` / ``_colorbar_placement``), carved out for the same LOC reason.
+# ``_colorbar_placement`` is a staticmethod on the class, so it is wrapped back into one -- binding the bare function would silently pass ``self`` as ``fig``.
+# Same pattern for the line family, carved out for the same LOC reason. ``_line`` and the marker-label helpers it needs are bound back onto the class; the
+# staticmethods are re-wrapped, since binding the bare function would silently pass ``self`` as the first argument.
 from ._plotly_line import (
     _as_numeric_axis as _as_numeric_axis_impl,
     _is_datetime_like as _is_datetime_like_impl,

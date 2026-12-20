@@ -1,10 +1,7 @@
 """``BaselineReport`` NamedTuple + ``SCHEMA_VERSION`` for ``dummy_baselines``.
 
-Split out of ``dummy_baselines.py`` so the report-type definition lives in
-a leaf module the rest of the dummy_baselines siblings can import without
-re-entering the parent. The parent re-exports both names so historical
-``from .dummy import BaselineReport`` imports
-continue to resolve identity-equal.
+Split out of ``dummy_baselines.py`` so the report-type definition lives in a leaf module the rest of the dummy_baselines siblings can import without re-entering
+the parent. The parent re-exports both names so historical ``from .dummy import BaselineReport`` imports continue to resolve identity-equal.
 """
 from __future__ import annotations
 
@@ -34,22 +31,16 @@ class BaselineReport(NamedTuple):
     target_name
         Specific target column / output name.
     table
-        DataFrame indexed by baseline-name with columns for the
-        per-split, per-metric values. ``failed`` boolean column flags
-        rows whose metrics computation raised.
+        DataFrame indexed by baseline-name with columns for the per-split, per-metric values. ``failed`` boolean column flags rows whose metrics computation raised.
     strongest
-        Name of the strongest baseline by primary metric on the
-        reference split (val with test fallback). ``None`` when both
-        splits are degenerate or fewer than 2 baselines produced
-        finite metrics.
+        Name of the strongest baseline by primary metric on the reference split (val with test fallback). ``None`` when both splits are degenerate or fewer than 2
+        baselines produced finite metrics.
     primary_metric
         The metric name used for strongest-pick (e.g. ``"val_RMSE"``).
     ts_period_used
-        Inferred TS period for the strongest TS baseline (None for
-        non-TS targets or when no TS baseline picked).
+        Inferred TS period for the strongest TS baseline (None for non-TS targets or when no TS baseline picked).
     plot_path
-        Path to the strongest baseline's overlay PNG (None when not
-        rendered -- short-circuit, no consumer, or suppressed).
+        Path to the strongest baseline's overlay PNG (None when not rendered -- short-circuit, no consumer, or suppressed).
     elapsed_s
         Wall time of the entire baseline computation.
     n_train, n_val, n_test
@@ -57,9 +48,7 @@ class BaselineReport(NamedTuple):
     n_train_finite, n_val_finite, n_test_finite
         Finite-target row counts (surfaces all-NaN target columns).
     extras
-        Free-form dict for target-type-specific diagnostics
-        (per-output strongest-pick block for multi-output regression,
-        ts_period_candidates, etc.).
+        Free-form dict for target-type-specific diagnostics (per-output strongest-pick block for multi-output regression, ts_period_candidates, etc.).
     """
 
     target_type: str
@@ -80,11 +69,8 @@ class BaselineReport(NamedTuple):
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-serializable dict (schema_version + NaN->None)."""
-        # Replace NaN with None so json.dumps() succeeds.
-        # Handle both Python float AND numpy.float* - orjson does NOT
-        # accept numpy scalars (TypeError: numpy.float64 not serializable);
-        # pd.DataFrame iter rows yields numpy scalars on numeric columns.
-        # Cast every numpy floating to native float after the finite-check.
+        # Replace NaN with None so json.dumps() succeeds. Handle both Python float AND numpy.float* - orjson does NOT accept numpy scalars (TypeError: numpy.float64 not
+        # serializable); pd.DataFrame iter rows yields numpy scalars on numeric columns. Cast every numpy floating to native float after the finite-check.
         def _scrub(v: Any) -> Any:
             """Cast a numpy scalar to a JSON-serializable native Python type, mapping non-finite floats to ``None``."""
             if isinstance(v, np.floating):
@@ -118,10 +104,8 @@ class BaselineReport(NamedTuple):
             "n_train_finite": self.n_train_finite,
             "n_val_finite": self.n_val_finite,
             "n_test_finite": self.n_test_finite,
-            # Scrub raw prediction arrays from extras
-            # before serialization (they bloat metadata.pkl and are
-            # not useful at load time -- they're consumed
-            # synchronously by the pre-training overlay plotter).
+            # Scrub raw prediction arrays from extras before serialization (they bloat metadata.pkl and are not useful at load time -- they're consumed synchronously by the
+            # pre-training overlay plotter).
             "extras": {k: v for k, v in self.extras.items() if k not in ("strongest_val_preds", "strongest_test_preds")},
         }
 
@@ -182,9 +166,8 @@ class BaselineReport(NamedTuple):
     def format_text(self, default_level: str = "INFO") -> str:
         """Render report for log emission.
 
-        At ``default_level='INFO'`` (default per Operator Contract
-        guarantee 1), emit only the verdict line(s) + plot path.
-        Promote to ``'DEBUG'`` to get the full table.
+        At ``default_level='INFO'`` (default per Operator Contract guarantee 1), emit only the verdict line(s) + plot path. Promote to ``'DEBUG'`` to get the full
+        table.
         """
         lines: list[str] = []
         # Header with finite-n summary
@@ -219,20 +202,14 @@ class BaselineReport(NamedTuple):
             if trivial_name is not None and trivial_name != self.strongest:
                 trivial_val = self.table.loc[trivial_name].get(self.primary_metric, float("nan"))
                 if np.isfinite(primary_val) and np.isfinite(trivial_val) and trivial_val != 0:
-                    # registry dispatcher. The previous tuple
-                    # whitelist missed val_F1, val_accuracy, val_R2, val_AP,
-                    # val_precision, val_recall and reported inverted lift_pct
-                    # in the operator-facing summary (P1: model still trained
-                    # correctly upstream, but the user-visible verdict was
-                    # silently flipped).
+                    # registry dispatcher. The previous tuple whitelist missed val_F1, val_accuracy, val_R2, val_AP, val_precision, val_recall and reported inverted lift_pct in the
+                    # operator-facing summary (P1: model still trained correctly upstream, but the user-visible verdict was silently flipped).
                     from ..metrics_registry import metric_name_higher_is_better as _mhb
                     _direction = _mhb(self.primary_metric or "")
                     if _direction is True:
                         lift_pct = (primary_val - trivial_val) / abs(trivial_val) * 100
                     else:
-                        # False (lower-is-better) or None (unknown) -> use
-                        # the minimize convention; unknowns default toward
-                        # not-flipping silently in the operator's face.
+                        # False (lower-is-better) or None (unknown) -> use the minimize convention; unknowns default toward not-flipping silently in the operator's face.
                         lift_pct = (trivial_val - primary_val) / abs(trivial_val) * 100
                     lift_str = f" lift_vs_{trivial_name}={lift_pct:+.1f}%"
             tie_suffix = ""

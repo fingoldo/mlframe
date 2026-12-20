@@ -1,11 +1,9 @@
 """biz_value + unit tests for ``training.reconstruct_pseudo_group_ids``.
 
-The win: on synthetic replicate-structured data (each entity's rows are near-duplicate feature vectors, no
-explicit entity-id column exposed), the reconstructed pseudo-group ids (a) exactly recover the true entity
-partition when replicates are exact duplicates, and (b) when used with GroupKFold, close a REAL leakage gap
-— a memorizing 1-NN classifier's cross-validated accuracy collapses from artificially-inflated (row-level
-KFold lets a replicate leak into both train and validation) to honest (GroupKFold with the reconstructed
-ids never splits an entity's replicates across folds).
+The win: on synthetic replicate-structured data (each entity's rows are near-duplicate feature vectors, no explicit entity-id column exposed), the reconstructed
+pseudo-group ids (a) exactly recover the true entity partition when replicates are exact duplicates, and (b) when used with GroupKFold, close a REAL leakage gap
+— a memorizing 1-NN classifier's cross-validated accuracy collapses from artificially-inflated (row-level KFold lets a replicate leak into both train and
+validation) to honest (GroupKFold with the reconstructed ids never splits an entity's replicates across folds).
 """
 
 from __future__ import annotations
@@ -84,9 +82,8 @@ def test_reconstruct_pseudo_group_ids_empty_feature_cols_raises():
 
 
 def test_biz_val_reconstructed_groups_close_a_real_leakage_gap():
-    # noise_std << the decimals=1 rounding bucket width (0.1) so no replicate can cross a rounding boundary
-    # in any of the 8 feature dims (that boundary-crossing fragility is a distinct concern from what this
-    # test measures -- exact-duplicate recovery is already covered by a dedicated unit test above).
+    # noise_std << the decimals=1 rounding bucket width (0.1) so no replicate can cross a rounding boundary in any of the 8 feature dims (that boundary-crossing
+    # fragility is a distinct concern from what this test measures -- exact-duplicate recovery is already covered by a dedicated unit test above).
     """Biz val reconstructed groups close a real leakage gap."""
     X, y, true_entity_id = _make_replicate_data(n_entities=150, n_replicates=5, n_features=8, seed=42, noise_std=0.0005)
     reconstructed = reconstruct_pseudo_group_ids(X, decimals=1)
@@ -98,9 +95,8 @@ def test_biz_val_reconstructed_groups_close_a_real_leakage_gap():
     # land in both train and validation -- a 1-NN classifier then "cheats" by finding a near-duplicate.
     leaky_scores = cross_val_score(clf, X, y, cv=KFold(n_splits=5, shuffle=True, random_state=0))
 
-    # GroupKFold on the reconstructed pseudo-ids: every replicate of an entity stays in the SAME fold, so
-    # the 1-NN classifier can no longer memorize via a near-duplicate leak -- score reflects genuine
-    # generalization to unseen entities only.
+    # GroupKFold on the reconstructed pseudo-ids: every replicate of an entity stays in the SAME fold, so the 1-NN classifier can no longer memorize via a
+    # near-duplicate leak -- score reflects genuine generalization to unseen entities only.
     honest_scores = cross_val_score(clf, X, y, cv=GroupKFold(n_splits=5), groups=reconstructed)
 
     leaky_acc = float(np.mean(leaky_scores))
@@ -113,9 +109,8 @@ def test_biz_val_reconstructed_groups_close_a_real_leakage_gap():
 
 
 def test_biz_val_fuzzy_radius_recovers_partition_exact_rounding_fragments():
-    # noise_std deliberately larger than the decimals=1 rounding-bucket width (0.1): replicate rows
-    # routinely straddle a rounding-grid boundary, so exact rounding-based matching fragments many entities
-    # into several groups even though every replicate is within a small Euclidean distance of its siblings.
+    # noise_std deliberately larger than the decimals=1 rounding-bucket width (0.1): replicate rows routinely straddle a rounding-grid boundary, so exact
+    # rounding-based matching fragments many entities into several groups even though every replicate is within a small Euclidean distance of its siblings.
     """Biz val fuzzy radius recovers partition exact rounding fragments."""
     X, _, true_entity_id = _make_replicate_data(n_entities=120, n_replicates=5, n_features=8, seed=7, noise_std=0.35)
 

@@ -1,15 +1,11 @@
 """Parity + speedup tests for the numba prange SU clustering kernel.
 
 Locks the three contracts iter68 ships:
-  * Parity: at f >= parallel threshold the parallel kernel matches the serial
-    Python loop's cluster assignments bit-identically (no floating-point
-    reordering can shift the union-find result because edge selection is a
-    >= threshold compare, not a sum reduction).
-  * Edge agreement: the upper-triangle edge set is identical too (stronger
-    than label parity; protects against threshold-boundary tie regressions).
-  * Speedup: at f=500 with realistic bin counts the parallel path is at
-    least 2x faster than ``use_parallel=False``. The test is skipped on
-    single-core boxes via numba.get_num_threads.
+  * Parity: at f >= parallel threshold the parallel kernel matches the serial Python loop's cluster assignments bit-identically (no floating-point reordering can
+    shift the union-find result because edge selection is a >= threshold compare, not a sum reduction).
+  * Edge agreement: the upper-triangle edge set is identical too (stronger than label parity; protects against threshold-boundary tie regressions).
+  * Speedup: at f=500 with realistic bin counts the parallel path is at least 2x faster than ``use_parallel=False``. The test is skipped on single-core boxes via
+    numba.get_num_threads.
 """
 
 from __future__ import annotations
@@ -56,8 +52,7 @@ def _build_synthetic_bins(n_samples: int, n_features: int, n_bins: int, seed: in
 
 
 def test_serial_vs_parallel_cluster_labels_identical_small():
-    """At f=80 (above the default parallel threshold of 50) the two paths
-    must produce identical cluster assignments."""
+    """At f=80 (above the default parallel threshold of 50) the two paths must produce identical cluster assignments."""
     bins, names = _build_synthetic_bins(n_samples=800, n_features=80, n_bins=8, seed=0)
     serial = cluster_correlated_features_su(
         bins,
@@ -95,8 +90,7 @@ def test_serial_vs_parallel_cluster_labels_identical_width200():
 
 
 def test_serial_vs_parallel_below_threshold_uses_serial_path():
-    """f < parallel_min_features must take the serial path (no NPE / no kernel
-    compile penalty paid). Result still matches use_parallel=False."""
+    """f < parallel_min_features must take the serial path (no NPE / no kernel compile penalty paid). Result still matches use_parallel=False."""
     bins, names = _build_synthetic_bins(n_samples=400, n_features=8, n_bins=6, seed=2)
     out_default = cluster_correlated_features_su(bins, threshold=0.3, feature_names=names)
     out_serial = cluster_correlated_features_su(
@@ -118,11 +112,9 @@ def _numba_thread_count() -> int:
 @skip_under_numba_disabled_jit
 @pytest.mark.skipif(_numba_thread_count() < 2, reason="numba reports a single thread; the parallel kernel cannot beat serial")
 def test_parallel_kernel_speedup_at_f500():
-    """Parallel kernel >= 2x faster than serial at f=500. Both runs exclude
-    the kernel compile cost via a warm-up call.
+    """Parallel kernel >= 2x faster than serial at f=500. Both runs exclude the kernel compile cost via a warm-up call.
 
-    Skipped when numba reports a single thread (CI boxes, WSL-restricted
-    containers, OMP_NUM_THREADS=1 explicitly).
+    Skipped when numba reports a single thread (CI boxes, WSL-restricted containers, OMP_NUM_THREADS=1 explicitly).
     """
     bins, names = _build_synthetic_bins(n_samples=1500, n_features=500, n_bins=10, seed=3)
     # Warm-up so the JIT compile of _pairwise_su_edges is not counted.
@@ -133,13 +125,10 @@ def test_parallel_kernel_speedup_at_f500():
         use_parallel=True,
     )
 
-    # Best-of-N min-wall for both paths. A single timed run gates flakily under CPU contention
-    # (concurrent test runners / sibling processes can starve the parallel kernel of its threads
-    # for one sample while leaving the serial loop on its single core unaffected, collapsing the
-    # ratio). The min over a few trials measures the kernel's INHERENT speedup by picking the
-    # least-contended sample for each path -- it never inflates the parallel result (min wall is a
-    # lower bound on achievable time) so the 2x contract stays honest, it just rejects the noise
-    # that made a single shot unreliable. Same min-wall methodology used to validate the kernel.
+    # Best-of-N min-wall for both paths. A single timed run gates flakily under CPU contention (concurrent test runners / sibling processes can starve the parallel
+    # kernel of its threads for one sample while leaving the serial loop on its single core unaffected, collapsing the ratio). The min over a few trials measures the
+    # kernel's INHERENT speedup by picking the least-contended sample for each path -- it never inflates the parallel result (min wall is a lower bound on achievable
+    # time) so the 2x contract stays honest, it just rejects the noise that made a single shot unreliable. Same min-wall methodology used to validate the kernel.
     n_trials = 5
 
     def _min_wall(use_parallel: bool):

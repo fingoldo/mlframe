@@ -1,11 +1,8 @@
-"""Selector-agnostic shared tests for ANY sklearn-style feature selector
-in mlframe.feature_selection.
+"""Selector-agnostic shared tests for ANY sklearn-style feature selector in mlframe.feature_selection.
 
-This file parametrizes a single fixture over `RFECV` and `MRMR` (and
-future selectors) and asserts the COMMON contract:
+This file parametrizes a single fixture over `RFECV` and `MRMR` (and future selectors) and asserts the COMMON contract:
 
-- sklearn API: fit returns self; transform raises NotFittedError pre-fit;
-  get_feature_names_out() matches transform() output cols
+- sklearn API: fit returns self; transform raises NotFittedError pre-fit; get_feature_names_out() matches transform() output cols
 - support_ / n_features_ / n_features_in_ / feature_names_in_ invariants
 - input dtype handling: pd.DataFrame, np.ndarray
 - pickle round-trip
@@ -32,8 +29,7 @@ from sklearn.pipeline import Pipeline
 
 
 # ----------------------------------------------------------------------------
-# Selector factory registry. Each factory returns a fresh, unfitted selector.
-# Add new selectors here; every assertion below runs against every factory.
+# Selector factory registry. Each factory returns a fresh, unfitted selector. Add new selectors here; every assertion below runs against every factory.
 # ----------------------------------------------------------------------------
 def _make_rfecv():
     """Make rfecv."""
@@ -68,9 +64,8 @@ def _make_rfecv_regressor():
 def _make_mrmr():
     """Make mrmr."""
     mrmr_mod = pytest.importorskip("mlframe.feature_selection.filters.mrmr")
-    # random_seed is the MRMR-specific RNG knob (vs RFECV's random_state).
-    # Set it for determinism tests; MRMR uses permutation-based MI which
-    # is non-deterministic without a fixed seed.
+    # random_seed is the MRMR-specific RNG knob (vs RFECV's random_state). Set it for determinism tests; MRMR uses permutation-based MI which is non-deterministic
+    # without a fixed seed.
     return mrmr_mod.MRMR(verbose=False, random_state=0)
 
 
@@ -87,13 +82,11 @@ def selector_factory(request):
 
 
 # ----------------------------------------------------------------------------
-# Canonical synthetic problem - 8 informative + 12 noise, n=300, class_sep=2.0.
-# Chosen so both selectors converge in <30s on a typical CI box.
+# Canonical synthetic problem - 8 informative + 12 noise, n=300, class_sep=2.0. Chosen so both selectors converge in <30s on a typical CI box.
 # ----------------------------------------------------------------------------
 @pytest.fixture
 def small_clf_problem():
-    """Per-test fresh X, y (function scope) - selectors must not mutate
-    inputs, but defensive isolation guards against state leakage."""
+    """Per-test fresh X, y (function scope) - selectors must not mutate inputs, but defensive isolation guards against state leakage."""
     X, y = make_classification(
         n_samples=300,
         n_features=20,
@@ -141,8 +134,7 @@ class TestSharedAPIContract:
         X, y = small_clf_problem
         selector = selector_factory().fit(X, y)
         assert hasattr(selector, "n_features_in_")
-        # Both selectors may drop degenerate columns at fit entry, so
-        # n_features_in_ can be <= original; verify it's reasonable.
+        # Both selectors may drop degenerate columns at fit entry, so n_features_in_ can be <= original; verify it's reasonable.
         assert 1 <= selector.n_features_in_ <= X.shape[1]
 
     def test_feature_names_in_aligned_with_n_features_in(self, selector_factory, small_clf_problem):
@@ -157,17 +149,16 @@ class TestSharedAPIContract:
         X, y = small_clf_problem
         selector = selector_factory().fit(X, y)
         assert hasattr(selector, "n_features_")
-        assert 0 <= selector.n_features_ <= selector.n_features_in_
+        # n_features_ counts MRMR's engineered output columns too (see test_support_alignment), so only the raw part is bounded by n_features_in_
+        n_engineered = len(getattr(selector, "_engineered_recipes_", []))
+        assert 0 <= selector.n_features_ - n_engineered <= selector.n_features_in_
 
     def test_support_alignment(self, selector_factory, small_clf_problem):
         """support_ should encode the selection consistently with n_features_.
 
-        MRMR can extend transform output with engineered recipe columns (e.g.
-        cluster-aggregate, polynomial). support_ indexes RAW columns only --
-        n_features_ counts raw selected + engineered output. So the invariant
-        is ``support_count + n_engineered == n_features_``; falls back to
-        ``support_count == n_features_`` for selectors without engineered
-        recipes (e.g. RFECV).
+        MRMR can extend transform output with engineered recipe columns (e.g. cluster-aggregate, polynomial). support_ indexes RAW columns only -- n_features_ counts
+        raw selected + engineered output. So the invariant is ``support_count + n_engineered == n_features_``; falls back to ``support_count == n_features_`` for
+        selectors without engineered recipes (e.g. RFECV).
         """
         X, y = small_clf_problem
         selector = selector_factory().fit(X, y)
@@ -222,9 +213,8 @@ class TestSharedInputTypes:
 class TestSharedEdgeCaseRejection:
     """Groups tests covering TestSharedEdgeCaseRejection."""
     def test_constant_y_raises(self, selector_factory):
-        """A constant target has H(y)=0 so no feature can carry information.
-        Both selectors should raise ValueError rather than silently producing
-        zero-information output."""
+        """A constant target has H(y)=0 so no feature can carry information. Both selectors should raise ValueError rather than silently producing zero-information
+        output."""
         rng = np.random.default_rng(0)
         X = pd.DataFrame(rng.standard_normal((100, 5)), columns=[f"f{i}" for i in range(5)])
         y = np.zeros(100, dtype=int)
@@ -255,10 +245,8 @@ class TestSharedDeterminism:
 class TestSharedBizValue:
     """Groups tests covering TestSharedBizValue."""
     def test_recovers_at_least_one_informative(self, selector_factory, small_clf_problem):
-        """On a strong synthetic signal (class_sep=2.0, 8 informative of 20),
-        the selector should pick at least 1 informative feature. This is a
-        very loose test that just confirms the selector isn't broken /
-        random."""
+        """On a strong synthetic signal (class_sep=2.0, 8 informative of 20), the selector should pick at least 1 informative feature. This is a very loose test that just
+        confirms the selector isn't broken / random."""
         X, y = small_clf_problem
         selector = selector_factory().fit(X, y)
         try:
@@ -284,8 +272,7 @@ class TestSharedBizValue:
 class TestSharedPersistence:
     """Groups tests covering TestSharedPersistence."""
     def test_pickle_roundtrip(self, selector_factory, small_clf_problem):
-        """A fitted selector must survive pickle.dumps/loads with intact
-        support_ and transform behaviour."""
+        """A fitted selector must survive pickle.dumps/loads with intact support_ and transform behaviour."""
         X, y = small_clf_problem
         selector = selector_factory().fit(X, y)
         # First transform with original
@@ -311,10 +298,9 @@ class TestSharedPipelineIntegration:
         """Selector chained with an estimator inside a sklearn Pipeline:
         Pipeline.fit + .predict + .score must all work.
 
-        X_TEST_SUITE_ARCHITECTURE-4: previously wrapped in try/except Exception: pytest.skip(...), which
-        reported a genuine shape-mismatch bug (or any other Pipeline-incompatibility) as an
-        indistinguishable-from-environment-gap skip instead of a failure. Every registered selector
-        passes this cleanly (verified directly) -- assert plainly so a real regression fails loudly.
+        X_TEST_SUITE_ARCHITECTURE-4: previously wrapped in try/except Exception: pytest.skip(...), which reported a genuine shape-mismatch bug (or any other
+        Pipeline-incompatibility) as an indistinguishable-from-environment-gap skip instead of a failure. Every registered selector passes this cleanly (verified
+        directly) -- assert plainly so a real regression fails loudly.
         """
         X, y = small_clf_problem
         pipe = Pipeline(
@@ -334,8 +320,7 @@ class TestSharedPipelineIntegration:
 class TestSharedColumnDrift:
     """Groups tests covering TestSharedColumnDrift."""
     def test_transform_with_dropped_column_raises(self, selector_factory, small_clf_problem):
-        """If a selected column is missing from the transform-time X, the
-        selector must raise (not silently return a partial selection)."""
+        """If a selected column is missing from the transform-time X, the selector must raise (not silently return a partial selection)."""
         X, y = small_clf_problem
         selector = selector_factory().fit(X, y)
         names = list(selector.get_feature_names_out())
@@ -352,18 +337,15 @@ class TestSharedColumnDrift:
 class TestSharedTrivialInputs:
     """Groups tests covering TestSharedTrivialInputs."""
     def test_single_feature_dataset(self, selector_factory):
-        """X with exactly 1 column - selector must select it (or raise
-        cleanly). Migrated from per-selector duplicates."""
+        """X with exactly 1 column - selector must select it (or raise cleanly). Migrated from per-selector duplicates."""
         rng = np.random.default_rng(0)
         X = pd.DataFrame({"a": rng.standard_normal(200)})
         y = (X["a"] > 0).astype(int).values
         selector = selector_factory()
         selector.fit(X, y)
-        # Exactly ONE raw feature exists, so n_features_in_ must be 1 and the
-        # raw column must be selected. n_features_ itself can exceed 1 because
-        # MRMR's default hinge FE legitimately engineers relu legs off the kink
-        # in y=(a>0) (the engineered tail is recreated from recipes at transform,
-        # never leaked into the caller's X); assert on the RAW selection instead.
+        # Exactly ONE raw feature exists, so n_features_in_ must be 1 and the raw column must be selected. n_features_ itself can exceed 1 because MRMR's default hinge FE
+        # legitimately engineers relu legs off the kink in y=(a>0) (the engineered tail is recreated from recipes at transform, never leaked into the caller's X); assert
+        # on the RAW selection instead.
         assert selector.n_features_in_ == 1
         raw_selected = (
             int(np.asarray(selector.get_support()).sum()) if callable(getattr(selector, "get_support", None)) else len(getattr(selector, "support_", [0]))
@@ -371,8 +353,7 @@ class TestSharedTrivialInputs:
         assert raw_selected == 1, "the single informative raw column must be selected"
 
     def test_all_noise_features(self, selector_factory):
-        """No feature carries any signal. Selector should run without
-        crashing - the output set may be empty or near-empty."""
+        """No feature carries any signal. Selector should run without crashing - the output set may be empty or near-empty."""
         rng = np.random.default_rng(0)
         X = pd.DataFrame(rng.standard_normal((200, 5)), columns=list("abcde"))
         y = rng.integers(0, 2, 200)
@@ -381,9 +362,7 @@ class TestSharedTrivialInputs:
         assert hasattr(selector, "n_features_")
 
     def test_constant_feature_dropped_or_handled(self, selector_factory):
-        """A constant column carries 0 information. RFECV's zero-variance
-        filter drops it at fit entry; MRMR's MI-screen also handles it
-        gracefully (MI(const, y) = 0)."""
+        """A constant column carries 0 information. RFECV's zero-variance filter drops it at fit entry; MRMR's MI-screen also handles it gracefully (MI(const, y) = 0)."""
         rng = np.random.default_rng(0)
         n = 200
         X = pd.DataFrame(
@@ -414,9 +393,8 @@ class TestSharedYDtype:
         assert selector.n_features_ >= 0
 
     def test_y_as_python_list_rejected_or_accepted(self, selector_factory, small_clf_problem):
-        """List y is uncommon - either accept (auto-convert) OR reject with
-        a clear AttributeError/TypeError. Crashing inside the selector with
-        an opaque error mid-fit is the only WRONG behaviour."""
+        """List y is uncommon - either accept (auto-convert) OR reject with a clear AttributeError/TypeError. Crashing inside the selector with an opaque error mid-fit is
+        the only WRONG behaviour."""
         X, y = small_clf_problem
         selector = selector_factory()
         try:
@@ -434,8 +412,7 @@ class TestSharedYDtype:
 class TestSharedFitTransform:
     """Groups tests covering TestSharedFitTransform."""
     def test_fit_transform_equals_fit_then_transform(self, selector_factory, small_clf_problem):
-        """selector.fit_transform(X, y) must produce the same output as
-        selector.fit(X, y).transform(X)."""
+        """selector.fit_transform(X, y) must produce the same output as selector.fit(X, y).transform(X)."""
         X, y = small_clf_problem
         s1 = selector_factory()
         out_ft = s1.fit_transform(X, y)
@@ -457,15 +434,11 @@ class TestSharedFitTransform:
 class TestSharedRefit:
     """Groups tests covering TestSharedRefit."""
     def test_refit_on_different_data_updates_support(self, selector_factory, small_clf_problem):
-        """fit twice with different X. Second fit's support_ must reflect
-        the second X (not stale state from the first fit). NOTE: MRMR's
-        signature cache currently uses shape only (not column names), so
-        renamed-only X may hit the cache; we test with FRESH instance to
-        sidestep the signature cache."""
+        """fit twice with different X. Second fit's support_ must reflect the second X (not stale state from the first fit). NOTE: MRMR's signature cache currently uses
+        shape only (not column names), so renamed-only X may hit the cache; we test with FRESH instance to sidestep the signature cache."""
         X, y = small_clf_problem
-        # Use TWO fresh instances to avoid signature-cache short-circuit.
-        # (RFECV PR-1 F35 fix added column-key to signature; MRMR has not
-        # yet been patched - tracked in TODO.md as P1 audit symmetry.)
+        # Use TWO fresh instances to avoid signature-cache short-circuit. (RFECV PR-1 F35 fix added column-key to signature; MRMR has not yet been patched - tracked in
+        # TODO.md as P1 audit symmetry.)
         s1 = selector_factory().fit(X, y)
         names_first = sorted(s1.get_feature_names_out())
         X_renamed = X.rename(columns={c: f"renamed_{c}" for c in X.columns})
@@ -474,11 +447,8 @@ class TestSharedRefit:
         assert names_first and names_second
         assert not any(n.startswith("renamed_") for n in names_first)
 
-        # On a fresh instance, the second selection must include only
-        # renamed_* columns - no possible cache contamination.
-        # Engineered recipes (MRMR cluster-aggregate / unary-binary) carry a
-        # composite name like ``clusteragg_mean_z(renamed_f4+...)`` whose source
-        # columns are renamed_*; treat such names as renamed-aware iff every
+        # On a fresh instance, the second selection must include only renamed_* columns - no possible cache contamination. Engineered recipes (MRMR cluster-aggregate /
+        # unary-binary) carry a composite name like ``clusteragg_mean_z(renamed_f4+...)`` whose source columns are renamed_*; treat such names as renamed-aware iff every
         # renamed-prefixed token they reference is renamed_*.
         def _is_renamed_aware(name: str) -> bool:
             """Is renamed aware."""
@@ -618,8 +588,7 @@ class TestSharedDtypeVariety:
 class TestSharedImbalance:
     """Groups tests covering TestSharedImbalance."""
     def test_moderate_imbalance_70_30(self, selector_factory):
-        """70/30 imbalance is common in production - should work without
-        crash."""
+        """70/30 imbalance is common in production - should work without crash."""
         rng = np.random.default_rng(0)
         n = 400
         X = pd.DataFrame(rng.standard_normal((n, 8)), columns=[f"f{i}" for i in range(8)])

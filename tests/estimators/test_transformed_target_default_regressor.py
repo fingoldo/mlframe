@@ -1,10 +1,8 @@
 """`ESTransformedTargetRegressor()` must fit with no `regressor` argument.
 
-`regressor=None` is the documented default, and the branch that handles it imported `LinearRegression` from
-`mlframe.linear_model` -- a module that does not exist and never did; that line was its only mention anywhere
-in the repository. Because the import is function-local and sits inside `if self.regressor is None:`, it was
-invisible to import-time checks, and every existing test passed an explicit regressor, so nothing exercised
-the default path at all.
+`regressor=None` is the documented default, and the branch that handles it imported `LinearRegression` from `mlframe.linear_model` -- a module that does not
+exist and never did; that line was its only mention anywhere in the repository. Because the import is function-local and sits inside `if self.regressor is
+None:`, it was invisible to import-time checks, and every existing test passed an explicit regressor, so nothing exercised the default path at all.
 
 The assertion is on the FIT SUCCEEDING and on the resulting estimator, not on the import: what the caller is
 promised is that the default works, and pinning the module path would just re-freeze the typo.

@@ -1,15 +1,12 @@
 """Regression tests for audits/full_audit_2026-07-21/models_all.md findings F1, F2, F4, F5, F7, F8.
 
-F3 (combine_probs median flavour silently drops sample_weight) is ALREADY resolved -- the current
-code has no try/except around np.median at all; the docstring explicitly documents that median/rrf
-ignore weights by design (no canonical weighted-median/weighted-rank-fusion exists), replacing the
-audit-described silent-except pattern with an upfront, documented limitation. F6 (mojibake comment
-in process_method.py) is ALREADY resolved -- confirmed no mojibake pattern remains in the file and
-it is not in tests/test_meta/_mojibake_baseline.json's exclusion list either (fixed by the earlier
-session-wide mojibake sweep, before this cluster was reached).
+F3 (combine_probs median flavour silently drops sample_weight) is ALREADY resolved -- the current code has no try/except around np.median at all; the docstring
+explicitly documents that median/rrf ignore weights by design (no canonical weighted-median/weighted-rank-fusion exists), replacing the audit-described
+silent-except pattern with an upfront, documented limitation. F6 (mojibake comment in process_method.py) is ALREADY resolved -- confirmed no mojibake pattern
+remains in the file and it is not in tests/test_meta/_mojibake_baseline.json's exclusion list either (fixed by the earlier session-wide mojibake sweep, before
+this cluster was reached).
 
-PR3 (base.py LOC-split), PR5 (loky-only assumption comment), PR6 (docs pointer) are architecture/docs
-proposals with no reported bug -- assessed and deferred.
+PR3 (base.py LOC-split), PR5 (loky-only assumption comment), PR6 (docs pointer) are architecture/docs proposals with no reported bug -- assessed and deferred.
 """
 
 from __future__ import annotations
@@ -23,13 +20,10 @@ import pytest
 def _suppress_noisy_logging_during_this_module():
     """Suppress WARNING-and-below logging while this module's tests run, then restore.
 
-    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching
-    ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a process-wide, manager-level
-    override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the
-    rest of this pytest-xdist worker's lifetime, silently swallowing every later test's
-    ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own
-    handler/level setup -- see the identical fix + incident writeup in
-    test_x_ml_correctness_meta_fixes.py.
+    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a
+    process-wide, manager-level override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the rest of this pytest-xdist worker's
+    lifetime, silently swallowing every later test's ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own handler/level setup -- see
+    the identical fix + incident writeup in test_x_ml_correctness_meta_fixes.py.
     """
     logging.disable(logging.CRITICAL)
     yield
@@ -110,11 +104,10 @@ def test_f2_valid_model_names_still_construct():
 
 
 def test_f4_combine_probs_geo_flavour_nan_fallback_is_weighted():
-    """A genuine end-to-end trigger: 'qube' cubes each member's prediction (``p**3``) before averaging;
-    a huge-but-finite member value (e.g. 1e200) makes the CUBE overflow to inf while the raw stacked
-    values themselves stay finite, so ``combined`` goes non-finite and the fallback kicks in on data
-    the fallback CAN actually repair (unlike an already-NaN input cell, whose weighted/unweighted mean
-    is NaN either way). Confirms the fallback differs between weighted and unweighted calls."""
+    """A genuine end-to-end trigger: 'qube' cubes each member's prediction (``p**3``) before averaging; a huge-but-finite member value (e.g. 1e200) makes the CUBE
+    overflow to inf while the raw stacked values themselves stay finite, so ``combined`` goes non-finite and the fallback kicks in on data the fallback CAN actually
+    repair (unlike an already-NaN input cell, whose weighted/unweighted mean is NaN either way). Confirms the fallback differs between weighted and unweighted
+    calls."""
     from mlframe.models.ensembling.base import combine_probs
 
     stacked = np.array(
@@ -168,9 +161,8 @@ def test_f5_default_call_matches_explicit_mean_flavour():
 
 def test_f7_negative_full_score_still_computes_a_ratio():
     """F7: additive_signal_ratio must be a real (finite) ratio when the full model's CV score is
-    negative -- only an EXACT zero should force nan. A ``metric_fn`` that ignores its inputs and
-    always returns a fixed negative value makes ``full_score`` deterministically negative without
-    needing a real underperforming model fit."""
+    negative -- only an EXACT zero should force nan. A ``metric_fn`` that ignores its inputs and always returns a fixed negative value makes ``full_score``
+    deterministically negative without needing a real underperforming model fit."""
     from sklearn.model_selection import KFold
 
     from mlframe.models.additive_interaction_diagnostic import additive_interaction_diagnostic
@@ -203,10 +195,9 @@ def test_f8_ensembling_methods_default_is_not_the_shared_list_object():
 
 
 def test_f8_mutating_caller_list_does_not_leak_into_next_call(monkeypatch):
-    """Simulates the exact foot-gun the finding warns about: score_ensemble must resolve
-    ``ensembling_methods=None`` into a FRESH list each call, never a live reference to the shared
-    module-level ``SIMPLE_ENSEMBLING_METHODS`` -- otherwise a later in-place mutation of the resolved
-    list (e.g. a filter step dropping an entry) would corrupt every subsequent default-arg call too."""
+    """Simulates the exact foot-gun the finding warns about: score_ensemble must resolve ``ensembling_methods=None`` into a FRESH list each call, never a live
+    reference to the shared module-level ``SIMPLE_ENSEMBLING_METHODS`` -- otherwise a later in-place mutation of the resolved list (e.g. a filter step dropping an
+    entry) would corrupt every subsequent default-arg call too."""
 
     class _StopEarly(Exception):
         """Raised by the stubbed validator to short-circuit score_ensemble right after it resolves

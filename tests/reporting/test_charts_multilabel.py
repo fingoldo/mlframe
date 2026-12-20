@@ -1,8 +1,7 @@
 """Tests for ``mlframe.reporting.charts.multilabel``.
 
-Covers all 7 panel tokens (PR_F1 / ROC / CALIB_GRID / COOCCURRENCE /
-CARDINALITY / JACCARD_DIST / HAMMING_DIST) + composer + token routing +
-matplotlib + plotly render smoke.
+Covers all 7 panel tokens (PR_F1 / ROC / CALIB_GRID / COOCCURRENCE / CARDINALITY / JACCARD_DIST / HAMMING_DIST) + composer + token routing + matplotlib + plotly
+render smoke.
 """
 
 from __future__ import annotations
@@ -117,9 +116,8 @@ class TestPanelTypes:
         assert panel.series_labels[0] == "perfect"
 
     def test_calib_grid_panel_excludes_nan_proba_rows(self, synth_3label):
-        """REPORTING_B-1: np.digitize sorts NaN after every finite edge, so a NaN predicted
-        probability would silently land in the LAST reliability-curve bin instead of being
-        excluded. A NaN-row should not move the curve at all vs. dropping those rows outright."""
+        """REPORTING_B-1: np.digitize sorts NaN after every finite edge, so a NaN predicted probability would silently land in the LAST reliability-curve bin instead of
+        being excluded. A NaN-row should not move the curve at all vs. dropping those rows outright."""
         y, p, lbl = synth_3label
         labels = list(range(len(lbl)))
 
@@ -288,9 +286,8 @@ from mlframe.reporting.spec import AnnotationPanelSpec
 def _planted_optima(n: int, true_optima, seed: int):
     """Build a K-label synthetic where label k's F1-optimal threshold sits near ``true_optima[k]``.
 
-    Positives get probabilities centred above their target threshold, negatives below it, with enough
-    separation that the F1-maximising cut lands near the planted value. Base rates vary per label so a
-    single global 0.5 cutoff is demonstrably wrong.
+    Positives get probabilities centred above their target threshold, negatives below it, with enough separation that the F1-maximising cut lands near the planted
+    value. Base rates vary per label so a single global 0.5 cutoff is demonstrably wrong.
     """
     rng = np.random.default_rng(seed)
     K = len(true_optima)
@@ -365,9 +362,8 @@ class TestThresholdSweep:
     def test_biz_val_threshold_sweep_recovers_per_label_optimum(self):
         """The F1-optimal threshold per label MUST be recovered near its planted value.
 
-        Three labels with planted optima at 0.30 / 0.50 / 0.70 and differing base rates. The sweep's
-        argmax-F1 threshold for each label must land within 0.10 of the planted optimum -- proving the
-        per-label cutoff (not a single global 0.5) is what the heatmap surfaces.
+        Three labels with planted optima at 0.30 / 0.50 / 0.70 and differing base rates. The sweep's argmax-F1 threshold for each label must land within 0.10 of the
+        planted optimum -- proving the per-label cutoff (not a single global 0.5) is what the heatmap surfaces.
         """
         true_opt = [0.30, 0.50, 0.70]
         y, proba, _lbl = _planted_optima(8000, true_opt, seed=11)

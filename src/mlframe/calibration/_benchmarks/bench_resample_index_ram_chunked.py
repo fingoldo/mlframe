@@ -7,15 +7,13 @@ SHARED (read-only) across every candidate - it does NOT compound per candidate.
 This bench shows two things:
   1. The ceiling is the SINGLE shared matrix; the per-candidate path (``_bootstrap_ece_with_indices``) already streams
      it row-by-row (``idx = idx_matrix[b]``) with no per-candidate copy.
-  2. A chunked-block alternative (build ``block`` resample rows at a time, accumulate per-candidate ECE samples,
-     discard the block) caps peak index RAM to ``8 * block * n`` bytes and is BIT-IDENTICAL when the RNG draw order
-     is preserved - but it requires holding ALL candidates' calibrated-prob arrays simultaneously and re-walking the
-     candidate set per block. We verify bit-identity and measure the wall/RAM trade-off.
+  2. A chunked-block alternative (build ``block`` resample rows at a time, accumulate per-candidate ECE samples, discard the block) caps peak index RAM to ``8 *
+     block * n`` bytes and is BIT-IDENTICAL when the RNG draw order is preserved - but it requires holding ALL candidates' calibrated-prob arrays simultaneously and
+     re-walking the candidate set per block. We verify bit-identity and measure the wall/RAM trade-off.
 
-Verdict driver: the calibration OOF set is the calibration sample (typically << the 100 GB feature frame), the
-matrix is a one-time shared alloc, and chunking trades a higher candidate-loop complexity + per-block re-walk for a
-RAM cap that only matters at pathological n. Document the ceiling; chunk only if a caller actually bootstraps an OOF
-set that large.
+Verdict driver: the calibration OOF set is the calibration sample (typically << the 100 GB feature frame), the matrix is a one-time shared alloc, and chunking
+trades a higher candidate-loop complexity + per-block re-walk for a RAM cap that only matters at pathological n. Document the ceiling; chunk only if a caller
+actually bootstraps an OOF set that large.
 
 Run:
     python src/mlframe/calibration/_benchmarks/bench_resample_index_ram_chunked.py

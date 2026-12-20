@@ -2,11 +2,10 @@
 
 Run: ``python -m mlframe.reporting.charts._benchmarks.profile_fuzzy_membership``
 
-The curve evaluation is ``grid * n_partitions`` (tiny -- a few hundred triangular tent lookups); the only length-n work
-is the quantile centre fit, which is already capped by the <=200k subsample gate. This harness confirms the wall is
-dominated by ``np.quantile`` (the O(subsample log subsample) sort) and the bounded subsample gather, not by the grid
-evaluation, so there is no actionable per-call speedup: the fit is one sort of at most 200k values and the transform is a
-sub-millisecond njit tent pass.
+The curve evaluation is ``grid * n_partitions`` (tiny -- a few hundred triangular tent lookups); the only length-n work is the quantile centre fit, which is
+already capped by the <=200k subsample gate. This harness confirms the wall is dominated by ``np.quantile`` (the O(subsample log subsample) sort) and the
+bounded subsample gather, not by the grid evaluation, so there is no actionable per-call speedup: the fit is one sort of at most 200k values and the transform
+is a sub-millisecond njit tent pass.
 
 Measured (n=5M, cap 200k, 5 sets, grid 200): 39.7 ms/call. tottime breaks down as the length-n ``np.isfinite`` mask +
 bounded subsample gather over the 5M input (~0.16 s / 5 calls, the genuine floor -- it must scan the column once) and the

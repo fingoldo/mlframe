@@ -1,9 +1,8 @@
 """biz_value test for ``training.composite.RegimeSplitEnsemble``.
 
-The win: when different regimes (bull/bear/stable market conditions) have genuinely DIFFERENT true
-feature-target relationships, a single global model is forced to compromise across all of them, fitting
-none well. Training one specialist per regime and routing each row to its own regime's model recovers each
-regime's own relationship -- mirroring the G-Research Crypto Forecasting 9th place's 3-regime LightGBM split.
+The win: when different regimes (bull/bear/stable market conditions) have genuinely DIFFERENT true feature-target relationships, a single global model is forced
+to compromise across all of them, fitting none well. Training one specialist per regime and routing each row to its own regime's model recovers each regime's
+own relationship -- mirroring the G-Research Crypto Forecasting 9th place's 3-regime LightGBM split.
 """
 
 from __future__ import annotations
@@ -96,12 +95,10 @@ def _two_regime_proba_fn(X, tau: float = 0.3):
 
 
 def _make_smooth_transition_dataset(n: int, seed: int, tau: float = 0.3):
-    """True relationship's INTERCEPT interpolates SMOOTHLY (sigmoid, width `tau`) between the "neg" and
-    "pos" regime intercepts across the trend=0 boundary -- unlike ``_make_regime_dataset``'s hard step.
-    A per-regime linear model fit on its own hard-split half necessarily anchors its intercept to ITS side's
-    data, so the two regime models disagree right at the boundary (a real prediction gap, not just a small
-    trend-scaled term vanishing at 0): hard routing snaps a boundary row to one full endpoint, while a
-    confidence-weighted blend interpolates between them and tracks the true smooth curve far more closely.
+    """True relationship's INTERCEPT interpolates SMOOTHLY (sigmoid, width `tau`) between the "neg" and "pos" regime intercepts across the trend=0 boundary -- unlike
+    ``_make_regime_dataset``'s hard step. A per-regime linear model fit on its own hard-split half necessarily anchors its intercept to ITS side's data, so the two
+    regime models disagree right at the boundary (a real prediction gap, not just a small trend-scaled term vanishing at 0): hard routing snaps a boundary row to
+    one full endpoint, while a confidence-weighted blend interpolates between them and tracks the true smooth curve far more closely.
     """
     rng = np.random.default_rng(seed)
     trend = rng.uniform(-1.5, 1.5, size=n)

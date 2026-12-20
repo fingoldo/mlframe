@@ -1,16 +1,13 @@
 """
 Runtime capability detection for polars-ds.
 
-Detection is a plain ``hasattr(Blueprint, "tfidf")``-style presence check, NOT a try-invoke probe on a
-synthetic frame -- a method existing on the class does not guarantee it succeeds at call time for every
-dtype/platform combination (it may still raise ``NotImplementedError`` or similar). Callers of
+Detection is a plain ``hasattr(Blueprint, "tfidf")``-style presence check, NOT a try-invoke probe on a synthetic frame -- a method existing on the class does
+not guarantee it succeeds at call time for every dtype/platform combination (it may still raise ``NotImplementedError`` or similar). Callers of
 :class:`PolarsNativeDispatcher` must still be prepared to handle a runtime failure even when ``has(op)``
-returns ``True``; this module only tells you the op EXISTS, not that it WORKS on your specific data.
-Positive results are cached for process lifetime; negative results (e.g. polars-ds not installed) are NOT
-cached, so a mid-session ``pip install`` is picked up on the next call.
+returns ``True``; this module only tells you the op EXISTS, not that it WORKS on your specific data. Positive results are cached for process lifetime; negative
+results (e.g. polars-ds not installed) are NOT cached, so a mid-session ``pip install`` is picked up on the next call.
 
-The :class:`PolarsNativeDispatcher` consumes this and routes handler
-operations to polars-ds when available, sklearn fallback otherwise.
+The :class:`PolarsNativeDispatcher` consumes this and routes handler operations to polars-ds when available, sklearn fallback otherwise.
 
 Public surface:
   * :func:`detect_polars_ds_capabilities` -- returns the cached set
@@ -18,8 +15,7 @@ Public surface:
   * :class:`PolarsNativeDispatcher` -- ``has(op)`` + ``get_version()``.
   * :func:`reset_capability_cache` -- testing-only reset.
 
-Capability string convention: ``"<namespace>.<op>"``. ``blueprint.X``
-for ``Blueprint`` methods, ``pds.X`` for top-level ``polars_ds`` API.
+Capability string convention: ``"<namespace>.<op>"``. ``blueprint.X`` for ``Blueprint`` methods, ``pds.X`` for top-level ``polars_ds`` API.
 """
 
 from __future__ import annotations
@@ -31,9 +27,8 @@ from mlframe._optional_imports import module_available
 logger = logging.getLogger(__name__)
 
 
-# Operations we currently know how to use OR plan to use. Each entry is a plain capability-name string,
-# checked via hasattr on the Blueprint class / pds module (see the module docstring for why this is a
-# presence check, not a guarantee the op succeeds at call time).
+# Operations we currently know how to use OR plan to use. Each entry is a plain capability-name string, checked via hasattr on the Blueprint class / pds module
+# (see the module docstring for why this is a presence check, not a guarantee the op succeeds at call time).
 #
 # Keep this in sync with the dispatcher consumers.
 
@@ -83,10 +78,8 @@ def _polars_ds_available() -> bool:
 def detect_polars_ds_capabilities() -> FrozenSet[str]:
     """Return the cached set of polars-ds capabilities.
 
-    First call probes; subsequent calls return cached result.
-    Negative results -- e.g. polars-ds not installed -- are NOT
-    cached (so a re-install picks up next call). Positive results
-    cached for process lifetime.
+    First call probes; subsequent calls return cached result. Negative results -- e.g. polars-ds not installed -- are NOT cached (so a re-install picks up next
+    call). Positive results cached for process lifetime.
     """
     global _CACHED_CAPS, _CACHED_VERSION
 
@@ -94,8 +87,7 @@ def detect_polars_ds_capabilities() -> FrozenSet[str]:
         return _CACHED_CAPS
 
     if not _polars_ds_available():
-        # Don't cache absence -- user might pip install during the
-        # session and we want to pick that up next time.
+        # Don't cache absence -- user might pip install during the session and we want to pick that up next time.
         return frozenset()
 
     try:
@@ -126,16 +118,14 @@ def detect_polars_ds_capabilities() -> FrozenSet[str]:
 
 
 def reset_capability_cache() -> None:
-    """Testing-only: clear the cached capability set so subsequent
-    calls re-probe. Used by tests that monkey-patch polars-ds APIs."""
+    """Testing-only: clear the cached capability set so subsequent calls re-probe. Used by tests that monkey-patch polars-ds APIs."""
     global _CACHED_CAPS, _CACHED_VERSION
     _CACHED_CAPS = None
     _CACHED_VERSION = None
 
 
 class PolarsNativeDispatcher:
-    """Routes handler operations to polars-ds when available, sklearn
-    fallback otherwise.
+    """Routes handler operations to polars-ds when available, sklearn fallback otherwise.
 
     Instantiate per-FHC (consumes ``backend.prefer_polarsds``):
 
@@ -151,8 +141,7 @@ class PolarsNativeDispatcher:
         self._caps = detect_polars_ds_capabilities() if prefer_polarsds else frozenset()
 
     def has(self, op: str) -> bool:
-        """Returns True iff ``op`` is in the capability set AND
-        ``prefer_polarsds=True``."""
+        """Returns True iff ``op`` is in the capability set AND ``prefer_polarsds=True``."""
         return op in self._caps
 
     def get_version(self) -> Optional[str]:

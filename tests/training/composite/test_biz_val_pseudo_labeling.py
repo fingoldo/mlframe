@@ -1,11 +1,9 @@
 """biz_value test for ``training.composite.PseudoLabelingLoop``.
 
-The win: with a very small labeled set (a decision tree overfits badly at n=35) and a much larger unlabeled
-pool from the SAME distribution, leakage-safe fold-ensemble pseudo-labeling with confidence filtering should
-recover a modest but real generalization improvement over training on the labeled data alone -- the
-realistic, literature-consistent magnitude of semi-supervised self-training gains (this is NOT a dramatic
-win like some other techniques; pseudo-labeling gains are small and noisy per-trial, which is why this test
-averages over 10 seeds rather than asserting a single-trial threshold).
+The win: with a very small labeled set (a decision tree overfits badly at n=35) and a much larger unlabeled pool from the SAME distribution, leakage-safe
+fold-ensemble pseudo-labeling with confidence filtering should recover a modest but real generalization improvement over training on the labeled data alone --
+the realistic, literature-consistent magnitude of semi-supervised self-training gains (this is NOT a dramatic win like some other techniques; pseudo-labeling
+gains are small and noisy per-trial, which is why this test averages over 10 seeds rather than asserting a single-trial threshold).
 """
 
 from __future__ import annotations
@@ -78,10 +76,9 @@ def test_pseudo_labeling_loop_confidence_filtering_rejects_low_confidence_rows()
 
 
 def _make_imbalanced_dataset(n: int, seed: int, d: int = 6, pos_rate: float = 0.1):
-    """Class-imbalanced variant of ``_make_dataset``: the logit is shifted so the minority (positive) class
-    occurs at roughly ``pos_rate``, which is where a STATIC confidence threshold accumulates confirmation-bias
-    errors fastest -- an early, noisy fold-ensemble already over-trusts majority-class rows at a loose
-    threshold, and every later round reinforces that same bias because the bar never tightens."""
+    """Class-imbalanced variant of ``_make_dataset``: the logit is shifted so the minority (positive) class occurs at roughly ``pos_rate``, which is where a STATIC
+    confidence threshold accumulates confirmation-bias errors fastest -- an early, noisy fold-ensemble already over-trusts majority-class rows at a loose threshold,
+    and every later round reinforces that same bias because the bar never tightens."""
     rng = np.random.default_rng(seed)
     X = rng.normal(size=(n, d))
     w = np.zeros(d)
@@ -93,10 +90,9 @@ def _make_imbalanced_dataset(n: int, seed: int, d: int = 6, pos_rate: float = 0.
 
 
 def test_biz_val_pseudo_labeling_loop_annealed_threshold_beats_static_on_imbalanced_confirmation_bias():
-    """Static threshold: a single loose ``confidence_threshold=0.5`` reused across all 6 rounds lets each
-    round's own pseudo-labeling mistakes get reinforced by the next. Annealed threshold: the SAME round-0
-    threshold (0.5) tightens linearly to 0.9 by the last round, so later rounds -- built on the pool the
-    earlier rounds already contaminated -- demand much higher confidence, curbing confirmation bias."""
+    """Static threshold: a single loose ``confidence_threshold=0.5`` reused across all 6 rounds lets each round's own pseudo-labeling mistakes get reinforced by the
+    next. Annealed threshold: the SAME round-0 threshold (0.5) tightens linearly to 0.9 by the last round, so later rounds -- built on the pool the earlier rounds
+    already contaminated -- demand much higher confidence, curbing confirmation bias."""
     aucs_static = []
     aucs_anneal = []
     for seed in range(20):

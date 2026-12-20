@@ -1,17 +1,11 @@
-"""Identity / equivalence pin for the angle-addition recurrence in
-``bases._fourier_eval_njit``.
+"""Identity / equivalence pin for the angle-addition recurrence in ``bases._fourier_eval_njit``.
 
-The recurrence form (sin/cos of the base angle 2*pi*z computed once per
-sample, harmonics k=2..K stepped via the angle-addition identity) must
-reproduce the direct ``math.sin(2*pi*k*z)`` / ``math.cos(2*pi*k*z)``
-summation to ~1 ULP. fastmath is on for this kernel, so the contract is
-numerical equivalence (max-abs-diff <= 1e-12), NOT bit-identity --
-amply below any FE selection-altering threshold.
+The recurrence form (sin/cos of the base angle 2*pi*z computed once per sample, harmonics k=2..K stepped via the angle-addition identity) must reproduce the
+direct ``math.sin(2*pi*k*z)`` / ``math.cos(2*pi*k*z)`` summation to ~1 ULP. fastmath is on for this kernel, so the contract is numerical equivalence
+(max-abs-diff <= 1e-12), NOT bit-identity -- amply below any FE selection-altering threshold.
 
-This test FAILS on the pre-recurrence kernel only if it regresses
-numerically; its real job is to lock the recurrence's correctness so a
-future "simplify back to the per-harmonic trig loop" or a buggy
-recurrence edit is caught.
+This test FAILS on the pre-recurrence kernel only if it regresses numerically; its real job is to lock the recurrence's correctness so a future "simplify back
+to the per-harmonic trig loop" or a buggy recurrence edit is caught.
 """
 
 import math

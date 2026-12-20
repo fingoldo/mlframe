@@ -1,12 +1,10 @@
 """biz_value test for ``preprocessing.outlier_detector_zoo.make_outlier_detector``.
 
 Synthetic: a dense cluster plus a sparse, spread-out cluster, with a point placed just outside the dense
-cluster (a clear LOCAL density anomaly). LOF (density-based, ranks by local neighborhood density ratio) and
-IsolationForest (tree-partition-based, ranks by global isolation depth) both flag this specific point as an
-outlier here, but their overall anomaly-score RANKING across every point is only moderately correlated -- the
-two backends genuinely capture different notions of "anomalous," not a redundant re-implementation of the same
-signal under a different name. A perfect (or near-perfect) rank correlation would mean the pluggability is
-cosmetic; a real gap proves swapping backends changes what gets caught.
+cluster (a clear LOCAL density anomaly). LOF (density-based, ranks by local neighborhood density ratio) and IsolationForest (tree-partition-based, ranks by
+global isolation depth) both flag this specific point as an outlier here, but their overall anomaly-score RANKING across every point is only moderately
+correlated -- the two backends genuinely capture different notions of "anomalous," not a redundant re-implementation of the same signal under a different name.
+A perfect (or near-perfect) rank correlation would mean the pluggability is cosmetic; a real gap proves swapping backends changes what gets caught.
 """
 
 from __future__ import annotations

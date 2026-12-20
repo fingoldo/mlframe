@@ -11,16 +11,15 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Any, cast
 from collections.abc import Sequence
+from typing import Any, cast
 
 import numba
 import numpy as np
+from numba import prange
 
 from ._device_sort_safe import releases_cached_blocks
 from ._fe_frame_device_store import frame_columns
-from numba import prange
-
 from ._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 
 logger = logging.getLogger(__name__)
@@ -101,7 +100,15 @@ def _partition(columns):
     other: list = []
     for pos, c in enumerate(columns):
         base = c.base
-        if isinstance(base, np.ndarray) and base.ndim == 2 and base.flags.c_contiguous and c.ndim == 1 and base.shape[0] == c.shape[0] and base.dtype == c.dtype and c.strides[0] == base.strides[0]:
+        if (
+            isinstance(base, np.ndarray)
+            and base.ndim == 2
+            and base.flags.c_contiguous
+            and c.ndim == 1
+            and base.shape[0] == c.shape[0]
+            and base.dtype == c.dtype
+            and c.strides[0] == base.strides[0]
+        ):
             off = c.__array_interface__["data"][0] - base.__array_interface__["data"][0]
             item = base.dtype.itemsize
             if 0 <= off and off % item == 0 and off // item < base.shape[1]:
@@ -182,13 +189,16 @@ def scan_matrix_device(md: Any) -> Any:
     lo = cp.empty((chunks, b), dtype=cp.float64)  # Intentional float64: exact comparison of the ends of float32 and float64 columns
     hi = cp.empty((chunks, b), dtype=cp.float64)  # Intentional float64: exact comparison of the ends of float32 and float64 columns
     bad = cp.empty((chunks, b), dtype=cp.uint8)
-    _kernel(cp, md.dtype)(((b + _THREADS - 1) // _THREADS, chunks), (_THREADS,), (md, np.int64(n), np.int32(b), np.int32(_ROWS_PER_CHUNK), lo, hi, bad))  # launch-ok: 128 threads a column tile, one chunk of rows a block row
+    _kernel(cp, md.dtype)(
+        ((b + _THREADS - 1) // _THREADS, chunks), (_THREADS,), (md, np.int64(n), np.int32(b), np.int32(_ROWS_PER_CHUNK), lo, hi, bad)
+    )  # launch-ok: 128 threads a column tile, one chunk of rows a block row
     return cp.asnumpy(~bad.any(axis=0)), cp.asnumpy(lo.min(axis=0)), cp.asnumpy(hi.max(axis=0))
 
 
 def _scan_device(columns, tags=None):
-    """The device scan of blocks of columns: each block is uploaded as an ``(n, b)`` row-major matrix (a row-wise copy of the views of one matrix, a stacked transpose for separate columns) and scanned by
-    :func:`scan_matrix_device`; a failure raises."""
+    """The device scan of blocks of columns: each block is the frame store's device columns when it holds them, else uploaded as an ``(n, b)`` row-major matrix (a row-wise copy of the views of one
+    matrix; separate columns go up as rows by :func:`_loose_rows_device`, turned over on the device) and scanned by :func:`scan_matrix_device`; a failure raises.
+    """
     import cupy as cp
 
     k = len(columns)
@@ -202,10 +212,17 @@ def _scan_device(columns, tags=None):
     lo = np.empty(k, dtype=np.float64)  # Intentional float64: exact comparison of the ends
     hi = np.empty(k, dtype=np.float64)  # Intentional float64: exact comparison of the ends
 
-    def run(block_host, positions):
-        """Upload one ``(n, b)`` block (or take the frame store's device columns) and store the scan of its columns at ``positions``."""
+    def run(block_host, positions, rows_are_columns=False):
+        """Upload one ``(n, b)`` block (or take the frame store's device columns) and store the scan of its columns at ``positions``; ``rows_are_columns`` marks a ``(b, n)`` block, turned over on the device."""
         stored = frame_columns([columns[p] for p in positions], dt, None if tags is None else [tags[p] for p in positions], lookup_only=True)
-        md = cp.stack(stored, axis=1) if stored is not None else cp.asarray(np.ascontiguousarray(block_host, dtype=dt))
+        if stored is not None:
+            md = cp.stack(stored, axis=1)
+        elif rows_are_columns:
+            md = cp.ascontiguousarray(
+                _loose_rows_device(columns, positions, dt).T
+            )  # the loose columns go up as rows with no host stack, turned over on the device
+        else:
+            md = cp.asarray(np.ascontiguousarray(block_host, dtype=dt))
         f, a, z = scan_matrix_device(md)
         finite[positions], lo[positions], hi[positions] = f, a, z
 
@@ -214,11 +231,15 @@ def _scan_device(columns, tags=None):
         for j0 in range(0, len(positions), col_block):
             sel = idx[j0 : j0 + col_block]
             # a run of neighbouring columns is a plain slice (the advanced index of a (500000, 400) matrix took 4 s)
-            part = m[:, int(sel[0]) : int(sel[-1]) + 1] if sel.size and int(sel[-1]) - int(sel[0]) + 1 == sel.size and bool((np.diff(sel) == 1).all()) else m[:, sel]
+            part = (
+                m[:, int(sel[0]) : int(sel[-1]) + 1]
+                if sel.size and int(sel[-1]) - int(sel[0]) + 1 == sel.size and bool((np.diff(sel) == 1).all())
+                else m[:, sel]
+            )
             run(part, positions[j0 : j0 + col_block])
     for j0 in range(0, len(other), col_block):
         pos = other[j0 : j0 + col_block]
-        run(np.stack([np.asarray(columns[p]) for p in pos], axis=1), pos)
+        run(None, pos, rows_are_columns=True)  # nothing is built on the host before the store lookup
     return finite, lo, hi
 
 
@@ -243,6 +264,28 @@ def _variance_matrix_njit(m, shift, var_out):
         for b in range(nb):
             a += s1[b, j]
             c += s2[b, j]
+        v = (c - a * a / n) / n
+        var_out[j] = v if np.isfinite(v) else np.nan
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _variance_rows_njit(mt, shift, var_out):
+    """:func:`_variance_matrix_njit` for the TRANSPOSED ``(k, n)`` matrix ``mt`` (one contiguous row per column): the same row blocks, the same order of the sums, so the same values; the columns run in parallel."""
+    k, n = mt.shape
+    nb = (n + _ROW_BLOCK - 1) // _ROW_BLOCK
+    for j in prange(k):
+        a = 0.0
+        c = 0.0
+        for b in range(nb):
+            s1 = 0.0
+            s2 = 0.0
+            for i in range(b * _ROW_BLOCK, min(n, b * _ROW_BLOCK + _ROW_BLOCK)):
+                # Intentional float64: the shifted double sums of the variance reference
+                d = np.float64(mt[j, i]) - shift[j]
+                s1 += d
+                s2 += d * d
+            a += s1
+            c += s2
         v = (c - a * a / n) / n
         var_out[j] = v if np.isfinite(v) else np.nan
 
@@ -272,7 +315,9 @@ def _var_kernel(cp: Any, dtype: Any) -> Any:
     key = np.dtype(dtype).str
     with _KERNEL_LOCK:
         if key not in _VAR_KERNELS:
-            _VAR_KERNELS[key] = cp.RawModule(code=_VAR_KERNEL_SRC.replace("{T}", "float" if np.dtype(dtype) == np.float32 else "double")).get_function("column_moments")
+            _VAR_KERNELS[key] = cp.RawModule(code=_VAR_KERNEL_SRC.replace("{T}", "float" if np.dtype(dtype) == np.float32 else "double")).get_function(
+                "column_moments"
+            )
         return _VAR_KERNELS[key]
 
 
@@ -289,19 +334,122 @@ def variance_matrix_device(md: Any) -> Any:
     shift = md[0].astype(cp.float64)
     p1 = cp.empty((chunks, b), dtype=cp.float64)  # Intentional float64: shifted sums of squares
     p2 = cp.empty((chunks, b), dtype=cp.float64)  # Intentional float64: shifted sums of squares
-    var_kernel(((b + _THREADS - 1) // _THREADS, chunks), (_THREADS,), (md, np.int64(n), np.int32(b), np.int32(_ROWS_PER_CHUNK), shift, p1, p2))  # launch-ok: 128 threads a column tile, a chunk of rows a block row
+    var_kernel(
+        ((b + _THREADS - 1) // _THREADS, chunks), (_THREADS,), (md, np.int64(n), np.int32(b), np.int32(_ROWS_PER_CHUNK), shift, p1, p2)
+    )  # launch-ok: 128 threads a column tile, a chunk of rows a block row
     a, c = p1.sum(axis=0), p2.sum(axis=0)
     v = (c - a * a / n) / n
     return cp.asnumpy(cp.where(cp.isfinite(v), v, cp.nan))
 
 
-def column_variances(columns: Sequence[np.ndarray], device: "bool | None" = None) -> np.ndarray:
+def _variances_of_stored(columns: Sequence[np.ndarray], tags: "Sequence[Any] | None") -> "np.ndarray | None":
+    """The variances of ``columns`` from the frame store's device copies, stacked into ``(n, b)`` blocks on the device; ``None`` unless the store holds every column (nothing is uploaded)."""
+    try:
+        dt = np.result_type(*[c.dtype for c in columns])
+        if dt not in (np.float32, np.float64):  # Intentional float64: the dtypes the device variance kernel accepts
+            return None
+        stored = frame_columns(list(columns), dt, None if tags is None else list(tags), lookup_only=True)
+        if stored is None:
+            return None
+        import cupy as cp
+
+        col_block = max(1, _BLOCK_BYTES // max(1, int(columns[0].shape[0]) * int(np.dtype(dt).itemsize)))
+        out = np.empty(len(columns), dtype=np.float64)  # Intentional float64: variances
+        for j0 in range(0, len(stored), col_block):
+            out[j0 : j0 + col_block] = variance_matrix_device(cp.stack(stored[j0 : j0 + col_block], axis=1))
+        return out
+    except Exception as exc:  # no device / out of memory: the host kernels answer
+        from mlframe.utils.log_throttle import log_throttle
+
+        log_throttle(
+            logger,
+            "column_variances_stored_failed",
+            logging.WARNING,
+            "device variances of stored columns failed (%s: %s); the host computes them",
+            type(exc).__name__,
+            exc,
+        )
+        return None
+
+
+def _row_of_column_matrix(c: np.ndarray) -> "tuple[np.ndarray, int] | None":
+    """``(rows, j)`` when the 1-D ``c`` is the row ``j`` of a C-contiguous ``(k, n)`` matrix ``rows`` of its dtype: a row of pandas' float block (``(k, n)``, C order), or a column of a column-major
+    ``(n, k)`` base (``rows`` is then its transpose); else ``None``."""
+    base = c.base
+    if not (isinstance(base, np.ndarray) and base.ndim == 2 and c.ndim == 1 and base.dtype == c.dtype and c.strides[0] == c.itemsize):
+        return None
+    n = int(c.shape[0])
+    if base.flags.c_contiguous and base.shape[1] == n:
+        rows = base
+    elif base.flags.f_contiguous and base.shape[0] == n:
+        rows = base.T
+    else:
+        return None
+    step = n * c.itemsize
+    off = c.__array_interface__["data"][0] - rows.__array_interface__["data"][0]
+    if off < 0 or off % step or off // step >= rows.shape[0]:
+        return None
+    return rows, off // step
+
+
+def _loose_rows_device(columns: Sequence[np.ndarray], positions: Sequence[int], dt: Any) -> Any:
+    """The columns at ``positions`` as the rows of a ``(b, n)`` device array of ``dt``, uploaded with no host stack: neighbouring rows of one ``(k, n)`` matrix (pandas' float block, or the
+    transpose of a column-major base) go up as one copy, any other column on its own."""
+    import cupy as cp
+
+    part = list(positions)
+    rows = cp.empty((len(part), int(columns[part[0]].shape[0])), dtype=dt)
+    r = 0
+    while r < len(part):
+        c = np.asarray(columns[part[r]])
+        at = _row_of_column_matrix(c) if c.dtype == dt else None
+        if at is None:
+            rows[r].set(np.ascontiguousarray(c, dtype=dt))
+            r += 1
+            continue
+        base, j = at
+        r1 = r + 1
+        while r1 < len(part):
+            nxt = np.asarray(columns[part[r1]])
+            got = _row_of_column_matrix(nxt) if nxt.dtype == dt else None
+            if got is None or got[0] is not base or got[1] != j + (r1 - r):
+                break
+            r1 += 1
+        rows[r:r1].set(base[j : j + (r1 - r)])
+        r = r1
+    return rows
+
+
+def _loose_variances_device(columns: Sequence[np.ndarray], positions: Sequence[int]) -> np.ndarray:
+    """The device variances of the columns at ``positions`` that are not views of one row-major matrix, from blocks uploaded by :func:`_loose_rows_device`."""
+    import cupy as cp
+
+    dt = np.result_type(*[columns[p].dtype for p in positions])
+    n = int(columns[positions[0]].shape[0])
+    col_block = max(1, _BLOCK_BYTES // max(1, n * int(np.dtype(dt).itemsize)))
+    out = np.empty(len(positions), dtype=np.float64)  # Intentional float64: variances
+    for j0 in range(0, len(positions), col_block):
+        part = list(positions[j0 : j0 + col_block])
+        rows = _loose_rows_device(columns, part, dt)
+        out[j0 : j0 + len(part)] = variance_matrix_device(cp.ascontiguousarray(rows.T))
+        del rows
+    return out
+
+
+def column_variances(columns: Sequence[np.ndarray], device: "bool | None" = None, tags: "Sequence[Any] | None" = None) -> np.ndarray:
     """Population variance of each 1-D column (NaN for a column with a non-finite value): shifted double-precision sums in one pass (the host kernel reads the base matrix of a frame row-major, the device
-    kernel a block uploaded as ``(n, b)``). Values agree with ``np.var`` to double rounding of the sums (the columns' own float32 ``np.var`` is the less accurate of the two)."""
+    kernel a block uploaded as ``(n, b)``). Values agree with ``np.var`` to double rounding of the sums (the columns' own float32 ``np.var`` is the less accurate of the two).
+
+    Columns the frame store already holds on the device (``tags`` as in :func:`frame_columns`) are read there: no host stack of loose columns (0.6 s for the subsample frame of the binned-aggregate
+    family inside the 100000 x 1000 fit) and nothing crosses the bus. ``device=False`` keeps everything on the host."""
     k = len(columns)
     out = np.empty(k, dtype=np.float64)  # Intentional float64: variances
     if k == 0:
         return out
+    if device is not False:
+        stored = _variances_of_stored(columns, tags)
+        if stored is not None:
+            return stored
     use_device = column_scan_device_chosen(int(columns[0].shape[0]), k) if device is None else device
     groups, other = _partition(columns)
     parts = [(positions, m, idx) for m, positions, idx in groups] + [(other, None, None)]
@@ -312,17 +460,37 @@ def column_variances(columns: Sequence[np.ndarray], device: "bool | None" = None
             if use_device:
                 import cupy as cp
 
-                dev = cp.asarray(np.ascontiguousarray(m[:, idx] if not (idx.size and int(idx[-1]) - int(idx[0]) + 1 == idx.size and bool((np.diff(idx) == 1).all())) else m[:, int(idx[0]) : int(idx[-1]) + 1]))
+                dev = cp.asarray(
+                    np.ascontiguousarray(
+                        m[:, idx]
+                        if not (idx.size and int(idx[-1]) - int(idx[0]) + 1 == idx.size and bool((np.diff(idx) == 1).all()))
+                        else m[:, int(idx[0]) : int(idx[-1]) + 1]
+                    )
+                )
                 out[positions] = variance_matrix_device(dev)
             else:
                 v = np.empty(m.shape[1], dtype=np.float64)  # Intentional float64: variances
                 _variance_matrix_njit(m, m[0].astype(np.float64), v)
                 out[positions] = v[idx]
+        elif use_device and np.result_type(*[columns[p].dtype for p in positions]) in (
+            np.float32,
+            # Intentional float64: a dtype the device scan accepts (dispatch, not a cast)
+            np.float64,
+        ):  # Intentional float64: the dtypes the device variance kernel accepts
+            out[positions] = _loose_variances_device(columns, positions)
         else:
-            mat = np.stack([np.ascontiguousarray(columns[p]) for p in positions], axis=1)
-            v = np.empty(mat.shape[1], dtype=np.float64)  # Intentional float64: variances
-            _variance_matrix_njit(mat, mat[0].astype(np.float64), v)
-            out[positions] = v
+            # One contiguous row per column: a row-wise copy, where the (n, k) stack wrote with the row width as the stride (1.2 s for 1000 x 100000). Stacked in blocks of
+            # _BLOCK_BYTES like the device route: one stack of every loose column took 6.3 GB at 1000000 rows and tripped the free-memory guard of the 1000000 x 1000 fit.
+            n = int(columns[positions[0]].shape[0])
+            item = max(int(np.dtype(columns[p].dtype).itemsize) for p in positions)
+            col_block = max(1, _BLOCK_BYTES // max(1, n * item))
+            for j0 in range(0, len(positions), col_block):
+                part = list(positions[j0 : j0 + col_block])
+                mat_t = np.stack([np.ascontiguousarray(columns[p]) for p in part], axis=0)
+                v = np.empty(mat_t.shape[0], dtype=np.float64)  # Intentional float64: variances
+                _variance_rows_njit(mat_t, mat_t[:, 0].astype(np.float64), v)
+                out[part] = v
+                del mat_t
     return out
 
 
@@ -393,19 +561,37 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
 column_scan_device_chosen = ktc_device_chooser(__name__, "column_scan_backend", env="MLFRAME_COLUMN_SCAN_DEVICE", pairs=True)
 
 
+def _all_resident(columns: Sequence[np.ndarray], tags: "Sequence[Any] | None") -> bool:
+    """Whether the frame store already holds every column on the device (then the device scan reads them in place, nothing crosses the bus). The tuning entry times host columns that must be uploaded, so it
+    picks the host for such a call even where the scan of resident columns wins: 500 float32 columns of 30000 rows, 0.39 s on the host against 0.11 s on the device, same verdicts.
+    """
+    try:
+        dt = np.result_type(*[c.dtype for c in columns])
+        if dt not in (np.float32, np.float64):  # Intentional float64: the dtypes the device scan accepts
+            return False
+        return frame_columns(list(columns), dt, None if tags is None else list(tags), lookup_only=True) is not None
+    except Exception as exc:  # a failed lookup leaves the choice to the tuning entry
+        from mlframe.utils.log_throttle import log_throttle
+
+        log_throttle(logger, "column_scan.frame_store_lookup_failed", logging.WARNING, "frame-store lookup for the column scan failed (%s: %s); the tuning entry chooses", type(exc).__name__, exc)
+        return False
+
+
 def scan_columns(columns: Sequence[np.ndarray], tags: "Sequence[Any] | None" = None) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
     """``(all finite, minimum, maximum)`` of each column of ``columns`` (equal-length 1-D arrays), on the backend the tuning entry chooses; the device falls back to the host on any failure. ``tags`` (see
     :func:`frame_columns`) let the device read the columns of a subsample copy the frame store already holds."""
     if len(columns) == 0:
         z = np.empty(0)
         return np.empty(0, dtype=bool), z, z
-    if column_scan_device_chosen(int(columns[0].shape[0]), len(columns)):
+    if _all_resident(columns, tags) or column_scan_device_chosen(int(columns[0].shape[0]), len(columns)):
         try:
             return cast("tuple[np.ndarray, np.ndarray, np.ndarray]", _scan_device(columns, tags))
         except Exception as exc:  # no device / out of memory: the host scan answers
             from mlframe.utils.log_throttle import log_throttle
 
-            log_throttle(logger, "column_scan_device_failed", logging.WARNING, "device column scan failed (%s: %s); the host scan runs", type(exc).__name__, exc)
+            log_throttle(
+                logger, "column_scan_device_failed", logging.WARNING, "device column scan failed (%s: %s); the host scan runs", type(exc).__name__, exc
+            )
     return cast("tuple[np.ndarray, np.ndarray, np.ndarray]", _scan_host(columns))
 
 

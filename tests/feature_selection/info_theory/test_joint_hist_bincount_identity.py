@@ -1,10 +1,8 @@
 """Identity regression for the bincount joint-histogram build (CPX9).
 
-_mah / _pid_decomposition / _chao_shen replaced a pure-Python
-``joint[xb[i],yb[i]]+=1`` loop with ``np.bincount(...).reshape(...)``. Integer
-counts -> bit-identical joint table -> identical entropy/MI. This pins the
-raveled-bincount construction against the explicit double/triple loop for both
-2-D and 3-D cases, plus determinism of the public estimators.
+_mah / _pid_decomposition / _chao_shen replaced a pure-Python ``joint[xb[i],yb[i]]+=1`` loop with ``np.bincount(...).reshape(...)``. Integer counts ->
+bit-identical joint table -> identical entropy/MI. This pins the raveled-bincount construction against the explicit double/triple loop for both 2-D and 3-D
+cases, plus determinism of the public estimators.
 """
 
 from __future__ import annotations

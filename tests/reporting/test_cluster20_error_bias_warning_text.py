@@ -1,7 +1,6 @@
 """Cluster 20 regression: a feature that cannot be binned is reported as skipped, not as a fallback (audit 2026-11-20, finding 20-F32).
 
-The warning used to repeat copy-pasted fallback wording, which implied the feature was still drawn. The panel is now dropped, and the record
-says so.
+The warning used to repeat copy-pasted fallback wording, which implied the feature was still drawn. The panel is now dropped, and the record says so.
 """
 
 import logging

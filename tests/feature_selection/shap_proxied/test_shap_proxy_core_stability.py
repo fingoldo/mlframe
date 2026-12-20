@@ -18,9 +18,8 @@ from mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate._shap_prox
 class _GameEvaluator:
     """Minimal stand-in for ``_Evaluator``: wraps an explicit characteristic function v(C) as a loss oracle.
 
-    ``loss(idx) = -v(idx)`` so ``least_core_allocation``'s ``L_ref - loss`` construction recovers v
-    directly (``L_ref`` = the worst singleton's loss = ``-min(v({i}))`` = 0 whenever every singleton
-    has v=0, which holds for every textbook game below).
+    ``loss(idx) = -v(idx)`` so ``least_core_allocation``'s ``L_ref - loss`` construction recovers v directly (``L_ref`` = the worst singleton's loss =
+    ``-min(v({i}))`` = 0 whenever every singleton has v=0, which holds for every textbook game below).
     """
 
     def __init__(self, v: dict):
@@ -35,9 +34,8 @@ class _GameEvaluator:
 def _gloves_game() -> _GameEvaluator:
     """Classic 3-player glove game: player 0 owns 1 LEFT glove, players 1/2 each own a RIGHT glove.
 
-    v(C) = 1 iff C contains player 0 AND at least one of {1, 2}, else 0. The known analytic core is
-    the single point x = (1, 0, 0): left gloves are scarce (only 1 vs 2 right gloves), so the entire
-    surplus accrues to the scarce side and eps* = 0 (the core is nonempty for this convex-like game).
+    v(C) = 1 iff C contains player 0 AND at least one of {1, 2}, else 0. The known analytic core is the single point x = (1, 0, 0): left gloves are scarce (only 1
+    vs 2 right gloves), so the entire surplus accrues to the scarce side and eps* = 0 (the core is nonempty for this convex-like game).
     """
     v = {}
     for c in [(0,), (1,), (2,), (0, 1), (0, 2), (1, 2), (0, 1, 2)]:
@@ -54,8 +52,7 @@ def _dummy_player_game() -> _GameEvaluator:
 
 
 def test_gloves_game_core_recovers_analytic_solution_exhaustive():
-    """The known-analytic 3-player glove game core (all credit to the scarce left-glove owner) is
-    recovered within 1e-6 using EXHAUSTIVE coalition enumeration."""
+    """The known-analytic 3-player glove game core (all credit to the scarce left-glove owner) is recovered within 1e-6 using EXHAUSTIVE coalition enumeration."""
     ev = _gloves_game()
     rng = np.random.default_rng(0)
     x, eps_star, info = least_core_allocation(ev, (0, 1, 2), rng=rng, exhaustive=True)
@@ -65,8 +62,7 @@ def test_gloves_game_core_recovers_analytic_solution_exhaustive():
 
 
 def test_gloves_game_eps_star_zero_for_convex_game():
-    """eps* == 0 confirms the sampled-coalition LP found a point IN the (nonempty) core, not merely
-    an approximate least-core relaxation."""
+    """eps* == 0 confirms the sampled-coalition LP found a point IN the (nonempty) core, not merely an approximate least-core relaxation."""
     ev = _gloves_game()
     rng = np.random.default_rng(0)
     _, eps_star, _ = least_core_allocation(ev, (0, 1, 2), rng=rng, exhaustive=True)
@@ -104,12 +100,10 @@ def test_least_core_allocation_single_player_trivial():
 def test_least_core_allocation_infeasible_lp_reports_status(monkeypatch):
     """LP-solver failure is handled gracefully, not a silent crash or a fabricated 'optimal' result.
 
-    By construction ``v(C) = max(0, L_ref - loss(C)) >= 0`` and ``eps`` is unrestricted above, so the
-    sampled-coalition LP as formulated is always feasible (any coalition deficit can be absorbed by a
-    large-enough eps) -- genuine infeasibility only arises from numerical degeneracy inside HiGHS, not
-    from the game's characteristic function. This test exercises the failure-handling BRANCH directly
-    by monkeypatching ``linprog`` to report failure, proving ``least_core_allocation`` degrades to the
-    documented equal-split-with-eps=+inf sentinel instead of raising or fabricating a false 'optimal'."""
+    By construction ``v(C) = max(0, L_ref - loss(C)) >= 0`` and ``eps`` is unrestricted above, so the sampled-coalition LP as formulated is always feasible (any
+    coalition deficit can be absorbed by a large-enough eps) -- genuine infeasibility only arises from numerical degeneracy inside HiGHS, not from the game's
+    characteristic function. This test exercises the failure-handling BRANCH directly by monkeypatching ``linprog`` to report failure, proving
+    ``least_core_allocation`` degrades to the documented equal-split-with-eps=+inf sentinel instead of raising or fabricating a false 'optimal'."""
     import mlframe.feature_selection.shap_proxied_fs._shap_proxy_revalidate._shap_proxy_core_stability as mod
 
     class _FailedResult:

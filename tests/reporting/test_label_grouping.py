@@ -1,8 +1,7 @@
 """``values[labels == lab]`` in a loop over labels is O(n x groups) for an O(n) answer.
 
-The trap is the same one the multiclass subsample hit: the obvious replacement is SLOWER. A stable argsort
-over string labels costs more than the masks it replaces -- measured at 2M rows and 4 splits, 1219ms
-grouped against 711ms masked. Factorising to small integer codes first is what makes it a win, because
+The trap is the same one the multiclass subsample hit: the obvious replacement is SLOWER. A stable argsort over string labels costs more than the masks it
+replaces -- measured at 2M rows and 4 splits, 1219ms grouped against 711ms masked. Factorising to small integer codes first is what makes it a win, because
 numpy radix-sorts narrow integers.
 """
 
@@ -84,10 +83,9 @@ def test_the_codes_are_narrowed_so_the_sort_can_be_a_radix_sort():
 def test_the_splits_helper_makes_one_pass_regardless_of_label_count():
     """The property, counted rather than timed.
 
-    A wall-clock comparison against the masked form fails under ``-n 4``, where the two implementations
-    contend for the same cores -- and a benchmark that needs a quiet machine does not belong in a suite
-    that runs parallel. What the fix actually changed is the number of full-length passes: one grouped
-    sort instead of one boolean mask per label. That is observable directly and is not a timing question.
+    A wall-clock comparison against the masked form fails under ``-n 4``, where the two implementations contend for the same cores -- and a benchmark that needs a
+    quiet machine does not belong in a suite that runs parallel. What the fix actually changed is the number of full-length passes: one grouped sort instead of one
+    boolean mask per label. That is observable directly and is not a timing question.
     """
     import mlframe.reporting.charts._grouping as grouping
 

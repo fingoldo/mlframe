@@ -37,10 +37,9 @@ def test_assign_classes_njit_bit_identical_to_python_loop():
 
 
 def test_assign_classes_fallthrough_row_gets_last_class_not_garbage():
-    """A row whose cumulative predictor total never exceeds the draw (float32 rounding, or a degenerate
-    all-zero row) must fall back to the last class. Pre-fix the loop left ``out[i]`` holding uninitialized
-    np.empty garbage for exactly these rows. ``out`` is seeded with an out-of-range sentinel so a skipped
-    assignment is caught instead of coincidentally matching a valid label."""
+    """A row whose cumulative predictor total never exceeds the draw (float32 rounding, or a degenerate all-zero row) must fall back to the last class. Pre-fix the
+    loop left ``out[i]`` holding uninitialized np.empty garbage for exactly these rows. ``out`` is seeded with an out-of-range sentinel so a skipped assignment is
+    caught instead of coincidentally matching a valid label."""
     n_classes = 3
     predictors = np.array(
         [

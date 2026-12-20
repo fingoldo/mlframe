@@ -1,7 +1,6 @@
 """iter75 e2e A/B: full kfold_target_encode_fit + apply at n=200k.
 
-OLD side monkeypatches the pre-fix per-row _column_to_str into the live module;
-NEW side restores the shipped per-unique factorize path. Paired interleaved.
+OLD side monkeypatches the pre-fix per-row _column_to_str into the live module; NEW side restores the shipped per-unique factorize path. Paired interleaved.
 """
 import time
 

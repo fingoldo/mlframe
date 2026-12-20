@@ -1,14 +1,12 @@
 """Pickle round-trip -> re-fit -> transform coverage for MRMR.
 
-Gap addressed: the sibling ``test_setstate_legacy_pickle_refit.py`` drives ``__setstate__``
-with a hand-stripped state dict. This file exercises the REAL ``pickle.dumps``/``loads``
-path end-to-end: a fitted estimator survives a pickle round-trip with its support and
-transform output intact, then can be RE-FIT and transformed again without crashing.
+Gap addressed: the sibling ``test_setstate_legacy_pickle_refit.py`` drives ``__setstate__`` with a hand-stripped state dict. This file exercises the REAL
+``pickle.dumps``/``loads`` path end-to-end: a fitted estimator survives a pickle round-trip with its support and transform output intact, then can be RE-FIT and
+transformed again without crashing.
 
-It also pins the legacy-override contract through the genuine pickle protocol: a pickle
-whose state is missing assorted ctor params (simulating an OLD pickle predating those
-params) must re-fit cleanly AND keep the documented legacy override value
-(``mrmr_identity_cache_ycorr_threshold`` -> 0.0, NOT the live ctor default 0.5).
+It also pins the legacy-override contract through the genuine pickle protocol: a pickle whose state is missing assorted ctor params (simulating an OLD pickle
+predating those params) must re-fit cleanly AND keep the documented legacy override value (``mrmr_identity_cache_ycorr_threshold`` -> 0.0, NOT the live ctor
+default 0.5).
 """
 
 from __future__ import annotations
@@ -69,10 +67,9 @@ def test_pickle_then_refit_then_transform():
 
 
 def test_pickle_state_missing_params_refits_and_keeps_legacy_override():
-    """Simulate an OLD pickle: drop assorted ctor params from the pickled state, restore
-    via the genuine pickle/__setstate__ path, then RE-FIT. The estimator must (a) not
-    crash on a bare ``self.<param>`` read, and (b) keep the documented legacy override
-    ``mrmr_identity_cache_ycorr_threshold == 0.0`` (NOT the live ctor default 0.5)."""
+    """Simulate an OLD pickle: drop assorted ctor params from the pickled state, restore via the genuine pickle/__setstate__ path, then RE-FIT. The estimator must (a)
+    not crash on a bare ``self.<param>`` read, and (b) keep the documented legacy override ``mrmr_identity_cache_ycorr_threshold == 0.0`` (NOT the live ctor default
+    0.5)."""
     X, y = _data(seed=4)
     MRMR._FIT_CACHE.clear()
     m = _fast(random_seed=3).fit(X, y)

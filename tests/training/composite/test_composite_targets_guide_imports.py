@@ -1,9 +1,7 @@
 """Import-only sensor for ``docs/composite_targets_guide.md``.
 
-Pins every public symbol the guide references so the guide cannot silently
-rot when the composite-targets public surface is renamed / moved. Import-only
-by design: it asserts the documented names resolve and that the dotted modules
-the guide imports from smoke-import cleanly.
+Pins every public symbol the guide references so the guide cannot silently rot when the composite-targets public surface is renamed / moved. Import-only by
+design: it asserts the documented names resolve and that the dotted modules the guide imports from smoke-import cleanly.
 """
 
 from __future__ import annotations

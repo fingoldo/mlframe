@@ -1,9 +1,8 @@
 """Regression test: the BorutaShap shadow kernel is UNBIASED on tied / discrete columns.
 
-The shipped shadow kernel is a value-PERMUTATION (``_rng.permutation`` per column). Permuting a column's existing
-values reproduces its value-multiset EXACTLY, so on a discrete / heavily-tied column the shadow's marginal
-distribution is identical to the real column's and its mutual information with a random target is unbiased (only the
-row alignment is destroyed). This is the property the shadow gate relies on to discriminate real vs random fairly.
+The shipped shadow kernel is a value-PERMUTATION (``_rng.permutation`` per column). Permuting a column's existing values reproduces its value-multiset EXACTLY,
+so on a discrete / heavily-tied column the shadow's marginal distribution is identical to the real column's and its mutual information with a random target is
+unbiased (only the row alignment is destroyed). This is the property the shadow gate relies on to discriminate real vs random fairly.
 
 A rank/argsort-based shadow (a tempting "fast path") breaks ties POSITIONALLY: equal values get distinct ranks in
 input order, so the shuffled column no longer matches the original multiset and its shadow importance is biased LOW on

@@ -2,18 +2,11 @@
 
 Locks the contracts iter73 ships:
 
-  * Parity: at width >= bitmap_min_features the bitmap kernel
-    (``_shap_proxy_cluster_su_bitmap.pairwise_su_edges_bitmap``) returns
-    cluster labels identical to the scalar prange kernel
-    (``_shap_proxy_cluster_su._pairwise_su_edges``) bit-identically. SU
-    computation is the same formula; only the joint-count path differs.
-  * Edge agreement: the upper-triangle flag matrix is identical (stronger
-    than label parity; protects against threshold-tie reorderings).
-  * Speedup: at width >= 1000 with realistic bin counts the bitmap kernel
-    is at least 2x faster than ``use_bitmap=False``. Skipped on single-core.
-  * Dispatch boundaries: n_bins > bitmap_max_n_bins falls back to scalar;
-    width < bitmap_min_features falls back; ``use_bitmap=False`` always
-    routes scalar.
+  * Parity: at width >= bitmap_min_features the bitmap kernel (``_shap_proxy_cluster_su_bitmap.pairwise_su_edges_bitmap``) returns cluster labels identical to the
+    scalar prange kernel (``_shap_proxy_cluster_su._pairwise_su_edges``) bit-identically. SU computation is the same formula; only the joint-count path differs.
+  * Edge agreement: the upper-triangle flag matrix is identical (stronger than label parity; protects against threshold-tie reorderings).
+  * Speedup: at width >= 1000 with realistic bin counts the bitmap kernel is at least 2x faster than ``use_bitmap=False``. Skipped on single-core.
+  * Dispatch boundaries: n_bins > bitmap_max_n_bins falls back to scalar; width < bitmap_min_features falls back; ``use_bitmap=False`` always routes scalar.
 """
 
 from __future__ import annotations
@@ -48,8 +41,7 @@ def _quantile_bin(col: np.ndarray, n_bins: int) -> np.ndarray:
 
 
 def _build_synthetic_bins(n_samples: int, n_features: int, n_bins: int, seed: int):
-    """Mirror the layout used in test_shap_proxy_cluster_su_parallel.py so the
-    speedup numbers are comparable across iters."""
+    """Mirror the layout used in test_shap_proxy_cluster_su_parallel.py so the speedup numbers are comparable across iters."""
     rng = np.random.default_rng(seed)
     n_blocks = max(1, n_features // 6)
     blocks = []
@@ -85,8 +77,7 @@ def test_bitmap_vs_scalar_flag_parity_small():
 
 
 def test_bitmap_vs_scalar_cluster_labels_identical():
-    """Through the public ``cluster_correlated_features_su`` dispatcher the
-    cluster labels match bit-for-bit between the two CPU kernels."""
+    """Through the public ``cluster_correlated_features_su`` dispatcher the cluster labels match bit-for-bit between the two CPU kernels."""
     bins, names = _build_synthetic_bins(n_samples=1200, n_features=220, n_bins=10, seed=11)
     scalar = cluster_correlated_features_su(
         bins,
@@ -109,8 +100,7 @@ def test_bitmap_vs_scalar_cluster_labels_identical():
 
 
 def test_bitmap_with_constant_columns():
-    """Constant columns must remain singletons under the bitmap path too
-    (constant_mask routes them out before the popcount loop)."""
+    """Constant columns must remain singletons under the bitmap path too (constant_mask routes them out before the popcount loop)."""
     rng = np.random.default_rng(7)
     n_samples = 500
     arrays = []
@@ -144,20 +134,14 @@ def test_bitmap_with_constant_columns():
 
 @skip_under_numba_disabled_jit
 def test_bitmap_speedup_at_width1000_nbins8():
-    """At width=1000 / n_samples=1500 / n_bins=8 the bitmap kernel is at
-    least 1.5x faster than the scalar kernel.
+    """At width=1000 / n_samples=1500 / n_bins=8 the bitmap kernel is at least 1.5x faster than the scalar kernel.
 
-    iter73 bench shows the n_bins^2 / 64-popcount scaling crosses 2x at
-    n_bins ~ 8 on x86-64 / 8 threads (n_bins=4: 6x; n_bins=8: ~2x;
-    n_bins=10: ~1.5x; n_bins=16: break-even). The test pins n_bins=8 because
-    n_bins=10 is the iter71-bench reference, but the bitmap path only wins
-    decisively below n_bins=10 - hence the dispatch ceiling of 12 in
-    ``_resolve_bitmap_max_n_bins`` and the 1.5x assertion here (safety
-    margin against noise on busy CI nodes; observed median 1.9x).
+    iter73 bench shows the n_bins^2 / 64-popcount scaling crosses 2x at n_bins ~ 8 on x86-64 / 8 threads (n_bins=4: 6x; n_bins=8: ~2x; n_bins=10: ~1.5x; n_bins=16:
+    break-even). The test pins n_bins=8 because n_bins=10 is the iter71-bench reference, but the bitmap path only wins decisively below n_bins=10 - hence the
+    dispatch ceiling of 12 in ``_resolve_bitmap_max_n_bins`` and the 1.5x assertion here (safety margin against noise on busy CI nodes; observed median 1.9x).
 
-    Skipped on single-thread runtimes (CI boxes, OMP_NUM_THREADS=1) since
-    both kernels parallel-prange over features and the comparison is only
-    meaningful when both have threads to amortize.
+    Skipped on single-thread runtimes (CI boxes, OMP_NUM_THREADS=1) since both kernels parallel-prange over features and the comparison is only meaningful when both
+    have threads to amortize.
     """
     import numba
 
@@ -184,11 +168,9 @@ def test_bitmap_speedup_at_width1000_nbins8():
         bitmap_min_features=10,
     )
 
-    # PAIRED / INTERLEAVED A/B (project methodology): time scalar and bitmap back-to-back
-    # within each trial, so transient shared-machine load (parallel agents, other suites)
-    # lands on BOTH kernels equally and cancels in the per-trial ratio. The prior sequential
-    # "best-of-3 scalar then best-of-3 bitmap" form was fragile: a load spike arriving during
-    # only the bitmap phase made bitmap look 2x slower even though it wins when measured paired.
+    # PAIRED / INTERLEAVED A/B (project methodology): time scalar and bitmap back-to-back within each trial, so transient shared-machine load (parallel agents, other
+    # suites) lands on BOTH kernels equally and cancels in the per-trial ratio. The prior sequential "best-of-3 scalar then best-of-3 bitmap" form was fragile: a load
+    # spike arriving during only the bitmap phase made bitmap look 2x slower even though it wins when measured paired.
     n_trials = 9
     ratios = []
     wins = 0
@@ -224,13 +206,11 @@ def test_bitmap_speedup_at_width1000_nbins8():
     # bit-identical cluster labels. This is the load-independent regression sensor.
     assert np.array_equal(scalar, bitmap), "labels diverge between kernels"
 
-    # Wall-clock: the bitmap popcount path must WIN over the scalar prange kernel. The absolute
-    # margin is hardware-relative -- ~1.9x on 8 threads (iter73 bench), compressing toward ~1.05-1.3x
-    # on many-core boxes where the scalar prange kernel scales its O(n_samples) work across more cores.
+    # Wall-clock: the bitmap popcount path must WIN over the scalar prange kernel. The absolute margin is hardware-relative -- ~1.9x on 8 threads (iter73 bench),
+    # compressing toward ~1.05-1.3x on many-core boxes where the scalar prange kernel scales its O(n_samples) work across more cores.
     # With paired/interleaved timing the load-noise cancels, so we assert the load-independent signal:
-    # bitmap wins the strict majority of paired trials AND the median paired ratio is >= 1.0. A real
-    # regression (bitmap broken / slower) drops median toward ~0.5 and wins to ~0, tripping both gates;
-    # the >=1.5x uncontended structural target stays pinned in the dedicated bench.
+    # bitmap wins the strict majority of paired trials AND the median paired ratio is >= 1.0. A real regression (bitmap broken / slower) drops median toward ~0.5 and
+    # wins to ~0, tripping both gates; the >=1.5x uncontended structural target stays pinned in the dedicated bench.
     assert wins >= (n_trials // 2 + 1) and median_ratio >= 1.0, (
         f"bitmap kernel not faster than scalar at width=1000 / n_bins=8: "
         f"median paired ratio={median_ratio:.2f}x, bitmap won {wins}/{n_trials} paired trials "
@@ -239,12 +219,10 @@ def test_bitmap_speedup_at_width1000_nbins8():
 
 
 def test_dispatch_falls_back_when_n_bins_exceeds_cap():
-    """``should_route_bitmap`` must reject ``max_n_bins > bitmap_max_n_bins`` so
-    the dispatcher silently routes the scalar kernel (the n_bins^2 popcount
-    work overwhelms the SIMD throughput advantage at large bin counts).
+    """``should_route_bitmap`` must reject ``max_n_bins > bitmap_max_n_bins`` so the dispatcher silently routes the scalar kernel (the n_bins^2 popcount work
+    overwhelms the SIMD throughput advantage at large bin counts).
 
-    Default cap is 12 (calibrated per iter73 bench - above this the bitmap
-    kernel either matches or regresses against scalar).
+    Default cap is 12 (calibrated per iter73 bench - above this the bitmap kernel either matches or regresses against scalar).
     """
     assert should_route_bitmap(
         n_features=500,
@@ -313,8 +291,7 @@ def test_dispatch_memory_cap_falls_back():
 
 
 def test_use_bitmap_false_forces_scalar_path():
-    """``use_bitmap=False`` must always route the scalar kernel even at
-    width / n_bins where the gates would pass."""
+    """``use_bitmap=False`` must always route the scalar kernel even at width / n_bins where the gates would pass."""
     bins, names = _build_synthetic_bins(n_samples=1000, n_features=250, n_bins=8, seed=5)
     scalar = cluster_correlated_features_su(
         bins,

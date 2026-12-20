@@ -7,6 +7,7 @@ back to one launch set per column. Every column's CMI is independent of the othe
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from mlframe.feature_selection.filters import _fe_batched_mi_blocks as blocks
 from mlframe.feature_selection.filters import _mi_greedy_cmi_fe_steps as steps
@@ -48,3 +49,25 @@ def test_a_block_that_never_fits_still_falls_back_to_none(monkeypatch):
     monkeypatch.setattr(blocks, "batched_cmi_gpu", _fake_cmi(1, []))
     mat = np.random.default_rng(1).integers(0, 10, size=(50, 8)).astype(np.uint8)
     assert gate._cmi_gate_scores_batched(mat, np.zeros(50, dtype=np.int64), np.zeros(50, dtype=np.int64)) is None
+
+
+def test_the_swept_candidate_batch_crossover_routes_the_block_to_the_device_without_strict(monkeypatch):
+    """With STRICT off but the candidate-batch crossover choosing the device, the block is scored in one batched pass; when it chooses the host the answer is ``None``."""
+    monkeypatch.setattr(steps, "_cmi_gpu_enabled", lambda **_k: False)
+    calls: list = []
+    monkeypatch.setattr(blocks, "batched_cmi_gpu", _fake_cmi(100, calls))
+    mat = np.random.default_rng(2).integers(0, 10, size=(50, 6)).astype(np.uint8)
+    y = np.zeros(50, dtype=np.int64)
+    monkeypatch.setattr(steps, "_cmi_candidate_batch_on_device", lambda **_k: True)
+    got = gate._cmi_gate_scores_batched(mat, y, y)
+    assert got is not None and calls == [6]
+    monkeypatch.setattr(steps, "_cmi_candidate_batch_on_device", lambda **_k: False)
+    assert gate._cmi_gate_scores_batched(mat, y, y) is None
+
+
+@pytest.mark.parametrize("strict,swept", [(True, False), (False, True), (True, True), (False, False)])
+def test_candidate_batch_gate_is_strict_or_the_swept_crossover(monkeypatch, strict, swept):
+    """``_cmi_candidates_on_device`` is true when STRICT holds or the swept crossover chooses the device, and false only when both decline."""
+    monkeypatch.setattr(steps, "_cmi_gpu_enabled", lambda **_k: strict)
+    monkeypatch.setattr(steps, "_cmi_candidate_batch_on_device", lambda **_k: swept)
+    assert steps._cmi_candidates_on_device(n=50000, p=100) is (strict or swept)

@@ -1,30 +1,23 @@
 """Regression: ``_engineered_continuous_`` fit-time scratch is pruned after each FE round.
 
-Pre-fix, ``self._engineered_continuous_[col]`` (a full-length float64 array per engineered column,
-written in ``_step_score.py``) accumulated across EVERY FE round and was freed only ONCE at fit end
-(``_fit_impl_core.py``, "FIT-TIME SCRATCH" delete). On a multi-round fit where most of a round's
-engineered candidates do NOT survive the next mRMR redundancy screen, this held onto n_rows*8 bytes
-per rejected candidate for the rest of the fit -- unbounded growth proportional to the TOTAL number
-of engineered candidates ever produced, not the number actually still reachable.
+Pre-fix, ``self._engineered_continuous_[col]`` (a full-length float64 array per engineered column, written in ``_step_score.py``) accumulated across EVERY FE
+round and was freed only ONCE at fit end (``_fit_impl_core.py``, "FIT-TIME SCRATCH" delete). On a multi-round fit where most of a round's engineered candidates
+do NOT survive the next mRMR redundancy screen, this held onto n_rows*8 bytes per rejected candidate for the rest of the fit -- unbounded growth proportional to
+the TOTAL number of engineered candidates ever produced, not the number actually still reachable.
 
-The fix prunes ``_engineered_continuous_`` right after each round's ``screen_predictors`` redundancy
-filter finalises ``selected_vars``, dropping entries for engineered columns that did not survive (see
-``_prune_engineered_continuous_store`` in ``_mrmr_fit_impl/_helpers.py`` for the safety argument: the
-FE operand pool only widens beyond ``selected_vars`` on the very first FE step, before any engineered
-column exists, so a column absent from a fresh ``selected_vars`` can never be read as an operand again).
+The fix prunes ``_engineered_continuous_`` right after each round's ``screen_predictors`` redundancy filter finalises ``selected_vars``, dropping entries for
+engineered columns that did not survive (see ``_prune_engineered_continuous_store`` in ``_mrmr_fit_impl/_helpers.py`` for the safety argument: the FE operand
+pool only widens beyond ``selected_vars`` on the very first FE step, before any engineered column exists, so a column absent from a fresh ``selected_vars`` can
+never be read as an operand again).
 
-TEST STRATEGY NOTE: an end-to-end MRMR.fit on small synthetic fixtures (n<=5000, up to 10 candidate
-pairs, fe_max_steps up to 3) was probed empirically and consistently showed screen_predictors's
-forward-selection re-screen KEEPING every just-engineered candidate (0 drops) -- its stopping
-criterion is lenient enough that a handful of genuinely-distinct nonlinear candidates each still
-clear the incremental-gain bar. Production-scale fits (hundreds of engineered candidates, many
-genuinely near-duplicate/redundant) are where real drops occur; that scale is not practical for a
-fast unit test. So this module proves the fix two ways: (1) DIRECT, deterministic tests of
-``_prune_engineered_continuous_store`` against controlled before/after states (the primary proof the
-memory win is real and correctly scoped), and (2) an END-TO-END wiring test on a real multi-round FE
-fit proving the hook fires with the real ``(cols, selected_vars)`` shapes without crashing, and that
-final selection is BYTE-IDENTICAL to a baseline run with pruning forced to a no-op (the safety proof
-that matters regardless of whether any given fit happens to trigger a drop).
+TEST STRATEGY NOTE: an end-to-end MRMR.fit on small synthetic fixtures (n<=5000, up to 10 candidate pairs, fe_max_steps up to 3) was probed empirically and
+consistently showed screen_predictors's forward-selection re-screen KEEPING every just-engineered candidate (0 drops) -- its stopping criterion is lenient
+enough that a handful of genuinely-distinct nonlinear candidates each still clear the incremental-gain bar. Production-scale fits (hundreds of engineered
+candidates, many genuinely near-duplicate/redundant) are where real drops occur; that scale is not practical for a fast unit test. So this module proves the fix
+two ways: (1) DIRECT, deterministic tests of ``_prune_engineered_continuous_store`` against controlled before/after states (the primary proof the memory win is
+real and correctly scoped), and (2) an END-TO-END wiring test on a real multi-round FE fit proving the hook fires with the real ``(cols, selected_vars)`` shapes
+without crashing, and that final selection is BYTE-IDENTICAL to a baseline run with pruning forced to a no-op (the safety proof that matters regardless of
+whether any given fit happens to trigger a drop).
 """
 
 from __future__ import annotations
@@ -103,10 +96,9 @@ def test_prune_is_noop_on_empty_or_absent_store():
 
 
 def test_prune_bounds_peak_store_size_across_simulated_rounds():
-    """Simulates the accumulate-then-prune pattern across several FE rounds: without pruning the
-    store would grow monotonically (total candidates ever seen); with pruning it stays bounded by
-    the number of CURRENTLY-reachable engineered columns. This is the direct proof of the memory win
-    the audit finding targets, independent of whether any single real fit happens to trigger a drop."""
+    """Simulates the accumulate-then-prune pattern across several FE rounds: without pruning the store would grow monotonically (total candidates ever seen); with
+    pruning it stays bounded by the number of CURRENTLY-reachable engineered columns. This is the direct proof of the memory win the audit finding targets,
+    independent of whether any single real fit happens to trigger a drop."""
     n = 300
     cols = ["raw_a", "raw_b"]
     store: dict = {}
@@ -144,10 +136,8 @@ def test_prune_bounds_peak_store_size_across_simulated_rounds():
 
 
 def _canonical_composite_fixture(seed: int = 0, n: int = 3000):
-    """The proven canonical fixture from test_mrmr_fe_composite_feedforward.py: y = a**2/b + f/5 +
-    log(c)*sin(d). Reliably engineers multiple pair candidates (+ a within-step additive-fusion
-    composite) in round 1, giving the confirm-rescreen a non-empty ``_engineered_continuous_`` to
-    prune against."""
+    """The proven canonical fixture from test_mrmr_fe_composite_feedforward.py: y = a**2/b + f/5 + log(c)*sin(d). Reliably engineers multiple pair candidates (+ a
+    within-step additive-fusion composite) in round 1, giving the confirm-rescreen a non-empty ``_engineered_continuous_`` to prune against."""
     rng = np.random.default_rng(seed)
     a = rng.random(n)
     b = rng.random(n)

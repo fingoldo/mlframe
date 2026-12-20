@@ -1,9 +1,8 @@
 """PySR symbolic-regression stage of ``apply_preprocessing_extensions``.
 
-Carved out of ``_pipeline_extensions`` (which had grown past the 1000-LOC house limit) and re-imported
-there, so ``from ._pipeline_extensions import _apply_pysr_fe`` and every existing call site keep resolving.
-This stage is fully optional -- it only runs when ``PreprocessingExtensionsConfig.pysr_enabled`` is set --
-which makes it the natural seam: nothing else in the parent module depends on it.
+Carved out of ``_pipeline_extensions`` (which had grown past the 1000-LOC house limit) and re-imported there, so ``from ._pipeline_extensions import
+_apply_pysr_fe`` and every existing call site keep resolving. This stage is fully optional -- it only runs when ``PreprocessingExtensionsConfig.pysr_enabled``
+is set -- which makes it the natural seam: nothing else in the parent module depends on it.
 """
 from __future__ import annotations
 
@@ -29,10 +28,9 @@ def _operator_name(op) -> str:
 def _prune_preset_operator_maps(merged_params: dict, user_params: dict) -> None:
     """Drop preset ``complexity_of_operators`` / ``nested_constraints`` entries for operators absent from the final lists.
 
-    The operator preset supplies both the operator lists and these per-operator maps. A caller who overrides
-    ``binary_operators`` / ``unary_operators`` through ``pysr_params`` (e.g. ``["square"]``) kept the preset's maps
-    keyed on ``safe_log`` / ``exp`` / ..., which PySR rejects at fit; the fit exception was caught as best-effort and
-    the step silently added no columns. Maps the caller passed explicitly are left untouched.
+    The operator preset supplies both the operator lists and these per-operator maps. A caller who overrides ``binary_operators`` / ``unary_operators`` through
+    ``pysr_params`` (e.g. ``["square"]``) kept the preset's maps keyed on ``safe_log`` / ``exp`` / ..., which PySR rejects at fit; the fit exception was caught as
+    best-effort and the step silently added no columns. Maps the caller passed explicitly are left untouched.
     """
     ops = {_operator_name(o) for o in (merged_params.get("binary_operators") or [])}
     ops |= {_operator_name(o) for o in (merged_params.get("unary_operators") or [])}
@@ -59,9 +57,8 @@ def _labelled_fit_view(train_df: pd.DataFrame, y_train: Any) -> "tuple[pd.DataFr
 
 def _build_pysr_params(config: "PreprocessingExtensionsConfig", pysr_params: dict) -> dict:
     """Merge the operator preset, in-suite defaults, typed config knobs and ``pysr_params`` into the final PySR kwargs."""
-    # Operator preset (minimal / standard / physics) -- standard is the in-suite default. The preset
-    # supplies binary_operators, unary_operators, complexity_of_operators, nested_constraints, and
-    # extra_sympy_mappings; the raw pysr_params dict can still override any individual key.
+    # Operator preset (minimal / standard / physics) -- standard is the in-suite default. The preset supplies binary_operators, unary_operators,
+    # complexity_of_operators, nested_constraints, and extra_sympy_mappings; the raw pysr_params dict can still override any individual key.
     from mlframe.feature_engineering.pysr_operators import get_preset_kwargs
     # Explicit None-check rather than ``or "standard"``: the latter would silently rewrite ``pysr_operator_preset=""`` (a config-fixture mistake) to "standard" and mask the typo. Same class of bug as the prior ``or 42`` rewrite for ``random_state=0`` in _phase_composite_discovery.
     _preset_raw = getattr(config, "pysr_operator_preset", None)
@@ -70,21 +67,18 @@ def _build_pysr_params(config: "PreprocessingExtensionsConfig", pysr_params: dic
 
     # Defaults tuned for the in-suite path. Key knobs (rationales in docs/pysr_fe_upgrade_research.md):
     # - Multithreading auto-on via PYTHON_JULIACALL_THREADS + JULIA_NUM_THREADS env set at module import.
-    # - batching=True, batch_size=10000 -- each GA iter samples 10K rows from the pool, bounded per-iter
-    #   cost regardless of pool size.
+    # - batching=True, batch_size=10000 -- each GA iter samples 10K rows from the pool, bounded per-iter cost regardless of pool size.
     # - precision=32 -- f32 SIMD eval ~2x faster than f64; f16 is broken on Julia 1.10 under turbo=True.
     # - turbo=True, bumper=True -- SIMD + bumper-allocator.
     # - update=False, progress=False -- skip Julia registry probe + Jupyter progress in embedded use.
     # - parsimony=1e-4 + weight_optimize=0.001 -- tuning-guide recommended for ncycles_per_iteration=380.
     # - maxsize=20 + maxdepth=5 -- tabular FE doesn't need 30-node 30-deep trees; smaller = faster eval.
-    # - populations capped at min(15, ncpu//3) -- tuning-guide says 3*ncpu but PySR + juliacall on
-    #   Windows OOMs at 24 populations on machines with already-committed RAM (e.g. notebook with 10GB
-    #   df loaded). Cap conservatively; users with idle workstations can override via pysr_params.
+    # - populations capped at min(15, ncpu//3) -- tuning-guide says 3*ncpu but PySR + juliacall on Windows OOMs at 24 populations on machines with already-committed
+    #   RAM (e.g. notebook with 10GB df loaded). Cap conservatively; users with idle workstations can override via pysr_params.
     # - tournament_selection_n=15 -- matches PySR master; weaker tournament loses good equations.
-    # - heap_size_hint_in_bytes=256MB -- LOWER means MORE-frequent GC = lower peak memory. Setting hint
-    #   too high (RAM/10 ~= 1.6GB on 16GB box) defers GC and triggers Julia "malloc: Not enough space"
-    #   SIGABRT under populations>=10 on Windows. 256MB is the smallest value that doesn't cripple GA
-    #   throughput per gh discussion #441.
+    # - heap_size_hint_in_bytes=256MB -- LOWER means MORE-frequent GC = lower peak memory. Setting hint too high (RAM/10 ~= 1.6GB on 16GB box) defers GC and triggers
+    #   Julia "malloc: Not enough space" SIGABRT under populations>=10 on Windows. 256MB is the smallest value that doesn't cripple GA throughput per gh discussion
+    #   #441.
     _ncpu_local = os.cpu_count() or 4
     defaults = dict(
         niterations=400,
@@ -150,9 +144,8 @@ def _add_pysr_equation_columns(
     # Equation-string column lives under several possible names depending on the PySR version (``equation``, ``sympy_format``, ``lambda_format``); fall back to the row repr if none are present so the hash still has a deterministic basis.
     _eq_col = next((c for c in ("equation", "sympy_format", "lambda_format") if c in eq_df.columns), None)
     for idx in eq_df.index:
-        # Compute equation_str / col_name outside the predict try so any failure during
-        # name construction itself surfaces (it's pure computation; if it raises it's a
-        # real bug not a per-equation skip).
+        # Compute equation_str / col_name outside the predict try so any failure during name construction itself surfaces (it's pure computation; if it raises it's a real
+        # bug not a per-equation skip).
         if _eq_col is not None:
             equation_str = str(eq_df.loc[idx, _eq_col])
         else:
@@ -160,20 +153,15 @@ def _add_pysr_equation_columns(
         hash8 = hashlib.blake2b(equation_str.encode("utf-8"), digest_size=4).hexdigest()
         col_name = f"pysr__{hash8}__{pysr_random_state}"
         if col_name in train_df.columns:
-            # Same equation rediscovered in this seed -- the column already carries the
-            # same values, skip recompute.
+            # Same equation rediscovered in this seed -- the column already carries the same values, skip recompute.
             if out_equations is not None:
                 out_equations[col_name] = equation_str
             _col_to_index[col_name] = int(idx)
             continue
-        # Per-equation try wraps all three predict-and-assign calls. Pre-fix bare
-        # ``except: continue`` left schema drift when predict succeeded on train but
-        # raised on val (e.g. odd dtype quirk, single edge value): train_df kept the
-        # column, val_df / test_df didn't, and downstream fit raised a cryptic
-        # feature-count mismatch with no log line. Now: on any failure, roll back
-        # all three frames so the column is either uniformly present or uniformly
-        # absent across splits, and log the skip so the operator sees how many
-        # equations were dropped.
+        # Per-equation try wraps all three predict-and-assign calls. Pre-fix bare ``except: continue`` left schema drift when predict succeeded on train but raised on val
+        # (e.g. odd dtype quirk, single edge value): train_df kept the column, val_df / test_df didn't, and downstream fit raised a cryptic feature-count mismatch with no
+        # log line. Now: on any failure, roll back all three frames so the column is either uniformly present or uniformly absent across splits, and log the skip so the
+        # operator sees how many equations were dropped.
         try:
             train_df[col_name] = pysr_predict_column(model, train_df, idx)
             if val_df is not None:
@@ -218,9 +206,8 @@ def _apply_pysr_fe(
     out_equations: Optional[Dict[str, str]] = None,
     out_transformer: Optional[list] = None,
 ) -> list:
-    """Run PySR symbolic regression on train, apply top equations to all
-    splits, and add predictions as new numeric columns in-place. Returns
-    the list of added column names.
+    """Run PySR symbolic regression on train, apply top equations to all splits, and add predictions as new numeric columns in-place. Returns the list of added column
+    names.
 
     Column naming uses ``pysr__{blake2b(equation_str)[:8]}__{seed}`` so a given symbolic equation always lands on the same column across seeds / runs / processes; two seeds that discover different equations get distinct column names instead of silently overlaying onto a shared ``pysr_eq{idx}`` slot (the prior naming collided across runs).
 
@@ -253,13 +240,10 @@ def _apply_pysr_fe(
 
     _top_k_override = getattr(config, "pysr_top_k", None)
     top_k = int(_top_k_override) if _top_k_override is not None else min(5, merged_params.get("population_size", 20) // 2)
-    # No hard cap on pool size by default: with batching=True PySR samples batch_size rows per iter,
-    # so pool-size only controls diversity (the pool acts as the universe sampled-from across iters).
-    # Caller can pin via PreprocessingExtensionsConfig.pysr_sample_size when memory is tight (each row
-    # is ~26 floats * 4 bytes = ~100B in pandas; 4M rows = ~400 MB after the polars->pandas copy at
-    # bruteforce.py:_run_pysr_feature_engineering).
-    # PySR fits on the labelled rows: a row without a label has no y to regress on. The subset is its own frame, so the
-    # temp target column below never touches the caller's.
+    # No hard cap on pool size by default: with batching=True PySR samples batch_size rows per iter, so pool-size only controls diversity (the pool acts as the
+    # universe sampled-from across iters). Caller can pin via PreprocessingExtensionsConfig.pysr_sample_size when memory is tight (each row is ~26 floats * 4 bytes =
+    # ~100B in pandas; 4M rows = ~400 MB after the polars->pandas copy at bruteforce.py:_run_pysr_feature_engineering). PySR fits on the labelled rows: a row without
+    # a label has no y to regress on. The subset is its own frame, so the temp target column below never touches the caller's.
     fit_df, y_fit = _labelled_fit_view(train_df, y_train)
     _sample_override = getattr(config, "pysr_sample_size", None)
     sample_n = min(len(fit_df), int(_sample_override)) if _sample_override is not None else len(fit_df)

@@ -1,31 +1,23 @@
 """Regression: the y-scale wrap-pass watchdog must cover multi-base specs.
 
-``linear_residual_multi`` is in ``_ADDITIVE_TRANSFORMS`` so both watchdog
-blocks (universal predict-vs-inverse-of-inner, and the additive
-T-MAE==y-MAE invariant) are supposed to guard it. Pre-fix, both blocks
-built a 1-D base from ``spec['base_column']`` alone. For a K-base spec the
-transform's ``inverse``/``forward`` then raise
+``linear_residual_multi`` is in ``_ADDITIVE_TRANSFORMS`` so both watchdog blocks (universal predict-vs-inverse-of-inner, and the additive T-MAE==y-MAE
+invariant) are supposed to guard it. Pre-fix, both blocks built a 1-D base from ``spec['base_column']`` alone. For a K-base spec the transform's
+``inverse``/``forward`` then raise
 
     linear_residual_multi: base has 1 columns but fitted alphas has K entries
 
-which the surrounding ``except ...: logger.debug(...)`` swallowed -- so a
-corrupted multi-base wrapper produced NO watchdog WARNING at all. The
-spec family most prone to wrapper-math bugs (multi-column base matrix vs
-K saved alphas) had zero watchdog coverage.
+which the surrounding ``except ...: logger.debug(...)`` swallowed -- so a corrupted multi-base wrapper produced NO watchdog WARNING at all. The spec family most
+prone to wrapper-math bugs (multi-column base matrix vs K saved alphas) had zero watchdog coverage.
 
-The fix builds the full ``(n, K)`` base matrix (primary + ``extra_base_columns``)
-via the same ``_extract_base_matrix`` helper the wrapper uses, so the
+The fix builds the full ``(n, K)`` base matrix (primary + ``extra_base_columns``) via the same ``_extract_base_matrix`` helper the wrapper uses, so the
 inverse/forward succeed and the divergence is detected.
 
 These tests pin:
 
-1. The watchdog FIRES when a multi-base wrapper.predict is corrupted to
-   diverge from ``transform.inverse(inner.predict, base_matrix, params)``.
-   On pre-fix code the watchdog crashed internally on the base-width
-   mismatch and emitted nothing -> this test FAILS pre-fix.
-2. The watchdog stays QUIET on a consistent multi-base wrapper (no false
-   positive, and -- crucially -- proves the check actually ran rather
-   than silently crashing).
+1. The watchdog FIRES when a multi-base wrapper.predict is corrupted to diverge from ``transform.inverse(inner.predict, base_matrix, params)``. On pre-fix code
+   the watchdog crashed internally on the base-width mismatch and emitted nothing -> this test FAILS pre-fix.
+2. The watchdog stays QUIET on a consistent multi-base wrapper (no false positive, and -- crucially -- proves the check actually ran rather than silently
+   crashing).
 """
 
 from __future__ import annotations
@@ -40,8 +32,7 @@ from sklearn.base import BaseEstimator, RegressorMixin
 
 
 class _MultiBaseInnerT(BaseEstimator, RegressorMixin):
-    """Predicts the supplied T values (so the canonical wrapper agrees) or
-    a scaled-wrong version when ``t_scale_factor != 1`` (to corrupt)."""
+    """Predicts the supplied T values (so the canonical wrapper agrees) or a scaled-wrong version when ``t_scale_factor != 1`` (to corrupt)."""
 
     def __init__(self, t_values: np.ndarray, t_scale_factor: float = 1.0) -> None:
         self.t_values = np.asarray(t_values, dtype=np.float64)
@@ -96,9 +87,8 @@ def _setup_multibase_wrapper(*, corrupt: bool):
     )
 
     if corrupt:
-        # Short-circuit wrapper.predict to an oracle (y itself) that diverges
-        # from transform.inverse(inner.predict, base_matrix, params). Mirrors
-        # the single-base watchdog regression's stale-cache simulation.
+        # Short-circuit wrapper.predict to an oracle (y itself) that diverges from transform.inverse(inner.predict, base_matrix, params). Mirrors the single-base watchdog
+        # regression's stale-cache simulation.
         _y_oracle = y.astype(np.float64).copy()
 
         def _predict_override(X_in):

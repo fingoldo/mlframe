@@ -157,15 +157,12 @@ def test_maybe_inject_appends_estimator_and_updates_ctx():
 
 
 def test_maybe_inject_fires_with_a_real_train_val_test_split():
-    """Re-framed for the 2026-08-05 fix (commit following 7b5a3375e's TRAINING_COMPOSITE_CORE_A-1): the
-    real call site (_main_train_suite_phases.run_distribution_analyzer_and_estimator_injection) passes
-    train_df AFTER the split phase has already subset it to train_idx's rows (df.iloc[train_idx]-equivalent,
-    same order) -- train_df is never the unfiltered full frame here. train_idx itself still holds the
-    ORIGINAL full-df row positions (used to slice y_full), so it can legitimately exceed len(train_df).
-    A prior version of this test built train_df as the full unsliced frame, which drove
-    maybe_inject_distribution_driven_estimator to double-subset train_df by train_idx and silently disabled
-    the feature under any real split (train_idx values beyond len(train_df) raise/are rejected). Pin the
-    real contract: train_df pre-sliced to n_train rows, train_idx holding full-df positions."""
+    """Re-framed for the 2026-08-05 fix (commit following 7b5a3375e's TRAINING_COMPOSITE_CORE_A-1): the real call site
+    (_main_train_suite_phases.run_distribution_analyzer_and_estimator_injection) passes train_df AFTER the split phase has already subset it to train_idx's rows
+    (df.iloc[train_idx]-equivalent, same order) -- train_df is never the unfiltered full frame here. train_idx itself still holds the ORIGINAL full-df row positions
+    (used to slice y_full), so it can legitimately exceed len(train_df). A prior version of this test built train_df as the full unsliced frame, which drove
+    maybe_inject_distribution_driven_estimator to double-subset train_df by train_idx and silently disabled the feature under any real split (train_idx values
+    beyond len(train_df) raise/are rejected). Pin the real contract: train_df pre-sliced to n_train rows, train_idx holding full-df positions."""
     from mlframe.training._configs_base import TargetTypes
     from mlframe.training.composite.extremes import TailCompositeEstimator
 

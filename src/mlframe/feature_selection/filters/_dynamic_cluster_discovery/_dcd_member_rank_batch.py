@@ -2,14 +2,11 @@
 
 ``evaluate_swap_candidate``'s anchor-refinement step (``_dcd_swap.py``) scores every cluster member's
 ``I(member; y | Selected - anchor)`` (or ``I(member; y)`` when the conditioning set is empty, the
-first-selected-feature edge case) ONE MEMBER AT A TIME via ``conditional_mi``/``mi``, bounded by
-``max_cluster_size`` (default 12). ``info_theory._cmi_cuda._cpu_cmi_loop_parallel`` already exists and is
-SAFE to reuse for the Z-conditioned case (it forwards an arbitrary-width ``z`` straight into
-``conditional_mi``, unlike the public ``conditional_mi_batched_dispatch``/``_cpu_cmi_loop`` dispatchers,
-whose default Y,Z-entropy-hoist fast path assumes Z is a SINGLE column via ``z[0]`` - verified by reading
-``_cmi_yz_fixed_terms``, would silently compute the WRONG H(Y,Z) for a multi-column ``S_minus_anchor``).
-This module supplies the missing no-Z sibling (:func:`_mi_loop_parallel`) so both branches of the loop can
-batch.
+first-selected-feature edge case) ONE MEMBER AT A TIME via ``conditional_mi``/``mi``, bounded by ``max_cluster_size`` (default 12).
+``info_theory._cmi_cuda._cpu_cmi_loop_parallel`` already exists and is SAFE to reuse for the Z-conditioned case (it forwards an arbitrary-width ``z`` straight
+into ``conditional_mi``, unlike the public ``conditional_mi_batched_dispatch``/``_cpu_cmi_loop`` dispatchers, whose default Y,Z-entropy-hoist fast path assumes
+Z is a SINGLE column via ``z[0]`` - verified by reading ``_cmi_yz_fixed_terms``, would silently compute the WRONG H(Y,Z) for a multi-column ``S_minus_anchor``).
+This module supplies the missing no-Z sibling (:func:`_mi_loop_parallel`) so both branches of the loop can batch.
 
 The pre-fix loop also threaded a ``entropy_cache`` dict through ``conditional_mi`` for cross-call H(Z)/H(Y,Z)
 memoisation; the ONE real call site (``_fit_impl_core.py``) always passes ``entropy_cache=None`` (verified by
@@ -75,9 +72,8 @@ def batched_member_relevance(
     s_minus_anchor: list,
     factors_nbins: np.ndarray,
 ) -> np.ndarray:
-    """Relevance of every candidate in ``cand_indices`` against ``target_arr``, conditioned on
-    ``s_minus_anchor`` when non-empty - one batched, parallel call replacing the per-member Python loop.
-    Returns ``(len(cand_indices),)`` double, same order as ``cand_indices``.
+    """Relevance of every candidate in ``cand_indices`` against ``target_arr``, conditioned on ``s_minus_anchor`` when non-empty - one batched, parallel call replacing
+    the per-member Python loop. Returns ``(len(cand_indices),)`` double, same order as ``cand_indices``.
     """
     cand = np.asarray(cand_indices, dtype=np.int64)
     if s_minus_anchor:

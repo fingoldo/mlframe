@@ -1,9 +1,8 @@
 """Tests for PDP / ICE diagnostics (reporting/charts/pdp_ice.py).
 
-Each diagnostic ships: a unit test (shape / panel content), a biz_value test (a synthetic where the diagnostic MUST
-show a known verdict -- monotone PDP for a monotone dependence, flat PDP for an ignored feature -- asserted with a
-quantitative threshold), and a cProfile pass at a production-ish shape (n>=1e6 rows subsampled to 2000) with the
-conclusion documented inline.
+Each diagnostic ships: a unit test (shape / panel content), a biz_value test (a synthetic where the diagnostic MUST show a known verdict -- monotone PDP for a
+monotone dependence, flat PDP for an ignored feature -- asserted with a quantitative threshold), and a cProfile pass at a production-ish shape (n>=1e6 rows
+subsampled to 2000) with the conclusion documented inline.
 """
 
 from __future__ import annotations
@@ -72,9 +71,8 @@ def test_compute_pdp_shapes_and_keys():
 
 
 def test_compute_pdp_batched_matches_per_step_fallback_ndarray():
-    """The one-call batched grid predict (_predict_grid_batched) must be bit-identical to the per-step loop
-    fallback (forced via a monkeypatched _PDP_BATCH_MAX_ROWS) -- pins the 2026-08-16 perf fix (g predict calls
-    -> 1) as a pure fusion with zero output change."""
+    """The one-call batched grid predict (_predict_grid_batched) must be bit-identical to the per-step loop fallback (forced via a monkeypatched _PDP_BATCH_MAX_ROWS)
+    -- pins the 2026-08-16 perf fix (g predict calls -> 1) as a pure fusion with zero output change."""
     rng = np.random.default_rng(7)
     X = rng.normal(size=(3000, 5))
     model = _LinearModel([1.0, -2.0, 0.5, 0.0, 3.0])
@@ -94,12 +92,11 @@ def test_compute_pdp_batched_matches_per_step_fallback_ndarray():
 
 
 def test_predict_grid_batched_never_batches_a_categorical_sweep():
-    """A categorical/discrete grid (``cat_labels is not None``) must always fall back to the per-step loop
-    (``_predict_grid_batched`` returns ``None``), regardless of ``_PDP_BATCH_MAX_ROWS``. Pins the 2026-08-16
-    safety fix for a reproduced, intermittent native crash ("Windows fatal exception: access violation" inside
-    catboost's Pool._init) when batching a wide-cardinality categorical sweep -- see that function's docstring
-    for the full incident writeup. Only the categorical path is restricted; a numeric grid on the identical
-    carrier still batches (checked here too, so this test would also catch an over-broad future restriction)."""
+    """A categorical/discrete grid (``cat_labels is not None``) must always fall back to the per-step loop (``_predict_grid_batched`` returns ``None``), regardless of
+    ``_PDP_BATCH_MAX_ROWS``. Pins the 2026-08-16 safety fix for a reproduced, intermittent native crash ("Windows fatal exception: access violation" inside
+    catboost's Pool._init) when batching a wide-cardinality categorical sweep -- see that function's docstring for the full incident writeup. Only the categorical
+    path is restricted; a numeric grid on the identical carrier still batches (checked here too, so this test would also catch an over-broad future restriction).
+    """
     import pandas as pd
 
     rng = np.random.default_rng(8)
@@ -125,12 +122,10 @@ def test_predict_grid_batched_never_batches_a_categorical_sweep():
 
 
 def test_predict_grid_batched_polars_rechunks_before_predict():
-    """The polars branch of ``_predict_grid_batched`` must feed ``predict`` a fully rechunked (single-chunk
-    per column) frame, never the raw ``pl.concat(..., rechunk=False)`` default's multi-chunk, buffer-aliased
-    result. Pins the 2026-08-25 fix for 4 independent CI segfaults (3.9/3.11/3.13,
-    TestTextAndEmbeddingFeatures), all of which traced to this exact line: concatenating the same sample
-    frame g times without rechunking leaves g chunks aliasing one identical underlying Arrow buffer, which
-    CatBoost's native embedding/text-column extraction is not safe against."""
+    """The polars branch of ``_predict_grid_batched`` must feed ``predict`` a fully rechunked (single-chunk per column) frame, never the raw ``pl.concat(...,
+    rechunk=False)`` default's multi-chunk, buffer-aliased result. Pins the 2026-08-25 fix for 4 independent CI segfaults (3.9/3.11/3.13,
+    TestTextAndEmbeddingFeatures), all of which traced to this exact line: concatenating the same sample frame g times without rechunking leaves g chunks aliasing
+    one identical underlying Arrow buffer, which CatBoost's native embedding/text-column extraction is not safe against."""
     polars = pytest.importorskip("polars")
 
     n = 40
@@ -157,10 +152,9 @@ def test_predict_grid_batched_polars_rechunks_before_predict():
 
 
 def test_compute_pdp_batched_matches_per_step_fallback_pandas_categorical():
-    """Same batched-vs-looped identity pin as the ndarray test above, on the pandas + categorical-column path
-    (a distinct code branch from the ndarray one) -- the two must agree even though the categorical path
-    itself never batches (see test_predict_grid_batched_never_batches_a_categorical_sweep), since compute_pdp
-    must produce the same result whichever path handled the substitution."""
+    """Same batched-vs-looped identity pin as the ndarray test above, on the pandas + categorical-column path (a distinct code branch from the ndarray one) -- the two
+    must agree even though the categorical path itself never batches (see test_predict_grid_batched_never_batches_a_categorical_sweep), since compute_pdp must
+    produce the same result whichever path handled the substitution."""
     import pandas as pd
 
     rng = np.random.default_rng(8)
@@ -216,9 +210,8 @@ def test_compute_pdp_proba_model_uses_positive_column():
 class _RaisingProbaRegressor:
     """Regressor that EXPOSES a bound ``predict_proba`` which raises at call time.
 
-    Mirrors mlframe's PartialFitESWrapper wrapping a plain regressor (Ridge): the wrapper always defines the
-    ``predict_proba`` method but raises ``AttributeError`` when the underlying estimator has neither proba nor
-    decision_function. ``compute_pdp`` must fall back to ``predict`` rather than failing the whole diagnostic.
+    Mirrors mlframe's PartialFitESWrapper wrapping a plain regressor (Ridge): the wrapper always defines the ``predict_proba`` method but raises ``AttributeError``
+    when the underlying estimator has neither proba nor decision_function. ``compute_pdp`` must fall back to ``predict`` rather than failing the whole diagnostic.
     """
 
     def __init__(self, w):
@@ -245,6 +238,8 @@ def test_compute_pdp_falls_back_to_predict_when_proba_raises_at_call_time():
     # PDP slope must equal w[0]=2 (predict path), not a proba surface.
     slope = (res["pdp"][-1] - res["pdp"][0]) / (res["grid"][-1] - res["grid"][0])
     assert abs(slope - 2.0) < 1e-6
+    # The values are predictions, not probabilities, so the panel axis must not say P(y=1).
+    assert res["kind"] == "predict"
 
 
 class _MulticlassScoreModel:
@@ -264,9 +259,8 @@ class _MulticlassScoreModel:
 
 
 def test_compute_pdp_multiclass_predict_fallback_reduces_2d_score_output():
-    """Pre-fix, ``ice_full[k] = predict(block)`` broadcast an (m, 3)-shaped multiclass score array's raveled
-    (m*3,) output into the (m,)-shaped row, raising ``could not broadcast input array from shape (m*3,) into
-    shape (m,)`` for any m>1 (caught by a fuzz combo with sample=1975, 3 classes -> shape (5925,))."""
+    """Pre-fix, ``ice_full[k] = predict(block)`` broadcast an (m, 3)-shaped multiclass score array's raveled (m*3,) output into the (m,)-shaped row, raising ``could
+    not broadcast input array from shape (m*3,) into shape (m,)`` for any m>1 (caught by a fuzz combo with sample=1975, 3 classes -> shape (5925,))."""
     rng = np.random.default_rng(11)
     X = rng.normal(size=(400, 3))
     model = _MulticlassScoreModel()
@@ -275,6 +269,7 @@ def test_compute_pdp_multiclass_predict_fallback_reduces_2d_score_output():
     assert res["ice"].shape == (150, 10)
     # Predicted class index rises from 0 toward 2 as feature 0 sweeps its range (matches the argmax semantic).
     assert res["pdp"][0] < res["pdp"][-1]
+    assert res["kind"] == "predict"
 
 
 def test_compute_pdp_discrete_feature_grid_is_categories():
@@ -301,11 +296,10 @@ def test_pdp_panel_has_ice_and_mean_series():
 
 
 def test_pdp_panel_heavy_tailed_feature_uses_rank_spaced_x_with_value_labels():
-    """Production chart: a quantile-spaced PDP grid over a heavy-tailed feature (e.g. hourly_budget_range,
-    grid [0, 1, 5, ..., 30, 54.2, 996]) plotted its true values on a linear axis -- squashing every point
-    but the last few into a sliver near one edge, even though the grid itself is quantile-spaced
-    specifically so each point holds an equal population share. Must fall back to rank-evenly-spaced x
-    with the real values as tick labels (mirroring the 2-D PDP heatmap's own axis)."""
+    """Production chart: a quantile-spaced PDP grid over a heavy-tailed feature (e.g. hourly_budget_range, grid [0, 1, 5, ..., 30, 54.2, 996]) plotted its true values
+    on a linear axis -- squashing every point but the last few into a sliver near one edge, even though the grid itself is quantile-spaced specifically so each
+    point holds an equal population share. Must fall back to rank-evenly-spaced x with the real values as tick labels (mirroring the 2-D PDP heatmap's own axis).
+    """
     rng = np.random.default_rng(0)
     n = 2000
     body = rng.uniform(0, 30, int(n * 0.98))
@@ -323,8 +317,7 @@ def test_pdp_panel_heavy_tailed_feature_uses_rank_spaced_x_with_value_labels():
 
 
 def test_pdp_panel_well_behaved_feature_keeps_true_value_x_axis():
-    """A feature whose quantile grid is NOT heavy-tailed must keep plotting real values on x (no
-    gratuitous rank-spacing for well-behaved data)."""
+    """A feature whose quantile grid is NOT heavy-tailed must keep plotting real values on x (no gratuitous rank-spacing for well-behaved data)."""
     rng = np.random.default_rng(4)
     X = rng.normal(size=(4000, 3))
     panel = pdp_ice.pdp_panel(_LinearModel([1.0, 0.0, 0.0]), X, 0, grid=15, sample=600)
@@ -440,10 +433,9 @@ def test_biz_value_pdp_2d_interaction_surface_separable_for_additive_model():
 
 
 def test_cprofile_compute_pdp_at_1e6_rows_subsampled():
-    """cProfile compute_pdp at n=1e6 rows subsampled to 2000. The cost is exactly ``grid`` predict calls over the
-    (2000, n_cols) block -- independent of n -- plus one O(n) subsample draw. Hot path is the model.predict calls
-    (here a single matmul); no actionable speedup in the builder (the per-grid single predict is already the minimal
-    vectorized form -- a per-row predict would be 2000x worse). Documented so a re-profile does not re-flag predict."""
+    """cProfile compute_pdp at n=1e6 rows subsampled to 2000. The cost is exactly ``grid`` predict calls over the (2000, n_cols) block -- independent of n -- plus one
+    O(n) subsample draw. Hot path is the model.predict calls (here a single matmul); no actionable speedup in the builder (the per-grid single predict is already
+    the minimal vectorized form -- a per-row predict would be 2000x worse). Documented so a re-profile does not re-flag predict."""
     rng = np.random.default_rng(200)
     n = 1_000_000
     X = rng.normal(size=(n, 8))
@@ -462,9 +454,8 @@ def test_cprofile_compute_pdp_at_1e6_rows_subsampled():
 
 
 def test_cprofile_compute_pdp_2d_at_1e6_rows_subsampled():
-    """cProfile compute_pdp_2d at n=1e6 subsampled to 2000. Cost is ``g0`` predict calls over the (2000*g1) tiled
-    block, never g0*g1 per-cell predicts. The np.repeat tile (2000*g1 x n_cols) + per-outer predict dominate; the
-    tile is the irreducible vectorization buffer. No actionable speedup in the builder."""
+    """cProfile compute_pdp_2d at n=1e6 subsampled to 2000. Cost is ``g0`` predict calls over the (2000*g1) tiled block, never g0*g1 per-cell predicts. The np.repeat
+    tile (2000*g1 x n_cols) + per-outer predict dominate; the tile is the irreducible vectorization buffer. No actionable speedup in the builder."""
     rng = np.random.default_rng(201)
     n = 1_000_000
     X = rng.normal(size=(n, 6))
@@ -479,11 +470,10 @@ def test_cprofile_compute_pdp_2d_at_1e6_rows_subsampled():
 
 
 def test_pdp_as_2d_coerces_string_columns_without_crashing():
-    """_as_2d builds the float grid/ICE view; a whole-frame astype(float64) crashed with 'could not convert string to
-    float' whenever ANY feature column was string/categorical, taking down the ENTIRE PDP figure (all numeric panels
-    included) at the one upfront cast. It now coerces per-column (numeric passthrough; non-numeric -> factorize codes),
-    so the float view never crashes. (Note: PDP for a LightGBM *categorical model* still needs the deeper grid-
-    substitution category-preservation fix -- tracked separately; this pins the float-view layer.)"""
+    """_as_2d builds the float grid/ICE view; a whole-frame astype(float64) crashed with 'could not convert string to float' whenever ANY feature column was
+    string/categorical, taking down the ENTIRE PDP figure (all numeric panels included) at the one upfront cast. It now coerces per-column (numeric passthrough;
+    non-numeric -> factorize codes), so the float view never crashes. (Note: PDP for a LightGBM *categorical model* still needs the deeper grid-substitution
+    category-preservation fix -- tracked separately; this pins the float-view layer.)"""
     import numpy as np
     import pandas as pd
     from mlframe.reporting.charts.pdp_ice import _as_2d, _coerce_float_2d
@@ -503,10 +493,9 @@ def test_pdp_as_2d_coerces_string_columns_without_crashing():
 
 def test_pdp_predicts_on_native_carrier_for_categorical_models():
     """Regression: PDP built the prediction frame from the FLOAT value view (_wrap_like wrapped a float ndarray), so a
-    LightGBM/CatBoost *categorical model* rejected it ("categorical_feature do not match" / "could not convert string to
-    float") -- the ENTIRE PDP figure was silently dropped for any categorical-feature model. PDP now substitutes the
-    grid value on the NATIVE subsampled carrier (category dtype preserved for non-swept columns), so numeric-feature
-    PDP renders on categorical models. Covers 1-D + 2-D, category- and object-dtype cats, and the no-mutation contract."""
+    LightGBM/CatBoost *categorical model* rejected it ("categorical_feature do not match" / "could not convert string to float") -- the ENTIRE PDP figure was
+    silently dropped for any categorical-feature model. PDP now substitutes the grid value on the NATIVE subsampled carrier (category dtype preserved for non-swept
+    columns), so numeric-feature PDP renders on categorical models. Covers 1-D + 2-D, category- and object-dtype cats, and the no-mutation contract."""
     lgb = pytest.importorskip("lightgbm")
     import numpy as np
     import pandas as pd
@@ -531,11 +520,10 @@ def test_pdp_predicts_on_native_carrier_for_categorical_models():
 
 def test_pdp_sweeps_categorical_feature_over_native_categories_catboost():
     """Regression: sweeping a CATEGORICAL feature substituted a numeric grid value into the category column, which
-    CatBoost rejects at Pool build ("cat_features must be integer or string ... =0.0") for a string-category column and
-    HANGS its native predict for an int-coded one -- the reporting diagnostic then either crashed or spun forever
-    (observed as a suite timeout on ``show_fi=True`` runs). PDP now sweeps a categorical feature over its NATIVE
-    categories and substitutes the native label (dtype preserved), so the model always gets valid categorical input.
-    Covers 1-D (categorical feature) + 2-D (categorical x categorical and numeric x categorical)."""
+    CatBoost rejects at Pool build ("cat_features must be integer or string ... =0.0") for a string-category column and HANGS its native predict for an int-coded
+    one -- the reporting diagnostic then either crashed or spun forever (observed as a suite timeout on ``show_fi=True`` runs). PDP now sweeps a categorical feature
+    over its NATIVE categories and substitutes the native label (dtype preserved), so the model always gets valid categorical input. Covers 1-D (categorical
+    feature) + 2-D (categorical x categorical and numeric x categorical)."""
     cb = pytest.importorskip("catboost")
     import numpy as np
     import pandas as pd
@@ -562,10 +550,9 @@ def test_pdp_sweeps_categorical_feature_over_native_categories_catboost():
 
 
 def test_pdp_high_cardinality_categorical_sweep_is_capped():
-    """A categorical sweep is NEVER batched (a documented, unresolved native crash risk), so every extra category
-    is one more unbatched predict + Pool build. ``_categorical_grid`` returns EVERY declared category uncapped --
-    profiled in production at 500 categories -> 500 separate Pool builds for one PDP panel. The sweep must cap to
-    ``CATEGORICAL_PDP_MAX_CATEGORIES``, keeping the categories most frequent IN THE SAMPLED ROWS."""
+    """A categorical sweep is NEVER batched (a documented, unresolved native crash risk), so every extra category is one more unbatched predict + Pool build.
+    ``_categorical_grid`` returns EVERY declared category uncapped -- profiled in production at 500 categories -> 500 separate Pool builds for one PDP panel. The
+    sweep must cap to ``CATEGORICAL_PDP_MAX_CATEGORIES``, keeping the categories most frequent IN THE SAMPLED ROWS."""
     cb = pytest.importorskip("catboost")
     import numpy as np
     import pandas as pd
@@ -601,10 +588,9 @@ def test_cap_categorical_labels_keeps_the_most_frequent_ones_in_the_sample():
 
 
 def test_cap_categorical_labels_polars_matches_pandas():
-    """polars.DataFrame ALSO defines ``.to_dict()`` (unlike a pandas Series' label->count mapping, it returns
-    {column_name: [values]}) -- an earlier version of this cap checked for that method first and silently
-    misread a polars ``value_counts()`` result as if it were the pandas dict, keeping arbitrary labels instead
-    of the most frequent ones. Same input, both carriers, must rank identically."""
+    """polars.DataFrame ALSO defines ``.to_dict()`` (unlike a pandas Series' label->count mapping, it returns {column_name: [values]}) -- an earlier version of this
+    cap checked for that method first and silently misread a polars ``value_counts()`` result as if it were the pandas dict, keeping arbitrary labels instead of the
+    most frequent ones. Same input, both carriers, must rank identically."""
     pl = pytest.importorskip("polars")
     from mlframe.reporting.charts.pdp_ice import _cap_categorical_labels
 
@@ -639,10 +625,9 @@ def test_carrier_with_categoricals_drops_list_valued_embedding_column():
 
 def test_pdp_survives_native_text_feature_column():
     """Regression: ``_carrier_with_categoricals`` used to blanket-cast every non-numeric object column (including a
-    CatBoost native TEXT-feature column) to pandas 'category' dtype -- CatBoost then rejects the Pool build with
-    "has dtype 'category' but is not in cat_features list" (a pandas carrier) or crashes the whole process with a
-    native access violation (a polars carrier), caught live via a fuzz combo's PDP diagnostic sweeping a numeric
-    feature while a sibling text-feature column was present. The text column must be left at its original dtype."""
+    CatBoost native TEXT-feature column) to pandas 'category' dtype -- CatBoost then rejects the Pool build with "has dtype 'category' but is not in cat_features
+    list" (a pandas carrier) or crashes the whole process with a native access violation (a polars carrier), caught live via a fuzz combo's PDP diagnostic sweeping
+    a numeric feature while a sibling text-feature column was present. The text column must be left at its original dtype."""
     cb = pytest.importorskip("catboost")
     import numpy as np
     import pandas as pd

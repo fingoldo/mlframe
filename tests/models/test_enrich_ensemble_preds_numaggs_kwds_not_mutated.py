@@ -1,8 +1,7 @@
 """MODELS-8 regression test: enrich_ensemble_preds_with_numaggs must not mutate the caller's numaggs_kwds dict.
 
-The bug (fixed): the function called ``numaggs_kwds.update(...)`` directly on the caller-supplied dict --
-a caller reusing that dict for a second call (or reading it afterward) would silently see
-directional_only/return_hurst/return_entropy keys injected by this function.
+The bug (fixed): the function called ``numaggs_kwds.update(...)`` directly on the caller-supplied dict -- a caller reusing that dict for a second call (or
+reading it afterward) would silently see directional_only/return_hurst/return_entropy keys injected by this function.
 """
 
 from __future__ import annotations

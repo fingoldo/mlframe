@@ -1,9 +1,8 @@
 """Entity group statistics must not be determined by events that have not happened yet.
 
-`group_mean/std/median_time_delta` (and the `_value` triple) were computed over the entity's WHOLE segment while the
-docstring called the default "whole-history-to-date": with gaps [1, 1, 1, 100], row 0 received
-`group_mean_time_delta = 25.75`, a number set entirely by a gap three events LATER. Backtests scored optimistically,
-the serve-time value (history only) differed, and the value also changed when the batch was split differently.
+`group_mean/std/median_time_delta` (and the `_value` triple) were computed over the entity's WHOLE segment while the docstring called the default
+"whole-history-to-date": with gaps [1, 1, 1, 100], row 0 received `group_mean_time_delta = 25.75`, a number set entirely by a gap three events LATER. Backtests
+scored optimistically, the serve-time value (history only) differed, and the value also changed when the batch was split differently.
 """
 
 from __future__ import annotations

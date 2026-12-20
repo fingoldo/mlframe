@@ -1,5 +1,6 @@
 """Work the hybrid orthogonal variants share inside one fit: quantile codes per column (jmim, cmim, tc), per-column scorer values (dCor of the gate and the ensemble), the raw MI baseline,
-meta's correlation matrix and the in-flight guard of the basis pool. Every shared value equals the unshared one; ``MLFRAME_ORTH_SHARED_MEMO=0`` computes as if alone."""
+meta's correlation matrix and the in-flight guard of the basis pool. Every shared value equals the unshared one; ``MLFRAME_ORTH_SHARED_MEMO=0`` computes as if alone.
+"""
 
 import threading
 import time

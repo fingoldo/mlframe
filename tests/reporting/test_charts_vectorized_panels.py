@@ -1,11 +1,8 @@
 """Numeric-equivalence regression for the vectorized reporting panels.
 
-The confusion / calibration / co-occurrence / cardinality panels were
-converted from per-sample Python loops to bincount / GEMM tallies
-(50x / 1.8x / 5.5x / 14x on 200k rows). The existing chart tests only
-assert the returned spec TYPE and shape; these assert the NUMERIC matrices
-against independent loop-based references, so a future "optimization" that
-silently changes the math is caught.
+The confusion / calibration / co-occurrence / cardinality panels were converted from per-sample Python loops to bincount / GEMM tallies (50x / 1.8x / 5.5x / 14x
+on 200k rows). The existing chart tests only assert the returned spec TYPE and shape; these assert the NUMERIC matrices against independent loop-based
+references, so a future "optimization" that silently changes the math is caught.
 """
 
 from __future__ import annotations
@@ -130,8 +127,7 @@ def test_cooccurrence_matches_reference(ml_data):
 
 
 def test_compose_warns_on_total_label_mismatch():
-    """Positional-int y_true + string classes => every label unseen => empty
-    panels. The remap must warn loudly rather than silently render blanks."""
+    """Positional-int y_true + string classes => every label unseen => empty panels. The remap must warn loudly rather than silently render blanks."""
     from mlframe.reporting.charts.multiclass import compose_multiclass_figure
 
     rng = np.random.default_rng(3)

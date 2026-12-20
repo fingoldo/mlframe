@@ -1,17 +1,12 @@
 """Lean save must strip Lightning Trainer / DataModule / DataLoader bloat.
 
-A 2.4 GB MLP dump survived the name-only strip because the object carrying
-the 4M-row training dataset was a Lightning Trainer held under a non-canonical
-attr name. The strip now also matches BY TYPE (module lightning* / torch.utils
-.data + class Trainer/*DataModule/*DataLoader/*Dataset), so the heavy training
-objects never reach the pickle regardless of the attr name. The caller's
-in-memory object is restored after the save.
+A 2.4 GB MLP dump survived the name-only strip because the object carrying the 4M-row training dataset was a Lightning Trainer held under a non-canonical attr
+name. The strip now also matches BY TYPE (module lightning* / torch.utils .data + class Trainer/*DataModule/*DataLoader/*Dataset), so the heavy training objects
+never reach the pickle regardless of the attr name. The caller's in-memory object is restored after the save.
 
-Uses INCOMPRESSIBLE random arrays so the on-disk size is a faithful proxy for
-"did the payload survive" (zstd would crush an all-zeros array regardless of
-the strip). We assert via dump SIZE (not load): the loader's _SafeUnpickler
-allowlist intentionally blocks arbitrary test classes, and size already
-proves the strip (bloat dropped, small weights kept).
+Uses INCOMPRESSIBLE random arrays so the on-disk size is a faithful proxy for "did the payload survive" (zstd would crush an all-zeros array regardless of the
+strip). We assert via dump SIZE (not load): the loader's _SafeUnpickler allowlist intentionally blocks arbitrary test classes, and size already proves the strip
+(bloat dropped, small weights kept).
 """
 
 from __future__ import annotations
@@ -102,7 +97,6 @@ def test_plain_heavy_object_is_not_stripped() -> None:
     h = _Holder()
     bloat_bytes = h.keep.payload.nbytes
     size = _dump_size(h)
-    # The plain payload survives, so the dump is at least ~its size; the
-    # trainer's array is gone, so it is well under TWO bloat arrays.
+    # The plain payload survives, so the dump is at least ~its size; the trainer's array is gone, so it is well under TWO bloat arrays.
     assert size > bloat_bytes // 2, f"plain heavy object wrongly stripped ({size})"
     assert size < bloat_bytes * 2, f"trainer not stripped ({size} vs {bloat_bytes})"

@@ -1,11 +1,8 @@
-"""Triad for compare_selectors: unit (matrix/Jaccard/consensus correctness +
-graceful-skip), biz_value (surfaces the documented MRMR-under / RFECV-over
-disagreement on a madelon-like frame), and cProfile (report assembly is ~0
-beyond the selector fits / near-0 on pre-fitted selectors).
+"""Triad for compare_selectors: unit (matrix/Jaccard/consensus correctness + graceful-skip), biz_value (surfaces the documented MRMR-under / RFECV-over
+disagreement on a madelon-like frame), and cProfile (report assembly is ~0 beyond the selector fits / near-0 on pre-fitted selectors).
 
 Run:
-  set PYTHONPATH=<worktree>/src;.../pyutilz/src
-  D:/ProgramData/anaconda3/python.exe -m pytest tests/feature_selection/test_compare_selectors.py -x -s --no-cov
+  set PYTHONPATH=<worktree>/src;.../pyutilz/src D:/ProgramData/anaconda3/python.exe -m pytest tests/feature_selection/test_compare_selectors.py -x -s --no-cov
 """
 
 from __future__ import annotations
@@ -18,8 +15,7 @@ import pytest
 from mlframe.feature_selection import compare_selectors
 
 
-# --------------------------------------------------------------------------- #
-# Fake selectors exposing each accessor shape we support.
+# --------------------------------------------------------------------------- # Fake selectors exposing each accessor shape we support.
 # --------------------------------------------------------------------------- #
 class _NamesOutSelector:
     """Pre-fitted, exposes sklearn get_feature_names_out + feature_names_in_."""
@@ -79,8 +75,7 @@ class _FittableSelector:
 
 
 # --------------------------------------------------------------------------- #
-# UNIT: matrix / Jaccard / consensus correct on a constructed agreement pattern.
-# --------------------------------------------------------------------------- #
+# UNIT: matrix / Jaccard / consensus correct on a constructed agreement pattern. --------------------------------------------------------------------------- #
 def _frame(names, n=50):
     """Helper that frame."""
     rng = np.random.default_rng(0)
@@ -177,10 +172,8 @@ def test_duplicate_class_names_disambiguated():
 
 
 # --------------------------------------------------------------------------- #
-# BIZ VALUE: real MRMR vs RFECV on a madelon-like frame; the documented
-# disagreement (MRMR under-selects redundant copies, RFECV over-selects noise)
-# must be visible in the matrix + Jaccard.
-# --------------------------------------------------------------------------- #
+# BIZ VALUE: real MRMR vs RFECV on a madelon-like frame; the documented disagreement (MRMR under-selects redundant copies, RFECV over-selects noise) must be
+# visible in the matrix + Jaccard. --------------------------------------------------------------------------- #
 def _madelon_like(n=600, n_informative=4, n_redundant=4, n_noise=20, seed=7):
     """Madelon like."""
     rng = np.random.default_rng(seed)
@@ -205,8 +198,7 @@ def test_biz_value_mrmr_vs_rfecv_disagreement_surfaced():
 
     X, y = _madelon_like()
 
-    # MRMR-like proxy: a parsimonious relevance filter that keeps few features and
-    # naturally avoids redundant copies (small k). We use the real mlframe MRMR if it
+    # MRMR-like proxy: a parsimonious relevance filter that keeps few features and naturally avoids redundant copies (small k). We use the real mlframe MRMR if it
     # fits cheaply, else a SelectKBest stand-in -- the report logic is selector-agnostic.
     class _ParsimoniousMRMR:
         """Groups tests covering ParsimoniousMRMR."""
@@ -250,17 +242,15 @@ def test_biz_value_mrmr_vs_rfecv_disagreement_surfaced():
     print("\n" + r.report())
 
 
-# --------------------------------------------------------------------------- #
-# cPROFILE: on PRE-FITTED selectors, report assembly is near-0 (no fitting).
+# --------------------------------------------------------------------------- # cPROFILE: on PRE-FITTED selectors, report assembly is near-0 (no fitting).
 # --------------------------------------------------------------------------- #
 def test_report_assembly_does_not_refit_the_selectors():
     """With ``fit=False`` the report path must not call ``fit`` on any selector -- a CALL-COUNT invariant.
 
-    This used to parse the wall-clock total out of pstats' printed header and compare it to a constant
-    (``float(out.split("in ")[1].split(" seconds")[0]); assert total < 1.0``). That is one un-warmed measurement
-    of 50 cycles: it flakes under xdist and gets repaired by raising the 1.0, and it breaks as an unreadable
-    IndexError if pstats' header wording ever changes. What the test actually cares about is that assembling a
-    report performs no per-selector refit, which is exactly what a counting spy asserts -- with no timing at all.
+    This used to parse the wall-clock total out of pstats' printed header and compare it to a constant (``float(out.split("in ")[1].split(" seconds")[0]); assert
+    total < 1.0``). That is one un-warmed measurement of 50 cycles: it flakes under xdist and gets repaired by raising the 1.0, and it breaks as an unreadable
+    IndexError if pstats' header wording ever changes. What the test actually cares about is that assembling a report performs no per-selector refit, which is
+    exactly what a counting spy asserts -- with no timing at all.
     """
     names = [f"f{i}" for i in range(40)]
     X = _frame(names, n=2000)

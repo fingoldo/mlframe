@@ -1,12 +1,9 @@
 """Randomized fuzz coverage for ``train_mlframe_models_suite``.
 
-Feeds ~150 unique, pairwise-covering combos through the suite and records
-every combo's outcome to ``_fuzz_results.jsonl`` for later analysis.
+Feeds ~150 unique, pairwise-covering combos through the suite and records every combo's outcome to ``_fuzz_results.jsonl`` for later analysis.
 
-Known-bug xfail rules live in ``_fuzz_combo.KNOWN_XFAIL_RULES`` and are
-applied automatically per combo via ``known_gap`` in the test
-function — new bugs discovered by fuzzing should be added there once
-they're traced to a specific combo predicate.
+Known-bug xfail rules live in ``_fuzz_combo.KNOWN_XFAIL_RULES`` and are applied automatically per combo via ``known_gap`` in the test function — new bugs
+discovered by fuzzing should be added there once they're traced to a specific combo predicate.
 """
 
 from __future__ import annotations
@@ -20,8 +17,7 @@ from typing import Any
 
 import pytest
 
-# Fuzz combos run ~150 train_mlframe_models_suite iterations and are deselected
-# from the default test run; pass pytest --run-fuzz to include.
+# Fuzz combos run ~150 train_mlframe_models_suite iterations and are deselected from the default test run; pass pytest --run-fuzz to include.
 pytestmark = pytest.mark.fuzz
 
 from tests.training._fuzz_combo.enum_cache import enumerate_combos_cached
@@ -36,12 +32,9 @@ from tests.training._fuzz_combo.semantic_fields import register_combo_frame, tra
 from py_ci_shared.pytest_known_gap import known_gap
 from tests.training.shared import SimpleFeaturesAndTargetsExtractor
 
-# 2026-04-27: train_mlframe_models_suite signature collapsed several
-# top-level kwargs (outlier_detector / data_dir / use_mrmr_fs / ...) into
-# typed configs (see CHANGELOG ``2026-04-27 — Calibration reporting
-# upgrades + suite-config sweep``). The fuzz suite uses these new
-# configs directly at the suite call site; module-level imports here so
-# the local imports inside ``_configs_for_combo`` aren't load-bearing.
+# 2026-04-27: train_mlframe_models_suite signature collapsed several top-level kwargs (outlier_detector / data_dir / use_mrmr_fs / ...) into typed configs (see
+# CHANGELOG ``2026-04-27 — Calibration reporting upgrades + suite-config sweep``). The fuzz suite uses these new configs directly at the suite call site;
+# module-level imports here so the local imports inside ``_configs_for_combo`` aren't load-bearing.
 from mlframe.training import (
     OutputConfig,
     OutlierDetectionConfig,
@@ -49,11 +42,9 @@ from mlframe.training import (
     ConfidenceAnalysisConfig,
 )
 
-# Enumerate once at import time — small, pure Python, no heavy deps.
-# FUZZ_SEED env var overrides the default (driver scripts use this to
-# sweep many seeds in sequence without editing the file; each pytest
-# invocation reads the env fresh so 10k-combo campaigns can span 60+
-# seeds × 150 combos each without the parent process sharing state).
+# Enumerate once at import time — small, pure Python, no heavy deps. FUZZ_SEED env var overrides the default (driver scripts use this to sweep many seeds in
+# sequence without editing the file; each pytest invocation reads the env fresh so 10k-combo campaigns can span 60+ seeds × 150 combos each without the parent
+# process sharing state).
 _FUZZ_MASTER_SEED = int(os.environ.get("FUZZ_SEED", "20260422"))
 COMBOS: list[FuzzCombo] = enumerate_combos_cached(
     target=150, master_seed=_FUZZ_MASTER_SEED, exhaustive_pairs=bool(os.environ.get("MLFRAME_FUZZ_EXHAUSTIVE_PAIRS")),
@@ -73,8 +64,7 @@ def _combo_marks(combo: FuzzCombo) -> list:
 _COMBO_PARAMS = [pytest.param(c, id=c.pytest_id(), marks=_combo_marks(c)) for c in COMBOS]
 
 
-# Non-test helpers carved into a sibling module so this stays a lean
-# pytest-discoverable test file (CLAUDE.md: 'Monolith split').
+# Non-test helpers carved into a sibling module so this stays a lean pytest-discoverable test file (CLAUDE.md: 'Monolith split').
 from tests.training._fuzz_suite_helpers import (
     _safe_cfg_kwargs,
     _config_for_models,
@@ -96,10 +86,8 @@ from tests.training._fuzz_suite_helpers import (
 
 @pytest.fixture(autouse=True)
 def _fuzz_combo_cleanup():
-    """Between fuzz combos: close matplotlib figures, clear CB/XGB/LGB
-    internal caches, drop generated models — state accumulation across the
-    150-combo run has been observed to trigger native-level crashes
-    (SIGSEGV on combo 6 in a sequential run on 2026-04-22)."""
+    """Between fuzz combos: close matplotlib figures, clear CB/XGB/LGB internal caches, drop generated models — state accumulation across the 150-combo run has been
+    observed to trigger native-level crashes (SIGSEGV on combo 6 in a sequential run on 2026-04-22)."""
     yield
     # 1. Matplotlib figures (mlframe emits per-model feature_importance plots).
     try:
@@ -121,10 +109,8 @@ def _fuzz_combo_cleanup():
     # 3. CatBoost internal state — force full GPU/CPU resource release.
     try:
         importlib.import_module("catboost")
-        # catboost.utils doesn't expose a global cleanup; deleting module-level
-        # state is unsafe. Best-effort: trigger a GC pass twice so CB's
-        # C++-side memory pools see zero Python refs before the next combo
-        # allocates.
+        # catboost.utils doesn't expose a global cleanup; deleting module-level state is unsafe. Best-effort: trigger a GC pass twice so CB's C++-side memory pools see
+        # zero Python refs before the next combo allocates.
     except ImportError:
         pass
     # 4. Double GC — first pass collects Python objects, second pass lets
@@ -134,10 +120,8 @@ def _fuzz_combo_cleanup():
     gc.collect()
     gc.collect()
     # 5. clean_ram: on Linux returns memory to OS via malloc_trim(0);
-    # on Windows trims working-set via SetProcessWorkingSetSizeEx (RSS
-    # only, not commit). Wired here as best-effort against multi-combo
-    # native heap fragmentation that historically OOMs around combo #36
-    # of 150 on Win32 multi-classification × ensembles paths.
+    # on Windows trims working-set via SetProcessWorkingSetSizeEx (RSS only, not commit). Wired here as best-effort against multi-combo native heap fragmentation that
+    # historically OOMs around combo #36 of 150 on Win32 multi-classification × ensembles paths.
     try:
         from pyutilz.system import clean_ram
 
@@ -193,9 +177,8 @@ def _innermost_mlframe_frame(exc: BaseException) -> str:
 def _snapshot_caller_frame(combo: FuzzCombo, df: Any) -> tuple[Any, Any]:
     """Capture the caller frame shape and columns before the suite runs (in-memory input only)."""
     # #16 invariant: capture caller-frame schema + shape before the
-    # suite runs; re-assert identity after. Applies when input stays
-    # in-memory (parquet-path combos have no Python-level caller frame
-    # to preserve — the parquet file is the source of truth).
+    # suite runs; re-assert identity after. Applies when input stays in-memory (parquet-path combos have no Python-level caller frame to preserve — the parquet file
+    # is the source of truth).
     frame_shape_before = None
     frame_cols_before = None
     if combo.input_storage == "memory":
@@ -210,17 +193,12 @@ def _snapshot_caller_frame(combo: FuzzCombo, df: Any) -> tuple[Any, Any]:
 
 def _resolve_combo_target_type(combo: FuzzCombo, target_col: str) -> Any:
     """Map the combo's string target_type to the TargetTypes enum."""
-    # Resolve target_type for FTE — maps combo's string target_type to
-    # the TargetTypes enum. Multilabel + multi_target_regression get
-    # explicit TargetTypes to trigger the 2-D target unpack path in FTE.
+    # Resolve target_type for FTE — maps combo's string target_type to the TargetTypes enum. Multilabel + multi_target_regression get explicit TargetTypes to trigger
+    # the 2-D target unpack path in FTE.
     #
-    # multi_target_regression disambiguation: build_frame_for_combo emits
-    # a 2-D (N, K) list column (target_col == "target") only when every
-    # model in the combo natively handles a 2-D continuous target; for any
-    # non-native combo it downgrades the frame to a 1-D "target_reg" column
-    # (see _NATIVE_MTR_MODELS gate). The emitted target_col is therefore the
-    # authoritative signal for which target_type the FTE should see -- a
-    # downgraded MTR combo is REGRESSION at the data level.
+    # multi_target_regression disambiguation: build_frame_for_combo emits a 2-D (N, K) list column (target_col == "target") only when every model in the combo
+    # natively handles a 2-D continuous target; for any non-native combo it downgrades the frame to a 1-D "target_reg" column (see _NATIVE_MTR_MODELS gate). The
+    # emitted target_col is therefore the authoritative signal for which target_type the FTE should see -- a downgraded MTR combo is REGRESSION at the data level.
     from mlframe.training.configs import TargetTypes as _TT
 
     _effective_target_type = combo.target_type
@@ -240,18 +218,13 @@ def _resolve_combo_target_type(combo: FuzzCombo, target_col: str) -> Any:
 
 def _build_ltr_models_and_config(combo: FuzzCombo, _is_ltr: bool) -> tuple[list, Any]:
     """Build the model allowlist and the LTR ranking config for a combo."""
-    # LTR combos: filter mlframe_models to {cb,xgb,lgb} (HGB/Linear have
-    # no native ranker) and build a ranking_config from the combo axis.
-    # Pass target_type=LEARNING_TO_RANK explicitly so the suite's early
-    # dispatch routes to train_mlframe_ranker_suite.
-    # 2026-07-13 -- Batch E extra_registry_model_cfg: append one
-    # explicit-allowlist-only composite registry key (gated_outlier / bagging /
-    # composite_classification) to the sampled model subset when the combo
-    # asks for one and it's compatible with the resolved target_type.
+    # LTR combos: filter mlframe_models to {cb,xgb,lgb} (HGB/Linear have no native ranker) and build a ranking_config from the combo axis. Pass
+    # target_type=LEARNING_TO_RANK explicitly so the suite's early dispatch routes to train_mlframe_ranker_suite. 2026-07-13 -- Batch E extra_registry_model_cfg:
+    # append one explicit-allowlist-only composite registry key (gated_outlier / bagging / composite_classification) to the sampled model subset when the combo asks
+    # for one and it's compatible with the resolved target_type.
     _extra_registry_model = combo._canonical_extra_registry_model()
-    # linear_model_type_cfg substitutes the "linear" entry with the resolved variant name
-    # (ridge/lasso/elasticnet/.../sgd) -- see combo.py's _canonical_models_for_suite docstring. A no-op
-    # when the axis is at its default "linear" or "linear" isn't in combo.models.
+    # linear_model_type_cfg substitutes the "linear" entry with the resolved variant name (ridge/lasso/elasticnet/.../sgd) -- see combo.py's
+    # _canonical_models_for_suite docstring. A no-op when the axis is at its default "linear" or "linear" isn't in combo.models.
     _ltr_models = list(combo._canonical_models_for_suite()) + ([_extra_registry_model] if _extra_registry_model is not None else [])
     _ltr_ranking_config = None
     if _is_ltr:
@@ -261,8 +234,7 @@ def _build_ltr_models_and_config(combo: FuzzCombo, _is_ltr: bool) -> tuple[list,
         _ltr_models = _filtered
         from mlframe.training.configs import LearningToRankConfig
 
-        # iter162: nested LTR knobs -- cb_loss_fn, lgb_objective, rrf_k.
-        # iter170: mlp_loss_fn + eval_at (defensive).
+        # iter162: nested LTR knobs -- cb_loss_fn, lgb_objective, rrf_k. iter170: mlp_loss_fn + eval_at (defensive).
         _ltr_eval_at = (1, 5, 10) if combo.ltr_eval_at_cfg == "default" else (1, 3, 5, 10, 20)
         _ltr_ranking_config = LearningToRankConfig(
             ensemble_method=combo.ranking_ensemble_method,
@@ -280,12 +252,9 @@ def _build_ltr_models_and_config(combo: FuzzCombo, _is_ltr: bool) -> tuple[list,
 
 def _build_quantile_cfg(combo: FuzzCombo, _is_ltr: bool) -> Any:
     """Build the quantile_regression_config for a combo, or None when the axis is off."""
-    # 2026-05-21 iter151 -- P0 suite-level kwargs (built once per combo
-    # and forwarded into _suite_kwargs below). Each is None when the
-    # respective axis is disabled, so the production default behaviour
-    # is preserved.
-    # P0-1 quantile_regression_config: only on regression primaries.
-    # iter162 extends with nested crossing_fix / coverage_pairs / wrapper_n_jobs axes.
+    # 2026-05-21 iter151 -- P0 suite-level kwargs (built once per combo and forwarded into _suite_kwargs below). Each is None when the respective axis is disabled, so
+    # the production default behaviour is preserved.
+    # P0-1 quantile_regression_config: only on regression primaries. iter162 extends with nested crossing_fix / coverage_pairs / wrapper_n_jobs axes.
     _quantile_cfg = None
     if combo.enable_quantile_regression_cfg and combo.target_type == "regression" and not _is_ltr:
         from mlframe.training.configs import QuantileRegressionConfig
@@ -308,18 +277,12 @@ def _build_linear_cfg(combo: FuzzCombo) -> Any:
     if "linear" in combo.models:
         from mlframe.training.configs import LinearModelConfig
 
-        # 2026-05-28 LinearModelConfig.l1_ratio (ElasticNet mix). Only honoured by
-        # the saga solver; lbfgs/liblinear raise on l1_ratio != 0. Mirror the
-        # canonical_key gating in FuzzCombo so the LinearModelConfig instance
-        # the suite consumes never hits sklearn's solver-mismatch ValueError.
+        # 2026-05-28 LinearModelConfig.l1_ratio (ElasticNet mix). Only honoured by the saga solver; lbfgs/liblinear raise on l1_ratio != 0. Mirror the canonical_key
+        # gating in FuzzCombo so the LinearModelConfig instance the suite consumes never hits sklearn's solver-mismatch ValueError.
         _l1_ratio = combo.linear_l1_ratio_cfg if combo.linear_solver_cfg == "saga" else 0.0
-        # liblinear genuinely cannot do multiclass in current sklearn (it
-        # raises "The 'liblinear' solver does not support multiclass
-        # classification (n_classes >= 3)" -- an actionable sklearn
-        # constraint, not an mlframe bug). liblinear+multiclass is therefore
-        # an invalid user choice the fuzz harness must not generate; collapse
-        # it to the multiclass-safe lbfgs default so the linear leg of a
-        # multiclass combo trains instead of crashing the whole suite.
+        # liblinear genuinely cannot do multiclass in current sklearn (it raises "The 'liblinear' solver does not support multiclass classification (n_classes >= 3)" --
+        # an actionable sklearn constraint, not an mlframe bug). liblinear+multiclass is therefore an invalid user choice the fuzz harness must not generate; collapse it
+        # to the multiclass-safe lbfgs default so the linear leg of a multiclass combo trains instead of crashing the whole suite.
         _solver = combo.linear_solver_cfg
         if _solver == "liblinear" and combo.target_type == "multiclass_classification":
             _solver = "lbfgs"
@@ -337,10 +300,8 @@ def _build_linear_cfg(combo: FuzzCombo) -> Any:
 
 def _build_fhc(combo: FuzzCombo) -> Any:
     """Build the feature_handling_config for a combo, or None when disabled or unconstructible."""
-    # P0-3 feature_handling_config: instantiate with nested sub-config
-    # overrides per the iter162 deep-kwargs audit. Each sub-config field
-    # falls back to library defaults when not on the axis OR when import
-    # of the relevant sub-config class fails (FHC has heavy optional deps).
+    # P0-3 feature_handling_config: instantiate with nested sub-config overrides per the iter162 deep-kwargs audit. Each sub-config field falls back to library
+    # defaults when not on the axis OR when import of the relevant sub-config class fails (FHC has heavy optional deps).
     _fhc = None
     if combo.enable_feature_handling_config_cfg:
         try:
@@ -442,10 +403,8 @@ def _build_fhc(combo: FuzzCombo) -> Any:
 
 def _build_precomputed(combo: FuzzCombo, df_input: Any, df: Any) -> Any:
     """Build the precomputed trainset-stats bundle for a combo, or None."""
-    # P0-4 precomputed: build the trainset_features_stats bundle. The
-    # other slots (dummy_baselines, composite_target_specs) raise
-    # NotImplementedError if requested -- precompute_all only fills the
-    # stats slot, which is what we want.
+    # P0-4 precomputed: build the trainset_features_stats bundle. The other slots (dummy_baselines, composite_target_specs) raise NotImplementedError if requested --
+    # precompute_all only fills the stats slot, which is what we want.
     _precomputed = None
     if combo.enable_precomputed_cfg:
         try:
@@ -466,19 +425,15 @@ def _assert_post_train_invariants(combo: FuzzCombo, df: Any, trained: Any, _meta
     shape_after = getattr(df, "shape", None)
     assert not frame_tracked or shape_after == frame_shape_before, f"caller-frame shape mutated: before={frame_shape_before} after={shape_after}"
     # #20 metadata schema: load-bearing keys present.
-    # ``model_schemas`` is only populated when at least one model
-    # successfully trained — combos that legitimately degrade to
-    # an empty trained dict (continue_on_failure=True + all models
-    # failed) won't have it. Check the always-present keys
-    # unconditionally; model_schemas only when trained non-empty.
+    # ``model_schemas`` is only populated when at least one model successfully trained — combos that legitimately degrade to an empty trained dict
+    # (continue_on_failure=True + all models failed) won't have it. Check the always-present keys unconditionally; model_schemas only when trained non-empty.
     _missing_meta_keys = [k for k in ("columns", "cat_features", "outlier_detection") if _meta is not None and k not in _meta]
     assert not _missing_meta_keys, f"metadata missing load-bearing key(s) {_missing_meta_keys}; keys={list(_meta or {})[:20]}"
     assert not trained or _meta is None or "model_schemas" in _meta, f"metadata missing 'model_schemas' despite non-empty trained dict; keys={list(_meta)[:20]}"
 
     # --- Fix C property invariants (cheap, per-combo) ---
     # Catches silent degeneracy that a "no exception" assertion misses:
-    # dead features, all-zero predictions, NaN leakage to the model
-    # head, val-slice misalignment.
+    # dead features, all-zero predictions, NaN leakage to the model head, val-slice misalignment.
     _assert_prediction_invariants(trained, _meta, combo)
     # --- R3-3 I4 serialization roundtrip (env-gated, off by default) ---
     if os.environ.get("MLFRAME_FUZZ_ROUNDTRIP") == "1":
@@ -492,25 +447,16 @@ def _assert_post_train_invariants(combo: FuzzCombo, df: Any, trained: Any, _meta
 def test_fuzz_train_mlframe_models_suite(combo: FuzzCombo, tmp_path):
     """Run ``train_mlframe_models_suite`` on one random combo; log the outcome.
 
-    FUZZ-1 (2026-05-23) -- when ``MLFRAME_FUZZ_PERF_MODE`` env var is set
-    (any truthy value: 1/yes/true/on), each combo is downgraded to a tiny
-    config-coverage run: n_rows=1000, iterations=1, MRMR/Boruta/ensembles
-    /baseline_diagnostics/dummy_baselines all disabled. Goal: verify suite
-    wiring on every combo in seconds instead of minutes. Quality / metric
-    assertions are NOT meaningful in this mode -- it's a smoke test only.
+    FUZZ-1 (2026-05-23) -- when ``MLFRAME_FUZZ_PERF_MODE`` env var is set (any truthy value: 1/yes/true/on), each combo is downgraded to a tiny config-coverage run:
+    n_rows=1000, iterations=1, MRMR/Boruta/ensembles /baseline_diagnostics/dummy_baselines all disabled. Goal: verify suite wiring on every combo in seconds instead
+    of minutes. Quality / metric assertions are NOT meaningful in this mode -- it's a smoke test only.
 
-    ``MLFRAME_FUZZ_FORCE_N_ROWS`` (bug-hunt mode) -- when set to a positive
-    int, overrides ONLY ``n_rows`` via ``dataclasses.replace``. ``FuzzCombo``
-    is frozen with no eager canonicalisation at construction -- n_rows-gated
-    rules (rare-imbalance clamp, ocsvm gate, RFECV/recurrent-model gates,
-    viz-rendering tier) are all COMPUTED LIVE off ``self.n_rows`` inside
-    ``canonical_key()`` / property methods, so they stay consistent for the
-    new size automatically; nothing needs to be "re-run". Unlike perf-mode,
-    every subsystem (MRMR, BorutaShap, ensembles, diagnostics) stays ON:
-    this is for exhaustive bug-hunting at a fixed fast row count, not a
-    wiring smoke test. Applied AFTER perf-mode (so perf-mode's n_rows wins
-    if both are set) and BEFORE ``xfail_reason`` so n_rows-gated xfail rules
-    see the forced size.
+    ``MLFRAME_FUZZ_FORCE_N_ROWS`` (bug-hunt mode) -- when set to a positive int, overrides ONLY ``n_rows`` via ``dataclasses.replace``. ``FuzzCombo`` is frozen with
+    no eager canonicalisation at construction -- n_rows-gated rules (rare-imbalance clamp, ocsvm gate, RFECV/recurrent-model gates, viz-rendering tier) are all
+    COMPUTED LIVE off ``self.n_rows`` inside ``canonical_key()`` / property methods, so they stay consistent for the new size automatically; nothing needs to be
+    "re-run". Unlike perf-mode, every subsystem (MRMR, BorutaShap, ensembles, diagnostics) stays ON:
+    this is for exhaustive bug-hunting at a fixed fast row count, not a wiring smoke test. Applied AFTER perf-mode (so perf-mode's n_rows wins if both are set) and
+    BEFORE ``xfail_reason`` so n_rows-gated xfail rules see the forced size.
 
     Default (env unset): full combo runs unchanged.
     """
@@ -526,39 +472,29 @@ def test_fuzz_train_mlframe_models_suite(combo: FuzzCombo, tmp_path):
     frame_shape_before, frame_cols_before = _snapshot_caller_frame(combo, df)
 
     _combo_tt = _resolve_combo_target_type(combo, target_col)
-    # LTR combos: build_frame_for_combo adds a 'qid' column for queries;
-    # surface it as the FTE's group_field so the ranker suite picks it up.
+    # LTR combos: build_frame_for_combo adds a 'qid' column for queries; surface it as the FTE's group_field so the ranker suite picks it up.
     _is_ltr = combo.target_type == "learning_to_rank"
     fte = SimpleFeaturesAndTargetsExtractor(
         target_column=target_col,
         regression=(combo.target_type == "regression"),
         target_type=_combo_tt,
-        # 2026-04-27 Session 7 batch 6: when the combo injects a
-        # datetime column ('ts' from build_frame_for_combo), surface it
-        # as ts_field so train_mlframe_models_suite's temporal_audit
-        # auto-detect kicks in. Without this the audit stays silent
-        # for fuzz combos and the auto-detect path is untested.
+        # 2026-04-27 Session 7 batch 6: when the combo injects a datetime column ('ts' from build_frame_for_combo), surface it as ts_field so train_mlframe_models_suite's
+        # temporal_audit auto-detect kicks in. Without this the audit stays silent for fuzz combos and the auto-detect path is untested.
         ts_field=("ts" if combo.with_datetime_col else None),
         # 2026-05-04: LTR combos need group_field for the ranker suite.
         group_field=("qid" if _is_ltr else None),
         target_carrier=combo.target_carrier,
         # 2026-05-21 iter150 -- wire weight_schemas through (latent bug:
-        # the axis has existed since iter113 but the FTE init was missing
-        # the kwarg, so every combo silently fell back to
-        # ``sample_weights={}``. Combos still dedup'd distinct via the
-        # canonical_key BUT had identical runtime behaviour, leaving
-        # the recency-weight code path (FTE._build_sample_weights, the
-        # suite's per-weight loop, recency vs uniform branch in
-        # _phase_train_one_target) entirely unfuzzed).
+        # the axis has existed since iter113 but the FTE init was missing the kwarg, so every combo silently fell back to ``sample_weights={}``. Combos still dedup'd
+        # distinct via the canonical_key BUT had identical runtime behaviour, leaving the recency-weight code path (FTE._build_sample_weights, the suite's per-weight
+        # loop, recency vs uniform branch in _phase_train_one_target) entirely unfuzzed).
         weight_schemas=combo.weight_schemas,
-        # 2026-05-21 iter150 -- multi-target axis. FTE adds synthetic
-        # extra targets to target_by_type per combo.extra_targets so the
-        # suite's per-target outer loop runs more than once.
+        # 2026-05-21 iter150 -- multi-target axis. FTE adds synthetic extra targets to target_by_type per combo.extra_targets so the suite's per-target outer loop runs
+        # more than once.
         extra_targets=combo.extra_targets,
     )
 
-    # Resolve combo-specific kwargs (outlier detector, custom prep,
-    # parquet path). These feed directly into train_mlframe_models_suite.
+    # Resolve combo-specific kwargs (outlier detector, custom prep, parquet path). These feed directly into train_mlframe_models_suite.
     df_input = _maybe_to_parquet(combo, df, tmp_path)
     outlier_detector = _outlier_detector_for_combo(combo)
     custom_pre = _custom_pre_pipelines_for_combo(combo)
@@ -591,11 +527,8 @@ def test_fuzz_train_mlframe_models_suite(combo: FuzzCombo, tmp_path):
             model_name=combo.short_id(),
             features_and_targets_extractor=fte,
         )
-        # 2026-07-13 -- gated_outlier point-mass auto-detection only fires
-        # off the implicit top-level mlframe_models=None default
-        # (mlframe_models_is_default_allowlist, see DEFAULTS_CHANGELOG.md).
-        # LTR always needs an explicit filtered allowlist (native rankers
-        # only), so it keeps the explicit path unconditionally.
+        # 2026-07-13 -- gated_outlier point-mass auto-detection only fires off the implicit top-level mlframe_models=None default (mlframe_models_is_default_allowlist,
+        # see DEFAULTS_CHANGELOG.md). LTR always needs an explicit filtered allowlist (native rankers only), so it keeps the explicit path unconditionally.
         if _is_ltr or combo._canonical_mlframe_models_explicit():
             _suite_kwargs["mlframe_models"] = _ltr_models
         if _is_ltr:
@@ -617,12 +550,10 @@ def test_fuzz_train_mlframe_models_suite(combo: FuzzCombo, tmp_path):
             _suite_kwargs["feature_handling_config"] = _fhc
         if _precomputed is not None:
             _suite_kwargs["precomputed"] = _precomputed
-        # RFECV lever kwargs (n_features_selection_rule / stability_selection / enable_permutation_importance /
-        # prescreen / swap_top_k) fold into FeatureSelectionConfig.rfecv_kwargs regardless of their value, so a
-        # non-default sampled lever with RFECV resolved OFF (rfecv_models=None) trips "rfecv_kwargs supplied but
-        # rfecv_models is None/empty" -- canonical_key dedups on the RESOLVED estimator but does not rewrite the
-        # raw combo field, so gate the actual kwargs passed here on the SAME resolved predicate that gates
-        # rfecv_models below (real ValidationError fuzz surfaced, 2026-07-05).
+        # RFECV lever kwargs (n_features_selection_rule / stability_selection / enable_permutation_importance / prescreen / swap_top_k) fold into
+        # FeatureSelectionConfig.rfecv_kwargs regardless of their value, so a non-default sampled lever with RFECV resolved OFF (rfecv_models=None) trips "rfecv_kwargs
+        # supplied but rfecv_models is None/empty" -- canonical_key dedups on the RESOLVED estimator but does not rewrite the raw combo field, so gate the actual kwargs
+        # passed here on the SAME resolved predicate that gates rfecv_models below (real ValidationError fuzz surfaced, 2026-07-05).
         _rfecv_on = combo._canonical_rfecv_estimator() is not None
         trained, _meta = train_mlframe_models_suite(
             **_suite_kwargs,
@@ -673,9 +604,8 @@ def test_fuzz_train_mlframe_models_suite(combo: FuzzCombo, tmp_path):
                 data_dir=str(tmp_path),
                 models_dir="models",
                 save_charts=_viz_on,
-                # 2026-07-13 -- Batch C: run_diagnostics defaults (None) to all 6
-                # registered diagnostics per DEFAULTS_CHANGELOG.md. "subset"/"empty"
-                # exercise the explicit-override paths; None keeps the default.
+                # 2026-07-13 -- Batch C: run_diagnostics defaults (None) to all 6 registered diagnostics per DEFAULTS_CHANGELOG.md. "subset"/"empty" exercise the
+                # explicit-override paths; None keeps the default.
                 **(
                     _safe_cfg_kwargs(
                         OutputConfig,
@@ -696,22 +626,17 @@ def test_fuzz_train_mlframe_models_suite(combo: FuzzCombo, tmp_path):
                 ReportingConfig(
                     show_perf_chart=_viz_on,
                     show_fi=_viz_on,
-                    # iter162: nested ReportingConfig fields. matplotlib_rcparams
-                    # parsed from JSON-string axis value (so the axis dict stays
-                    # hashable for canonical_key).
+                    # iter162: nested ReportingConfig fields. matplotlib_rcparams parsed from JSON-string axis value (so the axis dict stays hashable for canonical_key).
                     prob_histogram_yscale=combo.reporting_prob_histogram_yscale_cfg,
                     title_metrics_template=combo.reporting_title_metrics_template_cfg,
                     matplotlib_rcparams=(
                         None if combo.reporting_matplotlib_rcparams_cfg is None else __import__("json").loads(combo.reporting_matplotlib_rcparams_cfg)
                     ),
                     multiclass_panels=combo.reporting_multiclass_panels_cfg,
-                    # 2026-05-28 W5: ReportingConfig.mase_seasonality (int, default
-                    # 1 at _reporting_configs.py:140). Thread the fuzz-axis value
-                    # through so regression combos exercise the non-default
-                    # seasonality on the report-metadata path.
+                    # 2026-05-28 W5: ReportingConfig.mase_seasonality (int, default 1 at _reporting_configs.py:140). Thread the fuzz-axis value through so regression combos exercise
+                    # the non-default seasonality on the report-metadata path.
                     mase_seasonality=combo.reporting_mase_seasonality_cfg,
-                    # iter170 deep reporting axes -- defensive _safe_cfg_kwargs
-                    # absorbs fields that don't exist post-refactor.
+                    # iter170 deep reporting axes -- defensive _safe_cfg_kwargs absorbs fields that don't exist post-refactor.
                     **_safe_cfg_kwargs(
                         ReportingConfig,
                         figsize=((15, 5) if combo.reporting_figsize_cfg == "default" else (10, 4)),
@@ -725,31 +650,24 @@ def test_fuzz_train_mlframe_models_suite(combo: FuzzCombo, tmp_path):
                 combo,
                 salt=3,
             ),
-            # 2026-07-13 -- Batch F: RegressionCalibrationConfig.apply_confidence_shrinkage
-            # flipped True (DEFAULTS_CHANGELOG.md). Never previously threaded into the fuzz
+            # 2026-07-13 -- Batch F: RegressionCalibrationConfig.apply_confidence_shrinkage flipped True (DEFAULTS_CHANGELOG.md). Never previously threaded into the fuzz
             # suite call at all (no regression_calibration_config kwarg was passed).
             regression_calibration_config=__import__(
                 "mlframe.training._reporting_configs", fromlist=["RegressionCalibrationConfig"]
             ).RegressionCalibrationConfig(
                 apply_confidence_shrinkage=combo.apply_confidence_shrinkage_cfg,
             ),
-            # recurrent_models + sequences: synthetic per-row sequences
-            # (T=8, F=2) emitted only on canonical-recurrent combos so
-            # the suite exercises the sequence-pipeline. Hyperparams
-            # tuned for fuzz speed (small hidden_size, 2 epochs).
+            # recurrent_models + sequences: synthetic per-row sequences (T=8, F=2) emitted only on canonical-recurrent combos so the suite exercises the sequence-pipeline.
+            # Hyperparams tuned for fuzz speed (small hidden_size, 2 epochs).
             recurrent_models=([combo._canonical_recurrent_model()] if combo._canonical_recurrent_model() is not None else None),
             sequences=_recurrent_sequences_for_combo(combo, df=df_input),
             recurrent_config=_recurrent_config_for_combo(combo),
-            # 2026-04-28 batch 4 followup - confidence-analysis axis exercises
-            # the test-set confidence pass at trainer.py:4019 (distinct code
-            # path with its own metrics/report side-effects). ``use_cache``
-            # is per-model not suite-level, so it stays out of the fuzz
-            # axis space.
+            # 2026-04-28 batch 4 followup - confidence-analysis axis exercises the test-set confidence pass at trainer.py:4019 (distinct code path with its own metrics/report
+            # side-effects). ``use_cache`` is per-model not suite-level, so it stays out of the fuzz axis space.
             confidence_analysis_config=ConfidenceAnalysisConfig(
                 include=combo.include_confidence_analysis_cfg,
-                # iter162: nested model_kwargs (n_estimators / max_depth).
-                # "default" = empty dict (library defaults); "small_trees" pins
-                # tiny trees so the conf-analysis branch runs faster in fuzz.
+                # iter162: nested model_kwargs (n_estimators / max_depth). "default" = empty dict (library defaults); "small_trees" pins tiny trees so the conf-analysis branch
+                # runs faster in fuzz.
                 model_kwargs=({} if combo.confidence_model_kwargs_cfg == "default" else {"n_estimators": 20, "max_depth": 4}),
             ),
             # Wave 21: dummy-baselines + baseline-diagnostics enabled toggles.
@@ -775,20 +693,14 @@ def test_fuzz_train_mlframe_models_suite(combo: FuzzCombo, tmp_path):
                     best_model_min_lift=combo.baseline_best_model_min_lift_cfg,
                 ),
             ),
-            # 2026-05-21 -- mini-HPT toggle. When True, the suite runs the
-            # target-distribution analyzer + feature-distribution analyzer
-            # after the split, gap-fill-merges target-side recommendations
-            # into hyperparams_config, and stamps both reports into metadata.
-            # When False both analyzers skip. Default True matches suite
+            # 2026-05-21 -- mini-HPT toggle. When True, the suite runs the target-distribution analyzer + feature-distribution analyzer after the split, gap-fill-merges
+            # target-side recommendations into hyperparams_config, and stamps both reports into metadata. When False both analyzers skip. Default True matches suite
             # signature; toggling exercises the skip path.
             enable_target_distribution_analyzer=combo.enable_target_distribution_analyzer_cfg,
             **_configs_for_combo(combo),
         )
-        # An empty ``trained`` dict is acceptable ONLY when
-        # ``continue_on_model_failure=True`` AND the suite recorded
-        # each failure in ``metadata['failed_models']``. Any other
-        # empty-trained outcome is a bug — the suite should have
-        # either raised or produced ≥1 model.
+        # An empty ``trained`` dict is acceptable ONLY when ``continue_on_model_failure=True`` AND the suite recorded each failure in ``metadata['failed_models']``. Any
+        # other empty-trained outcome is a bug — the suite should have either raised or produced ≥1 model.
         graceful_empty = bool(combo.continue_on_model_failure and _meta is not None and _meta.get("failed_models"))
         assert trained or graceful_empty, (
             f"empty models dict for combo {combo.short_id()} "

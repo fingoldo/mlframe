@@ -1,9 +1,7 @@
 """Carved out of ``mlframe.training.core.predict``.
 
-Bound back into the parent's namespace via ``from ._predict_<name> import X``
-at the parent's module bottom so historical
-``from mlframe.training.core.predict import predict_from_models``
-resolves transparently.
+Bound back into the parent's namespace via ``from ._predict_<name> import X`` at the parent's module bottom so historical ``from mlframe.training.core.predict
+import predict_from_models`` resolves transparently.
 """
 from __future__ import annotations
 
@@ -47,11 +45,10 @@ def take_extensions_soft_fail_taint() -> list:
 def _extension_output_names(ext_pipeline, n_out: int) -> list:
     """The column names the fitted extension pipeline produced at fit time, for its ``n_out``-wide predict output.
 
-    Renaming a width mismatch positionally was the old fallback, and it served misaligned columns: TF-IDF vocabulary
-    drift changes the output width, the frame was rebuilt as ``ext_0..ext_{N-1}``, and a name-agnostic model consumed
-    them as if they were the fitted features. It never even matched the train side, whose fallback is
-    ``ext_<last_step>_<i>``. The names are the ones stamped at fit time (``_mlframe_output_columns_``); for a pipeline
-    saved before that, they are rebuilt exactly as the train side built them. A different width raises.
+    Renaming a width mismatch positionally was the old fallback, and it served misaligned columns: TF-IDF vocabulary drift changes the output width, the frame was
+    rebuilt as ``ext_0..ext_{N-1}``, and a name-agnostic model consumed them as if they were the fitted features. It never even matched the train side, whose
+    fallback is ``ext_<last_step>_<i>``. The names are the ones stamped at fit time (``_mlframe_output_columns_``); for a pipeline saved before that, they are
+    rebuilt exactly as the train side built them. A different width raises.
     """
     names = getattr(ext_pipeline, "_mlframe_output_columns_", None)
     if names is None:
@@ -74,12 +71,10 @@ def _extension_output_names(ext_pipeline, n_out: int) -> list:
 
 def _apply_tfidf_expansion(df, ext_pipeline):
     """Replace each declared text column with its train-time TF-IDF expansion (TF-IDF-only persistence shape)."""
-    # TF-IDF-only shape -- replicate the training-time per-column replacement using the saved vectorizers.
-    # Train hard-failed on missing tfidf-source cols (apply_preprocessing_extensions raises KeyError before
-    # fit). Symmetric behaviour at predict: collect every missing source up front and raise once with the
-    # full list. The previous WARN-and-skip silently produced models whose feature_names_in_ included tfidf
-    # cols that never appeared at predict, then crashed at model.predict_proba with an opaque "missing
-    # features" error. Loud-fail beats silent skip.
+    # TF-IDF-only shape -- replicate the training-time per-column replacement using the saved vectorizers. Train hard-failed on missing tfidf-source cols
+    # (apply_preprocessing_extensions raises KeyError before fit). Symmetric behaviour at predict: collect every missing source up front and raise once with the full
+    # list. The previous WARN-and-skip silently produced models whose feature_names_in_ included tfidf cols that never appeared at predict, then crashed at
+    # model.predict_proba with an opaque "missing features" error. Loud-fail beats silent skip.
     _missing_tfidf = [_col for _col in ext_pipeline if _col not in df.columns]
     if _missing_tfidf:
         raise KeyError(
@@ -120,10 +115,8 @@ def _align_frame_to_fit_features(df, ext_pipeline):
                 len(_missing), _missing[:10],
             )
         elif _df_cols != _fit_list:
-            # All fit-time cols present but ORDER (and/or extras like
-            # cat_low/cat_mid/x_null carried over from the pre-filter
-            # frame) doesn't match -- sklearn's strict feature-name
-            # check rejects both. Subset + reorder to the fit-time list.
+            # All fit-time cols present but ORDER (and/or extras like cat_low/cat_mid/x_null carried over from the pre-filter frame) doesn't match -- sklearn's strict
+            # feature-name check rejects both. Subset + reorder to the fit-time list.
             df = df.loc[:, _fit_list]
     return df
 
@@ -135,14 +128,14 @@ def _apply_extensions_pipeline(df: Any, ext_pipeline: Any, verbose: int = 0):
       * ``dict`` of ``{column_name: TfidfVectorizer}`` -- TF-IDF-only stage; replace each declared column with its tfidf expansion using the train-time vocabulary.
       * sklearn ``Pipeline`` -- numeric stack (scaler / KBins / polynomial / RBF / PCA / etc); replace the input columns with the transformed frame and preserve fit-time column names via ``get_feature_names_out``.
 
-    The frame is converted to pandas first (extensions pipelines are always sklearn-typed and fit on pandas). Returns the augmented pandas frame; non-finite input pipelines (``None``) are a no-op."""
+    The frame is converted to pandas first (extensions pipelines are always sklearn-typed and fit on pandas). Returns the augmented pandas frame; non-finite input pipelines (``None``) are a no-op.
+    """
     if ext_pipeline is None:
         return df
     if isinstance(df, pl.DataFrame):
         # Extensions pipelines are sklearn-typed and were fit on pandas -- materialise once for the transform.
         df = get_pandas_view_of_polars_df(df)
-    # Bundle dispatch: PySR -> TFIDF -> sklearn, mirroring training order so
-    # predict replay sees the same column-add sequence.
+    # Bundle dispatch: PySR -> TFIDF -> sklearn, mirroring training order so predict replay sees the same column-add sequence.
     try:
         from mlframe.training.pipeline import PreprocessingExtensionsBundle
     except ImportError:
@@ -158,19 +151,12 @@ def _apply_extensions_pipeline(df: Any, ext_pipeline: Any, verbose: int = 0):
     if isinstance(ext_pipeline, dict):
         return _apply_tfidf_expansion(df, ext_pipeline)
 
-    # Pipeline shape -- run .transform on the full frame; reuse fit-time output column names when available.
-    # Subset the predict frame to the fit-time feature set before calling
-    # .transform. The training-side apply_preprocessing_extensions drops
-    # non-numeric cols (iter-43) and all-null cols (iter-44) BEFORE the
-    # sklearn-bridge pipeline gets fit. The fitted pipeline's
-    # feature_names_in_ records the surviving columns; at predict the raw
-    # input frame still carries the pre-filter cat / text / all-null cols
-    # that sklearn's strict feature-name check then rejects with "The
-    # feature names should match those that were passed during fit",
-    # logged + swallowed below -- the downstream model then sees the raw
-    # frame minus the expected pca0..pcaN extension cols and crashes with
-    # "expects features missing from input: ['pca0', ...]". Surfaced by
-    # iter-49 300k seed=13 cb-regression where dim_reducer=PCA was on.
+    # Pipeline shape -- run .transform on the full frame; reuse fit-time output column names when available. Subset the predict frame to the fit-time feature set
+    # before calling .transform. The training-side apply_preprocessing_extensions drops non-numeric cols (iter-43) and all-null cols (iter-44) BEFORE the
+    # sklearn-bridge pipeline gets fit. The fitted pipeline's feature_names_in_ records the surviving columns; at predict the raw input frame still carries the
+    # pre-filter cat / text / all-null cols that sklearn's strict feature-name check then rejects with "The feature names should match those that were passed during
+    # fit", logged + swallowed below -- the downstream model then sees the raw frame minus the expected pca0..pcaN extension cols and crashes with "expects features
+    # missing from input: ['pca0', ...]". Surfaced by iter-49 300k seed=13 cb-regression where dim_reducer=PCA was on.
     _df_in = df  # the non-numeric columns fit time passed around the pipeline are re-attached from here
     df = _align_frame_to_fit_features(df, ext_pipeline)
     try:
@@ -197,11 +183,10 @@ def _apply_extensions_pipeline(df: Any, ext_pipeline: Any, verbose: int = 0):
             from ..pipeline import sparse_df_from_spmatrix
             return _reattach_passthrough(sparse_df_from_spmatrix(_arr, _names, df.index), _df_in, ext_pipeline)
         except Exception as e:
-            # This is the one handler in the file that changes RESOURCE behaviour rather than a value: a wide
-            # TF-IDF or one-hot output deliberately kept sparse is materialised dense, which on the frame sizes
-            # this project designs for is an OOM or a Windows paging-file failure attributed to something else
-            # entirely, with the real cause recorded only at debug. The densification is still the only way to
-            # return a frame at all, so it stays -- but it says what it is about to do, and how big.
+            # This is the one handler in the file that changes RESOURCE behaviour rather than a value: a wide TF-IDF or one-hot output deliberately kept sparse is
+            # materialised dense, which on the frame sizes this project designs for is an OOM or a Windows paging-file failure attributed to something else entirely, with the
+            # real cause recorded only at debug. The densification is still the only way to return a frame at all, so it stays -- but it says what it is about to do, and how
+            # big.
             _nnz = getattr(_arr, "nnz", None)
             _dense_bytes = int(_arr.shape[0]) * int(_arr.shape[1]) * int(getattr(_arr, "dtype", np.dtype(np.float64)).itemsize)
             logger.warning(
@@ -283,22 +268,18 @@ def _apply_row_wise_extensions(
 ) -> Any:  # unused-ok: verbose: predict-path helper signature shared by its callers; replay failures are logged at warning
     """Recompute row-wise extension columns (row_summary_*/row_extreme_*) on a predict-time frame.
 
-    These columns are STATELESS (per-row functions of that row's own numeric column values, not
-    fit-time population statistics -- see ``apply_preprocessing_extensions`` in
-    ``pipeline/_pipeline_extensions.py``), so there is no fitted object to replay; recomputing them
-    directly from ``df``'s own numeric columns reproduces the fit-time columns exactly. ``config``
-    is the small dict ``_phase_helpers_fit_pipeline.py`` stamps onto ``metadata["row_wise_extensions_config"]``
-    at fit time (``None`` when neither row-wise extension was enabled -- a no-op here).
+    These columns are STATELESS (per-row functions of that row's own numeric column values, not fit-time population statistics -- see
+    ``apply_preprocessing_extensions`` in ``pipeline/_pipeline_extensions.py``), so there is no fitted object to replay; recomputing them directly from ``df``'s own
+    numeric columns reproduces the fit-time columns exactly. ``config`` is the small dict ``_phase_helpers_fit_pipeline.py`` stamps onto
+    ``metadata["row_wise_extensions_config"]`` at fit time (``None`` when neither row-wise extension was enabled -- a no-op here).
 
     Mirrors the fit-time padding contract in ``_pipeline_extensions.py``'s ``_extreme_scores_only``:
-    always emits exactly ``extreme_columns_k`` ``row_extreme_topN_score`` columns (NaN-padded) so a
-    predict frame with fewer eligible columns than the fit-time frame still matches
-    ``feature_names_in_`` width.
+    always emits exactly ``extreme_columns_k`` ``row_extreme_topN_score`` columns (NaN-padded) so a predict frame with fewer eligible columns than the fit-time
+    frame still matches ``feature_names_in_`` width.
 
-    Accepts a polars frame too (materialised to pandas first, mirroring ``_apply_extensions_pipeline``'s
-    own polars handling): the row-wise functions are pandas-only, and this step runs BEFORE the
-    sklearn-bridge ``extensions_pipeline`` -- silently no-op'ing on polars here would leave the
-    downstream scaler/imputer (fit on a frame that already carried these columns) missing them.
+    Accepts a polars frame too (materialised to pandas first, mirroring ``_apply_extensions_pipeline``'s own polars handling): the row-wise functions are
+    pandas-only, and this step runs BEFORE the sklearn-bridge ``extensions_pipeline`` -- silently no-op'ing on polars here would leave the downstream scaler/imputer
+    (fit on a frame that already carried these columns) missing them.
     """
     if config is None:
         return df
@@ -306,13 +287,11 @@ def _apply_row_wise_extensions(
         df = get_pandas_view_of_polars_df(df)
     if not isinstance(df, pd.DataFrame):
         return df
-    # Fit time restricts the row-wise pinned column list to NUMERIC columns only (``_filter_to_numeric``
-    # runs before ``_rw_cols = list(train.columns)`` in ``apply_preprocessing_extensions``) -- a text/
-    # categorical column reaching ``row_wise_summary_stats``/``row_wise_top_k_extreme_columns`` raises
-    # "could not convert string to float", which the per-step try/except below then swallows to a WARN
-    # and skips the step entirely, silently leaving the predict frame short the row-wise columns the
-    # fitted model expects. Mirror the same numeric-only restriction (incl. the bool->numeric promotion
-    # ``select_dtypes(include="number")`` alone excludes) here.
+    # Fit time restricts the row-wise pinned column list to NUMERIC columns only (``_filter_to_numeric`` runs before ``_rw_cols = list(train.columns)`` in
+    # ``apply_preprocessing_extensions``) -- a text/ categorical column reaching ``row_wise_summary_stats``/``row_wise_top_k_extreme_columns`` raises "could not
+    # convert string to float", which the per-step try/except below then swallows to a WARN and skips the step entirely, silently leaving the predict frame short the
+    # row-wise columns the fitted model expects. Mirror the same numeric-only restriction (incl. the bool->numeric promotion ``select_dtypes(include="number")`` alone
+    # excludes) here.
     _bool_cols = df.select_dtypes(include="bool").columns.tolist()
     if _bool_cols:
         # Cast on a shallow copy: assigning a column on the caller's frame would mutate it (audit 38-F5).
@@ -320,9 +299,8 @@ def _apply_row_wise_extensions(
         for _bc in _bool_cols:
             df[_bc] = df[_bc].astype(np.int8)
     _cols = df.select_dtypes(include="number").columns.tolist()
-    # Prefer the list pinned at fit time. Re-deriving it here admits a column that was all-null on train (dropped
-    # from the pinned list before any row-wise statistic was computed) but carries values at serve time: same feature
-    # names, different values, no warning.
+    # Prefer the list pinned at fit time. Re-deriving it here admits a column that was all-null on train (dropped from the pinned list before any row-wise statistic
+    # was computed) but carries values at serve time: same feature names, different values, no warning.
     _pinned_cols = config.get("columns")
     if _pinned_cols:
         _available = set(_cols)
@@ -350,10 +328,8 @@ def _align_fallback_frame(fb, expected_list):
                 fb = fb.drop(_drop_fb)
             else:
                 fb = fb.drop(columns=_drop_fb)
-        # Normalise column ORDER to fit-time expectation: LGB/XGB
-        # silently accept all-required-cols + wrong-order then produce
-        # nonsense predictions (feature_names_in_ consulted only at fit
-        # time). Cheap view-only reorder.
+        # Normalise column ORDER to fit-time expectation: LGB/XGB silently accept all-required-cols + wrong-order then produce nonsense predictions (feature_names_in_
+        # consulted only at fit time). Cheap view-only reorder.
         _fb_have = {str(c) for c in fb.columns}
         _order = [c for c in expected_list if str(c) in _fb_have]
         if _order and list(map(str, fb.columns)) != list(map(str, _order)):
@@ -396,25 +372,19 @@ def _try_predict_with_pp_fallback(
 ):
     """Call ``fn(primary)`` with two fallback paths for predict-time dtype mismatches.
 
-    extracted from the 525-line predict_from_models per-model
-    try-block body. Logic identical to the prior nested closure; named-arg surface
-    now explicit, lifetime no longer scoped to a single for-loop iteration.
+    extracted from the 525-line predict_from_models per-model try-block body. Logic identical to the prior nested closure; named-arg surface now explicit, lifetime
+    no longer scoped to a single for-loop iteration.
 
     Behaviour contract:
 
-      1. Primary attempt routes through ``_predict_with_fallback`` when fn is
-         ``predict`` / ``predict_proba`` so the CB val Pool cache + NaN guard +
-         LGBM polars auto-convert kick in (was the SKEW-CB-POOL-CACHE site that
-         re-paid 50-70s on every predict).
-      2. On TypeError matching the "isnan on strings" / "'<' not supported
-         between float and str" pattern, retry on ``fallback`` (the pre-pipeline
-         frame) -- the model's internal OrdinalEncoder was fit on raw strings.
-      3. On polars-input rejection (older CB / sklearn-wrapped XGB), retry via
-         a cached pandas view (no re-conversion).
+      1. Primary attempt routes through ``_predict_with_fallback`` when fn is ``predict`` / ``predict_proba`` so the CB val Pool cache + NaN guard + LGBM polars
+         auto-convert kick in (was the SKEW-CB-POOL-CACHE site that re-paid 50-70s on every predict).
+      2. On TypeError matching the "isnan on strings" / "'<' not supported between float and str" pattern, retry on ``fallback`` (the pre-pipeline frame) -- the
+         model's internal OrdinalEncoder was fit on raw strings.
+      3. On polars-input rejection (older CB / sklearn-wrapped XGB), retry via a cached pandas view (no re-conversion).
     """
-    # Lazy import of parent-resident helpers: ``.predict`` re-imports
-    # this sibling at its bottom, so a top-level ``from .predict
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.predict`` re-imports this sibling at its bottom, so a top-level ``from .predict import ...`` would create a hard
+    # cycle the meta-test flags.
     from .predict import _ensure_pandas_view
     _method = getattr(fn, "__name__", None)
     _initial_exc: Optional[BaseException] = None
@@ -432,19 +402,16 @@ def _try_predict_with_pp_fallback(
         raise _initial_exc
     except TypeError as _te:
         _msg = str(_te)
-        # Same root cause -- HGB's internal OrdinalEncoder fit on raw strings
-        # called at predict with numeric input. Two equivalent symptoms:
+        # Same root cause -- HGB's internal OrdinalEncoder fit on raw strings called at predict with numeric input. Two equivalent symptoms:
         #   1. "ufunc 'isnan' not supported" (isnan probe on str vocabulary)
         #   2. "'<' not supported between instances of 'float' and 'str'"
         # Both retry on the pre-main-pipeline frame where cat cols are strings.
         _is_encoder_mismatch = ("isnan" in _msg and "supported" in _msg) or ("'<' not supported" in _msg and "'float'" in _msg and "'str'" in _msg)
         if _is_encoder_mismatch and fallback is not None:
-            # The pre-pipeline frame only helps when it actually carries every fit-time feature.
-            # A model whose fit-time input went through the main pipeline's FE-extensions stage
-            # (e.g. row_summary_*/row_extreme_* engineered columns) has a feature_names_in_ the raw
-            # pre-pipeline frame never had -- retrying on it would just trade this TypeError for a
-            # more confusing downstream "columns are missing" ValueError deep inside sklearn. Skip
-            # the retry and let the original TypeError propagate in that case.
+            # The pre-pipeline frame only helps when it actually carries every fit-time feature. A model whose fit-time input went through the main pipeline's FE-extensions
+            # stage (e.g. row_summary_*/row_extreme_* engineered columns) has a feature_names_in_ the raw pre-pipeline frame never had -- retrying on it would just trade this
+            # TypeError for a more confusing downstream "columns are missing" ValueError deep inside sklearn. Skip the retry and let the original TypeError propagate in that
+            # case.
             if expected_list is not None and hasattr(fallback, "columns"):
                 _fb_have_precheck = {str(c) for c in fallback.columns}
                 _fb_still_missing = [c for c in expected_list if c not in _fb_have_precheck]
@@ -478,8 +445,7 @@ def _try_predict_with_pp_fallback(
             return fn(_ensure_pandas_view(primary, pandas_view_cache))
         raise
     except (ValueError, AttributeError) as _exc:
-        # Polars-input rejection paths in older library versions raise ValueError /
-        # AttributeError; fall back to the pandas view rather than dropping the model.
+        # Polars-input rejection paths in older library versions raise ValueError / AttributeError; fall back to the pandas view rather than dropping the model.
         if isinstance(primary, pl.DataFrame):
             logger.warning(
                 "predict_from_models: %s.%s rejected polars frame (%s: %s); retrying on cached pandas view.",
@@ -487,13 +453,9 @@ def _try_predict_with_pp_fallback(
                 str(_exc).splitlines()[0][:160],
             )
             return fn(_ensure_pandas_view(primary, pandas_view_cache))
-        # Linear / sklearn feature-name mismatch (e.g. text_col reaches a Ridge
-        # whose fit-time features were only the numeric ones). Subset the input
-        # to ``expected_list`` (pre-computed from feature_names_in_ /
-        # feature_names_) and retry. This is the iter#64 family fix: the linear
-        # pre_pipeline carries an imputer + scaler whose feature_names_in_ is
-        # the numeric-only subset, so we drop the text columns BEFORE calling
-        # model.predict rather than letting sklearn's validate_data reject the
+        # Linear / sklearn feature-name mismatch (e.g. text_col reaches a Ridge whose fit-time features were only the numeric ones). Subset the input to ``expected_list``
+        # (pre-computed from feature_names_in_ / feature_names_) and retry. This is the iter#64 family fix: the linear pre_pipeline carries an imputer + scaler whose
+        # feature_names_in_ is the numeric-only subset, so we drop the text columns BEFORE calling model.predict rather than letting sklearn's validate_data reject the
         # whole call.
         _msg = str(_exc)
         if isinstance(_exc, ValueError) and expected_list is not None and hasattr(primary, "columns") and "feature names" in _msg.lower():
@@ -517,9 +479,8 @@ def _stash_passthrough_columns(metadata, df_pre_pipeline, df, input_for_model, m
                 _src_for_stash = _candidate
                 break
         if _src_for_stash is not None:
-            # Batch the polars->pandas conversion ONCE for all passthrough cols
-            # (was per-column get_column(_pc).to_pandas() -- N conversions on a
-            # potentially 100GB frame). Narrow select keeps it to the stash cols.
+            # Batch the polars->pandas conversion ONCE for all passthrough cols (was per-column get_column(_pc).to_pandas() -- N conversions on a potentially 100GB frame).
+            # Narrow select keeps it to the stash cols.
             _stash_pd_view = None
             if isinstance(_src_for_stash, pl.DataFrame):
                 try:
@@ -563,29 +524,22 @@ def _apply_pre_pipeline_with_passthrough(
 ):
     """Apply ``model_obj.pre_pipeline.transform`` with text/embedding passthrough stash + feature-subset fallback.
 
-    extracted from the predict.py:1372 mega-try body
-    (was a 192-line nested ``if hasattr(model_obj, "pre_pipeline") ...``).
-    Behaviour preserved bit-for-bit. Returns the (possibly transformed,
-    possibly subsetted) input_for_model.
+    extracted from the predict.py:1372 mega-try body (was a 192-line nested ``if hasattr(model_obj, "pre_pipeline") ...``). Behaviour preserved bit-for-bit. Returns
+    the (possibly transformed, possibly subsetted) input_for_model.
 
     No-op paths (returns input unchanged):
       - model_obj has no ``pre_pipeline`` attribute or it is None;
       - ``model_obj.pre_pipeline is pipeline`` (suite-level pipeline already applied);
-      - ``check_is_fitted`` says the per-model pre_pipeline is unfitted
-        (tree-model placeholder Pipelines carried for sklearn-compat).
+      - ``check_is_fitted`` says the per-model pre_pipeline is unfitted (tree-model placeholder Pipelines carried for sklearn-compat).
 
     Active path:
-      1. Stash text+embedding passthrough cols (from ``metadata``) by reading
-         them off the broadest source frame -- prefer df_pre_pipeline, fall
-         back to df, then input_for_model.
+      1. Stash text+embedding passthrough cols (from ``metadata``) by reading them off the broadest source frame -- prefer df_pre_pipeline, fall back to df, then
+         input_for_model.
       2. Call ``pre_pipeline.transform(input_for_model)``.
-      3. Re-attach stashed cols to the post-transform pandas frame so the
-         downstream model sees the same frame width as at fit time.
-      4. On transform failure (e.g. NotFittedError on a cloned-not-refit
-         MRMR/RFECV/BorutaShap), fall back to subsetting input_for_model
-         to the inner model's ``feature_names_in_`` / ``feature_names_``.
-      5. Every narrow-except path WARN-logs which (col, error_type) pair
-         failed so silent corruption is impossible.
+      3. Re-attach stashed cols to the post-transform pandas frame so the downstream model sees the same frame width as at fit time.
+      4. On transform failure (e.g. NotFittedError on a cloned-not-refit MRMR/RFECV/BorutaShap), fall back to subsetting input_for_model to the inner model's
+         ``feature_names_in_`` / ``feature_names_``.
+      5. Every narrow-except path WARN-logs which (col, error_type) pair failed so silent corruption is impossible.
     """
     if not hasattr(model_obj, "pre_pipeline") or model_obj.pre_pipeline is None:
         return input_for_model
@@ -619,18 +573,15 @@ def _transform_with_model_pre_pipeline(model_obj, input_for_model, _stashed_pass
     """Run the model's own pre_pipeline on the input, mirror the fit-time GBM-safe column rename, and re-attach the stashed passthrough columns."""
     try:
         input_for_model = model_obj.pre_pipeline.transform(input_for_model)
-        # Mirror the fit-time GBM-safe rename (_trainer_train_and_evaluate.py's train_df/val_df/test_df
-        # sanitization right after this exact per-model pre_pipeline transform): engineered interaction
-        # names embedding JSON-structural characters (e.g. ``mul(log(f2),sin(f3))``) get remapped to an
-        # underscore form the fitted model's feature_names_ actually carries. Without this, a per-model
-        # pre_pipeline (MRMR-FS branch etc., distinct from the suite-level ``pipeline`` sanitized above)
-        # leaves predict-time columns comma-named while the model expects the sanitized names, and
-        # CatBoost's Pool build raises "should be feature with name ... (found ...)".
+        # Mirror the fit-time GBM-safe rename (_trainer_train_and_evaluate.py's train_df/val_df/test_df sanitization right after this exact per-model pre_pipeline
+        # transform): engineered interaction names embedding JSON-structural characters (e.g. ``mul(log(f2),sin(f3))``) get remapped to an underscore form the fitted
+        # model's feature_names_ actually carries. Without this, a per-model pre_pipeline (MRMR-FS branch etc., distinct from the suite-level ``pipeline`` sanitized
+        # above) leaves predict-time columns comma-named while the model expects the sanitized names, and CatBoost's Pool build raises "should be feature with name ...
+        # (found ...)".
         input_for_model = _sanitize_frame_columns(input_for_model)
         if _stashed_passthrough and isinstance(input_for_model, pd.DataFrame):
-            # Reset the frame index ONCE before the loop -- was inside the loop,
-            # so an N-column passthrough reset (copied) the whole frame N times.
-            # Per-column _vals_aligned.reset_index stays (cheap Series reset).
+            # Reset the frame index ONCE before the loop -- was inside the loop, so an N-column passthrough reset (copied) the whole frame N times. Per-column
+            # _vals_aligned.reset_index stays (cheap Series reset).
             input_for_model = input_for_model.reset_index(drop=True)
             for _pc, _vals in _stashed_passthrough.items():
                 if _pc in input_for_model.columns:
@@ -651,21 +602,15 @@ def _transform_with_model_pre_pipeline(model_obj, input_for_model, _stashed_pass
                         model_name, _pc, type(_reattach_err).__name__, _reattach_err,
                     )
     except Exception as _pp_exc:
-        # The subset-recovery (serve the inner model the raw input subset to its
-        # feature_names_in_) is VALUE-CORRECT only when the failed pre_pipeline
-        # was a pure name-keyed column selector (MRMR/RFECV/BorutaShap): its
-        # transform == "select these columns by name", so the raw subset equals
-        # the output the inner model trained on. When the pre_pipeline ALSO
-        # alters values (scaler / imputer / encoder / PCA / engineered features),
-        # the raw subset is NOT what the model saw at fit -- serving it produces
-        # silently-wrong predictions. In that case re-raise so the per-model
-        # try/except drops the model instead of shipping nonsense as if correct.
+        # The subset-recovery (serve the inner model the raw input subset to its feature_names_in_) is VALUE-CORRECT only when the failed pre_pipeline was a pure
+        # name-keyed column selector (MRMR/RFECV/BorutaShap): its transform == "select these columns by name", so the raw subset equals the output the inner model trained
+        # on. When the pre_pipeline ALSO alters values (scaler / imputer / encoder / PCA / engineered features), the raw subset is NOT what the model saw at fit --
+        # serving it produces silently-wrong predictions. In that case re-raise so the per-model try/except drops the model instead of shipping nonsense as if correct.
         from sklearn.exceptions import NotFittedError as _NotFittedError
-        # NotFittedError is special: the pre_pipeline never fitted (cloned-not-refit / deserialized model
-        # that lost its fitted state), so it would not have transformed anything -- subsetting to the inner
-        # model's feature_names_in_ is the correct best-effort recovery even for a value-transforming
-        # pipeline. Any OTHER exception on a non-pure-selector means a FITTED value-transform genuinely
-        # failed, where serving the raw subset would feed un-transformed columns -> re-raise to drop the model.
+        # NotFittedError is special: the pre_pipeline never fitted (cloned-not-refit / deserialized model that lost its fitted state), so it would not have transformed
+        # anything -- subsetting to the inner model's feature_names_in_ is the correct best-effort recovery even for a value-transforming pipeline. Any OTHER exception on
+        # a non-pure-selector means a FITTED value-transform genuinely failed, where serving the raw subset would feed un-transformed columns -> re-raise to drop the
+        # model.
         if not isinstance(_pp_exc, _NotFittedError) and not _pre_pipeline_is_pure_selector(model_obj.pre_pipeline):
             logger.warning(
                 "predict_from_models: %s pre_pipeline.transform raised %s: %s. "
@@ -713,19 +658,14 @@ def _transform_with_model_pre_pipeline(model_obj, input_for_model, _stashed_pass
 def _pre_pipeline_is_pure_selector(pre_pipeline) -> bool:
     """True when ``pre_pipeline``'s net effect is column selection BY NAME only.
 
-    A pure name-keyed selector's transform output is, value-for-value, the
-    same-named subset of its input -- so subsetting the raw predict frame to the
-    inner model's feature names reproduces the fit-time input exactly. Any
-    value-altering step (imputer / encoder / scaler / KBins / PCA / poly /
-    custom transformer) breaks that equivalence, and the raw-subset recovery
-    would silently feed un-transformed columns to a model trained on the
-    transformed ones. Such pipelines return False so the caller re-raises.
+    A pure name-keyed selector's transform output is, value-for-value, the same-named subset of its input -- so subsetting the raw predict frame to the inner
+    model's feature names reproduces the fit-time input exactly. Any value-altering step (imputer / encoder / scaler / KBins / PCA / poly / custom transformer)
+    breaks that equivalence, and the raw-subset recovery would silently feed un-transformed columns to a model trained on the transformed ones. Such pipelines
+    return False so the caller re-raises.
 
-    Detected as pure-selector when: the object IS a name-keyed selector
-    (exposes ``feature_names_in_`` + a ``support_`` / ``get_support`` mask), or
-    it is a sklearn ``Pipeline`` whose only non-passthrough step is that
-    selector. Anything ambiguous returns False (fail safe: prefer re-raise over
-    serving wrong predictions)."""
+    Detected as pure-selector when: the object IS a name-keyed selector (exposes ``feature_names_in_`` + a ``support_`` / ``get_support`` mask), or it is a sklearn
+    ``Pipeline`` whose only non-passthrough step is that selector. Anything ambiguous returns False (fail safe: prefer re-raise over serving wrong predictions).
+    """
     from mlframe.training.pipeline.shared import extract_feature_selector as _extract_feature_selector, selector_output_columns as _selector_output_columns
 
     if pre_pipeline is None:
@@ -736,9 +676,8 @@ def _pre_pipeline_is_pure_selector(pre_pipeline) -> bool:
     # Bare selector (not wrapped in a Pipeline): value-preserving by definition.
     if not hasattr(pre_pipeline, "named_steps"):
         return True
-    # Pipeline: every other step must be a pass-through ('passthrough' / None /
-    # an identity FunctionTransformer with func=None). Any real transformer step
-    # alongside the selector can alter values -> not a pure selector.
+    # Pipeline: every other step must be a pass-through ('passthrough' / None / an identity FunctionTransformer with func=None). Any real transformer step alongside
+    # the selector can alter values -> not a pure selector.
     for _step in pre_pipeline.named_steps.values():
         if _step is _sel or _step is None or _step == "passthrough":
             continue

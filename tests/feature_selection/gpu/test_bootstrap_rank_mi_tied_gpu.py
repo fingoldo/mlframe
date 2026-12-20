@@ -104,3 +104,42 @@ def test_ranks_of_few_level_columns_cross_the_bus_as_bytes(monkeypatch):
     got, _ = bootstrap_rank_mi(arr, y, reps, 10)
     np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-14)
     assert sent and all(d == np.uint8 for d in sent), sent
+
+
+def test_sub_blocks_reuse_the_gather_and_result_buffers(monkeypatch):
+    """Many sub-blocks of one column block share one int16 gather buffer: the int16 allocations do not grow with the sub-block count."""
+    from mlframe.feature_selection.filters import _bootstrap_rank_mi_tied_gpu as tied
+
+    rng = np.random.default_rng(7)
+    n = 20000
+    arr = np.ascontiguousarray(np.stack([np.round(rng.normal(size=n) * s) for s in range(2, 30)], axis=1).astype(np.float32))
+    y = rng.integers(0, 3, n)
+    reps = [rng.integers(0, n, int(0.8 * n)) for _ in range(4)]
+    monkeypatch.setenv("MLFRAME_BOOTSTRAP_RANK_DEVICE", "0")
+    monkeypatch.setenv("MLFRAME_BOOTSTRAP_RANK_TIED_DEVICE", "0")
+    want, _ = bootstrap_rank_mi(arr, y, reps, 10)
+    monkeypatch.setenv("MLFRAME_BOOTSTRAP_RANK_TIED_DEVICE", "1")
+    monkeypatch.setattr(tied, "_GATHER_BYTES", 2 * 4 * int(0.8 * n) * 8)  # eight columns per launch
+    monkeypatch.setattr(tied, "_MIN_SUB_BLOCK", 8)
+    real_empty = cp.empty
+    int16_allocs: list = []
+
+    def counting(shape, dtype=float, *a, **k):
+        """cp.empty that records the int16 requests."""
+        if np.dtype(dtype) == np.int16:
+            int16_allocs.append(shape)
+        return real_empty(shape, dtype, *a, **k)
+
+    monkeypatch.setattr(cp, "empty", counting)
+    got, _ = bootstrap_rank_mi(arr, y, reps, 10)
+    np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-14)
+    assert 1 <= len(int16_allocs) <= 2, int16_allocs  # one per column block (the tied columns fit one block); before the change one per sub-block (3 or more)
+
+
+def test_tied_fallback_floor_follows_the_measured_crossover():
+    """The pre-sweep choice is the device from the measured crossover (10000 rows) and the host below it."""
+    from mlframe.feature_selection.filters import _bootstrap_rank_mi_tied_gpu as tied
+
+    assert tied._bootstrap_tied_fallback_choice(9_999) == "host"
+    assert tied._bootstrap_tied_fallback_choice(10_000) == "device"
+    assert tied.DEVICE_TIED_MIN_ROWS == 10_000

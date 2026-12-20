@@ -1,8 +1,7 @@
 """biz_value + unit tests for the COMPETITION-ONLY FloatPrecisionDenoiser (mlframe.competition).
 
-Mirrors the Amex/BNP "denoise deliberately injected float noise" writeups: a low-cardinality
-integer/rounded true value is multiplicatively scaled and has small noise injected on top,
-and the denoiser must recover the true value far more accurately than the raw noisy series.
+Mirrors the Amex/BNP "denoise deliberately injected float noise" writeups: a low-cardinality integer/rounded true value is multiplicatively scaled and has small
+noise injected on top, and the denoiser must recover the true value far more accurately than the raw noisy series.
 """
 
 from __future__ import annotations
@@ -16,9 +15,8 @@ from mlframe.competition.float_precision_denoise import FloatPrecisionDenoiser
 def _make_amex_like(n: int, scale: float, noise_scale: float, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """True integer values in [0, 99], scaled by `scale`, with small proportional noise injected.
 
-    Noise is kept well inside the quantization step (fraction `noise_scale` of it, default caller
-    passes 1.0 meaning "up to one full step" — actual writeups inject noise much smaller than the
-    step so the true value is still recoverable) so floor-based recovery is unambiguous.
+    Noise is kept well inside the quantization step (fraction `noise_scale` of it, default caller passes 1.0 meaning "up to one full step" — actual writeups inject
+    noise much smaller than the step so the true value is still recoverable) so floor-based recovery is unambiguous.
     """
     rng = np.random.default_rng(seed)
     true_int = rng.integers(0, 100, size=n)

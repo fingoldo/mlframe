@@ -1,12 +1,10 @@
 """TRAINING_LOOSE_A-3 regression test: save_mlframe_model's pre-pickle strip/restore of a SHARED nested
 sub-object must be serialized (not interleaved) across concurrent calls.
 
-The bug (fixed): _collect_pre_dump_swaps mutates the shared nested object graph in place (torch.compile
-swap, Lightning-bloat nulling) and restores only in a `finally` block; `lean=True` only shallow-copies the
-top-level SimpleNamespace, so nested sub-objects are the same live references the caller's model still
-holds. Two concurrent save_mlframe_model calls on bundles sharing a nested sub-object could interleave
-their strip/restore windows -- one call's dump could see the other's stripped/nulled state, or a restore
-could race a strip, potentially leaving the shared sub-object permanently stripped after both calls return.
+The bug (fixed): _collect_pre_dump_swaps mutates the shared nested object graph in place (torch.compile swap, Lightning-bloat nulling) and restores only in a
+`finally` block; `lean=True` only shallow-copies the top-level SimpleNamespace, so nested sub-objects are the same live references the caller's model still
+holds. Two concurrent save_mlframe_model calls on bundles sharing a nested sub-object could interleave their strip/restore windows -- one call's dump could see
+the other's stripped/nulled state, or a restore could race a strip, potentially leaving the shared sub-object permanently stripped after both calls return.
 """
 
 from __future__ import annotations
@@ -68,9 +66,8 @@ def test_concurrent_saves_of_bundles_sharing_a_nested_subobject_do_not_corrupt_i
             th.join()
 
     assert not errors, f"concurrent saves of a shared nested sub-object raised: {errors}"
-    # The shared sub-object's stripped Lightning-bloat attr must be restored (not left None) after
-    # every concurrent save completes -- a corrupted restore would silently break subsequent predict/fit
-    # on the caller's live in-memory object.
+    # The shared sub-object's stripped Lightning-bloat attr must be restored (not left None) after every concurrent save completes -- a corrupted restore would
+    # silently break subsequent predict/fit on the caller's live in-memory object.
     assert shared_inner._trainer is not None
     assert isinstance(shared_inner._trainer, _FakeTrainer)
     assert shared_inner.weight == 1.23

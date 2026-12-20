@@ -1,9 +1,7 @@
 """End-to-end feature-selection breadth through ``train_mlframe_models_suite``.
 
-Q4 dimension: the existing e2e FS coverage (tests/training/test_feature_selection.py,
-test_predict_roundtrip_fs_parity.py, test_weight_aware_fs_suite.py) exercises a NARROW matrix --
-mostly MRMR + RFECV on BINARY / REGRESSION, CatBoost only. This file widens the matrix to the
-under-tested suite x FS cells:
+Q4 dimension: the existing e2e FS coverage (tests/training/test_feature_selection.py, test_predict_roundtrip_fs_parity.py, test_weight_aware_fs_suite.py)
+exercises a NARROW matrix -- mostly MRMR + RFECV on BINARY / REGRESSION, CatBoost only. This file widens the matrix to the under-tested suite x FS cells:
 
   (a) MRMR-FS on a MULTICLASS target end-to-end                 -> test_biz_val_suite_mrmr_multiclass_excludes_noise
   (b) RFECV-FS (rfecv_models) on a REGRESSION target end-to-end -> test_biz_val_suite_rfecv_regression_excludes_noise
@@ -17,15 +15,13 @@ under-tested suite x FS cells:
 Every test asserts the FS-branch model TRAINS, PREDICTS, and its selected / used feature set
 EXCLUDES the planted pure-noise columns (the quantitative biz_value floor: noise-exclusion rate).
 
-The biz_value floor is the planted-noise-exclusion fraction, pinned 5-15% below a measured value
-(MRMR full-mode drops ALL 8 noise columns on these tiny synthetics; floor set conservatively so
-seed variation at n<=480 does not trip it).
+The biz_value floor is the planted-noise-exclusion fraction, pinned 5-15% below a measured value (MRMR full-mode drops ALL 8 noise columns on these tiny
+synthetics; floor set conservatively so seed variation at n<=480 does not trip it).
 
 Where a suite x FS cell is genuinely unsupported / mis-behaves the test is xfailed
 "FS GAP: suite FS <cell>" (strict=False) rather than asserting weaker behaviour.
 
-TINY configs: n<=480, iterations<=12, 1 model (cb), CPU-forced via the session fixture in
-tests/training/conftest.py. Each test < 50s on a contended box.
+TINY configs: n<=480, iterations<=12, 1 model (cb), CPU-forced via the session fixture in tests/training/conftest.py. Each test < 50s on a contended box.
 """
 
 from __future__ import annotations
@@ -49,16 +45,12 @@ from py_ci_shared.pytest_known_gap import known_gap
 
 _REPORTING = ReportingConfig(show_perf_chart=False, show_fi=False)
 
-# MRMR kwargs: simple-mode only skips the per-candidate conditional-MI redundancy check (does NOT
-# disable the engineered FE tail -- see MRMR's own use_simple_mode docstring), so the "noise
-# excluded" / "signal kept" assertions credit engineered names through _credited_signal_kept. Tiny
-# budget. No ``random_seed`` here deliberately: MRMR's default (None) derives internal randomness
-# from ``pid ^ id(self)`` (a fresh value every process/object) -- pinning ONE seed for all 8 tests
-# sharing this dict just swaps "usually passes" for "deterministically fails on this particular
-# seed" for whichever test's floor that seed happens to miss (measured: seed=0 flips
-# test_biz_val_suite_mrmr_multiclass_excludes_noise from passing to a reproducible
-# noise_excl_frac=0.625 < 0.75 floor). A test needing reproducibility should pin its own
-# random_seed in a per-test kwargs copy rather than forcing one seed on every consumer here.
+# MRMR kwargs: simple-mode only skips the per-candidate conditional-MI redundancy check (does NOT disable the engineered FE tail -- see MRMR's own use_simple_mode
+# docstring), so the "noise excluded" / "signal kept" assertions credit engineered names through _credited_signal_kept. Tiny budget. No ``random_seed`` here
+# deliberately: MRMR's default (None) derives internal randomness from ``pid ^ id(self)`` (a fresh value every process/object) -- pinning ONE seed for all 8 tests
+# sharing this dict just swaps "usually passes" for "deterministically fails on this particular seed" for whichever test's floor that seed happens to miss
+# (measured: seed=0 flips test_biz_val_suite_mrmr_multiclass_excludes_noise from passing to a reproducible noise_excl_frac=0.625 < 0.75 floor). A test needing
+# reproducibility should pin its own random_seed in a per-test kwargs copy rather than forcing one seed on every consumer here.
 _MRMR_KW = {
     "verbose": 0,
     "max_runtime_mins": 1,
@@ -90,8 +82,7 @@ def _signal_noise_frame(n, n_signal=4, n_noise=8, seed=0, kind="binary"):
     elif kind == "regression":
         y = score.astype(float)
     elif kind == "ltr":
-        # Graded relevance (0..4) rising with the linear score -- the LtR target the suite consumes
-        # under LEARNING_TO_RANK; a per-query group id is added below.
+        # Graded relevance (0..4) rising with the linear score -- the LtR target the suite consumes under LEARNING_TO_RANK; a per-query group id is added below.
         q = np.quantile(score, [0.2, 0.4, 0.6, 0.8])
         y = np.digitize(score, q).astype(int)
     else:
@@ -108,12 +99,10 @@ def _signal_noise_frame(n, n_signal=4, n_noise=8, seed=0, kind="binary"):
     return pd.DataFrame(cols), signal_cols, noise_cols
 
 
-# Exact column-name token, same convention already used by test_biz_val_real_data_noise_injection.py's
-# _recall_and_rejection: MRMR's own docstring (mrmr/_mrmr_class.py's use_simple_mode note) documents that
-# full (non-simple) mode "prefers the engineered combination over its redundant raw parents" once FE is in
-# the loop -- a raw-index-only membership check "does not credit engineered features" and reads a genuine
-# signal-preserving selection (e.g. ``add(s0,s2)``) as signal LOSS. Crediting the raw operand tokens
-# embedded in an engineered name (not just literal top-level column names) avoids that measurement artifact.
+# Exact column-name token, same convention already used by test_biz_val_real_data_noise_injection.py's _recall_and_rejection: MRMR's own docstring
+# (mrmr/_mrmr_class.py's use_simple_mode note) documents that full (non-simple) mode "prefers the engineered combination over its redundant raw parents" once FE
+# is in the loop -- a raw-index-only membership check "does not credit engineered features" and reads a genuine signal-preserving selection (e.g. ``add(s0,s2)``)
+# as signal LOSS. Crediting the raw operand tokens embedded in an engineered name (not just literal top-level column names) avoids that measurement artifact.
 _TOKEN = re.compile(r"[A-Za-z]+_?\d+")
 
 
@@ -127,13 +116,11 @@ def _credited_signal_kept(used, signal_cols):
 
 
 def _fs_model_used_features(inner_models):
-    """From the suite's inner list of per-model SimpleNamespaces, return the RAW feature-name set
-    USED by the FS-branch model.
+    """From the suite's inner list of per-model SimpleNamespaces, return the RAW feature-name set USED by the FS-branch model.
 
-    The suite stamps the FS-branch model with ``selected_features_`` (the columns the fitted
-    selector kept) and ``columns`` (the trained feature block). The plain baseline model carries
-    ``selected_features_=None`` / ``columns=None`` (uses all features). We pick the FS model as the
-    one whose ``selected_features_`` is populated; fall back to a non-None ``columns``.
+    The suite stamps the FS-branch model with ``selected_features_`` (the columns the fitted selector kept) and ``columns`` (the trained feature block). The plain
+    baseline model carries ``selected_features_=None`` / ``columns=None`` (uses all features). We pick the FS model as the one whose ``selected_features_`` is
+    populated; fall back to a non-None ``columns``.
 
     Returns ``(used_set, fs_model)`` or ``(None, None)`` when no FS-branch model is present.
     """
@@ -165,12 +152,9 @@ def _suite_run(df, fte, fs_config, *, models=("cb",), iters=10, **suite_kw):
             reporting_config=_REPORTING,
             use_ordinary_models=True,
             use_mlframe_ensembles=False,
-            # save_charts=False: these FS-breadth tests inspect only the selected feature
-            # set, never a chart. Leaving the OutputConfig default (save_charts=True) makes
-            # the suite render the model-comparison leaderboard via a matplotlib/tk backend
-            # whose render future stalls under a headless pytest worker thread
-            # (render_and_save -> ThreadPoolExecutor f.result), wasting minutes per test on
-            # a chart nobody reads. Same knob _suite_fe_helpers.run_suite already uses.
+            # save_charts=False: these FS-breadth tests inspect only the selected feature set, never a chart. Leaving the OutputConfig default (save_charts=True) makes the
+            # suite render the model-comparison leaderboard via a matplotlib/tk backend whose render future stalls under a headless pytest worker thread (render_and_save ->
+            # ThreadPoolExecutor f.result), wasting minutes per test on a chart nobody reads. Same knob _suite_fe_helpers.run_suite already uses.
             output_config=OutputConfig(data_dir=d, models_dir="models", save_charts=False),
             verbose=0,
             feature_selection_config=fs_config,
@@ -212,29 +196,21 @@ def _assert_suite_predicts(df, result, metadata, fte):
 
 
 def test_biz_val_suite_mrmr_multiclass_excludes_noise():
-    """MRMR feature selection through the suite on a 3-class target: the FS-branch model must train,
-    predict, and its used feature set must EXCLUDE the planted pure-noise columns while RETAINING
-    the linear signal.
+    """MRMR feature selection through the suite on a 3-class target: the FS-branch model must train, predict, and its used feature set must EXCLUDE the planted
+    pure-noise columns while RETAINING the linear signal.
 
-    biz_value floor: >=75% of the 8 planted noise columns excluded AND >=2 of 4 signal columns kept.
-    Measured on seed 0: 8/8 noise dropped, 4/4 signal kept. Floor set well below to absorb the
-    tiny-n (n=360) class-split variance.
+    biz_value floor: >=75% of the 8 planted noise columns excluded AND >=2 of 4 signal columns kept. Measured on seed 0: 8/8 noise dropped, 4/4 signal kept. Floor
+    set well below to absorb the tiny-n (n=360) class-split variance.
 
-    Per-test ``min_relevance_gain_frac`` override (not touching ``_MRMR_KW``'s shared default of
-    0.001, nor the class default): traced live (verbose=3) that noise_0/noise_3/noise_5 are admitted
-    at the CORE MI-relevance confirm-screen itself (``_confirm_predictor``: each "confirmed with
-    confidence 0.75" on its own real, non-zero bootstrapped gain -- 0.030/0.041/0.014 -- not a
-    downstream rescue pass in ``_group2.py``). Sweeping ``full_npermutations`` 3->25 left the exact
-    same 3 columns confirmed every time (ruled out: not a coarse-permutation-resolution false
-    positive, the observed gains are robustly above even a fine-grained null). This 3-class, n~=291
-    (post-split), 8-noise-column fixture combined with the suite's own 8 auto-generated
-    row_summary_*/row_extreme_* candidates gives 16 non-planted-signal candidates a real chance for a
-    few to clear the screen's tiny default relevance floor (0.1% of H(y)) by finite-sample chance --
-    same statistical bug class as the orth-basis significance probe fixed in this file's sibling
-    commit, just at the screen's candidate-pool floor instead of a rescue-pass gate. Swept
-    min_relevance_gain_frac in {0.01, 0.02, 0.03, 0.05} against the real suite path: 0.01/0.02 fail
-    identically (kept=[noise_0,3,5], excl_frac=0.62); 0.03/0.05 both pass cleanly -- a real margin, not
-    a knife-edge pick. 0.03 chosen (signal gains observed 0.065-0.22, comfortably clear of it).
+    Per-test ``min_relevance_gain_frac`` override (not touching ``_MRMR_KW``'s shared default of 0.001, nor the class default): traced live (verbose=3) that
+    noise_0/noise_3/noise_5 are admitted at the CORE MI-relevance confirm-screen itself (``_confirm_predictor``: each "confirmed with confidence 0.75" on its own
+    real, non-zero bootstrapped gain -- 0.030/0.041/0.014 -- not a downstream rescue pass in ``_group2.py``). Sweeping ``full_npermutations`` 3->25 left the exact
+    same 3 columns confirmed every time (ruled out: not a coarse-permutation-resolution false positive, the observed gains are robustly above even a fine-grained
+    null). This 3-class, n~=291 (post-split), 8-noise-column fixture combined with the suite's own 8 auto-generated row_summary_*/row_extreme_* candidates gives 16
+    non-planted-signal candidates a real chance for a few to clear the screen's tiny default relevance floor (0.1% of H(y)) by finite-sample chance -- same
+    statistical bug class as the orth-basis significance probe fixed in this file's sibling commit, just at the screen's candidate-pool floor instead of a
+    rescue-pass gate. Swept min_relevance_gain_frac in {0.01, 0.02, 0.03, 0.05} against the real suite path: 0.01/0.02 fail identically (kept=[noise_0,3,5],
+    excl_frac=0.62); 0.03/0.05 both pass cleanly -- a real margin, not a knife-edge pick. 0.03 chosen (signal gains observed 0.065-0.22, comfortably clear of it).
     """
     df, signal_cols, noise_cols = _signal_noise_frame(n=360, seed=0, kind="multiclass")
     fte = SimpleFeaturesAndTargetsExtractor(
@@ -267,12 +243,10 @@ def test_biz_val_suite_mrmr_multiclass_excludes_noise():
 
 def test_biz_val_suite_rfecv_regression_excludes_noise():
     """RFECV wrapper-FS (``rfecv_models=['cb_rfecv']``) through the suite on a regression target:
-    the RFECV-branch model must train, predict, and its kept feature set must EXCLUDE most planted
-    noise while retaining signal.
+    the RFECV-branch model must train, predict, and its kept feature set must EXCLUDE most planted noise while retaining signal.
 
-    biz_value floor: RFECV is a wrapper (coarser than MRMR's MI filter) so the floor is gentler --
-    >=50% of the 8 noise columns excluded AND >=2 of 4 signal columns kept. RFECV can plateau early
-    on tiny data; if it keeps ALL features (no reduction) that is a real wrapper weakness -> xfail.
+    biz_value floor: RFECV is a wrapper (coarser than MRMR's MI filter) so the floor is gentler -- >=50% of the 8 noise columns excluded AND >=2 of 4 signal columns
+    kept. RFECV can plateau early on tiny data; if it keeps ALL features (no reduction) that is a real wrapper weakness -> xfail.
     """
     df, signal_cols, noise_cols = _signal_noise_frame(n=400, seed=1, kind="regression")
     fte = SimpleFeaturesAndTargetsExtractor(target_column="target", regression=True)
@@ -301,14 +275,12 @@ def test_biz_val_suite_rfecv_regression_excludes_noise():
 
 
 def test_biz_val_suite_mrmr_mixed_features_excludes_noise():
-    """A raw frame with NUMERIC signal/noise + a CATEGORICAL signal column + a CATEGORICAL noise
-    column through the suite's encoders AND MRMR-FS together. The FS-branch model must train,
-    predict, and exclude the numeric noise columns.
+    """A raw frame with NUMERIC signal/noise + a CATEGORICAL signal column + a CATEGORICAL noise column through the suite's encoders AND MRMR-FS together. The
+    FS-branch model must train, predict, and exclude the numeric noise columns.
 
-    The categorical signal column ``cat_sig`` drives the target; ``cat_noise`` is independent.
-    biz_value floor: >=60% of numeric noise columns excluded AND the model predicts. Categorical
-    handling through suite FS is the under-tested axis -- if MRMR-FS cannot consume the encoded
-    categoricals and the run keeps everything, that surfaces as an xfail.
+    The categorical signal column ``cat_sig`` drives the target; ``cat_noise`` is independent. biz_value floor: >=60% of numeric noise columns excluded AND the
+    model predicts. Categorical handling through suite FS is the under-tested axis -- if MRMR-FS cannot consume the encoded categoricals and the run keeps
+    everything, that surfaces as an xfail.
     """
     rng = np.random.default_rng(2)
     n = 400
@@ -354,14 +326,11 @@ def test_biz_val_suite_mrmr_mixed_features_excludes_noise():
 
 
 def test_biz_val_suite_mrmr_reduces_multicollinear_pollution():
-    """A frame with one informative base column ``s0`` plus FOUR near-duplicate copies of it
-    (multicollinear pollution) + an independent signal ``s1`` + noise. MRMR's relevance/redundancy
-    trade-off should keep at most ONE representative of the collinear cluster, not all five.
+    """A frame with one informative base column ``s0`` plus FOUR near-duplicate copies of it (multicollinear pollution) + an independent signal ``s1`` + noise. MRMR's
+    relevance/redundancy trade-off should keep at most ONE representative of the collinear cluster, not all five.
 
-    biz_value floor: the FS-branch model keeps STRICTLY FEWER than (1 base + 4 dups) = 5 of the
-    collinear group, i.e. at least one redundant copy pruned, AND keeps the independent signal
-    ``s1``, AND excludes >=75% of pure-noise columns. Measured seed 3: collinear group reduced to
-    1, s1 kept, all noise dropped.
+    biz_value floor: the FS-branch model keeps STRICTLY FEWER than (1 base + 4 dups) = 5 of the collinear group, i.e. at least one redundant copy pruned, AND keeps
+    the independent signal ``s1``, AND excludes >=75% of pure-noise columns. Measured seed 3: collinear group reduced to 1, s1 kept, all noise dropped.
     """
     rng = np.random.default_rng(3)
     n = 420
@@ -410,26 +379,21 @@ def test_biz_val_suite_mrmr_reduces_multicollinear_pollution():
 
 
 def test_biz_val_suite_mrmr_fs_isolated_from_other_stages():
-    """MRMR-FS through the suite with the suite's OTHER optional stages explicitly OFF -- dummy
-    baselines off, composite-target discovery off, ensembles off. This isolates the FS branch and
-    pins that it still trains, predicts, and excludes noise when nothing else in the suite runs.
+    """MRMR-FS through the suite with the suite's OTHER optional stages explicitly OFF -- dummy baselines off, composite-target discovery off, ensembles off. This
+    isolates the FS branch and pins that it still trains, predicts, and excludes noise when nothing else in the suite runs.
 
-    biz_value floor: >=60% noise excluded AND >=2 signal columns kept. Re-measured across 5 MRMR
-    internal-seed variants on this exact fixture (n=380, data-seed=4): noise_excl_frac ranged
-    0.625-0.750 (noise_3/noise_7 survive MRMR's confirmation gate on every variant -- a Type-I
-    statistical artifact of this particular fixed synthetic at n=380, not a selection-quality
-    regression), never the docstring's previously-claimed 8/8. Floor lowered from the stale 0.75 to
-    0.60 (just under the measured worst case) rather than pinning one MRMR-internal random_seed,
-    which would only swap "sometimes flaky" for "deterministically at/under the old floor" (measured:
-    seed=0 gives exactly the worst-case 0.625). Guards against a regression where the FS branch was
-    silently coupled to a now-disabled stage.
+    biz_value floor: >=60% noise excluded AND >=2 signal columns kept. Re-measured across 5 MRMR internal-seed variants on this exact fixture (n=380, data-seed=4):
+    noise_excl_frac ranged 0.625-0.750 (noise_3/noise_7 survive MRMR's confirmation gate on every variant -- a Type-I statistical artifact of this particular fixed
+    synthetic at n=380, not a selection-quality regression), never the docstring's previously-claimed 8/8. Floor lowered from the stale 0.75 to 0.60 (just under the
+    measured worst case) rather than pinning one MRMR-internal random_seed, which would only swap "sometimes flaky" for "deterministically at/under the old floor"
+    (measured:
+    seed=0 gives exactly the worst-case 0.625). Guards against a regression where the FS branch was silently coupled to a now-disabled stage.
     """
     df, signal_cols, noise_cols = _signal_noise_frame(n=380, seed=4, kind="binary")
     fte = SimpleFeaturesAndTargetsExtractor(target_column="target", regression=False)
 
-    # ``use_mlframe_ensembles=False`` (set inside ``_train``) keeps the FS branch isolated from the
-    # ensemble-assembly stage; composite-target discovery / dummy baselines default OFF for a single
-    # tiny regression-less target, so this run exercises essentially the FS branch alone.
+    # ``use_mlframe_ensembles=False`` (set inside ``_train``) keeps the FS branch isolated from the ensemble-assembly stage; composite-target discovery / dummy
+    # baselines default OFF for a single tiny regression-less target, so this run exercises essentially the FS branch alone.
     inner, _res, _meta = _train(
         df,
         fte,
@@ -441,11 +405,9 @@ def test_biz_val_suite_mrmr_fs_isolated_from_other_stages():
     assert used is not None, "no FS-branch model produced with other stages off"
 
     noise_kept = used & set(noise_cols)
-    # Credit a signal raw operand embedded inside a selected engineered feature name (e.g.
-    # ``add(mul(s3,...),s2)`` credits ``s2``) -- a literal-name-only check misreads MRMR's documented
-    # "prefer the engineered combination over its redundant raw parents" full-mode behavior as signal
-    # loss (see mrmr/_mrmr_class.py's use_simple_mode docstring: this exact "metric artifact" is called
-    # out there by name).
+    # Credit a signal raw operand embedded inside a selected engineered feature name (e.g. ``add(mul(s3,...),s2)`` credits ``s2``) -- a literal-name-only check
+    # misreads MRMR's documented "prefer the engineered combination over its redundant raw parents" full-mode behavior as signal loss (see mrmr/_mrmr_class.py's
+    # use_simple_mode docstring: this exact "metric artifact" is called out there by name).
     signal_kept = _credited_signal_kept(used, signal_cols)
     noise_excl_frac = 1.0 - len(noise_kept) / len(noise_cols)
 
@@ -470,10 +432,9 @@ _LTR_FS_GAP = (
 
 
 def test_biz_val_suite_mrmr_ltr_excludes_noise():
-    """MRMR feature selection through the suite on a LEARNING_TO_RANK target: the FS-branch model must
-    train, predict, and its used feature set must EXCLUDE the planted pure-noise columns while keeping
-    the linear-relevance signal. Group ids (``qid``) are passed via ``group_field``; selection is driven
-    by the graded relevance label.
+    """MRMR feature selection through the suite on a LEARNING_TO_RANK target: the FS-branch model must train, predict, and its used feature set must EXCLUDE the
+    planted pure-noise columns while keeping the linear-relevance signal. Group ids (``qid``) are passed via ``group_field``; selection is driven by the graded
+    relevance label.
 
     biz_value floor: >=75% of 8 noise columns excluded AND >=2 of 4 signal columns kept.
     """
@@ -559,8 +520,7 @@ def test_biz_val_suite_mrmr_quantile_regression_excludes_noise():
 
 
 def test_biz_val_suite_mrmr_multilabel_excludes_noise():
-    """MRMR-FS through the suite on a MULTILABEL target (2-D binary y): FS-branch trains, predicts,
-    excludes planted noise while keeping both signal cols."""
+    """MRMR-FS through the suite on a MULTILABEL target (2-D binary y): FS-branch trains, predicts, excludes planted noise while keeping both signal cols."""
     df, signal_cols, noise_cols = _two_d_signal_noise_frame(n=480, kind="multilabel", seed=0)
     fte = SimpleFeaturesAndTargetsExtractor(
         target_column="target",

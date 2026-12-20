@@ -1,16 +1,10 @@
 """Tests for the polish round 2 features:
 
-- Prometheus hook (``runtime_stats_callback``) on
-  ``CompositeTargetEstimator``: fires per predict, receives correct
-  per-batch + cumulative counters, swallows exceptions silently.
-- Sample weights propagation through ``linear_residual.fit``: weighted
-  alpha differs from unweighted alpha when weights bias toward a
-  subset.
-- Stratified MI sampling option (``mi_sample_strategy``) -- bin
-  coverage is guaranteed even when y is heavy-tail.
-- ``CompositeTargetEstimator.predict_quantile`` for monotonic
-  transforms (``diff`` / ``linear_residual``); raises for ``ratio``
-  with mixed-sign base.
+- Prometheus hook (``runtime_stats_callback``) on ``CompositeTargetEstimator``: fires per predict, receives correct per-batch + cumulative counters, swallows
+  exceptions silently.
+- Sample weights propagation through ``linear_residual.fit``: weighted alpha differs from unweighted alpha when weights bias toward a subset.
+- Stratified MI sampling option (``mi_sample_strategy``) -- bin coverage is guaranteed even when y is heavy-tail.
+- ``CompositeTargetEstimator.predict_quantile`` for monotonic transforms (``diff`` / ``linear_residual``); raises for ``ratio`` with mixed-sign base.
 - Plot helpers smoke-test (figure objects produced + no crash).
 """
 
@@ -100,16 +94,14 @@ class TestRuntimeStatsCallback:
         wrapper.predict(df_test)
         wrapper.predict(df_test)
         assert len(captured) == 3
-        # cumulative_predict_calls counts post-predict, so by the 3rd
-        # call it should be at least 3.
+        # cumulative_predict_calls counts post-predict, so by the 3rd call it should be at least 3.
         assert captured[-1]["cumulative_predict_calls"] >= 3
         assert captured[-1]["cumulative_predict_rows_total"] >= 15
 
     def test_callback_failure_swallowed(self, fitted_wrapper):
         """Callback failure swallowed."""
         wrapper, _ = fitted_wrapper
-        # Replace callback with one that raises -- predict must not
-        # propagate the exception.
+        # Replace callback with one that raises -- predict must not propagate the exception.
         wrapper.runtime_stats_callback = lambda stats: (_ for _ in ()).throw(
             RuntimeError("monitoring system down"),
         )
@@ -120,8 +112,7 @@ class TestRuntimeStatsCallback:
                 "x2": [0.0],
             }
         )
-        # Predict should still succeed; callback failure is logged
-        # at DEBUG and swallowed.
+        # Predict should still succeed; callback failure is logged at DEBUG and swallowed.
         result = wrapper.predict(df_test)
         assert np.isfinite(result).all()
 
@@ -134,13 +125,10 @@ class TestRuntimeStatsCallback:
 class TestSampleWeights:
     """Groups tests covering sample weights."""
     def test_weighted_alpha_differs_from_unweighted(self) -> None:
-        """Heavy weight on rows where alpha would be different
-        produces a different fitted alpha than the unweighted version."""
+        """Heavy weight on rows where alpha would be different produces a different fitted alpha than the unweighted version."""
         rng = np.random.default_rng(0)
         n = 200
-        # First 100 rows: y = 1.0 * base; next 100: y = 2.0 * base.
-        # Unweighted alpha ≈ 1.5 (midpoint).
-        # Weighted with w=10 on first half: alpha pulls toward 1.0.
+        # First 100 rows: y = 1.0 * base; next 100: y = 2.0 * base. Unweighted alpha ≈ 1.5 (midpoint). Weighted with w=10 on first half: alpha pulls toward 1.0.
         base = rng.normal(loc=5, scale=2, size=n)
         y = np.empty(n)
         y[:100] = 1.0 * base[:100] + rng.normal(scale=0.2, size=100)
@@ -185,9 +173,8 @@ class TestSampleWeights:
 class TestStratifiedSampling:
     """Groups tests covering stratified sampling."""
     def test_stratified_gives_per_bin_coverage(self) -> None:
-        """Stratified-quantile sampling guarantees ~equal rows per
-        quantile bin even when y is heavy-tail. Random sampling has
-        proportional coverage which can starve the tail."""
+        """Stratified-quantile sampling guarantees ~equal rows per quantile bin even when y is heavy-tail. Random sampling has proportional coverage which can starve the
+        tail."""
         rng = np.random.default_rng(0)
         n_total = 10_000
         # 95% bulk, 5% tail.
@@ -213,14 +200,11 @@ class TestStratifiedSampling:
             y=y,
             n_strata=10,
         )
-        # Both should produce arrays of approximately the requested
-        # size (stratified can slightly over- or under-shoot due to
-        # ceiling division per bin).
+        # Both should produce arrays of approximately the requested size (stratified can slightly over- or under-shoot due to ceiling division per bin).
         assert abs(len(idx_random) - sample_n) <= 50
         assert abs(len(idx_strat) - sample_n) <= 100
 
-        # Per-bin coverage on stratified must be ~equal across the 10
-        # quantile bins of y.
+        # Per-bin coverage on stratified must be ~equal across the 10 quantile bins of y.
         cuts = np.quantile(y, np.linspace(0, 1, 11)[1:-1])
         random_per_bin = np.bincount(
             np.searchsorted(cuts, y[idx_random], side="right"),
@@ -267,10 +251,8 @@ from typing import Optional
 
 
 class _StubQuantileRegressor(BaseEstimator):
-    """Minimal sklearn-clone-friendly quantile regressor: predicts
-    a constant per-quantile value. ``q_to_value`` is the per-alpha
-    constant. Inherits from ``BaseEstimator`` so ``sklearn.clone``
-    works (the wrapper clones inner at fit time)."""
+    """Minimal sklearn-clone-friendly quantile regressor: predicts a constant per-quantile value. ``q_to_value`` is the per-alpha constant. Inherits from
+    ``BaseEstimator`` so ``sklearn.clone`` works (the wrapper clones inner at fit time)."""
 
     def __init__(self, q_to_value: Optional[dict] = None) -> None:
         self.q_to_value = q_to_value if q_to_value is not None else {0.5: 0.0}
@@ -291,8 +273,7 @@ class _StubQuantileRegressor(BaseEstimator):
 class TestPredictQuantile:
     """Groups tests covering predict quantile."""
     def test_diff_quantile_inverts_correctly(self) -> None:
-        """For diff: y_q = T_q + base. With stub T_q=0.5 and
-        base=[10, 20, 30] expect y_q=[10.5, 20.5, 30.5]."""
+        """For diff: y_q = T_q + base. With stub T_q=0.5 and base=[10, 20, 30] expect y_q=[10.5, 20.5, 30.5]."""
         rng = np.random.default_rng(0)
         n = 200
         df = pd.DataFrame(
@@ -307,10 +288,8 @@ class TestPredictQuantile:
             base_estimator=_StubQuantileRegressor({0.9: 0.5}),
             transform_name="diff",
             base_column="base",
-            # This test pins the pure T + base inversion arithmetic, not the soft base-shrink
-            # OOD guard (own coverage: test_biz_val_soft_base_shrink.py,
-            # test_predict_quantile_soft_shrink_parity.py) -- disable it so base=20/30 (a few
-            # IQRs beyond the N(10, 3) fit range) aren't shrunk toward the fitted envelope.
+            # This test pins the pure T + base inversion arithmetic, not the soft base-shrink OOD guard (own coverage: test_biz_val_soft_base_shrink.py,
+            # test_predict_quantile_soft_shrink_parity.py) -- disable it so base=20/30 (a few IQRs beyond the N(10, 3) fit range) aren't shrunk toward the fitted envelope.
             soft_base_shrink=False,
         )
         wrapper.fit(df, y)
@@ -325,8 +304,7 @@ class TestPredictQuantile:
         np.testing.assert_allclose(y_q, [10.5, 20.5, 30.5])
 
     def test_ratio_with_negative_base_raises(self) -> None:
-        """ratio inverse y = T * base flips sign when base < 0;
-        quantile preservation breaks. Must raise NotImplementedError."""
+        """ratio inverse y = T * base flips sign when base < 0; quantile preservation breaks. Must raise NotImplementedError."""
         rng = np.random.default_rng(0)
         n = 200
         df = pd.DataFrame(
@@ -353,8 +331,7 @@ class TestPredictQuantile:
             wrapper.predict_quantile(df_test, alpha=0.5)
 
     def test_no_predict_quantile_on_inner_raises(self) -> None:
-        """Inner without predict_quantile -> NotImplementedError with
-        helpful message pointing the user at compatible regressors."""
+        """Inner without predict_quantile -> NotImplementedError with helpful message pointing the user at compatible regressors."""
         from sklearn.linear_model import Ridge
 
         rng = np.random.default_rng(0)
@@ -497,8 +474,7 @@ class TestPlotHelpers:
         assert fig is not None and hasattr(fig, "savefig") and len(getattr(fig, "axes", [])) >= 1
 
     def test_plot_predictions_vs_actual_size_mismatch_handled(self) -> None:
-        """Mismatched y_pred size for a spec doesn't crash; that
-        sub-plot just shows a placeholder error message."""
+        """Mismatched y_pred size for a spec doesn't crash; that sub-plot just shows a placeholder error message."""
         from mlframe.training.composite.diagnostics import plot_predictions_vs_actual
 
         rng = np.random.default_rng(0)

@@ -1,7 +1,6 @@
 """iter75 cProfile harness: K-fold target encoding fit + apply at n=200k.
 
-Import-order workaround for py3.14: scipy.stats + numba imported before mlframe
-(cold mlframe.feature_selection imports native-segfault otherwise).
+Import-order workaround for py3.14: scipy.stats + numba imported before mlframe (cold mlframe.feature_selection imports native-segfault otherwise).
 """
 import cProfile
 import io
@@ -21,8 +20,7 @@ N = 200_000
 if __name__ == "__main__":
     rng = np.random.default_rng(0)
 
-    # Mixed-cardinality categorical columns + binary y. Object column = the common
-    # raw-categorical prod case; int column exercises the np.unique fast path.
+    # Mixed-cardinality categorical columns + binary y. Object column = the common raw-categorical prod case; int column exercises the np.unique fast path.
     card_obj = 200
     card_int = 1500
     obj_vals = np.array([f"cat_{k}" for k in range(card_obj)], dtype=object)

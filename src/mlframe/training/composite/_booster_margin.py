@@ -1,13 +1,9 @@
 """Shared raw-margin extraction for the composite booster wrappers.
 
-Both ``CompositeClassificationEstimator`` (residual log-odds) and
-``CompositeGLMEstimator`` (log-link residual) need the SAME family-dispatched
-raw-score ladder: LightGBM ``raw_score=True`` -> XGBoost ``output_margin=True``
--> CatBoost ``prediction_type="RawFormulaVal"``. The only per-wrapper differences
-are which booster family (classifier vs regressor) is accepted and whether a
-multiclass ``(n, K)`` margin is preserved (classification) or flattened to
-``(n,)`` (single-output regression). This module carries the one implementation;
-each wrapper calls it with its own family set + wrapper name.
+Both ``CompositeClassificationEstimator`` (residual log-odds) and ``CompositeGLMEstimator`` (log-link residual) need the SAME family-dispatched raw-score
+ladder: LightGBM ``raw_score=True`` -> XGBoost ``output_margin=True`` -> CatBoost ``prediction_type="RawFormulaVal"``. The only per-wrapper differences are
+which booster family (classifier vs regressor) is accepted and whether a multiclass ``(n, K)`` margin is preserved (classification) or flattened to ``(n,)``
+(single-output regression). This module carries the one implementation; each wrapper calls it with its own family set + wrapper name.
 """
 from __future__ import annotations
 
@@ -28,19 +24,14 @@ def inner_raw_margin(
 ) -> np.ndarray:
     """Raw (pre-link) margin from a fitted booster, family-dispatched.
 
-    ``lgbm_attr`` / ``xgb_attr`` / ``catboost_attr`` name the accepted estimator
-    class on each library (``"LGBMClassifier"`` vs ``"LGBMRegressor"`` etc.).
-    ``wrapper_name`` prefixes the ``NotImplementedError`` raised when the inner
-    exposes no raw-margin path. When ``keep_2d`` is True a multiclass ``(n, K)``
-    margin is returned as-is (classification); otherwise the output is flattened
-    to ``(n,)`` (single-output regression).
+    ``lgbm_attr`` / ``xgb_attr`` / ``catboost_attr`` name the accepted estimator class on each library (``"LGBMClassifier"`` vs ``"LGBMRegressor"`` etc.).
+    ``wrapper_name`` prefixes the ``NotImplementedError`` raised when the inner exposes no raw-margin path. When ``keep_2d`` is True a multiclass ``(n, K)`` margin
+    is returned as-is (classification); otherwise the output is flattened to ``(n,)`` (single-output regression).
     """
     out = None
-    # Only the OPTIONAL-DEPENDENCY IMPORT is guarded below (a library genuinely not installed is a
-    # legitimate "skip this family" case). The isinstance check + .predict() call are OUTSIDE the
-    # guard: if `model` genuinely matches a family but its .predict() call raises for a real reason
-    # (not fitted, wrong column count, a version-mismatch pickle), that exception now propagates
-    # instead of being silently swallowed and re-surfaced as a misleading "no raw-margin path"
+    # Only the OPTIONAL-DEPENDENCY IMPORT is guarded below (a library genuinely not installed is a legitimate "skip this family" case). The isinstance check +
+    # .predict() call are OUTSIDE the guard: if `model` genuinely matches a family but its .predict() call raises for a real reason (not fitted, wrong column count, a
+    # version-mismatch pickle), that exception now propagates instead of being silently swallowed and re-surfaced as a misleading "no raw-margin path"
     # NotImplementedError that hides the real stack trace.
     lgb: Any
     try:

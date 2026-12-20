@@ -18,3 +18,11 @@ Scope: manifest of 126 files (feature_selection top-level helpers and `_benchmar
 - `bench_joint_count_dtype.py` (head): the int32 twin and the case generator are consistent with the docstring.
 - A scan of all manifest files found no salted `hash()` use and no global `np.random.seed`. The only `random.seed(0)` is inside the `__main__` guard of bench_eng_base_set_cache.py. The broad `except Exception as exc` handlers in the benchmarks record or print the error and do not swallow it silently.
 - `support_set` in `bench_mrmr.py` is stored sorted, so the `!=` comparison in `_aggregate.py` is order-safe.
+
+- 08-F1: FIXED. _aggregate.py: dropped the redundant 'if bef and aft'; the missing-capture case now returns the skip message in the warnings list (still logged) so main prints it to stderr. Updated test_cluster10_aggregate_version_policy.py, which pinned the old [] return. Tests: tests/feature_selection/test_cluster10_aggregate_version_policy.py, tests/feature_selection/_benchmarks/test_bench_helpers_edges.py
+
+- 08-F2: FIXED. _aggregate.py: REGRESSION_THRESHOLD default is now 0.9 (10% jitter margin); module docstring updated. The --regression-threshold flag still overrides it. Tests: test_bench_helpers_edges.py
+
+- 08-F3: FIXED. bench_ks_stability.py: untimed warm calls (single and multi-split) before the timed loops. Tests: benchmark script, no test
+
+- 08-F4: FIXED. _bench_shared.py print_stage_table: zero total no longer divides by zero. Tests: test_bench_helpers_edges.py

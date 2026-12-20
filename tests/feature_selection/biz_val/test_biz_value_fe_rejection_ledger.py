@@ -2,13 +2,10 @@
 
 WHY THIS LAYER
 --------------
-``fe_provenance_`` records the SURVIVING FE recipes. The FE pair / candidate search runs
-each candidate through ~6 GATES and SILENTLY drops the rejected ones, so diagnosing "WHY
-was this candidate dropped?" required hand-instrumenting the search. ``fe_rejection_ledger_``
-makes that self-diagnosing: for every candidate a gate kills it records the candidate
-(operands + operator), WHICH gate killed it, the observed value, the threshold, and the
-MARGIN (how far it missed), plus the FE step index. Default-ON, cheap (record-only -- it
-reuses values the gates already computed), memory-capped.
+``fe_provenance_`` records the SURVIVING FE recipes. The FE pair / candidate search runs each candidate through ~6 GATES and SILENTLY drops the rejected ones,
+so diagnosing "WHY was this candidate dropped?" required hand-instrumenting the search. ``fe_rejection_ledger_`` makes that self-diagnosing: for every candidate
+a gate kills it records the candidate (operands + operator), WHICH gate killed it, the observed value, the threshold, and the MARGIN (how far it missed), plus
+the FE step index. Default-ON, cheap (record-only -- it reuses values the gates already computed), memory-capped.
 
 CONTRACTS PINNED
 ----------------
@@ -16,14 +13,10 @@ CONTRACTS PINNED
   EACH gate type (unit; one synthetic candidate per gate, assert the ledger names it).
 * C2: the real ``apply_cmi_redundancy_gate`` + ``confirm_recipes_cross_fold`` diagnostics
   round-trip into correct ledger records (margin sign, threshold, reason).
-* C3 (decisive biz_value): on the canonical poly x raw fixture the END-TO-END ledger
-  correctly fingers the marginal pair-MI prevalence floor AND a second per-pair / redundancy
-  floor as the killers of the expected dropped pair candidates (the floors the session
-  diagnosed by hand), with negative margins.
-* C4: the ledger adds ~0 wall (it only RECORDS) -- the fit hotspot is unchanged ledger-off
-  vs ledger-on.
-* C5: default-ON (``fe_rejection_ledger_`` populated after every fit, no opt-in) + pickle
-  survives + ``get_fe_rejection_report()`` renders.
+* C3 (decisive biz_value): on the canonical poly x raw fixture the END-TO-END ledger correctly fingers the marginal pair-MI prevalence floor AND a second
+  per-pair / redundancy floor as the killers of the expected dropped pair candidates (the floors the session diagnosed by hand), with negative margins.
+* C4: the ledger adds ~0 wall (it only RECORDS) -- the fit hotspot is unchanged ledger-off vs ledger-on.
+* C5: default-ON (``fe_rejection_ledger_`` populated after every fit, no opt-in) + pickle survives + ``get_fe_rejection_report()`` renders.
 * C6: memory cap is honoured and never silent (a ``ledger_capped`` marker row is recorded).
 
 NEVER xfail. Pure additive metadata; default-ON (transparency, not opt-in).
@@ -62,8 +55,7 @@ class _Stub:
 def test_recorder_fingers_each_gate_with_correct_margin():
     """Recorder fingers each gate with correct margin."""
     s = _Stub()
-    # One synthetic rejected candidate per real (non-synthetic) gate type, each with a
-    # KNOWN observed/threshold so the margin is deterministic.
+    # One synthetic rejected candidate per real (non-synthetic) gate type, each with a KNOWN observed/threshold so the margin is deterministic.
     cases = [
         # gate, observed, threshold, expected margin
         ("marginal_pair_mi_prescreen", 0.94, 0.97, -0.03),
@@ -118,9 +110,8 @@ def test_recorder_default_margin_is_observed_minus_threshold():
 
 
 def test_real_cmi_gate_diagnostics_map_to_ledger():
-    """Run the production CMI redundancy gate on a pool with one genuine driver and a
-    near-duplicate redundant remap; assert the recorder records the dropped name under
-    ``cmi_redundancy`` with a NEGATIVE margin (observed CMI/excess below its bar)."""
+    """Run the production CMI redundancy gate on a pool with one genuine driver and a near-duplicate redundant remap; assert the recorder records the dropped name
+    under ``cmi_redundancy`` with a NEGATIVE margin (observed CMI/excess below its bar)."""
     from mlframe.feature_selection.filters._fe_cmi_redundancy_gate import apply_cmi_redundancy_gate
 
     rng = np.random.default_rng(0)
@@ -164,9 +155,8 @@ def test_real_cmi_gate_diagnostics_map_to_ledger():
 
 
 def test_real_stability_vote_diagnostics_map_to_ledger():
-    """Run the production cross-fold stability vote with a tight quorum on recipes that
-    cannot clear the held-out uplift gate; assert the per-recipe pass/quorum diagnostics
-    surface and map to a ``stability_vote`` ledger record with passes < need_eff."""
+    """Run the production cross-fold stability vote with a tight quorum on recipes that cannot clear the held-out uplift gate; assert the per-recipe pass/quorum
+    diagnostics surface and map to a ``stability_vote`` ledger record with passes < need_eff."""
     from mlframe.feature_selection.filters._fe_stability_vote import confirm_recipes_cross_fold
     from mlframe.feature_selection.filters.engineered_recipes import build_unary_binary_recipe
 
@@ -260,11 +250,9 @@ def _canonical_fixture(seed: int, n: int):
 
 @pytest.mark.timeout(1800)
 def test_ledger_fingers_floors_on_canonical_fixture():
-    """On the canonical ``y = a**2/b + log(c)*sin(d)`` fixture (with a genuine synergy + the
-    decoy ``e`` + cross-mix pairs), the END-TO-END rejection ledger must FINGER the marginal
-    pair-MI prevalence floor as the killer of the expected dropped pair candidates -- the
-    floor the session diagnosed by hand -- AND surface at least one second floor (engineered-MI
-    prevalence / marginal-uplift / CMI redundancy) so the rejection side is fully self-diagnosing."""
+    """On the canonical ``y = a**2/b + log(c)*sin(d)`` fixture (with a genuine synergy + the decoy ``e`` + cross-mix pairs), the END-TO-END rejection ledger must
+    FINGER the marginal pair-MI prevalence floor as the killer of the expected dropped pair candidates -- the floor the session diagnosed by hand -- AND surface at
+    least one second floor (engineered-MI prevalence / marginal-uplift / CMI redundancy) so the rejection side is fully self-diagnosing."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     df, y = _canonical_fixture(seed=0, n=4000)
@@ -281,8 +269,7 @@ def test_ledger_fingers_floors_on_canonical_fixture():
     # prevalence gate instead; the ledger must attribute every dropped pair to the gate that dropped it.
     pair_gates = {"marginal_pair_mi_prescreen", "engineered_mi_prevalence", "operand_uplift_floor", "order2_maxt_floor"}
     assert gates & pair_gates, f"no pair-level floor fingered any dropped candidate; gates seen={sorted(gates)}"
-    # At least one SECOND distinct floor must also fire, so the ledger covers more than a
-    # single gate (the session hand-diagnosed multiple floors on this fixture).
+    # At least one SECOND distinct floor must also fire, so the ledger covers more than a single gate (the session hand-diagnosed multiple floors on this fixture).
     second_floors = {
         "engineered_mi_prevalence",
         "marginal_uplift_floor",
@@ -359,10 +346,9 @@ def test_empty_report_message():
 
 
 def test_recorder_wall_cost_is_negligible():
-    """The recorder is a pure ``list.append`` of a small dict -- it must add ~0 wall. Profile a
-    large batch of record calls and assert (a) ``record_fe_rejection`` is the ONLY mlframe frame
-    that shows up (no hidden MI / permutation recompute), and (b) the per-call wall is sub-microsecond
-    scale, far below any gate's per-candidate cost (a single CMI permutation null is ~ms)."""
+    """The recorder is a pure ``list.append`` of a small dict -- it must add ~0 wall. Profile a large batch of record calls and assert (a) ``record_fe_rejection`` is
+    the ONLY mlframe frame that shows up (no hidden MI / permutation recompute), and (b) the per-call wall is sub-microsecond scale, far below any gate's
+    per-candidate cost (a single CMI permutation null is ~ms)."""
     import cProfile
     import pstats
     import io

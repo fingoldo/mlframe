@@ -2,18 +2,13 @@
 
 Run: ``python -m mlframe.reporting.charts._benchmarks.profile_quantile_reliability``
 
-QUANTILE_RELIABILITY fits one isotonic regression per tau on the per-row
-``1(y<=q_tau)`` indicator. The O(n log n) sort inside ``IsotonicRegression.fit``
-dominates; the panel caps the fit at ``_ISOTONIC_FIT_CAP`` (100k) uniform-subsampled
-rows so a 1e6-row call stays sub-second. This harness verifies that cap pays off and
-that the subsampled curve is faithful (the recalibrated coverage is a smooth monotone
-estimate, robust to a 100k draw out of 1e6).
+QUANTILE_RELIABILITY fits one isotonic regression per tau on the per-row ``1(y<=q_tau)`` indicator. The O(n log n) sort inside ``IsotonicRegression.fit``
+dominates; the panel caps the fit at ``_ISOTONIC_FIT_CAP`` (100k) uniform-subsampled rows so a 1e6-row call stays sub-second. This harness verifies that cap
+pays off and that the subsampled curve is faithful (the recalibrated coverage is a smooth monotone estimate, robust to a 100k draw out of 1e6).
 
-PINBALL_DECOMP (CORP) is O(K) model-diagnostics ``decompose`` calls, each a heavy isotonic
-recalibration fit (~6 s/tau at 100k); uncapped it dominated at ~243 s at n=1e6. It now
-subsamples to ``_CORP_FIT_CAP`` (10k) -- the decomposition is a diagnostic estimate whose
-components reproduce within ~1% on a uniform draw, so the panel stays sub-second per tau.
-QUANTILE_CROSSING is K-1 vectorised boolean reductions -- not a bottleneck. Profiled together.
+PINBALL_DECOMP (CORP) is O(K) model-diagnostics ``decompose`` calls, each a heavy isotonic recalibration fit (~6 s/tau at 100k); uncapped it dominated at ~243 s
+at n=1e6. It now subsamples to ``_CORP_FIT_CAP`` (10k) -- the decomposition is a diagnostic estimate whose components reproduce within ~1% on a uniform draw, so
+the panel stays sub-second per tau. QUANTILE_CROSSING is K-1 vectorised boolean reductions -- not a bottleneck. Profiled together.
 """
 
 from __future__ import annotations

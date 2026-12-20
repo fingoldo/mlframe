@@ -250,11 +250,9 @@ def save_key_bank(
     (a partial cache is treated as a miss by ``try_load_key_bank``).
     """
     cache_dir.mkdir(parents=True, exist_ok=True)
-    # use a UUID-stamped tmp dir so two parallel workers
-    # writing the same fingerprint don't race on the shared "<fingerprint>.tmp"
-    # path (each gets its own scratch). Final rename onto the canonical dir is
-    # still racy but harmless (content-addressable: both workers have the same
-    # bytes); the loser's tmp_dir is left for the next save call to clean up.
+    # use a UUID-stamped tmp dir so two parallel workers writing the same fingerprint don't race on the shared "<fingerprint>.tmp" path (each gets its own scratch).
+    # Final rename onto the canonical dir is still racy but harmless (content-addressable: both workers have the same bytes); the loser's tmp_dir is left for the next
+    # save call to clean up.
     import uuid as _uuid
     tmp_dir = cache_dir / (fingerprint + ".tmp." + _uuid.uuid4().hex[:8])
     if tmp_dir.exists():
@@ -262,9 +260,8 @@ def save_key_bank(
         import shutil
         shutil.rmtree(tmp_dir, ignore_errors=True)
     tmp_dir.mkdir(parents=True, exist_ok=True)
-    # Any failure mid-write (disk full, pickling error, save_index raising) must not leave the multi-hundred-MB tmp dir
-    # orphaned -- it would never be reclaimed (the next save uses a fresh UUID dir). Mirror io.atomic_write_bytes: wipe
-    # the scratch dir on any error before re-raising. The happy path is unchanged.
+    # Any failure mid-write (disk full, pickling error, save_index raising) must not leave the multi-hundred-MB tmp dir orphaned -- it would never be reclaimed (the
+    # next save uses a fresh UUID dir). Mirror io.atomic_write_bytes: wipe the scratch dir on any error before re-raising. The happy path is unchanged.
     try:
         np.save(tmp_dir / "projections.npy", bank.projections)
         np.save(tmp_dir / "k_proj.npy", bank.k_proj)

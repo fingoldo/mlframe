@@ -79,9 +79,8 @@ def test_ks_zero_on_same_sample_large() -> None:
     rng = np.random.default_rng(3)
     ref = rng.normal(size=20000)
     knots = _quantile_knots(ref, 10)
-    # A fresh draw from the same law: KS vs the decile sketch stays below the
-    # default base_ks_threshold (the sketch CDF resolves only to ~1/(K+1) steps,
-    # so an in-distribution KS floors near 0.1, well under the 0.2 alert gate).
+    # A fresh draw from the same law: KS vs the decile sketch stays below the default base_ks_threshold (the sketch CDF resolves only to ~1/(K+1) steps, so an
+    # in-distribution KS floors near 0.1, well under the 0.2 alert gate).
     new = rng.normal(size=20000)
     assert _ks_statistic(knots, new) < 0.2
 
@@ -198,12 +197,10 @@ def test_unfitted_estimator_rejected() -> None:
 
 
 def test_biz_val_monitor_drift_alerts_stationary_quiet() -> None:
-    """A deliberately base+residual-drifted stream MUST alert while a stationary
-    continuation of the train law MUST stay quiet -- the monitor's core value.
+    """A deliberately base+residual-drifted stream MUST alert while a stationary continuation of the train law MUST stay quiet -- the monitor's core value.
 
-    Pins both sides: a monitor that silently never alerts (broken PSI/KS) fails
-    the drifted assertion; one that alerts on everything (bad thresholds) fails
-    the stationary assertion.
+    Pins both sides: a monitor that silently never alerts (broken PSI/KS) fails the drifted assertion; one that alerts on everything (bad thresholds) fails the
+    stationary assertion.
     """
     est, X_tr, y_tr = _make_fitted_estimator(seed=0)
     mon = CompositeDriftMonitor(est)

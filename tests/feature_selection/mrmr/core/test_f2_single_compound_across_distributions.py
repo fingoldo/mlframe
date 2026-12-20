@@ -1,10 +1,8 @@
-"""GOLDEN GOAL: the F2 target y = a**2/b + f/5 + log(c)*sin(d) must be recovered as ONE clean fused
-compound add(div(sqr(a),b), mul(log(c),sin(d))) (or an algebraically-equivalent neg/neg/abs form) NO MATTER
-the input distribution -- uniform, [1,5]-scaled, heavy-tailed, per-feature-mixed, outlier-contaminated.
+"""GOLDEN GOAL: the F2 target y = a**2/b + f/5 + log(c)*sin(d) must be recovered as ONE clean fused compound add(div(sqr(a),b), mul(log(c),sin(d))) (or an
+algebraically-equivalent neg/neg/abs form) NO MATTER the input distribution -- uniform, [1,5]-scaled, heavy-tailed, per-feature-mixed, outlier-contaminated.
 
-This pins the distribution-robustness goal: selection must not depend on whether the operands are scaled
-[0.1,1.1] vs [1,5] vs lognormal/gamma/etc. The known failure mode (signal-scale imbalance: when a**2/b
-dominates Var(y), the weak log(c)*sin(d) half falls below the relevance/prevalence gate and the compound
+This pins the distribution-robustness goal: selection must not depend on whether the operands are scaled [0.1,1.1] vs [1,5] vs lognormal/gamma/etc. The known
+failure mode (signal-scale imbalance: when a**2/b dominates Var(y), the weak log(c)*sin(d) half falls below the relevance/prevalence gate and the compound
 fragments) is what the residual-aware FE step exists to fix.
 
 Reuses the shared multi-distribution operand generator (tests/feature_selection/_synthetic_distributions.py).
@@ -32,10 +30,9 @@ from tests.feature_selection._synthetic_distributions import sample_operands
 _ID = re.compile(r"[a-zA-Z_]\w*")
 _DOMAINS = {"a": "any", "b": "divisor", "c": "positive", "d": "any", "e": "any"}
 # f is the irreducible-noise term -- NOT a feature.
-# GOAL SPEC: ``uniform`` is a HARD regression guard (recovered today). The imbalanced / dirty profiles are
-# xfail(strict=True) -- the distribution-robustness GOAL (one clean compound regardless of input
-# distribution). strict=True makes the test FAIL the moment a fix makes any of them pass, forcing the
-# xfail to be removed -- so this self-polices and is NOT a "deferred bug" (it is a known-unimplemented goal).
+# GOAL SPEC: ``uniform`` is a HARD regression guard (recovered today). The imbalanced / dirty profiles are xfail(strict=True) -- the distribution-robustness GOAL
+# (one clean compound regardless of input distribution). strict=True makes the test FAIL the moment a fix makes any of them pass, forcing the xfail to be removed
+# -- so this self-polices and is NOT a "deferred bug" (it is a known-unimplemented goal).
 #
 # ROOT CAUSE (corrected 2026-06-22 by two empirical residual-FE investigations -- the ORIGINAL "weak half
 # falls below the prevalence gate, fix via residual retarget" premise was REFUTED by per-profile diagnostics):
@@ -168,9 +165,8 @@ _PROFILES = [
     # fires ONLY under the rank-collapse signature (rank association <= rank_frac * linear |corr|), and the
     # sweep relaxation additionally requires the DOMINANT pair to be the collapsed one -- so a spurious tail-
     # concentrated form on a lower-|corr| divisor pair (e.g. d/b ~ 1/b) cannot trigger it. Canonical + the 4
-    # profiles (where the dominant ratio tracks y in BOTH rank and linear) are byte-identical; the same signature
-    # additionally REPAIRS the previously-failing user-case multi-seed raw-a-drop pins (b in [0,1) makes a**2/b
-    # genuinely tail-concentrated there too).
+    # profiles (where the dominant ratio tracks y in BOTH rank and linear) are byte-identical; the same signature additionally REPAIRS the previously-failing
+    # user-case multi-seed raw-a-drop pins (b in [0,1) makes a**2/b genuinely tail-concentrated there too).
     "with_outliers",
 ]
 
@@ -286,9 +282,8 @@ def test_f2_one_compound_under_distribution(profile, binning):
     assert "c" in _cols(full[0]), f"[{profile}/{binning}] compound dropped the log(c) factor: {full[0]}"
 
 
-# Production-scale grid for the SCALE GUARD below. 1M is the real deployment size; 100k is a mid scale.
-# The two-step default recovers exactly one compound at both; the single-step fragmentation regression
-# (documented + pinned in test_f2_single_step_fragmentation below) is what the default fuses through.
+# Production-scale grid for the SCALE GUARD below. 1M is the real deployment size; 100k is a mid scale. The two-step default recovers exactly one compound at
+# both; the single-step fragmentation regression (documented + pinned in test_f2_single_step_fragmentation below) is what the default fuses through.
 _SCALE_NS = [
     100_000,
     pytest.param(1_000_000, marks=pytest.mark.slow_only),
@@ -299,15 +294,13 @@ _SCALE_NS = [
 @pytest.mark.no_xdist
 @pytest.mark.parametrize("n", _SCALE_NS)
 def test_f2_exactly_one_compound_at_scale(n):
-    """SCALE GUARD (2026-07-01): the uniform F2 signal must recover EXACTLY ONE clean compound at
-    PRODUCTION n, not just the 10k unit size the profile test above uses.
+    """SCALE GUARD (2026-07-01): the uniform F2 signal must recover EXACTLY ONE clean compound at PRODUCTION n, not just the 10k unit size the profile test above uses.
 
     y = a**2/b + f/5 + log|c|*sin(d) carries an IRREDUCIBLE f/5 noise term, so the single compound
-    ``add(div(sqr(a),b), mul(log(c),sin(d)))`` captures the WHOLE deterministic signal. Therefore ANYTHING
-    selected alongside it -- a 2nd 'full' compound, an a/b or c/d fragment, or a surviving raw operand --
-    is redundant BY CONSTRUCTION; the assertion is the strict ``len(names) == 1``. Measured clean at
-    n in {10k, 100k, 1M} x seeds {7, 42, 43, 44} (2026-07-01). This is what the 10k-only profile test did
-    NOT cover, and what a large-n over-materialisation (a too-lax redundancy gate at scale) would break.
+    ``add(div(sqr(a),b), mul(log(c),sin(d)))`` captures the WHOLE deterministic signal. Therefore ANYTHING selected alongside it -- a 2nd 'full' compound, an a/b or
+    c/d fragment, or a surviving raw operand -- is redundant BY CONSTRUCTION; the assertion is the strict ``len(names) == 1``. Measured clean at n in {10k, 100k,
+    1M} x seeds {7, 42, 43, 44} (2026-07-01). This is what the 10k-only profile test did NOT cover, and what a large-n over-materialisation (a too-lax redundancy
+    gate at scale) would break.
 
     NOTE: the SINGLE-step config (fe_max_steps=1) recovers the compound at 10k/1M but FRAGMENTS into 4
     features at 100k -- which is precisely why ``fe_max_steps`` defaults to 2: the step-2 additive fusion
@@ -330,12 +323,11 @@ def test_f2_exactly_one_compound_at_scale(n):
 
 
 # SINGLE-STEP FRAGMENTATION -- ROOT-CAUSED + FIXED (2026-07-01, sign-aware C2 fusion).
-# History: at fe_max_steps=1 the C2 additive-fusion (_fe_additive_fusion.propose_additive_fusions) built the
-# fused compound and dropped the two halves it fused, but at certain data points (n=30k/seed44, n=100k/seed42)
-# the FE ALSO admitted, via the retention pass, alternate forms of those halves (div(sqr(a),identity(b)),
-# mul(log(c),identity(d))) plus a spurious add(exp(a),log(c)) -> 4 features where one recovers the whole signal.
-# Per-run instrumentation found the true cause: the fusion was SIGN-BLIND. Each half is chosen by SIGN-INVARIANT
-# MI, so the a/b half arrived as div(sqr(a),neg(b)) = -a**2/b; the fusion built add(-a**2/b, log(c)sin(d)),
+# History: at fe_max_steps=1 the C2 additive-fusion (_fe_additive_fusion.propose_additive_fusions) built the fused compound and dropped the two halves it fused,
+# but at certain data points (n=30k/seed44, n=100k/seed42) the FE ALSO admitted, via the retention pass, alternate forms of those halves (div(sqr(a),identity(b)),
+# mul(log(c),identity(d))) plus a spurious add(exp(a),log(c)) -> 4 features where one recovers the whole signal. Per-run instrumentation found the true cause: the
+# fusion was SIGN-BLIND. Each half is chosen by SIGN-INVARIANT MI, so the a/b half arrived as div(sqr(a),neg(b)) = -a**2/b; the fusion built add(-a**2/b,
+# log(c)sin(d)),
 # which is DESTRUCTIVE toward y (|corr|=0.03) yet still cleared the binned-MI gate. The retention pass then
 # CORRECTLY re-attached the real halves to fix the sign -- fragmentation. The fix makes fusion SIGN-AWARE: it
 # scores both add and sub alignments and keeps the one better-correlated with y (here sub = -(a**2/b +
@@ -345,9 +337,8 @@ def test_f2_exactly_one_compound_at_scale(n):
 @pytest.mark.no_xdist
 @pytest.mark.parametrize("n,seed", [(30_000, 44), pytest.param(100_000, 42, marks=pytest.mark.slow)])
 def test_f2_single_step_one_compound(n, seed):
-    """Single-step (fe_max_steps=1) must recover EXACTLY ONE compound too -- no alternate-form fragments and no
-    spurious 2nd compound alongside the fused one. Regression pin for the sign-aware C2 fusion fix at the two
-    data points that previously fragmented into 4 features (see the ROOT-CAUSE note above)."""
+    """Single-step (fe_max_steps=1) must recover EXACTLY ONE compound too -- no alternate-form fragments and no spurious 2nd compound alongside the fused one.
+    Regression pin for the sign-aware C2 fusion fix at the two data points that previously fragmented into 4 features (see the ROOT-CAUSE note above)."""
     df, y = _make("uniform", n=n, seed=seed)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

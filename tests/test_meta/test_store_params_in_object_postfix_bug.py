@@ -1,11 +1,8 @@
-"""Regression tests for a `store_params_in_object()` default-postfix mismatch discovered while
-running the wave-9 baseline-debt regression suite: `store_params_in_object`'s default
-``postfix="_param_"`` sets e.g. ``self.random_state_param_`` while every reader in these three
-classes reads the bare ``self.random_state`` -- so the constructor parameter was silently
-invisible to the rest of the class (195 downstream test failures in the neural suite alone, all
-tracing back to ``PytorchLightningEstimator.random_state``). Fixed by passing ``postfix=""`` at
-each call site, matching the precedent already established in ``AggregatingValidationCallback``
-and ``mlframe.calibration.post``.
+"""Regression tests for a `store_params_in_object()` default-postfix mismatch discovered while running the wave-9 baseline-debt regression suite:
+`store_params_in_object`'s default ``postfix="_param_"`` sets e.g. ``self.random_state_param_`` while every reader in these three classes reads the bare
+``self.random_state`` -- so the constructor parameter was silently invisible to the rest of the class (195 downstream test failures in the neural suite alone,
+all tracing back to ``PytorchLightningEstimator.random_state``). Fixed by passing ``postfix=""`` at each call site, matching the precedent already established
+in ``AggregatingValidationCallback`` and ``mlframe.calibration.post``.
 """
 
 from __future__ import annotations
@@ -43,8 +40,7 @@ def test_early_stopping_wrapper_random_state_is_a_direct_attribute():
 
 
 def test_ice_metric_params_are_direct_attributes():
-    """`ICE`'s constructor params must be direct attributes: `is_max_optimal()` reads
-    `self.higher_is_better` unprefixed."""
+    """`ICE`'s constructor params must be direct attributes: `is_max_optimal()` reads `self.higher_is_better` unprefixed."""
     from mlframe.metrics._ice_metric import ICE
 
     metric = ICE(metric=lambda y_true, y_pred: 0.0, higher_is_better=True, max_arr_size=100)

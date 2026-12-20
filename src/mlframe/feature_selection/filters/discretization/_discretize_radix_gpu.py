@@ -17,6 +17,7 @@ import numpy as np
 from .._device_budget import fit_items, with_margin
 
 from .._device_sort_safe import releases_cached_blocks
+from .._fast_host_ops import take_columns
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +68,7 @@ def discretize_quantile_radix_device(arr: np.ndarray, n_bins: int, dtype: type) 
             if rows_in is not None:
                 xd = cp.asarray(rows_in[j0:j1])  # (b, n) float32, one contiguous row per column
             else:
-                xd = cp.ascontiguousarray((whole[:, j0:j1] if whole is not None else cp.asarray(np.ascontiguousarray(arr[:, j0:j1]))).T)  # (b, n) float32, one column per row
+                xd = cp.ascontiguousarray((whole[:, j0:j1] if whole is not None else cp.asarray(take_columns(arr, slice(j0, j1)))).T)  # (b, n) float32, one column per row
             if not bool(cp.isfinite(xd).all()):
                 return None
             b = j1 - j0

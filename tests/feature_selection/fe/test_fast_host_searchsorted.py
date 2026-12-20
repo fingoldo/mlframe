@@ -70,3 +70,29 @@ def test_content_memo_pickle_round_trip_drops_runtime_state() -> None:
     assert restored._max == 3
     assert len(restored._data) == 0
     np.testing.assert_array_equal(restored.get_or_compute("t", x, lambda a: a * 3), x * 3)
+
+
+@pytest.mark.parametrize("dtype", [np.int64, np.uint64, np.int32])
+def test_searchsorted_left_many_equals_numpy_and_takes_the_merge_walk(monkeypatch, dtype):
+    """Many integer queries (repeats, values below, between and above the stored ones) get numpy's left positions, through the sorted merge walk."""
+    from mlframe.feature_selection.filters import _fast_host_ops as fho
+
+    rng = np.random.default_rng(7)
+    s = np.unique(rng.integers(5, 1 << 30, 20000)).astype(dtype)
+    q = np.concatenate([rng.choice(s, 9000), rng.integers(0, 1 << 31, 3000).astype(dtype), np.array([0, s[0], s[-1], s[-1] + 1], dtype=dtype)])
+    rng.shuffle(q)
+    walks: list = []
+    real = fho._merge_left_positions
+    monkeypatch.setattr(fho, "_merge_left_positions", lambda *a: walks.append(1) or real(*a))
+    np.testing.assert_array_equal(fho.searchsorted_left_many(s, q), np.searchsorted(s, q))
+    assert walks == [1]
+
+
+def test_searchsorted_left_many_small_or_mixed_inputs_take_numpy(monkeypatch):
+    """A small query set, float values or differing dtypes take ``np.searchsorted`` and give its positions."""
+    from mlframe.feature_selection.filters import _fast_host_ops as fho
+
+    monkeypatch.setattr(fho, "_merge_left_positions", lambda *a: pytest.fail("the merge walk ran"))
+    s = np.arange(0, 100000, 3, dtype=np.int64)
+    for q in (np.array([5, 1, 99999], dtype=np.int64), np.linspace(0, 1e5, 10000), np.arange(10000, dtype=np.int32)):
+        np.testing.assert_array_equal(fho.searchsorted_left_many(s, q), np.searchsorted(s, q))

@@ -9,13 +9,11 @@ Four backends:
                       joint histogram (sized for 48 KB / block budget on cc 6.x).
 * ``cupy``  -- ``batch_pair_mi_cupy``: vectorised ``cupy.bincount`` per pair.
 
-The bench drives a single (n_rows, n_features) point per invocation; the
-dispatcher crossover thresholds in :mod:`mlframe.feature_selection.filters.batch_pair_mi_gpu`
-were tuned from sweeping this script across (200k, 1M, 5M) x (8, 28, 78 pairs).
+The bench drives a single (n_rows, n_features) point per invocation; the dispatcher crossover thresholds in
+:mod:`mlframe.feature_selection.filters.batch_pair_mi_gpu` were tuned from sweeping this script across (200k, 1M, 5M) x (8, 28, 78 pairs).
 
 Numerical equivalence is sanity-checked between every backend pair (max |diff|
-must be <1e-9). Backends that are unavailable (no CUDA / no CuPy) are silently
-skipped.
+must be <1e-9). Backends that are unavailable (no CUDA / no CuPy) are silently skipped.
 
 Run:
     PYTHONPATH=src D:/ProgramData/anaconda3/python.exe \\

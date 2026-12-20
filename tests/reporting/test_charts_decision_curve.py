@@ -1,9 +1,8 @@
 """Tests for decision-curve analysis (charts/decision_curve.py).
 
 Covers: net-benefit formula parity vs a brute-force per-pt reference (the one-sort
-vectorised sweep must match a naive threshold loop), spec shape / verdict content,
-and biz_value -- a useful model's curve sits above treat-all / treat-none over a pt
-range, a useless (random-score) model hugs treat-none and is flagged not-useful.
+vectorised sweep must match a naive threshold loop), spec shape / verdict content, and biz_value -- a useful model's curve sits above treat-all / treat-none
+over a pt range, a useless (random-score) model hugs treat-none and is flagged not-useful.
 """
 
 from __future__ import annotations
@@ -106,9 +105,8 @@ def test_spec_shape_and_verdict_fields():
 
 
 def test_biz_val_useful_model_beats_trivial_policies():
-    """A strong classifier's net-benefit curve must sit clearly above treat-all
-    AND treat-none over a pt range. Measured max gain ~0.18 on sep=3.0; floor 0.08
-    (well below measured, above any FP-noise band)."""
+    """A strong classifier's net-benefit curve must sit clearly above treat-all AND treat-none over a pt range. Measured max gain ~0.18 on sep=3.0; floor 0.08 (well
+    below measured, above any FP-noise band)."""
     y, s = _separable(n=8000, sep=3.0, seed=7)
     res = build_decision_curve_spec(y, s)
     assert res.useful, "strong model must be flagged useful"

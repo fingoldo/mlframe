@@ -1,15 +1,12 @@
 """``find_prediction_band_shift``/``apply_prediction_band_correction``: targeted sub-band multiplicative fix.
 
 Source: 4th_home-credit-default-risk.md - "if you correct your prediction for revolving loan that is over
-0.4 by 0.8, it will boost your auc" - a targeted post-hoc multiplicative correction applied only to
-predictions above a threshold, tied to a discovered train/OOF prevalence mismatch for a subpopulation.
-Distinct from :func:`mlframe.calibration.asymmetric_rescale` (a reciprocal two-sided correction pivoted at 0)
-and from the group-key-based `group_bias_correction`/`apply_smoothed_override`: this targets an arbitrary
-VALUE-RANGE band, gated explicitly on measured OOF evidence (mean(y_true)/mean(y_pred) inside the band) rather
-than blind leaderboard-probing - production-usable wherever detectable feature/prevalence drift concentrates
-in a specific prediction sub-range. ``assess_prediction_band_stability`` is an opt-in bootstrap-resample
-reliability check: a band fit on few OOF rows risks the shift factor overfitting sampling noise, so this
-reports how much the factor moves under resampling before a caller trusts and ships it.
+0.4 by 0.8, it will boost your auc" - a targeted post-hoc multiplicative correction applied only to predictions above a threshold, tied to a discovered
+train/OOF prevalence mismatch for a subpopulation. Distinct from :func:`mlframe.calibration.asymmetric_rescale` (a reciprocal two-sided correction pivoted at 0)
+and from the group-key-based `group_bias_correction`/`apply_smoothed_override`: this targets an arbitrary VALUE-RANGE band, gated explicitly on measured OOF
+evidence (mean(y_true)/mean(y_pred) inside the band) rather than blind leaderboard-probing - production-usable wherever detectable feature/prevalence drift
+concentrates in a specific prediction sub-range. ``assess_prediction_band_stability`` is an opt-in bootstrap-resample reliability check: a band fit on few OOF
+rows risks the shift factor overfitting sampling noise, so this reports how much the factor moves under resampling before a caller trusts and ships it.
 """
 from __future__ import annotations
 
@@ -35,8 +32,7 @@ def find_prediction_band_shift(y_true: np.ndarray, y_pred: np.ndarray, lo: float
     Returns
     -------
     float
-        ``mean(y_true) / mean(y_pred)`` among rows with ``lo < y_pred <= hi``. ``1.0`` (no correction) if the
-        band is empty or ``mean(y_pred)`` in the band is ``0``.
+        ``mean(y_true) / mean(y_pred)`` among rows with ``lo < y_pred <= hi``. ``1.0`` (no correction) if the band is empty or ``mean(y_pred)`` in the band is ``0``.
     """
     y_true_arr = np.asarray(y_true, dtype=np.float64)
     y_pred_arr = np.asarray(y_pred, dtype=np.float64)
@@ -61,8 +57,7 @@ def apply_prediction_band_correction(y_pred: np.ndarray, lo: float, hi: float, f
     factor
         Multiplicative correction applied to in-band predictions.
     clip
-        ``(low, high)`` bounds applied AFTER correction (default ``(0, 1)``, appropriate for probability
-        predictions), or ``None`` to skip clipping.
+        ``(low, high)`` bounds applied AFTER correction (default ``(0, 1)``, appropriate for probability predictions), or ``None`` to skip clipping.
 
     Returns
     -------
@@ -82,11 +77,10 @@ def apply_prediction_band_correction(y_pred: np.ndarray, lo: float, hi: float, f
 class BandStabilityReport:
     """Bootstrap-resample stability report for a ``find_prediction_band_shift`` fit.
 
-    A single hard-edged band fit on OOF data risks overfitting noise when the band holds few samples --
-    ``factor`` alone gives no signal for that. This report resamples (with replacement) the in-band rows
-    ``n_bootstrap`` times, recomputes the shift each time, and summarizes the resulting distribution so a
-    caller can tell a genuine subpopulation miscalibration (tight bootstrap spread) from a sparse-band
-    correction that is mostly sampling noise (wide spread relative to the fitted factor).
+    A single hard-edged band fit on OOF data risks overfitting noise when the band holds few samples -- ``factor`` alone gives no signal for that. This report
+    resamples (with replacement) the in-band rows ``n_bootstrap`` times, recomputes the shift each time, and summarizes the resulting distribution so a caller can
+    tell a genuine subpopulation miscalibration (tight bootstrap spread) from a sparse-band correction that is mostly sampling noise (wide spread relative to the
+    fitted factor).
     """
 
     factor: float
@@ -137,9 +131,8 @@ def assess_prediction_band_stability(
     Returns
     -------
     BandStabilityReport
-        ``factor`` mirrors :func:`find_prediction_band_shift`'s point estimate on the full band; the rest
-        characterizes the bootstrap distribution of that estimate. ``is_stable`` is ``False`` when the band
-        is empty or too small to resample meaningfully.
+        ``factor`` mirrors :func:`find_prediction_band_shift`'s point estimate on the full band; the rest characterizes the bootstrap distribution of that estimate.
+        ``is_stable`` is ``False`` when the band is empty or too small to resample meaningfully.
     """
     y_true_arr = np.asarray(y_true, dtype=np.float64)
     y_pred_arr = np.asarray(y_pred, dtype=np.float64)
@@ -155,12 +148,10 @@ def assess_prediction_band_stability(
     band_true = y_true_arr[mask]
     band_pred = y_pred_arr[mask]
     rng = np.random.default_rng(random_state)
-    # A resample whose in-band mean prediction is exactly zero is SKIPPED, not recorded as 1.0. Substituting the
-    # meaningful value "no correction" puts a point that is not a draw from the estimator sampling distribution
-    # into that distribution: over a band like (-1e-9, 1e-9], or any band where positive and negative predictions
-    # cancel, a meaningful fraction of the resamples land there, `bootstrap_std` then measures the spread between
-    # the real factor and a pile of 1.0s, and `is_stable` is decided from that mixture -- invisibly, because the
-    # point estimate uses the same 1.0 convention. This mirrors the skip-and-count discipline in
+    # A resample whose in-band mean prediction is exactly zero is SKIPPED, not recorded as 1.0. Substituting the meaningful value "no correction" puts a point that is
+    # not a draw from the estimator sampling distribution into that distribution: over a band like (-1e-9, 1e-9], or any band where positive and negative predictions
+    # cancel, a meaningful fraction of the resamples land there, `bootstrap_std` then measures the spread between the real factor and a pile of 1.0s, and `is_stable`
+    # is decided from that mixture -- invisibly, because the point estimate uses the same 1.0 convention. This mirrors the skip-and-count discipline in
     # `evaluation/bootstrap.py`.
     collected = []
     for _ in range(n_bootstrap):

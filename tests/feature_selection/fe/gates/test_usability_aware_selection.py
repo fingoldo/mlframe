@@ -1,12 +1,10 @@
 """Usability-aware feature selection (linear-downstream list) -- core-algorithm pin.
 
-See `_usability_aware_selection.py` + `MRMR_USABILITY_AWARE_SELECTION_DESIGN.md`. On the
-heavy-tailed F2 target a linear model needs the engineered interaction `mul(log(c),sin(d))`-
-shaped feature to reach the irreducible `f/5` MAE floor (~0.05); MRMR's pure-MI selection
-ranks a high-MI monotone warp over it. The usability-aware greedy (relevance blends MI with
+See `_usability_aware_selection.py` + `MRMR_USABILITY_AWARE_SELECTION_DESIGN.md`. On the heavy-tailed F2 target a linear model needs the engineered interaction
+`mul(log(c),sin(d))`- shaped feature to reach the irreducible `f/5` MAE floor (~0.05); MRMR's pure-MI selection ranks a high-MI monotone warp over it. The
+usability-aware greedy (relevance blends MI with
 the held-out |partial corr of the candidate with the RESIDUAL after the selected features|)
-selects the genuine `(c,d)` interaction form and reaches the floor -- with REPLAYABLE recipes
-so `transform()` reproduces the linear feature space on test data.
+selects the genuine `(c,d)` interaction form and reaches the floor -- with REPLAYABLE recipes so `transform()` reproduces the linear feature space on test data.
 """
 
 from __future__ import annotations
@@ -53,9 +51,8 @@ def _case2(n: int, seed: int = 0):
 @pytest.mark.slow
 @pytest.mark.timeout(1800)  # CV-MAE forward selection refits per (candidate, fold); see PERF TODO in _usability_aware_selection.py
 def test_usability_aware_reaches_linear_floor_with_replayable_recipes():
-    """w->1 usability selection on F2: a linear model on the selected (replayed) features reaches
-    ~the f/5 floor (<= 0.07 MAE), selects a genuine (c,d) interaction form, and every pair recipe
-    replays byte-consistently on a held-out slice. Pure-MI (w=0) does NOT select a (c,d) form."""
+    """w->1 usability selection on F2: a linear model on the selected (replayed) features reaches ~the f/5 floor (<= 0.07 MAE), selects a genuine (c,d) interaction
+    form, and every pair recipe replays byte-consistently on a held-out slice. Pure-MI (w=0) does NOT select a (c,d) form."""
     from mlframe.feature_selection.filters._usability_aware_selection import (
         select_usability_aware_features,
     )

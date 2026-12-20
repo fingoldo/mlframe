@@ -7,17 +7,14 @@ The three-way interaction information (co-information; McGill 1954):
                       - [I(a, b; y) + I(a, c; y) + I(b, c; y)]
                       + [I(a; y) + I(b; y) + I(c; y)]
 
-Positive II3 = genuine three-way synergy NO pair or single explains. The
-canonical fixture is the parity target ``y = a XOR b XOR c`` where every PAIRWISE
-II is ~ 0 (no pair predicts) yet the triple is fully predictive.
+Positive II3 = genuine three-way synergy NO pair or single explains. The canonical fixture is the parity target ``y = a XOR b XOR c`` where every PAIRWISE II is
+~ 0 (no pair predicts) yet the triple is fully predictive.
 
 Contracts pinned (real numbers, Bayes-feasible fixtures, never xfail):
 
 * 3-way cat XOR: II3 > 0 strongly; the beam recovers the triple in top-1.
-* Not findable pairwise: II(a,b;y) ~ II(a,c;y) ~ II(b,c;y) ~ 0 (genuinely 3-way)
-  while II3 is large.
-* Beam efficiency: candidate triples evaluated <= beam_width * p (not C(p,3));
-  report the reduction.
+* Not findable pairwise: II(a,b;y) ~ II(a,c;y) ~ II(b,c;y) ~ 0 (genuinely 3-way) while II3 is large.
+* Beam efficiency: candidate triples evaluated <= beam_width * p (not C(p,3)); report the reduction.
 * AUC lift on 3-way cat XOR: triple-cross-aug LogReg >= raw + 0.20.
 * Non-synergistic triples excluded: independent cats -> II3 ~ 0 -> zero features.
 * No leakage: transform replay reads only X; identical under shuffled y.
@@ -54,9 +51,8 @@ SEEDS = (1, 7, 13, 42, 101)
 
 
 def _build_cat_xor3(seed: int, n: int = 6000, n_decoys: int = 2):
-    """y = cat_a XOR cat_b XOR cat_c. Every single AND every pair is marginally
-    uninformative; only the joint triple determines y. Independent decoy cats
-    carry no signal."""
+    """y = cat_a XOR cat_b XOR cat_c. Every single AND every pair is marginally uninformative; only the joint triple determines y. Independent decoy cats carry no
+    signal."""
     rng = np.random.default_rng(int(seed))
     cat_a = rng.integers(0, 2, n)
     cat_b = rng.integers(0, 2, n)
@@ -116,8 +112,7 @@ class TestTripleSynergyVsPairwise:
                 y,
             )
             ii3_vals.append(ii3)
-            # Pairwise II among the three signal cats must all be ~ 0 (the signal
-            # is genuinely three-way -- no pair predicts y).
+            # Pairwise II among the three signal cats must all be ~ 0 (the signal is genuinely three-way -- no pair predicts y).
             sc = score_cat_pairs_by_interaction_information(
                 X,
                 y,
@@ -205,8 +200,7 @@ class TestBeamEfficiency:
         n_eval = int(sc.attrs["n_triples_evaluated"])
         n_exhaustive = int(sc.attrs["n_triples_exhaustive"])
         assert n_exhaustive == len(list(combinations(cat_cols, 3)))
-        # Beam bound: per refinement round, each of <= max(top_k_pairs,
-        # beam_width) seed pairs sweeps the remaining (p-2) cats. With 2 rounds:
+        # Beam bound: per refinement round, each of <= max(top_k_pairs, beam_width) seed pairs sweeps the remaining (p-2) cats. With 2 rounds:
         n_rounds = 2
         budget = n_rounds * max(top_k_pairs, beam_width) * (p - 2)
         assert n_eval <= budget, f"beam evaluated {n_eval} triples > budget {budget} (n_rounds * max(top_k_pairs, beam_width) * (p-2))."
@@ -421,8 +415,7 @@ class TestNoYLeak:
             assert "y" not in dict(r.extra), f"recipe {r.name!r} captured a y reference -- leakage risk."
 
     def test_transform_same_under_shuffled_y(self):
-        """The materialised RAW triple cross is a pure function of X; generating
-        with any y reproduces the identical replay column."""
+        """The materialised RAW triple cross is a pure function of X; generating with any y reproduces the identical replay column."""
         from mlframe.feature_selection.filters._cat_triple_fe import (
             generate_cat_triple_crosses,
         )
@@ -479,13 +472,10 @@ class TestDefaultDisabledByteIdentical:
 
     def test_mrmr_enabled_adds_cat_triple(self, monkeypatch):
         """Enabling the family fires hybrid_cat_triple_fe and some engineered feature recovers the 3-way signal."""
-        # The cat_triple FE family fires inside MRMR.fit and appends a ``cross3_`` column on the 3-way
-        # XOR fixture. In the default config the binned-numeric-agg FE family also reconstructs the
-        # 3-way signal (``binagg_std(cat_a*cat_b*cat_c...)``) and out-competes the cross3 column at
-        # SELECTION, so the post-selection ``cat_triple_features_`` roster can be empty even though the
-        # family worked. Assert the family FIRES (the engineered column is appended in-fit) -- the real
-        # contract -- via capture of the in-fit FE call, and that the 3-way signal is recovered by some
-        # engineered feature in the final support.
+        # The cat_triple FE family fires inside MRMR.fit and appends a ``cross3_`` column on the 3-way XOR fixture. In the default config the binned-numeric-agg FE family
+        # also reconstructs the 3-way signal (``binagg_std(cat_a*cat_b*cat_c...)``) and out-competes the cross3 column at SELECTION, so the post-selection
+        # ``cat_triple_features_`` roster can be empty even though the family worked. Assert the family FIRES (the engineered column is appended in-fit) -- the real
+        # contract -- via capture of the in-fit FE call, and that the 3-way signal is recovered by some engineered feature in the final support.
         import mlframe.feature_selection.filters._cat_triple_fe as _ctmod
 
         X, y = _build_cat_xor3(42, n=3000)

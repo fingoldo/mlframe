@@ -1,7 +1,6 @@
-"""Unit coverage for ``compute_robustness_budget_features`` (per-row prediction stability under
-Gaussian noise injection). This module had no dedicated unit test -- only the (skipped-by-default,
-``--run-biz-transformer``-gated) real-datasets biz_val suite touched it -- leaving its core mechanics,
-error paths, and both task branches (binary/regression) unexercised in ordinary CI.
+"""Unit coverage for ``compute_robustness_budget_features`` (per-row prediction stability under Gaussian noise injection). This module had no dedicated unit test
+-- only the (skipped-by-default, ``--run-biz-transformer``-gated) real-datasets biz_val suite touched it -- leaving its core mechanics, error paths, and both
+task branches (binary/regression) unexercised in ordinary CI.
 """
 
 from __future__ import annotations
@@ -36,8 +35,7 @@ def _make_binary_data(n=200, p=5, seed=0):
 
 
 def test_mode_a_query_regression_shape_and_dtype():
-    """Mode A (X_query given): output is a polars frame with the 5 documented columns, one row per
-    query row, finite values, and the requested dtype."""
+    """Mode A (X_query given): output is a polars frame with the 5 documented columns, one row per query row, finite values, and the requested dtype."""
     X_train, y_train = _make_regression_data(n=150, seed=0)
     X_query, _ = _make_regression_data(n=20, seed=1)
 
@@ -71,9 +69,8 @@ def test_mode_a_query_binary_flip_rate_in_unit_interval():
 
 
 def test_mode_b_splitter_produces_oof_coverage_for_every_row():
-    """Mode B (X_query=None, splitter given): every train row gets exactly one OOF assignment via
-    the splitter's folds, so the output has one row per TRAIN row with no leftover zeros from an
-    unassigned fold."""
+    """Mode B (X_query=None, splitter given): every train row gets exactly one OOF assignment via the splitter's folds, so the output has one row per TRAIN row with no
+    leftover zeros from an unassigned fold."""
     X_train, y_train = _make_regression_data(n=100, seed=0)
     splitter = KFold(n_splits=4, shuffle=True, random_state=0)
 
@@ -96,8 +93,7 @@ def test_mode_b_without_splitter_raises():
 
 
 def test_seed_validation_rejects_non_int():
-    """require_seed's contract (no None, no derived/non-int seeds) must actually be enforced at
-    this call site, not silently bypassed."""
+    """require_seed's contract (no None, no derived/non-int seeds) must actually be enforced at this call site, not silently bypassed."""
     X_train, y_train = _make_regression_data(n=50, seed=0)
     X_query, _ = _make_regression_data(n=10, seed=1)
     with pytest.raises(TypeError):
@@ -118,8 +114,7 @@ def test_deterministic_across_repeated_calls():
 
 
 def test_standardize_false_skips_scaler_but_still_finite():
-    """``standardize=False`` bypasses the RobustScaler branch entirely -- must still produce a
-    valid, finite output on the raw (unscaled) features."""
+    """``standardize=False`` bypasses the RobustScaler branch entirely -- must still produce a valid, finite output on the raw (unscaled) features."""
     X_train, y_train = _make_regression_data(n=100, seed=0)
     X_query, _ = _make_regression_data(n=10, seed=3)
 

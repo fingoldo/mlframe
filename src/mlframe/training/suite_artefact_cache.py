@@ -16,12 +16,10 @@ Public surface:
 * :func:`get_default_cache` -- process-wide lazy singleton honouring env vars.
 * :func:`cache_artefact` -- decorator that binds a function to ``get_default_cache()`` and keys per-call from positional / kwarg inputs (mirrors ``functools.lru_cache`` shape but persists to disk).
 
-Wiring status: this module is implemented and unit-tested (``tests/training/test_suite_artefact_cache.py``)
-but NOT currently wired into any call site -- ``mlframe.training.core._phase_helpers_fit_pipeline``
-(the intended integration point for ``fit_and_transform_pipeline`` / ``apply_preprocessing_extensions``)
-does not reference ``cache_artefact`` / ``SuiteArtefactCache`` / ``get_default_cache`` anywhere. Treat
-this as a standalone, ready-to-wire facade rather than an already-integrated cross-process cache;
-finishing the wire-in (or deciding it's no longer needed) is future work, not assumed-done.
+Wiring status: this module is implemented and unit-tested (``tests/training/test_suite_artefact_cache.py``) but NOT currently wired into any call site --
+``mlframe.training.core._phase_helpers_fit_pipeline`` (the intended integration point for ``fit_and_transform_pipeline`` / ``apply_preprocessing_extensions``)
+does not reference ``cache_artefact`` / ``SuiteArtefactCache`` / ``get_default_cache`` anywhere. Treat this as a standalone, ready-to-wire facade rather than an
+already-integrated cross-process cache; finishing the wire-in (or deciding it's no longer needed) is future work, not assumed-done.
 """
 from __future__ import annotations
 import re
@@ -186,10 +184,8 @@ class SuiteArtefactCache:
         self.bytes_limit = int(bytes_limit)
         self.max_entries = max_entries
         self._lock = threading.Lock()
-        # In-memory LRU access ledger for the eviction order; the on-disk footprint
-        # is authoritative for total bytes. The ledger is populated lazily on first
-        # access -- a cold cache directory does NOT pay the directory-walk cost at
-        # construction time.
+        # In-memory LRU access ledger for the eviction order; the on-disk footprint is authoritative for total bytes. The ledger is populated lazily on first access -- a
+        # cold cache directory does NOT pay the directory-walk cost at construction time.
         self._lru: "OrderedDict[str, float]" = OrderedDict()
         self._lru_initialised: bool = False
 
@@ -316,9 +312,8 @@ class SuiteArtefactCache:
         keys_ordered = list(self._lru.keys())
         total = self._total_bytes_locked()
         for key in keys_ordered:
-            # No "> 0 means unlimited" special-case here: put() treats bytes_limit=0 as a real zero-byte
-            # budget (refuses any nonzero-size entry), so eviction must honor the same contract -- a
-            # bytes_limit>0 -> 0 config change must evict every pre-existing on-disk entry, not leave them.
+            # No "> 0 means unlimited" special-case here: put() treats bytes_limit=0 as a real zero-byte budget (refuses any nonzero-size entry), so eviction must honor the
+            # same contract -- a bytes_limit>0 -> 0 config change must evict every pre-existing on-disk entry, not leave them.
             over_bytes = total > self.bytes_limit
             over_entries = self.max_entries is not None and len(self._lru) > self.max_entries
             if not over_bytes and not over_entries:
@@ -443,6 +438,9 @@ class SuiteArtefactCache:
             self._lru[key] = os.path.getmtime(path) if os.path.exists(path) else 0.0
             self._lru.move_to_end(key)
             self._evict_lru_locked()
+            # Eviction counts the .sha256 sidecar too, so it can drop the entry just written: report that honestly.
+            if not os.path.exists(path):
+                return False
         return True
 
     def evict_lru(self) -> int:

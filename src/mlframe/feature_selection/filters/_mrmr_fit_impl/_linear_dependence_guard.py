@@ -1,8 +1,7 @@
 """Drop raw survivors that are exact linear combinations of higher-ranked survivors.
 
-A raw column that the selection already spans (``x3 = 2*x1 - x2`` once ``x1`` and ``x2`` are kept) adds no information
-to a linear model and makes the kept block's Gram matrix singular. Greedy Gram-Schmidt in relevance order keeps the
-first representative of every such block and drops the rest.
+A raw column that the selection already spans (``x3 = 2*x1 - x2`` once ``x1`` and ``x2`` are kept) adds no information to a linear model and makes the kept
+block's Gram matrix singular. Greedy Gram-Schmidt in relevance order keeps the first representative of every such block and drops the rest.
 """
 
 from __future__ import annotations
@@ -17,9 +16,8 @@ __all__ = ["exact_dependence_keep_mask"]
 def exact_dependence_keep_mask(X_num: np.ndarray, rel_tol: float = 1e-9) -> np.ndarray:
     """Return a boolean keep-mask over the columns of ``X_num``, in the given order.
 
-    A column is dropped when its centred residual after projecting onto the already-kept columns is below
-    ``rel_tol`` times its own centred norm. Zero-variance columns are kept untouched: they are not a linear
-    combination of anything this guard can judge.
+    A column is dropped when its centred residual after projecting onto the already-kept columns is below ``rel_tol`` times its own centred norm. Zero-variance
+    columns are kept untouched: they are not a linear combination of anything this guard can judge.
     """
     n_cols = X_num.shape[1]
     keep = np.ones(n_cols, dtype=bool)

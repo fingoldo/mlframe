@@ -24,11 +24,8 @@ logger = logging.getLogger("mlframe.training.utils")
 def _dtype_family(dtype_str: str) -> str:
     """Map a canonical dtype string to a coarse family token.
 
-    Fix 8 load-time diff uses this to distinguish BENIGN width drift
-    (float32 <-> float64, int32 <-> int64) from FAMILY mismatches
-    (string -> numeric, numeric -> categorical) that will actually
-    break inference. String values are produced by ``_canonical_dtype_str``
-    and pandas ``str(dtype)``.
+    Fix 8 load-time diff uses this to distinguish BENIGN width drift (float32 <-> float64, int32 <-> int64) from FAMILY mismatches (string -> numeric, numeric ->
+    categorical) that will actually break inference. String values are produced by ``_canonical_dtype_str`` and pandas ``str(dtype)``.
     """
     s = str(dtype_str).lower()
     if s in ("string", "str", "object", "utf8", "categorical") or s.startswith("enum") or s == "category":
@@ -47,27 +44,20 @@ def _dtype_family(dtype_str: str) -> str:
 
 
 def _canonical_dtype_str(dtype) -> str:
-    """Canonicalise a Polars or pandas dtype into a stable string form for
-    hashing. Aliases collapse (pl.Utf8 / pl.String -> 'String'), and pl.Enum
-    records both the token and the sorted category tuple so category drift
-    is detectable (val-set with a new category yields a different hash).
+    """Canonicalise a Polars or pandas dtype into a stable string form for hashing. Aliases collapse (pl.Utf8 / pl.String -> 'String'), and pl.Enum records both the
+    token and the sorted category tuple so category drift is detectable (val-set with a new category yields a different hash).
 
-    Intentionally strict: two runs on the same column with different
-    category palettes (e.g. union vs partial) produce different hashes --
-    that's the correct signal for Fix 8's fingerprint, since CatBoost's
-    internal dict ordering depends on the category list.
+    Intentionally strict: two runs on the same column with different category palettes (e.g. union vs partial) produce different hashes -- that's the correct signal
+    for Fix 8's fingerprint, since CatBoost's internal dict ordering depends on the category list.
 
-    CACHE-Low-3: explicit coverage for List / Struct / Datetime / Duration so
-    minor polars-version repr drift does not change the canonical form.
-    Datetime / Duration records both the time unit and timezone (datetime
-    only) so naive vs tz-aware columns hash to distinct values.
+    CACHE-Low-3: explicit coverage for List / Struct / Datetime / Duration so minor polars-version repr drift does not change the canonical form. Datetime /
+    Duration records both the time unit and timezone (datetime only) so naive vs tz-aware columns hash to distinct values.
     """
     s = str(dtype)
     # pl.String is an alias for pl.Utf8 as of polars 1.x; collapse.
     if s in ("Utf8", "String"):
         return "String"
-    # pl.Enum(categories=['a','b','c']) -- include categories in canonical form
-    # so val-drift with new categories invalidates cached models.
+    # pl.Enum(categories=['a','b','c']) -- include categories in canonical form so val-drift with new categories invalidates cached models.
     if s.startswith("Enum("):
         try:
             cats = list(dtype.categories) if hasattr(dtype, "categories") else []
@@ -89,8 +79,7 @@ def _canonical_dtype_str(dtype) -> str:
             except Exception as e:
                 logger.debug("failed to build canonical Struct field digest, falling back to str(dtype): %s", e)
                 return s
-    # pl.Datetime(time_unit='us', time_zone='UTC') -- include unit + tz so
-    # naive vs UTC-aware columns differ.
+    # pl.Datetime(time_unit='us', time_zone='UTC') -- include unit + tz so naive vs UTC-aware columns differ.
     if s.startswith("Datetime"):
         tu = getattr(dtype, "time_unit", None)
         tz = getattr(dtype, "time_zone", None)
@@ -115,9 +104,8 @@ def _fingerprint_schema(df_at_fit, cat_features, text_features, embedding_featur
     emb_set = set(embedding_features or [])
 
     schema = []
-    # Sort by ``str(col)`` so a frame carrying a mix of int-positional and string column labels
-    # (engineered string-named columns alongside raw integer-indexed ones) does not raise
-    # ``TypeError: '<' not supported between instances of 'int' and 'str'`` on the bare sort.
+    # Sort by ``str(col)`` so a frame carrying a mix of int-positional and string column labels (engineered string-named columns alongside raw integer-indexed ones)
+    # does not raise ``TypeError: '<' not supported between instances of 'int' and 'str'`` on the bare sort.
     for col in sorted(df_at_fit.columns, key=str):
         try:
             if pl is not None and isinstance(df_at_fit, pl.DataFrame):
@@ -204,8 +192,7 @@ def compute_model_input_fingerprint(
     train_idx: Any = None,
     val_idx: Any = None,
 ) -> tuple[str, list]:
-    """Compute a 10-char SHA256 fingerprint of a model's fit-time input
-    schema PLUS the surrounding training context.
+    """Compute a 10-char SHA256 fingerprint of a model's fit-time input schema PLUS the surrounding training context.
 
     Args:
         df_at_fit: Frame the model is fit on; its columns, dtypes and row count feed the schema hash.
@@ -221,24 +208,21 @@ def compute_model_input_fingerprint(
         val_idx: Validation split indices folded into the hash.
 
     Returns:
-        (schema_hash, input_schema) where input_schema is the
-        order-stable list of ``{"name": str, "dtype": str, "role":
+        (schema_hash, input_schema) where input_schema is the order-stable list of ``{"name": str, "dtype": str, "role":
         cat|text|embedding|numeric}`` records used to build the hash.
 
     The hash folds in the schema, row count and whichever of the optional context arguments the caller passes: target column name,
     preprocessing / pipeline config digests, model family, random_seed and the train/val split indices. Callers that pass only the
     feature lists get a schema-level hash; the context arguments are not filled in implicitly.
 
-    Canonical JSON via ``orjson.dumps(..., option=OPT_SORT_KEYS)`` -- required
-    by the user's memory rule ``feedback_json_hash_sort_keys`` so the hash is
+    Canonical JSON via ``orjson.dumps(..., option=OPT_SORT_KEYS)`` -- required by the user's memory rule ``feedback_json_hash_sort_keys`` so the hash is
     deterministic across Python builds with different dict orderings.
     """
     import hashlib
     import orjson
 
     if df_at_fit is None:
-        # CACHE-Low-1: marker length must equal SHA-256 prefix length (10) so
-        # downstream `len(fingerprint) == 10` invariants hold.
+        # CACHE-Low-1: marker length must equal SHA-256 prefix length (10) so downstream `len(fingerprint) == 10` invariants hold.
         return "__nodf____", []
 
     schema = _fingerprint_schema(df_at_fit, cat_features, text_features, embedding_features)

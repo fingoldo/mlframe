@@ -1,13 +1,10 @@
 """Unit tests for CompositeTargetEstimator UX/robustness improvements:
 
-1. ``_repr_html_`` -- rich Jupyter HTML repr (transform / base column(s) /
-   headline fitted params / n_train_valid / conformal+CQR calibration state).
-2. ``get_params`` completeness -- every __init__ arg is round-trippable through
-   set_params + sklearn.clone for a non-default config (incl.
+1. ``_repr_html_`` -- rich Jupyter HTML repr (transform / base column(s) / headline fitted params / n_train_valid / conformal+CQR calibration state).
+2. ``get_params`` completeness -- every __init__ arg is round-trippable through set_params + sklearn.clone for a non-default config (incl.
    recurrence_continuation) so GridSearchCV / clone work.
-3. clone() robustness with an UNKNOWN (non-registry) transform_name -- fit must
-   raise a clear error EARLY (not deep inside the inverse), and clone must
-   preserve every init param.
+3. clone() robustness with an UNKNOWN (non-registry) transform_name -- fit must raise a clear error EARLY (not deep inside the inverse), and clone must preserve
+   every init param.
 """
 
 from __future__ import annotations
@@ -103,8 +100,7 @@ def test_repr_html_reflects_conformal_and_cqr_calibration(linres_kit):
 
 
 def test_repr_html_never_raises_on_broken_state():
-    """A notebook repr must not blow up; a malformed instance returns the
-    fail-soft div rather than propagating."""
+    """A notebook repr must not blow up; a malformed instance returns the fail-soft div rather than propagating."""
     cte = CompositeTargetEstimator.__new__(CompositeTargetEstimator)
     # No attributes set at all -> _build_repr_html hits getattr defaults.
     html = cte._repr_html_()
@@ -117,8 +113,7 @@ def test_repr_html_never_raises_on_broken_state():
 
 
 def test_get_params_returns_every_init_arg():
-    """Every __init__ parameter (except self) must appear in get_params so
-    sklearn GridSearchCV / clone can reconstruct the estimator faithfully."""
+    """Every __init__ parameter (except self) must appear in get_params so sklearn GridSearchCV / clone can reconstruct the estimator faithfully."""
     init_params = [name for name in inspect.signature(CompositeTargetEstimator.__init__).parameters if name != "self"]
     cte = CompositeTargetEstimator()
     got = set(cte.get_params(deep=False).keys())
@@ -127,8 +122,7 @@ def test_get_params_returns_every_init_arg():
 
 
 def test_get_params_set_params_clone_round_trip_non_default():
-    """A fully non-default config (incl. recurrence_continuation) survives
-    get_params -> set_params and sklearn.clone with every value preserved."""
+    """A fully non-default config (incl. recurrence_continuation) survives get_params -> set_params and sklearn.clone with every value preserved."""
     cfg = dict(
         base_estimator=LinearRegression(),
         transform_name="ewma_residual",
@@ -175,8 +169,7 @@ def test_get_params_set_params_clone_round_trip_non_default():
 
 
 def test_unknown_transform_fit_raises_early_with_clear_message(linres_kit):
-    """An unknown transform_name must fail at fit() up-front (transform lookup),
-    NOT silently proceed and explode deep inside the inverse at predict."""
+    """An unknown transform_name must fail at fit() up-front (transform lookup), NOT silently proceed and explode deep inside the inverse at predict."""
     X, y, _ = linres_kit
     cte = CompositeTargetEstimator(
         base_estimator=LinearRegression(),
@@ -193,10 +186,8 @@ def test_unknown_transform_fit_raises_early_with_clear_message(linres_kit):
 
 
 def test_clone_preserves_unknown_transform_name():
-    """clone() of an unfitted wrapper with a custom/unknown transform_name must
-    preserve all params (the validation happens at fit, not at construction or
-    clone) so a Pipeline/GridSearchCV that clones-then-fits surfaces the same
-    clear error path on every clone."""
+    """clone() of an unfitted wrapper with a custom/unknown transform_name must preserve all params (the validation happens at fit, not at construction or clone) so a
+    Pipeline/GridSearchCV that clones-then-fits surfaces the same clear error path on every clone."""
     cte = CompositeTargetEstimator(
         base_estimator=LinearRegression(),
         transform_name="my_custom_transform",
@@ -211,8 +202,7 @@ def test_clone_preserves_unknown_transform_name():
 
 
 def test_cloned_unknown_transform_still_raises_clear_error_on_fit(linres_kit):
-    """End-to-end: clone an unknown-transform wrapper, then fit the clone -->
-    same early, clear KeyError. Guards the GridSearchCV clone-then-fit flow."""
+    """End-to-end: clone an unknown-transform wrapper, then fit the clone --> same early, clear KeyError. Guards the GridSearchCV clone-then-fit flow."""
     X, y, _ = linres_kit
     cte = CompositeTargetEstimator(
         base_estimator=LinearRegression(),

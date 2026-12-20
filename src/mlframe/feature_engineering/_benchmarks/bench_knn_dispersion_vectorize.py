@@ -1,9 +1,7 @@
 """Bench CPX6: knn_label_dispersion_features per-query loop vs vectorized.
 
-The prior code looped over every query row computing np.bincount (regression) /
-np.unique (classification) to build per-row class/bin counts. This is a Python
-loop of n_q iterations each doing a small array op. We replace it with dense
-label codes + np.add.at over an (n_q, k) index, building the full (n_q, n_codes)
+The prior code looped over every query row computing np.bincount (regression) / np.unique (classification) to build per-row class/bin counts. This is a Python
+loop of n_q iterations each doing a small array op. We replace it with dense label codes + np.add.at over an (n_q, k) index, building the full (n_q, n_codes)
 count matrix in one vectorized pass, then reducing for entropy/majority_share.
 
 OLD baseline loaded from `git show HEAD:<spatial.py>`.

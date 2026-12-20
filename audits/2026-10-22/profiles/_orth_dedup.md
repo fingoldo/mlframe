@@ -21,3 +21,12 @@ Metrics (nvprof): `maxwell_sgemm_128x64_tn` achieved occupancy 0.25; `sgemm_32x3
 ## Streaming
 
 The six masked products hold about 5 (rows, n) operand arrays per side plus the (q, r) results; when that does not fit a quarter of the free VRAM the pass runs in (row block x row block) tiles sized by the free room, R's tiles uploaded once, and below `_MIN_CUPY_DEDUP_TILE` rows per tile it hands over to numpy. The rows are capped at 100000 by `MLFRAME_FE_DEDUP_MAX_CORR_ROWS`, so the work matrices stay bounded for any n.
+
+## Device classification and dense block (`_orth_dedup_device`, carved child)
+
+For a block without NaN the whole dedup runs on the card from the frame store's device matrix: the finite count per column sorts out the all-NaN columns and sends a column with some NaN back to
+the host's pairwise-complete passes; the dense block's |corr| is one centring kernel (`mlframe_orth_dedup_center_rows`, double-precision row means) plus one GEMM, and the spread of each
+column comes from the GEMM's diagonal (a column below `_SPREAD_RECHECK` is rechecked for constancy on the host). At 100000 x 1000 float32 the warm pass takes 0.25 s against 2.0 s for
+the host passes, with the same kept columns. Device operations per call, independent of the column count: the stack of the stored columns, `isfinite` and its row sum, the double-precision
+row mean, the centring kernel, the GEMM, the diagonal, then `sqrt`, `outer`, the division and `abs` for |corr|; a row sample, an all-NaN column or a non-dense column adds one gather each.
+Three copies come back: the finite counts, the diagonal and the |corr| matrix.

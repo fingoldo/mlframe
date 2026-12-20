@@ -1,9 +1,7 @@
 """Unit tests for ``ensemble_ranker_scores`` (RRF / Borda / score_mean).
 
-RRF is scale-invariant — verifies the function correctly handles models
-with wildly different score ranges (CB ~[0,1], XGB ~[-10,+10], LGB
-~[-0.5,+0.5]). Borda is also rank-only. score_mean requires explicit
-``assume_comparable_scales=True`` else WARN + RRF fallback.
+RRF is scale-invariant — verifies the function correctly handles models with wildly different score ranges (CB ~[0,1], XGB ~[-10,+10], LGB ~[-0.5,+0.5]). Borda
+is also rank-only. score_mean requires explicit ``assume_comparable_scales=True`` else WARN + RRF fallback.
 """
 
 from __future__ import annotations
@@ -18,8 +16,7 @@ from mlframe.training.ranking.ranker_suite import borda_fuse
 
 @pytest.fixture
 def three_aligned_models():
-    """3 models, 5 queries × 4 docs = 20 rows. All emit different score
-    scales but agree on the same ranking within each query."""
+    """3 models, 5 queries × 4 docs = 20 rows. All emit different score scales but agree on the same ranking within each query."""
     rng = np.random.default_rng(42)
     n_q = 5
     n_per = 4
@@ -38,12 +35,10 @@ class TestRRF:
     """Reciprocal Rank Fusion."""
 
     def test_aligned_models_keep_ranking(self, three_aligned_models):
-        """All 3 models rank identically within each query -> ensemble
-        preserves that ranking, regardless of score scale."""
+        """All 3 models rank identically within each query -> ensemble preserves that ranking, regardless of score scale."""
         scores_per_model, gids = three_aligned_models
         out = ensemble_ranker_scores(scores_per_model, gids, method="rrf")
-        # For each query, ensemble score should be monotone-decreasing
-        # in the original "true" order (doc 0 best, doc 3 worst).
+        # For each query, ensemble score should be monotone-decreasing in the original "true" order (doc 0 best, doc 3 worst).
         for q in np.unique(gids):
             mask = gids == q
             ens_q = out[mask]
@@ -51,9 +46,7 @@ class TestRRF:
             assert np.argmax(ens_q) == 0, f"query {q}: top-1 is not doc 0"
 
     def test_rrf_score_for_top_item_matches_formula(self):
-        """Single query, all 3 models put item 0 at rank 1.
-        RRF score for item 0 = 3 * 1/(60+1) = 3/61 ≈ 0.04918.
-        """
+        """Single query, all 3 models put item 0 at rank 1. RRF score for item 0 = 3 * 1/(60+1) = 3/61 ≈ 0.04918."""
         gids = np.zeros(3, dtype=int)
         # Each model: item 0 best, item 1 mid, item 2 worst.
         scores_per_model = [
@@ -68,10 +61,8 @@ class TestRRF:
     def test_rrf_tied_items_get_equal_ranks(self):
         """Canonical RRF gives genuinely TIED items EQUAL (averaged) ranks.
 
-        The prior dense-positional scheme broke ties by array index, so two
-        rows with identical member scores received DIFFERENT fused mass --
-        position-dependent fusion noise. With average-rank tie handling, rows
-        that tie across every member must get bit-identical fused scores.
+        The prior dense-positional scheme broke ties by array index, so two rows with identical member scores received DIFFERENT fused mass -- position-dependent fusion
+        noise. With average-rank tie handling, rows that tie across every member must get bit-identical fused scores.
         """
         gids = np.zeros(4, dtype=int)
         # Rows 1 and 2 tie (0.5) in BOTH members -> must get identical output.
@@ -92,9 +83,8 @@ class TestRRF:
         scores_transformed = list(scores_per_model)
         scores_transformed[1] = np.tanh(scores_transformed[1])
         out_transformed = ensemble_ranker_scores(scores_transformed, gids, method="rrf")
-        # Per-row ensemble score may differ in absolute value (tanh changes
-        # the rank slightly only if there are tie-breaks)... but the
-        # PER-QUERY ORDERING must match. Argsort within each query.
+        # Per-row ensemble score may differ in absolute value (tanh changes the rank slightly only if there are tie-breaks)... but the PER-QUERY ORDERING must match.
+        # Argsort within each query.
         for q in np.unique(gids):
             mask = gids == q
             np.testing.assert_array_equal(
@@ -117,9 +107,8 @@ class TestBorda:
             assert np.argmax(ens_q) == 0
 
     def test_borda_score_increases_with_better_rank(self):
-        """TRAINING_FEATURE_HANDLING_TARGETS-7: borda now computes TRUE Borda count
-        (Σ group_size - rank_i per member), matching ranker_suite.borda_fuse's definition -- not a bare
-        negated rank sum, which only agrees on ORDER within one fixed-size group, not magnitude.
+        """TRAINING_FEATURE_HANDLING_TARGETS-7: borda now computes TRUE Borda count (Σ group_size - rank_i per member), matching ranker_suite.borda_fuse's definition --
+        not a bare negated rank sum, which only agrees on ORDER within one fixed-size group, not magnitude.
 
         3 models, item 0 always rank 1, item 1 always rank 2, item 2 always rank 3, one group of size 3.
         """
@@ -136,9 +125,8 @@ class TestBorda:
         np.testing.assert_array_equal(out, np.array([6.0, 3.0, 0.0]))
 
     def test_matches_ranker_suite_borda_fuse_magnitude(self):
-        """ensemble_ranker_scores(method='borda') and ranker_suite.borda_fuse must agree bit-for-bit --
-        both are meant to be the SAME 'Borda fusion' concept, so their magnitudes must match, not just
-        their within-group ordering."""
+        """ensemble_ranker_scores(method='borda') and ranker_suite.borda_fuse must agree bit-for-bit -- both are meant to be the SAME 'Borda fusion' concept, so their
+        magnitudes must match, not just their within-group ordering."""
         gids = np.array([0, 0, 0, 1, 1])
         scores_per_model = [
             np.array([3.0, 1.0, 2.0, 5.0, 4.0]),
@@ -167,11 +155,8 @@ class TestBorda:
 class TestScoreMean:
     """score_mean requires assume_comparable_scales=True; otherwise hard-fail.
 
-    Audit C-P1-4 (2026): hard-fail replaces the previous silent fallback to
-    RRF. Operators previously saw 'score_mean' in config + metadata while
-    RRF math actually executed; method choice is a contract, not a
-    suggestion. Calibrate scores externally and pass the flag, OR pick
-    rrf/borda explicitly.
+    Audit C-P1-4 (2026): hard-fail replaces the previous silent fallback to RRF. Operators previously saw 'score_mean' in config + metadata while RRF math actually
+    executed; method choice is a contract, not a suggestion. Calibrate scores externally and pass the flag, OR pick rrf/borda explicitly.
     """
 
     def test_score_mean_without_flag_raises(self, three_aligned_models):

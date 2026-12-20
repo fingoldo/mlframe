@@ -1,10 +1,8 @@
 """Regression tests for DCD's pairwise_cache_max auto-scaling with column count (2026-07-09 fix).
 
-Before this fix, ``pairwise_cache_max`` defaulted to a fixed 50_000 regardless of column count. At
-p=423, C(423,2)=89_253 already exceeds that cap, so a long-running DCD pass over this many columns
-could evict and later recompute previously-cached pairwise SU values (LRU thrash). ``make_dcd_state``
-now RAISES (never lowers) the cap to ``min(C(p,2), _DCD_PAIRWISE_CACHE_HARD_CAP)`` when the configured
-value would be smaller than that.
+Before this fix, ``pairwise_cache_max`` defaulted to a fixed 50_000 regardless of column count. At p=423, C(423,2)=89_253 already exceeds that cap, so a
+long-running DCD pass over this many columns could evict and later recompute previously-cached pairwise SU values (LRU thrash). ``make_dcd_state`` now RAISES
+(never lowers) the cap to ``min(C(p,2), _DCD_PAIRWISE_CACHE_HARD_CAP)`` when the configured value would be smaller than that.
 """
 
 from __future__ import annotations

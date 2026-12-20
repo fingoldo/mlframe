@@ -1,27 +1,21 @@
 """Pairwise / n-way MODULAR relationship detection FE (wired into MRMR, default ON behind ``fe_pairwise_modular_enable``).
 
-Extends the single-column ``_periodic_fe`` (``x mod period`` on a fixed calendar ladder) to the
-genuinely-uncovered case: a target that is a function of an INTEGER MODULUS of a COMBINATION of
-columns - ``y = (a + b) mod m``, ``y = (a * b) mod m``, n-way parity ``y = (sum_i x_i) mod 2`` -
-or a single column with a HIDDEN integer period not in the calendar ladder. Smooth bases (poly /
-Fourier) need unboundedly many harmonics to fit a sawtooth residue, so they never clear the MI
-floor; the exact residue ``c mod m`` recovers the signal in one column.
+Extends the single-column ``_periodic_fe`` (``x mod period`` on a fixed calendar ladder) to the genuinely-uncovered case: a target that is a function of an
+INTEGER MODULUS of a COMBINATION of columns - ``y = (a + b) mod m``, ``y = (a * b) mod m``, n-way parity ``y = (sum_i x_i) mod 2`` - or a single column with a
+HIDDEN integer period not in the calendar ladder. Smooth bases (poly / Fourier) need unboundedly many harmonics to fit a sawtooth residue, so they never clear
+the MI floor; the exact residue ``c mod m`` recovers the signal in one column.
 
 Design: CHEAP-FIRST / ESCALATE.
 
-* CHEAP stage (``cheap_modular_scan``): for a small set of integer COMBINERS of the candidate
-  columns (``a``, ``a+b``, ``a-b``, ``a*b``) and a COARSE modulus grid, compute binned MI of
-  ``combiner mod k`` vs ``y``. A real modulus spikes MI at the true ``m`` (and its multiples);
-  smooth / noise combiners stay flat. Cost is O(n * #combiners * #moduli), all integer arithmetic
-  plus the existing binned-MI kernel.
+* CHEAP stage (``cheap_modular_scan``): for a small set of integer COMBINERS of the candidate columns (``a``, ``a+b``, ``a-b``, ``a*b``) and a COARSE modulus
+  grid, compute binned MI of ``combiner mod k`` vs ``y``. A real modulus spikes MI at the true ``m`` (and its multiples); smooth / noise combiners stay flat. Cost
+  is O(n * #combiners * #moduli), all integer arithmetic plus the existing binned-MI kernel.
 
-* GATE (``_responded``): the best ``combiner mod k`` MI must beat BOTH a smooth-basis baseline MI
-  (the raw combiner's own MI, which is what a poly/Fourier leg can at best recover) by a measured
-  margin AND a permutation-null upper band (so noise never escalates).
+* GATE (``_responded``): the best ``combiner mod k`` MI must beat BOTH a smooth-basis baseline MI (the raw combiner's own MI, which is what a poly/Fourier leg
+  can at best recover) by a measured margin AND a permutation-null upper band (so noise never escalates).
 
-* ESCALATE stage (``escalate_modulus``): only when the cheap stage responded, refine the modulus on
-  a FINE integer grid around the coarse winner and emit the materialised ``combiner mod m`` column
-  for the selector to pick. Pure arithmetic on X, no y at replay time -> leak-free.
+* ESCALATE stage (``escalate_modulus``): only when the cheap stage responded, refine the modulus on a FINE integer grid around the coarse winner and emit the
+  materialised ``combiner mod m`` column for the selector to pick. Pure arithmetic on X, no y at replay time -> leak-free.
 
 Only integer-typed (or exactly-integer-valued float) columns are eligible - modular structure is an
 integer-lattice property; quantising a continuous column would manufacture spurious periodicity.
@@ -30,28 +24,25 @@ Cost: ~99% of the scan is the shipped binned-MI kernel (``_mi`` -> ``_mi_classif
 Two caller-side optimisations cut it 2.3-3.4x (bench ``_benchmarks/bench_pairwise_modular_cost`` before/after, both bit-identical
 to the prior responded-set - verified across TP + control frames):
 
-* BATCHED GRID (``_residue_grid_mi``): the per-modulus residue MIs (the dominant ~57% of calls) stack into ONE multi-column
-  ``_mi_classif_batch`` call per effective-nbins group instead of one call per modulus. ``_mi_classif_batch`` already takes a
-  ``(n, p)`` batch (per-column binning is independent), so this is pure caller batching - the kernel API is untouched and the
-  per-column MI is byte-for-byte the same; only the per-call dispatch overhead is amortised.
-* EARLY-REJECT NULL: the 12-permutation null (~40% of calls) is computed ONLY for combiners that already clear the baseline
-  margin (``_MIN_MARGIN``). ``_responded`` needs BOTH margin AND null, so a margin-failing combiner can never respond -> its
-  null is skipped (stored as +inf). Bit-identical to the prior responded-set by short-circuit, not an approximation; on a
-  non-modular frame this drops the null for all 114 combiners.
+* BATCHED GRID (``_residue_grid_mi``): the per-modulus residue MIs (the dominant ~57% of calls) stack into ONE multi-column ``_mi_classif_batch`` call per
+  effective-nbins group instead of one call per modulus. ``_mi_classif_batch`` already takes a ``(n, p)`` batch (per-column binning is independent), so this is
+  pure caller batching - the kernel API is untouched and the per-column MI is byte-for-byte the same; only the per-call dispatch overhead is amortised.
+* EARLY-REJECT NULL: the 12-permutation null (~40% of calls) is computed ONLY for combiners that already clear the baseline margin (``_MIN_MARGIN``).
+  ``_responded`` needs BOTH margin AND null, so a margin-failing combiner can never respond -> its null is skipped (stored as +inf). Bit-identical to the prior
+  responded-set by short-circuit, not an approximation; on a non-modular frame this drops the null for all 114 combiners.
 
 A shared per-(n, class-counts, k) null (one null reused across combiners) was REJECTED: the null band depends on the residue
 bin-count vector, which differs ~5e-4 in mean / ~3e-3 per-perm between combiners at the same k - selection-altering, so it
 could flip a borderline ``residue_mi > null_hi`` decision. Kept the per-combiner null for the (few) combiners that reach it.
 
-Generalisation audit (does this batching lever apply to OTHER FE families?): NULL RESULT. Every other MI-scoring FE family on the
-default path already scores its engineered columns with ONE ``_mi_classif_batch(full_matrix, y)`` call - the orthogonal families
-(univariate / triplet / quadruplet / cluster / diff / routing / cmim / jmim / total-correlation / adaptive-arity / adaptive-degree /
-three-gate / pair-cross), the mi-greedy families, ``_extra_fe_families``, and the bootstrap / periodic scorers (which route through
-``score_features_by_bootstrap_mi``, one batch call per replicate). The modular scan was the sole unbatched per-column MI loop on the
-default path because it materialised ``c mod k`` per-modulus inside Python. The one remaining genuine per-column MI loop -
-``_orth_auto_scorer_fe.select_best_scorer_per_column`` (per column x per bootstrap x per scorer) - is gated behind
-``fe_hybrid_orth_auto_scorer_enable`` (default OFF) and interleaves plug-in MI with four per-column-native scorers (KSG / copula /
-dCor / HSIC), so batching just the plug-in leg would fork the uniform scorer dispatch for an opt-in path with no default-path win.
+Generalisation audit (does this batching lever apply to OTHER FE families?): NULL RESULT. Every other MI-scoring FE family on the default path already scores
+its engineered columns with ONE ``_mi_classif_batch(full_matrix, y)`` call - the orthogonal families (univariate / triplet / quadruplet / cluster / diff /
+routing / cmim / jmim / total-correlation / adaptive-arity / adaptive-degree / three-gate / pair-cross), the mi-greedy families, ``_extra_fe_families``, and the
+bootstrap / periodic scorers (which route through ``score_features_by_bootstrap_mi``, one batch call per replicate). The modular scan was the sole unbatched
+per-column MI loop on the default path because it materialised ``c mod k`` per-modulus inside Python. The one remaining genuine per-column MI loop -
+``_orth_auto_scorer_fe.select_best_scorer_per_column`` (per column x per bootstrap x per scorer) - is gated behind ``fe_hybrid_orth_auto_scorer_enable``
+(default OFF) and interleaves plug-in MI with four per-column-native scorers (KSG / copula / dCor / HSIC), so batching just the plug-in leg would fork the
+uniform scorer dispatch for an opt-in path with no default-path win.
 """
 from __future__ import annotations
 
@@ -86,9 +77,8 @@ logger = logging.getLogger(__name__)
 def _is_cupy_ndarray(x) -> bool:
     """True iff ``x`` is a resident cupy ndarray - WITHOUT hard-importing cupy (no import when it is a host array).
 
-    Used by ``_mi`` (and the conditional-gate / row-argmax scorers that thread a resident candidate handle) to
-    take the resident-input branch instead of ``np.asarray`` (which raises on a cupy array). Returns False for
-    any host array / when cupy is absent -> the exact host path runs."""
+    Used by ``_mi`` (and the conditional-gate / row-argmax scorers that thread a resident candidate handle) to take the resident-input branch instead of
+    ``np.asarray`` (which raises on a cupy array). Returns False for any host array / when cupy is absent -> the exact host path runs."""
     if type(x).__module__.split(".", 1)[0] != "cupy":
         return False
     try:
@@ -114,10 +104,9 @@ __all__ = [
 
 PAIRWISE_MODULAR_PREFIX = "pmod"
 
-# Coarse modulus ladder for the cheap stage: small primes (so a hidden PRIME period spikes - a
-# prime m has no proper divisor in a composite-only grid, so it must be listed) + common composite /
-# byte cycles. A composite true modulus that is a MULTIPLE of a grid entry still spikes (its divisors
-# carry the signal); the escalate stage pins the exact m on a fine grid afterwards.
+# Coarse modulus ladder for the cheap stage: small primes (so a hidden PRIME period spikes - a prime m has no proper divisor in a composite-only grid, so it must
+# be listed) + common composite / byte cycles. A composite true modulus that is a MULTIPLE of a grid entry still spikes (its divisors carry the signal); the
+# escalate stage pins the exact m on a fine grid afterwards.
 COARSE_MODULI: tuple[int, ...] = (2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 16, 17, 19, 23, 24, 32)
 
 # Combiner op codes: how a pair (a, b) is folded into one integer column before taking the residue.
@@ -144,16 +133,13 @@ _MIN_NULL_MARGIN = 0.05
 def _mi(col: np.ndarray, y: np.ndarray, nbins: int = 12) -> float:
     """Binned MI of one column vs y, via the shipped classif-MI batch kernel.
 
-    Routes the gate/operator-edge MI through the RANK resident binner under ``MLFRAME_FE_GPU_STRICT_RESIDENT``
-    (default OFF -> byte-for-byte the prior path) so the STRICT gate MI byte-matches the CPU njit rank MI on
-    tied operator outputs (the edge resident path would lower MI on the ~50%-tied gate_mask).
+    Routes the gate/operator-edge MI through the RANK resident binner under ``MLFRAME_FE_GPU_STRICT_RESIDENT`` (default OFF -> byte-for-byte the prior path) so the
+    STRICT gate MI byte-matches the CPU njit rank MI on tied operator outputs (the edge resident path would lower MI on the ~50%-tied gate_mask).
 
-    RESIDENT-INPUT branch: a device-born caller may hand an ALREADY-RESIDENT cupy candidate column (e.g. the
-    conditional-gate / row-argmax scorer, which uploads the scored candidate ONCE and reuses the resident handle
-    across its marginal MI + the 12-perm null). Pass it straight to ``_mi_classif_batch`` - which accepts a
-    resident cupy input (isinstance branch, no upload) - so the candidate float never re-crosses H2D at the
-    :318 MI upload site. ``np.asarray`` on a cupy array would raise, so the resident branch MUST bypass it. Host
-    columns take the exact prior ``np.asarray`` upload path -> byte-identical default."""
+    RESIDENT-INPUT branch: a device-born caller may hand an ALREADY-RESIDENT cupy candidate column (e.g. the conditional-gate / row-argmax scorer, which uploads the
+    scored candidate ONCE and reuses the resident handle across its marginal MI + the 12-perm null). Pass it straight to ``_mi_classif_batch`` - which accepts a
+    resident cupy input (isinstance branch, no upload) - so the candidate float never re-crosses H2D at the :318 MI upload site. ``np.asarray`` on a cupy array
+    would raise, so the resident branch MUST bypass it. Host columns take the exact prior ``np.asarray`` upload path -> byte-identical default."""
     from ._orthogonal_univariate_fe import _mi_classif_batch
 
     try:
@@ -242,9 +228,8 @@ def _residue_grid_mi(c: np.ndarray, y: np.ndarray, mods: Sequence[int], nbins: i
     yi = encode_y_for_classif_mi(y)
     # SF2 :311 collapse: the per-group residue matrices are the DOMINANT modular :311 H2D (one
     # (n, |group|) cp.asarray per eff-nbins group at _orth_mi_backends:139). Build ``c mod k`` DEVICE-BORN from a
-    # single resident combiner column (exact integer cupy ``%``) and score each group through the SAME
-    # percentile-EDGE resident estimator the host grid uses (rank_binning stays False on the grid). None on cupy
-    # failure / non-strict -> the EXACT host grid below (byte-identical default path untouched).
+    # single resident combiner column (exact integer cupy ``%``) and score each group through the SAME percentile-EDGE resident estimator the host grid uses
+    # (rank_binning stays False on the grid). None on cupy failure / non-strict -> the EXACT host grid below (byte-identical default path untouched).
     from ._pairwise_modular_resident import residue_grid_mis_resident
 
     res = residue_grid_mis_resident(c, yi, mods, nbins=nbins)
@@ -530,9 +515,8 @@ def _combine(arrs: Sequence[np.ndarray], op: str) -> np.ndarray:
 def _residue_mi(c: np.ndarray, y: np.ndarray, k: int, nbins: int) -> float:
     """MI of ``c mod k`` vs y. For k <= nbins the residue is used as its own bin index (no rebin)."""
     eff = max(nbins, k)
-    # SF2 :311 collapse: the escalate-stage residue single-column upload is built DEVICE-BORN from
-    # the resident combiner column (exact integer ``c % k``) + scored through the SAME rank resident estimator
-    # host ``_mi`` uses. None on cupy failure / non-strict -> the EXACT host ``_mi`` below (byte-identical).
+    # SF2 :311 collapse: the escalate-stage residue single-column upload is built DEVICE-BORN from the resident combiner column (exact integer ``c % k``) + scored
+    # through the SAME rank resident estimator host ``_mi`` uses. None on cupy failure / non-strict -> the EXACT host ``_mi`` below (byte-identical).
     try:
         from ._gpu_strict_fe import fe_gpu_strict_resident_enabled
         _rb = fe_gpu_strict_resident_enabled()
@@ -557,9 +541,8 @@ class ModularHit:
     residue_mi: float
     baseline_mi: float  # raw-combiner MI = the best a smooth basis could recover
     null_hi: float  # permutation-null upper band on residue MI
-    # Optional: the exact combiner column cheap_modular_scan already built for this hit, so
-    # escalate_modulus can reuse it instead of rebuilding via _combine. compare=False /
-    # excluded from repr so a bare ndarray payload never breaks equality/hash on the scored fields.
+    # Optional: the exact combiner column cheap_modular_scan already built for this hit, so escalate_modulus can reuse it instead of rebuilding via _combine.
+    # compare=False / excluded from repr so a bare ndarray payload never breaks equality/hash on the scored fields.
     c_arr: "np.ndarray | None" = field(default=None, repr=False, compare=False)
 
     @property
@@ -586,12 +569,10 @@ def _perm_null_hi(c: np.ndarray, y: np.ndarray, k: int, nbins: int, n_perm: int 
     rng = np.random.default_rng(seed)
     yi = encode_y_for_classif_mi(y)
     eff_nbins = max(nbins, k)
-    # SF2 :311 collapse: the per-perm residue MIs are the dominant single-column residue uploads at
-    # _orth_mi_backends:311 (one (n,1) cp.asarray per perm). MI(r; y[perm]) == MI(r[inv_perm]; y) (joint-reindex
-    # invariance), so the 12 per-perm MIs are the per-column MIs of a single (n, n_perm) matrix - scored in ONE
-    # resident plug-in call against the resident y. SAME seeded permutations (bit-identical perms drawn HERE in
-    # the exact loop order) + SAME (rank, under STRICT) resident estimator the host _mi uses -> byte-identical
-    # per-perm MIs -> byte-identical null band. None on cupy failure / non-strict -> the EXACT host loop below.
+    # SF2 :311 collapse: the per-perm residue MIs are the dominant single-column residue uploads at _orth_mi_backends:311 (one (n,1) cp.asarray per perm). MI(r;
+    # y[perm]) == MI(r[inv_perm]; y) (joint-reindex invariance), so the 12 per-perm MIs are the per-column MIs of a single (n, n_perm) matrix - scored in ONE resident
+    # plug-in call against the resident y. SAME seeded permutations (bit-identical perms drawn HERE in the exact loop order) + SAME (rank, under STRICT) resident
+    # estimator the host _mi uses -> byte-identical per-perm MIs -> byte-identical null band. None on cupy failure / non-strict -> the EXACT host loop below.
     perms = [rng.permutation(yi.size) for _ in range(n_perm)]
     try:
         from ._gpu_strict_fe import fe_gpu_strict_resident_enabled
@@ -627,7 +608,8 @@ def _resident_scan_enabled() -> bool:
 def _collect_combiner_jobs(cols: Sequence[str], arrs: dict, yi: np.ndarray, mods: list, seed: int, max_pairs: int, max_triples: int) -> list:
     """The combiners of the modular sweep in the scan order, as ``(operator, operand names, combiner column)``: every column (``self``), the selected pairs (every pair operator) and the selected triples
     (``sum3``). They do not depend on the scan results, so they are collected first and scored together (a few launches for the whole sweep instead of 1 + (groups) per combiner: 45 combiners x 8 plug-in calls
-    at 100000 rows). The optional-enrichment wall-clock budget stops the collection (self, pair and triple stages in order) once MRMR.fit's deadline passes; no-op without a budget."""
+    at 100000 rows). The optional-enrichment wall-clock budget stops the collection (self, pair and triple stages in order) once MRMR.fit's deadline passes; no-op without a budget.
+    """
     from ._fe_deadline import fe_deadline_passed
 
     deadline_hit = fe_deadline_passed()
@@ -665,14 +647,11 @@ def cheap_modular_scan(
 ) -> list[ModularHit]:
     """Cheap first-pass scan for modular structure over integer columns of X.
 
-    For each integer column (``self`` op), each integer pair (``sum`` / ``diff`` / ``prod``) and a
-    budgeted set of integer TRIPLES (``sum3`` - the n-way parity combiner ``(a+b+c) mod m``, which no
-    pair can reach), take the residue at every coarse modulus, score MI vs y, and keep the best-modulus
-    hit per combiner. The triple sweep is what makes 3-way parity ``y = (x0+x1+x2) mod 2`` detectable;
-    pairwise parity of a 3-way target is independent of y, so the pair combiners stay at the null floor.
-    Returns hits sorted by ``margin_over_baseline`` descending. A hit's ``.responded`` flag applies the
-    measured gate. The permutation null is computed ONLY for the per-combiner best modulus (keeps the
-    null cost off the inner grid loop)."""
+    For each integer column (``self`` op), each integer pair (``sum`` / ``diff`` / ``prod``) and a budgeted set of integer TRIPLES (``sum3`` - the n-way parity
+    combiner ``(a+b+c) mod m``, which no pair can reach), take the residue at every coarse modulus, score MI vs y, and keep the best-modulus hit per combiner. The
+    triple sweep is what makes 3-way parity ``y = (x0+x1+x2) mod 2`` detectable; pairwise parity of a 3-way target is independent of y, so the pair combiners stay
+    at the null floor. Returns hits sorted by ``margin_over_baseline`` descending. A hit's ``.responded`` flag applies the measured gate. The permutation null is
+    computed ONLY for the per-combiner best modulus (keeps the null cost off the inner grid loop)."""
     import pandas as pd  # noqa: F401  (X may be pandas or polars; we pull ndarrays)
 
     if cols is None:
@@ -694,9 +673,8 @@ def cheap_modular_scan(
 
     def _scan_one(op: str, cset: tuple[str, ...], c_arr: np.ndarray, base: "float | None" = None, grid: "np.ndarray | None" = None):
         """Score one candidate combiner column ``c_arr`` (from operator ``op`` over ``cset``): compute its raw-combiner baseline MI, then probe modular residues against it, recording any that clear the response gate."""
-        # SF2 :311 collapse: the per-combiner baseline single-column upload (one (n,1) cp.asarray per
-        # combiner at _orth_mi_backends:311) is built DEVICE-BORN from the resident combiner column + scored
-        # through the SAME rank resident estimator host ``_mi`` uses. None -> the EXACT host ``_mi`` below.
+        # SF2 :311 collapse: the per-combiner baseline single-column upload (one (n,1) cp.asarray per combiner at _orth_mi_backends:311) is built DEVICE-BORN from the
+        # resident combiner column + scored through the SAME rank resident estimator host ``_mi`` uses. None -> the EXACT host ``_mi`` below.
         if base is None:
             base = combiner_mi_resident(c_arr, yi, nbins=nbins, rank_binning=_scan_rb, modulus=0)
         if base is None:
@@ -705,9 +683,8 @@ def cheap_modular_scan(
             grid = _residue_grid_mi(c_arr, yi, mods, nbins)
         best_i = int(np.argmax(grid))
         best_k, best_mi = mods[best_i], float(grid[best_i])
-        # Early-reject: the permutation null only matters for combiners that already clear the baseline margin
-        # (``_responded`` needs BOTH). A combiner below margin can never respond -> skip its 12-perm null. The null_hi
-        # we store is +inf for those, which keeps ``responded`` False and is bit-identical to the full computation.
+        # Early-reject: the permutation null only matters for combiners that already clear the baseline margin (``_responded`` needs BOTH). A combiner below margin can
+        # never respond -> skip its 12-perm null. The null_hi we store is +inf for those, which keeps ``responded`` False and is bit-identical to the full computation.
         if (best_mi - base) >= _MIN_MARGIN:
             null_hi = _perm_null_hi(c_arr, yi, best_k, nbins, seed=seed)
         else:
@@ -752,9 +729,8 @@ def escalate_modulus(
     coarse divisor often spikes at a multiple of the true modulus) and the divisors of ``k0``; the winner is picked on the MI net of the table's bias, the smallest modulus within noise. Returns ``(best_m, best_mi,
     residue_column)``; the residue column is the materialised ``combiner mod best_m`` for the selector."""
     k0 = hit.modulus
-    # Reuse the combiner column cheap_modular_scan already built for this hit when available (the
-    # common path - detect_pairwise_modular / hybrid_pairwise_modular_fe_with_recipes always escalate
-    # a hit cheap_modular_scan just produced); rebuild only for a standalone/bare ModularHit lacking it.
+    # Reuse the combiner column cheap_modular_scan already built for this hit when available (the common path - detect_pairwise_modular /
+    # hybrid_pairwise_modular_fe_with_recipes always escalate a hit cheap_modular_scan just produced); rebuild only for a standalone/bare ModularHit lacking it.
     c_arr = hit.c_arr
     if c_arr is None:
         arrs = [np.asarray(X[c]) for c in hit.cols]
@@ -801,9 +777,8 @@ def detect_pairwise_modular(
     nbins: int = 12,
     seed: int = 0,
 ) -> list[dict[str, Any]]:
-    """End-to-end cheap-first + escalate. Returns the list of responded+refined hits (each a dict with
-    the final modulus, MI, and the materialised residue column), capped at ``top_k``. Empty when
-    nothing responds - a non-modular frame escalates nothing."""
+    """End-to-end cheap-first + escalate. Returns the list of responded+refined hits (each a dict with the final modulus, MI, and the materialised residue column),
+    capped at ``top_k``. Empty when nothing responds - a non-modular frame escalates nothing."""
     hits = cheap_modular_scan(X, y, cols, moduli=moduli, nbins=nbins, seed=seed)
     out = []
     for h in hits:
@@ -848,11 +823,10 @@ def apply_pairwise_modular(X: pd.DataFrame | pl.DataFrame, op: str, cols: Sequen
     if m < 2:
         raise ValueError(f"pairwise-modular modulus must be >= 2; got {m!r}")
     arrs = [np.asarray(X[c]) for c in cols]
-    # The fit-time eligibility scan guarantees finite integer-valued operands, but a drifted/test frame may
-    # carry NaN/inf in a source column that was integer-valued on train. Casting those to int64 in _combine
-    # silently yields INT64_MIN and np.mod turns it into a wrong, non-NaN residue in [0, m) - garbage that
-    # downstream cannot tell from a genuine residue. NaN-out those rows: the residue is undefined where an
-    # operand is not a finite integer. On clean data the mask is all-False (byte-identical to before).
+    # The fit-time eligibility scan guarantees finite integer-valued operands, but a drifted/test frame may carry NaN/inf in a source column that was integer-valued
+    # on train. Casting those to int64 in _combine silently yields INT64_MIN and np.mod turns it into a wrong, non-NaN residue in [0, m) - garbage that downstream
+    # cannot tell from a genuine residue. NaN-out those rows: the residue is undefined where an operand is not a finite integer. On clean data the mask is all-False
+    # (byte-identical to before).
     bad = np.zeros(arrs[0].shape[0], dtype=bool)
     for arr in arrs:
         bad |= ~np.isfinite(np.asarray(arr, dtype=_crit_np_dtype()))
@@ -897,9 +871,8 @@ def hybrid_pairwise_modular_fe_with_recipes(
 ) -> tuple[list[str], list[EngineeredRecipe]]:
     """Detect responded pairwise/n-way modular structure and emit it as frozen, replayable ``EngineeredRecipe`` objects.
 
-    Column-count BUDGET GUARD (the wide-frame cost is O(p) self-scan + budgeted pairs/triples; see
-    ``_benchmarks/bench_pairwise_modular_cost``): when the number of integer-eligible columns exceeds ``max_int_cols`` the
-    whole sweep is SKIPPED (logged, never silent); when it is within ``max_int_cols`` but exceeds the tighter
+    Column-count BUDGET GUARD (the wide-frame cost is O(p) self-scan + budgeted pairs/triples; see ``_benchmarks/bench_pairwise_modular_cost``): when the number of
+    integer-eligible columns exceeds ``max_int_cols`` the whole sweep is SKIPPED (logged, never silent); when it is within ``max_int_cols`` but exceeds the tighter
     ``max_triple_cols`` the expensive C(p,3) triple sweep is dropped (pairs-only, logged).
 
     Returns ``(appended_names, recipes)`` - the materialised columns are NOT concatenated here (the MRMR caller appends

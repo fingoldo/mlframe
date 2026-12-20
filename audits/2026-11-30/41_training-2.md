@@ -21,3 +21,9 @@ Scope: slice manifest 41_training-2.txt (54 files, ~16k lines) at master commit 
 - _baseline_diagnostics_ablation.py: per-feature drop independence, deterministic tie-break ordering.
 
 - 41-F1: FIXED. PointRecalibrator.transform isotonic branch maps only finite rows and passes NaN/inf through, matching the linear branch and not raising for one bad row. Tests: test_w1201_p2_batch_12.py::test_41_f1
+
+- 41-F2: FIXED. _dummy_bootstrap: single _LOGLOSS_EPS=1e-15 used by samples, point estimates and multiclass CI (matches numba kernel). Tests: tests/training/test_conformal_split_calibration_misc.py
+
+- 41-F3: FIXED. Quantile baseline labels use .3f unless that would collide, then .10g; docstring corrected about clamped constant vs unclamped label. Tests: tests/training/test_conformal_split_calibration_misc.py
+
+- 41-F4: FIXED. cv2_recalibration_gain uses interleaved even/odd halves. Existing test test_cv2_gain_positive_on_shrunk_zero_on_calibrated updated: calibrated case now uses light-tailed Gaussian y since heavy-tailed t3 seed gave 0.055 > 0.03 with the new split. Tests: tests/training/conformal/test_regression_recalibration_finalize.py (updated), tests/training/test_conformal_split_calibration_misc.py

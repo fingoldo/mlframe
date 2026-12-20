@@ -1,7 +1,6 @@
 """Bench: assign_classes_from_probability pure-Python double loop vs njit kernel.
 
-OLD = the exact prior per-row Python loop (reproduced inline below).
-NEW = mlframe.data.synthetic._assign_classes_from_probability_kernel (njit, cache=True).
+OLD = the exact prior per-row Python loop (reproduced inline below). NEW = mlframe.data.synthetic._assign_classes_from_probability_kernel (njit, cache=True).
 
 The per-row cumulative-probability walk is order-invariant and integer-valued, so the
 njit result is BIT-IDENTICAL to the Python loop (exact ==), not merely close.

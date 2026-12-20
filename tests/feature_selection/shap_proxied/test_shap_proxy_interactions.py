@@ -1,9 +1,8 @@
 """Unit + biz_val for the interaction-aware coalition value (lever #5).
 
-On a pure-XOR target, the main-effect coalition over-credits a SINGLE partner (its main SHAP value
-absorbs half the interaction), so the plain proxy thinks ``{x0}`` alone is useful -- it isn't (XOR
-needs both). The interaction coalition keeps only within-subset interactions, so it correctly sees
-``{x0}`` as uninformative and only ``{x0, x1}`` as strong, matching the honest truth.
+On a pure-XOR target, the main-effect coalition over-credits a SINGLE partner (its main SHAP value absorbs half the interaction), so the plain proxy thinks
+``{x0}`` alone is useful -- it isn't (XOR needs both). The interaction coalition keeps only within-subset interactions, so it correctly sees ``{x0}`` as
+uninformative and only ``{x0, x1}`` as strong, matching the honest truth.
 """
 
 from __future__ import annotations

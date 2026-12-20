@@ -1,11 +1,7 @@
-"""Tests for Tier 3 (target encoding emit, pipeline integration, tutorial
-sanity) and Tier 4 (bandit UCB1, coordinate-ascent, group-aware perms,
-streaming cache, KT smoothing, analytical MM gate, big GPU kernel, full
-conditional perm).
+"""Tests for Tier 3 (target encoding emit, pipeline integration, tutorial sanity) and Tier 4 (bandit UCB1, coordinate-ascent, group-aware perms, streaming cache,
+KT smoothing, analytical MM gate, big GPU kernel, full conditional perm).
 
-Each item gets unit + biz_value (where applicable) per
-``mlframe/CLAUDE.md`` "Every new feature: unit + biz_value + cProfile"
-rule.
+Each item gets unit + biz_value (where applicable) per ``mlframe/CLAUDE.md`` "Every new feature: unit + biz_value + cProfile" rule.
 """
 
 from __future__ import annotations
@@ -44,9 +40,7 @@ class TestTargetEncoding:
     @pytest.mark.fast
     def test_target_encoding_oof_no_leak(self):
         """biz_value: OOF target encoding on a perfect XOR fixture
-        produces encoded values that DON'T leak Y exactly. With OOF=5
-        and shrinkage=10, encoded(x1, x2) should be bounded away from
-        0/1 (no perfect leakage)."""
+        produces encoded values that DON'T leak Y exactly. With OOF=5 and shrinkage=10, encoded(x1, x2) should be bounded away from 0/1 (no perfect leakage)."""
         rng = np.random.default_rng(42)
         n = 1000
         x1 = rng.integers(0, 2, n).astype(np.int32)
@@ -75,12 +69,10 @@ class TestTargetEncoding:
         # Encoded values are floats in [0, 1] (since y is binary)
         assert te_vals.min() >= -0.01
         assert te_vals.max() <= 1.01
-        # Cell means: 4 cells. For XOR with smoothing=10, alpha=10 with
-        # n_c~250 per cell shrinks toward global mean (0.5). So cells
-        # should be PARTIALLY shrunk: not 0/1 exactly.
+        # Cell means: 4 cells. For XOR with smoothing=10, alpha=10 with n_c~250 per cell shrinks toward global mean (0.5). So cells should be PARTIALLY shrunk: not 0/1
+        # exactly.
         assert cell_means.shape == (4,)
-        # Each cell ratio: (250 * raw + 10 * 0.5) / 260 where raw=0 or 1
-        # gives ~0.019 or ~0.981 -- bounded away from 0/1
+        # Each cell ratio: (250 * raw + 10 * 0.5) / 260 where raw=0 or 1 gives ~0.019 or ~0.981 -- bounded away from 0/1
         assert cell_means.max() < 0.99
         assert cell_means.min() > 0.01
 
@@ -113,8 +105,7 @@ class TestTargetEncoding:
             smoothing=10.0,
             dtype=np.int32,
         )
-        # Build a target_encoding recipe and replay on test
-        # Build a factorize lookup
+        # Build a target_encoding recipe and replay on test Build a factorize lookup
         lookup = np.array([0, 1, 2, 3], dtype=np.int64)  # for binary (a,b) all 4 cells
         recipe = EngineeredRecipe(
             name="te(x1__x2)",
@@ -185,10 +176,8 @@ class TestKTSmoothing:
     """Groups tests covering TestKTSmoothing."""
     @pytest.mark.fast
     def test_kt_smoothing_pulls_high_card_entropy_toward_mm(self):
-        """KT smoothing provides a different entropy estimate than
-        plug-in; under sparse counts it sits between plug-in and
-        Miller-Madow. Unit check: KT entropy is bounded by log(K) and
-        differs from plug-in for sparse freqs."""
+        """KT smoothing provides a different entropy estimate than plug-in; under sparse counts it sits between plug-in and Miller-Madow. Unit check: KT entropy is bounded
+        by log(K) and differs from plug-in for sparse freqs."""
         # Synthetic: 8 cells with sparse counts (n=20)
         counts = np.array([5, 4, 3, 2, 2, 2, 1, 1], dtype=np.float64)
         n = int(counts.sum())
@@ -213,18 +202,15 @@ class TestKTSmoothing:
 class TestAnalyticalMMGate:
     """Groups tests covering TestAnalyticalMMGate."""
     def test_analytical_gate_fires_above_threshold(self):
-        """At cardinality 10x10x4 = 400 and n=200, bias = 9*9*3 = 243
-        exceeds 6*sqrt(200) ≈ 85, so gate fires."""
+        """At cardinality 10x10x4 = 400 and n=200, bias = 9*9*3 = 243 exceeds 6*sqrt(200) ≈ 85, so gate fires."""
         assert _should_apply_mm_for_pair_analytical(10, 10, 4, 200)
 
     def test_analytical_gate_below_threshold(self):
-        """At cardinality 2x2x2 = 8 and n=1000, bias = 1*1*1 = 1
-        is well below 6*sqrt(1000) ≈ 190, gate does NOT fire."""
+        """At cardinality 2x2x2 = 8 and n=1000, bias = 1*1*1 = 1 is well below 6*sqrt(1000) ≈ 190, gate does NOT fire."""
         assert not _should_apply_mm_for_pair_analytical(2, 2, 2, 1000)
 
     def test_analytical_vs_folklore_differ(self):
-        """Construct a borderline case where folklore and analytical
-        disagree. At a=20, b=2, c=2, n=300:
+        """Construct a borderline case where folklore and analytical disagree. At a=20, b=2, c=2, n=300:
         - Folklore: 80/300 = 0.27 > 0.05 -> fires
         - Analytical: 19*1*1 = 19 vs 6*sqrt(300)≈104 -> NOT fires
         """
@@ -311,8 +297,7 @@ class TestSklearnPipelineIntegration:
             warnings.simplefilter("ignore")
             pipe.fit(df, y_s)
             out = pipe.transform(df)
-        # No assertion on engineered specifically -- just that the
-        # pipeline ran without error and returned a frame.
+        # No assertion on engineered specifically -- just that the pipeline ran without error and returned a frame.
         assert out.shape[0] == n
 
 
@@ -374,16 +359,14 @@ class TestFullConditionalPerm:
 
 
 # ============================================================================
-# Tier 4.7: bigger GPU kernel -- the 3D RawKernel is shipped; we just
-# verify it's importable
+# Tier 4.7: bigger GPU kernel -- the 3D RawKernel is shipped; we just verify it's importable
 # ============================================================================
 
 
 class TestBigGPUKernel:
     """Groups tests covering TestBigGPUKernel."""
     def test_gpu_kernel_module_imports(self):
-        """The GPU dispatch shim imports without CuPy; raises only if
-        actually called."""
+        """The GPU dispatch shim imports without CuPy; raises only if actually called."""
         from mlframe.feature_selection.filters.gpu import (
             mi_direct_gpu_batched_pairs,
         )

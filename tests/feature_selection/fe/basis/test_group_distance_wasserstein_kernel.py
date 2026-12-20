@@ -1,12 +1,8 @@
-"""Regression sensor for the linear-time Wasserstein-1 kernel in
-``_group_distance_fe`` (Layer 95 PART B perf optimization).
+"""Regression sensor for the linear-time Wasserstein-1 kernel in ``_group_distance_fe`` (Layer 95 PART B perf optimization).
 
-``_wasserstein1`` originally called ``scipy.stats.wasserstein_distance`` per
-(group, num_col), re-sorting the large global array on every group. The njit
-``_wasserstein1_sorted_kernel`` exploits the pre-sorted global to compute scipy's
-EXACT integral in O(nu+nv). These tests pin numerical equivalence to scipy
-(reduction-order FP noise only) on continuous, discrete-tied and pathological
-inputs, so a future "just rewrite the merge" cannot silently change the value.
+``_wasserstein1`` originally called ``scipy.stats.wasserstein_distance`` per (group, num_col), re-sorting the large global array on every group. The njit
+``_wasserstein1_sorted_kernel`` exploits the pre-sorted global to compute scipy's EXACT integral in O(nu+nv). These tests pin numerical equivalence to scipy
+(reduction-order FP noise only) on continuous, discrete-tied and pathological inputs, so a future "just rewrite the merge" cannot silently change the value.
 """
 
 from __future__ import annotations

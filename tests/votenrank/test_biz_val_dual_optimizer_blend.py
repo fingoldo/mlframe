@@ -1,10 +1,9 @@
 """biz_value test for ``votenrank.dual_optimizer_blend.dual_optimizer_weight_blend``.
 
-The win (1st_mechanisms-of-action-moa-prediction.md): two independent optimizers (SLSQP, Optuna TPE) run on
-the SAME OOF objective should converge to nearly identical weights when the objective has a clear, real
-optimum -- corroborating that the found weights aren't an artifact of one optimizer's search bias. And a
-model pool with genuinely useless (pure-noise) candidates should have both optimizers independently drive
-those candidates' weights toward zero, correctly flagging them as pruning candidates.
+The win (1st_mechanisms-of-action-moa-prediction.md): two independent optimizers (SLSQP, Optuna TPE) run on the SAME OOF objective should converge to nearly
+identical weights when the objective has a clear, real optimum -- corroborating that the found weights aren't an artifact of one optimizer's search bias. And a
+model pool with genuinely useless (pure-noise) candidates should have both optimizers independently drive those candidates' weights toward zero, correctly
+flagging them as pruning candidates.
 """
 
 from __future__ import annotations
@@ -51,16 +50,13 @@ def test_biz_val_dual_optimizer_blend_prunes_pure_noise_models():
 
 
 def test_biz_val_dual_optimizer_blend_coord_descent_catches_correlated_blind_spot():
-    """SLSQP (local gradient descent) and Optuna TPE (Bayesian surrogate sampling) are both attracted to the
-    SAME broad, gentle decoy basin near equal weights on this adversarial landscape and report LOW divergence
-    between each other -- which the 2-way check alone would read as "corroborated". A third, mechanically
-    distinct optimizer (gradient-free pairwise-coordinate descent) independently finds a narrow, much deeper
-    true optimum near a single-model vertex that both other optimizers miss, proving 3-way triangulation
-    catches a correlated blind spot invisible to the pairwise check.
+    """SLSQP (local gradient descent) and Optuna TPE (Bayesian surrogate sampling) are both attracted to the SAME broad, gentle decoy basin near equal weights on this
+    adversarial landscape and report LOW divergence between each other -- which the 2-way check alone would read as "corroborated". A third, mechanically distinct
+    optimizer (gradient-free pairwise-coordinate descent) independently finds a narrow, much deeper true optimum near a single-model vertex that both other
+    optimizers miss, proving 3-way triangulation catches a correlated blind spot invisible to the pairwise check.
 
-    The landscape is engineered (via an identity-matrix ``oof_preds`` trick so the blended prediction IS the
-    raw weight vector) with a flat/gentle decoy bowl near uniform weights and a narrow, much lower true optimum
-    near a single-model vertex -- deterministic and reproducible for the fixed ``random_state=2``.
+    The landscape is engineered (via an identity-matrix ``oof_preds`` trick so the blended prediction IS the raw weight vector) with a flat/gentle decoy bowl near
+    uniform weights and a narrow, much lower true optimum near a single-model vertex -- deterministic and reproducible for the fixed ``random_state=2``.
     """
     n_models = 5
     w_true = np.array([0.02, 0.02, 0.02, 0.02, 0.92])

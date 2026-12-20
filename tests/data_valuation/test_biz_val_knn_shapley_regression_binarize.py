@@ -1,11 +1,10 @@
 """biz_val for ``knn_shapley_regression_binarize`` -- does median-split binarization + exact
 classification KNN-Shapley work as a cheap proxy for CONTINUOUS-target row valuation?
 
-This is an open empirical question (see the module's own docstring): a row whose true y is wrong but
-happens to land on the correct side of the median split is invisible to this proxy. The tests below
-measure the real effect on a mislabeled-row detection task and a downstream sample_weight/RMSE task,
-using the same three-way train/val/test discipline as the classification adapter (valuation computed
-on VAL, label corruption injected only into TRAIN, effect measured on held-out TEST).
+This is an open empirical question (see the module's own docstring): a row whose true y is wrong but happens to land on the correct side of the median split is
+invisible to this proxy. The tests below measure the real effect on a mislabeled-row detection task and a downstream sample_weight/RMSE task, using the same
+three-way train/val/test discipline as the classification adapter (valuation computed on VAL, label corruption injected only into TRAIN, effect measured on
+held-out TEST).
 """
 
 from __future__ import annotations
@@ -16,10 +15,9 @@ import numpy as np
 def _regression_noisy_bed(n=3000, corrupt_frac=0.12, seed=0):
     """Linear-signal regression bed with a fraction of TRAIN rows' y reassigned to another row's true value.
 
-    Mirrors the classification label-flip fixture's mislabeling mechanism (a genuinely wrong, but
-    plausible-looking, target) -- reassigning to ANOTHER real row's y (not a random unrelated value)
-    means some corrupted rows can still land on the correct side of the median by chance, which is
-    exactly the failure mode this proxy is expected to sometimes miss.
+    Mirrors the classification label-flip fixture's mislabeling mechanism (a genuinely wrong, but plausible-looking, target) -- reassigning to ANOTHER real row's y
+    (not a random unrelated value) means some corrupted rows can still land on the correct side of the median by chance, which is exactly the failure mode this
+    proxy is expected to sometimes miss.
     """
     rng = np.random.default_rng(seed)
     X = rng.standard_normal((n, 6))
@@ -32,8 +30,7 @@ def _regression_noisy_bed(n=3000, corrupt_frac=0.12, seed=0):
 
 
 def test_biz_val_regression_binarize_flags_mislabeled_rows():
-    """Corrupted TRAIN rows should skew toward lower values than clean rows -- measures the REAL
-    effect size rather than asserting a specific pre-guessed threshold."""
+    """Corrupted TRAIN rows should skew toward lower values than clean rows -- measures the REAL effect size rather than asserting a specific pre-guessed threshold."""
     from mlframe.data_valuation import knn_shapley_regression_binarize
     from sklearn.metrics import roc_auc_score
 
@@ -60,16 +57,14 @@ def test_biz_val_regression_binarize_flags_mislabeled_rows():
 
     print(f"\nregression-binarize noise detection: frac_below_clean_median={frac_below:.4f}, AUROC={auroc:.4f}, train_positive_frac={info['train_positive_frac']:.4f}")
 
-    # A weak-but-real signal is still useful; report the honest number either way. >= 0.55 AUROC (a
-    # modest but genuine improvement over chance 0.5) is the bar for "this proxy is worth using at
-    # all" -- the classification-native version clears 0.85 on an analogous bed, so this is a
-    # deliberately loose floor acknowledging the proxy's known blind spot (same-side-of-median noise).
+    # A weak-but-real signal is still useful; report the honest number either way. >= 0.55 AUROC (a modest but genuine improvement over chance 0.5) is the bar for
+    # "this proxy is worth using at all" -- the classification-native version clears 0.85 on an analogous bed, so this is a deliberately loose floor acknowledging the
+    # proxy's known blind spot (same-side-of-median noise).
     assert auroc >= 0.55, f"regression-binarize noise-detection AUROC {auroc:.4f} did not clear the 0.55 floor -- the proxy shows no real signal on this bed"
 
 
 def test_biz_val_regression_binarize_weights_improve_test_rmse():
-    """sample_weight from the median-split proxy, computed on VAL (label noise only in TRAIN),
-    measured for RMSE improvement on a separate held-out TEST split."""
+    """sample_weight from the median-split proxy, computed on VAL (label noise only in TRAIN), measured for RMSE improvement on a separate held-out TEST split."""
     from mlframe.data_valuation import knn_shapley_regression_binarize, valuation_sample_weight
     from sklearn.metrics import mean_squared_error
     from xgboost import XGBRegressor
@@ -99,9 +94,8 @@ def test_biz_val_regression_binarize_weights_improve_test_rmse():
 
     print(f"\nregression-binarize downstream RMSE: unweighted={rmse_unweighted:.4f}, weighted={rmse_weighted:.4f}")
 
-    # Report the real number; only assert it's not a REGRESSION (weighted must not be meaningfully
-    # worse than unweighted) -- whether it's a genuine win is exactly what this test measures and
-    # documents, not something to force.
+    # Report the real number; only assert it's not a REGRESSION (weighted must not be meaningfully worse than unweighted) -- whether it's a genuine win is exactly
+    # what this test measures and documents, not something to force.
     assert rmse_weighted <= rmse_unweighted * 1.02, (
         f"weighted RMSE ({rmse_weighted:.4f}) regressed more than 2% above unweighted ({rmse_unweighted:.4f}) -- "
         "the proxy made downstream regression worse, not just neutral"

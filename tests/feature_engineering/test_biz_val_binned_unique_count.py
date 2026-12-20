@@ -1,12 +1,10 @@
 """biz_value test for ``feature_engineering.binned_unique_count.binned_unique_count``.
 
-The win (3rd_amex-default-prediction.md): an entity's behavioral VOLATILITY -- how many distinct
-value-regimes it has visited across its history -- is a genuinely distinct "cardinality of visited states"
-signal, not just a re-derivation of mean/std. This test constructs a "how many regimes has this entity
-crossed into" target (multi-regime hoppers vs single-regime stayers) and confirms the bin-cardinality feature
-recovers it near-perfectly, then separately confirms it adds real incremental value ON TOP OF mean/std (not
-necessarily instead of), matching the realistic production use case (used as an additional feature alongside
-existing aggregates, not a replacement for them).
+The win (3rd_amex-default-prediction.md): an entity's behavioral VOLATILITY -- how many distinct value-regimes it has visited across its history -- is a
+genuinely distinct "cardinality of visited states" signal, not just a re-derivation of mean/std. This test constructs a "how many regimes has this entity
+crossed into" target (multi-regime hoppers vs single-regime stayers) and confirms the bin-cardinality feature recovers it near-perfectly, then separately
+confirms it adds real incremental value ON TOP OF mean/std (not necessarily instead of), matching the realistic production use case (used as an additional
+feature alongside existing aggregates, not a replacement for them).
 """
 
 from __future__ import annotations
@@ -62,17 +60,13 @@ def test_biz_val_binned_unique_count_recovers_multi_regime_signal():
 
 
 def _make_skewed_scale_multiregime_dataset(n_entities: int, seed: int, high_scale_frac: float = 0.1):
-    """Heavily right-skewed value column: 90% of entities live at a low absolute magnitude (base~U(1,5)),
-    10% live at a far larger magnitude (base~U(1000,2000)) -- e.g. balances/amounts spanning orders of
-    magnitude. Each entity visits either 1 or 3 "regimes" -- relative offsets (-30%,-10%,+10%,+30% of its
-    OWN base) around its own base -- with per-observation jitter much smaller than the regime spacing.
-    "Volatile" (label 1) entities hop across 3 of their own relative regimes; "stable" (label 0) entities
-    stay in 1. A single global bin-edge set (quantile or fixed) allocates resolution by POPULATION density:
-    the low-scale majority dominates the quantile edges, so the sparse high-scale minority's entire value
-    range collapses into one or two global bins regardless of how many of its OWN relative regimes it
-    visited -- destroying the signal exactly where it matters (the minority, out-of-density entities). Bins
-    computed from each entity's OWN observed range are scale-invariant and resolve the relative-regime
-    structure at any absolute magnitude.
+    """Heavily right-skewed value column: 90% of entities live at a low absolute magnitude (base~U(1,5)), 10% live at a far larger magnitude (base~U(1000,2000)) --
+    e.g. balances/amounts spanning orders of magnitude. Each entity visits either 1 or 3 "regimes" -- relative offsets (-30%,-10%,+10%,+30% of its OWN base) around
+    its own base -- with per-observation jitter much smaller than the regime spacing. "Volatile" (label 1) entities hop across 3 of their own relative regimes;
+    "stable" (label 0) entities stay in 1. A single global bin-edge set (quantile or fixed) allocates resolution by POPULATION density:
+    the low-scale majority dominates the quantile edges, so the sparse high-scale minority's entire value range collapses into one or two global bins regardless of
+    how many of its OWN relative regimes it visited -- destroying the signal exactly where it matters (the minority, out-of-density entities). Bins computed from
+    each entity's OWN observed range are scale-invariant and resolve the relative-regime structure at any absolute magnitude.
     """
     rng = np.random.default_rng(seed)
     rows = []

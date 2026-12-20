@@ -1,10 +1,8 @@
-"""Unit + biz_value tests for strictly-causal PER-GROUP base engineering (``_grouped_causal_bases``) and its wiring
-into ``CompositeTargetDiscovery.fit``.
+"""Unit + biz_value tests for strictly-causal PER-GROUP base engineering (``_grouped_causal_bases``) and its wiring into ``CompositeTargetDiscovery.fit``.
 
-The engineered per-group lag / trailing-mean / expanding-mean bases are causal by construction (shift >= 1 WITHIN each
-group), so on a group-sequential target the additive/diff inverse ``y = T_hat + y_prev`` reconstructs y from a per-row
-REAL previous value and does not collapse on unseen groups. These tests pin: causal correctness, group-boundary
-isolation, order-key handling, polars/pandas parity, the discovery-pool wiring (present when a group key is configured,
+The engineered per-group lag / trailing-mean / expanding-mean bases are causal by construction (shift >= 1 WITHIN each group), so on a group-sequential target
+the additive/diff inverse ``y = T_hat + y_prev`` reconstructs y from a per-row REAL previous value and does not collapse on unseen groups. These tests pin:
+causal correctness, group-boundary isolation, order-key handling, polars/pandas parity, the discovery-pool wiring (present when a group key is configured,
 absent when engineering is off), and a quantitative group-disjoint reconstruction floor.
 """
 
@@ -34,8 +32,7 @@ def _warm_numba() -> None:
 
 
 def _mixed_frame() -> pd.DataFrame:
-    # Two groups, deliberately unordered rows, explicit md order key.
-    # well A: md 0->10, 1->20, 2->30 ; well B: md 0->100, 1->200
+    # Two groups, deliberately unordered rows, explicit md order key. well A: md 0->10, 1->20, 2->30 ; well B: md 0->100, 1->200
     """Mixed frame."""
     return pd.DataFrame(
         {

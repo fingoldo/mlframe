@@ -9,14 +9,11 @@ from mlframe.feature_selection.filters import _lof_fe as lof
 
 
 def _matrix_form(X_new: np.ndarray, X_ref: np.ndarray, lrd_ref: np.ndarray, k_distance_ref: np.ndarray, k_eff: int) -> np.ndarray:
-    """Score new rows' LOF against a FROZEN reference set (disjoint from ``X_new``, so no
-    self-exclusion is needed): find each new row's k-NN within the reference, form reach-dist
-    against the reference points' own frozen ``k_distance_ref``, and compare the new row's local
-    reachability density to its neighbors' frozen ``lrd_ref`` - an out-of-sample LOF
-    approximation (the reference set stands in for "all training rows" so a large fit only pays
-    the reference's bounded cost, not O(n_train^2), at transform time). Rows are independent, so
-    they are scored in blocks sized from the free memory: the ``(rows, n_ref)`` distance matrices
-    of a million-row transform would not fit."""
+    """Score new rows' LOF against a FROZEN reference set (disjoint from ``X_new``, so no self-exclusion is needed): find each new row's k-NN within the reference,
+    form reach-dist against the reference points' own frozen ``k_distance_ref``, and compare the new row's local reachability density to its neighbors' frozen
+    ``lrd_ref`` - an out-of-sample LOF approximation (the reference set stands in for "all training rows" so a large fit only pays the reference's bounded cost, not
+    O(n_train^2), at transform time). Rows are independent, so they are scored in blocks sized from the free memory: the ``(rows, n_ref)`` distance matrices of a
+    million-row transform would not fit."""
     sq_ref = np.sum(X_ref * X_ref, axis=1)
     block = max(1, X_new.shape[0])  # one block: the test inputs are small
     parts = []

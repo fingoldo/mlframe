@@ -1,13 +1,11 @@
 """Edge-case coverage for the feature_selection public surface.
 
-Targets the boundary / degenerate paths of five modules that the broader suite exercises only on
-happy-path inputs:
+Targets the boundary / degenerate paths of five modules that the broader suite exercises only on happy-path inputs:
 
 * ``mi`` -- the three parallel MI kernels (grok / chatgpt / deepseek): n_bins boundaries (1, 127, 128),
   empty data, out-of-range bin codes, self-information == entropy, cross-implementation agreement.
-* ``pre_screen`` -- ``compute_unsupervised_drops`` (None / empty / single-row / constant / all-null /
-  string dtype / null-fraction boundary / variance-threshold / protected) and ``apply_drops``
-  (idempotence / missing columns / cross-backend), with explicit pandas-vs-polars parity.
+* ``pre_screen`` -- ``compute_unsupervised_drops`` (None / empty / single-row / constant / all-null / string dtype / null-fraction boundary / variance-threshold
+  / protected) and ``apply_drops`` (idempotence / missing columns / cross-backend), with explicit pandas-vs-polars parity.
 * ``general.estimate_features_relevancy`` -- 0-permutation guard, single-target selection, the
   mutate-and-restore contract on the input frame, and the quantile baseline path.
 * ``structure_discovery.discover_structure`` -- gcd recovery, single-class / degenerate y, 2D y skip,
@@ -144,8 +142,7 @@ def test_drops_none_and_empty_return_empty(backend):
 
 @pytest.mark.parametrize("backend", ["pandas", "polars"])
 def test_drops_single_row_drops_numeric(backend):
-    """A single-row numeric frame has undefined (NaN / null) variance for every column, so all
-    numeric columns are dropped as effectively constant."""
+    """A single-row numeric frame has undefined (NaN / null) variance for every column, so all numeric columns are dropped as effectively constant."""
     df = _mk(backend, {"a": [1.0], "b": [2.0]})
     assert compute_unsupervised_drops(df) == ["a", "b"]
 
@@ -168,8 +165,7 @@ def test_drops_constant_allnull_keep_signal_and_string(backend):
 
 @pytest.mark.parametrize("backend", ["pandas", "polars"])
 def test_drops_null_fraction_boundary(backend):
-    """Drop rule is null_count > 0.99 * n (strict). At n=1000 the cutoff is 990: 991 nulls drops,
-    985 nulls (with real variance in the non-null values) is kept."""
+    """Drop rule is null_count > 0.99 * n (strict). At n=1000 the cutoff is 990: 991 nulls drops, 985 nulls (with real variance in the non-null values) is kept."""
     n = 1000
     over = [float(i % 9 + 1) for i in range(9)] + [None] * (n - 9)  # 991 nulls -> drop
     under = [float(i % 15 + 1) for i in range(15)] + [None] * (n - 15)  # 985 nulls -> keep
@@ -256,8 +252,7 @@ def test_relevancy_zero_permutations_raises():
 
 
 def test_relevancy_single_target_keeps_signal_drops_dead():
-    """Single-target run: the perfect-copy feature is never dropped, the constant column always is,
-    and the MI matrix has one row per target across all columns."""
+    """Single-target run: the perfect-copy feature is never dropped, the constant column always is, and the MI matrix has one row per target across all columns."""
     bins = _relevancy_bins()
     result = estimate_features_relevancy(
         bins=bins,
@@ -292,8 +287,7 @@ def test_relevancy_does_not_mutate_input_bins():
 
 
 def test_relevancy_quantile_baseline_path():
-    """The permuted_max_mi_quantile branch (nanquantile baseline instead of nanmax) still runs and
-    still drops the dead constant column."""
+    """The permuted_max_mi_quantile branch (nanquantile baseline instead of nanmax) still runs and still drops the dead constant column."""
     bins = _relevancy_bins(seed=9)
     drop, _orig_mi, _all_perm, _rank = estimate_features_relevancy(
         bins=bins,
@@ -335,9 +329,8 @@ def test_relevancy_quantile_zero_means_the_nanmax_baseline(monkeypatch):
 
 
 def test_discover_gcd_relation_recovered():
-    """y = gcd(a, b) is a number-theoretic relationship a correlation matrix cannot express; the
-    integer-lattice detector must surface it as a 'gcd' relation over the two source columns, with a
-    finite (strongly-significant) permutation p-value."""
+    """y = gcd(a, b) is a number-theoretic relationship a correlation matrix cannot express; the integer-lattice detector must surface it as a 'gcd' relation over the
+    two source columns, with a finite (strongly-significant) permutation p-value."""
     rng = np.random.default_rng(12345)
     a = rng.integers(1, 40, 2000)
     b = rng.integers(1, 40, 2000)
@@ -366,8 +359,7 @@ def test_discover_single_class_y_yields_empty_report():
 
 
 def test_discover_2d_y_is_skipped_with_warning():
-    """A 2-D (multilabel / multi-target) y is out of scope for the discrete detectors: the report is
-    marked skipped and empty, and a UserWarning is emitted."""
+    """A 2-D (multilabel / multi-target) y is out of scope for the discrete detectors: the report is marked skipped and empty, and a UserWarning is emitted."""
     rng = np.random.default_rng(1)
     a = rng.integers(1, 40, 1200)
     b = rng.integers(1, 40, 1200)
@@ -380,8 +372,7 @@ def test_discover_2d_y_is_skipped_with_warning():
 
 
 def test_discover_empty_x_yields_empty_report():
-    """X with zero feature columns has nothing to scan; the report carries n_columns == 0 and no
-    relations rather than raising."""
+    """X with zero feature columns has nothing to scan; the report carries n_columns == 0 and no relations rather than raising."""
     y = np.random.default_rng(2).integers(0, 3, 100)
     report = discover_structure(pd.DataFrame(index=range(100)), y, significance_n_perm=0)
     assert report.n_columns == 0
@@ -440,8 +431,7 @@ def test_compare_empty_feature_set_raises():
 
 
 def test_compare_jaccard_and_consensus_values(_cmp_frame):
-    """Two pre-fitted selectors picking {f0,f1} and {f1,f2}: exact Jaccard (1/3) and per-feature
-    consensus counts (f1 by both, f0/f2 by one, f3 by none)."""
+    """Two pre-fitted selectors picking {f0,f1} and {f1,f2}: exact Jaccard (1/3) and per-feature consensus counts (f1 by both, f0/f2 by one, f3 by none)."""
     X, names = _cmp_frame
     A = _FakeSelector("A", [True, True, False, False], names)
     B = _FakeSelector("B", [False, True, True, False], names)
@@ -481,8 +471,7 @@ def test_compare_deduplicates_identical_names(_cmp_frame):
 
 
 def test_compare_unreadable_support_is_skipped(_cmp_frame):
-    """A selector that LOOKS fitted (has feature_names_in_) but exposes no support accessor is
-    skipped with a 'no readable support' note, not crashed on."""
+    """A selector that LOOKS fitted (has feature_names_in_) but exposes no support accessor is skipped with a 'no readable support' note, not crashed on."""
     from types import SimpleNamespace
 
     X, names = _cmp_frame

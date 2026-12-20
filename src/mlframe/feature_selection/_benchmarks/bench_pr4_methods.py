@@ -67,8 +67,7 @@ def _selected_idx(rfecv, X) -> list:
 def _bc_threshold(W: dict, q: float) -> float:
     """Barber-Candes FDR-controlled threshold:
         tau = min{t : (1 + #{j: W_j <= -t}) / max(1, #{j: W_j >= t}) <= q}
-    Features with W_j >= tau are selected; expected FDR <= q.
-    Returns +inf if no threshold satisfies the bound (no selection).
+    Features with W_j >= tau are selected; expected FDR <= q. Returns +inf if no threshold satisfies the bound (no selection).
     """
     W_arr = np.array([abs(w) for w in W.values()])
     candidates = sorted(set(W_arr[W_arr > 0]))
@@ -82,8 +81,7 @@ def _bc_threshold(W: dict, q: float) -> float:
 
 
 def _run_knockoffs(method_name, X, y, informative_idx, seed, fdr_q: float = 0.5) -> BenchResult:
-    """Knockoffs adapter: compute W per feature, select with the proper
-    Barber-Candes FDR-controlled threshold (default fdr_q=0.5)."""
+    """Knockoffs adapter: compute W per feature, select with the proper Barber-Candes FDR-controlled threshold (default fdr_q=0.5)."""
     from mlframe.feature_selection.wrappers import knockoff_importance
     t0 = time.perf_counter()
     with warnings.catch_warnings():
@@ -125,8 +123,7 @@ def _run_one(method_name: str, factory, X, y, informative_idx, seed) -> BenchRes
 
 def main(scale: str = "small"):
     """scale: 'small' = n=600 p=40 (PR-4 default), 'large' = n=8000 p=200
-    (production-ish, where knockoffs shine). Run small with no args; pass
-    --large to switch.
+    (production-ish, where knockoffs shine). Run small with no args; pass --large to switch.
     """
     out_dir = Path(__file__).parent / "_results"
     out_dir.mkdir(parents=True, exist_ok=True)

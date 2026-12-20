@@ -1,8 +1,7 @@
 """Regression: minimax_ranking winning_votes redundant-pass removal stays identical.
 
-Pins that dropping the duplicated ((ranks < ranks.loc[model]) * weights).sum(axis=1)
-computation in minimax_ranking does not change the output. The reference recomputes
-the score with the explicit duplicate, mirroring the pre-optimization code.
+Pins that dropping the duplicated ((ranks < ranks.loc[model]) * weights).sum(axis=1) computation in minimax_ranking does not change the output. The reference
+recomputes the score with the explicit duplicate, mirroring the pre-optimization code.
 """
 
 import numpy as np

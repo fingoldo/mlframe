@@ -1,8 +1,7 @@
 """biz_value test for ``evaluation.constant_group_target_scan``.
 
-The win: reproduces the exact source scenario (target near-constant when grouped by application date) and
-confirms the leaky column is flagged, while a genuinely non-leaky grouping column (target variance matches
-the overall pool within each group) is correctly not flagged.
+The win: reproduces the exact source scenario (target near-constant when grouped by application date) and confirms the leaky column is flagged, while a
+genuinely non-leaky grouping column (target variance matches the overall pool within each group) is correctly not flagged.
 """
 
 from __future__ import annotations
@@ -96,8 +95,7 @@ def test_biz_val_constant_group_target_scan_combo_finds_compound_key_leak_invisi
 
 
 def test_constant_group_target_scan_combo_max_size_one_is_bit_identical_to_default():
-    # combo_max_size=1 (the implicit default) must reproduce the exact original single-column-only output --
-    # the multi-column mode is strictly opt-in.
+    # combo_max_size=1 (the implicit default) must reproduce the exact original single-column-only output -- the multi-column mode is strictly opt-in.
     """Constant group target scan combo max size one is bit identical to default."""
     rng = np.random.default_rng(2)
     n = 500

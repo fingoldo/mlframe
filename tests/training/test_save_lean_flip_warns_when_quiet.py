@@ -16,6 +16,6 @@ def _big_model():
 def test_lean_pre_flip_logs_warning_at_verbose_zero(caplog):
     """verbose=0 must not hide a decision that drops fields from the saved file."""
     with caplog.at_level(logging.WARNING):
-        lean = _save_mlframe_model_flip_must_swapped_cheaper(False, True, 0.001, _big_model(), 0, "x.dump")
+        lean = _save_mlframe_model_flip_must_swapped_cheaper(False, True, 0.001, _big_model(), "x.dump")
     assert lean is True
     assert any("flipping lean=True" in r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING)

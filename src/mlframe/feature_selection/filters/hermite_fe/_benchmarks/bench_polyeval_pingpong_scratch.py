@@ -1,27 +1,22 @@
 """Bench: single-thread polynomial-eval ping-pong scratch reuse vs. legacy per-degree-allocation.
 
-The shipped single-thread njit evaluators (_legval_njit / _chebval_njit / _lagval_njit / _hermeval_njit)
-in hermite_fe/__init__.py are the n<50k dispatch path -- the dominant CMA-ES inner-search path for the
-default max_degree<=4. The shipped (fused-prologue) form STILL allocates a fresh ``np.empty(n)`` per
-degree step (k=2..nc-1): for nc=5 that's 3 heap allocs per call, and the kernel is called thousands of
-times across a CMA-ES search.
+The shipped single-thread njit evaluators (_legval_njit / _chebval_njit / _lagval_njit / _hermeval_njit) in hermite_fe/__init__.py are the n<50k dispatch path
+-- the dominant CMA-ES inner-search path for the default max_degree<=4. The shipped (fused-prologue) form STILL allocates a fresh ``np.empty(n)`` per degree
+step (k=2..nc-1): for nc=5 that's 3 heap allocs per call, and the kernel is called thousands of times across a CMA-ES search.
 
 The register single-pass form (bench_polyeval_single_thread_register) was REJECTED single-thread because
 the scalar p_prev/p_curr recurrence blocks SIMD vectorization of the inner i-loop.
 
-NEW idea (fresh): keep the SIMD-friendly per-degree ARRAY loop, but PING-PONG between two pre-allocated
-scratch buffers instead of allocating ``np.empty(n)`` every degree. Bit-identical by construction (same
-recurrence, same per-element op order, same array-loop SIMD shape) -- only the allocation is removed.
+NEW idea (fresh): keep the SIMD-friendly per-degree ARRAY loop, but PING-PONG between two pre-allocated scratch buffers instead of allocating ``np.empty(n)``
+every degree. Bit-identical by construction (same recurrence, same per-element op order, same array-loop SIMD shape) -- only the allocation is removed.
 
 Run:
   CUDA_VISIBLE_DEVICES="" python -m mlframe.feature_selection.filters.hermite_fe._benchmarks.bench_polyeval_pingpong_scratch
 
-bench-attempt-rejected (2026-06-24): ping-pong scratch reuse is 0.47-0.64x (SLOWER) than the
-shipped per-degree ``np.empty(n)`` form across n=500..50k, nc=5 and nc=9 -- bit-identical but a
-regression. Reason: reusing two buffers (p_prev / p_curr / p_next overlap across iterations) defeats
-LLVM no-alias analysis, so the inner i-loop loses SIMD vectorization. A fresh ``np.empty`` per degree
-proves distinctness to the compiler and stays vectorized. SAME vectorization-blocking failure class as
-the rejected register single-pass form. Do not re-try buffer reuse for the single-thread polyeval path.
+bench-attempt-rejected (2026-06-24): ping-pong scratch reuse is 0.47-0.64x (SLOWER) than the shipped per-degree ``np.empty(n)`` form across n=500..50k, nc=5 and
+nc=9 -- bit-identical but a regression. Reason: reusing two buffers (p_prev / p_curr / p_next overlap across iterations) defeats LLVM no-alias analysis, so the
+inner i-loop loses SIMD vectorization. A fresh ``np.empty`` per degree proves distinctness to the compiler and stays vectorized. SAME vectorization-blocking
+failure class as the rejected register single-pass form. Do not re-try buffer reuse for the single-thread polyeval path.
 """
 from __future__ import annotations
 

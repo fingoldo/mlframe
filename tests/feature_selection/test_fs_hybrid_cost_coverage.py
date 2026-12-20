@@ -1,14 +1,11 @@
 """Every arm's cost must be MEASURED, because the axis is only as good as its worst-covered arm.
 
-`n_model_fits` is the pre-registered primary cost axis, chosen because it is deterministic while
-wall-clock on this host is not. It is only meaningful if every arm reports one. An arm whose fits nobody
-counted records `None` -- deliberately, since unmeasured is not zero -- but a cost table with holes in it
-ranks the arms that were measured against the arms that were not, and a free-looking arm might simply be
-an uninstrumented one.
+`n_model_fits` is the pre-registered primary cost axis, chosen because it is deterministic while wall-clock on this host is not. It is only meaningful if every
+arm reports one. An arm whose fits nobody counted records `None` -- deliberately, since unmeasured is not zero -- but a cost table with holes in it ranks the
+arms that were measured against the arms that were not, and a free-looking arm might simply be an uninstrumented one.
 
-Measured across the whole roster: every arm currently reports a COUNTED figure, from `variance-sort` at
-zero fits to `shap-proxied` at a hundred and fifty. This test pins that, so a newly added arm whose
-estimator class the counter cannot see fails here rather than appearing in the atlas as cheap.
+Measured across the whole roster: every arm currently reports a COUNTED figure, from `variance-sort` at zero fits to `shap-proxied` at a hundred and fifty. This
+test pins that, so a newly added arm whose estimator class the counter cannot see fails here rather than appearing in the atlas as cheap.
 """
 
 from __future__ import annotations
@@ -64,9 +61,8 @@ def test_every_arm_reports_a_non_negative_integer_fit_count(arm_costs: Dict[str,
 def test_the_cost_axis_still_separates_the_cheap_arms_from_the_expensive_ones(arm_costs: Dict[str, Dict[str, Any]]) -> None:
     """A cost axis on which every arm scores the same has stopped measuring anything.
 
-    The separation is the reason this axis is primary. The marginal filters fit no model at all and the
-    wrapper arms fit dozens; if a change collapsed that, the atlas's whole cost section would be reporting
-    the downstream panel, which every arm pays identically.
+    The separation is the reason this axis is primary. The marginal filters fit no model at all and the wrapper arms fit dozens; if a change collapsed that, the
+    atlas's whole cost section would be reporting the downstream panel, which every arm pays identically.
     """
     counts = [int(record["fits"]) for record in arm_costs.values() if record["fits"] is not None]
 
@@ -78,15 +74,12 @@ def test_the_cost_axis_still_separates_the_cheap_arms_from_the_expensive_ones(ar
 def test_a_declared_count_that_disagrees_with_the_counted_one_is_still_recorded(arm_costs: Dict[str, Dict[str, Any]]) -> None:
     """Both numbers survive into provenance, so a disagreement is auditable rather than silently resolved.
 
-    They do disagree, for real reasons. `boruta-shap` declares one fit per trial and costs two.
-    `lars-order` declares one and costs none, because a LARS path is not a model fit. Keeping both means a
-    reader can see which figure the table used and why.
+    They do disagree, for real reasons. `boruta-shap` declares one fit per trial and costs two. `lars-order` declares one and costs none, because a LARS path is not
+    a model fit. Keeping both means a reader can see which figure the table used and why.
 
-    The counted figure wins, with one exception written into `_resolve_fit_count`: a counted ZERO against a
-    positive declaration. That is the CatBoost arms, whose selection runs in native code the counter cannot
-    see, so the zero measures the counter's blindness rather than the arm's cost -- publishing it would put
-    the most expensive arms at the top of the cost table. The declared figure is used there, and the source
-    field says so.
+    The counted figure wins, with one exception written into `_resolve_fit_count`: a counted ZERO against a positive declaration. That is the CatBoost arms, whose
+    selection runs in native code the counter cannot see, so the zero measures the counter's blindness rather than the arm's cost -- publishing it would put the
+    most expensive arms at the top of the cost table. The declared figure is used there, and the source field says so.
     """
     disagreements = {name: record for name, record in arm_costs.items() if record["declared"] is not None and record["counted"] is not None and record["declared"] != record["counted"]}
 

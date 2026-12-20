@@ -1,7 +1,6 @@
 """Learning-to-Rank fit/predict + pre-fit data prep, single module per strategy.
 
-Wraps native rankers (CatBoostRanker / XGBRanker / LGBMRanker) with a
-uniform mlframe-shaped contract:
+Wraps native rankers (CatBoostRanker / XGBRanker / LGBMRanker) with a uniform mlframe-shaped contract:
 
     fitted = fit_ranker(strategy, X_train, y_train, group_ids_train,
                         X_val, y_val, group_ids_val,
@@ -10,9 +9,8 @@ uniform mlframe-shaped contract:
 
     scores = predict_ranker_scores(fitted, X_test)
 
-The per-strategy data prep (CB row-sort, XGB qid, LGB per-query group
-sizes) is hidden behind these two calls so the suite-level code doesn't
-need to remember each library's quirks.
+The per-strategy data prep (CB row-sort, XGB qid, LGB per-query group sizes) is hidden behind these two calls so the suite-level code doesn't need to remember
+each library's quirks.
 
 Verified against installed CatBoost 1.2.10, XGBoost 3.x, LightGBM 4.6.0.
 """
@@ -36,9 +34,8 @@ logger = logging.getLogger(__name__)
 def qid_to_group_sizes(group_ids: np.ndarray) -> np.ndarray:
     """Convert per-row qid array to per-query sizes (LGB / native XGB API).
 
-    Assumes ``group_ids`` are CONTIGUOUS-by-query (i.e. all rows of one
-    query are adjacent). For arbitrary qid arrays, sort by group first.
-    Uses ``np.diff(np.flatnonzero(...))`` for an O(N) pass.
+    Assumes ``group_ids`` are CONTIGUOUS-by-query (i.e. all rows of one query are adjacent). For arbitrary qid arrays, sort by group first. Uses
+    ``np.diff(np.flatnonzero(...))`` for an O(N) pass.
 
     Args:
         group_ids: Per-row query id array, contiguous by query.
@@ -77,14 +74,11 @@ def _validate_ranking_inputs(X: Any, y: np.ndarray, group_ids: np.ndarray, *, na
 def prepare_cb_inputs(X: Any, y: np.ndarray, group_ids: np.ndarray) -> tuple[Any, np.ndarray, np.ndarray, np.ndarray]:
     """CatBoost requires rows of one query to be contiguous.
 
-    Sorts X / y / group_ids by group_id (stable sort, preserves within-group
-    ordering). Returns ``(X_sorted, y_sorted, group_ids_sorted, sort_idx)``
-    where ``sort_idx`` lets callers map predictions back to the original
-    row order via ``preds[np.argsort(sort_idx)]`` (or simply unsort with
-    ``np.empty_like(preds); out[sort_idx] = preds``).
+    Sorts X / y / group_ids by group_id (stable sort, preserves within-group ordering). Returns ``(X_sorted, y_sorted, group_ids_sorted, sort_idx)`` where
+    ``sort_idx`` lets callers map predictions back to the original row order via ``preds[np.argsort(sort_idx)]`` (or simply unsort with ``np.empty_like(preds);
+    out[sort_idx] = preds``).
 
-    Already-sorted input is detected and returned as-is (no copy) so
-    repeated fits on the same prep'd frame don't pay the sort cost.
+    Already-sorted input is detected and returned as-is (no copy) so repeated fits on the same prep'd frame don't pay the sort cost.
     """
     _validate_ranking_inputs(X, y, group_ids, name="prepare_cb_inputs")
     arr = np.asarray(group_ids)
@@ -117,8 +111,7 @@ def prepare_cb_inputs(X: Any, y: np.ndarray, group_ids: np.ndarray) -> tuple[Any
 def prepare_xgb_inputs(X: Any, y: np.ndarray, group_ids: np.ndarray) -> tuple[Any, np.ndarray, np.ndarray]:
     """XGBoost ``XGBRanker.fit(X, y, qid=...)`` accepts per-row qid.
 
-    No sort required (XGB handles arbitrary qid order internally).
-    Returns ``(X, y, qid)`` -- qid is just ``group_ids`` reshaped.
+    No sort required (XGB handles arbitrary qid order internally). Returns ``(X, y, qid)`` -- qid is just ``group_ids`` reshaped.
     """
     _validate_ranking_inputs(X, y, group_ids, name="prepare_xgb_inputs")
     return X, np.asarray(y), np.asarray(group_ids)
@@ -127,9 +120,8 @@ def prepare_xgb_inputs(X: Any, y: np.ndarray, group_ids: np.ndarray) -> tuple[An
 def prepare_lgb_inputs(X: Any, y: np.ndarray, group_ids: np.ndarray) -> tuple[Any, np.ndarray, np.ndarray, np.ndarray]:
     """LightGBM ``LGBMRanker.fit(X, y, group=per_query_sizes)``.
 
-    Sorts by group_id first (LGB's group= shape requires contiguous
-    queries) then computes per-query sizes via np.diff on boundaries.
-    Returns ``(X_sorted, y_sorted, group_sizes, sort_idx)``.
+    Sorts by group_id first (LGB's group= shape requires contiguous queries) then computes per-query sizes via np.diff on boundaries. Returns ``(X_sorted, y_sorted,
+    group_sizes, sort_idx)``.
 
     Already-sorted input is detected; sort skipped.
     """
@@ -264,18 +256,15 @@ def _fit_cb_ranker(
 
     X_tr, y_tr, g_tr, sort_idx_tr = prepare_cb_inputs(X_train, y_train, group_ids_train)
 
-    # CatBoost's Pool raises ``must be real number, not NoneType`` on an OBJECT-dtype
-    # cat column carrying Python ``None`` (from null_fraction_cats), even when the
-    # column is declared cat_features. Fill None with a string sentinel so CB treats
-    # missing categoricals as their own level. Applied to fit + eval + (via the stored
+    # CatBoost's Pool raises ``must be real number, not NoneType`` on an OBJECT-dtype cat column carrying Python ``None`` (from null_fraction_cats), even when the
+    # column is declared cat_features. Fill None with a string sentinel so CB treats missing categoricals as their own level. Applied to fit + eval + (via the stored
     # column list) predict so the fit / predict category spaces stay aligned.
     _CB_NA = "__MLFRAME_NA__"
 
     def _fill_obj_cat_nones(_df):
-        """Replaces null cells in declared cat columns (object-dtype OR pandas CategoricalDtype) with
-        the sentinel so CatBoost's Pool doesn't choke on them. Mirrors the identical
-        object-dtype-vs-CategoricalDtype handling in ``_ranker_suite_train.py``'s FTE prep and the main
-        CB training path's own ``__MISSING__``-sentinel convention."""
+        """Replaces null cells in declared cat columns (object-dtype OR pandas CategoricalDtype) with the sentinel so CatBoost's Pool doesn't choke on them. Mirrors the
+        identical object-dtype-vs-CategoricalDtype handling in ``_ranker_suite_train.py``'s FTE prep and the main CB training path's own ``__MISSING__``-sentinel
+        convention."""
         if not isinstance(_df, pd.DataFrame) or not cat_features:
             return _df
         _upd = {}
@@ -300,8 +289,7 @@ def _fit_cb_ranker(
     if X_val is not None and y_val is not None and group_ids_val is not None:
         X_va, y_va, g_va, _ = prepare_cb_inputs(X_val, y_val, group_ids_val)
         X_va = _fill_obj_cat_nones(X_va)
-        # CatBoostRanker.fit accepts eval_set as a tuple of (X, y) plus
-        # eval_group_id is set on the Pool internally when X is a Pool.
+        # CatBoostRanker.fit accepts eval_set as a tuple of (X, y) plus eval_group_id is set on the Pool internally when X is a Pool.
         # Easiest: build a Pool for eval and pass that.
         from catboost import Pool
         eval_pool = Pool(
@@ -311,10 +299,8 @@ def _fit_cb_ranker(
         if early_stopping_rounds is not None:
             fit_kwargs["early_stopping_rounds"] = early_stopping_rounds
 
-    # obj_kwargs encodes the ranking objective / loss function resolved by the strategy;
-    # silently letting model_kwargs override them (the prior {**obj_kwargs, **model_kwargs}
-    # ordering) would let a caller-passed loss_function break the ranker assumption. Detect
-    # conflicts, log them, and let obj_kwargs win.
+    # obj_kwargs encodes the ranking objective / loss function resolved by the strategy; silently letting model_kwargs override them (the prior {**obj_kwargs,
+    # **model_kwargs} ordering) would let a caller-passed loss_function break the ranker assumption. Detect conflicts, log them, and let obj_kwargs win.
     _conflicts = {k: model_kwargs[k] for k in model_kwargs if k in obj_kwargs and model_kwargs[k] != obj_kwargs[k]}
     if _conflicts:
         logger.warning(
@@ -371,10 +357,8 @@ def _fit_xgb_ranker(
     if verbose:
         init_kwargs.setdefault("verbosity", 1 if verbose is True else int(verbose))
 
-    # XGBRanker with enable_categorical needs a category (not raw object) dtype.
-    # Cast declared cat columns to pandas Categorical for fit AND store the dtype
-    # so predict re-casts an object / per-DF-category inference frame to the same
-    # category universe (otherwise XGB predict raises on object columns / mismatched
+    # XGBRanker with enable_categorical needs a category (not raw object) dtype. Cast declared cat columns to pandas Categorical for fit AND store the dtype so
+    # predict re-casts an object / per-DF-category inference frame to the same category universe (otherwise XGB predict raises on object columns / mismatched
     # categories). The shared train+val union keeps fit and eval consistent.
     _xgb_cat_dtypes: dict = {}
     if cat_features and isinstance(X_tr, pd.DataFrame):
@@ -454,12 +438,9 @@ def _fit_lgb_ranker(
             pass
 
     if cat_features:
-        # LGB accepts categorical_feature as list of column names or indices.
-        # LGB rejects object / str / StringDtype dtype columns even when listed
-        # as categorical_feature: ``_check_for_bad_pandas_dtypes`` runs BEFORE
-        # the categorical metadata is consulted. Cast each declared cat column
-        # to pandas Categorical so LGB's numeric-only data path accepts the
-        # codes view. Same coercion applied to eval_set if present.
+        # LGB accepts categorical_feature as list of column names or indices. LGB rejects object / str / StringDtype dtype columns even when listed as
+        # categorical_feature: ``_check_for_bad_pandas_dtypes`` runs BEFORE the categorical metadata is consulted. Cast each declared cat column to pandas Categorical so
+        # LGB's numeric-only data path accepts the codes view. Same coercion applied to eval_set if present.
         import pandas as _pd
         def _coerce_cats(_df):
             """Casts declared cat columns with object/string dtype to pandas ``category`` so LightGBM's dtype pre-check accepts them."""
@@ -484,11 +465,9 @@ def _fit_lgb_ranker(
         callbacks=callbacks if callbacks else None,
         **fit_kwargs,
     )
-    # Persist the train-time CategoricalDtype per cat column so predict can re-cast
-    # the inference frame to the SAME category universe. LightGBM compares the
-    # predict frame's ``pandas_categorical`` against the model's training metadata
-    # and raises "train and valid dataset categorical_feature do not match" when a
-    # predict-time category column (object / per-DF category) differs.
+    # Persist the train-time CategoricalDtype per cat column so predict can re-cast the inference frame to the SAME category universe. LightGBM compares the predict
+    # frame's ``pandas_categorical`` against the model's training metadata and raises "train and valid dataset categorical_feature do not match" when a predict-time
+    # category column (object / per-DF category) differs.
     _train_cat_dtypes: dict = {}
     if cat_features and isinstance(X_tr, pd.DataFrame):
         for _c in cat_features:
@@ -516,10 +495,8 @@ def _fit_mlp_ranker(
     """
     from mlframe.training.neural.ranker import MLPRanker
 
-    # Map our cross-library obj_kwargs to MLPRanker init kwargs.
-    # NeuralNetStrategy.get_ranker_objective_kwargs returns
-    # {"loss_fn": "ranknet"} (or "listnet"); MLPRanker signature uses
-    # the same key.
+    # Map our cross-library obj_kwargs to MLPRanker init kwargs. NeuralNetStrategy.get_ranker_objective_kwargs returns {"loss_fn": "ranknet"} (or "listnet");
+    # MLPRanker signature uses the same key.
     init_kwargs = dict(model_kwargs or {})
     if "loss_fn" in obj_kwargs:
         init_kwargs.setdefault("loss_fn", obj_kwargs["loss_fn"])
@@ -527,8 +504,7 @@ def _fit_mlp_ranker(
         init_kwargs.setdefault("early_stopping_patience", early_stopping_rounds)
     init_kwargs.setdefault("verbose", 1 if verbose else 0)
 
-    # If caller passed CB/XGB/LGB-style kwargs (iterations / n_estimators /
-    # learning_rate), propagate -> MLPRanker normalises to n_estimators.
+    # If caller passed CB/XGB/LGB-style kwargs (iterations / n_estimators / learning_rate), propagate -> MLPRanker normalises to n_estimators.
     if "iterations" in init_kwargs and "n_estimators" not in init_kwargs:
         init_kwargs["n_estimators"] = init_kwargs.pop("iterations")
     elif "iterations" in init_kwargs:
@@ -578,10 +554,8 @@ def _map_missing_cb_categoricals(X: pd.DataFrame, cat_cols, na_sentinel) -> pd.D
 def predict_ranker_scores(fitted: dict, X: Any, group_ids: np.ndarray | None = None) -> np.ndarray:
     """Return per-row scores in the SAME order as input rows.
 
-    For CB/LGB, the model was trained on sorted-by-group rows; ``predict``
-    on a raw X however does not require sorting (the per-row score is
-    independent of order at inference time -- the sort was for the FIT-
-    time group_id constraint only).
+    For CB/LGB, the model was trained on sorted-by-group rows; ``predict`` on a raw X however does not require sorting (the per-row score is independent of order at
+    inference time -- the sort was for the FIT-time group_id constraint only).
 
     Returns a 1-D ``(n_rows,)`` numpy array.
     """
@@ -601,10 +575,8 @@ def predict_ranker_scores(fitted: dict, X: Any, group_ids: np.ndarray | None = N
                 X = X.assign(**_upd)
         scores = model.predict(X)
     elif flavor == "lightgbm":
-        # Re-cast cat columns to the EXACT train-time CategoricalDtype so LightGBM's
-        # predict-time ``pandas_categorical`` matches the model's training metadata
-        # (otherwise an object / per-DF-category predict frame trips "train and valid
-        # dataset categorical_feature do not match").
+        # Re-cast cat columns to the EXACT train-time CategoricalDtype so LightGBM's predict-time ``pandas_categorical`` matches the model's training metadata (otherwise
+        # an object / per-DF-category predict frame trips "train and valid dataset categorical_feature do not match").
         _cat_dtypes = fitted.get("lgb_cat_dtypes") or {}
         if _cat_dtypes and isinstance(X, pd.DataFrame):
             _upd = {_c: X[_c].astype(_dt) for _c, _dt in _cat_dtypes.items() if _c in X.columns}
@@ -626,22 +598,15 @@ def predict_ranker_scores(fitted: dict, X: Any, group_ids: np.ndarray | None = N
 def _ranks_within_group(scores: np.ndarray, group_starts: np.ndarray, *, descending: bool = True) -> np.ndarray:
     """Per-group AVERAGE rank assignment.
 
-    For each group's slice ``scores[group_starts[i]:group_starts[i+1]]``,
-    assign rank 1 to the highest score (when ``descending=True``), 2 to
-    the next, etc. Genuinely TIED items get EQUAL ranks -- the average of
-    the 1-based positions they span (scipy ``rankdata(method="average")``
-    semantics). This is the canonical RRF/Borda tie handling: two items
-    with identical scores must contribute identical reciprocal-rank mass
-    regardless of their array index. The prior dense-positional scheme
-    broke ties by input position, injecting index-dependent fusion noise
-    on genuine ties (a correctness fix, not bit-identical on ties).
+    For each group's slice ``scores[group_starts[i]:group_starts[i+1]]``, assign rank 1 to the highest score (when ``descending=True``), 2 to the next, etc.
+    Genuinely TIED items get EQUAL ranks -- the average of the 1-based positions they span (scipy ``rankdata(method="average")`` semantics). This is the canonical
+    RRF/Borda tie handling: two items with identical scores must contribute identical reciprocal-rank mass regardless of their array index. The prior
+    dense-positional scheme broke ties by input position, injecting index-dependent fusion noise on genuine ties (a correctness fix, not bit-identical on ties).
 
     Returns a 1-D ``(n_rows,)`` array of float ranks (1-indexed).
 
-    Vectorised via a single lexsort over (-score, group_id_proxy): the
-    per-group Python loop with argsort-per-group was O(n_groups) Python
-    calls and dominated wall-clock on >50k-query workloads. Tie-averaging
-    is applied vectorised over the sorted order (no per-group loop).
+    Vectorised via a single lexsort over (-score, group_id_proxy): the per-group Python loop with argsort-per-group was O(n_groups) Python calls and dominated
+    wall-clock on >50k-query workloads. Tie-averaging is applied vectorised over the sorted order (no per-group loop).
     """
     n = len(scores)
     if n == 0:
@@ -654,27 +619,22 @@ def _ranks_within_group(scores: np.ndarray, group_starts: np.ndarray, *, descend
     group_sizes = np.diff(group_starts)
     group_ids = np.repeat(np.arange(n_groups, dtype=np.intp), group_sizes)
 
-    # lexsort sorts by LAST key as primary; sort by (group_id asc, score)
-    # so within-group ordering is score-desc (or asc).
+    # lexsort sorts by LAST key as primary; sort by (group_id asc, score) so within-group ordering is score-desc (or asc).
     if descending:
         primary = -scores
     else:
         primary = scores
     order = np.lexsort((primary, group_ids))  # group asc, then score
 
-    # Position within group = (cumulative count) - (group start) after order.
-    # Each element's group_id appears `group_sizes[g]` times; in `order`,
-    # the i-th element of each group lands at position group_starts[g] + i.
-    # So dense 1-based rank = (its index in order) - group_starts[group_id] + 1.
+    # Position within group = (cumulative count) - (group start) after order. Each element's group_id appears `group_sizes[g]` times; in `order`, the i-th element of
+    # each group lands at position group_starts[g] + i. So dense 1-based rank = (its index in order) - group_starts[group_id] + 1.
     pos = np.empty(n, dtype=np.intp)
     pos[order] = np.arange(n, dtype=np.intp)
     dense_ranks = (pos - group_starts[group_ids] + 1).astype(np.float64)
 
-    # Average-rank tie correction, vectorised over the sorted order. Two
-    # sorted-adjacent rows tie iff they share a group AND an equal score.
-    # Ranks in sorted order are strictly increasing per group, so for each
-    # maximal tied run we replace the dense ranks by their mean. Compute
-    # run boundaries in sorted order, then broadcast the per-run mean back.
+    # Average-rank tie correction, vectorised over the sorted order. Two sorted-adjacent rows tie iff they share a group AND an equal score. Ranks in sorted order are
+    # strictly increasing per group, so for each maximal tied run we replace the dense ranks by their mean. Compute run boundaries in sorted order, then broadcast the
+    # per-run mean back.
     ranks_sorted = dense_ranks[order]  # dense ranks laid out in sorted order
     prim_sorted = primary[order]
     gid_sorted = group_ids[order]
@@ -698,9 +658,7 @@ def _ranks_within_group(scores: np.ndarray, group_starts: np.ndarray, *, descend
 def _group_starts_from_ids(group_ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Sort group_ids and return (sort_idx, group_starts).
 
-    ``group_starts`` defines query slices in the SORTED order; callers
-    that want results back in original-row order use ``sort_idx`` for the
-    inverse permutation.
+    ``group_starts`` defines query slices in the SORTED order; callers that want results back in original-row order use ``sort_idx`` for the inverse permutation.
     """
     arr = np.asarray(group_ids)
     if len(arr) == 0:
@@ -728,17 +686,12 @@ def ensemble_ranker_scores(
     group_ids : (n_rows,) array
         Per-row query identifier. Ranks are computed within each query.
     method : {"rrf", "borda", "score_mean"}
-        - **rrf**: Reciprocal Rank Fusion -- ``Σ 1/(rrf_k + rank_i)`` per
-          row, where rank_i is the rank assigned by model i WITHIN the
-          row's query. Higher = better. Scale-invariant (TREC default).
-        - **borda**: Borda count -- ``Σ (n_items_in_group - rank_i)`` per row, where the group size is the
-          row's own query's size. Higher = better. Matches ``ranker_suite.borda_fuse``'s definition (not
-          a bare negated rank sum, which is only order-equivalent within one fixed-size query group).
-        - **score_mean**: Arithmetic mean of raw scores. Requires
-          ``assume_comparable_scales=True`` (else WARN + fall back to
-          rrf, since CB YetiRank emits ~[0,1], XGB rank:ndcg ~[-10,+10],
-          LGB lambdarank arbitrary range -- raw mean is meaningless
-          across libraries).
+        - **rrf**: Reciprocal Rank Fusion -- ``Σ 1/(rrf_k + rank_i)`` per row, where rank_i is the rank assigned by model i WITHIN the row's query. Higher = better.
+          Scale-invariant (TREC default).
+        - **borda**: Borda count -- ``Σ (n_items_in_group - rank_i)`` per row, where the group size is the row's own query's size. Higher = better. Matches
+          ``ranker_suite.borda_fuse``'s definition (not a bare negated rank sum, which is only order-equivalent within one fixed-size query group).
+        - **score_mean**: Arithmetic mean of raw scores. Requires ``assume_comparable_scales=True`` (else WARN + fall back to rrf, since CB YetiRank emits ~[0,1], XGB
+          rank:ndcg ~[-10,+10], LGB lambdarank arbitrary range -- raw mean is meaningless across libraries).
     rrf_k : int
         RRF damping constant. 60 is the TREC default.
     assume_comparable_scales : bool
@@ -764,9 +717,8 @@ def ensemble_ranker_scores(
         raise ValueError(f"unknown ensemble method {method!r}; must be rrf | borda | score_mean")
 
     if method == "score_mean" and not assume_comparable_scales:
-        # C-P1-4: hard-fail instead of silently mutating method='score_mean' -> method='rrf'. The previous
-        # silent fallback meant operators saw 'score_mean' in their config and metadata while RRF math
-        # actually executed; method choice is a contract, not a suggestion.
+        # C-P1-4: hard-fail instead of silently mutating method='score_mean' -> method='rrf'. The previous silent fallback meant operators saw 'score_mean' in their
+        # config and metadata while RRF math actually executed; method choice is a contract, not a suggestion.
         raise ValueError(
             "ensemble_ranker_scores: method='score_mean' requires assume_comparable_scales=True. "
             "Raw scores from CB/XGB/LGB rankers are NOT comparable -- different objectives emit "
@@ -785,10 +737,9 @@ def ensemble_ranker_scores(
 
     group_sizes_orig = None
     if method == "borda":
-        # True Borda count (``group_size - rank``, summed per member), matching
-        # ranking.ranker_suite.borda_fuse's definition -- not a bare ``-sum(rank)``, which is only
-        # order-equivalent to true Borda WITHIN one fixed-size query group; the two forms diverge in
-        # magnitude (and can diverge in cross-query comparisons) once group sizes vary.
+        # True Borda count (``group_size - rank``, summed per member), matching ranking.ranker_suite.borda_fuse's definition -- not a bare ``-sum(rank)``, which is only
+        # order-equivalent to true Borda WITHIN one fixed-size query group; the two forms diverge in magnitude (and can diverge in cross-query comparisons) once group
+        # sizes vary.
         sizes_sorted = np.diff(group_starts)
         group_sizes_by_sorted_row = np.repeat(sizes_sorted, sizes_sorted)
         group_sizes_orig = group_sizes_by_sorted_row[inv_sort].astype(np.float64)

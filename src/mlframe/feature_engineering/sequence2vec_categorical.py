@@ -1,10 +1,9 @@
 """Word2Vec-style (skip-gram + negative sampling) embeddings for entity-sequence categorical IDs.
 
-Treats each entity's chronological sequence of categorical IDs (e.g. per-user app_codes, per-session item
-views) as a "sentence" and trains skip-gram-with-negative-sampling embeddings so IDs that co-occur in similar
-LOCAL windows end up nearby in embedding space -- capturing sequential/behavioral structure that a global
-bag-of-interactions SVD (:func:`mlframe.feature_engineering.latent_interaction_svd.latent_interaction_features`)
-does not (that tool ignores within-entity ORDER entirely). Implemented directly in numpy rather than via
+Treats each entity's chronological sequence of categorical IDs (e.g. per-user app_codes, per-session item views) as a "sentence" and trains
+skip-gram-with-negative-sampling embeddings so IDs that co-occur in similar LOCAL windows end up nearby in embedding space -- capturing sequential/behavioral
+structure that a global bag-of-interactions SVD (:func:`mlframe.feature_engineering.latent_interaction_svd.latent_interaction_features`) does not (that tool
+ignores within-entity ORDER entirely). Implemented directly in numpy rather than via
 gensim: gensim's compiled Cython extensions do not currently build against this Python version (a real
 environment incompatibility, not a shortcut) -- SGNS is a small, well-defined algorithm and reasonable to
 implement directly rather than block on an upstream build fix.
@@ -22,11 +21,10 @@ from numba import njit
 def _sgns_update_njit(target_emb: np.ndarray, context_emb: np.ndarray, center_idx: int, sample_indices: np.ndarray, labels: np.ndarray, lr: float) -> None:
     """One SGNS gradient step (1 positive + n_negative negatives) for a single center token, in place.
 
-    Plain nested loops instead of numpy calls on tiny (embedding_dim, n_negative+1)-sized arrays -- the
-    original per-pair implementation (``_sigmoid``, ``@``, fancy-indexed ``.sum(axis=0)``) paid numpy's
-    per-call dispatch overhead on every one of the millions of (center, context) pairs a real training run
-    touches; profiled at ~85us/update. This njit kernel measures ~1.5us/update (~58x), consistent with the
-    project's numerical-kernel-ladder convention for a hot loop this small and this frequently called.
+    Plain nested loops instead of numpy calls on tiny (embedding_dim, n_negative+1)-sized arrays -- the original per-pair implementation (``_sigmoid``, ``@``,
+    fancy-indexed ``.sum(axis=0)``) paid numpy's per-call dispatch overhead on every one of the millions of (center, context) pairs a real training run touches;
+    profiled at ~85us/update. This njit kernel measures ~1.5us/update (~58x), consistent with the project's numerical-kernel-ladder convention for a hot loop this
+    small and this frequently called.
     """
     d = target_emb.shape[1]
     v = target_emb[center_idx].copy()
@@ -136,8 +134,7 @@ def train_sequence2vec(
     learning_rate
         SGD step size.
     min_count
-        Tokens appearing fewer than this many times total are dropped from the vocabulary (never embedded;
-        callers should treat them as missing/OOV).
+        Tokens appearing fewer than this many times total are dropped from the vocabulary (never embedded; callers should treat them as missing/OOV).
     random_state
         Seed for negative sampling and weight initialization.
 
@@ -241,8 +238,7 @@ def sequence2vec_entity_features(
     token_col
         Categorical id column to embed.
     time_col
-        Optional ordering column; rows are sorted by this within each entity before forming sequences
-        (defaults to the input row order).
+        Optional ordering column; rows are sorted by this within each entity before forming sequences (defaults to the input row order).
     embedding_dim, window, n_negative, n_epochs, random_state
         Passed through to :func:`train_sequence2vec`.
     return_embeddings
@@ -279,15 +275,13 @@ def sequence2vec_transform_new_entities(
 ) -> pd.DataFrame:
     """Embed NEW entities' sequences using an already-fitted embedding vocabulary (no retraining).
 
-    Companion to ``sequence2vec_entity_features(..., return_embeddings=True)``: applies the fitted
-    ``{token: vector}`` dict as-is to a held-out/inference batch of entity events, so the embedding basis
-    stays frozen to the training corpus instead of drifting per inference batch.
+    Companion to ``sequence2vec_entity_features(..., return_embeddings=True)``: applies the fitted ``{token: vector}`` dict as-is to a held-out/inference batch of
+    entity events, so the embedding basis stays frozen to the training corpus instead of drifting per inference batch.
 
-    OOV policy: a token absent from ``embeddings`` (never seen during the original fit) is simply skipped
-    when computing an entity's mean vector, matching :func:`sequence2vec_entity_features`'s own in-sample
-    OOV handling; an entity whose sequence is empty or entirely OOV gets an all-zero mean/last vector. Each
-    entity's OOV token fraction is reported as ``emb_oov_fraction`` (0 = every token was seen during fit, 1 =
-    every token is novel and the embedding is effectively meaningless) as a reliability diagnostic.
+    OOV policy: a token absent from ``embeddings`` (never seen during the original fit) is simply skipped when computing an entity's mean vector, matching
+    :func:`sequence2vec_entity_features`'s own in-sample OOV handling; an entity whose sequence is empty or entirely OOV gets an all-zero mean/last vector. Each
+    entity's OOV token fraction is reported as ``emb_oov_fraction`` (0 = every token was seen during fit, 1 = every token is novel and the embedding is effectively
+    meaningless) as a reliability diagnostic.
 
     Parameters
     ----------

@@ -1,9 +1,8 @@
 """Unit- and provenance-tagged spec scores, and the one ranking helper every spec sort goes through.
 
-Several ranking defects came from ordering numbers that were not comparable: RMSE fractions against MI nats in the
-cross-target budget, honest-holdout RMSE against in-sample CV RMSE in the rerank, a multi-base spec carrying its seed's MI.
-A ``Score`` names its unit, the rows it was measured on, the estimator and the transform it was measured for, and
-``rank_specs`` refuses a ranking whose scores disagree on any of them.
+Several ranking defects came from ordering numbers that were not comparable: RMSE fractions against MI nats in the cross-target budget, honest-holdout RMSE
+against in-sample CV RMSE in the rerank, a multi-base spec carrying its seed's MI. A ``Score`` names its unit, the rows it was measured on, the estimator and
+the transform it was measured for, and ``rank_specs`` refuses a ranking whose scores disagree on any of them.
 """
 
 from __future__ import annotations
@@ -53,10 +52,9 @@ def rank_specs(
 ) -> list:
     """``items`` ordered by ``key(item).value`` (ascending unless ``descending``); non-finite scores go last.
 
-    Ties are broken by name (``tiebreak="name"``) or keep their input order (``tiebreak=None``). Raises
-    ``MixedScoresError`` when the scores differ in unit, split or estimator, or when a score's ``measured_for`` is not the
-    item's transform. ``name`` / ``transform`` read an item's name and transform when it is not a spec, a spec dict or a
-    name string (e.g. an index into a spec list).
+    Ties are broken by name (``tiebreak="name"``) or keep their input order (``tiebreak=None``). Raises ``MixedScoresError`` when the scores differ in unit, split
+    or estimator, or when a score's ``measured_for`` is not the item's transform. ``name`` / ``transform`` read an item's name and transform when it is not a spec,
+    a spec dict or a name string (e.g. an index into a spec list).
     """
     items = list(items)
     scores = [key(it) for it in items]

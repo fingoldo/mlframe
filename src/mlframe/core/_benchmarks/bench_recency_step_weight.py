@@ -10,6 +10,7 @@ import time
 from io import StringIO
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.core.recency_step_weight import recency_step_weight
 
@@ -41,7 +42,7 @@ def _run_smooth(n: int, n_calls: int) -> np.ndarray:
 
 def check_weights(weights: np.ndarray) -> None:
     """A wrong-result regression must not pass as a timing: weights are finite, positive and the newest row weighs at least as much as the oldest (03-F6)."""
-    if not (np.isfinite(weights).all() and (weights > 0).all() and weights[-1] >= weights[0]):
+    if not (all_finite(weights) and (weights > 0).all() and weights[-1] >= weights[0]):
         raise AssertionError("recency_step_weight returned weights that are not finite, positive and recency-ordered")
 
 

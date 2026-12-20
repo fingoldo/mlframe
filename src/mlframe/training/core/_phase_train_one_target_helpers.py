@@ -1,11 +1,9 @@
 """Per-target helpers carved out of ``mlframe.training.core._phase_train_one_target``.
 
-Holds ``_build_feature_selection_report`` and ``_maybe_run_feature_handling_apply`` --
-both module-level helpers used exclusively by ``_train_one_target``. Lifting
-them here keeps the parent below the 1k-line monolith threshold.
+Holds ``_build_feature_selection_report`` and ``_maybe_run_feature_handling_apply`` -- both module-level helpers used exclusively by ``_train_one_target``.
+Lifting them here keeps the parent below the 1k-line monolith threshold.
 
-Re-imported at the parent's module bottom so historical
-``from ._phase_train_one_target import _build_feature_selection_report`` /
+Re-imported at the parent's module bottom so historical ``from ._phase_train_one_target import _build_feature_selection_report`` /
 ``_maybe_run_feature_handling_apply`` resolves transparently.
 """
 from __future__ import annotations
@@ -101,23 +99,17 @@ def _build_feature_selection_report(
                                                 (None when the selector lacks a reason)
 
     Reads selector-specific attributes:
-      * MRMR: ``support_`` (integer index list into ``feature_names_in_``); no per-feature score is
-        exposed, so ``scores=None``. Reason: "kept" / "dropped".
-      * RFECV: ``feature_importances_`` is a ``{"<nfeatures>_<fold>": {feature: score}}`` dict; a feature's
-        score is the mean of its per-fold importance across every run it appears in. ``ranking_`` (when
-        present) gives the eliminated-order; we surface it as a per-feature reason
-        ("kept@rank=N" / "dropped@rank=N").
-      * BorutaShap: ``history_x_`` is a DataFrame of per-iteration shap importances (one row per
-        iteration, one column per feature); mean across rows is the canonical "average importance"
-        score. Reason: "accepted" / "rejected" / "tentative" via ``self.accepted`` / ``self.rejected``
-        / ``self.tentative`` (set when ``calculate_rejected_accepted_tentative`` ran).
+      * MRMR: ``support_`` (integer index list into ``feature_names_in_``); no per-feature score is exposed, so ``scores=None``. Reason: "kept" / "dropped".
+      * RFECV: ``feature_importances_`` is a ``{"<nfeatures>_<fold>": {feature: score}}`` dict; a feature's score is the mean of its per-fold importance across every
+        run it appears in. ``ranking_`` (when present) gives the eliminated-order; we surface it as a per-feature reason ("kept@rank=N" / "dropped@rank=N").
+      * BorutaShap: ``history_x_`` is a DataFrame of per-iteration shap importances (one row per iteration, one column per feature); mean across rows is the canonical
+        "average importance" score. Reason: "accepted" / "rejected" / "tentative" via ``self.accepted`` / ``self.rejected`` / ``self.tentative`` (set when
+        ``calculate_rejected_accepted_tentative`` ran).
 
-    Falls back to a minimal report (selector_name + kept/dropped only) if any attribute access fails;
-    a failed FS report must never abort the training run.
+    Falls back to a minimal report (selector_name + kept/dropped only) if any attribute access fails; a failed FS report must never abort the training run.
     """
-    # Lazy import: ``.._phase_train_one_target`` re-imports this module at its
-    # bottom for re-export -> any top-level ``from ._phase_train_one_target
-    # import ...`` here would create a hard import cycle.
+    # Lazy import: ``.._phase_train_one_target`` re-imports this module at its bottom for re-export -> any top-level ``from ._phase_train_one_target import ...`` here
+    # would create a hard import cycle.
     from ._phase_train_one_target import (
         _unwrap_selector,
         _selector_kind,
@@ -139,9 +131,8 @@ def _build_feature_selection_report(
 
     _mrmr_selection_report(_kind, _report, _all_in, kept_columns, selector)
 
-    # Registry-driven per-selector extraction (architecture: consume FeatureSelectorSpec.report_extract).
-    # Selectors registered with a ``report_extract`` (e.g. ShapProxiedFS) get their scores / reason map filled
-    # here without a hard-coded branch above, so adding a selector's report logic lives next to its spec. Only
+    # Registry-driven per-selector extraction (architecture: consume FeatureSelectorSpec.report_extract). Selectors registered with a ``report_extract`` (e.g.
+    # ShapProxiedFS) get their scores / reason map filled here without a hard-coded branch above, so adding a selector's report logic lives next to its spec. Only
     # fills fields the hard-coded branches left empty -- the built-in MRMR/RFECV/BorutaShap branches still win.
     _apply_registry_report_extract(_report, _kind, selector, kept_columns)
 
@@ -172,9 +163,8 @@ def _rfecv_ranking_reason(selector, _all_in, kept_columns, _report):
 
 def _boruta_selection_report(selector, _all_in, _report):
     """Attach the mean SHAP history scores and the accepted/rejected/tentative verdict reason of a BorutaShap selector."""
-    # ``history_x_`` columns map 1:1 to ``all_columns_``; the per-feature score is the mean
-    # historical SHAP importance across all Boruta iterations. ``accepted_`` / ``rejected_`` /
-    # ``tentative_`` carry the final per-feature verdicts.
+    # ``history_x_`` columns map 1:1 to ``all_columns_``; the per-feature score is the mean historical SHAP importance across all Boruta iterations. ``accepted_`` /
+    # ``rejected_`` / ``tentative_`` carry the final per-feature verdicts.
     try:
         _history = getattr(selector, "history_x_", None)
         if _history is not None and hasattr(_history, "mean"):
@@ -221,13 +211,10 @@ def _mrmr_selection_report(_kind, _report, _all_in, kept_columns, selector):
                 logger.debug("suppressed: %s", e)
                 pass
     elif _kind == "RFECV":
-        # ``feature_importances_`` is a dict keyed by "<nfeatures>_<fold>". Each value is a per-fold
-        # ``{feature_name: importance}`` map carrying the importance of every feature present in that
-        # fold's candidate subset (the real fitted-RFECV surface). A feature's score is the mean of its
-        # importance across every fold run it appears in -- early-eliminated features only appear in the
-        # wider-subset runs. Legacy callers/stubs supply ndarray-valued rows aligned to
-        # ``feature_names_in_``; both shapes are aggregated here. ``ranking_`` (when present) gives the
-        # per-feature elimination order surfaced as the reason below.
+        # ``feature_importances_`` is a dict keyed by "<nfeatures>_<fold>". Each value is a per-fold ``{feature_name: importance}`` map carrying the importance of every
+        # feature present in that fold's candidate subset (the real fitted-RFECV surface). A feature's score is the mean of its importance across every fold run it
+        # appears in -- early-eliminated features only appear in the wider-subset runs. Legacy callers/stubs supply ndarray-valued rows aligned to ``feature_names_in_``;
+        # both shapes are aggregated here. ``ranking_`` (when present) gives the per-feature elimination order surfaced as the reason below.
         _rfecv_importances_report(selector, _all_in, _report)
         _rfecv_ranking_reason(selector, _all_in, kept_columns, _report)
     elif _kind == "BorutaShap":
@@ -279,21 +266,17 @@ def _maybe_run_feature_handling_apply(
 ):
     """Run feature_handling_apply once per target when ctx carries a FeatureHandlingConfig; else no-op.
 
-    Returns the FeatureHandlingResult on success or None when disabled / failed. Fitted state is also
-    stashed under ctx.artifacts["feature_handling_fitted"][cur_target_name] so a future predict-side
-    wave can replay handlers without re-fitting. ctx.artifacts is the only ctx slot we may write to
-    here -- TrainingContext uses slots=True so adding a new attribute would AttributeError, and the
-    SCOPE constraint forbids touching _training_context.py in this wave.
+    Returns the FeatureHandlingResult on success or None when disabled / failed. Fitted state is also stashed under
+    ctx.artifacts["feature_handling_fitted"][cur_target_name] so a future predict-side wave can replay handlers without re-fitting. ctx.artifacts is the only ctx
+    slot we may write to here -- TrainingContext uses slots=True so adding a new attribute would AttributeError, and the SCOPE constraint forbids touching
+    _training_context.py in this wave.
 
     sample_weight (TRAINING_FEATURE_HANDLING_TARGETS-2): threaded straight through to
-    feature_handling_apply, which forwards it to the target-encoder handlers only
-    (LeakageSafeEncoder.fit_transform already supports weighted per-category means/OOF folds); other
-    handler kinds (text, cat-onehot/ordinal, custom) ignore it. None (default) is bit-identical to the
-    unweighted path.
+    feature_handling_apply, which forwards it to the target-encoder handlers only (LeakageSafeEncoder.fit_transform already supports weighted per-category means/OOF
+    folds); other handler kinds (text, cat-onehot/ordinal, custom) ignore it. None (default) is bit-identical to the unweighted path.
 
-    model_kind comes from ctx.sorted_mlframe_models[0] -- the first concrete kind drives FHC
-    validation; the resulting fitted state is model-agnostic for the handlers wired in v1 (TF-IDF,
-    target-encoder, custom), so one call seeds the FeatureCache for every model that follows.
+    model_kind comes from ctx.sorted_mlframe_models[0] -- the first concrete kind drives FHC validation; the resulting fitted state is model-agnostic for the
+    handlers wired in v1 (TF-IDF, target-encoder, custom), so one call seeds the FeatureCache for every model that follows.
     """
     fhc = getattr(ctx, "feature_handling_config", None)
     if fhc is None:
@@ -313,15 +296,11 @@ def _maybe_run_feature_handling_apply(
         return None
     model_kind = sorted_models[0]
 
-    # Propagate ctx.cat_features as the explicit candidate_cat_columns list. Without this
-    # the suite-internal call fell into feature_handling_apply's candidate_cat_columns=None
-    # branch which previously silently dropped EVERY target_mean / WoE handler the
-    # FHC was configured for (the by-dtype auto-detect now kicks in as a fallback, but
-    # the suite already knows the cat list via the convention in _phase_pandas_conversion_and_cat_prep (_phase_helpers.py)
-    # and should pass it explicitly so the FHC handler chain operates on exactly the same
-    # cat universe the rest of the suite uses). External direct callers of
-    # feature_handling_apply still benefit from the by-dtype auto-detect when they don't
-    # set their own candidate list.
+    # Propagate ctx.cat_features as the explicit candidate_cat_columns list. Without this the suite-internal call fell into feature_handling_apply's
+    # candidate_cat_columns=None branch which previously silently dropped EVERY target_mean / WoE handler the FHC was configured for (the by-dtype auto-detect now
+    # kicks in as a fallback, but the suite already knows the cat list via the convention in _phase_pandas_conversion_and_cat_prep (_phase_helpers.py) and should pass
+    # it explicitly so the FHC handler chain operates on exactly the same cat universe the rest of the suite uses). External direct callers of feature_handling_apply
+    # still benefit from the by-dtype auto-detect when they don't set their own candidate list.
     _cat_for_fhc = list(ctx.cat_features) if getattr(ctx, "cat_features", None) else None
     try:
         result = feature_handling_apply(
@@ -335,8 +314,7 @@ def _maybe_run_feature_handling_apply(
             sample_weight=sample_weight,
         )
     except ValueError as fhc_err:
-        # Surface configuration errors with the kwarg name so users grep the right place; chain so the
-        # original validation traceback is preserved.
+        # Surface configuration errors with the kwarg name so users grep the right place; chain so the original validation traceback is preserved.
         raise ValueError(f"feature_handling_config rejected for model_kind={model_kind!r} on target " f"{cur_target_name!r}: {fhc_err}") from fhc_err
     except Exception as fhc_err:
         logger.warning(
@@ -349,10 +327,7 @@ def _maybe_run_feature_handling_apply(
     fitted_store = ctx.artifacts.setdefault("feature_handling_fitted", {})
     fitted_store[cur_target_name] = result
 
-    # replaced "wave-N" placeholder TODO with concrete tracking
-    # comment. Phase F (CB embedding_features) and Phase G (TabularInputEncoder)
-    # downstream routing are tracked separately; the current call exists to seed
-    # the per-suite FeatureCache and exercise the validate_against_models guard so
-    # misconfig is caught at fit time. No action required in this code path; the
-    # `result.train/val/test` matrices are intentionally fit-and-stash-only here.
+    # replaced "wave-N" placeholder TODO with concrete tracking comment. Phase F (CB embedding_features) and Phase G (TabularInputEncoder) downstream routing are
+    # tracked separately; the current call exists to seed the per-suite FeatureCache and exercise the validate_against_models guard so misconfig is caught at fit
+    # time. No action required in this code path; the `result.train/val/test` matrices are intentionally fit-and-stash-only here.
     return result

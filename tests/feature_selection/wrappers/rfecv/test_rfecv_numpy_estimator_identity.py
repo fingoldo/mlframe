@@ -1,14 +1,11 @@
-"""perf regression guard (2026-06-05): RFECV now feeds the inner estimator a contiguous float64
-NUMPY mirror of the (all-numeric) DataFrame -- by integer column-position -- throughout elimination,
-CV scoring, and permutation-FI re-prediction, instead of re-handing pandas to ``estimator.fit/.predict``
-on every fold x refit x permutation re-prediction. That kills LightGBM's per-call ``_data_from_pandas``
-reconversion + the per-column dtype-validation storm (cProfile: ~47% of the scene 700x299 fit).
+"""perf regression guard (2026-06-05): RFECV now feeds the inner estimator a contiguous float64 NUMPY mirror of the (all-numeric) DataFrame -- by integer
+column-position -- throughout elimination, CV scoring, and permutation-FI re-prediction, instead of re-handing pandas to ``estimator.fit/.predict`` on every
+fold x refit x permutation re-prediction. That kills LightGBM's per-call ``_data_from_pandas`` reconversion + the per-column dtype-validation storm (cProfile:
+~47% of the scene 700x299 fit).
 
-This is PURE PLUMBING (numpy vs pandas to the estimator), no algorithm change, so it MUST be
-selection-IDENTICAL. The float64 mirror is bit-identical to pandas for the all-numeric case (float32
-would shift LightGBM's split points; verified separately). These tests A/B the numpy fast path against
-the historical pandas path on the SAME seeded fixture via the ``_force_pandas_estimator_path`` escape
-hatch and assert byte-for-byte identical selection.
+This is PURE PLUMBING (numpy vs pandas to the estimator), no algorithm change, so it MUST be selection-IDENTICAL. The float64 mirror is bit-identical to pandas
+for the all-numeric case (float32 would shift LightGBM's split points; verified separately). These tests A/B the numpy fast path against the historical pandas
+path on the SAME seeded fixture via the ``_force_pandas_estimator_path`` escape hatch and assert byte-for-byte identical selection.
 """
 
 from __future__ import annotations
@@ -95,8 +92,7 @@ def test_numpy_path_actually_engaged():
 
 
 def test_object_column_falls_back_to_pandas():
-    """An object/category column disqualifies the all-numeric fast path; RFECV must still fit
-    (the historical pandas path) and select features without raising."""
+    """An object/category column disqualifies the all-numeric fast path; RFECV must still fit (the historical pandas path) and select features without raising."""
     X, y = _synthetic_frame(seed=0, n=300, p=12)
     X = X.copy()
     X["cat_col"] = pd.Series(np.where(np.arange(len(X)) % 2 == 0, "a", "b")).astype("category")

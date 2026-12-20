@@ -1,11 +1,9 @@
 """An unbiased figure for the chosen subset: a report-only slice carved off the revalidation holdout.
 
-Every candidate subset is scored on the same holdout and the winner is the minimum over them, so the winner's
-``honest_loss`` is the most favourable draw of a noisy estimate - fine for ranking, optimistic as a number. With
-``report_holdout_fraction > 0`` that share of the holdout rows is set aside before any candidate sees them; after
-selection the final subset is refitted on the search rows and scored once on the slice, reported as
-``shap_proxy_report_["report_holdout"]``. Selection then runs on fewer holdout rows, which is the trade the default
-records (see ``ShapProxiedFS.report_holdout_fraction``).
+Every candidate subset is scored on the same holdout and the winner is the minimum over them, so the winner's ``honest_loss`` is the most favourable draw of a
+noisy estimate - fine for ranking, optimistic as a number. With ``report_holdout_fraction > 0`` that share of the holdout rows is set aside before any candidate
+sees them; after selection the final subset is refitted on the search rows and scored once on the slice, reported as ``shap_proxy_report_["report_holdout"]``.
+Selection then runs on fewer holdout rows, which is the trade the default records (see ``ShapProxiedFS.report_holdout_fraction``).
 """
 
 from __future__ import annotations

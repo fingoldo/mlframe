@@ -1,8 +1,7 @@
 """E-P1.4: smoke-import tests for thin-coverage modules.
 
-Pure import-time checks - confirms the modules load on a stock dev env and
-expose the public symbols other code reaches for. Failures here flag a
-regression before any feature test touches them.
+Pure import-time checks - confirms the modules load on a stock dev env and expose the public symbols other code reaches for. Failures here flag a regression
+before any feature test touches them.
 """
 
 from __future__ import annotations

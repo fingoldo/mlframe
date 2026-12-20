@@ -1,32 +1,25 @@
 """Wave 61 (2026-05-20): mixed-type comparison TypeError.
 
-Audit class: < / > / sorted() / min / max on values whose types might mix
-(str vs int, None vs float, object-dtype label set). Python 3 raises
+Audit class: < / > / sorted() / min / max on values whose types might mix (str vs int, None vs float, object-dtype label set). Python 3 raises
 TypeError: '<' not supported between instances of '<type-a>' and '<type-b>'
 that downstream broad-except blocks then mask as something unrelated.
 
 2 P1 + 3 P2 fixes applied via uniform "str-key fallback" pattern:
 
   P1:
-    1. training/feature_handling/fingerprint.py:302 (compute_content_fingerprint)
-       sorted(cols) failed on heterogeneous pandas column labels
-       ([0, "a", 1] from stitched join/pivot). Now sorted(cols, key=str).
+    1. training/feature_handling/fingerprint.py:302 (compute_content_fingerprint) sorted(cols) failed on heterogeneous pandas column labels ([0, "a", 1] from
+       stitched join/pivot). Now sorted(cols, key=str).
 
-    2. training/core/_phase_polars_fixes.py:207 (union sort for Enum dtype)
-       sorted(union) raised TypeError when "__MISSING__" sentinel was added
-       to an int-encoded categorical's value set; the broad except swallowed
-       it, cat-alignment was silently skipped, then XGB/CB crashed later
-       with a misleading "unseen category" error. Now sorted(union, key=str).
+    2. training/core/_phase_polars_fixes.py:207 (union sort for Enum dtype) sorted(union) raised TypeError when "__MISSING__" sentinel was added to an int-encoded
+       categorical's value set; the broad except swallowed it, cat-alignment was silently skipped, then XGB/CB crashed later with a misleading "unseen category" error.
+       Now sorted(union, key=str).
 
   P2 (defensive -- works today on homogeneous inputs but lacks dtype guard):
-    3. training/neural/base.py:320 (classes_ from y.unique())
-       np.sort for numeric dtype + str-key fallback for object dtype.
+    3. training/neural/base.py:320 (classes_ from y.unique()) np.sort for numeric dtype + str-key fallback for object dtype.
 
-    4. estimators/custom.py:558,560 (FeatureSelector.classes_)
-       Same pattern.
+    4. estimators/custom.py:558,560 (FeatureSelector.classes_) Same pattern.
 
-    5. models/optimization.py:308,311 (sampled_inputs sort)
-       str-key fallback on user-seeded inputs that may be heterogeneous.
+    5. models/optimization.py:308,311 (sampled_inputs sort) str-key fallback on user-seeded inputs that may be heterogeneous.
 """
 
 from __future__ import annotations
@@ -83,7 +76,7 @@ def test_polars_fixes_union_sort_uses_str_key() -> None:
     assert result.train_df_polars.schema["c"] == pl.Enum(expected)
     assert result.val_df_polars.schema["c"] == pl.Enum(expected)
     assert result.train_df_polars["c"].to_list() == ["b", "a", "__MISSING__", "b"]
-    assert result.enum_domains["c"] == ["a", "b", "z"]
+    assert result.enum_domains["c"] == expected  # the exported snapshot is the domain the cast landed on, sentinel included
 
 
 def test_neural_base_classes_sort_dtype_aware() -> None:
@@ -179,9 +172,8 @@ def test_sorted_with_str_key_handles_heterogeneous_input() -> None:
 def test_str_key_sort_idempotent_on_homogeneous_input() -> None:
     """The fix should not change order on already-homogeneous input."""
     # Numeric -> str("0") < str("1") < str("10") < str("2") -- lexicographic
-    # NB: this is the expected behaviour change; downstream code must NOT
-    # assume numeric order. fingerprint.py only needs DETERMINISTIC order,
-    # not numeric order, so this is acceptable.
+    # NB: this is the expected behaviour change; downstream code must NOT assume numeric order. fingerprint.py only needs DETERMINISTIC order, not numeric order, so
+    # this is acceptable.
     cols = [0, 1, 10, 2]
     out = sorted(cols, key=str)
     # Lexicographic: '0', '1', '10', '2'

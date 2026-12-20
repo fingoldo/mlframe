@@ -1,13 +1,11 @@
 """FS_BORUTA_ROOT-1 (2026-08-05 audit): ``TentativeRoughFix`` must exclude the phantom row-0 initializer
 from ``self.history_x`` before computing the tentative-vs-shadow median comparison.
 
-``create_importance_history`` seeds ``self.history_x = np.zeros(self.ncols)`` (a single all-zero row)
-BEFORE the trial loop runs; each trial then ``np.vstack``s its real per-trial z-scored importances onto it,
-so ``self.history_x`` ends up with N+1 rows for N trials -- row 0 is not a real trial. ``_io_plot.py``'s
-``results_to_csv``/plot already strip this phantom row via ``.iloc[1:]``, but ``TentativeRoughFix`` read
-``self.history_x`` directly, splicing a literal 0.0 into both the tentative feature's and the shadow's
-median -- since importances are z-scored (normalize=True, the default) around 0, this measurably biases
-the medians toward 0 and can flip the accept/reject decision.
+``create_importance_history`` seeds ``self.history_x = np.zeros(self.ncols)`` (a single all-zero row) BEFORE the trial loop runs; each trial then ``np.vstack``s
+its real per-trial z-scored importances onto it, so ``self.history_x`` ends up with N+1 rows for N trials -- row 0 is not a real trial. ``_io_plot.py``'s
+``results_to_csv``/plot already strip this phantom row via ``.iloc[1:]``, but ``TentativeRoughFix`` read ``self.history_x`` directly, splicing a literal 0.0
+into both the tentative feature's and the shadow's median -- since importances are z-scored (normalize=True, the default) around 0, this measurably biases the
+medians toward 0 and can flip the accept/reject decision.
 """
 
 from __future__ import annotations
@@ -36,9 +34,8 @@ def test_tentative_rough_fix_excludes_phantom_row0_from_median():
     """Row 0 (phantom zero-init) must not participate in the tentative-vs-shadow median comparison.
 
     Fixture: a 2-real-trial history where including the phantom row-0 flips the accept/reject decision
-    relative to excluding it -- median(f1[1:])=median([0.05,0.5])=0.275 > median(Max_Shadow[1:])=
-    median([0.1,0.2])=0.15 -> ACCEPT (correct); median(f1)=median([0,0.05,0.5])=0.05 <
-    median(Max_Shadow)=median([0,0.1,0.2])=0.1 -> REJECT (the pre-fix, phantom-row-biased outcome).
+    relative to excluding it -- median(f1[1:])=median([0.05,0.5])=0.275 > median(Max_Shadow[1:])= median([0.1,0.2])=0.15 -> ACCEPT (correct);
+    median(f1)=median([0,0.05,0.5])=0.05 < median(Max_Shadow)=median([0,0.1,0.2])=0.1 -> REJECT (the pre-fix, phantom-row-biased outcome).
     """
     from mlframe.feature_selection.boruta_shap import BorutaShap
 

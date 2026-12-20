@@ -1,29 +1,20 @@
 """biz_value: per-operand MEDIAN-GATE recovery through the unary/binary pair path.
 
-Companion to ``test_biz_value_mrmr_pair_prewarp.py``. That file pins the
-per-operand learned 1-D PRE-WARP that recovers a WITHIN-operand non-monotone
-distortion (``a**3-2a``). This file pins the 2026-06-04 capability that gives the
-elementary unary/binary path a per-operand MEDIAN GATE
-(``fe_gate_med_enable=True``).
+Companion to ``test_biz_value_mrmr_pair_prewarp.py``. That file pins the per-operand learned 1-D PRE-WARP that recovers a WITHIN-operand non-monotone distortion
+(``a**3-2a``). This file pins the 2026-06-04 capability that gives the elementary unary/binary path a per-operand MEDIAN GATE (``fe_gate_med_enable=True``).
 
-The new ``gate_med`` pseudo-unary is ``gate_med(x) = (x > train_median_x).astype(float)``
--- a STATEFUL pseudo-unary whose only fitted state is ONE float (the TRAIN median
-of the operand). Combined with the existing ``mul`` binary it expresses the
-median-gated operators a bilinear product CANNOT (the signal is non-product /
-conditional):
+The new ``gate_med`` pseudo-unary is ``gate_med(x) = (x > train_median_x).astype(float)`` -- a STATEFUL pseudo-unary whose only fitted state is ONE float (the
+TRAIN median of the operand). Combined with the existing ``mul`` binary it expresses the median-gated operators a bilinear product CANNOT (the signal is
+non-product / conditional):
 * ``y = (a > median_a) * b``                  -> ``mul(gate_med(a), b)``
 * ``y = (a > median_a) & (b > median_b)``     -> ``mul(gate_med(a), gate_med(b))``
 
-Unlike a fixed threshold-0 gate, the median ADAPTS the split to each operand's
-distribution, so it recovers the gate on SHIFTED / SKEWED operands (median far
-from 0) where threshold-0 is useless. Measured (external skew bench, multi-seed
-downstream-AUC d_mean vs raw): gated_med +0.0355 / thr_and_med +0.0435, beating
+Unlike a fixed threshold-0 gate, the median ADAPTS the split to each operand's distribution, so it recovers the gate on SHIFTED / SKEWED operands (median far
+from 0) where threshold-0 is useless. Measured (external skew bench, multi-seed downstream-AUC d_mean vs raw): gated_med +0.0355 / thr_and_med +0.0435, beating
 plain products (+0.022/+0.020) and threshold-0 gates (+0.009/+0.0001).
 
-The median cannot overfit (it is a single order statistic), so -- unlike the
-prewarp -- NO held-out validation is needed; the gate competes on equal footing
-in the per-pair MI sweep and wins only where the conditional form genuinely beats
-the library. The fitted median is stored in the EngineeredRecipe for leak-safe,
+The median cannot overfit (it is a single order statistic), so -- unlike the prewarp -- NO held-out validation is needed; the gate competes on equal footing in
+the per-pair MI sweep and wins only where the conditional form genuinely beats the library. The fitted median is stored in the EngineeredRecipe for leak-safe,
 y-free closed-form replay at transform() time.
 
 Falsifiable pins (all measured n=4000):
@@ -31,14 +22,10 @@ Falsifiable pins (all measured n=4000):
   involves ``gate_med``; WITHOUT it the elementary library cannot (bilinear
   product is the best it can do, much lower corr) -- gate_med is the lever.
 * Downstream Ridge R^2 lifts materially over the all-raw baseline with the gate.
-* Replay: ``transform()`` on held-out rows reproduces the engineered column
-  deterministically from X + the STORED TRAIN median alone (no y), and is
-  bit-identical to a leak-safe direct recipe-apply. A leaky test-median recompute
-  would differ -> confirms the stored-median replay is the leak-safe path.
-* NEGATIVE control: on a target INDEPENDENT of (a, b) the gate engineers no
-  gate_med feature (ON == OFF -> no fabricated signal).
-* Default fits are UNCHANGED: ``fe_gate_med_enable`` defaults to False, so a
-  default MRMR never registers the pseudo-unary (no gate_med in feature names).
+* Replay: ``transform()`` on held-out rows reproduces the engineered column deterministically from X + the STORED TRAIN median alone (no y), and is
+  bit-identical to a leak-safe direct recipe-apply. A leaky test-median recompute would differ -> confirms the stored-median replay is the leak-safe path.
+* NEGATIVE control: on a target INDEPENDENT of (a, b) the gate engineers no gate_med feature (ON == OFF -> no fabricated signal).
+* Default fits are UNCHANGED: ``fe_gate_med_enable`` defaults to False, so a default MRMR never registers the pseudo-unary (no gate_med in feature names).
 """
 
 from __future__ import annotations
@@ -60,22 +47,16 @@ _LEAN = dict(dcd_enable=False, build_friend_graph=False, cluster_aggregate_enabl
 # ---------------------------------------------------------------------------
 # Fixtures (distinct seeds; the process-wide fit cache is cleared per fit).
 #
-# Primary bed: the CONJUNCTION ``y = (a > median_a) & (b > median_b)`` on SKEWED
-# operands (``a`` lognormal -> median ~1, heavy right tail; ``b`` shifted ->
-# median ~2). Both operand MARGINALS are weak (each alone barely predicts y) but
-# the JOINT is strong, so the raw ``(a, b)`` pair clears the FE prospectivity
-# gate and reaches the unary/binary pair search (where gate_med lives). Because
-# the operands are skewed, NO fixed threshold the elementary library can express
-# (rint / sign / threshold-0) matches the adaptive median split -- so WITHOUT the
-# gate the elementary library engineers nothing, making this a clean single-knob
-# A/B on ``fe_gate_med_enable``. (The ``(a>med)*b`` product bed is unsuitable for
-# the *pair* path: ``b``'s marginal MI is strong, so the pair does not clear the
+# Primary bed: the CONJUNCTION ``y = (a > median_a) & (b > median_b)`` on SKEWED operands (``a`` lognormal -> median ~1, heavy right tail; ``b`` shifted -> median
+# ~2). Both operand MARGINALS are weak (each alone barely predicts y) but the JOINT is strong, so the raw ``(a, b)`` pair clears the FE prospectivity gate and
+# reaches the unary/binary pair search (where gate_med lives). Because the operands are skewed, NO fixed threshold the elementary library can express (rint / sign
+# / threshold-0) matches the adaptive median split -- so WITHOUT the gate the elementary library engineers nothing, making this a clean single-knob A/B on
+# ``fe_gate_med_enable``. (The ``(a>med)*b`` product bed is unsuitable for the *pair* path: ``b``'s marginal MI is strong, so the pair does not clear the
 # prospectivity gate -- ``b`` is captured by the univariate path instead.)
 # ---------------------------------------------------------------------------
 def _make_and_skew(seed: int = 707, n: int = N):
-    """y = (a > median_a) & (b > median_b); a lognormal (median ~1), b shifted
-    (median ~2). Weak marginals, strong joint, skewed operands -> the median gate
-    is the only representation the unary/binary path can use to recover it."""
+    """y = (a > median_a) & (b > median_b); a lognormal (median ~1), b shifted (median ~2). Weak marginals, strong joint, skewed operands -> the median gate is the
+    only representation the unary/binary path can use to recover it."""
     rng = np.random.default_rng(seed)
     a = np.exp(0.7 * rng.normal(size=n))  # lognormal: median ~1, heavy tail
     b = rng.normal(size=n) + 2.0  # shifted: median ~2
@@ -103,20 +84,14 @@ def _make_noise(seed: int = 404, n: int = N):
 # Makers / helpers.
 # ---------------------------------------------------------------------------
 def _unb(gate_med: bool):
-    """UNB pair path with the orthogonal-poly / hybrid / prewarp AND the
-    default-on univariate basis / fourier paths DISABLED, so the ONLY engineering
-    lever under test is the elementary unary/binary pair search with or without
-    the per-operand median gate. (The univariate paths would otherwise shadow the
-    pair feature on single-column-dominant beds; here they are silenced so the
-    A/B isolates gate_med.)
+    """UNB pair path with the orthogonal-poly / hybrid / prewarp AND the default-on univariate basis / fourier paths DISABLED, so the ONLY engineering lever under test
+    is the elementary unary/binary pair search with or without the per-operand median gate. (The univariate paths would otherwise shadow the pair feature on
+    single-column-dominant beds; here they are silenced so the A/B isolates gate_med.)
 
-    ``fe_conditional_gate_enable`` is ALSO disabled here: it is an independent,
-    default-ON FE family that recovers the SAME ``(a>med_a)&(b>med_b)`` conjunction
-    via its own ``gate_mask__a__b`` feature at a near-identical target MI (measured
-    0.1047 vs gate_med's 0.1045). Left on, that duplicate out-competes the gate_med
-    pseudo-unary by a hair in the final greedy MRMR selection and shadows it from the
-    support -- exactly the shadowing reason the univariate paths above are silenced.
-    Disabling it keeps this a clean single-knob A/B on ``fe_gate_med_enable``."""
+    ``fe_conditional_gate_enable`` is ALSO disabled here: it is an independent, default-ON FE family that recovers the SAME ``(a>med_a)&(b>med_b)`` conjunction via
+    its own ``gate_mask__a__b`` feature at a near-identical target MI (measured 0.1047 vs gate_med's 0.1045). Left on, that duplicate out-competes the gate_med
+    pseudo-unary by a hair in the final greedy MRMR selection and shadows it from the support -- exactly the shadowing reason the univariate paths above are
+    silenced. Disabling it keeps this a clean single-knob A/B on ``fe_gate_med_enable``."""
     return MRMR(
         verbose=0,
         n_jobs=1,
@@ -184,10 +159,8 @@ def _ridge_r2(X, y):
 # UNIT: the gate_med pseudo-unary fit/store/replay primitive.
 # ---------------------------------------------------------------------------
 def test_gate_med_apply_is_train_median_gate_and_leak_safe():
-    """``_gate_med_apply`` is the closed-form ``(x > stored_median)`` gate. It is
-    a pure function of x + the stored TRAIN median, so replay on TEST data uses
-    the TRAIN median (leak-safe), NOT a test-recomputed one. A leaky recompute
-    would flip the gate on rows straddling the (shifted) test median."""
+    """``_gate_med_apply`` is the closed-form ``(x > stored_median)`` gate. It is a pure function of x + the stored TRAIN median, so replay on TEST data uses the TRAIN
+    median (leak-safe), NOT a test-recomputed one. A leaky recompute would flip the gate on rows straddling the (shifted) test median."""
     from mlframe.feature_selection.filters._feature_engineering_pairs import _gate_med_apply
 
     rng = np.random.default_rng(0)
@@ -200,8 +173,7 @@ def test_gate_med_apply_is_train_median_gate_and_leak_safe():
     # bit-identical replay (same x, same stored median).
     np.testing.assert_array_equal(_gate_med_apply(a_tr, med_tr), gated_tr)
 
-    # Leak-safe vs leaky: stored TRAIN median replayed on TEST differs from a
-    # (wrong) test-recomputed median on the rows between the two medians.
+    # Leak-safe vs leaky: stored TRAIN median replayed on TEST differs from a (wrong) test-recomputed median on the rows between the two medians.
     med_te_wrong = float(np.median(a_te))
     n_diff = int(np.sum(_gate_med_apply(a_te, med_tr) != _gate_med_apply(a_te, med_te_wrong)))
     assert n_diff > 0, "train vs test median produce identical gates -- the leak-safety distinction is untestable on this fixture (medians coincide)"
@@ -211,9 +183,8 @@ def test_gate_med_apply_is_train_median_gate_and_leak_safe():
 # RECOVERY: the gated_med bed through the unary/binary path WITH gate_med.
 # ---------------------------------------------------------------------------
 def test_gated_med_unary_binary_recovers_with_gate():
-    """The per-operand median gate lets the elementary unary/binary path engineer
-    a feature correlated with the true conjunction ``(a>median_a)&(b>median_b)``
-    signal. The recovery is attributable to the ``gate_med`` pseudo-unary
+    """The per-operand median gate lets the elementary unary/binary path engineer a feature correlated with the true conjunction ``(a>median_a)&(b>median_b)`` signal.
+    The recovery is attributable to the ``gate_med`` pseudo-unary
     (measured engineered |corr| ~0.62 on the skewed AND bed)."""
     df, y, true = _make_and_skew()
     fs = _fit(lambda: _unb(gate_med=True), df, y)
@@ -231,13 +202,11 @@ def test_gate_med_recovers_skewed_conjunction_via_the_median_gate():
     """gate_med ON recovers the SKEWED conjunction via the per-operand median gate (high |corr|).
 
     HISTORY (2026-06-04 merge): this was originally a UNIQUENESS proof -- the no-gate control was expected to FAIL
-    on the skewed conjunction (no fixed threshold the elementary library expresses matches the adaptive median
-    split). A CONCURRENT FE change landed on master in the same window -- the marginal-uplift alternative acceptance
-    (``_FE_MARGINAL_UPLIFT_MIN_RATIO`` in _feature_engineering_pairs.py) -- which independently relaxes acceptance
-    enough that the elementary library now ALSO recovers the skewed conjunction via a different algebraic form
-    (e.g. ``min(qubed(a), log(b))``). So gate_med is no longer the UNIQUE lever; it remains a VALID, direct,
-    distribution-ADAPTIVE one. The positive mechanism proof (recovery is attributable to a ``gate_med`` feature)
-    is covered by the test above; here we assert the median-gate path recovers the skewed conjunction at all."""
+    on the skewed conjunction (no fixed threshold the elementary library expresses matches the adaptive median split). A CONCURRENT FE change landed on master in
+    the same window -- the marginal-uplift alternative acceptance (``_FE_MARGINAL_UPLIFT_MIN_RATIO`` in _feature_engineering_pairs.py) -- which independently
+    relaxes acceptance enough that the elementary library now ALSO recovers the skewed conjunction via a different algebraic form (e.g. ``min(qubed(a), log(b))``).
+    So gate_med is no longer the UNIQUE lever; it remains a VALID, direct, distribution-ADAPTIVE one. The positive mechanism proof (recovery is attributable to a
+    ``gate_med`` feature) is covered by the test above; here we assert the median-gate path recovers the skewed conjunction at all."""
     df, y, true = _make_and_skew()
     fs_on = _fit(lambda: _unb(gate_med=True), df, y)
     _n_on, corr_on = _best_engineered_corr(fs_on, df, true)
@@ -247,9 +216,8 @@ def test_gate_med_recovers_skewed_conjunction_via_the_median_gate():
 
 
 def test_gated_med_downstream_score_recovers_with_gate():
-    """END-TO-END: the gate selection lifts downstream 5-fold Ridge R^2 over the
-    all-raw baseline (raw cannot linearly express the conjunction of two skewed
-    operands). The no-gate control stays stuck near the raw baseline."""
+    """END-TO-END: the gate selection lifts downstream 5-fold Ridge R^2 over the all-raw baseline (raw cannot linearly express the conjunction of two skewed operands).
+    The no-gate control stays stuck near the raw baseline."""
     df, y, _true = _make_and_skew()
     raw_r2 = _ridge_r2(df.values, y)
     fs_on = _fit(lambda: _unb(gate_med=True), df, y)
@@ -259,22 +227,18 @@ def test_gated_med_downstream_score_recovers_with_gate():
         f"baseline {raw_r2:.3f}; the engineered feature did not deliver a "
         f"predictive lift"
     )
-    # NOTE (2026-06-04 merge): the gate ON path delivers a clear lift over the all-raw baseline (asserted above) --
-    # that is gate_med's value. We do NOT assert ON > OFF here: a concurrent FE change (the marginal-uplift
-    # alternative acceptance) independently lets the no-gate path recover this particular skewed conjunction via a
-    # different algebraic form (e.g. min(qubed(a),log(b))), so on THIS fixture OFF is competitive (sometimes higher).
-    # gate_med's measured net win is on the skew bench (+0.0355/+0.0435 over products); the load-bearing assertions
-    # are the standalone lift above + the leak-safe gate_med recovery in the other tests.
+    # NOTE (2026-06-04 merge): the gate ON path delivers a clear lift over the all-raw baseline (asserted above) -- that is gate_med's value. We do NOT assert ON >
+    # OFF here: a concurrent FE change (the marginal-uplift alternative acceptance) independently lets the no-gate path recover this particular skewed conjunction via
+    # a different algebraic form (e.g. min(qubed(a),log(b))), so on THIS fixture OFF is competitive (sometimes higher). gate_med's measured net win is on the skew
+    # bench (+0.0355/+0.0435 over products); the load-bearing assertions are the standalone lift above + the leak-safe gate_med recovery in the other tests.
 
 
 # ---------------------------------------------------------------------------
 # NEGATIVE control: the gate must not fabricate signal on noise.
 # ---------------------------------------------------------------------------
 def test_noise_control_gate_med_engineers_nothing():
-    """REGRESSION GUARD: on a target INDEPENDENT of (a, b) the unary/binary path
-    WITH the gate must engineer NO gate_med feature -- the gate always produces
-    SOME 0/1 column, but its engineered MI cannot clear the prevalence gate on
-    noise. ON and OFF must both be empty of gate_med columns."""
+    """REGRESSION GUARD: on a target INDEPENDENT of (a, b) the unary/binary path WITH the gate must engineer NO gate_med feature -- the gate always produces SOME 0/1
+    column, but its engineered MI cannot clear the prevalence gate on noise. ON and OFF must both be empty of gate_med columns."""
     df, y, _ = _make_noise()
     fs_on = _fit(lambda: _unb(gate_med=True), df, y)
     eng_on = _eng_names(fs_on)
@@ -288,16 +252,13 @@ def test_noise_control_gate_med_engineers_nothing():
 
 
 # ---------------------------------------------------------------------------
-# DEFAULT-UNCHANGED: the opt-in flag defaults OFF, so a default MRMR never
-# registers the gate_med pseudo-unary.
+# DEFAULT: since 826abd493 (2026-11-09) every fe_*_enable family except the GBM seeder and the alternate hybrid-orth scorers defaults ON, gate_med included.
 # ---------------------------------------------------------------------------
 def test_default_mrmr_does_not_register_gate_med():
-    """``fe_gate_med_enable`` defaults to False, so a vanilla MRMR (and the OFF
-    arm of the A/B) never engineers a gate_med column -- the default fit path is
-    byte-unchanged by this feature."""
-    assert (
-        MRMR(verbose=0).fe_gate_med_enable is False
-    ), "fe_gate_med_enable must default to False (opt-in); the median gate must not tax the default minimal path"
+    """``fe_gate_med_enable`` defaults to True (the all-families-on default of 826abd493) and an explicit False turns it off,
+    which is what the OFF arm of the A/B relies on."""
+    assert MRMR(verbose=0).fe_gate_med_enable is True, "fe_gate_med_enable must follow the all-families-on default"
+    assert MRMR(verbose=0, fe_gate_med_enable=False).fe_gate_med_enable is False
     df, y, _ = _make_and_skew()
     fs_off = _fit(lambda: _unb(gate_med=False), df, y)
     gate_cols = [nm for nm in _eng_names(fs_off) if "gate_med" in nm]
@@ -305,16 +266,12 @@ def test_default_mrmr_does_not_register_gate_med():
 
 
 # ---------------------------------------------------------------------------
-# Replay determinism + leak-safety: transform() on held-out rows reproduces the
-# column from X + the STORED TRAIN median alone (no y).
+# Replay determinism + leak-safety: transform() on held-out rows reproduces the column from X + the STORED TRAIN median alone (no y).
 # ---------------------------------------------------------------------------
 def test_gate_med_recipe_replay_is_deterministic_and_leak_free():
-    """The gate_med engineered column replays deterministically at transform()
-    time from X + the stored TRAIN median: re-transforming the SAME held-out rows
-    twice is identical, and the held-out engineered values match the recipe
-    applied directly to the same rows (no y consulted -- the fitted median lives
-    in the EngineeredRecipe.extra). A held-out fixture from the SAME distribution
-    exercises the leak-safe stored-median path (test median != train median)."""
+    """The gate_med engineered column replays deterministically at transform() time from X + the stored TRAIN median: re-transforming the SAME held-out rows twice is
+    identical, and the held-out engineered values match the recipe applied directly to the same rows (no y consulted -- the fitted median lives in the
+    EngineeredRecipe.extra). A held-out fixture from the SAME distribution exercises the leak-safe stored-median path (test median != train median)."""
     df, y, _true = _make_and_skew()
     fs = _fit(lambda: _unb(gate_med=True), df, y)
     eng = [nm for nm in _eng_names(fs) if "gate_med" in nm]
@@ -331,8 +288,7 @@ def test_gate_med_recipe_replay_is_deterministic_and_leak_free():
         col = Xt1[:, i]
         assert np.isfinite(col).all(), f"replayed '{names[i]}' has non-finite values"
 
-    # Direct recipe-apply parity: the stored recipe reproduces the same column,
-    # and the recipe carries the TRAIN median (not a test-recomputed one).
+    # Direct recipe-apply parity: the stored recipe reproduces the same column, and the recipe carries the TRAIN median (not a test-recomputed one).
     from mlframe.feature_selection.filters.engineered_recipes import apply_recipe
 
     recipes = {r.name: r for r in fs._engineered_recipes_}
@@ -349,8 +305,7 @@ def test_gate_med_recipe_replay_is_deterministic_and_leak_free():
         r = abs(float(np.corrcoef(direct, Xt1[:, i])[0, 1]))
         assert r > 0.999, f"recipe-apply replay of '{nm}' diverges from transform() output (|corr|={r:.4f}); replay is not deterministic / leak-free"
 
-    # The stored median is the TRAIN median, not the held-out test median: prove
-    # leak-safety by showing a test-recomputed gate would differ on some rows.
+    # The stored median is the TRAIN median, not the held-out test median: prove leak-safety by showing a test-recomputed gate would differ on some rows.
     from mlframe.feature_selection.filters._feature_engineering_pairs import _gate_med_apply
 
     rec0 = recipes[eng[0]]

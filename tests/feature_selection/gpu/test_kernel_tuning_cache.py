@@ -2,10 +2,8 @@
 
 Targets:
 * A1: ``_measure_single_region`` unit test.
-* A2/D2/D3: streamed variant uses N>=2 streams + per-stream RNG independence
-  (proxy: stack trace + monkeypatch counter).
-* A3/A4: ``_FALLBACK_BY_CC`` returns the right entry for cc 7/8/9 under
-  mocked ``gpu_capability_summary``.
+* A2/D2/D3: streamed variant uses N>=2 streams + per-stream RNG independence (proxy: stack trace + monkeypatch counter).
+* A3/A4: ``_FALLBACK_BY_CC`` returns the right entry for cc 7/8/9 under mocked ``gpu_capability_summary``.
 * A5: ``ensure_joint_hist_tuning`` post-sweep JSON shape.
 * A7: new RawKernel attributes wired by ``_ensure_kernels_inited``.
 
@@ -25,9 +23,8 @@ cp = pytest.importorskip("cupy")
 
 @pytest.fixture(autouse=True)
 def _reset_cc_major_memo():
-    """``dispatch._cached_cc_major`` memoises the probed cc_major for the process lifetime (it's immutable
-    on a real run). Reset it around each test so a test that mocks a specific cc_major isn't shadowed by a
-    real cc cached by an earlier test (which now happens once the GPU actually works)."""
+    """``dispatch._cached_cc_major`` memoises the probed cc_major for the process lifetime (it's immutable on a real run). Reset it around each test so a test that
+    mocks a specific cc_major isn't shadowed by a real cc cached by an earlier test (which now happens once the GPU actually works)."""
     from mlframe.feature_selection._benchmarks.kernel_tuning_cache import dispatch
 
     saved = dispatch._CC_MAJOR_CACHE
@@ -55,8 +52,7 @@ pytestmark = [pytest.mark.gpu, pytest.mark.skipif(not _need_cuda(), reason="no C
 
 
 def test_measure_single_region_returns_well_formed_dict():
-    """The new online-relearn helper must return a dict with all the
-    expected axis_max keys, kernel_variant, block_size, and wall_ms."""
+    """The new online-relearn helper must return a dict with all the expected axis_max keys, kernel_variant, block_size, and wall_ms."""
     from mlframe.feature_selection._benchmarks.kernel_tuning_cache import auto_tune as at
 
     region = at._measure_single_region(
@@ -159,8 +155,7 @@ def test_hw_aware_fallback_routes_per_cc_major(cc_major, expected_block_size):
 
 
 def test_hw_aware_fallback_large_joint_routes_to_global():
-    """At joint_size > _SHARED_HIST_MAX_JOINT_FALLBACK the fallback prefers
-    the global kernel regardless of cc_major."""
+    """At joint_size > _SHARED_HIST_MAX_JOINT_FALLBACK the fallback prefers the global kernel regardless of cc_major."""
     from mlframe.feature_selection._benchmarks.kernel_tuning_cache import dispatch
 
     with mock.patch.object(dispatch, "_get_cache", return_value=False):
@@ -178,9 +173,8 @@ def test_hw_aware_fallback_large_joint_routes_to_global():
 
 
 def test_ensure_joint_hist_tuning_saves_expected_schema(tmp_path, monkeypatch):
-    """After ``ensure_joint_hist_tuning(force=True)`` the on-disk cache
-    JSON must contain a ``joint_hist_batched`` kernel entry with the
-    expected axes + region keys."""
+    """After ``ensure_joint_hist_tuning(force=True)`` the on-disk cache JSON must contain a ``joint_hist_batched`` kernel entry with the expected axes + region
+    keys."""
 
     monkeypatch.setenv("PYUTILZ_KERNEL_CACHE_DIR", str(tmp_path))
     # tests/conftest.py disables sweeps session-wide; this test exists to exercise the sweep and its persistence.
@@ -188,12 +182,9 @@ def test_ensure_joint_hist_tuning_saves_expected_schema(tmp_path, monkeypatch):
     from pyutilz.performance.kernel_tuning.cache import hw_fingerprint
 
     hw_fingerprint.cache_clear()
-    # The mlframe-side singleton in ``_kernel_tuning._CACHE_SINGLETON`` is
-    # built lazily from the env var seen at the time of FIRST call. Earlier
-    # tests in the same session may have built it under a different
-    # PYUTILZ_KERNEL_CACHE_DIR, leaving stale paths so this test's tmp_path
-    # never receives the persisted JSON. Reset the singleton so the next
-    # ``_shared_cache()`` call picks up THIS test's env var.
+    # The mlframe-side singleton in ``_kernel_tuning._CACHE_SINGLETON`` is built lazily from the env var seen at the time of FIRST call. Earlier tests in the same
+    # session may have built it under a different PYUTILZ_KERNEL_CACHE_DIR, leaving stale paths so this test's tmp_path never receives the persisted JSON. Reset the
+    # singleton so the next ``_shared_cache()`` call picks up THIS test's env var.
     from mlframe.feature_selection.filters._kernel_tuning import _reset_for_tests
 
     _reset_for_tests()
@@ -208,9 +199,8 @@ def test_ensure_joint_hist_tuning_saves_expected_schema(tmp_path, monkeypatch):
     regions = at.ensure_joint_hist_tuning(force=True)
     assert regions, "sweep returned no regions"
 
-    # Verify PERSISTENCE via the current sharded cache API. pyutilz migrated from a monolithic
-    # ``<fp>.json`` to a per-kernel sharded layout (``<fp>/<kernel_slug>/<version>.json``), so the old
-    # ``cache_path()`` single-file check no longer applies -- read the regions back through a fresh
+    # Verify PERSISTENCE via the current sharded cache API. pyutilz migrated from a monolithic ``<fp>.json`` to a per-kernel sharded layout
+    # (``<fp>/<kernel_slug>/<version>.json``), so the old ``cache_path()`` single-file check no longer applies -- read the regions back through a fresh
     # KernelTuningCache instance (which reassembles the sharded files for this test's cache dir).
     from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
     from mlframe.feature_selection.filters._kernel_tuning import _reset_for_tests as _reset2
@@ -258,8 +248,7 @@ def test_ensure_kernels_inited_populates_new_shared_kernels():
 
 
 def _proc_update(cache_dir: str, kernel_name: str, payload: dict) -> None:
-    """Worker for the concurrent test. Runs in a fresh process via
-    ``multiprocessing.Process``."""
+    """Worker for the concurrent test. Runs in a fresh process via ``multiprocessing.Process``."""
     from unittest import mock
 
     from pyutilz.performance.kernel_tuning.cache import (
@@ -274,8 +263,7 @@ def _proc_update(cache_dir: str, kernel_name: str, payload: dict) -> None:
 
 
 def test_concurrent_update_preserves_kernels(tmp_path, monkeypatch):
-    """Two processes calling ``update`` on different kernel names must
-    both land in the final on-disk cache (file-lock + merge-on-write)."""
+    """Two processes calling ``update`` on different kernel names must both land in the final on-disk cache (file-lock + merge-on-write)."""
     import multiprocessing
 
     procs = [
@@ -297,7 +285,6 @@ def test_concurrent_update_preserves_kernels(tmp_path, monkeypatch):
 
     hw_fingerprint.cache_clear()
     cache = KernelTuningCache()
-    # Both kernels must be present even though they came from different
-    # processes racing on _save -- the file-lock + merge-on-write fix.
+    # Both kernels must be present even though they came from different processes racing on _save -- the file-lock + merge-on-write fix.
     assert cache.has("k_a"), "k_a lost in concurrent save (file-lock failed)"
     assert cache.has("k_b"), "k_b lost in concurrent save (file-lock failed)"

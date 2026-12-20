@@ -1,12 +1,10 @@
 """Unit + biz_value tests for the near-copy increment-learnability precheck in ``_auto_base``.
 
 A base whose ``|corr(base, y)| > base_max_abs_corr_with_y`` (~1.0) is normally dropped: its additive
-inverse ``y = T_hat + base`` is carried entirely by ``base`` and extrapolates badly under group shift.
-But such a near-copy earns its keep as a COMPOSITE when the residual ``y - linfit(base)`` still carries
-LEARNABLE signal from the OTHER features -- then ``y_hat = T_hat + base`` genuinely beats feeding ``base``
-as a plain feature. The precheck measures max_j MI(x_j, residual) on a capped screening sample and exempts
-the base when it clears a small threshold; a pure-noise residual is dropped as before. Provenance-causal
-bases stay exempt regardless of the precheck.
+inverse ``y = T_hat + base`` is carried entirely by ``base`` and extrapolates badly under group shift. But such a near-copy earns its keep as a COMPOSITE when
+the residual ``y - linfit(base)`` still carries LEARNABLE signal from the OTHER features -- then ``y_hat = T_hat + base`` genuinely beats feeding ``base`` as a
+plain feature. The precheck measures max_j MI(x_j, residual) on a capped screening sample and exempts the base when it clears a small threshold; a pure-noise
+residual is dropped as before. Provenance-causal bases stay exempt regardless of the precheck.
 """
 
 from __future__ import annotations

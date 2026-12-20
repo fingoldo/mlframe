@@ -10,6 +10,8 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
+from numba import config as numba_config
 from numba import get_num_threads, njit, prange
 
 logger = logging.getLogger(__name__)
@@ -137,9 +139,22 @@ def _residual_and_curvature(z: np.ndarray, y: np.ndarray) -> tuple:
     return r, s
 
 
+def _residual_and_curvature_np(z: np.ndarray, y: np.ndarray) -> tuple:
+    """NumPy twin of :func:`_residual_and_curvature` for ``NUMBA_DISABLE_JIT=1`` (the element loop would run in Python): the same values to the last bit or two. NumPy's
+    vectorised ``exp`` (its own SIMD code on Linux) and the scalar ``exp`` of the compiled loop may differ in the last bit, as on the Linux CI runners."""
+    mu = 1.0 / (1.0 + np.exp(-z))
+    return mu - y, mu * (1.0 - mu)
+
+
+if numba_config.DISABLE_JIT:
+    # the one-pass kernel is 1.8x the three-temporary expression at 200000 to 2000000 rows (the rows the BLAS path runs at); only the interpreter run takes the twin
+    _residual_and_curvature = _residual_and_curvature_np
+
+
 def _newton_blas(A: np.ndarray, y: np.ndarray, lam: float, max_iter: int, grad_tol: float, w_out: np.ndarray) -> bool:
     """:func:`_newton_kernel` with the Hessian ``A^T diag(s) A`` formed by one BLAS product per iteration: the kernel's scalar triple loop is O(n p^2) on one core, which loses to BLAS from about
-    ``n p^2`` of 1e8 up. The iteration, the line search and the stopping rule are the kernel's; the optimum is written to ``w_out``; False when it does not converge."""
+    ``n p^2`` of 1e8 up. The iteration, the line search and the stopping rule are the kernel's; the optimum is written to ``w_out``; False when it does not converge.
+    """
     n, p = A.shape
     reg = np.full(p, lam)
     reg[-1] = 0.0  # the intercept is not penalised
@@ -162,7 +177,7 @@ def _newton_blas(A: np.ndarray, y: np.ndarray, lam: float, max_iter: int, grad_t
         for _ in range(12):
             w_new = w - t * step
             z_new = A @ w_new
-            f_new = _penalised_loss(z_new, y, w_new, lam)
+            f_new = _objective(z_new, y, w_new, lam)
             if f_new <= f + 1e-11 * abs(f):
                 accepted = True
                 break
@@ -185,10 +200,13 @@ def fit_logistic_ridge_newton(X: np.ndarray, y01: np.ndarray, C: float = 1.0) ->
     A = np.ascontiguousarray(np.concatenate([np.asarray(X, dtype=np.float64), np.ones((X.shape[0], 1), dtype=np.float64)], axis=1))
     y = np.ascontiguousarray(y01, dtype=np.float64)  # Intentional float64: the Newton solve is in double precision
     w = np.zeros(A.shape[1])
+    import numba
+
     try:
         from ._fe_accuracy_gate_newton_route_ktc import newton_route
 
-        route = newton_route(A.shape[0], A.shape[1])  # the machine's measured route; until it is measured, the two constants below decide
+        # Under NUMBA_DISABLE_JIT the scalar njit kernel runs as Python loops over every row and triple; the BLAS form is the same iteration in numpy.
+        route = "blas" if numba.config.DISABLE_JIT else newton_route(A.shape[0], A.shape[1])  # the machine's measured route; until it is measured, the two constants below decide
         if route == "blas":
             converged = _newton_blas(A, y, 1.0 / float(C), int(_MAX_ITER), float(_GRAD_TOL), w)
         else:
@@ -197,7 +215,7 @@ def fit_logistic_ridge_newton(X: np.ndarray, y01: np.ndarray, C: float = 1.0) ->
     except np.linalg.LinAlgError:
         logger.debug("logistic Newton probe: singular Hessian, the scikit-learn fit decides")
         return None
-    if not converged or not np.isfinite(w).all():
+    if not converged or not all_finite(w):
         return None
     return w[:-1].copy(), float(w[-1])
 
@@ -219,7 +237,7 @@ def fit_logistic_ridge_newton_numpy(X: np.ndarray, y01: np.ndarray, C: float = 1
         mu = 1.0 / (1.0 + np.exp(-z))
         grad = A.T @ (mu - y) + reg * w
         if float(np.max(np.abs(grad))) < _GRAD_TOL * max(1.0, float(A.shape[0])) ** 0.5:
-            return (w[:-1].copy(), float(w[-1])) if np.isfinite(w).all() else None
+            return (w[:-1].copy(), float(w[-1])) if all_finite(w) else None
         s = mu * (1.0 - mu)
         hess = (A.T * s) @ A
         hess[np.diag_indices(p)] += reg + 1e-12
@@ -233,7 +251,7 @@ def fit_logistic_ridge_newton_numpy(X: np.ndarray, y01: np.ndarray, C: float = 1
             w_new = w - t * step
             z_new: np.ndarray = A @ w_new
             f_new = _objective(z_new, y, w_new, lam)
-            if f_new <= f:
+            if f_new <= f + 1e-11 * abs(f):  # the same acceptance rule as the numba kernel and the BLAS path
                 break
             t *= 0.5
         else:

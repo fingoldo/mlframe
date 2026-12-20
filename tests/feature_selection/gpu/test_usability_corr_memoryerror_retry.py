@@ -37,6 +37,10 @@ def test_memoryerror_is_retried_on_the_device_with_smaller_blocks(monkeypatch):
 
     monkeypatch.setattr(G, "batch_pair_usability_corr_cuda_warp", flaky)
     monkeypatch.setattr(G, "_device_wins", lambda n, **_k: True)
+    from mlframe.feature_selection.filters import _oom_retry
+
+    # no idle device-pool blocks: a release would give no host commit back, so the dispatch's own blocked retry answers (with idle blocks the whole call is retried after their release)
+    monkeypatch.setattr(_oom_retry, "_idle_pool_bytes", lambda: 0)
     got, backend = G._dispatch_batch_pair_usability_corr_uncached(y, ops, pa, pb, forms)
     assert backend == "cuda_warp_blocked", backend
     np.testing.assert_allclose(got, cpu, rtol=0, atol=2e-5)

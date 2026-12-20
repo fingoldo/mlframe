@@ -6,22 +6,15 @@ Port of Purkayastha & Song, *Journal of Multivariate Analysis* 201:105270, 2024
 Algorithm
 ---------
 1. Rank-transform (X, Y) to empirical CDFs on (N+1)^{-1} grid -> uniforms.
-2. Probit-transform each uniform marginal to standard-normal via norm.ppf;
-   the resulting joint is the GAUSSIAN COPULA representation of the original
-   dependence.
+2. Probit-transform each uniform marginal to standard-normal via norm.ppf; the resulting joint is the GAUSSIAN COPULA representation of the original dependence.
 3. 2D KDE on the (M x M) grid via FFT convolution with a Gaussian kernel.
    Bandwidth selected by either:
-     a) Silverman's rule (closed-form, ~milliseconds), default for the
-        port until the MISE auto-bandwidth lands.
-     b) MISE-optimal bandwidth (Purkayastha-Song eq. 8); requires solving a
-        small minimisation per call.
-4. Copula entropy ``H_C = -integral_grid c log c``; mutual information
-   ``I(X; Y) = -H_C`` for a continuous joint represented by its copula.
+     a) Silverman's rule (closed-form, ~milliseconds), default for the port until the MISE auto-bandwidth lands.
+     b) MISE-optimal bandwidth (Purkayastha-Song eq. 8); requires solving a small minimisation per call.
+4. Copula entropy ``H_C = -integral_grid c log c``; mutual information ``I(X; Y) = -H_C`` for a continuous joint represented by its copula.
 
-Why it beats FD on the no-signal floor: under independence the copula equals
-the uniform on [0, 1]^2, which probit-maps to standard 2D normal; FFT-KDE
-integrates ``c log c`` to ~0 + O(1/sqrt(N)) noise instead of the M/N plug-in
-bias floor of binning estimators.
+Why it beats FD on the no-signal floor: under independence the copula equals the uniform on [0, 1]^2, which probit-maps to standard 2D normal; FFT-KDE
+integrates ``c log c`` to ~0 + O(1/sqrt(N)) noise instead of the M/N plug-in bias floor of binning estimators.
 
 Optimization (per README.md methodology):
 - numpy + scipy only (FFT is C-backed).
@@ -74,11 +67,9 @@ def _mise_optimal_bandwidth(zx: np.ndarray, zy: np.ndarray, *, n_grid: int = 12,
     Per Purkayastha-Song 2024 sec. 3 the MISE-optimal h minimises:
         AMISE(h) = R(K) / (N h^d) + (1/4) sigma_K^4 h^4 * tr(Hessian)^2
 
-    On probit-transformed data (zx, zy) - unit-variance marginals by
-    construction - we approximate the optimum via grid search over
+    On probit-transformed data (zx, zy) - unit-variance marginals by construction - we approximate the optimum via grid search over
     h in [h_silverman * h_min_factor, h_silverman * h_max_factor]
-    selecting the h that maximises the leave-one-out log-likelihood under
-    the Gaussian-product copula model:
+    selecting the h that maximises the leave-one-out log-likelihood under the Gaussian-product copula model:
         argmax_h  sum_i log(KDE_minus_i(z_i; h))
 
     Returns the best h. ~10x slower than Silverman; negligible at N <= 10000.
@@ -87,22 +78,15 @@ def _mise_optimal_bandwidth(zx: np.ndarray, zy: np.ndarray, *, n_grid: int = 12,
     sigma = 1.0  # probit marginals
     h_sil = _silverman_bandwidth(n, sigma)
     h_grid = np.linspace(h_sil * h_min_factor, h_sil * h_max_factor, n_grid)
-    # Approximate LOO log-likelihood by computing pairwise-distance-based
-    # density at each sample.
+    # Approximate LOO log-likelihood by computing pairwise-distance-based density at each sample.
     sample_pairs_sq = (zx[:, None] - zx[None, :]) ** 2 + (zy[:, None] - zy[None, :]) ** 2  # (N, N)
     np.fill_diagonal(sample_pairs_sq, np.inf)  # exclude self
-    # Hoist the per-row logsumexp shift out of the h-grid loop. The kernel
-    # ``log_k[i,j] = -0.5*sp[i,j]/h^2 - C(h)`` is strictly DECREASING in
-    # ``sp[i,j]`` for every h (the coeff ``-0.5/h^2`` is < 0), so the row-max
-    # ``m[i] = max_j log_k[i,j]`` is always attained at ``argmin_j sp[i,j]`` -
-    # the SAME column for every h. Therefore ``dmin = sp.min(axis=1)`` is
-    # loop-invariant, and the stabilised summand simplifies to
-    # ``exp(log_k - m) = exp((sp - dmin[:,None]) * (-0.5/h^2))`` with the
-    # ``-C(h)`` term cancelling. Precompute ``dmin`` and the invariant shift
-    # ``sp - dmin[:,None]`` (diagonal stays +inf -> exp -> 0 exactly, same as
-    # before), turning each iteration into one (N,N) exp + row-sum instead of
-    # a full log_k build + (N,N).max(axis=1) + a separate exp. Bit-identical
-    # selected bandwidth (the sole output): same float ops in the same order.
+    # Hoist the per-row logsumexp shift out of the h-grid loop. The kernel ``log_k[i,j] = -0.5*sp[i,j]/h^2 - C(h)`` is strictly DECREASING in ``sp[i,j]`` for every h
+    # (the coeff ``-0.5/h^2`` is < 0), so the row-max ``m[i] = max_j log_k[i,j]`` is always attained at ``argmin_j sp[i,j]`` - the SAME column for every h. Therefore
+    # ``dmin = sp.min(axis=1)`` is loop-invariant, and the stabilised summand simplifies to ``exp(log_k - m) = exp((sp - dmin[:,None]) * (-0.5/h^2))`` with the
+    # ``-C(h)`` term cancelling. Precompute ``dmin`` and the invariant shift ``sp - dmin[:,None]`` (diagonal stays +inf -> exp -> 0 exactly, same as before), turning
+    # each iteration into one (N,N) exp + row-sum instead of a full log_k build + (N,N).max(axis=1) + a separate exp. Bit-identical selected bandwidth (the sole
+    # output): same float ops in the same order.
     dmin = sample_pairs_sq.min(axis=1)
     shifted = sample_pairs_sq - dmin[:, None]  # >= 0, diagonal +inf
     log_n_minus_1 = math.log(n - 1)
@@ -125,8 +109,7 @@ def _mise_optimal_bandwidth(zx: np.ndarray, zy: np.ndarray, *, n_grid: int = 12,
 
 
 def _gaussian_kernel_2d(M: int, h: float, grid_range: float) -> np.ndarray:
-    """Construct a 2D Gaussian kernel centred at (M//2, M//2) on a grid of
-    spacing ``grid_range / (M - 1)`` with bandwidth ``h``."""
+    """Construct a 2D Gaussian kernel centred at (M//2, M//2) on a grid of spacing ``grid_range / (M - 1)`` with bandwidth ``h``."""
     coords = np.linspace(-grid_range / 2.0, grid_range / 2.0, M)
     xx, yy = np.meshgrid(coords, coords, indexing="ij")
     r2 = xx * xx + yy * yy
@@ -136,8 +119,7 @@ def _gaussian_kernel_2d(M: int, h: float, grid_range: float) -> np.ndarray:
 
 
 def _fft_conv_2d(samples: np.ndarray, kernel: np.ndarray) -> np.ndarray:
-    """FFT-based 2D convolution of a (M, M) sample-count histogram with the
-    kernel. Wrap-around handled via padding-then-crop."""
+    """FFT-based 2D convolution of a (M, M) sample-count histogram with the kernel. Wrap-around handled via padding-then-crop."""
     from scipy.signal import fftconvolve
     return np.asarray(fftconvolve(samples, kernel, mode="same"))
 
@@ -177,12 +159,10 @@ def fastmi(
             legacy un-rescaled bandwidth, which over-smooths at large N.
 
     Returns:
-        Estimated mutual information in nats; 0.0 when fewer than 16 samples are given. Rows where either
-        variable is NaN are dropped pairwise before ranking.
+        Estimated mutual information in nats; 0.0 when fewer than 16 samples are given. Rows where either variable is NaN are dropped pairwise before ranking.
 
     Reference: Purkayastha, S., Song, P.X.-K. (2024), "fastMI: a fast and
-    consistent copula-based nonparametric estimator of mutual information",
-    *J. Multivariate Analysis* 201:105270. arXiv:2212.10268.
+    consistent copula-based nonparametric estimator of mutual information", *J. Multivariate Analysis* 201:105270. arXiv:2212.10268.
     """
     x = np.asarray(x, dtype=_crit_np_dtype()).ravel()
     y = np.asarray(y, dtype=_crit_np_dtype()).ravel()
@@ -213,11 +193,8 @@ def fastmi(
         sigma = 1.0  # probit marginals are unit-variance by construction
         h = _silverman_bandwidth(n, sigma)
     elif bandwidth == "mise":
-        # LOO log-likelihood maximisation over an h-grid. ~10x slower than
-        # Silverman; tighter for strong-correlation signals (Silverman's
-        # smoothness assumption over-blurs heavy joint mass).
-        # For large N use a sub-sample for the grid search (the optimum is
-        # bandwidth-independent of N once N >= 500).
+        # LOO log-likelihood maximisation over an h-grid. ~10x slower than Silverman; tighter for strong-correlation signals (Silverman's smoothness assumption over-blurs
+        # heavy joint mass). For large N use a sub-sample for the grid search (the optimum is bandwidth-independent of N once N >= 500).
         if n > 1000:
             idx = np.random.default_rng(0 if random_seed is None else random_seed).choice(n, size=1000, replace=False)
             h = _mise_optimal_bandwidth(zx[idx], zy[idx])
@@ -237,9 +214,8 @@ def fastmi(
             density_gpu = gp_fftconv(sg, kg, mode="same")
             density = cp.asnumpy(density_gpu)
         except Exception as exc:
-            # A real runtime GPU fault (OOM, device fault, driver mismatch) must fall back too, not just
-            # a missing cupy install - otherwise a transient GPU error crashes the whole MI computation
-            # instead of degrading to the (selection-equivalent) CPU FFT path.
+            # A real runtime GPU fault (OOM, device fault, driver mismatch) must fall back too, not just a missing cupy install - otherwise a transient GPU error crashes the
+            # whole MI computation instead of degrading to the (selection-equivalent) CPU FFT path.
             logger.warning(
                 "fastmi: cupy GPU FFT convolution raised %s: %s; falling back to the CPU path.",
                 type(exc).__name__, exc, exc_info=True,
@@ -250,24 +226,18 @@ def fastmi(
     density = np.maximum(density, 1e-15)
     # Copula transform: c(u, v) = phi(z_x) * phi(z_y) * p(z_x, z_y) /
     #                              (phi(z_x) * phi(z_y))  for the joint
-    # but the simpler equivalent statement: copula entropy on uniform domain
-    # equals -negentropy on probit domain.
-    # I(X; Y) = -H_C(U, V) = -[H(Z_x, Z_y) - H(Z_x) - H(Z_y)]
-    # since marginals on probit are independent standard-normals exactly only
-    # under independence.
-    # For practical estimation we use the integrated joint entropy in probit
-    # coords minus the two analytic marginal-normal entropies (= log(2 pi e) / 2 each).
+    # but the simpler equivalent statement: copula entropy on uniform domain equals -negentropy on probit domain. I(X; Y) = -H_C(U, V) = -[H(Z_x, Z_y) - H(Z_x) -
+    # H(Z_y)] since marginals on probit are independent standard-normals exactly only under independence. For practical estimation we use the integrated joint entropy
+    # in probit coords minus the two analytic marginal-normal entropies (= log(2 pi e) / 2 each).
     dx = 2.0 * pad / M
     cell_area = dx * dx
     p = density / (density.sum() * cell_area)
     p = np.maximum(p, 1e-15)
     H_joint = -float((p * np.log(p)).sum()) * cell_area
-    # I(X;Y) = H(Z_x) + H(Z_y) - H(Z_x, Z_y). BOTH marginal entropies and the joint MUST come from the SAME
-    # estimator basis or their finite-grid / finite-bandwidth biases do not cancel. The pre-fix code subtracted a
-    # binned-KDE joint from the ANALYTIC standard-normal marginal entropy ``0.5*log(2 pi e)``; the two have
-    # different (n-, M-, h-dependent) bias scales, so even an INDEPENDENT pair returned a nonzero offset and a
-    # known-MI pair was systematically off. Integrate the marginal entropies from the SAME KDE density grid (its
-    # row/column sums) so the grid + bandwidth bias enters all three terms identically and cancels in the sum.
+    # I(X;Y) = H(Z_x) + H(Z_y) - H(Z_x, Z_y). BOTH marginal entropies and the joint MUST come from the SAME estimator basis or their finite-grid / finite-bandwidth
+    # biases do not cancel. The pre-fix code subtracted a binned-KDE joint from the ANALYTIC standard-normal marginal entropy ``0.5*log(2 pi e)``; the two have
+    # different (n-, M-, h-dependent) bias scales, so even an INDEPENDENT pair returned a nonzero offset and a known-MI pair was systematically off. Integrate the
+    # marginal entropies from the SAME KDE density grid (its row/column sums) so the grid + bandwidth bias enters all three terms identically and cancels in the sum.
     p_zx = p.sum(axis=1) * dx  # marginal density of Z_x on the grid
     p_zy = p.sum(axis=0) * dx
     p_zx = np.maximum(p_zx, 1e-15)

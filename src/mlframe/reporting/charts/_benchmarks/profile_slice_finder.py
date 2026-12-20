@@ -2,26 +2,17 @@
 
 Run: ``python -m mlframe.reporting.charts._benchmarks.profile_slice_finder``
 
-The slice finder bins every feature once into an int16 code matrix, then evaluates
-each candidate slice with a single ``np.bincount`` (sum_error) + ``np.bincount``
-(count) over the combined linear bin code -- one O(n) pass per combination, no
-per-row python. At n=1e6 / p=8 features the cost is dominated by the per-feature
-quantile binning (``np.quantile`` sort per column) and the bincount passes over
-the (n,) flat code; both are O(n). The python decode loop runs only over the
-SURVIVING cells (>= support floor, positive degradation), which is bounded by the
-small per-combo cell count, not n. This harness records that wall stays bounded
-and that the bincount aggregation -- not any python row loop -- is the hot path.
+The slice finder bins every feature once into an int16 code matrix, then evaluates each candidate slice with a single ``np.bincount`` (sum_error) +
+``np.bincount`` (count) over the combined linear bin code -- one O(n) pass per combination, no per-row python. At n=1e6 / p=8 features the cost is dominated by
+the per-feature quantile binning (``np.quantile`` sort per column) and the bincount passes over the (n,) flat code; both are O(n). The python decode loop runs
+only over the SURVIVING cells (>= support floor, positive degradation), which is bounded by the small per-combo cell count, not n. This harness records that
+wall stays bounded and that the bincount aggregation -- not any python row loop -- is the hot path.
 
-Optimization trail (n=1e6, p=8, 2-way, 36 combos): 1240 ms -> 827 ms (-33%).
-Two changes, both removing per-combo length-n work: (1) the bin-code matrix is
-stored int64 so the mixed-radix flatten reuses it without re-casting int16->int64
-per slice (was ~16% of wall in 420 .astype calls); (2) the flatten accumulates in
-place and skips the stride-1 multiply on the last (LSB) feature; and _bin_matrix
-drops np.nan_to_num for a cheap masked low-edge fill. The residual is the two
-np.bincount passes per combo + the one-time per-column np.quantile sort -- both
-O(n), the genuine aggregate-first floor; no further actionable speedup without
-fusing the per-combo bincounts into a single numba kernel (deferred: 36 combos
-already amortise the dispatch, and bincount is C-level).
+Optimization trail (n=1e6, p=8, 2-way, 36 combos): 1240 ms -> 827 ms (-33%). Two changes, both removing per-combo length-n work: (1) the bin-code matrix is
+stored int64 so the mixed-radix flatten reuses it without re-casting int16->int64 per slice (was ~16% of wall in 420 .astype calls); (2) the flatten accumulates
+in place and skips the stride-1 multiply on the last (LSB) feature; and _bin_matrix drops np.nan_to_num for a cheap masked low-edge fill. The residual is the
+two np.bincount passes per combo + the one-time per-column np.quantile sort -- both O(n), the genuine aggregate-first floor; no further actionable speedup
+without fusing the per-combo bincounts into a single numba kernel (deferred: 36 combos already amortise the dispatch, and bincount is C-level).
 """
 
 from __future__ import annotations

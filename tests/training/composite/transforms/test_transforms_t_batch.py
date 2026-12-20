@@ -96,18 +96,14 @@ class TestRollingQuantileRatioTrailing:
         np.testing.assert_allclose(t.inverse(t.forward(y, base, params), base, params), y, rtol=1e-9)
 
     def test_regression_centered_leaks_future_regime_jump_trailing_does_not(self) -> None:
-        """A base regime jump at row 100 must NOT move trailing-T of rows BEFORE the jump; the centred window
-        reads future rows so its pre-jump tail T shifts. This test fails if the trailing path were secretly
-        centred.
+        """A base regime jump at row 100 must NOT move trailing-T of rows BEFORE the jump; the centred window reads future rows so its pre-jump tail T shifts. This test
+        fails if the trailing path were secretly centred.
 
-        DGP note: the jump must land on a MONOTONIC RAMP, not a two-level step. A rolling MEDIAN is a
-        majority vote over its window's rank order; with a binary step and an odd, symmetric ``center=True``
-        window, no row strictly before the jump can ever have a future-side majority (for row ``i`` the
-        future count in an ``h``-wide symmetric window is ``i + h - jump_at + 1``, which only reaches the
-        ``h + 1`` needed for a majority once ``i >= jump_at``) -- so a step DGP is mathematically incapable
-        of demonstrating the leak this test targets, regardless of whether the window implementation is
-        correct or buggy. A monotonic ramp makes every window element distinct, so even a MINORITY of
-        future values shifts which element ranks 4th (the median) -- a real, measurable leak.
+        DGP note: the jump must land on a MONOTONIC RAMP, not a two-level step. A rolling MEDIAN is a majority vote over its window's rank order; with a binary step and
+        an odd, symmetric ``center=True`` window, no row strictly before the jump can ever have a future-side majority (for row ``i`` the future count in an ``h``-wide
+        symmetric window is ``i + h - jump_at + 1``, which only reaches the ``h + 1`` needed for a majority once ``i >= jump_at``) -- so a step DGP is mathematically
+        incapable of demonstrating the leak this test targets, regardless of whether the window implementation is correct or buggy. A monotonic ramp makes every window
+        element distinct, so even a MINORITY of future values shifts which element ranks 4th (the median) -- a real, measurable leak.
         """
         n = 200
         jump_at = 100
@@ -121,9 +117,8 @@ class TestRollingQuantileRatioTrailing:
         p_cent = t_cent.fit(y, base, k=k)
         T_trail = t_trail.forward(y, base, p_trail)
         T_cent = t_cent.forward(y, base, p_cent)
-        # Reference: trailing-T on the ramp WITHOUT the jump -- trailing must be jump-blind everywhere,
-        # so it should match this jump-free reference exactly for every row whose trailing window never
-        # reaches row jump_at (i.e. every row with i < jump_at, since the window is past-only).
+        # Reference: trailing-T on the ramp WITHOUT the jump -- trailing must be jump-blind everywhere, so it should match this jump-free reference exactly for every row
+        # whose trailing window never reaches row jump_at (i.e. every row with i < jump_at, since the window is past-only).
         base_no_jump = np.arange(n, dtype=np.float64) + 100.0
         p_trail_ref = t_trail.fit(y, base_no_jump, k=k)
         T_trail_ref = t_trail.forward(y, base_no_jump, p_trail_ref)

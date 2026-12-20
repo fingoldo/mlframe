@@ -1,16 +1,13 @@
 """Auto-base candidate ranking via residualised MI for ``CompositeTargetDiscovery``.
 
-Split out of ``composite_discovery.py`` to keep the parent below the 1k-line
-monolith threshold. ``_auto_base`` is bound back onto the
-``CompositeTargetDiscovery`` class at the parent's module bottom, so call
-sites that invoke ``self._auto_base(...)`` continue to work unchanged.
+Split out of ``composite_discovery.py`` to keep the parent below the 1k-line monolith threshold. ``_auto_base`` is bound back onto the
+``CompositeTargetDiscovery`` class at the parent's module bottom, so call sites that invoke ``self._auto_base(...)`` continue to work unchanged.
 
 Near-copy increment-learnability precheck cost: it fires only for the (few) candidates whose
 ``|corr(base, y)| > base_max_abs_corr_with_y`` and reuses the already-imported ``_mi_pair_bin`` kernel on a
-row-capped screening subsample (``near_copy_precheck_max_sample``, default 5000), one linear residual +
-per-other-feature bin-MI. cProfile on a 5k*8 screening frame: the added work is a small constant per near-copy
-candidate (bounded by the cap and feature count), dwarfed by the surrounding matrix build / MI ranking -- no
-actionable speedup, so no dispatcher/ladder is warranted for it.
+row-capped screening subsample (``near_copy_precheck_max_sample``, default 5000), one linear residual + per-other-feature bin-MI. cProfile on a 5k*8 screening
+frame: the added work is a small constant per near-copy candidate (bounded by the cap and feature count), dwarfed by the surrounding matrix build / MI ranking
+-- no actionable speedup, so no dispatcher/ladder is warranted for it.
 """
 from __future__ import annotations
 
@@ -19,11 +16,10 @@ import math
 from typing import TYPE_CHECKING, Any, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
-# ``rankdata`` is an optional scipy dependency; if unavailable, the fallback
-# argsort-of-argsort path is wrong on ties and the auto-base ranker would
-# emit incorrect orders. Same graceful-fallback contract as the parent
-# module preserves the rankdata-based Spearman demoter wiring.
+# ``rankdata`` is an optional scipy dependency; if unavailable, the fallback argsort-of-argsort path is wrong on ties and the auto-base ranker would emit
+# incorrect orders. Same graceful-fallback contract as the parent module preserves the rankdata-based Spearman demoter wiring.
 try:
     from scipy.stats import rankdata
 except ImportError:
@@ -55,31 +51,19 @@ def _auto_base(
     train_idx: np.ndarray,
     top_k_override: Optional[int] = None,
 ) -> list[str]:
-    """Rank candidates by per-feature MI with y on the screening
-    sample, take the top-K.
+    """Rank candidates by per-feature MI with y on the screening sample, take the top-K.
 
-    Why pairwise MI(y, x) and not the more elaborate "residualised
-    gain": the residualised metric
-    ranks candidates by how predictable ``y - alpha*x - beta``
-    is from the remaining features. On a feature whose linear
-    contribution is small, the residual still contains the
-    dominant feature itself (we did not subtract it), so the
-    remaining feature set predicts the residual perfectly --
-    which inverts the ranking versus what we want. Pairwise
-    MI(y, x) directly measures "how much information about y
-    does this single feature carry" and surfaces a lag feature at
-    top-1 on the canonical autoregressive case.
+    Why pairwise MI(y, x) and not the more elaborate "residualised gain": the residualised metric ranks candidates by how predictable ``y - alpha*x - beta`` is from
+    the remaining features. On a feature whose linear contribution is small, the residual still contains the dominant feature itself (we did not subtract it), so
+    the remaining feature set predicts the residual perfectly -- which inverts the ranking versus what we want. Pairwise MI(y, x) directly measures "how much
+    information about y does this single feature carry" and surfaces a lag feature at top-1 on the canonical autoregressive case.
 
-    The forbidden-base + ptp + corr filters elsewhere already
-    catch the pathologies the residualised metric was meant to
-    guard against (target encoding, near-constant features,
-    derived-from-y).
+    The forbidden-base + ptp + corr filters elsewhere already catch the pathologies the residualised metric was meant to guard against (target encoding,
+    near-constant features, derived-from-y).
     """
     if not usable_features:
-        # Every feature was filtered out (forbidden / non-numeric /
-        # constant / corr-threshold). Don't ask sklearn to do MI on
-        # a 0-column matrix -- it raises ValueError. Return empty
-        # cleanly so discovery falls through to the no-spec path.
+        # Every feature was filtered out (forbidden / non-numeric / constant / corr-threshold). Don't ask sklearn to do MI on a 0-column matrix -- it raises ValueError.
+        # Return empty cleanly so discovery falls through to the no-spec path.
         logger.info("[CompositeTargetDiscovery] auto-base: 0 usable features " "after filtering; no base candidates available.")
         return []
 
@@ -90,63 +74,40 @@ def _auto_base(
     _early, usable_features, x_matrix, x_matrix_for_mi, use_per_pair, finite = finite_mask_prep(self, usable_features, x_matrix, y_screen, hint_kept, top_k)
     if _early is not None:
         return _early
-    # Per-feature MI honours config.mi_estimator: bin-based when
-    # the screening pipeline opted for the fast estimator. Hoist the
-    # y-binning out of the per-feature loop -- y is fixed across all
-    # candidate columns, so re-quantiling it inside ``_mi_pair_bin``
+    # Per-feature MI honours config.mi_estimator: bin-based when the screening pipeline opted for the fast estimator. Hoist the y-binning out of the per-feature loop
+    # -- y is fixed across all candidate columns, so re-quantiling it inside ``_mi_pair_bin``
     # is wasted work.  See ``_mi_per_feature_y_fixed`` docstring for
     # the 1.67x bit-exact benchmark.
     mi_per_feature = _auto_base_step1_bit_exact_benchmark(self, use_per_pair, x_matrix_for_mi, y_screen, x_matrix, finite)
-    # Structural detectors for time-index
-    # and spatial-coordinate features. Cheap heuristics applied
-    # to the screening matrix; flagged features are demoted
-    # (large MI penalty) so they only win base selection when
-    # genuinely high-MI relative to alternatives.
+    # Structural detectors for time-index and spatial-coordinate features. Cheap heuristics applied to the screening matrix; flagged features are demoted (large MI
+    # penalty) so they only win base selection when genuinely high-MI relative to alternatives.
     demote_set: set = set()
     _auto_base_step2_genuinely_high_mi(self, finite, hint_kept, usable_features, x_matrix, demote_set)
     _auto_base_step2_getattr_self_config(self, usable_features, finite, x_matrix, hint_kept, demote_set)
 
-    # Permutation-MI null filter. Catches
-    # features whose MI(y, x) is non-trivial only because of a
-    # shared monotonic component (time/spatial trend), not
-    # structural information about y. Computes MI(y, shuffle(x))
-    # with block shuffles to preserve marginal autocorrelation,
-    # then requires MI(y, x) > mean_null + n_sigma * std_null.
+    # Permutation-MI null filter. Catches features whose MI(y, x) is non-trivial only because of a shared monotonic component (time/spatial trend), not structural
+    # information about y. Computes MI(y, shuffle(x)) with block shuffles to preserve marginal autocorrelation, then requires MI(y, x) > mean_null + n_sigma *
+    # std_null.
     n_perms = int(getattr(self.config, "auto_base_null_perms", 20) or 0)
     mi_for_ranking = _auto_base_step1_requires_mi_mean(self, n_perms, finite, y_screen, x_matrix, use_per_pair, x_matrix_for_mi, mi_per_feature, usable_features)
-    # Structural-affinity boost. Surfaces OBVIOUS base columns from data
-    # shape / correlation that the MI ranking alone can miss when a noisier
-    # competitor's pairwise MI lands a hair higher: a near-affine predictor of
-    # y (prime ``linear_residual`` base), a low-cardinality integer grouping
-    # column (prime ``grouped`` base), a monotone/timestamp column (prime
-    # ``time`` base). The boost is a BOUNDED nudge scaled to the MI spread --
-    # it augments the MI ranking, never replaces it: a clearly larger MI gap
-    # still wins. Applied to non-hint candidates only (hints already lead the
-    # slots) and BEFORE the time/spatial demotion so a demoted column cannot
-    # be re-promoted by the time detector here. A monotone column the
-    # time-index demoter would sink is not boosted as a ``time`` base when the
-    # demoter is active, so the two stay consistent.
+    # Structural-affinity boost. Surfaces OBVIOUS base columns from data shape / correlation that the MI ranking alone can miss when a noisier competitor's pairwise
+    # MI lands a hair higher: a near-affine predictor of y (prime ``linear_residual`` base), a low-cardinality integer grouping column (prime ``grouped`` base), a
+    # monotone/timestamp column (prime ``time`` base). The boost is a BOUNDED nudge scaled to the MI spread -- it augments the MI ranking, never replaces it: a
+    # clearly larger MI gap still wins. Applied to non-hint candidates only (hints already lead the slots) and BEFORE the time/spatial demotion so a demoted column
+    # cannot be re-promoted by the time detector here. A monotone column the time-index demoter would sink is not boosted as a ``time`` base when the demoter is
+    # active, so the two stay consistent.
     # Per-column |corr(col, y)| on the screen sample. Used to (a) gate the structural boost away from
-    # near-copies of y and (b) exclude near-copy bases after ranking (a base ~= y makes the residual
-    # inverse fragile under group shift). Computed once, vectorised.
+    # near-copies of y and (b) exclude near-copy bases after ranking (a base ~= y makes the residual inverse fragile under group shift). Computed once, vectorised.
     _abs_corr_to_y, _boost_corr_gate = _auto_base_step3_inverse_fragile_under(self, x_matrix, finite, y_screen, usable_features)
     _auto_base_step4_getattr_self_config(self, mi_for_ranking, x_matrix, finite, y_screen, usable_features, hint_kept, demote_set, _boost_corr_gate, _abs_corr_to_y)
-    # Apply demotion to time-index / spatial-
-    # coord candidates. Subtract a large penalty so they sort
-    # below all non-demoted features but stay reachable as a
-    # last resort.
+    # Apply demotion to time-index / spatial-coord candidates. Subtract a large penalty so they sort below all non-demoted features but stay reachable as a last
+    # resort.
     _copy_thresh, ranked = _auto_base_step5_last_resort(self, demote_set, usable_features, mi_for_ranking, x_matrix, finite)
     ranked = _auto_base_step6_log_loudly_hint(self, _copy_thresh, _abs_corr_to_y, usable_features, finite, x_matrix, y_screen, ranked, hint_kept)
-    # Cross-base correlation dedup. Two highly-correlated bases
-    # (typical: ``y_prev``, ``y_prev_lag2``, ``y_smooth_3``)
-    # produce near-identical composites that waste Phase B compute
-    # AND inflate ensemble correlation, hurting cross-target
-    # diversity. After ranking, drop a candidate if its absolute
-    # corr against any already-kept candidate exceeds
-    # ``auto_base_dedup_corr_threshold``. Skipped candidates are
-    # logged at INFO. Configurable via
-    # ``CompositeTargetDiscoveryConfig.auto_base_dedup_corr_threshold``;
-    # set to 1.0 to disable.
+    # Cross-base correlation dedup. Two highly-correlated bases (typical: ``y_prev``, ``y_prev_lag2``, ``y_smooth_3``) produce near-identical composites that waste
+    # Phase B compute AND inflate ensemble correlation, hurting cross-target diversity. After ranking, drop a candidate if its absolute corr against any already-kept
+    # candidate exceeds ``auto_base_dedup_corr_threshold``. Skipped candidates are logged at INFO. Configurable via
+    # ``CompositeTargetDiscoveryConfig.auto_base_dedup_corr_threshold``; set to 1.0 to disable.
     ranked = _auto_base_step7_set_disable(self, ranked, hint_kept, usable_features, x_matrix, finite)
     _surviving = set(usable_features)
     return combine_hint_and_ranked(ranked, [c for c in hint_kept if c in _surviving], top_k)  # audit 34-F2
@@ -156,8 +117,7 @@ def _auto_base_step1_bit_exact_benchmark(self, use_per_pair, x_matrix_for_mi, y_
     """Step 1 of _auto_base: lines starting at ``if self.config.mi_estimator == "bin":``."""
     if self.config.mi_estimator == "bin":
         if use_per_pair:
-            # Per-pair NaN masking; bit-identical to the global path
-            # on an all-finite screening sample.
+            # Per-pair NaN masking; bit-identical to the global path on an all-finite screening sample.
             mi_per_feature = _mi_per_feature_y_fixed_per_col(
                 x_matrix_for_mi, y_screen,
                 nbins=self.config.mi_nbins,
@@ -170,10 +130,8 @@ def _auto_base_step1_bit_exact_benchmark(self, use_per_pair, x_matrix_for_mi, y_
     else:
         from sklearn.feature_selection import mutual_info_regression
         if use_per_pair:
-            # Kraskov kNN cannot ingest NaN, so mask per pair here and run
-            # the single-column estimator on each column's surviving rows
-            # (mirrors ``_mi_to_target``'s knn branch). A mostly-NaN column
-            # only zeros its own MI instead of the whole sweep.
+            # Kraskov kNN cannot ingest NaN, so mask per pair here and run the single-column estimator on each column's surviving rows (mirrors ``_mi_to_target``'s knn
+            # branch). A mostly-NaN column only zeros its own MI instead of the whole sweep.
             _n_cols_mi = x_matrix_for_mi.shape[1]
             mi_per_feature = np.zeros(_n_cols_mi, dtype=np.float64)
             _y_fin_mi = np.isfinite(y_screen)
@@ -201,18 +159,14 @@ def _auto_base_step2_genuinely_high_mi(self, finite, hint_kept, usable_features,
     """Step 2 of _auto_base: lines starting at ``if getattr(self.config, "auto_base_demote_time_index", True) and finit``."""
     if getattr(self.config, "auto_base_demote_time_index", True) and finite.sum() >= 50:
         # Spearman(rank(x), arange(n)) computed as |corr(rankdata(x), arange(n))|.
-        # ``scipy.stats.rankdata`` uses fractional (average) ranks for ties; the prior
-        # ``argsort(argsort(x))`` assigned arbitrary integer positions to tied values,
+        # ``scipy.stats.rankdata`` uses fractional (average) ranks for ties; the prior ``argsort(argsort(x))`` assigned arbitrary integer positions to tied values,
         # which inflated |Spearman| toward 1.0 on columns with many duplicate values
-        # (e.g. integer-encoded categoricals) and silently misfired the time-index demoter.
-        # Use the module-level binding so the rankdata fix is detectable from
-        # outside (see regression sensor test_m3_spearman_demoter_uses_rankdata).
+        # (e.g. integer-encoded categoricals) and silently misfired the time-index demoter. Use the module-level binding so the rankdata fix is detectable from outside
+        # (see regression sensor test_m3_spearman_demoter_uses_rankdata).
         _rankdata = rankdata
         n_screen = int(finite.sum())
         row_idx = np.arange(n_screen, dtype=np.float64)
-        # Hint features are IMMUNE from
-        # the time-index demoter too. BD ablation already proved
-        # they predict y; demoting silently is wrong.
+        # Hint features are IMMUNE from the time-index demoter too. BD ablation already proved they predict y; demoting silently is wrong.
         time_hint_protected = set(hint_kept) if hint_kept else set()
         for j, col_name in enumerate(usable_features):
             if col_name in time_hint_protected:
@@ -263,31 +217,21 @@ def _auto_base_step1_requires_mi_mean(self, n_perms, finite, y_screen, x_matrix,
 
         rng_perm = np.random.default_rng(int(self.config.random_state) + 7919)
         y_finite = y_screen[finite]
-        # Under per-pair masking the null distribution must be estimated
-        # on the SAME rows as the per-pair MI it is compared against (line
-        # ``passes_null = mi_per_feature > null_threshold``); otherwise a
-        # per-pair MI (its own observed rows) is gated against a null built on
-        # the global intersection rows -- apples to oranges. We therefore mask
-        # each column on its own ``isfinite(col) & isfinite(y_screen)`` rows
-        # (from the pristine pre-impute matrix) when per-pair is active. The
-        # fast hoisted-y-codes path stays for columns whose per-pair rows equal
-        # the global rows (no extra NaN), which keeps the all-finite case
-        # bit-identical and as fast as before.
+        # Under per-pair masking the null distribution must be estimated on the SAME rows as the per-pair MI it is compared against (line ``passes_null = mi_per_feature >
+        # null_threshold``); otherwise a per-pair MI (its own observed rows) is gated against a null built on the global intersection rows -- apples to oranges. We
+        # therefore mask each column on its own ``isfinite(col) & isfinite(y_screen)`` rows (from the pristine pre-impute matrix) when per-pair is active. The fast
+        # hoisted-y-codes path stays for columns whose per-pair rows equal the global rows (no extra NaN), which keeps the all-finite case bit-identical and as fast as
+        # before.
         _y_fin_null = np.isfinite(y_screen)
-        # Fast null path: np.quantile is shuffle-invariant and np.searchsorted commutes
-        # with the permutation, so binning a *shuffled* NaN-free column is identical to
-        # shuffling that column's bin codes. For the "bin" estimator we therefore bin y +
-        # each clean column ONCE and shuffle the integer codes per permutation
-        # (_mi_from_binned_pair), hoisting the per-perm quantile + searchsorted out of the
-        # inner loop. Bit-identical to the per-call _mi_pair_bin (verified 0.0 MI diff;
-        # _block_shuffle consumes the same RNG draws regardless of dtype, so the null
-        # distribution is unchanged), ~5x faster on n=20k. Columns containing NaN fall back
-        # to _mi_pair_bin, whose internal finite mask makes y-binning shuffle-dependent
-        # (prebinning would not be bit-identical there).
+        # Fast null path: np.quantile is shuffle-invariant and np.searchsorted commutes with the permutation, so binning a *shuffled* NaN-free column is identical to
+        # shuffling that column's bin codes. For the "bin" estimator we therefore bin y + each clean column ONCE and shuffle the integer codes per permutation
+        # (_mi_from_binned_pair), hoisting the per-perm quantile + searchsorted out of the inner loop. Bit-identical to the per-call _mi_pair_bin (verified 0.0 MI diff;
+        # _block_shuffle consumes the same RNG draws regardless of dtype, so the null distribution is unchanged), ~5x faster on n=20k. Columns containing NaN fall back to
+        # _mi_pair_bin, whose internal finite mask makes y-binning shuffle-dependent (prebinning would not be bit-identical there).
         _nbins = self.config.mi_nbins
         _bin_estimator = self.config.mi_estimator == "bin"
         _y_codes_null = None
-        if _bin_estimator and n_screen >= 5 * _nbins and np.isfinite(y_finite).all():
+        if _bin_estimator and n_screen >= 5 * _nbins and all_finite(y_finite):
             _qs_null = np.linspace(0.0, 1.0, _nbins + 1)[1:-1]
             _y_edges_null = np.quantile(y_finite, _qs_null)
             _y_codes_null = np.searchsorted(
@@ -312,18 +256,17 @@ def _auto_base_step1_requires_mi_mean(self, n_perms, finite, y_screen, x_matrix,
                 y_col = y_finite
             # Prebin clean columns once, then shuffle codes instead of values (see note above).
             col_codes = None
-            # Reuse the hoisted y-codes only when this column's per-pair rows
-            # are exactly the global rows (same length AND same y); otherwise
-            # bin y on the column's own rows so the null is self-consistent.
+            # Reuse the hoisted y-codes only when this column's per-pair rows are exactly the global rows (same length AND same y); otherwise bin y on the column's own rows
+            # so the null is self-consistent.
             _y_codes_for_col = None
             if _y_codes_null is not None and y_col.shape[0] == y_finite.shape[0]:
                 _y_codes_for_col = _y_codes_null
-            elif _bin_estimator and y_col.shape[0] >= 5 * _nbins and np.isfinite(y_col).all():
+            elif _bin_estimator and y_col.shape[0] >= 5 * _nbins and all_finite(y_col):
                 _qs_col = np.linspace(0.0, 1.0, _nbins + 1)[1:-1]
                 _ye = np.quantile(y_col, _qs_col)
                 _y_codes_for_col = np.searchsorted(_ye, y_col, side="right").astype(np.int64)
                 np.clip(_y_codes_for_col, 0, _nbins - 1, out=_y_codes_for_col)
-            if _y_codes_for_col is not None and np.isfinite(col).all():
+            if _y_codes_for_col is not None and all_finite(col):
                 _qs_col = np.linspace(0.0, 1.0, _nbins + 1)[1:-1]
                 _x_edges_null = np.quantile(col, _qs_col)
                 col_codes = np.searchsorted(
@@ -379,8 +322,7 @@ def _auto_base_step1_requires_mi_mean(self, n_perms, finite, y_screen, x_matrix,
 def _gram_abs_corr(X_screen):
     """Absolute pairwise correlation matrix of the columns of ``X_screen`` with a zero diagonal."""
     # Vectorised |corr|: centre each column, normalise to unit-L2, then take Gram matrix
-    # (~12x over the nested ``_safe_corr`` loop on 25 features x 50k rows). Constant
-    # columns (zero variance) map to all-zero correlations, matching ``_safe_corr``'s
+    # (~12x over the nested ``_safe_corr`` loop on 25 features x 50k rows). Constant columns (zero variance) map to all-zero correlations, matching ``_safe_corr``'s
     # degenerate-input contract.
     n_feats = X_screen.shape[1]
     corr_matrix = np.zeros((n_feats, n_feats))
@@ -418,9 +360,7 @@ def _qualifying_coord_block(j, corr_matrix, usable_features):
 def _auto_base_step2_getattr_self_config(self, usable_features, finite, x_matrix, hint_kept, demote_set):
     """Step 2 of _auto_base: lines starting at ``if getattr(self.config, "auto_base_demote_spatial_coords", True) and l``."""
     if getattr(self.config, "auto_base_demote_spatial_coords", True) and len(usable_features) >= 3 and finite.sum() >= 50:
-        # Spatial-coord block detector tightened
-        # after a production geological-data run demoted 17
-        # features (entire feature set). Previously: ``>=2 cross-
+        # Spatial-coord block detector tightened after a production geological-data run demoted 17 features (entire feature set). Previously: ``>=2 cross-
         # correlations |corr|>0.5`` -- fires on any moderately-
         # correlated feature group.
         #
@@ -445,8 +385,7 @@ def _auto_base_step2_getattr_self_config(self, usable_features, finite, x_matrix
         seen_blocks: set[tuple[int, ...]] = set()
         # For each feature j, find its "tight neighbourhood":
         # features k where |corr(j, k)| > 0.75. If that
-        # neighbourhood (including j) is size 3-6 AND has mean
-        # within-pair corr > 0.80, demote ALL members.
+        # neighbourhood (including j) is size 3-6 AND has mean within-pair corr > 0.80, demote ALL members.
         for j, _col_name in enumerate(usable_features):
             block_idx = _qualifying_coord_block(j, corr_matrix, usable_features)
             if block_idx is None:
@@ -455,10 +394,8 @@ def _auto_base_step2_getattr_self_config(self, usable_features, finite, x_matrix
             if block_key not in seen_blocks:
                 seen_blocks.add(block_key)
                 spatial_block_sizes.append(len(block_idx))
-            # Cluster qualifies -- demote every member EXCEPT
-            # those on the hint list (BD ablation already proved
-            # they predict y; demoting them silently is the same
-            # production bug pattern as the dedup-vs-hint race).
+            # Cluster qualifies -- demote every member EXCEPT those on the hint list (BD ablation already proved they predict y; demoting them silently is the same production
+            # bug pattern as the dedup-vs-hint race).
             hint_protected = set(hint_kept) if hint_kept else set()
             for k in block_idx:
                 name_k = usable_features[k]
@@ -522,8 +459,7 @@ def _auto_base_step4_getattr_self_config(self, mi_for_ranking, x_matrix, finite,
             for j, col_name in enumerate(usable_features):
                 if boost[j] <= 0.0:
                     continue
-                # Never boost a hint (already leading) or a demoted feature
-                # (the demoter's verdict is authoritative for that column).
+                # Never boost a hint (already leading) or a demoted feature (the demoter's verdict is authoritative for that column).
                 if col_name in hint_set_boost or col_name in demote_set:
                     continue
                 # Don't boost a near-copy of y: boosting promotes exactly the fragile leaked columns.
@@ -559,16 +495,12 @@ def _auto_base_step5_last_resort(self, demote_set, usable_features, mi_for_ranki
         zip(mi_for_ranking.tolist(), usable_features),
         key=lambda t: -t[0],
     )
-    # Strip features whose MI was masked out (-inf) so the ranking
-    # tail doesn't include null-failed candidates.
+    # Strip features whose MI was masked out (-inf) so the ranking tail doesn't include null-failed candidates.
     ranked = [(m, c) for m, c in ranked if math.isfinite(m)]
-    # MRMR base-candidate ranking (opt-in via base_ranking_criterion="mrmr").
-    # Pure relevance ordering fills the shortlist with near-duplicate strong
-    # bases (y_prev / y_prev_smoothed / y_lag2); MRMR trades a little relevance
-    # for diversity so the top-K spans distinct signal, cutting ensemble
-    # correlation. Redundancy reuses the bin-MI kernel on the shared finite
-    # screening rows; relevance is the (post-demote/boost/null) MI. Default
-    # "mi" leaves this path dormant and byte-identical to the legacy ranking.
+    # MRMR base-candidate ranking (opt-in via base_ranking_criterion="mrmr"). Pure relevance ordering fills the shortlist with near-duplicate strong bases (y_prev /
+    # y_prev_smoothed / y_lag2); MRMR trades a little relevance for diversity so the top-K spans distinct signal, cutting ensemble correlation. Redundancy reuses the
+    # bin-MI kernel on the shared finite screening rows; relevance is the (post-demote/boost/null) MI. Default "mi" leaves this path dormant and byte-identical to the
+    # legacy ranking.
     if getattr(self.config, "base_ranking_criterion", "mi") == "mrmr" and len(ranked) > 1:
         from mlframe.training.composite.discovery._mrmr_base_rank import mrmr_rank_bases
         # Demoted candidates carry a -1e6 shift; in the MRMR relevance scale that made every other relevance ~1e-6, so their
@@ -605,9 +537,8 @@ def _auto_base_step5_last_resort(self, demote_set, usable_features, mi_for_ranki
             ", ".join(c for _m, c in ranked[:5]),
         )
     # Near-copy-of-y exclusion. A base whose |corr(base, y)| is ~1.0 is y itself up to noise; the
-    # residual inverse y = T_hat + alpha*base is then carried entirely by base and blows up on any
-    # group/feature shift. Drop such bases (hint or not -- a literal copy is never a safe base), but
-    # log loudly when a hint candidate is removed so the operator sees why the hint didn't lead.
+    # residual inverse y = T_hat + alpha*base is then carried entirely by base and blows up on any group/feature shift. Drop such bases (hint or not -- a literal copy
+    # is never a safe base), but log loudly when a hint candidate is removed so the operator sees why the hint didn't lead.
     _copy_thresh = getattr(self.config, "base_max_abs_corr_with_y", 0.9995)
     return _copy_thresh, ranked
 
@@ -623,10 +554,9 @@ def _auto_base_step6_log_loudly_hint(self, _copy_thresh, _abs_corr_to_y, usable_
         # Exempt by PROVENANCE only (never a marginal corr match), so a contemporaneous near-copy of y is still dropped.
         _tcol = getattr(self, "_target_col", None)
         _causal_exempt = bool(getattr(self.config, "causal_base_gate_exempt", True))
-        # Increment-learnability precheck. A non-provenance near-copy earns its keep as a COMPOSITE (y_hat = T_hat + base)
-        # only when the residual ``y - linfit(base)`` still carries LEARNABLE signal from the OTHER features -- otherwise the
-        # composite adds nothing over feeding ``base`` as a plain feature and the drop is correct. Measured cheaply on the
-        # (capped) screening sample via the bin-MI kernel: exempt when max_j MI(x_j, residual) exceeds a small threshold.
+        # Increment-learnability precheck. A non-provenance near-copy earns its keep as a COMPOSITE (y_hat = T_hat + base) only when the residual ``y - linfit(base)``
+        # still carries LEARNABLE signal from the OTHER features -- otherwise the composite adds nothing over feeding ``base`` as a plain feature and the drop is correct.
+        # Measured cheaply on the (capped) screening sample via the bin-MI kernel: exempt when max_j MI(x_j, residual) exceeds a small threshold.
         _precheck_on = bool(getattr(self.config, "near_copy_increment_learnability_precheck", True))
         _precheck_mi_thresh = float(getattr(self.config, "near_copy_increment_learnability_mi_threshold", 0.05))
         _precheck_cap = int(getattr(self.config, "near_copy_precheck_max_sample", 5000))
@@ -639,9 +569,8 @@ def _auto_base_step6_log_loudly_hint(self, _copy_thresh, _abs_corr_to_y, usable_
         _pc_X = x_matrix[_pc_rows]
         _pc_y = y_screen[_pc_rows]
 
-        # Bin-MI has a positive finite-sample bias (~(nbins-1)^2/(2N)) that makes a pure-noise residual look
-        # faintly informative, so compare against a PERMUTATION null: max_j MI(x_j, resid) minus the same over a
-        # shuffled residual removes the bias floor. A genuine learnable residual clears the null by a wide margin.
+        # Bin-MI has a positive finite-sample bias (~(nbins-1)^2/(2N)) that makes a pure-noise residual look faintly informative, so compare against a PERMUTATION null:
+        # max_j MI(x_j, resid) minus the same over a shuffled residual removes the bias floor. A genuine learnable residual clears the null by a wide margin.
         _pc_perm = np.random.default_rng(int(getattr(self.config, "random_state", 42) or 0)).permutation(_pc_rows.size)
 
         def _near_copy_residual_is_learnable(_c: str) -> bool:
@@ -702,19 +631,13 @@ def _auto_base_step7_set_disable(self, ranked, hint_kept, usable_features, x_mat
         kept_ranked: list[tuple[float, str]] = []
         kept_arrays: dict[str, np.ndarray] = {}
         dedup_dropped: list[tuple[str, str, float]] = []
-        # Hint features are IMMUNE from dedup.
-        # Otherwise on geological data with high feature
+        # Hint features are IMMUNE from dedup. Otherwise on geological data with high feature
         # cross-correlation (e.g. Z ~ y_prev at |corr|=0.974),
-        # the lower-MI hint candidate gets dropped against a
-        # higher-MI non-hint one, then later re-injected by the
-        # hint-merge step with a poisoned score from the demoter.
-        # Hint features were chosen by the upstream BD ablation
-        # specifically because they predict y; their relevance is
-        # already established and shouldn't be filtered by
+        # the lower-MI hint candidate gets dropped against a higher-MI non-hint one, then later re-injected by the hint-merge step with a poisoned score from the demoter.
+        # Hint features were chosen by the upstream BD ablation specifically because they predict y; their relevance is already established and shouldn't be filtered by
         # raw-feature redundancy.
         hint_set = set(hint_kept)
-        # Pre-compute column-name -> matrix-index lookup once. ``usable_features.index(col)``
-        # inside the loop was O(n) per iteration, O(n^2) over ``ranked``.
+        # Pre-compute column-name -> matrix-index lookup once. ``usable_features.index(col)`` inside the loop was O(n) per iteration, O(n^2) over ``ranked``.
         _name_to_col_idx = {name: i for i, name in enumerate(usable_features)}
         for mi_score, col in ranked:
             col_arr = x_matrix[finite, _name_to_col_idx[col]]

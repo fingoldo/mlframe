@@ -1,6 +1,5 @@
 """Regression: dummy-baseline plot path passed ``train_df.columns or []`` which
-triggers ``pd.Index.__bool__`` -> ValueError ("truth value of a Index is
-ambiguous"). The whole pre-training dummy floor report was lost silently.
+triggers ``pd.Index.__bool__`` -> ValueError ("truth value of a Index is ambiguous"). The whole pre-training dummy floor report was lost silently.
 
 Pre-fix repro:
     >>> import pandas as pd

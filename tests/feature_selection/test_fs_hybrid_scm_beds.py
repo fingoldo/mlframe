@@ -1,8 +1,7 @@
 """Tests for the SCM beds' adaptation to the benchmark harness.
 
-The translation has one job: hand the runner a truth dictionary that means what the runner thinks it means.
-The matched-K grid is derived from `truth["base"]`, support recovery is scored against `truth["relevant"]`,
-and the coverage meta-test reads `expected_to_break` -- so a translation that quietly disagreed with the
+The translation has one job: hand the runner a truth dictionary that means what the runner thinks it means. The matched-K grid is derived from `truth["base"]`,
+support recovery is scored against `truth["relevant"]`, and the coverage meta-test reads `expected_to_break` -- so a translation that quietly disagreed with the
 scenario's own answer key would misreport every arm on every one of these beds while looking healthy.
 """
 
@@ -40,9 +39,8 @@ class TestBedShape:
     def test_a_bed_keeps_the_size_it_declares(self) -> None:
         """A bed named for its row count exists to BE that size, and a uniform grid must not resize it.
 
-        `linear_gaussian_lowdim_n200` is the small-sample case where a t-statistic beats a binned
-        mutual-information estimate. An adapter that overrode its 200 rows with a grid-wide default left the
-        registry hash intact -- the spec never changed -- while the leg measured a different bed entirely.
+        `linear_gaussian_lowdim_n200` is the small-sample case where a t-statistic beats a binned mutual-information estimate. An adapter that overrode its 200 rows
+        with a grid-wide default left the registry hash intact -- the spec never changed -- while the leg measured a different bed entirely.
         """
         frame, _labels, truth = build_scm_bed("linear_gaussian_lowdim_n200", seed=0)
         assert len(frame) == 200

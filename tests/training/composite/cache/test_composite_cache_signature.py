@@ -1,11 +1,8 @@
 """Regression sensors for the 2026-06-10 composite discovery-cache audit.
 
-- S1: data_signature hashed PyObject* pointer bytes for string/datetime/
-  categorical columns, so the signature differed across processes (and even
-  within one when strings re-materialised) -> the discovery cache NEVER hit on
-  real frames.
-- P8/S2: _row_order_fingerprint ran hash_rows() over the ENTIRE polars frame to
-  keep only the first 256 hashes; slice-first is digest-identical and bounded.
+- S1: data_signature hashed PyObject* pointer bytes for string/datetime/ categorical columns, so the signature differed across processes (and even within one
+  when strings re-materialised) -> the discovery cache NEVER hit on real frames.
+- P8/S2: _row_order_fingerprint ran hash_rows() over the ENTIRE polars frame to keep only the first 256 hashes; slice-first is digest-identical and bounded.
 """
 
 from __future__ import annotations
@@ -48,8 +45,7 @@ class TestSignatureDeterministicAcrossProcesses:
         assert s1 == s2, "string/datetime signature not content-stable"
 
     def test_string_signature_stable_across_subprocess(self) -> None:
-        """The signature must be identical in a FRESH interpreter (the pointer
-        bug only manifests across process boundaries / hash randomisation)."""
+        """The signature must be identical in a FRESH interpreter (the pointer bug only manifests across process boundaries / hash randomisation)."""
         code = (
             "import numpy as np, pandas as pd;"
             "from mlframe.training.composite.cache import data_signature;"
@@ -60,8 +56,7 @@ class TestSignatureDeterministicAcrossProcesses:
             "print(data_signature(df,'y',['city','ts']))"
         )
         local = data_signature(_string_frame_pd(), "y", ["city", "ts"])
-        # Different PYTHONHASHSEED in a full env copy: str.__hash__ randomisation
-        # must NOT affect the content-based blake2b signature.
+        # Different PYTHONHASHSEED in a full env copy: str.__hash__ randomisation must NOT affect the content-based blake2b signature.
         out = subprocess.run(  # nosec B603 -- fixed local argv (sys.executable/git + literal args), no shell, no untrusted input
             [sys.executable, "-c", code],
             capture_output=True,
@@ -107,13 +102,11 @@ class TestRowOrderFingerprintBounded:
 
     def test_polars_tail_reorder_bursts_fingerprint(self) -> None:
         """S3: a reorder confined to the TAIL of a polars frame must change the
-        fingerprint. Pre-fix the polars path hashed the prefix ONLY, so a
-        tail-only shuffle (disjoint from the head window) was invisible and
-        replayed the stale spec -- the residual blind spot relative to pandas."""
+        fingerprint. Pre-fix the polars path hashed the prefix ONLY, so a tail-only shuffle (disjoint from the head window) was invisible and replayed the stale spec --
+        the residual blind spot relative to pandas."""
         n = 5000  # > 256 head window, so head rows are untouched by a tail shuffle
         base = pl.DataFrame({"a": np.arange(n).astype(float)})
-        # Shuffle ONLY the last 256 rows; the first n-256 rows (covering the
-        # entire head window) stay byte-identical.
+        # Shuffle ONLY the last 256 rows; the first n-256 rows (covering the entire head window) stay byte-identical.
         head_part = base.slice(0, n - 256)
         tail_part = base.slice(n - 256, 256).sample(fraction=1.0, shuffle=True, seed=11)
         reordered = pl.concat([head_part, tail_part])

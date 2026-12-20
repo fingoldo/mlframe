@@ -1,15 +1,13 @@
 """D10 regression: per-base ``mi_y`` baseline via ``exclude_col`` is bit-identical to ``np.delete`` AND allocates less.
 
-``CompositeTargetDiscovery.fit`` derives each base candidate's baseline ``MI(y, X_without_base)`` by excluding that
-base's feature column. The legacy path materialised a fresh ``np.delete(full_prebinned, base_idx, axis=1)`` (n, F-1)
-matrix copy per base; the new path threads ``exclude_col`` into ``_mi_per_feature_prebinned`` /
-``_mi_to_target_prebinned`` (and adds ``_aggregate_mi_per_feature_excluding``) so the per-feature loop SKIPS that one
-column on the full matrix -- no per-base matrix copy.
+``CompositeTargetDiscovery.fit`` derives each base candidate's baseline ``MI(y, X_without_base)`` by excluding that base's feature column. The legacy path
+materialised a fresh ``np.delete(full_prebinned, base_idx, axis=1)`` (n, F-1) matrix copy per base; the new path threads ``exclude_col`` into
+``_mi_per_feature_prebinned`` / ``_mi_to_target_prebinned`` (and adds ``_aggregate_mi_per_feature_excluding``) so the per-feature loop SKIPS that one column on
+the full matrix -- no per-base matrix copy.
 
 These tests pin BOTH sides of the win:
-* **bit-identity** -- the exclude-col MI equals the delete-the-column MI element-for-element, for mean AND sum, across
-  interior / first / last drop indices, and on a matrix carrying NaN (-1 sentinel) columns. A future "just delete it"
-  cannot silently change the numerics.
+* **bit-identity** -- the exclude-col MI equals the delete-the-column MI element-for-element, for mean AND sum, across interior / first / last drop indices, and
+  on a matrix carrying NaN (-1 sentinel) columns. A future "just delete it" cannot silently change the numerics.
 * **allocation reduction** -- a paired ``tracemalloc`` peak shows the exclude-col path allocates strictly less than the
   ``np.delete`` path over a B-base baseline sweep, so a revert that reintroduces the per-base copy trips this test.
 """

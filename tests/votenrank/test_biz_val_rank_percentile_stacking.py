@@ -1,14 +1,12 @@
 """biz_value test for ``votenrank.rank_percentile_transform``.
 
-The win: a base learner's raw score often has a skewed/miscalibrated distribution while its RANKING remains
-faithful (e.g. a probability estimate whose scale doesn't linearly track true risk, but whose relative
-ordering does) -- so the target's true dependence is on the base learner's rank-percentile, not its raw
-magnitude. A linear meta-model fit on the raw (skewed) score mismodels that relationship; rank-percentile-
-transforming first restores the true linear-in-percentile form and lets the meta-model fit it almost exactly.
-This is the literal mechanism the source diagnosis describes ("stacking hurts single model" from miscalibrated
-base learners) -- confirmed here by first testing the underlying hypothesis directly (a naive outlier-
-contamination synthetic did NOT reproduce a raw-vs-percentile gap: LinearRegression already shrinks a
-corrupted feature's coefficient toward zero on its own) before committing to this scenario.
+The win: a base learner's raw score often has a skewed/miscalibrated distribution while its RANKING remains faithful (e.g. a probability estimate whose scale
+doesn't linearly track true risk, but whose relative ordering does) -- so the target's true dependence is on the base learner's rank-percentile, not its raw
+magnitude. A linear meta-model fit on the raw (skewed) score mismodels that relationship; rank-percentile-transforming first restores the true
+linear-in-percentile form and lets the meta-model fit it almost exactly. This is the literal mechanism the source diagnosis describes ("stacking hurts single
+model" from miscalibrated base learners) -- confirmed here by first testing the underlying hypothesis directly (a naive outlier-contamination synthetic did NOT
+reproduce a raw-vs-percentile gap: LinearRegression already shrinks a corrupted feature's coefficient toward zero on its own) before committing to this
+scenario.
 """
 
 from __future__ import annotations
@@ -30,9 +28,8 @@ def test_biz_val_rank_percentile_transform_fixes_linear_stacker_on_skewed_base_l
     rng = np.random.default_rng(0)
     n = 4000
 
-    # a realistic miscalibrated base learner: heavily right-skewed raw score (lognormal), whose RANKING is
-    # what actually tracks outcome risk -- not its raw magnitude (the raw scale is an artifact of the base
-    # model's own loss function / calibration, not a meaningful linear predictor of the target).
+    # a realistic miscalibrated base learner: heavily right-skewed raw score (lognormal), whose RANKING is what actually tracks outcome risk -- not its raw magnitude
+    # (the raw scale is an artifact of the base model's own loss function / calibration, not a meaningful linear predictor of the target).
     base_c = rng.lognormal(mean=0.0, sigma=1.5, size=n)
     c_pct, _ = rank_percentile_transform(base_c)
     y = 3.0 * c_pct + rng.normal(0, 0.3, n)
@@ -81,13 +78,11 @@ def test_rank_percentile_transform_empty_raises():
 
 
 def test_biz_val_rank_percentile_transform_smoothing_reduces_edge_variance_on_small_reference():
-    """The win: with a SMALL OOF reference set, the hard interpolated-rank percentile of a fixed near-edge
-    query point jumps around a lot across resamples of the reference set (only ~1/n_oof resolution near the
-    tail, so which side of the nearest neighbor the query lands on flips the estimate by a whole rank step).
-    The Gaussian-kernel-smoothed mode (``smoothing=0.35``) averages over all reference points with a smooth
-    weight instead of a hard step, cutting that resampling variance at the same near-edge query.
-    The query sits inside the OOF range: a value beyond every OOF point is clamped to the extreme percentile,
-    which pins the hard estimate and leaves nothing for smoothing to reduce.
+    """The win: with a SMALL OOF reference set, the hard interpolated-rank percentile of a fixed near-edge query point jumps around a lot across resamples of the
+    reference set (only ~1/n_oof resolution near the tail, so which side of the nearest neighbor the query lands on flips the estimate by a whole rank step). The
+    Gaussian-kernel-smoothed mode (``smoothing=0.35``) averages over all reference points with a smooth weight instead of a hard step, cutting that resampling
+    variance at the same near-edge query. The query sits inside the OOF range: a value beyond every OOF point is clamped to the extreme percentile, which pins the
+    hard estimate and leaves nothing for smoothing to reduce.
     """
     rng = np.random.default_rng(0)
     n_oof = 15

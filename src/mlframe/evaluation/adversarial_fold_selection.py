@@ -3,9 +3,8 @@
 Random/stratified CV folds implicitly assume the training distribution is representative of what the model
 will be scored against. When train and test are NOT exchangeable (covariate shift, as diagnosed by
 :func:`mlframe.reporting.charts.drift.adversarial_auc`), a random validation fold gives an overly optimistic
-CV estimate. The fix (a widely-used adversarial-validation pattern): fit a train-vs-test classifier, then use
-TRAIN rows the classifier finds most "test-like" (highest predicted is-test probability) as the validation
-fold -- a validation set that's actually representative of what the model will be scored on.
+CV estimate. The fix (a widely-used adversarial-validation pattern): fit a train-vs-test classifier, then use TRAIN rows the classifier finds most "test-like"
+(highest predicted is-test probability) as the validation fold -- a validation set that's actually representative of what the model will be scored on.
 """
 
 from __future__ import annotations
@@ -23,9 +22,8 @@ logger = logging.getLogger(__name__)
 def _cpu_count_for_diagnostics() -> int:
     """Physical core count for diagnostic-only model fits, falling back to a conservative default.
 
-    Mirrors the project's ``psutil``-over-``os.cpu_count()`` convention (logical count over-reports on
-    SMT/hyperthreaded hosts); a diagnostic classifier's runtime is not latency-critical, so under-shooting
-    by falling back to 4 costs a little wall-time, never correctness.
+    Mirrors the project's ``psutil``-over-``os.cpu_count()`` convention (logical count over-reports on SMT/hyperthreaded hosts); a diagnostic classifier's runtime
+    is not latency-critical, so under-shooting by falling back to 4 costs a little wall-time, never correctness.
     """
     try:
         import psutil
@@ -49,27 +47,23 @@ def _oof_is_test_proba(
 ) -> Tuple[np.ndarray, Optional[np.ndarray]]:
     """Fit the OOF train-vs-test classifier on the given feature columns and return (oof_proba, importances).
 
-    ``importances`` (only computed when ``need_importance`` -- the one-shot default path skips this extra fit
-    entirely, so it costs nothing when the caller never asked for iterative peel-back) comes from a classifier
-    fit on the FULL union (not OOF); it never contributes to the returned probabilities, which stay OOF-honest
-    via ``cross_val_predict``.
+    ``importances`` (only computed when ``need_importance`` -- the one-shot default path skips this extra fit entirely, so it costs nothing when the caller never
+    asked for iterative peel-back) comes from a classifier fit on the FULL union (not OOF); it never contributes to the returned probabilities, which stay
+    OOF-honest via ``cross_val_predict``.
 
-    ``max_fit_rows`` (0 = unlimited) caps how many rows each fold's classifier is FIT on, drawn stratified from that
-    fold's training part. Every row is still PREDICTED by the fold that held it out, so each train row keeps an honest
-    OOF score and the ranking still covers all of them; only the fit cost is bounded. Without it a 559k-row union
-    meant five full-size fits (about two minutes), which is why the suite used to skip this diagnostic on real data.
+    ``max_fit_rows`` (0 = unlimited) caps how many rows each fold's classifier is FIT on, drawn stratified from that fold's training part. Every row is still
+    PREDICTED by the fold that held it out, so each train row keeps an honest OOF score and the ranking still covers all of them; only the fit cost is bounded.
+    Without it a 559k-row union meant five full-size fits (about two minutes), which is why the suite used to skip this diagnostic on real data.
     """
     import lightgbm as lgb
     from sklearn.model_selection import StratifiedKFold, cross_val_predict, train_test_split
 
     n_train = train_arr.shape[0]
     n_test = test_arr.shape[0]
-    # LightGBM must receive a NAMED table. Fitting on a bare ndarray makes it fabricate its own names
-    # ("Column_0", "Column_1", ...) and expose them via ``feature_names_in_``; sklearn >=1.8 then sees an
-    # estimator "fitted with feature names" being predicted on nameless arrays and emits a UserWarning per
-    # CV fold. That warning is pure noise (the fabricated names match positionally every time), but on a
-    # multi-million-row diagnostic it repeats per fold and reads, in a training log, like a real
-    # feature-misalignment bug. Real names also make ``importances`` below attributable to actual columns.
+    # LightGBM must receive a NAMED table. Fitting on a bare ndarray makes it fabricate its own names ("Column_0", "Column_1", ...) and expose them via
+    # ``feature_names_in_``; sklearn >=1.8 then sees an estimator "fitted with feature names" being predicted on nameless arrays and emits a UserWarning per CV fold.
+    # That warning is pure noise (the fabricated names match positionally every time), but on a multi-million-row diagnostic it repeats per fold and reads, in a
+    # training log, like a real feature-misalignment bug. Real names also make ``importances`` below attributable to actual columns.
     if isinstance(train_arr, pd.DataFrame):
         # Frames arrive already named and already the right dtype -- concatenating them directly avoids the
         # float64 materialisation the ndarray route pays (see build_test_like_validation_fold's note).
@@ -80,13 +74,10 @@ def _oof_is_test_proba(
             union = pd.DataFrame(union, columns=list(feature_names))
     source_label = np.concatenate([np.zeros(n_train, dtype=np.int64), np.ones(n_test, dtype=np.int64)])
 
-    # LightGBM's own OpenMP thread pool defaults to ALL cores. This diagnostic runs as an auxiliary step
-    # inside the same process as (potentially) a just-completed torch/Lightning fit, whose OpenMP/MKL
-    # threads are still warm -- the two thread pools compete for the same cores under Windows, measured
-    # directly as a ~20x slowdown (17.7s vs <1s for an equivalent standalone fit) rather than a clean
-    # deadlock. Capping LGBM to a modest thread count costs nothing here (this is a diagnostic
-    # train-vs-test classifier, not the production model -- accuracy is unaffected by thread count) and
-    # avoids the oversubscription entirely.
+    # LightGBM's own OpenMP thread pool defaults to ALL cores. This diagnostic runs as an auxiliary step inside the same process as (potentially) a just-completed
+    # torch/Lightning fit, whose OpenMP/MKL threads are still warm -- the two thread pools compete for the same cores under Windows, measured directly as a ~20x
+    # slowdown (17.7s vs <1s for an equivalent standalone fit) rather than a clean deadlock. Capping LGBM to a modest thread count costs nothing here (this is a
+    # diagnostic train-vs-test classifier, not the production model -- accuracy is unaffected by thread count) and avoids the oversubscription entirely.
     _lgb_n_jobs = min(4, _cpu_count_for_diagnostics())
     clf = lgb.LGBMClassifier(n_estimators=100, max_depth=6, random_state=seed, verbosity=-1, n_jobs=_lgb_n_jobs)
     cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
@@ -109,9 +100,8 @@ def _oof_is_test_proba(
 
     importances: Optional[np.ndarray] = None
     if need_importance:
-        # importance_type="gain" (not the LGBMClassifier default "split" count): a feature that gives one
-        # massive, near-perfectly-separating split ranks low by split COUNT (it's used sparingly) but should
-        # rank highest for peel-back purposes -- gain reflects how much it actually drove the classification.
+        # importance_type="gain" (not the LGBMClassifier default "split" count): a feature that gives one massive, near-perfectly-separating split ranks low by split
+        # COUNT (it's used sparingly) but should rank highest for peel-back purposes -- gain reflects how much it actually drove the classification.
         importance_clf = lgb.LGBMClassifier(n_estimators=100, max_depth=6, random_state=seed, verbosity=-1, importance_type="gain", n_jobs=_lgb_n_jobs)
         if 0 < max_fit_rows < n_union:
             imp_idx, _ = train_test_split(np.arange(n_union), train_size=max_fit_rows, stratify=source_label, random_state=seed)
@@ -171,34 +161,28 @@ def build_test_like_validation_fold(
     X_train
         Training feature frame/array; see ``X_test`` for the input contract.
     X_test
-        Numeric feature frames/arrays sharing the same columns as ``X_train`` (encode categoricals to numeric first, same
-        contract as :func:`mlframe.reporting.charts.drift.adversarial_auc`'s ``_encode_pair`` path handles
-        internally for that function -- this helper expects already-numeric input for a lean, dependency-free
-        OOF classifier fit).
+        Numeric feature frames/arrays sharing the same columns as ``X_train`` (encode categoricals to numeric first, same contract as
+        :func:`mlframe.reporting.charts.drift.adversarial_auc`'s ``_encode_pair`` path handles internally for that function -- this helper expects already-numeric input
+        for a lean, dependency-free OOF classifier fit).
     feature_names
         Column names; inferred from ``X_train.columns`` if it's a DataFrame.
     val_fraction
         Fraction of ``X_train`` rows to select as the validation fold (the highest-is-test-probability rows).
     n_splits
-        CV folds for the out-of-fold train-vs-test classifier (the "is-test" probability for each train row
-        must come from a fold where that row was held out, or the selection would be a self-fulfilling
-        in-sample artifact).
+        CV folds for the out-of-fold train-vs-test classifier (the "is-test" probability for each train row must come from a fold where that row was held out, or the
+        selection would be a self-fulfilling in-sample artifact).
     seed
         Controls the CV split and classifier randomness.
     n_iterations
-        Opt-in iterative-refinement mode: when > 1, after each classifier fit the top
-        ``top_k_drop_per_iteration`` features by classifier importance are dropped and the classifier is
-        re-fit on the shrunk feature set, peeling back the layers of train/test drift one at a time. A single
-        dominant drift feature (e.g. a collection-date artifact) can swamp the classifier and mask subtler,
-        target-relevant covariate shift on the remaining features -- peeling it back lets the fold selection
-        surface that shift instead. Default 1 reproduces the original one-shot behavior bit-for-bit.
+        Opt-in iterative-refinement mode: when > 1, after each classifier fit the top ``top_k_drop_per_iteration`` features by classifier importance are dropped and the
+        classifier is re-fit on the shrunk feature set, peeling back the layers of train/test drift one at a time. A single dominant drift feature (e.g. a
+        collection-date artifact) can swamp the classifier and mask subtler, target-relevant covariate shift on the remaining features -- peeling it back lets the fold
+        selection surface that shift instead. Default 1 reproduces the original one-shot behavior bit-for-bit.
     top_k_drop_per_iteration
-        Number of top-importance features dropped between iterations. Ignored (no peeling) when
-        ``n_iterations <= 1``, matching the original one-shot default.
+        Number of top-importance features dropped between iterations. Ignored (no peeling) when ``n_iterations <= 1``, matching the original one-shot default.
     return_history
-        When True, also return the per-iteration AUC-decay history (adversarial AUC of the OOF probabilities
-        vs. remaining feature count, plus which features were dropped each round). Default False keeps the
-        original 2-tuple return contract unchanged.
+        When True, also return the per-iteration AUC-decay history (adversarial AUC of the OOF probabilities vs. remaining feature count, plus which features were
+        dropped each round). Default False keeps the original 2-tuple return contract unchanged.
     max_fit_rows
         Per-fold cap on the classifier's FIT rows (stratified subsample of that fold's training part); 0 = no cap.
         Prediction still covers every held-out row, so every train row is ranked by an honest OOF score.
@@ -206,20 +190,17 @@ def build_test_like_validation_fold(
     Returns
     -------
     tuple
-        ``(val_idx, train_remainder_idx)`` -- integer row indices into ``X_train``: the selected test-like
-        validation fold, and the remaining rows (use for the actual training set). When ``return_history`` is
-        True, a third element ``history`` (list of per-iteration dicts with keys ``iteration``, ``n_features``,
-        ``auc``, ``dropped_features``) is appended.
+        ``(val_idx, train_remainder_idx)`` -- integer row indices into ``X_train``: the selected test-like validation fold, and the remaining rows (use for the actual
+        training set). When ``return_history`` is True, a third element ``history`` (list of per-iteration dicts with keys ``iteration``, ``n_features``, ``auc``,
+        ``dropped_features``) is appended.
     """
     from ..metrics.core import fast_roc_auc
 
-    # A pandas input stays a pandas frame all the way to LightGBM. The former ``to_numpy(dtype=np.float64)``
-    # was never required -- ``.iloc[:, cols]`` selects columns positionally just as well as ndarray fancy
-    # indexing, which is the only thing the peel-back loop needs -- and it cost real time and memory: the
-    # forced float64 upcast DOUBLES a float32 frame (production frames here are largely Float32), then
-    # ``np.concatenate`` copies the doubled result again. Measured on 450k x 68 float32: 0.09 s / 245 MB for
-    # the numpy route vs 0.04 s / 122 MB keeping the frame. LightGBM consumes a DataFrame natively (and gets
-    # real column names from it for free). Non-pandas inputs keep the ndarray route unchanged.
+    # A pandas input stays a pandas frame all the way to LightGBM. The former ``to_numpy(dtype=np.float64)`` was never required -- ``.iloc[:, cols]`` selects columns
+    # positionally just as well as ndarray fancy indexing, which is the only thing the peel-back loop needs -- and it cost real time and memory: the forced float64
+    # upcast DOUBLES a float32 frame (production frames here are largely Float32), then ``np.concatenate`` copies the doubled result again. Measured on 450k x 68
+    # float32: 0.09 s / 245 MB for the numpy route vs 0.04 s / 122 MB keeping the frame. LightGBM consumes a DataFrame natively (and gets real column names from it
+    # for free). Non-pandas inputs keep the ndarray route unchanged.
     _is_frame = hasattr(X_train, "iloc") and hasattr(X_train, "columns")
     if _is_frame:
         cols = list(X_train.columns) if feature_names is None else list(feature_names)
@@ -246,11 +227,10 @@ def build_test_like_validation_fold(
 
     oof_is_test_proba = np.empty(0)
     for it in range(n_effective_iterations):
-        # ``active_cols`` starts as the full range and only ever has entries DELETED (never reordered),
-        # so a full-length list is exactly the identity selection. Fancy-indexing with it still allocates
-        # and copies the whole matrix -- on a 2.4M x 68 float64 frame that is ~1.3 GB of pure waste, paid
-        # on the DEFAULT one-shot path (n_iterations=1) where the peel-back loop never narrows anything.
-        # Take the arrays as-is in that case; the copy is only genuinely needed once columns are dropped.
+        # ``active_cols`` starts as the full range and only ever has entries DELETED (never reordered), so a full-length list is exactly the identity selection.
+        # Fancy-indexing with it still allocates and copies the whole matrix -- on a 2.4M x 68 float64 frame that is ~1.3 GB of pure waste, paid on the DEFAULT one-shot
+        # path (n_iterations=1) where the peel-back loop never narrows anything. Take the arrays as-is in that case; the copy is only genuinely needed once columns are
+        # dropped.
         if len(active_cols) == train_full.shape[1]:
             train_arr, test_arr = train_full, test_full
         elif _is_frame:

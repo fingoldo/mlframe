@@ -2,17 +2,13 @@
 
 Two cohesive families share this package:
 
-- ``dummy`` -- the per-(target_type, target_name) dummy-baseline report
-  (``compute_dummy_baselines``) plus its end-of-suite summary formatters
-  and the ``BaselineReport`` schema.
-- ``diagnostics`` -- the cheap per-target ``BaselineDiagnostics`` pass
-  (ablation / init-score / quick-model) that runs before the dummy
-  baselines and its report formatter.
+- ``dummy`` -- the per-(target_type, target_name) dummy-baseline report (``compute_dummy_baselines``) plus its end-of-suite summary formatters and the
+  ``BaselineReport`` schema.
+- ``diagnostics`` -- the cheap per-target ``BaselineDiagnostics`` pass (ablation / init-score / quick-model) that runs before the dummy baselines and its report
+  formatter.
 
-The public surface is re-exported here so existing
-``from mlframe.training.baselines import X`` import sites resolve from the
-documented package path; the heavy compute / kernel / formatting helpers
-live in the ``_dummy_*`` and ``_baseline_diagnostics_*`` submodules.
+The public surface is re-exported here so existing ``from mlframe.training.baselines import X`` import sites resolve from the documented package path; the heavy
+compute / kernel / formatting helpers live in the ``_dummy_*`` and ``_baseline_diagnostics_*`` submodules.
 """
 from __future__ import annotations
 

@@ -1,10 +1,8 @@
 """partial_fit API + equivalence coverage for MRMR.
 
-Gap addressed: no existing test pins the documented partial_fit contract -- that with
-``partial_fit_decay=0`` a streamed two-batch ``partial_fit`` recompute equals the single
-``fit`` over the concatenated data (the buffer just accumulates rows, decay=0 weights
-every row equally), that ``partial_fit`` returns ``self``, and that batches below
-``partial_fit_min_recompute`` defer the refit (support_ unchanged).
+Gap addressed: no existing test pins the documented partial_fit contract -- that with ``partial_fit_decay=0`` a streamed two-batch ``partial_fit`` recompute
+equals the single ``fit`` over the concatenated data (the buffer just accumulates rows, decay=0 weights every row equally), that ``partial_fit`` returns
+``self``, and that batches below ``partial_fit_min_recompute`` defer the refit (support_ unchanged).
 """
 
 from __future__ import annotations

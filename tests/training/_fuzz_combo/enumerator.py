@@ -29,22 +29,16 @@ def _powerset_nonempty(items: tuple[str, ...]) -> list[tuple[str, ...]]:
     return out
 
 
-# iter373 (2026-05-27): set of model flavours that ship a native ranker
-# implementation. Used to reject fuzz combos where target_type=LTR is paired
-# with a subset that contains NO ranker (e.g. ``models=('linear',)`` or
-# ``models=('hgb',)``) -- the runtime raises NotImplementedError on those.
-# c0120 was such a combo, surfaced 2026-05-27 by the random-pick /loop;
-# without the filter the enumerator emits ~5 unrunnable combos per 150 (any
-# LTR subset that happens to be hgb / linear / sklearn only).
+# iter373 (2026-05-27): set of model flavours that ship a native ranker implementation. Used to reject fuzz combos where target_type=LTR is paired with a subset
+# that contains NO ranker (e.g. ``models=('linear',)`` or ``models=('hgb',)``) -- the runtime raises NotImplementedError on those. c0120 was such a combo,
+# surfaced 2026-05-27 by the random-pick /loop; without the filter the enumerator emits ~5 unrunnable combos per 150 (any LTR subset that happens to be hgb /
+# linear / sklearn only).
 _LTR_NATIVE_RANKERS: frozenset[str] = frozenset({"cb", "xgb", "lgb", "mlp"})
 
 
 def _combo_is_runnable(models: tuple[str, ...], target_type: str) -> bool:
-    """Cheap structural check: does this (models, target_type) pair have a
-    chance of completing training? Returns False for LTR combos whose model
-    subset contains NO native ranker flavour. Other target types are always
-    runnable from this axis-pair perspective (other axes do their own
-    canonicalisation downstream)."""
+    """Cheap structural check: does this (models, target_type) pair have a chance of completing training? Returns False for LTR combos whose model subset contains NO
+    native ranker flavour. Other target types are always runnable from this axis-pair perspective (other axes do their own canonicalisation downstream)."""
     if target_type == "learning_to_rank":
         return any(m in _LTR_NATIVE_RANKERS for m in models)
     return True
@@ -173,21 +167,16 @@ def _build_combo(models: tuple[str, ...], axes: dict[str, Any], seed: int) -> Fu
         mrmr_fe_min_polynom_degree_cfg=axes.get("mrmr_fe_min_polynom_degree_cfg", 3),
         mrmr_fe_max_polynom_degree_cfg=axes.get("mrmr_fe_max_polynom_degree_cfg", 3),
         mrmr_cat_fe_include_numeric_cfg=axes.get("mrmr_cat_fe_include_numeric_cfg", False),
-        # 2026-05-19 -- PreprocessingExtensionsConfig polynomial-auto-tune
-        # axes. Previously declared in AXES + dataclass but not threaded
-        # through _build_combo, so randomised values silently fell back to
-        # dataclass defaults. Wired 2026-05-21.
+        # 2026-05-19 -- PreprocessingExtensionsConfig polynomial-auto-tune axes. Previously declared in AXES + dataclass but not threaded through _build_combo, so
+        # randomised values silently fell back to dataclass defaults. Wired 2026-05-21.
         prep_ext_polynomial_max_features_cfg=axes.get("prep_ext_polynomial_max_features_cfg", 10_000),
         prep_ext_polynomial_interaction_only_cfg=axes.get("prep_ext_polynomial_interaction_only_cfg", True),
         prep_ext_memory_safety_max_bytes_cfg=axes.get("prep_ext_memory_safety_max_bytes_cfg", 500_000_000),
-        # 2026-05-19 -- composite-discovery stacked-residual axes. Same
-        # un-wired bug as above; defaulting these collapsed every combo to
-        # the False / True dataclass defaults regardless of the axis value.
+        # 2026-05-19 -- composite-discovery stacked-residual axes. Same un-wired bug as above; defaulting these collapsed every combo to the False / True dataclass
+        # defaults regardless of the axis value.
         composite_use_stacked_discovery_cfg=axes.get("composite_use_stacked_discovery_cfg", False),
         composite_use_stacked_discovery_residual_cfg=axes.get("composite_use_stacked_discovery_residual_cfg", False),
-        # 2026-05-22 -- six gate-flip axes from the TVT-MLP-collapse
-        # cascade. Defaults match the post-fix values; AXES holds the
-        # pre-fix variant for regression coverage.
+        # 2026-05-22 -- six gate-flip axes from the TVT-MLP-collapse cascade. Defaults match the post-fix values; AXES holds the pre-fix variant for regression coverage.
         composite_skip_raw_dominates_ratio_cfg=axes.get("composite_skip_raw_dominates_ratio_cfg", 0.0),
         composite_skip_ablation_delta_pct_cfg=axes.get("composite_skip_ablation_delta_pct_cfg", 0.0),
         composite_eps_mi_gain_cfg=axes.get("composite_eps_mi_gain_cfg", -10.0),
@@ -225,11 +214,9 @@ def _build_combo(models: tuple[str, ...], axes: dict[str, Any], seed: int) -> Fu
         # 2026-06-03 FS-coverage audit -- RFECV.__init__ knobs.
         rfecv_votes_aggregation_cfg=axes.get("rfecv_votes_aggregation_cfg", "Borda"),
         rfecv_search_method_cfg=axes.get("rfecv_search_method_cfg", "ModelBasedHeuristic"),
-        # 2026-06-03: these 5 were in AXES + FuzzCombo + canonical_key + suite-wired
-        # but were never applied here in _build_combo, so every combo carried the
-        # dataclass default and the axis was silently inert (never fuzzed). Wiring
-        # them through makes the sampled value take effect; defaults match the
-        # dataclass so default-valued combos are unchanged.
+        # 2026-06-03: these 5 were in AXES + FuzzCombo + canonical_key + suite-wired but were never applied here in _build_combo, so every combo carried the dataclass
+        # default and the axis was silently inert (never fuzzed). Wiring them through makes the sampled value take effect; defaults match the dataclass so default-valued
+        # combos are unchanged.
         rfecv_enable_permutation_importance_cfg=axes.get("rfecv_enable_permutation_importance_cfg", False),
         rfecv_prescreen_cfg=axes.get("rfecv_prescreen_cfg", None),
         rfecv_swap_top_k_cfg=axes.get("rfecv_swap_top_k_cfg", None),
@@ -241,11 +228,8 @@ def _build_combo(models: tuple[str, ...], axes: dict[str, Any], seed: int) -> Fu
         ranking_ensemble_method=axes.get("ranking_ensemble_method", "rrf"),
         target_temporal_audit_column_cfg=axes.get("target_temporal_audit_column_cfg", None),
         mlp_extreme_ar_group_aware_skip_cfg=axes.get("mlp_extreme_ar_group_aware_skip_cfg", False),
-        # 2026-06-03: 11 CompositeTargetDiscoveryConfig axes that were in AXES +
-        # canonical_key but neither applied here nor passed by the discovery
-        # builder, so they were silently inert. Wired through here + in
-        # build_composite_discovery_config(_from_flat); defaults match the
-        # CompositeTargetDiscoveryConfig dataclass.
+        # 2026-06-03: 11 CompositeTargetDiscoveryConfig axes that were in AXES + canonical_key but neither applied here nor passed by the discovery builder, so they were
+        # silently inert. Wired through here + in build_composite_discovery_config(_from_flat); defaults match the CompositeTargetDiscoveryConfig dataclass.
         composite_always_build_ct_ensemble_for_raw_cfg=axes.get("composite_always_build_ct_ensemble_for_raw_cfg", True),
         composite_ct_ensemble_dummy_floor_enabled_cfg=axes.get("composite_ct_ensemble_dummy_floor_enabled_cfg", True),
         composite_ct_ensemble_dummy_floor_tolerance_cfg=axes.get("composite_ct_ensemble_dummy_floor_tolerance_cfg", 0.0),
@@ -257,8 +241,7 @@ def _build_combo(models: tuple[str, ...], axes: dict[str, Any], seed: int) -> Fu
         composite_stacking_aware_gate_enabled_cfg=axes.get("composite_stacking_aware_gate_enabled_cfg", False),
         composite_top_m_after_tiny_cfg=axes.get("composite_top_m_after_tiny_cfg", 10),
         composite_use_baseline_diagnostics_hint_cfg=axes.get("composite_use_baseline_diagnostics_hint_cfg", True),
-        # TrainingSplitConfig.composite_cardinality_cap (Field default 200, ge=2);
-        # was inert (not applied here). Wired into the split_config build below.
+        # TrainingSplitConfig.composite_cardinality_cap (Field default 200, ge=2); was inert (not applied here). Wired into the split_config build below.
         composite_cardinality_cap_cfg=axes.get("composite_cardinality_cap_cfg", 200),
         use_sample_weights_in_fs_cfg=axes.get("use_sample_weights_in_fs_cfg", False),
         fallback_to_sklearn_cfg=axes.get("fallback_to_sklearn_cfg", True),
@@ -335,8 +318,7 @@ def _build_combo(models: tuple[str, ...], axes: dict[str, Any], seed: int) -> Fu
         shap_proxied_trust_guard_cfg=axes.get("shap_proxied_trust_guard_cfg", True),
         shap_proxied_interaction_aware_cfg=axes.get("shap_proxied_interaction_aware_cfg", False),
         shap_proxied_cluster_features_cfg=axes.get("shap_proxied_cluster_features_cfg", "auto"),
-        # 2026-05-28 new fuzz axes (ShapProxiedFS ext, FHC text card, composite deep,
-        # extreme-AR skip list, FS null-frac, linear l1 ratio, recurrent hidden_size).
+        # 2026-05-28 new fuzz axes (ShapProxiedFS ext, FHC text card, composite deep, extreme-AR skip list, FS null-frac, linear l1 ratio, recurrent hidden_size).
         shap_proxied_active_learning_cfg=axes.get("shap_proxied_active_learning_cfg", False),
         shap_proxied_prefilter_method_cfg=axes.get("shap_proxied_prefilter_method_cfg", "auto"),
         # 2026-05-28 audit-pass-2 B1-B6: ShapProxiedFS deeper extension axes.
@@ -462,8 +444,7 @@ def _build_combo(models: tuple[str, ...], axes: dict[str, Any], seed: int) -> Fu
         mrmr_stability_selection_method_cfg=axes.get("mrmr_stability_selection_method_cfg", "classic"),
         mrmr_mi_normalization_cfg=axes.get("mrmr_mi_normalization_cfg", "none"),
         mrmr_dcd_enable_cfg=axes.get("mrmr_dcd_enable_cfg", True),
-        # 2026-05-30 audit-pass-7 #2/#3/#4 -- defaults verified at
-        # mrmr.py:309 and _adaptive_nbins.py:511,586.
+        # 2026-05-30 audit-pass-7 #2/#3/#4 -- defaults verified at mrmr.py:309 and _adaptive_nbins.py:511,586.
         mrmr_baseline_npermutations_cfg=axes.get("mrmr_baseline_npermutations_cfg", 2),
         mrmr_low_card_cap_cfg=axes.get("mrmr_low_card_cap_cfg", 32),
         mrmr_collapsed_fallback_nbins_cfg=axes.get("mrmr_collapsed_fallback_nbins_cfg", 5),
@@ -496,15 +477,13 @@ def _build_combo(models: tuple[str, ...], axes: dict[str, Any], seed: int) -> Fu
         cv_selector_confidence_cfg=axes.get("cv_selector_confidence_cfg", 0.9),
         cv_selector_quantile_level_cfg=axes.get("cv_selector_quantile_level_cfg", 0.9),
         cv_persist_fold_scores_cfg=axes.get("cv_persist_fold_scores_cfg", False),
-        # 2026-05-31 audit-pass-8 HIGH (#1-#4). Defaults source-verified at
-        # filters/mrmr.py:334 / :326 and training/neural/base.py:217 / :218.
+        # 2026-05-31 audit-pass-8 HIGH (#1-#4). Defaults source-verified at filters/mrmr.py:334 / :326 and training/neural/base.py:217 / :218.
         mrmr_cardinality_bias_correction_cfg=axes.get("mrmr_cardinality_bias_correction_cfg", True),
         mrmr_min_relevance_gain_relative_to_first_cfg=axes.get("mrmr_min_relevance_gain_relative_to_first_cfg", 0.05),
         mlp_random_state_cfg=axes.get("mlp_random_state_cfg", None),
         mlp_class_weight_cfg=axes.get("mlp_class_weight_cfg", None),
-        # 2026-05-31 audit-pass-8 MED + LOW->MED (#5/#7/#8/#9/#10). Defaults
-        # source-verified at shap_proxied_fs.py:208 / flat.py:205 + library
-        # defaults for the remaining MLP / frame-builder injection axes.
+        # 2026-05-31 audit-pass-8 MED + LOW->MED (#5/#7/#8/#9/#10). Defaults source-verified at shap_proxied_fs.py:208 / flat.py:205 + library defaults for the remaining
+        # MLP / frame-builder injection axes.
         shap_proxied_adaptive_prescreen_by_stability_cfg=axes.get("shap_proxied_adaptive_prescreen_by_stability_cfg", False),
         mlp_use_layernorm_cfg=axes.get("mlp_use_layernorm_cfg", False),
         mlp_l1_alpha_cfg=axes.get("mlp_l1_alpha_cfg", 0.0),
@@ -528,9 +507,8 @@ def _build_combo(models: tuple[str, ...], axes: dict[str, Any], seed: int) -> Fu
         mrmr_fe_hybrid_orth_basis_cfg=axes.get("mrmr_fe_hybrid_orth_basis_cfg", "auto"),
         mrmr_fe_hybrid_orth_top_k_cfg=axes.get("mrmr_fe_hybrid_orth_top_k_cfg", 5),
         mrmr_fe_hybrid_orth_pair_max_degree_cfg=axes.get("mrmr_fe_hybrid_orth_pair_max_degree_cfg", 2),
-        # 2026-05-31 audit-pass-12 (W12). Defaults mirror source verbatim
-        # (Group A canon-only markers, Group B MRMR FE master switches,
-        # Group C MRMR+ShapProxiedFS coupling).
+        # 2026-05-31 audit-pass-12 (W12). Defaults mirror source verbatim (Group A canon-only markers, Group B MRMR FE master switches, Group C MRMR+ShapProxiedFS
+        # coupling).
         composite_target_multilabel_strategy_cfg=axes.get("composite_target_multilabel_strategy_cfg", "per_target"),
         enable_ct_ensemble_cfg=axes.get("enable_ct_ensemble_cfg", True),
         mtr_eval_metric_cfg=axes.get("mtr_eval_metric_cfg", None),
@@ -561,9 +539,7 @@ def _build_combo(models: tuple[str, ...], axes: dict[str, Any], seed: int) -> Fu
         mrmr_dcd_tau_cluster_cfg=axes.get("mrmr_dcd_tau_cluster_cfg", 0.7),
         mrmr_dcd_distance_cfg=axes.get("mrmr_dcd_distance_cfg", "su"),
         mrmr_dcd_swap_method_cfg=axes.get("mrmr_dcd_swap_method_cfg", "auto"),
-        # iter639/640 audit-pass-15. Defaults source-verified at HEAD
-        # against feature_selection/filters/mrmr.py and
-        # training/neural/_flat_torch_module.py / flat.py.
+        # iter639/640 audit-pass-15. Defaults source-verified at HEAD against feature_selection/filters/mrmr.py and training/neural/_flat_torch_module.py / flat.py.
         mrmr_fe_hybrid_orth_default_scorer_cfg=axes.get("mrmr_fe_hybrid_orth_default_scorer_cfg", "plug_in"),
         mrmr_fe_hybrid_orth_meta_enable_cfg=axes.get("mrmr_fe_hybrid_orth_meta_enable_cfg", False),
         mrmr_fe_hybrid_orth_bootstrap_enable_cfg=axes.get("mrmr_fe_hybrid_orth_bootstrap_enable_cfg", False),
@@ -596,8 +572,7 @@ def _build_combo(models: tuple[str, ...], axes: dict[str, Any], seed: int) -> Fu
         mrmr_fe_group_distance_enable_cfg=axes.get("mrmr_fe_group_distance_enable_cfg", False),
         mrmr_fe_rare_category_enable_cfg=axes.get("mrmr_fe_rare_category_enable_cfg", False),
         mrmr_fe_conditional_residual_enable_cfg=axes.get("mrmr_fe_conditional_residual_enable_cfg", False),
-        # 2026-06-13 coverage refresh -- embedding passthrough + 5 default-ON /
-        # 1 default-OFF MRMR FE families. Defaults mirror MRMR.__init__ source.
+        # 2026-06-13 coverage refresh -- embedding passthrough + 5 default-ON / 1 default-OFF MRMR FE families. Defaults mirror MRMR.__init__ source.
         mrmr_embedding_passthrough_cfg=axes.get("mrmr_embedding_passthrough_cfg", True),
         mrmr_embedding_passthrough_detect_embeddings_cfg=axes.get("mrmr_embedding_passthrough_detect_embeddings_cfg", True),
         mrmr_embedding_passthrough_detect_text_cfg=axes.get("mrmr_embedding_passthrough_detect_text_cfg", True),
@@ -657,8 +632,7 @@ def _build_combo(models: tuple[str, ...], axes: dict[str, Any], seed: int) -> Fu
 def _all_axis_pairs() -> set[tuple[str, Any, str, Any]]:
     """All axis pairs."""
     pairs: set[tuple[str, Any, str, Any]] = set()
-    # Also include model-count ("n_models" pseudo-axis) to balance single vs
-    # multi-model combos across other axes.
+    # Also include model-count ("n_models" pseudo-axis) to balance single vs multi-model combos across other axes.
     axes_ext: dict[str, tuple[Any, ...]] = {**AXES, "n_models": (1, 2, 3, 4, 5)}
     axis_names = list(axes_ext.keys())
     for i in range(len(axis_names)):
@@ -706,9 +680,7 @@ def enumerate_combos(
 ) -> list[FuzzCombo]:
     """Return `target` unique FuzzCombo instances covering the axis space.
 
-    Phase A seeds with one combo per non-empty model-subset.
-    Phase B greedy-fills until pairwise coverage is achieved.
-    Phase C random-fills until len == target.
+    Phase A seeds with one combo per non-empty model-subset. Phase B greedy-fills until pairwise coverage is achieved. Phase C random-fills until len == target.
     """
     rng = random.Random(master_seed)  # nosec B311 -- deterministic-seed test PRNG, not used for security/crypto purposes
     seen: set[tuple] = set()
@@ -717,11 +689,8 @@ def enumerate_combos(
     # Phase A — model subsets
     for subset in _powerset_nonempty(model_universe):
         axes = _sample_axes(rng)
-        # iter373: skip unrunnable LTR-without-ranker combos before they hit
-        # training and crash with NotImplementedError. Pull a fresh axes
-        # sample only if the FIRST pick happened to pair this subset with
-        # LTR; that way the enumerator doesn't deterministically lose its
-        # LTR slot for hgb-only / linear-only model subsets.
+        # iter373: skip unrunnable LTR-without-ranker combos before they hit training and crash with NotImplementedError. Pull a fresh axes sample only if the FIRST pick
+        # happened to pair this subset with LTR; that way the enumerator doesn't deterministically lose its LTR slot for hgb-only / linear-only model subsets.
         for _retry in range(20):
             if _combo_is_runnable(subset, axes["target_type"]):
                 break
@@ -818,12 +787,9 @@ def enumerate_combos(
 # Fix A — 3-wise covering over a curated subset of load-bearing axes
 # ---------------------------------------------------------------------------
 
-# Only the axes where 3-way interaction bugs have historically lived or
-# are most plausible. Restricting the triple-space from the full 36
-# axes to these 13 keeps the covering algorithm tractable (~286 axis-
-# triples × ~12 value-triples = ~3.5k triples to cover) while still
-# probing the interactions that matter. Expand cautiously — adding one
-# axis bumps the triple count by ~C(N-1, 2) new axis-triples.
+# Only the axes where 3-way interaction bugs have historically lived or are most plausible. Restricting the triple-space from the full 36 axes to these 13 keeps
+# the covering algorithm tractable (~286 axis-triples × ~12 value-triples = ~3.5k triples to cover) while still probing the interactions that matter. Expand
+# cautiously — adding one axis bumps the triple count by ~C(N-1, 2) new axis-triples.
 _3WAY_AXES: tuple[str, ...] = (
     "input_type",
     "n_rows",
@@ -840,10 +806,8 @@ _3WAY_AXES: tuple[str, ...] = (
     "inject_label_leak",
     "inject_rank_deficient",
     "inject_all_nan_col",
-    # 2026-04-28 batch 4 followup - the confidence-analysis path interacts
-    # with the test-set metrics, the calibration loop, and SHAP/permutation
-    # paths; keep it triple-covered against the load-bearing axes that
-    # historically interact with that side of the pipeline.
+    # 2026-04-28 batch 4 followup - the confidence-analysis path interacts with the test-set metrics, the calibration loop, and SHAP/permutation paths; keep it
+    # triple-covered against the load-bearing axes that historically interact with that side of the pipeline.
     "include_confidence_analysis_cfg",
 )
 
@@ -885,9 +849,8 @@ def enumerate_combos_3way(
 ) -> list[FuzzCombo]:
     """Greedy 3-wise (triple) covering over ``_3WAY_AXES``.
 
-    Same shape as ``enumerate_combos`` but optimises for triple-coverage
-    instead of pair-coverage. Seeded separately (default ``2026_04_24``
-    so the 3-wise suite doesn't stomp the pairwise seed's sample).
+    Same shape as ``enumerate_combos`` but optimises for triple-coverage instead of pair-coverage. Seeded separately (default ``2026_04_24`` so the 3-wise suite
+    doesn't stomp the pairwise seed's sample).
     """
     rng = random.Random(master_seed)  # nosec B311 -- deterministic-seed test PRNG, not used for security/crypto purposes
     seen: set[tuple] = set()

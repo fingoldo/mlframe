@@ -1,39 +1,26 @@
 """Composite-target DISCOVERY for classification (base-margin auto-selection).
 
-The regression ``CompositeTargetDiscovery`` auto-finds ``(base, transform)`` pairs.
-This is its classification twin: it auto-finds which column of ``X`` is worth
-anchoring a :class:`CompositeClassificationEstimator` on, i.e. which single
-feature carries enough log-odds signal that handing it to the inner booster as a
-BASE MARGIN (via a cheap univariate logistic model) beats training the booster
-flat. Nothing existed on this side before: the estimator required the caller to
+The regression ``CompositeTargetDiscovery`` auto-finds ``(base, transform)`` pairs. This is its classification twin: it auto-finds which column of ``X`` is
+worth anchoring a :class:`CompositeClassificationEstimator` on, i.e. which single feature carries enough log-odds signal that handing it to the inner booster as
+a BASE MARGIN (via a cheap univariate logistic model) beats training the booster flat. Nothing existed on this side before: the estimator required the caller to
 already know the dominant column.
 
 Pipeline (mirrors the regression discovery discipline):
 
-1. **Honest holdout carve** -- a stratified ``holdout_frac`` slice is removed
-   BEFORE any screening and only used for the final re-score, so the reported
-   gain is not winner's-curse-inflated.
-2. **Stage-1 margin screen** -- for every numeric candidate column, K-fold OOS
-   log-loss of a univariate ``LogisticRegression`` on that column alone vs the
-   class-prior baseline log-loss. Columns that near-perfectly separate ``y``
-   (OOS log-loss below ``leak_logloss_floor``) are rejected as suspected label
-   leaks, mirroring the regression base-target-leakage gate. Deliberately an
-   OOS predictive-error screen, NOT a mutual-information screen: MI is
-   monotone-invariant and bias-inflated, and the regression pipeline's MI-first
-   design is exactly what its honest-holdout gate has to correct for.
-3. **Stage-2 paired composite-vs-plain CV** -- for the ``top_k`` stage-1
-   survivors, a tiny inner booster wrapped in
+1. **Honest holdout carve** -- a stratified ``holdout_frac`` slice is removed BEFORE any screening and only used for the final re-score, so the reported gain is
+   not winner's-curse-inflated.
+2. **Stage-1 margin screen** -- for every numeric candidate column, K-fold OOS log-loss of a univariate ``LogisticRegression`` on that column alone vs the
+   class-prior baseline log-loss. Columns that near-perfectly separate ``y`` (OOS log-loss below ``leak_logloss_floor``) are rejected as suspected label leaks,
+   mirroring the regression base-target-leakage gate. Deliberately an OOS predictive-error screen, NOT a mutual-information screen: MI is monotone-invariant and
+   bias-inflated, and the regression pipeline's MI-first design is exactly what its honest-holdout gate has to correct for.
+3. **Stage-2 paired composite-vs-plain CV** -- for the ``top_k`` stage-1 survivors, a tiny inner booster wrapped in
    :class:`CompositeClassificationEstimator` (base margin = univariate logistic
-   on the candidate) is compared against the SAME tiny booster trained flat, on
-   the same stratified folds. A candidate survives only if the composite wins
-   the majority of folds AND the mean log-loss gain exceeds ``min_cv_gain``.
-4. **Honest re-score** -- stage-2 survivors are refit on the full screening
-   split and re-scored on the untouched holdout; the best candidate must beat
-   the plain model there too (``honest_gain > 0``) or discovery returns "no
-   composite recommended" (empty result, plain model is the right call).
+   on the candidate) is compared against the SAME tiny booster trained flat, on the same stratified folds. A candidate survives only if the composite wins the
+   majority of folds AND the mean log-loss gain exceeds ``min_cv_gain``.
+4. **Honest re-score** -- stage-2 survivors are refit on the full screening split and re-scored on the untouched holdout; the best candidate must beat the plain
+   model there too (``honest_gain > 0``) or discovery returns "no composite recommended" (empty result, plain model is the right call).
 
-Binary and multiclass both work (log-loss and the univariate logistic handle
-K >= 2; the estimator's multiclass base-margin path is used automatically).
+Binary and multiclass both work (log-loss and the univariate logistic handle K >= 2; the estimator's multiclass base-margin path is used automatically).
 
 Public surface: :class:`CompositeClassificationDiscovery`,
 :class:`ClassificationDiscoveryResult`, :func:`discover_and_wrap_classification`.
@@ -56,12 +43,10 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-# Univariate logistic settings for both the stage-1 screen and the base-margin
-# model handed to the estimator. lbfgs + moderate iter cap: the problem is 1D.
+# Univariate logistic settings for both the stage-1 screen and the base-margin model handed to the estimator. lbfgs + moderate iter cap: the problem is 1D.
 _UNIVARIATE_LR_MAX_ITER = 200
 
-# Default tiny inner booster budget: enough capacity to expose a margin-anchoring
-# win, small enough that stage-2 stays cheap on wide candidate sets.
+# Default tiny inner booster budget: enough capacity to expose a margin-anchoring win, small enough that stage-2 stays cheap on wide candidate sets.
 _TINY_INNER_N_ESTIMATORS = 60
 _TINY_INNER_NUM_LEAVES = 15
 
@@ -124,13 +109,11 @@ def _impute_column(col: np.ndarray) -> np.ndarray:
 
 
 def _impute_column_fold(col: np.ndarray, tr: np.ndarray) -> np.ndarray:
-    """Float64 copy (full column, all rows) with non-finite entries replaced by the TRAIN-fold median
-    only -- computing the median over the whole screening split before the CV loop (train + that fold's
-    own held-out rows) would leak a summary statistic across the train/val boundary, mildly inflating
-    margin_gain/cv_gain. Mirrors the fit-on-train/apply-to-val discipline the rest of the codebase's
-    leakage-safe preprocessing already follows. ``tr`` need only cover the fold's train rows; a
-    StratifiedKFold fold's train+val rows already partition the full column, so applying the train
-    median to every non-finite entry (train or val) is exactly "impute with the train statistic."
+    """Float64 copy (full column, all rows) with non-finite entries replaced by the TRAIN-fold median only -- computing the median over the whole screening split
+    before the CV loop (train + that fold's own held-out rows) would leak a summary statistic across the train/val boundary, mildly inflating margin_gain/cv_gain.
+    Mirrors the fit-on-train/apply-to-val discipline the rest of the codebase's leakage-safe preprocessing already follows. ``tr`` need only cover the fold's train
+    rows; a StratifiedKFold fold's train+val rows already partition the full column, so applying the train median to every non-finite entry (train or val) is
+    exactly "impute with the train statistic."
     """
     col_f = np.asarray(col, dtype=np.float64).reshape(-1).copy()
     tr_vals = col_f[tr]
@@ -165,27 +148,22 @@ class CompositeClassificationDiscovery:
     Parameters
     ----------
     inner_estimator
-        Booster used in the stage-2 paired screen and the final wrapped model.
-        Must accept a base margin (LightGBM / XGBoost / CatBoost). Default: a
-        tiny LightGBM classifier.
+        Booster used in the stage-2 paired screen and the final wrapped model. Must accept a base margin (LightGBM / XGBoost / CatBoost). Default: a tiny LightGBM
+        classifier.
     candidate_columns
-        Explicit candidate column names. Default None: every usable numeric
-        column of ``X`` (capped at ``max_candidates`` by stage-1 gain).
+        Explicit candidate column names. Default None: every usable numeric column of ``X`` (capped at ``max_candidates`` by stage-1 gain).
     top_k
         Stage-1 survivors carried into the expensive stage-2 paired screen.
     cv_folds
         Stratified folds for both screening stages.
     min_margin_gain
-        Stage-1 gate: univariate OOS log-loss must beat the prior baseline by
-        at least this much for a column to be considered at all.
+        Stage-1 gate: univariate OOS log-loss must beat the prior baseline by at least this much for a column to be considered at all.
     min_cv_gain
         Stage-2 gate: mean paired log-loss gain of composite over plain.
     holdout_frac
         Stratified honest-holdout fraction carved before screening.
     leak_logloss_floor
-        Stage-1 leak guard: a univariate OOS log-loss BELOW this is too good
-        for a single honest feature and the column is rejected as a suspected
-        label leak.
+        Stage-1 leak guard: a univariate OOS log-loss BELOW this is too good for a single honest feature and the column is rejected as a suspected label leak.
     forbidden_patterns
         Case-insensitive substrings excluding columns from candidacy.
     """
@@ -369,9 +347,8 @@ class CompositeClassificationDiscovery:
 class _UnivariateColumnMargin:
     """Base-margin adapter: a fitted univariate logistic applied to one named column of X.
 
-    sklearn-clone friendly: ``fit`` refits the inner logistic on the SAME single
-    column extracted from whatever X the estimator passes, so the adapter never
-    stores training data.
+    sklearn-clone friendly: ``fit`` refits the inner logistic on the SAME single column extracted from whatever X the estimator passes, so the adapter never stores
+    training data.
     """
 
     def __init__(self, lr: LogisticRegression, column: str) -> None:
@@ -428,9 +405,8 @@ def _take_rows(X: Any, idx: np.ndarray) -> Any:
 def discover_and_wrap_classification(X: Any, y: Any, inner_estimator: Any = None, **discovery_kwargs: Any) -> tuple[Any, ClassificationDiscoveryResult]:
     """One-call convenience: run discovery, return ``(fitted_model, result)``.
 
-    The fitted model is the composite when discovery found an honest win, else
-    the plain inner booster fitted on all of ``X`` -- callers always get a
-    usable classifier plus the audit trail explaining the choice.
+    The fitted model is the composite when discovery found an honest win, else the plain inner booster fitted on all of ``X`` -- callers always get a usable
+    classifier plus the audit trail explaining the choice.
     """
     disc = CompositeClassificationDiscovery(inner_estimator=inner_estimator, **discovery_kwargs)
     disc.fit(X, y)

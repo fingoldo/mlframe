@@ -1,9 +1,8 @@
 """Regression: hermite_pair recipe replay NaN-degrades when a source column is missing.
 
-A hermite_pair recipe can reference an engineered intermediate whose producer was pruned at fit time, so it is
-absent from the transform frame. `_extract_column` then raised (pandas KeyError / polars ColumnNotFoundError),
-crashing the whole transform (fuzz c0006). The mrmr validate-transform contract NaN-degrades chained-capable kinds
-for exactly this case; `_apply_hermite_pair` now mirrors it.
+A hermite_pair recipe can reference an engineered intermediate whose producer was pruned at fit time, so it is absent from the transform frame.
+`_extract_column` then raised (pandas KeyError / polars ColumnNotFoundError), crashing the whole transform (fuzz c0006). The mrmr validate-transform contract
+NaN-degrades chained-capable kinds for exactly this case; `_apply_hermite_pair` now mirrors it.
 """
 
 from __future__ import annotations

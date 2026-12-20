@@ -15,6 +15,15 @@ from typing import Any
 import numpy as np
 from numba import njit
 
+UNSEEDED_NULL_SEED = 0x9E3779B9  # the base seed every permutation null uses when the caller gave none (the device twins already did)
+
+
+def null_rng(random_seed: Any) -> np.random.Generator:
+    """Host RNG of a permutation null. ``None`` maps to ``UNSEEDED_NULL_SEED`` rather than OS entropy: the numba and device shuffle paths already map ``None`` to that
+    constant, so an entropy-seeded host path made an unseeded fit's null floor (and the features it admits) change from run to run and with the backend a KTC rule picked.
+    """
+    return np.random.default_rng(UNSEEDED_NULL_SEED if random_seed is None else random_seed)
+
 
 @njit(cache=True, inline="always", nogil=True)
 def seed_state(seed: int) -> np.uint64:

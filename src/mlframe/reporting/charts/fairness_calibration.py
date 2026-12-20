@@ -1,13 +1,11 @@
 """Per-subgroup reliability small-multiples + per-group ECE -- a calibration-fairness diagnostic.
 
-Equal accuracy across groups does NOT imply equal calibration: a model can score group A's positives correctly
-yet systematically over/under-confident on group B, so a single pooled reliability curve hides the disparity.
-This composer slices ``(y_true, y_score)`` by a sensitive/group feature, builds a reliability curve + ECE PER group,
-and surfaces the MAX-MIN ECE gap across groups as a calibration-disparity metric with a traffic-light.
+Equal accuracy across groups does NOT imply equal calibration: a model can score group A's positives correctly yet systematically over/under-confident on group
+B, so a single pooled reliability curve hides the disparity. This composer slices ``(y_true, y_score)`` by a sensitive/group feature, builds a reliability
+curve + ECE PER group, and surfaces the MAX-MIN ECE gap across groups as a calibration-disparity metric with a traffic-light.
 
 Layout: one overlay panel with a per-group reliability curve over the shared diagonal, plus a per-group ECE bar
-panel sorted worst-first with the disparity gap annotated. Degenerate groups (single-class / too few rows) are
-annotated and skipped (no curve, no ECE bar).
+panel sorted worst-first with the disparity gap annotated. Degenerate groups (single-class / too few rows) are annotated and skipped (no curve, no ECE bar).
 
 Efficiency: O(n) total. Groups are formed by a single ``np.unique(..., return_inverse=True)`` over the group codes;
 top-N-by-support are kept and the rest folded into one "other" bucket via a vectorised code remap; each kept group
@@ -31,10 +29,9 @@ _MIN_GROUP_ROWS: int = 30
 # ECE-gap traffic-light thresholds: gap below green is "calibrated equally", above red is a clear disparity.
 _GAP_GREEN: float = 0.05
 _GAP_RED: float = 0.10
-# Distinct colours cycled across group curves / bars.
-# The palette is ``colors.LINE_PALETTE``, not a copy of it. This module (and calibration_by_feature) each
-# held a byte-identical private tuple, so repainting the shared palette silently left these two charts on
-# the old one -- the exact drift ``colors.py`` exists to prevent.
+# Distinct colours cycled across group curves / bars. The palette is ``colors.LINE_PALETTE``, not a copy of it. This module (and calibration_by_feature) each held
+# a byte-identical private tuple, so repainting the shared palette silently left these two charts on the old one -- the exact drift ``colors.py`` exists to
+# prevent.
 _PALETTE_SIZE: int = len(LINE_PALETTE)
 _OTHER_LABEL: str = "other"
 
@@ -43,10 +40,9 @@ _is_single_class = is_single_class
 _reliability_points = reliability_points
 
 
-# Re-exported: the ECE noise floor lives in the shared calibration module because every ECE consumer in this
-# package needs it. Here it grades the GAP between two groups -- a perfectly calibrated model with identical
-# mechanisms in both, 200000 rows in one and 30 in the other, produces ECEs of 0.002 and 0.193, and the fixed
-# 0.10 bar called that 0.19 gap a red fairness failure when the only difference was sample size.
+# Re-exported: the ECE noise floor lives in the shared calibration module because every ECE consumer in this package needs it. Here it grades the GAP between two
+# groups -- a perfectly calibrated model with identical mechanisms in both, 200000 rows in one and 30 in the other, produces ECEs of 0.002 and 0.193, and the
+# fixed 0.10 bar called that 0.19 gap a red fairness failure when the only difference was sample size.
 _null_ece_scale = null_ece_scale
 
 
@@ -82,14 +78,12 @@ def compose_fairness_calibration_figure(
 ) -> FigureSpec:
     """Per-subgroup reliability overlay + per-group ECE bar, with the MAX-MIN ECE gap as a fairness-disparity metric.
 
-    For each value of ``subgroups`` (a sensitive/group feature, capped to the top ``max_groups`` by support; the rest
-    folded into one 'other' bucket) a reliability curve and a standard ECE are computed over that group's rows. The
-    overlay panel shows every group's curve over the shared perfect-calibration diagonal; the bar panel ranks the
-    per-group ECE worst-first and annotates the MAX-MIN gap + a traffic-light. The light grades the gap against the
-    LARGER of a fixed bar (0.05 green / 0.10 amber) and this data's own noise floor, so a small group's sampling
-    error cannot masquerade as a fairness failure -- see :func:`null_ece_scale`. A large gap means the model is
-    calibrated UNEQUALLY across groups -- a recognised fairness failure that equal-accuracy diagnostics miss. Degenerate groups (single-class / fewer than the row floor) are listed in the
-    title and excluded from both panels.
+    For each value of ``subgroups`` (a sensitive/group feature, capped to the top ``max_groups`` by support; the rest folded into one 'other' bucket) a reliability
+    curve and a standard ECE are computed over that group's rows. The overlay panel shows every group's curve over the shared perfect-calibration diagonal; the bar
+    panel ranks the per-group ECE worst-first and annotates the MAX-MIN gap + a traffic-light. The light grades the gap against the LARGER of a fixed bar (0.05
+    green / 0.10 amber) and this data's own noise floor, so a small group's sampling error cannot masquerade as a fairness failure -- see :func:`null_ece_scale`. A
+    large gap means the model is calibrated UNEQUALLY across groups -- a recognised fairness failure that equal-accuracy diagnostics miss. Degenerate groups
+    (single-class / fewer than the row floor) are listed in the title and excluded from both panels.
 
     O(n): groups via one ``np.unique`` + a vectorised code remap, each kept group binned by the shared njit path.
     """
@@ -137,9 +131,8 @@ def compose_fairness_calibration_figure(
             continue
         fp, ft, ece = pts
         color = line_color(gi)
-        # Markers normally identify a point-sparse reliability curve, but once the palette WRAPS two groups
-        # share a colour and two solid marker lines are indistinguishable -- the legend names them, the chart
-        # does not. Past the wrap the dash pattern takes over as the distinguishing channel.
+        # Markers normally identify a point-sparse reliability curve, but once the palette WRAPS two groups share a colour and two solid marker lines are
+        # indistinguishable -- the legend names them, the chart does not. Past the wrap the dash pattern takes over as the distinguishing channel.
         style = "lines+markers" if gi < _PALETTE_SIZE else line_style(gi)
         curve_x.append(fp)
         curve_y.append(ft)

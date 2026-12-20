@@ -74,10 +74,9 @@ def test_wasserstein_is_non_negative():
 
 
 def test_ks_near_zero_when_query_neighborhood_matches_global_distribution():
-    """A query whose k nearest neighbors are drawn i.i.d. from the SAME distribution as the full
-    train set should show a small KS statistic (no real distributional shift) -- checked via a
-    query batch placed at the data's own centroid, which pulls a broad, representative
-    neighborhood rather than a distributional outlier region."""
+    """A query whose k nearest neighbors are drawn i.i.d. from the SAME distribution as the full train set should show a small KS statistic (no real distributional
+    shift) -- checked via a query batch placed at the data's own centroid, which pulls a broad, representative neighborhood rather than a distributional outlier
+    region."""
     rng = np.random.default_rng(0)
     X_train = rng.standard_normal((500, 3)).astype(np.float32)
     y_train = rng.standard_normal(500).astype(np.float32)  # y independent of X: every neighborhood is a random subsample

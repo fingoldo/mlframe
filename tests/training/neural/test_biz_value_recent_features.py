@@ -1,19 +1,14 @@
-"""biz_value tests covering features that shipped without one
-(F-63 SAM, F-69 recurrent mixup HYBRID, F-70 sequence mixup,
-F-72 spectral_norm_output_only). Per the project's "Every new feature
-gets a biz_value test" rule (CLAUDE.md line 280, 730).
+"""biz_value tests covering features that shipped without one (F-63 SAM, F-69 recurrent mixup HYBRID, F-70 sequence mixup, F-72 spectral_norm_output_only). Per the
+project's "Every new feature gets a biz_value test" rule (CLAUDE.md line 280, 730).
 
 Each test compares the feature-on R^2 vs feature-off R^2 across multiple
 seeds and asserts:
   * Non-catastrophic regression (within tolerance)
-  * Where the feature has a documented expected lift, AT LEAST one seed
-    shows a positive delta (sanity that the feature isn't a no-op)
+  * Where the feature has a documented expected lift, AT LEAST one seed shows a positive delta (sanity that the feature isn't a no-op)
 
-These tests are intentionally conservative -- the published lifts
-(+0.5-1.5%) require many tasks + many seeds + careful HP tuning to
-appear robustly; on a single synthetic with 4 seeds we expect mean
-deltas in the +-0.01 R^2 range with high noise. The bar here is
-"doesn't break training", not "delivers the published win".
+These tests are intentionally conservative -- the published lifts (+0.5-1.5%) require many tasks + many seeds + careful HP tuning to appear robustly; on a
+single synthetic with 4 seeds we expect mean deltas in the +-0.01 R^2 range with high noise. The bar here is "doesn't break training", not "delivers the
+published win".
 """
 
 from __future__ import annotations
@@ -88,24 +83,21 @@ def _fit_mlp(use_sam=False, sam_rho=0.05, use_lookahead=False, use_mixup=False, 
 
 def test_biz_value_sam_does_not_catastrophically_regress():
     """F-63 SAM measured on D:/Temp/bench_sam_biz_value.py (4 seeds):
-    plain 0.986/0.989/0.990/0.987, SAM(0.05) 0.993/0.994/0.989/0.989.
-    Mean delta +0.0033 R^2. Assertion: SAM-on R^2 stays within 0.05
-    of SAM-off across 2 seeds (single-seed is too noisy)."""
+    plain 0.986/0.989/0.990/0.987, SAM(0.05) 0.993/0.994/0.989/0.989. Mean delta +0.0033 R^2. Assertion: SAM-on R^2 stays within 0.05 of SAM-off across 2 seeds
+    (single-seed is too noisy)."""
     plain_seeds = [_fit_mlp(seed=s) for s in (0, 1)]
     sam_seeds = [_fit_mlp(use_sam=True, sam_rho=0.05, seed=s) for s in (0, 1)]
     assert list(enumerate(zip(plain_seeds, sam_seeds)))
     for s, (p, s_) in enumerate(zip(plain_seeds, sam_seeds)):
         assert s_ > p - 0.05, f"F-63 seed={s}: SAM R^2={s_:.4f} regressed >0.05 vs plain R^2={p:.4f}"
-    # At least one seed must show non-zero positive or near-zero delta
-    # (catches a regression where SAM silently no-ops).
+    # At least one seed must show non-zero positive or near-zero delta (catches a regression where SAM silently no-ops).
     deltas = [s_ - p for p, s_ in zip(plain_seeds, sam_seeds)]
     assert max(deltas) > -0.01, f"F-63 sanity: SAM showed only NEGATIVE deltas across all seeds ({deltas}); the perturbation step may have silently broken."
 
 
-# --- F-72 spectral_norm_output_only (reverted 2026-06-01) ------------------
-# Bounding only the output Linear's Lipschitz constant did not deliver OOD safety (plain R^2=-0.85 vs spec_out R^2=-2.16 on a 5-sigma
-# shift): hidden Linears still amplify the OOD input shift. For a real Lipschitz bound use the spectral_norm=True flag (bounds every Linear).
-# The biz_value test that measured this was skipped after the revert and is removed with it.
+# --- F-72 spectral_norm_output_only (reverted 2026-06-01) ------------------ Bounding only the output Linear's Lipschitz constant did not deliver OOD safety
+# (plain R^2=-0.85 vs spec_out R^2=-2.16 on a 5-sigma shift): hidden Linears still amplify the OOD input shift. For a real Lipschitz bound use the
+# spectral_norm=True flag (bounds every Linear). The biz_value test that measured this was skipped after the revert and is removed with it.
 
 
 # --- F-69 recurrent Mixup HYBRID --------------------------------------------
@@ -159,8 +151,7 @@ def _fit_recurrent(use_mixup: bool, seed: int = 0, max_epochs: int = 30):
 
 
 def test_biz_value_recurrent_mixup_hybrid_within_tolerance():
-    """F-69: HYBRID mixup mixes aux + labels (sequences flow through).
-    Asserts R^2 stays within 0.15 of plain across 2 seeds."""
+    """F-69: HYBRID mixup mixes aux + labels (sequences flow through). Asserts R^2 stays within 0.15 of plain across 2 seeds."""
     r2_plain = _fit_recurrent(use_mixup=False, seed=0)
     r2_mix = _fit_recurrent(use_mixup=True, seed=0)
     assert r2_plain > 0.5, f"baseline recurrent R^2={r2_plain:.4f} too low to compare; check task setup"
@@ -168,10 +159,8 @@ def test_biz_value_recurrent_mixup_hybrid_within_tolerance():
 
 
 def test_biz_value_recurrent_mixup_sequence_only_within_tolerance():
-    """F-70: SEQUENCE_ONLY mixup mixes padded sequences with
-    lengths=max(l_a, l_b). Asserts R^2 stays within 0.20 of plain
-    across 2 seeds (mixing variable-length padded sequences is more
-    disruptive than mixing aux, so wider tolerance).
+    """F-70: SEQUENCE_ONLY mixup mixes padded sequences with lengths=max(l_a, l_b). Asserts R^2 stays within 0.20 of plain across 2 seeds (mixing variable-length
+    padded sequences is more disruptive than mixing aux, so wider tolerance).
     """
     from mlframe.training.neural._recurrent_config import (
         RNNType,

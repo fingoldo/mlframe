@@ -1,17 +1,13 @@
 """Regression tests for the precomputed pair-index fastpath added in iter112.
 
-c0083 profile attributed 138s self-time / 540k calls (= 256us/call) to
-``ranknet_pairwise_loss``. Microbench showed ~80us of that was the cache-key
-build (tuple(rel.tolist()) forces a GPU->CPU sync each batch on cuda). The
-fix builds per-query (i_idx, j_idx) tensors CPU-side in
-``_RankerDataset.install_pair_index_cache`` so ``__getitems__`` can attach
-them to each batch and the loss skips the cache work entirely.
+c0083 profile attributed 138s self-time / 540k calls (= 256us/call) to ``ranknet_pairwise_loss``. Microbench showed ~80us of that was the cache-key build
+(tuple(rel.tolist()) forces a GPU->CPU sync each batch on cuda). The fix builds per-query (i_idx, j_idx) tensors CPU-side in
+``_RankerDataset.install_pair_index_cache`` so ``__getitems__`` can attach them to each batch and the loss skips the cache work entirely.
 
 These tests pin:
   (1) Dataset attaches pair tensors when the cache is installed
   (2) Collate passes the 4-tuple through unchanged
-  (3) ``ranknet_pairwise_loss_precomputed`` matches the original on equivalent
-      inputs
+  (3) ``ranknet_pairwise_loss_precomputed`` matches the original on equivalent inputs
   (4) MLPRanker.fit uses the fastpath end-to-end without crashing
   (5) Multilabel y short-circuits to the legacy path
   (6) Cached path with no informative pair returns 0 (no crash)
@@ -40,8 +36,7 @@ def test_install_pair_index_cache_builds_per_query_entries():
     assert ds._pair_idx_by_query is not None
     assert len(ds._pair_idx_by_query) == len(sampler._query_slices)
     # Sanity: a randomly chosen entry's pair tensors should be (n_pairs,) longs.
-    # Key scheme: tuple(int(v) for v in indices) (iter115 swap from
-    # np.asarray.tobytes for ~4.5x faster per-call key build).
+    # Key scheme: tuple(int(v) for v in indices) (iter115 swap from np.asarray.tobytes for ~4.5x faster per-call key build).
     for indices in sampler._query_slices:
         key = tuple(int(v) for v in indices)
         i_idx, j_idx = ds._pair_idx_by_query[key]
@@ -136,10 +131,8 @@ def test_mlp_ranker_fit_uses_fastpath_end_to_end():
 
 def test_batch_cache_returns_identical_tuple_across_calls():
     """iter357: install_pair_index_cache must pre-build (X_slice, y_slice,
-    i_idx, j_idx) so __getitems__ reduces to a single dict lookup. Calling
-    __getitems__ twice with the same indices must return the SAME tuple
-    object (identity), not just equal tensors -- this is what proves the
-    cache path is hit and the per-batch X[idx]/y[idx] work is skipped."""
+    i_idx, j_idx) so __getitems__ reduces to a single dict lookup. Calling __getitems__ twice with the same indices must return the SAME tuple object (identity),
+    not just equal tensors -- this is what proves the cache path is hit and the per-batch X[idx]/y[idx] work is skipped."""
     from mlframe.training.neural.ranker import _RankerDataset, GroupBatchSampler
 
     rng = np.random.default_rng(20260526)
@@ -164,11 +157,9 @@ def test_batch_cache_returns_identical_tuple_across_calls():
 
 
 def test_listnet_path_caches_batch_without_pair_indices():
-    """iter364 regression: listnet ranker loss doesn't need (i_idx, j_idx)
-    pair tensors, so its installer skips torch.where but still pre-caches
-    the (X_slice, y_slice) 2-tuple keyed by indices. Without this, c0059
-    1M-row listnet LTR ran 20.07s tottime / 28140 batches in __getitems__
-    redoing torch.as_tensor + X[idx] + y[idx] every batch."""
+    """iter364 regression: listnet ranker loss doesn't need (i_idx, j_idx) pair tensors, so its installer skips torch.where but still pre-caches the (X_slice, y_slice)
+    2-tuple keyed by indices. Without this, c0059 1M-row listnet LTR ran 20.07s tottime / 28140 batches in __getitems__ redoing torch.as_tensor + X[idx] + y[idx]
+    every batch."""
     from mlframe.training.neural.ranker import _RankerDataset, GroupBatchSampler
 
     rng = np.random.default_rng(20260527)
@@ -180,8 +171,7 @@ def test_listnet_path_caches_batch_without_pair_indices():
     ds.install_batch_cache_no_pairs(sampler._query_slices)
     assert ds._batch_by_query is not None
     assert len(ds._batch_by_query) == len(sampler._query_slices)
-    # listnet path does NOT need _pair_idx_by_query; verify it stays None
-    # so __getitems__ doesn't accidentally route through the 4-tuple branch.
+    # listnet path does NOT need _pair_idx_by_query; verify it stays None so __getitems__ doesn't accidentally route through the 4-tuple branch.
     assert ds._pair_idx_by_query is None
 
     indices = list(sampler._query_slices[0])

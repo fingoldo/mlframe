@@ -1,22 +1,16 @@
 """Regression + biz-value coverage for ENGINEERED-OPERAND FEED-FORWARD (2026-06-08).
 
 Capability: at FE step k>1 (``fe_max_steps>=2``) the MRMR pair search feeds the
-engineered columns selected by the prior step BACK into the operand pool and builds
-COMPOSITES of two engineered features -- e.g. the additive
-``add(div(sqr(a),abs(b)), mul(log(c),sin(d)))`` that captures ~the entire
-deterministic part of ``y = a**2/b + log(c)*sin(d)``. Three root causes were fixed
-so the composite is DISCOVERED, SELECTED, and REPLAYABLE:
+engineered columns selected by the prior step BACK into the operand pool and builds COMPOSITES of two engineered features -- e.g. the additive
+``add(div(sqr(a),abs(b)), mul(log(c),sin(d)))`` that captures ~the entire deterministic part of ``y = a**2/b + log(c)*sin(d)``. Three root causes were fixed so
+the composite is DISCOVERED, SELECTED, and REPLAYABLE:
 
-  1. ``check_prospective_fe_pairs`` skipped any operand not in ``original_cols``
-     (raw ``feature_names_in_`` only), so an ``(eng_i, eng_j)`` pair never produced a
+  1. ``check_prospective_fe_pairs`` skipped any operand not in ``original_cols`` (raw ``feature_names_in_`` only), so an ``(eng_i, eng_j)`` pair never produced a
      candidate. Now engineered operands resolve by name (``allow_engineered_operands``).
-  2. The augmented frame ``X`` carries the DISCRETISED bin codes of engineered columns;
-     combining bin codes is severely lossy and sinks the composite below the
-     engineered-MI gate. The CONTINUOUS engineered values are now fed through
-     (``engineered_operand_values``) so the composite is built on them.
-  3. A composite whose parents are themselves engineered had no replayable recipe and
-     was dropped from ``transform()``. Nested-parent recipes (``nested_parent_a/b``)
-     now make it fully replayable.
+  2. The augmented frame ``X`` carries the DISCRETISED bin codes of engineered columns; combining bin codes is severely lossy and sinks the composite below the
+     engineered-MI gate. The CONTINUOUS engineered values are now fed through (``engineered_operand_values``) so the composite is built on them.
+  3. A composite whose parents are themselves engineered had no replayable recipe and was dropped from ``transform()``. Nested-parent recipes
+     (``nested_parent_a/b``) now make it fully replayable.
 
 A principled feed-forward cap (``fe_max_engineered_operands``, default 8) bounds the
 O(k^2) pair blow-up. ``fe_max_steps=1`` behaviour is unchanged (no step-2 composites).
@@ -40,29 +34,23 @@ from mlframe.feature_selection.filters.engineered_recipes import (
 
 
 def _bare_vars(name: str) -> set:
-    """Single-letter operand VARIABLE names in an engineered feature name, excluding
-    letters that belong to function names (``div``/``abs``/``sqr``/...). A raw operand
+    """Single-letter operand VARIABLE names in an engineered feature name, excluding letters that belong to function names (``div``/``abs``/``sqr``/...). A raw operand
     appears as a bare ``a``..``e`` not flanked by identifier characters."""
     return set(re.findall(r"(?<![A-Za-z_])([a-e])(?![A-Za-z_])", name))
 
 
 def _is_composite(name: str) -> bool:
-    """True for a composite whose OPERANDS are themselves engineered features (a
-    nested ``binary(unary(x),unary(y))`` form on at least one side).
+    """True for a composite whose OPERANDS are themselves engineered features (a nested ``binary(unary(x),unary(y))`` form on at least one side).
 
-    A single-pair engineered form like ``sub(invqubed(d),log(e))`` has 1 comma (the
-    outer binary's) and 3 parens; a composite of TWO engineered pairs like
-    ``add(div(sqr(a),abs(b)),mul(log(c),sin(d)))`` has the outer comma PLUS each
-    inner pair's comma (>=2 commas total) and >=4 parens. The comma count cleanly
+    A single-pair engineered form like ``sub(invqubed(d),log(e))`` has 1 comma (the outer binary's) and 3 parens; a composite of TWO engineered pairs like
+    ``add(div(sqr(a),abs(b)),mul(log(c),sin(d)))`` has the outer comma PLUS each inner pair's comma (>=2 commas total) and >=4 parens. The comma count cleanly
     separates the two (a nested operand contributes its own argument comma)."""
     return name.count("(") >= 4 and name.count(",") >= 2
 
 
 def _split_outer_operands(name: str) -> list:
-    """Split an outer ``binary(LEFT,RIGHT)`` form into its two top-level operand
-    substrings at the OUTER (depth-0) comma. Nested inner commas (each inner pair's
-    own argument comma) are NOT split on -- only the outer binary's comma is. So
-    ``add(div(sqr(a),neg(b)),mul(log(c),sin(d)))`` -> ``['div(sqr(a),neg(b))',
+    """Split an outer ``binary(LEFT,RIGHT)`` form into its two top-level operand substrings at the OUTER (depth-0) comma. Nested inner commas (each inner pair's own
+    argument comma) are NOT split on -- only the outer binary's comma is. So ``add(div(sqr(a),neg(b)),mul(log(c),sin(d)))`` -> ``['div(sqr(a),neg(b))',
     'mul(log(c),sin(d))']``. Returns ``[]`` if there is no top-level paren."""
     if "(" not in name:
         return []
@@ -84,11 +72,9 @@ def _has_cd_two_operand_side(name: str) -> bool:
     """True iff one TOP-LEVEL operand of the composite is a genuine TWO-OPERAND form
     over BOTH ``c`` and ``d`` (e.g. ``mul(log(c),sin(d))`` / ``div(log(c),reciproc(d))``).
 
-    This is the STRICT discriminator the c-only-surrogate regression would fail: a
-    wrong selection like ``add(invcbrt(c),neg(div(sqr(a),b)))`` has a ``c``-only side
-    (``invcbrt(c)`` -- no ``d``) and an ``(a,b)`` side, so NO single operand carries
-    both ``c`` and ``d``; the genuine ``(c,d)`` interaction term is missing. The clean
-    composite always has one operand covering ``{c, d}`` jointly."""
+    This is the STRICT discriminator the c-only-surrogate regression would fail: a wrong selection like ``add(invcbrt(c),neg(div(sqr(a),b)))`` has a ``c``-only side
+    (``invcbrt(c)`` -- no ``d``) and an ``(a,b)`` side, so NO single operand carries both ``c`` and ``d``; the genuine ``(c,d)`` interaction term is missing. The
+    clean composite always has one operand covering ``{c, d}`` jointly."""
     return any({"c", "d"} <= _bare_vars(p) for p in _split_outer_operands(name))
 
 
@@ -98,8 +84,7 @@ def _has_cd_two_operand_side(name: str) -> bool:
 
 
 def test_nested_parent_recipe_replays_composite_from_raw_columns():
-    """A unary_binary recipe whose two operands are themselves engineered recipes
-    replays correctly from RAW columns alone (the engineered parent values are NOT
+    """A unary_binary recipe whose two operands are themselves engineered recipes replays correctly from RAW columns alone (the engineered parent values are NOT
     present in the transform frame -- they are recomputed recursively)."""
     n = 2000
     rng = np.random.default_rng(0)
@@ -161,8 +146,7 @@ def test_nested_parent_recipe_replays_composite_from_raw_columns():
 
 
 def test_nested_parent_recipe_survives_pickle():
-    """The nested-parent recipe (parents stored in ``extra``) pickles and replays
-    identically after a round-trip."""
+    """The nested-parent recipe (parents stored in ``extra``) pickles and replays identically after a round-trip."""
     par = build_unary_binary_recipe(
         name="mul(log(c),sin(d))",
         src_a_name="c",
@@ -224,17 +208,13 @@ def _canonical_fixture(seed: int, n: int):
 @pytest.mark.slow
 @pytest.mark.timeout(1800)
 def test_fe_max_steps_2_discovers_additive_composite_of_two_engineered():
-    """On the canonical ``y = a**2/b + log(c)*sin(d)`` fixture, ``fe_max_steps=2``
-    surfaces the additive composite of the two real step-1 engineered features as
-    the TOP selected engineered factor, and ``transform()`` replays it faithfully."""
+    """On the canonical ``y = a**2/b + log(c)*sin(d)`` fixture, ``fe_max_steps=2`` surfaces the additive composite of the two real step-1 engineered features as the
+    TOP selected engineered factor, and ``transform()`` replays it faithfully."""
     df, y = _canonical_fixture(seed=0, n=100_000)
-    # n_workers=1: force the serial FE path. The joblib/loky worker path intermittently
-    # OOMs on RAM-tight boxes for the medium-preset 100k-row buffer (a known Windows-
-    # paging fragility, see mrmr.py threading notes) -- unrelated to composite discovery,
-    # which is path-independent. Serial keeps this correctness test deterministic.
-    # fe_fast_search=False: the FUSED step-2 composite is an EXHAUSTIVE-search guarantee. The default
-    # fast path (2026-06-14) deliberately trades the step-2 fusion for speed (it recovers the two
-    # halves SEPARATELY, equal downstream quality) -- this test pins the exhaustive fusion capability.
+    # n_workers=1: force the serial FE path. The joblib/loky worker path intermittently OOMs on RAM-tight boxes for the medium-preset 100k-row buffer (a known
+    # Windows-paging fragility, see mrmr.py threading notes) -- unrelated to composite discovery, which is path-independent. Serial keeps this correctness test
+    # deterministic. fe_fast_search=False: the FUSED step-2 composite is an EXHAUSTIVE-search guarantee. The default fast path (2026-06-14) deliberately trades the
+    # step-2 fusion for speed (it recovers the two halves SEPARATELY, equal downstream quality) -- this test pins the exhaustive fusion capability.
     fs = MRMR(verbose=0, fe_max_steps=2, n_workers=1, fe_fast_search=False)
     fs.fit(df, y)
 
@@ -271,15 +251,13 @@ def test_fe_max_steps_2_discovers_additive_composite_of_two_engineered():
 @pytest.mark.slow
 @pytest.mark.timeout(1800)
 def test_fe_max_steps_1_fuses_to_single_compound():
-    """``fe_max_steps=1`` recovers the additively-separable canonical signal (y = a**2/b + f/5 +
-    log(c)*sin(d)) as ONE clean fused compound. SUPERSEDED PREMISE (2026-07-01): the prior contract here was
-    "fe_max_steps=1 must NOT build composites -- keep the two separate halves". That predates C2 additive-
-    fusion (_fe_additive_fusion.propose_additive_fusions, 2026-06-24), which runs at the END of EACH FE step --
-    including step 1 -- and fuses two disjoint additively-separable halves into a single add/sub compound. So
-    the single-step path now correctly returns ONE compound covering BOTH signal groups (the sign-aware fusion
-    makes it a clean, correctly-aligned recovery -- see test_f2_single_step_one_compound), not two fragments.
-    What fe_max_steps=1 still does NOT do is the STEP-2 feed-forward compositing over an engineered-augmented
-    operand pool (guarded by test_fe_max_steps_2_discovers_additive_composite_of_two_engineered)."""
+    """``fe_max_steps=1`` recovers the additively-separable canonical signal (y = a**2/b + f/5 + log(c)*sin(d)) as ONE clean fused compound. SUPERSEDED PREMISE
+    (2026-07-01): the prior contract here was "fe_max_steps=1 must NOT build composites -- keep the two separate halves". That predates C2 additive-fusion
+    (_fe_additive_fusion.propose_additive_fusions, 2026-06-24), which runs at the END of EACH FE step -- including step 1 -- and fuses two disjoint
+    additively-separable halves into a single add/sub compound. So the single-step path now correctly returns ONE compound covering BOTH signal groups (the
+    sign-aware fusion makes it a clean, correctly-aligned recovery -- see test_f2_single_step_one_compound), not two fragments. What fe_max_steps=1 still does NOT
+    do is the STEP-2 feed-forward compositing over an engineered-augmented operand pool (guarded by
+    test_fe_max_steps_2_discovers_additive_composite_of_two_engineered)."""
     df, y = _canonical_fixture(seed=0, n=100_000)
     fs = MRMR(verbose=0, fe_max_steps=1, n_workers=1)  # serial: avoid loky-worker OOM flakiness
     fs.fit(df, y)
@@ -297,9 +275,8 @@ def test_fe_max_steps_1_fuses_to_single_compound():
 
 
 def test_fe_max_engineered_operands_zero_disables_feedforward():
-    """``fe_max_engineered_operands=0`` restores the raw-only operand pool: a
-    cheap smoke that the knob is wired and a fit completes without composites.
-    Small n keeps it in the fast profile."""
+    """``fe_max_engineered_operands=0`` restores the raw-only operand pool: a cheap smoke that the knob is wired and a fit completes without composites. Small n keeps
+    it in the fast profile."""
     df, y = _canonical_fixture(seed=0, n=3000)
     fs = MRMR(verbose=0, fe_max_steps=2, fe_max_engineered_operands=0)
     fs.fit(df, y)
@@ -310,25 +287,18 @@ def test_fe_max_engineered_operands_zero_disables_feedforward():
 # ---------------------------------------------------------------------------
 # STRICT PIN: the CLEAN F1 composite must be recovered at every seed.
 # ---------------------------------------------------------------------------
-# This pins the behaviour the user expected but that was NOT pinned before: on
-# F1 ``y = a**2/b + f/5 + log(c)*sin(d)`` with ``fe_max_steps=2`` the selection must
-# contain an ADDITIVE composite whose two operands cover BOTH genuine pairs -- and
-# crucially the ``(c, d)`` part must be a genuine TWO-OPERAND interaction over c AND d,
-# NOT a c-only surrogate (e.g. ``add(invcbrt(c), neg(a**2/b))`` -- which a prior run
-# reported and which the loose ``_bare_vars`` pair-coverage check alone would let pass
-# only because the OTHER operand happens to mention nothing of c/d). The n-dependence
-# probe (2026-06-10) confirmed this clean composite is recovered at n=30k/50k/100k on
-# every seed (the wrong c-only form did NOT reproduce -- that earlier run was a stale
-# pull), so a strict n=30k multi-seed assertion is a faithful, RAM-safe regression guard.
-# n=30000 (not 100k) keeps it deterministic on RAM-tight boxes; n_workers=1 forces the
-# serial FE path (the loky-worker buffer intermittently OOMs at 100k -- a Windows-paging
-# fragility unrelated to composite discovery, which is path-independent).
+# This pins the behaviour the user expected but that was NOT pinned before: on F1 ``y = a**2/b + f/5 + log(c)*sin(d)`` with ``fe_max_steps=2`` the selection must
+# contain an ADDITIVE composite whose two operands cover BOTH genuine pairs -- and crucially the ``(c, d)`` part must be a genuine TWO-OPERAND interaction over c
+# AND d, NOT a c-only surrogate (e.g. ``add(invcbrt(c), neg(a**2/b))`` -- which a prior run reported and which the loose ``_bare_vars`` pair-coverage check alone
+# would let pass only because the OTHER operand happens to mention nothing of c/d). The n-dependence probe (2026-06-10) confirmed this clean composite is
+# recovered at n=30k/50k/100k on every seed (the wrong c-only form did NOT reproduce -- that earlier run was a stale pull), so a strict n=30k multi-seed assertion
+# is a faithful, RAM-safe regression guard. n=30000 (not 100k) keeps it deterministic on RAM-tight boxes; n_workers=1 forces the serial FE path (the loky-worker
+# buffer intermittently OOMs at 100k -- a Windows-paging fragility unrelated to composite discovery, which is path-independent).
 @pytest.mark.slow
 @pytest.mark.timeout(1800)
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_strict_pin_clean_additive_composite_covers_both_pairs_two_operand(seed):
-    """STRICT REGRESSION PIN (2026-06-10): F1 / ``fe_max_steps=2`` must surface an
-    additive composite over BOTH genuine pairs, with the ``(c,d)`` side a real
+    """STRICT REGRESSION PIN (2026-06-10): F1 / ``fe_max_steps=2`` must surface an additive composite over BOTH genuine pairs, with the ``(c,d)`` side a real
     two-operand interaction (NOT a c-only surrogate). Asserted on 3 seeds at n=30000."""
     df, y = _canonical_fixture(seed=seed, n=30_000)
     # fe_fast_search=False: the fused step-2 composite is an exhaustive-search guarantee (the default
@@ -340,9 +310,8 @@ def test_strict_pin_clean_additive_composite_covers_both_pairs_two_operand(seed)
     composites = [s for s in sel if _is_composite(s)]
     assert composites, f"[seed={seed}] no engineered-x-engineered composite: {sel}"
 
-    # Among the composites, find one that is the CLEAN additive-separable cross-pair form. The top-level binary
-    # is a SIGNED sum of the two halves: 'add(...)' OR 'sub(...)' -- sign-aware fusion picks 'sub' when a half
-    # arrives sign-flipped (chosen by sign-invariant MI), which is the correctly-aligned additive form, not an
+    # Among the composites, find one that is the CLEAN additive-separable cross-pair form. The top-level binary is a SIGNED sum of the two halves: 'add(...)' OR
+    # 'sub(...)' -- sign-aware fusion picks 'sub' when a half arrives sign-flipped (chosen by sign-invariant MI), which is the correctly-aligned additive form, not an
     # ugly variant.
     clean = [
         s

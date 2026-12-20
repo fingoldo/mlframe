@@ -1,8 +1,7 @@
 """biz_value test for ``feature_engineering.transformer.compute_neighbor_aggregate_features``.
 
-The win: when rows cluster tightly in a small "strong feature" subset and the target's mean varies by
-cluster (the Home Credit ``neighbors_target_mean_500`` / Optiver stock-id-similarity pattern), the OOF
-k-nearest-neighbor mean of the target should recover each row's true cluster mean far better than a single
+The win: when rows cluster tightly in a small "strong feature" subset and the target's mean varies by cluster (the Home Credit ``neighbors_target_mean_500`` /
+Optiver stock-id-similarity pattern), the OOF k-nearest-neighbor mean of the target should recover each row's true cluster mean far better than a single
 global-mean baseline. Also verifies Mode A (OOF, X_query=None) never lets a row see its own target value.
 """
 
@@ -89,9 +88,8 @@ def test_neighbor_aggregate_features_mode_a_never_leaks_own_row():
 
 
 def _make_smooth_gradient_dataset(n: int, seed: int):
-    """Target varies smoothly (linearly) with a 1-D latent coordinate embedded in 2-D X, plus light noise --
-    within any k-window, neighbors closer along that coordinate sit nearer the query's own true value than
-    farther ones (a uniform mean is biased toward the window's centroid, not the query's own location)."""
+    """Target varies smoothly (linearly) with a 1-D latent coordinate embedded in 2-D X, plus light noise -- within any k-window, neighbors closer along that
+    coordinate sit nearer the query's own true value than farther ones (a uniform mean is biased toward the window's centroid, not the query's own location)."""
     rng = np.random.default_rng(seed)
     t = rng.uniform(0, 100, n)
     X = np.column_stack([t, rng.normal(scale=0.01, size=n)])
@@ -101,9 +99,8 @@ def _make_smooth_gradient_dataset(n: int, seed: int):
 
 
 def test_biz_val_neighbor_aggregate_features_distance_weighted_beats_uniform_mean():
-    """On a query point sitting near one edge of its k-window, an inverse-distance-weighted mean should
-    track the true smooth target function noticeably better than an unweighted (plain) mean, since the
-    nearest neighbors are more representative of the query's own location than the farthest ones."""
+    """On a query point sitting near one edge of its k-window, an inverse-distance-weighted mean should track the true smooth target function noticeably better than an
+    unweighted (plain) mean, since the nearest neighbors are more representative of the query's own location than the farthest ones."""
     X, y, y_true = _make_smooth_gradient_dataset(n=4000, seed=3)
     splitter = KFold(n_splits=5, shuffle=True, random_state=3)
 
@@ -132,8 +129,7 @@ def test_biz_val_neighbor_aggregate_features_distance_weighted_beats_uniform_mea
 
 
 def test_neighbor_aggregate_features_distance_weighted_default_off_is_bit_identical():
-    """distance_weighted defaults to False -- output must be bit-identical to calling without the param
-    at all (no accidental behavior change for existing callers)."""
+    """distance_weighted defaults to False -- output must be bit-identical to calling without the param at all (no accidental behavior change for existing callers)."""
     X, y, _, _ = _make_clustered_dataset(n=800, n_clusters=10, seed=4)
     splitter_a = KFold(n_splits=4, shuffle=True, random_state=4)
     splitter_b = KFold(n_splits=4, shuffle=True, random_state=4)

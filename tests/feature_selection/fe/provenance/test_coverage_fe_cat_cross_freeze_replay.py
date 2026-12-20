@@ -6,9 +6,8 @@ code frozen at fit (``encoding='raw'``) or to the per-cell smoothed mean-of-y
 
 * RAW replay reproduces the frozen cell codes for seen tuples; an UNSEEN tuple maps to the
   sentinel code ``len(mapping)`` (a fresh bin distinct from every seen cell), never a crash.
-* TARGET replay emits the frozen per-cell mean-of-y; an unseen tuple (or a seen code absent
-  from the te_lookup) falls back to the frozen ``global_mean`` -- and y is never read at
-  replay, so the output is invariant to any y in scope.
+* TARGET replay emits the frozen per-cell mean-of-y; an unseen tuple (or a seen code absent from the te_lookup) falls back to the frozen ``global_mean`` -- and
+  y is never read at replay, so the output is invariant to any y in scope.
 * Pickle round-trip + frozen-extra immutability + column-order invariance.
 """
 

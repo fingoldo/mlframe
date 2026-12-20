@@ -1,20 +1,15 @@
 """Regression pins for the REJECTED ablation binning-amortization leads.
 
-BaselineDiagnostics ablation runs 6 LightGBM fits per target, each rebuilding a
-fresh ``lgb.Dataset`` (binning pass) from the same sampled frame, differing only
-by one dropped column. Two LightGBM-idiomatic amortizations were investigated to
-bin once and reuse across fits -- BOTH rejected (see
+BaselineDiagnostics ablation runs 6 LightGBM fits per target, each rebuilding a fresh ``lgb.Dataset`` (binning pass) from the same sampled frame, differing only
+by one dropped column. Two LightGBM-idiomatic amortizations were investigated to bin once and reuse across fits -- BOTH rejected (see
 ``mlframe/training/_benchmarks/bench_ablation_shared_dataset.py``):
 
-* ``reference=`` subset: INFEASIBLE -- LightGBM requires the child Dataset to
-  have the same ``num_feature`` as the reference; a column-drop subset fails
+* ``reference=`` subset: INFEASIBLE -- LightGBM requires the child Dataset to have the same ``num_feature`` as the reference; a column-drop subset fails
   ``construct()``.
-* ``ignore_column``: FEASIBLE but NOT bit-identical -- it changes split
-  decisions / feature importances / predictions, so the ablation verdict would
-  drift. Forbidden for a default-ON diagnostic.
+* ``ignore_column``: FEASIBLE but NOT bit-identical -- it changes split decisions / feature importances / predictions, so the ablation verdict would drift.
+  Forbidden for a default-ON diagnostic.
 
-These tests pin BOTH non-equivalences so a future "just reuse the binned
-Dataset" optimization cannot silently change the ablation verdict.
+These tests pin BOTH non-equivalences so a future "just reuse the binned Dataset" optimization cannot silently change the ablation verdict.
 """
 
 from __future__ import annotations
@@ -37,8 +32,7 @@ def _data(n: int = 3000, nf: int = 8, seed: int = 0):
 
 def test_reference_dataset_rejects_column_subset():
     """Lead (b): a full-feature Dataset cannot be used as ``reference`` for a
-    column-drop subset -- LightGBM enforces equal ``num_feature``. Pins that the
-    bin-mapper-reuse-via-reference path is infeasible for ablation drops.
+    column-drop subset -- LightGBM enforces equal ``num_feature``. Pins that the bin-mapper-reuse-via-reference path is infeasible for ablation drops.
     """
     Xdf, y, cols = _data()
     full = lgb.Dataset(Xdf, label=y, free_raw_data=False)
@@ -53,8 +47,7 @@ def test_reference_dataset_rejects_column_subset():
 
 def test_ignore_column_not_bit_identical_to_drop():
     """Lead (a): training with ``ignore_column`` on the full Dataset is NOT
-    equivalent to dropping that column -- predictions diverge meaningfully, so
-    the ablation delta (and dominant-feature verdict) would change. Pins the
+    equivalent to dropping that column -- predictions diverge meaningfully, so the ablation delta (and dominant-feature verdict) would change. Pins the
     non-equivalence so nobody ships ignore_column as a binning shortcut.
     """
     Xdf, y, cols = _data()

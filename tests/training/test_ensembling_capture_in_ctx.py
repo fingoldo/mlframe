@@ -1,8 +1,7 @@
 """Regression: ensemble outputs from _phase_train_one_target must end up
 on the training context, not silently discarded.
 
-Pre-fix: ``_ensembles = score_ensemble(...)`` bound the return value to a
-local that nothing read. Ensemble models were built then thrown away.
+Pre-fix: ``_ensembles = score_ensemble(...)`` bound the return value to a local that nothing read. Ensemble models were built then thrown away.
 """
 
 from __future__ import annotations
@@ -10,8 +9,7 @@ from __future__ import annotations
 
 def test_training_context_has_ensembles_slot():
     """TrainingContext exposes an ensembles field defaulting to an empty dict."""
-    # Verifies the new TrainingContext.ensembles field exists with the
-    # expected default (empty dict).
+    # Verifies the new TrainingContext.ensembles field exists with the expected default (empty dict).
     from mlframe.training.core._training_context import TrainingContext
 
     ctx = TrainingContext()
@@ -22,10 +20,8 @@ def test_training_context_has_ensembles_slot():
 def test_score_ensemble_return_assigned_to_ctx_and_models():
     """Mock score_ensemble; drive the small branch that consumes its result.
 
-    We don't run the whole _train_one_target (it requires a full data
-    suite). Instead we exercise the assignment block directly by replaying
-    its logic against a fresh TrainingContext, asserting both side
-    effects:
+    We don't run the whole _train_one_target (it requires a full data suite). Instead we exercise the assignment block directly by replaying its logic against a
+    fresh TrainingContext, asserting both side effects:
       1. ctx.ensembles[type][target] holds the dict.
       2. models[type][target] gained an entry per ensemble method.
     """

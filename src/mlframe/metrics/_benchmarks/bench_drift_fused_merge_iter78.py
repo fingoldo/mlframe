@@ -19,10 +19,9 @@ from mlframe.metrics._drift import wasserstein_1d, ks_distribution_distance
 
 def _old_w1(a, b):
     a = np.asarray(a, np.float64); b = np.asarray(b, np.float64)
-    # Production filters non-finite values and returns nan on an empty side (_drift.py). Without the same
-    # two steps here the identity assertion in main() guards nothing on the non-finite path -- and the two
-    # sides genuinely disagree there: on a=[1,2,nan,4], b=[1,2,3,4] the unfiltered form gives nan for W1 and
-    # 0.25 for KS against production's 0.3333333333333333 and 0.16666666666666663.
+    # Production filters non-finite values and returns nan on an empty side (_drift.py). Without the same two steps here the identity assertion in main() guards
+    # nothing on the non-finite path -- and the two sides genuinely disagree there: on a=[1,2,nan,4], b=[1,2,3,4] the unfiltered form gives nan for W1 and 0.25 for KS
+    # against production's 0.3333333333333333 and 0.16666666666666663.
     if a.size == 0 or b.size == 0:
         return float("nan")
     a = a[np.isfinite(a)]; b = b[np.isfinite(b)]
@@ -37,10 +36,9 @@ def _old_w1(a, b):
 
 def _old_ks(a, b):
     a = np.asarray(a, np.float64); b = np.asarray(b, np.float64)
-    # Production filters non-finite values and returns nan on an empty side (_drift.py). Without the same
-    # two steps here the identity assertion in main() guards nothing on the non-finite path -- and the two
-    # sides genuinely disagree there: on a=[1,2,nan,4], b=[1,2,3,4] the unfiltered form gives nan for W1 and
-    # 0.25 for KS against production's 0.3333333333333333 and 0.16666666666666663.
+    # Production filters non-finite values and returns nan on an empty side (_drift.py). Without the same two steps here the identity assertion in main() guards
+    # nothing on the non-finite path -- and the two sides genuinely disagree there: on a=[1,2,nan,4], b=[1,2,3,4] the unfiltered form gives nan for W1 and 0.25 for KS
+    # against production's 0.3333333333333333 and 0.16666666666666663.
     if a.size == 0 or b.size == 0:
         return float("nan")
     a = a[np.isfinite(a)]; b = b[np.isfinite(b)]

@@ -1,13 +1,11 @@
 """Post-fit diagnostics + training-curve rendering for classification/regression reports.
 
-Carved out of ``_reporting.py`` to keep that facade under the 1k-line ceiling. The functions here render the
-additive diagnostic panels (PDP/ICE, SHAP, slice-finder, decision curve, model card, learning curve) and the
-per-model train-vs-val iteration curves. The facade re-exports every public name below so existing
-``from ...reporting._reporting import _render_post_fit_diagnostics`` imports keep resolving.
+Carved out of ``_reporting.py`` to keep that facade under the 1k-line ceiling. The functions here render the additive diagnostic panels (PDP/ICE, SHAP,
+slice-finder, decision curve, model card, learning curve) and the per-model train-vs-val iteration curves. The facade re-exports every public name below so
+existing ``from ...reporting._reporting import _render_post_fit_diagnostics`` imports keep resolving.
 
-Parent helpers (``_unwrap_booster``, ``_canonicalize_split_names``, ``model_name_for_title``,
-``display_estimator_name``) are imported from the partially-loaded parent: the facade's bottom re-export triggers
-this module's load AFTER those helpers are defined at the parent top, so the partial-module lookup succeeds.
+Parent helpers (``_unwrap_booster``, ``_canonicalize_split_names``, ``model_name_for_title``, ``display_estimator_name``) are imported from the partially-loaded
+parent: the facade's bottom re-export triggers this module's load AFTER those helpers are defined at the parent top, so the partial-module lookup succeeds.
 """
 
 from __future__ import annotations
@@ -84,20 +82,18 @@ def _early_stop_iteration(est):
 def _extract_training_history(model: Any) -> tuple[dict | None, int | None]:
     """Extract ``{metric: {split: [...]}}`` history + the early-stopping iteration from a fitted booster.
 
-    Handles lgb (``evals_result_``: ``{split: {metric: [...]}}``), xgb (``evals_result()``: same shape), and
-    catboost (``get_evals_result()``: ``{split: {metric: [...]}}``). Returns ``(history_by_metric, es_iteration)``
-    transposed to the metric-major shape ``compose_training_curve_figure`` expects, or ``(None, None)`` when the
-    model carries no usable iteration history (non-boosting estimators, or boosters fit without an eval set).
+    Handles lgb (``evals_result_``: ``{split: {metric: [...]}}``), xgb (``evals_result()``: same shape), and catboost (``get_evals_result()``: ``{split: {metric:
+    [...]}}``). Returns ``(history_by_metric, es_iteration)`` transposed to the metric-major shape ``compose_training_curve_figure`` expects, or ``(None, None)``
+    when the model carries no usable iteration history (non-boosting estimators, or boosters fit without an eval set).
     """
     est = _unwrap_booster(model)
     raw = _read_evals_result(est)
     if not raw:
         return None, None
 
-    # raw is split-major ``{split: {metric: [...]}}``; transpose to metric-major ``{metric: {split: [...]}}`` and
-    # canonicalise the split names so ``normalize_history`` keeps both curves. lightgbm names eval sets ``valid_0``,
-    # ``valid_1``, ... in eval_set order (NOT recognised by the canonical alias set); by mlframe convention the FIRST
-    # eval set is train and the LAST is the holdout, so map the lowest ``valid_N`` -> train and the highest -> val.
+    # raw is split-major ``{split: {metric: [...]}}``; transpose to metric-major ``{metric: {split: [...]}}`` and canonicalise the split names so
+    # ``normalize_history`` keeps both curves. lightgbm names eval sets ``valid_0``, ``valid_1``, ... in eval_set order (NOT recognised by the canonical alias set);
+    # by mlframe convention the FIRST eval set is train and the LAST is the holdout, so map the lowest ``valid_N`` -> train and the highest -> val.
     by_metric = _transpose_split_major(raw)
     if not by_metric:
         return None, None
@@ -205,9 +201,8 @@ def _ranked_feature_names(metrics, model, columns) -> tuple[list[str] | None, li
         return names, [float(fi_dict.get(c, 0.0)) for c in names]
     native = getattr(model, "feature_importances_", None)
     if native is not None:
-        # ``feature_importances_`` can be an unsized object (0-d array / scalar) or a 2-D per-class matrix on some
-        # estimators (e.g. CatBoost with embedding features); ``len(...)`` raises on the 0-d case. Normalise to 1-D
-        # and only use it when its length matches the column set.
+        # ``feature_importances_`` can be an unsized object (0-d array / scalar) or a 2-D per-class matrix on some estimators (e.g. CatBoost with embedding features);
+        # ``len(...)`` raises on the 0-d case. Normalise to 1-D and only use it when its length matches the column set.
         native_arr = np.atleast_1d(np.asarray(native))
         if native_arr.ndim == 1 and native_arr.shape[0] == len(names):
             return names, [float(v) for v in native_arr]
@@ -220,9 +215,8 @@ def _build_learning_curve(model, df, targets, columns, target_type, lc_cfg, metr
     Returns the ``FigureSpec`` panel (or None when skipped). Uses ``sklearn.clone`` for the estimator factory and the
     task-appropriate sklearn scorer. K full refits by construction -- only invoked when ``lc_cfg.enabled``.
 
-    ``df``/``targets`` are whichever split is being REPORTED, not the train split: the caller runs once per
-    report. ``source_split`` is therefore threaded into the panel so the two series and the verdict name the
-    data they came from -- they used to read "train score" and "holdout score" on a test report, where both were
+    ``df``/``targets`` are whichever split is being REPORTED, not the train split: the caller runs once per report. ``source_split`` is therefore threaded into the
+    panel so the two series and the verdict name the data they came from -- they used to read "train score" and "holdout score" on a test report, where both were
     scores on disjoint subsets of the test rows.
     """
     if lc_cfg is None or not getattr(lc_cfg, "enabled", False):
@@ -235,9 +229,8 @@ def _build_learning_curve(model, df, targets, columns, target_type, lc_cfg, metr
 
         from mlframe.training.diagnostics import compute_learning_curve, learning_curve_panel
 
-        # Scorer by TARGET TYPE. ``roc_auc`` was hardcoded for everything non-regression, so a multiclass or
-        # multilabel target raised inside the scorer and was swallowed by the handler below -- the diagnostic
-        # simply never appeared, reported only as "learning_curve diagnostic failed".
+        # Scorer by TARGET TYPE. ``roc_auc`` was hardcoded for everything non-regression, so a multiclass or multilabel target raised inside the scorer and was swallowed
+        # by the handler below -- the diagnostic simply never appeared, reported only as "learning_curve diagnostic failed".
         tt = (target_type or "").lower()
         if "regress" in tt or "quantile" in tt:
             scorer_name, higher_is_better = "r2", True
@@ -351,18 +344,16 @@ def _render_post_fit_diagnostics(
     # them instead of being skipped at the gate as intended.
     _multilabel = _targets_arr is not None and _targets_arr.ndim > 1 and _targets_arr.shape[1] > 1
     y_arr = _targets_arr.ravel() if _targets_arr is not None else None
-    # A frame whose row count disagrees with the target cannot be aligned here -- the rows were selected by an
-    # index this function never receives. The confidence-filtered ensemble reports hit exactly that: the target
-    # is the COV=10% subset while ``df`` stayed the full split, which crashed the separability panel eight times
-    # in one run and, worse, would let any diagnostic that does NOT length-check compute on mismatched rows
-    # silently. Dropping the frame degrades those diagnostics to "skipped" instead, which is honest.
+    # A frame whose row count disagrees with the target cannot be aligned here -- the rows were selected by an index this function never receives. The
+    # confidence-filtered ensemble reports hit exactly that: the target is the COV=10% subset while ``df`` stayed the full split, which crashed the separability panel
+    # eight times in one run and, worse, would let any diagnostic that does NOT length-check compute on mismatched rows silently. Dropping the frame degrades those
+    # diagnostics to "skipped" instead, which is honest.
     df = _drop_frame_on_length_mismatch(df, y_arr, _multilabel)
 
     names, importances = _ranked_feature_names(metrics, model, columns)
 
-    # One diagnostic used to carry a 20s cap while the block around it had none, so a run skipped the
-    # interaction surface for being projected at 20s and then spent six minutes on the rest. The budget
-    # binds on the block, and is checked BETWEEN diagnostics -- a half-drawn figure is worse than a missing one.
+    # One diagnostic used to carry a 20s cap while the block around it had none, so a run skipped the interaction surface for being projected at 20s and then spent
+    # six minutes on the rest. The budget binds on the block, and is checked BETWEEN diagnostics -- a half-drawn figure is worse than a missing one.
     from mlframe.training.reporting._diagnostics_budget import DiagnosticsBudget, HeavyDiagnosticsPolicy, is_ensemble_variant_name
 
     # An ensemble VARIANT re-explains models already explained (five aggregations of two members give five identical
@@ -392,11 +383,10 @@ def _render_post_fit_diagnostics(
         if _bs is not None:
             y_pred = _bs
 
-    # Collapse short-circuit: when a regression model's predictions have degenerated to ~constant
-    # (pred_std << target_std AND R^2 < 0 -- the group-shift inverse-collapse the sensor flags), the
-    # EXPENSIVE diagnostics carry no signal to slice/explain and just burn minutes of slice_finder
-    # combo-enumeration + Chromium/kaleido PDP/SHAP charts per collapsed (composite) target. Detect it
-    # cheaply from the predictions already in hand and skip those panels; cheap tabular diagnostics run.
+    # Collapse short-circuit: when a regression model's predictions have degenerated to ~constant (pred_std << target_std AND R^2 < 0 -- the group-shift
+    # inverse-collapse the sensor flags), the EXPENSIVE diagnostics carry no signal to slice/explain and just burn minutes of slice_finder combo-enumeration +
+    # Chromium/kaleido PDP/SHAP charts per collapsed (composite) target. Detect it cheaply from the predictions already in hand and skip those panels; cheap tabular
+    # diagnostics run.
     _collapsed = task == "regression" and _predictions_worse_than_the_mean(y_arr, y_pred)
     if _collapsed and getattr(cfg, "skip_expensive_diagnostics_on_collapse", True):
         logger.info(
@@ -430,9 +420,8 @@ def _render_post_fit_diagnostics(
     lc_panel = _build_learning_curve(model, df, targets, columns, target_type, getattr(cfg, "learning_curve", None), metrics, source_split=_split_label)
     _render_learning_curve_panel(lc_panel, plot_file, plot_outputs, metrics)
 
-    # Say what the budget dropped, BEFORE stitching the report. Without this call the promise the budget class
-    # documents -- that a shortened diagnostics block names what it left out -- was never kept, so a truncated
-    # report was indistinguishable from a complete one.
+    # Say what the budget dropped, BEFORE stitching the report. Without this call the promise the budget class documents -- that a shortened diagnostics block names
+    # what it left out -- was never kept, so a truncated report was indistinguishable from a complete one.
     _budget.report()
 
     # Combined single-page HTML index stitching every chart artifact recorded for this (model, split).
@@ -473,8 +462,7 @@ def _render_decile_table(cfg, tt, y_arr, probs, _budget, plot_outputs, plot_file
     if getattr(cfg, "decile_table", True) and tt == "binary_classification" and y_arr is not None:
         _bs = _binary_positive_score(probs)
         if _bs is not None and len(_bs) == len(y_arr):
-            # Bound to a non-Optional local: the lambda defers execution, so the enclosing narrowing
-            # of ``_bs`` does not reach inside it.
+            # Bound to a non-Optional local: the lambda defers execution, so the enclosing narrowing of ``_bs`` does not reach inside it.
             _score = _bs
             _budget.run(
                 "decile_table",
@@ -567,13 +555,11 @@ def _render_model_card(cfg, y_arr, task, tt, model, model_name, target_type, y_p
 
     if getattr(cfg, "model_card", False) and y_arr is not None:
         _mc_task = "regression" if task == "regression" else ("binary" if tt == "binary_classification" else "classification")
-        # Card title must carry the ESTIMATOR identity (e.g. "LGBMRegressor"), not the target_type --
-        # ``model_name_for_title(target_type)`` returns "regression"/"classification", which rendered a
-        # nameless "Model card -- regression (test)" suptitle. Prefer the estimator class name (with the
-        # internal shim suffix stripped so "LGBMRegressorWithDatasetReuse" displays as "LGBMRegressor");
-        # for model-less paths (dummy baselines pass model=None + a descriptive ``model_name`` such as
-        # "DummyBaseline:mean") use that explicit name so the card is never blank. Fall back to the
-        # target-type label only when neither is available.
+        # Card title must carry the ESTIMATOR identity (e.g. "LGBMRegressor"), not the target_type -- ``model_name_for_title(target_type)`` returns
+        # "regression"/"classification", which rendered a nameless "Model card -- regression (test)" suptitle. Prefer the estimator class name (with the internal shim
+        # suffix stripped so "LGBMRegressorWithDatasetReuse" displays as "LGBMRegressor"); for model-less paths (dummy baselines pass model=None + a descriptive
+        # ``model_name`` such as "DummyBaseline:mean") use that explicit name so the card is never blank. Fall back to the target-type label only when neither is
+        # available.
         if model is not None:
             _card_name = display_estimator_name(type(model).__name__)
         elif model_name:

@@ -1,14 +1,12 @@
 """Regression: the fit-constant FE operand resident-device cache (``_fe_resident_operands``).
 
-Under ``MLFRAME_FE_GPU_STRICT`` the GPU twins re-uploaded the SAME host fit-constant operands (the label
-``y``, the conditioning support ``z``, the base feature columns) on every call. ``resident_operand`` uploads
-each ONCE per fit and returns the cached device array on subsequent calls (selection-equivalent: same data,
+Under ``MLFRAME_FE_GPU_STRICT`` the GPU twins re-uploaded the SAME host fit-constant operands (the label ``y``, the conditioning support ``z``, the base feature
+columns) on every call. ``resident_operand`` uploads each ONCE per fit and returns the cached device array on subsequent calls (selection-equivalent: same data,
 just not re-uploaded), cleared at FE-step teardown alongside the mempool free + the cmi resident cache.
 
-The load-bearing correctness invariant is the CONTENT FINGERPRINT recycled-id guard: ``id()`` is reused by the
-allocator after the parent is GC'd, so a stale buffer must never alias a same-role, same-shape operand that
-holds DIFFERENT values. These tests pin: (1) same content -> ONE upload (cache hit); (2) different content
-under the SAME role + shape -> NO alias (the second call returns the second array's values, not the first's);
+The load-bearing correctness invariant is the CONTENT FINGERPRINT recycled-id guard: ``id()`` is reused by the allocator after the parent is GC'd, so a stale
+buffer must never alias a same-role, same-shape operand that holds DIFFERENT values. These tests pin: (1) same content -> ONE upload (cache hit); (2) different
+content under the SAME role + shape -> NO alias (the second call returns the second array's values, not the first's);
 (3) clearing empties the table.
 """
 
@@ -66,9 +64,8 @@ def test_same_content_hits_uploaded_once(monkeypatch):
 def test_recycled_id_different_content_does_not_alias():
     """A same-role, same-shape operand with DIFFERENT values must NOT return the stale device buffer.
 
-    This is the recycled-id silent-correctness guard: without the content fingerprint, a second array that
-    happened to reuse the first's identity/role/shape would alias the first's stale device copy. With the
-    fingerprint it misses and re-uploads, so the returned values match the SECOND array.
+    This is the recycled-id silent-correctness guard: without the content fingerprint, a second array that happened to reuse the first's identity/role/shape would
+    alias the first's stale device copy. With the fingerprint it misses and re-uploads, so the returned values match the SECOND array.
     """
     a = np.zeros(512, dtype=np.int64)
     b = np.arange(512, dtype=np.int64)  # same role + shape + dtype, DIFFERENT values
@@ -148,3 +145,67 @@ def test_content_hash_njit_fallback_deterministic_and_sensitive():
         assert len(hs) == 5000
     finally:
         R._xxh3_64 = orig
+
+
+def test_resident_code_operand_remembers_the_same_array_and_sees_a_changed_one(monkeypatch):
+    """The same codes array is uploaded and range-scanned once; the same array changed in place is uploaded again."""
+    cp = pytest.importorskip("cupy")
+    from mlframe.feature_selection.filters import _fe_resident_operands as mod
+
+    mod.clear_fe_resident_operands()
+    calls = []
+    real = mod.resident_operand
+
+    def counting(host, role, dtype=None):
+        """Count the uploads."""
+        calls.append(role)
+        return real(host, role, dtype=dtype)
+
+    monkeypatch.setattr(mod, "resident_operand", counting)
+    codes = np.arange(4000, dtype=np.int64) % 7
+    a = mod.resident_code_operand(codes, "memo_test")
+    b = mod.resident_code_operand(codes, "memo_test")
+    assert len(calls) == 1 and bool(cp.array_equal(a, b)) and a.dtype == cp.int64
+    codes[:] = (codes + 1) % 7
+    c = mod.resident_code_operand(codes, "memo_test")
+    assert len(calls) == 2 and bool(cp.array_equal(c, cp.asarray(codes)))
+    mod.clear_fe_resident_operands()
+
+
+def test_resident_code_operand_uploads_of_two_threads_overlap(monkeypatch):
+    """Two threads uploading different codes are inside the upload at the same time: the memo lock is not held across the probe, the scan and the upload.
+
+    Holding it there made every concurrent FE stage queue behind one upload (the 100000 x 500 fit went from 90 s to 194 s)."""
+    import threading
+
+    from mlframe.feature_selection.filters import _fe_resident_operands as mod
+
+    mod.clear_fe_resident_operands()
+    inside = threading.Barrier(2, timeout=10.0)
+    real = mod.resident_operand
+
+    def meeting(host, role, dtype=None):
+        """Wait for the other thread to be inside its upload too; a serialized upload breaks the barrier."""
+        inside.wait()
+        return real(host, role, dtype=dtype)
+
+    monkeypatch.setattr(mod, "resident_operand", meeting)
+    arrays = [np.arange(3000, dtype=np.int64) % 5, np.arange(3000, dtype=np.int64) % 9]
+    got: list = [None, None]
+    errors: list = []
+
+    def run(i):
+        """Upload one array."""
+        try:
+            got[i] = mod.resident_code_operand(arrays[i], f"overlap_{i}")
+        except Exception as e:  # swallow-ok: recorded and asserted on below
+            errors.append(e)
+
+    threads = [threading.Thread(target=run, args=(i,)) for i in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30.0)
+    assert errors == []
+    assert len(got) == 2 and all(g is not None and bool(cp.array_equal(g, cp.asarray(a))) for g, a in zip(got, arrays))
+    mod.clear_fe_resident_operands()

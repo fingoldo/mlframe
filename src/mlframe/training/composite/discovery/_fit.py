@@ -1,9 +1,7 @@
 """The main ``fit`` method for ``CompositeTargetDiscovery``.
 
-Split out of ``composite_discovery.py`` to keep the parent below the 1k-line
-monolith threshold. ``fit`` is bound back onto the
-``CompositeTargetDiscovery`` class at the parent's module bottom, so call
-sites that invoke ``disc.fit(...)`` continue to work unchanged.
+Split out of ``composite_discovery.py`` to keep the parent below the 1k-line monolith threshold. ``fit`` is bound back onto the ``CompositeTargetDiscovery``
+class at the parent's module bottom, so call sites that invoke ``disc.fit(...)`` continue to work unchanged.
 """
 
 from __future__ import annotations
@@ -31,12 +29,9 @@ from ._fit_helpers import maybe_boost_mi_strata_for_heavy_tail, no_base_candidat
 from mlframe.utils.env_flags import env_flag, env_flag_or_none
 from types import SimpleNamespace as _SimpleNamespace
 
-# Sentinel base key for the dedicated UNARY (``requires_base=False``)
-# evaluation context. Unary transforms ignore the base column entirely, so they
-# are scored ONCE against the FULL feature matrix (no base dropped) rather than
-# bound to an arbitrary first base. The empty string is also the
-# ``CompositeTargetEstimator`` default ``base_column`` for base-less specs, and
-# ``compose_target_name(..., base="")`` renders the base-free 2-segment name.
+# Sentinel base key for the dedicated UNARY (``requires_base=False``) evaluation context. Unary transforms ignore the base column entirely, so they are scored
+# ONCE against the FULL feature matrix (no base dropped) rather than bound to an arbitrary first base. The empty string is also the ``CompositeTargetEstimator``
+# default ``base_column`` for base-less specs, and ``compose_target_name(..., base="")`` renders the base-free 2-segment name.
 from ._fit_steps import (  # noqa: F401  -- carved helpers
     logger,
     _UNARY_BASE_SENTINEL,
@@ -102,10 +97,9 @@ def _screen_matrices(self, df, _usable_features_list, train_idx_screen, *, _bin_
         )
         if _ram_state is not None:
             _phase_ram_report(_ram_state, "build_full_x_matrix_done")
-        # Cache-consulting prebin: codes are deterministic on (matrix bytes, nbins), so a re-discovery
-        # on the SAME screen sample + nbins with a different config (transforms / rerank / re-enabled
-        # bin estimator) reuses the bit-identical codes instead of recomputing the per-column quantile
-        # binning. Opt out via MLFRAME_PREBIN_CACHE=0 (force fresh recompute, no store).
+        # Cache-consulting prebin: codes are deterministic on (matrix bytes, nbins), so a re-discovery on the SAME screen sample + nbins with a different config
+        # (transforms / rerank / re-enabled bin estimator) reuses the bit-identical codes instead of recomputing the per-column quantile binning. Opt out via
+        # MLFRAME_PREBIN_CACHE=0 (force fresh recompute, no store).
         _full_x_prebinned = (
             _prebin_feature_columns_cached(
                 _full_x_matrix,
@@ -166,30 +160,25 @@ def _fit_normalise_indices(df: Any, train_idx: Any, val_idx: Any, test_idx: Any)
 
 def _fit_carve_holdout(self: "CompositeTargetDiscovery", st: _SimpleNamespace, df: Any, target_col: str, train_idx: np.ndarray) -> np.ndarray:
     """Stash identifiers, init per-fit ledger state and carve the honest holdout; returns the screening-pool ``train_idx``."""
-    # Stash the identifiers BEFORE the early-return paths so
-    # _filter_features (which reads ``self._target_col``) and
-    # iter_transform (which reads ``self._df_ref``) work even on
-    # the no-spec degenerate cases.
+    # Stash the identifiers BEFORE the early-return paths so _filter_features (which reads ``self._target_col``) and iter_transform (which reads ``self._df_ref``)
+    # work even on the no-spec degenerate cases.
     self._target_col = target_col
     self._df_ref = df
     # Per-fit rejection ledger: every gate appends a structured {spec, stage, reason, numbers} row so
     # "why was MY spec rejected?" is queryable from ``rejection_ledger`` instead of only the logs.
     from ._rejection_ledger import ledger_init
     ledger_init(self)
-    # Per-fit too: the drift gate clears these only when a linear_residual survived, so a re-fit of one instance
-    # (stability replicates, the stacked second pass, per-group reuse) that keeps none would warn about the previous
-    # fit's specs at the end of this one.
+    # Per-fit too: the drift gate clears these only when a linear_residual survived, so a re-fit of one instance (stability replicates, the stacked second pass,
+    # per-group reuse) that keeps none would warn about the previous fit's specs at the end of this one.
     self._alpha_drift_flags = {}
 
-    # Post-selection-inference holdout (winner's-curse de-bias, SA27): carve a never-touched
-    # holdout BEFORE screening, then REBIND ``train_idx`` to the screening pool so every
-    # downstream consumer is holdout-excluded with no per-site change (carve_screening_holdout).
+    # Post-selection-inference holdout (winner's-curse de-bias, SA27): carve a never-touched holdout BEFORE screening, then REBIND ``train_idx`` to the screening pool
+    # so every downstream consumer is holdout-excluded with no per-site change (carve_screening_holdout).
     from ._honest_holdout import carve_screening_holdout
 
-    # Snapshot the pre-carve, full train_idx for the opt-in per-group discovery path below (it needs
-    # every group's rows to split by group and carve ITS OWN per-group honest holdout -- reusing the
-    # already-carved outer/global screening pool would either starve small groups or leak the outer
-    # holdout rows into a per-group screen).
+    # Snapshot the pre-carve, full train_idx for the opt-in per-group discovery path below (it needs every group's rows to split by group and carve ITS OWN per-group
+    # honest holdout -- reusing the already-carved outer/global screening pool would either starve small groups or leak the outer holdout rows into a per-group
+    # screen).
     st._orig_train_idx = train_idx
 
     train_idx, st._honest_holdout_idx = carve_screening_holdout(self, train_idx)
@@ -201,10 +190,8 @@ def _fit_resolve_bases(
 ) -> Any:
     """Pull y, filter features and resolve base candidates into ``st``; returns the (possibly augmented) frame."""
     st.t0 = timer()
-    # Per-fit() RAM telemetry state. Each sub-phase report logs delta vs
-    # prev + cumulative vs entry; opt out by setting
-    # MLFRAME_DISCOVERY_RAM_PROFILER=0 (the helper checks the env once at
-    # entry so the rest of the fit() body never tests the flag again).
+    # Per-fit() RAM telemetry state. Each sub-phase report logs delta vs prev + cumulative vs entry; opt out by setting MLFRAME_DISCOVERY_RAM_PROFILER=0 (the helper
+    # checks the env once at entry so the rest of the fit() body never tests the flag again).
     st._ram_state = {}
     st._ram_profiler_on = env_flag("MLFRAME_DISCOVERY_RAM_PROFILER", default=True)
     if st._ram_profiler_on:
@@ -266,8 +253,7 @@ def _fit_resolve_bases(
 
 def _fit_sample_screen(self: "CompositeTargetDiscovery", st: _SimpleNamespace, train_idx: np.ndarray, time_ordering: Any) -> None:
     """Draw the MI-screening sample (time-sorted when ``time_ordering`` is given) and warn on a too-small bin-MI sample."""
-    # Down-sample for MI screening. Stratified-quantile when
-    # configured -- guarantees per-bin coverage on heavy-tail y.
+    # Down-sample for MI screening. Stratified-quantile when configured -- guarantees per-bin coverage on heavy-tail y.
     st.sample_idx = _sample_indices(
         train_idx.size,
         self.config.mi_sample_n,
@@ -278,13 +264,10 @@ def _fit_sample_screen(self: "CompositeTargetDiscovery", st: _SimpleNamespace, t
     )
     st.train_idx_screen = train_idx[st.sample_idx]
 
-    # Time-awareness: when the caller supplies an explicit ``time_ordering``,
-    # SORT the screening sample into time order so the downstream tiny-model CV
-    # is a genuine forward-walk (TimeSeriesSplit). The old heuristic inferred
-    # time-awareness from base MONOTONICITY, which never fires for the canonical
-    # non-monotone ``lag(y)`` base -> shuffled K-fold leaked future->past on
-    # temporal data. Sorting once here makes every per-spec / raw-baseline /
-    # stepwise tiny-CV time-correct without per-call ordering logic.
+    # Time-awareness: when the caller supplies an explicit ``time_ordering``, SORT the screening sample into time order so the downstream tiny-model CV is a genuine
+    # forward-walk (TimeSeriesSplit). The old heuristic inferred time-awareness from base MONOTONICITY, which never fires for the canonical non-monotone ``lag(y)``
+    # base -> shuffled K-fold leaked future->past on temporal data. Sorting once here makes every per-spec / raw-baseline / stepwise tiny-CV time-correct without
+    # per-call ordering logic.
     from ._fit_temporal import order_screen_by_time
 
     st.train_idx_screen, st.sample_idx, self._screen_time_ordered_ = order_screen_by_time(st.train_idx_screen, st.sample_idx, time_ordering)
@@ -293,10 +276,8 @@ def _fit_sample_screen(self: "CompositeTargetDiscovery", st: _SimpleNamespace, t
     self._time_ordering_ = time_ordering
     st.y_screen = st.y_full[st.train_idx_screen]
 
-    # Bin-MI floors every value to 0.0 when the screening sample has fewer than
-    # 5*nbins finite rows (joint-histogram cells too sparse), so top-K ranking
-    # silently degenerates to the rerank/alphabetical tiebreaker. Warn rather
-    # than auto-shrink nbins (which would change the MI numerics).
+    # Bin-MI floors every value to 0.0 when the screening sample has fewer than 5*nbins finite rows (joint-histogram cells too sparse), so top-K ranking silently
+    # degenerates to the rerank/alphabetical tiebreaker. Warn rather than auto-shrink nbins (which would change the MI numerics).
     if self.config.mi_estimator == "bin":
         _eff_n = int(st.train_idx_screen.size)
         _min_n = 5 * int(self.config.mi_nbins)
@@ -312,12 +293,9 @@ def _fit_sample_screen(self: "CompositeTargetDiscovery", st: _SimpleNamespace, t
 
 def _fit_mi_baseline_vectors(self: "CompositeTargetDiscovery", df: Any, st: _SimpleNamespace) -> None:
     """Build the screen feature matrices and the base-invariant per-feature MI(y, x_j) vectors into ``st``."""
-    # mi_y baseline is computed PER-BASE because the X-without-base
-    # feature set differs per candidate. Comparing MI(T, X_no_base)
-    # against MI(y, X) (full X) confounds two effects: target
-    # transformation AND removal of the dominant feature. We want
-    # only the first effect, so both halves use the same feature
-    # set: X without the base column.
+    # mi_y baseline is computed PER-BASE because the X-without-base feature set differs per candidate. Comparing MI(T, X_no_base) against MI(y, X) (full X) confounds
+    # two effects: target transformation AND removal of the dominant feature. We want only the first effect, so both halves use the same feature set: X without the
+    # base column.
 
     # Stash the per-candidate base arrays so the multi-base forward-stepwise extension (run after kept_specs is finalised) can pick from the SAME pool of MI-ranked bases that the single-base discovery considered. Keyed by column name; values are train-row-restricted ndarrays.
     self._auto_base_pool = {}
@@ -328,33 +306,20 @@ def _fit_mi_baseline_vectors(self: "CompositeTargetDiscovery", df: Any, st: _Sim
 
     st.candidates = []
 
-    # Hoist the per-base setup OUT of the candidate
-    # evaluation loop so a single parallel dispatch can span all
-    # (base, transform) pairs. The previous serial outer loop over
-    # bases bottlenecked total parallelism at ``n_transforms`` per
-    # base; flattening lifts the cap to ``sum(transforms_per_base)``
-    # and lets ``discovery_n_jobs`` saturate even when a single base
-    # has fewer eligible transforms than CPU cores. Per-base setup
-    # itself (column extraction, X-without-base matrix, pre-binning,
-    # ``mi_y_for_base``) stays serial because it writes
-    # ``self._auto_base_pool`` and is cheap relative to MI compute.
-    # Build the full screen-sized feature matrix ONCE across all bases, then
-    # per-base slice out the base column via np.delete. Avoids 10x polars->numpy
-    # column extraction (and 10x prebinning if mi_estimator='bin') on the same
-    # usable_features set. The polars columns themselves don't change between
-    # iterations - only the choice of which one is the "base" does.
+    # Hoist the per-base setup OUT of the candidate evaluation loop so a single parallel dispatch can span all (base, transform) pairs. The previous serial outer loop
+    # over bases bottlenecked total parallelism at ``n_transforms`` per base; flattening lifts the cap to ``sum(transforms_per_base)`` and lets ``discovery_n_jobs``
+    # saturate even when a single base has fewer eligible transforms than CPU cores. Per-base setup itself (column extraction, X-without-base matrix, pre-binning,
+    # ``mi_y_for_base``) stays serial because it writes ``self._auto_base_pool`` and is cheap relative to MI compute. Build the full screen-sized feature matrix ONCE
+    # across all bases, then per-base slice out the base column via np.delete. Avoids 10x polars->numpy column extraction (and 10x prebinning if mi_estimator='bin')
+    # on the same usable_features set. The polars columns themselves don't change between iterations - only the choice of which one is the "base" does.
     st._usable_features_list = list(st.usable_features)
     st._col_index = {c: i for i, c in enumerate(st._usable_features_list)}
     st._bin_estimator = self.config.mi_estimator == "bin"
     st._dedup_x_remaining = bool(getattr(self.config, "dedup_x_remaining_for_mi_baseline", True))
-    # Lazy-prebin gate: on the bin estimator the downstream MI uses only the
-    # int16/int32 CODE matrix -- the float32 (n, F) plane feeds nothing but the
-    # prebinning itself (and dedup, when on). On a POLARS carrier large enough
-    # that the float plane is the dominant transient we can therefore skip
-    # building it entirely: pull + bin one column at a time
-    # (``_prebin_feature_columns_lazy``) so peak extra RAM is ONE column, not
-    # the whole plane. BIT-IDENTICAL codes (shared per-column kernel). Gated to
-    # bin + polars + a size floor; ndarray / small / knn inputs keep the eager path. Dedup runs on a row-block Gram
+    # Lazy-prebin gate: on the bin estimator the downstream MI uses only the int16/int32 CODE matrix -- the float32 (n, F) plane feeds nothing but the prebinning
+    # itself (and dedup, when on). On a POLARS carrier large enough that the float plane is the dominant transient we can therefore skip building it entirely: pull +
+    # bin one column at a time (``_prebin_feature_columns_lazy``) so peak extra RAM is ONE column, not the whole plane. BIT-IDENTICAL codes (shared per-column
+    # kernel). Gated to bin + polars + a size floor; ndarray / small / knn inputs keep the eager path. Dedup runs on a row-block Gram
     # (``_lazy_dedup.StreamedCollinearity``) instead of the float plane. Override via
     # MLFRAME_DISCOVERY_LAZY_PREBIN=0|1 (force off / on; ignores the gate).
     st._use_lazy_prebin, st._full_x_matrix, st._full_x_prebinned, st._streamed_dedup = _screen_matrices(
@@ -362,12 +327,9 @@ def _fit_mi_baseline_vectors(self: "CompositeTargetDiscovery", df: Any, st: _Sim
         _ram_state=st._ram_state if st._ram_profiler_on else None,
     )
 
-    # Per-feature MI(y, x_j) is INDEPENDENT of which base column is excluded, so
-    # compute the full-feature vector ONCE and derive each base's mi_y by
-    # excluding that base's column (mean/sum over the survivors) -- instead of
-    # re-binning + re-MI'ing the shared columns per base candidate. Bit-identical
-    # on BOTH the prebinned (mi_estimator='bin') path (_per_feat_y_full below) and
-    # the knn path (_per_feat_y_knn_full below).
+    # Per-feature MI(y, x_j) is INDEPENDENT of which base column is excluded, so compute the full-feature vector ONCE and derive each base's mi_y by excluding that
+    # base's column (mean/sum over the survivors) -- instead of re-binning + re-MI'ing the shared columns per base candidate. Bit-identical on BOTH the prebinned
+    # (mi_estimator='bin') path (_per_feat_y_full below) and the knn path (_per_feat_y_knn_full below).
     st._mi_aggregation = getattr(self.config, "mi_aggregation", "mean")
     st._per_feat_y_full = (
         _mi_per_feature_prebinned(
@@ -378,11 +340,10 @@ def _fit_mi_baseline_vectors(self: "CompositeTargetDiscovery", df: Any, st: _Sim
         if st._full_x_prebinned is not None
         else None
     )
-    # knn analogue: per-column MI(y, x_j) is likewise base-invariant, but the Kraskov estimator dominates
-    # wall time (~0.45s/column at the 100k screen sample), so re-running the full per-column sweep per base
-    # candidate is the dominant redundant cost on the knn path. Compute the vector ONCE over the full float
-    # matrix and derive each base's mi_y by aggregating over its surviving (base-dropped, dedup-kept) original
-    # column indices -- bit-identical because each column's MI is independent of which others are present.
+    # knn analogue: per-column MI(y, x_j) is likewise base-invariant, but the Kraskov estimator dominates wall time (~0.45s/column at the 100k screen sample), so
+    # re-running the full per-column sweep per base candidate is the dominant redundant cost on the knn path. Compute the vector ONCE over the full float matrix and
+    # derive each base's mi_y by aggregating over its surviving (base-dropped, dedup-kept) original column indices -- bit-identical because each column's MI is
+    # independent of which others are present.
     st._per_feat_y_knn_full = (
         _mi_per_feature_knn(
             st._full_x_matrix,
@@ -394,15 +355,10 @@ def _fit_mi_baseline_vectors(self: "CompositeTargetDiscovery", df: Any, st: _Sim
         else None
     )
 
-    # Dedup ``x_remaining`` before the MI baseline. A near-duplicate
-    # sibling of the removed base inflates ``MI(y, x_remaining)`` (it re-carries
-    # the base's info) without helping ``MI(T, x_remaining)``, biasing
-    # ``mi_gain`` DOWN for exactly the lag-family bases discovery wants. The
-    # keep-mask is computed per base on the (base-dropped) screen matrix and
-    # applied identically to ``x_remaining_matrix`` / ``_x_prebinned`` and the
-    # decomposed per-feature MI vector so both halves of ``mi_gain`` score the
-    # same de-duplicated feature set. Gated + threshold-tunable via config; a
-    # strict no-op when no surviving pair exceeds the threshold.
+    # Dedup ``x_remaining`` before the MI baseline. A near-duplicate sibling of the removed base inflates ``MI(y, x_remaining)`` (it re-carries the base's info)
+    # without helping ``MI(T, x_remaining)``, biasing ``mi_gain`` DOWN for exactly the lag-family bases discovery wants. The keep-mask is computed per base on the
+    # (base-dropped) screen matrix and applied identically to ``x_remaining_matrix`` / ``_x_prebinned`` and the decomposed per-feature MI vector so both halves of
+    # ``mi_gain`` score the same de-duplicated feature set. Gated + threshold-tunable via config; a strict no-op when no surviving pair exceeds the threshold.
     st._dedup_corr_thr = float(getattr(self.config, "dedup_x_remaining_corr_threshold", 0.99))
 
 
@@ -457,28 +413,20 @@ def fit(
     Parameters
     ----------
     df
-        Pandas or polars frame containing ``target_col`` and
-        ``feature_cols`` as columns.
+        Pandas or polars frame containing ``target_col`` and ``feature_cols`` as columns.
     target_col
         Column name of the regression target.
     feature_cols
-        Candidate feature columns. Base candidates are drawn from
-        this set when ``config.base_candidates="auto"``.
+        Candidate feature columns. Base candidates are drawn from this set when ``config.base_candidates="auto"``.
     train_idx
-        Row indices to use for fitting transform params and
-        scoring. **Required** -- no implicit "use full df" shortcut.
+        Row indices to use for fitting transform params and scoring. **Required** -- no implicit "use full df" shortcut.
     val_idx, test_idx
         Stored on the instance for later integrity checks; never
         touched during fit.
     time_ordering
-        Optional per-row sortable key (timestamps / a monotone index)
-        aligned to ``df`` rows. When given, the MI-screening sample is
-        SORTED by time so the tiny-model CV uses a forward-walk
-        (TimeSeriesSplit) instead of a shuffled K-fold -- the canonical
-        ``lag(y)`` base is non-monotone so the old base-monotonicity
-        heuristic never fired and the screen leaked future->past on
-        temporal data. ``None`` keeps the legacy base-monotonicity
-        auto-detection.
+        Optional per-row sortable key (timestamps / a monotone index) aligned to ``df`` rows. When given, the MI-screening sample is SORTED by time so the tiny-model CV
+        uses a forward-walk (TimeSeriesSplit) instead of a shuffled K-fold -- the canonical ``lag(y)`` base is non-monotone so the old base-monotonicity heuristic never
+        fired and the screen leaked future->past on temporal data. ``None`` keeps the legacy base-monotonicity auto-detection.
     """
     st = _SimpleNamespace()  # long-lived locals of this function (see the stage helpers below)
     if not self.config.enabled:
@@ -521,12 +469,10 @@ def fit(
 
     _fit_record_results(self, st, df, target_col, feature_cols, val_idx, test_idx)
 
-    # Opt-in per-group/per-cluster discovery (reopened REJECTED decision -- see the module docstring
-    # near the "Per-cluster composite" comment in ``discovery/__init__.py``). Runs AFTER the global fit
-    # above so ``specs_`` (the default consumer-facing attribute) is populated exactly as before
-    # regardless of this flag -- small/unseen groups fall back to it. Entirely behind the flag: when
-    # ``per_group_discovery_enabled`` is False (the default) this block never executes, so the default
-    # code path above is untouched byte-for-byte.
+    # Opt-in per-group/per-cluster discovery (reopened REJECTED decision -- see the module docstring near the "Per-cluster composite" comment in
+    # ``discovery/__init__.py``). Runs AFTER the global fit above so ``specs_`` (the default consumer-facing attribute) is populated exactly as before regardless of
+    # this flag -- small/unseen groups fall back to it. Entirely behind the flag: when ``per_group_discovery_enabled`` is False (the default) this block never
+    # executes, so the default code path above is untouched byte-for-byte.
     if getattr(self.config, "per_group_discovery_enabled", False):
         from ._per_group import run_per_group_discovery
 

@@ -1,10 +1,7 @@
-"""biz_val tests for permutation MI variants
-(feature_selection/filters/permutation.py).
+"""biz_val tests for permutation MI variants (feature_selection/filters/permutation.py).
 
 Per CLAUDE.md "Every new ML trick gets a biz_val synthetic test":
-each test asserts a SYNTHETIC measurable WIN of an alternate
-permutation-MI implementation over the baseline ``parallel_mi``
-fixed-budget path.
+each test asserts a SYNTHETIC measurable WIN of an alternate permutation-MI implementation over the baseline ``parallel_mi`` fixed-budget path.
 
 Naming: ``test_biz_val_permutation_<variant>_<scenario>``.
 """
@@ -23,10 +20,8 @@ warnings.filterwarnings("ignore")
 
 
 def _make_strong_signal(n=5000, seed=42):
-    """Strong signal: ``y = sign(x + small_noise)``. KSG MI is
-    high (~0.5 nats); every permutation should FAIL to recover it,
-    so the Besag-Clifford early-stop test should converge fast on a
-    "no-failure" verdict and exit before the full budget."""
+    """Strong signal: ``y = sign(x + small_noise)``. KSG MI is high (~0.5 nats); every permutation should FAIL to recover it, so the Besag-Clifford early-stop test
+    should converge fast on a "no-failure" verdict and exit before the full budget."""
     from mlframe.feature_selection.filters.discretization import discretize_array
 
     rng = np.random.default_rng(seed)
@@ -37,10 +32,8 @@ def _make_strong_signal(n=5000, seed=42):
 
 
 def _make_no_signal(n=5000, seed=42):
-    """No-signal: independent x and y. Original MI is small / noise;
-    permutations FAIL fast (every shuffle reaches roughly the same
-    MI), and the early-stop should also exit early on a "definitely
-    no signal" verdict."""
+    """No-signal: independent x and y. Original MI is small / noise; permutations FAIL fast (every shuffle reaches roughly the same MI), and the early-stop should also
+    exit early on a "definitely no signal" verdict."""
     from mlframe.feature_selection.filters.discretization import discretize_array
 
     rng = np.random.default_rng(seed)
@@ -66,8 +59,7 @@ def _classes_and_mi(x_bin, y):
 
 
 def _warmup_njit():
-    """Warm both njit kernels so the first-call JIT compile cost
-    doesn't pollute the test timing measurement."""
+    """Warm both njit kernels so the first-call JIT compile cost doesn't pollute the test timing measurement."""
     from mlframe.feature_selection.filters.permutation import (
         parallel_mi,
         parallel_mi_besag_clifford,
@@ -85,7 +77,8 @@ def _warmup_njit():
 
 def test_biz_val_permutation_besag_clifford_2x_faster_strong_signal():
     """Besag-Clifford early-stop must be >=2x faster than the full-budget ``parallel_mi`` on a strong-signal target. Floor lowered from 3x to 2x after parallel_mi switched from
-    np.random.shuffle (process-global RNG) to inline LCG Fisher-Yates (~6x faster shuffle); the legitimate-speedup margin shrinks because the baseline is now also fast."""
+    np.random.shuffle (process-global RNG) to inline LCG Fisher-Yates (~6x faster shuffle); the legitimate-speedup margin shrinks because the baseline is now also fast.
+    """
     from mlframe.feature_selection.filters.permutation import (
         parallel_mi,
         parallel_mi_besag_clifford,
@@ -113,8 +106,7 @@ def test_biz_val_permutation_besag_clifford_2x_faster_strong_signal():
 
 
 def test_biz_val_permutation_besag_clifford_stops_before_full_budget():
-    """Besag-Clifford must STOP before the full ``npermutations`` are
-    consumed on a strong-signal target. Measured: ~381 of 1000.
+    """Besag-Clifford must STOP before the full ``npermutations`` are consumed on a strong-signal target. Measured: ~381 of 1000.
     Floor: ``nchecked < 0.7 * npermutations``."""
     from mlframe.feature_selection.filters.permutation import (
         parallel_mi_besag_clifford,
@@ -125,19 +117,15 @@ def test_biz_val_permutation_besag_clifford_stops_before_full_budget():
     N_PERMS = 1000
     nf, nt = parallel_mi_besag_clifford(cx, fx, cy, fy, N_PERMS, mi, np.uint64(0), dtype=np.int32)
     assert nt < int(0.7 * N_PERMS), f"BC must early-stop with nchecked < {int(0.7 * N_PERMS)}; got nchecked={nt}"
-    # AND it must agree with the full-budget verdict (no failures
-    # for strong signal -- both should report nfailed=0).
+    # AND it must agree with the full-budget verdict (no failures for strong signal -- both should report nfailed=0).
     assert nf == 0, f"On strong-signal target every permutation should fail to recover the MI; BC reports nfailed={nf}"
 
 
 def test_biz_val_permutation_besag_clifford_agrees_with_full_no_signal():
-    """On a no-signal (random y) target, BC and full must agree on
-    the verdict ('signal not significant'). Both should report
-    a non-zero ``nfailed`` (most permutations succeed at matching the
-    original MI).
+    """On a no-signal (random y) target, BC and full must agree on the verdict ('signal not significant'). Both should report a non-zero ``nfailed`` (most permutations
+    succeed at matching the original MI).
 
-    Pre-fix-B22 (older code) the BC could return without ever
-    checking on degenerate targets; this test catches that regression."""
+    Pre-fix-B22 (older code) the BC could return without ever checking on degenerate targets; this test catches that regression."""
     from mlframe.feature_selection.filters.permutation import (
         parallel_mi,
         parallel_mi_besag_clifford,
@@ -150,19 +138,15 @@ def test_biz_val_permutation_besag_clifford_agrees_with_full_no_signal():
     nf_full, nt_full = parallel_mi(cx, fx, cy, fy, N_PERMS, mi, max_failed=N_PERMS, dtype=np.int32)
     nf_bc, nt_bc = parallel_mi_besag_clifford(cx, fx, cy, fy, N_PERMS, mi, np.uint64(0), dtype=np.int32)
 
-    # On a no-signal target, original_mi may be ~0; both implementations
-    # should return SOMETHING (not crash, not return -1). The structural
-    # invariant: both must complete and return non-negative counts.
+    # On a no-signal target, original_mi may be ~0; both implementations should return SOMETHING (not crash, not return -1). The structural invariant: both must
+    # complete and return non-negative counts.
     assert nf_full >= 0 and nt_full >= 0
     assert nf_bc >= 0 and nt_bc >= 0
-    # The "no signal" verdict aligns: full's failure rate (nfailed /
-    # nt_full) and BC's failure rate must be close (both ~50-100% on
-    # genuine no-signal data).
+    # The "no signal" verdict aligns: full's failure rate (nfailed / nt_full) and BC's failure rate must be close (both ~50-100% on genuine no-signal data).
     rate_full = nf_full / max(nt_full, 1)
     rate_bc = nf_bc / max(nt_bc, 1)
-    # Broad tolerance: BC's adaptive stopping can land at different
-    # failure rates than fixed-budget. Just require the two rates
-    # don't disagree wildly (both indicating same direction).
+    # Broad tolerance: BC's adaptive stopping can land at different failure rates than fixed-budget. Just require the two rates don't disagree wildly (both indicating
+    # same direction).
     assert abs(rate_full - rate_bc) <= 0.5, (
         f"BC and full failure rates must roughly agree on no-signal; "
         f"full={rate_full:.2f} (nfailed={nf_full}/{nt_full}), "
@@ -176,11 +160,8 @@ def test_biz_val_permutation_besag_clifford_agrees_with_full_no_signal():
 
 
 def test_biz_val_permutation_inner_prange_reproducible_across_n_workers():
-    """Phase 1's ``parallelism='inner'`` (numba prange + per-iteration
-    LCG seed) must produce IDENTICAL ``(nfailed, n_checked)`` across
-    different effective worker counts, for a fixed ``base_seed``.
-    Catches regressions where someone naively swaps the LCG strategy
-    for one that depends on thread schedule."""
+    """Phase 1's ``parallelism='inner'`` (numba prange + per-iteration LCG seed) must produce IDENTICAL ``(nfailed, n_checked)`` across different effective worker
+    counts, for a fixed ``base_seed``. Catches regressions where someone naively swaps the LCG strategy for one that depends on thread schedule."""
     from mlframe.feature_selection.filters.permutation import (
         parallel_mi_prange,
     )
@@ -189,9 +170,8 @@ def test_biz_val_permutation_inner_prange_reproducible_across_n_workers():
     cx, fx, cy, fy, mi = _classes_and_mi(*_make_strong_signal(n=3000, seed=42))
     N_PERMS = 200
 
-    # Run twice with the same base_seed -- must produce identical
-    # results. The reproducibility invariant is: per-iteration
-    # deterministic seed, no thread-schedule influence.
+    # Run twice with the same base_seed -- must produce identical results. The reproducibility invariant is: per-iteration deterministic seed, no thread-schedule
+    # influence.
     a_failed, a_checked = parallel_mi_prange(cx, fx, cy, fy, N_PERMS, mi, np.uint64(42), dtype=np.int32)
     b_failed, b_checked = parallel_mi_prange(cx, fx, cy, fy, N_PERMS, mi, np.uint64(42), dtype=np.int32)
     assert (a_failed, a_checked) == (b_failed, b_checked), (
@@ -205,10 +185,8 @@ def test_biz_val_permutation_inner_prange_reproducible_across_n_workers():
 
 
 def test_biz_val_permutation_zero_permutations_returns_zero_no_crash():
-    """``parallel_mi`` with ``npermutations=0`` must return ``(0, 0)``
-    (no permutations checked, none failed) without raising
-    ``UnboundLocalError``. Pre-fix-B22 behaviour was a crash.
-    Caller-side mi_direct also must guard against division-by-zero."""
+    """``parallel_mi`` with ``npermutations=0`` must return ``(0, 0)`` (no permutations checked, none failed) without raising ``UnboundLocalError``. Pre-fix-B22
+    behaviour was a crash. Caller-side mi_direct also must guard against division-by-zero."""
     from mlframe.feature_selection.filters.permutation import parallel_mi
 
     _warmup_njit()
@@ -218,11 +196,9 @@ def test_biz_val_permutation_zero_permutations_returns_zero_no_crash():
 
 
 # ---------------------------------------------------------------------------
-# Empirical permutation-null relevance debiasing (the *_with_null kernels +
-# mi_direct(return_null_mean=True)). The screen subtracts the per-feature null
-# mean from the observed MI to demote spuriously-inflated columns; these tests
-# pin (a) the null kernels are bit-identical to the legacy kernels on
-# (nfailed, nchecked) and additionally return the per-permutation MI sum, and
+# Empirical permutation-null relevance debiasing (the *_with_null kernels + mi_direct(return_null_mean=True)). The screen subtracts the per-feature null mean from
+# the observed MI to demote spuriously-inflated columns; these tests pin (a) the null kernels are bit-identical to the legacy kernels on (nfailed, nchecked) and
+# additionally return the per-permutation MI sum, and
 # (b) the null mean separates genuine signal from noise.
 # ---------------------------------------------------------------------------
 
@@ -230,7 +206,8 @@ def test_biz_val_permutation_zero_permutations_returns_zero_no_crash():
 @pytest.mark.parametrize("kernel_pair", ["prange", "bc", "worker"])
 def test_biz_val_null_kernels_bit_identical_to_legacy(kernel_pair):
     """The ``*_with_null`` siblings MUST return ``(nfailed, nchecked)`` bit-identical to their legacy counterparts (same LCG stream, same exceedance/early-stop logic)
-    and additionally a finite non-negative per-permutation MI sum. Guards against a future edit that lets the null accumulation perturb the confidence contract."""
+    and additionally a finite non-negative per-permutation MI sum. Guards against a future edit that lets the null accumulation perturb the confidence contract.
+    """
     from mlframe.feature_selection.filters.permutation import (
         parallel_mi,
         parallel_mi_with_null,
@@ -256,7 +233,8 @@ def test_biz_val_null_kernels_bit_identical_to_legacy(kernel_pair):
 
 def test_biz_val_mi_direct_return_null_mean_backward_compatible():
     """``mi_direct`` default (``return_null_mean=False``) returns the legacy 2-tuple; ``return_null_mean=True`` returns a 4-tuple ``(observed, confidence, null_mean, p_value)``
-    whose first two elements match the legacy call. Pins the contract so the screen caller and any future consumer reading the p-value are unaffected by an accidental reshape."""
+    whose first two elements match the legacy call. Pins the contract so the screen caller and any future consumer reading the p-value are unaffected by an accidental reshape.
+    """
     from mlframe.feature_selection.filters.permutation import mi_direct
 
     x_bin, y = _make_strong_signal(n=1500, seed=7)
@@ -383,7 +361,8 @@ def _addone_factors(n=2000, seed=0):
 
 def test_biz_val_addone_pvalue_caps_confidence_below_one(monkeypatch):
     """biz_value (P1): on a strong-signal discrete column where zero permutations beat the observed MI, the plain rate reports an over-confident p=0 / confidence=1.0, while
-    the add-one estimator reports the calibrated ``conf = 1 - 1/(nperm+1)`` < 1.0. The measured win is a finite, budget-aware confidence ceiling rather than false certainty."""
+    the add-one estimator reports the calibrated ``conf = 1 - 1/(nperm+1)`` < 1.0. The measured win is a finite, budget-aware confidence ceiling rather than false certainty.
+    """
     from mlframe.feature_selection.filters import permutation as pm
 
     data, fnb = _addone_factors()

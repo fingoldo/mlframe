@@ -1,7 +1,6 @@
 """sklearn-contract regression test for KerasCompatibleMLP (SK5).
 
-sklearn constructs estimators freely (clone), so __init__ must NOT raise when
-TensorFlow is absent and must NOT set learned attrs (model_). The _HAS_TF check
+sklearn constructs estimators freely (clone), so __init__ must NOT raise when TensorFlow is absent and must NOT set learned attrs (model_). The _HAS_TF check
 belongs in fit().
 """
 

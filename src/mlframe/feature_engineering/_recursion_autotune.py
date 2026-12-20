@@ -1,13 +1,10 @@
 """Auto-tune sweep for the per-group recursion FE kernels.
 
-Mirrors ``mlframe.feature_selection._benchmarks.kernel_tuning_cache``: on
-first use for a host, measure serial vs parallel njit at a grid of
-``(n_samples, n_groups)`` points and persist the winning backend per
-region into the shared ``pyutilz.performance.kernel_tuning.cache`` JSON. The
-dispatcher then reads those regions instead of the pre-sweep fallback.
+Mirrors ``mlframe.feature_selection._benchmarks.kernel_tuning_cache``: on first use for a host, measure serial vs parallel njit at a grid of ``(n_samples,
+n_groups)`` points and persist the winning backend per region into the shared ``pyutilz.performance.kernel_tuning.cache`` JSON. The dispatcher then reads those
+regions instead of the pre-sweep fallback.
 
-Triggered lazily (``run_auto_tune=True`` on the dispatcher) or via the
-CLI ``python -m mlframe.feature_engineering._recursion_autotune``.
+Triggered lazily (``run_auto_tune=True`` on the dispatcher) or via the CLI ``python -m mlframe.feature_engineering._recursion_autotune``.
 """
 from __future__ import annotations
 
@@ -18,8 +15,7 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-# (n_groups, rows_per_group) grid spanning the realistic regimes: few big
-# series, many medium, lots of small. Region caps are derived from these.
+# (n_groups, rows_per_group) grid spanning the realistic regimes: few big series, many medium, lots of small. Region caps are derived from these.
 _SWEEP_GRID = [
     (1, 5_000),
     (4, 2_000),
@@ -29,15 +25,13 @@ _SWEEP_GRID = [
     (1024, 500),
 ]
 _N_ITERS = 3
-# Bump when the bayesian recursion kernels or the sweep grid/semantics change,
-# so cached tunings re-validate (the code_version hash already tracks the kernel
+# Bump when the bayesian recursion kernels or the sweep grid/semantics change, so cached tunings re-validate (the code_version hash already tracks the kernel
 # source; salt covers grid/threshold changes the hash can't see).
 _RECURSION_SALT = 1
 
 
 def recursion_code_version(kernel_name: str) -> str | None:
-    """code_version for a recursion kernel: hashes the bayesian kernel body +
-    salt. None if pyutilz/code-versioning is unavailable."""
+    """code_version for a recursion kernel: hashes the bayesian kernel body + salt. None if pyutilz/code-versioning is unavailable."""
     try:
         from pyutilz.performance.kernel_tuning.code_versioning import compute_code_version
         from . import bayesian
@@ -113,9 +107,8 @@ def _run_sweep(kernel_name: str) -> list[dict]:
 def ensure_recursion_tuning(kernel_name: str, *, force: bool = False) -> None:
     """Populate the kernel_tuning_cache for ``kernel_name`` if absent.
 
-    No-op when a tuning already exists (unless ``force``). Best-effort: any
-    failure (pyutilz missing, numba missing) is logged and swallowed so the
-    dispatcher silently falls back to its heuristic.
+    No-op when a tuning already exists (unless ``force``). Best-effort: any failure (pyutilz missing, numba missing) is logged and swallowed so the dispatcher
+    silently falls back to its heuristic.
     """
     try:
         from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
@@ -145,10 +138,8 @@ if __name__ == "__main__":
     _cli()
 
 
-# Register both recursion kernels with the @kernel_tuner registry so
-# retune_all / ``mlframe-tune-kernels`` discover + batch-tune them. CPU-only
-# (serial vs parallel njit; no GPU variant). Wrapped so a missing pyutilz /
-# circular import never breaks the dispatcher.
+# Register both recursion kernels with the @kernel_tuner registry so retune_all / ``mlframe-tune-kernels`` discover + batch-tune them. CPU-only (serial vs
+# parallel njit; no GPU variant). Wrapped so a missing pyutilz / circular import never breaks the dispatcher.
 try:
     from pyutilz.performance.kernel_tuning.registry import kernel_tuner
     from . import bayesian

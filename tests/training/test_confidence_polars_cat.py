@@ -2,29 +2,20 @@
 columns with nulls.
 
 Pre-fix path (fuzz c0115_0c091590):
-1. Suite trains an HGB / linear / XGB binary classifier on a polars
-   utf8 frame where one column is auto-promoted to pl.Categorical by
-   the upstream pipeline (align_polars_categorical_dicts).
-2. Post-fit, ``run_confidence_analysis`` is invoked with this test_df
-   and ``cat_features=None`` (HGB has no cat_features kwarg).
-3. The polars-Categorical column survives the column-filter (the
-   only kept-column-typed gate matches Utf8/Object/List/Array/Struct,
-   not Categorical/Enum).
+1. Suite trains an HGB / linear / XGB binary classifier on a polars utf8 frame where one column is auto-promoted to pl.Categorical by the upstream pipeline
+   (align_polars_categorical_dicts).
+2. Post-fit, ``run_confidence_analysis`` is invoked with this test_df and ``cat_features=None`` (HGB has no cat_features kwarg).
+3. The polars-Categorical column survives the column-filter (the only kept-column-typed gate matches Utf8/Object/List/Array/Struct, not Categorical/Enum).
 4. The CatBoostRegressor confidence model fits on the polars frame
    and raises one of:
-     - ``TypeError: No matching signature found`` in
-       ``_set_features_order_data_polars_categorical_column.process``
-     - ``CatBoostError: Invalid type for cat_feature[...]=NaN``
-       when the column has nulls (combo's null_fraction_cats=0.3).
+     - ``TypeError: No matching signature found`` in ``_set_features_order_data_polars_categorical_column.process``
+     - ``CatBoostError: Invalid type for cat_feature[...]=NaN`` when the column has nulls (combo's null_fraction_cats=0.3).
 
 Post-fix:
-- Polars frames carrying any pl.Categorical / pl.Enum column are
-  converted to pandas via the Arrow-bridge ``get_pandas_view_of_polars_df``
-  before the confidence Pool is built (pandas CB Pool path handles
-  Categorical+null gracefully).
-- After the cat_features list is resolved (caller-passed OR auto-
-  detected by ``get_categorical_columns``), every cat column with
-  NaN cells is fill_null-ed with the sentinel string ``_NULL_``.
+- Polars frames carrying any pl.Categorical / pl.Enum column are converted to pandas via the Arrow-bridge ``get_pandas_view_of_polars_df`` before the confidence
+  Pool is built (pandas CB Pool path handles Categorical+null gracefully).
+- After the cat_features list is resolved (caller-passed OR auto-detected by ``get_categorical_columns``), every cat column with NaN cells is fill_null-ed with
+  the sentinel string ``_NULL_``.
 """
 
 from __future__ import annotations
@@ -88,8 +79,7 @@ def _confidence_inputs(use_polars: bool, with_null: bool, use_categorical: bool)
     ],
 )
 def test_run_confidence_analysis_polars_cat_paths(with_null: bool, use_categorical: bool) -> None:
-    """Polars frames with String / Categorical / null cells must not
-    crash the confidence analyzer."""
+    """Polars frames with String / Categorical / null cells must not crash the confidence analyzer."""
     pytest.importorskip("catboost")
     df, target, probs = _confidence_inputs(use_polars=True, with_null=with_null, use_categorical=use_categorical)
     out = run_confidence_analysis(
@@ -105,9 +95,8 @@ def test_run_confidence_analysis_polars_cat_paths(with_null: bool, use_categoric
 
 
 def test_run_confidence_analysis_polars_cat_features_none_autodetect_path() -> None:
-    """HGB call path: cat_features=None, polars Categorical column with
-    nulls. The auto-detect block picks up cat_0; the post-detect
-    fillna must catch its NaN cells."""
+    """HGB call path: cat_features=None, polars Categorical column with nulls. The auto-detect block picks up cat_0; the post-detect fillna must catch its NaN
+    cells."""
     pytest.importorskip("catboost")
     df, target, probs = _confidence_inputs(use_polars=True, with_null=True, use_categorical=True)
     out = run_confidence_analysis(

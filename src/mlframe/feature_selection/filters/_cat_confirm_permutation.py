@@ -1,17 +1,13 @@
 """Permutation-based pair-confirmation for ``cat_interactions``.
 
-Split out of ``cat_interactions.py`` to keep the parent below the 1k-line
-monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports
-the public-looking confirm function so the orchestrator in
-``run_cat_interaction_step`` continues to call it via the same name.
+Split out of ``cat_interactions.py`` to keep the parent below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports the
+public-looking confirm function so the orchestrator in ``run_cat_interaction_step`` continues to call it via the same name.
 
 What lives here:
-  - IPF + within-strata conditional shufflers
-    (``_full_conditional_shuffle_ipf``, ``_conditional_shuffle_within_strata``)
+  - IPF + within-strata conditional shufflers (``_full_conditional_shuffle_ipf``, ``_conditional_shuffle_within_strata``)
   - per-pair joint-independence counting kernels (CPU prange + cupy)
   - perm-kernel CPU/GPU dispatch (``_perm_kernel_dispatch_use_gpu``)
-  - same-shuffle three-MI test (``_shuffle_and_compute_three_mis``,
-    ``_bulk_shuffle_and_compute_three_mis``)
+  - same-shuffle three-MI test (``_shuffle_and_compute_three_mis``, ``_bulk_shuffle_and_compute_three_mis``)
   - Westfall-Young corrected p-value + FWER correction
   - the public ``_confirm_pairs_via_permutation`` entry point
 """
@@ -29,6 +25,7 @@ from .info_theory import compute_mi_from_classes, merge_vars
 from .info_theory.shared import weighted_class_freqs_auto as weighted_class_freqs
 from ._cat_confirm_shufflers import _conditional_shuffle_within_strata, _full_conditional_shuffle_ipf
 from mlframe.utils.log_throttle import log_throttle
+from mlframe._numba_lcg import umuladd
 
 logger = logging.getLogger(__name__)
 
@@ -55,9 +52,8 @@ def make_single_merge(factors_data: np.ndarray, nbins: np.ndarray, dtype: "np.dt
 
     return _single_merge
 
-# Stable base seed for the confirmation phase's local RNGs (Westfall-Young shuffle, null subsample).
-# CatFEConfig carries no user seed; this keeps the permutation null + subsample reproducible across
-# runs without touching (or being touched by) the process-global numpy RNG.
+# Stable base seed for the confirmation phase's local RNGs (Westfall-Young shuffle, null subsample). CatFEConfig carries no user seed; this keeps the permutation
+# null + subsample reproducible across runs without touching (or being touched by) the process-global numpy RNG.
 _CAT_CONFIRM_BASE_SEED = 1_000_003
 
 
@@ -108,10 +104,10 @@ def _count_nfailed_joint_indep_prange(
         # Per-iteration LCG (PCG-style step) for the Fisher-Yates RNG - ~2.7x faster than numpy's RandomState.seed + randint inside numba prange.
         # The LCG produces a different perm sequence than np.random, so absolute nfailed is not bit-equivalent to the legacy path; statistical behaviour
         # (mean nfailed / total perms) is unchanged because the LCG is also uniform on the shuffle space.
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(tid + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(tid + 1))
         # Fisher-Yates in place
         for i in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             j = int(state >> np.uint64(33)) % (i + 1)
             tmp = cy_local[i]
             cy_local[i] = cy_local[j]
@@ -178,11 +174,9 @@ def _count_nfailed_joint_indep_weighted_serial(
 ) -> int:
     """Weighted counterpart of ``_count_nfailed_joint_indep_prange``.
 
-    Same joint-independence null (shuffle Y, recompute all three MIs), but every joint/marginal
-    count is accumulated as ``weights[k]`` instead of ``1`` - so a weighted search-phase ``II_obs``
-    is tested against a WEIGHTED null instead of an unweighted one. Serial only (this path is opt-in
-    and less hot than the default unweighted prange kernel); CPU-only, matching the established
-    cat-FE convention of falling back to CPU when sample weights are active on the GPU path.
+    Same joint-independence null (shuffle Y, recompute all three MIs), but every joint/marginal count is accumulated as ``weights[k]`` instead of ``1`` - so a
+    weighted search-phase ``II_obs`` is tested against a WEIGHTED null instead of an unweighted one. Serial only (this path is opt-in and less hot than the default
+    unweighted prange kernel); CPU-only, matching the established cat-FE convention of falling back to CPU when sample weights are active on the GPU path.
     """
     n = len(classes_y)
     K_pair = len(freqs_pair)
@@ -196,9 +190,9 @@ def _count_nfailed_joint_indep_weighted_serial(
     inv_w = 1.0 / total_w if total_w > 0.0 else 0.0
     for tid in range(n_perms):
         cy_local = classes_y.copy()
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(tid + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(tid + 1))
         for i in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             j = int(state >> np.uint64(33)) % (i + 1)
             tmp = cy_local[i]
             cy_local[i] = cy_local[j]
@@ -276,8 +270,7 @@ def _count_nfailed_joint_indep_cupy(
 
     from ._fe_resident_operands import resident_operand
 
-    # Per-survivor-pair operands genuinely vary every call (a different pair (X1, X2) each iteration of
-    # the caller's survivor loop) - plain per-call upload.
+    # Per-survivor-pair operands genuinely vary every call (a different pair (X1, X2) each iteration of the caller's survivor loop) - plain per-call upload.
     classes_pair_g = cp.asarray(classes_pair, dtype=cp.int64)
     classes_x1_g = cp.asarray(classes_x1, dtype=cp.int64)
     classes_x2_g = cp.asarray(classes_x2, dtype=cp.int64)
@@ -300,8 +293,7 @@ def _count_nfailed_joint_indep_cupy(
     N = int(classes_y_g.size)
     inv_n = 1.0 / N if N > 0 else 0.0
 
-    # Precompute marginals row-vector products for MI denominators.
-    # ``freqs_x[:, None] * freqs_y[None, :]`` shape (K_x, K_y).
+    # Precompute marginals row-vector products for MI denominators. ``freqs_x[:, None] * freqs_y[None, :]`` shape (K_x, K_y).
     denom_pair = freqs_pair_g[:, None] * freqs_y_g[None, :]
     denom_x1 = freqs_x1_g[:, None] * freqs_y_g[None, :]
     denom_x2 = freqs_x2_g[:, None] * freqs_y_g[None, :]
@@ -326,15 +318,13 @@ def _count_nfailed_joint_indep_cupy(
     return nfailed_total
 
 
-# Serial CPU variant: recompile the prange body WITHOUT ``parallel`` (prange -> range).
-# The tuner picks cpu_serial (small n: no thread-spawn overhead) vs cpu_parallel vs
-# cupy per region. getattr fallback for NUMBA_DISABLE_JIT=1 (no .py_func).
+# Serial CPU variant: recompile the prange body WITHOUT ``parallel`` (prange -> range). The tuner picks cpu_serial (small n: no thread-spawn overhead) vs
+# cpu_parallel vs cupy per region. getattr fallback for NUMBA_DISABLE_JIT=1 (no .py_func).
 _count_nfailed_joint_indep_serial = njit(cache=True)(getattr(_count_nfailed_joint_indep_prange, "py_func", _count_nfailed_joint_indep_prange))
 
 
 def _perm_kernel_backend_choice(n_samples: int, n_perms: int, *, operands: object = None) -> str:
-    """Per-host backend (cpu_serial/cpu_parallel/cupy) via the spec's choose(); maps a
-    legacy 'cpu' region (pre serial/parallel split) to cpu_parallel."""
+    """Per-host backend (cpu_serial/cpu_parallel/cupy) via the spec's choose(); maps a legacy 'cpu' region (pre serial/parallel split) to cpu_parallel."""
     from ._cat_confirm_permutation_tuning import _CAT_PERM_SPEC, _perm_kernel_fallback_choice
 
     if _CAT_PERM_SPEC is None:
@@ -352,15 +342,12 @@ def _perm_kernel_dispatch_use_gpu(
     Honours ``cfg.backend`` from CatFEConfig:
       - ``"gpu"`` : forced GPU (raises downstream if cupy missing).
       - ``"cpu"`` : forced CPU; never tries GPU.
-      - ``"auto"``: per-host backend_choice from the kernel_tuning_cache (cpu/cupy),
-        with the old ``_GPU_PERM_KERNEL_THRESHOLD_N`` as the measurement-backed
-        fallback. GPU only when chosen AND cupy is importable.
+      - ``"auto"``: per-host backend_choice from the kernel_tuning_cache (cpu/cupy), with the old ``_GPU_PERM_KERNEL_THRESHOLD_N`` as the measurement-backed fallback.
+        GPU only when chosen AND cupy is importable.
 
-    This used to gate purely on cupy importability, never
-    consulting the project's canonical ``gpu_globally_disabled()`` (``MLFRAME_DISABLE_GPU=1`` /
-    ``CUDA_VISIBLE_DEVICES=""``) - a user forcing CPU-only via that env convention still got GPU dispatch
-    for ``backend="auto"``/``"gpu"`` cat-FE fits whenever cupy was importable. The global off-switch now
-    wins over even an explicit ``backend="gpu"`` request, matching every other GPU dispatcher in this repo.
+    This used to gate purely on cupy importability, never consulting the project's canonical ``gpu_globally_disabled()`` (``MLFRAME_DISABLE_GPU=1`` /
+    ``CUDA_VISIBLE_DEVICES=""``) - a user forcing CPU-only via that env convention still got GPU dispatch for ``backend="auto"``/``"gpu"`` cat-FE fits whenever cupy
+    was importable. The global off-switch now wins over even an explicit ``backend="gpu"`` request, matching every other GPU dispatcher in this repo.
     """
     from ._gpu_policy import gpu_globally_disabled
     if gpu_globally_disabled():
@@ -401,22 +388,17 @@ def _shuffle_and_compute_three_mis(
     One pass increments all three joint-count matrices simultaneously, then closed-form MI summation on each (only depends on the small (K_x, K_y) matrices). Bit-exact
     equivalent of the three-separate-call form - joint counts are integer increments, log/exp rounding identical.
 
-    Profiled 2026-05-20 (iter3 of /loop fuzz-combo cycle): a ``parallel=True``
-    variant with per-thread joint accumulators + final reduction was tried at
-    N in {50k, 200k, 1M} and lost by 35-50% across the board (1.0->1.5ms,
-    4.4->5.8ms, 31.0->34.2ms). Reason: the actual joint accumulation is only
-    ~5-10ms of the 31ms total at N=1M; the rest is the SERIAL Fisher-Yates
-    shuffle (RNG isn't safe across prange iterations - parallelising it
-    would corrupt the permutation) plus the small inner MI loops. The
-    parallel start-up + per-thread alloc + final reduction eats more than
-    the accumulator win. Documented "no actionable speedup" so the next
+    Profiled 2026-05-20 (iter3 of /loop fuzz-combo cycle): a ``parallel=True`` variant with per-thread joint accumulators + final reduction was tried at N in {50k,
+    200k, 1M} and lost by 35-50% across the board (1.0->1.5ms, 4.4->5.8ms, 31.0->34.2ms). Reason: the actual joint accumulation is only ~5-10ms of the 31ms total at
+    N=1M; the rest is the SERIAL Fisher-Yates shuffle (RNG isn't safe across prange iterations - parallelising it would corrupt the permutation) plus the small
+    inner MI loops. The parallel start-up + per-thread alloc + final reduction eats more than the accumulator win. Documented "no actionable speedup" so the next
     profile pass doesn't re-flag it - the seq form below is the winner."""
     n = len(classes_y_safe)
     # Fisher-Yates shuffle in place. Seeded inline LCG (same PCG-style step as the bulk/prange kernels) - reproducible at a fixed ``base_seed`` and isolated from numpy's
     # process-global RNG (the prior ``np.random.randint`` was unseeded AND mutated numba's global stream for every downstream caller).
-    state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
+    state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(1))
     for i in range(n - 1, 0, -1):
-        state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+        state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
         j = int(state >> np.uint64(33)) % (i + 1)
         tmp = classes_y_safe[i]
         classes_y_safe[i] = classes_y_safe[j]
@@ -440,9 +422,7 @@ def _shuffle_and_compute_three_mis(
 
     inv_n = 1.0 / n
 
-    # MI from joint counts. Inner loop is O(K_x * K_y) - typically
-    # K_x, K_y in {2..100} so this dominates by orders of magnitude
-    # less than the N-pass above on N=1M.
+    # MI from joint counts. Inner loop is O(K_x * K_y) - typically K_x, K_y in {2..100} so this dominates by orders of magnitude less than the N-pass above on N=1M.
     i_pair = 0.0
     for i in range(K_pair):
         px = freqs_pair[i]
@@ -489,36 +469,26 @@ def _bulk_shuffle_and_compute_three_mis(
 ):
     """Run ``n_perms`` independent shuffle+three-MI computations in parallel.
 
-    Each prange iteration runs a FULL serial Fisher-Yates with its own LCG
-    state (seeded from ``base_seed`` + iter index) into a thread-local
-    working copy of ``classes_y``, then computes the three joint-MI values.
+    Each prange iteration runs a FULL serial Fisher-Yates with its own LCG state (seeded from ``base_seed`` + iter index) into a thread-local working copy of
+    ``classes_y``, then computes the three joint-MI values.
     Bench (n=200k, K=10/5/5/3, 8 perms): 46.4ms serial loop -> 7.7ms parallel
     (6.03x on 8 cores).
 
     Why this DIFFERS from the parallel attempt in ``_shuffle_and_compute_three_mis``
     docstring: that one tried to parallelise the INNER joint accumulator within
-    ONE shuffle (lost 35-50% because the shuffle itself, not the accumulator,
-    dominated). This one parallelises ACROSS multiple INDEPENDENT shuffles,
-    each thread doing a serial-friendly chain (shuffle + accumulator) on its
-    own buffer. The bandit Phase 1 always issues ``min_perms`` shuffles per
-    pair up front; those are a clean parallel target. Phase 2 stays sequential
-    because UCB1 needs each result to pick the next allocation.
+    ONE shuffle (lost 35-50% because the shuffle itself, not the accumulator, dominated). This one parallelises ACROSS multiple INDEPENDENT shuffles, each thread
+    doing a serial-friendly chain (shuffle + accumulator) on its own buffer. The bandit Phase 1 always issues ``min_perms`` shuffles per pair up front; those are a
+    clean parallel target. Phase 2 stays sequential because UCB1 needs each result to pick the next allocation.
 
-    bench-attempt-rejected (2026-05-21, c0109 / iter135): folding the joint
-    accumulation INTO the Fisher-Yates loop (position i becomes final after
-    the swap at iter i) saves one full N-pass over local[] but runs
-    18-31% SLOWER at n>=200k. Cause: the larger per-iteration working set
-    (6 arrays touched per iter vs streaming patterns of the 2-pass form)
-    blows L1; cache misses dominate the saved pass. Numerically bit-identical
+    bench-attempt-rejected (2026-05-21, c0109 / iter135): folding the joint accumulation INTO the Fisher-Yates loop (position i becomes final after the swap at iter
+    i) saves one full N-pass over local[] but runs 18-31% SLOWER at n>=200k. Cause: the larger per-iteration working set (6 arrays touched per iter vs streaming
+    patterns of the 2-pass form) blows L1; cache misses dominate the saved pass. Numerically bit-identical
     (max abs diff == 0). Bench:
-    profiling/bench_bulk_shuffle_three_mis_fused.py.
+    src/mlframe/_benchmarks/profiling/bench_bulk_shuffle_three_mis_fused.py.
 
-    LCG sequence (state * 6364136223846793005 + 1442695040888963407, take top
-    bits via >> 33) matches the one used in ``parallel_mi_besag_clifford`` so
-    permutations are statistically equivalent to numpy's default rng for the
-    purposes of MI permutation testing; the test outcome (kept_mask) may
-    differ run-to-run from the np.random path purely because the RNG sequence
-    is different, NOT because the test is biased.
+    LCG sequence (state * 6364136223846793005 + 1442695040888963407, take top bits via >> 33) matches the one used in ``parallel_mi_besag_clifford`` so permutations
+    are statistically equivalent to numpy's default rng for the purposes of MI permutation testing; the test outcome (kept_mask) may differ run-to-run from the
+    np.random path purely because the RNG sequence is different, NOT because the test is biased.
     """
     n = len(classes_y)
     K_pair = len(freqs_pair)
@@ -534,11 +504,11 @@ def _bulk_shuffle_and_compute_three_mis(
     out_i_x2 = np.zeros(n_perms, dtype=np.float64)
 
     for p in prange(n_perms):
-        state = np.uint64(base_seed) + np.uint64(p) * np.uint64(2654435761)
+        state = umuladd(np.uint64(p), np.uint64(2654435761), np.uint64(base_seed))
         local = classes_y.copy()
 
         for i in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (i + 1)
             tmp = local[i]
             local[i] = local[k]
@@ -590,10 +560,8 @@ def _bulk_shuffle_and_compute_three_mis(
     return out_i_pair, out_i_x1, out_i_x2
 
 
-# _compute_westfall_young_corrected_p and
-# _apply_fwer_correction were carved out into _cat_confirm_fwer.py to clear the repo's enforced hard
-# 1000-LOC CI gate (this file was 1106 lines and absent from the gate's exempt list). Re-exported here
-# so every existing caller/import of this module keeps working unchanged.
+# _compute_westfall_young_corrected_p and _apply_fwer_correction were carved out into _cat_confirm_fwer.py to clear the repo's enforced hard 1000-LOC CI gate
+# (this file was 1106 lines and absent from the gate's exempt list). Re-exported here so every existing caller/import of this module keeps working unchanged.
 from ._cat_confirm_fwer import _apply_fwer_correction, _compute_westfall_young_corrected_p  # noqa: F401
 
 
@@ -601,9 +569,8 @@ def _permutation_subsample_setup(cfg: CatFEConfig, n_samples: int, classes_y: np
     """Stable row subsample for the permutation null; returns ``(ss_idx_or_None, classes_y_used, freqs_y_used)``."""
     _perm_subsample = getattr(cfg, "permutation_subsample", None)
     if _perm_subsample is not None and _perm_subsample > 0 and n_samples > _perm_subsample:
-        # Seed from the orchestrator's stable base seed (not ``subsample_size ^ n_samples`` which is
-        # independent of the configured seed - it changed only when the data shape changed). Mixing the
-        # subsample size in keeps distinct subsample configs decorrelated while staying reproducible.
+        # Seed from the orchestrator's stable base seed (not ``subsample_size ^ n_samples`` which is independent of the configured seed - it changed only when the data
+        # shape changed). Mixing the subsample size in keeps distinct subsample configs decorrelated while staying reproducible.
         _ss_rng = np.random.default_rng(_CAT_CONFIRM_BASE_SEED + int(_perm_subsample))
         _ss_idx = _ss_rng.choice(n_samples, size=int(_perm_subsample), replace=False)
         _ss_idx.sort()  # contiguous-friendly access for downstream indexing
@@ -637,24 +604,27 @@ def _conditional_null_n_failed(
     n_samples_local = factors_data.shape[0]
     use_full_cond = bool(getattr(cfg, "enable_full_conditional_perm", False))
     n_x1_classes = int(cls_x1.max()) + 1 if cls_x1.size else 1
-    # n_x2_classes is ALSO loop-invariant: both shuffle kernels below are pure Fisher-Yates SWAPS
-    # (element exchanges) restricted to strata, never resampling/overwriting with new values, so
-    # classes_x2_safe's value multiset - hence its max - is identical before and after every shuffle.
+    # n_x2_classes is ALSO loop-invariant: both shuffle kernels below are pure Fisher-Yates SWAPS (element exchanges) restricted to strata, never
+    # resampling/overwriting with new values, so classes_x2_safe's value multiset - hence its max - is identical before and after every shuffle.
     n_x2_classes = int(cls_x2.max()) + 1 if cls_x2.size else 1
-    # I(X1; Y) is loop-INVARIANT under the conditional null: only X2 is
-    # shuffled inside the loop; cls_x1 / fq_x1 / classes_y / freqs_y are
-    # never mutated. So compute it ONCE here instead of re-running a full
-    # length-n MI pass every permutation. Bit-identical by construction
-    # (same args -> same float). Bench: _benchmarks/bench_cat_confirm_
-    # conditional_hoist_x1_mi.py (3-8% e2e on the conditional branch at
-    # n_perms 50-500; the per-perm i_x1 MI alone drops 32-524x).
+    # I(X1; Y) is loop-INVARIANT under the conditional null: only X2 is shuffled inside the loop; cls_x1 / fq_x1 / classes_y / freqs_y are never mutated. So compute
+    # it ONCE here instead of re-running a full length-n MI pass every permutation. Bit-identical by construction (same args -> same float). Bench:
+    # _benchmarks/bench_cat_confirm_ conditional_hoist_x1_mi.py (3-8% e2e on the conditional branch at n_perms 50-500; the per-perm i_x1 MI alone drops 32-524x).
     i_x1_p = compute_mi_from_classes(
         classes_x=cls_x1, freqs_x=fq_x1,
         classes_y=classes_y, freqs_y=freqs_y, dtype=dtype,
     )
-    # local_data / local_nbins are loop-invariant SHAPE-wise: only column 1 (X2) changes per
-    # permutation (X1 is never shuffled in this branch), so allocate once and rewrite column 0 once
-    # instead of reallocating the (n, 2) buffer + rewriting the unchanged X1 column every permutation.
+    # I(X2_shuffled; Y) is loop-INVARIANT too: the shuffles only exchange X2 elements inside strata of Y, so the X2 multiset and the (X2, Y) joint never change.
+    # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
+    fq_x2_perm = np.bincount(classes_x2_safe.astype(np.int64), minlength=n_x2_classes).astype(np.float64) / n_samples_local
+    i_x2_p = compute_mi_from_classes(
+        classes_x=classes_x2_safe.astype(dtype, copy=False),
+        # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
+        freqs_x=fq_x2_perm.astype(np.float64),
+        classes_y=classes_y, freqs_y=freqs_y, dtype=dtype,
+    )
+    # local_data / local_nbins are loop-invariant SHAPE-wise: only column 1 (X2) changes per permutation (X1 is never shuffled in this branch), so allocate once and
+    # rewrite column 0 once instead of reallocating the (n, 2) buffer + rewriting the unchanged X1 column every permutation.
     local_data = np.empty((n_samples_local, 2), dtype=dtype)
     local_data[:, 0] = classes_x1_arr.astype(dtype, copy=False)
     local_nbins = np.array([n_x1_classes, n_x2_classes], dtype=np.int64)
@@ -681,19 +651,8 @@ def _conditional_null_n_failed(
             classes_x=cls_joint_perm, freqs_x=fq_joint_perm,
             classes_y=classes_y, freqs_y=freqs_y, dtype=dtype,
         )
-        # I(X1; Y) marginal is PRESERVED by the conditional shuffle (X1 is
-        # never touched) - ``i_x1_p`` was hoisted above the loop as it is
-        # bit-identical across permutations. (We still subtract the same
-        # marginal as the observed II.)
-        # I(X2_shuffled; Y) - per the conditional-null property, this equals I(X2; Y) up to floating-point noise; we recompute for safety.
-        # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
-        fq_x2_perm = np.bincount(classes_x2_safe.astype(np.int64), minlength=n_x2_classes).astype(np.float64) / n_samples_local
-        i_x2_p = compute_mi_from_classes(
-            classes_x=classes_x2_safe.astype(dtype, copy=False),
-            # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
-            freqs_x=fq_x2_perm.astype(np.float64),
-            classes_y=classes_y, freqs_y=freqs_y, dtype=dtype,
-        )
+        # I(X1; Y) marginal is PRESERVED by the conditional shuffle (X1 is never touched) - ``i_x1_p`` was hoisted above the loop as it is bit-identical across
+        # permutations. (We still subtract the same marginal as the observed II.)
         ii_perm = i_pair_p - i_x1_p - i_x2_p
         if ii_perm >= ii_obs:
             n_failed += 1
@@ -741,8 +700,7 @@ def _joint_independence_n_failed(
     # dominates short permutation budgets. See ``_perm_kernel_dispatch_use_gpu`` for the policy.
     _kernel_n = int(_k_cls_pair.size) if _ss_idx is not None else n_samples
     if _k_weights is not None:
-        # weighted null is CPU-only (mirrors the pair-search phase's
-        # established "sample weights ignored on GPU, fall back to CPU weighted kernel" convention).
+        # weighted null is CPU-only (mirrors the pair-search phase's established "sample weights ignored on GPU, fall back to CPU weighted kernel" convention).
         n_failed = _count_nfailed_joint_indep_weighted_serial(
             _k_cls_pair, _k_fq_pair, _k_cls_x1, _k_fq_x1,
             _k_cls_x2, _k_fq_x2,
@@ -829,12 +787,10 @@ def _confirm_pairs_via_permutation(
 ) -> tuple:
     """Run permutation confirmation on top-K survivors. Returns ``(selected_idx_kept, confidence_per_pair_dict)``.
 
-    ``weights``, when given, route the DEFAULT joint-independence null
-    (``cfg.permutation_null != "conditional"``, no GPU dispatch) through a weighted CPU kernel so a
-    weighted search-phase ``II_obs`` is tested against a weighted null. The conditional-null branch
-    and the cupy GPU branch still fall back to the unweighted path with a one-time warning - weighting
-    the IPF/within-strata conditional shuffler and the cupy kernel is a larger, separately-scoped
-    follow-up (mirrors the pair-search phase's existing "sample weights ignored on GPU" convention).
+    ``weights``, when given, route the DEFAULT joint-independence null (``cfg.permutation_null != "conditional"``, no GPU dispatch) through a weighted CPU kernel so
+    a weighted search-phase ``II_obs`` is tested against a weighted null. The conditional-null branch and the cupy GPU branch still fall back to the unweighted path
+    with a one-time warning - weighting the IPF/within-strata conditional shuffler and the cupy kernel is a larger, separately-scoped follow-up (mirrors the
+    pair-search phase's existing "sample weights ignored on GPU" convention).
 
     For each survivor, sample ``cfg.full_npermutations`` Fisher-Yates shuffles of Y, compute II_perm via same-shuffle three-MI, and count how often ``II_perm >= II_obs``.
     Confidence = 1 - failures / npermutations. Pairs with confidence < min_nonzero_confidence are dropped from selected_idx.
@@ -872,12 +828,11 @@ def _confirm_pairs_via_permutation(
     # Pre-merge classes for each survivor pair (and its marginals). Memory: O(top_k * 3 * n) - at top_k=64, n=1M, dtype=int32: ~768 MB worst case; OK for top_k of order 100; user controls.
     confidence_dict: dict = {}
 
-    # The single-variable merge of feature ``idx`` depends only on ``factors_data[:, idx]`` + ``nbins[idx]`` (default
-    # current_nclasses=1, fresh final_classes), so it is identical for every survivor pair that contains ``idx``.
-    # Features recur across survivor pairs, so memoising by feature index removes the redundant recomputation -
-    # mirrors ``_cat_confirm_bandit._confirm_pairs_bandit_ucb1``'s ``_single_merge_cache`` (same bug class, same fix).
-    # A caller-supplied ``single_merge_cache`` is used directly (not copied) so hits/misses accumulate into the
-    # SAME dict the caller holds, letting it be reused for a subsequent call against the same survivor set.
+    # The single-variable merge of feature ``idx`` depends only on ``factors_data[:, idx]`` + ``nbins[idx]`` (default current_nclasses=1, fresh final_classes), so it
+    # is identical for every survivor pair that contains ``idx``. Features recur across survivor pairs, so memoising by feature index removes the redundant
+    # recomputation - mirrors ``_cat_confirm_bandit._confirm_pairs_bandit_ucb1``'s ``_single_merge_cache`` (same bug class, same fix). A caller-supplied
+    # ``single_merge_cache`` is used directly (not copied) so hits/misses accumulate into the SAME dict the caller holds, letting it be reused for a subsequent call
+    # against the same survivor set.
     _single_merge_cache: dict = single_merge_cache if single_merge_cache is not None else {}
     _single_merge = make_single_merge(factors_data, nbins, dtype, _single_merge_cache)
 
@@ -907,10 +862,9 @@ def _confirm_pairs_via_permutation(
     from ._fe_deadline import fe_deadline_passed
 
     for j, k in enumerate(selected_idx):
-        # Optional-enrichment wall-clock budget: stop confirming further survivors once MRMR.fit's
-        # deadline passes. confidence_dict only has entries for pairs processed so far, so selected_idx
-        # is truncated to match BEFORE the kept_mask/corrected_conf lookup below (a pair dropped this way
-        # is simply never confirmed - same outward effect as failing confirmation).
+        # Optional-enrichment wall-clock budget: stop confirming further survivors once MRMR.fit's deadline passes. confidence_dict only has entries for pairs processed
+        # so far, so selected_idx is truncated to match BEFORE the kept_mask/corrected_conf lookup below (a pair dropped this way is simply never confirmed - same outward
+        # effect as failing confirmation).
         if fe_deadline_passed():
             selected_idx = selected_idx[:j]
             break

@@ -1,8 +1,7 @@
 """Regression test for tie-heavy qcut binning in create_fairness_subgroups (EDGE2).
 
-Pre-fix ``pd.qcut(feature_vals, q=cont_nbins)`` on a zero-inflated / tie-heavy numeric feature produced
-non-unique quantile edges and raised the opaque ``ValueError: Bin edges must be unique``. The fix passes
-``duplicates="drop"`` so such features collapse to fewer bins instead of crashing.
+Pre-fix ``pd.qcut(feature_vals, q=cont_nbins)`` on a zero-inflated / tie-heavy numeric feature produced non-unique quantile edges and raised the opaque
+``ValueError: Bin edges must be unique``. The fix passes ``duplicates="drop"`` so such features collapse to fewer bins instead of crashing.
 """
 
 from __future__ import annotations

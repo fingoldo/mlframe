@@ -27,9 +27,8 @@ from mlframe.training.configs import PreprocessingExtensionsConfig
 def test_a2_02_no_active_stage_returns_polars_unchanged() -> None:
     """Zero active stages: the polars frame must be returned UNCHANGED (same object, no pandas down-convert)."""
     df = pl.DataFrame({"a": [1.0, 2.0, 3.0], "b": [4.0, 5.0, 6.0]})
-    # row_wise_summary_stats_enabled / row_wise_extreme_columns_enabled default to True (additive,
-    # generic per-row aggregates) -- explicitly off here for a genuine all-stages-off fixture,
-    # matching this test's actual subject (the zero-active-stage fastpath).
+    # row_wise_summary_stats_enabled / row_wise_extreme_columns_enabled default to True (additive, generic per-row aggregates) -- explicitly off here for a genuine
+    # all-stages-off fixture, matching this test's actual subject (the zero-active-stage fastpath).
     cfg = PreprocessingExtensionsConfig(row_wise_summary_stats_enabled=False, row_wise_extreme_columns_enabled=False)
     assert _has_active_extension_stage(cfg) is False
     train, _val, _test, pipe = apply_preprocessing_extensions(df, None, None, cfg)

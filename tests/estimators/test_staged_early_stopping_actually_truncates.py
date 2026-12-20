@@ -1,9 +1,8 @@
 """The `staged` early-stopping backend was a complete no-op.
 
-It "truncated" its snapshot with `set_params(n_estimators=best_stage)`. sklearn's gradient-boosting `predict`
-walks the fitted `estimators_` array and never consults `n_estimators` after the fit, so the snapshot went on
-predicting with every stage it had grown -- the wrapper returned the fully-overfit model while `best_score_` and
-`n_iterations_` reported a plausible early stop.
+It "truncated" its snapshot with `set_params(n_estimators=best_stage)`. sklearn's gradient-boosting `predict` walks the fitted `estimators_` array and never
+consults `n_estimators` after the fit, so the snapshot went on predicting with every stage it had grown -- the wrapper returned the fully-overfit model while
+`best_score_` and `n_iterations_` reported a plausible early stop.
 
 The old code passes any test that only inspects `get_params()`. These assert on the fitted ensemble and on the
 predictions, which is where the difference actually lives.

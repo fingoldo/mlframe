@@ -1,7 +1,6 @@
-"""Shared helpers for the ``mrmr_*`` fs_quality benchmark family: small utilities independently
-duplicated across those scripts, consolidated here so a fix can't silently drift out of sync
-across copies. Each benchmark script stays independently runnable from this same
-``_benchmarks/fs_quality/`` directory -- only the literal duplicated bodies move here.
+"""Shared helpers for the ``mrmr_*`` fs_quality benchmark family: small utilities independently duplicated across those scripts, consolidated here so a fix can't
+silently drift out of sync across copies. Each benchmark script stays independently runnable from this same ``_benchmarks/fs_quality/`` directory -- only the
+literal duplicated bodies move here.
 """
 from __future__ import annotations
 
@@ -43,9 +42,8 @@ def mean_or_nan(vals) -> float:
 def evaluate_cell(variant, scenario, n, p, seed, make_dgp, build, downstream) -> dict:
     """Run one campaign cell: draw the DGP, split 70/30 train/holdout, fit the selector on train, score precision, recall and holdout.
 
-    ``make_dgp(n=, p=, scenario=, seed=)`` returns ``(X, y, relevant)``; ``build(variant, scenario, seed)`` returns the selector;
-    ``downstream(X_tr, y_tr, X_ho, y_ho, sel_idx, scenario)`` returns the holdout score. Shared by both largeN campaigns so a change
-    to the evaluation reaches both (12-F80).
+    ``make_dgp(n=, p=, scenario=, seed=)`` returns ``(X, y, relevant)``; ``build(variant, scenario, seed)`` returns the selector; ``downstream(X_tr, y_tr, X_ho,
+    y_ho, sel_idx, scenario)`` returns the holdout score. Shared by both largeN campaigns so a change to the evaluation reaches both (12-F80).
     """
     import time
 

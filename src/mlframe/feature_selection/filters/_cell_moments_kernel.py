@@ -10,7 +10,11 @@ from __future__ import annotations
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
 import logging
+import os
+import threading
 from typing import Any, Optional
+
+import numpy as np
 
 from mlframe.utils.log_throttle import log_throttle
 from types import ModuleType
@@ -178,6 +182,114 @@ extern "C" __global__ void fold_cell_centred(const long long* codes, const doubl
 }
 """
 
+# The second pass with the means formed in the kernel: every block divides the sums by the counts of the first pass into a shared table (the division ``s1 / max(cnt, 1)`` the host
+# chain made with two launches, the same IEEE operation, so the same bits) and reads its means from there; block 0 also writes them out for the caller. Needs ``4 * nf * nc`` shared doubles.
+_FOLDS_PASS2_MEAN_SRC = r"""
+// dtype-ok: Intentional float64, reviewed 2026-11-05: per-cell moments are double atomic accumulators whose results are compared with thresholds; the host passes double explicitly.
+extern "C" __global__ void fold_cell_centred_mean(const long long* codes, const double* v, const double* fin, const long long* fold, const double* cnt, const double* s1, long long n, int nc, int nf,
+                                                   double* mean_out, double* cm2_out, double* cm3_out, double* cm4_out) {
+    extern __shared__ double sh[];
+    const int t = nf * nc;
+    double* mean = sh + 3 * t;
+    for (int i = threadIdx.x; i < 3 * t; i += blockDim.x) sh[i] = 0.0;
+    for (int i = threadIdx.x; i < t; i += blockDim.x) {
+        const double m = s1[i] / fmax(cnt[i], 1.0);
+        mean[i] = m;
+        if (blockIdx.x == 0) mean_out[i] = m;
+    }
+    __syncthreads();
+    for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < n; i += (long long)gridDim.x * blockDim.x) {
+        int c = (int)codes[i];
+        int fi = (int)fold[i];
+        double wi = fin[i];
+        double vi = v[i];
+        for (int f = 0; f < nf; ++f) {
+            if (f != fi) {
+                double d = vi - mean[f * nc + c];
+                double d2 = d * d;
+                atomicAdd(&sh[f * nc + c], d2 * wi);
+                atomicAdd(&sh[t + f * nc + c], d2 * d * wi);
+                atomicAdd(&sh[2 * t + f * nc + c], d2 * d2 * wi);
+            }
+        }
+    }
+    __syncthreads();
+    for (int i = threadIdx.x; i < t; i += blockDim.x) {
+        atomicAdd(&cm2_out[i], sh[i]);
+        atomicAdd(&cm3_out[i], sh[t + i]);
+        atomicAdd(&cm4_out[i], sh[2 * t + i]);
+    }
+}
+"""
+# The first pass with no memset: the blocks add into ``acc`` (2 * nf * nc doubles, zero on entry: the zeroed workspace of the stream) as ``fold_cell_sums`` adds into its tables, and
+# the last block to arrive (``arrivals``, zero on entry) copies the totals into ``cnt_out`` / ``sum_out`` and puts ``acc`` and the counter back to zero. Every block also zeroes the
+# ``clr_n`` doubles of ``clr`` (the second pass's tables, which it adds into after this launch ends), so the caller zeroes nothing. Same per-row terms and atomics as ``fold_cell_sums``.
+_FOLDS_PASS1_ONCE_SRC = r"""
+// dtype-ok: Intentional float64, reviewed 2026-11-05: per-cell moments are double atomic accumulators whose results are compared with thresholds; the host passes double explicitly.
+extern "C" __global__ void fold_cell_sums_once(const long long* codes, const double* v, const double* fin, const long long* fold, long long n, int nc, int nf, double* cnt_out, double* sum_out,
+                                               double* acc, unsigned int* arrivals, double* clr, long long clr_n) {
+    extern __shared__ double sh[];
+    __shared__ int s_last;
+    const int t = nf * nc;
+    for (int i = threadIdx.x; i < 2 * t; i += blockDim.x) sh[i] = 0.0;
+    for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < clr_n; i += (long long)gridDim.x * blockDim.x) clr[i] = 0.0;
+    __syncthreads();
+    for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < n; i += (long long)gridDim.x * blockDim.x) {
+        int c = (int)codes[i];
+        int fi = (int)fold[i];
+        double wi = fin[i];
+        double vi = v[i] * wi;
+        for (int f = 0; f < nf; ++f) {
+            if (f != fi) {
+                atomicAdd(&sh[f * nc + c], wi);
+                atomicAdd(&sh[t + f * nc + c], vi);
+            }
+        }
+    }
+    __syncthreads();
+    for (int i = threadIdx.x; i < t; i += blockDim.x) {
+        atomicAdd(&acc[i], sh[i]);
+        atomicAdd(&acc[t + i], sh[t + i]);
+    }
+    __threadfence();
+    __syncthreads();
+    if (threadIdx.x == 0) s_last = (atomicAdd(arrivals, 1u) == gridDim.x - 1);
+    __syncthreads();
+    if (!s_last) return;
+    __threadfence();
+    for (int i = threadIdx.x; i < t; i += blockDim.x) {
+        cnt_out[i] = __ldcg(acc + i);
+        sum_out[i] = __ldcg(acc + t + i);
+        acc[i] = 0.0;
+        acc[t + i] = 0.0;
+    }
+    if (threadIdx.x == 0) arrivals[0] = 0u;
+}
+"""
+_FOLD_ONCE: dict = {}
+_FOLD_ONCE_LOCK = threading.Lock()
+
+
+def kernel_sums_once(cp: Any, real: Any = None) -> Any:
+    """``fold_cell_sums_once`` compiled once (``real`` unused: the accumulators are double); registry factory."""
+    with _FOLD_ONCE_LOCK:
+        k = _FOLD_ONCE.get("k")
+        if k is None:
+            k = cp.RawKernel(_FOLDS_PASS1_ONCE_SRC, "fold_cell_sums_once")
+            k.compile()
+            _FOLD_ONCE["k"] = k
+        return k
+
+
+def _sums_once_on() -> bool:
+    """Whether the first pass runs on the stream's zeroed accumulators with no memset (default) or adds into one zeroed buffer of the five tables (``MLFRAME_FOLD_SUMS_ONCE=0``).
+
+    GTX 1050 Ti (65 C, 1733 MHz), 100000 rows, 600 interleaved calls: ``fold_cell_sums_once`` 233.7 us on the card against 232.1 us for ``fold_cell_sums`` plus a 0.75 us memset;
+    host time 192 against 214 us at 5 folds x 12 cells, 162 against 154 us at 5 x 40 (one ``cupy.zeros`` call less, about 19 us of host)."""
+    return os.environ.get("MLFRAME_FOLD_SUMS_ONCE", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+_FOLD_MEAN_KERNEL: Any = None
 _FOLD_KERNELS: Optional[tuple] = None
 _FOLD_UNAVAILABLE = False
 _SHARED_DOUBLES = 6144  # 48 KB of shared memory per block
@@ -200,6 +312,21 @@ def _fold_kernels(cp) -> Optional[tuple]:
         _FOLD_KERNELS = None
         log_throttle(logger, "cell_moments.fold_kernels", logging.WARNING, "cell moments: the all-folds kernels failed to build (%s: %s), the per-fold form is used for this call", type(exc).__name__, exc)
     return _FOLD_KERNELS
+
+
+def _fold_mean_kernel(cp) -> Any:
+    """``fold_cell_centred_mean`` compiled once, or ``None`` when it does not build (the caller then forms the means on the host side and runs ``fold_cell_centred``)."""
+    global _FOLD_MEAN_KERNEL
+    if _FOLD_MEAN_KERNEL is None:
+        try:
+            k = cp.RawKernel(_FOLDS_PASS2_MEAN_SRC, "fold_cell_centred_mean")
+            k.compile()
+            _FOLD_MEAN_KERNEL = k
+        except Exception as exc:
+            log_throttle(logger, "cell_moments.fold_mean_kernel", logging.WARNING, "cell moments: the in-kernel means pass failed to build (%s: %s); the two-launch means are used", type(exc).__name__, exc)
+            return None
+    return _FOLD_MEAN_KERNEL
+
 
 def fold_cell_moments(cp: ModuleType, codes_g: Any, v_safe: Any, finite_f: Any, fold_g: Any, n_folds: int, n_cells: int) -> Optional[tuple]:
     """``(cnt, mean, cm2, cm3, cm4)`` as ``(n_folds, n_cells)`` tables: row ``f`` holds the moments of the TRAIN rows of fold ``f`` (every finite row whose fold is not ``f``).
@@ -228,10 +355,29 @@ def fold_cell_moments(cp: ModuleType, codes_g: Any, v_safe: Any, finite_f: Any, 
     folds = fold_g if fold_g.dtype == cp.int64 else fold_g.astype(cp.int64)
     v_safe = v_safe if v_safe.dtype == cp.float64 else v_safe.astype(cp.float64)  # Intentional float64: kernel signature is double*
     finite_f = finite_f if finite_f.dtype == cp.float64 else finite_f.astype(cp.float64)  # Intentional float64: kernel signature is double*
-    # one zeroed buffer for the five tables (one memset instead of five); each table is a contiguous row of it
-    tables = cp.zeros((5, nf, nc), dtype=cp.float64)  # Intentional float64: double* atomic accumulators
+    once = _sums_once_on()
+    if once:
+        from ._zeroed_workspace import zeroed_workspace
+
+        tables = cp.empty((5, nf, nc), dtype=cp.float64)  # Intentional float64: double* atomic accumulators; the first pass writes the sums and zeroes the other three
+    else:
+        # one zeroed buffer for the five tables (one memset instead of five); each table is a contiguous row of it
+        tables = cp.zeros((5, nf, nc), dtype=cp.float64)  # Intentional float64: double* atomic accumulators
     cnt, s1, cm2, cm3, cm4 = tables[0], tables[1], tables[2], tables[3], tables[4]
-    k1((blocks,), (threads,), (codes, v_safe, finite_f, folds, cp.int64(n), cp.int32(nc), cp.int32(nf), cnt, s1), shared_mem=2 * nf * nc * 8)
+    if once:
+        kernel_sums_once(cp)(
+            (blocks,), (threads,),
+            (codes, v_safe, finite_f, folds, cp.int64(n), cp.int32(nc), cp.int32(nf), cnt, s1,
+             zeroed_workspace(cp, "fold_cell_sums_acc", 2 * nf * nc, np.float64), zeroed_workspace(cp, "fold_cell_sums_arrivals", 1, np.uint32), tables[2:], cp.int64(3 * nf * nc)),  # Intentional float64: double accumulators
+            shared_mem=2 * nf * nc * 8,
+        )
+    else:
+        k1((blocks,), (threads,), (codes, v_safe, finite_f, folds, cp.int64(n), cp.int32(nc), cp.int32(nf), cnt, s1), shared_mem=2 * nf * nc * 8)
+    k2m = _fold_mean_kernel(cp) if 4 * nf * nc <= _SHARED_DOUBLES else None
+    if k2m is not None:
+        mean = cp.empty((nf, nc), dtype=cp.float64)  # Intentional float64: the means of the double sums
+        k2m((blocks,), (threads,), (codes, v_safe, finite_f, folds, cnt, s1, cp.int64(n), cp.int32(nc), cp.int32(nf), mean, cm2, cm3, cm4), shared_mem=4 * nf * nc * 8)
+        return cnt, mean, cm2, cm3, cm4
     mean = s1 / cp.maximum(cnt, 1.0)
     k2((blocks,), (threads,), (codes, v_safe, finite_f, folds, mean, cp.int64(n), cp.int32(nc), cp.int32(nf), cm2, cm3, cm4), shared_mem=3 * nf * nc * 8)
     return cnt, mean, cm2, cm3, cm4
@@ -300,20 +446,24 @@ extern "C" __global__ void det_cell_centred(const long long* codes, const double
 """
 
 _DET_KERNELS: Optional[tuple] = None
+_DET_UNAVAILABLE = False
 _DET_TARGET_THREADS = 32768
 _DET_MAX_SEGMENTS = 512
 
 
 def _det_kernels(cp) -> Optional[tuple]:
     """Compile (once) the deterministic kernels; ``None`` when the device cannot build them."""
-    global _DET_KERNELS
-    if _DET_KERNELS is not None:
+    global _DET_KERNELS, _DET_UNAVAILABLE
+    if _DET_KERNELS is not None or _DET_UNAVAILABLE:
         return _DET_KERNELS
     try:
         k = (cp.RawKernel(_DET_PASS1_SRC, "det_cell_sums"), cp.RawKernel(_DET_PASS2_SRC, "det_cell_centred"))
         k[0].compile()
         k[1].compile()
         _DET_KERNELS = k
+    except ImportError as exc:
+        _DET_UNAVAILABLE = True  # a missing toolkit stays missing for the process
+        logger.warning("deterministic cell-moment kernels unavailable (%s: %s); the atomic form is used for this process", type(exc).__name__, exc)
     except Exception as exc:
         log_throttle(logger, "cell_moments.det_kernels", logging.WARNING, "deterministic cell-moment kernels failed to build (%s: %s); the atomic form is used for this call", type(exc).__name__, exc)
     return _DET_KERNELS

@@ -1,18 +1,14 @@
 """Wave-31 sensor: ``assert`` -> ``raise ValueError`` for production input validation.
 
-The wave-31 audit found 47 production sites using ``assert`` as the
-default validation syntax. Under ``python -O`` (production-perf deploys,
-embedded inference), ALL asserts are stripped -- public-API entries lost
-their input validation silently.
+The wave-31 audit found 47 production sites using ``assert`` as the default validation syntax. Under ``python -O`` (production-perf deploys, embedded
+inference), ALL asserts are stripped -- public-API entries lost their input validation silently.
 
-Two of the most-impactful sites were silent-correctness bugs (-O lets
-wrong reductions reach the metric):
+Two of the most-impactful sites were silent-correctness bugs (-O lets wrong reductions reach the metric):
 - ``metrics/core.py:4176`` (``bins.index.is_unique``)
 - ``votenrank/Leaderboard.py:230-231`` (group_set / group_counts partition)
 
-This sensor confirms that the top-priority sites now raise ValueError
-(not assert) so the check survives -O. Behavioural verification: invalid
-input -> ValueError; valid input -> normal return.
+This sensor confirms that the top-priority sites now raise ValueError (not assert) so the check survives -O. Behavioural verification: invalid input ->
+ValueError; valid input -> normal return.
 """
 
 from __future__ import annotations
@@ -121,8 +117,7 @@ def test_metrics_fairness_bad_min_pop_cat_thresh_raises():
 
 
 def test_metrics_bins_index_unique_raises_value_error():
-    """SILENT-CORRECTNESS under -O: a non-unique bins.index made bins.loc[arr]
-    return multiple rows per key. The guard must raise ValueError, not assert."""
+    """SILENT-CORRECTNESS under -O: a non-unique bins.index made bins.loc[arr] return multiple rows per key. The guard must raise ValueError, not assert."""
     import numpy as np
     import pandas as pd
     from mlframe.metrics._fairness_metrics import create_fairness_subgroups_indices
@@ -179,9 +174,8 @@ def test_mrmr_select_features_input_checks_raise_value_error():
     td = np.random.default_rng(1).integers(0, 2, (50, 1))
     with pytest.raises(ValueError, match="mrmr_relevance_algo must be"):
         screen_predictors(factors_data=fd, factors_nbins=[3, 3, 3], targets_data=td, targets_nbins=[2], y=[0], mrmr_relevance_algo="banana")
-    # y is checked before the row-count guard (2026-05-30 Wave 9.1: "y (target column indices)
-    # must be provided" added ahead of the length check), so it must be supplied here too or
-    # these sub-calls hit that earlier check instead of the one under test.
+    # y is checked before the row-count guard (2026-05-30 Wave 9.1: "y (target column indices) must be provided" added ahead of the length check), so it must be
+    # supplied here too or these sub-calls hit that earlier check instead of the one under test.
     with pytest.raises(ValueError, match="at least 10 rows"):
         screen_predictors(factors_data=fd[:5], factors_nbins=[3, 3, 3], targets_data=td[:5], targets_nbins=[2], y=[0])
     with pytest.raises(ValueError, match=r"must equal len\(targets_nbins\)"):
@@ -220,8 +214,7 @@ def test_mrmr_self_target_guard_is_silent_when_target_is_not_a_factor():
 
 
 def test_leaderboard_partition_check_raises_value_error():
-    """SILENT-CORRECTNESS under -O: a bad task->group partition produced a wrong
-    meta-table. get_meta_leaderboard must raise ValueError, not assert."""
+    """SILENT-CORRECTNESS under -O: a bad task->group partition produced a wrong meta-table. get_meta_leaderboard must raise ValueError, not assert."""
     import pandas as pd
     from mlframe.votenrank.leaderboard.leaderboard_impl import Leaderboard
 
@@ -237,8 +230,7 @@ def test_leaderboard_partition_check_raises_value_error():
 
 
 def test_input_validation_raises_in_targeted_modules():
-    """Behavioural cross-cut: invalid input to the migrated entrypoints must raise
-    ValueError (survives -O), not assert. Covers the cheaply-reachable audit sites."""
+    """Behavioural cross-cut: invalid input to the migrated entrypoints must raise ValueError (survives -O), not assert. Covers the cheaply-reachable audit sites."""
     import numpy as np
     import pandas as pd
     from mlframe.estimators.custom import (

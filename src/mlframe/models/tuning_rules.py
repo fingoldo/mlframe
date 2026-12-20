@@ -1,13 +1,11 @@
-"""Rule-based hyperparameter-candidate filtering DSL, sampling helpers, and ``ParamsOptimizer``
-(the base ML-guided trial suggestion class). Carved out of ``tuning.py`` (monolith split, CLAUDE.md
-"sibling re-export" convention) to keep that module under the 1000 LOC budget -- re-exported from
-``tuning.py`` unchanged.
+"""Rule-based hyperparameter-candidate filtering DSL, sampling helpers, and ``ParamsOptimizer`` (the base ML-guided trial suggestion class). Carved out of
+``tuning.py`` (monolith split, CLAUDE.md "sibling re-export" convention) to keep that module under the 1000 LOC budget -- re-exported from ``tuning.py``
+unchanged.
 
-Imports only from ``._tuning_types`` (never from ``.tuning`` or ``.tuning_catboost``), so both
-``tuning.py`` and ``tuning_catboost.py`` can depend on this module without an import cycle: this
-module needs ``ParamsOptimizer`` to exist alongside the rule functions it calls, and
-``CatboostParamsOptimizer`` needs ``ParamsOptimizer`` as a base class, so a ``tuning_rules -> tuning``
-or ``tuning_rules -> tuning_catboost`` back-edge would cycle either sibling straight back here.
+Imports only from ``._tuning_types`` (never from ``.tuning`` or ``.tuning_catboost``), so both ``tuning.py`` and ``tuning_catboost.py`` can depend on this
+module without an import cycle: this module needs ``ParamsOptimizer`` to exist alongside the rule functions it calls, and ``CatboostParamsOptimizer`` needs
+``ParamsOptimizer`` as a base class, so a ``tuning_rules -> tuning`` or ``tuning_rules -> tuning_catboost`` back-edge would cycle either sibling straight back
+here.
 """
 
 from __future__ import annotations
@@ -55,10 +53,9 @@ _TRAINED_MODELS_LOCK = threading.RLock()
 def check_condition(condition: Any, params: dict) -> bool:
     """Evaluate a single rule condition against a candidate ``params`` dict.
 
-    If ``condition`` is a (Hashable)dict, it maps field names to expected values (or lists of expected values);
-    the condition holds (returns True) as soon as ANY field/expected-value pair matches ``params`` (OR semantics
-    across fields, and OR semantics across a list of expected values for one field). If ``condition`` is not a
-    dict, it is treated as a plain boolean (e.g. a precomputed flag like ``GPU_ENABLED``).
+    If ``condition`` is a (Hashable)dict, it maps field names to expected values (or lists of expected values); the condition holds (returns True) as soon as ANY
+    field/expected-value pair matches ``params`` (OR semantics across fields, and OR semantics across a list of expected values for one field). If ``condition`` is
+    not a dict, it is treated as a plain boolean (e.g. a precomputed flag like ``GPU_ENABLED``).
     """
     if isinstance(condition, (dict, HashableDict)):
         # Holds when ANY listed condition matches (OR across fields and values, the first match returns True) (25-F62).
@@ -103,11 +100,9 @@ def _allow_if_values_or_vetoes(allow_if_values_or, params):
                 skip = True
                 break
         if not skip:
-            # `skip is False` already means every gate condition in `conditions` held (or `conditions`
-            # was empty) -- no need to re-check any single condition here. A prior version re-checked
-            # the loop's leftover `condition` variable, which was dead code (re-testing an already-true
-            # condition) when `conditions` was non-empty, and raised NameError when `conditions` was an
-            # empty tuple (a legal DSL input meaning "no gate, always evaluate the field conditions").
+            # `skip is False` already means every gate condition in `conditions` held (or `conditions` was empty) -- no need to re-check any single condition here. A prior
+            # version re-checked the loop's leftover `condition` variable, which was dead code (re-testing an already-true condition) when `conditions` was non-empty, and
+            # raised NameError when `conditions` was an empty tuple (a legal DSL input meaning "no gate, always evaluate the field conditions").
             any_triggered = False
             for field_cond in fields:
                 if check_condition(field_cond, params):
@@ -148,14 +143,11 @@ def check_rules(
     Encodes the real inter-parameter compatibility constraints of an estimator (e.g. CatBoost) that
     ``ParameterSampler`` cannot express on its own:
 
-    - ``drop_if_rules``: for each rule, if ANY of its ``conditions`` holds (per ``check_condition``), delete
-      each of the rule's ``fields`` from ``params`` (in place). Used when a field is simply irrelevant/invalid
-      under some other setting.
-    - ``drop_if_not_rules``: same, but deletes the fields when the condition does NOT hold (the field is only
-      meaningful in the presence of some other setting).
-    - ``skip_if_values_or``: maps a tuple of gating ``conditions`` (all must hold, AND) to a list of ``fields``
-      conditions; if the gate holds and ANY field condition also holds (OR), the whole candidate is rejected
-      (returns False) - encodes "value X is forbidden when gate Y is active".
+    - ``drop_if_rules``: for each rule, if ANY of its ``conditions`` holds (per ``check_condition``), delete each of the rule's ``fields`` from ``params`` (in
+      place). Used when a field is simply irrelevant/invalid under some other setting.
+    - ``drop_if_not_rules``: same, but deletes the fields when the condition does NOT hold (the field is only meaningful in the presence of some other setting).
+    - ``skip_if_values_or``: maps a tuple of gating ``conditions`` (all must hold, AND) to a list of ``fields`` conditions; if the gate holds and ANY field
+      condition also holds (OR), the whole candidate is rejected (returns False) - encodes "value X is forbidden when gate Y is active".
     - ``allow_if_values_or``: same gating (AND), but the candidate is rejected unless AT LEAST ONE of the field
       conditions holds (OR) - encodes "when gate Y is active, field must be one of these values".
     - ``allow_if_values_and``: same gating (AND), but the candidate is rejected unless ALL of the field
@@ -207,9 +199,7 @@ def _apply_drop_if_not_rules(drop_if_not_rules, params):
 
 
 def double_check_dist_params(cand: dict, rng: Optional[np.random.Generator] = None) -> dict:
-    """If some of params were not resolved by the first ParameterSampler call,
-    try on a deeper level.
-    """
+    """If some of params were not resolved by the first ParameterSampler call, try on a deeper level."""
     if rng is None:
         rng = np.random.default_rng(0)  # fixed default seed: resampled parameters must be reproducible
     nchanged = 1
@@ -235,12 +225,10 @@ def generate_valid_candidates(
 ) -> list:
     """Rejection-sample ``n`` valid hyperparameter candidates from ``params`` via sklearn's ``ParameterSampler``.
 
-    Repeatedly draws batches from ``ParameterSampler``, resolves any nested distributions via
-    ``double_check_dist_params``, and keeps only candidates that pass ``check_rules`` (the drop/skip/allow rule
-    DSL). If a whole batch yields zero approvals, the next batch size is doubled (capped at
-    ``max(n * 8, 64)``) so the search doesn't stall on a sparsely-valid space. Stops once ``n`` candidates are
-    approved or ``max_iters`` total draws have been attempted; returns whatever was approved so far in the
-    latter case (may be fewer than ``n``).
+    Repeatedly draws batches from ``ParameterSampler``, resolves any nested distributions via ``double_check_dist_params``, and keeps only candidates that pass
+    ``check_rules`` (the drop/skip/allow rule DSL). If a whole batch yields zero approvals, the next batch size is doubled (capped at ``max(n * 8, 64)``) so the
+    search doesn't stall on a sparsely-valid space. Stops once ``n`` candidates are approved or ``max_iters`` total draws have been attempted; returns whatever was
+    approved so far in the latter case (may be fewer than ``n``).
     """
     rng = np.random.default_rng(random_state)
     logger.info("Generating %s valid candidates...", n)
@@ -284,12 +272,10 @@ def preprocess_df(df: pd.DataFrame, cat_features: list) -> None:
 def prepare_trials_dataset(experiment_name: str, objective_name: str) -> tuple[pd.DataFrame, list]:
     """Load historical trial params + results for one experiment/objective from the DB and build a training dataframe.
 
-    Fetches every trial row for ``experiment_name`` whose ``results`` include ``objective_name``, attaches the
-    objective value as a ``target`` column, and returns a dataframe of the raw params (one row per trial) plus
-    the list of its categorical feature columns. Constant columns (same value across all trials) and a few
-    known-noisy CatBoost params (``grow_policy``, ``model_shrink_mode``, ``verbose``, ``boost_from_average``)
-    are dropped, and categorical columns are NaN-filled via ``preprocess_df``. Returns an empty dataframe and
-    empty cat_features list when no matching trials exist yet.
+    Fetches every trial row for ``experiment_name`` whose ``results`` include ``objective_name``, attaches the objective value as a ``target`` column, and returns a
+    dataframe of the raw params (one row per trial) plus the list of its categorical feature columns. Constant columns (same value across all trials) and a few
+    known-noisy CatBoost params (``grow_policy``, ``model_shrink_mode``, ``verbose``, ``boost_from_average``) are dropped, and categorical columns are NaN-filled
+    via ``preprocess_df``. Returns an empty dataframe and empty cat_features list when no matching trials exist yet.
     """
     from pyutilz import db  # needs the database extra (sqlalchemy); only this DB-backed path pays for it
 
@@ -304,7 +290,10 @@ def prepare_trials_dataset(experiment_name: str, objective_name: str) -> tuple[p
     cat_features = []
 
     if len(df) > 0:
-        df = df.loc[:, (df != df.iloc[0]).any()]
+        # The target column is exempt: a constant objective across all trials must not drop it (get_model reads trials["target"]).
+        varying = (df != df.iloc[0]).any()
+        varying["target"] = True
+        df = df.loc[:, varying]
 
         for var in "grow_policy model_shrink_mode verbose boost_from_average".split():
             if var in df:
@@ -367,12 +356,10 @@ def favorize_unexplored(candidates: list, probs: np.ndarray, trials: pd.DataFram
     """
     Assign higher select probabilities to combinations of order N that were never chosen yet in the trials object.
 
-    ``order=1`` (the default) favorizes single categorical VALUES not yet seen in ``trials`` -- e.g. a
-    ``grow_policy`` value never tried before. ``order=N>1`` instead favorizes co-occurrences of N
-    categorical fields' values seen together -- e.g. ``(grow_policy=X, bootstrap_type=Y)`` never tried
-    together, even if X and Y individually already appeared (with other companions) in ``trials``. Every
-    size-``order`` combination of ``cat_features`` is scored independently and multiplicatively, same as
-    the order=1 single-field case (this is exactly the order=1 case with singleton combinations).
+    ``order=1`` (the default) favorizes single categorical VALUES not yet seen in ``trials`` -- e.g. a ``grow_policy`` value never tried before. ``order=N>1``
+    instead favorizes co-occurrences of N categorical fields' values seen together -- e.g. ``(grow_policy=X, bootstrap_type=Y)`` never tried together, even if X and
+    Y individually already appeared (with other companions) in ``trials``. Every size-``order`` combination of ``cat_features`` is scored independently and
+    multiplicatively, same as the order=1 single-field case (this is exactly the order=1 case with singleton combinations).
     """
     if len(cat_features) == 0 or len(trials) == 0:
         return
@@ -388,11 +375,9 @@ def favorize_unexplored(candidates: list, probs: np.ndarray, trials: pd.DataFram
     already_sampled = {combo: set(trials[list(combo)].itertuples(index=False, name=None)) for combo in feature_combos}
     newly_seen: dict = {combo: set() for combo in feature_combos}
 
-    # Iterate cat_features combos directly instead of walking every candidate key and testing membership
-    # (a list -> O(len(cat_features)) per key). Candidates also carry many numeric params the
-    # favorization ignores, so a per-key scan is pure waste. order=1 is bit-identical to the prior
-    # single-field body: same first-occurrence-wins order, same multiplicative factor, same
-    # favorized_items count gating normalize_probs.
+    # Iterate cat_features combos directly instead of walking every candidate key and testing membership (a list -> O(len(cat_features)) per key). Candidates also
+    # carry many numeric params the favorization ignores, so a per-key scan is pure waste. order=1 is bit-identical to the prior
+    # single-field body: same first-occurrence-wins order, same multiplicative factor, same favorized_items count gating normalize_probs.
     _MISS = object()
     favorized_items = []
     for i in range(len(probs)):
@@ -421,18 +406,15 @@ def favorize_unexplored(candidates: list, probs: np.ndarray, trials: pd.DataFram
 def get_model(experiment_name: str, trials: pd.DataFrame, cat_features: list, cv: int, scoring: str, min_score: float, max_new_trials: int = 10, random_state: Union[int, np.random.Generator, None] = None) -> tuple[Any, list, Any]:
     """Fit (or reuse a cached) CatBoost surrogate model predicting trial objectives from trial params.
 
-    Caches by ``(experiment_name, cat_features, feature_cols)`` in the module-level ``trained_models`` dict.
-    A cached model is reused as-is only if: the scoring metric matches, its cross-validated score was already
-    >= ``min_score`` AND fewer than ``max_new_trials`` new trials have arrived since it was fit; or its score
-    was below ``min_score`` AND no new trials have arrived at all (retrying would be pointless without new
-    data). Otherwise the model is refit on the current ``trials`` via ``justify_estimator``. Returns
-    ``(fitted_model_or_None, model_columns, y)`` where ``fitted_model`` is None if the CV gate rejected it.
+    Caches by ``(experiment_name, cat_features, feature_cols)`` in the module-level ``trained_models`` dict. A cached model is reused as-is only if: the scoring
+    metric matches, its cross-validated score was already >= ``min_score`` AND fewer than ``max_new_trials`` new trials have arrived since it was fit; or its score
+    was below ``min_score`` AND no new trials have arrived at all (retrying would be pointless without new data). Otherwise the model is refit on the current
+    ``trials`` via ``justify_estimator``. Returns ``(fitted_model_or_None, model_columns, y)`` where ``fitted_model`` is None if the CV gate rejected it.
     """
     # trained_models[cache_key]=[fitted_model,len(trials),ml_scoring,expected_performance]
-    # Include a signature of the trial feature columns (the columns the surrogate is actually fit on) in the
-    # cache key. Keying on experiment_name + cat_features alone let two callers that share an experiment name
-    # but optimise DIFFERENT param spaces (different feature columns) silently hit / overwrite each other's
-    # fitted model -- the cached model_columns would not match the new trials, producing wrong predictions.
+    # Include a signature of the trial feature columns (the columns the surrogate is actually fit on) in the cache key. Keying on experiment_name + cat_features alone
+    # let two callers that share an experiment name but optimise DIFFERENT param spaces (different feature columns) silently hit / overwrite each other's fitted model
+    # -- the cached model_columns would not match the new trials, producing wrong predictions.
     feature_cols = tuple(c for c in trials.columns if c != "target")
     cache_key = (experiment_name, tuple(cat_features), feature_cols)
     with _TRAINED_MODELS_LOCK:
@@ -490,29 +472,24 @@ def justify_estimator(
 ) -> tuple[Any, float]:
     """Cross-validate ``est`` on ``(X, y)`` as a gate on whether there is enough signal to use ML-guided sampling; refit on full data if the gate passes.
 
-    Runs ``cross_validate`` with ``cv`` folds (an int ``cv`` is turned into a seeded shuffled ``KFold`` so the
-    whole function is reproducible under one ``random_state``) and takes the nanmean of the fold scores
-    (robust to occasional degenerate folds returning NaN, e.g. under class imbalance). If the mean score is
-    >= ``min_score``, ML is deemed usable: when ``refit`` is True the estimator is fit on the full data (for
-    CatBoost, with an early-stopping eval split) and returned fitted; otherwise ``est`` is returned unfitted.
-    If the mean score is below ``min_score``, returns ``(None, mean_score)`` - the caller should fall back to
-    random sampling. Always returns ``(estimator_or_None, mean_score)``.
+    Runs ``cross_validate`` with ``cv`` folds (an int ``cv`` is turned into a seeded shuffled ``KFold`` so the whole function is reproducible under one
+    ``random_state``) and takes the nanmean of the fold scores (robust to occasional degenerate folds returning NaN, e.g. under class imbalance). If the mean score
+    is >= ``min_score``, ML is deemed usable: when ``refit`` is True the estimator is fit on the full data (for CatBoost, with an early-stopping eval split) and
+    returned fitted; otherwise ``est`` is returned unfitted. If the mean score is below ``min_score``, returns ``(None, mean_score)`` - the caller should fall back
+    to random sampling. Always returns ``(estimator_or_None, mean_score)``.
     """
 
     logger.info("Checking if ML gains some predictive power already on %s samples...", f"{len(y):_}")
 
-    # Seed the gate's CV splitter from the same RNG that seeds the refit split below, so the whole function is
-    # reproducible under one ``random_state``. An int ``cv`` would otherwise build an unseeded (shuffle=False)
-    # KFold -- deterministic only by accident of fold order, and inconsistent with the seeded refit split.
+    # Seed the gate's CV splitter from the same RNG that seeds the refit split below, so the whole function is reproducible under one ``random_state``. An int ``cv``
+    # would otherwise build an unseeded (shuffle=False) KFold -- deterministic only by accident of fold order, and inconsistent with the seeded refit split.
     cv_splitter = cv
     if isinstance(cv, int):
         _gate_rng = np.random.default_rng(random_state)
         cv_splitter = KFold(n_splits=cv, shuffle=True, random_state=int(_gate_rng.integers(0, 2**32 - 1)))
     cv_results = cross_validate(est, X, y, cv=cv_splitter, scoring=scoring)
-    # use np.nanmean so a single degenerate fold (e.g. all-one-
-    # class y, sklearn returns NaN) doesn't make mean_score == NaN; pre-fix
-    # the >= gate then returned False and the function silently reported
-    # "ML can't be used" + returned None, even when most folds were fine.
+    # use np.nanmean so a single degenerate fold (e.g. all-one-class y, sklearn returns NaN) doesn't make mean_score == NaN; pre-fix the >= gate then returned False
+    # and the function silently reported "ML can't be used" + returned None, even when most folds were fine.
     _test_scores = np.asarray(cv_results["test_score"], dtype=float)
     _n_nan = int(np.sum(~np.isfinite(_test_scores)))
     if _n_nan > 0:
@@ -537,11 +514,9 @@ def justify_estimator(
                 if early_stopping_rounds is not None:
                     fit_kwargs["early_stopping_rounds"] = early_stopping_rounds
                 est.fit(X_train, y_train, **fit_kwargs)
-                # The CV gate's mean_score is estimated on DIFFERENT folds than this refit's held-out split, so
-                # caching mean_score as expected_score let the surrogate's cached "quality" silently drift from
-                # what this actual fitted_model scores on its own eval split. Re-score the refit model on its own
-                # X_test/y_test and use THAT as expected_score, so callers gating future reuse on expected_score
-                # (get_model) see the real fitted model's quality, not an unrelated random split's CV estimate.
+                # The CV gate's mean_score is estimated on DIFFERENT folds than this refit's held-out split, so caching mean_score as expected_score let the surrogate's cached
+                # "quality" silently drift from what this actual fitted_model scores on its own eval split. Re-score the refit model on its own X_test/y_test and use THAT as
+                # expected_score, so callers gating future reuse on expected_score (get_model) see the real fitted model's quality, not an unrelated random split's CV estimate.
                 try:
                     scorer = check_scoring(est, scoring=scoring)
                     refit_score = float(scorer(est, X_test, y_test))
@@ -558,19 +533,17 @@ def justify_estimator(
                         mean_score = min(mean_score, refit_score)
             else:
                 est.fit(X, y)
-        # `refit=False` returns `est` UNFITTED, which is what the docstring promises. Returning None here made a
-        # passing gate indistinguishable from the below-threshold rejection below, so a caller branching on
-        # `if fitted_model is None: fall back to random sampling` abandoned ML-guided sampling despite the gate
-        # passing -- and `get_model` caches the return value, so the None poisoned the cache entry too.
+        # `refit=False` returns `est` UNFITTED, which is what the docstring promises. Returning None here made a passing gate indistinguishable from the below-threshold
+        # rejection below, so a caller branching on `if fitted_model is None: fall back to random sampling` abandoned ML-guided sampling despite the gate passing -- and
+        # `get_model` caches the return value, so the None poisoned the cache entry too.
     else:
         logger.info("OOS mean %s=%s, so ML can't be used (yet).", scoring, mean_score)
         est = None
     return est, mean_score
 
 
-# GPU_ENABLED default is False here to match CatboostParamsOptimizer.__init__ (the primary public entry): a
-# mismatched default silently emitted GPU-only ctr vocab (FeatureFreq / FloatTargetMeanValue / Median borders)
-# into params destined for a CPU CatBoost fit, which CatBoost then rejects or silently reinterprets.
+# GPU_ENABLED default is False here to match CatboostParamsOptimizer.__init__ (the primary public entry): a mismatched default silently emitted GPU-only ctr vocab
+# (FeatureFreq / FloatTargetMeanValue / Median borders) into params destined for a CPU CatBoost fit, which CatBoost then rejects or silently reinterprets.
 def create_ctr_params(GPU_ENABLED: bool = False, params: Optional[dict] = None, stdlib_rng: Optional[_stdlib_random.Random] = None, random_state: Union[int, np.random.Generator, None] = None) -> Optional[list]:
     """Randomly generate CatBoost's ``simple_ctr``/``combinations_ctr`` categorical-feature-encoding config strings.
 
@@ -613,9 +586,8 @@ def create_ctr_params(GPU_ENABLED: bool = False, params: Optional[dict] = None, 
                         continue
                 if key == "TargetBorderCount":  # Setting TargetBorderCount is not supported for loss function CrossEntropy
                     _loss_function = params.get("loss_function", [])
-                    # A bare string is iterable char-by-char, so "in" on it is a SUBSTRING test rather than a
-                    # membership test -- "CrossEntropy" in "QueryCrossEntropy" would wrongly match. Normalize
-                    # a bare string to a single-element list first so "in" is always exact-value membership.
+                    # A bare string is iterable char-by-char, so "in" on it is a SUBSTRING test rather than a membership test -- "CrossEntropy" in "QueryCrossEntropy" would wrongly
+                    # match. Normalize a bare string to a single-element list first so "in" is always exact-value membership.
                     if isinstance(_loss_function, str):
                         _loss_function = [_loss_function]
                     if "CrossEntropy" in _loss_function:
@@ -631,11 +603,9 @@ def create_ctr_params(GPU_ENABLED: bool = False, params: Optional[dict] = None, 
 class ParamsOptimizer:
     """Base class for ML-guided (or random) hyperparameter trial suggestion.
 
-    Subclasses (e.g. ``CatboostParamsOptimizer``) set ``self.params`` (the sklearn-distribution search space)
-    and the rule-DSL attributes (``drop_if_rules``, ``drop_if_not_rules``, ``skip_if_values_or``,
-    ``allow_if_values_or``, ``allow_if_values_and``) in their ``__init__``. ``suggest_trials`` is the main
-    entry point; ``create_study``/``report_trial_results`` are no-op extension-point stubs for a future study/
-    result persistence backend.
+    Subclasses (e.g. ``CatboostParamsOptimizer``) set ``self.params`` (the sklearn-distribution search space) and the rule-DSL attributes (``drop_if_rules``,
+    ``drop_if_not_rules``, ``skip_if_values_or``, ``allow_if_values_or``, ``allow_if_values_and``) in their ``__init__``. ``suggest_trials`` is the main entry
+    point; ``create_study``/``report_trial_results`` are no-op extension-point stubs for a future study/ result persistence backend.
     """
 
     # Set by subclasses (e.g. CatboostParamsOptimizer) in their __init__, not here.
@@ -651,14 +621,12 @@ class ParamsOptimizer:
         self._rng = np.random.default_rng(random_state)
         self._stdlib_rng = _stdlib_random.Random(int(self._rng.integers(0, 2**32 - 1)))  # nosec B311 - non-crypto sampling/jitter, not used for tokens/secrets
         self._random_state = random_state
-        # (removed a dead ``if False:`` db.connect_to_db block that referenced
-        # commented-out constructor params db_name/db_host/...; it never executed
-        # and the names were undefined -- surfaced by the star-import removal.)
+        # (removed a dead ``if False:`` db.connect_to_db block that referenced commented-out constructor params db_name/db_host/...; it never executed and the names were
+        # undefined -- surfaced by the star-import removal.)
 
     def create_study(self, task_id: str, stydy_type: str = "ml_estimator_hyperparameters"):
-        """STUB / no-op. Study persistence is not implemented; this method intentionally does nothing and
-        returns None. It exists as an extension point for a future persistence backend. Callers must not rely
-        on any study being created or stored."""
+        """STUB / no-op. Study persistence is not implemented; this method intentionally does nothing and returns None. It exists as an extension point for a future
+        persistence backend. Callers must not rely on any study being created or stored."""
         logger.warning("ParamsOptimizer.create_study is a no-op stub; no study was persisted for task_id=%s.", task_id)
         return None
 
@@ -681,21 +649,16 @@ class ParamsOptimizer:
     ):
         """Suggest ``n`` hyperparameter candidates, either uniformly at random or scored/reweighted by a fitted ML surrogate.
 
-        With ``sampler='random'``, simply returns ``n`` valid candidates from ``generate_valid_candidates``.
-        With ``sampler='ml'`` (default): loads historical trials for ``experiment_name``/``objective_name``; if
-        there are none, falls back to random. Otherwise, up to ``max_attempts`` times, it draws a much larger
-        pool of valid candidates (``max(n * search_space_multiplier, search_space_minsize)``), and if there are
-        enough historical trials (``>= min_samples_for_ml``), scores that pool with a fitted CatBoost surrogate
-        (``get_model``) turning predictions into sampling weights (``objective_to_sampling_weights`` +
-        ``normalize_probs``) - biased toward ``minimize``, and optionally zeroing out candidates not predicted
-        to improve on the observed band by at least ``improving_by_atleast``. When ``favor_unexplored`` is set,
-        ``favorize_unexplored`` further boosts weight on candidates touching yet-unseen categorical values.
-        Finally samples ``n`` candidates from the pool without replacement according to the resulting
-        probabilities. Raises ``ValueError`` if ``sampler`` is not ``'random'`` or ``'ml'``.
+        With ``sampler='random'``, simply returns ``n`` valid candidates from ``generate_valid_candidates``. With ``sampler='ml'`` (default): loads historical trials
+        for ``experiment_name``/``objective_name``; if there are none, falls back to random. Otherwise, up to ``max_attempts`` times, it draws a much larger pool of
+        valid candidates (``max(n * search_space_multiplier, search_space_minsize)``), and if there are enough historical trials (``>= min_samples_for_ml``), scores
+        that pool with a fitted CatBoost surrogate (``get_model``) turning predictions into sampling weights (``objective_to_sampling_weights`` + ``normalize_probs``) -
+        biased toward ``minimize``, and optionally zeroing out candidates not predicted to improve on the observed band by at least ``improving_by_atleast``. When
+        ``favor_unexplored`` is set, ``favorize_unexplored`` further boosts weight on candidates touching yet-unseen categorical values. Finally samples ``n``
+        candidates from the pool without replacement according to the resulting probabilities. Raises ``ValueError`` if ``sampler`` is not ``'random'`` or ``'ml'``.
         """
 
-        # assert -> ValueError. Pre-fix typo
-        # silently skipped both branches under -O.
+        # assert -> ValueError. Pre-fix typo silently skipped both branches under -O.
         if sampler not in ("random", "ml"):
             raise ValueError(f"sampler must be 'random' or 'ml'; got {sampler!r}.")
 
@@ -793,8 +756,7 @@ class ParamsOptimizer:
             return candidates[:n]
 
     def report_trial_results(self, objectives: dict):
-        """STUB / no-op. Result persistence is NOT implemented: the passed ``objectives`` are silently dropped.
-        This method exists as an extension point for a future persistence backend; do not rely on it to store
-        anything. A warning is emitted so callers notice the results are not being saved."""
+        """STUB / no-op. Result persistence is NOT implemented: the passed ``objectives`` are silently dropped. This method exists as an extension point for a future
+        persistence backend; do not rely on it to store anything. A warning is emitted so callers notice the results are not being saved."""
         logger.warning("ParamsOptimizer.report_trial_results is a no-op stub; %d objective(s) were NOT persisted.", len(objectives) if objectives else 0)
         return None

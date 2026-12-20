@@ -74,8 +74,7 @@ def compute_per_class_spectral_attention(
 
     Output: ``2 * n_eigvecs_per_class`` columns — half for positive-class subgraph eigvecs, half for negative-class subgraph eigvecs.
 
-    Mode A: per fold, refit class subsets on train-fold; project val-fold rows via Nyström.
-    Mode B: fit once on full X_train; project X_query via Nyström.
+    Mode A: per fold, refit class subsets on train-fold; project val-fold rows via Nyström. Mode B: fit once on full X_train; project X_query via Nyström.
     """
     seed = require_seed(seed)
     validate_numeric_input(X_train, name="X_train", allow_fp16=False)

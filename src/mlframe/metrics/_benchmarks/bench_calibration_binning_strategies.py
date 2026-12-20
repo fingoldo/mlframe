@@ -13,12 +13,9 @@ Conclusion (this host, n=2_000_000, nbins=10, warm numba; 20-call mean):
   - uniform   ~7.7-8.5 ms / call  (single O(n) pass: 3 accumulators incl. pred_sum)
   - quantile  ~79-81 ms / call    (np.quantile O(n log n) partition dominates + 1 njit pass)
   - auto      ~10 ms on balanced (-> uniform), ~77 ms on rare-event (-> quantile)
-  cProfile shows the uniform path is entirely inside the compiled numba kernel
-  (near-zero Python frames). The INV-3 pred_sum accumulator is one extra float add
-  per sample -- no measurable change vs the pre-change ~8 ms; the kernel stays
-  njit-fast, NO ACTIONABLE SPEEDUP. Quantile's ~10x cost is the inherent sort for
-  equal-population edges; it is selected only for rare-event data where uniform
-  collapses to <=2 bins, so the cost is paid solely when it buys a readable diagram
+  cProfile shows the uniform path is entirely inside the compiled numba kernel (near-zero Python frames). The INV-3 pred_sum accumulator is one extra float add
+  per sample -- no measurable change vs the pre-change ~8 ms; the kernel stays njit-fast, NO ACTIONABLE SPEEDUP. Quantile's ~10x cost is the inherent sort for
+  equal-population edges; it is selected only for rare-event data where uniform collapses to <=2 bins, so the cost is paid solely when it buys a readable diagram
   (and only once per per-class report, not in the ICE / early-stopping hot loop).
 """
 from __future__ import annotations

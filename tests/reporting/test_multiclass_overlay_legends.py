@@ -1,10 +1,9 @@
 """A per-class overlay legend must not need most of the panel.
 
-Each entry carries a class name AND its metric with a confidence interval; at twelve real class names that
-is fourteen rows of ~45 characters, wide enough to cover the region where the curves separate. The width is
-attacked at the source -- the class name is shortened, keeping the tail that distinguishes generated names
--- rather than by pushing the legend outside the axes: measured on a twelve-class figure, moving these three
-legends out shrank every panel to about a third of its row, which trades one unreadable chart for another.
+Each entry carries a class name AND its metric with a confidence interval; at twelve real class names that is fourteen rows of ~45 characters, wide enough to
+cover the region where the curves separate. The width is attacked at the source -- the class name is shortened, keeping the tail that distinguishes generated
+names -- rather than by pushing the legend outside the axes: measured on a twelve-class figure, moving these three legends out shrank every panel to about a
+third of its row, which trades one unreadable chart for another.
 """
 
 from __future__ import annotations
@@ -61,8 +60,7 @@ def test_the_shortened_name_keeps_the_part_that_distinguishes_it():
 def test_a_crowded_legend_is_split_into_columns():
     """Fourteen rows at 8pt is taller than most panels; two columns halves that."""
     crowded = [p for p in _labelled_panels(_figure()) if len(p.series_labels) > 10]
-    # The precondition is asserted, not assumed: a fixture that stops producing a crowded panel would
-    # otherwise leave this test passing while checking nothing at all.
+    # The precondition is asserted, not assumed: a fixture that stops producing a crowded panel would otherwise leave this test passing while checking nothing at all.
     assert crowded, "the fixture no longer builds a panel with more than ten legend entries"
     for panel in crowded:
         assert getattr(panel, "legend_ncol", 1) == 2, f"{panel.title!r} has {len(panel.series_labels)} entries in one column"

@@ -1,9 +1,8 @@
 """Regression: an mlp-only suite run with inf/nan injected must TRAIN, not crash.
 
-The fuzz combo enumerator previously canonicalised ``inject_inf_nan=True`` -> ``False`` for the mlp-only model subset,
-claiming the value always hit the fit-entry ``_validate_no_nan_inf`` raise. That canon was a prohibited
-"collapse-because-it-crashes" rule (CLAUDE.md). In fact the suite's default SimpleImputer + inf_to_nan step clean the
-frame before the MLP fit, so the combo trains fine. This test pins that behaviour so the canon stays retired.
+The fuzz combo enumerator previously canonicalised ``inject_inf_nan=True`` -> ``False`` for the mlp-only model subset, claiming the value always hit the
+fit-entry ``_validate_no_nan_inf`` raise. That canon was a prohibited "collapse-because-it-crashes" rule (CLAUDE.md). In fact the suite's default
+SimpleImputer + inf_to_nan step clean the frame before the MLP fit, so the combo trains fine. This test pins that behaviour so the canon stays retired.
 """
 
 import pytest

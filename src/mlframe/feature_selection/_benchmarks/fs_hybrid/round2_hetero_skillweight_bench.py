@@ -1,11 +1,10 @@
 """Round-2 BorutaShap R2b-4: CV-skill-weighted hetero_vote vs equal-weight vs single-fit Boruta.
 
-hetero_vote's measured deficit (R2b-1) is RECALL: a panel member blind to a feature's functional form (linear on
-monotone-nonlinear signal) casts a full-weight NO vote and sinks features the informative members confirm
-(monotone sd1 collapsed hetero to base 3/8). R2b-4 weights each member's vote by its above-chance CV skill so a
-structurally-blind member is downweighted. This benches whether skill-weighting recovers the lost recall / AUC
-across the full bed (the monotone + weakmix cells are the discriminating ones). If it closes the gap to Boruta it
-becomes the hetero default; if not, hetero stays the equal-weight precision tool and Boruta stays the AUC default.
+hetero_vote's measured deficit (R2b-1) is RECALL: a panel member blind to a feature's functional form (linear on monotone-nonlinear signal) casts a full-weight
+NO vote and sinks features the informative members confirm (monotone sd1 collapsed hetero to base 3/8). R2b-4 weights each member's vote by its above-chance CV
+skill so a structurally-blind member is downweighted. This benches whether skill-weighting recovers the lost recall / AUC across the full bed (the monotone +
+weakmix cells are the discriminating ones). If it closes the gap to Boruta it becomes the hetero default; if not, hetero stays the equal-weight precision tool
+and Boruta stays the AUC default.
 """
 from __future__ import annotations
 from typing import Any

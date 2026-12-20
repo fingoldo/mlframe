@@ -2,14 +2,12 @@
 
 Two production sites where a configured guard silently no-opped:
 
-`apply_base_leakage_guard` indexes `time_ordering` by the training indices, and returned the candidates
-untouched when the ordering was shorter than those indices reach. The caller had asked for the guard via
-`config.detect_base_leakage`, so its inability to run is information they need -- otherwise same-time
+`apply_base_leakage_guard` indexes `time_ordering` by the training indices, and returned the candidates untouched when the ordering was shorter than those
+indices reach. The caller had asked for the guard via `config.detect_base_leakage`, so its inability to run is information they need -- otherwise same-time
 re-encodings of `y` enter discovery as bases with nothing in the log to explain it.
 
-`fit_missing_indicator_imputation` excludes `group_col` from the columns it imputes. When the auto-derived
-column list contained only that column, the exclusion emptied it and the fit loop did no work, returning an
-identity state to a caller who asked for imputation.
+`fit_missing_indicator_imputation` excludes `group_col` from the columns it imputes. When the auto-derived column list contained only that column, the exclusion
+emptied it and the fit loop did no work, returning an identity state to a caller who asked for imputation.
 """
 
 from __future__ import annotations
@@ -24,10 +22,9 @@ import pytest
 class _Discovery:
     """Stand-in for the discovery object the single production caller passes as ``self``.
 
-    ``None`` was passed here originally, which the guard cannot accept: it records
-    ``_base_leakage_guard_ran_`` on the discovery object BEFORE the early return, precisely so "ran and
-    found nothing" stays distinguishable from "never ran". Passing ``None`` asserted against a contract the
-    only caller never exercises, and setting an attribute on it raises.
+    ``None`` was passed here originally, which the guard cannot accept: it records ``_base_leakage_guard_ran_`` on the discovery object BEFORE the early return,
+    precisely so "ran and found nothing" stays distinguishable from "never ran". Passing ``None`` asserted against a contract the only caller never exercises, and
+    setting an attribute on it raises.
     """
 
 

@@ -1,9 +1,7 @@
 """C7 (F-32): PLR numerical-feature embedding for tabular MLPs.
 
-Per Holzmuller 2024 (RealMLP-TD) the single biggest tabular MLP
-ablation lift came from periodic numerical embeddings:
-  +20.6% R^2 on regression aggregate
-  +2.3% accuracy on classification aggregate
+Per Holzmuller 2024 (RealMLP-TD) the single biggest tabular MLP ablation lift came from periodic numerical embeddings:
+  +20.6% R^2 on regression aggregate +2.3% accuracy on classification aggregate
 """
 
 from __future__ import annotations
@@ -37,8 +35,7 @@ def test_plr_embedding_output_shape():
 
 
 def test_plr_embedding_no_include_raw_shape():
-    """include_raw=False removes the raw scalar from the per-feature
-    input but output shape is unchanged (proj still maps to embed_dim)."""
+    """include_raw=False removes the raw scalar from the per-feature input but output shape is unchanged (proj still maps to embed_dim)."""
     emb = PeriodicLinearEmbedding(in_features=4, embed_dim=6, n_frequencies=8, include_raw=False)
     x = torch.randn(16, 4)
     out = emb(x)
@@ -46,8 +43,7 @@ def test_plr_embedding_no_include_raw_shape():
 
 
 def test_plr_embedding_gradients_flow():
-    """Backward through the embedding must produce nonzero gradients
-    on the coeffs (frequencies) and proj weights."""
+    """Backward through the embedding must produce nonzero gradients on the coeffs (frequencies) and proj weights."""
     emb = PeriodicLinearEmbedding(in_features=3, embed_dim=4, n_frequencies=6)
     x = torch.randn(8, 3, requires_grad=False)
     out = emb(x)
@@ -65,9 +61,7 @@ def test_plr_embedding_rejects_non_2d_input():
 
 
 def test_generate_mlp_with_plr_embedding_constructs():
-    """generate_mlp(numerical_embedding='plr') prepends PLR + uses
-    embedded dim for downstream layers. example_input_array reflects
-    RAW input shape."""
+    """generate_mlp(numerical_embedding='plr') prepends PLR + uses embedded dim for downstream layers. example_input_array reflects RAW input shape."""
     net = generate_mlp(
         num_features=4,
         num_classes=1,
@@ -104,21 +98,17 @@ def test_generate_mlp_plr_unknown_type_raises():
 
 
 def test_plr_embedded_mlp_beats_vanilla_on_periodic_target():
-    """Biz-value sanity: on a NONLINEAR sinusoidal target the PLR
-    embedding should HELP — that's the regime it was designed for.
+    """Biz-value sanity: on a NONLINEAR sinusoidal target the PLR embedding should HELP — that's the regime it was designed for.
 
     Target: y = sin(2*pi*x_0) + 0.5*cos(4*pi*x_1) + 0.3*x_2 + eps
-    Vanilla ReLU MLP struggles to represent the sin/cos basis from
-    scratch; the PLR embedding hands it sin/cos features directly.
+    Vanilla ReLU MLP struggles to represent the sin/cos basis from scratch; the PLR embedding hands it sin/cos features directly.
 
     Asserts:
       * PLR-MLP reaches R^2 > 0.5 (non-trivial fit on periodic target).
       * PLR-MLP R^2 > vanilla MLP R^2 - 0.05 (PLR is at least no worse).
 
-    The "much-better" gap is dataset-specific (RealMLP-TD measured
-    +20.6% AGGREGATE across many tabular datasets, not on a single
-    synthetic); a strict "PLR >> vanilla" assertion would be flaky on
-    one toy problem. The relaxed gate ensures PLR doesn't regress.
+    The "much-better" gap is dataset-specific (RealMLP-TD measured +20.6% AGGREGATE across many tabular datasets, not on a single synthetic); a strict "PLR >>
+    vanilla" assertion would be flaky on one toy problem. The relaxed gate ensures PLR doesn't regress.
     """
     rng = np.random.default_rng(0)
     n, d = 500, 5

@@ -1,10 +1,8 @@
 """biz_value test for ``signal.hull_moving_average`` (``hull_moving_average``, ``hull_ma_deviation``).
 
-The win (9th_g-research-crypto-forecasting.md): a plain SMA lags a sharp trend change by roughly half its
-window length; the Hull MA construction cancels most of that lag while still smoothing noise. This test
-confirms Hull MA tracks a step-change trend (a sudden regime shift) with materially lower lag error than a
-plain SMA of the same window, and that the deviation feature (value - HullMA) correctly identifies the
-regime-shift point sooner.
+The win (9th_g-research-crypto-forecasting.md): a plain SMA lags a sharp trend change by roughly half its window length; the Hull MA construction cancels most
+of that lag while still smoothing noise. This test confirms Hull MA tracks a step-change trend (a sudden regime shift) with materially lower lag error than a
+plain SMA of the same window, and that the deviation feature (value - HullMA) correctly identifies the regime-shift point sooner.
 """
 
 from __future__ import annotations
@@ -78,17 +76,15 @@ def test_hull_moving_average_nan_prefix_length():
 
 
 def test_hull_moving_average_zero_window_raises_clear_valueerror():
-    """CORE_INFRA_MISC-1: window=0 must raise a clear ValueError instead of a shape-mismatch crash from
-    Python's arr[:-0] == arr[:0] trap inside _sma_from_cumsum."""
+    """CORE_INFRA_MISC-1: window=0 must raise a clear ValueError instead of a shape-mismatch crash from Python's arr[:-0] == arr[:0] trap inside _sma_from_cumsum."""
     x = np.arange(20, dtype=np.float64)
     with pytest.raises(ValueError, match="window"):
         hull_moving_average(x, window=0)
 
 
 def test_hull_moving_average_multi_matches_single_window_calls_bit_identical():
-    """``hull_moving_average_multi`` shares the fast/slow-SMA cumsum across windows internally -- verify
-    that restructuring didn't change a single bit of the per-window result vs the original single-window
-    entry point."""
+    """``hull_moving_average_multi`` shares the fast/slow-SMA cumsum across windows internally -- verify that restructuring didn't change a single bit of the
+    per-window result vs the original single-window entry point."""
     rng = np.random.default_rng(2)
     x = np.cumsum(rng.normal(size=300)) + 100
     windows = [7, 15, 32, 50]
@@ -107,14 +103,11 @@ def _sign_flip_count(signal: np.ndarray, region: np.ndarray, valid: np.ndarray) 
 
 
 def test_biz_val_hull_moving_average_multi_crossover_beats_single_window_signal():
-    """Real usage: a fast/slow Hull MA pair computed together (``hull_moving_average_multi``) drives a
-    crossover regime signal (``sign(hma_fast - hma_slow)``) -- the standard fast/slow-MA-pair trend
-    detector. A single-window 'value crosses its own HMA' signal is far noisier: every brief spike pushes
-    the raw value above/below its own (fast-reacting) HMA and flips the signal, even when nothing about the
-    underlying trend changed. The two-window crossover barely reacts to the same brief spikes (both windows
-    absorb them similarly) yet still flips essentially immediately at a REAL, sustained regime shift --
-    fewer false signals with no added detection latency, only obtainable by having both windows available
-    from one call."""
+    """Real usage: a fast/slow Hull MA pair computed together (``hull_moving_average_multi``) drives a crossover regime signal (``sign(hma_fast - hma_slow)``) -- the
+    standard fast/slow-MA-pair trend detector. A single-window 'value crosses its own HMA' signal is far noisier: every brief spike pushes the raw value above/below
+    its own (fast-reacting) HMA and flips the signal, even when nothing about the underlying trend changed. The two-window crossover barely reacts to the same brief
+    spikes (both windows absorb them similarly) yet still flips essentially immediately at a REAL, sustained regime shift -- fewer false signals with no added
+    detection latency, only obtainable by having both windows available from one call."""
     n, change_point = 300, 150
     fast_window, slow_window = 8, 45
     rng = np.random.default_rng(3)

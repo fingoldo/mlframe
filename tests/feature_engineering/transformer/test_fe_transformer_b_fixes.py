@@ -1,15 +1,12 @@
 """Regression tests for audits/full_audit_2026-07-21/fe_transformer_b.md findings F1-F22, F25.
 
-F18 (class_conditional_anchor.py) already logs a warning before its degenerate-fold skip (the
-audit's own note: a lower-severity variant of F3-F8, kept for completeness of the pattern sweep,
-not because it was undocumented) -- no code change needed.
+F18 (class_conditional_anchor.py) already logs a warning before its degenerate-fold skip (the audit's own note: a lower-severity variant of F3-F8, kept for
+completeness of the pattern sweep, not because it was undocumented) -- no code change needed.
 
-F23/F24 (cross-file dedup: _softmax/_topk_within_subset, _K_SCALES/_slice/_kth_nearest_dists),
-F26-F28 (perf: per-row loops in local_classifier.py/cluster_smote.py/cutmix.py/persistence_diagram.py),
-and PR2 (systematic <2-unique-y guards across 12 MORE files beyond quantile_spread_fan.py, which F16
-already covers with a concrete crash mechanism) are large architectural/perf asks with no reported
-bug for the other files -- assessed and deferred, documented here only (no code to cite a "won't fix"
-comment against).
+F23/F24 (cross-file dedup: _softmax/_topk_within_subset, _K_SCALES/_slice/_kth_nearest_dists), F26-F28 (perf: per-row loops in
+local_classifier.py/cluster_smote.py/cutmix.py/persistence_diagram.py), and PR2 (systematic <2-unique-y guards across 12 MORE files beyond
+quantile_spread_fan.py, which F16 already covers with a concrete crash mechanism) are large architectural/perf asks with no reported bug for the other files --
+assessed and deferred, documented here only (no code to cite a "won't fix" comment against).
 """
 
 from __future__ import annotations
@@ -24,13 +21,10 @@ import pytest
 def _suppress_noisy_logging_during_this_module():
     """Suppress WARNING-and-below logging while this module's tests run, then restore.
 
-    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching
-    ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a process-wide, manager-level
-    override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the
-    rest of this pytest-xdist worker's lifetime, silently swallowing every later test's
-    ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own
-    handler/level setup -- see the identical fix + incident writeup in
-    test_x_ml_correctness_meta_fixes.py.
+    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a
+    process-wide, manager-level override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the rest of this pytest-xdist worker's
+    lifetime, silently swallowing every later test's ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own handler/level setup -- see
+    the identical fix + incident writeup in test_x_ml_correctness_meta_fixes.py.
     """
     logging.disable(logging.CRITICAL)
     yield
@@ -306,12 +300,10 @@ def test_f15_mdl_binning_honours_explicit_binary_task_for_nonstandard_labels():
     assert out_binary.shape[0] == 20
     assert np.isfinite(out_binary.to_numpy()).all()
 
-    # task="binary" must map the caller's label CODES to {0,1} class indices, not use them as
-    # indices directly -- the {0,1}-relabelled target carries the identical partition, so the
-    # binning result must be identical regardless of which two raw values encode the classes.
-    # Regression for a real bug: y_t.astype(np.int32) fed {1,2}-coded labels straight into a
-    # fixed-size (n_classes=2,) count array as an index, silently overrunning it under real JIT
-    # (no bounds check) and raising IndexError only with NUMBA_DISABLE_JIT=1.
+    # task="binary" must map the caller's label CODES to {0,1} class indices, not use them as indices directly -- the {0,1}-relabelled target carries the identical
+    # partition, so the binning result must be identical regardless of which two raw values encode the classes. Regression for a real bug: y_t.astype(np.int32) fed
+    # {1,2}-coded labels straight into a fixed-size (n_classes=2,) count array as an index, silently overrunning it under real JIT (no bounds check) and raising
+    # IndexError only with NUMBA_DISABLE_JIT=1.
     y_relabelled = np.where(y == 1.0, 0.0, 1.0).astype(np.float32)
     out_relabelled = compute_mdl_binning_pairwise_features(X, y_relabelled, X_query=X[:20], splitter=None, seed=0, task="binary", max_bins_per_feat=4)
     np.testing.assert_array_equal(out_binary.to_numpy(), out_relabelled.to_numpy())
@@ -482,8 +474,8 @@ def test_f20_fisher_weighted_residual_runs_clean_on_tied_residuals():
 
 def test_f29_nn_dist_empty_subset_sentinel_is_documented():
     """F29: the ``nearest=0.0``-for-empty-subset sentinel must stay explicitly documented in
-    ``_nn_dist``'s own docstring (the report's basis for treating this as a documented tradeoff, not a
-    silent one, unlike F3-F8's undocumented zero-sentinels)."""
+    ``_nn_dist``'s own docstring (the report's basis for treating this as a documented tradeoff, not a silent one, unlike F3-F8's undocumented zero-sentinels).
+    """
     import ast
     from pathlib import Path
 
@@ -508,8 +500,7 @@ def test_f25_swap_noise_never_self_assigns():
     n, d = 20, 3
     X = np.arange(n * d, dtype=np.float64).reshape(n, d)  # every cell unique -> self-match is detectable
 
-    # swap_prob=1.0 forces every cell to be a swap candidate, maximizing self-collision probability
-    # for this seed across many repeated calls.
+    # swap_prob=1.0 forces every cell to be a swap candidate, maximizing self-collision probability for this seed across many repeated calls.
     any_self_match = False
     for trial_seed in range(50):
         out = swap_noise_augment(X, swap_prob=1.0, rng=np.random.default_rng(trial_seed))

@@ -1,10 +1,9 @@
 """biz_val: ``lambda_stab`` makes revalidation prefer a STABLE subset over an unstable lower-mean one.
 
-The honest re-validation winner is chosen by ``stable_score = mean(honest_loss) + lambda_stab * std``
-across the per-candidate seed retrains. With ``lambda_stab=0`` the pick is mean-only, so a candidate
-whose mean is marginally lower but whose loss swings wildly across seeds (high variance => unreliable
-on unseen folds) wins. A positive ``lambda_stab`` penalises that variance and instead selects the
-candidate whose loss is consistently low across seeds -- the one that generalises predictably.
+The honest re-validation winner is chosen by ``stable_score = mean(honest_loss) + lambda_stab * std`` across the per-candidate seed retrains. With
+``lambda_stab=0`` the pick is mean-only, so a candidate whose mean is marginally lower but whose loss swings wildly across seeds (high variance => unreliable on
+unseen folds) wins. A positive ``lambda_stab`` penalises that variance and instead selects the candidate whose loss is consistently low across seeds -- the one
+that generalises predictably.
 
 This pins the decision kernel ``_winner_from_per_candidate`` directly (deterministic, no model fit):
 an unstable candidate with the lower MEAN but high std vs a stable candidate with a slightly higher

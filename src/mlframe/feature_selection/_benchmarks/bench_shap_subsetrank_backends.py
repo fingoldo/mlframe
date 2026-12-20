@@ -5,16 +5,13 @@ Run isolated (the dev box native-segfaults importing cupy under contention in th
     CUDA_VISIBLE_DEVICES="" MLFRAME_NO_CUDA_AUTOCONFIG=1 MLFRAME_KEEP_BROKEN_CUPY=1 \
         python -m mlframe.feature_selection._benchmarks.bench_shap_subsetrank_backends
 
-Measures, across subset count, the three subset-rank backends -- incremental CPU njit
-(``brute_force_top_n``, the production default), naive per-subset CPU njit reference
-(``brute_force_top_n_cpu_ref``, the GPU-mirror oracle), and the cupy RawKernel (``brute_force_top_n_gpu``)
--- and asserts the selected-subset SET is bit-identical across all three. Writes the table to
-``_results/shap_subsetrank_backends.json``.
+Measures, across subset count, the three subset-rank backends -- incremental CPU njit (``brute_force_top_n``, the production default), naive per-subset CPU njit
+reference (``brute_force_top_n_cpu_ref``, the GPU-mirror oracle), and the cupy RawKernel (``brute_force_top_n_gpu``) -- and asserts the selected-subset SET is
+bit-identical across all three. Writes the table to ``_results/shap_subsetrank_backends.json``.
 
 DECISION (this host): GPU wins 1.04-1.96x and is bit-identical, but the host segfaults importing cupy
-under contention, so the dispatcher DEFAULTS TO CPU and the GPU route stays opt-in (``prefer_gpu=True``)
-until a stable host tunes its crossover into the kernel_tuning_cache. The win is real + hardware-relative
--- kept, not deleted (REJECTED != DELETED).
+under contention, so the dispatcher DEFAULTS TO CPU and the GPU route stays opt-in (``prefer_gpu=True``) until a stable host tunes its crossover into the
+kernel_tuning_cache. The win is real + hardware-relative -- kept, not deleted (REJECTED != DELETED).
 """
 
 from __future__ import annotations

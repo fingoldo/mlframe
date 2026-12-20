@@ -1,8 +1,6 @@
-"""Business-value tests for the closed-form adaptive-nbins strategies (sturges / freedman_diaconis
-/ knuth): each must actually RESOLVE genuine structure at a known number of natural clusters, not
-just "not crash" on synthetic data (``assert res is not None`` style checks would have missed the
-silent-degenerate-fallback bug class documented in
-``tests/feature_selection/fe/adaptive/test_adaptive_nbins_degenerate_fallback.py``).
+"""Business-value tests for the closed-form adaptive-nbins strategies (sturges / freedman_diaconis / knuth): each must actually RESOLVE genuine structure at a
+known number of natural clusters, not just "not crash" on synthetic data (``assert res is not None`` style checks would have missed the
+silent-degenerate-fallback bug class documented in ``tests/feature_selection/fe/adaptive/test_adaptive_nbins_degenerate_fallback.py``).
 """
 
 from __future__ import annotations
@@ -35,9 +33,8 @@ def _four_cluster_data(seed: int):
 
 @pytest.mark.parametrize("name,fn", [("sturges", edges_sturges), ("freedman_diaconis", edges_freedman_diaconis), ("knuth", edges_knuth)])
 def test_biz_val_adaptive_nbins_resolves_four_natural_clusters(name, fn):
-    """Threshold set ~10% below the measured MI (~1.374-1.385 nats across all three methods,
-    seed 0) and ~ln(4)=1.386 theoretical max -- a method that under-bins (merges clusters) or
-    silently collapses (the MDLP-class bug) would score far below this."""
+    """Threshold set ~10% below the measured MI (~1.374-1.385 nats across all three methods, seed 0) and ~ln(4)=1.386 theoretical max -- a method that under-bins
+    (merges clusters) or silently collapses (the MDLP-class bug) would score far below this."""
     x, y = _four_cluster_data(seed=0)
     edges = fn(x)
     assert edges.size > 0, f"{name}: 4-cluster column silently produced ZERO edges"
@@ -49,9 +46,8 @@ def test_biz_val_adaptive_nbins_resolves_four_natural_clusters(name, fn):
 
 @pytest.mark.parametrize("name,fn", [("sturges", edges_sturges), ("freedman_diaconis", edges_freedman_diaconis), ("knuth", edges_knuth)])
 def test_biz_val_adaptive_nbins_no_signal_stays_low(name, fn):
-    """Counterpart to the cluster-resolution test: pure noise (x independent of y) must score
-    NEAR zero MI after Miller-Madow correction -- confirms the above isn't just "MI is always
-    high regardless of binning", it's genuinely conditional on real structure."""
+    """Counterpart to the cluster-resolution test: pure noise (x independent of y) must score NEAR zero MI after Miller-Madow correction -- confirms the above isn't
+    just "MI is always high regardless of binning", it's genuinely conditional on real structure."""
     rng = np.random.default_rng(1)
     n = 20000
     x = rng.standard_normal(n)

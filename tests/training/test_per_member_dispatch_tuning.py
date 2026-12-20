@@ -1,8 +1,7 @@
 """Unit tests for the HW-calibrated numpy-vs-numba dispatch of _per_member_mae_std
 and its auto-tune-on-first-miss sweep (mlframe.models.ensembling.per_member_tuning).
 
-Cache I/O is isolated to a tmp dir via PYUTILZ_KERNEL_CACHE_DIR so these never
-touch the real ~/.pyutilz cache.
+Cache I/O is isolated to a tmp dir via PYUTILZ_KERNEL_CACHE_DIR so these never touch the real ~/.pyutilz cache.
 """
 
 import numpy as np
@@ -11,27 +10,21 @@ import pytest
 from mlframe.models.ensembling import base as eb
 from mlframe.models.ensembling import per_member_tuning as pmt
 
-# Pinned to the same xdist worker as tests/feature_selection/test_gen_default_tuning.py's
-# register_default_cache tests (2026-08-21): this file's autotune-on-miss sweep
-# (MLFRAME_PER_MEMBER_AUTOTUNE=1) can spawn a background daemon thread
-# (KernelTuningCache._spawn_async_sweep) that outlives its own test and touches pyutilz's
-# process-global _TUNED_THIS_PROCESS/_tuned_guard_lock state -- a plausible source of the
-# unreproduced-locally CI-only race in test_register_default_cache_loads_and_local_miss_returns_default
-# (reproduced once locally under a wide -n 4 tests/feature_selection/ run, never isolated to a
-# specific interacting file). Forcing both files onto one worker removes any chance of that
-# thread still running when the OTHER file's local-miss assertion executes, regardless of the
-# exact mechanism -- same rationale as test_gen_default_tuning.py's existing xdist_group use.
+# Pinned to the same xdist worker as tests/feature_selection/test_gen_default_tuning.py's register_default_cache tests (2026-08-21): this file's autotune-on-miss
+# sweep (MLFRAME_PER_MEMBER_AUTOTUNE=1) can spawn a background daemon thread (KernelTuningCache._spawn_async_sweep) that outlives its own test and touches
+# pyutilz's process-global _TUNED_THIS_PROCESS/_tuned_guard_lock state -- a plausible source of the unreproduced-locally CI-only race in
+# test_register_default_cache_loads_and_local_miss_returns_default (reproduced once locally under a wide -n 4 tests/feature_selection/ run, never isolated to a
+# specific interacting file). Forcing both files onto one worker removes any chance of that thread still running when the OTHER file's local-miss assertion
+# executes, regardless of the exact mechanism -- same rationale as test_gen_default_tuning.py's existing xdist_group use.
 pytestmark = pytest.mark.xdist_group(name="kernel_tuning_default_cache")
 
 
 def _clear_backend_memo() -> None:
     """Drop the backend verdict memo between cases.
 
-    The memo used to sit on ``_per_member_use_numba`` itself, so clearing it meant calling
-    ``cache_clear`` on that function. It was moved down onto ``_per_member_backend_cached`` to fix a real
-    latching bug -- the env vars are part of the cache key now, so an override stops being frozen by
-    whichever value happened to be set at the first call for a shape. These tests flip exactly those env
-    vars, so they have to clear the memo that actually holds the verdict.
+    The memo used to sit on ``_per_member_use_numba`` itself, so clearing it meant calling ``cache_clear`` on that function. It was moved down onto
+    ``_per_member_backend_cached`` to fix a real latching bug -- the env vars are part of the cache key now, so an override stops being frozen by whichever value
+    happened to be set at the first call for a shape. These tests flip exactly those env vars, so they have to clear the memo that actually holds the verdict.
     """
     from mlframe.models.ensembling.member_metrics import _per_member_backend_cached
 
@@ -100,9 +93,8 @@ def test_ensure_tuning_populates_cache_and_dispatch_reads_it():
     """Ensure tuning populates cache and dispatch reads it."""
     from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
 
-    # ensure_per_member_tuning has no observed_groups param -- run_per_member_sweep fixes n_groups at the
-    # internal _SWEEP_K constant (see its docstring: "not swept; the crossover is dominated by
-    # elements_per_member"), so there is nothing for a caller to pass here.
+    # ensure_per_member_tuning has no observed_groups param -- run_per_member_sweep fixes n_groups at the internal _SWEEP_K constant (see its docstring: "not swept;
+    # the crossover is dominated by elements_per_member"), so there is nothing for a caller to pass here.
     pmt.ensure_per_member_tuning(force=True, observed_elements=50_000, repeats=5)
     assert KernelTuningCache().has(pmt._PER_MEMBER_KERNEL_NAME)
     # dispatch now reads the persisted region (autotune already ran this process)

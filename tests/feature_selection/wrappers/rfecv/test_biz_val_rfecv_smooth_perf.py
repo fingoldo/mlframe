@@ -2,10 +2,9 @@
 
 Two locked facts (measured by ``_benchmarks/fs_hybrid/round5_smooth_perf_bench.py``):
 
-1. Under the PRODUCTION default rule ``auto`` (-> ``one_se_max``) with ``feature_cost=0``, ``smooth_perf`` is INERT: the
-   1-SE band is built off the RAW ``cv_mean_perf``, so smoothing only touches ``base_perf`` (used for the plot alone) and
-   the selected N is bit-identical for every ``smooth_perf``. This pins WHY the production default 0 is safe -- a future
-   refactor that accidentally routes smoothed values into the band would change the pick and fail this test.
+1. Under the PRODUCTION default rule ``auto`` (-> ``one_se_max``) with ``feature_cost=0``, ``smooth_perf`` is INERT: the 1-SE band is built off the RAW
+   ``cv_mean_perf``, so smoothing only touches ``base_perf`` (used for the plot alone) and the selected N is bit-identical for every ``smooth_perf``. This pins WHY
+   the production default 0 is safe -- a future refactor that accidentally routes smoothed values into the band would change the pick and fail this test.
 2. Under ``rule='argmax'`` smoothing DENOISES the curve argmax reads, a clean honest-score win on a sharp-peak curve. Pins
    the tunable pairing so removing ``smooth_perf`` can't silently kill it.
 

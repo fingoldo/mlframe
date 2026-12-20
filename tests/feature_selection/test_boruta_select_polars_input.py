@@ -1,8 +1,7 @@
 """Regression test: ``boruta_select`` crashed on polars.DataFrame input.
 
-``hasattr(X, "columns")`` also matches ``polars.DataFrame`` (which has no ``.reset_index()`` and isn't
-accepted by ``pd.concat``), so the pandas-only shadow-construction branch raised
-``AttributeError: 'DataFrame' object has no attribute 'reset_index'`` for any polars caller.
+``hasattr(X, "columns")`` also matches ``polars.DataFrame`` (which has no ``.reset_index()`` and isn't accepted by ``pd.concat``), so the pandas-only
+shadow-construction branch raised ``AttributeError: 'DataFrame' object has no attribute 'reset_index'`` for any polars caller.
 """
 
 from __future__ import annotations

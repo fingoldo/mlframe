@@ -1,10 +1,7 @@
-"""Edge-case audit P1 extra: collinearity behaviour (C15-C17) and
-no-signal robustness (D19-D21).
+"""Edge-case audit P1 extra: collinearity behaviour (C15-C17) and no-signal robustness (D19-D21).
 
-These are mostly behavioural tests - assertions about HOW the selector
-handles pathological inputs that don't crash but could produce
-nonsensical output. They lock the current contract so future refactors
-don't silently degrade quality on these patterns.
+These are mostly behavioural tests - assertions about HOW the selector handles pathological inputs that don't crash but could produce nonsensical output. They
+lock the current contract so future refactors don't silently degrade quality on these patterns.
 """
 
 from __future__ import annotations
@@ -19,8 +16,7 @@ from mlframe.feature_selection.wrappers import RFECV
 
 # ----------------------------------------------------------------------------
 # C15: 100 collinear copies + 1 noise
-# Contract: dedup at fit entry (B6) drops 99 of the 100 copies; selector
-# then has 1 informative signal vs 1 noise to choose from.
+# Contract: dedup at fit entry (B6) drops 99 of the 100 copies; selector then has 1 informative signal vs 1 noise to choose from.
 # ----------------------------------------------------------------------------
 class TestC15_ManyCollinearCopies:
     """Groups tests covering TestC15_ManyCollinearCopies."""
@@ -51,8 +47,7 @@ class TestC15_ManyCollinearCopies:
 
 # ----------------------------------------------------------------------------
 # C16: block-diagonal correlation (5 groups of 10 features each)
-# Contract: voting-based ranking should pick at least one representative
-# from each strongly-informative block.
+# Contract: voting-based ranking should pick at least one representative from each strongly-informative block.
 # ----------------------------------------------------------------------------
 class TestC16_BlockDiagonal:
     """Groups tests covering TestC16_BlockDiagonal."""
@@ -88,8 +83,7 @@ class TestC16_BlockDiagonal:
 
 # ----------------------------------------------------------------------------
 # C17: nested redundancy (f0 = f1 + f2 + f3)
-# Contract: at most 3 of the 4 nested-redundant features in support_
-# (not all 4, since f0 is fully determined by the others).
+# Contract: at most 3 of the 4 nested-redundant features in support_ (not all 4, since f0 is fully determined by the others).
 # ----------------------------------------------------------------------------
 class TestC17_NestedRedundancy:
     """Groups tests covering TestC17_NestedRedundancy."""
@@ -116,18 +110,14 @@ class TestC17_NestedRedundancy:
         rfecv.fit(X, y)
         names = set(rfecv.get_feature_names_out())
         nested = {"f0", "f1", "f2", "f3"} & names
-        # f0 is a perfect linear combo of f1+f2+f3; at most 3 of them can
-        # carry independent information. Soft check: at most 4 selected
-        # (i.e. doesn't blow past). Tightening to "exactly 3" is too
-        # variance-prone for a CI test; this just ensures no pathological
-        # over-selection of the nested set.
+        # f0 is a perfect linear combo of f1+f2+f3; at most 3 of them can carry independent information. Soft check: at most 4 selected (i.e. doesn't blow past).
+        # Tightening to "exactly 3" is too variance-prone for a CI test; this just ensures no pathological over-selection of the nested set.
         assert len(nested) <= 4
 
 
 # ----------------------------------------------------------------------------
 # D19: y = uniform random (no signal anywhere)
-# Contract: selector should pick a small subset (random fluke captures
-# a few features but distribution should be tight).
+# Contract: selector should pick a small subset (random fluke captures a few features but distribution should be tight).
 # ----------------------------------------------------------------------------
 class TestD19_NoSignal:
     """Groups tests covering TestD19_NoSignal."""
@@ -145,9 +135,8 @@ class TestD19_NoSignal:
             leakage_corr_threshold=None,
         )
         rfecv.fit(X, y)
-        # Random labels - we can't predict which features get picked, but
-        # n_features_ shouldn't blow up to ~p (which would indicate the
-        # selector is fooled into thinking ALL features carry signal).
+        # Random labels - we can't predict which features get picked, but n_features_ shouldn't blow up to ~p (which would indicate the selector is fooled into thinking
+        # ALL features carry signal).
         assert (
             rfecv.n_features_ <= 20
         ), f"On no-signal data, selector picked {rfecv.n_features_} of 20 features - upper bound only, but if blown past is suspicious."
@@ -183,8 +172,7 @@ class TestD20_ShuffledTruePredictor:
 
 # ----------------------------------------------------------------------------
 # D21: XOR labels (no marginal signal, only joint)
-# Contract: marginal-correlation methods (LR with linear effects) can't
-# detect XOR; tree-based estimators can.
+# Contract: marginal-correlation methods (LR with linear effects) can't detect XOR; tree-based estimators can.
 # ----------------------------------------------------------------------------
 class TestD21_XORLabels:
     """Groups tests covering TestD21_XORLabels."""
@@ -205,13 +193,11 @@ class TestD21_XORLabels:
         )
         rfecv.fit(X, y)
         names = set(rfecv.get_feature_names_out())
-        # RandomForest CAN detect interactions; both f0 and f1 should be
-        # in the selection.
+        # RandomForest CAN detect interactions; both f0 and f1 should be in the selection.
         assert "f0" in names and "f1" in names, f"RF should find XOR features f0 and f1; got {names}"
 
     def test_linear_estimator_misses_xor(self):
-        """LR with linear effects has zero marginal correlation with XOR
-        labels. Documenting the limitation."""
+        """LR with linear effects has zero marginal correlation with XOR labels. Documenting the limitation."""
         rng = np.random.default_rng(0)
         n = 400
         X = pd.DataFrame(rng.standard_normal((n, 8)), columns=[f"f{i}" for i in range(8)])
@@ -225,8 +211,7 @@ class TestD21_XORLabels:
             leakage_corr_threshold=None,
         )
         rfecv.fit(X, y)
-        # Just ensure no crash; behaviour on XOR with LR is "may or may
-        # not pick f0/f1" since marginal score is chance-level.
+        # Just ensure no crash; behaviour on XOR with LR is "may or may not pick f0/f1" since marginal score is chance-level.
         assert rfecv.n_features_ >= 0
 
 
@@ -248,9 +233,8 @@ class TestB14_NullableIntLeakageDetection:
             }
         )
         y = (X["real_a"] > 0).astype(int).values
-        # Add a leak column with pandas nullable Int8 dtype - PR-7 used
-        # select_dtypes(include="number") which MISSES this dtype; PR-9
-        # uses is_numeric_dtype which catches it.
+        # Add a leak column with pandas nullable Int8 dtype - PR-7 used select_dtypes(include="number") which MISSES this dtype; PR-9 uses is_numeric_dtype which catches
+        # it.
         X["leak_int8"] = pd.array(y, dtype="Int8")
 
         with caplog.at_level(logging.WARNING):

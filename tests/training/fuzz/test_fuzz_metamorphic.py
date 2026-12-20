@@ -1,28 +1,21 @@
 """Metamorphic fuzz tests for ``train_mlframe_models_suite`` (Fix D).
 
-A metamorphic test runs the suite twice under inputs that SHOULD yield
-equivalent results, then asserts equivalence. Stronger than "did not
-crash": catches silent regressions that neither unit tests nor the
-combo-fuzz invariants detect.
+A metamorphic test runs the suite twice under inputs that SHOULD yield equivalent results, then asserts equivalence. Stronger than "did not crash": catches
+silent regressions that neither unit tests nor the combo-fuzz invariants detect.
 
 Scope: small curated subset of combos (one per model family) so the
-per-test cost of running the suite twice stays bounded. Env-gated
-expansion available via ``MLFRAME_METAMORPHIC_ALL=1`` to run the full
-combo list.
+per-test cost of running the suite twice stays bounded. Env-gated expansion available via ``MLFRAME_METAMORPHIC_ALL=1`` to run the full combo list.
 
 Properties covered:
 
 D1. Column-rename invariance — renaming a non-target feature must not
-    change the chosen val metric beyond noise. Catches hard-coded column
-    names (memoisation keys, log strings) that leak into the training path.
+    change the chosen val metric beyond noise. Catches hard-coded column names (memoisation keys, log strings) that leak into the training path.
 
 D2. Duplicate-row stability — adding 5% duplicate rows must not swing
-    the val metric by more than a noise threshold. Catches group-leakage
-    / row-counting bugs.
+    the val metric by more than a noise threshold. Catches group-leakage / row-counting bugs.
 
 D3. Ensemble-of-one identity — training with ``use_mlframe_ensembles=True``
-    on a single-model set must produce a val metric within noise of the
-    non-ensembled run. Catches ensemble path drift.
+    on a single-model set must produce a val metric within noise of the non-ensembled run. Catches ensemble path drift.
 """
 
 from __future__ import annotations
@@ -34,8 +27,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-# Fuzz combos run hundreds of train_mlframe_models_suite iterations and are
-# deselected from the default test run; pass pytest --run-fuzz to include.
+# Fuzz combos run hundreds of train_mlframe_models_suite iterations and are deselected from the default test run; pass pytest --run-fuzz to include.
 pytestmark = pytest.mark.fuzz
 
 from tests.training._fuzz_combo import (
@@ -45,9 +37,8 @@ from tests.training._fuzz_combo import (
 )
 from tests.training.shared import SimpleFeaturesAndTargetsExtractor
 
-# Tolerances for metric drift. Generous — metamorphic tests should catch
-# catastrophic regressions (predictions inverting, pipeline silently
-# dropping features), not 0.01-AUC wobble.
+# Tolerances for metric drift. Generous — metamorphic tests should catch catastrophic regressions (predictions inverting, pipeline silently dropping features),
+# not 0.01-AUC wobble.
 _CLF_AUC_TOLERANCE = 0.15  # |Δ roc_auc|
 _REG_R2_TOLERANCE = 0.20  # |Δ r2|
 _LTR_NDCG_TOLERANCE = 0.15  # |Δ ndcg@10|; same range as AUC (0..1)
@@ -61,22 +52,17 @@ def _extract_primary_val_metric(trained: dict) -> float | None:
 
     Three known shapes:
 
-    * Classification (binary / multiclass / multilabel) → roc_auc from the
-      first class slot in the nested ``{tt: {tname: [entry, ...]}}``
-      structure produced by ``train_mlframe_models_suite``.
+    * Classification (binary / multiclass / multilabel) → roc_auc from the first class slot in the nested ``{tt: {tname: [entry, ...]}}`` structure produced by
+      ``train_mlframe_models_suite``.
     * Regression → R² from the same shape (flat val dict).
-    * Learning-to-rank → ``ndcg@10`` from the
-      ``{flavor: {"val_metrics": {"ndcg@10": ...}}}`` shape that
-      ``train_mlframe_ranker_suite`` returns. Used as the metamorphic
-      stability metric just like roc_auc / R² above.
+    * Learning-to-rank → ``ndcg@10`` from the ``{flavor: {"val_metrics": {"ndcg@10": ...}}}`` shape that ``train_mlframe_ranker_suite`` returns. Used as the
+      metamorphic stability metric just like roc_auc / R² above.
     """
     if not isinstance(trained, dict):
         return None
 
-    # LTR ranker_suite shape: top-level keys are model flavors, each value
-    # has 'val_metrics' / 'test_metrics' dicts with keys like 'ndcg@10'.
-    # Detect by sniffing for that shape before falling through to the
-    # classifier/regressor structure.
+    # LTR ranker_suite shape: top-level keys are model flavors, each value has 'val_metrics' / 'test_metrics' dicts with keys like 'ndcg@10'. Detect by sniffing for
+    # that shape before falling through to the classifier/regressor structure.
     if any(k in trained for k in _LTR_RANKER_FLAVORS):
         for flavor in _LTR_RANKER_FLAVORS:
             entry = trained.get(flavor)
@@ -128,13 +114,10 @@ def _extract_primary_val_metric(trained: dict) -> float | None:
 
 
 _COMBO_TT_TO_TARGET_TYPE = {
-    # combo.target_type (string from _fuzz_combo) → TargetTypes enum
-    # Required for non-binary/non-regression combos so the FTE
+    # combo.target_type (string from _fuzz_combo) → TargetTypes enum Required for non-binary/non-regression combos so the FTE
     # (a) produces a correctly-shaped target ndarray (2-D for multilabel)
-    # and (b) the suite dispatches the right loss_fn / labels_dtype to MLP.
-    # Without this mapping, a multilabel ``List(Int8)`` polars column
-    # arrives at TorchDataset as ``(N, K)`` int64 under cross_entropy and
-    # crashes ("class probabilities, got Long"). Surfaced by c0103.
+    # and (b) the suite dispatches the right loss_fn / labels_dtype to MLP. Without this mapping, a multilabel ``List(Int8)`` polars column arrives at TorchDataset as
+    # ``(N, K)`` int64 under cross_entropy and crashes ("class probabilities, got Long"). Surfaced by c0103.
     "multiclass_classification": "MULTICLASS_CLASSIFICATION",
     "multilabel_classification": "MULTILABEL_CLASSIFICATION",
     "learning_to_rank": "LEARNING_TO_RANK",
@@ -158,14 +141,12 @@ def _resolve_target_type_for_combo(combo: FuzzCombo):
 
 
 def _run_suite(combo: FuzzCombo, df, target_col: str, tmp_path) -> dict:
-    """Run the suite on the given frame; return trained dict. Reuses the
-    combo's model/config choices but ignores its data — caller supplies
-    the (possibly-mutated) frame."""
+    """Run the suite on the given frame; return trained dict. Reuses the combo's model/config choices but ignores its data — caller supplies the (possibly-mutated)
+    frame."""
     from mlframe.training.core import train_mlframe_models_suite
 
     target_type = _resolve_target_type_for_combo(combo)
-    # LTR builder in _fuzz_combo emits a 'qid' column that the ranker suite
-    # requires the FTE to expose via group_field.
+    # LTR builder in _fuzz_combo emits a 'qid' column that the ranker suite requires the FTE to expose via group_field.
     group_field = "qid" if combo.target_type == "learning_to_rank" else None
     fte = SimpleFeaturesAndTargetsExtractor(
         target_column=target_col,
@@ -173,12 +154,9 @@ def _run_suite(combo: FuzzCombo, df, target_col: str, tmp_path) -> dict:
         target_type=target_type,
         group_field=group_field,
     )
-    # iterations=5 left models under-converged on n=300, so a 5% row-duplication
-    # perturbation could flip R^2 from negative (worse than mean predictor) to
-    # positive (real fit), tripping the 0.20 metric-drift tolerance. 200
-    # iterations converges all model families on small synthetic frames; 50 was
-    # not enough for HGB+LGB regression on n=300 (still saw 0.75 R^2 swings).
-    # Dual-run wall time stays comfortably under 30s.
+    # iterations=5 left models under-converged on n=300, so a 5% row-duplication perturbation could flip R^2 from negative (worse than mean predictor) to positive
+    # (real fit), tripping the 0.20 metric-drift tolerance. 200 iterations converges all model families on small synthetic frames; 50 was not enough for HGB+LGB
+    # regression on n=300 (still saw 0.75 R^2 swings). Dual-run wall time stays comfortably under 30s.
     hyper: dict[str, Any] = {"iterations": 200}
     if "cb" in combo.models:
         hyper["cb_kwargs"] = {"task_type": "CPU", "verbose": 0}
@@ -214,14 +192,12 @@ def _tolerance_for(combo: FuzzCombo) -> float:
 
 
 def _no_signal(combo: FuzzCombo, m_base: float, m_perturbed: float) -> bool:
-    """Return True when the metric pair indicates a near-random base model;
-    metamorphic stability claims are then meaningless, so the tests require signal.
+    """Return True when the metric pair indicates a near-random base model; metamorphic stability claims are then meaningless, so the tests require signal.
     Per-target-type thresholds reflect the metric's range:
 
     * regression: R² < 0 ⇒ worse than mean predictor → no signal
     * binary/multi*: |AUC - 0.5| < 0.05 ⇒ near-coin-flip
-    * LTR: NDCG@10 < 0.25 ⇒ near-random (≥0.5 is achievable on synthetic
-      4-graded relevance with a real ranker)
+    * LTR: NDCG@10 < 0.25 ⇒ near-random (≥0.5 is achievable on synthetic 4-graded relevance with a real ranker)
     """
     if combo.target_type == "regression":
         return m_base < 0.0 or m_perturbed < 0.0
@@ -231,8 +207,7 @@ def _no_signal(combo: FuzzCombo, m_base: float, m_perturbed: float) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Combo curation — one per model family so coverage is broad without
-# paying the 150× runtime cost. Respects env override for full sweep.
+# Combo curation — one per model family so coverage is broad without paying the 150× runtime cost. Respects env override for full sweep.
 # ---------------------------------------------------------------------------
 
 
@@ -241,10 +216,8 @@ def _curated_metamorphic_combos() -> list[FuzzCombo]:
     if os.environ.get("MLFRAME_METAMORPHIC_ALL") == "1":
         return enumerate_combos(target=150, master_seed=20260422)
     combos = enumerate_combos(target=150, master_seed=20260422)
-    # Pick one combo per model-family tuple where possible. Prefer
-    # simple combos (no OD, no PCA, no MRMR) so the dual-run stays
-    # under ~30s each. Fall back to whatever is available if the
-    # simple filter yields fewer than 5.
+    # Pick one combo per model-family tuple where possible. Prefer simple combos (no OD, no PCA, no MRMR) so the dual-run stays under ~30s each. Fall back to whatever
+    # is available if the simple filter yields fewer than 5.
     seen_models: set[tuple[str, ...]] = set()
     chosen: list[FuzzCombo] = []
     for c in combos:
@@ -276,12 +249,10 @@ _METAMORPHIC_COMBOS = fast_subset(_curated_metamorphic_combos())
 
 
 def _rename_first_numeric(df, target_col: str, protect: tuple[str, ...] = ()) -> tuple[Any, str]:
-    """Rename the first numeric non-target column to a new name. Returns
-    (new_df, new_column_name_to_exclude_from_diff).
+    """Rename the first numeric non-target column to a new name. Returns (new_df, new_column_name_to_exclude_from_diff).
 
-    ``protect`` lists additional column names that must not be renamed
-    (e.g. ``"qid"`` for LTR combos -- renaming it would break the
-    FTE.group_field lookup at suite entry).
+    ``protect`` lists additional column names that must not be renamed (e.g. ``"qid"`` for LTR combos -- renaming it would break the FTE.group_field lookup at suite
+    entry).
     """
     import polars as pl
 
@@ -313,9 +284,8 @@ def _rename_first_numeric(df, target_col: str, protect: tuple[str, ...] = ()) ->
 def test_metamorphic_column_rename_invariance(combo: FuzzCombo, tmp_path):
     """Renaming a non-target feature must not change val metric materially."""
     df_base, target_col, _ = build_frame_for_combo(combo)
-    # LTR combos: protect 'qid' from being chosen as the rename target;
-    # the suite resolves it via FTE.group_field, so renaming it would
-    # break ranker dispatch (different bug than the metamorphic invariant).
+    # LTR combos: protect 'qid' from being chosen as the rename target; the suite resolves it via FTE.group_field, so renaming it would break ranker dispatch
+    # (different bug than the metamorphic invariant).
     protect: tuple[str, ...] = ("qid",) if combo.target_type == "learning_to_rank" else ()
     df_renamed, renamed_col = _rename_first_numeric(df_base, target_col, protect=protect)
     assert renamed_col, "no numeric column available to rename"
@@ -342,12 +312,9 @@ def test_metamorphic_column_rename_invariance(combo: FuzzCombo, tmp_path):
 def _add_duplicate_rows(df, frac: float = 0.05, sort_by: str | None = None):
     """Return df with ``frac`` (deterministic) duplicated rows appended.
 
-    When ``sort_by`` is given (LTR combos use ``"qid"``), the resulting
-    frame is sorted by that column so query-grouped libraries (XGB,
-    LGB, CatBoost rankers) still see qid in non-decreasing order. The
-    LTR property under test (duplicate-row stability) is preserved
-    because rows within the same qid stay adjacent and the per-query
-    document distribution is unchanged save for the duplicated rows.
+    When ``sort_by`` is given (LTR combos use ``"qid"``), the resulting frame is sorted by that column so query-grouped libraries (XGB, LGB, CatBoost rankers) still
+    see qid in non-decreasing order. The LTR property under test (duplicate-row stability) is preserved because rows within the same qid stay adjacent and the
+    per-query document distribution is unchanged save for the duplicated rows.
     """
     import polars as pl
 
@@ -381,9 +348,8 @@ def _add_duplicate_rows(df, frac: float = 0.05, sort_by: str | None = None):
 def test_metamorphic_duplicate_rows_stable(combo: FuzzCombo, tmp_path):
     """Adding 5% duplicated rows must not swing val metric beyond noise."""
     df_base, target_col, _ = build_frame_for_combo(combo)
-    # LTR combos: keep qid sorted post-duplication so query-grouped rankers
-    # (XGB / LGB / CB ranker) still see non-decreasing qid (libxgboost asserts
-    # this and crashes loudly otherwise).
+    # LTR combos: keep qid sorted post-duplication so query-grouped rankers (XGB / LGB / CB ranker) still see non-decreasing qid (libxgboost asserts this and crashes
+    # loudly otherwise).
     sort_by = "qid" if combo.target_type == "learning_to_rank" else None
     df_dup = _add_duplicate_rows(df_base, frac=0.05, sort_by=sort_by)
 

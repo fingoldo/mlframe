@@ -66,10 +66,9 @@ def test_mrmr_cluster_stability_runs_on_categorical_without_fallback():
 
     df, y = _frame_with_categorical(n=200)
 
-    # `support_ is not None` is produced by the SILENT FALLBACK just as much as by the cluster path, so it
-    # cannot distinguish the fixed code from the defect: pre-fix the cluster path raised, was caught, and
-    # classic ran instead -- completing the fit and populating support_ exactly the same way. What separates
-    # them is whether the fallback fired at all, so that is what is asserted.
+    # `support_ is not None` is produced by the SILENT FALLBACK just as much as by the cluster path, so it cannot distinguish the fixed code from the defect: pre-fix
+    # the cluster path raised, was caught, and classic ran instead -- completing the fit and populating support_ exactly the same way. What separates them is whether
+    # the fallback fired at all, so that is what is asserted.
     _records: list = []
 
     class _Capture(logging.Handler):

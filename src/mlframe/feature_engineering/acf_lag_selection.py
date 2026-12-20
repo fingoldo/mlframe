@@ -1,11 +1,9 @@
 """ACF/PACF-driven automatic lag-candidate selection for time-series feature engineering.
 
-Choosing which lags to build as features is usually done by guessing a fixed grid (1, 2, 3, 7, 14, 30, ...).
-A statistically principled alternative: compute the sample PACF (the DIRECT correlation at each lag, after
-controlling for shorter lags -- the ACF alone double-counts propagated correlation) and only propose lags
-whose PACF clears the Bartlett white-noise significance band, pruning the lag-search space before an
-expensive MRMR/composite-target-discovery pass. Reuses the existing FFT-ACF / Durbin-Levinson-PACF kernels
-from the diagnostics-panel machinery rather than reimplementing them.
+Choosing which lags to build as features is usually done by guessing a fixed grid (1, 2, 3, 7, 14, 30, ...). A statistically principled alternative: compute the
+sample PACF (the DIRECT correlation at each lag, after controlling for shorter lags -- the ACF alone double-counts propagated correlation) and only propose lags
+whose PACF clears the Bartlett white-noise significance band, pruning the lag-search space before an expensive MRMR/composite-target-discovery pass. Reuses the
+existing FFT-ACF / Durbin-Levinson-PACF kernels from the diagnostics-panel machinery rather than reimplementing them.
 """
 from __future__ import annotations
 
@@ -34,24 +32,19 @@ def select_significant_lags(
     max_lag
         Largest lag considered.
     alpha
-        Only ``0.05`` (the Bartlett 95% two-sided band) is currently supported; kept as an explicit param
-        for future extension rather than a silently-fixed constant.
+        Only ``0.05`` (the Bartlett 95% two-sided band) is currently supported; kept as an explicit param for future extension rather than a silently-fixed constant.
     max_candidates
         Cap the returned shortlist to this many lags (the strongest by |PACF|); ``None`` returns every
-        significant lag. Applied per-group when ``groups`` is given (before the consensus union), not to
-        the final consensus list.
+        significant lag. Applied per-group when ``groups`` is given (before the consensus union), not to the final consensus list.
     groups
-        Opt-in per-group mode. ``(n,)`` array of entity/group labels aligned with ``series``. When given,
-        PACF-significant lags are computed independently per group (panels can have materially different
-        autocorrelation structure -- one entity driven by lag 3, another by lag 7 -- and a single global
-        series washes out whichever structure is the minority by variance/length) and the returned
-        shortlist is the consensus union: a lag qualifies if it is significant for at least
-        ``min_group_fraction`` of the groups that had enough points to be scored. When ``None`` (default),
-        behavior is exactly the original single global-series computation.
+        Opt-in per-group mode. ``(n,)`` array of entity/group labels aligned with ``series``. When given, PACF-significant lags are computed independently per group
+        (panels can have materially different autocorrelation structure -- one entity driven by lag 3, another by lag 7 -- and a single global series washes out
+        whichever structure is the minority by variance/length) and the returned shortlist is the consensus union: a lag qualifies if it is significant for at least
+        ``min_group_fraction`` of the groups that had enough points to be scored. When ``None`` (default), behavior is exactly the original single global-series
+        computation.
     min_group_fraction
-        Only used when ``groups`` is given. Fraction (0..1) of scored groups a lag must be significant in
-        to make the consensus shortlist. ``0.0`` (default) is a pure union -- any group's significant lag
-        qualifies.
+        Only used when ``groups`` is given. Fraction (0..1) of scored groups a lag must be significant in to make the consensus shortlist. ``0.0`` (default) is a pure
+        union -- any group's significant lag qualifies.
     min_group_size
         Only used when ``groups`` is given. Groups with fewer than this many points are skipped (too few
         points for a meaningful PACF at ``max_lag``) rather than silently producing a degenerate estimate.
@@ -59,12 +52,10 @@ def select_significant_lags(
     Returns
     -------
     dict
-        ``significant_lags`` (list[int], ascending), ``pacf_values`` (dict[int, float] for every lag 1..k
-        -- for the global series when ``groups`` is ``None``, else the group-wise average PACF among groups
-        where the lag was scored), ``significance_band`` (float, the +-threshold used -- for the global
-        series when ``groups`` is ``None``, else the average across scored groups).
-        When ``groups`` is given, also includes ``per_group`` (dict[group_label, dict] -- each group's own
-        full single-series result) and ``n_groups_scored``.
+        ``significant_lags`` (list[int], ascending), ``pacf_values`` (dict[int, float] for every lag 1..k -- for the global series when ``groups`` is ``None``, else the
+        group-wise average PACF among groups where the lag was scored), ``significance_band`` (float, the +-threshold used -- for the global series when ``groups`` is
+        ``None``, else the average across scored groups). When ``groups`` is given, also includes ``per_group`` (dict[group_label, dict] -- each group's own full
+        single-series result) and ``n_groups_scored``.
     """
     if alpha != 0.05:
         raise ValueError(f"select_significant_lags: only alpha=0.05 (Bartlett 95% band) is currently supported; got {alpha!r}")
@@ -140,11 +131,9 @@ def _select_significant_lags_per_group(
         consensus = consensus[:max_candidates]
     consensus.sort()
 
-    # Divide each lag's PACF sum by the number of groups that actually SCORED that lag (its own
-    # ``max_lag = min(max_lag, group_series.shape[0] - 1)`` can be shorter than another group's), not the
-    # fixed n_groups_scored total -- for panels with heterogeneous group lengths, a higher lag scored by only
-    # a few long groups was silently diluted by the full group count, contradicting this function's own
-    # documented "group-wise average PACF among groups where the lag was scored" contract.
+    # Divide each lag's PACF sum by the number of groups that actually SCORED that lag (its own ``max_lag = min(max_lag, group_series.shape[0] - 1)`` can be shorter
+    # than another group's), not the fixed n_groups_scored total -- for panels with heterogeneous group lengths, a higher lag scored by only a few long groups was
+    # silently diluted by the full group count, contradicting this function's own documented "group-wise average PACF among groups where the lag was scored" contract.
     pacf_by_lag = {lag: total / lag_scored_count[lag] for lag, total in lag_pacf_sums.items()}
 
     return {

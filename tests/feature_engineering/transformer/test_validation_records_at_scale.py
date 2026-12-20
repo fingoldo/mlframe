@@ -1,23 +1,16 @@
-"""Priority 2 of the multi-seed honesty pass: do the 2 SURVIVING records
-(iter68 kin8nm RFF, iter69 abalone disagreement+cdist) still hold on a
-LARGER regression dataset?
+"""Priority 2 of the multi-seed honesty pass: do the 2 SURVIVING records (iter68 kin8nm RFF, iter69 abalone disagreement+cdist) still hold on a LARGER regression
+dataset?
 
-Test target: California Housing (~20640 rows x 8 numeric features), which is
-~2.5x the size of kin8nm (8192) and ~5x the size of abalone (4177).
+Test target: California Housing (~20640 rows x 8 numeric features), which is ~2.5x the size of kin8nm (8192) and ~5x the size of abalone (4177).
 
-The 4000-row cap is gone (already in test_validation_records.py). Each seed
-gets its own KFold + train/test split. We run 3 seeds {0, 17, 42} to keep
-runtime under ~30min while still letting fold-noise become visible.
+The 4000-row cap is gone (already in test_validation_records.py). Each seed gets its own KFold + train/test split. We run 3 seeds {0, 17, 42} to keep runtime
+under ~30min while still letting fold-noise become visible.
 
-Verdict rule (same as test_validation_records.py): SURVIVES iff
-``median > 0 AND min > -0.3 * median``; FOLD-NOISE? otherwise.
+Verdict rule (same as test_validation_records.py): SURVIVES iff ``median > 0 AND min > -0.3 * median``; FOLD-NOISE? otherwise.
 
-Caveat already documented in RESULTS.md: California Housing's +rff result on
-its OWN test_biz_val matrix is negative (-3.6% LGB R2), so iter68 generalising
-here would be informative. iter69's cdist component is currently seeded
-internally with seed=42 (in test_biz_val_real_datasets._features_cdist), so
-the seed variation here exercises baseline_disagreement + train/test split,
-but not the cdist neighbours themselves.
+Caveat already documented in RESULTS.md: California Housing's +rff result on its OWN test_biz_val matrix is negative (-3.6% LGB R2), so iter68 generalising here
+would be informative. iter69's cdist component is currently seeded internally with seed=42 (in test_biz_val_real_datasets._features_cdist), so the seed
+variation here exercises baseline_disagreement + train/test split, but not the cdist neighbours themselves.
 """
 
 from __future__ import annotations
@@ -34,9 +27,8 @@ pytest.importorskip("catboost")
 pytest.importorskip("xgboost")
 pytest.importorskip("sklearn")
 
-# Module docstring: "runtime under ~30min" with 3 seeds, real California Housing
-# (20640 rows) + Year_100k loaded from disk. Each train fit + KFold cycle
-# exceeds the fast-mode --timeout=60. Mark slow_only so --fast skips it.
+# Module docstring: "runtime under ~30min" with 3 seeds, real California Housing (20640 rows) + Year_100k loaded from disk. Each train fit + KFold cycle exceeds
+# the fast-mode --timeout=60. Mark slow_only so --fast skips it.
 pytestmark = [pytest.mark.slow_only, pytest.mark.biz_transformer]
 
 from tests.feature_engineering.transformer.test_biz_val_real_datasets import _load_california, _load_or_skip
@@ -46,9 +38,8 @@ from tests.feature_engineering.transformer.test_validation_records import (
     _measure_lift_seeded,
 )
 
-# Earlier pytestmark = pytest.mark.fast was here -- removed because the
-# slow_only marker at module top (line 35) is correct for this 30-min suite
-# and the later assignment silently overrode it.
+# Earlier pytestmark = pytest.mark.fast was here -- removed because the slow_only marker at module top (line 35) is correct for this 30-min suite and the later
+# assignment silently overrode it.
 
 
 _SCALE_SEEDS = (0, 17, 42)
@@ -187,9 +178,8 @@ def test_iter102_year_100k_cb_r2():
     _assert_lifts_finite(_validate_scale(_load_year_100k, _build_iter102, "cb", "R2", 0.0492, "iter102_blagreementv2+cdist_Year100k"), "iter102_blagreementv2+cdist_Year100k")
 
 
-# ---------- iter103 - residual_stratified_distance (alone, no cdist) ----------
-# Structural shift from "baseline ensembles": expose LOCAL DENSITY of baseline-easy vs
-# baseline-hard training rows around each query. Different signal from iter69/102.
+# ---------- iter103 - residual_stratified_distance (alone, no cdist) ---------- Structural shift from "baseline ensembles": expose LOCAL DENSITY of baseline-easy
+# vs baseline-hard training rows around each query. Different signal from iter69/102.
 
 
 def _build_iter103(X_tr, X_te, y_tr, task, seed):
@@ -305,9 +295,8 @@ def test_iter104_year_100k_cb_r2():
     _assert_lifts_finite(_validate_scale(_load_year_100k, _build_iter104, "cb", "R2", 0.0492, "iter104_iter69+iter103_Year100k"), "iter104_iter69+iter103_Year100k")
 
 
-# ---------- iter105 - triple: baseline_disagreement_v2 + cdist + residual_stratified_distance ----------
-# Does abalone-helper (ExtraTrees baseline) compose with Year-100k-helper (RSD geometric density)?
-# = best-of-breed across N regimes?
+# ---------- iter105 - triple: baseline_disagreement_v2 + cdist + residual_stratified_distance ---------- Does abalone-helper (ExtraTrees baseline) compose with
+# Year-100k-helper (RSD geometric density)? = best-of-breed across N regimes?
 
 
 def _build_iter105(X_tr, X_te, y_tr, task, seed):
@@ -531,9 +520,8 @@ def test_iter109_higgs_lgb_auc():
     _assert_lifts_finite(_validate_scale(_load_higgs_binary, _build_iter69, "lgb", "AUC", 0.0006, "iter109_iter69_Higgs98k_lgb"), "iter109_iter69_Higgs98k_lgb")
 
 
-# ---------- iter110 - iter69 + iter66 (class_balanced_hard_row + RFF) on Adult binary ----------
-# Test whether iter66's retracted-on-mammography mechanism adds value as additive component
-# at Adult 49k scale (4x the mammography 11k).
+# ---------- iter110 - iter69 + iter66 (class_balanced_hard_row + RFF) on Adult binary ---------- Test whether iter66's retracted-on-mammography mechanism adds
+# value as additive component at Adult 49k scale (4x the mammography 11k).
 
 
 def _build_iter110(X_tr, X_te, y_tr, task, seed):
@@ -626,8 +614,7 @@ def test_iter111_mammography_lgb_auc():
 class _StratifiedKFoldYBound:
     """Wrapper around StratifiedKFold so its split(X) call (no y) works with existing FE primitives.
 
-    Existing FE primitives call splitter.split(X) without y. This wrapper pre-binds y so the call
-    works for stratified splits too.
+    Existing FE primitives call splitter.split(X) without y. This wrapper pre-binds y so the call works for stratified splits too.
     """
 
     def __init__(self, n_splits, shuffle, random_state, y):
@@ -1040,10 +1027,8 @@ def test_iter117_kin8nm_cb_r2_iter102():
 def test_iter118_year100k_cb_r2_iter102():
     """iter102 (+ExtraTrees) on Year-100k CB R2 (does it beat iter104's +5.25% at large N?).
 
-    @no_xdist: Year-100k dataset (100k rows x 90 features) + 3 seeds + CB
-    fits. Native-crashed the xdist worker under 14-parallel load on S:
-    2026-05-20 (likely RAM ceiling: each CB fit holds the full 100k frame
-    plus the ExtraTrees feature builder side-set). Run sequentially.
+    @no_xdist: Year-100k dataset (100k rows x 90 features) + 3 seeds + CB fits. Native-crashed the xdist worker under 14-parallel load on S:
+    2026-05-20 (likely RAM ceiling: each CB fit holds the full 100k frame plus the ExtraTrees feature builder side-set). Run sequentially.
     """
     _assert_lifts_finite(_validate_scale(_load_year_100k, _build_iter102, "cb", "R2", 0.0525, "iter118_iter102_Year100k_cb"), "iter118_iter102_Year100k_cb")
 
@@ -1148,9 +1133,8 @@ def test_iter120_year100k_lgb_r2_iter68():
     _assert_lifts_finite(_validate_scale(_load_year_100k, _build_iter68, "lgb", "R2", 0.0309, "iter120_iter68_Year100k_lgb"), "iter120_iter68_Year100k_lgb")
 
 
-# ---------- iter121 - iter69 + bgmm_quantile_bands additive (BGM as additive, not alone) ----------
-# iter107 tested BGM alone (negative). Does BGM add value as additive component to iter69?
-# This is the loop's original iter56 vision: multi-quantile-band BGM for regression.
+# ---------- iter121 - iter69 + bgmm_quantile_bands additive (BGM as additive, not alone) ---------- iter107 tested BGM alone (negative). Does BGM add value as
+# additive component to iter69? This is the loop's original iter56 vision: multi-quantile-band BGM for regression.
 
 
 def _build_iter121(X_tr, X_te, y_tr, task, seed):

@@ -1,7 +1,6 @@
 """F-39: torch.compile(reduce-overhead) predict-path fast lane.
 
-Most of the actual compile/run is GPU-only and depends on torch + CUDA
-version compatibility; the CPU-friendly tests verify the gating logic
+Most of the actual compile/run is GPU-only and depends on torch + CUDA version compatibility; the CPU-friendly tests verify the gating logic
 + fallback semantics. The real benchmark lives in
 `D:/Temp/bench_mlp_fit_speedup.py` for ad-hoc validation.
 """
@@ -53,8 +52,7 @@ def test_compile_predict_cache_initialised_empty():
 
 
 def test_compile_predict_env_off_returns_none(monkeypatch):
-    """MLFRAME_TORCH_COMPILE_PREDICT unset -> _maybe_compile_predict_forward
-    returns None (signals "fall through to next path")."""
+    """MLFRAME_TORCH_COMPILE_PREDICT unset -> _maybe_compile_predict_forward returns None (signals "fall through to next path")."""
     monkeypatch.delenv("MLFRAME_TORCH_COMPILE_PREDICT", raising=False)
     module = _make_module()
     x = torch.randn(4, 4)
@@ -62,8 +60,7 @@ def test_compile_predict_env_off_returns_none(monkeypatch):
 
 
 def test_compile_predict_cpu_input_returns_none(monkeypatch):
-    """MLFRAME_TORCH_COMPILE_PREDICT=1 + CPU input -> None
-    (torch.compile reduce-overhead is GPU-only path)."""
+    """MLFRAME_TORCH_COMPILE_PREDICT=1 + CPU input -> None (torch.compile reduce-overhead is GPU-only path)."""
     monkeypatch.setenv("MLFRAME_TORCH_COMPILE_PREDICT", "1")
     module = _make_module()
     x = torch.randn(4, 4)  # CPU tensor
@@ -71,8 +68,7 @@ def test_compile_predict_cpu_input_returns_none(monkeypatch):
 
 
 def test_compile_predict_after_failure_caches_sentinel(monkeypatch):
-    """If a compile attempt fails (e.g. an internal Dynamo bug), the
-    sentinel is cached so subsequent calls skip the path entirely."""
+    """If a compile attempt fails (e.g. an internal Dynamo bug), the sentinel is cached so subsequent calls skip the path entirely."""
     monkeypatch.setenv("MLFRAME_TORCH_COMPILE_PREDICT", "1")
     module = _make_module()
     # Simulate a failed compile.
@@ -83,11 +79,9 @@ def test_compile_predict_after_failure_caches_sentinel(monkeypatch):
 
 def test_predict_step_routes_through_compile_then_cuda_graph_then_eager(monkeypatch):
     """Behavioural: predict_step must consult _maybe_compile_predict_forward
-    FIRST; if that returns None it must fall through to _maybe_cuda_graph_forward;
-    if that also returns None it must finally call eager ``self(x)``. The order
-    is important: torch.compile reduce-overhead is strictly more powerful than
-    a manual CUDA graph (graphs + kernel fusion), so the compile path gets
-    first crack at every predict tensor."""
+    FIRST; if that returns None it must fall through to _maybe_cuda_graph_forward; if that also returns None it must finally call eager ``self(x)``. The order is
+    important: torch.compile reduce-overhead is strictly more powerful than a manual CUDA graph (graphs + kernel fusion), so the compile path gets first crack at
+    every predict tensor."""
     module = _make_module()
     calls: list[str] = []
     x = torch.randn(2, 4)
@@ -123,14 +117,12 @@ def test_predict_step_routes_through_compile_then_cuda_graph_then_eager(monkeypa
 
 
 def test_recurrent_network_skips_compile_path(monkeypatch):
-    """LSTM/GRU/RNN networks must NOT enter the compile predict path
-    (same anti-pattern as F-35)."""
+    """LSTM/GRU/RNN networks must NOT enter the compile predict path (same anti-pattern as F-35)."""
     monkeypatch.setenv("MLFRAME_TORCH_COMPILE_PREDICT", "1")
     network = nn.Sequential(nn.LSTM(4, 8, batch_first=True), nn.Linear(8, 1))
     module = MLPTorchModel(loss_fn=nn.MSELoss(), metrics=[], network=network)
-    # CPU early-return fires first, but if we move to a CUDA tensor the
-    # recurrent gate would fire. Verify the helper returns None on the
-    # CPU input (and check the network does contain LSTM).
+    # CPU early-return fires first, but if we move to a CUDA tensor the recurrent gate would fire. Verify the helper returns None on the CPU input (and check the
+    # network does contain LSTM).
     x = torch.randn(2, 4, 4)
     assert module._maybe_compile_predict_forward(x) is None
     _recurrent = (nn.LSTM, nn.GRU, nn.RNN)
@@ -148,8 +140,7 @@ def reg_data():
 
 
 def test_predict_end_to_end_default_path_intact(reg_data, monkeypatch):
-    """End-to-end: with both compile + cuda-graph env vars unset, the
-    predict path returns eager output (no regression)."""
+    """End-to-end: with both compile + cuda-graph env vars unset, the predict path returns eager output (no regression)."""
     monkeypatch.delenv("MLFRAME_TORCH_COMPILE_PREDICT", raising=False)
     monkeypatch.delenv("MLFRAME_CUDA_GRAPH_PREDICT", raising=False)
     X_tr, X_te, y_tr = reg_data

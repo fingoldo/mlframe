@@ -1,12 +1,9 @@
-"""Regression PIN: the Wave-1/2/3 default-on MRMR diagnostic artifacts survive
-joblib/pickle round-trip and the reloaded accessors return IDENTICAL output.
+"""Regression PIN: the Wave-1/2/3 default-on MRMR diagnostic artifacts survive joblib/pickle round-trip and the reloaded accessors return IDENTICAL output.
 
 WHY THIS PIN
 ------------
-mlframe has a recurring failure class -- "runtime caches break pickle" -- where a
-fit-state artifact holds an unpicklable live object (closure / numba dispatcher /
-lambda / compiled fn), OR a fit-state attr gets excluded by ``__getstate__`` /
-``__setstate__`` so a default-on accessor AttributeErrors post-load.
+mlframe has a recurring failure class -- "runtime caches break pickle" -- where a fit-state artifact holds an unpicklable live object (closure / numba
+dispatcher / lambda / compiled fn), OR a fit-state attr gets excluded by ``__getstate__`` / ``__setstate__`` so a default-on accessor AttributeErrors post-load.
 
 This session shipped a cluster of DEFAULT-ON diagnostics on the fitted MRMR:
   * ``explain_selection()``           (commits 205baa86 / 73be9e3b)
@@ -15,16 +12,13 @@ This session shipped a cluster of DEFAULT-ON diagnostics on the fitted MRMR:
   * ``selection_stability_report()`` + ``_stability_replay_state_`` (139f4d7e)
   * ``degenerate_columns_`` (cf005964) / ``fe_provenance_`` / ``_fe_recommended_flags_``
 
-These all round-trip cleanly today. This pin makes a future change that drops one
-of them from the pickled state (or stuffs a live cache into one) fail loudly
+These all round-trip cleanly today. This pin makes a future change that drops one of them from the pickled state (or stuffs a live cache into one) fail loudly
 instead of silently breaking a default-on diagnostic after serialization.
 
 CONTRACTS PINNED
 ----------------
-* P1 (unit): each artifact attribute is present AND each accessor works on the
-  RELOADED estimator with no AttributeError / exception.
-* P2 (biz_value): explain_selection() is byte-identical pre vs post pickle on the
-  canonical fixture (the rejection report + unlabeled kinds too).
+* P1 (unit): each artifact attribute is present AND each accessor works on the RELOADED estimator with no AttributeError / exception.
+* P2 (biz_value): explain_selection() is byte-identical pre vs post pickle on the canonical fixture (the rejection report + unlabeled kinds too).
 * P3: ``_stability_replay_state_`` (the binned-matrix slice W3 stored) round-trips
   byte-identical and keeps the pickle small (size guard so a future bloat regresses).
 * P4: sklearn.clone() preserves params; the clone refits and exposes the accessors.
@@ -63,8 +57,7 @@ def _mrmr_fe_on():
 
 
 def _canonical_frame(n=800, seed=7):
-    """Canonical y = a**2/b + log(c)*sin(d) fixture with engineered survivors + gate
-    rejections, plus a constant column and a duplicate column so degenerate_columns_
+    """Canonical y = a**2/b + log(c)*sin(d) fixture with engineered survivors + gate rejections, plus a constant column and a duplicate column so degenerate_columns_
     is populated -- every diagnostic artifact gets non-empty content."""
     rng = np.random.default_rng(seed)
     a = rng.standard_normal(n)
@@ -157,8 +150,7 @@ def test_explain_selection_byte_identical_pre_post(fitted):
 
 def test_stability_replay_state_roundtrips_and_pickle_stays_small(fitted):
     """P3: the binned-matrix replay state is byte-identical post-load, and the whole
-    fitted estimator pickles small -- a future bloat (e.g. storing the full matrix)
-    trips this guard."""
+    fitted estimator pickles small -- a future bloat (e.g. storing the full matrix) trips this guard."""
     est, _, _ = fitted
     reloaded, size = _roundtrip(est)
     s1, s2 = est._stability_replay_state_, reloaded._stability_replay_state_

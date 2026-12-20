@@ -15,8 +15,7 @@ from .._numba_params import NUMBA_NJIT_PARAMS
 def _confusion_counts_binary(y_true: np.ndarray, y_pred: np.ndarray) -> Tuple[int, int, int, int]:
     """Return (TP, FP, TN, FN) for binary 0/1 labels.
 
-    Robust to any int/bool dtype: cast happens at call site. The kernel
-    treats anything != 0 as positive.
+    Robust to any int/bool dtype: cast happens at call site. The kernel treats anything != 0 as positive.
     """
     tp = 0
     fp = 0
@@ -42,9 +41,8 @@ def _confusion_counts_binary_par(
     y_pred: np.ndarray,
     nthr: int,
 ) -> Tuple[int, int, int, int]:
-    """Per-thread accumulators avoid the `+= scalar` reduction-detection
-    edge case that fails on tuples (numba only auto-reduces scalars in
-    prange). Final reduction outside the prange."""
+    """Per-thread accumulators avoid the `+= scalar` reduction-detection edge case that fails on tuples (numba only auto-reduces scalars in prange). Final reduction
+    outside the prange."""
     tp_a = np.zeros(nthr, dtype=np.int64)
     fp_a = np.zeros(nthr, dtype=np.int64)
     tn_a = np.zeros(nthr, dtype=np.int64)

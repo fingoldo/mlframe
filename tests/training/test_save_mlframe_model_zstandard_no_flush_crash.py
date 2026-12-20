@@ -1,13 +1,10 @@
 """Regression: save_mlframe_model used to crash on Windows with zstandard threads=-1.
 
-zstandard.ZstdCompressor(threads=-1).stream_writer(f) as a context manager closes
-the wrapped file on __exit__ (background flush thread hands the descriptor back
-in a closed state). The previous atomic_write_bytes implementation called
-f.flush() + os.fsync(f.fileno()) AFTER the inner with-block exited, which raised
+zstandard.ZstdCompressor(threads=-1).stream_writer(f) as a context manager closes the wrapped file on __exit__ (background flush thread hands the descriptor
+back in a closed state). The previous atomic_write_bytes implementation called f.flush() + os.fsync(f.fileno()) AFTER the inner with-block exited, which raised
 ``ValueError: I/O operation on closed file`` on every save.
 
-The fix passes ``closefd=False`` to stream_writer so the outer atomic_write_bytes
-keeps ownership of the descriptor through the fsync-before-rename window.
+The fix passes ``closefd=False`` to stream_writer so the outer atomic_write_bytes keeps ownership of the descriptor through the fsync-before-rename window.
 """
 
 from __future__ import annotations
@@ -29,8 +26,7 @@ def test_save_load_no_closed_file_crash(tmp_path):
     )
     path = str(tmp_path / "regression.zst")
 
-    # Pre-fix: ZstdCompressor(threads=-1).stream_writer(f).__exit__ closed f, then
-    # atomic_write_bytes(f).flush() raised ValueError("I/O operation on closed file").
+    # Pre-fix: ZstdCompressor(threads=-1).stream_writer(f).__exit__ closed f, then atomic_write_bytes(f).flush() raised ValueError("I/O operation on closed file").
     # save_mlframe_model swallows the exception and returns False — assert True.
     ok = save_mlframe_model(obj, path, verbose=0)
     assert ok is True, "save_mlframe_model returned False — flush-after-close regression"

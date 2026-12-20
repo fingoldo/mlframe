@@ -1,10 +1,8 @@
-"""TRAINING_FEATURE_HANDLING_TARGETS-1 regression test: ordered_target_encode_batch must support
-noise_count_halflife, matching its sibling ordered_target_encode.
+"""TRAINING_FEATURE_HANDLING_TARGETS-1 regression test: ordered_target_encode_batch must support noise_count_halflife, matching its sibling ordered_target_encode.
 
-The bug (fixed): ordered_target_encode_batch lacked the noise_count_halflife parameter entirely --
-noise_std applied a constant relative noise magnitude to every row regardless of how many prior
-observations that row's category had accumulated, even though the single-column function already
-supports a count-decayed schedule (heavy noise on low-count rows, tapering as running count grows).
+The bug (fixed): ordered_target_encode_batch lacked the noise_count_halflife parameter entirely -- noise_std applied a constant relative noise magnitude to
+every row regardless of how many prior observations that row's category had accumulated, even though the single-column function already supports a count-decayed
+schedule (heavy noise on low-count rows, tapering as running count grows).
 """
 
 from __future__ import annotations

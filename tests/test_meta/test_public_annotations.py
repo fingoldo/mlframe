@@ -1,19 +1,13 @@
-"""E2 — meta-test that the set of public symbols WITHOUT type
-annotations doesn't grow.
+"""E2 — meta-test that the set of public symbols WITHOUT type annotations doesn't grow.
 
-A function counts as "annotated" iff it has a return-type annotation
-AND every non-``self``/``cls`` parameter is annotated. ``*args`` /
-``**kwargs`` slots are exempted (they're rarely usefully typed in
-library code).
+A function counts as "annotated" iff it has a return-type annotation AND every non-``self``/``cls`` parameter is annotated. ``*args`` / ``**kwargs`` slots are
+exempted (they're rarely usefully typed in library code).
 
-Snapshot-style — same shape as the docstring coverage test (E1).
-First run captures the baseline; later runs allow shrinkage but
-fail on growth. Refresh:
+Snapshot-style — same shape as the docstring coverage test (E1). First run captures the baseline; later runs allow shrinkage but fail on growth. Refresh:
 
   pytest tests/test_meta/test_public_annotations.py --refresh-annotation-baseline
 
-Catches contributors who skip annotations on new symbols (most public
-APIs in pyutilz are annotated; growth would be an erosion).
+Catches contributors who skip annotations on new symbols (most public APIs in pyutilz are annotated; growth would be an erosion).
 """
 
 from __future__ import annotations
@@ -44,21 +38,17 @@ def _refresh_requested() -> bool:
 def _is_fully_annotated(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     """A function is fully annotated when:
       * it has a non-None ``returns`` annotation, AND
-      * every regular parameter (excluding self/cls/*args/**kwargs) has
-        an annotation.
+      * every regular parameter (excluding self/cls/*args/**kwargs) has an annotation.
 
-    Classes themselves don't carry signature-level annotations and are
-    treated as annotated.
+    Classes themselves don't carry signature-level annotations and are treated as annotated.
     """
     if fn.returns is None:
         return False
     args = fn.args
     regulars = list(args.posonlyargs) + list(args.args) + list(args.kwonlyargs)
     for i, arg in enumerate(regulars):
-        # Skip implicit self/cls on the first positional slot of methods.
-        # We can't tell here whether ``fn`` is a method without parent
-        # context, but ``self`` / ``cls`` rarely have annotations and
-        # exempting them everywhere is the right behaviour.
+        # Skip implicit self/cls on the first positional slot of methods. We can't tell here whether ``fn`` is a method without parent context, but ``self`` / ``cls``
+        # rarely have annotations and exempting them everywhere is the right behaviour.
         if i == 0 and arg.arg in ("self", "cls"):
             continue
         if arg.annotation is None:
@@ -104,9 +94,8 @@ def _build_missing_set() -> set[str]:
 def regenerate_baseline() -> None:
     """Rewrite the annotation baseline from the current tree. Called by `regen_baselines.py`.
 
-    This module was the one entry in that script's table with no regenerator, so the script printed `[skip]`
-    and moved on -- meaning "regenerate every baseline" quietly regenerated all but this one, and the gap was
-    visible only to someone reading the script's own output.
+    This module was the one entry in that script's table with no regenerator, so the script printed `[skip]` and moved on -- meaning "regenerate every baseline"
+    quietly regenerated all but this one, and the gap was visible only to someone reading the script's own output.
     """
     _BASELINE_PATH.write_text(
         orjson.dumps(sorted(_build_missing_set()), option=orjson.OPT_INDENT_2).decode("utf-8"),

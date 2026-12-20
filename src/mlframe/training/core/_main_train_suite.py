@@ -1,9 +1,6 @@
-"""``train_mlframe_models_suite`` carved out of
-``mlframe.training.core.main``.
+"""``train_mlframe_models_suite`` carved out of ``mlframe.training.core.main``.
 
-Re-imported at the parent's module bottom so historical
-``from mlframe.training.core.main import train_mlframe_models_suite``
-resolves transparently.
+Re-imported at the parent's module bottom so historical ``from mlframe.training.core.main import train_mlframe_models_suite`` resolves transparently.
 """
 from __future__ import annotations
 
@@ -87,10 +84,8 @@ from ._main_train_suite_phases import (  # noqa: F401  (apply_module_global_patc
     warn_on_empty_target_by_type,
 )
 
-# Module-level handles for the prelude patch functions. They're populated
-# lazily on the first ``train_mlframe_models_suite`` call (delays the
-# joblib / lightgbm / catboost / xgboost touches that the patches do).
-# Module-level binding lets tests monkeypatch them.
+# Module-level handles for the prelude patch functions. They're populated lazily on the first ``train_mlframe_models_suite`` call (delays the joblib / lightgbm /
+# catboost / xgboost touches that the patches do). Module-level binding lets tests monkeypatch them.
 apply_loky_cpu_count_override = None
 apply_third_party_patches_once = None
 
@@ -123,10 +118,8 @@ def train_mlframe_models_suite(
     linear_model_config: Optional[LinearModelConfig] = None,
     hyperparams_config: Optional[Union[ModelHyperparamsConfig, Dict]] = None,
     behavior_config: Optional[Union[TrainingBehaviorConfig, Dict]] = None,
-    # Aggregate config carrier: supplies ``linear_model_config`` / ``behavior_config`` defaults
-    # from its own ``.linear_config`` / ``.behavior`` sub-configs when those explicit kwargs are
-    # left as None (an explicit kwarg always wins). Does not touch any other kwarg -- pass the
-    # other *_config kwargs directly as before.
+    # Aggregate config carrier: supplies ``linear_model_config`` / ``behavior_config`` defaults from its own ``.linear_config`` / ``.behavior`` sub-configs when those
+    # explicit kwargs are left as None (an explicit kwarg always wins). Does not touch any other kwarg -- pass the other *_config kwargs directly as before.
     training_config: Optional["TrainingConfig"] = None,
     multilabel_dispatch_config: Optional["MultilabelDispatchConfig"] = None,
     reporting_config: Optional[Union["ReportingConfig", Dict]] = None,
@@ -145,14 +138,10 @@ def train_mlframe_models_suite(
     composite_target_discovery_config: Optional[Union["CompositeTargetDiscoveryConfig", Dict]] = None,
     feature_handling_config: Optional[Union["FeatureHandlingConfig", Dict]] = None,
     precomputed: Optional["TrainMlframeSuitePrecomputed"] = None,
-    # mini-HPT (target distribution analyzer): inspect the target
-    # distribution after the train/val/test split and recommend hyperparameter
-    # overrides for detected pathologies (heavy-tail, multi-modal, strong-AR,
-    # clustered, skewed, class-imbalance, rare-classes). Default True --
-    # recommendations are gap-fill only (caller-supplied hyperparams win) and
-    # the full report is stamped into metadata["target_distribution_report"]
-    # for downstream observability. Set False to skip the analyzer entirely
-    # (legacy behaviour). See ``_target_distribution_analyzer.py``.
+    # mini-HPT (target distribution analyzer): inspect the target distribution after the train/val/test split and recommend hyperparameter overrides for detected
+    # pathologies (heavy-tail, multi-modal, strong-AR, clustered, skewed, class-imbalance, rare-classes). Default True -- recommendations are gap-fill only
+    # (caller-supplied hyperparams win) and the full report is stamped into metadata["target_distribution_report"] for downstream observability. Set False to skip the
+    # analyzer entirely (legacy behaviour). See ``_target_distribution_analyzer.py``.
     enable_target_distribution_analyzer: bool = True,
     verbose: int = 1,
 ) -> SuiteResult:
@@ -161,11 +150,9 @@ def train_mlframe_models_suite(
 
     begin_suite_process_state(verbose, _sys.modules[__name__])  # logging level, module patches, per-suite process registries
 
-    # Ergonomic happy path: when no extractor is supplied, build a
-    # SimpleFeaturesAndTargetsExtractor from ``target_name`` alone, inferring the
-    # task type (regression vs classification) from the target column. An explicit
-    # extractor always overrides this. Requires ``df`` already materialised as a
-    # frame (paths are loaded here so the target dtype can be inspected).
+    # Ergonomic happy path: when no extractor is supplied, build a SimpleFeaturesAndTargetsExtractor from ``target_name`` alone, inferring the task type (regression
+    # vs classification) from the target column. An explicit extractor always overrides this. Requires ``df`` already materialised as a frame (paths are loaded here
+    # so the target dtype can be inspected).
     if features_and_targets_extractor is None:
         # The default extractor reads ``df``, so its type, extension and row count are checked first (a Path, a list or a LazyFrame would otherwise
         # fail inside the builder with an AttributeError or a "use select()" TypeError).
@@ -189,9 +176,8 @@ def train_mlframe_models_suite(
         recurrent_models=recurrent_models,
         use_mlframe_ensembles=use_mlframe_ensembles, use_ordinary_models=use_ordinary_models, verbose=verbose,
     )
-    # Every process-wide override setup_configuration just flipped (residual audit, inline display, per-format
-    # plot subfolders) lives on this THREAD until something restores it. The snapshot of their prior values is
-    # copied out of ctx.artifacts HERE, because a later phase rebuilds that dict from its own local and would
+    # Every process-wide override setup_configuration just flipped (residual audit, inline display, per-format plot subfolders) lives on this THREAD until something
+    # restores it. The snapshot of their prior values is copied out of ctx.artifacts HERE, because a later phase rebuilds that dict from its own local and would
     # otherwise throw the snapshot away -- which is what left the flags flipped even on a clean run.
     _flag_snapshot = capture_process_flag_snapshot(ctx)
     _render_queue, _queue_scope = None, None
@@ -222,9 +208,8 @@ def train_mlframe_models_suite(
         # boundary snapshot, which survives a phase replacing that dict.
         restore_process_flags(getattr(ctx, "artifacts", None))
         restore_process_flags(_flag_snapshot)
-        # The heartbeat watches a RUNNING suite. In a notebook the process outlives the suite, and a production log kept
-        # printing "[heartbeat] phase=(no active phase)" every 5 min for 3.5 h after the run finished. The next suite
-        # call starts it again.
+        # The heartbeat watches a RUNNING suite. In a notebook the process outlives the suite, and a production log kept printing "[heartbeat] phase=(no active phase)"
+        # every 5 min for 3.5 h after the run finished. The next suite call starts it again.
         from mlframe.training.crash_diagnostics import stop_heartbeat
 
         stop_heartbeat()
@@ -300,12 +285,10 @@ def _suite_stage_load_and_split(ctx: Any, st: SimpleNamespace) -> Optional[Suite
     verbose = st.verbose
     features_and_targets_extractor = st.features_and_targets_extractor
 
-    # LTR opt-in: helper returns None for non-LTR call sites. Moved AFTER setup_configuration because the helper now reads
-    # Pydantic-shape configs from ``ctx`` (output / split / hyperparams / reporting); pre-setup the configs may still be
-    # dict-or-None form and would trip ``_cfg_get`` callers downstream.
-    # Capture the RAW (pre-preprocessing) df: the auto-detected-LTR safety net below
-    # re-dispatches to the ranker suite, which re-runs its own load/transform and so
-    # needs the original frame, not the preprocessed one ``df`` gets rebound to later.
+    # LTR opt-in: helper returns None for non-LTR call sites. Moved AFTER setup_configuration because the helper now reads Pydantic-shape configs from ``ctx`` (output
+    # / split / hyperparams / reporting); pre-setup the configs may still be dict-or-None form and would trip ``_cfg_get`` callers downstream. Capture the RAW
+    # (pre-preprocessing) df: the auto-detected-LTR safety net below re-dispatches to the ranker suite, which re-runs its own load/transform and so needs the original
+    # frame, not the preprocessed one ``df`` gets rebound to later.
     _raw_df_for_ltr_autoroute = df
     _ltr_result = _maybe_dispatch_to_ltr_ranker_suite(
         ctx,
@@ -366,17 +349,14 @@ def _suite_stage_load_and_split(ctx: Any, st: SimpleNamespace) -> Optional[Suite
         verbose=bool(verbose),
         row_ids=ctx.split_row_ids,
     )
-    # ``del df`` drops the local rebound name so the only remaining strong reference
-    # is ``ctx.df``; nulling that lets the GC reclaim the now-unreferenced source frame.
-    # Without both, the post-split full dataframe lingers in memory until the suite ends.
+    # ``del df`` drops the local rebound name so the only remaining strong reference is ``ctx.df``; nulling that lets the GC reclaim the now-unreferenced source
+    # frame. Without both, the post-split full dataframe lingers in memory until the suite ends.
     del df
     ctx.df = ctx.split_row_ids = None  # the split keys are consumed too
     st.target_by_type, st.group_ids, st.timestamps, st.df_size_mb = target_by_type, group_ids, timestamps, df_size_mb
-    # Mirror locals into ctx in a single bulk loop. This is the in-progress migration from
-    # the legacy "phase returns big tuple, caller fans out into locals" form to a pure
-    # ctx-form where phases write straight to ctx. Until every phase is converted the
-    # bulk-copy keeps the existing return-tuple shape working while ctx-form readers
-    # downstream see the same values.
+    # Mirror locals into ctx in a single bulk loop. This is the in-progress migration from the legacy "phase returns big tuple, caller fans out into locals" form to a
+    # pure ctx-form where phases write straight to ctx. Until every phase is converted the bulk-copy keeps the existing return-tuple shape working while ctx-form
+    # readers downstream see the same values.
     _publish_to_ctx_and_state(
         ctx,
         st,
@@ -438,10 +418,8 @@ def _suite_stage_analyze_and_fit_pipeline(ctx: Any, st: SimpleNamespace) -> None
         preprocessing_extensions=extensions_with_split_seed(st.preprocessing_extensions, getattr(st.split_config, "random_seed", None)),
         metadata=st.metadata,
         verbose=bool(verbose),
-        # Threaded through so apply_preprocessing_extensions can grab a 1-D
-        # regression target for PySR symbolic feature discovery (used to be
-        # silently None -> PySR-skip wiring bug). train_idx slices the
-        # PRE-split target down to train-set rows so PySR sees train-only y.
+        # Threaded through so apply_preprocessing_extensions can grab a 1-D regression target for PySR symbolic feature discovery (used to be silently None -> PySR-skip
+        # wiring bug). train_idx slices the PRE-split target down to train-set rows so PySR sees train-only y.
         target_by_type=target_by_type,
         train_idx=ctx.train_idx,
         val_idx=ctx.val_idx,
@@ -557,8 +535,7 @@ def _suite_stage_defaults_and_conversion(ctx: Any, st: SimpleNamespace) -> None:
             suite_verbose=getattr(ctx, "verbose", None),
         )
 
-    # Propagate split-config random_seed so the default CatBoostEncoder is
-    # deterministic across runs. fix audit row FE-P2-5.
+    # Propagate split-config random_seed so the default CatBoostEncoder is deterministic across runs. fix audit row FE-P2-5.
     _seed_for_components = getattr(st.split_config, "random_seed", None) if st.split_config is not None else None
     # An explicit raise, not an assert: asserts are stripped under ``python -O`` and a None config would reach the pipeline (37-F43).
     if st.preprocessing_config is None:
@@ -571,21 +548,17 @@ def _suite_stage_defaults_and_conversion(ctx: Any, st: SimpleNamespace) -> None:
     ctx.imputer = imputer
     ctx.scaler = scaler
 
-    # CACHE-P2-1: MUST run BEFORE _phase_pandas_conversion_and_cat_prep. The
-    # polars vs pandas branch below picks its backend from ``train_df``'s
-    # current type; if the pandas conversion fires first the polars fastpath
-    # silently degrades to pandas without surfacing the regression. Keep
-    # this block ABOVE the ``_phase_pandas_conversion_and_cat_prep`` call.
+    # CACHE-P2-1: MUST run BEFORE _phase_pandas_conversion_and_cat_prep. The polars vs pandas branch below picks its backend from ``train_df``'s current type; if the
+    # pandas conversion fires first the polars fastpath silently degrades to pandas without surfacing the regression. Keep this block ABOVE the
+    # ``_phase_pandas_conversion_and_cat_prep`` call.
     #
-    # train_df is still polars at this point IFF the upstream split kept the polars fastpath alive
-    # (no pandas-only preprocessor forced a conversion). The polars stats path lazily expresses the
-    # numeric/categorical summaries without materialising a pandas copy, so we must branch here
-    # rather than always falling through to the pandas-typed get_trainset_features_stats below.
+    # train_df is still polars at this point IFF the upstream split kept the polars fastpath alive (no pandas-only preprocessor forced a conversion). The polars stats
+    # path lazily expresses the numeric/categorical summaries without materialising a pandas copy, so we must branch here rather than always falling through to the
+    # pandas-typed get_trainset_features_stats below.
     # Opt-in fast path: when caller supplies a pre-computed stats dict via ``precomputed``, skip the
     # inline pass entirely. Useful for repeated suite runs on the same train frame (benchmarking).
-    # PRECOMP-NO-FP-CHECK: when the caller stamped ``train_df_fingerprint`` on the bundle, verify it
-    # matches the live train frame. A mismatch (caller passed a bundle from a different run) is a
-    # silent label-leak vector -- we WARN-and-recompute rather than trust the precomputed stats.
+    # PRECOMP-NO-FP-CHECK: when the caller stamped ``train_df_fingerprint`` on the bundle, verify it matches the live train frame. A mismatch (caller passed a bundle
+    # from a different run) is a silent label-leak vector -- we WARN-and-recompute rather than trust the precomputed stats.
     _precomp_fp_ok = check_precomputed_fingerprint(st.precomputed, st.train_df)
     trainset_features_stats = compute_or_fetch_trainset_features_stats(
         _precomp_fp_ok=_precomp_fp_ok,
@@ -611,10 +584,9 @@ def _suite_stage_defaults_and_conversion(ctx: Any, st: SimpleNamespace) -> None:
         cat_features=st.cat_features,
         was_polars_input=st.was_polars_input,
         all_models_polars_native=st.all_models_polars_native,
-        # _phase_fit_pipeline reports whether the pre-fit polars-stage actually ran (skipped when caller passed
-        # pandas or when no model is polars-native). The pandas-conversion phase needs the truthful value, not the
-        # default=True placeholder, to decide whether the polars-side cat fixes (Utf8 -> Categorical fills) need to be
-        # mirrored back into the pandas-side frames before CatBoost Pool construction.
+        # _phase_fit_pipeline reports whether the pre-fit polars-stage actually ran (skipped when caller passed pandas or when no model is polars-native). The
+        # pandas-conversion phase needs the truthful value, not the default=True placeholder, to decide whether the polars-side cat fixes (Utf8 -> Categorical fills) need
+        # to be mirrored back into the pandas-side frames before CatBoost Pool construction.
         polars_pipeline_applied=st.polars_pipeline_applied,
         pipeline_stages_requested=any_pipeline_stage_requested(st.pipeline_config),
         needs_polars_pre_clone=needs_polars_pre_clone(st.pipeline_config, was_polars_input=st.was_polars_input),
@@ -661,8 +633,7 @@ def _suite_stage_outliers_and_diagnostics(ctx: Any, st: SimpleNamespace) -> None
     ctx.train_od_idx = train_od_idx
     ctx.val_od_idx = val_od_idx
 
-    # Opt-in per-target diagnostics, then composite-target discovery -- see the helper's own
-    # docstring; both are no-ops absent their respective opt-in config.
+    # Opt-in per-target diagnostics, then composite-target discovery -- see the helper's own docstring; both are no-ops absent their respective opt-in config.
     target_by_type, metadata = run_optional_diagnostics_and_composite_discovery(
         output_config=st.output_config, target_by_type=st.target_by_type, target_name=st.target_name,
         filtered_train_idx=filtered_train_idx, filtered_train_df=filtered_train_df,
@@ -727,10 +698,9 @@ def _suite_stage_train_and_finalize(ctx: Any, st: SimpleNamespace) -> SuiteResul
 
     export_votenrank_leaderboards(ctx=ctx, data_dir=st.data_dir, verbose=verbose)
 
-    # Reads consumed by ``run_recurrent_finalize_and_composite_post`` only. The historical block
-    # also mirrored ``ctx.{train,val,test}_df_polars`` / pipeline / defer_pandas_conv / baseline_rss_mb
-    # / ``*_size_bytes_cached`` / trainset_features_stats / slug_to_original_target_{type,name} into
-    # locals; none of those locals were read after this point so they were dead in the pre-carve body.
+    # Reads consumed by ``run_recurrent_finalize_and_composite_post`` only. The historical block also mirrored ``ctx.{train,val,test}_df_polars`` / pipeline /
+    # defer_pandas_conv / baseline_rss_mb / ``*_size_bytes_cached`` / trainset_features_stats / slug_to_original_target_{type,name} into locals; none of those locals
+    # were read after this point so they were dead in the pre-carve body.
     models, metadata = run_recurrent_finalize_and_composite_post(
         ctx=ctx,
         pr_module=pr,

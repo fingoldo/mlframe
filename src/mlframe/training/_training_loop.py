@@ -1,7 +1,6 @@
 """Training loop helpers extracted from ``trainer.py``.
 
-Core training path: model fitting with CatBoost/LGB/XGB fallbacks,
-early stopping, OOM recovery, and post-hoc probability calibration.
+Core training path: model fitting with CatBoost/LGB/XGB fallbacks, early stopping, OOM recovery, and post-hoc probability calibration.
 """
 
 from __future__ import annotations
@@ -21,10 +20,8 @@ except ImportError:
 
 from mlframe.config import CATBOOST_MODEL_TYPES
 
-# Refit helpers + their module-level constants moved to sibling
-# ``_training_loop_refit.py`` to drop this file below the 1k-LOC
-# monolith threshold; imported here so callers keep using
-# ``from mlframe.training._training_loop import _maybe_refit_on_*``.
+# Refit helpers + their module-level constants moved to sibling ``_training_loop_refit.py`` to drop this file below the 1k-LOC monolith threshold; imported here
+# so callers keep using ``from mlframe.training._training_loop import _maybe_refit_on_*``.
 from ._training_loop_refit import (  # noqa: F401  (re-exported)
     _maybe_refit_on_collapsed_predictions,
     _maybe_refit_on_best_iter_pathology,
@@ -65,12 +62,9 @@ from ._training_loop_fallback_helpers import (  # noqa: F401  -- carved helpers
     _maybe_wrap_for_2d_target,  # re-export: part of this module's public surface
 )
 
-# post-hoc calibration wrappers
-# (_SigmoidAdapter, _PostHocCalibratedModel, _PerClassIsotonicCalibrator,
-# _PostHocMultiCalibratedModel, _maybe_apply_posthoc_calibration) moved
-# to sibling file _calibration_models.py to drop this file below the
-# 1k-line monolith threshold. Re-exported below so existing callers
-# (`from ._training_loop import _PostHocCalibratedModel`, etc.) keep working.
+# post-hoc calibration wrappers (_SigmoidAdapter, _PostHocCalibratedModel, _PerClassIsotonicCalibrator, _PostHocMultiCalibratedModel,
+# _maybe_apply_posthoc_calibration) moved to sibling file _calibration_models.py to drop this file below the 1k-line monolith threshold. Re-exported below so
+# existing callers (`from ._training_loop import _PostHocCalibratedModel`, etc.) keep working.
 from ._calibration_models import (  # noqa: F401
     _maybe_apply_posthoc_calibration,
     _PerClassIsotonicCalibrator,
@@ -128,12 +122,11 @@ def _train_model_with_fallback_unguarded(
         (trained_model, best_iteration) where best_iteration may be None.
     """
     t0_fit = timer()
-    # 0-feature train frame is unfittable: CatBoost raises ``CatBoostError: Input data must have at least one feature``,
-    # XGBoost raises an opaque DMatrix IndexError, and the linear/sklearn estimators raise their own validate_data errors.
-    # The suite-level guard at ``_trainer_train_and_evaluate`` already skips the common FS-empties-everything case, but
-    # any column-dropping step between that check and this fit primitive (or a direct caller) can still arrive 0-feature.
-    # Mirror the empty-FS warning + return ``(None, None)`` so the caller's ``if model is None: skip`` path handles it,
-    # rather than letting the per-backend C++ crash abort the whole suite run.
+    # 0-feature train frame is unfittable: CatBoost raises ``CatBoostError: Input data must have at least one feature``, XGBoost raises an opaque DMatrix IndexError,
+    # and the linear/sklearn estimators raise their own validate_data errors. The suite-level guard at ``_trainer_train_and_evaluate`` already skips the common
+    # FS-empties-everything case, but any column-dropping step between that check and this fit primitive (or a direct caller) can still arrive 0-feature. Mirror the
+    # empty-FS warning + return ``(None, None)`` so the caller's ``if model is None: skip`` path handles it, rather than letting the per-backend C++ crash abort the
+    # whole suite run.
     _n_feat = None
     if train_df is not None and hasattr(train_df, "shape") and len(getattr(train_df, "shape", ())) == 2:
         _n_feat = train_df.shape[1]
@@ -144,10 +137,8 @@ def _train_model_with_fallback_unguarded(
             model_type_name,
         )
         return None, None
-    # CB-only: reuse a single ``catboost.Pool`` across weight schemas
-    # and same-target_type targets by mutating the Pool's label/weight
-    # in place instead of letting the sklearn wrapper rebuild from X on
-    # every fit. Gated on:
+    # CB-only: reuse a single ``catboost.Pool`` across weight schemas and same-target_type targets by mutating the Pool's label/weight in place instead of letting the
+    # sklearn wrapper rebuild from X on every fit. Gated on:
     #   * model is CatBoost-family;
     #   * installed CatBoost exposes ``Pool.set_label`` and
     #     ``Pool.set_weight`` (callable);
@@ -169,38 +160,27 @@ def _train_model_with_fallback_unguarded(
     if _cb_pool is not None and model_type_name in CATBOOST_MODEL_TYPES:
         _maybe_rewrite_eval_set_as_cb_pool(fit_params)
     apply_cb_eval_sample_weights(fit_params, model_type_name)  # CB has no eval-weight kwarg; the weights ride on the eval Pool
-    # Diagnostic: log the type+module of train_df right before model.fit so
-    # silent type drift is visible in the log (Polars vs pandas vs numpy).
-    # Critical: type(pl.DataFrame).__name__ == "DataFrame" -- same as pandas --
-    # so we log the module too, otherwise "DataFrame" can hide a Polars frame
-    # that should have been converted upstream.
+    # Diagnostic: log the type+module of train_df right before model.fit so silent type drift is visible in the log (Polars vs pandas vs numpy).
+    # Critical: type(pl.DataFrame).__name__ == "DataFrame" -- same as pandas -- so we log the module too, otherwise "DataFrame" can hide a Polars frame that should
+    # have been converted upstream.
     _is_polars = pl is not None and isinstance(train_df, pl.DataFrame)
     _is_pandas = isinstance(train_df, pd.DataFrame)
     _train_model_with_f_should_have_been_converted(_is_polars, _is_pandas, train_df)
 
-    # Polars-frame contract: only CatBoost, XGBoost, and HistGradientBoosting
-    # accept a Polars frame natively at fit time -- their strategies carry
-    # ``supports_polars=True``. Everyone else (LGB, sklearn, linear, ridge,
-    # ...) MUST arrive with pandas; if a pl.DataFrame gets here for them, the
-    # upstream lazy-conversion -> pipeline_cache -> process_model chain has a
-    # leak. Previously the trainer silently ran a second polars->pandas
-    # conversion as a "self-heal" -- which hid a regression where
-    # ``pipeline_cache`` crossed streams between XGB (polars-native,
-    # ``cache_key="tree" + tier(False,False)``) and LGB (same key) -- LGB kept
-    # pulling XGB's polars frame out of cache and paying a duplicate 224 s
-    # conversion. The pipeline_cache fix (container-kind in key, core.py) is
-    # the real fix; this raise is the guard that ensures future leaks are
-    # caught at the trainer boundary instead of being papered over.
+    # Polars-frame contract: only CatBoost, XGBoost, and HistGradientBoosting accept a Polars frame natively at fit time -- their strategies carry
+    # ``supports_polars=True``. Everyone else (LGB, sklearn, linear, ridge, ...) MUST arrive with pandas; if a pl.DataFrame gets here for them, the upstream
+    # lazy-conversion -> pipeline_cache -> process_model chain has a leak. Previously the trainer silently ran a second polars->pandas conversion as a "self-heal" --
+    # which hid a regression where ``pipeline_cache`` crossed streams between XGB (polars-native, ``cache_key="tree" + tier(False,False)``) and LGB (same key) -- LGB
+    # kept pulling XGB's polars frame out of cache and paying a duplicate 224 s conversion. The pipeline_cache fix (container-kind in key, core.py) is the real fix;
+    # this raise is the guard that ensures future leaks are caught at the trainer boundary instead of being papered over.
     _POLARS_NATIVE_FIT_MODEL_PREFIXES = (
         "CatBoost",  # CatBoostClassifier / CatBoostRegressor / CatBoost
         "XGB",  # XGBClassifier / XGBRegressor / XGBRanker
         "HistGradient",  # HistGradientBoostingClassifier / Regressor
     )
-    # Look through MultiOutputClassifier wrapper for the polars-native check.
-    # The wrapper's `estimator` is the per-label base; if the base is polars-native
-    # (e.g. HGB), each per-label fit will accept polars too.
-    # _ChainEnsemble is the multilabel chain ensemble -- its inner is exposed
-    # as `base_estimator` (cloned per chain at fit time).
+    # Look through MultiOutputClassifier wrapper for the polars-native check. The wrapper's `estimator` is the per-label base; if the base is polars-native (e.g.
+    # HGB), each per-label fit will accept polars too. _ChainEnsemble is the multilabel chain ensemble -- its inner is exposed as `base_estimator` (cloned per chain
+    # at fit time).
     _effective_model_type_name = model_type_name
     best_iter, model = _train_model_with_f_base_estimator_cloned_per(model_type_name, model, _effective_model_type_name, _is_polars, _POLARS_NATIVE_FIT_MODEL_PREFIXES, train_df, _is_pandas, fit_params, _cb_pool, verbose, train_target, model_obj, t0_fit)
 

@@ -3,8 +3,7 @@
 Commands:
   mlframe-tune-kernels list             - List all discovered specs
   mlframe-tune-kernels show <kernel>    - Show spec details
-  mlframe-tune-kernels explain <kernel> - Show cached regions + decisions
-  mlframe-tune-kernels refresh <kernel> - Tune one spec (cold cache)
+  mlframe-tune-kernels explain <kernel> - Show cached regions + decisions mlframe-tune-kernels refresh <kernel> - Tune one spec (cold cache)
   mlframe-tune-kernels refresh-all      - Tune all specs (force=True)
   mlframe-tune-kernels ensure           - Tune only what is missing or stale on this machine (instant when current)
   mlframe-tune-kernels clear <kernel>   - Evict cache for one spec

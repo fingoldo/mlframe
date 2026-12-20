@@ -1,15 +1,13 @@
 """Confidence-gated override blend: fold a high-precision auxiliary model into an ML ensemble only where it's confident.
 
-A small hand-built or rule-based auxiliary model is often low-recall but very precise in the narrow region
-where it fires. Blending it at a fixed weight everywhere dilutes the main ensemble's predictions across the
-whole input space for a signal that's only trustworthy in a slice of it. This "confidence-gated override
-blend" (used by an 8th-place Ubiquant team, ``0.92 * ensemble + 0.08 * handbuilt_model`` only once the
-handbuilt model's own confidence cleared a threshold) instead applies the auxiliary model's blend weight ONLY
-where its own confidence signal exceeds a threshold, falling back to a low/zero weight elsewhere.
+A small hand-built or rule-based auxiliary model is often low-recall but very precise in the narrow region where it fires. Blending it at a fixed weight
+everywhere dilutes the main ensemble's predictions across the whole input space for a signal that's only trustworthy in a slice of it. This "confidence-gated
+override blend" (used by an 8th-place Ubiquant team, ``0.92 * ensemble + 0.08 * handbuilt_model`` only once the handbuilt model's own confidence cleared a
+threshold) instead applies the auxiliary model's blend weight ONLY where its own confidence signal exceeds a threshold, falling back to a low/zero weight
+elsewhere.
 
-Backend dispatch (numpy / njit / njit_parallel / cupy) is measured and routed through
-``pyutilz.performance.kernel_tuning.cache.KernelTuningCache`` -- see ``_confidence_gated_blend_ktc_dispatch.py``
-for the measured numbers and rationale (no backend dominates uniformly; cupy only wins GPU-resident).
+Backend dispatch (numpy / njit / njit_parallel / cupy) is measured and routed through ``pyutilz.performance.kernel_tuning.cache.KernelTuningCache`` -- see
+``_confidence_gated_blend_ktc_dispatch.py`` for the measured numbers and rationale (no backend dominates uniformly; cupy only wins GPU-resident).
 """
 from __future__ import annotations
 
@@ -87,9 +85,8 @@ def _fit_gate_calibrator(calibration_confidence: np.ndarray, calibration_reliabi
     """Fit an isotonic calibrator mapping confidence to observed reliability, for gating the blend weight."""
     from sklearn.isotonic import IsotonicRegression
 
-    # increasing="auto" (NOT the sklearn default of True) lets the calibrator learn an inverted relationship
-    # too -- a miscalibrated confidence signal can be negatively correlated with true reliability, and forcing
-    # increasing=True would pool such data into a near-constant, uninformative fit (verified empirically).
+    # increasing="auto" (NOT the sklearn default of True) lets the calibrator learn an inverted relationship too -- a miscalibrated confidence signal can be
+    # negatively correlated with true reliability, and forcing increasing=True would pool such data into a near-constant, uninformative fit (verified empirically).
     iso = IsotonicRegression(out_of_bounds="clip", y_min=0.0, y_max=1.0, increasing="auto")
     iso.fit(calibration_confidence, calibration_reliability)
     return iso
@@ -115,30 +112,25 @@ def confidence_gated_blend(
         Same-length prediction arrays (probabilities or scores) from the main ensemble and the auxiliary
         (typically rule-based/handbuilt) model.
     auxiliary_confidence
-        Per-row confidence signal for the auxiliary model (e.g. its own predicted probability, or a distance-
-        from-decision-boundary score) -- rows with ``auxiliary_confidence >= confidence_threshold`` get the
-        auxiliary model blended in at ``gated_weight``; other rows get ``default_weight`` (typically ``0.0``,
+        Per-row confidence signal for the auxiliary model (e.g. its own predicted probability, or a distance-from-decision-boundary score) -- rows with
+        ``auxiliary_confidence >= confidence_threshold`` get the auxiliary model blended in at ``gated_weight``; other rows get ``default_weight`` (typically ``0.0``,
         i.e. pure ensemble).
     confidence_threshold
         The gating cutoff on ``auxiliary_confidence``.
     gated_weight
         Auxiliary model's blend weight where confident (``0 <= gated_weight <= 1``).
     default_weight
-        Auxiliary model's blend weight elsewhere (``0 <= default_weight <= 1``); the ensemble always gets the
-        complementary weight ``1 - w`` at each row.
+        Auxiliary model's blend weight elsewhere (``0 <= default_weight <= 1``); the ensemble always gets the complementary weight ``1 - w`` at each row.
     force_backend
         Override the measured/dispatched backend (``"numpy"``/``"njit"``/``"njit_parallel"``/``"cupy"``);
         also settable via the ``MLFRAME_CONFIDENCE_BLEND_BACKEND`` env var (consulted when ``force_backend`` is None).
     per_sample_gate_calibration
-        Opt-in (default ``False``, bit-identical to the raw-confidence path when omitted). The raw
-        ``auxiliary_confidence`` signal is whatever the auxiliary model happens to emit (e.g. its own predicted
-        probability) -- it is frequently miscalibrated (overconfident in some region, underconfident in
-        another), so a hard threshold on it is gating on the wrong axis. When ``True``, fits (or reuses,
-        see ``calibration_confidence``/``calibration_reliability``) an isotonic regressor mapping raw
-        confidence -> empirical reliability (e.g. the auxiliary model's agreement/accuracy rate at that
-        confidence level, measured on held-out data) and uses the CALIBRATED reliability, linearly
-        interpolated between ``default_weight`` and ``gated_weight``, as the per-row blend weight instead of
-        the raw step function at ``confidence_threshold``. This turns "confident" into "actually trustworthy".
+        Opt-in (default ``False``, bit-identical to the raw-confidence path when omitted). The raw ``auxiliary_confidence`` signal is whatever the auxiliary model
+        happens to emit (e.g. its own predicted probability) -- it is frequently miscalibrated (overconfident in some region, underconfident in another), so a hard
+        threshold on it is gating on the wrong axis. When ``True``, fits (or reuses, see ``calibration_confidence``/``calibration_reliability``) an isotonic regressor
+        mapping raw confidence -> empirical reliability (e.g. the auxiliary model's agreement/accuracy rate at that confidence level, measured on held-out data) and
+        uses the CALIBRATED reliability, linearly interpolated between ``default_weight`` and ``gated_weight``, as the per-row blend weight instead of the raw step
+        function at ``confidence_threshold``. This turns "confident" into "actually trustworthy".
     calibration_confidence, calibration_reliability
         Required when ``per_sample_gate_calibration=True``. A held-out (not the rows being blended) sample of
         raw auxiliary confidence values and their corresponding empirical reliability in ``[0, 1]`` (e.g.
@@ -151,6 +143,8 @@ def confidence_gated_blend(
     np.ndarray
         The blended prediction, same shape as ``ensemble_pred``.
     """
+    if force_backend and force_backend not in ("numpy", "njit", "njit_parallel", "cupy"):
+        raise ValueError(f"force_backend must be one of 'numpy', 'njit', 'njit_parallel', 'cupy'; got {force_backend!r}")
     if not (0.0 <= gated_weight <= 1.0) or not (0.0 <= default_weight <= 1.0):
         raise ValueError("confidence_gated_blend: gated_weight and default_weight must be in [0, 1]")
     ensemble_pred = np.asarray(ensemble_pred, dtype=np.float64)
@@ -166,12 +160,10 @@ def confidence_gated_blend(
         calibration_reliability = np.asarray(calibration_reliability, dtype=np.float64)
         if calibration_confidence.shape != calibration_reliability.shape:
             raise ValueError("confidence_gated_blend: calibration_confidence and calibration_reliability must share the same shape")
-        # Best-effort leakage guard for the common accidental-reuse mistake: the caller must pass a HELD-OUT
-        # calibration sample (disjoint rows from auxiliary_confidence), but that contract is entirely
-        # caller-enforced -- no shape mismatch would catch passing the exact same array twice. Detect the
-        # unambiguous case (identical object, or bit-identical same-length content) and warn; anything less
-        # certain (partial row overlap) cannot be distinguished from a legitimate disjoint sample of similar
-        # values without row-index metadata this function doesn't have.
+        # Best-effort leakage guard for the common accidental-reuse mistake: the caller must pass a HELD-OUT calibration sample (disjoint rows from auxiliary_confidence),
+        # but that contract is entirely caller-enforced -- no shape mismatch would catch passing the exact same array twice. Detect the unambiguous case (identical
+        # object, or bit-identical same-length content) and warn; anything less certain (partial row overlap) cannot be distinguished from a legitimate disjoint sample of
+        # similar values without row-index metadata this function doesn't have.
         if calibration_confidence.shape == auxiliary_confidence.shape and (
             calibration_confidence is auxiliary_confidence or np.array_equal(calibration_confidence, auxiliary_confidence)
         ):
@@ -190,10 +182,9 @@ def confidence_gated_blend(
         return _blend_numpy(ensemble_pred, auxiliary_pred, auxiliary_confidence, confidence_threshold, gated_weight, default_weight)
 
     env_backend = os.environ.get("MLFRAME_CONFIDENCE_BLEND_BACKEND", "").strip().lower()
-    # The EXPLICIT argument wins over the env var, and the docstring now says so. Precedence had to go one way
-    # or the other; an explicit argument beating ambient configuration is the conventional direction, and the
-    # reverse would mean an operator's `MLFRAME_CONFIDENCE_BLEND_BACKEND` silently overrode a deliberate
-    # in-code choice. What was wrong was only that the docstring claimed the opposite.
+    # The EXPLICIT argument wins over the env var, and the docstring now says so. Precedence had to go one way or the other; an explicit argument beating ambient
+    # configuration is the conventional direction, and the reverse would mean an operator's `MLFRAME_CONFIDENCE_BLEND_BACKEND` silently overrode a deliberate in-code
+    # choice. What was wrong was only that the docstring claimed the opposite.
     backend = force_backend if force_backend else (env_backend if env_backend in ("numpy", "njit", "njit_parallel", "cupy") else None)
     if backend is None:
         from mlframe.votenrank._confidence_gated_blend_ktc_dispatch import choose_confidence_blend_backend

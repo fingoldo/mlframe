@@ -39,11 +39,9 @@ def test_a2_12_naive_mean_encoder_leaks_ordered_does_not() -> None:
     ce = pytest.importorskip("category_encoders")
     X, y = _high_card_frame()
 
-    # category_encoders >= 2.6 ships __sklearn_tags__ that calls super().__sklearn_tags__(); on certain
-    # category_encoders/sklearn combos (Python 3.9 ubuntu CI runner) the MRO super() target lacks that
-    # method and .fit_transform raises AttributeError: 'super' object has no attribute
-    # '__sklearn_tags__' (upstream incompat, not anything mlframe owns -- see the identical guard in
-    # test_fe_audit_fixes.py).
+    # category_encoders >= 2.6 ships __sklearn_tags__ that calls super().__sklearn_tags__(); on certain category_encoders/sklearn combos (Python 3.9 ubuntu CI runner)
+    # the MRO super() target lacks that method and .fit_transform raises AttributeError: 'super' object has no attribute '__sklearn_tags__' (upstream incompat, not
+    # anything mlframe owns -- see the identical guard in test_fe_audit_fixes.py).
     skip_if_catboost_encoder_tags_broken()
     # Naive (non-ordered) mean target encoder: full smoothing off, no CV -> direct mean per category.
     naive = ce.TargetEncoder(cols=["c"], smoothing=1e-9, min_samples_leaf=1)

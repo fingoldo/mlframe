@@ -5,8 +5,7 @@ Iter 92 mechanism. Agent A #1 ranked. Mammography target.
 Train baseline LGB depth=4-5 per OOF fold; for top-K leaves (highest leaf-value abs), extract the
 path (sequence of split conditions root→leaf); evaluate each path as a boolean column on query rows.
 
-Per query emit n_paths boolean columns + n_paths_matched + pred_prob_baseline.
-Default K=8 paths → 10 features total.
+Per query emit n_paths boolean columns + n_paths_matched + pred_prob_baseline. Default K=8 paths → 10 features total.
 """
 from __future__ import annotations
 
@@ -45,9 +44,7 @@ def _extract_top_paths(booster, X_sample: np.ndarray, top_k: int = 8) -> list[li
     for tree_info in model_dump["tree_info"]:
         _walk(tree_info["tree_structure"], [])
 
-    # Rank by score, take top_k.
-    # lexsort with path-index tiebreak so tied leaf scores
-    # give deterministic top-K paths across runs.
+    # Rank by score, take top_k. lexsort with path-index tiebreak so tied leaf scores give deterministic top-K paths across runs.
     _scores_arr = np.asarray(leaf_scores)
     order = np.lexsort((np.arange(len(_scores_arr)), -_scores_arr))[:top_k]
     return [paths[i] for i in order]
@@ -116,11 +113,11 @@ def compute_tree_path_boolean_features(
             logger.warning("tree_path_boolean: path extraction failed (%s); path and match-count columns are NaN for this fold.", exc)
             nan_block = np.full((len(Xq_s), n_paths + 1), np.nan, dtype=np.float32)
             return np.column_stack([nan_block, pred_q])
-        # Pad to n_paths if fewer extracted
-        while len(paths) < n_paths:
-            paths.append([])
-        bool_matrix = _evaluate_paths(paths[:n_paths], Xq_s)
-        n_matched = bool_matrix.sum(axis=1).astype(np.float32)
+        # Pad to n_paths with NaN columns when fewer were extracted: a missing path is "no evidence", not "matched".
+        real = _evaluate_paths(paths[:n_paths], Xq_s)
+        bool_matrix = np.full((real.shape[0], n_paths), np.nan, dtype=np.float32)
+        bool_matrix[:, : real.shape[1]] = real
+        n_matched = real.sum(axis=1).astype(np.float32) if real.shape[1] else np.full(real.shape[0], np.nan, dtype=np.float32)
         return np.column_stack([bool_matrix, n_matched, pred_q])
 
     def _make_df(feats):

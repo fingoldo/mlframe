@@ -3,21 +3,17 @@
 A model-agnostic feature-significance filter that judges each real feature against a pool of
 ARTIFICIAL CONTRASTS (column-permuted copies of the data whose relationship to y is destroyed).
 For each of ``n_replicates`` independent runs it fits the estimator on ``[X | contrasts]`` and reads
-its importances, then tests whether a real feature's importance is statistically larger than the
-alpha-percentile of the pooled contrast importances via a one-sample t-test over the replicates. This
-gives a per-feature p-value + accept/reject verdict, which the single-shot ``boruta`` importance getter
-and the cross-model ``heterogeneous_relevance_vote`` do not: Boruta bins each trial into a binary hit and
-runs a binomial test on the counts; ACE keeps the CONTINUOUS importance margin and tests it parametrically,
-which is more powerful at small replicate counts.
+its importances, then tests whether a real feature's importance is statistically larger than the alpha-percentile of the pooled contrast importances via a
+one-sample t-test over the replicates. This gives a per-feature p-value + accept/reject verdict, which the single-shot ``boruta`` importance getter and the
+cross-model ``heterogeneous_relevance_vote`` do not: Boruta bins each trial into a binary hit and runs a binomial test on the counts; ACE keeps the CONTINUOUS
+importance margin and tests it parametrically, which is more powerful at small replicate counts.
 
-ACE also implements the masking-removal loop from the paper: after a pass, accepted features are removed
-and the procedure repeats on the remainder, so a weak-but-real feature masked by a stronger correlated
-one gets a second chance to clear the (now lower) contrast bar. Set ``n_masking_rounds=1`` to disable.
+ACE also implements the masking-removal loop from the paper: after a pass, accepted features are removed and the procedure repeats on the remainder, so a
+weak-but-real feature masked by a stronger correlated one gets a second chance to clear the (now lower) contrast bar. Set ``n_masking_rounds=1`` to disable.
 
 Complements the lecture's Boruta slide (Дьяконов, "Важности признаков в ансамблях деревьев", slide 24:
-"ACE - аналогично, но удаляются хорошие признаки"). Model-agnostic: works with any estimator exposing
-``feature_importances_`` or ``coef_`` (RF/ET/GBM/linear); pass ``importance="permutation"`` to use held-out
-permutation importance instead of the in-bag native importance (removes the impurity high-cardinality bias
+"ACE - аналогично, но удаляются хорошие признаки"). Model-agnostic: works with any estimator exposing ``feature_importances_`` or ``coef_`` (RF/ET/GBM/linear);
+pass ``importance="permutation"`` to use held-out permutation importance instead of the in-bag native importance (removes the impurity high-cardinality bias
 Дьяконов warns about on slide 11).
 """
 from __future__ import annotations
@@ -106,18 +102,16 @@ def _make_contrasts(X: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return out
 
 
-# Fraction of rows held out per replicate to score permutation importance on. Small enough that the fit keeps
-# most of the data, large enough that the PFI estimate is not dominated by holdout noise; the replicate loop
-# averages over ``n_replicates`` independent draws anyway.
+# Fraction of rows held out per replicate to score permutation importance on. Small enough that the fit keeps most of the data, large enough that the PFI estimate
+# is not dominated by holdout noise; the replicate loop averages over ``n_replicates`` independent draws anyway.
 _PFI_HOLDOUT_FRACTION = 0.25
 
 
 def _pfi_split(n: int, y: np.ndarray, rng: np.random.Generator, cv_policy=None, split_seed: int = 0) -> tuple:
     """Row indices ``(fit_idx, score_idx)`` for one replicate's held-out permutation importance.
 
-    Stratified on ``y`` when it is discrete and every class can be represented on both sides; otherwise a plain
-    random split. A different draw per replicate is deliberate -- the replicate loop then averages a bagged
-    held-out PFI rather than repeating one arbitrary split.
+    Stratified on ``y`` when it is discrete and every class can be represented on both sides; otherwise a plain random split. A different draw per replicate is
+    deliberate -- the replicate loop then averages a bagged held-out PFI rather than repeating one arbitrary split.
 
     A temporal / grouped ``cv_policy`` (the suite's shared split policy) replaces the random draw by the newest rows / whole groups,
     the same for every replicate; ``split_seed`` (the caller's ``random_state``) seeds the whole-group draw.
@@ -170,12 +164,10 @@ def _one_replicate_importances(
     X_joint = np.hstack([X, contrasts])
     model = clone(fit_predict_model)
 
-    # Permutation importance must be scored on rows the model did NOT see. It used to be computed on the exact
-    # rows just fitted, while the docstrings twice describe it as held-out PFI. With the default fully-grown
-    # 120-tree forest the training set is memorised, so permuting a high-cardinality CONTRAST column also
-    # produces a large importance drop -- and the contrast bar is the 100th percentile over the contrasts, so
-    # that memorisation inflates the acceptance threshold and genuinely relevant low-cardinality features fail
-    # the one-sided t-test. The caller opted into the mode advertised as removing exactly that bias.
+    # Permutation importance must be scored on rows the model did NOT see. It used to be computed on the exact rows just fitted, while the docstrings twice describe
+    # it as held-out PFI. With the default fully-grown 120-tree forest the training set is memorised, so permuting a high-cardinality CONTRAST column also produces a
+    # large importance drop -- and the contrast bar is the 100th percentile over the contrasts, so that memorisation inflates the acceptance threshold and genuinely
+    # relevant low-cardinality features fail the one-sided t-test. The caller opted into the mode advertised as removing exactly that bias.
     if importance == "permutation":
         fit_idx, score_idx = _pfi_split(X_joint.shape[0], y, rng, cv_policy, split_seed)
         if fit_idx is not None:
@@ -225,14 +217,12 @@ def ace_select(
     importance : 'native' (in-bag impurity / |coef|) or 'permutation' (held-out PFI, unbiased vs impurity's
         high-cardinality skew - Дьяконов slide 11).
     n_masking_rounds : masking-removal passes. After each pass accepted features are removed and the
-        procedure repeats on the remainder so features masked by a stronger correlate get another chance.
-        1 disables the loop.
+        procedure repeats on the remainder so features masked by a stronger correlate get another chance. 1 disables the loop.
     fdr_control : Benjamini-Hochberg FDR correction across the feature battery (recommended).
     mask_redundant : Tuv 2009 step 2 (masking elimination). The contrast test is a per-feature RELEVANCE test, so
-        every member of a collinear block clears it - an exact identity like ``x3 = 2*x1 - x2`` gets all three
-        accepted and the selected subset has a singular Gram. With this on, accepted features are walked in
-        descending importance and one is dropped when the already-kept features explain it linearly with
-        R^2 >= ``masking_r2`` (VIF >= 1/(1-masking_r2)): it carries no information the kept set lacks.
+        every member of a collinear block clears it - an exact identity like ``x3 = 2*x1 - x2`` gets all three accepted and the selected subset has a singular Gram.
+        With this on, accepted features are walked in descending importance and one is dropped when the already-kept features explain it linearly with R^2 >=
+        ``masking_r2`` (VIF >= 1/(1-masking_r2)): it carries no information the kept set lacks.
     masking_r2 : R^2 above which an accepted feature counts as masked by the more important kept ones
         (default 0.95, the conventional VIF-20 collinearity line).
 
@@ -268,10 +258,9 @@ def ace_select(
     accepted = np.zeros(p, dtype=bool)
 
     remaining = np.arange(p)  # column indices still competing (masking loop shrinks this)
-    # A feature that is not accepted is re-tested in every later round, so without a correction it gets up to
-    # ``n_masking_rounds`` shots at nominal alpha, and ``accepted`` only ever grows: the realised FDR of the returned set
-    # was several times nominal on all-noise data. Split alpha across the planned rounds (a union bound over rounds), as
-    # ``filters/_boruta.py`` does for its repeated per-round tests.
+    # A feature that is not accepted is re-tested in every later round, so without a correction it gets up to ``n_masking_rounds`` shots at nominal alpha, and
+    # ``accepted`` only ever grows: the realised FDR of the returned set was several times nominal on all-noise data. Split alpha across the planned rounds (a union
+    # bound over rounds), as ``filters/_boruta.py`` does for its repeated per-round tests.
     n_rounds = max(1, n_masking_rounds)
     alpha_round = alpha / n_rounds
     for _round in range(n_rounds):
@@ -321,9 +310,8 @@ def _run_ace_round(
 ) -> tuple[np.ndarray, np.ndarray]:
     """One ACE pass over the given columns. Returns (real_imps [n_replicates x p], per-feature contrast bar).
 
-    The per-feature bar is the ``contrast_percentile`` of the ENTIRE pooled contrast importances across all
-    replicates and all contrast columns - a single scalar broadcast to every feature (Tuv 2009: the null is
-    the distribution of importance for a variable known to be irrelevant, estimated from every contrast)."""
+    The per-feature bar is the ``contrast_percentile`` of the ENTIRE pooled contrast importances across all replicates and all contrast columns - a single scalar
+    broadcast to every feature (Tuv 2009: the null is the distribution of importance for a variable known to be irrelevant, estimated from every contrast)."""
     p = X.shape[1]
     real_imps = np.empty((n_replicates, p), dtype=_crit_np_dtype())
     contrast_pool: list[np.ndarray] = []
@@ -367,12 +355,10 @@ def _ttest_greater(real_imps: np.ndarray, threshold: np.ndarray) -> np.ndarray:
 class ACESelector(TransformerMixin, BaseEstimator):
     """sklearn-compatible adapter over :func:`ace_select` for the training suite's pre-pipeline slot.
 
-    ``ace_select`` is a FUNCTION returning ``ACEResult``; the suite drives selectors via the sklearn
-    fit / get_support / transform contract (mirrors ShapProxiedFS). ``fit`` runs ACE once and materialises
-    ``support_`` / ``selected_features_`` / ``feature_names_in_`` in INPUT-column order (``ACEResult`` arrays
-    are already aligned to the input columns); ``transform`` narrows to the accepted columns positionally
-    (no full-frame copy). ``classification`` is auto-derived inside ``ace_select`` from the target dtype, so
-    no target_type threading is needed (unlike BorutaShap / ShapProxiedFS).
+    ``ace_select`` is a FUNCTION returning ``ACEResult``; the suite drives selectors via the sklearn fit / get_support / transform contract (mirrors ShapProxiedFS).
+    ``fit`` runs ACE once and materialises ``support_`` / ``selected_features_`` / ``feature_names_in_`` in INPUT-column order (``ACEResult`` arrays are already
+    aligned to the input columns); ``transform`` narrows to the accepted columns positionally (no full-frame copy). ``classification`` is auto-derived inside
+    ``ace_select`` from the target dtype, so no target_type threading is needed (unlike BorutaShap / ShapProxiedFS).
     """
 
     def __init__(
@@ -404,8 +390,7 @@ class ACESelector(TransformerMixin, BaseEstimator):
 
     @quiet_fit
     def fit(self, X, y=None):
-        """Run ``ace_select`` once and materialise the sklearn selector attributes (``support_``,
-        ``selected_features_``, ``feature_names_in_``) in input-column order."""
+        """Run ``ace_select`` once and materialise the sklearn selector attributes (``support_``, ``selected_features_``, ``feature_names_in_``) in input-column order."""
         t0 = time.perf_counter()
         result = ace_select(
             X, y, estimator=self.estimator,
@@ -452,11 +437,9 @@ class ACESelector(TransformerMixin, BaseEstimator):
 def _default_estimator(y: np.ndarray, n: int, random_state: int):
     """Task-appropriate RandomForest default: classifier for low-cardinality integer/label y, else regressor.
 
-    Дьяконов recommends ensembles of trees for importance; a modest forest converges the importances
-    (slide 19) without the runtime of a production fit. Delegates to the shared
-    ``_sklearn_defaults.default_tree_estimator`` heuristic (see that module for the float-binary-target
-    ambiguity warning); this function was previously a byte-for-byte duplicate of
-    ``functional_adapters._default_tree_estimator``."""
+    Дьяконов recommends ensembles of trees for importance; a modest forest converges the importances (slide 19) without the runtime of a production fit. Delegates
+    to the shared ``_sklearn_defaults.default_tree_estimator`` heuristic (see that module for the float-binary-target ambiguity warning); this function was
+    previously a byte-for-byte duplicate of ``functional_adapters._default_tree_estimator``."""
     from mlframe.feature_selection._sklearn_defaults import default_tree_estimator
 
     return default_tree_estimator(y, n=n, random_state=random_state, n_estimators=120)

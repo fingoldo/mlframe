@@ -1,10 +1,8 @@
 """Categorical / embedding-text fit-time preprocessing carved out of ``_base_fit``.
 
-``_FitPrepMixin`` holds the three cohesive pre-network feature-prep methods
-(``_encode_emb_text_fit`` / ``_factorize_cats_fit`` / ``_apply_cat_codes``) that
-convert raw embedding-list / free-text / categorical columns into the pure-numeric,
-cat-codes-leading layout the tabular MLP expects. ``_FitMixin`` inherits from it so
-the estimator mixes in the full fit surface unchanged. Operates purely on ``self``.
+``_FitPrepMixin`` holds the three cohesive pre-network feature-prep methods (``_encode_emb_text_fit`` / ``_factorize_cats_fit`` / ``_apply_cat_codes``) that
+convert raw embedding-list / free-text / categorical columns into the pure-numeric, cat-codes-leading layout the tabular MLP expects. ``_FitMixin`` inherits
+from it so the estimator mixes in the full fit surface unchanged. Operates purely on ``self``.
 """
 from __future__ import annotations
 
@@ -16,12 +14,10 @@ class _FitPrepMixin:
     """Fit-time categorical / embedding-text feature prep for the neural estimator."""
 
     def _encode_emb_text_fit(self, X, eval_set, fit_params):
-        """Expand embedding-``List`` columns + HF-embed free-text columns to numeric for the tabular MLP, which has no
-        native embedding/text input layers. The feature-name lists arrive via ``fit_params`` (``embedding_features`` /
-        ``text_features``, popped so they never reach Lightning); the fitted encoder is stashed on
-        ``self._emb_text_encoder_`` so ``predict`` applies the identical transform. No-op when no such columns are named
-        OR when they were already encoded upstream by the strategy pre-pipeline (the encoder skips absent columns), so
-        this can't double-encode. Applies to train X and the eval_set val X, for every target type.
+        """Expand embedding-``List`` columns + HF-embed free-text columns to numeric for the tabular MLP, which has no native embedding/text input layers. The feature-name
+        lists arrive via ``fit_params`` (``embedding_features`` / ``text_features``, popped so they never reach Lightning); the fitted encoder is stashed on
+        ``self._emb_text_encoder_`` so ``predict`` applies the identical transform. No-op when no such columns are named OR when they were already encoded upstream by
+        the strategy pre-pipeline (the encoder skips absent columns), so this can't double-encode. Applies to train X and the eval_set val X, for every target type.
         """
         self._emb_text_encoder_ = None
         emb = fit_params.pop("embedding_features", None)
@@ -44,23 +40,20 @@ class _FitPrepMixin:
     def _factorize_cats_fit(self, X, eval_set, fit_params, is_partial_fit: bool = False):
         """Factorize raw categorical columns to integer codes and reorder them leading so the network's ``CategoricalEmbedding`` can index them.
 
-        ``cat_features`` arrives via ``fit_params`` (popped so it never reaches Lightning). For each named column present in X, build a
-        ``value -> code`` map (``pandas.factorize`` order, codes ``0..card-1``; the reserved code ``card`` is the unknown/overflow slot used at
-        predict for values unseen at fit). The cat-code columns are moved to the FRONT of X (numeric columns trail) as float32 -- the layout
-        contract ``CategoricalEmbedding.forward`` expects. Stores ``self._cat_code_maps_`` (dict col -> {value: code}), ``self._cat_cols_`` (the
-        fixed leading column order), ``self._cat_cardinalities_`` (per-cat card, same order) and ``self._n_cat_features_`` for predict-time
-        replay + the network builder. No-op (cardinalities stays None) when no cat column is named OR present, OR when the learnable-embedding
-        knob is off (the strategy's CatBoostEncoder path then handles cats upstream). Runs BEFORE ``_validate_no_nan_inf`` so the validator
+        ``cat_features`` arrives via ``fit_params`` (popped so it never reaches Lightning). For each named column present in X, build a ``value -> code`` map
+        (``pandas.factorize`` order, codes ``0..card-1``; the reserved code ``card`` is the unknown/overflow slot used at predict for values unseen at fit). The
+        cat-code columns are moved to the FRONT of X (numeric columns trail) as float32 -- the layout contract ``CategoricalEmbedding.forward`` expects. Stores
+        ``self._cat_code_maps_`` (dict col -> {value: code}), ``self._cat_cols_`` (the fixed leading column order), ``self._cat_cardinalities_`` (per-cat card, same
+        order) and ``self._n_cat_features_`` for predict-time replay + the network builder. No-op (cardinalities stays None) when no cat column is named OR present, OR
+        when the learnable-embedding knob is off (the strategy's CatBoostEncoder path then handles cats upstream). Runs BEFORE ``_validate_no_nan_inf`` so the validator
         (which rejects object dtype) sees a pure-numeric frame. Mirrors the eval_set handling for the val frame.
         """
         cats = fit_params.pop("cat_features", None)
 
         if is_partial_fit and getattr(self, "_cat_code_maps_", None) is not None:
-            # The CategoricalEmbedding table's cardinality was frozen at the initial fit() call; a fresh
-            # pd.factorize() over just THIS batch would assign codes by this batch's own value order
-            # (e.g. "red" -> 0 here, "red" -> 2 in the initial fit), desyncing every subsequent forward
-            # pass from the embedding table it was actually trained against. Replay the frozen mapping
-            # instead of rebuilding it.
+            # The CategoricalEmbedding table's cardinality was frozen at the initial fit() call; a fresh pd.factorize() over just THIS batch would assign codes by this
+            # batch's own value order (e.g. "red" -> 0 here, "red" -> 2 in the initial fit), desyncing every subsequent forward pass from the embedding table it was actually
+            # trained against. Replay the frozen mapping instead of rebuilding it.
             X = self._apply_cat_codes(X)
             if eval_set is not None:
                 _is_list = isinstance(eval_set, list) and len(eval_set) > 0
@@ -149,13 +142,10 @@ class _FitPrepMixin:
                 if col not in X.columns:
                     continue
                 mapping = code_maps[col]
-                # Vectorised hash-table lookup (``Index.get_indexer``, a single C-level pass over the whole
-                # column) instead of ``Series.map(mapping)``: ``map`` on an object-dtype column dispatches the
-                # dict's ``__getitem__`` once PER ROW through a Cython loop, which this replaced version (18
-                # calls / 6.3s cumtime on a 2M-row profile, now the hottest call site since the Captum fix wires
-                # this path into every direct-net FI call) paid in full every time. ``.astype(object)`` first for
-                # the same reason the old code needed it: a pandas CATEGORICAL column's own index-based lookup
-                # would otherwise try to add the reserved unknown code as a new category.
+                # Vectorised hash-table lookup (``Index.get_indexer``, a single C-level pass over the whole column) instead of ``Series.map(mapping)``: ``map`` on an object-dtype
+                # column dispatches the dict's ``__getitem__`` once PER ROW through a Cython loop, which this replaced version (18 calls / 6.3s cumtime on a 2M-row profile, now
+                # the hottest call site since the Captum fix wires this path into every direct-net FI call) paid in full every time. ``.astype(object)`` first for the same reason
+                # the old code needed it: a pandas CATEGORICAL column's own index-based lookup would otherwise try to add the reserved unknown code as a new category.
                 mapping_index = pd.Index(mapping.keys())
                 code_array = np.asarray(list(mapping.values()), dtype=np.float64)
                 raw_idx = mapping_index.get_indexer(X[col].astype(object))
@@ -167,11 +157,10 @@ class _FitPrepMixin:
                 else:
                     codes = np.where(raw_idx >= 0, code_array[safe_idx], float(card))
                 encoded_cols[col] = codes.astype(np.float32)
-        # A column outside the fit-time cat set was numeric (not embedded) when the network was built, so it must
-        # arrive numeric here too. If a null-fill sentinel (e.g. the "__MISSING__" categorical-fill convention) or
-        # any other non-numeric value slipped into it at predict time -- a split-dependent fill applied to a column
-        # that had no nulls at fit -- coercing it back to numeric (sentinel -> NaN) recovers the intended numeric
-        # semantics instead of crashing deep inside torch.from_numpy on an object-dtype array.
+        # A column outside the fit-time cat set was numeric (not embedded) when the network was built, so it must arrive numeric here too. If a null-fill sentinel (e.g.
+        # the "__MISSING__" categorical-fill convention) or any other non-numeric value slipped into it at predict time -- a split-dependent fill applied to a column that
+        # had no nulls at fit -- coercing it back to numeric (sentinel -> NaN) recovers the intended numeric semantics instead of crashing deep inside torch.from_numpy on
+        # an object-dtype array.
         for col in X.columns:
             if col in _cat_cols or col in encoded_cols:
                 continue

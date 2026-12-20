@@ -1,18 +1,12 @@
 """Two related noise-reduction regressions:
 
-1. EarlyStoppingCallback used to be constructed with ``verbose=True``, which
-   makes Lightning emit the same "Metric X improved by ..." TWICE per best
-   epoch (once via ``lightning.pytorch.callbacks.early_stopping`` logger,
-   once via stdout ``print``). Plus mlframe's BestEpochModelCheckpoint
-   already logs "New best model at epoch ...". Three lines per event was
-   pure noise. New: verbose=False, mlframe's line remains canonical.
+1. EarlyStoppingCallback used to be constructed with ``verbose=True``, which makes Lightning emit the same "Metric X improved by ..." TWICE per best epoch (once
+   via ``lightning.pytorch.callbacks.early_stopping`` logger, once via stdout ``print``). Plus mlframe's BestEpochModelCheckpoint already logs "New best model at
+   epoch ...". Three lines per event was pure noise. New: verbose=False, mlframe's line remains canonical.
 
-2. Lightning's DataLoader bottleneck UserWarning ("does not have many
-   workers...") fires up to 3x per fit (train + val + predict). The
-   recommendation conflicts with our num_workers=0 default which is
-   empirically correct on Windows/8-core (see
-   _benchmarks/bench_dataloader_workers.py). Suppress that specific
-   message via warnings.filterwarnings on module import.
+2. Lightning's DataLoader bottleneck UserWarning ("does not have many workers...") fires up to 3x per fit (train + val + predict). The recommendation conflicts
+   with our num_workers=0 default which is empirically correct on Windows/8-core (see _benchmarks/bench_dataloader_workers.py). Suppress that specific message via
+   warnings.filterwarnings on module import.
 """
 
 from __future__ import annotations
@@ -26,14 +20,12 @@ pytest.importorskip("lightning")
 
 @pytest.mark.fast
 def test_lightning_num_workers_bottleneck_warning_suppressed():
-    """Importing mlframe.training.neural.base must install a filter that
-    silences Lightning's "does not have many workers" UserWarning."""
+    """Importing mlframe.training.neural.base must install a filter that silences Lightning's "does not have many workers" UserWarning."""
     import mlframe.training.neural.base  # noqa: F401  side-effect: install filter
 
     with warnings.catch_warnings(record=True) as captured:
         warnings.simplefilter("always")
-        # Reapply the filter inside the catch_warnings scope so we test the
-        # filter spec, not just whether the module installed it once.
+        # Reapply the filter inside the catch_warnings scope so we test the filter spec, not just whether the module installed it once.
         warnings.filterwarnings(
             "ignore",
             message=r".*does not have many workers which may be a bottleneck.*",
@@ -51,8 +43,7 @@ def test_lightning_num_workers_bottleneck_warning_suppressed():
 
 @pytest.mark.fast
 def test_early_stopping_constructed_silently(monkeypatch):
-    """Construct a PytorchLightningRegressor and trigger its callback-build
-    code path; capture every EarlyStoppingCallback instantiation. Behavioral
+    """Construct a PytorchLightningRegressor and trigger its callback-build code path; capture every EarlyStoppingCallback instantiation. Behavioral
     test: real callback construction with real kwargs, no source inspection.
     """
     import lightning.pytorch.callbacks.early_stopping as _es

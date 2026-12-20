@@ -1,6 +1,5 @@
-"""Sequence-extraction utilities carved out of ``recurrent.py`` to keep the
-parent facade under the 1000-LOC budget. ``recurrent.py`` re-exports both
-names from its bottom so existing imports keep resolving unchanged.
+"""Sequence-extraction utilities carved out of ``recurrent.py`` to keep the parent facade under the 1000-LOC budget. ``recurrent.py`` re-exports both names from
+its bottom so existing imports keep resolving unchanged.
 """
 from __future__ import annotations
 
@@ -29,14 +28,10 @@ def extract_sequences(
 
     n_rows = len(df)
 
-    # Equal-length fast path (the aligned light-curve layout: every column's per-row
-    # list has the same length within a row): convert each column's whole list-of-lists
-    # to one (n_rows, seq_len) ndarray in a single np.asarray, stack the columns once
-    # into (n_rows, seq_len, k), and slice out the rows. This avoids the per-cell
-    # np.asarray (n_rows * n_cols Python calls) and the n_rows separate np.stack calls
-    # the row-wise path makes. Ragged input (unequal per-row lengths) raises on the
-    # bulk np.asarray; we catch it and fall back to the exact per-row stack -- the two
-    # paths are bit-identical (same float32 cast, same column order).
+    # Equal-length fast path (the aligned light-curve layout: every column's per-row list has the same length within a row): convert each column's whole list-of-lists
+    # to one (n_rows, seq_len) ndarray in a single np.asarray, stack the columns once into (n_rows, seq_len, k), and slice out the rows. This avoids the per-cell
+    # np.asarray (n_rows * n_cols Python calls) and the n_rows separate np.stack calls the row-wise path makes. Ragged input (unequal per-row lengths) raises on the
+    # bulk np.asarray; we catch it and fall back to the exact per-row stack -- the two paths are bit-identical (same float32 cast, same column order).
     n_cols = len(columns)
     try:
         col_mats = [np.asarray(df[col].to_list(), dtype=np.float32) for col in columns]

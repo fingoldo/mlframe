@@ -1,48 +1,35 @@
-"""Layer 82: ELASTIC NET (L1 + L2) coefficient-based ranking +
-MUTUAL-RANK fusion for hybrid orth-poly FE.
+"""Layer 82: ELASTIC NET (L1 + L2) coefficient-based ranking + MUTUAL-RANK fusion for hybrid orth-poly FE.
 
 Why this layer
 --------------
 
-Layer 81 ships Lasso (pure L1) coefficient-based pre-selection. Lasso is the
-right tool when the support is genuinely sparse and the candidate columns are
-WEAKLY correlated - in that regime the L1 path pins each truly-informative
-column with a non-zero coefficient and drives the rest to exactly zero.
+Layer 81 ships Lasso (pure L1) coefficient-based pre-selection. Lasso is the right tool when the support is genuinely sparse and the candidate columns are
+WEAKLY correlated - in that regime the L1 path pins each truly-informative column with a non-zero coefficient and drives the rest to exactly zero.
 
-Lasso's known failure mode is CORRELATED CANDIDATE GROUPS: when two columns
-carry near-identical predictive content, the L1 path arbitrarily picks ONE of
-the pair (whichever the coordinate-descent solver visits first) and shrinks
-the other to zero. The choice is solver-dependent and seed-fragile - exactly
-the kind of brittle behaviour pre-selection should avoid. Zou & Hastie (2005)
-introduced Elastic Net to fix this: the L2 penalty term shares coefficient
-mass among correlated columns ("grouping effect"), so a correlated PAIR is
-either kept together or dropped together rather than arbitrarily split.
+Lasso's known failure mode is CORRELATED CANDIDATE GROUPS: when two columns carry near-identical predictive content, the L1 path arbitrarily picks ONE of the
+pair (whichever the coordinate-descent solver visits first) and shrinks the other to zero. The choice is solver-dependent and seed-fragile - exactly the kind of
+brittle behaviour pre-selection should avoid. Zou & Hastie (2005) introduced Elastic Net to fix this: the L2 penalty term shares coefficient mass among
+correlated columns ("grouping effect"), so a correlated PAIR is either kept together or dropped together rather than arbitrarily split.
 
 This module:
 
-* ``score_features_by_elasticnet_coef`` - the Layer 81 Lasso scorer with the
-  L1-only fit swapped for sklearn ``ElasticNet(alpha, l1_ratio)``. Same I/O
+* ``score_features_by_elasticnet_coef`` - the Layer 81 Lasso scorer with the L1-only fit swapped for sklearn ``ElasticNet(alpha, l1_ratio)``. Same I/O
   shape as Layer 81; the ``engineered_mi`` column carries ``|coef|`` from the
   Elastic Net fit instead of from Lasso.
 
-* ``hybrid_orth_mi_elasticnet_fe`` - generator + Elastic-Net ranking + the
-  same two-gate filter Layer 81 uses (uplift + abs-coef floor).
+* ``hybrid_orth_mi_elasticnet_fe`` - generator + Elastic-Net ranking + the same two-gate filter Layer 81 uses (uplift + abs-coef floor).
 
-* ``MUTUAL-RANK fusion`` strategy added to the Layer 69 ensemble path
-  (``_orthogonal_scorer_auto_fe.py``): ``mutual_top_k`` keeps a candidate
-  only if it is in the top-K of EVERY participating scorer. This is the
-  strict-conjunction complement of the existing ``mean_rank`` / ``borda_count``
-  aggregators - high-precision selection at the cost of recall.
+* ``MUTUAL-RANK fusion`` strategy added to the Layer 69 ensemble path (``_orthogonal_scorer_auto_fe.py``): ``mutual_top_k`` keeps a candidate only if it is in
+  the top-K of EVERY participating scorer. This is the strict-conjunction complement of the existing ``mean_rank`` / ``borda_count`` aggregators - high-precision
+  selection at the cost of recall.
 
 Recipe replay
 -------------
 
-Each emitted column is backed by an ``orth_univariate`` recipe - the SAME
-kind Layers 21 / 65-81 use - because the engineered VALUES are bit-equal;
-only the SCORING changes.
+Each emitted column is backed by an ``orth_univariate`` recipe - the SAME kind Layers 21 / 65-81 use - because the engineered VALUES are bit-equal; only the
+SCORING changes.
 
-NOT wired into ``MRMR.fit`` by default - opt-in via
-``fe_hybrid_orth_elasticnet_enable=True`` on the MRMR ctor.
+NOT wired into ``MRMR.fit`` by default - opt-in via ``fe_hybrid_orth_elasticnet_enable=True`` on the MRMR ctor.
 """
 from __future__ import annotations
 
@@ -86,11 +73,8 @@ def _fit_elasticnet_abs_coefs(  # unused-ok: the coordinate-descent solver is de
 ) -> np.ndarray:
     """Fit ElasticNet(alpha, l1_ratio) on the stacked design matrix and return ``|coef|``.
 
-    Standardisation mirrors Layer 81: constant columns are zeroed before the
-    fit so they cannot inflate or NaN through the coordinate descent solver.
-    NaN / inf are scrubbed to zero. l1_ratio=1.0 reproduces pure Lasso;
-    l1_ratio=0.0 reproduces pure Ridge - sklearn's ElasticNet handles both
-    edges via internal dispatch.
+    Standardisation mirrors Layer 81: constant columns are zeroed before the fit so they cannot inflate or NaN through the coordinate descent solver. NaN / inf are
+    scrubbed to zero. l1_ratio=1.0 reproduces pure Lasso; l1_ratio=0.0 reproduces pure Ridge - sklearn's ElasticNet handles both edges via internal dispatch.
     """
     from ._orthogonal_elastic_net_ktc import elastic_net_abs_coef_auto
 
@@ -123,31 +107,25 @@ def score_features_by_elasticnet_coef(
         Original source columns (used to compute the per-source baseline
         ``|coef|``). Positionally aligned with ``y``.
     engineered_X : DataFrame
-        Output of :func:`generate_univariate_basis_features`. Column names
-        carry the ``"{source}__{basis_code}{degree}"`` suffix so the
-        baseline can be looked up by source.
+        Output of :func:`generate_univariate_basis_features`. Column names carry the ``"{source}__{basis_code}{degree}"`` suffix so the baseline can be looked up by
+        source.
     y : array-like (n,)
-        Target. Treated as regression target on double; binary y is
-        handled identically to Layer 81 (Lasso of indicator-coded y has
+        Target. Treated as regression target on double; binary y is handled identically to Layer 81 (Lasso of indicator-coded y has
         the same |coef| ranking as the logistic-EN path at typical SNR).
     alpha : float
-        Joint regularisation strength (same scale as sklearn ElasticNet).
-        Higher -> sparser support.
+        Joint regularisation strength (same scale as sklearn ElasticNet). Higher -> sparser support.
     l1_ratio : float
-        Mixing parameter in [0, 1]. 1.0 = pure Lasso, 0.0 = pure Ridge.
-        Default 0.5 splits the penalty evenly; 0.3 - 0.7 is the typical
-        production range when correlated candidate groups are expected.
+        Mixing parameter in [0, 1]. 1.0 = pure Lasso, 0.0 = pure Ridge. Default 0.5 splits the penalty evenly; 0.3 - 0.7 is the typical production range when correlated
+        candidate groups are expected.
     standardize : bool
-        Whether to z-score the design matrix before the fit. Elastic Net
-        is not scale-invariant.
+        Whether to z-score the design matrix before the fit. Elastic Net is not scale-invariant.
 
     Returns
     -------
     DataFrame with columns ``[engineered_col, source_col, baseline_mi,
     engineered_mi, uplift]`` sorted by ``engineered_mi`` (= |coef|)
     descending. ``baseline_mi`` / ``engineered_mi`` are |coef| values
-    from the joint Elastic-Net fit (not MI); names reused for cross-
-    layer consistency.
+    from the joint Elastic-Net fit (not MI); names reused for cross-layer consistency.
     """
     if len(raw_X) != len(engineered_X):
         raise ValueError(
@@ -165,9 +143,8 @@ def score_features_by_elasticnet_coef(
             "engineered_mi", "uplift",
         ])
     # Single Elastic-Net fit on the JOINT stack so |coef| values are
-    # comparable across raw and engineered columns (mirrors Layer 81's
-    # rationale: two separate fits would double-count shared signal).
-    # f64 kept: covariance/coordinate-descent stability (f32 sums lose precision here) - NOT routed through _crit_np_dtype.
+    # comparable across raw and engineered columns (mirrors Layer 81's rationale: two separate fits would double-count shared signal). f64 kept:
+    # covariance/coordinate-descent stability (f32 sums lose precision here) - NOT routed through _crit_np_dtype.
     stack_arr = stack_columns([
         raw_X.to_numpy(dtype=np.float64),  # Intentional float64: elastic-net score statistic and batch input, kept at double like the lasso path
         engineered_X.to_numpy(dtype=np.float64),
@@ -218,11 +195,9 @@ def hybrid_orth_mi_elasticnet_fe(
     """Elastic-Net-coefficient variant of :func:`hybrid_orth_mi_fe`.
 
     Same two-gate selection as Layer 81 (uplift + abs-|coef| floor); the
-    only structural difference is the L2 penalty term that lets the
-    coefficient mass distribute across CORRELATED candidate columns rather
-    than concentrate on whichever one the solver visits first. On a
-    correlated candidate pair the Elastic-Net keeps BOTH with similar
-    coefficients, while Lasso keeps ONE and zeroes the other.
+    only structural difference is the L2 penalty term that lets the coefficient mass distribute across CORRELATED candidate columns rather than concentrate on
+    whichever one the solver visits first. On a correlated candidate pair the Elastic-Net keeps BOTH with similar coefficients, while Lasso keeps ONE and zeroes the
+    other.
 
     Returns
     -------
@@ -275,14 +250,10 @@ def hybrid_orth_mi_elasticnet_fe_with_recipes(
     standardize: bool = True,
     random_state: int = 0,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_elasticnet_fe` plus a list of
-    ``orth_univariate`` recipes - one per appended column - so that
-    ``MRMR.transform`` can recompute each engineered column on test data
-    without re-running the Elastic-Net fit.
+    """Same as :func:`hybrid_orth_mi_elasticnet_fe` plus a list of ``orth_univariate`` recipes - one per appended column - so that ``MRMR.transform`` can recompute
+    each engineered column on test data without re-running the Elastic-Net fit.
 
-    Recipes are byte-identical to Layer 21 because the engineered VALUES
-    are byte-identical - only the SCORING (and therefore the selection)
-    differs.
+    Recipes are byte-identical to Layer 21 because the engineered VALUES are byte-identical - only the SCORING (and therefore the selection) differs.
     """
     from .engineered_recipes import build_orth_univariate_recipe
     from ._orthogonal_univariate_fe import _evaluate_basis_column
@@ -321,9 +292,8 @@ def hybrid_orth_mi_elasticnet_fe_with_recipes(
                 name,
             )
             continue
-        # freeze the fit-time basis-preprocess params (mirrors the
-        # canonical Layer-21 hybrid_orth_mi_fe_with_recipes fix); recomputing on the FULL fit-time
-        # source column is safe/exact - it reproduces, not refits, the fit-time params.
+        # freeze the fit-time basis-preprocess params (mirrors the canonical Layer-21 hybrid_orth_mi_fe_with_recipes fix); recomputing on the FULL fit-time source column
+        # is safe/exact - it reproduces, not refits, the fit-time params.
         _pp = None
         try:
             _col_full = np.asarray(X[src].to_numpy(), dtype=np.float64)  # Intentional float64: the params the replay applies must be the ones the fit-time values used (float64 basis axis)

@@ -3,13 +3,11 @@
 Source: 3rd_mechanisms-of-action-moa-prediction.md -- "average of the five most similar train samples" via
 cosine similarity used to predict private-set values with weak/no direct signal from the primary model.
 
-mlframe already has kNN target-mean logic for FEATURE ENGINEERING
-(``feature_engineering.transformer.neighbor_aggregate_features``, fold-driven, OOF-safe) and a generic
-confidence-gated blend plumbing (``votenrank.confidence_gated_blend.confidence_gated_blend``, metric-agnostic
-weighted gate between an ensemble and an auxiliary prediction) -- but nothing exposes a standalone
-``fit(X, y)``/``predict(X_query) -> (pred, confidence)`` object in the shape ``confidence_gated_blend``
-expects for its ``auxiliary_pred``/``auxiliary_confidence`` inputs. This fills that gap, reusing the existing
-``knn_search`` primitive (HNSW/sklearn dispatch) rather than reimplementing nearest-neighbor search.
+mlframe already has kNN target-mean logic for FEATURE ENGINEERING (``feature_engineering.transformer.neighbor_aggregate_features``, fold-driven, OOF-safe) and a
+generic confidence-gated blend plumbing (``votenrank.confidence_gated_blend.confidence_gated_blend``, metric-agnostic weighted gate between an ensemble and an
+auxiliary prediction) -- but nothing exposes a standalone ``fit(X, y)``/``predict(X_query) -> (pred, confidence)`` object in the shape
+``confidence_gated_blend`` expects for its ``auxiliary_pred``/``auxiliary_confidence`` inputs. This fills that gap, reusing the existing ``knn_search``
+primitive (HNSW/sklearn dispatch) rather than reimplementing nearest-neighbor search.
 """
 from __future__ import annotations
 
@@ -52,11 +50,9 @@ class KNNFallbackPredictor:
         Returns
         -------
         tuple
-            ``(pred, confidence)`` -- ``pred`` is the mean target of the ``k`` nearest training rows to each
-            query row; ``confidence`` is ``1 / (1 + mean_distance)`` (in ``(0, 1]``, HIGH when the nearest
-            neighbors are close -- a genuinely similar match -- LOW when even the closest neighbors are far,
-            i.e. the query row is in a sparse/unfamiliar region of feature space where the fallback itself
-            shouldn't be trusted much either).
+            ``(pred, confidence)`` -- ``pred`` is the mean target of the ``k`` nearest training rows to each query row; ``confidence`` is ``1 / (1 + mean_distance)`` (in
+            ``(0, 1]``, HIGH when the nearest neighbors are close -- a genuinely similar match -- LOW when even the closest neighbors are far, i.e. the query row is in a
+            sparse/unfamiliar region of feature space where the fallback itself shouldn't be trusted much either).
         """
         if self._y_train.size == 0:
             raise ValueError("KNNFallbackPredictor.predict() called before fit() (or fit() was called with an empty training set).")
@@ -79,10 +75,9 @@ class KNNFallbackPredictor:
     ) -> np.ndarray:
         """Opt-in convenience: kNN-``predict`` this query, then confidence-gate-blend it onto ``main_pred``.
 
-        Wires this predictor's own ``(pred, confidence)`` into ``confidence_gated_blend`` so a caller doesn't
-        have to hand-thread the two calls together to get the "trust the kNN fallback only where it's
-        confident" behavior the class docstring's "blend-gate ready" framing promises. Does not change
-        ``predict``'s own return value or behavior in any way -- this is a separate, additive entry point.
+        Wires this predictor's own ``(pred, confidence)`` into ``confidence_gated_blend`` so a caller doesn't have to hand-thread the two calls together to get the
+        "trust the kNN fallback only where it's confident" behavior the class docstring's "blend-gate ready" framing promises. Does not change ``predict``'s own return
+        value or behavior in any way -- this is a separate, additive entry point.
 
         Parameters
         ----------
@@ -91,10 +86,9 @@ class KNNFallbackPredictor:
         main_pred
             The main/primary model's own prediction for the same query rows, same shape as the kNN prediction.
         confidence_threshold
-            Gating cutoff on the kNN confidence score; rows at/above it get the kNN prediction blended in at
-            ``gated_weight``, other rows get ``default_weight``. Defaults to the median of this batch's kNN
-            confidence scores (blend the more-confident half, defer to the main model on the less-confident
-            half) when not given explicitly.
+            Gating cutoff on the kNN confidence score; rows at/above it get the kNN prediction blended in at ``gated_weight``, other rows get ``default_weight``. Defaults
+            to the median of this batch's kNN confidence scores (blend the more-confident half, defer to the main model on the less-confident half) when not given
+            explicitly.
         gated_weight, default_weight, force_backend
             Passed through to ``confidence_gated_blend`` (see there for semantics).
 

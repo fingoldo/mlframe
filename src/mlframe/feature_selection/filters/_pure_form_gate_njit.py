@@ -54,7 +54,8 @@ def _solve_spd12(g: np.ndarray, b: np.ndarray) -> np.ndarray:
 def pair_gate_scalars_njit(v: np.ndarray, bc: np.ndarray, ia: np.ndarray, ib: np.ndarray, yc: np.ndarray) -> np.ndarray:
     """``(P, 4)`` gate scalars ``(form std, residual std, residual SS, residual . y)`` of the P columns of ``v`` (n, P).
 
-    ``bc`` is the (U, n, 6) centered additive basis of the distinct operands, ``ia`` / ``ib`` the operand slots of each pair and ``yc`` the centered relevance target (n,)."""
+    ``bc`` is the (U, n, 6) centered additive basis of the distinct operands, ``ia`` / ``ib`` the operand slots of each pair and ``yc`` the centered relevance target (n,).
+    """
     n, p_count = v.shape
     out = np.empty((p_count, 4))  # Intentional float64: gate scalars compared with thresholds at full precision
     for p in prange(p_count):
@@ -107,7 +108,8 @@ def pair_gate_scalars_njit(v: np.ndarray, bc: np.ndarray, ia: np.ndarray, ib: np
 def host_gate_scalars(form_values: "list[np.ndarray]", base_columns: "list[np.ndarray]", src_pairs: list, base_names: list, rel_y: np.ndarray) -> "np.ndarray | None":
     """``(P, 4)`` gate scalars on the host with :func:`pair_gate_scalars_njit`, or ``None`` when an operand of a pair is not in ``base_names``.
 
-    The additive basis of each distinct operand is the host's ``_single_operand_basis`` (standardise, square, cube, signed sqrt, signed log1p, reciprocal magnitude), centered here."""
+    The additive basis of each distinct operand is the host's ``_single_operand_basis`` (standardise, square, cube, signed sqrt, signed log1p, reciprocal magnitude), centered here.
+    """
     from ._fe_pure_form_retention import _single_operand_basis
 
     name_to_idx = {nm: i for i, nm in enumerate(base_names)}

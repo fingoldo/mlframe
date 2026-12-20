@@ -1,9 +1,8 @@
 """Permutation null of the modulus search: the best residue MI of every permuted y in one batched pass.
 
-``escalate_modulus`` run once per permuted y re-bins the same residue ``c mod m`` for every permutation and pays a full
-single-column MI dispatch per modulus. Here the residue of each candidate modulus is binned once and every permutation's
-histogram is accumulated inside one ``prange`` kernel, with the same loop order as ``_plugin_mi_classif_njit`` so the
-per-permutation MI values are the ones the scalar path returns.
+``escalate_modulus`` run once per permuted y re-bins the same residue ``c mod m`` for every permutation and pays a full single-column MI dispatch per modulus.
+Here the residue of each candidate modulus is binned once and every permutation's histogram is accumulated inside one ``prange`` kernel, with the same loop
+order as ``_plugin_mi_classif_njit`` so the per-permutation MI values are the ones the scalar path returns.
 """
 
 from __future__ import annotations
@@ -74,8 +73,7 @@ def host_residue_path() -> bool:
 def residue_mi_per_perm(r: np.ndarray, yi_perms: np.ndarray, n_bins: int) -> np.ndarray:
     """``MI(r; yi_perms[p])`` for every permutation ``p``, with ``r`` binned once.
 
-    ``yi_perms`` is an ``(P, n)`` int64 matrix of encoded targets; every row has the same value set, so the class offset and
-    count are shared across rows.
+    ``yi_perms`` is an ``(P, n)`` int64 matrix of encoded targets; every row has the same value set, so the class offset and count are shared across rows.
     """
     from ._quantile_bin_ktc import quantile_bin_auto
 

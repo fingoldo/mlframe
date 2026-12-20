@@ -6,9 +6,8 @@ Findings, verified empirically (2026-06-22):
   int16 (via _safe_code_dtype). Fixed by widening in discretize_2d_array_cuda too.
 * P1-2 (NOT a divergence -- agent mis-trace): NaN routes to the TOP bin on both backends for quantile (the
   rawkernel binary search drives lo->n_cuts for NaN), so no fix needed.
-* On clean inputs both methods are BIT-IDENTICAL; on-edge ties differ by <=1 bin (the documented P2-3
-  edge-ULP, selection-equivalent, NOT bit-identical). NaN-contaminated columns are the caller's contract to
-  scrub (discretize_*_array does not apply _handle_missing) -- both backends are undefined there and degrade
+* On clean inputs both methods are BIT-IDENTICAL; on-edge ties differ by <=1 bin (the documented P2-3 edge-ULP, selection-equivalent, NOT bit-identical).
+  NaN-contaminated columns are the caller's contract to scrub (discretize_*_array does not apply _handle_missing) -- both backends are undefined there and degrade
   differently, so this test does not feed raw NaN to the bin-equality assertions.
 
 cupy required.
@@ -77,17 +76,15 @@ def test_cuda_int8_widens_like_cpu_at_large_nbins():
 
 
 def test_discretize_quantile_rawkernel_built_once_across_calls():
-    """The fused per-column searchsorted ``cp.RawKernel`` (used at n_cols>=1000) must be compiled ONCE
-    (module-level singleton, ``_get_searchsorted_right_2d_kernel``) and REUSED across every call -- not
-    rebuilt from CUDA source text every time ``_discretize_quantile_rawkernel`` runs. Proven two ways:
+    """The fused per-column searchsorted ``cp.RawKernel`` (used at n_cols>=1000) must be compiled ONCE (module-level singleton, ``_get_searchsorted_right_2d_kernel``)
+    and REUSED across every call -- not rebuilt from CUDA source text every time ``_discretize_quantile_rawkernel`` runs. Proven two ways:
     (1) ``cp.RawKernel`` itself is constructed at most once across TWO separate wide-n_cols discretize
     calls; (2) the singleton getter returns the IDENTICAL kernel object both times."""
     import cupy as cp
 
-    # The reset has to land on the module that OWNS the singleton. The facade re-exports the getter but
-    # not the cache variable, so assigning it there created a facade attribute nothing reads and left the
-    # real cache populated -- after which `k1 is k2` passed on a kernel some earlier test had already
-    # built, and the RawKernel counter below saw zero constructions because nothing was ever rebuilt.
+    # The reset has to land on the module that OWNS the singleton. The facade re-exports the getter but not the cache variable, so assigning it there created a facade
+    # attribute nothing reads and left the real cache populated -- after which `k1 is k2` passed on a kernel some earlier test had already built, and the RawKernel
+    # counter below saw zero constructions because nothing was ever rebuilt.
     from mlframe.feature_selection.filters.discretization import _discretization_cuda as disc_mod
 
     disc_mod._searchsorted_right_2d_cuda.clear()  # force a fresh build for this test, regardless of import order (one kernel per value type)

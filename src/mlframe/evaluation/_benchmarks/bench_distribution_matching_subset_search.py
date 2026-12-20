@@ -82,14 +82,11 @@ if __name__ == "__main__":
     print("--- cProfile: greedy_swap ---")
     print(buf.getvalue())
 
-    # cProfile hotspot check for the opt-in joint_distance_mode="energy" path -- looking for whether the
-    # O(n_sample * n_target * n_features) pairwise-distance cost of _energy_distance dominates the wall time,
-    # and whether the target-vs-itself term is genuinely computed only once (not per trial) as documented.
-    # Uses a smaller scale than the KS profiles above (5 features, 30 trials, not 20/100) -- a first run at
-    # the KS scale (20 features, 100 trials, 2000-row samples x 500-row target) measured 105-125s for this
-    # mode alone, entirely from materializing (n_sample, n_target, n_features) broadcast arrays in
-    # np.linalg.norm; that cost is the documented reason this mode is opt-in, not something to hide by
-    # shrinking the demonstration away, so both scales are recorded here.
+    # cProfile hotspot check for the opt-in joint_distance_mode="energy" path -- looking for whether the O(n_sample * n_target * n_features) pairwise-distance cost of
+    # _energy_distance dominates the wall time, and whether the target-vs-itself term is genuinely computed only once (not per trial) as documented. Uses a smaller
+    # scale than the KS profiles above (5 features, 30 trials, not 20/100) -- a first run at the KS scale (20 features, 100 trials, 2000-row samples x 500-row target)
+    # measured 105-125s for this mode alone, entirely from materializing (n_sample, n_target, n_features) broadcast arrays in np.linalg.norm; that cost is the
+    # documented reason this mode is opt-in, not something to hide by shrinking the demonstration away, so both scales are recorded here.
     for search_strategy in ["random", "greedy_swap"]:
         t0 = time.perf_counter()
         _run(30, 50, 5, 5, 30, search_strategy, joint_distance_mode="energy")
@@ -106,25 +103,19 @@ if __name__ == "__main__":
     print("--- cProfile: greedy_swap, joint_distance_mode=energy (small scale) ---")
     print(buf.getvalue())
 
-    # Findings (measured): at the KS-profile scale (n_blocks_total=100, rows_per_block=200, n_features=20,
-    # n_blocks=10, n_trials=100 -> ~2000-row samples vs a 500-row target), joint_distance_mode="energy" took
-    # Energy mode is far slower than the default KS-only path at the same n_trials (the wall-time figures from the
-    # one run that measured this are not stored in the repo, so re-run the bench to reproduce them; audit 07-F14).
-    # Almost all of that time sits inside np.linalg.norm's broadcast (cProfile of that run: _energy_distance and
-    # np.linalg.norm dominate). This is O(n_sample * n_target * n_features) pairwise-distance work vs KS's O(n log n) sort per
-    # feature -- a fundamentally more expensive statistic, not an implementation inefficiency: the
-    # target-vs-itself term IS precomputed exactly once per search call (confirmed by call count: one
-    # non-trial call site vs the per-trial _energy_distance calls), so there is no further wasted-work
-    # hotspot to fix. This cost is *why* the mode is opt-in and documented in its docstring; callers with a
-    # large target_df or many features should subsample target_df (and/or restrict feature_cols) before
-    # enabling it, or accept the added wall time as the price of catching joint-structure mismatches that
-    # per-feature KS cannot see at all.
+    # Findings (measured): at the KS-profile scale (n_blocks_total=100, rows_per_block=200, n_features=20, n_blocks=10, n_trials=100 -> ~2000-row samples vs a 500-row
+    # target), joint_distance_mode="energy" took Energy mode is far slower than the default KS-only path at the same n_trials (the wall-time figures from the one run
+    # that measured this are not stored in the repo, so re-run the bench to reproduce them; audit 07-F14). Almost all of that time sits inside np.linalg.norm's
+    # broadcast (cProfile of that run: _energy_distance and np.linalg.norm dominate). This is O(n_sample * n_target * n_features) pairwise-distance work vs KS's O(n
+    # log n) sort per feature -- a fundamentally more expensive statistic, not an implementation inefficiency: the target-vs-itself term IS precomputed exactly once
+    # per search call (confirmed by call count: one non-trial call site vs the per-trial _energy_distance calls), so there is no further wasted-work hotspot to fix.
+    # This cost is *why* the mode is opt-in and documented in its docstring; callers with a large target_df or many features should subsample target_df (and/or
+    # restrict feature_cols) before enabling it, or accept the added wall time as the price of catching joint-structure mismatches that per-feature KS cannot see at
+    # all.
 
-    # Findings (qualitative; the figures are not stored here, audit 07-F14): greedy_swap's hotspot is the SAME _mean_ks_statistic /
-    # _ks_statistic path as "random" -- there is no incremental-update opportunity here because each swap only
-    # changes ONE block out of n_blocks, but _mean_ks_statistic still has to re-concatenate/re-sort the full
-    # sample column per feature (the per-feature KS statistic isn't a simple sum/reducible statistic over
-    # blocks -- it depends on the full empirical CDF shape, so a single-block swap cannot be reflected via a
-    # cheap delta without re-deriving the CDF anyway). The single-block lazy scoring cache (block_scores) DOES
-    # already avoid the one wasted-work case that exists: never rescoring an already-scored block while it
-    # stays in the subset. No further actionable hotspot found at this data scale.
+    # Findings (qualitative; the figures are not stored here, audit 07-F14): greedy_swap's hotspot is the SAME _mean_ks_statistic / _ks_statistic path as "random" --
+    # there is no incremental-update opportunity here because each swap only changes ONE block out of n_blocks, but _mean_ks_statistic still has to
+    # re-concatenate/re-sort the full sample column per feature (the per-feature KS statistic isn't a simple sum/reducible statistic over blocks -- it depends on the
+    # full empirical CDF shape, so a single-block swap cannot be reflected via a cheap delta without re-deriving the CDF anyway). The single-block lazy scoring cache
+    # (block_scores) DOES already avoid the one wasted-work case that exists: never rescoring an already-scored block while it stays in the subset. No further
+    # actionable hotspot found at this data scale.

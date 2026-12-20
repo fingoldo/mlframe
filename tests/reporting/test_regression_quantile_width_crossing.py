@@ -1,9 +1,8 @@
 """Regression: interval-width stats must stay non-negative under quantile crossing.
 
-Pre-fix ``_width_dist_panel`` computed width as ``P[:, -1] - P[:, 0]`` (assumes ascending alpha). Under quantile
-crossing (non-monotone columns) this went negative -> nonsense widths, and ``widths.mean()`` / ``widths.max()`` ran
-before NaN handling. Post-fix width is the column-wise span (max - min across alpha columns) and stats use
-``np.nanmean`` / ``np.nanmax``.
+Pre-fix ``_width_dist_panel`` computed width as ``P[:, -1] - P[:, 0]`` (assumes ascending alpha). Under quantile crossing (non-monotone columns) this went
+negative -> nonsense widths, and ``widths.mean()`` / ``widths.max()`` ran before NaN handling. Post-fix width is the column-wise span (max - min across alpha
+columns) and stats use ``np.nanmean`` / ``np.nanmax``.
 """
 
 import re

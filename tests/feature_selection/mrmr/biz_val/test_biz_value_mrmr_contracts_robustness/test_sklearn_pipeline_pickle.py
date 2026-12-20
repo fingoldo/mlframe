@@ -1,57 +1,40 @@
 """Consolidated from test_biz_value_mrmr_layer14.py.
 
-Layer 14 biz_value MRMR contracts: sklearn PIPELINE / CLONE / PICKLE /
-GridSearchCV / set_output / fit_transform / CV-stability.
+Layer 14 biz_value MRMR contracts: sklearn PIPELINE / CLONE / PICKLE / GridSearchCV / set_output / fit_transform / CV-stability.
 
 WHY THIS LAYER
 --------------
-Every production tabular pipeline composes feature selection with a
-downstream estimator inside ``sklearn.pipeline.Pipeline`` and tunes
-hyperparameters via ``GridSearchCV`` / ``RandomizedSearchCV``. The
-ecosystem assumes the selector honours the BaseEstimator + Transformer
+Every production tabular pipeline composes feature selection with a downstream estimator inside ``sklearn.pipeline.Pipeline`` and tunes hyperparameters via
+``GridSearchCV`` / ``RandomizedSearchCV``. The ecosystem assumes the selector honours the BaseEstimator + Transformer
 + SelectorMixin contracts BIT-EXACTLY:
 
-* ``clone(est)`` must return a fresh, unfitted estimator carrying the
-  same constructor parameters but NO fitted attributes and NO data
-  references.
-* ``pickle.dumps/loads`` must round-trip the fitted state so the same
-  ``transform`` output reappears on the loaded copy.
-* ``Pipeline([...]).fit(X, y).predict(X_test)`` must work end-to-end
-  without the selector raising or producing degenerate (0-column)
-  intermediate matrices.
-* ``GridSearchCV(pipe, {selector__param: [a, b]}).fit(X, y)`` must
-  pick one of the candidates without crashing on either.
-* ``set_output(transform='pandas')`` must produce a DataFrame even
-  when ``transform()`` receives ndarray.
-* ``fit_transform(X, y)`` must match ``fit(X, y).transform(X)``
-  feature-by-feature.
+* ``clone(est)`` must return a fresh, unfitted estimator carrying the same constructor parameters but NO fitted attributes and NO data references.
+* ``pickle.dumps/loads`` must round-trip the fitted state so the same ``transform`` output reappears on the loaded copy.
+* ``Pipeline([...]).fit(X, y).predict(X_test)`` must work end-to-end without the selector raising or producing degenerate (0-column) intermediate matrices.
+* ``GridSearchCV(pipe, {selector__param: [a, b]}).fit(X, y)`` must pick one of the candidates without crashing on either.
+* ``set_output(transform='pandas')`` must produce a DataFrame even when ``transform()`` receives ndarray.
+* ``fit_transform(X, y)`` must match ``fit(X, y).transform(X)`` feature-by-feature.
 * Cross-validation over 5 folds must yield STABLE support
   intersection: the strong signal columns appear in every fold.
 
-A regression in any of those contracts breaks every production model
-that touches MRMR, which is most of them.
+A regression in any of those contracts breaks every production model that touches MRMR, which is most of them.
 
 DATA DESIGN
 -----------
 * n = 2000 rows, p = 15 columns.
-* x1, x2: linear-additive signal for a logistic ``y = 1 [x1 + 0.7*x2
-  > 0]``. Both are individually informative and JOINTLY informative
+* x1, x2: linear-additive signal for a logistic ``y = 1 [x1 + 0.7*x2 > 0]``. Both are individually informative and JOINTLY informative
   - any feature selector that respects relevance should keep at
   least one of them.
 * noise_0 .. noise_12: i.i.d. ``Normal(0, 1)`` independent of y.
 
-DCD is enabled by default (Wave 9 flip 2026-05-30). Layer 14 does NOT
-override that flip; it tests the production default surface.
+DCD is enabled by default (Wave 9 flip 2026-05-30). Layer 14 does NOT override that flip; it tests the production default surface.
 
 NOT PINNED
 ----------
-* Exact ``support_`` length under different ``quantization_nbins`` -
-  varying the bin count changes the MI floor and may admit/reject
-  marginal noise columns. We pin that x1 is selected (strongest
-  signal) and that the selector does not crash, not the exact list.
-* Exact numeric predictions from the downstream LogisticRegression -
-  CV variance + small-n + bin-quantisation interact, and Layer 14 is
-  about the sklearn-integration contract, not classifier accuracy.
+* Exact ``support_`` length under different ``quantization_nbins`` - varying the bin count changes the MI floor and may admit/reject marginal noise columns. We
+  pin that x1 is selected (strongest signal) and that the selector does not crash, not the exact list.
+* Exact numeric predictions from the downstream LogisticRegression - CV variance + small-n + bin-quantisation interact, and Layer 14 is about the
+  sklearn-integration contract, not classifier accuracy.
 """
 
 from __future__ import annotations
@@ -80,8 +63,7 @@ SEED = 14_001
 def _build_linear_data(seed: int = SEED):
     """Clean two-signal logistic dataset with 13 noise columns.
 
-    y = 1[x1 + 0.7*x2 > 0]. Both x1 and x2 carry signal; x1 is the
-    stronger of the two by construction (unit coefficient vs 0.7).
+    y = 1[x1 + 0.7*x2 > 0]. Both x1 and x2 carry signal; x1 is the stronger of the two by construction (unit coefficient vs 0.7).
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(N_TOTAL)
@@ -96,9 +78,8 @@ def _build_linear_data(seed: int = SEED):
 
 
 def _make_mrmr(**overrides):
-    """Standard layer-14 MRMR config. Keeps default DCD-enabled flip but
-    disables polynom-FE (irrelevant to sklearn-integration contracts and
-    drives wall time up an order of magnitude).
+    """Standard layer-14 MRMR config. Keeps default DCD-enabled flip but disables polynom-FE (irrelevant to sklearn-integration contracts and drives wall time up an
+    order of magnitude).
     """
     from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -120,11 +101,9 @@ def _fit_with_warnings_silenced(sel, X, y):
 
 @cache
 def _default_fit():
-    """Cached ``(X, y, sel)`` for the default (nbins=10, seed=42) fit shared
-    across TestPickleRoundTrip's 3 tests and TestSetOutputPandas's 2 tests
-    (the latter fit through a ``set_output(transform='pandas')`` wrapper
-    that doesn't change the underlying config). Nothing downstream mutates
-    X/y/sel in place -- pickling and transform() are both read-only.
+    """Cached ``(X, y, sel)`` for the default (nbins=10, seed=42) fit shared across TestPickleRoundTrip's 3 tests and TestSetOutputPandas's 2 tests (the latter fit
+    through a ``set_output(transform='pandas')`` wrapper that doesn't change the underlying config). Nothing downstream mutates X/y/sel in place -- pickling and
+    transform() are both read-only.
     """
     X, y = _build_linear_data()
     sel = _make_mrmr(quantization_nbins=10, random_seed=42)
@@ -134,10 +113,7 @@ def _default_fit():
 
 @cache
 def _set_output_pandas_fit():
-    """Cached ``(X, y, sel)`` for the ``set_output(transform='pandas')`` fit
-    shared across TestSetOutputPandas's 2 tests. Nothing downstream mutates
-    X/y/sel in place.
-    """
+    """Cached ``(X, y, sel)`` for the ``set_output(transform='pandas')`` fit shared across TestSetOutputPandas's 2 tests. Nothing downstream mutates X/y/sel in place."""
     X, y = _build_linear_data()
     sel = _make_mrmr(quantization_nbins=10, random_seed=42).set_output(transform="pandas")
     _fit_with_warnings_silenced(sel, X, y)
@@ -146,10 +122,8 @@ def _set_output_pandas_fit():
 
 @cache
 def _pipeline_fit():
-    """Cached ``(X_tr, X_te, y_tr, y_te, pipe)`` for the default MRMR+LR
-    pipeline shared across TestPipelineEndToEnd's 2 tests. Nothing
-    downstream mutates the frames/pipe in place -- predict()/score() are
-    both read-only.
+    """Cached ``(X_tr, X_te, y_tr, y_te, pipe)`` for the default MRMR+LR pipeline shared across TestPipelineEndToEnd's 2 tests. Nothing downstream mutates the
+    frames/pipe in place -- predict()/score() are both read-only.
     """
     X, y = _build_linear_data()
     X_tr, X_te = X.iloc[:-200], X.iloc[-200:]
@@ -172,9 +146,7 @@ def _pipeline_fit():
 
 
 class TestClone:
-    """``sklearn.base.clone`` must produce an unfitted estimator with
-    identical constructor params and no shared mutable state.
-    """
+    """``sklearn.base.clone`` must produce an unfitted estimator with identical constructor params and no shared mutable state."""
 
     def test_clone_returns_distinct_unfitted_instance(self):
         """clone() returns a distinct, unfitted object with no fitted attrs."""
@@ -188,8 +160,7 @@ class TestClone:
         """clone() round-trips get_params(deep=True) bit-exactly."""
         m = _make_mrmr(quantization_nbins=12, random_seed=11)
         m2 = clone(m)
-        # ``get_params(deep=True)`` is what GridSearchCV inspects;
-        # cloned params MUST round-trip bit-exactly.
+        # ``get_params(deep=True)`` is what GridSearchCV inspects; cloned params MUST round-trip bit-exactly.
         assert m.get_params(deep=True) == m2.get_params(deep=True)
 
     def test_clone_after_fit_yields_unfitted_clone(self):
@@ -220,9 +191,7 @@ class TestParamsRoundTrip:
         assert m.get_params()["random_seed"] == 99
 
     def test_set_params_inside_pipeline_via_namespace(self):
-        """Pipeline routes ``step__param`` via set_params -- that path
-        must update the inner MRMR.
-        """
+        """Pipeline routes ``step__param`` via set_params -- that path must update the inner MRMR."""
         pipe = Pipeline(
             [
                 ("mrmr", _make_mrmr(quantization_nbins=10)),
@@ -239,10 +208,8 @@ class TestParamsRoundTrip:
 
 
 class TestPickleRoundTrip:
-    """A fitted MRMR must pickle.dumps -> pickle.loads back to an
-    equivalent fitted estimator: same support_, same DCD summary, same
-    transform output. This is the joblib persistence contract that
-    production model registries (mlflow, sagemaker, dvc) rely on.
+    """A fitted MRMR must pickle.dumps -> pickle.loads back to an equivalent fitted estimator: same support_, same DCD summary, same transform output. This is the
+    joblib persistence contract that production model registries (mlflow, sagemaker, dvc) rely on.
     """
 
     def test_pickle_round_trip_preserves_support(self):
@@ -268,10 +235,8 @@ class TestPickleRoundTrip:
             assert np.array_equal(out_a, out_b)
 
     def test_pickle_round_trip_preserves_dcd_summary(self):
-        """``dcd_`` is the Wave-9 fitted attribute the audit harness +
-        downstream monitoring rely on. Loading the pickle MUST replay
-        it; an unpickled selector with ``dcd_=None`` would silently
-        break downstream cluster diagnostics.
+        """``dcd_`` is the Wave-9 fitted attribute the audit harness + downstream monitoring rely on. Loading the pickle MUST replay it; an unpickled selector with
+        ``dcd_=None`` would silently break downstream cluster diagnostics.
         """
         _X, _y, sel = _default_fit()
         # Default flip means DCD is ON; ``dcd_`` is populated.
@@ -296,8 +261,7 @@ class TestFitTransformConsistency:
     def test_fit_transform_matches_fit_then_transform(self):
         """fit_transform() and fit().transform() select the same columns and values."""
         X, y = _build_linear_data()
-        # Two SEPARATE estimators so any internal state mutation in
-        # the fit_transform fast path can't borrow from the fit path.
+        # Two SEPARATE estimators so any internal state mutation in the fit_transform fast path can't borrow from the fit path.
         a = _make_mrmr(quantization_nbins=10, random_seed=42)
         b = _make_mrmr(quantization_nbins=10, random_seed=42)
         with warnings.catch_warnings():
@@ -347,9 +311,8 @@ class TestSetOutputPandas:
 
 
 class TestPipelineEndToEnd:
-    """``Pipeline([('mrmr', MRMR()), ('clf', LR())]).fit().predict()``
-    is the modal production code path. It must work without
-    intermediate manual ``set_output`` config.
+    """``Pipeline([('mrmr', MRMR()), ('clf', LR())]).fit().predict()`` is the modal production code path. It must work without intermediate manual ``set_output``
+    config.
     """
 
     def test_pipeline_fit_predict_runs_and_produces_correct_shape(self):
@@ -359,11 +322,8 @@ class TestPipelineEndToEnd:
         assert preds.shape == (200,), f"Pipeline predict() shape mismatch: got {preds.shape}, expected (200,)"
 
     def test_pipeline_beats_random_on_clean_signal(self):
-        """Anchor of usefulness: the pipeline must beat a 0.5 baseline
-        decisively on a clean two-signal logistic dataset. Otherwise
-        the MRMR step is dropping the signal columns and the
-        integration contract is technically met but semantically
-        broken.
+        """Anchor of usefulness: the pipeline must beat a 0.5 baseline decisively on a clean two-signal logistic dataset. Otherwise the MRMR step is dropping the signal
+        columns and the integration contract is technically met but semantically broken.
         """
         _X_tr, X_te, _y_tr, y_te, pipe = _pipeline_fit()
         score = pipe.score(X_te, y_te)
@@ -381,10 +341,7 @@ class TestGridSearchCV:
     """``GridSearchCV`` must tune the inner MRMR via the Pipeline namespace."""
 
     def test_gridsearchcv_over_mrmr_quantization_nbins(self):
-        """GridSearchCV must enumerate {nbins: [5, 10]} via the
-        Pipeline ``mrmr__quantization_nbins`` namespace and pick one
-        without crashing on either.
-        """
+        """GridSearchCV must enumerate {nbins: [5, 10]} via the Pipeline ``mrmr__quantization_nbins`` namespace and pick one without crashing on either."""
         X, y = _build_linear_data()
         pipe = Pipeline(
             [
@@ -417,9 +374,8 @@ class TestGridSearchCV:
 
 
 class TestCVSupportStability:
-    """On a clean signal dataset the strongest column (``x1``) must
-    appear in EVERY fold's support_. If 5-fold CV admits a fold where
-    x1 is dropped, the selector is unstable on signal at this n / p.
+    """On a clean signal dataset the strongest column (``x1``) must appear in EVERY fold's support_. If 5-fold CV admits a fold where x1 is dropped, the selector is
+    unstable on signal at this n / p.
     """
 
     def test_x1_appears_in_every_5fold_support(self):

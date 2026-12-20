@@ -1,52 +1,35 @@
 """
 Leakage-safe target encoders for high-cardinality categorical columns.
 
-Target encoding inside a
-``fit_and_transform`` pipeline LEAKS the target unless the encoding
-for each train row is computed from a fold that EXCLUDES that row.
+Target encoding inside a ``fit_and_transform`` pipeline LEAKS the target unless the encoding for each train row is computed from a fold that EXCLUDES that row.
 Naive ``mean(target | category)`` over the full train set is the
-silent worst-case ML bug class -- train AUC ≈ 1.0 from memorising
-the encoded values, val AUC drops out the floor.
+silent worst-case ML bug class -- train AUC ≈ 1.0 from memorising the encoded values, val AUC drops out the floor.
 
 Implementation: K-fold out-of-fold (OOF) encoding. For row ``i`` in
-fold ``f``, the encoding is computed on rows from folds ``{F} - {f}``
-only. At ``transform()`` time on held-out / test rows, the full
-training-set statistic applies (no leak risk -- those rows weren't
-in any fold of the training data).
+fold ``f``, the encoding is computed on rows from folds ``{F} - {f}`` only. At ``transform()`` time on held-out / test rows, the full training-set statistic
+applies (no leak risk -- those rows weren't in any fold of the training data).
 
 Smoothing follows the standard formula:
 
     encoding(c) = (n_c × mean_c + smoothing × prior) / (n_c + smoothing)
 
-where ``n_c`` is the count of rows in category ``c``, ``mean_c`` is
-the in-fold target mean for that category, ``prior`` is the global
-target mean (or median per ``TargetEncodeParams.prior``), and
-``smoothing`` is the regulariser that pulls rare-category encodings
-toward the prior.
+where ``n_c`` is the count of rows in category ``c``, ``mean_c`` is the in-fold target mean for that category, ``prior`` is the global target mean (or median
+per ``TargetEncodeParams.prior``), and ``smoothing`` is the regulariser that pulls rare-category encodings toward the prior.
 
 Variants supported:
   * ``target_mean`` -- standard smoothed mean (default).
-  * ``target_m_estimate`` -- m-estimate (mathematically equivalent
-    to target_mean with ``smoothing == m``).
-  * ``target_james_stein`` -- shrinkage toward prior with a genuinely
-    variance-aware shrinkage factor: ``shrink = sigma2 / (sigma2 +
-    n_c * tau2)`` where ``sigma2`` is the pooled within-category
-    variance and ``tau2`` the estimated between-category variance of
-    the true means (one-way random-effects / Efron-Morris method of
-    moments), NOT a function of ``smoothing`` alone -- categories
-    shrink harder when within-category noise dominates the real
-    between-category signal.
-  * ``target_loo`` -- leave-one-out (row-wise; not k-fold). Uses
-    the standard formula ``(n_c × mean_c - target_i) / (n_c - 1)``
-    for row i in category c. NaN-safe at category size = 1.
-    NOT leakage-safe for tree models: within a category the train encoding is a strictly decreasing function of the row's own target, so a
-    split between the two values separates the classes perfectly on train while the held-out encoding is one value per category. Prefer the
-    k-fold methods; a warning is logged when this one is used.
+  * ``target_m_estimate`` -- m-estimate (mathematically equivalent to target_mean with ``smoothing == m``).
+  * ``target_james_stein`` -- shrinkage toward prior with a genuinely variance-aware shrinkage factor: ``shrink = sigma2 / (sigma2 + n_c * tau2)`` where
+    ``sigma2`` is the pooled within-category variance and ``tau2`` the estimated between-category variance of the true means (one-way random-effects / Efron-Morris
+    method of moments), NOT a function of ``smoothing`` alone -- categories shrink harder when within-category noise dominates the real between-category signal.
+  * ``target_loo`` -- leave-one-out (row-wise; not k-fold). Uses the standard formula ``(n_c × mean_c - target_i) / (n_c - 1)`` for row i in category c. NaN-safe
+    at category size = 1. NOT leakage-safe for tree models: within a category the train encoding is a strictly decreasing function of the row's own target, so a
+    split between the two values separates the classes perfectly on train while the held-out encoding is one value per category. Prefer the k-fold methods; a
+    warning is logged when this one is used.
   * ``woe`` -- weight of evidence ``log(P(c|y=1) / P(c|y=0))``,
     smoothed. Binary-classification-only.
 
-The encoder follows the sklearn fit/transform contract so it slots
-into existing pipelines.
+The encoder follows the sklearn fit/transform contract so it slots into existing pipelines.
 """
 
 from __future__ import annotations
@@ -62,12 +45,12 @@ from typing import (
 )
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
-# _NULL_SENTINEL / _canonical_cat_token / _float_canonical_tokens / _objectwise_isnull /
-# _temporal_to_epoch_ns_tokens aren't referenced in this file's own body -- they're re-exported
-# for backward compatibility so existing `from target_encoders import X` call sites keep working
-# after the carve into _target_encoders_canon.py.
+# _NULL_SENTINEL / _canonical_cat_token / _float_canonical_tokens / _objectwise_isnull / _temporal_to_epoch_ns_tokens aren't referenced in this file's own body --
+# they're re-exported for backward compatibility so existing `from target_encoders import X` call sites keep working after the carve into
+# _target_encoders_canon.py.
 from mlframe.training.feature_handling._target_encoders_canon import (
     _require_binary_woe_target,
     _NULL_SENTINEL,  # noqa: F401 -- re-exported, see above
@@ -81,9 +64,8 @@ from mlframe.training.feature_handling._target_encoders_canon import (
 )
 
 if TYPE_CHECKING:
-    # Imports for ``Union[..., pd.Series, pl.Series]`` annotations below.
-    # Guarded under TYPE_CHECKING so the runtime import cost stays zero
-    # while typecheckers / IDE tooling see the real symbols.
+    # Imports for ``Union[..., pd.Series, pl.Series]`` annotations below. Guarded under TYPE_CHECKING so the runtime import cost stays zero while typecheckers / IDE
+    # tooling see the real symbols.
     import pandas as pd
     import polars as pl
 
@@ -98,40 +80,29 @@ logger = logging.getLogger(__name__)
 class LeakageSafeEncoder:
     """Out-of-fold target encoder for a single categorical column.
 
-    ``fit_transform()`` returns OOF-computed encodings for the train rows; ``transform()`` on held-out
-    rows uses the full-train statistic.
+    ``fit_transform()`` returns OOF-computed encodings for the train rows; ``transform()`` on held-out rows uses the full-train statistic.
 
     Parameters
     ----------
     method : Literal["target_mean", "target_m_estimate", "target_james_stein", "target_loo", "woe"]
-        Encoding flavour. ``target_m_estimate`` is mathematically
-        identical to ``target_mean`` so we treat them interchangeably
-        with a different default ``smoothing``.
+        Encoding flavour. ``target_m_estimate`` is mathematically identical to ``target_mean`` so we treat them interchangeably with a different default ``smoothing``.
     smoothing : float
-        Regularisation toward the prior for the MEAN encoders (target_mean / m_estimate / james_stein / loo). Higher -> rare categories encoded
-        closer to the prior. Default 3.0: a held-out sweep (bench_target_encoder_smoothing, 5 scenarios x 5 seeds) shows 3.0 beats the old 10.0 on
-        the majority of cells (log-loss, posterior-MSE); 10.0 over-shrinks informative categories. Does NOT affect the woe method, which has its own
-        woe_smoothing cushion below.
+        Regularisation toward the prior for the MEAN encoders (target_mean / m_estimate / james_stein / loo). Higher -> rare categories encoded closer to the prior.
+        Default 3.0: a held-out sweep (bench_target_encoder_smoothing, 5 scenarios x 5 seeds) shows 3.0 beats the old 10.0 on the majority of cells (log-loss,
+        posterior-MSE); 10.0 over-shrinks informative categories. Does NOT affect the woe method, which has its own woe_smoothing cushion below.
     woe_smoothing : Optional[float]
-        Laplace alpha for the ``woe`` method only (added to pos/neg cell
-        mass). ``None`` -> 0.5 (Jeffreys-style cushion). Separate from
-        ``smoothing`` because WoE log-odds need only a tiny cushion: a
-        large alpha pulls every category toward 0 and destroys signal on
-        rare / high-card / imbalanced data.
+        Laplace alpha for the ``woe`` method only (added to pos/neg cell mass). ``None`` -> 0.5 (Jeffreys-style cushion). Separate from ``smoothing`` because WoE
+        log-odds need only a tiny cushion: a large alpha pulls every category toward 0 and destroys signal on rare / high-card / imbalanced data.
     cv : int
-        K-fold count for OOF estimation (default 5). Higher reduces
-        leak risk further but increases compute.
+        K-fold count for OOF estimation (default 5). Higher reduces leak risk further but increases compute.
     prior : Literal["mean", "median"]
         Global statistic used as the prior in the smoothed formula.
     random_state : Optional[int]
-        Seed for the K-fold splitter. ``None`` -> a fixed-but-arbitrary
-        default (42) so two runs with identical config produce
-        identical encodings.
+        Seed for the K-fold splitter. ``None`` -> a fixed-but-arbitrary default (42) so two runs with identical config produce identical encodings.
 
     Notes
     -----
-    The encoder is per-column. Multi-column applications instantiate
-    one encoder per column upstream.
+    The encoder is per-column. Multi-column applications instantiate one encoder per column upstream.
     """
 
     def __init__(
@@ -165,18 +136,15 @@ class LeakageSafeEncoder:
 
         self.method = method
         self.smoothing = smoothing
-        # WoE Laplace alpha is a separate knob from the mean-encoder smoothing: a mean
-        # encoder wants strong shrinkage (10) toward the prior, but the WoE log-odds need
-        # only a tiny Laplace cushion (0.5) -- a large alpha pulls every category's WoE
-        # toward 0 and destroys real signal on rare/high-card/imbalanced data (bench:
+        # WoE Laplace alpha is a separate knob from the mean-encoder smoothing: a mean encoder wants strong shrinkage (10) toward the prior, but the WoE log-odds need
+        # only a tiny Laplace cushion (0.5) -- a large alpha pulls every category's WoE toward 0 and destroys real signal on rare/high-card/imbalanced data (bench:
         # _benchmarks/bench_woe_laplace_alpha.py, 0.5 wins 9/15 cells, +0.06 AUC on 1pct).
         self.woe_smoothing = 0.5 if woe_smoothing is None else woe_smoothing
         self.cv = cv
         self.prior = prior
         self.random_state = 42 if random_state is None else random_state
-        # When ``time_aware=True`` the OOF KFold below uses ``shuffle=False`` (preserves row order). When
-        # the caller passes ``cv_splitter`` (e.g. ``TimeSeriesSplit(n_splits=5)``) it overrides both the
-        # internal KFold and ``cv``; this is the safe path for genuinely temporal targets. Default
+        # When ``time_aware=True`` the OOF KFold below uses ``shuffle=False`` (preserves row order). When the caller passes ``cv_splitter`` (e.g.
+        # ``TimeSeriesSplit(n_splits=5)``) it overrides both the internal KFold and ``cv``; this is the safe path for genuinely temporal targets. Default
         # ``time_aware=False, cv_splitter=None`` preserves the legacy shuffled-KFold behaviour.
         self.time_aware = time_aware
         self.cv_splitter = cv_splitter
@@ -185,9 +153,8 @@ class LeakageSafeEncoder:
         self._global_prior: Optional[float] = None
         self._category_means: Optional[Dict[str, float]] = None  # for transform on held-out
         self._category_counts: Optional[Dict[str, int]] = None
-        # target_james_stein only: pooled within-category variance (sigma2) and between-category
-        # variance of the TRUE category means (tau2), estimated once at fit time. See
-        # ``_fit_james_stein_variance_params`` for the derivation.
+        # target_james_stein only: pooled within-category variance (sigma2) and between-category variance of the TRUE category means (tau2), estimated once at fit time.
+        # See ``_fit_james_stein_variance_params`` for the derivation.
         self._js_sigma2: Optional[float] = None
         self._js_tau2: Optional[float] = None
         # WoE-only state
@@ -210,12 +177,10 @@ class LeakageSafeEncoder:
         y: Union[np.ndarray, list, pd.Series, pl.Series],
         sample_weight: Union[np.ndarray, list, None] = None,
     ) -> LeakageSafeEncoder:
-        """Fit the FULL-train statistic for transform on held-out rows.
-        ``fit_transform`` runs the OOF loop in addition to this.
+        """Fit the FULL-train statistic for transform on held-out rows. ``fit_transform`` runs the OOF loop in addition to this.
 
         sample_weight: optional per-row weights. When provided, per-category means become weighted means
-        ``sum(w_i * y_i) / sum(w_i)`` and WoE numerator / denominator become weighted positive / negative
-        mass. Default None preserves byte-for-byte legacy behaviour.
+        ``sum(w_i * y_i) / sum(w_i)`` and WoE numerator / denominator become weighted positive / negative mass. Default None preserves byte-for-byte legacy behaviour.
         """
         cats = _categorical_to_string_array(X_column)
         y_arr = _coerce_y_to_float64(y)
@@ -241,8 +206,7 @@ class LeakageSafeEncoder:
     ) -> np.ndarray:
         """Encode held-out rows using the full-train statistic.
 
-        Unseen categories -> ``self._global_prior`` (no leak: held-out
-        rows were never in the fitted folds).
+        Unseen categories -> ``self._global_prior`` (no leak: held-out rows were never in the fitted folds).
         """
         if not self._is_fitted:
             raise RuntimeError("LeakageSafeEncoder.transform called before fit; " "use fit_transform on train rows first")
@@ -257,9 +221,7 @@ class LeakageSafeEncoder:
     ) -> np.ndarray:
         """OOF-fit on the full corpus AND return train-row encodings.
 
-        For row ``i`` in fold ``f``, encoding is computed on
-        ``{F} - {f}`` only (no leak). After the OOF loop, the
-        full-train statistic is fitted for downstream
+        For row ``i`` in fold ``f``, encoding is computed on ``{F} - {f}`` only (no leak). After the OOF loop, the full-train statistic is fitted for downstream
         ``transform()`` on held-out rows.
 
         sample_weight: optional per-row weights threaded into both the per-fold encoding and the final
@@ -299,8 +261,7 @@ class LeakageSafeEncoder:
     def _coerce_sample_weight(sw, n: int) -> np.ndarray | None:
         """Validate + coerce sample_weight to a 1-D float64 array of length n, or None when sw is None / uniform.
 
-        Returning None for uniform weights lets every downstream code path skip the weighted branch and stay
-        byte-for-byte identical to the legacy path."""
+        Returning None for uniform weights lets every downstream code path skip the weighted branch and stay byte-for-byte identical to the legacy path."""
         if sw is None:
             return None
         arr = np.asarray(list(sw) if not isinstance(sw, np.ndarray) else sw, dtype=np.float64)
@@ -308,7 +269,7 @@ class LeakageSafeEncoder:
             raise ValueError(f"sample_weight must be 1-D, got shape {arr.shape}")
         if arr.shape[0] != n:
             raise ValueError(f"sample_weight length {arr.shape[0]} != n_rows {n}")
-        if not np.all(np.isfinite(arr)) or (arr < 0).any():
+        if not all_finite(arr) or (arr < 0).any():
             raise ValueError("sample_weight must be finite and non-negative")
         if arr.sum() <= 0:
             raise ValueError("sample_weight sums to zero")
@@ -323,12 +284,9 @@ class LeakageSafeEncoder:
         sample_weight: np.ndarray | None = None,
     ) -> tuple:
         """Compute per-category (count, mean) dicts used for the full-train statistic; vectorized via ``pd.factorize`` + ``np.bincount`` (~10x faster than the legacy dict-accumulation loop at 1M+ rows), falling back to the dict loop when pandas is unavailable."""
-        # counts: effective sample size per cat (weighted mass when sw given, else integer count).
-        # means: sum(w*y)/sum(w) per cat when weighted; sum(y)/n_c per cat when uniform.
-        # Vectorised path via ``pd.factorize`` + ``np.bincount``: ~10x faster
-        # than the legacy Python dict-accumulation loop on 1M+ rows
-        # (440 ms -> 48 ms in the encoder bench). Falls back to the
-        # legacy loop only for empty input.
+        # counts: effective sample size per cat (weighted mass when sw given, else integer count). means: sum(w*y)/sum(w) per cat when weighted; sum(y)/n_c per cat when
+        # uniform. Vectorised path via ``pd.factorize`` + ``np.bincount``: ~10x faster than the legacy Python dict-accumulation loop on 1M+ rows (440 ms -> 48 ms in the
+        # encoder bench). Falls back to the legacy loop only for empty input.
         if pd is not None and len(cats) > 0:
             codes, uniq = pd.factorize(cats, sort=False)
             K = len(uniq)
@@ -372,18 +330,15 @@ class LeakageSafeEncoder:
         """Estimate (sigma2, tau2) for variance-aware James-Stein shrinkage of category means toward the
         prior -- the classic one-way random-effects (Efron-Morris / empirical-Bayes) formulation.
 
-        ``sigma2`` is the pooled WITHIN-category variance of y (residual noise around each category's own
-        mean). ``tau2`` is the estimated variance of the TRUE category means around the grand mean, net of
-        the within-category noise that would otherwise inflate the raw sample-mean spread (method-of-
-        moments / one-way ANOVA estimator, clipped at 0 since variance can't be negative).
+        ``sigma2`` is the pooled WITHIN-category variance of y (residual noise around each category's own mean). ``tau2`` is the estimated variance of the TRUE category
+        means around the grand mean, net of the within-category noise that would otherwise inflate the raw sample-mean spread (method-of-moments / one-way ANOVA
+        estimator, clipped at 0 since variance can't be negative).
 
-        Unlike the pre-fix formula (``smoothing / (n_c + smoothing)``, algebraically identical to
-        target_mean/m_estimate regardless of the DATA's actual variance structure), the shrinkage factor
-        this produces genuinely depends on how noisy individual observations are (``sigma2``) relative to
-        how much categories truly differ (``tau2``) -- categories shrink harder when within-category noise
-        dominates between-category signal, and barely at all when the reverse holds. Falls back to
-        ``sigma2=1.0, tau2=1e12`` (shrink -> 0, i.e. trust the raw sample mean) when there's too little
-        structure to estimate variance from (fewer than 2 categories, or every category singleton).
+        Unlike the pre-fix formula (``smoothing / (n_c + smoothing)``, algebraically identical to target_mean/m_estimate regardless of the DATA's actual variance
+        structure), the shrinkage factor this produces genuinely depends on how noisy individual observations are (``sigma2``) relative to how much categories truly
+        differ (``tau2``) -- categories shrink harder when within-category noise dominates between-category signal, and barely at all when the reverse holds. Falls back
+        to ``sigma2=1.0, tau2=1e12`` (shrink -> 0, i.e. trust the raw sample mean) when there's too little structure to estimate variance from (fewer than 2 categories,
+        or every category singleton).
 
         With ``sample_weight`` the ``counts`` are weighted masses (frequency-weight semantics): the total is their sum rather than the row count,
         and the pooled residual variance is weighted, so unit weights reproduce the unweighted estimates exactly.
@@ -409,9 +364,8 @@ class LeakageSafeEncoder:
         dof = n_total - K
         sq_resid = residuals**2 if w_rows is None else w_rows * residuals**2
         if dof <= 0:
-            # Every category is a singleton (n_c == 1 everywhere) -- no within-category residual d.f.
-            # to estimate sigma2 from directly; fall back to the (unbiased) TOTAL variance of y as the
-            # noise estimate instead.
+            # Every category is a singleton (n_c == 1 everywhere) -- no within-category residual d.f. to estimate sigma2 from directly; fall back to the (unbiased) TOTAL
+            # variance of y as the noise estimate instead.
             sigma2 = float(np.var(y, ddof=1)) if n_total > 1 else 1.0
         else:
             sigma2 = float(np.sum(sq_resid) / dof)
@@ -435,9 +389,8 @@ class LeakageSafeEncoder:
         When sample_weight is provided, positive / negative cell counts become weighted mass:
         ``sum(w_i | c, y_i=1)`` and ``sum(w_i | c, y_i=0)``.
 
-        Vectorised path: ``pd.factorize`` + masked ``np.bincount`` replaces
-        the per-row Python loop. Same correctness contract (verified by a
-        dedicated regression test) and ~10x faster on 1M-row binary y.
+        Vectorised path: ``pd.factorize`` + masked ``np.bincount`` replaces the per-row Python loop. Same correctness contract (verified by a dedicated regression test)
+        and ~10x faster on 1M-row binary y.
         """
         if pd is not None and len(cats) > 0:
             codes, uniq = pd.factorize(cats, sort=False)
@@ -500,9 +453,7 @@ class LeakageSafeEncoder:
         y: np.ndarray,
         sample_weight: np.ndarray | None = None,
     ) -> np.ndarray:
-        """OOF k-fold encoding. Each fold's encoding is computed on
-        the OTHER folds only.
-        """
+        """OOF k-fold encoding. Each fold's encoding is computed on the OTHER folds only."""
         from sklearn.model_selection import KFold, TimeSeriesSplit
 
         n = len(cats)
@@ -515,14 +466,10 @@ class LeakageSafeEncoder:
             kf = TimeSeriesSplit(n_splits=self.cv)
         else:
             kf = KFold(n_splits=self.cv, shuffle=True, random_state=self.random_state)
-        # Per-fold encoding: dict.get() is faster than pd.Series.map() at
-        # the typical fold size (<500k rows per fold) -- the latter pays
-        # Python-level Series construction overhead and is only competitive
-        # on very wide categorical universes (>10k unique cats per fold).
-        # A measured regression (vectorised: 407ms, legacy dict.get: 160ms on n=100k, K=200, cv=3) made
-        # us revert to dict.get here instead of the pandas-Series path. The ``_compute_per_category`` upstream
-        # vectorisation stays because it benefits from numpy bincount
-        # over the full train fold at once.
+        # Per-fold encoding: dict.get() is faster than pd.Series.map() at the typical fold size (<500k rows per fold) -- the latter pays Python-level Series construction
+        # overhead and is only competitive on very wide categorical universes (>10k unique cats per fold). A measured regression (vectorised: 407ms, legacy dict.get:
+        # 160ms on n=100k, K=200, cv=3) made us revert to dict.get here instead of the pandas-Series path. The ``_compute_per_category`` upstream vectorisation stays
+        # because it benefits from numpy bincount over the full train fold at once.
         for train_idx, val_idx in kf.split(cats):
             cats_train, cats_val = cats[train_idx], cats[val_idx]
             y_train = y[train_idx]
@@ -642,9 +589,8 @@ class LeakageSafeEncoder:
             # WoE is log(P(c|y=1)/P(c|y=0)), a ratio of class-conditional shares: an unseen category carries no evidence, so 0 is neutral.
             # The prior log-odds (about -4.6 at a 1% positive rate) is a different quantity and reads as strong evidence for the negative class.
             unseen_logodds = 0.0
-            # With smoothing=0 a category that has zero positives OR zero negatives in train yields
-            # p==0 or q==0; np.log(0)=-inf and the subtraction becomes nan. Clip with the same Laplace
-            # cushion the kfold path uses so caller-visible features stay finite.
+            # With smoothing=0 a category that has zero positives OR zero negatives in train yields p==0 or q==0; np.log(0)=-inf and the subtraction becomes nan. Clip with
+            # the same Laplace cushion the kfold path uses so caller-visible features stay finite.
             assert self._woe_pos is not None and self._woe_neg is not None, "_encode_per_row(woe): fit() must populate _woe_pos/_woe_neg before transform"
             for i, c in enumerate(cats):
                 p = self._woe_pos.get(c)
@@ -664,11 +610,9 @@ class LeakageSafeEncoder:
             else:
                 m_c = self._category_means[c]
                 if self.method == "target_james_stein":
-                    # Variance-aware JS shrinkage (see _fit_james_stein_variance_params): shrink harder
-                    # toward the prior when within-category noise (sigma2) dominates the true
-                    # between-category spread (tau2), and barely at all when categories genuinely
-                    # differ. tau2==0 means the data show no detectable between-category signal at all
-                    # -- fully trust the prior.
+                    # Variance-aware JS shrinkage (see _fit_james_stein_variance_params): shrink harder toward the prior when within-category noise (sigma2) dominates the true
+                    # between-category spread (tau2), and barely at all when categories genuinely differ. tau2==0 means the data show no detectable between-category signal at all --
+                    # fully trust the prior.
                     assert self._js_sigma2 is not None and self._js_tau2 is not None, "_encode_per_row(james_stein): fit() must populate _js_sigma2/_js_tau2 before transform"
                     shrink = self._js_sigma2 / (self._js_sigma2 + n_c * self._js_tau2) if self._js_tau2 > 0 else 1.0
                     out[i] = (1 - shrink) * m_c + shrink * prior

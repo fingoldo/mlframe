@@ -1,7 +1,6 @@
-"""Tests for ``mlframe.feature_selection.boruta_shap._binom_test_shim.binom_test`` -- a forward-compat shim
-matching the removed ``scipy.stats.binom_test`` signature/return (bare p-value) on top of SciPy 1.7+'s
-``binomtest`` (a result object). Previously had zero test coverage despite being consolidated specifically
-to prevent two independent copies of the same shim from silently drifting apart.
+"""Tests for ``mlframe.feature_selection.boruta_shap._binom_test_shim.binom_test`` -- a forward-compat shim matching the removed ``scipy.stats.binom_test``
+signature/return (bare p-value) on top of SciPy 1.7+'s ``binomtest`` (a result object). Previously had zero test coverage despite being consolidated
+specifically to prevent two independent copies of the same shim from silently drifting apart.
 """
 
 from __future__ import annotations
@@ -39,8 +38,7 @@ class TestMatchesScipyBinomtest:
         assert got == expected
 
     def test_returns_a_bare_float_not_a_result_object(self):
-        """The whole point of the shim: callers written against the old scipy.stats.binom_test API expect
-        a bare p-value, not scipy 1.7+'s BinomTestResult object."""
+        """The whole point of the shim: callers written against the old scipy.stats.binom_test API expect a bare p-value, not scipy 1.7+'s BinomTestResult object."""
         got = binom_test(5, 10, 0.5)
         assert isinstance(got, float)
 

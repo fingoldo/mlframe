@@ -108,10 +108,9 @@ def compute_quantile_band_attention_features(
         sq = _squared_dists(Xq_s, band_centroids)  # (n_q, n_total)
         scores = -sq
         if band_empty.any():
-            # An empty band's zero-initialised centroid sits at the standardized-space origin -- near the
-            # data center, not a neutral "far away" point -- so it would otherwise compete for softmax
-            # attention weight with a phantom y_mean=y_std=0 and silently pull agg_y_mean/agg_y_std toward
-            # 0 for queries near the center. Mask it out of the softmax entirely.
+            # An empty band's zero-initialised centroid sits at the standardized-space origin -- near the data center, not a neutral "far away" point -- so it would otherwise
+            # compete for softmax attention weight with a phantom y_mean=y_std=0 and silently pull agg_y_mean/agg_y_std toward 0 for queries near the center. Mask it out of
+            # the softmax entirely.
             scores = scores.copy()
             scores[:, band_empty] = -np.inf
         weights = softmax(scores, temp=temp)  # (n_q, n_bands)

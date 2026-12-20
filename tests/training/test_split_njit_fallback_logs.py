@@ -1,8 +1,6 @@
-"""TRAINING_LOOSE_B-1 (2026-08-05 audit): _stratified_split_3way's bare `except Exception:` around the
-njit multilabel-stratification kernel had zero logging and silently fell back to the ~50x slower
-pure-Python iterstrat path on ANY failure, including a genuine bug in the njit kernel -- indistinguishable
-from the expected/benign "numba absent" case. Fixed by logging a WARNING naming the exception type/message
-before falling back.
+"""TRAINING_LOOSE_B-1 (2026-08-05 audit): _stratified_split_3way's bare `except Exception:` around the njit multilabel-stratification kernel had zero logging and
+silently fell back to the ~50x slower pure-Python iterstrat path on ANY failure, including a genuine bug in the njit kernel -- indistinguishable from the
+expected/benign "numba absent" case. Fixed by logging a WARNING naming the exception type/message before falling back.
 """
 
 from __future__ import annotations
@@ -13,8 +11,7 @@ import mlframe.training._split_helpers as sh
 
 
 def test_njit_stratification_failure_logs_warning_before_fallback(monkeypatch, caplog):
-    """A failure in the njit kernel must be logged at WARNING with the exception type/message, not
-    silently swallowed."""
+    """A failure in the njit kernel must be logged at WARNING with the exception type/message, not silently swallowed."""
 
     def _boom(y_i8, r, seed_int):
         """Simulate a genuine bug in the njit kernel (not a signature/import mismatch)."""

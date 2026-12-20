@@ -1,9 +1,8 @@
 """Interactivity enrichment for the plotly renderer's HTML output.
 
-HTML reports are meant to be explored, not read like a static PNG. These helpers set per-panel-type
-interactivity (unified hover for line panels, an opt-in rangeslider for temporal panels, rich hovertemplates,
-clickable legends) and a cleaned-up modebar, gated so each property lands only where it is correct
-(e.g. unified hover is wrong for scatter/heatmap; a rangeslider wastes vertical space on non-temporal charts).
+HTML reports are meant to be explored, not read like a static PNG. These helpers set per-panel-type interactivity (unified hover for line panels, an opt-in
+rangeslider for temporal panels, rich hovertemplates, clickable legends) and a cleaned-up modebar, gated so each property lands only where it is correct (e.g.
+unified hover is wrong for scatter/heatmap; a rangeslider wastes vertical space on non-temporal charts).
 """
 
 from __future__ import annotations
@@ -163,8 +162,7 @@ def _apply_nonline_traces(fig, spec) -> None:
             xn, yn = _axis_names(panel)
             axis_templates[f"x{suffix}"] = tmpl.format(x=xn, y=yn)
 
-    # A builder that attached per-point support text wins over the generic axis-name template: the denominator is
-    # the thing a reader most needs and least often has.
+    # A builder that attached per-point support text wins over the generic axis-name template: the denominator is the thing a reader most needs and least often has.
     supports: dict[str, tuple] = {}
     for r, row in enumerate(spec.panels):
         for c in range(cols):

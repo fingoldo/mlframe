@@ -1,30 +1,21 @@
 """
 Multi-handler concat assembler.
 
-Round-3 plan §5 + A8: insertion order locks the column-name order in
-the final feature matrix; same column + same method on the same axis
-raises at config validation; same column + DIFFERENT methods is
-allowed and produces disambiguated names like ``text_a__tfidf__token_word``
+Round-3 plan §5 + A8: insertion order locks the column-name order in the final feature matrix; same column + same method on the same axis raises at config
+validation; same column + DIFFERENT methods is allowed and produces disambiguated names like ``text_a__tfidf__token_word``
 + ``text_a__hash__bucket_42``.
 
-Phase E v1: takes a list of fitted handler outputs (sparse / dense /
-embedding) + a target model_kind, returns one of:
+Phase E v1: takes a list of fitted handler outputs (sparse / dense / embedding) + a target model_kind, returns one of:
 
-  * For sparse-aware models -- a tuple ``(sparse_block, dense_block)``
-    so the consumer (``train_and_evaluate_model``) can pass the
-    sparse block directly into XGB DMatrix / LGB Dataset / sklearn
-    linear without densification.
-  * For dense-only models -- a single dense ``np.ndarray`` after
-    auto-SVD on any sparse blocks > 512 cols.
+  * For sparse-aware models -- a tuple ``(sparse_block, dense_block)`` so the consumer (``train_and_evaluate_model``) can pass the sparse block directly into XGB
+    DMatrix / LGB Dataset / sklearn linear without densification.
+  * For dense-only models -- a single dense ``np.ndarray`` after auto-SVD on any sparse blocks > 512 cols.
 
-Auto-SVD parameters are per-handler (``TextHandlerSpec.svd_dim``)
-with a global default passed as the ``svd_default_dim`` argument (256 by default; ``apply.py`` passes the same value). There is
-no ``svd_globals`` config field (39-F31).
+Auto-SVD parameters are per-handler (``TextHandlerSpec.svd_dim``) with a global default passed as the ``svd_default_dim`` argument (256 by default; ``apply.py``
+passes the same value). There is no ``svd_globals`` config field (39-F31).
 
-Output column-name disambiguation is done at construct time for
-sparse blocks; dense blocks get the prefix prepended in-name. The
-final feature-name vector is exposed via :func:`assembled_column_names`
-for SHAP / feature-importance attribution downstream.
+Output column-name disambiguation is done at construct time for sparse blocks; dense blocks get the prefix prepended in-name. The final feature-name vector is
+exposed via :func:`assembled_column_names` for SHAP / feature-importance attribution downstream.
 """
 
 from __future__ import annotations
@@ -67,10 +58,8 @@ if TYPE_CHECKING:
 class HandlerOutput:
     """One fitted handler's contribution to the final matrix.
 
-    ``data`` is one of: ``np.ndarray``, ``scipy.sparse.csr_matrix``.
-    ``column`` + ``method`` together produce the disambiguating prefix
-    ``"{column}__{method_short}__"`` so SHAP / FI attribution stays
-    sane when multiple handlers fire on the same column.
+    ``data`` is one of: ``np.ndarray``, ``scipy.sparse.csr_matrix``. ``column`` + ``method`` together produce the disambiguating prefix
+    ``"{column}__{method_short}__"`` so SHAP / FI attribution stays sane when multiple handlers fire on the same column.
     """
     column: str  # source column name
     method: str  # handler method (tfidf / hashing / frozen_text_embedding / ...)
@@ -98,9 +87,7 @@ class HandlerOutput:
         return f"{self.column}__{method_short}"
 
     def expanded_feature_names(self) -> List[str]:
-        """Expand to a list of length ``n_features`` with the
-        disambiguating prefix applied.
-        """
+        """Expand to a list of length ``n_features`` with the disambiguating prefix applied."""
         prefix = self.name_prefix()
         if self.feature_names is not None:
             return [f"{prefix}__{n}" for n in self.feature_names]
@@ -117,16 +104,12 @@ class HandlerOutput:
 class AssembledMatrix:
     """Final assembly result.
 
-    For sparse-aware models: ``sparse_block`` carries the (potentially
-    very wide) TF-IDF / hashing matrix; ``dense_block`` carries
-    transformer embeddings + numeric. Consumer hands them to the
-    model-native sparse+dense API.
+    For sparse-aware models: ``sparse_block`` carries the (potentially very wide) TF-IDF / hashing matrix; ``dense_block`` carries transformer embeddings + numeric.
+    Consumer hands them to the model-native sparse+dense API.
 
-    For dense-only models: ``sparse_block`` is None (everything got
-    auto-SVD-reduced and concatenated into ``dense_block``).
+    For dense-only models: ``sparse_block`` is None (everything got auto-SVD-reduced and concatenated into ``dense_block``).
 
-    ``feature_names`` always carries the FULL list of names in the
-    final concatenated order (sparse_block names first, then dense_block).
+    ``feature_names`` always carries the FULL list of names in the final concatenated order (sparse_block names first, then dense_block).
     """
     sparse_block: Optional[sp.csr_matrix]
     dense_block: Optional[np.ndarray]
@@ -157,13 +140,10 @@ def _apply_svd(
     model_kind: str,
     random_state: int = 0,
 ) -> Tuple[np.ndarray, Any]:
-    """Apply ``TruncatedSVD`` to a sparse matrix. Returns
-    ``(dense_array, fitted_svd)`` so callers can cache the fitted
-    object via :class:`FeatureCache` keyed on ``(column,
-    train_idx_sig, sparse_dim, svd_dim, random_state)``.
+    """Apply ``TruncatedSVD`` to a sparse matrix. Returns ``(dense_array, fitted_svd)`` so callers can cache the fitted object via :class:`FeatureCache` keyed on
+    ``(column, train_idx_sig, sparse_dim, svd_dim, random_state)``.
 
-    Round-3 R3-08 fix: pinned ``n_iter=5`` + ``power_iteration_normalizer="auto"``
-    so cross-version sklearn doesn't drift the SVD basis on cache hit.
+    Round-3 R3-08 fix: pinned ``n_iter=5`` + ``power_iteration_normalizer="auto"`` so cross-version sklearn doesn't drift the SVD basis on cache hit.
     """
     n_components_actual = min(n_components, max(1, sparse_mat.shape[1] - 1))
 
@@ -328,21 +308,14 @@ def assemble_for_model(
 
     1. Validate same-column + same-method overlap raises.
     2. Group blocks by output_kind: sparse / dense / embedding.
-    3. If model is sparse-aware: hstack all sparse blocks into ONE
-       sparse matrix; concat all dense + embedding blocks; output
-       two-track matrix.
-    4. If model is dense-only: for each sparse block, decide if SVD
-       fires (n_features > svd_trigger_ncols) -> reduce to dense;
-       otherwise ``.toarray()`` densify in place. Then concat
-       everything into a single dense matrix.
+    3. If model is sparse-aware: hstack all sparse blocks into ONE sparse matrix; concat all dense + embedding blocks; output two-track matrix.
+    4. If model is dense-only: for each sparse block, decide if SVD fires (n_features > svd_trigger_ncols) -> reduce to dense; otherwise ``.toarray()`` densify in
+       place. Then concat everything into a single dense matrix.
 
-    ``numeric_block`` is the upstream-derived numeric feature matrix
-    (post-imputer / scaler from PreprocessingBackendConfig). Its
-    column names go into ``feature_names`` UNCHANGED (no prefix
-    disambiguation -- they're already user-facing).
+    ``numeric_block`` is the upstream-derived numeric feature matrix (post-imputer / scaler from PreprocessingBackendConfig). Its column names go into
+    ``feature_names`` UNCHANGED (no prefix disambiguation -- they're already user-facing).
 
-    ``per_handler_svd_dim`` maps ``"{column}__{method}"`` to a custom
-    SVD dim, overriding ``svd_default_dim``.
+    ``per_handler_svd_dim`` maps ``"{column}__{method}"`` to a custom SVD dim, overriding ``svd_default_dim``.
 
     ``fitted_svds`` is the ``AssembledMatrix.fitted_svds`` of the train assembly: when given, a sparse block it covers is projected with that
     fitted SVD (``transform``) instead of being decomposed again, so val/test land in the train basis.
@@ -357,8 +330,7 @@ def assemble_for_model(
     if accepts_sparse(model_kind):  # SPARSE_AWARE_MODELS already includes cb/xgb/lgb -- see routing.py
         return _assemble_two_track(sparse_blocks, dense_blocks, embedding_blocks, numeric_block, numeric_feature_names, routing_trace)
 
-    # ---- Single-track DENSE concat (with auto-SVD on big sparse) -
-    # is_dense_only(model_kind) OR unknown model -> safest path.
+    # ---- Single-track DENSE concat (with auto-SVD on big sparse) - is_dense_only(model_kind) OR unknown model -> safest path.
     return _assemble_single_track_dense(
         sparse_blocks, dense_blocks, embedding_blocks, numeric_block, numeric_feature_names, model_kind,
         svd_default_dim, svd_trigger_ncols, per_handler_svd_dim, routing_trace, fitted_svds,

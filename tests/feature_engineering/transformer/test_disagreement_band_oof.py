@@ -1,9 +1,7 @@
-"""FE_TRANSFORMER_A-2 (2026-08-05 audit): ``disagreement_band.py``'s 3-baseline disagreement signal was
-computed IN-SAMPLE (fit and predict on the same train rows), which systematically understates each
-baseline's true disagreement -- all 3 models partially memorize each row's own label, suppressing measured
-disagreement precisely on the rows that are genuinely hardest/most ambiguous under honest generalization.
-Fixed by porting the inner-KFold(3) OOF pattern already shipped in the sibling
-``bidir_residual_band.py::_fit_baseline_predict``.
+"""FE_TRANSFORMER_A-2 (2026-08-05 audit): ``disagreement_band.py``'s 3-baseline disagreement signal was computed IN-SAMPLE (fit and predict on the same train
+rows), which systematically understates each baseline's true disagreement -- all 3 models partially memorize each row's own label, suppressing measured
+disagreement precisely on the rows that are genuinely hardest/most ambiguous under honest generalization. Fixed by porting the inner-KFold(3) OOF pattern
+already shipped in the sibling ``bidir_residual_band.py::_fit_baseline_predict``.
 """
 
 from __future__ import annotations
@@ -14,9 +12,8 @@ from mlframe.feature_engineering.transformer.disagreement_band import _fit_3base
 
 
 def _fit_3baselines_in_sample_reference(Xt, y_t, task, seed):
-    """Pre-fix reference: fit 3 baselines on (Xt, y_t) and predict on the SAME Xt (in-sample), the exact
-    mechanism ``_fit_3baselines_oof`` replaced -- kept here only to demonstrate the fix changes real
-    numeric behaviour, not just the function name."""
+    """Pre-fix reference: fit 3 baselines on (Xt, y_t) and predict on the SAME Xt (in-sample), the exact mechanism ``_fit_3baselines_oof`` replaced -- kept here only
+    to demonstrate the fix changes real numeric behaviour, not just the function name."""
     import lightgbm as lgb
     from sklearn.linear_model import Ridge
 
@@ -34,9 +31,8 @@ def _fit_3baselines_in_sample_reference(Xt, y_t, task, seed):
 
 
 def test_disagreement_band_oof_differs_from_in_sample():
-    """The fix must change real numeric output, not just the function name: OOF disagreement (each row's
-    prediction comes from a model that never saw that row's own label) must diverge from the pre-fix
-    in-sample disagreement (each row's prediction comes from a model fit on that exact row)."""
+    """The fix must change real numeric output, not just the function name: OOF disagreement (each row's prediction comes from a model that never saw that row's own
+    label) must diverge from the pre-fix in-sample disagreement (each row's prediction comes from a model fit on that exact row)."""
     rng = np.random.default_rng(0)
     n_clean, n_noisy, d = 300, 100, 4
     X_clean = rng.standard_normal((n_clean, d)).astype(np.float32)
@@ -58,8 +54,7 @@ def test_disagreement_band_oof_differs_from_in_sample():
 
 
 def test_disagreement_band_small_n_falls_back_to_in_sample():
-    """n < 3 cannot support a 3-fold inner split; must fall back to a single in-sample fit+predict
-    rather than raising."""
+    """n < 3 cannot support a 3-fold inner split; must fall back to a single in-sample fit+predict rather than raising."""
     rng = np.random.default_rng(1)
     X = rng.standard_normal((2, 3)).astype(np.float32)
     y = rng.standard_normal(2).astype(np.float32)

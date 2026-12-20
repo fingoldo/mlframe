@@ -1,11 +1,9 @@
 """MODELS-15 regression test: mlframe.models.tuning must not leak third-party imports through star-import.
 
-The bug (fixed): tuning.py defined no ``__all__`` (unlike its sibling ``rf_proximity.py``), so
-``mlframe.models.__init__``'s ``from mlframe.models.tuning import *`` leaked 13 third-party symbols
-(pd, np, db, uniform, loguniform, randint, KFold, train_test_split, cross_validate, check_scoring, Enum,
-auto) plus the mutable global ``trained_models`` into mlframe.models's public API. Added an explicit
-``__all__`` listing only the genuine public API (functions/classes/the documented ``trained_models``
-global), matching the convention rf_proximity.py already follows.
+The bug (fixed): tuning.py defined no ``__all__`` (unlike its sibling ``rf_proximity.py``), so ``mlframe.models.__init__``'s ``from mlframe.models.tuning import
+*`` leaked 13 third-party symbols (pd, np, db, uniform, loguniform, randint, KFold, train_test_split, cross_validate, check_scoring, Enum, auto) plus the
+mutable global ``trained_models`` into mlframe.models's public API. Added an explicit ``__all__`` listing only the genuine public API (functions/classes/the
+documented ``trained_models`` global), matching the convention rf_proximity.py already follows.
 """
 
 from __future__ import annotations

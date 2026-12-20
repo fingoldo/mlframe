@@ -1,8 +1,7 @@
 """The leakage verdict must not depend on the scale of the caller's scorer.
 
-`_LEAK_TOLERANCE = 0.02` was an absolute number in score units while `scoring` is an arbitrary sklearn scorer: on a
-`neg_mean_squared_error` target of variance 1e6 an inflation of tens of thousands of MSE units reported
-`leak_detected=False`, and on a 0.001-scale loss every clean feature reported a leak.
+`_LEAK_TOLERANCE = 0.02` was an absolute number in score units while `scoring` is an arbitrary sklearn scorer: on a `neg_mean_squared_error` target of variance
+1e6 an inflation of tens of thousands of MSE units reported `leak_detected=False`, and on a 0.001-scale loss every clean feature reported a leak.
 """
 
 from __future__ import annotations

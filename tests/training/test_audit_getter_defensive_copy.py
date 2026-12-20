@@ -1,8 +1,7 @@
 """Wave-26 sensor: getter-side defensive-copy leaks (3 sites).
 
-Wave-26 audit (2026-05-20) found 3 sites where a getter returned
-internal mutable state by reference; caller mutation silently
-corrupted the next-call return value.
+Wave-26 audit (2026-05-20) found 3 sites where a getter returned internal mutable state by reference; caller mutation silently corrupted the next-call return
+value.
 
 #1 neural/base.py:484 -- get_params(deep=True) deepcopied 4 sibling
    param-dicts but NOT trainer_params + tune_params. sklearn's clone()
@@ -27,9 +26,8 @@ from __future__ import annotations
 
 
 def test_neural_get_params_deep_returns_deepcopy_for_trainer_params():
-    """get_params(deep=True) must return deepcopied trainer_params + tune_params: mutating the
-    returned dicts must NOT poison the original estimator (sklearn.clone shares the get_params
-    output). deep=False keeps the by-reference fast path."""
+    """get_params(deep=True) must return deepcopied trainer_params + tune_params: mutating the returned dicts must NOT poison the original estimator (sklearn.clone
+    shares the get_params output). deep=False keeps the by-reference fast path."""
     from mlframe.training.neural.base import PytorchLightningEstimator
 
     est = PytorchLightningEstimator(
@@ -56,12 +54,10 @@ def test_neural_get_params_deep_returns_deepcopy_for_trainer_params():
 
 def test_composite_discovery_report_isolates_inner_dicts():
     """Behavioural: build a fake CompositeTargetDiscovery instance with
-    a synthetic report_ list, call report(), mutate the returned inner
-    dict, call report() again, assert original value preserved."""
+    a synthetic report_ list, call report(), mutate the returned inner dict, call report() again, assert original value preserved."""
     from mlframe.training.composite.discovery import CompositeTargetDiscovery
 
-    # Sidestep the full constructor (which builds a config) by attaching
-    # the attribute on a bare instance via __new__.
+    # Sidestep the full constructor (which builds a config) by attaching the attribute on a bare instance via __new__.
     disc = CompositeTargetDiscovery.__new__(CompositeTargetDiscovery)
     disc.report_ = [
         {"name": "spec_a", "score": 0.5, "reason": "kept"},

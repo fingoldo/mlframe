@@ -1,13 +1,9 @@
 """biz_val + regression coverage for the row-wise FE extensions wired into
 ``PreprocessingExtensionsConfig`` (row_wise_summary_stats / row_wise_top_k_extreme_columns).
 
-Both flags default to ``True`` in ``PreprocessingExtensionsConfig`` AND
-``_phase_helpers_fit_pipeline.py`` now auto-constructs a default
-``PreprocessingExtensionsConfig()`` whenever a caller passes no
-``preprocessing_extensions`` at all (the suite's own top-level default is
-``None``) -- both pieces are required for the steps to be genuinely
-default-ON rather than merely reachable via opt-in. See
-``training/core/DEFAULTS_CHANGELOG.md``.
+Both flags default to ``True`` in ``PreprocessingExtensionsConfig`` AND ``_phase_helpers_fit_pipeline.py`` now auto-constructs a default
+``PreprocessingExtensionsConfig()`` whenever a caller passes no ``preprocessing_extensions`` at all (the suite's own top-level default is ``None``) -- both
+pieces are required for the steps to be genuinely default-ON rather than merely reachable via opt-in. See ``training/core/DEFAULTS_CHANGELOG.md``.
 """
 
 from __future__ import annotations
@@ -80,9 +76,8 @@ _UNSET = object()
 
 
 def test_biz_val_row_wise_extensions_default_on_without_touching_config(tmp_path):
-    """A caller that NEVER touches ``preprocessing_extensions`` (the suite's own top-level
-    default) must still see row_summary_* / row_extreme_* columns in the model's actual
-    fitted feature set -- proving the steps are truly default-ON, not merely opt-in-reachable."""
+    """A caller that NEVER touches ``preprocessing_extensions`` (the suite's own top-level default) must still see row_summary_* / row_extreme_* columns in the model's
+    actual fitted feature set -- proving the steps are truly default-ON, not merely opt-in-reachable."""
     cols = _run_suite(_UNSET, tmp_path)
     summary_cols = [c for c in cols if c.startswith("row_summary_")]
     extreme_cols = [c for c in cols if c.startswith("row_extreme_")]

@@ -1,4 +1,4 @@
-"""ROW-ARGMAX + CONDITIONAL-GATE relationship detection FE (wired into MRMR; argmax default ON, gate default OFF / opt-in - the gate's select sweep is an n-driven wide-frame cost blow-up the column-count budget cannot bound, so it ships validated but off-by-default).
+"""ROW-ARGMAX + CONDITIONAL-GATE relationship detection FE (wired into MRMR; argmax and gate both default ON - the gate's select sweep is relevance-pruned so its cost is flat in the column count).
 
 Two multi-column operators the rich catalog cannot express for the MI / linear-downstream selector (frontier discovery pass 2,
 confirmed by ``_benchmarks/bench_frontier_candidates`` + ``bench_conditional_gate_detection``):
@@ -13,33 +13,30 @@ confirmed by ``_benchmarks/bench_frontier_candidates`` + ``bench_conditional_gat
   (a residual, not a value-selecting switch); the hinge basis is univariate; a raw product ``a*c`` is a smooth bilinear surface,
   not a hard switch. On a true regime target the gate MI (+0.55 select / +0.31 mask over the best shipped op) dwarfs every existing op.
 
-GATE HARDENING (the discovery caveat): the prototype gate detector gated only vs the RAW single-operand MI floor, so it ALSO fired
-on ``smooth`` / ``ordinary_mul`` controls (a hard threshold can partly reconstruct an XOR-sign regime; bench measured FP lift
-+0.17 smooth / +0.32 ordinary_mul). The production detector gates the engineered MI vs the BEST-EXISTING-OP MI on the SAME operands
--- the max MI over the cheap arithmetic ops a selector already has (product, ratio, diff, min, max) AND the ADDITIVE/linear
-combinations (pairwise sums + the full sum of the involved columns), mirroring the ``bench_frontier_candidates`` baseline - NOT the
-raw single-operand MI. The additive terms close a specificity hole on the COMMON additive-linear target shape: a piecewise
-``c>tau ? a : b`` partially reconstructs a purely additive ``y = a+b+c``, so without ``a+b`` / ``a+c`` / ``b+c`` / ``a+b+c`` in the
-floor the gate fired a spurious feature on a multi-driver additive (binned-regression / 4-driver) target. With this floor the gate
-clears 0 false-positives on smooth / noise / ordinary_mul / multi-driver-additive at p=30 over 3 seeds
-(``bench_conditional_gate_wideframe``), while the true regime targets (no additive combo reconstructs the switch) still respond.
+GATE HARDENING (the discovery caveat): the prototype gate detector gated only vs the RAW single-operand MI floor, so it ALSO fired on ``smooth`` /
+``ordinary_mul`` controls (a hard threshold can partly reconstruct an XOR-sign regime; bench measured FP lift +0.17 smooth / +0.32 ordinary_mul). The production
+detector gates the engineered MI vs the BEST-EXISTING-OP MI on the SAME operands -- the max MI over the cheap arithmetic ops a selector already has (product,
+ratio, diff, min, max) AND the ADDITIVE/linear combinations (pairwise sums + the full sum of the involved columns), mirroring the ``bench_frontier_candidates``
+baseline - NOT the raw single-operand MI. The additive terms close a specificity hole on the COMMON additive-linear target shape: a piecewise ``c>tau ? a : b``
+partially reconstructs a purely additive ``y = a+b+c``, so without ``a+b`` / ``a+c`` / ``b+c`` / ``a+b+c`` in the floor the gate fired a spurious feature on a
+multi-driver additive (binned-regression / 4-driver) target. With this floor the gate clears 0 false-positives on smooth / noise / ordinary_mul /
+multi-driver-additive at p=30 over 3 seeds (``bench_conditional_gate_wideframe``), while the true regime targets (no additive combo reconstructs the switch)
+still respond.
 
-Design mirrors ``_pairwise_modular_fe`` / ``_integer_lattice_fe``: CHEAP-FIRST scan + a dual ``_responded`` gate - the engineered
-column's MI must beat the operand baseline by ``_MIN_MARGIN`` AND a 12-permutation null upper band (so a non-structured frame
-injects nothing). For the gate the threshold ``tau`` is found by a ~17-point quantile scan over the gating column and FROZEN in the
-recipe; for argmax there is no parameter (one column per integer-eligible / continuous triple). Replay is a pure function of X
-(argmax = ``np.argmax(stack, axis=1)``; gate = ``np.where(c>tau, a, b)`` / ``(c>tau)*a`` with the frozen tau) - no y, no fitted
-state beyond tau, so transform() is leak-free + deterministic + train/test bit-identical.
+Design mirrors ``_pairwise_modular_fe`` / ``_integer_lattice_fe``: CHEAP-FIRST scan + a dual ``_responded`` gate - the engineered column's MI must beat the
+operand baseline by ``_MIN_MARGIN`` AND a 12-permutation null upper band (so a non-structured frame injects nothing). For the gate the threshold ``tau`` is
+found by a ~17-point quantile scan over the gating column and FROZEN in the recipe; for argmax there is no parameter (one column per integer-eligible /
+continuous triple). Replay is a pure function of X (argmax = ``np.argmax(stack, axis=1)``; gate = ``np.where(c>tau, a, b)`` / ``(c>tau)*a`` with the frozen
+tau) - no y, no fitted state beyond tau, so transform() is leak-free + deterministic + train/test bit-identical.
 
 Cost: ~99% of each scan is the shipped binned-MI kernel (``_mi`` -> ``_mi_classif_batch``). The per-tau gate residue MIs batch into
-ONE ``_mi_classif_batch`` call per (mode, a, b, gate) over the tau grid (bit-identical to per-tau - the kernel bins each column
-independently, only the per-call dispatch overhead is amortised). The 12-perm null is EARLY-REJECTED: computed only for a candidate
-that already clears the baseline margin (``_responded`` needs BOTH, so a margin-failing candidate can never respond -> its null is
-skipped, stored +inf - bit-identical by short-circuit). RELEVANCE-PRUNED candidate set (``_rank_and_prune``): the gate select sweep
-was O(p^3) (C(p,2) operand pairs x p gate cols x ~17 tau), which forced the gate OFF; it is now O(k_operand^2 * k_gate) FLAT in p -
-operands ranked by raw MI vs y, the gate column by a conditional-divergence rank (a regime switch's gate column can be marginally
-y-independent, so raw MI ranks it last). With k_operand=10 / k_gate=8 the added cost is comparable to modular/lattice/argmax and the
-gate now defaults ON. ``max_cols`` (default 200) stays a defense-in-depth outer cap that skips the whole sweep on an absurdly wide frame.
+ONE ``_mi_classif_batch`` call per (mode, a, b, gate) over the tau grid (bit-identical to per-tau - the kernel bins each column independently, only the per-call
+dispatch overhead is amortised). The 12-perm null is EARLY-REJECTED: computed only for a candidate that already clears the baseline margin (``_responded`` needs
+BOTH, so a margin-failing candidate can never respond -> its null is skipped, stored +inf - bit-identical by short-circuit). RELEVANCE-PRUNED candidate set
+(``_rank_and_prune``): the gate select sweep was O(p^3) (C(p,2) operand pairs x p gate cols x ~17 tau), which forced the gate OFF; it is now O(k_operand^2 *
+k_gate) FLAT in p - operands ranked by raw MI vs y, the gate column by a conditional-divergence rank (a regime switch's gate column can be marginally
+y-independent, so raw MI ranks it last). With k_operand=10 / k_gate=8 the added cost is comparable to modular/lattice/argmax and the gate now defaults ON.
+``max_cols`` (default 200) stays a defense-in-depth outer cap that skips the whole sweep on an absurdly wide frame.
 
 cProfile (n=2000, p=15, enabled path, measured): the batched plug-in MI dispatch is the top hotspot (argmax ~99%, gate ~97% of the
 scan wall); the argmax stack + ``np.argmax`` and the gate ``np.where`` / quantile arithmetic are <3% combined - the per-candidate
@@ -65,6 +62,7 @@ from typing import Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.utils.array_shape import size_of
 from mlframe.feature_selection.filters._device_sort_safe import device_median  # thrust aborts the process on a short pool
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
@@ -121,10 +119,9 @@ from ._conditional_gate_naming import (
 # selector can already recover the signal from a raw / cheap-op column, so the engineered column adds no genuine structure.
 _MIN_MARGIN = 0.02
 
-# Row threshold above which _build_feats fuses the per-tau (n, 17) mask/select block into one njit(prange) kernel
-# instead of the numpy per-tau loop. The isolated build kernel wins at all n, but an earlier reject found
-# it LOSES end-to-end at small n (build is a tiny fraction of the scan + its prange contends with the MI prange);
-# gated ON only for large n where the build is a real fraction of the scan (validated end-to-end). Env-overridable.
+# Row threshold above which _build_feats fuses the per-tau (n, 17) mask/select block into one njit(prange) kernel instead of the numpy per-tau loop. The isolated
+# build kernel wins at all n, but an earlier reject found it LOSES end-to-end at small n (build is a tiny fraction of the scan + its prange contends with the MI
+# prange); gated ON only for large n where the build is a real fraction of the scan (validated end-to-end). Env-overridable.
 _GATE_BUILD_NJIT_MIN_N = env_int("MLFRAME_GATE_BUILD_NJIT_MIN_N", 20000, minimum=0)
 
 # Absolute floor the engineered MI must clear ABOVE the permutation-null band (not just `> null_hi`); mirrors _pairwise_modular_fe._MIN_NULL_MARGIN.
@@ -139,6 +136,7 @@ from ._conditional_gate_fe_helpers import (  # noqa: F401  -- carved helpers
 from ._conditional_gate_resident import _argmax_host, _argmax_resident, _gate_cands_resident, _resident_cand  # noqa: F401  -- carved resident / argmax helpers
 from typing import TYPE_CHECKING
 from typing import Any
+from ._oom_retry import oom_resilient, reraise_oom
 if TYPE_CHECKING:
     import pandas as pd
     import polars as pl
@@ -185,17 +183,15 @@ def apply_conditional_gate(X: pd.DataFrame | pl.DataFrame, mode: str, cols: Sequ
     raise ValueError(f"conditional-gate mode must be one of {GATE_MODES}; got {mode!r}")
 
 def best_existing_op_mi(arrs: dict, names: Sequence[str], yi: np.ndarray, nbins: int, raw_mi_memo: "dict | None" = None) -> float:
-    """Max binned-MI over the cheap operators a selector already has on the given operands: raw columns + pairwise
-    product / ratio / diff + row-max / row-min + ADDITIVE/linear combinations (pairwise sums + the full sum of all involved
-    columns). This is the HARDENED baseline both detectors must beat - the prototype gated only vs the raw single-operand MI,
-    which let a hard threshold reconstruct an XOR-sign regime on smooth / ordinary_mul controls AND let a spurious row-argmax clear
-    the floor on an ordinary-multiplicative target (false positives, measured in ``bench_conditional_gate_wideframe``).
+    """Max binned-MI over the cheap operators a selector already has on the given operands: raw columns + pairwise product / ratio / diff + row-max / row-min +
+    ADDITIVE/linear combinations (pairwise sums + the full sum of all involved columns). This is the HARDENED baseline both detectors must beat - the prototype
+    gated only vs the raw single-operand MI, which let a hard threshold reconstruct an XOR-sign regime on smooth / ordinary_mul controls AND let a spurious
+    row-argmax clear the floor on an ordinary-multiplicative target (false positives, measured in ``bench_conditional_gate_wideframe``).
 
-    The ADDITIVE terms close the gate's additive-target specificity hole: a piecewise ``c>tau ? a : b`` partially reconstructs a
-    purely additive signal (e.g. ``y = a + b + c``), so on a multi-driver additive target the gate's MI cleared a floor that knew
-    only the pairwise arithmetic ops - not the additive combinations ``a+b`` / ``a+c`` / ``b+c`` / ``a+b+c`` that a linear selector
-    trivially captures. Including those sums makes a purely-additive target FAIL the floor (the additive baseline captures it) while
-    a TRUE regime switch (where no additive combo reconstructs the data-dependent branch) still clears it. Mirrors the
+    The ADDITIVE terms close the gate's additive-target specificity hole: a piecewise ``c>tau ? a : b`` partially reconstructs a purely additive signal (e.g. ``y =
+    a + b + c``), so on a multi-driver additive target the gate's MI cleared a floor that knew only the pairwise arithmetic ops - not the additive combinations
+    ``a+b`` / ``a+c`` / ``b+c`` / ``a+b+c`` that a linear selector trivially captures. Including those sums makes a purely-additive target FAIL the floor (the
+    additive baseline captures it) while a TRUE regime switch (where no additive combo reconstructs the data-dependent branch) still clears it. Mirrors the
     ``bench_frontier_candidates`` 'best existing op' reference.
 
     All candidate columns stack into ONE batched ``_mi_classif_batch`` call (bit-identical to per-candidate - the kernel bins
@@ -203,21 +199,20 @@ def best_existing_op_mi(arrs: dict, names: Sequence[str], yi: np.ndarray, nbins:
     dominant mlframe-side cost of the hardened floor, so batching is the actionable caller-side lever.
 
     ``raw_mi_memo`` (host path): a per-scan ``{column: MI}`` dictionary. The raw operand columns are the first entries of every operand set's batch and the same column recurs in many sets;
-    a column already in the memo is left out of the batch and its stored MI joins the maximum (one column's MI does not depend on the other columns of the batch)."""
+    a column already in the memo is left out of the batch and its stored MI joins the maximum (one column's MI does not depend on the other columns of the batch).
+    """
     from ._orthogonal_univariate_fe import _mi_classif_batch
 
     names = list(names)
-    # resident-GPU candidate-gen + MI route. The candidate columns are built on the
-    # device + scored by the resident plug-in MI (NO host round-trip), engaged ONLY where the per-host KTC
-    # crossover (_resident_candidate_mi_ktc) measured it faster than the host njit batch-MI below. On the dev
+    # resident-GPU candidate-gen + MI route. The candidate columns are built on the device + scored by the resident plug-in MI (NO host round-trip), engaged ONLY
+    # where the per-host KTC crossover (_resident_candidate_mi_ktc) measured it faster than the host njit batch-MI below. On the dev
     # GTX 1050 Ti the gate's k is small (k = m + 4*C(m,2) + 2|3; m=3 -> k=14, sub-crossover) so this stays
     # CPU here; it engages for large-k / stronger GPUs. Selection-equivalent (percentile-edge vs rank binning,
     # the approved FE-PAIR trade); on any failure / no-cupy it returns None and the exact njit path runs.
     _m = len(names)
     _k = _m + 4 * (_m * (_m - 1) // 2) + (3 if _m >= 3 else 2)
-    # GATE rank residency: under MLFRAME_FE_GPU_STRICT_RESIDENT the gate baseline MI must byte-match the CPU
-    # njit RANK MI (the gate output gate_mask is ~50% tied zeros where edge != rank). Route the resident
-    # candidate MI through the RANK kernel; on any failure it returns None and the host njit rank path runs.
+    # GATE rank residency: under MLFRAME_FE_GPU_STRICT_RESIDENT the gate baseline MI must byte-match the CPU njit RANK MI (the gate output gate_mask is ~50% tied
+    # zeros where edge != rank). Route the resident candidate MI through the RANK kernel; on any failure it returns None and the host njit rank path runs.
     _gate_rank = _gate_rank_binning()
     try:
         from ._resident_candidate_mi_ktc import rescand_use_resident
@@ -352,18 +347,15 @@ def _perm_null_hi(feat, y: np.ndarray, nbins: int, n_perm: int = 12, seed: int =
     """Upper band (mean + z*std) of the fixed feature's MI under y permutation - the noise reference the feature MI must clear.
     The feature is fixed; only y is shuffled (cheap, n_perm small).
 
-    ``feat`` may be a host ndarray OR an ALREADY-RESIDENT cupy handle (the gate / row-argmax scorer uploads the scored
-    candidate ONCE and threads the resident handle here): the fixed candidate is FIT-CONSTANT across all ``n_perm``
-    shuffles, so a resident handle is uploaded once and reused for every permutation instead of re-uploading the same
-    float 12x. ``_mi`` takes the resident-input branch; only y is shuffled (a fresh host int64 per perm, as before)."""
+    ``feat`` may be a host ndarray OR an ALREADY-RESIDENT cupy handle (the gate / row-argmax scorer uploads the scored candidate ONCE and threads the resident
+    handle here): the fixed candidate is FIT-CONSTANT across all ``n_perm`` shuffles, so a resident handle is uploaded once and reused for every permutation instead
+    of re-uploading the same float 12x. ``_mi`` takes the resident-input branch; only y is shuffled (a fresh host int64 per perm, as before)."""
     rng = np.random.default_rng(seed)
-    # `encode_y_for_classif_mi`, NOT `astype(np.int64)`. The bare cast is the continuous-target truncation trap
-    # `_y_encoding.py` exists to prevent, and every sibling FE family already routes through it: on a regression
-    # target in [0, 1) -- log-returns, a normalised label, a probability -- the cast collapses every row to class
-    # 0, so every MI in this module reads exactly 0.0, the gate never fires, and the family emits zero features
-    # with no error and no warning. A target in [0, 10) is worse: MI is non-zero but measures a truncated target,
-    # so tau and the accept decision are made against a signal that is not the caller's. Every public entry point
-    # here takes a raw y; the MRMR path was safe only because its cascade happens to pre-bin before calling in.
+    # `encode_y_for_classif_mi`, NOT `astype(np.int64)`. The bare cast is the continuous-target truncation trap `_y_encoding.py` exists to prevent, and every sibling
+    # FE family already routes through it: on a regression target in [0, 1) -- log-returns, a normalised label, a probability -- the cast collapses every row to class
+    # 0, so every MI in this module reads exactly 0.0, the gate never fires, and the family emits zero features with no error and no warning. A target in [0, 10) is
+    # worse: MI is non-zero but measures a truncated target, so tau and the accept decision are made against a signal that is not the caller's. Every public entry
+    # point here takes a raw y; the MRMR path was safe only because its cascade happens to pre-bin before calling in.
     yi = encode_y_for_classif_mi(y)
     n = int(yi.size)
     if not isinstance(feat, np.ndarray):
@@ -373,13 +365,11 @@ def _perm_null_hi(feat, y: np.ndarray, nbins: int, n_perm: int = 12, seed: int =
         for _ in range(n_perm):
             vals[_] = _mi(feat, yi[rng.permutation(n)], nbins=nbins)
     else:
-        # One batched call instead of n_perm separate `_mi()` dispatches, each of which paid its own njit/GPU
-        # launch overhead on the SAME fixed feature. Both sibling copies of this function were ported already;
-        # this one was missed. Via the joint-reindex invariance ``MI(feat; y[perm]) == MI(feat[inv_perm]; y)``,
-        # each permutation becomes a column of one (n, n_perm) matrix scored against the unpermuted y. The RNG
-        # draw order is unchanged. The band equals the loop's only on tie-free features: rank binning splits ties by
-        # row order, so on a tied gate output it moves (10-32% measured). Both are valid permutation nulls, and
-        # the gate / argmax detectors select identically either way (28 of 28 signal and control cases across seeds).
+        # One batched call instead of n_perm separate `_mi()` dispatches, each of which paid its own njit/GPU launch overhead on the SAME fixed feature. Both sibling
+        # copies of this function were ported already; this one was missed. Via the joint-reindex invariance ``MI(feat; y[perm]) == MI(feat[inv_perm]; y)``, each
+        # permutation becomes a column of one (n, n_perm) matrix scored against the unpermuted y. The RNG draw order is unchanged. The band equals the loop's only on
+        # tie-free features: rank binning splits ties by row order, so on a tied gate output it moves (10-32% measured). Both are valid permutation nulls, and the gate /
+        # argmax detectors select identically either way (28 of 28 signal and control cases across seeds).
         from ._orthogonal_univariate_fe import _mi_classif_batch
 
         mat = np.empty((n, n_perm), dtype=_crit_np_dtype())
@@ -395,12 +385,10 @@ def _perm_null_hi(feat, y: np.ndarray, nbins: int, n_perm: int = 12, seed: int =
 def _gate_rank_binning() -> bool:
     """Whether the conditional-gate MI uses the RANK resident binner - opt-in BYTE-MATCH only.
 
-    Default OFF, AND off under the plain resident flag: the resident gate MI uses the FAST percentile-edge
-    binner, which is selection-equivalent to CPU on F2 (the gate edge-vs-rank difference shifts the gate lift
-    MAGNITUDE on heavily-tied operator outputs but does not flip the F2 selection). Only when the dedicated
-    ``MLFRAME_FE_GPU_STRICT_BYTEMATCH`` opt-in is set (which also requires the resident path) does the gate MI
-    bin by argsort equi-frequency RANK to byte-match the CPU njit rank MI - paying an irreducible per-gate
-    argsort (~1s/fit on the GTX 1050 Ti). Fast-by-default, byte-match-on-request."""
+    Default OFF, AND off under the plain resident flag: the resident gate MI uses the FAST percentile-edge binner, which is selection-equivalent to CPU on F2 (the
+    gate edge-vs-rank difference shifts the gate lift MAGNITUDE on heavily-tied operator outputs but does not flip the F2 selection). Only when the dedicated
+    ``MLFRAME_FE_GPU_STRICT_BYTEMATCH`` opt-in is set (which also requires the resident path) does the gate MI bin by argsort equi-frequency RANK to byte-match the
+    CPU njit rank MI - paying an irreducible per-gate argsort (~1s/fit on the GTX 1050 Ti). Fast-by-default, byte-match-on-request."""
     try:
         from ._gpu_strict_fe import fe_gpu_strict_bytematch_enabled
         return bool(fe_gpu_strict_bytematch_enabled())
@@ -426,7 +414,45 @@ def _is_argmax_eligible(x: np.ndarray) -> bool:
     # Test the WHOLE column: a column with any NaN/inf has no total order for argmax / gating and must be excluded.
     # (The prior form ``isfinite(a[isfinite(a)])`` pre-filtered to the finite subset, so the check was always True
     # and NaN columns slipped through, producing NaN taus / first-NaN argmax codes / constant gate features.)
-    return bool(a.size == 0 or np.isfinite(a).all())
+    return bool(a.size == 0 or all_finite(a))
+
+def _scan_column(X: Any, c: Any, rows: "np.ndarray | None") -> np.ndarray:
+    """Column ``c`` of ``X`` as a ``_crit_np_dtype()`` array, only at the positional ``rows`` when given (the gate scan's row subsample, read one column at a time)."""
+    v = np.asarray(X[c], dtype=_crit_np_dtype())
+    return v if rows is None else v[rows]
+
+
+def _raw_columns_matrix(X: Any, cols: "Sequence[Any]", rows: "np.ndarray | None" = None) -> np.ndarray:
+    """The C-contiguous ``(n, k)`` ``_crit_np_dtype()`` matrix of the columns ``cols`` of ``X`` (``stack_columns`` of :func:`_scan_column`), at the positional ``rows`` only when given. A pandas
+    frame held as one block of that dtype is gathered from the block on all cores (``take_columns``) instead of a pandas lookup per column and a transposing stack (0.4 s at 100000 x 1000), and a row
+    subsample is gathered with it: the scan of a 100000 x 10000 frame used to copy the 30000 subsample rows of all 10000 columns (1.2 GB) before taking its columns from that copy (1.2 GB more)."""
+    from ._mrmr_fingerprints import _single_block_matrix
+
+    dt = np.dtype(_crit_np_dtype())
+    M = _single_block_matrix(X)
+    if M is not None and M.dtype == dt:
+        from ._fast_host_ops import take_columns
+
+        pos = {c: j for j, c in enumerate(X.columns)}
+        return np.ascontiguousarray(take_columns(M, np.asarray([pos[c] for c in cols], dtype=np.int64), rows=rows))
+    return stack_columns([_scan_column(X, c, rows) for c in cols])
+
+
+def _argmax_eligible_columns(X: Any, cols: "Sequence[Any] | None" = None) -> list:
+    """The columns of ``X`` (``cols`` when given, those present, in their order) that pass :func:`_is_argmax_eligible`. A pandas frame held as one int / float block is tested in one
+    parallel pass over the block (``finite_columns``) instead of a column lookup and a boolean temporary per column; any other frame is tested column by column."""
+    names = list(X.columns) if cols is None else [c for c in cols if c in X.columns]
+    from ._mrmr_fingerprints import _single_block_matrix
+
+    M = _single_block_matrix(X)
+    if M is None or M.dtype.kind not in "iuf":  # booleans are not numbers to _is_argmax_eligible
+        return [c for c in names if _is_argmax_eligible(np.asarray(X[c]))]
+    from ._fast_host_ops import finite_columns
+
+    ok = finite_columns(M)
+    pos = {c: j for j, c in enumerate(X.columns)}
+    return [c for c in names if ok[pos[c]]]
+
 
 @dataclass(frozen=True)
 class ArgmaxHit:
@@ -446,8 +472,7 @@ class ArgmaxHit:
 
 @dataclass(frozen=True)
 class GateHit:
-    """One conditional-gate candidate: mode + source columns + the FROZEN best tau, its engineered MI, the HARDENED
-    best-existing-op baseline + the null band."""
+    """One conditional-gate candidate: mode + source columns + the FROZEN best tau, its engineered MI, the HARDENED best-existing-op baseline + the null band."""
 
     mode: str
     cols: tuple[str, ...]
@@ -478,24 +503,21 @@ def cheap_row_argmax_scan(
 ) -> list[ArgmaxHit]:
     """Cheap first-pass scan for row-argmax structure over column TRIPLES of X.
 
-    For each triple compute the argmax-code MI vs y; keep the hit when it beats the HARDENED best-existing-op MI on the triple
-    (max over raw / product / ratio / diff / min / max) by ``_MIN_MARGIN`` AND a 12-perm null band. The hardened floor (not the
-    raw single-operand MI) is what keeps argmax clean on the ordinary-multiplicative control at scale. Pairs are skipped (a 2-col
-    argmax == sign of the diff, already on the diff list). Budgeted by ``max_triples``. The null is early-rejected (computed only
-    for triples already clearing the operand margin).
-
-    ``nested_tau_null`` (default True): the permutation null repeats the tau search per shuffle (corrects the in-sample tau optimism); False restores the fixed-best-column null.
+    For each triple compute the argmax-code MI vs y; keep the hit when it beats the HARDENED best-existing-op MI on the triple (max over raw / product / ratio /
+    diff / min / max) by ``_MIN_MARGIN`` AND a 12-perm null band. The hardened floor (not the raw single-operand MI) is what keeps argmax clean on the
+    ordinary-multiplicative control at scale. Pairs are skipped (a 2-col argmax == sign of the diff, already on the diff list). Budgeted by ``max_triples``. The
+    null is early-rejected (computed only for triples already clearing the operand margin).
 
     ``_cols_prefiltered`` is internal-only: set by callers that already built ``cols`` via ``_is_argmax_eligible`` themselves
     (e.g. ``hybrid_row_argmax_fe_with_recipes``), to skip the redundant re-check below. External callers must leave it False."""
     import pandas as pd  # noqa: F401  (X may be pandas or polars; we pull ndarrays)
 
     if cols is None:
-        cols = [c for c in X.columns if _is_argmax_eligible(np.asarray(X[c]))]
+        cols = _argmax_eligible_columns(X)
     elif _cols_prefiltered:
         cols = [c for c in cols if c in X.columns]
     else:
-        cols = [c for c in cols if c in X.columns and _is_argmax_eligible(np.asarray(X[c]))]
+        cols = _argmax_eligible_columns(X, cols)
     # Canonicalize the eligible-column order so the budgeted triple enumeration below scans the SAME triples regardless of the caller's input column order; without this a reversed-column frame walks a different ``max_triples`` prefix and synthesizes different argmax features, making the downstream selection column-order dependent.
     cols = sorted(cols, key=lambda c: str(c))
     # The triple budget keeps the first ``max_triples`` triples of this order, so the order decides which columns can form a triple at all:
@@ -504,28 +526,21 @@ def cheap_row_argmax_scan(
     _yi_rank = encode_y_for_classif_mi(np.asarray(y))
     _mi_rank = _mi_columns(X, cols, _yi_rank, nbins=nbins)  # one batched call for all columns, the per-column values
     cols = sorted(cols, key=lambda c: (-_mi_rank[c], str(c)))
-    # `encode_y_for_classif_mi`, NOT `astype(np.int64)`. The bare cast is the continuous-target truncation trap
-    # `_y_encoding.py` exists to prevent, and every sibling FE family already routes through it: on a regression
-    # target in [0, 1) -- log-returns, a normalised label, a probability -- the cast collapses every row to class
-    # 0, so every MI in this module reads exactly 0.0, the gate never fires, and the family emits zero features
-    # with no error and no warning. A target in [0, 10) is worse: MI is non-zero but measures a truncated target,
-    # so tau and the accept decision are made against a signal that is not the caller's. Every public entry point
-    # here takes a raw y; the MRMR path was safe only because its cascade happens to pre-bin before calling in.
+    # `encode_y_for_classif_mi`, NOT `astype(np.int64)`. The bare cast is the continuous-target truncation trap `_y_encoding.py` exists to prevent, and every sibling
+    # FE family already routes through it: on a regression target in [0, 1) -- log-returns, a normalised label, a probability -- the cast collapses every row to class
+    # 0, so every MI in this module reads exactly 0.0, the gate never fires, and the family emits zero features with no error and no warning. A target in [0, 10) is
+    # worse: MI is non-zero but measures a truncated target, so tau and the accept decision are made against a signal that is not the caller's. Every public entry
+    # point here takes a raw y; the MRMR path was safe only because its cascade happens to pre-bin before calling in.
     yi = encode_y_for_classif_mi(y)
     arrs = {c: np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols}
 
     hits: list[ArgmaxHit] = []
     budget = int(max_triples)
-    # Iterate triples in a column-ORDER-INVARIANT sequence. C(p,3) far exceeds the
-    # ``max_triples`` budget for any realistic p, so the budget truncates the scan;
-    # if the triples were enumerated in raw input-column order, reversing the input
-    # columns would feed a DIFFERENT first-``budget`` set of triples into the pool,
-    # seed different argmax candidates, and change the downstream greedy selection
-    # (column-order-invariance contract break). Enumerating over the NAME-sorted
-    # column order makes the budgeted triple set identical under any input column
-    # permutation. ``hits`` is re-sorted by margin below, so per-hit output order is
-    # unaffected - only WHICH triples survive the budget is made deterministic.
-    # (``cols`` was already name-sorted above; no re-sort needed here.)
+    # Iterate triples in a column-ORDER-INVARIANT sequence. C(p,3) far exceeds the ``max_triples`` budget for any realistic p, so the budget truncates the scan; if
+    # the triples were enumerated in raw input-column order, reversing the input columns would feed a DIFFERENT first-``budget`` set of triples into the pool, seed
+    # different argmax candidates, and change the downstream greedy selection (column-order-invariance contract break). Enumerating over the NAME-sorted column order
+    # makes the budgeted triple set identical under any input column permutation. ``hits`` is re-sorted by margin below, so per-hit output order is unaffected - only
+    # WHICH triples survive the budget is made deterministic. (``cols`` was already name-sorted above; no re-sort needed here.)
     # bench-attempt-rejected (2026-06-26): batching the per-triple operand floor (one resident MI for the whole
     # gate sweep instead of one per triple) is NOT suite-safe, in BOTH variants tried:
     #   * HOST-built batch via _mi_classif_batch - routes on STRICT only, so under use_gpu-without-STRICT it
@@ -544,12 +559,10 @@ def cheap_row_argmax_scan(
             break
         budget -= 1
         operand_floor = best_existing_op_mi(arrs, tri, yi, nbins)
-        # DEVICE-BORN the argmax candidate from the RESIDENT operand columns: cp.argmax of the resident operand
-        # stack returns the FIRST-max index exactly as np.argmax on the SAME floats -> selection-identical index
-        # codes, and the DISTINCT candidate is generated on device from raw so it NEVER uploads (only the few base
-        # operands upload once, shared via the resident cache). The resident handle is then threaded through the
-        # marginal MI + the 12-perm null. Falls back to host np.argmax + a one-shot resident upload when residency
-        # is off / an operand is non-finite (host argmax NaN semantics) / any cupy fault.
+        # DEVICE-BORN the argmax candidate from the RESIDENT operand columns: cp.argmax of the resident operand stack returns the FIRST-max index exactly as np.argmax on
+        # the SAME floats -> selection-identical index codes, and the DISTINCT candidate is generated on device from raw so it NEVER uploads (only the few base operands
+        # upload once, shared via the resident cache). The resident handle is then threaded through the marginal MI + the 12-perm null. Falls back to host np.argmax + a
+        # one-shot resident upload when residency is off / an operand is non-finite (host argmax NaN semantics) / any cupy fault.
         feat_r = _argmax_resident(arrs, tri)
         if feat_r is None:
             feat = _argmax_host([arrs[c] for c in tri])
@@ -581,7 +594,7 @@ def _walked_gate_divergence(mat, yi, probe_idx, nbins, gate_dev, gate_meds):
 
     if gate_dev is not None:
         return gate_divergence_device(gate_dev[0], gate_dev[1], gate_dev[2], probe_idx, nbins, medians=gate_meds)
-    if gate_divergence_on_device(int(mat.shape[0]), operands=(mat,)) and np.isfinite(mat).all():
+    if gate_divergence_on_device(int(mat.shape[0]), operands=(mat,)) and all_finite(mat):
         try:
             import cupy as cp
 
@@ -593,7 +606,7 @@ def _walked_gate_divergence(mat, yi, probe_idx, nbins, gate_dev, gate_meds):
     return gate_divergence(mat, yi, probe_idx, nbins)
 
 
-def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: int, k_operand: int) -> tuple[list[str], list[str]]:
+def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: int, k_operand: int, rows: "np.ndarray | None" = None) -> tuple[list[str], list[str]]:
     """Cheap-first candidate prune that makes the gate sweep O(k_operand^2 * k_gate), FLAT in p, returning (gate pool, operand pool).
 
     TWO DIFFERENT relevance signals, because operands and the gate column play different roles in ``c > tau ? a : b``:
@@ -607,7 +620,8 @@ def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: 
       ``|MI(a*, y | c>med) - MI(a*, y | c<=med)|`` summed over the top operands a*. A column that genuinely switches the regime shows a
       large conditional divergence even at zero marginal MI; pure noise does not. One batched MI call per side ranks the whole gate pool.
 
-    Both signals are O(p) one-shot batched MI calls; the resulting O(k_operand^2 * k_gate) sweep is independent of p."""
+    Both signals are O(p) one-shot batched MI calls; the resulting O(k_operand^2 * k_gate) sweep is independent of p. ``rows``: the scan's row subsample (positional), ``yi`` already at
+    those rows."""
     from ._orthogonal_univariate_fe import _mi_classif_batch
 
     _rb = _gate_rank_binning()
@@ -615,11 +629,9 @@ def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: 
     cols = sorted(cols, key=lambda c: str(c))
     if not cols:
         return [], []
-    arrs = [np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols]
-    mat = stack_columns(arrs)
-    # Class-B :311 collapse: this ``mat`` is the FIT-CONSTANT raw column_stack of the (sorted)
-    # candidate columns - a pure relevance baseline re-scored across the fit. Under STRICT-residency it already
-    # routes through the resident plug-in but re-uploads fresh at _orth_mi_backends:311; ride the resident-operand
+    mat = _raw_columns_matrix(X, cols, rows)
+    # Class-B :311 collapse: this ``mat`` is the FIT-CONSTANT raw column_stack of the (sorted) candidate columns - a pure relevance baseline re-scored across the fit.
+    # Under STRICT-residency it already routes through the resident plug-in but re-uploads fresh at _orth_mi_backends:311; ride the resident-operand
     # cache so it uploads ONCE. Same (rank|edge) resident estimator the host STRICT path uses -> byte-identical
     # per-column MI -> identical ``argsort(mis)`` ranking (cols are pre-sorted at :393 so ties resolve
     # deterministically). None on any cupy failure / non-strict -> the EXACT host scorer (byte-identical default).
@@ -638,14 +650,12 @@ def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: 
     probe_idx = [operand_order[i] for i in range(n_probe)]
     probe = mat[:, probe_idx]  # (n, n_probe)
     div = np.zeros(len(cols), dtype=_crit_np_dtype())
-    # DEVICE-BORN GATE RANK-PRUNE (Phase-1 residency). Each gate candidate splits the probe operand
-    # matrix by ``cv > median(cv)`` and scores each side's MI. Without residency the probe SLICE (measured ~24 MB,
-    # the _mi_classif_batch upload) AND the per-split y SUBSET (~38 MB, the 14+10 distinct hi/lo subsamples of the
-    # y_mi_classif role) re-upload every iteration - the two biggest remaining candidate-code uploads. Keep the
-    # operand matrix + the label y RESIDENT and do the median split + boolean slice ON device, so both sides stay
-    # on the GPU (mat_dev content-HITS the ("gate_prune_raw", cols) upload already made at ~:485 -> no extra H2D;
-    # float64 -> the device median split is byte-identical to the host np.median split -> selection-identical).
-    # Any cupy fault -> the exact host path below (correctness first).
+    # DEVICE-BORN GATE RANK-PRUNE (Phase-1 residency). Each gate candidate splits the probe operand matrix by ``cv > median(cv)`` and scores each side's MI. Without
+    # residency the probe SLICE (measured ~24 MB, the _mi_classif_batch upload) AND the per-split y SUBSET (~38 MB, the 14+10 distinct hi/lo subsamples of the
+    # y_mi_classif role) re-upload every iteration - the two biggest remaining candidate-code uploads. Keep the operand matrix + the label y RESIDENT and do the
+    # median split + boolean slice ON device, so both sides stay on the GPU (mat_dev content-HITS the ("gate_prune_raw", cols) upload already made at ~:485 -> no
+    # extra H2D; float64 -> the device median split is byte-identical to the host np.median split -> selection-identical). Any cupy fault -> the exact host path below
+    # (correctness first).
     _gate_dev = None
     try:
         from ._gpu_strict_fe import fe_gpu_strict_resident_enabled as _grs
@@ -676,9 +686,8 @@ def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: 
             _cp, _mat_dev, _yi_dev, _probe_dev = _gate_dev
             _cvd = _mat_dev[:, gi]
             _hi = _cvd > (_gate_meds[gi] if _gate_meds is not None else device_median(_cvd))
-            # Integer row indices (not boolean masks): cp.where syncs once to size each index, but then the four
-            # regime gathers (_probe_dev / _yi_dev for hi + lo) are known-size integer gathers with NO sync, and
-            # the degenerate-split check reads .size (host shape, free) instead of a separate int(_hi.sum()) D2H.
+            # Integer row indices (not boolean masks): cp.where syncs once to size each index, but then the four regime gathers (_probe_dev / _yi_dev for hi + lo) are
+            # known-size integer gathers with NO sync, and the degenerate-split check reads .size (host shape, free) instead of a separate int(_hi.sum()) D2H.
             _hi_idx = _cp.where(_hi)[0]
             _lo_idx = _cp.where(~_hi)[0]
             if int(_hi_idx.size) < nbins or int(_lo_idx.size) < nbins:
@@ -686,7 +695,7 @@ def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: 
             mi_hi = np.asarray(_mi_classif_batch(_probe_dev[_hi_idx], _yi_dev[_hi_idx], nbins=nbins, rank_binning=_rb), dtype=_crit_np_dtype())
             mi_lo = np.asarray(_mi_classif_batch(_probe_dev[_lo_idx], _yi_dev[_lo_idx], nbins=nbins, rank_binning=_rb), dtype=_crit_np_dtype())
         else:
-            cv = arrs[gi]
+            cv = mat[:, gi]
             hi = cv > np.median(cv)
             lo = ~hi
             if hi.sum() < nbins or lo.sum() < nbins:
@@ -699,8 +708,7 @@ def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: 
     return gate_cols, operand_cols
 
 def _gate_build_feats(mode, operands, taus):
-    """Host tau-grid block for one combo - the exact host candidate columns (used by the host fallback MI
-    and by ``_perm_null_hi`` for the best column)."""
+    """Host tau-grid block for one combo - the exact host candidate columns (used by the host fallback MI and by ``_perm_null_hi`` for the best column)."""
     cv = operands[0]
     n = cv.shape[0]
     if n >= _GATE_BUILD_NJIT_MIN_N:
@@ -757,11 +765,11 @@ def _gate_auto_edge_enabled(n_rows: int) -> bool:
     return int(n_rows) >= _GATE_AUTO_EDGE_MIN_ROWS
 
 
-# DEVICE-BORN gate-grid: under STRICT residency, build the tau-grid candidates on the device
-# from resident operand columns + score per-column MI via the resident plug-in - the host gate-grid matrix
-# is never materialised + uploaded (collapses the dominant :311 H2D). Threads the SAME rank_binning the host
-# path uses so the binning estimator never switches. Per-column bit-identical; on any cupy failure / non-strict
-# default the host ``_gate_grid_mi`` of the materialised blocks runs (byte-identical).
+# DEVICE-BORN gate-grid: under STRICT residency, build the tau-grid candidates on the device from resident operand columns + score per-column MI via the resident
+# plug-in - the host gate-grid matrix is never materialised + uploaded (collapses the dominant :311 H2D). Threads the SAME rank_binning the host path uses so the
+# binning estimator never switches. Per-column bit-identical; on any cupy failure / non-strict default the host ``_gate_grid_mi`` of the materialised blocks runs
+# (byte-identical).
+@oom_resilient
 def _gate_device_born_all_mi(_pending, yi, nbins):
     """Score all pending tau-grid specs on the device without materialising/uploading the host gate-grid matrix; returns ``None`` (triggering the host fallback) on missing strict-residency support, disabled config, or any cupy failure."""
     try:
@@ -787,6 +795,7 @@ def _gate_device_born_all_mi(_pending, yi, nbins):
         # the host's by up to 0.49 on the F2 two-pair frame at n=1000, which moved the chosen tau and lost a planted pair. The rank binner matches the host to 1e-15.
         return gate_grid_mi_resident(specs, yi, nbins, rank_binning=(True if _gate_rank_binning() else (not strict and not edge_auto)), y_min=_ym, n_classes=_nc)
     except Exception as _resident_exc:
+        reraise_oom(_resident_exc)
         log_throttle(logger, "gate_grid_resident_fallback", logging.WARNING, "gate tau-grid: device scoring failed (%s: %s); host grid scoring runs instead", type(_resident_exc).__name__, _resident_exc)
         return None
 
@@ -826,9 +835,8 @@ def _gate_flush_pending(_pending: list, yi: np.ndarray, nbins: int, seed: int, _
             # - ``big`` is row-major so a single column is strided and copies cache-unfriendly, while the fused
             # njit single-tau rebuild is contiguous + parallel. The rebuild is cheaper than the slice; kept.
             best_col = _gate_build_feats(mode, operands, np.asarray([taus[best_j]], dtype=_crit_np_dtype()))[:, 0]
-            # The best-tau column is fit-constant across the 12-perm null: upload it ONCE and thread the
-            # resident handle so it never re-crosses H2D at the :318 MI upload site (host array unchanged when
-            # residency is off / non-finite / cupy fault).
+            # The best-tau column is fit-constant across the 12-perm null: upload it ONCE and thread the resident handle so it never re-crosses H2D at the :318 MI upload site
+            # (host array unchanged when residency is off / non-finite / cupy fault).
             best_col_r = _resident_cand(best_col, ("gate_cand_best", mode, ctup, best_tau))
             null_hi = _nested_tau_null_hi(mode, operands, taus, yi, nbins, seed) if nested_tau_null else _perm_null_hi(best_col_r, yi, nbins, seed=seed)
         else:
@@ -851,13 +859,12 @@ def cheap_conditional_gate_scan(
 ) -> list[GateHit]:
     """Cheap first-pass scan for conditional-gate structure (regime-switch + masked-interaction) over X.
 
-    RELEVANCE-PRUNED candidate set (the cost lever): a regime switch ``c > tau ? a : b`` is only useful when the gate column c
-    carries SOME relevance to y (an irrelevant split is meaningless) and the operands a, b are among the more relevant columns
-    (gating two pure-noise columns yields noise). So we rank every eligible column ONCE by raw binned-MI vs y (one batched
-    ``_mi_classif_batch`` call - the cheap primitive) and restrict the GATE columns c to the top-``k_gate`` and the OPERAND
-    columns a, b to the top-``k_operand`` by that relevance. The sweep becomes C(k_operand, 2) x k_gate x tau-scan =
-    O(k_operand^2 * k_gate), INDEPENDENT of p - with k=8/10 it is a small constant whether p=30 or p=300, replacing the prior
-    positional ``cols[:5]`` slice (cheap but blind: the true operands routinely fell outside the first 5 columns of a wide frame).
+    RELEVANCE-PRUNED candidate set (the cost lever): a regime switch ``c > tau ? a : b`` is only useful when the gate column c carries SOME relevance to y (an
+    irrelevant split is meaningless) and the operands a, b are among the more relevant columns (gating two pure-noise columns yields noise). So we rank every
+    eligible column ONCE by raw binned-MI vs y (one batched ``_mi_classif_batch`` call - the cheap primitive) and restrict the GATE columns c to the top-``k_gate``
+    and the OPERAND columns a, b to the top-``k_operand`` by that relevance. The sweep becomes C(k_operand, 2) x k_gate x tau-scan = O(k_operand^2 * k_gate),
+    INDEPENDENT of p - with k=8/10 it is a small constant whether p=30 or p=300, replacing the prior positional ``cols[:5]`` slice (cheap but blind: the true
+    operands routinely fell outside the first 5 columns of a wide frame).
 
     For each candidate the best tau is found by a ~17-point quantile scan over c (per-tau residue MIs batch into one kernel call),
     then the best-tau column is gated vs the HARDENED best-existing-op baseline (max MI over raw / product / ratio / diff / min /
@@ -869,46 +876,38 @@ def cheap_conditional_gate_scan(
     import pandas as pd  # noqa: F401  (X may be pandas or polars; we pull ndarrays)
 
     if cols is None:
-        cols = [c for c in X.columns if _is_argmax_eligible(np.asarray(X[c]))]
+        cols = _argmax_eligible_columns(X)
     elif _cols_prefiltered:
         cols = [c for c in cols if c in X.columns]
     else:
-        cols = [c for c in cols if c in X.columns and _is_argmax_eligible(np.asarray(X[c]))]
+        cols = _argmax_eligible_columns(X, cols)
     cols = list(cols)
-    # `encode_y_for_classif_mi`, NOT `astype(np.int64)`. The bare cast is the continuous-target truncation trap
-    # `_y_encoding.py` exists to prevent, and every sibling FE family already routes through it: on a regression
-    # target in [0, 1) -- log-returns, a normalised label, a probability -- the cast collapses every row to class
-    # 0, so every MI in this module reads exactly 0.0, the gate never fires, and the family emits zero features
-    # with no error and no warning. A target in [0, 10) is worse: MI is non-zero but measures a truncated target,
-    # so tau and the accept decision are made against a signal that is not the caller's. Every public entry point
-    # here takes a raw y; the MRMR path was safe only because its cascade happens to pre-bin before calling in.
+    # `encode_y_for_classif_mi`, NOT `astype(np.int64)`. The bare cast is the continuous-target truncation trap `_y_encoding.py` exists to prevent, and every sibling
+    # FE family already routes through it: on a regression target in [0, 1) -- log-returns, a normalised label, a probability -- the cast collapses every row to class
+    # 0, so every MI in this module reads exactly 0.0, the gate never fires, and the family emits zero features with no error and no warning. A target in [0, 10) is
+    # worse: MI is non-zero but measures a truncated target, so tau and the accept decision are made against a signal that is not the caller's. Every public entry
+    # point here takes a raw y; the MRMR path was safe only because its cascade happens to pre-bin before calling in.
     yi = encode_y_for_classif_mi(y)
 
-    # FAST-SEARCH SUBSAMPLE. The gate DETECTION - raw-relevance ranking, the ~17-point
-    # quantile tau-scan, and the per-tau residue-MI band - is RANK-stable under row subsampling (the
-    # tau is a quantile of the gate column; the MI ranking is monotone-preserving on a representative
-    # subset). NOTE (P1-7): rank-stable is NOT threshold-stable - the absolute accept thresholds
-    # (_MIN_NULL_MARGIN / _MIN_MARGIN and the permutation null) are computed on the subsample, where MI
-    # has larger O(1/n) bias+variance, so a candidate sitting right at a margin can flip accept/reject
-    # vs the full-n scan. This only moves BORDERLINE gate candidates and the path ships default-OFF;
-    # treat subsample_n as a speed/accuracy knob, not a no-op. The returned GateHit carries only the
-    # frozen tau, and the recipe replays the gate from the FULL X at materialisation time, so the emitted
-    # column is full-n regardless. When subsample_n is in (0, n) we draw a seeded subset ONCE for the
+    # FAST-SEARCH SUBSAMPLE. The gate DETECTION - raw-relevance ranking, the ~17-point quantile tau-scan, and the per-tau residue-MI band - is RANK-stable under row
+    # subsampling (the tau is a quantile of the gate column; the MI ranking is monotone-preserving on a representative subset). NOTE (P1-7): rank-stable is NOT
+    # threshold-stable - the absolute accept thresholds (_MIN_NULL_MARGIN / _MIN_MARGIN and the permutation null) are computed on the subsample, where MI has larger
+    # O(1/n) bias+variance, so a candidate sitting right at a margin can flip accept/reject vs the full-n scan. This only moves BORDERLINE gate candidates and the
+    # path ships default-ON; treat subsample_n as a speed/accuracy knob, not a no-op. The returned GateHit carries only the frozen tau, and the recipe replays the
+    # gate from the FULL X at materialisation time, so the emitted column is full-n regardless. When subsample_n is in (0, n) we draw a seeded subset ONCE for the
     # whole scan -> the O(n) MI kernels run on the smaller set. subsample_n <= 0 / >= n keeps full-n.
     _n_rows = len(yi)
+    _sub_idx = None  # the subsample rows are read column by column (_scan_column / _raw_columns_matrix), never as a row copy of the whole frame
     if isinstance(subsample_n, (int, np.integer)) and 0 < subsample_n < _n_rows:
         _sub_rng = np.random.default_rng(int(seed))
         _sub_idx = np.sort(_sub_rng.choice(_n_rows, size=int(subsample_n), replace=False))
         yi = yi[_sub_idx]
-        _X_for_scan = X.iloc[_sub_idx] if hasattr(X, "iloc") else X[_sub_idx]
-    else:
-        _X_for_scan = X
 
     # Rank eligible columns by raw relevance (one batched MI call) and prune to the top-k gate / operand pools. The gate column c
     # and the operands a, b are drawn from these pools; their union is what we materialise into ``arrs``.
-    gate_cols, operand_cols = _rank_and_prune(_X_for_scan, cols, yi, nbins, int(k_gate), int(k_operand))
+    gate_cols, operand_cols = _rank_and_prune(X, cols, yi, nbins, int(k_gate), int(k_operand), rows=_sub_idx)
     cols = list(dict.fromkeys(list(operand_cols) + list(gate_cols)))  # union, operands first, dedup, order-stable
-    arrs = {c: np.asarray(_X_for_scan[c], dtype=_crit_np_dtype()) for c in cols}
+    arrs = {c: _scan_column(X, c, _sub_idx) for c in cols}
     # Cache the hardened best-existing-op baseline per operand set (it does not depend on tau / mode).
     _baseline_cache: dict[tuple[str, ...], float] = {}
     _raw_mi_memo: dict[str, float] = {}  # single-column MI of the operands, shared by every operand set of this scan
@@ -926,18 +925,15 @@ def cheap_conditional_gate_scan(
         if todo:
             _baseline_cache.update(zip(todo, best_existing_op_mi_many(arrs, todo, yi, nbins, _raw_mi_memo)))
 
-    # BATCHED gate-MI: every (gate, operand-combo) builds a (n, n_tau) residue block
-    # and previously scored it with its OWN ``_mi_classif_batch`` call (686+ small calls -> per-call njit
-    # launch overhead + underfilled prange). The per-column MIs are INDEPENDENT, so we accumulate combos'
-    # blocks into a COLUMN-BUDGET-bounded buffer, score them in ONE batched call per chunk, then take each
-    # combo's argmax over its own slice. Bit-identical (same columns -> same MI -> same best_tau/best_mi;
-    # the per-best-j permutation null is unchanged). Column budget bounds peak memory at any n.
+    # BATCHED gate-MI: every (gate, operand-combo) builds a (n, n_tau) residue block and previously scored it with its OWN ``_mi_classif_batch`` call (686+ small
+    # calls -> per-call njit launch overhead + underfilled prange). The per-column MIs are INDEPENDENT, so we accumulate combos' blocks into a COLUMN-BUDGET-bounded
+    # buffer, score them in ONE batched call per chunk, then take each combo's argmax over its own slice. Bit-identical (same columns -> same MI -> same
+    # best_tau/best_mi; the per-best-j permutation null is unchanged). Column budget bounds peak memory at any n.
     _GATE_MI_COL_BUDGET = 512
     hits: list[GateHit] = []
-    # Each pending entry carries the BUILD SPEC (operand columns + taus) so the tau-grid candidates can be built
-    # DEVICE-BORN under STRICT residency (no host matrix uploaded); the host fallback materialises ``feats`` from
-    # the same spec. (mode, cols_tuple, operand_arrays, taus, baseline_key) where operand_arrays is (cv, av) for
-    # "mask" and (cv, av, bv) for "select".
+    # Each pending entry carries the BUILD SPEC (operand columns + taus) so the tau-grid candidates can be built DEVICE-BORN under STRICT residency (no host matrix
+    # uploaded); the host fallback materialises ``feats`` from the same spec. (mode, cols_tuple, operand_arrays, taus, baseline_key) where operand_arrays is (cv, av)
+    # for "mask" and (cv, av, bv) for "select".
     _pending: list = []
     _pending_cols = 0
 

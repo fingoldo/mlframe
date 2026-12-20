@@ -23,21 +23,14 @@ logger = logging.getLogger(__name__)
 class CompositeProvenance:
     """Production-grade metadata for one composite-target spec.
 
-    Carries everything a downstream consumer needs to (a) understand
-    *why* this composite was selected, (b) reproduce the inverse at
-    serving time without consulting source code, and (c) audit the
-    selection trail months later when the original DS has moved on
-    and stakeholders ask "what does this number mean".
+    Carries everything a downstream consumer needs to (a) understand *why* this composite was selected, (b) reproduce the inverse at serving time without consulting
+    source code, and (c) audit the selection trail months later when the original DS has moved on and stakeholders ask "what does this number mean".
 
-    Why this exists. Without provenance, ``y__linear_residual__lag1``
-    is an opaque key. With provenance, the same key reads as
-    "predicts residual after subtracting fitted alpha=0.952 of the
-    previous-period lag1 value (R^2_train = 0.91), selected
-    because removing the linear contribution exposed a residual MI
-    of 0.165 against the remaining features".
+    Why this exists. Without provenance, ``y__linear_residual__lag1`` is an opaque key. With provenance, the same key reads as "predicts residual after subtracting
+    fitted alpha=0.952 of the previous-period lag1 value (R^2_train = 0.91), selected because removing the linear contribution exposed a residual MI of 0.165
+    against the remaining features".
 
-    Convert to dict via :meth:`to_dict` (JSON-serialisable) or to a
-    stakeholder-ready paragraph via :meth:`to_audit_trail`.
+    Convert to dict via :meth:`to_dict` (JSON-serialisable) or to a stakeholder-ready paragraph via :meth:`to_audit_trail`.
     """
 
     # Identity
@@ -84,10 +77,8 @@ class CompositeProvenance:
     ) -> CompositeProvenance:
         """Construct provenance from a discovered :class:`CompositeSpec`.
 
-        Pulls human-readable formula text from the registered transform
-        and the spec's fitted parameters, plus a deterministic
-        ``composite_id`` (sha256 prefix) so the same spec recurring in
-        future runs is recognisable.
+        Pulls human-readable formula text from the registered transform and the spec's fitted parameters, plus a deterministic ``composite_id`` (sha256 prefix) so the
+        same spec recurring in future runs is recognisable.
         """
         # Stable id derived from (target, transform, base, fitted_params).
         canonical = json.dumps(
@@ -156,9 +147,8 @@ class CompositeProvenance:
         }
 
     def to_audit_trail(self) -> str:
-        """Single-paragraph human-readable summary suitable for a Slack
-        message or a code-review comment. Quotes the exact numbers
-        that justified inclusion so the reader can cross-check."""
+        """Single-paragraph human-readable summary suitable for a Slack message or a code-review comment. Quotes the exact numbers that justified inclusion so the reader
+        can cross-check."""
         ensemble_clause = ""
         if self.ensemble_weight is not None and self.ensemble_strategy is not None:
             ensemble_clause = f" In the cross-target {self.ensemble_strategy} ensemble it " f"received weight {self.ensemble_weight:.3f}."
@@ -176,10 +166,9 @@ class CompositeProvenance:
         )
 
 
-# The transform-formula-text registry (per-transform description table, forward/inverse formula
-# builders, dynamic auto-chain registration) lives in the sibling ``provenance_formulas`` module,
-# carved out to keep this file under the 1k LOC ceiling; re-imported here so every existing
-# ``from .provenance import ...`` call site keeps working unchanged.
+# The transform-formula-text registry (per-transform description table, forward/inverse formula builders, dynamic auto-chain registration) lives in the sibling
+# ``provenance_formulas`` module, carved out to keep this file under the 1k LOC ceiling; re-imported here so every existing ``from .provenance import ...`` call
+# site keeps working unchanged.
 from .provenance_formulas import (
     _TRANSFORM_DESCRIPTIONS,
     _TRANSFORM_FORMULA_BUILDERS,
@@ -199,10 +188,8 @@ __all__ = [
 ]
 
 
-# Ordered (substring, gate-label) pairs used to classify a rejection ``reason``
-# string into the named discovery gate that produced it. First match wins, so
-# more-specific markers precede generic ones. Lets the decision-trail table show
-# *which* gate dropped each candidate at a glance without parsing free text.
+# Ordered (substring, gate-label) pairs used to classify a rejection ``reason`` string into the named discovery gate that produced it. First match wins, so
+# more-specific markers precede generic ones. Lets the decision-trail table show *which* gate dropped each candidate at a glance without parsing free text.
 _GATE_MARKERS: tuple[tuple[str, str], ...] = (
     ("forbidden_pattern", "name-filter"),
     ("non_numeric", "dtype-filter"),
@@ -227,9 +214,8 @@ _GATE_MARKERS: tuple[tuple[str, str], ...] = (
 def _classify_gate(reason: str) -> str:
     """Map a rejection ``reason`` string to the named gate that produced it.
 
-    Pure substring routing over :data:`_GATE_MARKERS` (case-insensitive,
-    first-match-wins). Returns ``"?"`` for an empty / unrecognised reason so
-    the decision-trail column is never blank.
+    Pure substring routing over :data:`_GATE_MARKERS` (case-insensitive, first-match-wins). Returns ``"?"`` for an empty / unrecognised reason so the decision-trail
+    column is never blank.
     """
     if not reason:
         return "kept"
@@ -243,8 +229,7 @@ def _classify_gate(reason: str) -> str:
 def _fmt_metric(value: Any, fmt: str = "{:.4f}") -> str:
     """Format an optional numeric cell, rendering missing / non-finite as a dash.
 
-    Keeps the metrics matrix readable when a spec carries a metric (tiny-CV
-    RMSE, raw-baseline delta) that another spec does not.
+    Keeps the metrics matrix readable when a spec carries a metric (tiny-CV RMSE, raw-baseline delta) that another spec does not.
     """
     if value is None:
         return "-"
@@ -261,13 +246,10 @@ def _fmt_metric(value: Any, fmt: str = "{:.4f}") -> str:
 def _spec_metric(
     name: str, attr: str, spec: Any, extra: dict[str, Any] | None,
 ) -> Any:
-    """Resolve one per-spec metric, preferring an explicit ``spec_metrics``
-    override, then a same-named attribute on the spec, else ``None``.
+    """Resolve one per-spec metric, preferring an explicit ``spec_metrics`` override, then a same-named attribute on the spec, else ``None``.
 
-    ``extra`` is the caller-supplied ``spec_metrics[name]`` mapping (e.g.
-    ``{"tiny_cv_rmse": 0.31, "raw_delta": -0.04}``); discovery already has
-    these numbers from the tiny-model rerank but does not store them on the
-    frozen :class:`CompositeSpec`, so they ride in via this side channel.
+    ``extra`` is the caller-supplied ``spec_metrics[name]`` mapping (e.g. ``{"tiny_cv_rmse": 0.31, "raw_delta": -0.04}``); discovery already has these numbers from
+    the tiny-model rerank but does not store them on the frozen :class:`CompositeSpec`, so they ride in via this side channel.
     """
     if extra is not None and attr in extra:
         return extra[attr]
@@ -281,8 +263,7 @@ def _append_metrics_matrix(
     spec_metrics: dict[str, dict[str, Any]],
 ) -> None:
     """Append the metrics-matrix and decision-trail sections to ``lines``."""
-    # Metrics matrix + decision trail: kept specs AND rejected candidates in one
-    # at-a-glance view, so a user sees WHY each candidate survived or was dropped.
+    # Metrics matrix + decision trail: kept specs AND rejected candidates in one at-a-glance view, so a user sees WHY each candidate survived or was dropped.
     if specs or failures:
         lines.append("## Metrics matrix")
         lines.append("")
@@ -378,31 +359,24 @@ def report_to_markdown(
     random_state: int | None = None,
     spec_metrics: dict[str, dict[str, Any]] | None = None,
 ) -> str:
-    """Render a stakeholder-ready Markdown report for one target's
-    composite-target discovery output.
+    """Render a stakeholder-ready Markdown report for one target's composite-target discovery output.
 
     Sections:
 
     1. Summary line: target name, count of kept specs, count of rejected.
     2. Discovered specs table with mi_y / mi_t / mi_gain / valid_frac.
-    3. Metrics matrix: one row per spec / rejected candidate with
-       mi_gain, raw-baseline delta, tiny-CV RMSE, kept/rejected + reason.
+    3. Metrics matrix: one row per spec / rejected candidate with mi_gain, raw-baseline delta, tiny-CV RMSE, kept/rejected + reason.
     4. Decision trail: which gate each rejected candidate failed.
     5. Per-spec audit paragraph (one per spec).
     6. Rejected candidates table with reason.
     7. Ensemble metadata if provided.
 
-    ``spec_metrics`` is an optional ``{spec_name: {metric: value}}`` side
-    channel for per-spec numbers the frozen :class:`CompositeSpec` does not
-    carry (``raw_delta`` = composite-vs-raw-baseline tiny-CV RMSE delta,
-    negative is better; ``tiny_cv_rmse`` = the composite's own tiny-CV RMSE
-    on the y-scale). Missing metrics render as a dash, so callers without
-    the rerank numbers still get a valid report.
+    ``spec_metrics`` is an optional ``{spec_name: {metric: value}}`` side channel for per-spec numbers the frozen :class:`CompositeSpec` does not carry
+    (``raw_delta`` = composite-vs-raw-baseline tiny-CV RMSE delta, negative is better; ``tiny_cv_rmse`` = the composite's own tiny-CV RMSE on the y-scale). Missing
+    metrics render as a dash, so callers without the rerank numbers still get a valid report.
 
-    All user-controlled strings (column names, target names) are NOT
-    HTML-escaped in this version because Markdown is plain text by
-    default; if the caller renders to HTML elsewhere they should
-    escape there.
+    All user-controlled strings (column names, target names) are NOT HTML-escaped in this version because Markdown is plain text by default; if the caller renders
+    to HTML elsewhere they should escape there.
     """
     spec_metrics = spec_metrics or {}
     lines: list[str] = []
@@ -457,10 +431,8 @@ def report_to_markdown(
     return "\n".join(lines)
 
 
-# --- Carve re-export (sibling pattern): the per-transform formula-builder block ->
-# provenance_formulas.py (carved VERBATIM under the 1k ceiling). Rebind EVERY moved name (public AND
-# underscore-private) into THIS namespace so every existing ``from .provenance import X`` path still
-# resolves byte-for-byte.
+# --- Carve re-export (sibling pattern): the per-transform formula-builder block -> provenance_formulas.py (carved VERBATIM under the 1k ceiling). Rebind EVERY
+# moved name (public AND underscore-private) into THIS namespace so every existing ``from .provenance import X`` path still resolves byte-for-byte.
 from . import provenance_formulas as _pf
 for _n in dir(_pf):
     if not _n.startswith("__") and _n not in globals():

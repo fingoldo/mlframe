@@ -1,17 +1,13 @@
 """biz_value: heavy-tail-gated ROBUST WARP-COEFFICIENT FITTING (DEFAULT ON, backlog #17).
 
-The 1-D operand pre-warp (``fit_operand_prewarp``) that BUILDS a warp feature fits its
-orthogonal-polynomial coefficients with ORDINARY least squares. Under a heavy-tailed /
-outlier marginal the basis entry ``x**k`` explodes on an outlier row, so the squared-error
-loss is dominated by a handful of extreme rows and the fitted warp CHASES the outliers
-instead of recovering the true relationship. The fix swaps the OLS solve for a Huber-IRLS
-(outlier-down-weighting) solve, GATED on the same spike-contamination predicate the axis
-path uses, so a clean column is byte-identical to legacy and only a contaminated column
-takes the robust path.
+The 1-D operand pre-warp (``fit_operand_prewarp``) that BUILDS a warp feature fits its orthogonal-polynomial coefficients with ORDINARY least squares. Under a
+heavy-tailed / outlier marginal the basis entry ``x**k`` explodes on an outlier row, so the squared-error loss is dominated by a handful of extreme rows and the
+fitted warp CHASES the outliers instead of recovering the true relationship. The fix swaps the OLS solve for a Huber-IRLS (outlier-down-weighting) solve, GATED
+on the same spike-contamination predicate the axis path uses, so a clean column is byte-identical to legacy and only a contaminated column takes the robust
+path.
 
-This module pins the measured wins with wide margins (set below the measured value so
-measurement noise does not trip them but a real regression -- gate stuck off, robust solve
-broken -- fails them):
+This module pins the measured wins with wide margins (set below the measured value so measurement noise does not trip them but a real regression -- gate stuck
+off, robust solve broken -- fails them):
 
   WIN  : on an outlier-injected monotone column the robust warp recovers the TRUE warp with
          higher held-out R2 than the OLS warp (which chases the outliers), averaged over seeds.
@@ -99,8 +95,7 @@ def test_robust_beats_plain_oos_on_outlier_column():
         assert s_rob.get("robust_fit") is True  # gate must have fired
         deltas.append(_oos_r2(s_rob, x[te], y_true_te) - _oos_r2(s_plain, x[te], y_true_te))
     deltas = np.array(deltas)
-    # Measured mean dR2 ~ +0.0045 over 30 seeds, 30/30 wins, worst +0.002. Pin a wide
-    # margin: positive mean AND never a meaningful regression.
+    # Measured mean dR2 ~ +0.0045 over 30 seeds, 30/30 wins, worst +0.002. Pin a wide margin: positive mean AND never a meaningful regression.
     assert deltas.mean() > 0.002, f"robust did not beat plain on average: mean dR2={deltas.mean():.4f}"
     assert deltas.min() > -0.005, f"robust regressed on a seed: worst dR2={deltas.min():.4f}"
     assert (deltas > 0).mean() >= 0.9, f"robust won on only {(deltas > 0).mean():.0%} of seeds"

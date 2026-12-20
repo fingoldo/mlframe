@@ -55,7 +55,10 @@ def main(n=20_000, p=30, iters=50, cv=3, max_refits=8, reps=2, with_cat=0):
             res[cached] = r
     a, b = res[False], res[True]
     ka = a.cv_results_
-    same = list(a.support_) == list(b.support_) and all(np.array_equal(np.asarray(ka[k]), np.asarray(b.cv_results_[k])) for k in ka if k.startswith("mean") or k.startswith("std"))
+    score_keys = [k for k in ("cv_mean_perf", "cv_std_perf") if k in ka and k in b.cv_results_]
+    if len(score_keys) != 2:
+        raise RuntimeError(f"cv_results_ lacks the per-N score columns to compare (found {sorted(ka)})")
+    same = list(a.support_) == list(b.support_) and all(np.array_equal(np.asarray(ka[k]), np.asarray(b.cv_results_[k])) for k in score_keys)
     nfits = len(next(iter(ka.values()))) * cv
     print(f"n={n} p={p} its={iters} cv={cv} refits={max_refits} cat={with_cat}: off={best[False]:.1f}s on={best[True]:.1f}s "
           f"speedup={best[False] / best[True]:.3f}x saved={best[False] - best[True]:.1f}s ({100 * (1 - best[True] / best[False]):.1f}%) identical={same} fast_path={b._cb_totals} off_path={a._cb_totals} ~fold_fits={nfits}")

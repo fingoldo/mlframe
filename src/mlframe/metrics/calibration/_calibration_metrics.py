@@ -1,19 +1,14 @@
 """Calibration metric kernels (CMAEW, ECE, Brier-decomposition) for ``mlframe.metrics.core``.
 
-Split out from ``core.py`` to keep that file below the 1k-line monolith
-threshold. Behaviour preserved bit-for-bit; every moved symbol is
-re-exported from ``core`` so existing
-``from mlframe.metrics.core import fast_calibration_metrics`` (and the
-other moved names) imports continue to work.
+Split out from ``core.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; every moved symbol is re-exported from
+``core`` so existing ``from mlframe.metrics.core import fast_calibration_metrics`` (and the other moved names) imports continue to work.
 
 What lives here:
   - ``calibration_metrics_from_freqs`` (CMAEW + coverage from pre-binned freqs)
-  - ``compute_ece_and_brier_decomposition`` (Murphy 1973 decomposition +
-    ECE on a single data-adaptive binning pass)
+  - ``compute_ece_and_brier_decomposition`` (Murphy 1973 decomposition + ECE on a single data-adaptive binning pass)
   - ``fast_calibration_metrics`` (one-shot binning + CMAEW wrapper)
 
-The binning grid is shared with ``_calibration_plot.fast_calibration_binning``
-so ECE/REL bin boundaries match CMAEW exactly across these kernels.
+The binning grid is shared with ``_calibration_plot.fast_calibration_binning`` so ECE/REL bin boundaries match CMAEW exactly across these kernels.
 """
 from __future__ import annotations
 
@@ -57,18 +52,15 @@ def calibration_metrics_from_freqs(
 ) -> tuple[float, float, float]:
     """Weighted calibration MAE/STD and coverage from pre-binned reliability-curve frequencies.
 
-    Given per-bin mean predicted probability (``freqs_predicted``), observed positive rate
-    (``freqs_true``) and bin population (``hits``), returns
+    Given per-bin mean predicted probability (``freqs_predicted``), observed positive rate (``freqs_true``) and bin population (``hits``), returns
     ``(calibration_mae, calibration_std, calibration_coverage)`` where the MAE is the
     (optionally hit-count-weighted) mean absolute gap ``|predicted - true|`` across bins,
-    STD is its weighted spread, and coverage is the fraction of the ``nbins`` grid that carries
-    any prediction. Weighting mode is selected by the ``use_*_weighting`` flags (power ``hits**0.8``
-    by default); with ``use_weights=False`` all populated bins are weighted equally.
+    STD is its weighted spread, and coverage is the fraction of the ``nbins`` grid that carries any prediction. Weighting mode is selected by the
+    ``use_*_weighting`` flags (power ``hits**0.8`` by default); with ``use_weights=False`` all populated bins are weighted equally.
     """
-    # Coverage = fraction of the nbins grid that actually carries predictions. This is a stable structural
-    # quantity (a populated bin stays populated under tiny score perturbations), unlike the prior measure
-    # (distinct values of ``round(freqs_predicted, prec)`` / nbins), which was a float-rounding artifact: a
-    # perturbation of ~10**-prec across a bin boundary flipped two pockets into one and jumped the value.
+    # Coverage = fraction of the nbins grid that actually carries predictions. This is a stable structural quantity (a populated bin stays populated under tiny score
+    # perturbations), unlike the prior measure (distinct values of ``round(freqs_predicted, prec)`` / nbins), which was a float-rounding artifact: a perturbation of
+    # ~10**-prec across a bin boundary flipped two pockets into one and jumped the value.
     populated = 0
     for _b in range(len(hits)):
         if hits[_b] > 0:
@@ -88,10 +80,8 @@ def calibration_metrics_from_freqs(
             else:
                 weights = hits.astype(np.float64)
 
-            # Normalize weights to sum to 1. A prior ``+1e-6`` constant was arbitrary and
-            # mattered whenever weights.sum() was small (few bins, low hits counts) -- it
-            # biased the weighted MAE toward zero. Guard against the only legitimate zero
-            # case explicitly instead.
+            # Normalize weights to sum to 1. A prior ``+1e-6`` constant was arbitrary and mattered whenever weights.sum() was small (few bins, low hits counts) -- it biased
+            # the weighted MAE toward zero. Guard against the only legitimate zero case explicitly instead.
             w_sum = weights.sum()
             if w_sum > 0:
                 weights /= w_sum
@@ -127,24 +117,19 @@ def compute_ece_and_brier_decomposition(
     where p_mean_k is the *mean predicted probability* in bin k (NOT the bin centre), acc_k is the observed
     positive rate in bin k, base_rate is the overall positive rate.
 
-    These are the PLUG-IN estimators: ``acc_k`` is a noisy finite-sample bin mean, so even a perfectly calibrated
-    model reports a positive ECE/REL noise floor that grows with nbins. The bias-corrected twins
-    ``compute_ece_debiased`` / ``compute_brier_decomposition_debiased`` are the DEFAULT headline path in
-    ``fast_calibration_report`` (``ece_debiased`` / ``brier_debiased`` default True); this kernel remains the
-    explicit ``ece_debiased=False`` opt-out and the exact-identity reference.
+    These are the PLUG-IN estimators: ``acc_k`` is a noisy finite-sample bin mean, so even a perfectly calibrated model reports a positive ECE/REL noise floor that
+    grows with nbins. The bias-corrected twins ``compute_ece_debiased`` / ``compute_brier_decomposition_debiased`` are the DEFAULT headline path in
+    ``fast_calibration_report`` (``ece_debiased`` / ``brier_debiased`` default True); this kernel remains the explicit ``ece_debiased=False`` opt-out and the
+    exact-identity reference.
 
-    Binning uses a FIXED ``[0, 1]`` equal-width grid (probabilities live on ``[0,1]``), NOT the old data-adaptive
-    ``[min(y_pred), max(y_pred)]`` grid. The data-adaptive grid keyed on the sample min/max made the bin
-    boundaries -- and hence ECE/REL/RES -- non-comparable across datasets and across bootstrap/per-window
-    resamples (each draw had different extrema), silently biasing those comparisons. The fixed grid restores
-    comparability. Per-bin p_mean (not bin centre) keeps the Murphy identity ``BinnedBrier == REL - RES + UNC``
-    exact to fp precision.
+    Binning uses a FIXED ``[0, 1]`` equal-width grid (probabilities live on ``[0,1]``), NOT the old data-adaptive ``[min(y_pred), max(y_pred)]`` grid. The
+    data-adaptive grid keyed on the sample min/max made the bin boundaries -- and hence ECE/REL/RES -- non-comparable across datasets and across
+    bootstrap/per-window resamples (each draw had different extrema), silently biasing those comparisons. The fixed grid restores comparability. Per-bin p_mean (not
+    bin centre) keeps the Murphy identity ``BinnedBrier == REL - RES + UNC`` exact to fp precision.
 
-    Cross-module ECE note: this ECE shares the EQUAL-WIDTH-[0,1] partition with
-    ``calibration/policy._ece_score`` but still differs from the EQUAL-MASS (equal-count) ECE in
-    ``calibration/quality.estimate_calibration_quality_binned``, which argsorts predictions into
-    equal-population pockets. Equal-mass and equal-width ECE are NOT comparable on the same inputs --
-    compare ECE only within one binning scheme.
+    Cross-module ECE note: this ECE shares the EQUAL-WIDTH-[0,1] partition with ``calibration/policy._ece_score`` but still differs from the EQUAL-MASS
+    (equal-count) ECE in ``calibration/quality.estimate_calibration_quality_binned``, which argsorts predictions into equal-population pockets. Equal-mass and
+    equal-width ECE are NOT comparable on the same inputs -- compare ECE only within one binning scheme.
 
     Returns NaN for every field on empty input: an empty slice has no calibration error, and a number (the old 1.0 worst case) would be averaged in as a measurement.
     """
@@ -207,18 +192,15 @@ def compute_ece_debiased(
     therefore reports a spurious positive ECE that grows with nbins and shrinks with bin population.
 
     Correction: the per-bin squared gap satisfies ``E[g_b^2] = (conf_b - true_acc_b)^2 + Var(acc_b)`` with
-    ``Var(acc_b) = acc_b*(1-acc_b)/(n_b-1)`` (unbiased Bernoulli variance of the bin mean). Subtracting the
-    noise term and clamping at 0 gives a debiased squared gap; the debiased ECE is
-    ``sum_b (n_b/N)*sqrt(max(g_b^2 - Var(acc_b), 0))``. Bins with ``n_b < 2`` have no variance estimate and
-    keep the raw gap. This removes the noise floor so a calibrated model scores ~0 rather than a positive
-    artefact.
+    ``Var(acc_b) = acc_b*(1-acc_b)/(n_b-1)`` (unbiased Bernoulli variance of the bin mean). Subtracting the noise term and clamping at 0 gives a debiased squared
+    gap; the debiased ECE is ``sum_b (n_b/N)*sqrt(max(g_b^2 - Var(acc_b), 0))``. Bins with ``n_b < 2`` have no variance estimate and keep the raw gap. This removes
+    the noise floor so a calibrated model scores ~0 rather than a positive artefact.
 
-    It is biased DOWNWARD on a model with small real gaps: ``sqrt`` is concave and each bin is clamped at 0 before
-    the root, so a bin whose true gap is near its own noise scale contributes less than its gap. Measured over 200
-    draws of a model miscalibrated by +5 points in every bin (n=500, nbins=10): mean 0.038 against a true 0.050,
-    exactly 0 in 1% of draws. Read a small debiased ECE as "within noise", not as "calibrated". Clamping once on the
-    weighted SUM instead (the debiased L2 error) was measured and not adopted: mean 0.043, but exactly 0 in 18% of
-    draws, in L2 units that are not comparable with the plug-in ECE it is reported beside.
+    It is biased DOWNWARD on a model with small real gaps: ``sqrt`` is concave and each bin is clamped at 0 before the root, so a bin whose true gap is near its own
+    noise scale contributes less than its gap. Measured over 200 draws of a model miscalibrated by +5 points in every bin (n=500, nbins=10): mean 0.038 against a
+    true 0.050, exactly 0 in 1% of draws. Read a small debiased ECE as "within noise", not as "calibrated". Clamping once on the weighted SUM instead (the debiased
+    L2 error) was measured and not adopted: mean 0.043, but exactly 0 in 18% of draws, in L2 units that are not comparable with the plug-in ECE it is reported
+    beside.
 
     bench-attempt-rejected (2026-09-22): per-bin clamp -> single clamp on the weighted sum, reason above.
 
@@ -274,30 +256,24 @@ def compute_brier_decomposition_debiased(
 ) -> tuple[float, float, float, float]:
     """Bias-corrected Murphy/Brier reliability + resolution (Broecker 2009).
 
-    The plug-in binned Brier decomposition terms ``REL = sum_b w_b (conf_b - acc_b)^2`` and
-    ``RES = sum_b w_b (acc_b - base_rate)^2`` are POSITIVELY biased by the same per-bin Bernoulli sampling
-    noise that inflates the plug-in ECE: ``acc_b`` is a noisy estimate of the bin's true positive rate, so
-    ``E[(conf_b - acc_b)^2] = (conf_b - true_acc_b)^2 + Var(acc_b)`` and likewise the squared centred term in
-    RES carries a ``+Var(acc_b)`` (the bias enters with the SAME sign because both terms square a quantity
-    that contains ``acc_b``). A perfectly calibrated model has true REL 0 yet the plug-in REL is strictly
-    positive and grows with nbins -- exactly the headline-overstatement problem qual-1 fixed for ECE.
+    The plug-in binned Brier decomposition terms ``REL = sum_b w_b (conf_b - acc_b)^2`` and ``RES = sum_b w_b (acc_b - base_rate)^2`` are POSITIVELY biased by the
+    same per-bin Bernoulli sampling noise that inflates the plug-in ECE: ``acc_b`` is a noisy estimate of the bin's true positive rate, so ``E[(conf_b - acc_b)^2] =
+    (conf_b - true_acc_b)^2 + Var(acc_b)`` and likewise the squared centred term in RES carries a ``+Var(acc_b)`` (the bias enters with the SAME sign because both
+    terms square a quantity that contains ``acc_b``). A perfectly calibrated model has true REL 0 yet the plug-in REL is strictly positive and grows with nbins --
+    exactly the headline-overstatement problem qual-1 fixed for ECE.
 
     Correction (Broecker 2009, "Reliability, sufficiency, and the decomposition of proper scores", QJRMS):
-    BOTH terms carry the same per-bin noise inflation, so the unbiased estimates subtract the within-bin variance
-    ``Var(acc_b) = acc_b*(1-acc_b)/(n_b-1)`` from EACH: ``REL_db = REL_plugin - sum_b w_b Var(acc_b)`` and
-    ``RES_db = RES_plugin - sum_b w_b Var(acc_b)``. Because the SAME amount leaves both, ``REL_db - RES_db ==
-    REL_plugin - RES_plugin`` and the Murphy identity ``BinnedBrier = REL - RES + UNC`` (and the BinnedBrier value
-    itself) is preserved EXACTLY -- only the split between the (now-unbiased) reliability and resolution shifts.
-    REL is clamped at 0 per bin (true reliability is non-negative). RES is computed through the identity,
-    ``RES = REL + UNC - BinnedBrier`` with the plug-in BinnedBrier, so the decomposition always adds up: without a
-    clamp that equals ``RES_plugin - sum_b w_b Var(acc_b)`` exactly, and when a bin clamps, RES absorbs the clamped
-    amount instead of the identity breaking. Bins with n_b<2 have no variance estimate and contribute their raw
-    squared term.
+    BOTH terms carry the same per-bin noise inflation, so the unbiased estimates subtract the within-bin variance ``Var(acc_b) = acc_b*(1-acc_b)/(n_b-1)`` from
+    EACH: ``REL_db = REL_plugin - sum_b w_b Var(acc_b)`` and ``RES_db = RES_plugin - sum_b w_b Var(acc_b)``. Because the SAME amount leaves both, ``REL_db - RES_db
+    == REL_plugin - RES_plugin`` and the Murphy identity ``BinnedBrier = REL - RES + UNC`` (and the BinnedBrier value itself) is preserved EXACTLY -- only the split
+    between the (now-unbiased) reliability and resolution shifts. REL is clamped at 0 per bin (true reliability is non-negative). RES is computed through the
+    identity, ``RES = REL + UNC - BinnedBrier`` with the plug-in BinnedBrier, so the decomposition always adds up: without a clamp that equals ``RES_plugin - sum_b
+    w_b Var(acc_b)`` exactly, and when a bin clamps, RES absorbs the clamped amount instead of the identity breaking. Bins with n_b<2 have no variance estimate and
+    contribute their raw squared term.
 
-    Returns ``(reliability_debiased, resolution_debiased, uncertainty, brier_binned)``. ``uncertainty`` is unchanged
-    from the plug-in; ``brier_binned`` is the plug-in BinnedBrier. Uses the SAME fixed ``[0, 1]`` equal-width grid as ``compute_ece_and_brier_decomposition`` so the
-    debiased and plug-in decompositions are directly comparable AND comparable across datasets / resamples. Returns
-    NaN for every field on empty input.
+    Returns ``(reliability_debiased, resolution_debiased, uncertainty, brier_binned)``. ``uncertainty`` is unchanged from the plug-in; ``brier_binned`` is the
+    plug-in BinnedBrier. Uses the SAME fixed ``[0, 1]`` equal-width grid as ``compute_ece_and_brier_decomposition`` so the debiased and plug-in decompositions are
+    directly comparable AND comparable across datasets / resamples. Returns NaN for every field on empty input.
     """
     n = len(y_true)
     if n == 0 or _has_out_of_range_score(y_pred):
@@ -344,11 +320,10 @@ def compute_brier_decomposition_debiased(
                 rel_term = 0.0
         reliability += w * rel_term
     uncertainty = base_rate * (1.0 - base_rate)
-    # BinnedBrier is a plain average of observed squared errors and needs no correction; take the plug-in value. RES
-    # is then defined through the Murphy identity rather than debiased independently. Without a clamp this is exactly
-    # Broecker's RES_plugin - sum w*Var (the same amount REL lost); with a clamp, the independently debiased RES left
-    # REL - RES + UNC above the Brier printed beside it - on a well-calibrated model with small bins nearly every bin
-    # clamps, and the decomposition token in the report visibly failed to add up. Now it always adds up.
+    # BinnedBrier is a plain average of observed squared errors and needs no correction; take the plug-in value. RES is then defined through the Murphy identity
+    # rather than debiased independently. Without a clamp this is exactly Broecker's RES_plugin - sum w*Var (the same amount REL lost); with a clamp, the
+    # independently debiased RES left REL - RES + UNC above the Brier printed beside it - on a well-calibrated model with small bins nearly every bin clamps, and the
+    # decomposition token in the report visibly failed to add up. Now it always adds up.
     brier_binned = rel_plugin - res_plugin + uncertainty
     resolution = reliability + uncertainty - brier_binned
     return reliability, resolution, uncertainty, brier_binned
@@ -365,14 +340,11 @@ def compute_ece_brier_full_and_debiased(
     Returns ``(ece_plugin, rel_plugin, res_plugin, unc, brier_binned_plugin,
                ece_debiased, rel_debiased, res_debiased, brier_binned_debiased)``.
 
-    The default ``fast_calibration_report`` headline path needs BOTH the plug-in decomposition
-    (``compute_ece_and_brier_decomposition``) AND the two debiased estimators (``compute_ece_debiased``,
-    ``compute_brier_decomposition_debiased``). Those three kernels each rebuild the IDENTICAL
-    ``counts``/``pred_sum``/``true_sum`` histogram from the same ``y_true``/``y_pred`` -- three O(n) binning
-    passes where one suffices. This kernel bins ONCE and emits every reduction; it is bit-identical to calling
-    the three kernels separately BY CONSTRUCTION (same binning arithmetic, same per-bin formulas, same
-    ``base_rate``/``inv_n``). The report dispatches here when both debiased flags are on; the standalone
-    kernels remain for the opt-out paths and other callers.
+    The default ``fast_calibration_report`` headline path needs BOTH the plug-in decomposition (``compute_ece_and_brier_decomposition``) AND the two debiased
+    estimators (``compute_ece_debiased``, ``compute_brier_decomposition_debiased``). Those three kernels each rebuild the IDENTICAL
+    ``counts``/``pred_sum``/``true_sum`` histogram from the same ``y_true``/``y_pred`` -- three O(n) binning passes where one suffices. This kernel bins ONCE and
+    emits every reduction; it is bit-identical to calling the three kernels separately BY CONSTRUCTION (same binning arithmetic, same per-bin formulas, same
+    ``base_rate``/``inv_n``). The report dispatches here when both debiased flags are on; the standalone kernels remain for the opt-out paths and other callers.
 
     Returns the empty-input sentinels of all three kernels on ``n == 0``.
     """
@@ -492,42 +464,30 @@ def integral_calibration_error_from_metrics(
 ) -> float:
     """Compute Integral Calibration Error (ICE) from base ML metrics.
 
-    ICE is a weighted sum of baseline losses minus rewards for sharp ranking
-    (roc_auc, pr_auc). When ``roc_auc`` is weaker than ``min_roc_auc``, a
-    penalty smoothly ramps up from 0 at the threshold to ``roc_auc_penalty``
-    at the worst case ``roc_auc == 0.5`` (complete random). The ramp is
-    linear in the deficit and symmetric about 0.5 (so an inverted ranker at
-    e.g. 0.45 is penalised the same as one at 0.55-epsilon, matching the
+    ICE is a weighted sum of baseline losses minus rewards for sharp ranking (roc_auc, pr_auc). When ``roc_auc`` is weaker than ``min_roc_auc``, a penalty smoothly
+    ramps up from 0 at the threshold to ``roc_auc_penalty`` at the worst case ``roc_auc == 0.5`` (complete random). The ramp is linear in the deficit and symmetric
+    about 0.5 (so an inverted ranker at e.g. 0.45 is penalised the same as one at 0.55-epsilon, matching the
     symmetric reward term ``-|roc_auc-0.5|*roc_auc_weight``).
 
-    Keeping ``roc_auc_penalty`` as the "max penalty" knob preserves the
-    prior semantics: old callers that set e.g. 3.0 still get a 3.0 bump at
-    auc=0.5. What changed: the penalty now tapers smoothly to 0 as auc
-    approaches ``min_roc_auc`` instead of dropping off a step cliff -- this
-    avoids jumpy early-stopping curves that could fixate just inside the
-    penalty zone when the step was large.
+    Keeping ``roc_auc_penalty`` as the "max penalty" knob preserves the prior semantics: old callers that set e.g. 3.0 still get a 3.0 bump at auc=0.5. What
+    changed: the penalty now tapers smoothly to 0 as auc approaches ``min_roc_auc`` instead of dropping off a step cliff -- this avoids jumpy early-stopping curves
+    that could fixate just inside the penalty zone when the step was large.
 
-    ``calibration_coverage`` (bin-grid population fraction -- a structurally independent signal from
-    ``calibration_mae``/``calibration_std``, which are computed only over the *populated* bins, see
-    ``calibration_metrics_from_freqs``) used to be accepted but never read: it had no effect on the
-    returned value regardless of its value. ``coverage_weight`` (default ``0.0``, so every existing
-    caller's ICE is bit-identical unless they opt in) now wires it in as a loss term,
-    ``(1.0 - calibration_coverage) * coverage_weight`` -- full coverage contributes 0, and the penalty
-    grows as coverage worsens. The default is intentionally 0.0 (not some nonzero magnitude): this is a
-    framework-wide early-stopping metric, and a nonzero default needs its own dedicated multi-seed
-    empirical validation pass before it changes every caller's training curves, per this repo's own
-    "single-seed win doesn't count" convention -- not something to ship from a code-reading pass alone.
+    ``calibration_coverage`` (bin-grid population fraction -- a structurally independent signal from ``calibration_mae``/``calibration_std``, which are computed
+    only over the *populated* bins, see ``calibration_metrics_from_freqs``) used to be accepted but never read: it had no effect on the returned value regardless of
+    its value. ``coverage_weight`` (default ``0.0``, so every existing caller's ICE is bit-identical unless they opt in) now wires it in as a loss term, ``(1.0 -
+    calibration_coverage) * coverage_weight`` -- full coverage contributes 0, and the penalty grows as coverage worsens. The default is intentionally 0.0 (not some
+    nonzero magnitude): this is a framework-wide early-stopping metric, and a nonzero default needs its own dedicated multi-seed empirical validation pass before it
+    changes every caller's training curves, per this repo's own "single-seed win doesn't count" convention -- not something to ship from a code-reading pass alone.
     """
-    # Guard against NaN in any of the 6 inputs (single-class eval set, zero-variance scores, out-of-range
-    # probabilities feeding fast_brier_score_loss, degenerate calibration bins, etc. - each of these upstream
-    # kernels documents returning NaN on such degenerate inputs). Without a guard on EVERY term the whole ICE
-    # becomes NaN, which breaks early-stopping comparisons (NaN > best is always False) - and CatBoost rejects a
-    # non-finite custom-metric value outright ("JSON writer: invalid float value"), so the sentinel must be finite.
+    # Guard against NaN in any of the 6 inputs (single-class eval set, zero-variance scores, out-of-range probabilities feeding fast_brier_score_loss, degenerate
+    # calibration bins, etc. - each of these upstream kernels documents returning NaN on such degenerate inputs). Without a guard on EVERY term the whole ICE becomes
+    # NaN, which breaks early-stopping comparisons (NaN > best is always False) - and CatBoost rejects a non-finite custom-metric value outright ("JSON writer:
+    # invalid float value"), so the sentinel must be finite.
     #
-    # A LOSS term cannot be zeroed: ICE is lower-is-better, so a NaN Brier (one iteration emitting p slightly above
-    # 1.0) used to make that iteration score BETTER than its healthy neighbours and win early stopping. A term that
-    # cannot be computed scores the worst finite value instead; the REWARD terms below keep the 0 substitution,
-    # which already means "no reward earned".
+    # A LOSS term cannot be zeroed: ICE is lower-is-better, so a NaN Brier (one iteration emitting p slightly above 1.0) used to make that iteration score BETTER than
+    # its healthy neighbours and win early stopping. A term that cannot be computed scores the worst finite value instead; the REWARD terms below keep the 0
+    # substitution, which already means "no reward earned".
     if np.isnan(brier_loss) or np.isnan(calibration_mae) or np.isnan(calibration_std) or np.isnan(calibration_coverage):
         return ICE_UNCOMPUTABLE
     brier_term = brier_loss * brier_loss_weight

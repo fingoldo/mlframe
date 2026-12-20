@@ -6,7 +6,7 @@ import logging
 
 import pytest
 
-from mlframe.training.grid import run_grid
+from mlframe.training.grid import GridVariantError, run_grid
 
 
 def _record_suite(**kwargs):
@@ -58,7 +58,10 @@ def test_run_grid_continues_past_errors_by_default(caplog):
             suite_fn=suite,
         )
     assert out["good"] == {"ok": True}
-    assert "error" in out["bad"] and "boom" in out["bad"]["error"]
+    assert isinstance(out["bad"], GridVariantError)
+    assert out["bad"].label == "bad"
+    assert out["bad"].exc_type == "RuntimeError"
+    assert "boom" in out["bad"].message
     assert out["good2"] == {"ok": True}
 
 

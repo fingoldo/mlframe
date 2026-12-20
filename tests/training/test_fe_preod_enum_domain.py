@@ -1,12 +1,9 @@
 """Regression: ``apply_polars_categorical_fixes`` builds the Enum domain
-from POST-outlier-detection train+val. If outlier detection (OD) filters
-out the only row in train carrying category 'rare_X', the level vanishes
-from the Enum domain - and val rows with 'rare_X' silently cast to null.
+from POST-outlier-detection train+val. If outlier detection (OD) filters out the only row in train carrying category 'rare_X', the level vanishes from the Enum
+domain - and val rows with 'rare_X' silently cast to null.
 
 Fix (option b in the task): the caller threads a ``precomputed_category_union``
-mapping (computed at frame-load time, BEFORE OD) into
-``apply_polars_categorical_fixes``. If provided, it wins over the
-post-OD train+val recomputation.
+mapping (computed at frame-load time, BEFORE OD) into ``apply_polars_categorical_fixes``. If provided, it wins over the post-OD train+val recomputation.
 """
 
 from __future__ import annotations
@@ -15,9 +12,8 @@ import polars as pl
 
 
 def test_precomputed_union_keeps_rare_val_category_alive():
-    """OD-style filter drops the only train row of 'rare_X' before fix is
-    called; precomputed_category_union (built pre-OD) must keep 'rare_X'
-    in the Enum so val's 'rare_X' rows don't go null."""
+    """OD-style filter drops the only train row of 'rare_X' before fix is called; precomputed_category_union (built pre-OD) must keep 'rare_X' in the Enum so val's
+    'rare_X' rows don't go null."""
     from mlframe.training.core._phase_polars_fixes import apply_polars_categorical_fixes
 
     # Original train (pre-OD): has 'rare_X' once. Post-OD train: rare_X dropped.

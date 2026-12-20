@@ -35,13 +35,11 @@ def _extremality_vs_reference_njit_v1(values: np.ndarray, ref_flat: np.ndarray, 
             v = values[i, j]
             if np.isnan(v):
                 continue
-            # MID-RANK across the tie block: ``lo`` counts values strictly below v, ``hi`` counts values at or
-            # below it, and the percentile is the midpoint. Using ``lo`` alone gives every row of a constant or
-            # heavily-tied column a percentile of ~0, i.e. maximal extremality -- which collapsed the feature to a
-            # constant and got it dropped by the zero-variance pre-screen on a production frame full of ratios,
-            # counts and mostly-zero columns. The within-batch ranking spreads ties over the whole range instead;
-            # neither is more "correct" per row, but the midpoint is the only one that puts the MODE at the median
-            # where it belongs, and it is what makes a lone row score the same as it does in a batch.
+            # MID-RANK across the tie block: ``lo`` counts values strictly below v, ``hi`` counts values at or below it, and the percentile is the midpoint. Using ``lo``
+            # alone gives every row of a constant or heavily-tied column a percentile of ~0, i.e. maximal extremality -- which collapsed the feature to a constant and got it
+            # dropped by the zero-variance pre-screen on a production frame full of ratios, counts and mostly-zero columns. The within-batch ranking spreads ties over the
+            # whole range instead; neither is more "correct" per row, but the midpoint is the only one that puts the MODE at the median where it belongs, and it is what makes
+            # a lone row score the same as it does in a batch.
             lo = 0
             hi = length
             while lo < hi:

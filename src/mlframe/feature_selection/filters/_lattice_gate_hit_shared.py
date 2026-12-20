@@ -1,9 +1,7 @@
-"""Shared ``@property`` bodies for the ``LatticeHit`` (``_integer_lattice_fe.py``) / ``ArgmaxHit``,
-``GateHit`` (``_conditional_gate_fe.py``) frozen-dataclass hit records: independently duplicated
-across those modules, consolidated here so a fix can't silently drift out of sync across copies.
-Each module keeps its own module-local ``_responded`` (different ``_MIN_MARGIN``/``_MIN_NULL_MARGIN``
-tuning is possible even though the current defaults match) - ``responded_property`` is a factory that
-binds a class's ``responded`` property to whichever ``_responded`` the caller's module defines.
+"""Shared ``@property`` bodies for the ``LatticeHit`` (``_integer_lattice_fe.py``) / ``ArgmaxHit``, ``GateHit`` (``_conditional_gate_fe.py``) frozen-dataclass hit
+records: independently duplicated across those modules, consolidated here so a fix can't silently drift out of sync across copies. Each module keeps its own
+module-local ``_responded`` (different ``_MIN_MARGIN``/``_MIN_NULL_MARGIN`` tuning is possible even though the current defaults match) - ``responded_property``
+is a factory that binds a class's ``responded`` property to whichever ``_responded`` the caller's module defines.
 """
 from __future__ import annotations
 

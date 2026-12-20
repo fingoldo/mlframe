@@ -7,21 +7,16 @@ INFORMATION:
 
     II(cat_i, cat_j; y) = I(cat_i, cat_j; y) - I(cat_i; y) - I(cat_j; y)
 
-Positive II = synergy (XOR-like); negative II = redundancy. Only synergistic
-pairs (II > threshold) are materialised.
+Positive II = synergy (XOR-like); negative II = redundancy. Only synergistic pairs (II > threshold) are materialised.
 
 Contracts pinned (real numbers, Bayes-feasible fixtures, never xfail):
 
-* XOR cat signal: y = cat_a XOR cat_b; II(cat_a, cat_b; y) > 0 strongly; the
-  synergy filter recovers the pair in the top-3 across 5 seeds.
+* XOR cat signal: y = cat_a XOR cat_b; II(cat_a, cat_b; y) > 0 strongly; the synergy filter recovers the pair in the top-3 across 5 seeds.
 * Non-synergistic pairs excluded: independent cats (II ~ 0) emit zero features.
 * Redundant pairs excluded: cat_b a copy of cat_a (II < 0) -> not materialised.
-* AUC lift on cat-XOR fixture: cross-aug LogReg >= raw + 0.20 (raw can't learn
-  cat XOR).
-* Cardinality control: high-card cross routed through TE not one-hot; support
-  doesn't explode.
-* No leakage: transform(X, y_shuffled) == transform(X); recipe replay reads
-  only X.
+* AUC lift on cat-XOR fixture: cross-aug LogReg >= raw + 0.20 (raw can't learn cat XOR).
+* Cardinality control: high-card cross routed through TE not one-hot; support doesn't explode.
+* No leakage: transform(X, y_shuffled) == transform(X); recipe replay reads only X.
 * Default disabled byte-identical.
 * Pickle / clone round-trips the recipes.
 
@@ -55,9 +50,8 @@ SEEDS = (1, 7, 13, 42, 101)
 
 
 def _build_cat_xor(seed: int, n: int = 6000):
-    """y = cat_a XOR cat_b. Each parent is marginally uninformative
-    (I(cat_a; y) ~ I(cat_b; y) ~ 0); only the joint determines y. Independent
-    decoy cats carry no signal."""
+    """y = cat_a XOR cat_b. Each parent is marginally uninformative (I(cat_a; y) ~ I(cat_b; y) ~ 0); only the joint determines y. Independent decoy cats carry no
+    signal."""
     rng = np.random.default_rng(int(seed))
     cat_a = rng.integers(0, 2, n)
     cat_b = rng.integers(0, 2, n)
@@ -75,8 +69,7 @@ def _build_cat_xor(seed: int, n: int = 6000):
 
 
 def _build_redundant(seed: int, n: int = 6000):
-    """cat_b is a copy of cat_a (perfect redundancy). The cross adds nothing
-    over either parent -> II < 0."""
+    """cat_b is a copy of cat_a (perfect redundancy). The cross adds nothing over either parent -> II < 0."""
     rng = np.random.default_rng(int(seed))
     cat_a = rng.integers(0, 4, n)
     cat_b = cat_a.copy()  # exact copy
@@ -109,11 +102,8 @@ def _build_independent(seed: int, n: int = 6000):
 
 
 def _build_highcard_xor(seed: int, n: int = 3000):
-    """High-cardinality synergy: cross cell count > 0.5*n so the cardinality
-    pre-screen routes through target encoding. With 60x60 possible cells and
-    n=3000 the observed distinct-cell count (~2300) reliably exceeds the
-    0.5*n=1500 pre-screen threshold. y depends on a synergistic function of the
-    two high-card cats."""
+    """High-cardinality synergy: cross cell count > 0.5*n so the cardinality pre-screen routes through target encoding. With 60x60 possible cells and n=3000 the
+    observed distinct-cell count (~2300) reliably exceeds the 0.5*n=1500 pre-screen threshold. y depends on a synergistic function of the two high-card cats."""
     rng = np.random.default_rng(int(seed))
     cat_a = rng.integers(0, 60, n)
     cat_b = rng.integers(0, 60, n)
@@ -248,9 +238,8 @@ class TestAucLift:
                 stratify=y,
             )
 
-            # Raw model: one-hot the parent cats (a LogReg CANNOT learn XOR from
-            # the marginals -- the linear decision boundary in (a, b) one-hots
-            # is the additive contribution of each, which is uninformative).
+            # Raw model: one-hot the parent cats (a LogReg CANNOT learn XOR from the marginals -- the linear decision boundary in (a, b) one-hots is the additive contribution
+            # of each, which is uninformative).
             def _onehot(df):
                 """One-hot encode the four raw categorical columns as float."""
                 return pd.get_dummies(
@@ -273,8 +262,7 @@ class TestAucLift:
                 random_state=s,
             )
             assert appended, f"seed={s}: no cat-pair survivors."
-            # Augmented model: one-hot the cross cell code (a single column that
-            # encodes the joint, which a linear model CAN separate).
+            # Augmented model: one-hot the cross cell code (a single column that encodes the joint, which a linear model CAN separate).
             Xtr_aug = Xtr_oh.copy()
             Xte_aug = Xte_oh.copy()
             for r in recipes:
@@ -333,9 +321,8 @@ class TestCardinalityControl:
                 str(r.extra.get("encoding")) == "target"
             ), f"recipe {r.name!r} encoding is {r.extra.get('encoding')!r}; high-card cross must route through target encoding, not raw."
             col = apply_recipe(r, X)
-            # Support does not explode: TE collapses the cross to a SINGLE dense
-            # numeric column whose distinct-value count is bounded by n_cells but
-            # whose effective range is just per-cell means in [0, 1].
+            # Support does not explode: TE collapses the cross to a SINGLE dense numeric column whose distinct-value count is bounded by n_cells but whose effective range is
+            # just per-cell means in [0, 1].
             assert col.dtype == _crit_np_dtype()
             assert np.isfinite(col).all()
             assert 0.0 <= float(col.min()) and float(col.max()) <= 1.0
@@ -375,9 +362,8 @@ class TestNoYLeak:
             assert "y" not in dict(r.extra), f"recipe {r.name!r} captured a y reference -- leakage risk."
 
     def test_transform_same_under_shuffled_y(self):
-        """The materialised RAW cross cell code is a pure function of X; fitting
-        with a shuffled y must reproduce the identical replay column (the cross
-        mapping does not depend on y in raw mode)."""
+        """The materialised RAW cross cell code is a pure function of X; fitting with a shuffled y must reproduce the identical replay column (the cross mapping does not
+        depend on y in raw mode)."""
         from mlframe.feature_selection.filters._cat_pair_fe import (
             generate_cat_pair_crosses,
         )
@@ -387,8 +373,7 @@ class TestNoYLeak:
         )
 
         X, _y = _build_cat_xor(42)
-        # generate_cat_pair_crosses never sees y; the cross codes are a pure
-        # function of X regardless of any y the caller holds.
+        # generate_cat_pair_crosses never sees y; the cross codes are a pure function of X regardless of any y the caller holds.
         _enc_a, raw_a = generate_cat_pair_crosses(X, ["cat_a", "cat_b"])
         _enc_b, raw_b = generate_cat_pair_crosses(X, ["cat_a", "cat_b"])
         for name in raw_a:
@@ -434,21 +419,14 @@ class TestDefaultDisabledByteIdentical:
 
     def test_mrmr_enabled_adds_cat_pair(self):
         """Enabling fe_cat_pair_enable produces a cat_pair_cross recipe in _produced_recipes_, even if a sibling FE family wins final selection."""
-        # Contract: enabling the cat-pair family PRODUCES its synergy-cross
-        # recipe. The interaction-information cross ``cross_cat_a_cat_b`` IS
-        # materialised, but on the cat-XOR fixture the default-on general-FE
-        # families independently recover the SAME XOR signal and out-score the
-        # cross in the greedy CMI screen -- the cat-interaction smart-cross
+        # Contract: enabling the cat-pair family PRODUCES its synergy-cross recipe. The interaction-information cross ``cross_cat_a_cat_b`` IS materialised, but on the
+        # cat-XOR fixture the default-on general-FE families independently recover the SAME XOR signal and out-score the cross in the greedy CMI screen -- the
+        # cat-interaction smart-cross
         # (``cat_a*cat_b__T1_T1``), binned-numeric-agg (``binagg_*(.|qbin(
-        # cat_a*cat_b__*))``), pairwise-modular (``pmod_sum3__*``) and
-        # integer-lattice (``il_gcd__cat_a__cat_b``) families all reconstruct
-        # the joint. Even with ``fe_max_steps=0`` and the univariate basis /
-        # Fourier families off, those siblings remain on and win selection, so
-        # the post-selection ``cat_pair_features_`` roster reconciles empty.
-        # That is a redundant sibling winning the screen, NOT the cat-pair
-        # mechanism failing -- assert the family's own output via the
-        # ``_produced_recipes_`` audit ledger (every recipe produced this fit,
-        # before the greedy screen drops the weaker candidates).
+        # cat_a*cat_b__*))``), pairwise-modular (``pmod_sum3__*``) and integer-lattice (``il_gcd__cat_a__cat_b``) families all reconstruct the joint. Even with
+        # ``fe_max_steps=0`` and the univariate basis / Fourier families off, those siblings remain on and win selection, so the post-selection ``cat_pair_features_``
+        # roster reconciles empty. That is a redundant sibling winning the screen, NOT the cat-pair mechanism failing -- assert the family's own output via the
+        # ``_produced_recipes_`` audit ledger (every recipe produced this fit, before the greedy screen drops the weaker candidates).
 
         X, y = _build_cat_xor(42, n=3000)
         Xi = X.copy()
@@ -459,11 +437,9 @@ class TestDefaultDisabledByteIdentical:
             fe_cat_pair_enable=True,
             fe_cat_pair_cat_cols=("cat_a", "cat_b"),
             fe_cat_pair_top_k=3,
-            # fe_max_steps=0 -> 1 (2026-08-10): commit 9a154522b made fe_max_steps=0 an unconditional
-            # "no FE at all" gate for every family (routed through _fe_family_on), including
-            # fe_cat_pair_enable -- the family could never even PRODUCE a recipe at a zero budget,
-            # regardless of its own flag, so this test's "still produces the recipe even if a sibling
-            # wins selection" contract was vacuously failing (0 recipes produced at all).
+            # fe_max_steps=0 -> 1 (2026-08-10): commit 9a154522b made fe_max_steps=0 an unconditional "no FE at all" gate for every family (routed through _fe_family_on),
+            # including fe_cat_pair_enable -- the family could never even PRODUCE a recipe at a zero budget, regardless of its own flag, so this test's "still produces the
+            # recipe even if a sibling wins selection" contract was vacuously failing (0 recipes produced at all).
             fe_max_steps=1,
             fe_univariate_basis_enable=False,
             fe_univariate_fourier_enable=False,

@@ -1,20 +1,16 @@
 """Lean full-suite metric aggregator for per-iteration capture (meta-learning / HPO-from-early-observation).
 
-``compute_all_metrics(y_true, y_score, target_type)`` returns a flat ``dict[str, float]`` of the full metric
-suite appropriate to the target type, reusing the SAME fast numba kernels the per-model report assembles -- but
-WITHOUT the report's plotting / figure / string-formatting machinery, so it is cheap enough to call every boosting
-round / training epoch. The keys mirror the report's headline title-metric set
-(``ICE BR_DECOMP ECE CMAEW LL ROC_AUC PR_AUC KS MCC BSS``) plus the precision/recall/F1 block, so downstream
-meta-learners see the same feature names the reporting layer uses.
+``compute_all_metrics(y_true, y_score, target_type)`` returns a flat ``dict[str, float]`` of the full metric suite appropriate to the target type, reusing the
+SAME fast numba kernels the per-model report assembles -- but WITHOUT the report's plotting / figure / string-formatting machinery, so it is cheap enough to
+call every boosting round / training epoch. The keys mirror the report's headline title-metric set (``ICE BR_DECOMP ECE CMAEW LL ROC_AUC PR_AUC KS MCC BSS``)
+plus the precision/recall/F1 block, so downstream meta-learners see the same feature names the reporting layer uses.
 
-This is mostly a thin delegating aggregator: most numbers come from an existing public metric function
-(``fast_aucs``, ``compute_ece_and_brier_decomposition``, ``fast_calibration_metrics``, ``fast_ice_only``,
-``fast_brier_score_loss``, ``fast_log_loss``, ``ks_statistic``, ``matthews_corrcoef_*``, ``brier_skill_score_*``,
-``fast_classification_report``, the regression ``fast_*`` block). The binary calibration report
-(``fast_calibration_report``) is the report-time aggregator, but it is plot-coupled and ~10x heavier per call than
-needed here, so per-iteration capture composes the underlying kernels directly (identical numbers, no figure).
-The one exception: multiclass log-loss is computed inline in ``_multiclass_metrics`` (no public multiclass
-log-loss primitive exists elsewhere in the package to delegate to).
+This is mostly a thin delegating aggregator: most numbers come from an existing public metric function (``fast_aucs``, ``compute_ece_and_brier_decomposition``,
+``fast_calibration_metrics``, ``fast_ice_only``, ``fast_brier_score_loss``, ``fast_log_loss``, ``ks_statistic``, ``matthews_corrcoef_*``,
+``brier_skill_score_*``, ``fast_classification_report``, the regression ``fast_*`` block). The binary calibration report (``fast_calibration_report``) is the
+report-time aggregator, but it is plot-coupled and ~10x heavier per call than needed here, so per-iteration capture composes the underlying kernels directly
+(identical numbers, no figure). The one exception: multiclass log-loss is computed inline in ``_multiclass_metrics`` (no public multiclass log-loss primitive
+exists elsewhere in the package to delegate to).
 
 Degrades gracefully: a single-class val set, NaN scores, or an empty array yield NaN for the undefined metrics
 rather than raising -- per-iteration capture must never abort a training run.
@@ -259,11 +255,9 @@ def compute_all_metrics(
 ) -> dict:
     """Compute the full metric suite for ``target_type`` from val ``(y_true, y_score)`` -- one flat dict of floats.
 
-    ``target_type`` accepts the ``mlframe.training.TargetTypes`` string values (or a bare ``TargetTypes`` member);
-    recognised families: binary / multiclass / multilabel classification and (any) regression. Ranking types
-    (``learning_to_rank``) return an empty dict: a per-round MAE/MSE block would report regression numbers under a
-    ranking task (audit 25-F49). Other unknown types degrade to the regression block when ``y_score`` is 1-D, else an
-    empty dict (never raises).
+    ``target_type`` accepts the ``mlframe.training.TargetTypes`` string values (or a bare ``TargetTypes`` member); recognised families: binary / multiclass /
+    multilabel classification and (any) regression. Ranking types (``learning_to_rank``) return an empty dict: a per-round MAE/MSE block would report regression
+    numbers under a ranking task (audit 25-F49). Other unknown types degrade to the regression block when ``y_score`` is 1-D, else an empty dict (never raises).
 
     ``y_score`` shapes: 1-D probabilities (binary), ``(n, n_classes)`` proba matrix (multiclass), ``(n, n_labels)``
     indicator-proba matrix (multilabel), 1-D predictions (regression).

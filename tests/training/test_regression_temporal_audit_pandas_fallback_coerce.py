@@ -1,9 +1,8 @@
 """Regression: the pandas (ImportError) fallback of the temporal-audit batch must coerce
 timestamps via ``_coerce_timestamps_for_audit`` -- same as the polars path.
 
-Pre-fix the fallback built the audit frame from RAW int64 timestamps. pandas reads bare int64
-as nanoseconds-since-epoch, so epoch-SECONDS input collapsed every row into the first nanosecond
-after epoch -> a one-bin audit with no change-point coverage.
+Pre-fix the fallback built the audit frame from RAW int64 timestamps. pandas reads bare int64 as nanoseconds-since-epoch, so epoch-SECONDS input collapsed every
+row into the first nanosecond after epoch -> a one-bin audit with no change-point coverage.
 """
 
 from __future__ import annotations
@@ -34,10 +33,9 @@ def test_raw_int64_seconds_collapse_but_coerced_span_years():
 
 
 def test_pandas_fallback_branch_calls_coercion(monkeypatch):
-    """Drive the ImportError (no-polars) fallback and assert it routed the raw timestamps through
-    _coerce_timestamps_for_audit -- the polars import is forced to fail and the coercion helper is
-    replaced by a spy that records its input. Pre-fix the fallback built the audit frame from the
-    raw int64 array, so the spy would never see them."""
+    """Drive the ImportError (no-polars) fallback and assert it routed the raw timestamps through _coerce_timestamps_for_audit -- the polars import is forced to fail
+    and the coercion helper is replaced by a spy that records its input. Pre-fix the fallback built the audit frame from the raw int64 array, so the spy would never
+    see them."""
     # Force `import polars` inside the function to raise ImportError.
     monkeypatch.setitem(sys.modules, "polars", None)
 

@@ -1,9 +1,8 @@
 """Audit 2026-11-20 findings 25-F38 and 25-F45 in the metrics, and 25-F24 and 25-F54 in feature selection and tuning.
 
-25-F38: compute_fairness_metrics returns an empty DataFrame, not None, when no subgroup produced a row.
-25-F45: fast_log_loss_binary takes plain lists, as its sklearn drop-in role promises.
-25-F24: diversification refuses data whose width does not match the ranked features, instead of silently turning off.
-25-F54: prepare_trials_dataset is annotated with the tuple it returns.
+25-F38: compute_fairness_metrics returns an empty DataFrame, not None, when no subgroup produced a row. 25-F45: fast_log_loss_binary takes plain lists, as its
+sklearn drop-in role promises. 25-F24: diversification refuses data whose width does not match the ranked features, instead of silently turning off. 25-F54:
+prepare_trials_dataset is annotated with the tuple it returns.
 """
 
 import inspect

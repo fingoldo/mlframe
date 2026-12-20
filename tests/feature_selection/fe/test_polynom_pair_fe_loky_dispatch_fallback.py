@@ -1,12 +1,10 @@
 """Regression test for MRMR audit follow-on fix (2026-07-10): a loky pool dispatch failure inside
 ``run_polynom_pair_fe`` must fall back to the serial path, not crash the whole training run.
 
-Reproduced live at n=3M production scale (the wellbore_train.py validation run): a GPU OOM earlier in
-the same MRMR fit left the main process's CUDA context poisoned; cloudpickle serializing the per-pair
-task closure for the loky dispatch then raised ``_pickle.PicklingError`` (a ``CUDADriverError`` as its
-``__cause__``), which propagated all the way up through ``_run_fe_step`` / ``_fit_impl`` /
-``train_mlframe_models_suite`` and crashed the process -- even though this pool's WORKERS are CPU-only
-and have nothing to do with the GPU state that actually failed.
+Reproduced live at n=3M production scale (the wellbore_train.py validation run): a GPU OOM earlier in the same MRMR fit left the main process's CUDA context
+poisoned; cloudpickle serializing the per-pair task closure for the loky dispatch then raised ``_pickle.PicklingError`` (a ``CUDADriverError`` as its
+``__cause__``), which propagated all the way up through ``_run_fe_step`` / ``_fit_impl`` / ``train_mlframe_models_suite`` and crashed the process -- even though
+this pool's WORKERS are CPU-only and have nothing to do with the GPU state that actually failed.
 
 This test forces the SAME failure mode (patch ``Parallel`` to raise) and asserts the function completes
 via the serial fallback instead of propagating the exception.

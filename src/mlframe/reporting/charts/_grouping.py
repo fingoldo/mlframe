@@ -1,10 +1,8 @@
 """Group a flat value array by a per-row label in one pass instead of one pass per label.
 
-``values[labels == lab]`` inside a loop over the labels is O(n * groups) for an O(n) answer, and it is the
-same idiom in three places. The subtlety, which is the same one the multiclass subsample hit, is that the
-obvious replacement is SLOWER: a stable argsort over the labels themselves costs more than the masks it
-replaces when the labels are strings or wide integers. Factorising to small integer codes first is what
-makes it a win -- numpy radix-sorts narrow integers.
+``values[labels == lab]`` inside a loop over the labels is O(n * groups) for an O(n) answer, and it is the same idiom in three places. The subtlety, which is
+the same one the multiclass subsample hit, is that the obvious replacement is SLOWER: a stable argsort over the labels themselves costs more than the masks it
+replaces when the labels are strings or wide integers. Factorising to small integer codes first is what makes it a win -- numpy radix-sorts narrow integers.
 """
 
 from __future__ import annotations
@@ -35,8 +33,7 @@ def _codes_and_labels(labels: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
 def group_indices_by_label(labels: Sequence[Any]) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """``(order, bounds, distinct_labels)``: ``order[bounds[i]:bounds[i + 1]]`` are the rows of label ``i``.
 
-    Row order WITHIN a group is ascending, matching what a boolean mask returned, and the groups come back
-    in first-appearance order.
+    Row order WITHIN a group is ascending, matching what a boolean mask returned, and the groups come back in first-appearance order.
     """
     labels_arr = np.asarray(labels)
     codes, uniq = _codes_and_labels(labels_arr)

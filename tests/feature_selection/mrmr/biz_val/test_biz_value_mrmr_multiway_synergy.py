@@ -1,6 +1,5 @@
 """Wave 9.1 biz_value follow-up to test_biz_value_mrmr_hard_cases.py:
-extreme multi-way synergy, rich cluster structure, FE-only predictors,
-and determinism on real-world workloads.
+extreme multi-way synergy, rich cluster structure, FE-only predictors, and determinism on real-world workloads.
 """
 
 from __future__ import annotations
@@ -17,11 +16,9 @@ def _component_recovered(names, comp: str) -> bool:
     """True iff a signal component ``comp`` is recovered by the selection -- as the RAW column,
     a ``comp``-derived basis feature, OR a synergy composite that NAMES ``comp`` as a token.
 
-    A multi-way synergy can be recovered MORE parsimoniously by a single composite that captures
-    it (e.g. the modular-residue parity feature ``pmod_sum3__x1__x2__x3`` captures ``x1^x2^x3`` in
-    ONE feature) than by surfacing the separate raw operands -- the same "stronger recovery than
-    raw" crediting ``test_polynomial_degree_3_non_monotone`` already uses. ``comp`` matches as a
-    delimiter-bounded token so ``x1`` does not spuriously match ``x12``."""
+    A multi-way synergy can be recovered MORE parsimoniously by a single composite that captures it (e.g. the modular-residue parity feature
+    ``pmod_sum3__x1__x2__x3`` captures ``x1^x2^x3`` in ONE feature) than by surfacing the separate raw operands -- the same "stronger recovery than raw" crediting
+    ``test_polynomial_degree_3_non_monotone`` already uses. ``comp`` matches as a delimiter-bounded token so ``x1`` does not spuriously match ``x12``."""
     for nm in names:
         s = str(nm)
         if s == comp:
@@ -39,11 +36,9 @@ def _component_recovered(names, comp: str) -> bool:
 class TestMultiwaySynergy:
     """Groups tests covering TestMultiwaySynergy."""
     def test_three_way_xor(self):
-        """y = x1 XOR x2 XOR x3. Triple synergy. The 3-way synergy must be RECOVERED --
-        historically by surfacing 2+ of the raw components, but the modular-residue FE now
-        captures the full parity in ONE composite ``pmod_sum3__x1__x2__x3`` (a stronger, more
-        parsimonious recovery). Credit a component as recovered when any selected feature names
-        it (raw or composite); require >= 2 of the 3 recovered.
+        """y = x1 XOR x2 XOR x3. Triple synergy. The 3-way synergy must be RECOVERED -- historically by surfacing 2+ of the raw components, but the modular-residue FE now
+        captures the full parity in ONE composite ``pmod_sum3__x1__x2__x3`` (a stronger, more parsimonious recovery). Credit a component as recovered when any selected
+        feature names it (raw or composite); require >= 2 of the 3 recovered.
         """
         from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -108,8 +103,7 @@ class TestMultiwaySynergy:
         ), f"AND conjunction needs both components (raw or composite); support={names}"
 
     def test_polynomial_degree_3_non_monotone(self):
-        """y = sign(x1^3 - x1). Cubic non-monotone. Must select x1
-        despite the non-monotone relationship."""
+        """y = sign(x1^3 - x1). Cubic non-monotone. Must select x1 despite the non-monotone relationship."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(22)
@@ -127,12 +121,9 @@ class TestMultiwaySynergy:
             warnings.simplefilter("ignore")
             sel = MRMR(verbose=0).fit(X, pd.Series(y))
         names = list(sel.get_feature_names_out())
-        # ``sign(x1**3 - x1)`` is quasi-periodic (sign flips at -1, 0, 1), so raw x1
-        # is a WEAK marginal on this non-monotone target; the default univariate FE
-        # recovers the source signal via a clean x1-derived basis feature (the
-        # period-matching ``x1__sin2`` Fourier term, or ``x1__T3``) instead. Assert
-        # the signal source x1 is recovered as raw OR an x1-derived feature -- the
-        # univariate-basis-FE behaviour, a stronger recovery than raw x1.
+        # ``sign(x1**3 - x1)`` is quasi-periodic (sign flips at -1, 0, 1), so raw x1 is a WEAK marginal on this non-monotone target; the default univariate FE recovers
+        # the source signal via a clean x1-derived basis feature (the period-matching ``x1__sin2`` Fourier term, or ``x1__T3``) instead. Assert the signal source x1 is
+        # recovered as raw OR an x1-derived feature -- the univariate-basis-FE behaviour, a stronger recovery than raw x1.
         x1_feats = [nm for nm in names if nm == "x1" or nm.split("__", 1)[0] == "x1" or ("(" in nm and "x1" in nm)]
         assert x1_feats, f"cubic non-monotone signal missed (no x1 or x1-derived feature); support={names}"
 
@@ -145,10 +136,7 @@ class TestMultiwaySynergy:
 class TestRichClusterStructure:
     """Groups tests covering TestRichClusterStructure."""
     def test_two_disjoint_clusters_y_depends_on_both(self):
-        """Two clusters of 5 collinear features each. y depends on
-        BOTH cluster anchors. MRMR should pick one feature from each
-        cluster.
-        """
+        """Two clusters of 5 collinear features each. y depends on BOTH cluster anchors. MRMR should pick one feature from each cluster."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(30)
@@ -178,9 +166,7 @@ class TestRichClusterStructure:
         assert has_clu_a or has_clu_b, f"both clusters missed; support={names}"
 
     def test_signal_drowning_under_noise_features(self):
-        """1 signal feature + 50 pure noise. MRMR must rank signal
-        first.
-        """
+        """1 signal feature + 50 pure noise. MRMR must rank signal first."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(31)
@@ -195,10 +181,9 @@ class TestRichClusterStructure:
             warnings.simplefilter("ignore")
             sel = MRMR(verbose=0).fit(X, y)
         names = list(sel.get_feature_names_out())
-        # signal must not be drowned -- recovered as raw OR a signal-derived feature (e.g. the
-        # threshold-matching ``signal__relu_gt0...`` hinge that captures ``sig>0`` directly, a
-        # stronger recovery than raw signal on this step target). A pure signal-only derived
-        # feature (no noise token) counts; a signal*noise cross-mix alone does not.
+        # signal must not be drowned -- recovered as raw OR a signal-derived feature (e.g. the threshold-matching ``signal__relu_gt0...`` hinge that captures ``sig>0``
+        # directly, a stronger recovery than raw signal on this step target). A pure signal-only derived feature (no noise token) counts; a signal*noise cross-mix alone
+        # does not.
         _sig_recovered = any(
             (s == "signal") or ("signal" in re.split(r"[^A-Za-z0-9]+", s) and not any(t.startswith("noise") for t in re.split(r"[^A-Za-z0-9]+", s)))
             for s in map(str, names)
@@ -214,8 +199,7 @@ class TestRichClusterStructure:
 class TestDeterminismProduction:
     """Groups tests covering TestDeterminismProduction."""
     def test_pickle_round_trip_preserves_support(self):
-        """Fitted MRMR survives pickle with identical support_ and
-        transform output."""
+        """Fitted MRMR survives pickle with identical support_ and transform output."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(50)
@@ -239,8 +223,7 @@ class TestDeterminismProduction:
         np.testing.assert_array_equal(out1.values, out2.values)
 
     def test_clone_preserves_params(self):
-        """sklearn.clone(mrmr) returns an unfitted instance with
-        identical constructor params."""
+        """sklearn.clone(mrmr) returns an unfitted instance with identical constructor params."""
         from mlframe.feature_selection.filters.mrmr import MRMR
         from sklearn.base import clone
 
@@ -260,8 +243,7 @@ class TestDeterminismProduction:
 class TestNaNProduction:
     """Groups tests covering TestNaNProduction."""
     def test_signal_with_15pct_nan_still_detected(self):
-        """Real production data has missing values. 15% NaN in the
-        signal column should NOT destroy detection."""
+        """Real production data has missing values. 15% NaN in the signal column should NOT destroy detection."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(60)
@@ -286,9 +268,7 @@ class TestNaNProduction:
         assert "signal_with_nan" in names, f"15% NaN signal lost; support={names}"
 
     def test_categorical_with_nan_levels(self):
-        """Categorical feature with NaN entries. After iter 31 fix
-        (categorical NaN sentinel), MRMR must handle this.
-        """
+        """Categorical feature with NaN entries. After iter 31 fix (categorical NaN sentinel), MRMR must handle this."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         rng = np.random.default_rng(61)

@@ -1,20 +1,16 @@
 """Regression: ``_vectorized_bootstrap_logloss_samples`` pre-gather refactor.
 
-iter118 moved the per-element log-loss computation (np.clip + 2x np.log +
-np.where) BEFORE the (n_resamples, n) bootstrap-index gather. The bootstrap
-itself becomes a single gather of the pre-computed per-element loss vector,
-collapsing the 8x duplicated numpy work on the (n_resamples, n) tensor.
+iter118 moved the per-element log-loss computation (np.clip + 2x np.log + np.where) BEFORE the (n_resamples, n) bootstrap-index gather. The bootstrap itself
+becomes a single gather of the pre-computed per-element loss vector, collapsing the 8x duplicated numpy work on the (n_resamples, n) tensor.
 
-The optimisation is bit-equivalent (np.log / np.clip / np.where are
-elementwise; gathering after they run produces the same numbers as gathering
-before and running them on the gathered tensor). This test pins:
+The optimisation is bit-equivalent (np.log / np.clip / np.where are elementwise; gathering after they run produces the same numbers as gathering before and
+running them on the gathered tensor). This test pins:
   (1) bit-equivalence on the 1-D binary path
   (2) bit-equivalence on the 2-D multilabel-macro path
   (3) shape-rejection short-circuits stay correct
 
-so a future refactor that subtly changes ordering / type-promotion (e.g.
-casts y to bool before pre-gather) fails fast at unit-test time rather than
-silently shifting bootstrap-CI bounds in fuzz runs.
+so a future refactor that subtly changes ordering / type-promotion (e.g. casts y to bool before pre-gather) fails fast at unit-test time rather than silently
+shifting bootstrap-CI bounds in fuzz runs.
 """
 
 from __future__ import annotations
@@ -27,13 +23,10 @@ from mlframe.training.baselines.dummy import _vectorized_bootstrap_logloss_sampl
 def _legacy_post_gather(y, p, n_resamples, seed, eps=1e-12):
     """Reference oracle: the pre-iter118 ``post-gather`` implementation.
 
-    Uses ``np.log1p(-p_clip)`` (not ``np.log(1.0 - p_clip)``) for the negative-class term, matching
-    ``_vectorized_bootstrap_logloss_samples``'s own formula: the two are mathematically equal but
-    NOT bit-identical in floating point (log1p avoids the catastrophic-cancellation precision loss
-    of ``1.0 - p_clip`` for p near 1, which is exactly why the real function uses it) -- an oracle
-    using plain ``log(1-p)`` would diverge from the real function on boundary rows even though both
-    implementations are correct, since "bit-identical" only holds when both sides use the same
-    numerically-stable formula.
+    Uses ``np.log1p(-p_clip)`` (not ``np.log(1.0 - p_clip)``) for the negative-class term, matching ``_vectorized_bootstrap_logloss_samples``'s own formula: the two
+    are mathematically equal but NOT bit-identical in floating point (log1p avoids the catastrophic-cancellation precision loss of ``1.0 - p_clip`` for p near 1,
+    which is exactly why the real function uses it) -- an oracle using plain ``log(1-p)`` would diverge from the real function on boundary rows even though both
+    implementations are correct, since "bit-identical" only holds when both sides use the same numerically-stable formula.
     """
     if n_resamples <= 0 or len(y) < 10 or y.shape != p.shape:
         return None
@@ -61,9 +54,8 @@ def test_pre_gather_1d_matches_post_gather_oracle():
     out_new = _vectorized_bootstrap_logloss_samples(y, p, 300, seed=42)
     out_old = _legacy_post_gather(y, p, 300, seed=42)
     assert out_new is not None and out_old is not None
-    # allclose, not array_equal: log/log1p transcendental ULPs can differ a hair across numpy
-    # builds/versions even for mathematically-identical formulas; 1e-12 is well inside "no
-    # accuracy regression" territory for this metric.
+    # allclose, not array_equal: log/log1p transcendental ULPs can differ a hair across numpy builds/versions even for mathematically-identical formulas; 1e-12 is
+    # well inside "no accuracy regression" territory for this metric.
     assert np.allclose(out_new, out_old, rtol=1e-12, atol=1e-12), "pre-gather output must match the post-gather oracle (within FP-reorder tolerance)"
 
 
@@ -94,9 +86,8 @@ def test_pre_gather_returns_none_for_tiny_n():
 
 
 def test_multiclass_path_matches_sklearn_log_loss():
-    """iter120 extension: multiclass y (n,) int + p (n, K) softmax. Must
-    match the sklearn-per-resample loop at fp64 epsilon and run ~120x
-    faster (1500 ms -> 12 ms at n=1500 / K=4 / R=1000)."""
+    """iter120 extension: multiclass y (n,) int + p (n, K) softmax. Must match the sklearn-per-resample loop at fp64 epsilon and run ~120x faster (1500 ms -> 12 ms at
+    n=1500 / K=4 / R=1000)."""
     from sklearn.metrics import log_loss
 
     rng = np.random.default_rng(0)
@@ -120,8 +111,7 @@ def test_multiclass_path_matches_sklearn_log_loss():
 
 
 def test_multiclass_path_rejects_out_of_range_labels():
-    """y label outside [0, K-1] -> None (caller falls back). Prevents a silent
-    fancy-index out-of-range that would read garbage memory."""
+    """y label outside [0, K-1] -> None (caller falls back). Prevents a silent fancy-index out-of-range that would read garbage memory."""
     n, K = 20, 3
     y = np.array([0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, K + 1], dtype=np.int64)  # last is invalid
     p = np.full((n, K), 1.0 / K)
@@ -129,9 +119,8 @@ def test_multiclass_path_rejects_out_of_range_labels():
 
 
 def test_multiclass_path_rejects_float_labels():
-    """Float-y vs (n, K) -p shape mismatch should still fail-closed: float
-    labels aren't valid class indices, so the multiclass branch's
-    ``dtype.kind in ('i', 'u')`` guard short-circuits to None."""
+    """Float-y vs (n, K) -p shape mismatch should still fail-closed: float labels aren't valid class indices, so the multiclass branch's ``dtype.kind in ('i', 'u')``
+    guard short-circuits to None."""
     n, K = 20, 3
     y = np.full(n, 0.5)  # float, not integer
     p = np.full((n, K), 1.0 / K)

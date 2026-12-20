@@ -1,8 +1,7 @@
 """Synthetic demonstration of each new pair-FE feature's business value.
 
-For every feature added in Phases A-D, this bench includes a target
-where the feature is expected to clearly beat the polynomial-only
-baseline. Real numbers, real wins, no marketing.
+For every feature added in Phases A-D, this bench includes a target where the feature is expected to clearly beat the polynomial-only baseline. Real numbers,
+real wins, no marketing.
 
 Targets (each n=2000, binary classification, MI in nats):
 * ``periodic_a``  -- ``y = sign(sin(2*pi*x_a))`` (single-feature
@@ -30,8 +29,7 @@ Targets (each n=2000, binary classification, MI in nats):
                             **auto unary pre-transform** wins
 
 For each target we compute:
-  1. Best polynomial single-basis (Hermite/Chebyshev/Laguerre/Legendre)
-     using CMA-ES + warm-start
+  1. Best polynomial single-basis (Hermite/Chebyshev/Laguerre/Legendre) using CMA-ES + warm-start
   2. Best non-polynomial basis (Fourier/RBF/Sigmoid/Pade)
   3. Best trivial pair baseline (mul, ratio, sum_sq, atan2, logabs, ...)
   4. Best triplet baseline (when applicable)
@@ -52,8 +50,7 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-# module-level filter mutation removed; bench scripts
-# now gate via __main__ to avoid poisoning the process-global filter on import.
+# module-level filter mutation removed; bench scripts now gate via __main__ to avoid poisoning the process-global filter on import.
 
 from mlframe.feature_selection.filters.hermite_fe import (
     optimise_hermite_pair,
@@ -175,8 +172,7 @@ PAIR_SCENARIOS = {
 
 
 def _run_polynomial_panel(x_a, x_b, y, *, n_trials=30):
-    """Score each of the 8 bases on the same target. Returns
-    ``{basis: mi}``."""
+    """Score each of the 8 bases on the same target. Returns ``{basis: mi}``."""
     scores = {}
     for basis in ["hermite", "legendre", "chebyshev", "laguerre", "fourier", "rbf", "sigmoid", "pade"]:
         try:

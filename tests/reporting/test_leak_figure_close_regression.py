@@ -28,9 +28,8 @@ def _open_fig_count() -> int:
 def test_save_figure_closes_on_non_png_path():
     """Non-png ``plot_outputs`` returns early WITHOUT a savefig but must still close the handed-in figure.
 
-    The return value is ``None``, not ``False``: "png was never requested" is not a failure to save one, and
-    callers file a ``False`` straight into the charts dict under "failed". A ``plotly[html]``-only run used to
-    report these charts as FAILED. The contract THIS test exists for -- no leaked figure -- is unchanged.
+    The return value is ``None``, not ``False``: "png was never requested" is not a failure to save one, and callers file a ``False`` straight into the charts dict
+    under "failed". A ``plotly[html]``-only run used to report these charts as FAILED. The contract THIS test exists for -- no leaked figure -- is unchanged.
     """
     plt.close("all")
     before = _open_fig_count()

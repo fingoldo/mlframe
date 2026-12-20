@@ -1,12 +1,10 @@
 """Additive-vs-interaction signal decomposition via ``num_leaves=2`` LightGBM ("no-interaction" baseline).
 
-``num_leaves=2`` restricts every tree to a single split (a depth-1 stump); summed across boosting rounds this
-degenerates to a GAM-like ADDITIVE model -- each feature's marginal contribution, with NO feature
-interactions representable at all. Comparing this "additive baseline"'s CV score against a normal
-full-interaction model quantifies how much of the dataset's signal is purely additive vs interaction-driven
--- a cheap gate before investing in expensive interaction feature engineering (polynomial/hermite features,
-deep trees): if the additive model already captures most of the score, interaction engineering has low
-expected payoff for this dataset.
+``num_leaves=2`` restricts every tree to a single split (a depth-1 stump); summed across boosting rounds this degenerates to a GAM-like ADDITIVE model -- each
+feature's marginal contribution, with NO feature interactions representable at all. Comparing this "additive baseline"'s CV score against a normal
+full-interaction model quantifies how much of the dataset's signal is purely additive vs interaction-driven -- a cheap gate before investing in expensive
+interaction feature engineering (polynomial/hermite features, deep trees): if the additive model already captures most of the score, interaction engineering has
+low expected payoff for this dataset.
 """
 from __future__ import annotations
 
@@ -55,48 +53,40 @@ def additive_interaction_diagnostic(
         Iterable of ``(train_idx, test_idx)`` index pairs. A one-shot iterator (e.g. ``KFold().split(X)``) is
         accepted: it is materialised once on entry, since the folds are re-scored several times.
     metric_fn
-        ``metric_fn(y_true, y_pred) -> float``, HIGHER is better (e.g. AUC, R^2) -- used to compute the
-        additive-vs-full RATIO in a natural [0, 1]-ish scale; for a loss metric, pass ``-metric_fn`` (or wrap
-        to negate) so higher-is-better holds.
+        ``metric_fn(y_true, y_pred) -> float``, HIGHER is better (e.g. AUC, R^2) -- used to compute the additive-vs-full RATIO in a natural [0, 1]-ish scale; for a loss
+        metric, pass ``-metric_fn`` (or wrap to negate) so higher-is-better holds.
     objective
         Passed to :func:`mlframe.models.lgbm_defaults.default_lgbm_params`.
     full_model_overrides, additive_model_overrides
         Extra LightGBM params merged into each model's config (``additive_model_overrides`` always has
         ``num_leaves=2`` forced last, so it can't be overridden away from the additive constraint).
     per_feature_report
-        Opt-in (default ``False``, output unchanged when omitted). When ``True``, additionally runs a
-        leave-one-feature-out (LOFO) decomposition: for every feature, both the full and additive models are
-        retrained without it, giving each feature's total contribution to each model's CV score. A feature's
-        ``interaction_contribution`` is its full-model LOFO delta minus its additive-model LOFO delta -- the
-        slice of its score contribution that ONLY the full (interaction-capable) model can extract, i.e. how
-        much of the additive-vs-full lift traces back to that specific feature. Cost is
-        ``2 * n_features * n_folds`` extra LightGBM fits on top of the base diagnostic's ``2 * n_folds``, so
-        keep ``n_features`` and CV folds modest when enabling this on large feature sets.
+        Opt-in (default ``False``, output unchanged when omitted). When ``True``, additionally runs a leave-one-feature-out (LOFO) decomposition: for every feature,
+        both the full and additive models are retrained without it, giving each feature's total contribution to each model's CV score. A feature's
+        ``interaction_contribution`` is its full-model LOFO delta minus its additive-model LOFO delta -- the slice of its score contribution that ONLY the full
+        (interaction-capable) model can extract, i.e. how much of the additive-vs-full lift traces back to that specific feature. Cost is ``2 * n_features * n_folds``
+        extra LightGBM fits on top of the base diagnostic's ``2 * n_folds``, so keep ``n_features`` and CV folds modest when enabling this on large feature sets.
     per_feature_names
-        Column names to label the per-feature report with. Required when ``X`` is not a DataFrame/has no
-        ``.columns``; ignored (and inferred from ``X.columns``) otherwise. Only consulted when
-        ``per_feature_report=True``.
+        Column names to label the per-feature report with. Required when ``X`` is not a DataFrame/has no ``.columns``; ignored (and inferred from ``X.columns``)
+        otherwise. Only consulted when ``per_feature_report=True``.
 
     Returns
     -------
     dict
-        ``full_model_cv_score``, ``additive_model_cv_score`` (mean CV score per model type),
-        ``additive_signal_ratio`` (``additive_score / full_score`` when both are positive; the fraction of
-        the full model's score an additive-only model already captures -- close to 1.0 means the dataset's
-        signal is mostly additive and interaction engineering has low expected payoff; well below 1.0 means
-        real interaction signal exists), ``recommend_interaction_engineering`` (bool: ratio < 0.9). When
-        ``per_feature_report=True``, also ``per_feature_interaction_report``: a list of per-feature dicts
-        (``feature``, ``full_model_lofo_delta``, ``additive_model_lofo_delta``, ``interaction_contribution``)
-        sorted by ``interaction_contribution`` descending -- an actionable triage table of which features
-        drive the model's interaction lift, vs. which are purely additive.
+        ``full_model_cv_score``, ``additive_model_cv_score`` (mean CV score per model type), ``additive_signal_ratio`` (``additive_score / full_score`` whenever
+        ``full_score != 0``, else NaN; the fraction of the full model's score an additive-only model already captures -- close to 1.0 means the dataset's signal is
+        mostly additive and interaction engineering has low expected payoff; well below 1.0 means real interaction signal exists; for negative scores such as -RMSE the
+        ratio inverts, so it is informational only), ``recommend_interaction_engineering`` (bool: the additive model trails the full one by more than 10% of
+        ``abs(full_score)``, see ``_additive_deficit_exceeds``). When ``per_feature_report=True``, also ``per_feature_interaction_report``: a list of per-feature dicts
+        (``feature``, ``full_model_lofo_delta``, ``additive_model_lofo_delta``, ``interaction_contribution``) sorted by ``interaction_contribution`` descending -- an
+        actionable triage table of which features drive the model's interaction lift, vs. which are purely additive.
     """
     import lightgbm as lgb
 
     is_frame = hasattr(X, "iloc")
-    # Materialised ONCE. The parameter is documented as an Iterable, so the natural argument is
-    # ``KFold(...).split(X)`` -- a generator, which ``_cv_score`` below would exhaust on its first call. Every
-    # later call then iterated nothing, ``np.mean([])`` returned NaN with only a RuntimeWarning, and the
-    # diagnostic's recommendation flag flipped from True to False without an error anywhere.
+    # Materialised ONCE. The parameter is documented as an Iterable, so the natural argument is ``KFold(...).split(X)`` -- a generator, which ``_cv_score`` below
+    # would exhaust on its first call. Every later call then iterated nothing, ``np.mean([])`` returned NaN with only a RuntimeWarning, and the diagnostic's
+    # recommendation flag flipped from True to False without an error anywhere.
     cv_splits = list(cv_splits)
     if not cv_splits:
         raise ValueError("additive_interaction_diagnostic: cv_splits is empty; there is nothing to score.")
@@ -113,9 +103,8 @@ def additive_interaction_diagnostic(
         for train_idx, test_idx in cv_splits:
             X_train = X_source.iloc[train_idx] if is_frame else X_source[train_idx]
             X_test = X_source.iloc[test_idx] if is_frame else X_source[test_idx]
-            # .iloc (positional) for a pandas Series y: plain `y[train_idx]` performs LABEL-based lookup
-            # for a non-default index, silently misaligning train/test rows against cv_splits' positional
-            # index arrays whenever y's index isn't the default RangeIndex (the common real-world case).
+            # .iloc (positional) for a pandas Series y: plain `y[train_idx]` performs LABEL-based lookup for a non-default index, silently misaligning train/test rows against
+            # cv_splits' positional index arrays whenever y's index isn't the default RangeIndex (the common real-world case).
             y_train = y.iloc[train_idx] if y_is_indexed else y[train_idx]
             y_test = y.iloc[test_idx] if y_is_indexed else y[test_idx]
             model = lgb.LGBMRegressor(**params) if objective == "regression" else lgb.LGBMClassifier(**params)
@@ -133,10 +122,9 @@ def additive_interaction_diagnostic(
     full_score = _cv_score(full_params)
     additive_score = _cv_score(additive_params)
 
-    # ratio can legitimately be negative (an additive-only model scoring WORSE than a constant predictor is
-    # itself strong evidence the signal is interaction-driven, not additive) -- only undefined when the full
-    # model itself has no signal to compare against (full_score == 0, not merely negative -- a negative-but-
-    # real full_score is still informative and should compute a (very negative) ratio, not force nan).
+    # ratio can legitimately be negative (an additive-only model scoring WORSE than a constant predictor is itself strong evidence the signal is interaction-driven,
+    # not additive) -- only undefined when the full model itself has no signal to compare against (full_score == 0, not merely negative -- a negative-but-real
+    # full_score is still informative and should compute a (very negative) ratio, not force nan).
     ratio = float(additive_score / full_score) if full_score != 0 else float("nan")
 
     result: Dict[str, Any] = {

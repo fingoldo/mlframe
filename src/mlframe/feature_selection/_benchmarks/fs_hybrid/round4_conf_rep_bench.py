@@ -2,23 +2,19 @@
 instead of permutation-FI alone. Cheap, low-ceiling (tracker: 'cheap, low ceiling; ship-if-positive').
 
 PRODUCTION FACT (hybrid_selector.py:474): for each KEPT redundant cluster, the hybrid emits exactly ONE
-  representative = ``max(ms, key=lambda f: self.fi_.get(f, 0.0))`` -- the highest shared permutation-FI
-  member. The set of KEPT clusters (the vote decision) is UNCHANGED by A5-5; only WHICH member of a
-  multi-candidate cluster is emitted changes.
+  representative = ``max(ms, key=lambda f: self.fi_.get(f, 0.0))`` -- the highest shared permutation-FI member. The set of KEPT clusters (the vote decision) is
+  UNCHANGED by A5-5; only WHICH member of a multi-candidate cluster is emitted changes.
 
 A5-5 PROPOSAL: pick the rep by cross-member confidence rank-aggregation -- a member ranks higher if MORE
-  distinct selectors (mrmr/shap/boruta/tree) picked it AND its perm-FI rank is high (Borda over the two
-  signals), instead of perm-FI alone. Rationale: on a redundant cluster the highest-FI copy may be a
-  lucky-noise copy; the copy MORE selectors independently picked is a more reproducible representative.
+  distinct selectors (mrmr/shap/boruta/tree) picked it AND its perm-FI rank is high (Borda over the two signals), instead of perm-FI alone. Rationale: on a
+  redundant cluster the highest-FI copy may be a lucky-noise copy; the copy MORE selectors independently picked is a more reproducible representative.
 
 FALSIFIABLE QUESTION: does the rank-agg rep differ from the FI rep on any kept multi-member cluster, and
-  if so does it change downstream AUC? Low ceiling because (a) within a redundant cluster all copies carry
-  near-identical signal so the downstream barely cares, and (b) FI and cross-member agreement are highly
-  correlated. PASS: AUC delta >= +0.003 on a bed without regressing others; else low-ceiling NEGATIVE.
+  if so does it change downstream AUC? Low ceiling because (a) within a redundant cluster all copies carry near-identical signal so the downstream barely cares,
+  and (b) FI and cross-member agreement are highly correlated. PASS: AUC delta >= +0.003 on a bed without regressing others; else low-ceiling NEGATIVE.
 
 Beds: synth + hard_synth (both have engineered redundant clusters: red_0_*, red_4_*, red_6_*). Subclasses
-  the production HybridSelector, fits ONCE, then re-emits with the two rep rules over the SAME kept
-  clusters + same augmented frame (the combine rule is cheap).
+  the production HybridSelector, fits ONCE, then re-emits with the two rep rules over the SAME kept clusters + same augmented frame (the combine rule is cheap).
 """
 from __future__ import annotations
 from mlframe.feature_selection._benchmarks.fs_hybrid._bench_out import bench_out

@@ -50,26 +50,18 @@ def _fayyad_irani(col: np.ndarray, y: Optional[np.ndarray], base: str, kwargs: d
     assert y is not None  # needs_y guard raises for this method when y is None
     return _an().edges_fayyad_irani(
         col, y,
-        # MDLP's own leaf count is bounded by 2**max_depth - deriving the default from the
-        # same max_adaptive_nbins ceiling used by knuth/bayesian_blocks/freedman_diaconis
-        # (instead of a hardcoded 8) keeps "how many bins can one column produce" answered
-        # the same way across every strategy. An explicit max_depth still wins.
+        # MDLP's own leaf count is bounded by 2**max_depth - deriving the default from the same max_adaptive_nbins ceiling used by knuth/bayesian_blocks/freedman_diaconis
+        # (instead of a hardcoded 8) keeps "how many bins can one column produce" answered the same way across every strategy. An explicit max_depth still wins.
         max_depth=_max_depth(kwargs),
         min_split_size=kwargs.get("min_split_size", 5),
-        # Match edges_fayyad_irani / mdlp_bin_edges default ('njit').
-        # The legacy 'python' default here re-introduced the
-        # 1566 s / 1700 s @500 k regression that the iter570 fix
-        # otherwise resolved - this kwargs.get path is the
-        # production caller from categorize_dataset, so the
-        # default flip is the actual gating change.
+        # Match edges_fayyad_irani / mdlp_bin_edges default ('njit'). The legacy 'python' default here re-introduced the 1566 s / 1700 s @500 k regression that the
+        # iter570 fix otherwise resolved - this kwargs.get path is the production caller from categorize_dataset, so the default flip is the actual gating change.
         backend=kwargs.get("mdlp_backend", "njit"),
         scaled_min_split=kwargs.get("mdlp_scaled_min_split", False),
         max_y_classes=kwargs.get("mdlp_max_y_classes", 64),
-        # Validated (significance-gated) splitting is now the DEFAULT
-        # (accuracy over speed per project convention - see supervised_binning.py's
-        # mdlp_bin_edges docstring for the full A/B). Pass mdlp_fast_mode=True (e.g.
-        # MRMR(binning_kwargs={"mdlp_fast_mode": True})) to opt back into the
-        # cheap depth-capped classic path for a specific run.
+        # Validated (significance-gated) splitting is now the DEFAULT (accuracy over speed per project convention - see supervised_binning.py's mdlp_bin_edges docstring
+        # for the full A/B). Pass mdlp_fast_mode=True (e.g. MRMR(binning_kwargs={"mdlp_fast_mode": True})) to opt back into the cheap depth-capped classic path for a
+        # specific run.
         fast_mode=kwargs.get("mdlp_fast_mode", False),
         alpha=kwargs.get("mdlp_alpha", 0.05),
         n_permutations=kwargs.get("mdlp_n_permutations", 15),
@@ -156,19 +148,11 @@ def _collapsed_supervised_edges(
 ) -> Any:
     """Edges of a supervised method after the collapse handling.
 
-    When a supervised binning method (MDLP / Mah / optimal_joint /
-    fayyad_irani) returns zero inner edges - meaning the feature
-    was collapsed to a single bin because individually it has no
-    MI with y - the joint MI on any tuple containing this feature
-    is identically 0 (1-cell joint). This silently DESTROYS
-    synergy detection for XOR-family targets (y = sign(x1*x2),
-    boolean conjunctions, etc.) where individual components are
-    independent of y but their joint perfectly predicts y.
-    Fall back to UNSUPERVISED binning (the requested ``base``)
-    for collapsed columns so synergy tuples still have signal at
-    the joint level. The single-feature MDLP signal is already
-    gone (it returned no splits), so the unsupervised fallback
-    can only improve detection power, never hurt.
+    When a supervised binning method (MDLP / Mah / optimal_joint / fayyad_irani) returns zero inner edges - meaning the feature was collapsed to a single bin
+    because individually it has no MI with y - the joint MI on any tuple containing this feature is identically 0 (1-cell joint). This silently DESTROYS synergy
+    detection for XOR-family targets (y = sign(x1*x2), boolean conjunctions, etc.) where individual components are independent of y but their joint perfectly
+    predicts y. Fall back to UNSUPERVISED binning (the requested ``base``) for collapsed columns so synergy tuples still have signal at the joint level. The
+    single-feature MDLP signal is already gone (it returned no splits), so the unsupervised fallback can only improve detection power, never hurt.
     """
     if _is_empty(edges):
         _fallback_nb = int(kwargs.get("collapsed_fallback_nbins", 5))
@@ -191,16 +175,10 @@ def _collapsed_supervised_edges(
 def _sparse_dominance_edges(edges: Any, finite: np.ndarray, uniq: np.ndarray, uniq_counts: np.ndarray, kwargs: dict) -> Any:
     """SPARSE-AWARE secondary fallback.
 
-    For TF-IDF / one-hot / bag-of-words style columns (>50% mass at a single
-    value, e.g. zero for sparse tokens) the unsupervised quantile
-    fallback ALSO collapses: every quantile lands at the dominant
-    value, np.unique dedups to 1-2 edges, and the resulting 1-bin
-    column produces MI=0 with y. This silently kills sparse-token
-    signal (Layer 20 finding: binning_scheme='mdlp' default + 95%-
-    zero token columns -> screening returns fallback_used_=True
-    with support=['tok_0']). Detect the sparse-dominance pattern
-    explicitly and split into a separate-bin for the dominant
-    value + quantile bins on the non-dominant subset.
+    For TF-IDF / one-hot / bag-of-words style columns (>50% mass at a single value, e.g. zero for sparse tokens) the unsupervised quantile fallback ALSO collapses:
+    every quantile lands at the dominant value, np.unique dedups to 1-2 edges, and the resulting 1-bin column produces MI=0 with y. This silently kills sparse-token
+    signal (Layer 20 finding: binning_scheme='mdlp' default + 95%- zero token columns -> screening returns fallback_used_=True with support=['tok_0']). Detect the
+    sparse-dominance pattern explicitly and split into a separate-bin for the dominant value + quantile bins on the non-dominant subset.
     """
     if not (finite.size >= 4 and (edges is None or (hasattr(edges, "size") and edges.size <= 1))):
         return edges
@@ -389,7 +367,8 @@ def edge_presort_for(method_resolved: str, base: str, kwargs: dict, y: Optional[
 
 def _presort_for_mdlp(col: np.ndarray, finite: np.ndarray, finite_mask: np.ndarray, method_resolved: str, y: Optional[np.ndarray], kwargs: dict) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(x_sorted, y_sorted)`` of the finite rows of ``col`` for the MDLP (``fayyad_irani``) search, or ``None`` when the radix sort does not apply (small or non-float input, a non-integer
-    label vector) and the search sorts for itself. The labels are the ones ``mdlp_bin_edges`` encodes ``y`` to, so the search gives the edges it gives unsorted."""
+    label vector) and the search sorts for itself. The labels are the ones ``mdlp_bin_edges`` encodes ``y`` to, so the search gives the edges it gives unsorted.
+    """
     if method_resolved != "mdlp" or y is None or finite.size == 0:
         return None
     from ._mdlp_gpu_presort import supplied_presort
@@ -401,14 +380,13 @@ def _presort_for_mdlp(col: np.ndarray, finite: np.ndarray, finite_mask: np.ndarr
     y_enc = _mdlp_labels(y, kwargs)
     if y_enc.shape[0] != col.shape[0]:
         return None  # the search raises its own length error
-    return sort_xy(finite, y_enc[finite_mask])
+    return sort_xy(finite, y_enc if finite.shape[0] == y_enc.shape[0] else y_enc[finite_mask])
 
 
 def _compute_col_edges_uncached(col: np.ndarray, method_resolved: str, base: str, kwargs: dict, y: Optional[np.ndarray], low_card_cap: int, col_sig: Optional[tuple] = None) -> tuple[Any, bool]:
     """Pure per-column edge computation (no cache I/O). Returns ``(edges, was_low_card)``.
 
-    Identical math to the historical serial loop body; factored out so the heavy path can run under a thread pool. Touches no shared state ->
-    thread-safe.
+    Identical math to the historical serial loop body; factored out so the heavy path can run under a thread pool. Touches no shared state -> thread-safe.
 
     If a column has few unique finite values (e.g. binary target, small categorical, ordinal already pre-encoded), quantile-based binning collapses to
     1-bin because ``_edges_from_quantiles`` returns empty edges after ``np.unique`` dedup. Such columns get midpoint-edges between consecutive unique
@@ -424,7 +402,8 @@ def _compute_col_edges_uncached(col: np.ndarray, method_resolved: str, base: str
         _presorted = None
     else:
         _finite_mask = np.isfinite(col)
-        _finite = col[_finite_mask]
+        # a column without a NaN or an infinity is its own finite part: the mask gather copied it (and, for the MDLP sort, its labels) whole; every reader below only reads it
+        _finite = col if bool(_finite_mask.all()) else col[_finite_mask]
         _presorted = _presort_for_mdlp(col, _finite, _finite_mask, method_resolved, y, kwargs)
         # return_counts=True up front so the rare sparse-dominance fallback below (which needs the
         # per-value counts) reuses THIS array instead of re-running np.unique a second time.
@@ -441,8 +420,7 @@ def _compute_col_edges_uncached(col: np.ndarray, method_resolved: str, base: str
             _uniq = np.empty(0, dtype=_crit_np_dtype())
             _uniq_counts = np.empty(0, dtype=np.int64)
     if 1 < _uniq.size <= low_card_cap:
-        # Use midpoints between consecutive uniques as edges so
-        # each unique value lands in its own bin.
+        # Use midpoints between consecutive uniques as edges so each unique value lands in its own bin.
         return 0.5 * (_uniq[:-1] + _uniq[1:]), True
     builder = _EDGE_BUILDERS.get(method_resolved)
     if builder is None:
@@ -451,15 +429,12 @@ def _compute_col_edges_uncached(col: np.ndarray, method_resolved: str, base: str
     if method_resolved in _SUPERVISED_METHODS:
         edges = _collapsed_supervised_edges(edges, col, _finite, base, kwargs, _facts_key, _uniq, _uniq_counts, _presorted)
     edges = _sparse_dominance_edges(edges, _finite, _uniq, _uniq_counts, kwargs)
-    # Systemic silent-degenerate-fallback guardrail: EVERY method funnels through this
-    # single return point, so this is the ONE place that can catch "binning method returned empty/
-    # near-empty edges despite the column having real variance" for ALL strategies (qs/mah/sturges/fd/
-    # knuth/blocks/fayyad_irani/optimal_joint), not just the three with a dedicated collapse-fallback
-    # above. This is exactly the bug class an MDLP overflow (3.0**n_classes -> inf, acceptance check
-    # always False, empty edges returned with no signal) slipped through undetected - a column with
-    # >1 distinct finite value that still ends up with 0 usable edges collapses to a single degenerate
-    # bin (all rows get the same code) with NO observable signal anywhere. Log so it is diagnosable
-    # from a production run's logs alone, without per-strategy vigilance.
+    # Systemic silent-degenerate-fallback guardrail: EVERY method funnels through this single return point, so this is the ONE place that can catch "binning method
+    # returned empty/ near-empty edges despite the column having real variance" for ALL strategies (qs/mah/sturges/fd/ knuth/blocks/fayyad_irani/optimal_joint), not
+    # just the three with a dedicated collapse-fallback above. This is exactly the bug class an MDLP overflow (3.0**n_classes -> inf, acceptance check always False,
+    # empty edges returned with no signal) slipped through undetected - a column with >1 distinct finite value that still ends up with 0 usable edges collapses to a
+    # single degenerate bin (all rows get the same code) with NO observable signal anywhere. Log so it is diagnosable from a production run's logs alone, without
+    # per-strategy vigilance.
     if _is_empty(edges) and _uniq.size > 1:
         logger.warning(
             "per_feature_edges: method=%r produced EMPTY bin edges for a column with %d distinct finite "

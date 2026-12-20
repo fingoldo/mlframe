@@ -1,35 +1,23 @@
 """Multilabel metrics for ``mlframe.metrics.core``.
 
-Split out from ``core.py`` to keep that file below the 1k-line monolith
-threshold. Behaviour preserved bit-for-bit; every moved symbol is
-re-exported from ``core`` so existing
-``from mlframe.metrics.core import hamming_loss`` (and the other moved
-names) imports continue to work.
+Split out from ``core.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; every moved symbol is re-exported from
+``core`` so existing ``from mlframe.metrics.core import hamming_loss`` (and the other moved names) imports continue to work.
 
 What lives here:
-  - Elementwise @njit kernels (seq + par) for hamming, subset_accuracy,
-    jaccard.
+  - Elementwise @njit kernels (seq + par) for hamming, subset_accuracy, jaccard.
   - Popcount + bitmap-Jaccard fastpath kernels for ``K <= 64``:
-    ``_popcount64``, ``_fast_jaccard_bitmap_seq``,
-    ``_can_use_bitmap_jaccard``, ``_pack_for_bitmap``.
-  - Shape coercion / validation: ``_coerce_multilabel_array``,
-    ``_validate_multilabel_pair``.
-  - Public dispatchers: ``hamming_loss``, ``subset_accuracy``,
-    ``jaccard_score_multilabel``.
+    ``_popcount64``, ``_fast_jaccard_bitmap_seq``, ``_can_use_bitmap_jaccard``, ``_pack_for_bitmap``.
+  - Shape coercion / validation: ``_coerce_multilabel_array``, ``_validate_multilabel_pair``.
+  - Public dispatchers: ``hamming_loss``, ``subset_accuracy``, ``jaccard_score_multilabel``.
 
-All three accept either ``(N, K)`` binary indicator matrices or ``(N,)``
-binary arrays (auto-reshaped to ``(N, 1)`` by the public wrappers).
+All three accept either ``(N, K)`` binary indicator matrices or ``(N,)`` binary arrays (auto-reshaped to ``(N, 1)`` by the public wrappers).
 
-Sequential variants are the default. Parallel variants
-(``@njit(parallel=True)``) are auto-selected by the public wrapper when
-``N * K > 1_000_000`` -- benchmarked threshold on Win32 where
-``numba.prange`` cold-spawn cost is ~40-80ms (rules out small-frame
-parallelism).
+Sequential variants are the default. Parallel variants (``@njit(parallel=True)``) are auto-selected by the public wrapper when ``N * K > 1_000_000`` --
+benchmarked threshold on Win32 where ``numba.prange`` cold-spawn cost is ~40-80ms (rules out small-frame parallelism).
 
 All three follow sklearn semantics:
 - ``hamming_loss``: mean fraction of incorrect labels (lower is better).
-- ``subset_accuracy``: fraction of samples where ALL labels match (exact
-  match).
+- ``subset_accuracy``: fraction of samples where ALL labels match (exact match).
 - ``jaccard_score_multilabel``: per-row averaged ``|y_true & y_pred| /
   |y_true | y_pred|``; empty-union row counts as 1.0 (defined as "both
   empty = perfect"; sklearn ``jaccard_score(average='samples')`` raises
@@ -39,6 +27,7 @@ All three follow sklearn semantics:
 from __future__ import annotations
 
 import numpy as np
+from mlframe._finite import all_finite
 import numba
 from numpy.typing import ArrayLike
 
@@ -61,12 +50,10 @@ def _fast_hamming_loss_seq(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 def _fast_hamming_loss_par(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Parallel variant. Auto-selected by hamming_loss() when N*K > 1M.
 
-    The prange body is a pure per-row MAP (writes one independent ``err_per_row[i]`` per iteration,
-    no scalar accumulator crossing iterations); the final ``sum/N`` runs in a separate plain ``range``
-    loop. This shape is required to dodge numba 0.63.1's parfor reduction-analysis bug ("unexpected
-    cycle in lookup()"): an inner-loop accumulator that is read AFTER the loop and combined with a
-    reduction (the old ``err_per_row[i] = local/K`` then ``.mean()``) builds a cyclic def-use chain
-    that aborts compilation. Keeping the reduction out of the parfor avoids the analysis entirely.
+    The prange body is a pure per-row MAP (writes one independent ``err_per_row[i]`` per iteration, no scalar accumulator crossing iterations); the final ``sum/N``
+    runs in a separate plain ``range`` loop. This shape is required to dodge numba 0.63.1's parfor reduction-analysis bug ("unexpected cycle in lookup()"): an
+    inner-loop accumulator that is read AFTER the loop and combined with a reduction (the old ``err_per_row[i] = local/K`` then ``.mean()``) builds a cyclic def-use
+    chain that aborts compilation. Keeping the reduction out of the parfor avoids the analysis entirely.
     """
     N, K = y_true.shape
     err_per_row = np.empty(N, dtype=np.float64)
@@ -100,8 +87,7 @@ def _fast_subset_accuracy_seq(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 
 @numba.njit(**NUMBA_NJIT_PARAMS, parallel=True)
 def _fast_subset_accuracy_par(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """Parallel subset accuracy. ~5.6x faster than seq at N=1M.
-    Public ``subset_accuracy`` wrapper auto-selects above N=50k."""
+    """Parallel subset accuracy. ~5.6x faster than seq at N=1M. Public ``subset_accuracy`` wrapper auto-selects above N=50k."""
     N, K = y_true.shape
     correct = 0
     for i in numba.prange(N):
@@ -139,13 +125,11 @@ def _fast_jaccard_score_seq(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 
 @numba.njit(**NUMBA_NJIT_PARAMS, parallel=True)
 def _fast_jaccard_score_par(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """Parallel per-row Jaccard. ~6.2x faster than seq at N=1M.
-    Public ``jaccard_score_multilabel`` wrapper auto-selects above N=50k.
+    """Parallel per-row Jaccard. ~6.2x faster than seq at N=1M. Public ``jaccard_score_multilabel`` wrapper auto-selects above N=50k.
 
-    Same numba 0.63.1 parfor workaround as ``_fast_hamming_loss_par``: the prange body writes one
-    independent ``row_score[i]`` per iteration (pure map, no cross-iteration scalar reduction); the
-    final sum runs in a separate plain ``range`` loop. A direct ``total += intersect/union`` scalar
-    reduction inside the conditional aborts compilation with "unexpected cycle in lookup()".
+    Same numba 0.63.1 parfor workaround as ``_fast_hamming_loss_par``: the prange body writes one independent ``row_score[i]`` per iteration (pure map, no
+    cross-iteration scalar reduction); the final sum runs in a separate plain ``range`` loop. A direct ``total += intersect/union`` scalar reduction inside the
+    conditional aborts compilation with "unexpected cycle in lookup()".
     """
     N, K = y_true.shape
     row_score = np.empty(N, dtype=np.float64)
@@ -173,9 +157,8 @@ def _fast_jaccard_score_par(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 def _popcount64(x: np.uint64) -> int:
     """Population-count for uint64 -- Hacker's Delight bit-twiddle.
 
-    Numba doesn't expose ``__builtin_popcountll`` directly; this 5-instruction
-    sequence is ~as fast as the intrinsic on modern x86-64. Used by the
-    bitmap-Jaccard fast path for K<=64 multilabel arrays.
+    Numba doesn't expose ``__builtin_popcountll`` directly; this 5-instruction sequence is ~as fast as the intrinsic on modern x86-64. Used by the bitmap-Jaccard
+    fast path for K<=64 multilabel arrays.
     """
     x = x - ((x >> 1) & np.uint64(0x5555555555555555))
     x = (x & np.uint64(0x3333333333333333)) + ((x >> 2) & np.uint64(0x3333333333333333))
@@ -187,10 +170,8 @@ def _popcount64(x: np.uint64) -> int:
 def _fast_jaccard_bitmap_seq(y_true_packed: np.ndarray, y_pred_packed: np.ndarray, K: int) -> float:
     """Bitmap Jaccard via popcount -- ~10-50x faster than elementwise loop on K<=64.
 
-    Inputs are already packed uint64 of shape (N,) -- caller's responsibility
-    to pack via ``np.packbits`` and view-as-uint64. K is the original number
-    of labels (needed for empty-union detection -- packed zero means all-zero
-    labels, regardless of K).
+    Inputs are already packed uint64 of shape (N,) -- caller's responsibility to pack via ``np.packbits`` and view-as-uint64. K is the original number of labels
+    (needed for empty-union detection -- packed zero means all-zero labels, regardless of K).
     """
     N = y_true_packed.shape[0]
     total = 0.0
@@ -215,8 +196,7 @@ def _can_use_bitmap_jaccard(K: int) -> bool:
         K=32 : bitmap 23ms,  elem 52ms -- bitmap wins 2.3x
         K=64 : bitmap 12ms,  elem 101ms -- bitmap wins 8.6x
 
-    Cutoff at K=16 (~breakeven) means the elementwise loop wins for the
-    common 3-5-label case and bitmap kicks in for tag-cloud cases (K>=16).
+    Cutoff at K=16 (~breakeven) means the elementwise loop wins for the common 3-5-label case and bitmap kicks in for tag-cloud cases (K>=16).
     """
     return 16 <= K <= 64
 
@@ -225,12 +205,9 @@ def _can_use_bitmap_jaccard(K: int) -> bool:
 def _pack_for_bitmap_kernel_seq(arr: np.ndarray) -> np.ndarray:
     """Direct (N, K<=64) uint8 -> (N,) uint64 packing in one pass.
 
-    Bit-identical to ``np.packbits(pad64(arr), axis=1).view(uint64)`` on a
-    little-endian host: ``np.packbits`` is big-endian WITHIN each byte and
-    the LE uint64 view then reverses byte order, so label ``j`` lands at bit
-    ``(j>>3)*8 + (7 - (j&7))`` of the word. Computing that index directly
-    avoids the old path's full ``(N, 64)`` zero-buffer alloc + elementwise
-    copy + ``packbits`` over all 64 columns when only ``K`` are populated.
+    Bit-identical to ``np.packbits(pad64(arr), axis=1).view(uint64)`` on a little-endian host: ``np.packbits`` is big-endian WITHIN each byte and the LE uint64 view
+    then reverses byte order, so label ``j`` lands at bit ``(j>>3)*8 + (7 - (j&7))`` of the word. Computing that index directly avoids the old path's full ``(N,
+    64)`` zero-buffer alloc + elementwise copy + ``packbits`` over all 64 columns when only ``K`` are populated.
     """
     N, K = arr.shape
     out = np.zeros(N, dtype=np.uint64)
@@ -276,15 +253,11 @@ def _pack_for_bitmap_numpy(arr: np.ndarray) -> np.ndarray:
 def _pack_for_bitmap(arr: np.ndarray) -> np.ndarray:
     """Pack a (N, K) uint8 binary array into (N,) uint64.
 
-    Handles K not multiple of 8 by zero-padding to next 64-bit boundary.
-    Excess bits are zero -- they contribute 0 to popcount, so safe.
+    Handles K not multiple of 8 by zero-padding to next 64-bit boundary. Excess bits are zero -- they contribute 0 to popcount, so safe.
 
-    Dispatches to a fused njit kernel (bit-identical to the numpy reference,
-    verified across K in 16..64 incl. non-byte-aligned K and all-zero/-one
-    rows): the njit path skips the old ``(N, 64)`` zero buffer + 64-wide
-    ``packbits``, giving ~8-11x at K<=32 and ~2x at K=64 (n=200k microbench).
-    The parallel twin auto-selects above ``_PARALLEL_MULTILABEL_THRESHOLD``
-    rows; tiny frames keep the serial njit (prange spawn ~40-80us not amortised).
+    Dispatches to a fused njit kernel (bit-identical to the numpy reference, verified across K in 16..64 incl. non-byte-aligned K and all-zero/-one rows): the njit
+    path skips the old ``(N, 64)`` zero buffer + 64-wide ``packbits``, giving ~8-11x at K<=32 and ~2x at K=64 (n=200k microbench). The parallel twin auto-selects
+    above ``_PARALLEL_MULTILABEL_THRESHOLD`` rows; tiny frames keep the serial njit (prange spawn ~40-80us not amortised).
     """
     if arr.shape[0] >= _PARALLEL_MULTILABEL_THRESHOLD:
         return np.asarray(_pack_for_bitmap_kernel_par(arr))
@@ -292,12 +265,10 @@ def _pack_for_bitmap(arr: np.ndarray) -> np.ndarray:
 
 
 def _coerce_multilabel_array(arr) -> np.ndarray:
-    """Validate every value is a genuine 0/1 (or boolean) indicator, then cast to contiguous uint8 (N, K).
-    Reshape (N,) -> (N, 1).
+    """Validate every value is a genuine 0/1 (or boolean) indicator, then cast to contiguous uint8 (N, K). Reshape (N,) -> (N, 1).
 
-    A NaN or out-of-{0,1} value (e.g. a raw class-index column passed by mistake) previously cast silently
-    into an in-range-but-wrong uint8 code (undefined-but-typically-0 on NaN, truncated on e.g. 2.7) instead
-    of raising, corrupting hamming/subset/jaccard/F1 results.
+    A NaN or out-of-{0,1} value (e.g. a raw class-index column passed by mistake) previously cast silently into an in-range-but-wrong uint8 code
+    (undefined-but-typically-0 on NaN, truncated on e.g. 2.7) instead of raising, corrupting hamming/subset/jaccard/F1 results.
     """
     a_in = np.asarray(arr)
     if a_in.dtype.kind in "iu":
@@ -306,7 +277,7 @@ def _coerce_multilabel_array(arr) -> np.ndarray:
             raise ValueError("multilabel array must contain only 0/1 indicator values.")
     elif a_in.dtype != np.bool_:
         a_float = a_in.astype(np.float64, copy=False)
-        if not np.isfinite(a_float).all():
+        if not all_finite(a_float):
             raise ValueError("multilabel array must not contain NaN/inf values.")
         if not ((a_float == 0.0) | (a_float == 1.0)).all():
             raise ValueError("multilabel array must contain only 0/1 indicator values.")
@@ -321,9 +292,8 @@ def _coerce_multilabel_array(arr) -> np.ndarray:
 def _validate_multilabel_pair(y_true, y_pred) -> tuple:
     """Coerce + validate y_true / y_pred shape match BEFORE calling numba.
 
-    Numba @njit kernels do not bounds-check inner loops; passing arrays
-    of mismatched second-dimension would silently read garbage memory.
-    Public wrappers MUST validate up-front.
+    Numba @njit kernels do not bounds-check inner loops; passing arrays of mismatched second-dimension would silently read garbage memory. Public wrappers MUST
+    validate up-front.
     """
     yt = _coerce_multilabel_array(y_true)
     yp = _coerce_multilabel_array(y_pred)
@@ -335,16 +305,14 @@ def _validate_multilabel_pair(y_true, y_pred) -> tuple:
 def hamming_loss(y_true: ArrayLike, y_pred: ArrayLike) -> float:
     """sklearn-compatible Hamming loss for multilabel targets.
 
-    Accepts (N,) binary or (N, K) multilabel. For N*K > 1M, auto-routes
-    to the parallel numba variant.
+    Accepts (N,) binary or (N, K) multilabel. For N*K > 1M, auto-routes to the parallel numba variant.
 
     Same return-value semantics as ``sklearn.metrics.hamming_loss``.
     """
     yt, yp = _validate_multilabel_pair(y_true, y_pred)
     if yt.shape[0] == 0 or yt.shape[1] == 0:
         return float("nan")  # no samples or no labels: the kernels would divide by N*K == 0; an empty slice has no score (audit 25-F43)
-    # Separately benchmarked/tuned element-count gate (N*K), not the row-count _PARALLEL_MULTILABEL_THRESHOLD
-    # subset_accuracy/jaccard_score_multilabel share below.
+    # Separately benchmarked/tuned element-count gate (N*K), not the row-count _PARALLEL_MULTILABEL_THRESHOLD subset_accuracy/jaccard_score_multilabel share below.
     if yt.shape[0] * yt.shape[1] > 1_000_000:
         return float(_fast_hamming_loss_par(yt, yp))
     return float(_fast_hamming_loss_seq(yt, yp))
@@ -353,10 +321,8 @@ def hamming_loss(y_true: ArrayLike, y_pred: ArrayLike) -> float:
 def subset_accuracy(y_true: ArrayLike, y_pred: ArrayLike) -> float:
     """Subset accuracy (a.k.a. exact-match) for multilabel targets.
 
-    Equivalent to ``sklearn.metrics.accuracy_score(y_true, y_pred)`` on
-    multilabel inputs (sklearn does row-wise all-equal under the hood).
-    Auto-dispatches to the parallel kernel above N=50k rows
-    (~5.6x speedup at 1M rows on an 8-thread runtime).
+    Equivalent to ``sklearn.metrics.accuracy_score(y_true, y_pred)`` on multilabel inputs (sklearn does row-wise all-equal under the hood). Auto-dispatches to the
+    parallel kernel above N=50k rows (~5.6x speedup at 1M rows on an 8-thread runtime).
     """
     yt, yp = _validate_multilabel_pair(y_true, y_pred)
     if yt.shape[0] == 0:
@@ -369,24 +335,18 @@ def subset_accuracy(y_true: ArrayLike, y_pred: ArrayLike) -> float:
 def jaccard_score_multilabel(y_true: ArrayLike, y_pred: ArrayLike, *, force_elementwise: bool = False) -> float:
     """Per-row averaged Jaccard score for multilabel targets.
 
-    Equivalent to ``sklearn.metrics.jaccard_score(y_true, y_pred, average='samples')``
-    with the well-defined choice of 1.0 for empty-union rows
-    (sklearn's default raises a ``DivisionWarning`` on those).
+    Equivalent to ``sklearn.metrics.jaccard_score(y_true, y_pred, average='samples')`` with the well-defined choice of 1.0 for empty-union rows (sklearn's default
+    raises a ``DivisionWarning`` on those).
 
-    Not the same axis or convention as ``_multilabel_extras.fast_multilabel_classification_metrics_block``'s
-    ``jaccard_macro``: this function averages PER-ROW (sklearn's ``average='samples'``, 1.0 for an empty-union
-    row -- both y_true and y_pred all-zero for that row); ``jaccard_macro`` averages PER-LABEL (``average='macro'``,
-    0.0 for a zero-support label -- a column with tp+fp+fn==0). Both conventions match their respective sklearn
-    call, they are simply different axes.
+    Not the same axis or convention as ``_multilabel_extras.fast_multilabel_classification_metrics_block``'s ``jaccard_macro``: this function averages PER-ROW
+    (sklearn's ``average='samples'``, 1.0 for an empty-union row -- both y_true and y_pred all-zero for that row); ``jaccard_macro`` averages PER-LABEL
+    (``average='macro'``, 0.0 for a zero-support label -- a column with tp+fp+fn==0). Both conventions match their respective sklearn call, they are simply
+    different axes.
 
     Performance: when ``K <= 64`` (the common case in multilabel tagging),
-    uses a bitmap-popcount fast path (~10-50x faster than the elementwise
-    loop) -- these are sequential because the per-row work is tiny on
-    bit-packed input. For elementwise mode (``force_elementwise=True``
-    or K>64), the parallel kernel kicks in above N=50k rows
-    (~6x speedup at 1M rows). Set ``force_elementwise=True`` to bypass
-    the bitmap path -- useful for benchmarks and verifying numerical
-    equivalence between the two paths.
+    uses a bitmap-popcount fast path (~10-50x faster than the elementwise loop) -- these are sequential because the per-row work is tiny on bit-packed input. For
+    elementwise mode (``force_elementwise=True`` or K>64), the parallel kernel kicks in above N=50k rows (~6x speedup at 1M rows). Set ``force_elementwise=True`` to
+    bypass the bitmap path -- useful for benchmarks and verifying numerical equivalence between the two paths.
     """
     yt, yp = _validate_multilabel_pair(y_true, y_pred)
     if yt.shape[0] == 0:

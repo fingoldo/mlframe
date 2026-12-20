@@ -32,25 +32,27 @@ def _reference(model, df):
     return xgb_ref64(model, X) if type(model).__module__.startswith("xgboost") else shap_ref(model, X)[0]
 
 
-def test_narrow_data_routes_to_shap(model_and_frame):
-    """Below the feature-count crossover the auto choice is the shap library."""
+def test_narrow_data_routes_to_custom_kernel(model_and_frame, monkeypatch):
+    """Auto picks our kernel for a supported model at any width (no feature-count crossover since e41d318e6): the numba kernel when the device kernel does not pay."""
     m, df = model_and_frame
-    assert df.shape[1] < spe._treeshap_numba_min_features()
-    assert spe._pick_backend(m, df, "auto") == "shap"
-
-
-def test_wide_data_routes_to_custom_kernel(model_and_frame, monkeypatch):
-    """At or above the crossover (and below the GPU row*column bar) the numba kernel is chosen."""
-    m, df = model_and_frame
-    monkeypatch.setattr(spe, "_treeshap_numba_min_features", lambda: df.shape[1])
+    monkeypatch.setattr(spe, "_treeshap_gpu_pays", lambda n_rows, trees: False)
     assert spe._pick_backend(m, df, "auto") == "treeshap_numba"
+
+
+def test_unsupported_family_routes_to_shap(model_and_frame):
+    """Auto answers with the shap library only for a model family we do not implement."""
+    from sklearn.ensemble import RandomForestRegressor
+
+    _, df = model_and_frame
+    rf = RandomForestRegressor(n_estimators=2, max_depth=2, random_state=0).fit(df.to_numpy(), np.arange(len(df)) % 3)
+    assert spe._pick_backend(rf, df, "auto") == "shap"
 
 
 @pytest.mark.skipif(not gpu_available(), reason="no CUDA device / cupy unavailable")
 def test_large_data_routes_to_gpu(model_and_frame, monkeypatch):
-    """Above 1e6 cells with a device present the GPU kernel is chosen."""
+    """With a device present and the device kernel paying for the size, the GPU kernel is chosen."""
     m, df = model_and_frame
-    monkeypatch.setattr(spe, "_treeshap_numba_min_features", lambda: 1)
+    monkeypatch.setattr(spe, "_treeshap_gpu_pays", lambda n_rows, trees: True)
     big = pd.DataFrame(np.zeros((1_000_000 // df.shape[1] + 1, df.shape[1]), dtype=np.float32))
     assert spe._pick_backend(m, big, "auto") == "treeshap_gpu"
 
@@ -66,7 +68,6 @@ def test_explicit_backends_are_honoured(model_and_frame):
 def test_every_cpu_route_equals_shap(model_and_frame, backend, monkeypatch):
     """Whichever CPU route runs, phi equals shap (xgboost: its float32 native path within 1e-5, float64 kernel within 1e-9) and base + sum(phi) is the margin."""
     m, df = model_and_frame
-    monkeypatch.setattr(spe, "_treeshap_numba_min_features", lambda: 1)
     phi, base = spe._shap_phi_and_base(m, df, backend=backend)
     is_xgb = type(m).__module__.startswith("xgboost")
     np.testing.assert_allclose(phi, _reference(m, df), rtol=0, atol=(1e-9 if backend != "shap" or not is_xgb else 1e-5))
@@ -108,7 +109,6 @@ def test_unsupported_model_falls_back_to_shap_even_when_forced():
 
 def test_declined_lightgbm_mode_gives_shap_values_under_auto(monkeypatch):
     """zero_as_missing LightGBM under auto routing is declined by the support check and answered by shap."""
-    monkeypatch.setattr(spe, "_treeshap_numba_min_features", lambda: 1)
     X, y = make_data()
     X[::3, 0] = 0.0
     m = fit_lgb(X, y, zero_as_missing=True)

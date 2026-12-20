@@ -15,28 +15,21 @@ logger = logging.getLogger(__name__)
 class _RingBuffer:
     """Fixed-capacity float64 FIFO ring buffer for the streaming-refit window.
 
-    The previous implementation appended new rows to a ``collections.deque`` of
-    boxed Python floats (``deque.extend(arr.tolist())``) and rebuilt the whole
-    window into a fresh ndarray (``np.asarray(deque)``) on EVERY ``update`` call
-    -- O(buffer_n) Python boxing + unboxing per call even when the cheap drift
-    z-check immediately short-circuits.
+    The previous implementation appended new rows to a ``collections.deque`` of boxed Python floats (``deque.extend(arr.tolist())``) and rebuilt the whole window
+    into a fresh ndarray (``np.asarray(deque)``) on EVERY ``update`` call -- O(buffer_n) Python boxing + unboxing per call even when the cheap drift z-check
+    immediately short-circuits.
 
-    Here the storage is a single preallocated ``np.empty(capacity)`` array plus a
-    head index and a live count, so an append copies only the NEW rows
-    (O(new_rows), fully vectorised, no per-element boxing). The drift check reads
-    a contiguous FIFO-ordered view materialised into a SECOND preallocated array
-    that is reused across calls rather than reallocated each time. Oldest-first
-    (FIFO) eviction at capacity matches the old ``deque(maxlen=...)`` semantics
-    exactly, including the over-long-batch case (a single append larger than the
-    capacity keeps only its last ``capacity`` rows).
+    Here the storage is a single preallocated ``np.empty(capacity)`` array plus a head index and a live count, so an append copies only the NEW rows (O(new_rows),
+    fully vectorised, no per-element boxing). The drift check reads a contiguous FIFO-ordered view materialised into a SECOND preallocated array that is reused
+    across calls rather than reallocated each time. Oldest-first (FIFO) eviction at capacity matches the old ``deque(maxlen=...)`` semantics exactly, including the
+    over-long-batch case (a single append larger than the capacity keeps only its last ``capacity`` rows).
     """
 
     __slots__ = ("_count", "_head", "_store", "_view", "capacity")
 
     def __init__(self, capacity: int) -> None:
         self.capacity = max(int(capacity), 1)
-        # Storage ring + a reusable contiguous-view scratch, both float64 so the
-        # drift check never has to allocate or up-cast.
+        # Storage ring + a reusable contiguous-view scratch, both float64 so the drift check never has to allocate or up-cast.
         self._store = np.empty(self.capacity, dtype=np.float64)
         self._view = np.empty(self.capacity, dtype=np.float64)
         self._head = 0  # index of the oldest live row within ``_store``
@@ -48,17 +41,15 @@ class _RingBuffer:
     def append(self, arr: np.ndarray) -> None:
         """Append new rows (FIFO), evicting oldest beyond ``capacity``.
 
-        Copies only the (clipped) incoming rows into the ring -- O(new_rows),
-        never O(buffer_n). An incoming batch longer than ``capacity`` keeps only
-        its trailing ``capacity`` rows, matching ``deque(maxlen=capacity)``.
+        Copies only the (clipped) incoming rows into the ring -- O(new_rows), never O(buffer_n). An incoming batch longer than ``capacity`` keeps only its trailing
+        ``capacity`` rows, matching ``deque(maxlen=capacity)``.
         """
         cap = self.capacity
         m = int(arr.size)
         if m == 0:
             return
         if m >= cap:
-            # The new batch alone overflows the window: keep only its tail and
-            # reset the ring so the contiguous view starts at index 0.
+            # The new batch alone overflows the window: keep only its tail and reset the ring so the contiguous view starts at index 0.
             self._store[:] = arr[m - cap :]
             self._head = 0
             self._count = cap
@@ -81,9 +72,8 @@ class _RingBuffer:
         """Return the live window in FIFO (oldest-first) order, contiguous.
 
         Materialises into the reused ``_view`` scratch (no per-call allocation):
-        when the live window does not wrap the ring this is a single slice copy;
-        when it wraps it is two slice copies. The result is a length-``count``
-        view of ``_view`` -- callers must treat it as read-only / transient.
+        when the live window does not wrap the ring this is a single slice copy; when it wraps it is two slice copies. The result is a length-``count`` view of
+        ``_view`` -- callers must treat it as read-only / transient.
         """
         cap = self.capacity
         n = self._count
@@ -101,12 +91,11 @@ class _RingBuffer:
 def _apply_drift_refit(self, info: dict, helper_alpha: float, helper_beta: float) -> tuple[float, float]:
     """Refit the spec on the live segment of the buffer the way ``fit`` would, and refresh everything ``fit`` derives from it.
 
-    The drift helper detects the break with closed-form OLS statistics and reports where the live regime starts
-    (``change_point``). The coefficients it returns are OLS, which is ``fit``'s own answer for ``linear_residual`` but not for
-    ``linear_residual_robust``: after a refit the robust spec silently served plain least-squares coefficients (beta 0.603
-    against the robust fit's 0.506 on the same rows). So the coefficients come from the transform's own ``fit`` on the live
-    segment, and the y-clip, the median, the base range and the T-clip are derived from that same segment - not from a buffer
-    that still holds the regime the refit exists to leave behind. Returns the ``(alpha, beta)`` now in force.
+    The drift helper detects the break with closed-form OLS statistics and reports where the live regime starts (``change_point``). The coefficients it returns are
+    OLS, which is ``fit``'s own answer for ``linear_residual`` but not for ``linear_residual_robust``: after a refit the robust spec silently served plain
+    least-squares coefficients (beta 0.603 against the robust fit's 0.506 on the same rows). So the coefficients come from the transform's own ``fit`` on the live
+    segment, and the y-clip, the median, the base range and the T-clip are derived from that same segment - not from a buffer that still holds the regime the refit
+    exists to leave behind. Returns the ``(alpha, beta)`` now in force.
     """
     from . import _soft_shrink, _y_train_clip_bounds
     from mlframe.training.composite.discovery.shared import t_train_envelope
@@ -165,19 +154,16 @@ def update(self, y_recent: Any, base_recent: Any) -> dict[str, Any]:
     """
     if not getattr(self, "online_refit_enabled", False):
         raise RuntimeError("CompositeTargetEstimator.update: online_refit_enabled is False. Set it to True in __init__ to enable streaming refit.")
-    # linear_residual_robust shares the {alpha, beta} param shape and the
-    # forward/inverse of linear_residual, so the closed-form streaming refit
-    # applies to it too (the streaming refit recomputes alpha/beta by OLS on
-    # the recent buffer -- the robust trim only matters at the initial fit).
+    # linear_residual_robust shares the {alpha, beta} param shape and the forward/inverse of linear_residual, so the closed-form streaming refit applies to it too
+    # (the streaming refit recomputes alpha/beta by OLS on the recent buffer -- the robust trim only matters at the initial fit).
     if self.transform_name not in ("linear_residual", "linear_residual_robust"):
         raise NotImplementedError(
             f"streaming alpha refit only supported for 'linear_residual'; got transform_name={self.transform_name!r}. Other transforms have transform-specific params (eps for ratio, mad_eff for logratio, per-bin medians for quantile_residual, etc.) that don't fit the closed-form alpha/beta refit pattern."
         )
     if not hasattr(self, "fitted_params_"):
         raise RuntimeError("CompositeTargetEstimator.update called before fit (no fitted_params_ to refit).")
-    # Lazy-init the preallocated ring buffers on first update. The trailing
-    # underscore marks runtime-only state that sklearn.clone() drops (cloned
-    # estimators start with an empty buffer).
+    # Lazy-init the preallocated ring buffers on first update. The trailing underscore marks runtime-only state that sklearn.clone() drops (cloned estimators start
+    # with an empty buffer).
     if not hasattr(self, "_buffer_y_"):
         self._buffer_y_ = _RingBuffer(int(self.online_refit_buffer_n))
         self._buffer_base_ = _RingBuffer(int(self.online_refit_buffer_n))
@@ -185,18 +171,15 @@ def update(self, y_recent: Any, base_recent: Any) -> dict[str, Any]:
     base_arr = np.asarray(base_recent, dtype=np.float64).reshape(-1)
     if y_arr.size != base_arr.size:
         raise ValueError(f"CompositeTargetEstimator.update: y_recent ({y_arr.size} rows) and base_recent ({base_arr.size} rows) must have equal length.")
-    # Append only the new rows (O(new_rows)); the heavy whole-buffer unboxing of
-    # the old deque path is gone -- the drift check reads a contiguous view.
+    # Append only the new rows (O(new_rows)); the heavy whole-buffer unboxing of the old deque path is gone -- the drift check reads a contiguous view.
     self._buffer_y_.append(y_arr)
     self._buffer_base_.append(base_arr)
     buffer_n = len(self._buffer_y_)
-    # Lazy import to break the composite_estimator <-> composite_streaming
-    # cycle (composite_streaming lazy-imports _linear_residual_fit from
-    # composite, which re-exports CompositeTargetEstimator from us).
+    # Lazy import to break the composite_estimator <-> composite_streaming cycle (composite_streaming lazy-imports _linear_residual_fit from composite, which
+    # re-exports CompositeTargetEstimator from us).
     from ..streaming import streaming_alpha_check_and_refit
-    # Run drift check; the helper handles the buffer-too-small case. The
-    # contiguous views are FIFO-ordered (oldest head, newest tail) so the
-    # change-point scan sees the dead regime first and the live regime last.
+    # Run drift check; the helper handles the buffer-too-small case. The contiguous views are FIFO-ordered (oldest head, newest tail) so the change-point scan sees
+    # the dead regime first and the live regime last.
     new_alpha, new_beta, info = streaming_alpha_check_and_refit(
         self._buffer_y_.contiguous(),
         self._buffer_base_.contiguous(),

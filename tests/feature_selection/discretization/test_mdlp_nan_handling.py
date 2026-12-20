@@ -1,26 +1,18 @@
-"""Wave 9.1 loop-iter-48 regression: ``mdlp_bin_edges`` MUST drop NaN
-inputs before processing and produce identical output across njit /
-python backends.
+"""Wave 9.1 loop-iter-48 regression: ``mdlp_bin_edges`` MUST drop NaN inputs before processing and produce identical output across njit / python backends.
 
 Pre-fix at ``supervised_binning.py:68-78``:
 - ``np.argsort(x)`` placed NaN at the tail (numpy convention).
-- The njit recursion then sliced ``x[best_idx+1:]`` and could include
-  the NaN tail, poisoning subsequent ``x[best_idx] + x[best_idx+1]``
-  midpoint computations.
-- Result: njit backend emitted literal NaN values into the ``splits``
-  list, producing ``edges = [-inf, ..., NaN, ..., +inf]`` - violating
-  the "edges are sorted" invariant downstream ``np.searchsorted``
-  relies on.
-- Python backend handled NaN differently, so the two backends DISAGREED
-  silently on NaN-bearing inputs - even though the docstring promises
-  identical semantics ("backend is a perf-only knob").
+- The njit recursion then sliced ``x[best_idx+1:]`` and could include the NaN tail, poisoning subsequent ``x[best_idx] + x[best_idx+1]`` midpoint computations.
+- Result: njit backend emitted literal NaN values into the ``splits`` list, producing ``edges = [-inf, ..., NaN, ..., +inf]`` - violating the "edges are sorted"
+  invariant downstream ``np.searchsorted`` relies on.
+- Python backend handled NaN differently, so the two backends DISAGREED silently on NaN-bearing inputs - even though the docstring promises identical semantics
+  ("backend is a perf-only knob").
 
 Severity: medium-high. Silent backend divergence on NaN-bearing input;
 downstream searchsorted indices arbitrary when edges contain NaN.
 
-Fix at supervised_binning.py:68: drop ``~np.isfinite(x)`` rows from
-both x and y at the function entry point (single source of truth).
-Empty-after-filter input returns the trivial ``[-inf, +inf]`` edges.
+Fix at supervised_binning.py:68: drop ``~np.isfinite(x)`` rows from both x and y at the function entry point (single source of truth). Empty-after-filter input
+returns the trivial ``[-inf, +inf]`` edges.
 """
 
 from __future__ import annotations
@@ -31,9 +23,7 @@ import pytest
 
 @pytest.mark.parametrize("seed", [0, 1, 3, 7, 42])
 def test_njit_and_python_backends_agree_on_nan_input(seed):
-    """The iter-48 contract: backends must agree on identical input
-    even when that input contains NaN.
-    """
+    """The iter-48 contract: backends must agree on identical input even when that input contains NaN."""
     from mlframe.feature_selection.filters.supervised_binning import mdlp_bin_edges
 
     rng = np.random.default_rng(int(seed))
@@ -49,9 +39,7 @@ def test_njit_and_python_backends_agree_on_nan_input(seed):
 
 @pytest.mark.parametrize("backend", ["njit", "python"])
 def test_no_nan_in_returned_edges(backend):
-    """Returned edges must NOT contain NaN regardless of input
-    NaN-density.
-    """
+    """Returned edges must NOT contain NaN regardless of input NaN-density."""
     from mlframe.feature_selection.filters.supervised_binning import mdlp_bin_edges
 
     rng = np.random.default_rng(0)
@@ -65,9 +53,7 @@ def test_no_nan_in_returned_edges(backend):
 
 @pytest.mark.parametrize("backend", ["njit", "python"])
 def test_edges_remain_sorted(backend):
-    """``edges`` must be monotonically non-decreasing - the
-    ``np.searchsorted`` invariant downstream relies on this.
-    """
+    """``edges`` must be monotonically non-decreasing - the ``np.searchsorted`` invariant downstream relies on this."""
     from mlframe.feature_selection.filters.supervised_binning import mdlp_bin_edges
 
     rng = np.random.default_rng(1)
@@ -80,9 +66,7 @@ def test_edges_remain_sorted(backend):
 
 
 def test_all_nan_input_returns_trivial_edges():
-    """Edge case: all-NaN input must return ``[-inf, +inf]`` (no
-    splits) instead of crashing or returning NaN-bearing edges.
-    """
+    """Edge case: all-NaN input must return ``[-inf, +inf]`` (no splits) instead of crashing or returning NaN-bearing edges."""
     from mlframe.feature_selection.filters.supervised_binning import mdlp_bin_edges
 
     x = np.full(50, np.nan)
@@ -105,10 +89,9 @@ def _y_only_nan_fixture(seed=0, n=2000, nan_stride=13):
 
 
 class TestB13NanInY:
-    """mrmr_audit_2026-07-20 B-13: mdlp_bin_edges (+ its two _mdlp_validated_split.py siblings) dropped
-    NaN rows from x explicitly, but never filtered NaN out of y before casting it to int64 -- a NaN-y
-    row silently became a platform-defined garbage class label (typically INT64_MIN) instead of being
-    dropped, polluting every entropy computation the split search relies on."""
+    """mrmr_audit_2026-07-20 B-13: mdlp_bin_edges (+ its two _mdlp_validated_split.py siblings) dropped NaN rows from x explicitly, but never filtered NaN out of y
+    before casting it to int64 -- a NaN-y row silently became a platform-defined garbage class label (typically INT64_MIN) instead of being dropped, polluting every
+    entropy computation the split search relies on."""
 
     def test_mdlp_bin_edges_nan_y_matches_caller_predropped(self):
         """Passing NaN-bearing y directly must give the IDENTICAL result to a caller who pre-drops the

@@ -1,10 +1,8 @@
 """Regression: multiclass / multi-target ``coef_`` must aggregate across the
 class axis, not collapse to the last class row.
 
-Pre-fix ``_feature_importances`` did ``coef[-1, :]`` for any 2-D ``coef_``,
-silently discarding every class but the last -- so a feature that drove an
-early class looked unimportant. Binary models (``coef_`` shape ``(1, n)``)
-keep their single signed row.
+Pre-fix ``_feature_importances`` did ``coef[-1, :]`` for any 2-D ``coef_``, silently discarding every class but the last -- so a feature that drove an early
+class looked unimportant. Binary models (``coef_`` shape ``(1, n)``) keep their single signed row.
 """
 
 from __future__ import annotations
@@ -32,9 +30,8 @@ def test_multiclass_coef_aggregates_across_classes():
     fi = np.asarray(fi, dtype=np.float64)
 
     # Aggregated FI is non-negative (|coef| collapse) and ranks BOTH driving
-    # features above the two noise features. Pre-fix (coef[-1,:]) returned the
-    # signed last-class row where f0 was negative and f1 dominated alone, so
-    # f0 was NOT above both noise features by magnitude.
+    # features above the two noise features. Pre-fix (coef[-1,:]) returned the signed last-class row where f0 was negative and f1 dominated alone, so f0 was NOT above
+    # both noise features by magnitude.
     assert np.all(fi >= 0.0), "aggregated multiclass FI must be non-negative"
     assert fi[0] > fi[2] and fi[0] > fi[3], "f0 (drives class 1) must beat noise"
     assert fi[1] > fi[2] and fi[1] > fi[3], "f1 (drives class 2) must beat noise"

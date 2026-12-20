@@ -125,11 +125,8 @@ def test_exclusivity_text_embedding_overlap():
 
 
 def test_exclusivity_accepts_none_args():
-    """Regression sensor: validator used to crash with
-    ``TypeError: 'NoneType' object is not iterable`` when any of its
-    three arguments was ``None``. Callers pass None for feature-type
-    lists that were skipped (e.g. a model without categorical support
-    passed None instead of []).
+    """Regression sensor: validator used to crash with ``TypeError: 'NoneType' object is not iterable`` when any of its three arguments was ``None``. Callers pass None
+    for feature-type lists that were skipped (e.g. a model without categorical support passed None instead of []).
     """
     assert _validate_feature_type_exclusivity(None, None, None) is None
     assert _validate_feature_type_exclusivity(None, [], ["a"]) is None
@@ -145,9 +142,7 @@ def test_exclusivity_accepts_none_args():
 
 
 def test_exclusivity_none_still_catches_real_overlap():
-    """None args must not silence a real overlap — if one list is None
-    and the other two still overlap, the validator must still raise.
-    """
+    """None args must not silence a real overlap — if one list is None and the other two still overlap, the validator must still raise."""
     with pytest.raises(ValueError, match="text_features and cat_features"):
         _validate_feature_type_exclusivity(["a"], None, ["a"])
 
@@ -182,12 +177,9 @@ def test_auto_detect_pandas_high_cardinality_text():
 
 
 def test_auto_detect_pandas_promotes_high_card_cat_to_text():
-    """A column in cat_features with cardinality above the threshold is
-    promoted to text_features. Contract change 2026-04-19: the function
-    no longer mutates ``cat_features``; the caller does the filtering via
-    set-difference (see ``effective_cat_features`` in the suite). Previous
-    in-place mutation was dead code (caller already filtered) but a latent
-    trap for future reuse of a shared list.
+    """A column in cat_features with cardinality above the threshold is promoted to text_features. Contract change 2026-04-19: the function no longer mutates
+    ``cat_features``; the caller does the filtering via set-difference (see ``effective_cat_features`` in the suite). Previous in-place mutation was dead code
+    (caller already filtered) but a latent trap for future reuse of a shared list.
     """
     cfg = FeatureTypesConfig(auto_detect_feature_types=True, cat_text_cardinality_threshold=2)
     df = pd.DataFrame({"c": [f"v_{i}" for i in range(20)]})
@@ -199,8 +191,7 @@ def test_auto_detect_pandas_promotes_high_card_cat_to_text():
 
 
 def test_auto_detect_pandas_keeps_low_card_cat():
-    """A column in cat_features with cardinality BELOW the threshold stays
-    in cat (is not promoted)."""
+    """A column in cat_features with cardinality BELOW the threshold stays in cat (is not promoted)."""
     cfg = FeatureTypesConfig(auto_detect_feature_types=True, cat_text_cardinality_threshold=100)
     df = pd.DataFrame({"c": ["red", "green", "blue"] * 10})  # n_unique = 3
     cat_features = ["c"]
@@ -218,9 +209,7 @@ def test_auto_detect_pandas_keeps_low_card_cat():
     ],
 )
 def test_auto_detect_threshold_boundary(n_unique, threshold, expected_promoted):
-    """Exercises the promotion threshold boundary. Catches off-by-one
-    regressions (>= vs >) and accidental strict-vs-non-strict flips.
-    """
+    """Exercises the promotion threshold boundary. Catches off-by-one regressions (>= vs >) and accidental strict-vs-non-strict flips."""
     cfg = FeatureTypesConfig(auto_detect_feature_types=True, cat_text_cardinality_threshold=threshold)
     df = pd.DataFrame({"c": [f"v_{i:04d}" for i in range(n_unique)]})
     cat_features = ["c"]
@@ -234,12 +223,9 @@ def test_auto_detect_threshold_boundary(n_unique, threshold, expected_promoted):
 
 
 def test_auto_detect_does_not_mutate_cat_features_across_calls():
-    """Sensor for repeat-call state leak: calling the function twice with
-    the same list as input must produce identical results on the second call.
-    Pre-fix, the first call mutated ``cat_features`` (removing the promoted
-    column), so the second call saw an empty cat list and silently skipped
-    promotion tracking — producing a different ``promoted`` log message
-    and potentially different downstream behavior.
+    """Sensor for repeat-call state leak: calling the function twice with the same list as input must produce identical results on the second call. Pre-fix, the first
+    call mutated ``cat_features`` (removing the promoted column), so the second call saw an empty cat list and silently skipped promotion tracking — producing a
+    different ``promoted`` log message and potentially different downstream behavior.
     """
     cfg = FeatureTypesConfig(auto_detect_feature_types=True, cat_text_cardinality_threshold=5)
     df = pd.DataFrame({"c": [f"v_{i}" for i in range(20)], "low": ["a", "b"] * 10})
@@ -256,32 +242,23 @@ def test_auto_detect_does_not_mutate_cat_features_across_calls():
 
 
 def test_auto_detect_user_text_wins_over_promotion():
-    """When the user explicitly listed a column in text_features, no
-    promotion logic runs — the user's decision is authoritative.
-    """
+    """When the user explicitly listed a column in text_features, no promotion logic runs — the user's decision is authoritative."""
     cfg = FeatureTypesConfig(auto_detect_feature_types=True, cat_text_cardinality_threshold=2, text_features=["c"])
     df = pd.DataFrame({"c": [f"v_{i}" for i in range(20)]})
     cat_features = ["c"]
     t, _, _ = _auto_detect_feature_types(df, cfg, cat_features=cat_features)
-    # The column is in text_features regardless (user declared it so), and
-    # must also NOT be in cat_features — user's text declaration takes
-    # precedence over a pipeline-derived cat classification.
+    # The column is in text_features regardless (user declared it so), and must also NOT be in cat_features — user's text declaration takes precedence over a
+    # pipeline-derived cat classification.
     assert "c" in t
-    # cat_features is only mutated by the `promoted` loop, which populates
-    # from cardinality scan. User-pre-declared text cols skip the scan via
-    # `already_assigned`, so they never enter `promoted`. Current
-    # implementation therefore leaves cat_features unchanged — document
-    # that fact so a future refactor that silently auto-removes user-text
-    # cols would trip this test.
+    # cat_features is only mutated by the `promoted` loop, which populates from cardinality scan. User-pre-declared text cols skip the scan via `already_assigned`, so
+    # they never enter `promoted`. Current implementation therefore leaves cat_features unchanged — document that fact so a future refactor that silently auto-removes
+    # user-text cols would trip this test.
     assert "c" in cat_features
 
 
 def test_auto_detect_polars_categorical_promoted_by_cardinality():
-    """Polars ``pl.Categorical`` columns with high cardinality must be
-    promoted to text_features. Production case: ``skills_text`` came in
-    from raw data as ``pl.Categorical`` with 80k+ unique values; before
-    the 2026-04-19 fix it stayed in cat_features and CatBoost wasted
-    gigabytes on nominal encoding.
+    """Polars ``pl.Categorical`` columns with high cardinality must be promoted to text_features. Production case: ``skills_text`` came in from raw data as
+    ``pl.Categorical`` with 80k+ unique values; before the 2026-04-19 fix it stayed in cat_features and CatBoost wasted gigabytes on nominal encoding.
     """
     cfg = FeatureTypesConfig(auto_detect_feature_types=True, cat_text_cardinality_threshold=10)
     df = pl.DataFrame(
@@ -297,15 +274,12 @@ def test_auto_detect_polars_categorical_promoted_by_cardinality():
 
 
 def test_auto_detect_polars_enum_never_promoted_regardless_of_cardinality():
-    """``pl.Enum`` is a CLOSED, already-encoded nominal categorical (its category set is fixed at
-    schema time), so it must stay nominal unconditionally, never promoted to text_features no matter
-    how high its cardinality is -- superseding the original 2026-04-19 fix this test used to pin
-    (which promoted high-cardinality Enum columns to text_features). That promotion turned out to leak
-    the column's physical integer code (not the decoded string label) into CatBoost's text-feature Pool
-    construction, which then raised "text_features must have string type", caught live via a fuzz
-    combo with a high-cardinality polars Enum column. ``_auto_detect_feature_types`` (see its
-    ``is_enum`` branch in ``_misc_helpers.py``) now routes every Enum column to
-    ``honored_user_dtype_cols`` unconditionally, before the cardinality check ever runs.
+    """``pl.Enum`` is a CLOSED, already-encoded nominal categorical (its category set is fixed at schema time), so it must stay nominal unconditionally, never promoted
+    to text_features no matter how high its cardinality is -- superseding the original 2026-04-19 fix this test used to pin (which promoted high-cardinality Enum
+    columns to text_features). That promotion turned out to leak the column's physical integer code (not the decoded string label) into CatBoost's text-feature Pool
+    construction, which then raised "text_features must have string type", caught live via a fuzz combo with a high-cardinality polars Enum column.
+    ``_auto_detect_feature_types`` (see its ``is_enum`` branch in ``_misc_helpers.py``) now routes every Enum column to ``honored_user_dtype_cols`` unconditionally,
+    before the cardinality check ever runs.
     """
     enum_t = pl.Enum([f"v_{i:03d}" for i in range(50)])
     df = pl.DataFrame(
@@ -322,10 +296,8 @@ def test_auto_detect_polars_enum_never_promoted_regardless_of_cardinality():
 
 
 def test_auto_detect_accepts_cat_features_none():
-    """Regression sensor: callers sometimes pass ``cat_features=None``
-    (e.g. when a model declared no categoricals). The function must
-    treat that as an empty list, not crash with
-    ``TypeError: argument of type 'NoneType' is not iterable``.
+    """Regression sensor: callers sometimes pass ``cat_features=None`` (e.g. when a model declared no categoricals). The function must treat that as an empty list, not
+    crash with ``TypeError: argument of type 'NoneType' is not iterable``.
     """
     df = pl.DataFrame({"s": [f"v_{i}" for i in range(10)]})
     cfg = FeatureTypesConfig(auto_detect_feature_types=True, cat_text_cardinality_threshold=3)

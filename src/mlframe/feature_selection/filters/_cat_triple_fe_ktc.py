@@ -1,5 +1,6 @@
 """Kernel-tuning entry of the three-way interaction information ``II3(a, b, c; y)`` of ``_cat_triple_fe`` from dense codes: host numpy against the device twin, swept in every
-placement. Both sides return a one-element array; the key is the row count. ``ii3_codes_auto`` replaces the seven-term host sum; ``ii3_device_or_none`` serves the memoised beam scorer."""
+placement. Both sides return a one-element array; the key is the row count. ``ii3_codes_auto`` replaces the seven-term host sum; ``ii3_device_or_none`` serves the memoised beam scorer.
+"""
 
 from __future__ import annotations
 

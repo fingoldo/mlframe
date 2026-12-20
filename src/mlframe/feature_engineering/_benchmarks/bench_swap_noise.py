@@ -1,5 +1,4 @@
-"""cProfile harness for ``feature_engineering.transformer.swap_noise.swap_noise_augment``, including the
-per-column ``column_swap_probs`` opt-in path.
+"""cProfile harness for ``feature_engineering.transformer.swap_noise.swap_noise_augment``, including the per-column ``column_swap_probs`` opt-in path.
 
 Run: ``python -m mlframe.feature_engineering._benchmarks.bench_swap_noise``
 """

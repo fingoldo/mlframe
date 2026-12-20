@@ -1,6 +1,5 @@
-"""Coverage for signal._pelt_l2_njit.pelt_l2, previously untested (only the module's own docstring
-claim -- 13x faster than ruptures.Pelt(model="l2") with bit-identical breakpoints -- existed
-unverified by any test)."""
+"""Coverage for signal._pelt_l2_njit.pelt_l2, previously untested (only the module's own docstring claim -- 13x faster than ruptures.Pelt(model="l2") with
+bit-identical breakpoints -- existed unverified by any test)."""
 
 from __future__ import annotations
 

@@ -1,9 +1,8 @@
 """Budget-matched quality A/B: fe_optimizer 'cma_batch' (current default) vs 'numba_kernel' (njit).
 
-Hard synthetic pairs where trivial unary/binary features cannot capture the signal (the exact regime
-the polynomial optimiser exists for), multi-seed. Metric: achieved raw MI of the best engineered
-feature per (case, seed). Parity bar (accurate-default-first): numba_kernel median MI >= cma_batch
-median MI - 2% slack per case.
+Hard synthetic pairs where trivial unary/binary features cannot capture the signal (the exact regime the polynomial optimiser exists for), multi-seed. Metric:
+achieved raw MI of the best engineered feature per (case, seed). Parity bar (accurate-default-first): numba_kernel median MI >= cma_batch median MI - 2% slack
+per case.
 
 MEASURED (2026-07-15, 22-core dev box, budget 5 seeds x 5 restarts x 100 trials, n=20k):
   cma_batch    wall=246.9s cpu=89%  cubic_inner=0.4813  cheb_mix=0.3913   <- current default, confirmed best
@@ -12,10 +11,9 @@ MEASURED (2026-07-15, 22-core dev box, budget 5 seeds x 5 restarts x 100 trials,
   optuna       wall=402.4s cpu=91%  cubic_inner=0.4813  cheb_mix=0.3913   <- 1.6x slower, same quality
   numba_kernel wall=353.9s cpu=67%  cubic_inner=0.0000  cheb_mix=0.3913   <- QUALITY FAIL + slower; default flip REJECTED
 
-numba_kernel returns None on the cubic-inner case (its best never clears the 1.01x baseline-uplift
-gate) while every other variant recovers mi=0.4813 from the same warm seeds -- reproducer in
-_numba_polynom_optimizer.py's module docstring. bilinear_xor is non-discriminative as constructed
-(trivial baseline captures it; all variants 0.0).
+numba_kernel returns None on the cubic-inner case (its best never clears the 1.01x baseline-uplift gate) while every other variant recovers mi=0.4813 from the
+same warm seeds -- reproducer in _numba_polynom_optimizer.py's module docstring. bilinear_xor is non-discriminative as constructed (trivial baseline captures
+it; all variants 0.0).
 """
 from typing import Any
 import logging

@@ -1,11 +1,9 @@
 """Drift tracker: the ``_USER_DEFERRED_*`` / ``_GRANDFATHERED`` whitelists in this directory may not grow.
 
-Every meta-test that tolerates known debt keeps it in a named collection. A deferred item costs nothing to add and
-a real cleanup costs effort, so left alone the collections only grow. ``py_ci_shared.deferred_drift`` counts their
-entries with ``py_ci_shared.meta_test_utils.count_user_deferred_entries`` and compares with
-``_debt_baseline.json``: a new or grown list fails, and so does a list that SHRANK or vanished until the baseline
-follows it down. The local copy this replaced only reported a shrink on stderr, which left the old, higher count as
-headroom for the list to grow back into.
+Every meta-test that tolerates known debt keeps it in a named collection. A deferred item costs nothing to add and a real cleanup costs effort, so left alone
+the collections only grow. ``py_ci_shared.deferred_drift`` counts their entries with ``py_ci_shared.meta_test_utils.count_user_deferred_entries`` and compares
+with ``_debt_baseline.json``: a new or grown list fails, and so does a list that SHRANK or vanished until the baseline follows it down. The local copy this
+replaced only reported a shrink on stderr, which left the old, higher count as headroom for the list to grow back into.
 
 Refresh after an intentional change::
 

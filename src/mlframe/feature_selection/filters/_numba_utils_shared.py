@@ -60,19 +60,15 @@ _FAC_ARRAY_CAP = 16_000_000
 def _factorize_dense_njit(joint: np.ndarray) -> tuple:
     """Factorize an int64 array to dense first-seen ids in one O(n) pass.
 
-    Replaces ``np.unique(joint, return_inverse=True)``'s O(n log n) sort. The
-    per-fold joint is bounded (``old_dense(0..mult-1) + c*mult``), so when the
-    max id keeps the ``seen`` buffer small we use a direct-array counting pass
-    (array indexing, no hashing - ~10x over the typed.Dict form, ~17x over
-    np.unique on the common low-cardinality group/cat joints). A typed.Dict
-    fallback guards the rare cartesian-blow-up (high-card col x large running
-    class count) so the lookup buffer never explodes.
+    Replaces ``np.unique(joint, return_inverse=True)``'s O(n log n) sort. The per-fold joint is bounded (``old_dense(0..mult-1) + c*mult``), so when the max id
+    keeps the ``seen`` buffer small we use a direct-array counting pass (array indexing, no hashing - ~10x over the typed.Dict form, ~17x over np.unique on the
+    common low-cardinality group/cat joints). A typed.Dict fallback guards the rare cartesian-blow-up (high-card col x large running class count) so the lookup
+    buffer never explodes.
 
     Ids are assigned FIRST-SEEN, not sorted - semantically equivalent for every
     consumer: the joint feeds only plug-in entropy (count-based, label-
-    permutation-invariant) and further renumbering, and the next
-    ``joint + c*mult`` step is a bijection regardless of the 0..k-1 permutation.
-    nclasses + the induced partition are identical to the numpy form (verified).
+    permutation-invariant) and further renumbering, and the next ``joint + c*mult`` step is a bijection regardless of the 0..k-1 permutation. nclasses + the induced
+    partition are identical to the numpy form (verified).
     """
     n = joint.size
     if n == 0:
@@ -295,3 +291,21 @@ def _member_pct_ranks_njit(order: np.ndarray, sv: np.ndarray, ranks: np.ndarray)
         for k in range(i, j):
             ranks[order[k]] = r
         i = j
+
+
+@njit(cache=True, parallel=True, nogil=True)
+def _occupied_bins(cols: np.ndarray, n_x: np.ndarray) -> np.ndarray:
+    """Number of distinct codes present in every row of ``cols`` (k x n integer codes)."""
+    k = cols.shape[0]
+    n = cols.shape[1]
+    out = np.zeros(k, dtype=np.int64)
+    for j in prange(k):
+        seen = np.zeros(n_x[j], dtype=np.bool_)
+        c = 0
+        for i in range(n):
+            v = cols[j, i]
+            if not seen[v]:
+                seen[v] = True
+                c += 1
+        out[j] = c
+    return out

@@ -1,7 +1,6 @@
 """Regression: multiclass reporting must treat class labels by POSITION.
 
-Multiclass targets are not label-encoded to 0..K-1 anywhere in mlframe, so the
-raw labels reaching the reporting layer may be e.g. [1, 2, 3] or [10, 20, 30].
+Multiclass targets are not label-encoded to 0..K-1 anywhere in mlframe, so the raw labels reaching the reporting layer may be e.g. [1, 2, 3] or [10, 20, 30].
 
 #2  reporting/charts/multiclass.py: every panel builder indexes a K-sized
     structure positionally (``matrix[int(t)]``, ``y_true == k``,
@@ -47,9 +46,8 @@ def test_compose_multiclass_figure_handles_non_contiguous_labels():
 
 
 def test_compose_multiclass_figure_handles_string_and_unseen_labels():
-    """Vectorized label->position remap (argsort + searchsorted) must handle string
-    classes and unseen labels (-> -1, excluded) exactly like the dict.get listcomp
-    it replaced. Guards the large-n optimization on its non-integer / unseen edges."""
+    """Vectorized label->position remap (argsort + searchsorted) must handle string classes and unseen labels (-> -1, excluded) exactly like the dict.get listcomp it
+    replaced. Guards the large-n optimization on its non-integer / unseen edges."""
     from mlframe.reporting.charts.multiclass import compose_multiclass_figure
 
     classes = ["low", "med", "high"]  # non-numeric, non-sorted display labels
@@ -68,8 +66,7 @@ def test_compose_multiclass_figure_handles_string_and_unseen_labels():
     mats = [p for row in fig.panels for p in row if p is not None and hasattr(p, "matrix")]
     assert mats, "confusion heatmap panel missing"
     conf = np.asarray(mats[0].matrix)
-    # The 5 seen rows are perfectly predicted at their class position; the unseen
-    # sample is dropped, so every populated class row is the identity.
+    # The 5 seen rows are perfectly predicted at their class position; the unseen sample is dropped, so every populated class row is the identity.
     assert np.allclose(np.diag(conf), 1.0), f"confusion diagonal not all 1.0: {np.diag(conf)}"
 
 
@@ -100,9 +97,8 @@ def test_weighted_metric_supports_use_class_label_not_enumerate_index():
         verbose=False,
     )
 
-    # Correct support-weighted recall = (1.0*60 + 0*30 + 0*10)/100 = 0.6.
-    # Pre-fix the class-1 block (enumerate position 0) got support
-    # count(targets==0)=0 -> dropped -> weighted_recall collapsed to 0.0.
+    # Correct support-weighted recall = (1.0*60 + 0*30 + 0*10)/100 = 0.6. Pre-fix the class-1 block (enumerate position 0) got support count(targets==0)=0 -> dropped
+    # -> weighted_recall collapsed to 0.0.
     assert "weighted_recall" in metrics, f"weighted_recall absent; keys={sorted(metrics)}"
     assert abs(float(metrics["weighted_recall"]) - 0.6) < 0.05, f"weighted_recall={metrics['weighted_recall']} (correct=0.6, pre-fix buggy=0.0)"
 
@@ -110,11 +106,10 @@ def test_weighted_metric_supports_use_class_label_not_enumerate_index():
 def test_multiclass_ice_metric_auto_maps_non_0_indexed_integer_labels():
     """compute_probabilistic_multiclass_error with non-0-indexed integer labels and labels=None.
 
-    The ICE scorer (training/_helpers_training_configs.integral_calibration_error) wraps this with labels=None, so a
-    multiclass target labelled [1,2,3] reaches it raw. Pre-fix every per-class indicator was ``y_true == column_index``
-    (column 0 vs label 0 -> empty), collapsing ICE to a no-skill ~+1.8 instead of the correct ~-0.17 for well-separated
-    probs -- silently corrupting model selection AND the report TOTAL INTEGRAL ERROR. The auto-map now mirrors an
-    explicit labels=[1,2,3] and the 0-indexed equivalent bit-for-bit.
+    The ICE scorer (training/_helpers_training_configs.integral_calibration_error) wraps this with labels=None, so a multiclass target labelled [1,2,3] reaches it
+    raw. Pre-fix every per-class indicator was ``y_true == column_index`` (column 0 vs label 0 -> empty), collapsing ICE to a no-skill ~+1.8 instead of the correct
+    ~-0.17 for well-separated probs -- silently corrupting model selection AND the report TOTAL INTEGRAL ERROR. The auto-map now mirrors an explicit labels=[1,2,3]
+    and the 0-indexed equivalent bit-for-bit.
     """
     from mlframe.metrics.core import compute_probabilistic_multiclass_error
 
@@ -152,8 +147,7 @@ def test_dummy_baselines_non_0_indexed_integer_multiclass_labels():
         column -> the prior/most_frequent/uniform prob matrices come out (N, K+1) not (N, K).
       * the metrics table calls ``log_loss(y, p, labels=np.arange(K))``; raw label 3 is absent from
         {0,1,2} so sklearn raises -> every classification metric becomes NaN -> the whole table fails.
-    The dispatch now searchsorts the labels to positions 0..K-1, so the prob matrices are (N, K) and
-    at least one baseline reports a finite log_loss.
+    The dispatch now searchsorts the labels to positions 0..K-1, so the prob matrices are (N, K) and at least one baseline reports a finite log_loss.
     """
     from mlframe.training.baselines import compute_dummy_baselines
     from mlframe.training.configs import DummyBaselinesConfig
@@ -181,8 +175,7 @@ def test_dummy_baselines_non_0_indexed_integer_multiclass_labels():
         config=DummyBaselinesConfig(),
     )
     assert rep.extras.get("n_classes") == 3
-    # At least one baseline must have a finite val_log_loss: pre-fix every row was NaN
-    # (log_loss labels=arange(3) rejects label 3) -> the table is all-failed.
+    # At least one baseline must have a finite val_log_loss: pre-fix every row was NaN (log_loss labels=arange(3) rejects label 3) -> the table is all-failed.
     tbl = rep.table
     finite_ll = tbl["val_log_loss"].apply(lambda v: np.isfinite(v) if v is not None else False)
     assert bool(finite_ll.any()), f"no baseline produced a finite val_log_loss for non-0-indexed labels; table=\n{tbl}"
@@ -193,10 +186,9 @@ def test_dummy_baselines_non_0_indexed_integer_multiclass_labels():
 def test_classification_report_no_phantom_class_for_non_0_indexed_labels(caplog):
     """The printed classification_report table must carry exactly K rows (in label order) with the correct macro avg.
 
-    Pre-fix the report inferred ``nclasses = max(label) + 1`` and called the njit table with raw labels, so labels
-    [1,2,3] produced a 4-row table with a phantom 0-support class-0 row. That phantom row is averaged into ``macro avg``
-    (the per-class mean), dragging it BELOW sklearn's: fast macro-precision 0.67 vs sklearn 0.89 on the fixture below.
-    The remap to positions 0..K-1 against ``classes`` removes the phantom row and matches sklearn.
+    Pre-fix the report inferred ``nclasses = max(label) + 1`` and called the njit table with raw labels, so labels [1,2,3] produced a 4-row table with a phantom
+    0-support class-0 row. That phantom row is averaged into ``macro avg`` (the per-class mean), dragging it BELOW sklearn's: fast macro-precision 0.67 vs sklearn
+    0.89 on the fixture below. The remap to positions 0..K-1 against ``classes`` removes the phantom row and matches sklearn.
     """
     import logging
 
@@ -211,9 +203,8 @@ def test_classification_report_no_phantom_class_for_non_0_indexed_labels(caplog)
     for i, p in enumerate(preds):
         probs[i, pos[p]] = 1.0
 
-    # _reporting_probabilistic.py binds its module logger to `_reporting_mod.__name__` (an aliased
-    # import of `._reporting`), not its own module name -- listen on the logger production code
-    # actually uses, or `caplog` never observes the info-level report block at all.
+    # _reporting_probabilistic.py binds its module logger to `_reporting_mod.__name__` (an aliased import of `._reporting`), not its own module name -- listen on the
+    # logger production code actually uses, or `caplog` never observes the info-level report block at all.
     logger_name = "mlframe.training.reporting._reporting"
     with caplog.at_level(logging.INFO, logger=logger_name):
         report_probabilistic_model_perf(

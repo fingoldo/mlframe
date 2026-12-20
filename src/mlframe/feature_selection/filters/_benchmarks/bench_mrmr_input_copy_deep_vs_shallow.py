@@ -1,15 +1,12 @@
 """A/B bench for MRMR's fit-entry pandas input-isolation copy (perf audit, 2026-07-17).
 
 RESOLVED: ``X.copy(deep=False)`` unconditionally (regardless of pandas' Copy-on-Write setting) is
-correctness-equivalent to the prior CoW-gated ``deep=True`` fallback -- verified both by code audit (every
-internal mutation site only ever ADDS a new column key: ``targ_*`` injection at fit entry, FE-stage
-``X[name] = ...`` / ``pd.concat`` rebinds / hinge / cat-FE generators -- none overwrites an EXISTING
-column's cell values in place) and empirically (forced CoW-off, full fe/ + input-mutation-isolation test
-suite green). Eliminating the O(n*p) deep-copy branch is a real, non-negligible win on pandas < 3.0 with
-CoW off (pandas' own default for most installed 2.x versions), which is the COMMON case, not an edge case.
+correctness-equivalent to the prior CoW-gated ``deep=True`` fallback -- verified both by code audit (every internal mutation site only ever ADDS a new column
+key: ``targ_*`` injection at fit entry, FE-stage ``X[name] = ...`` / ``pd.concat`` rebinds / hinge / cat-FE generators -- none overwrites an EXISTING column's
+cell values in place) and empirically (forced CoW-off, full fe/ + input-mutation-isolation test suite green). Eliminating the O(n*p) deep-copy branch is a real,
+non-negligible win on pandas < 3.0 with CoW off (pandas' own default for most installed 2.x versions), which is the COMMON case, not an edge case.
 
-Numbers below (median of 7 warm runs, this dev box, pandas 2.3.3, CoW OFF -- i.e. the pre-fix ``deep=True``
-branch was active):
+Numbers below (median of 7 warm runs, this dev box, pandas 2.3.3, CoW OFF -- i.e. the pre-fix ``deep=True`` branch was active):
 
     n         p      deep=True copy (ms)   deep=False copy (ms)   speedup
     5_000     100             2.121                0.010            202x
@@ -17,13 +14,11 @@ branch was active):
     100_000   500           861.759                0.010          89766x
     500_000   1000        10103.415                0.011         935502x
 
-The deep-copy cost scales linearly in n*p (as expected for a real memcpy of every cell, and apparently with
-a worse-than-linear constant on this box once the frame exceeds cache size); the shallow copy is a
-near-constant ~0.01-0.015 ms (BlockManager/Index object construction only, no cell data touched) across the
-whole range. At the project's stated 100GB-class-frame target this is the difference between a multi-second
-deep copy on EVERY fit and an unmeasurable one. ``verify_correctness_under_forced_cow_off()`` below confirms
-the actual safety property this speedup depends on: the caller's original frame is untouched after a real
-FE-heavy fit with CoW forced off.
+The deep-copy cost scales linearly in n*p (as expected for a real memcpy of every cell, and apparently with a worse-than-linear constant on this box once the
+frame exceeds cache size); the shallow copy is a near-constant ~0.01-0.015 ms (BlockManager/Index object construction only, no cell data touched) across the
+whole range. At the project's stated 100GB-class-frame target this is the difference between a multi-second deep copy on EVERY fit and an unmeasurable one.
+``verify_correctness_under_forced_cow_off()`` below confirms the actual safety property this speedup depends on: the caller's original frame is untouched after
+a real FE-heavy fit with CoW forced off.
 
 Run:  python path/to/_benchmarks/bench_mrmr_input_copy_deep_vs_shallow.py
 """
@@ -66,9 +61,8 @@ def main() -> None:
 
 
 def verify_correctness_under_forced_cow_off() -> None:
-    """Empirical correctness gate: fit an FE-heavy MRMR with CoW forced off and confirm the caller's
-    original frame is byte-identical (columns, values, dtypes) after fit -- the actual safety property
-    this bench's speed claim depends on, not just a timing number."""
+    """Empirical correctness gate: fit an FE-heavy MRMR with CoW forced off and confirm the caller's original frame is byte-identical (columns, values, dtypes) after
+    fit -- the actual safety property this bench's speed claim depends on, not just a timing number."""
     pd.set_option("mode.copy_on_write", False)
     from mlframe.feature_selection.filters import MRMR
 

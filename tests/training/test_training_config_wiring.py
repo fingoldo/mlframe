@@ -1,7 +1,6 @@
-"""Regression test for the ``TrainingConfig`` sub-config wiring bug: ``TrainingConfig.linear_config`` /
-``.behavior`` were declared but never consumed by ``train_mlframe_models_suite`` -- any value the user
-populated on them was silently discarded (audit-2026-04-28 sweep failure mode, ``test_subconfig_wiring_parity``).
-Fixed by threading them through the suite's new ``training_config=`` overlay parameter.
+"""Regression test for the ``TrainingConfig`` sub-config wiring bug: ``TrainingConfig.linear_config`` / ``.behavior`` were declared but never consumed by
+``train_mlframe_models_suite`` -- any value the user populated on them was silently discarded (audit-2026-04-28 sweep failure mode,
+``test_subconfig_wiring_parity``). Fixed by threading them through the suite's new ``training_config=`` overlay parameter.
 """
 from __future__ import annotations
 

@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 #: Pre-sweep fallback: the row count from which the device draws the permutations (the value the switch shipped with).
 BINAGG_PERMS_DEVICE_FALLBACK_ROWS = 2_000_000
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [50_000, 200_000, 1_000_000, 4_000_000]
 _SALT = 1
 

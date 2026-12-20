@@ -1,33 +1,25 @@
 """Business-value integration tests for mlframe's feature-selection machinery.
 
 NOTE: These are regression sensors, not scientific benchmarks. Synthetic data parameters
-(n_informative vs n_noise, thresholds) are intentionally tuned so that the effect is
-stably visible across all seeds. If a wiring/logic change breaks feature selection
-tomorrow, these tests will catch it. They do NOT prove the features work on real-world data.
+(n_informative vs n_noise, thresholds) are intentionally tuned so that the effect is stably visible across all seeds. If a wiring/logic change breaks feature
+selection tomorrow, these tests will catch it. They do NOT prove the features work on real-world data.
 
-Exercises the suite-level ``mrmr`` / ``rfecv`` sub-configs and
-``rfecv_models`` / ``rfecv_params`` on ``train_mlframe_models_suite`` and
-asserts the contract a user actually cares about:
+Exercises the suite-level ``mrmr`` / ``rfecv`` sub-configs and ``rfecv_models`` / ``rfecv_params`` on ``train_mlframe_models_suite`` and asserts the contract a
+user actually cares about:
 
 Test 1 — **Drops uninformative features.** On a 5-informative + 50-noise
-         synthetic dataset, selected set is dominated by informative ones
-         (>=3 of 5 informative retained; <=50% noise in the selected set).
+         synthetic dataset, selected set is dominated by informative ones (>=3 of 5 informative retained; <=50% noise in the selected set).
 
 Test 2 — **Doesn't catastrophically hurt AUROC and runs faster on wide data.**
-         Parametrized over seeds [42, 7, 99]; AUROC with FS is within ~3pts
-         of baseline, and training wall-time is strictly lower.
+         Parametrized over seeds [42, 7, 99]; AUROC with FS is within ~3pts of baseline, and training wall-time is strictly lower.
 
 Test 3 — **Exposes selected features for inspection.** After a FS-enabled
-         run, the fitted model entries / metadata allow enumerating the
-         selected feature list.
+         run, the fitted model entries / metadata allow enumerating the selected feature list.
 
 Notes:
-- Uses MRMR (``mrmr=...``) as the main selector — cheap to run on a
-  55-column dataset vs RFECV's wrapper sweep which is slow on CI.
-- RFECV is covered by a single smoke parametrize in Test 2 to prove both
-  selector surfaces honor the runtime-lower contract on wide data.
-- All runs go through the real ``train_mlframe_models_suite`` (no mocks),
-  matching the style of ``test_bizvalue_preproc_extensions.py`` /
+- Uses MRMR (``mrmr=...``) as the main selector — cheap to run on a 55-column dataset vs RFECV's wrapper sweep which is slow on CI.
+- RFECV is covered by a single smoke parametrize in Test 2 to prove both selector surfaces honor the runtime-lower contract on wide data.
+- All runs go through the real ``train_mlframe_models_suite`` (no mocks), matching the style of ``test_bizvalue_preproc_extensions.py`` /
   ``test_bizvalue_imbalance_grid.py``.
 """
 
@@ -59,12 +51,10 @@ INFORMATIVE_NAMES = [f"info_{i}" for i in range(5)]
 def _make_noisy_classification(n=1200, k_noise=50, seed=42):
     """5 informative + k_noise pure-noise features; binary target.
 
-    2026-04-15: bumped coefficient magnitudes and dropped the extrinsic noise
-    term so the 5 informative columns dominate MRMR's MI ranking. The earlier
+    2026-04-15: bumped coefficient magnitudes and dropped the extrinsic noise term so the 5 informative columns dominate MRMR's MI ranking. The earlier
     coefs (max |c|=1.8 with ~0.4 extrinsic noise) gave the informative columns
-    only a modest edge over chance correlations of 50 pure-noise features
-    — MRMR in simple mode was then free to pad the selected set with ~11
-    noise features before its confidence stopping kicked in.
+    only a modest edge over chance correlations of 50 pure-noise features — MRMR in simple mode was then free to pad the selected set with ~11 noise features before
+    its confidence stopping kicked in.
     """
     rng = np.random.default_rng(seed)
     X_info = rng.standard_normal((n, 5))
@@ -102,10 +92,8 @@ def _collect_selected_features(models_dict, metadata):
 
     Probes (in priority order):
       1. ``metadata['selected_features']`` (suite-level summary, if ever added).
-      2. Per-entry attributes: ``selected_features_``, ``feature_names_in_``,
-         ``support_`` + ``feature_names_in_``.
-      3. Nested ``entry.model`` / ``entry.pipeline`` attributes for a wrapped
-         feature selector (MRMR / RFECV) exposing ``support_`` / ``get_support``.
+      2. Per-entry attributes: ``selected_features_``, ``feature_names_in_``, ``support_`` + ``feature_names_in_``.
+      3. Nested ``entry.model`` / ``entry.pipeline`` attributes for a wrapped feature selector (MRMR / RFECV) exposing ``support_`` / ``get_support``.
 
     Returns a list of column names, or None if nothing is exposed.
     """
@@ -130,8 +118,7 @@ def _collect_selected_features(models_dict, metadata):
             names_arr = np.asarray(names)
             if support_arr.dtype == bool and support_arr.shape == names_arr.shape:
                 return list(names_arr[support_arr])
-            # support_ may be integer indices into names. We narrow the except set to the
-            # value/index errors numpy actually raises so genuine logic bugs are surfaced.
+            # support_ may be integer indices into names. We narrow the except set to the value/index errors numpy actually raises so genuine logic bugs are surfaced.
             try:
                 return list(names_arr[support_arr.astype(int)])
             except (ValueError, IndexError, TypeError):
@@ -190,15 +177,12 @@ def _run_suite(df, tmp_path, *, use_mrmr=False, rfecv=False, iters=30):
             "n_workers": 1,
             "quantization_nbins": 5,
             "use_simple_mode": True,
-            # Tighter stopping: 50 pure-noise features can produce spurious gains
-            # under default confidence; require near-certainty and stop quickly
-            # once gains stop landing.
+            # Tighter stopping: 50 pure-noise features can produce spurious gains under default confidence; require near-certainty and stop quickly once gains stop landing.
             "min_nonzero_confidence": 0.999,
             "max_consec_unconfirmed": 3,
             "full_npermutations": 5,
-            # MRMR's default min_relevance_gain=1e-4 lets pure-noise features
-            # with chance MI of ~0.001 slip past the stopping rule on a 50-noise
-            # dataset. Raise the floor so only genuinely informative gains count.
+            # MRMR's default min_relevance_gain=1e-4 lets pure-noise features with chance MI of ~0.001 slip past the stopping rule on a 50-noise dataset. Raise the floor so
+            # only genuinely informative gains count.
             "min_relevance_gain": 0.01,
         }
     if rfecv:
@@ -243,13 +227,9 @@ def test_mrmr_drops_uninformative_features(tmp_path):
     print(f"\n[Test1] selected={n_total_sel}  info_kept={n_info_kept}/5  noise_kept={n_noise_kept}")
 
     assert n_info_kept >= 3, f"Expected >=3 of 5 informative features retained (raw or as an engineered operand), got {n_info_kept}. Selected: {selected}"
-    # Noise REJECTION-rate contract: MRMR should drop the vast majority
-    # of the 50-noise pool. A 25% rejection ceiling lets the test pass
-    # when n_noise_kept <= 12 (out of 50) regardless of how many noise
-    # features survive RELATIVE to the kept-info set. The previous
-    # "noise <= 50% of selected" framing flaked whenever info_kept=5
-    # and noise_kept landed at 6 -- 6/11=0.545 above the cap even
-    # though absolute noise rejection was 44/50=88%.
+    # Noise REJECTION-rate contract: MRMR should drop the vast majority of the 50-noise pool. A 25% rejection ceiling lets the test pass when n_noise_kept <= 12 (out
+    # of 50) regardless of how many noise features survive RELATIVE to the kept-info set. The previous "noise <= 50% of selected" framing flaked whenever info_kept=5
+    # and noise_kept landed at 6 -- 6/11=0.545 above the cap even though absolute noise rejection was 44/50=88%.
     n_noise_total = 50
     assert n_noise_kept <= int(n_noise_total * 0.25), (
         f"MRMR retained too many noise features: kept {n_noise_kept} of "
@@ -296,9 +276,8 @@ def test_mrmr_preserves_auroc_and_speeds_up_wide_training(tmp_path, seed):
     # Not catastrophically worse — allow ~3 AUROC points downward drift.
     assert auroc_b >= auroc_a - 0.03, f"FS regressed AUROC by more than 3 points: A={auroc_a:.4f} B={auroc_b:.4f}"
 
-    # Wall-time: MRMR itself has overhead on tiny data, so we don't guarantee
-    # strict speedup on the whole suite — but training stage on 5 selected
-    # vs 55 raw columns should at least not explode. Assert soft upper bound.
+    # Wall-time: MRMR itself has overhead on tiny data, so we don't guarantee strict speedup on the whole suite — but training stage on 5 selected vs 55 raw columns
+    # should at least not explode. Assert soft upper bound.
     # Guards:
     #   * only enforce ratio when baseline is long enough to be meaningful
     #     (< 2s baseline is noise-level fast, e.g. early-stopping fired on
@@ -343,14 +322,10 @@ def test_selected_features_surface_for_inspection(tmp_path):
 
     assert isinstance(selected, list) and len(selected) > 0
     assert all(isinstance(c, str) for c in selected)
-    # Feature engineering is default-ON, so the selector LEGITIMATELY creates new
-    # columns (orthogonal-poly bases like ``info_3__sin1``, unary/binary ops like
-    # ``add(info_0_neg(info_1))`` / ``prewarp(...)``) and the downstream model trains
-    # on them. ``selected_features`` therefore reports the model's ACTUAL input
-    # columns: raw passthrough features PLUS engineered features reproducible at
-    # predict time via MRMR's stored recipes. The sanity contract is no longer
-    # "subset of raw df.columns" (that assumed selection picks only input columns,
-    # which FE-default-on invalidated) but a stronger surface-provenance check:
+    # Feature engineering is default-ON, so the selector LEGITIMATELY creates new columns (orthogonal-poly bases like ``info_3__sin1``, unary/binary ops like
+    # ``add(info_0_neg(info_1))`` / ``prewarp(...)``) and the downstream model trains on them. ``selected_features`` therefore reports the model's ACTUAL input
+    # columns: raw passthrough features PLUS engineered features reproducible at predict time via MRMR's stored recipes. The sanity contract is no longer "subset of
+    # raw df.columns" (that assumed selection picks only input columns, which FE-default-on invalidated) but a stronger surface-provenance check:
     #   * every RAW (non-engineered) selected feature is a real input column;
     #   * every ENGINEERED selected feature traces back to >=1 real input column
     #     (catches phantom features / a genuine provenance leak);
@@ -359,11 +334,9 @@ def test_selected_features_surface_for_inspection(tmp_path):
     raw_selected = [c for c in selected if c in df_cols]
     engineered_selected = [c for c in selected if c not in df_cols]
 
-    # Match a raw column name embedded in an engineered name. Boundary is
-    # "non-alphanumeric" (underscore ALLOWED) so ``info_1`` matches inside
-    # ``info_3__sin1`` / ``add(prewarp(info_1)...)`` but a trailing digit blocks the
-    # match, so ``info_1`` does NOT spuriously match ``info_10`` nor ``noise_2``
-    # match ``noise_29`` (digit-extension false positive).
+    # Match a raw column name embedded in an engineered name. Boundary is "non-alphanumeric" (underscore ALLOWED) so ``info_1`` matches inside ``info_3__sin1`` /
+    # ``add(prewarp(info_1)...)`` but a trailing digit blocks the match, so ``info_1`` does NOT spuriously match ``info_10`` nor ``noise_2`` match ``noise_29``
+    # (digit-extension false positive).
     def _parents_in_df(name: str) -> set:
         """Parents in df."""
         return {col for col in df_cols if re.search(r"(?<![A-Za-z0-9])" + re.escape(col) + r"(?![A-Za-z0-9])", name)}
@@ -387,12 +360,9 @@ def test_selected_features_surface_for_inspection(tmp_path):
 
 
 def test_mrmr_drops_uninformative_features_on_polars_input(tmp_path):
-    """Same as test_mrmr_drops_uninformative_features but with pl.DataFrame
-    input. Fix 10 made MRMR polars-native (zero-copy via to_physical /
-    to_numpy); this biz-value test confirms the selector STILL drops noise
-    through the full train_mlframe_models_suite flow with LGB downstream.
-    Also indirectly exercises the lazy polars→pandas bridge for LGB after
-    MRMR has run on Polars.
+    """Same as test_mrmr_drops_uninformative_features but with pl.DataFrame input. Fix 10 made MRMR polars-native (zero-copy via to_physical / to_numpy); this
+    biz-value test confirms the selector STILL drops noise through the full train_mlframe_models_suite flow with LGB downstream. Also indirectly exercises the lazy
+    polars→pandas bridge for LGB after MRMR has run on Polars.
     """
     import polars as pl
 
@@ -407,11 +377,9 @@ def test_mrmr_drops_uninformative_features_on_polars_input(tmp_path):
         "MRMR on polars input did not surface selected features via the same metadata path used "
         "for pandas; the polars-native fix (Fix 10) regressed the wire-up."
     )
-    # At least one informative feature must be RECOVERED -- as a raw column OR named inside an
-    # engineered feature. The FE often captures the signal in a composite (e.g.
-    # ``sub(log(info_0)_log(info_1))``, ``add(info_0_neg(...))``) rather than the raw column,
-    # which is a stronger recovery; credit either. _make_noisy_classification puts the signal in
-    # 'info_0'..'info_4'. Boundary regex so 'info_1' does not spuriously match 'info_12'.
+    # At least one informative feature must be RECOVERED -- as a raw column OR named inside an engineered feature. The FE often captures the signal in a composite
+    # (e.g. ``sub(log(info_0)_log(info_1))``, ``add(info_0_neg(...))``) rather than the raw column, which is a stronger recovery; credit either.
+    # _make_noisy_classification puts the signal in 'info_0'..'info_4'. Boundary regex so 'info_1' does not spuriously match 'info_12'.
     import re as _re_info
 
     signal_cols = {f"info_{i}" for i in range(5)}
@@ -424,11 +392,9 @@ def test_mrmr_drops_uninformative_features_on_polars_input(tmp_path):
     assert (
         recovered_signals
     ), f"MRMR on Polars failed to recover any signal feature (raw or engineered). Selected: {selected}. Expected at least one of: {signal_cols}"
-    # And most NOISE columns should have been dropped. Default-ON FE generates many candidate
-    # composite features (e.g. ``add(exp(sub(cbrt(info_2)_...)))``), so a coarse "selected count <
-    # raw column count" bound (the old check here) is no longer meaningful -- MRMR can legitimately
-    # select MORE engineered composites than there are raw columns while still dropping nearly all
-    # RAW noise columns. Count raw ``noise_*`` survivors directly, mirroring the precise check
+    # And most NOISE columns should have been dropped. Default-ON FE generates many candidate composite features (e.g. ``add(exp(sub(cbrt(info_2)_...)))``), so a
+    # coarse "selected count < raw column count" bound (the old check here) is no longer meaningful -- MRMR can legitimately select MORE engineered composites than
+    # there are raw columns while still dropping nearly all RAW noise columns. Count raw ``noise_*`` survivors directly, mirroring the precise check
     # ``test_mrmr_drops_uninformative_features`` (the pandas twin) already uses.
     n_noise_total = sum(1 for c in pl_df.columns if c.startswith("noise_"))
     n_noise_kept = sum(1 for c in selected if c.startswith("noise_"))

@@ -1,15 +1,13 @@
-"""Quality benchmark: do binned-numeric cat crosses / target-encoding / TE->hermite feedforward
-help a LINEAR downstream beyond the existing numeric-pair FE route?
+"""Quality benchmark: do binned-numeric cat crosses / target-encoding / TE->hermite feedforward help a LINEAR downstream beyond the existing numeric-pair FE route?
 
 Answers the two open questions:
   H1  include_numeric: bin numeric factors -> temp cats -> factorize cross (+ target encoding).
   H2  TE feedforward : apply an orth-poly (hermite) basis on top of the target-encoded column.
 
 Everything is measured on an HONEST train/test split (test = OOS, never seen at fit / encode time):
-target encoding is OOF on train, and the train-fitted cell-means are replayed on test (leakage-free),
-exactly mirroring the production transform() contract. Downstream = LogisticRegression (the linear
-case where pair interactions must be made explicit; trees recover them natively so they are not the
-target audience -- see the project's poly-FE-for-trees null result).
+target encoding is OOF on train, and the train-fitted cell-means are replayed on test (leakage-free), exactly mirroring the production transform() contract.
+Downstream = LogisticRegression (the linear case where pair interactions must be made explicit; trees recover them natively so they are not the target audience
+-- see the project's poly-FE-for-trees null result).
 
 Run:  python -m mlframe.feature_selection._benchmarks.bench_numeric_cat_te_feedforward
 """
@@ -32,11 +30,9 @@ SEEDS = (0, 1, 2, 3, 4)
 def _make_data(n: int, seed: int, kind: str = "axis") -> tuple[pd.DataFrame, np.ndarray]:
     """2-D interaction signal + weak linear main effect + 8 noise cols.
 
-    ``kind="axis"``: axis-aligned threshold ``y ~ sign((x0-0.5)*(x1-0.5))`` -- the case a per-axis quantile
-    cross captures EXACTLY (favourable to binning).
-    ``kind="rotated"``: the SAME quadrant signal rotated 45 deg, so the decision boundary is diagonal in
-    (x0, x1) and a per-axis bin grid must staircase-approximate it (favourable to the smooth product term).
-    Both marginals are ~uninformative; only a cross / product / target-encoded joint recovers the signal.
+    ``kind="axis"``: axis-aligned threshold ``y ~ sign((x0-0.5)*(x1-0.5))`` -- the case a per-axis quantile cross captures EXACTLY (favourable to binning).
+    ``kind="rotated"``: the SAME quadrant signal rotated 45 deg, so the decision boundary is diagonal in (x0, x1) and a per-axis bin grid must staircase-approximate
+    it (favourable to the smooth product term). Both marginals are ~uninformative; only a cross / product / target-encoded joint recovers the signal.
     """
     rng = np.random.default_rng(seed)
     x0 = rng.uniform(0, 1, n)
@@ -179,9 +175,8 @@ def run_one(n: int, seed: int, kind: str = "axis") -> dict:
     h_tr, h_te = _herm_basis(te_tr, te_te, deg=4)
     res["raw+cross_TE+hermite(TE)"] = _logreg_auc(np.hstack([raw_tr, te_tr[:, None], h_tr]), ytr, np.hstack([raw_te, te_te[:, None], h_te]), yte)
 
-    # 5) TE-as-operand feedforward: feed TE forward as an operand into a pair interaction mul(TE, x_lin).
-    #    This is the strongest fair form of "pass target stats into further FE" -- it only pays off when the
-    #    cross-cell modulates a third feature. Centre TE on its train mean so the product has the right sign.
+    # 5) TE-as-operand feedforward: feed TE forward as an operand into a pair interaction mul(TE, x_lin). This is the strongest fair form of "pass target stats into
+    #    further FE" -- it only pays off when the cross-cell modulates a third feature. Centre TE on its train mean so the product has the right sign.
     te_c_tr = te_tr - te_tr.mean()
     te_c_te = te_te - te_tr.mean()
     mte_tr = (te_c_tr * Xtr_df["x_lin"].to_numpy())[:, None]

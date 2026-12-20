@@ -1,11 +1,9 @@
 """Independence-of-Irrelevant-Alternatives (IIA) violation rate for a leaderboard ranking method.
 
-IIA asks: does adding a new model to the leaderboard change the RELATIVE order of the models
-already there? A social-choice-theoretic ranking method that violates IIA can flip which of two
-existing models looks "better" just because a third, unrelated model joined the comparison --
-undesirable for a leaderboard, where new submissions arrive continuously. ``compute_iia`` measures
-the violation rate empirically by repeatedly adding models one at a time in a random order and
-counting how often the ranking of the already-present models changes.
+IIA asks: does adding a new model to the leaderboard change the RELATIVE order of the models already there? A social-choice-theoretic ranking method that
+violates IIA can flip which of two existing models looks "better" just because a third, unrelated model joined the comparison -- undesirable for a leaderboard,
+where new submissions arrive continuously. ``compute_iia`` measures the violation rate empirically by repeatedly adding models one at a time in a random order
+and counting how often the ranking of the already-present models changes.
 """
 from __future__ import annotations
 

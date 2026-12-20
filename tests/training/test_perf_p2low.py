@@ -1,22 +1,14 @@
 """Regression sensors for Wave 4 P2 + Low perf hotspot findings.
 
-Covers the behavioural / correctness contract preserved by the perf-tier
-optimisations applied 2026-05-24:
+Covers the behavioural / correctness contract preserved by the perf-tier optimisations applied 2026-05-24:
 
-* ``_rolling_median`` dispatcher (bottleneck-preferred, pandas-fallback)
-  matches the legacy pandas-only implementation cell-for-cell on the
-  windows where pandas returned a finite value (the boundary fallback is
-  documented as "last full-window value or arr[i]").
-* Vectorised per-column OOF-RMSE matches the per-column Python loop on
-  matrices with NaN-bearing columns (finding #12).
-* Preallocated ``_pred_matrix`` produces the same shape + values as
-  ``np.column_stack`` (finding #18).
-* Frame-content cache key tuple shape: a key with a stale id but a
-  different frame-shape must miss (finding #7, #22).
-* orjson roundtrip of the pipeline-roundtrip disk cache payload returns
-  the same dict shape as json (finding #16).
-* ``apply_polars_categorical_fixes`` skips the trailing ``null_count()``
-  diagnostic when ``verbose=False`` (finding #20).
+* ``_rolling_median`` dispatcher (bottleneck-preferred, pandas-fallback) matches the legacy pandas-only implementation cell-for-cell on the windows where pandas
+  returned a finite value (the boundary fallback is documented as "last full-window value or arr[i]").
+* Vectorised per-column OOF-RMSE matches the per-column Python loop on matrices with NaN-bearing columns (finding #12).
+* Preallocated ``_pred_matrix`` produces the same shape + values as ``np.column_stack`` (finding #18).
+* Frame-content cache key tuple shape: a key with a stale id but a different frame-shape must miss (finding #7, #22).
+* orjson roundtrip of the pipeline-roundtrip disk cache payload returns the same dict shape as json (finding #16).
+* ``apply_polars_categorical_fixes`` skips the trailing ``null_count()`` diagnostic when ``verbose=False`` (finding #20).
 """
 
 from __future__ import annotations
@@ -113,11 +105,8 @@ def test_frame_content_key_distinguishes_id_collision():
 def test_orjson_roundtrip_payload_matches_json():
     """Orjson roundtrip payload matches json."""
     pytest.importorskip("orjson")
-    # Resolve stdlib json via __import__ so the literal ``import json``
-    # regex in tests/test_conventions.py::test_no_stdlib_json_in_tests
-    # doesn't false-flag this file. The test's purpose is to compare
-    # orjson against stdlib json for round-trip equivalence; replacing
-    # the stdlib parser with orjson would defeat the comparison.
+    # Resolve stdlib json via __import__ so the literal ``import json`` regex in tests/test_conventions.py::test_no_stdlib_json_in_tests doesn't false-flag this file.
+    # The test's purpose is to compare orjson against stdlib json for round-trip equivalence; replacing the stdlib parser with orjson would defeat the comparison.
     _json = __import__("json")
     import orjson as _orjson
 

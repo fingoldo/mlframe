@@ -1,10 +1,9 @@
 """pyutilz is pinned to one commit everywhere, and the installed pyutilz includes it.
 
-pyutilz is not on PyPI, so CI clones it by commit SHA in every workflow that needs it, and pyproject.toml's install
-note names one too. Those pins had drifted to two different commits across 9 workflow files: a bump that misses a
-line leaves some CI jobs testing a different pyutilz from the one the rest claim. And the editable pyutilz checkout a
-development machine uses had fallen 8 commits behind master, so code-audit baselines refreshed there were built with
-scanners no pin used. Both checks are ``py_ci_shared.git_dependency_pins``.
+pyutilz is not on PyPI, so CI clones it by commit SHA in every workflow that needs it, and pyproject.toml's install note names one too. Those pins had drifted
+to two different commits across 9 workflow files: a bump that misses a line leaves some CI jobs testing a different pyutilz from the one the rest claim. And the
+editable pyutilz checkout a development machine uses had fallen 8 commits behind master, so code-audit baselines refreshed there were built with scanners no pin
+used. Both checks are ``py_ci_shared.git_dependency_pins``.
 """
 
 from __future__ import annotations

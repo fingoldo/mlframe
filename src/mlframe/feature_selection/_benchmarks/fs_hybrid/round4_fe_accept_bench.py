@@ -84,9 +84,8 @@ def _auc_cv(Xmat, y, n_estimators=150, seed=0):
 def holdout_greedy_accept(base_df, prod_dict, y, floor=0.0015, seed=0):
     """Forward-select products by HELD-OUT incremental AUC gain on an inner honest split.
 
-    Inner split of the TRAIN data only -> fit on inner-train, score gain on inner-val. Add the best product
-    each round; stop when the best remaining held-out gain < floor. Returns the accepted product names.
-    base_df / prod_dict are positionally aligned (RangeIndex 0..n-1), so we split on row POSITIONS.
+    Inner split of the TRAIN data only -> fit on inner-train, score gain on inner-val. Add the best product each round; stop when the best remaining held-out gain <
+    floor. Returns the accepted product names. base_df / prod_dict are positionally aligned (RangeIndex 0..n-1), so we split on row POSITIONS.
     """
     if not prod_dict:
         return []

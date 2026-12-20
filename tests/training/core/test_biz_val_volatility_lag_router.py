@@ -1,9 +1,8 @@
 """Unit + biz_value for the per-row VOLATILITY-lag router (MD-ordered local smoothness).
 
-On a strong-AR target the groups where lag beats the trained model are IN-range but locally SMOOTH: within such a well
-consecutive target values barely move, so lag_predict (the previous value) is near-perfect. The router routes rows whose
-MD-local target volatility is low to lag. Ordering is EXPLICIT by an order column (MD) via lexsort -- it does NOT assume
-the frame is row-sorted (prod frames are not). biz_value asserts the router beats BOTH all-raw and all-lag on a mix of
+On a strong-AR target the groups where lag beats the trained model are IN-range but locally SMOOTH: within such a well consecutive target values barely move, so
+lag_predict (the previous value) is near-perfect. The router routes rows whose MD-local target volatility is low to lag. Ordering is EXPLICIT by an order column
+(MD) via lexsort -- it does NOT assume the frame is row-sorted (prod frames are not). biz_value asserts the router beats BOTH all-raw and all-lag on a mix of
 smooth (lag-friendly) and rough (model-friendly) wells.
 """
 
@@ -52,8 +51,7 @@ class TestGroupLocalVolatility:
         lag = np.array([15.0, 10.0, 12.0])  # rows in MD order 3,1,2
         md = np.array([3.0, 1.0, 2.0])
         vol = _group_local_volatility(g, lag, md)
-        # MD-sorted: (MD1,lag10)->(MD2,lag12) step2; (MD2,lag12)->(MD3,lag15) step3; last (MD3) -> nan.
-        # Map back to original row order [MD3, MD1, MD2] = [nan, 2, 3].
+        # MD-sorted: (MD1,lag10)->(MD2,lag12) step2; (MD2,lag12)->(MD3,lag15) step3; last (MD3) -> nan. Map back to original row order [MD3, MD1, MD2] = [nan, 2, 3].
         assert np.isnan(vol[0])
         assert vol[1] == 2.0 and vol[2] == 3.0
 
@@ -100,10 +98,9 @@ class TestBuilderValGate:
         assert build_volatility_lag_router(raw, _LagCol(), None, X, np.zeros(200), "well", "MD", _Cfg()) is raw
 
     def test_builder_measures_via_ctx_group_ids_but_declines_when_group_column_dropped(self):
-        """The TVT case: the group column is DROPPED from the model frame (high-cardinality), but ctx group_ids are
-        available for MEASUREMENT. The builder measures the val gain and, since the router could not group at predict,
-        returns the trained model unchanged (logging the potential gain as a passthrough lead) -- never a router that
-        would silently no-op on test."""
+        """The TVT case: the group column is DROPPED from the model frame (high-cardinality), but ctx group_ids are available for MEASUREMENT. The builder measures the val
+        gain and, since the router could not group at predict, returns the trained model unchanged (logging the potential gain as a passthrough lead) -- never a router
+        that would silently no-op on test."""
         rng = np.random.default_rng(1)
         rows, raw_pred, lag_pred, y, gids = [], [], [], [], []
         for w in range(30):
@@ -128,9 +125,8 @@ class TestBuilderValGate:
         assert got is raw, "group column dropped from frame -> not deployable -> return the trained model (measure-only)"
 
     def test_biz_val_router_beats_both_all_raw_and_all_lag(self):
-        """Two well types on val: SMOOTH wells (target barely moves -> lag near-perfect, model noisy) and ROUGH wells
-        (target jumps -> model good, lag lags badly). The volatility router (lag on smooth, model on rough) must beat
-        BOTH all-raw and all-lag on pooled val RMSE."""
+        """Two well types on val: SMOOTH wells (target barely moves -> lag near-perfect, model noisy) and ROUGH wells (target jumps -> model good, lag lags badly). The
+        volatility router (lag on smooth, model on rough) must beat BOTH all-raw and all-lag on pooled val RMSE."""
         rng = np.random.default_rng(0)
         rows = []
         raw_pred, lag_pred, y = [], [], []

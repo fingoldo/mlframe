@@ -3,20 +3,14 @@
 Lever: ``DEFAULT_CALIBRATION_CV_FOLDS`` in ``training/models.py`` (currently 3),
 used by ``_make_calibrated_classifier_cv`` with ``method="isotonic"``.
 
-Isotonic calibration is data-hungry: with k folds each calibrator fits the
-base model on (k-1)/k of TRAIN and learns the isotonic map on the held-out
-1/k. More folds -> each base model sees more data (less under-fit) and the
-ensemble averages more calibrators, but each isotonic map is learned on a
-smaller slice (noisier step function). The honest question is which k gives
-the lowest calibration error / log-loss on a TRUE holdout the calibrator
-never saw.
+Isotonic calibration is data-hungry: with k folds each calibrator fits the base model on (k-1)/k of TRAIN and learns the isotonic map on the held-out 1/k. More
+folds -> each base model sees more data (less under-fit) and the ensemble averages more calibrators, but each isotonic map is learned on a smaller slice
+(noisier step function). The honest question is which k gives the lowest calibration error / log-loss on a TRUE holdout the calibrator never saw.
 
-HONEST metric: Brier score + log-loss on a held-out TEST split (never used
-for fit or calibration). Lower is better. We also report ROC-AUC (rank
-quality, should be ~invariant to calibration) as a sanity guard.
+HONEST metric: Brier score + log-loss on a held-out TEST split (never used for fit or calibration). Lower is better. We also report ROC-AUC (rank quality,
+should be ~invariant to calibration) as a sanity guard.
 
-Decision rule (CLAUDE.md variant-defaults / accuracy-first): flip the default
-only if an alternative wins on the MAJORITY of (scenario x seed) cells on the
+Decision rule (CLAUDE.md variant-defaults / accuracy-first): flip the default only if an alternative wins on the MAJORITY of (scenario x seed) cells on the
 honest Brier metric. Single-seed wins do not count.
 
 Run:
@@ -43,8 +37,7 @@ SEEDS = (0, 1, 2, 3)
 
 
 def _make_scenario(name: str, seed: int):
-    """Return (X, y, base_estimator) for a scenario. Base models chosen
-    poorly-calibrated by construction so calibration has work to do."""
+    """Return (X, y, base_estimator) for a scenario. Base models chosen poorly-calibrated by construction so calibration has work to do."""
     rng = seed
     if name == "balanced_mid":
         X, y = make_classification(n_samples=2400, n_features=20, n_informative=8, n_redundant=4, weights=[0.5, 0.5], class_sep=0.8, random_state=rng)

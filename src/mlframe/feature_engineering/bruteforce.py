@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 # Refuse PySR runs whose sampled frame would exceed this many bytes after polars-side imputation. PySR routes the full ndarray through sklearn ``check_array``, which densifies once on the Python side and once again inside Julia -- on 100+ GB frames the doubled materialisation is the actual OOM trigger. Override via ``MLFRAME_PYSR_INPUT_BYTES_LIMIT``.
 _DEFAULT_PYSR_INPUT_BYTES_LIMIT = 2_000_000_000
 
-# Module-level lock serialises Julia access across concurrent joblib workers. PySR spawns Julia subprocesses that contend for the same .julia/ precompile cache and shared memory; the lock keeps them sequential per-process.
+# Module-level lock serialises Julia access across threads of ONE process (it is not shared with process-based joblib workers). PySR spawns Julia subprocesses that contend for the same .julia/ precompile cache and shared memory; the lock keeps them sequential per-process.
 #
 # CONTRACT: callers MUST set ``n_jobs=1`` at the joblib level when ``pysr_enabled=True``. The lock is held across the entire ``model.fit()`` call (potentially hours on tabular FE search), so any sibling worker waiting on PySR FE blocks for the same duration. Throughput-oriented FE parallelism is incompatible with PySR; pick one.
 _PYSR_LOCK = threading.Lock()
@@ -56,9 +56,8 @@ def _kfold_target_encode(
 ) -> pd.DataFrame:
     """Out-of-fold CatBoostEncoder target encoding.
 
-    Each row's encoded value is computed from a fold of which that row is NOT a member, so the
-    target never leaks into its own feature. Equivalent to ``cross_val_predict``-style OOF
-    encoding. Used when the caller asks for ``leakage_free=True``.
+    Each row's encoded value is computed from a fold of which that row is NOT a member, so the target never leaks into its own feature. Equivalent to
+    ``cross_val_predict``-style OOF encoding. Used when the caller asks for ``leakage_free=True``.
     """
     from category_encoders import CatBoostEncoder
     from sklearn.model_selection import KFold
@@ -81,9 +80,8 @@ def median_fill_polars(frame: pl.DataFrame) -> pl.DataFrame:
     Median rather than 0 so PySR's candidate-score ranking does not silently collapse missing rows
     onto real-zero rows -- a fill of 0 invents a mode at 0 and shifts central tendency.
 
-    ``drop_nans()`` BEFORE ``median()`` is required: polars 1.x ``Series.median()`` includes NaN in
-    the sort order, so on [1,2,3,4,NaN,6,7,8,9,10] it returns 6.5 (the mid-pair of a 10-element
-    sort) rather than 6.0 (the median of the 9 finite values). Verified against polars 1.x.
+    ``drop_nans()`` BEFORE ``median()`` is required: polars 1.x ``Series.median()`` includes NaN in the sort order, so on [1,2,3,4,NaN,6,7,8,9,10] it returns 6.5
+    (the mid-pair of a 10-element sort) rather than 6.0 (the median of the 9 finite values). Verified against polars 1.x.
     """
     import polars.selectors as cs
 
@@ -93,9 +91,8 @@ def median_fill_polars(frame: pl.DataFrame) -> pl.DataFrame:
 def median_fill_pandas(frame: pd.DataFrame) -> pd.DataFrame:
     """Impute numeric columns' NaN with the column median; leave every other dtype alone.
 
-    Numeric-only on purpose: ``.fillna(0)`` on a Categorical carrying a NaN raises "Cannot setitem
-    on a Categorical with a new category (0)", and categoricals are dropped or encoded downstream
-    anyway, so their NaNs stay put here.
+    Numeric-only on purpose: ``.fillna(0)`` on a Categorical carrying a NaN raises "Cannot setitem on a Categorical with a new category (0)", and categoricals are
+    dropped or encoded downstream anyway, so their NaNs stay put here.
     """
     numeric_cols = frame.select_dtypes(include=[np.number]).columns
     if len(numeric_cols):
@@ -145,15 +142,16 @@ def _drop_missing_target_rows(df: Union[pd.DataFrame, pl.DataFrame], target_col:
     return out
 
 
-def _sample_pysr_frame(df: Union[pd.DataFrame, pl.DataFrame], sample_size: int, random_state: Optional[int], bytes_limit: int) -> pd.DataFrame:
-    """Sample ``df`` down to ``sample_size`` rows as a pandas frame, median-imputed and checked against the byte limit."""
+def _sample_pysr_frame(df: Union[pd.DataFrame, pl.DataFrame], sample_size: int, random_state: Optional[int], bytes_limit: int, fill_nans: bool = True) -> pd.DataFrame:
+    """Sample ``df`` down to ``sample_size`` rows as a pandas frame, median-imputed (unless ``fill_nans`` is False) and checked against the byte limit."""
     if isinstance(df, pl.DataFrame):
         n = min(sample_size, len(df))
         sampled = df.sample(n, seed=random_state) if random_state is not None else df.sample(n)
         # Polars-side per-column median imputation: keeps the fill inside the Arrow buffer so the downstream ``to_pandas()`` allocates exactly once. Numeric-only because non-numeric columns (Utf8 / Datetime / Duration) hit the dtype-mismatch path on polars 1.x and would either be dropped or encoded downstream anyway. Median (not 0) preserves central tendency so PySR's candidate-score ranking does not silently collapse NaN rows onto real-0 rows.
         #
         # ``drop_nans()`` BEFORE ``median()`` is required: polars 1.x ``Series.median()`` includes NaN in the sort order, so on [1,2,3,4,NaN,6,7,8,9,10] it returns 6.5 (mid-pair of the 10-element sort) instead of 6.0 (median of the 9 finite values). Verified against polars 1.x.
-        sampled = median_fill_polars(sampled)
+        if fill_nans:
+            sampled = median_fill_polars(sampled)
         sampled_bytes = sampled.estimated_size()
         if sampled_bytes > bytes_limit:
             raise ValueError(
@@ -177,7 +175,7 @@ def _sample_pysr_frame(df: Union[pd.DataFrame, pl.DataFrame], sample_size: int, 
                 "Either lower sample_size, drop columns before calling, or raise MLFRAME_PYSR_INPUT_BYTES_LIMIT."
             )
         # Pandas-side per-column median imputation on numeric columns only. ``.fillna(0)`` on a Categorical with a NaN would raise ``Cannot setitem on a Categorical with a new category (0)``; categoricals get dropped or encoded downstream anyway, so leave their NaNs alone here.
-        return median_fill_pandas(tmp_df)
+        return median_fill_pandas(tmp_df) if fill_nans else tmp_df
     raise TypeError(f"Input must be a pandas or polars DataFrame, got {type(df).__name__}.")
 
 
@@ -239,9 +237,8 @@ def _encode_pysr_categoricals(
                 random_state=random_state,
             )
         else:
-            # The legacy path fits CatBoostEncoder on the full sample with the target visible -
-            # classic supervised-encoding leak. Surface as a warning so the operator can switch
-            # to leakage_free=True (slower, but holdout-honest).
+            # The legacy path fits CatBoostEncoder on the full sample with the target visible - classic supervised-encoding leak. Surface as a warning so the operator can
+            # switch to leakage_free=True (slower, but holdout-honest).
             _leak_msg = (
                 "run_pysr_feature_engineering: TARGET-ENCODING LEAK detected - "
                 "CatBoostEncoder.fit_transform on the full sample leaks the target "
@@ -299,6 +296,7 @@ def run_pysr_feature_engineering(
     leakage_free_n_splits: int = 5,
     random_state: Optional[int] = None,
     verbose: int = 1,
+    fill_nans: bool = True,
 ) -> Any:
     """Run symbolic regression on a sampled frame using PySR.
 
@@ -309,11 +307,9 @@ def run_pysr_feature_engineering(
     target_col
         Column to use as the regression target.
     drop_columns
-        Columns to drop from the feature matrix (other target columns, identifiers like
-        ``ts`` / ``secid``, etc.). The caller's list is never mutated.
+        Columns to drop from the feature matrix (other target columns, identifiers like ``ts`` / ``secid``, etc.). The caller's list is never mutated.
     reserved_names
-        Column names that would clash with PySR-reserved identifiers (e.g. ``im``); they get
-        renamed with ``reserved_prefix``. Defaults to ``["im"]``.
+        Column names that would clash with PySR-reserved identifiers (e.g. ``im``); they get renamed with ``reserved_prefix``. Defaults to ``["im"]``.
     reserved_prefix
         Prefix applied to ``reserved_names``.
     sample_size
@@ -327,15 +323,16 @@ def run_pysr_feature_engineering(
     pysr_params_override
         Dict applied last; wins over both defaults and ``pysr_params``.
     leakage_free
-        ``True`` (default) runs CatBoostEncoder in OOF/KFold mode (no row sees its own target). Set ``False``
-        only for legacy / quick-look exploratory runs where holdout-honesty is not required; a warning fires
-        in that case because downstream metrics will be optimistically biased.
+        ``True`` (default) runs CatBoostEncoder in OOF/KFold mode (no row sees its own target). Set ``False`` only for legacy / quick-look exploratory runs where
+        holdout-honesty is not required; a warning fires in that case because downstream metrics will be optimistically biased.
     leakage_free_n_splits
         Number of folds when ``leakage_free=True``.
     random_state
         Forwarded to ``.sample(...)`` and the KFold splitter for reproducibility.
     verbose
         ``0`` = silent; ``>0`` = log info + warn about excluded columns.
+    fill_nans
+        ``True`` (default) median-imputes numeric NaN/null in the sampled features; ``False`` leaves them untouched (the caller owns NaN handling).
 
     Returns
     -------
@@ -358,6 +355,8 @@ def run_pysr_feature_engineering(
 
     _bytes_limit = _pysr_bytes_limit()
 
+    if not isinstance(df, (pl.DataFrame, pd.DataFrame)):
+        raise TypeError(f"Input must be a pandas or polars DataFrame, got {type(df).__name__}.")
     if target_col not in df.columns:
         raise ValueError(f"Target column {target_col!r} not found in dataframe.")
     # target_col / drop_columns are given in the caller's spelling; translate them through the same sanitise + reserved-prefix mapping as the frame.
@@ -367,7 +366,7 @@ def run_pysr_feature_engineering(
         raise ValueError(f"drop_columns not found in dataframe: {missing_drop!r}")
     df = _drop_missing_target_rows(df, target_col)
 
-    tmp_df = _sample_pysr_frame(df, sample_size, random_state, _bytes_limit)
+    tmp_df = _sample_pysr_frame(df, sample_size, random_state, _bytes_limit, fill_nans)
 
     clean_ram()
 

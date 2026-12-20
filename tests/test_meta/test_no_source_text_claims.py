@@ -1,12 +1,10 @@
 """No test may assert on SOURCE TEXT: call the code and assert on what it does.
 
-Memory rule ``feedback_behavioral_tests``: a test that reads prod source and checks a substring passes against dead
-code, an inverted condition and a comment. The detector is ``py_ci_shared.source_text_claims``, an AST walk shared
-by every fingoldo repo. It replaces three local gates here, each of which saw one spelling: ``inspect.getsource``
-(``test_no_inspect_getsource``), ``"literal" in <read_text var>`` with one level of ``_read`` helper
-(``test_no_source_text_proxy`` / ``_source_proxy_scan``), and byte positions via ``.find`` / ``.index``. The shared
-detector sees all three plus aliases, slices and ``.sql`` files. Parsing a file with ``ast.parse`` and walking it is
-not a claim: that is how every meta-linter here works.
+Memory rule ``feedback_behavioral_tests``: a test that reads prod source and checks a substring passes against dead code, an inverted condition and a comment.
+The detector is ``py_ci_shared.source_text_claims``, an AST walk shared by every fingoldo repo. It replaces three local gates here, each of which saw one
+spelling: ``inspect.getsource`` (``test_no_inspect_getsource``), ``"literal" in <read_text var>`` with one level of ``_read`` helper
+(``test_no_source_text_proxy`` / ``_source_proxy_scan``), and byte positions via ``.find`` / ``.index``. The shared detector sees all three plus aliases, slices
+and ``.sql`` files. Parsing a file with ``ast.parse`` and walking it is not a claim: that is how every meta-linter here works.
 
 Whole files whose static checks ARE the intended gate stay in ``_ALLOWLIST`` with the reason each was accepted; an
 entry for a file that no longer reads source fails. Everything else that exists is recorded in

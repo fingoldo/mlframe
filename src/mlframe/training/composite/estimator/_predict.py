@@ -29,14 +29,11 @@ logger = logging.getLogger(__name__)
 def _compute_base_domain_ok(transform, base_arr: np.ndarray, params: dict[str, Any]):
     """Predict-time base-side domain mask for a ``requires_base`` transform.
 
-    Mirrors the gate ``_predict_unclipped`` builds: the params-free
-    ``domain_check`` (with ``y=None`` at predict, base-side conditions only)
-    refined by the optional fitted-params-aware ``domain_check_fitted`` hook so
-    rows whose learned denominator / offset lands in an eps-clamped band route
-    to the fallback instead of a distorted inverse.
+    Mirrors the gate ``_predict_unclipped`` builds: the params-free ``domain_check`` (with ``y=None`` at predict, base-side conditions only) refined by the optional
+    fitted-params-aware ``domain_check_fitted`` hook so rows whose learned denominator / offset lands in an eps-clamped band route to the fallback instead of a
+    distorted inverse.
 
-    Returns a 1-D boolean ndarray; absent ``domain_check_fitted`` (the 30+
-    params-free transforms) leaves the gate bit-identical to the plain check.
+    Returns a 1-D boolean ndarray; absent ``domain_check_fitted`` (the 30+ params-free transforms) leaves the gate bit-identical to the plain check.
     """
     domain_ok = np.asarray(transform.domain_check(None, base_arr))
     _dcf = getattr(transform, "domain_check_fitted", None)
@@ -50,15 +47,11 @@ def _compute_base_domain_ok(transform, base_arr: np.ndarray, params: dict[str, A
 def _apply_t_clip(self, t_hat: np.ndarray, params: dict[str, Any]):
     """Clip ``t_hat`` to the fitted T-train envelope BEFORE the inverse.
 
-    Heavy-tail composite targets (observed in prod on XGB) can blow predictions
-    far outside the T-train envelope; the post-inverse y-clip only catches what
-    falls outside the y-train range, missing the wildly-extrapolated middle.
-    T-clip here bounds the blow-up at its source while leaving in-distribution T
-    untouched. NaN-only batches and missing bounds (legacy fitted_params without
-    ``t_clip_*``) are no-ops.
+    Heavy-tail composite targets (observed in prod on XGB) can blow predictions far outside the T-train envelope; the post-inverse y-clip only catches what falls
+    outside the y-train range, missing the wildly-extrapolated middle. T-clip here bounds the blow-up at its source while leaving in-distribution T untouched.
+    NaN-only batches and missing bounds (legacy fitted_params without ``t_clip_*``) are no-ops.
 
-    Returns ``(t_hat_maybe_clipped, t_low_hits, t_high_hits)``. The hit counts
-    are surfaced to ``runtime_stats_`` / the callback by callers so the clip is
+    Returns ``(t_hat_maybe_clipped, t_low_hits, t_high_hits)``. The hit counts are surfaced to ``runtime_stats_`` / the callback by callers so the clip is
     observable without scraping logs.
     """
     t_clip_low = params.get("t_clip_low", float("-inf"))
@@ -87,13 +80,10 @@ def _apply_t_clip(self, t_hat: np.ndarray, params: dict[str, Any]):
 def _finite_median_fallback(params: dict[str, Any]) -> float:
     """Resolve the ``y_train_median`` fallback constant to a FINITE value.
 
-    The main ``fit()`` path coerces a non-finite ``y_train_median`` to ``0.0``,
-    but the ``from_fitted_inner`` / discovery path can stash ``float('nan')``
-    when ``y_train`` had no finite values (degenerate domain). Under
-    ``fallback_predict='y_train_median'`` that NaN would be the fill value for
-    every domain-violating / non-finite-inverse row, silently leaking NaN
-    through and breaking the all-finite predict contract. Coerce to ``0.0`` here
-    so the fallback is always finite regardless of which fit path built params.
+    The main ``fit()`` path coerces a non-finite ``y_train_median`` to ``0.0``, but the ``from_fitted_inner`` / discovery path can stash ``float('nan')`` when
+    ``y_train`` had no finite values (degenerate domain). Under ``fallback_predict='y_train_median'`` that NaN would be the fill value for every domain-violating /
+    non-finite-inverse row, silently leaking NaN through and breaking the all-finite predict contract. Coerce to ``0.0`` here so the fallback is always finite
+    regardless of which fit path built params.
     """
     med = params.get("y_train_median", 0.0)
     return float(med) if np.isfinite(med) else 0.0
@@ -113,12 +103,9 @@ def _inverse_with_fallback(
 
     ``smear=False`` skips the mean correction: a monotone inverse of a T-quantile already is the y-quantile, and smearing would turn it into a mean.
 
-    Domain-violating rows get ``y_train_median`` (or NaN under
-    ``fallback_predict='nan'``); a transform inverse that produces NaN/inf even
-    on a domain-valid row (Yeo-Johnson saturation, logratio exp-overflow) is
-    routed to the same fallback so a single poisoned row never leaks through.
-    Shared by ``_predict_unclipped`` and ``predict_quantile`` so both paths gate
-    NaN/out-of-domain bases identically.
+    Domain-violating rows get ``y_train_median`` (or NaN under ``fallback_predict='nan'``); a transform inverse that produces NaN/inf even on a domain-valid row
+    (Yeo-Johnson saturation, logratio exp-overflow) is routed to the same fallback so a single poisoned row never leaks through. Shared by ``_predict_unclipped``
+    and ``predict_quantile`` so both paths gate NaN/out-of-domain bases identically.
     """
     if domain_ok.all():
         # Smearing (see ``_smearing``): average the inverse over the inner model's residual quantiles so a curved inverse
@@ -130,16 +117,12 @@ def _inverse_with_fallback(
         ).reshape(-1)
     else:
         y_hat = np.full_like(t_hat, fill_value=np.nan, dtype=np.float64)
-        # Inverse on valid rows only; placeholder base for invalid rows is
-        # irrelevant since we overwrite immediately. domain_ok is (n,);
-        # base_arr is (n,) single-base or (n,K) multi-base, so broadcast the
-        # row mask along the column axis (a flat np.where would raise a
-        # (n,) vs (n,K) broadcast ValueError for K>=2).
+        # Inverse on valid rows only; placeholder base for invalid rows is irrelevant since we overwrite immediately. domain_ok is (n,); base_arr is (n,) single-base or
+        # (n,K) multi-base, so broadcast the row mask along the column axis (a flat np.where would raise a (n,) vs (n,K) broadcast ValueError for K>=2).
         mask = domain_ok if base_arr.ndim == 1 else domain_ok[:, None]
         if getattr(transform, "recurrent", False):
-            # A recurrent inverse walks the whole base sequence, so a placeholder is NOT irrelevant here: 1.0 next to a
-            # base of ~1e3 drags the EWMA / rolling state for every LATER row, far beyond the row that was flagged (and
-            # those rows stay in the output, since only the flagged ones are overwritten). Carry the last valid value
+            # A recurrent inverse walks the whole base sequence, so a placeholder is NOT irrelevant here: 1.0 next to a base of ~1e3 drags the EWMA / rolling state for every
+            # LATER row, far beyond the row that was flagged (and those rows stay in the output, since only the flagged ones are overwritten). Carry the last valid value
             # forward instead, exactly as fit does for its own dropped rows.
             keep = np.isfinite(base_arr) & mask
             if base_arr.ndim == 1:
@@ -160,9 +143,8 @@ def _inverse_with_fallback(
         else:
             raise ValueError(f"CompositeTargetEstimator: unknown fallback_predict " f"'{self.fallback_predict}'; choose 'y_train_median' or 'nan'.")
 
-    # General non-finite guard: a transform inverse can produce NaN/inf even on
-    # a domain-valid row. np.clip cannot repair NaN, so a single poisoned row
-    # would otherwise leak straight through. Route to the same fallback.
+    # General non-finite guard: a transform inverse can produce NaN/inf even on a domain-valid row. np.clip cannot repair NaN, so a single poisoned row would
+    # otherwise leak straight through. Route to the same fallback.
     nonfinite = ~np.isfinite(y_hat)
     if nonfinite.any():
         if self.fallback_predict == "y_train_median":
@@ -178,9 +160,8 @@ def _inverse_with_fallback(
     return y_hat
 
 
-# Runtime-stats keys that accumulate across predict calls. Listed once so
-# legacy fitted instances (built before a key existed) can be back-filled to 0
-# on first use rather than KeyError-ing on the ``+=`` update.
+# Runtime-stats keys that accumulate across predict calls. Listed once so legacy fitted instances (built before a key existed) can be back-filled to 0 on first
+# use rather than KeyError-ing on the ``+=`` update.
 _RUNTIME_STAT_KEYS = (
     "predict_calls",
     "predict_rows_total",
@@ -208,12 +189,9 @@ def _record_runtime_stats(
 ) -> None:
     """Accumulate per-batch counters into ``runtime_stats_`` and fire the callback.
 
-    Shared by ``predict`` and ``predict_quantile`` so both surface the same
-    observability payload -- including the T-clip hit counts that were
-    previously logged at WARNING every batch then discarded. Missing keys (a
-    pre-T-clip-stats fitted instance unpickled after this change) are seeded to
-    0 so the ``+=`` never KeyErrors. The callback's failures are logged at DEBUG
-    and swallowed -- monitoring must never break inference.
+    Shared by ``predict`` and ``predict_quantile`` so both surface the same observability payload -- including the T-clip hit counts that were previously logged at
+    WARNING every batch then discarded. Missing keys (a pre-T-clip-stats fitted instance unpickled after this change) are seeded to 0 so the ``+=`` never KeyErrors.
+    The callback's failures are logged at DEBUG and swallowed -- monitoring must never break inference.
     """
     rs = self.runtime_stats_
     with _RUNTIME_STATS_LOCK:
@@ -272,42 +250,28 @@ def _predict_unclipped(self, X: Any, inner_X: Any = None, t_hat_override: Option
     transform = get_transform(self.transform_name)
     params = self.fitted_params_
 
-    # Determine the row count for the prediction. For unary
-    # transforms (``requires_base=False``) we cannot rely on a base
-    # column for the size; ask the inner estimator's prediction
-    # length implicitly by deferring extraction.
+    # Determine the row count for the prediction. For unary transforms (``requires_base=False``) we cannot rely on a base column for the size; ask the inner
+    # estimator's prediction length implicitly by deferring extraction.
     if transform.requires_base:
         base_columns = self._resolve_base_columns()
         base_arr = self._extract_base_for_transform(X, base_columns)
     else:
-        # Placeholder zeros sized to predict-time inputs. We let the
-        # inner predict (below) drive the row count, and re-size the
-        # placeholder after t_hat is known. Cheap (zeros allocate
-        # lazily on virtually-mmapped memory).
+        # Placeholder zeros sized to predict-time inputs. We let the inner predict (below) drive the row count, and re-size the placeholder after t_hat is known. Cheap
+        # (zeros allocate lazily on virtually-mmapped memory).
         base_arr = None
-    # Domain check at predict: y is unknown, so we ask the transform
-    # to gate on base-side conditions only (e.g. base > 0 for
+    # Domain check at predict: y is unknown, so we ask the transform to gate on base-side conditions only (e.g. base > 0 for
     # logratio, |base| > 0 for ratio). The ``y=None`` sentinel is
-    # part of the domain_check contract -- transforms whose forward
-    # is purely y-side (none here) would still need a y; the four
-    # core transforms all degrade cleanly. For unary transforms
-    # (no base) we delegate to the transform's own domain_check on
-    # ``y=None, base=None`` which the registry adapter handles by
-    # returning all-True for the t_hat row count below.
-    # Base-side domain mask. The params-free ``domain_check`` cannot see learned
-    # params, so ``_compute_base_domain_ok`` refines it with the
-    # fitted-params-aware hook where present (centered_ratio's eps-floored
-    # denominator) and is bit-identical for the 30+ params-free transforms.
+    # part of the domain_check contract -- transforms whose forward is purely y-side (none here) would still need a y; the four core transforms all degrade cleanly.
+    # For unary transforms (no base) we delegate to the transform's own domain_check on ``y=None, base=None`` which the registry adapter handles by returning all-True
+    # for the t_hat row count below. Base-side domain mask. The params-free ``domain_check`` cannot see learned params, so ``_compute_base_domain_ok`` refines it with
+    # the fitted-params-aware hook where present (centered_ratio's eps-floored denominator) and is bit-identical for the 30+ params-free transforms.
     if transform.requires_base:
         domain_ok = _compute_base_domain_ok(transform, base_arr, params)
     else:
         domain_ok = None  # sized after t_hat is computed
 
-    # Grouped-transform support at predict.
-    # Extract per-row group labels and thread them as kwargs to the
-    # inverse call. Unseen groups (not present at fit) fall back to
-    # global alpha/beta inside the transform's inverse impl, so no
-    # caller-side handling is needed here.
+    # Grouped-transform support at predict. Extract per-row group labels and thread them as kwargs to the inverse call. Unseen groups (not present at fit) fall back
+    # to global alpha/beta inside the transform's inverse impl, so no caller-side handling is needed here.
     inverse_kwargs: dict[str, Any] = {}
     if transform.requires_groups:
         if not self.group_column:
@@ -320,35 +284,30 @@ def _predict_unclipped(self, X: Any, inner_X: Any = None, t_hat_override: Option
         # T-scale predictions made elsewhere (an ensemble of this composite's members): skip the inner, keep the rest.
         t_hat = np.asarray(t_hat_override, dtype=np.float64).reshape(-1)
     else:
-        # The inner reads its own pipeline stage (the entry's fitted pre_pipeline applied to X, group plumbing column dropped),
-        # while the base above was read from X itself, the stage the transform params were fit on. No frame-flavour conversion
-        # happens here: a 100 GB polars frame must never be silently materialised.
+        # The inner reads its own pipeline stage (the entry's fitted pre_pipeline applied to X, group plumbing column dropped), while the base above was read from X
+        # itself, the stage the transform params were fit on. No frame-flavour conversion happens here: a 100 GB polars frame must never be silently materialised.
         X_for_inner = frame_for_inner(self.estimator_, inner_X if inner_X is not None else _inner_input(self, X, transform))
         t_hat = np.asarray(
             self.estimator_.predict(X_for_inner),
             dtype=np.float64,
         ).reshape(-1)
 
-    # T-scale clip BEFORE inverse (shared with predict_quantile). The hit
-    # counts are returned so predict() can surface them in runtime_stats_ /
-    # the callback instead of discarding them to a per-batch WARNING.
+    # T-scale clip BEFORE inverse (shared with predict_quantile). The hit counts are returned so predict() can surface them in runtime_stats_ / the callback instead
+    # of discarding them to a per-batch WARNING.
     t_hat, t_low_hits, t_high_hits = _apply_t_clip(self, t_hat, params)
 
-    # Unary transforms have no base column at predict-time; size the
-    # placeholder + domain mask to match t_hat. Inverse ignores the
-    # base arg (registry adapter; see composite_transforms.py).
+    # Unary transforms have no base column at predict-time; size the placeholder + domain mask to match t_hat. Inverse ignores the base arg (registry adapter; see
+    # composite_transforms.py).
     if not transform.requires_base:
         base_arr = np.zeros_like(t_hat)
         domain_ok = np.ones_like(t_hat, dtype=bool)
 
-    # Soft base-shrink (default ON): a base value OUTSIDE the fit-time calibration range is smoothly
-    # shrunk toward the boundary so the base-additive inverse degrades gracefully instead of exploding on
-    # unseen-group tails; in-range rows are byte-identical. Disabled/inapplicable -> base_eff IS base_arr.
+    # Soft base-shrink (default ON): a base value OUTSIDE the fit-time calibration range is smoothly shrunk toward the boundary so the base-additive inverse degrades
+    # gracefully instead of exploding on unseen-group tails; in-range rows are byte-identical. Disabled/inapplicable -> base_eff IS base_arr.
     base_eff, shrunk_mask, deep_ood = _soft_shrink.compute(self, transform, base_arr, params)
 
-    # Apply inverse only on valid rows; fill the rest with the fallback, with
-    # the non-finite guard. Shared with predict_quantile so both paths gate
-    # NaN/out-of-domain bases identically.
+    # Apply inverse only on valid rows; fill the rest with the fallback, with the non-finite guard. Shared with predict_quantile so both paths gate NaN/out-of-domain
+    # bases identically.
     y_hat = _inverse_with_fallback(
         self,
         transform,
@@ -379,10 +338,9 @@ def _predict_unclipped(self, X: Any, inner_X: Any = None, t_hat_override: Option
 def predict_pre_clip(self, X: Any, inner_X: Any = None) -> np.ndarray:
     """Return the inverse-of-transform y-prediction WITHOUT the train-envelope clip applied.
 
-    The post-hoc clip ``[y_clip_low, y_clip_high]`` is a no-op on train rows by construction (they ARE the envelope) so any
-    train metric computed on the clipped prediction is identical to the un-clipped one. The clip only does work on val /
-    test rows that drift outside the train range. Computing pre- AND post-clip RMSE separately exposes the clip's actual
-    contribution per split instead of folding the no-op train case into a falsely "improved" headline number.
+    The post-hoc clip ``[y_clip_low, y_clip_high]`` is a no-op on train rows by construction (they ARE the envelope) so any train metric computed on the clipped
+    prediction is identical to the un-clipped one. The clip only does work on val / test rows that drift outside the train range. Computing pre- AND post-clip RMSE
+    separately exposes the clip's actual contribution per split instead of folding the no-op train case into a falsely "improved" headline number.
     """
     y_hat_unclipped, _, _ = self._predict_unclipped(X, inner_X=inner_X)
     return np.asarray(y_hat_unclipped)
@@ -391,9 +349,8 @@ def predict_pre_clip(self, X: Any, inner_X: Any = None) -> np.ndarray:
 def predict_from_t(self, X: Any, t_hat: np.ndarray) -> np.ndarray:
     """Map T-scale predictions made outside this wrapper (e.g. an ensemble of its composite's members) to y-scale.
 
-    Same T-clip, inverse (with smearing), soft base-shrink, fallback and y-clip as :func:`predict`; ``X`` supplies the base
-    column. Composite ensembles carry T-scale predictions only, so without this they had no y-scale metric and never
-    entered the composite-vs-raw verdict.
+    Same T-clip, inverse (with smearing), soft base-shrink, fallback and y-clip as :func:`predict`; ``X`` supplies the base column. Composite ensembles carry
+    T-scale predictions only, so without this they had no y-scale metric and never entered the composite-vs-raw verdict.
     """
     y_hat, _, meta = self._predict_unclipped(X, t_hat_override=t_hat)
     params = meta["params"]
@@ -428,29 +385,25 @@ def predict(self, X: Any, inner_X: Any = None) -> np.ndarray:
     ``X`` is the suite-stage frame (base columns at the scale the transform was fit on); ``inner_X`` optionally overrides the
     frame handed to the inner estimator when the caller already applied the inner's pipeline.
 
-    Runs the inner estimator, inverts the fitted target transform (with domain-aware fallback for
-    out-of-domain / NaN bases), then clips predictions to the fitted train envelope, counting
-    violations for observability. Returns the original-scale ``y_hat``.
+    Runs the inner estimator, inverts the fitted target transform (with domain-aware fallback for out-of-domain / NaN bases), then clips predictions to the fitted
+    train envelope, counting violations for observability. Returns the original-scale ``y_hat``.
     """
     y_hat, _n, meta = self._predict_unclipped(X, inner_X=inner_X)
-    # Post-inverse y-clip. Prediction outside the train envelope is almost always exp() / division blow-up; clip and count
-    # for observability. The T-clip hit counts (computed inside _predict_unclipped) flow through to runtime_stats_ / the
-    # callback rather than only into a per-batch WARNING.
+    # Post-inverse y-clip. Prediction outside the train envelope is almost always exp() / division blow-up; clip and count for observability. The T-clip hit counts
+    # (computed inside _predict_unclipped) flow through to runtime_stats_ / the callback rather than only into a per-batch WARNING.
     return _clip_and_record(self, np.asarray(y_hat), meta)
 
 
 def _quantile_base_array(self: Any, X: Any, transform: Any) -> np.ndarray | None:
     """Base column for ``predict_quantile`` (None for unary transforms) after the quantile-order guards for ratio / logratio / reciprocal_residual."""
     base_arr: np.ndarray | None
-    # Unary transforms (requires_base=False) have no base column; extracting
-    # one raises 'base_columns is empty'. Mirror _predict_unclipped: defer to
-    # a zeros placeholder sized to t_raw, which the unary inverse ignores.
+    # Unary transforms (requires_base=False) have no base column; extracting one raises 'base_columns is empty'. Mirror _predict_unclipped: defer to a zeros
+    # placeholder sized to t_raw, which the unary inverse ignores.
     if transform.requires_base:
         base_columns = self._resolve_base_columns()
         base_arr = self._extract_base_for_transform(X, base_columns)
 
-        # Sign-flip guard for ratio: T < 0 and base < 0 produces
-        # positive y; high T-quantile would swap to low y-quantile.
+        # Sign-flip guard for ratio: T < 0 and base < 0 produces positive y; high T-quantile would swap to low y-quantile.
         if self.transform_name == "ratio":
             if np.any(base_arr < 0):
                 raise NotImplementedError(
@@ -460,14 +413,11 @@ def _quantile_base_array(self: Any, X: Any, transform: Any) -> np.ndarray | None
                     "predict() for point predictions or switch transform."
                 )
 
-        # logratio domain check: base must be > 0 (already required at
-        # fit time, but predict-time inputs may differ).
-        # base <= 0 rows are not refused here: the domain mask below routes them to the fallback, as the docstring promises (audit 35-F11).
+        # logratio domain check: base must be > 0 (already required at fit time, but predict-time inputs may differ). base <= 0 rows are not refused here: the domain mask
+        # below routes them to the fallback, as the docstring promises (audit 35-F11).
 
-        # reciprocal_residual: y = 1/(T + 1/base) is DECREASING in T, so the
-        # inverse swaps the quantile order (the alpha-quantile of T maps to the
-        # (1-alpha)-quantile of y). Raise rather than silently return inverted
-        # intervals.
+        # reciprocal_residual: y = 1/(T + 1/base) is DECREASING in T, so the inverse swaps the quantile order (the alpha-quantile of T maps to the (1-alpha)-quantile of
+        # y). Raise rather than silently return inverted intervals.
         if self.transform_name == "reciprocal_residual":
             raise NotImplementedError(
                 "predict_quantile is not supported for transform "
@@ -497,10 +447,8 @@ def _inner_t_quantiles(inner: Any, X_for_inner: Any, alpha: Any) -> np.ndarray:
 
 def _quantile_domain_ok(transform: Any, base_arr: np.ndarray | None, params: dict, n_rows: int) -> tuple[np.ndarray, np.ndarray]:
     """Return ``(base_arr, domain_ok)``; unary transforms get a zeros placeholder base and an all-True mask."""
-    # Base-side domain mask (parity with predict). A NaN / out-of-domain base
-    # otherwise yields a silent NaN quantile; instead route those rows through
-    # the same fallback predict() uses. Unary transforms have no base, so all
-    # rows are in-domain and the placeholder base is ignored by the inverse.
+    # Base-side domain mask (parity with predict). A NaN / out-of-domain base otherwise yields a silent NaN quantile; instead route those rows through the same
+    # fallback predict() uses. Unary transforms have no base, so all rows are in-domain and the placeholder base is ignored by the inverse.
     if base_arr is None:
         base_arr = np.zeros(n_rows, dtype=np.float64)
         domain_ok = np.ones(n_rows, dtype=bool)
@@ -523,19 +471,13 @@ def predict_quantile(
     alpha: float | Sequence[float] | np.ndarray = 0.5,
     inner_X: Any = None,
 ) -> np.ndarray:
-    """y-scale quantile prediction by inverting the inner's
-    T-scale quantile.
+    """y-scale quantile prediction by inverting the inner's T-scale quantile.
 
-    Requires the inner estimator to expose ``predict_quantile(X,
-    alpha)`` -- e.g. CatBoost ``MultiQuantile``, LightGBM
-    ``quantile_alpha``, sklearn ``QuantileRegressor``. The wrapper
-    calls inner -> ``T_q`` then applies the transform's inverse.
+    Requires the inner estimator to expose ``predict_quantile(X, alpha)`` -- e.g. CatBoost ``MultiQuantile``, LightGBM ``quantile_alpha``, sklearn
+    ``QuantileRegressor``. The wrapper calls inner -> ``T_q`` then applies the transform's inverse.
 
-    Accepts either a scalar ``alpha`` (returns ``(n_samples,)``) or
-    an array-like of K quantile levels (returns ``(n_samples, K)``);
-    the 2-D path preserves the quantile dimension so per-quantile
-    ensemble blending (``predict_quantile_ensemble``) can operate
-    column-wise instead of collapsing to a single point estimate.
+    Accepts either a scalar ``alpha`` (returns ``(n_samples,)``) or an array-like of K quantile levels (returns ``(n_samples, K)``); the 2-D path preserves the
+    quantile dimension so per-quantile ensemble blending (``predict_quantile_ensemble``) can operate column-wise instead of collapsing to a single point estimate.
 
     **Quantile preservation under inverse**:
 
@@ -546,15 +488,11 @@ def predict_quantile(
     | ``logratio``       | ``base * exp(softcap(T))`` | yes (base > 0 already required)    |
     | ``ratio``          | ``T * base``               | flips when ``base < 0``; raises    |
 
-    For ``ratio`` with mixed-sign base raises ``NotImplementedError``
-    rather than silently swap the high / low quantiles.
+    For ``ratio`` with mixed-sign base raises ``NotImplementedError`` rather than silently swap the high / low quantiles.
 
-    Domain / clip parity with ``predict``: rows whose base fails the base-side
-    domain check (NaN / out-of-domain) route to the ``fallback_predict`` value
-    instead of returning a silent NaN quantile, the inner T-quantile is T-clipped
-    to the fitted envelope before the inverse, and the per-batch counters
-    (domain violations, T-clip hits) accumulate into ``runtime_stats_`` and fire
-    the ``runtime_stats_callback``.
+    Domain / clip parity with ``predict``: rows whose base fails the base-side domain check (NaN / out-of-domain) route to the ``fallback_predict`` value instead of
+    returning a silent NaN quantile, the inner T-quantile is T-clipped to the fitted envelope before the inverse, and the per-batch counters (domain violations,
+    T-clip hits) accumulate into ``runtime_stats_`` and fire the ``runtime_stats_callback``.
     """
     if not hasattr(self, "estimator_"):
         raise NotFittedError("CompositeTargetEstimator.predict_quantile called before fit.")
@@ -571,8 +509,7 @@ def predict_quantile(
     params = self.fitted_params_
     base_arr = _quantile_base_array(self, X, transform)
 
-    # Grouped-transform parity with predict(). The grouped inverse needs per-row
-    # group labels, and the inner must NOT see the (string) group_column.
+    # Grouped-transform parity with predict(). The grouped inverse needs per-row group labels, and the inner must NOT see the (string) group_column.
     inverse_kwargs: dict[str, Any] = {}
     if transform.requires_groups:
         if not self.group_column:
@@ -588,22 +525,18 @@ def predict_quantile(
     n_rows = int(t_raw.shape[0])
     base_arr, domain_ok = _quantile_domain_ok(transform, base_arr, params, n_rows)
 
-    # Soft base-shrink parity with predict() (see _predict_unclipped above): without this,
-    # predict_quantile() never called _soft_shrink.compute, so the default-ON out-of-range-base
-    # soft-shrink/smart-fallback protection that predict() applies was silently absent from
-    # every quantile/interval prediction. Disabled/inapplicable -> base_eff IS base_arr (byte-identical).
+    # Soft base-shrink parity with predict() (see _predict_unclipped above): without this, predict_quantile() never called _soft_shrink.compute, so the default-ON
+    # out-of-range-base soft-shrink/smart-fallback protection that predict() applies was silently absent from every quantile/interval prediction.
+    # Disabled/inapplicable -> base_eff IS base_arr (byte-identical).
     base_eff, shrunk_mask, deep_ood = _soft_shrink.compute(self, transform, base_arr, params)
 
-    # Preserve quantile dimensionality: scalar alpha -> 1-D (n_samples,);
-    # array alpha -> 2-D (n_samples, K). Flattening unconditionally would
-    # collapse a (n_samples, K) multi-quantile head into one mean-like
-    # vector and destroy the predictive interval downstream blenders need.
+    # Preserve quantile dimensionality: scalar alpha -> 1-D (n_samples,); array alpha -> 2-D (n_samples, K). Flattening unconditionally would collapse a (n_samples,
+    # K) multi-quantile head into one mean-like vector and destroy the predictive interval downstream blenders need.
     low = params.get("y_clip_low", float("-inf"))
     high = params.get("y_clip_high", float("inf"))
     _t_low_total = _t_high_total = 0
-    # y-clip hit counters: predict() computes and reports these (see the low_hits/high_hits pattern at this
-    # module's `_inverse_with_fallback` call site), but predict_quantile's np.clip(y_col, low, high) below
-    # was never counted -- runtime_stats_["y_clip_low_hits"/"y_clip_high_hits"] silently never moved for the
+    # y-clip hit counters: predict() computes and reports these (see the low_hits/high_hits pattern at this module's `_inverse_with_fallback` call site), but
+    # predict_quantile's np.clip(y_col, low, high) below was never counted -- runtime_stats_["y_clip_low_hits"/"y_clip_high_hits"] silently never moved for the
     # quantile path even while clipping was actually happening on every batch.
     _y_low_total = _y_high_total = 0
     # The causal lag depends on the batch only, not on the quantile level: resolve it once for every column (audit 35-F27).
@@ -612,8 +545,7 @@ def predict_quantile(
         _lag_once = _soft_shrink._resolve_lag_values(self, X, base_arr, length_of(domain_ok))
 
     def _invert_one(t_col: np.ndarray) -> np.ndarray:
-        """T-clip (parity with predict) + domain-aware inverse + y-clip for one
-        quantile level. Accumulates the T-clip and y-clip hits into the closure totals."""
+        """T-clip (parity with predict) + domain-aware inverse + y-clip for one quantile level. Accumulates the T-clip and y-clip hits into the closure totals."""
         nonlocal _t_low_total, _t_high_total, _y_low_total, _y_high_total
         t_clipped, _tl, _th = _apply_t_clip(self, t_col.reshape(-1), params)
         _t_low_total += _tl
@@ -644,8 +576,7 @@ def predict_quantile(
         return y_q
 
     if t_raw.ndim == 1:
-        # Inner emits per-alpha 1-D and was called with a vector -- broadcast
-        # against the single base column we already extracted (which is 1-D).
+        # Inner emits per-alpha 1-D and was called with a vector -- broadcast against the single base column we already extracted (which is 1-D).
         y_q = _invert_one(t_raw).reshape(-1, 1)
         _record_quantile_batch(self, shrunk_mask, deep_ood, n_rows, n_violation, (_y_low_total, _y_high_total, _t_low_total, _t_high_total))
         return y_q

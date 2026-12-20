@@ -1,15 +1,12 @@
 """DEVICE-BORN OOF binned-aggregate FE candidate builder + resident MI gate.
 
-The Tier-1 ``local_mi_gate`` of the binned-numeric-aggregate FE family (``_binned_numeric_agg_fe.py:360``)
-scores the OOF ``feat_df`` matrix - one column per (group, agg, kept_stat) - by ``MI(col; y)``. Under
-``MLFRAME_FE_GPU_STRICT`` that scoring routes through ``_mi_classif_batch`` -> the resident plug-in MI, but the
-``feat_df`` matrix is built ENTIRELY ON THE HOST in ``fit_binned_numeric_agg`` and then ``cp.asarray``-uploaded
-(H2D instrumentation: ~192 MB / the #2 single-site H2D of a 300k STRICT F2 fit, attributed to
-``_binned_numeric_agg_fe.py:360``). Unlike the conditional gate-grid the columns ARE derived from a SMALL,
-CACHEABLE operand basis: per (group, agg) pair the only inputs are TWO raw columns (the group column + the
-aggregated column), the OOF fold-id vector, and the quantile edges - all small and resident-cacheable. So the
-WHOLE (n, K) candidate matrix can be built on the device from those operands, collapsing the matrix upload to
-just the operand columns (uploaded once per fit via the resident-operand cache).
+The Tier-1 ``local_mi_gate`` of the binned-numeric-aggregate FE family (``_binned_numeric_agg_fe.py:360``) scores the OOF ``feat_df`` matrix - one column per
+(group, agg, kept_stat) - by ``MI(col; y)``. Under ``MLFRAME_FE_GPU_STRICT`` that scoring routes through ``_mi_classif_batch`` -> the resident plug-in MI, but
+the ``feat_df`` matrix is built ENTIRELY ON THE HOST in ``fit_binned_numeric_agg`` and then ``cp.asarray``-uploaded (H2D instrumentation: ~192 MB / the #2
+single-site H2D of a 300k STRICT F2 fit, attributed to ``_binned_numeric_agg_fe.py:360``). Unlike the conditional gate-grid the columns ARE derived from a
+SMALL, CACHEABLE operand basis: per (group, agg) pair the only inputs are TWO raw columns (the group column + the aggregated column), the OOF fold-id vector,
+and the quantile edges - all small and resident-cacheable. So the WHOLE (n, K) candidate matrix can be built on the device from those operands, collapsing the
+matrix upload to just the operand columns (uploaded once per fit via the resident-operand cache).
 
 This mirrors the committed device-born pattern of ``_resident_candidate_mi.gate_grid_mi_resident`` (build the
 candidate block on the device from resident operands; score with the SAME percentile-edge resident plug-in MI
@@ -23,22 +20,21 @@ The device reconstruction reproduces ``fit_binned_numeric_agg``'s OOF constructi
   n ints) and uploaded - byte-identical fold assignment, no device RNG.
 * quantile codes: the SAME stored ``edges`` (from the recipe) via ``searchsorted(edges, gvals, 'right')`` on
   device - integer codes match the host ``np.searchsorted`` bit-for-bit (same f64 edges, same side).
-* per-fold gather: per fold f, per-cell raw moments over the TRAIN rows (``fold_ids != f`` AND finite) via
-  ``cp.bincount`` raw-moment accumulation, then ``per[s][codes[test]]`` gathered to the TEST rows - the SAME
-  index structure as the host.
+* per-fold gather: per fold f, per-cell raw moments over the TRAIN rows (``fold_ids != f`` AND finite) via ``cp.bincount`` raw-moment accumulation, then
+  ``per[s][codes[test]]`` gathered to the TEST rows - the SAME index structure as the host.
 * global fallback: the SAME host-computed per-stat ``global`` (from the recipe) substituted wherever the
   per-cell stat is non-finite (empty cell) - byte-identical fallback constant + byte-identical WHERE structure.
 
-ULP NOTE: the raw-moment math (mean/std/skew/kurt from ``cp.bincount`` raw moments) differs from numpy only at
-the last ULP (the SAME approved selection-equivalent trade the host njit accumulator already documents vs numpy
-``v**3`` / ``v**4``). The fold / gather / fallback STRUCTURE is bit-exact; only the per-cell stat VALUES can
-differ at ~1e-12. The parity test asserts both: device feat columns == host feat columns within ~1e-10 AND the
-fold-id / code / fallback-mask structure is identical.
+ULP NOTE: the raw-moment math (mean/std/skew/kurt from ``cp.bincount`` raw moments) differs from numpy only at the last ULP (the SAME approved
+selection-equivalent trade the host njit accumulator already documents vs numpy ``v**3`` / ``v**4``). The fold / gather / fallback STRUCTURE is bit-exact; only
+the per-cell stat VALUES can differ at ~1e-12. The parity test asserts both: device feat columns == host feat columns within ~1e-10 AND the fold-id / code /
+fallback-mask structure is identical.
 
 GATE: engages ONLY under ``fe_gpu_device_born_binagg_enabled`` (DEFAULT ON under
 ``fe_gpu_strict_resident_enabled``, opt-out ``MLFRAME_FE_GPU_DEVICE_BORN_BINAGG=0``). On ANY cupy error / no
 cupy / non-strict it returns ``None`` and the caller takes the EXACT host ``local_mi_gate`` (byte-identical
-default path untouched). NEVER ``free_all_blocks`` (mempool teardown owns that).
+default path untouched). This module itself NEVER calls ``free_all_blocks`` (mempool teardown owns that); the only
+sibling exceptions are ``_binned_numeric_agg_cands._release_device_caches`` and ``_bootstrap_rank_mi_gpu.distinct_walk_gpu``, which drop pool blocks around their own big scratch.
 """
 
 from __future__ import annotations
@@ -70,9 +66,8 @@ __all__ = [
 def binagg_fold_ids(n: int, n_folds: int, random_state: int) -> np.ndarray:
     """The EXACT OOF fold-id vector ``fit_binned_numeric_agg`` builds (host RNG, n ints).
 
-    Byte-identical to the host: ``fold_ids[rng.permutation(n)] = arange(n) % n_folds`` with
-    ``rng = np.random.default_rng(random_state)``. Kept host-side (cheap) so the device path inherits the
-    SAME fold assignment without reproducing the RNG on the GPU."""
+    Byte-identical to the host: ``fold_ids[rng.permutation(n)] = arange(n) % n_folds`` with ``rng = np.random.default_rng(random_state)``. Kept host-side (cheap) so
+    the device path inherits the SAME fold assignment without reproducing the RNG on the GPU."""
     rng = np.random.default_rng(int(random_state))
     fold_ids = np.empty(int(n), dtype=np.int64)
     fold_ids[rng.permutation(int(n))] = np.arange(int(n)) % int(n_folds)
@@ -82,13 +77,11 @@ def binagg_fold_ids(n: int, n_folds: int, random_state: int) -> np.ndarray:
 def _per_cell_moments_stable_gpu(cp, codes_g, v_g, n_cells: int):
     """Per-cell ``(cnt, mean, cm2, cm3, cm4)`` on the device -- the device twin of
     :func:`_per_cell_moments_stable` (host). Two ``resident_bincount`` passes: pass 1 gets ``cnt``/``mean``
-    (a plain additive sum, safe from cancellation); pass 2 scatter-adds CENTERED powers
-    ``(x-mean_c)**2/3/4`` directly, gathering each row's cell mean via ``mean[codes_g]`` (a known-size,
-    sync-free gather -- same pattern as the OOF fold loop's existing ``per_s[codes_g]`` row lookup).
-    Replaces the old raw-power ``(cnt, s1, s2, s3, s4)`` form: that form's skew/kurt derivation
-    is catastrophically unstable on large-offset/small-scale columns -- see :func:`_derive_cell_stats`
-    (host) for the confirmed failure mode this device twin shared (same arithmetic FORM, by design, for
-    bit-parity -- which meant the same bug)."""
+    (a plain additive sum, safe from cancellation); pass 2 scatter-adds CENTERED powers ``(x-mean_c)**2/3/4`` directly, gathering each row's cell mean via
+    ``mean[codes_g]`` (a known-size, sync-free gather -- same pattern as the OOF fold loop's existing ``per_s[codes_g]`` row lookup). Replaces the old raw-power
+    ``(cnt, s1, s2, s3, s4)`` form: that form's skew/kurt derivation is catastrophically unstable on large-offset/small-scale columns -- see
+    :func:`_derive_cell_stats` (host) for the confirmed failure mode this device twin shared (same arithmetic FORM, by design, for bit-parity -- which meant the
+    same bug)."""
     nc = int(n_cells)
     cnt = resident_bincount(cp, codes_g, nc).astype(cp.float64, copy=False)  # Intentional float64: class/bin counts and frequencies feeding the MI formula
     s1 = resident_bincount(cp, codes_g, nc, weights=v_g, dtype=cp.float64)  # Intentional float64: per-cell sums feed the centred moments; a float32 accumulator is wrong in the 4th digit at an offset of 8500
@@ -106,18 +99,15 @@ def _per_cell_moments_stable_masked_gpu(cp, codes_g, v_safe, w, n_cells: int):
     """Per-cell ``(cnt, mean, cm2, cm3, cm4)`` over ONLY the rows where ``w != 0``, computed WITHOUT
     materialising a row index (mirrors :func:`_per_cell_moments_stable_gpu`'s two-pass scheme, masked).
 
-    The gathered form would need ``idx = cp.where(mask)`` - a blocking D2H sync to size the index. Instead
-    scatter-add the FULL arrays with a 0/1 row weight ``w``: an excluded row's ``d2 * w`` contributes exactly
-    ``0.0`` to its cell (floating-point identity -- ``v_safe``/``mean_row`` are both already finite, so
-    ``d = v_safe - mean_row`` is finite and ``d2 * 0.0`` is exactly ``0.0``, never ``inf * 0 = nan``), so the
-    moments are ULP-identical to the gathered version but no index / gather-by-mask / sync is needed.
-    ``v_safe`` MUST already be finite everywhere (the caller zeroes non-finite entries once via
-    ``cp.where(finite, v, 0.0)``).
+    The gathered form would need ``idx = cp.where(mask)`` - a blocking D2H sync to size the index. Instead scatter-add the FULL arrays with a 0/1 row weight ``w``:
+    an excluded row's ``d2 * w`` contributes exactly ``0.0`` to its cell (floating-point identity -- ``v_safe``/``mean_row`` are both already finite, so ``d =
+    v_safe - mean_row`` is finite and ``d2 * 0.0`` is exactly ``0.0``, never ``inf * 0 = nan``), so the moments are ULP-identical to the gathered version but no
+    index / gather-by-mask / sync is needed. ``v_safe`` MUST already be finite everywhere (the caller zeroes non-finite entries once via ``cp.where(finite, v,
+    0.0)``).
 
-    CENTERED moments are NOT additive across row subsets, so unlike the old raw-power form this masked TRAIN
-    pass cannot be derived from a cached FULL pass minus a TEST pass -- it always recomputes directly on the
-    masked TRAIN rows (mirrors the host OOF fold loop's identical correctness-over-the-old-optimization
-    tradeoff, see ``fit_binned_numeric_agg`` in ``_binned_numeric_agg_fe.py``).
+    CENTERED moments are NOT additive across row subsets, so unlike the old raw-power form this masked TRAIN pass cannot be derived from a cached FULL pass minus a
+    TEST pass -- it always recomputes directly on the masked TRAIN rows (mirrors the host OOF fold loop's identical correctness-over-the-old-optimization tradeoff,
+    see ``fit_binned_numeric_agg`` in ``_binned_numeric_agg_fe.py``).
     """
     from ._cell_moments_kernel import masked_cell_moments
 
@@ -142,22 +132,19 @@ def _per_cell_moments_stable_masked_scatter_gpu(cp, codes_g, v_safe, w, n_cells:
     return cnt, mean, cm2, cm3, cm4
 
 
-# cupy.fuse kernel cache (cProfile-driven): _stats_from_moments_gpu was the #1 host hotspot
-# (0.588s tottime / 100 calls) - its cost is HOST issue-time for the ~10-20 small cupy elementwise launches
-# it fired per call (mean, safe/m2/std, the per-stat m3/m4 chains + two cp.where guards each). Each stat's
-# per-cell formula is a pure elementwise chain over the (n_cells,) moment arrays, so cupy.fuse collapses the
-# WHOLE chain of a stat into ONE fused kernel launch. Each fused body is a 1:1 transcription of the exact same
-# arithmetic + the same cp.where(std>1e-9)/cp.where(m2>1e-12) guards + the same cp.where(cnt>0,...,nan) empty-cell
-# NaN as the pre-fusion code - the fused op order can only re-associate at the last ULP (nvcc FMA), inside the
-# 1e-10 selection band. Built lazily from the passed cp (never imports cupy / never runs at import): the fuse
-# decorator only traces python; the CUDA compile happens on first call with real arrays, on the parent's GPU.
+# cupy.fuse kernel cache (cProfile-driven): _stats_from_moments_gpu was the #1 host hotspot (0.588s tottime / 100 calls) - its cost is HOST issue-time for the
+# ~10-20 small cupy elementwise launches it fired per call (mean, safe/m2/std, the per-stat m3/m4 chains + two cp.where guards each). Each stat's per-cell formula
+# is a pure elementwise chain over the (n_cells,) moment arrays, so cupy.fuse collapses the WHOLE chain of a stat into ONE fused kernel launch. Each fused body is
+# a 1:1 transcription of the exact same arithmetic + the same cp.where(std>1e-9)/cp.where(m2>1e-12) guards + the same cp.where(cnt>0,...,nan) empty-cell NaN as
+# the pre-fusion code - the fused op order can only re-associate at the last ULP (nvcc FMA), inside the 1e-10 selection band. Built lazily from the passed cp
+# (never imports cupy / never runs at import): the fuse decorator only traces python; the CUDA compile happens on first call with real arrays, on the parent's
+# GPU.
 _FUSED_STATS: Optional[dict] = None
 
 
 def _get_fused_stats(cp) -> dict:
-    """Lazily build + cache the per-stat cupy.fuse kernels from the passed ``cp``. Each kernel is a faithful
-    transcription of the corresponding branch of the old per-op ``_stats_from_moments_gpu`` (same ops, same
-    order, same guard thresholds), fused so a stat costs ONE launch instead of many."""
+    """Lazily build + cache the per-stat cupy.fuse kernels from the passed ``cp``. Each kernel is a faithful transcription of the corresponding branch of the old
+    per-op ``_stats_from_moments_gpu`` (same ops, same order, same guard thresholds), fused so a stat costs ONE launch instead of many."""
     global _FUSED_STATS
     if _FUSED_STATS is not None:
         return _FUSED_STATS
@@ -200,16 +187,14 @@ def _get_fused_stats(cp) -> dict:
 
 
 def _stats_from_moments_gpu(cp, moments, stats: Sequence[str]) -> dict:
-    """Per-cell ``{stat: cupy(n_cells)}`` from PRECOMPUTED CENTERED moments ``(cnt, mean, cm2, cm3, cm4)``
-    (see :func:`_per_cell_moments_stable_gpu` / :func:`_per_cell_moments_stable_masked_gpu`). Split out of
-    ``_per_cell_stats_gpu`` so a caller that shares one moment pass across several stats of the SAME
-    (pair, fold) derives each stat from the cached moments instead of re-running the bincounts per stat
-    (the launch-count monster the NVTX trace flagged: binagg was 37k GPU ops at 200k).
+    """Per-cell ``{stat: cupy(n_cells)}`` from PRECOMPUTED CENTERED moments ``(cnt, mean, cm2, cm3, cm4)`` (see :func:`_per_cell_moments_stable_gpu` /
+    :func:`_per_cell_moments_stable_masked_gpu`). Split out of ``_per_cell_stats_gpu`` so a caller that shares one moment pass across several stats of the SAME
+    (pair, fold) derives each stat from the cached moments instead of re-running the bincounts per stat (the launch-count monster the NVTX trace flagged: binagg was
+    37k GPU ops at 200k).
 
     FUSED: each stat is derived by a SINGLE cupy.fuse kernel (``_get_fused_stats``) that computes its whole
-    per-cell chain in one launch, instead of ~2-4 separate elementwise launches per stat. No ``+1e-12``
-    epsilon pad on the skew/kurt denominators (see :func:`_derive_cell_stats`, host, for why the pad itself
-    was a second bug once cancellation was fixed)."""
+    per-cell chain in one launch, instead of ~2-4 separate elementwise launches per stat. No ``+1e-12`` epsilon pad on the skew/kurt denominators (see
+    :func:`_derive_cell_stats`, host, for why the pad itself was a second bug once cancellation was fixed)."""
     cnt, mean, cm2, cm3, cm4 = moments
     K = _get_fused_stats(cp)
     out: dict = {}
@@ -228,9 +213,8 @@ def _stats_from_moments_gpu(cp, moments, stats: Sequence[str]) -> dict:
 
 
 def _per_cell_stats_gpu(cp, codes_g, v_g, n_cells: int, stats: Sequence[str]) -> dict:
-    """Device twin of ``per_cell_stats_bincount``: per-cell ``{stat: cupy(n_cells)}`` from numerically-stable
-    centered moments. Empty cells -> NaN (caller substitutes the global). Same arithmetic FORM as the host
-    (so the WHERE structure / NaN placement is bit-identical); the moment VALUES differ only at ULP."""
+    """Device twin of ``per_cell_stats_bincount``: per-cell ``{stat: cupy(n_cells)}`` from numerically-stable centered moments. Empty cells -> NaN (caller substitutes
+    the global). Same arithmetic FORM as the host (so the WHERE structure / NaN placement is bit-identical); the moment VALUES differ only at ULP."""
     return _stats_from_moments_gpu(cp, _per_cell_moments_stable_gpu(cp, codes_g, v_g, n_cells), stats)
 
 
@@ -439,35 +423,31 @@ def build_binagg_oof_matrix_gpu(
     """Build the OOF binned-aggregate candidate matrix ON the device, one column per ``col_specs`` entry, in
     the GIVEN order. Reproduces ``fit_binned_numeric_agg``'s OOF loop on device from resident operand columns.
 
-    ``col_specs`` is a list of per-output dicts ``{name, group_col, agg_col, stat, edges, global}`` (exactly the
-    recipe fields) - the columns the host ``feat_df`` carries, in the SAME order. ``fold_ids`` is the
-    host-generated OOF fold-id vector (uploaded once). Returns an (n, K) cupy matrix at ``out_dtype`` (the relaxed candidate dtype by default) whose columns are
-    the device OOF reconstructions, structurally bit-identical to the host (same codes, same per-fold gather,
-    same global fallback); the per-cell moment VALUES differ only at ULP.
+    ``col_specs`` is a list of per-output dicts ``{name, group_col, agg_col, stat, edges, global}`` (exactly the recipe fields) - the columns the host ``feat_df``
+    carries, in the SAME order. ``fold_ids`` is the host-generated OOF fold-id vector (uploaded once). Returns an (n, K) cupy matrix at ``out_dtype`` (the relaxed
+    candidate dtype by default) whose columns are the device OOF reconstructions, structurally bit-identical to the host (same codes, same per-fold gather, same
+    global fallback); the per-cell moment VALUES differ only at ULP.
 
-    Operands (the two raw columns per pair, y is NOT needed here) ride through the resident-operand cache so each
-    distinct raw column uploads ONCE per fit. The candidate matrix itself is device-born + transient (NOT
-    cached)."""
+    Operands (the two raw columns per pair, y is NOT needed here) ride through the resident-operand cache so each distinct raw column uploads ONCE per fit. The
+    candidate matrix itself is device-born + transient (NOT cached)."""
     from ._fe_resident_operands import resident_operand
 
     n = len(X)
     fold_g = resident_operand(np.ascontiguousarray(fold_ids, dtype=np.int64), "binagg_foldids", dtype=np.int64)
     nf = int(n_folds)
 
-    # Per group column the codes / n_cells are SHARED across its agg columns + stats -> compute once, keyed on
-    # the group column name. Per (group, agg) the finite mask + train moments per fold are shared across its
-    # stats -> compute once, keyed on (group, agg). The per-stat gather/fallback is the only per-column work.
-    # the three caches are bounded in device bytes: per column they hold int64 codes (80 MB at 10 million rows) and four float64 operand arrays (about 250 MB), which on a
+    # Per group column the codes / n_cells are SHARED across its agg columns + stats -> compute once, keyed on the group column name. Per (group, agg) the finite
+    # mask + train moments per fold are shared across its stats -> compute once, keyed on (group, agg). The per-stat gather/fallback is the only per-column work. the
+    # three caches are bounded in device bytes: per column they hold int64 codes (80 MB at 10 million rows) and four float64 operand arrays (about 250 MB), which on a
     # 4 GB card ran a 10M fit out of memory; an evicted entry is rebuilt from its column, so the values do not change
     budget = _device_cache_budget(cp)
     code_cache: dict = _BytesLRU(budget)  # gcol -> (codes_g, n_cells)
     pair_cache: dict = _BytesLRU(budget)  # (gcol, acol) -> (av_g, finite_g, v_safe, finite_f, per-fold moments/stat cache)
     acol_cache: dict = _BytesLRU(budget)  # acol -> (av_g, finite_g, v_safe, finite_f): the aggregated column's device operands, shared by every group column
 
-    # Stats requested per (group, agg) pair -> derive ALL of a pair's stats from the shared per-fold moments in
-    # ONE _stats_from_moments_gpu pass (was one call per (pair, fold, stat): mean/std/skew/kurt each derived by a
-    # SEPARATE call, so the shared safe/mean was recomputed per stat and the std block re-ran for every one of the
-    # high-moment stats). Same arithmetic (each stat's raw derivation is per-cell independent), just fewer launches.
+    # Stats requested per (group, agg) pair -> derive ALL of a pair's stats from the shared per-fold moments in ONE _stats_from_moments_gpu pass (was one call per
+    # (pair, fold, stat): mean/std/skew/kurt each derived by a SEPARATE call, so the shared safe/mean was recomputed per stat and the std block re-ran for every one
+    # of the high-moment stats). Same arithmetic (each stat's raw derivation is per-cell independent), just fewer launches.
     pair_stats: dict = {}
     for spec in col_specs:
         _sl = pair_stats.setdefault((spec["group_col"], spec["agg_col"]), [])
@@ -498,9 +478,8 @@ def build_binagg_oof_matrix_gpu(
             # Intentional float64: bin-edge / cut vector, compared against values at full precision
             edges_g = resident_operand(np.ascontiguousarray(edges), ("binagg_edges", gcol), dtype=cp.float64)  # Intentional float64: device operands match the host double-precision binning and accumulation
             codes_g = cp.searchsorted(edges_g, gvals_g, side="right").astype(cp.int64)
-            # n_cells from the edge count, not int(codes_g.max()) (a D2H sync): searchsorted(side="right")
-            # yields codes in [0, len(edges)], so len(edges)+1 is the exact upper bound. Any trailing empty
-            # cell contributes zero to every moment -> stats identical.
+            # n_cells from the edge count, not int(codes_g.max()) (a D2H sync): searchsorted(side="right") yields codes in [0, len(edges)], so len(edges)+1 is the exact upper
+            # bound. Any trailing empty cell contributes zero to every moment -> stats identical.
             n_cells = int(edges_g.size) + 1
             cc = (codes_g, n_cells)
             code_cache[gcol] = cc
@@ -530,18 +509,14 @@ def build_binagg_oof_matrix_gpu(
 
         # OOF: init the whole column to the global fallback, then overwrite each fold's TEST rows with the
         # train-fold per-cell stat (global where the cell was empty in train). Structurally identical to host.
-        # LAUNCH-BATCHED (NVTX-driven): the fold caches are keyed so the expensive device work runs
-        # ONCE per reuse unit - raw MOMENTS *and all of the pair's stats* per (pair, fold), derived in a SINGLE
-        # _stats_from_moments_gpu pass shared by ALL of the pair's stat columns (was per (fold, stat): the same 5
-        # bincounts re-ran for each of the pair's 4 stat columns = 4x the launches, and each per-stat call
-        # re-derived the shared safe/mean + std), test indices/codes per (gcol, fold) shared by every pair of that
-        # group column, train indices per (pair, fold). Values ULP-identical (same bincounts, same gathers/stat
-        # arithmetic - just cached).
-        # Fully sync-free OOF loop: train moments via masked scatter-add (no row index), test-row overwrite via
-        # a full-length gather + elementwise select (no test index). The whole fold loop stays resident - no
-        # cp.where, no per-fold D2H. A degenerate fold (no finite train rows) needs no special case: its 0/1
-        # weight is all-zero, so every cell count is 0, _stats_from_moments emits NaN, and the isfinite select
-        # below leaves those test rows at the global fallback - exactly the old degenerate branch.
+        # LAUNCH-BATCHED (NVTX-driven): the fold caches are keyed so the expensive device work runs ONCE per reuse unit - raw MOMENTS *and all of the pair's stats* per
+        # (pair, fold), derived in a SINGLE _stats_from_moments_gpu pass shared by ALL of the pair's stat columns (was per (fold, stat): the same 5 bincounts re-ran for
+        # each of the pair's 4 stat columns = 4x the launches, and each per-stat call re-derived the shared safe/mean + std), test indices/codes per (gcol, fold) shared
+        # by every pair of that group column, train indices per (pair, fold). Values ULP-identical (same bincounts, same gathers/stat arithmetic - just cached). Fully
+        # sync-free OOF loop: train moments via masked scatter-add (no row index), test-row overwrite via a full-length gather + elementwise select (no test index). The
+        # whole fold loop stays resident - no cp.where, no per-fold D2H. A degenerate fold (no finite train rows) needs no special case: its 0/1 weight is all-zero, so
+        # every cell count is 0, _stats_from_moments emits NaN, and the isfinite select below leaves those test rows at the global fallback - exactly the old degenerate
+        # branch.
         _pstats = pair_stats[(gcol, acol)]
         tables = fold_stat_cache.get("tables")
         if tables is None:
@@ -575,7 +550,8 @@ def _device_perms(n_rows: int) -> bool:
 
 def _batched_null_max(cp: Any, mat_gpu: Any, y_gpu: Any, _yi: np.ndarray, _ymin: int, _ncls: int, nbins: int, rng: Any) -> "Optional[np.ndarray]":
     """The per-permutation maxima of :func:`_binagg_null_calibrated_floor` with every permutation scored in one launch per block (``_null_max_perm_gpu``): the same
-    permutations in the same order, the same candidate edges, equal MI. ``None`` when that path does not apply or fails (the caller loops one launch per permutation)."""
+    permutations in the same order, the same candidate edges, equal MI. ``None`` when that path does not apply or fails (the caller loops one launch per permutation).
+    """
     import os
 
     if os.environ.get("MLFRAME_BINAGG_NULL_BATCHED", "1").strip() == "0":
@@ -761,12 +737,10 @@ def local_mi_gate_binagg_resident(
 ) -> Optional[list]:
     """DEVICE-BORN resident twin of ``_unified_fe_gate.local_mi_gate`` for the binned-aggregate family.
 
-    Builds the OOF ``feat_df`` matrix ON the device from the SMALL resident operand columns (collapsing the
-    ~192 MB host matrix upload at ``_binned_numeric_agg_fe.py:360``) and scores per-column MI with the SAME
-    percentile-edge resident plug-in MI ``_plugin_mi_classif_batch_cuda_resident`` the host STRICT path uses
-    (NO estimator switch). Returns the survivor column-name list (descending MI), IDENTICAL contract to
-    ``local_mi_gate``, OR ``None`` on any cupy failure / no-cupy / non-strict so the caller falls back to the
-    exact host gate (byte-identical default path untouched).
+    Builds the OOF ``feat_df`` matrix ON the device from the SMALL resident operand columns (collapsing the ~192 MB host matrix upload at
+    ``_binned_numeric_agg_fe.py:360``) and scores per-column MI with the SAME percentile-edge resident plug-in MI ``_plugin_mi_classif_batch_cuda_resident`` the
+    host STRICT path uses (NO estimator switch). Returns the survivor column-name list (descending MI), IDENTICAL contract to ``local_mi_gate``, OR ``None`` on any
+    cupy failure / no-cupy / non-strict so the caller falls back to the exact host gate (byte-identical default path untouched).
 
     The MI noise FLOOR is computed on the host exactly as ``local_mi_gate`` does (``raw_mi_noise_floor`` over
     raw_X) - that path is the small raw matrix already routed through STRICT ``_mi_classif_batch`` and is NOT
@@ -776,9 +750,8 @@ def local_mi_gate_binagg_resident(
     except ImportError as _exc:
         logger.debug("local_mi_gate_binagg_resident fell back to its default after %s", type(_exc).__name__)
         return None
-    # ``cand_cols`` / ``n_rows`` let the DEVICE-BORN caller (binned_numeric_agg_with_recipes' recipes-only path)
-    # gate WITHOUT materialising the host OOF feat_df - it fits recipes-only, gates from those recipes here, then
-    # builds the OOF for the FEW survivors. When a ``feat_df`` is supplied (the host callers) both are derived
+    # ``cand_cols`` / ``n_rows`` let the DEVICE-BORN caller (binned_numeric_agg_with_recipes' recipes-only path) gate WITHOUT materialising the host OOF feat_df - it
+    # fits recipes-only, gates from those recipes here, then builds the OOF for the FEW survivors. When a ``feat_df`` is supplied (the host callers) both are derived
     # from it exactly as before.
     if feat_df is not None:
         if not isinstance(feat_df, pd.DataFrame) or feat_df.shape[1] == 0:

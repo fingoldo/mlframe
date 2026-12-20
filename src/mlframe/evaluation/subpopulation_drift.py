@@ -1,12 +1,10 @@
 """Flag subgroups whose train/test prevalence ratio has shifted, as an overfit-risk signal.
 
-A feature engineered from only ONE subgroup of the data (e.g. "average balance among revolving-loan
-customers only") is exactly as reliable as that subgroup's prevalence is STABLE between train and test. If
-the subgroup's share of the population shifts (train is 90% subgroup-A / 10% subgroup-B, test is 99%/1%),
-a subgroup-only feature's apparent CV improvement is at real risk of being an artifact of the shifted mix
-rather than genuine signal — the home-credit 5th place team diagnosed exactly this (a revolving-loan-only
-feature that boosted CV 0.805->0.811 turned out to be tied to the cash/revolving prevalence mismatch and
-was excluded). ``subpopulation_ratio_drift_check`` automates that diagnosis for any categorical column.
+A feature engineered from only ONE subgroup of the data (e.g. "average balance among revolving-loan customers only") is exactly as reliable as that subgroup's
+prevalence is STABLE between train and test. If the subgroup's share of the population shifts (train is 90% subgroup-A / 10% subgroup-B, test is 99%/1%), a
+subgroup-only feature's apparent CV improvement is at real risk of being an artifact of the shifted mix rather than genuine signal — the home-credit 5th place
+team diagnosed exactly this (a revolving-loan-only feature that boosted CV 0.805->0.811 turned out to be tied to the cash/revolving prevalence mismatch and was
+excluded). ``subpopulation_ratio_drift_check`` automates that diagnosis for any categorical column.
 """
 from __future__ import annotations
 
@@ -33,13 +31,10 @@ def subpopulation_ratio_drift_check(
     train_df, test_df
         Frames both containing ``subgroup_col``.
     subgroup_col
-        Categorical column defining the subgroups a subset-only feature might be built from (e.g. loan type,
-        product tier, region).
+        Categorical column defining the subgroups a subset-only feature might be built from (e.g. loan type, product tier, region).
     ratio_threshold
-        A subgroup is flagged when ``max(train_prevalence, test_prevalence) / min(train_prevalence,
-        test_prevalence)`` exceeds this. Default ``2.0`` (one side's share is more than double the other's)
-        matches the magnitude of the diagnosed home-credit case (~90/10 train vs ~99/1 test, a ~9x-11x ratio
-        on the minority subgroup).
+        A subgroup is flagged when ``max(train_prevalence, test_prevalence) / min(train_prevalence, test_prevalence)`` exceeds this. Default ``2.0`` (one side's share
+        is more than double the other's) matches the magnitude of the diagnosed home-credit case (~90/10 train vs ~99/1 test, a ~9x-11x ratio on the minority subgroup).
     include_severity_score
         Opt-in (default ``False``, output unchanged when omitted). When ``True``, adds a
         ``"drift_severity_score"`` column: a continuous overfit-risk score in ``[0, 1)`` (see
@@ -47,11 +42,9 @@ def subpopulation_ratio_drift_check(
         :func:`rank_subpopulation_drift_severity`, whole candidate columns -- by degree of drift rather than
         only a threshold pass/fail flag.
     dropna
-        ``pandas.Series.value_counts``'s own default (``True``) silently excludes any NaN value of
-        ``subgroup_col`` from both train/test prevalence -- a shifted NaN RATE between train/test is
-        precisely the kind of drift this function exists to catch, and would otherwise be invisible. Set
-        ``False`` to include NaN as its own subgroup value in the comparison (row's ``subgroup_value`` is
-        ``NaN``). Default ``True`` keeps output bit-identical to the pre-existing behavior when omitted.
+        ``pandas.Series.value_counts``'s own default (``True``) silently excludes any NaN value of ``subgroup_col`` from both train/test prevalence -- a shifted NaN
+        RATE between train/test is precisely the kind of drift this function exists to catch, and would otherwise be invisible. Set ``False`` to include NaN as its own
+        subgroup value in the comparison (row's ``subgroup_value`` is ``NaN``). Default ``True`` keeps output bit-identical to the pre-existing behavior when omitted.
 
     Returns
     -------
@@ -67,9 +60,8 @@ def subpopulation_ratio_drift_check(
     train_prev = train_df[subgroup_col].value_counts(normalize=True, dropna=dropna)
     test_prev = test_df[subgroup_col].value_counts(normalize=True, dropna=dropna)
     combined_index = set(train_prev.index.tolist()) | set(test_prev.index.tolist())
-    # NaN != NaN, so a plain set union keeps a NaN from train_prev's index and a DIFFERENT (not `is`-identical)
-    # NaN from test_prev's index as two distinct entries -- collapse to at most one canonical NaN value
-    # (only relevant when dropna=False) before sorting.
+    # NaN != NaN, so a plain set union keeps a NaN from train_prev's index and a DIFFERENT (not `is`-identical) NaN from test_prev's index as two distinct entries --
+    # collapse to at most one canonical NaN value (only relevant when dropna=False) before sorting.
     has_nan = any(pd.isna(v) for v in combined_index)
     non_nan_values = {v for v in combined_index if not pd.isna(v)}
     # type-string then value: safe now that NaN (a str/float mix hazard) has been removed from this sort.
@@ -122,9 +114,8 @@ def _prevalence_ratio(train_prevalence: float, test_prevalence: float) -> float:
 def _drift_severity_score(ratio: float) -> float:
     """Map a prevalence ratio in ``[1, inf)`` to a graded overfit-risk severity in ``[0, 1)``.
 
-    ``1 - 2 / (ratio + 1)`` is ``0.0`` at ``ratio=1`` (no shift), rises smoothly and concavely (so the
-    difference between ratio 2 and 4 registers more than between ratio 20 and 22), and saturates to ``1.0``
-    as ``ratio -> inf`` -- a continuous score for ranking, instead of only a threshold pass/fail flag.
+    ``1 - 2 / (ratio + 1)`` is ``0.0`` at ``ratio=1`` (no shift), rises smoothly and concavely (so the difference between ratio 2 and 4 registers more than between
+    ratio 20 and 22), and saturates to ``1.0`` as ``ratio -> inf`` -- a continuous score for ranking, instead of only a threshold pass/fail flag.
     """
     if ratio == float("inf"):
         return 1.0
@@ -141,9 +132,8 @@ def rank_subpopulation_drift_severity(
 
     For each column in ``subgroup_cols`` (categorical, any cardinality -- binary or multi-way), runs
     :func:`subpopulation_ratio_drift_check` with ``include_severity_score=True`` and aggregates the per-value
-    severity scores into a single column-level score: the prevalence-weighted average severity across all of
-    the column's subgroup values (weight = average of train/test prevalence), so a shift concentrated in a
-    populous subgroup dominates the score over noise in a near-empty one. Lets callers rank candidate
+    severity scores into a single column-level score: the prevalence-weighted average severity across all of the column's subgroup values (weight = average of
+    train/test prevalence), so a shift concentrated in a populous subgroup dominates the score over noise in a near-empty one. Lets callers rank candidate
     subset-only features by overfit risk rather than only checking a single column pass/fail.
 
     Returns
@@ -168,8 +158,7 @@ def rank_subpopulation_drift_severity(
             }
         )
 
-    # pd.DataFrame([]) has no columns for sort_values to find -- an empty subgroup_cols would otherwise
-    # raise KeyError instead of returning an empty ranking.
+    # pd.DataFrame([]) has no columns for sort_values to find -- an empty subgroup_cols would otherwise raise KeyError instead of returning an empty ranking.
     if not rows:
         return pd.DataFrame(columns=["subgroup_col", "drift_severity_score", "max_prevalence_ratio", "any_flagged"])
     ranking = pd.DataFrame(rows)

@@ -9,7 +9,8 @@ from mlframe.feature_selection.filters._fe_credit_parsimony import eliminate
 @pytest.mark.parametrize("seed", range(8))
 def test_exact_signal_column_survives_among_junk_columns_on_a_heavy_tailed_target(seed):
     """``y = a ** 2 / b + log(c) * sin(d)`` with ``b`` uniform on (0, 1) has kurtosis in the thousands; the column that holds the signal (correlation 1.000) is kept and the three
-    chance products of ``1 / b`` with other columns go, for every seed (before the target was bounded the exact column was dropped for seed 1 and junk was kept for others)."""
+    chance products of ``1 / b`` with other columns go, for every seed (before the target was bounded the exact column was dropped for seed 1 and junk was kept for others).
+    """
     rng = np.random.default_rng(seed)
     n = 6000
     a, b, c, d = (rng.random(n) for _ in range(4))

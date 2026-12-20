@@ -1,12 +1,10 @@
 """Regression: polars + TimeSeriesSplit OOF must build the holdout from an explicit
 fold_holdout_idx mask, not ``~train_mask``.
 
-Under ``TimeSeriesSplit`` the complement of a fold's train indices includes ALL future
-rows, not just that fold's holdout window. The pre-fix polars branch built the holdout
-via ``train_X.filter(~fold_train_mask)`` -> a frame LONGER than ``fold_holdout_idx``, so
-``buf[fold_holdout_idx] = preds`` raised a length mismatch that the per-component except
-swallowed, silently dropping every component on every fold. The pandas / ndarray branches
-already indexed by ``fold_holdout_idx`` and were unaffected.
+Under ``TimeSeriesSplit`` the complement of a fold's train indices includes ALL future rows, not just that fold's holdout window. The pre-fix polars branch
+built the holdout via ``train_X.filter(~fold_train_mask)`` -> a frame LONGER than ``fold_holdout_idx``, so ``buf[fold_holdout_idx] = preds`` raised a length
+mismatch that the per-component except swallowed, silently dropping every component on every fold. The pandas / ndarray branches already indexed by
+``fold_holdout_idx`` and were unaffected.
 """
 
 import numpy as np

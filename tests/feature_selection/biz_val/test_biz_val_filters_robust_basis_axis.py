@@ -1,15 +1,12 @@
 """biz_value: outlier-robust basis-axis normalisation (DEFAULT ON).
 
-The univariate-basis FE preprocessors fit their normalisation scale from RAW per-column statistics: the Fourier axis uses
-``lo/span = min/max-min``; the Hermite z-score uses raw ``std``; the Legendre/Chebyshev min-max uses raw ``min/max``. On a
-heavy-tailed / spike-contaminated column (e.g. 5% of values at +/-1000) the raw span / std blows up ~1000x, collapsing 99%
-of the data into a sliver of the axis. The engineered transform then (a) carries an OUTLIER-INFLATED plug-in MI that can
-hijack selection, and (b) is SHIFT-FRAGILE -- a single new extreme value in production shifts the axis and changes every
-row's engineered value.
+The univariate-basis FE preprocessors fit their normalisation scale from RAW per-column statistics: the Fourier axis uses ``lo/span = min/max-min``; the Hermite
+z-score uses raw ``std``; the Legendre/Chebyshev min-max uses raw ``min/max``. On a heavy-tailed / spike-contaminated column (e.g. 5% of values at +/-1000) the
+raw span / std blows up ~1000x, collapsing 99% of the data into a sliver of the axis. The engineered transform then (a) carries an OUTLIER-INFLATED plug-in MI
+that can hijack selection, and (b) is SHIFT-FRAGILE -- a single new extreme value in production shifts the axis and changes every row's engineered value.
 
-The robust-axis fix estimates the scale from a contamination-proof MAD range and clamps the mapped axis, GATED on a cheap
-per-column spike-contamination detector so it is byte-identical to legacy on clean columns and engages only where the raw
-scale is provably corrupted.
+The robust-axis fix estimates the scale from a contamination-proof MAD range and clamps the mapped axis, GATED on a cheap per-column spike-contamination
+detector so it is byte-identical to legacy on clean columns and engages only where the raw scale is provably corrupted.
 
 Each assertion pins a measured quantitative win with a wide margin (set 5-15% below the measured value) so mild
 measurement noise does not trip it but a real regression (gate stuck off, clamp removed, robust scale broken) fails it.
@@ -81,11 +78,9 @@ def test_biz_val_robust_axis_fourier_inlier_spread_not_collapsed(monkeypatch):
     monkeypatch.delenv("MLFRAME_ROBUST_AXIS", raising=False)
     med_legacy = float(np.median(legacy_spreads))
     med_robust = float(np.median(robust_spreads))
-    # Two statements about two quantities, rather than one quotient by an almost-zero. The old
-    # `robust / max(legacy, 1e-12) >= 50` divides a normal number by a near-collapsed one, so its
-    # magnitude is set by exactly how close to zero the legacy spread lands -- a float-precision-sensitive
-    # quantity whose accumulation order differs between the numba and numpy paths. Measured on this
-    # fixture: legacy 0.000500, robust 0.156 (the ratio of 312x the docstring cites).
+    # Two statements about two quantities, rather than one quotient by an almost-zero. The old `robust / max(legacy, 1e-12) >= 50` divides a normal number by a
+    # near-collapsed one, so its magnitude is set by exactly how close to zero the legacy spread lands -- a float-precision-sensitive quantity whose accumulation
+    # order differs between the numba and numpy paths. Measured on this fixture: legacy 0.000500, robust 0.156 (the ratio of 312x the docstring cites).
     assert med_legacy < 0.005, (
         f"the legacy axis no longer collapses the inlier mass (median spread {med_legacy:.6g}, expected a "
         "sliver near 0.0005); this test's premise -- that there is a collapse to fix -- is gone"
@@ -140,13 +135,11 @@ def test_biz_val_robust_axis_fourier_shift_stable_under_new_outlier(monkeypatch)
 
 
 def test_biz_val_robust_axis_engineered_column_not_degenerate_under_outliers(monkeypatch):
-    """The plug-in-MI hijack risk comes from the engineered column COLLAPSING under the legacy axis: a 5%-spike column
-    maps 95% of rows to a ~9e-05-wide sliver of He_2 values (effectively a constant), and a degenerate near-constant
-    column produces an erratic / inflated quantile-bin MI that can out-rank genuine signal. The robust axis keeps the
-    engineered inlier values spread (IQR ~1.07 vs legacy ~9e-05). Measured ratio ~11600x; floor: legacy IQR <=1e-3 AND
-    robust IQR >=0.3 (so the engineered column carries an honest, non-degenerate distribution). This is the deterministic
-    root-cause assertion -- the MI inflation on a pure-noise column is finite-sample binning noise and is NOT a stable
-    sensor, but the engineered-value collapse that CAUSES it is."""
+    """The plug-in-MI hijack risk comes from the engineered column COLLAPSING under the legacy axis: a 5%-spike column maps 95% of rows to a ~9e-05-wide sliver of He_2
+    values (effectively a constant), and a degenerate near-constant column produces an erratic / inflated quantile-bin MI that can out-rank genuine signal. The
+    robust axis keeps the engineered inlier values spread (IQR ~1.07 vs legacy ~9e-05). Measured ratio ~11600x; floor: legacy IQR <=1e-3 AND robust IQR >=0.3 (so
+    the engineered column carries an honest, non-degenerate distribution). This is the deterministic root-cause assertion -- the MI inflation on a pure-noise column
+    is finite-sample binning noise and is NOT a stable sensor, but the engineered-value collapse that CAUSES it is."""
     legacy_iqrs, robust_iqrs = [], []
     for seed in range(8):
         rng = np.random.default_rng(seed)
@@ -177,9 +170,8 @@ def test_biz_val_robust_axis_engineered_column_not_degenerate_under_outliers(mon
 
 @pytest.mark.parametrize("basis,degree", [("hermite", 2), ("hermite", 3), ("legendre", 2), ("chebyshev", 3), ("laguerre", 2)])
 def test_biz_val_robust_axis_clean_column_byte_identical(basis, degree, monkeypatch):
-    """On a CLEAN column the robust path must be byte-identical to legacy (the gate stays off). Asserts np.array_equal
-    (0 tolerance) between the engineered values with MLFRAME_ROBUST_AXIS on vs off, for every basis. This is the
-    non-negotiable byte-stability guarantee that keeps the wide FE suite green."""
+    """On a CLEAN column the robust path must be byte-identical to legacy (the gate stays off). Asserts np.array_equal (0 tolerance) between the engineered values with
+    MLFRAME_ROBUST_AXIS on vs off, for every basis. This is the non-negotiable byte-stability guarantee that keeps the wide FE suite green."""
     rng = np.random.default_rng(7)
     if basis == "laguerre":
         x = np.abs(rng.standard_normal(_N)) + 0.01  # positive-domain column for the shift preprocessor.

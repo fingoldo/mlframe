@@ -2,10 +2,9 @@
 
 Complements ``test_quantile_degenerate_input_guards`` (which pins the input-validation raises) and
 ``test_crps_fused_per_alpha_identity`` (which pins the fused-kernel identity) with VALUE-level checks:
-pinball at extreme alpha + empty, coverage inclusive-boundary + integer dtype + empty, Winkler known
-value + alpha-range validation, CRPS tail-integration branches (hand-computed), and PIT interpolation /
-clamping / quantile-crossing warning. Expected numbers are computed independently (by hand and via
-sklearn's ``mean_pinball_loss``), never by asserting the function equals itself.
+pinball at extreme alpha + empty, coverage inclusive-boundary + integer dtype + empty, Winkler known value + alpha-range validation, CRPS tail-integration
+branches (hand-computed), and PIT interpolation / clamping / quantile-crossing warning. Expected numbers are computed independently (by hand and via sklearn's
+``mean_pinball_loss``), never by asserting the function equals itself.
 """
 
 from __future__ import annotations
@@ -32,8 +31,7 @@ from mlframe.metrics.quantile import (
 @pytest.mark.parametrize(
     "alpha,expected",
     [
-        # L = mean(max(alpha*e, (alpha-1)*e)), e = y - q.
-        # y=[1,2,3], q=1.5 -> e=[-0.5,0.5,1.5].
+        # L = mean(max(alpha*e, (alpha-1)*e)), e = y - q. y=[1,2,3], q=1.5 -> e=[-0.5,0.5,1.5].
         (0.5, (0.5 + 0.5 + 1.5) / 2 / 3),  # 0.5*mean(|e|) = 0.5*(2.5/3)
         (0.0, (0.5 + 0.0 + 0.0) / 3),  # mean(relu(q-y)) = relu([0.5,-0.5,-1.5]) -> [0.5,0,0]
         (1.0, (0.0 + 0.5 + 1.5) / 3),  # mean(relu(y-q)) = relu([-0.5,0.5,1.5]) -> [0,0.5,1.5]
@@ -65,8 +63,7 @@ def test_pinball_loss_empty_returns_nan_and_shape_mismatch_raises():
 
 
 def test_coverage_inclusive_boundary_integer_dtype():
-    # coverage is INCLUSIVE: y == q_lo and y == q_hi both count. Integer inputs must work
-    # (the wrapper dropped the unconditional float64 cast in iter610).
+    # coverage is INCLUSIVE: y == q_lo and y == q_hi both count. Integer inputs must work (the wrapper dropped the unconditional float64 cast in iter610).
     """Coverage inclusive boundary integer dtype."""
     y = np.array([1, 9, 10], dtype=np.int64)
     lo = np.array([1, 1, 1], dtype=np.int64)
@@ -89,8 +86,7 @@ def test_coverage_all_inside_and_empty():
 
 
 def test_winkler_score_known_value():
-    # S = width + (2/alpha)*(q_lo - y)*I(y<q_lo) + (2/alpha)*(y - q_hi)*I(y>q_hi).
-    # alpha_miscov=0.2 -> 2/alpha=10; width=8 everywhere.
+    # S = width + (2/alpha)*(q_lo - y)*I(y<q_lo) + (2/alpha)*(y - q_hi)*I(y>q_hi). alpha_miscov=0.2 -> 2/alpha=10; width=8 everywhere.
     """Winkler score known value."""
     y = np.array([0.0, 5.0, 10.0])
     lo = np.full(3, 1.0)
@@ -133,11 +129,9 @@ def test_mean_interval_width_value_and_shape_mismatch():
 def test_crps_from_quantiles_tail_integration_known_value():
     """Exercises BOTH constant-extrapolation tail branches (a[0]>0 and a[-1]<1).
 
-    y=[0], preds=[[-1, 1]], alphas=[0.25, 0.75].
-    per-alpha pinball = [0.25, 0.25]; inner trapezoid over [0.25,0.75] = 0.125.
-    lo-tail (alpha 0..0.25, q=-1): pinball at alpha=0 is 0 -> 0.5*0.25*(0+0.25) = 0.03125.
-    hi-tail (alpha 0.75..1, q=1): pinball at alpha=1 is 0 -> 0.5*0.25*(0.25+0) = 0.03125.
-    CRPS = 2*(0.125+0.03125+0.03125) = 0.375.
+    y=[0], preds=[[-1, 1]], alphas=[0.25, 0.75]. per-alpha pinball = [0.25, 0.25]; inner trapezoid over [0.25,0.75] = 0.125. lo-tail (alpha 0..0.25, q=-1): pinball
+    at alpha=0 is 0 -> 0.5*0.25*(0+0.25) = 0.03125. hi-tail (alpha 0.75..1, q=1): pinball at alpha=1 is 0 -> 0.5*0.25*(0.25+0) = 0.03125. CRPS =
+    2*(0.125+0.03125+0.03125) = 0.375.
     """
     y = np.array([0.0])
     preds = np.array([[-1.0, 1.0]])
@@ -158,8 +152,7 @@ def test_crps_from_quantiles_empty_is_nan_and_nonincreasing_alphas_raise():
 
 
 def test_pit_values_interpolation_and_clamping():
-    # alphas=[0.2,0.8], quantile curve q(0.2)=0, q(0.8)=10 for every row.
-    # y=-1 clamps to alpha[0]=0.2; y=5 interpolates to 0.5; y=11 clamps to alpha[-1]=0.8.
+    # alphas=[0.2,0.8], quantile curve q(0.2)=0, q(0.8)=10 for every row. y=-1 clamps to alpha[0]=0.2; y=5 interpolates to 0.5; y=11 clamps to alpha[-1]=0.8.
     """Pit values interpolation and clamping."""
     alphas = [0.2, 0.8]
     preds = np.array([[0.0, 10.0], [0.0, 10.0], [0.0, 10.0]])

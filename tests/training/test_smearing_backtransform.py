@@ -60,11 +60,9 @@ def test_general_smearing_matches_log_factor():
 def test_smearing_predict_chunks_n_test_without_unbounded_broadcast(monkeypatch):
     """TRAINING_LOOSE_B-3 regression: n_test alone (not just n_cal) must be bounded per broadcast chunk.
 
-    Pre-fix, ``smearing_predict`` built one ``(n_test, n_cal)`` array regardless of n_test, risking OOM
-    on large predict batches. Forces a tiny per-chunk cell budget (so a realistic n_test/n_cal actually
-    splits into multiple chunks) and asserts: no single ``inverse_fn`` call ever sees more than the
-    budgeted number of cells, AND the chunked result is numerically identical to a direct (unchunked)
-    computation over the same (already-subsampled) residual set.
+    Pre-fix, ``smearing_predict`` built one ``(n_test, n_cal)`` array regardless of n_test, risking OOM on large predict batches. Forces a tiny per-chunk cell
+    budget (so a realistic n_test/n_cal actually splits into multiple chunks) and asserts: no single ``inverse_fn`` call ever sees more than the budgeted number of
+    cells, AND the chunked result is numerically identical to a direct (unchunked) computation over the same (already-subsampled) residual set.
     """
     rng = np.random.default_rng(3)
     n_test, n_cal = 500, 37

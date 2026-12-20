@@ -1,11 +1,9 @@
 """Fail-closed guard for the AST/text meta-gates that scan a derived source root.
 
-Roughly fifty meta-tests in this directory locate the tree they check by walking up from ``__file__``
-(``Path(__file__).resolve().parents[N] / "src" / "mlframe"``) and then ``rglob``-ing it. That derivation is
-silent when it breaks: a directory rename, an off-by-one in ``parents[N]``, or running from an installed
-wheel yields a path that does not exist or holds nothing, the glob returns an empty sequence, the gate finds
-no violations, and it reports green forever while checking nothing. A ``pytest.skip`` in that situation is
-no better -- a skipped test is green in CI too.
+Roughly fifty meta-tests in this directory locate the tree they check by walking up from ``__file__`` (``Path(__file__).resolve().parents[N] / "src" /
+"mlframe"``) and then ``rglob``-ing it. That derivation is silent when it breaks: a directory rename, an off-by-one in ``parents[N]``, or running from an
+installed wheel yields a path that does not exist or holds nothing, the glob returns an empty sequence, the gate finds no violations, and it reports green
+forever while checking nothing. A ``pytest.skip`` in that situation is no better -- a skipped test is green in CI too.
 
 The fix is one assertion: a gate that scanned far fewer files than the tree actually holds did not pass, it
 failed to run. Use :func:`assert_scanned_enough` right after the scan, before evaluating any findings.

@@ -4,9 +4,8 @@ SA13: ``_kraskov1_aggregate`` (the LNC base) used ``psi(n_x)`` while ``n_x`` is 
 self-EXCLUDING strict-``<`` convention, the same count the mixed-KSG aggregate pairs with ``psi(n_x + 1)``. That open/closed
 ball mismatch systematically biases the estimate upward. The fix aligns the Kraskov-1 site to ``psi(n_x + 1)``.
 
-The test pins both halves of the contract: (1) on an INDEPENDENT (X, Y) pair the fixed estimator centers near 0 and is
-markedly less biased than the pre-fix ``psi(n_x)`` convention; (2) on a known-MI Gaussian it lands within tolerance of
-the analytic value.
+The test pins both halves of the contract: (1) on an INDEPENDENT (X, Y) pair the fixed estimator centers near 0 and is markedly less biased than the pre-fix
+``psi(n_x)`` convention; (2) on a known-MI Gaussian it lands within tolerance of the analytic value.
 """
 
 from __future__ import annotations

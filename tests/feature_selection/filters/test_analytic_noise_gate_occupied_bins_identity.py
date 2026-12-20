@@ -1,10 +1,8 @@
 """Identity pins for the fused occupied-bin count in ``analytic_batch_noise_gate``.
 
-The per-column ``np.unique(disc_2d[:, k]).size`` loop (O(K * n log n) sort) was replaced by a single
-fused O(n*K) njit pass (``_occupied_bins_per_col``). These pin that the occupied-bin counts -- which
-drive each candidate's chi2 df, hence the keep/reject decision -- are BIT-IDENTICAL to np.unique, and
-that the end-to-end gate output is unchanged. A future "just use a faster approximate count" cannot
-slip through unnoticed.
+The per-column ``np.unique(disc_2d[:, k]).size`` loop (O(K * n log n) sort) was replaced by a single fused O(n*K) njit pass (``_occupied_bins_per_col``). These
+pin that the occupied-bin counts -- which drive each candidate's chi2 df, hence the keep/reject decision -- are BIT-IDENTICAL to np.unique, and that the
+end-to-end gate output is unchanged. A future "just use a faster approximate count" cannot slip through unnoticed.
 """
 
 from __future__ import annotations
@@ -88,10 +86,9 @@ def test_gate_output_identical_to_np_unique_path():
 
 @pytest.mark.parametrize("ncls", [2, 3, 5])
 def test_analytic_gate_by_arg_matches_np_unique_derivation(ncls):
-    """The dispatcher passes ``by`` (its already-computed ``np.count_nonzero(freqs_y)``) so the gate
-    skips an O(n log n) ``np.unique(classes_y)`` re-sort on every per-pair-batch call. Passing ``by``
-    must be BYTE-IDENTICAL to the internal np.unique derivation, and ``count_nonzero(freqs_y)`` must
-    equal ``np.unique(classes_y).size`` (both count the occupied y-categories).
+    """The dispatcher passes ``by`` (its already-computed ``np.count_nonzero(freqs_y)``) so the gate skips an O(n log n) ``np.unique(classes_y)`` re-sort on every
+    per-pair-batch call. Passing ``by`` must be BYTE-IDENTICAL to the internal np.unique derivation, and ``count_nonzero(freqs_y)`` must equal
+    ``np.unique(classes_y).size`` (both count the occupied y-categories).
     """
     rng = np.random.default_rng(100 + ncls)
     n, K, nbins = 6000, 30, 8

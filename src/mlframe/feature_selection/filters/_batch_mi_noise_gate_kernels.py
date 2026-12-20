@@ -1,11 +1,9 @@
 """Compute kernels for the batched FE-candidate MI + permutation noise-gate.
 
 Carved verbatim out of ``batch_mi_noise_gate_gpu.py`` (Tier E LOC-budget split):
-the optional GPU dependency probes, the cupy/numba.cuda kernel factories (the
-RawKernel-equivalent source bodies) + their compile helpers, and the bit-exact
-CPU njit reducers shared by both GPU backends. The parent module re-exports every
-name below, so the public API and all import paths are unchanged. No kernel
-source / numerics / dispatch behavior changed by the move.
+the optional GPU dependency probes, the cupy/numba.cuda kernel factories (the RawKernel-equivalent source bodies) + their compile helpers, and the bit-exact CPU
+njit reducers shared by both GPU backends. The parent module re-exports every name below, so the public API and all import paths are unchanged. No kernel source
+/ numerics / dispatch behavior changed by the move.
 """
 
 from __future__ import annotations
@@ -25,6 +23,7 @@ from numba import cuda as _nb_cuda
 
 from ._internals import numba_cuda_can_compile as _numba_cuda_can_compile
 from ._numba_utils_fe_kernels import _gate_from_mi_njit
+from mlframe._numba_lcg import umuladd
 
 _CUDA_AVAIL_CACHED: "bool | None" = None
 _CUPY_CACHED: "tuple | None" = None
@@ -48,9 +47,8 @@ def cuda_available() -> bool:
         # pyutilz genuinely absent: expected on a lean install, permanent, quiet.
         logger.debug("pyutilz.core.pythonlib unavailable (%s); falling back to numba.cuda.is_available().", e)
     except Exception as e:
-        # This is the `_select_mi_backend` mechanism exactly, and it is worth a WARNING rather than a debug line: the
-        # probe touches CUDA, so a TRANSIENT device fault raised here is indistinguishable from "no CUDA" -- and the
-        # verdict is cached for the process, so that one hiccup disables this module's CUDA kernels invisibly.
+        # This is the `_select_mi_backend` mechanism exactly, and it is worth a WARNING rather than a debug line: the probe touches CUDA, so a TRANSIENT device fault
+        # raised here is indistinguishable from "no CUDA" -- and the verdict is cached for the process, so that one hiccup disables this module's CUDA kernels invisibly.
         logger.warning(
             "is_cuda_available() probe raised %s (%s), which is NOT 'pyutilz absent'. The verdict is cached for the "
             "whole process, so if this was a transient device fault this module's CUDA kernels stay disabled until "
@@ -64,9 +62,8 @@ def cuda_available() -> bool:
             logger.warning("numba.cuda.is_available() probe failed, assuming CUDA unavailable: %s", e2)
             avail = False
 
-    # Device-presence alone is not enough: a GPU with a cudatoolkit/numba NVVM mismatch passes the probe above but
-    # raises NvvmSupportError on the first kernel launch. Require actual compilability so the dispatcher falls back
-    # to cupy/CPU instead of crashing.
+    # Device-presence alone is not enough: a GPU with a cudatoolkit/numba NVVM mismatch passes the probe above but raises NvvmSupportError on the first kernel launch.
+    # Require actual compilability so the dispatcher falls back to cupy/CPU instead of crashing.
     _CUDA_AVAIL_CACHED = bool(avail and _numba_cuda_can_compile())
     return _CUDA_AVAIL_CACHED
 
@@ -100,19 +97,14 @@ def __getattr__(name: str):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-# OPT-D: cupy's public ``cupy.bincount`` runs TWO host-blocking
-# synchronizations on EVERY call - ``(x < 0).any()`` (non-negativity validation)
-# and ``int(cupy.max(x))`` (output sizing) - before the actual histogram kernel.
-# In ``batch_mi_with_noise_gate_cupy`` both are pure overhead: the flat index is
-# constructed non-negative (offsets + non-negative codes) and the output size is
-# already known exactly (``rows*total_size`` = the ``minlength`` we pass). Those two
-# syncs were the dominant cost of the scene MRMR ``bincount`` hotspot (~26% of fit
-# wall in the sampler) - NOT the count kernel. ``cupy._statistics.histogram._bincount_kernel``
-# is the SAME ElementwiseKernel ``cupy.bincount`` dispatches into, so calling it
-# directly into a pre-zeroed array of the known size is BYTE-IDENTICAL (verified:
-# profiling/bench_cupy_bincount_sync.py, 3.0-5.4x faster, byte_identical=True on every
-# scene FE-MI shape) while skipping both barriers. Probe the private symbol once at
-# import; if a future cupy renames it we fall back to public ``cupy.bincount``.
+# OPT-D: cupy's public ``cupy.bincount`` runs TWO host-blocking synchronizations on EVERY call - ``(x < 0).any()`` (non-negativity validation) and
+# ``int(cupy.max(x))`` (output sizing) - before the actual histogram kernel. In ``batch_mi_with_noise_gate_cupy`` both are pure overhead: the flat index is
+# constructed non-negative (offsets + non-negative codes) and the output size is already known exactly (``rows*total_size`` = the ``minlength`` we pass). Those
+# two syncs were the dominant cost of the scene MRMR ``bincount`` hotspot (~26% of fit wall in the sampler) - NOT the count kernel.
+# ``cupy._statistics.histogram._bincount_kernel`` is the SAME ElementwiseKernel ``cupy.bincount`` dispatches into, so calling it directly into a pre-zeroed array
+# of the known size is BYTE-IDENTICAL (verified:
+# src/mlframe/feature_selection/_benchmarks/bench_cupy_bincount_sync.py, 3.0-5.4x faster, byte_identical=True on every scene FE-MI shape) while skipping both
+# barriers. Probe the private symbol once at import; if a future cupy renames it we fall back to public ``cupy.bincount``.
 try:
     from cupy._statistics.histogram import _bincount_kernel as _cupy_bincount_kernel
 except ImportError:
@@ -120,11 +112,9 @@ except ImportError:
 
 
 def _cupy_bincount_known_size(d_flat, size):
-    """``cupy.bincount(d_flat, minlength=size)[:size]`` for the case where ``size`` is
-    KNOWN exactly and ``d_flat`` is non-negative by construction - skips cupy.bincount's
-    ``(x<0).any()`` + ``cupy.max(x)`` host-sync barriers. BYTE-IDENTICAL output (same
-    underlying ElementwiseKernel). Falls back to public ``cupy.bincount`` if the private
-    kernel symbol is unavailable on this cupy build."""
+    """``cupy.bincount(d_flat, minlength=size)[:size]`` for the case where ``size`` is KNOWN exactly and ``d_flat`` is non-negative by construction - skips
+    cupy.bincount's ``(x<0).any()`` + ``cupy.max(x)`` host-sync barriers. BYTE-IDENTICAL output (same underlying ElementwiseKernel). Falls back to public
+    ``cupy.bincount`` if the private kernel symbol is unavailable on this cupy build."""
     cp = cupy()
     if _cupy_bincount_kernel is not None:
         import numpy as _np
@@ -149,16 +139,12 @@ def _mi_from_counts_cpu(
     n: int,
     use_su: bool,
 ) -> float:
-    """MI (or SU) of one column against ``y`` from its INTEGER joint histogram,
-    reproducing ``_relevance_from_dense`` to the bit.
+    """MI (or SU) of one column against ``y`` from its INTEGER joint histogram, reproducing ``_relevance_from_dense`` to the bit.
 
-    Iterates ``for i in nbins_x: for j in K_y`` in ascending bin-code order,
-    skipping empty (count==0) cells - exactly the CPU kernel's accumulation
-    order. ``prob_x`` is ``fx/n`` (``fx`` = row sum), matching the CPU kernel's
-    ``freqs_dense[k, i] = counts[c] / n`` (an int/int float division, NOT
-    ``counts * (1/n)``), so the float result is identical bit-for-bit. Empty
-    bins (pruned in the CPU dense remap) contribute 0 here too, so this FULL-bin
-    pass matches the dense pass exactly.
+    Iterates ``for i in nbins_x: for j in K_y`` in ascending bin-code order, skipping empty (count==0) cells - exactly the CPU kernel's accumulation order.
+    ``prob_x`` is ``fx/n`` (``fx`` = row sum), matching the CPU kernel's ``freqs_dense[k, i] = counts[c] / n`` (an int/int float division, NOT ``counts * (1/n)``),
+    so the float result is identical bit-for-bit. Empty bins (pruned in the CPU dense remap) contribute 0 here too, so this FULL-bin pass matches the dense pass
+    exactly.
     """
     K_y = freqs_y.shape[0]
     inv_n = 1.0 / n
@@ -215,13 +201,10 @@ def _mi_columns_from_counts_cpu(
     # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
     ref_mi: np.ndarray,  # (K,) float64 - compute column k only when ref_mi[k] > 0
 ) -> np.ndarray:
-    """Reduce MI for ALL K columns in ONE njit call instead of K separate Python->njit
-    dispatches. Calls the SAME ``_mi_from_counts_cpu`` body per column (a compiled, not
-    Python, call here), so the result is BIT-IDENTICAL to the per-column loop. The
-    ``ref_mi`` mask reproduces the original loop's ``if original_mi[k] <= 0: continue``
-    perm-skip (pass an all-positive array to compute every column, e.g. the original-y
-    pass). Kills the ~1.9s the per-column ``_mi_from_counts_cpu`` dispatch cost across
-    K*(npermutations+1) calls (224k calls at the canonical FE size)."""
+    """Reduce MI for ALL K columns in ONE njit call instead of K separate Python->njit dispatches. Calls the SAME ``_mi_from_counts_cpu`` body per column (a compiled,
+    not Python, call here), so the result is BIT-IDENTICAL to the per-column loop. The ``ref_mi`` mask reproduces the original loop's ``if original_mi[k] <= 0:
+    continue`` perm-skip (pass an all-positive array to compute every column, e.g. the original-y pass). Kills the ~1.9s the per-column ``_mi_from_counts_cpu``
+    dispatch cost across K*(npermutations+1) calls (224k calls at the canonical FE size)."""
     K = nbins_arr.shape[0]
     out = np.zeros(K, dtype=np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
     for k in range(K):
@@ -236,14 +219,13 @@ def _mi_columns_from_counts_cpu(
 
 @njit(nogil=True, cache=True)
 def _fisher_yates_shuffle(classes_y_safe: np.ndarray, base_seed: np.uint64, perm_index: int) -> np.ndarray:
-    """Bit-identical copy of the CPU kernel's per-permutation Fisher-Yates shuffle
-    (LCG seed ``base_seed*2654435761 + (i+1)`` then the PCG step). Returns a fresh
+    """Bit-identical copy of the CPU kernel's per-permutation Fisher-Yates shuffle (LCG seed ``base_seed*2654435761 + (i+1)`` then the PCG step). Returns a fresh
     shuffled copy of ``classes_y_safe``."""
     ny = classes_y_safe.shape[0]
     local = classes_y_safe.copy()
-    state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(perm_index + 1)
+    state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(perm_index + 1))
     for j in range(ny - 1, 0, -1):
-        state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+        state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
         kk = int(state >> np.uint64(33)) % (j + 1)
         tmp = local[j]
         local[j] = local[kk]
@@ -252,23 +234,18 @@ def _fisher_yates_shuffle(classes_y_safe: np.ndarray, base_seed: np.uint64, perm
 
 
 def _cuda_mi_from_counts_kernel_factory():
-    """numba.cuda kernel: MI of every (column k, y-vector p) from the integer joint histograms, ON the
-    GPU - one thread per (k, p). Reproduces ``_mi_from_counts_cpu`` (use_su=False) reduction order
-    EXACTLY (prob_x = fx/n int/int division; jf = jc/n; mi += jf*log(jf/(prob_x*prob_y))), so the result
-    matches the CPU entropy to fp round-off (selection-equivalent - the FE perf bar). This is the last
-    CPU step of the noise gate; keeping it on-device lets the whole (orig + perms) gate run from resident
-    counts with only the small (P, K) MI matrix coming back. ``ref_mi`` masks perm columns whose original
-    MI is <= 0 (exactly the CPU loop's perm-skip).
+    """numba.cuda kernel: MI of every (column k, y-vector p) from the integer joint histograms, ON the GPU - one thread per (k, p). Reproduces ``_mi_from_counts_cpu``
+    (use_su=False) reduction order EXACTLY (prob_x = fx/n int/int division; jf = jc/n; mi += jf*log(jf/(prob_x*prob_y))), so the result matches the CPU entropy to
+    fp round-off (selection-equivalent - the FE perf bar). This is the last CPU step of the noise gate; keeping it on-device lets the whole (orig + perms) gate run
+    from resident counts with only the small (P, K) MI matrix coming back. ``ref_mi`` masks perm columns whose original MI is <= 0 (exactly the CPU loop's
+    perm-skip).
 
-    coalescing-audit: NOT A LEVER - at floor. CUDA-event A/B at the production gate shape
-    (n=100k, K=583, P=26, K_y=20, nbins=10, GTX 1050 Ti): the whole MI reduction = 4.15ms, reading the
-    SMALL resident counts buffer (P*total_size = ~3M int64 = 24.3MB) - vs the hist kernel ~184ms (post the
-    5.59x cm fix) and the materialise ~70ms. Even a perfect coalescing of the per-(k,p) ``counts_flat`` read
-    would save <4ms of the fit and the buffer is tiny; the per-thread reduction over one column's joint
-    histogram (nb_k*K_y contiguous int64) is already the natural layout. The ``y_all[p, r]`` re-reads the
-    iter7 note flagged live in the HIST kernel, NOT here, and are ALREADY coalesced: ``y_all`` is (P, n)
-    C-order so ``y_all[p, r]`` over consecutive r=tid is consecutive memory (the disc load was the strided
-    one, fixed by ``_kernel_bs_cm``). Do not re-audit."""
+    coalescing-audit: NOT A LEVER - at floor. CUDA-event A/B at the production gate shape (n=100k, K=583, P=26, K_y=20, nbins=10, GTX 1050 Ti): the whole MI
+    reduction = 4.15ms, reading the SMALL resident counts buffer (P*total_size = ~3M int64 = 24.3MB) - vs the hist kernel ~184ms (post the 5.59x cm fix) and the
+    materialise ~70ms. Even a perfect coalescing of the per-(k,p) ``counts_flat`` read would save <4ms of the fit and the buffer is tiny; the per-thread reduction
+    over one column's joint histogram (nb_k*K_y contiguous int64) is already the natural layout. The ``y_all[p, r]`` re-reads the iter7 note flagged live in the
+    HIST kernel, NOT here, and are ALREADY coalesced: ``y_all`` is (P, n) C-order so ``y_all[p, r]`` over consecutive r=tid is consecutive memory (the disc load was
+    the strided one, fixed by ``_kernel_bs_cm``). Do not re-audit."""
     if not cuda_available():
         return None
 
@@ -433,28 +410,23 @@ def _gate_from_mi(
     return gated
 
 
-# Bit-identical host LCG used to fill a WHOLE (npermutations, n) shuffle matrix in
-# one njit-prange pass - the GPU-resident kernel uploads this matrix ONCE instead
-# of one cp.asarray(shuffled) per permutation. Each row i reproduces
-# ``_fisher_yates_shuffle(classes_y_safe, base_seed, i)`` EXACTLY.
-# NOTE: ``prange`` MUST be imported from numba (see the module-level import); with
-# ``parallel=True`` a bare ``prange`` is an undefined global -> TypingError at JIT
-# compile, which previously crashed the GPU-resident permutation path for every
-# npermutations>0 call (nperm=0 never builds the matrix, so it appeared to "work").
+# Bit-identical host LCG used to fill a WHOLE (npermutations, n) shuffle matrix in one njit-prange pass - the GPU-resident kernel uploads this matrix ONCE instead
+# of one cp.asarray(shuffled) per permutation. Each row i reproduces ``_fisher_yates_shuffle(classes_y_safe, base_seed, i)`` EXACTLY.
+# NOTE: ``prange`` MUST be imported from numba (see the module-level import); with ``parallel=True`` a bare ``prange`` is an undefined global -> TypingError at
+# JIT compile, which previously crashed the GPU-resident permutation path for every npermutations>0 call (nperm=0 never builds the matrix, so it appeared to
+# "work").
 @njit(nogil=True, cache=True, parallel=True)
 def _build_shuffle_matrix(classes_y_safe: np.ndarray, base_seed: np.uint64, npermutations: int) -> np.ndarray:
-    """``out[i, :]`` = ``classes_y_safe`` Fisher-Yates-shuffled with the per-perm LCG
-    seed ``base_seed*2654435761 + (i+1)`` - bit-identical to the CPU kernel's stream
-    for every permutation, materialised as one (npermutations, n) int matrix for a
-    single H2D upload."""
+    """``out[i, :]`` = ``classes_y_safe`` Fisher-Yates-shuffled with the per-perm LCG seed ``base_seed*2654435761 + (i+1)`` - bit-identical to the CPU kernel's stream
+    for every permutation, materialised as one (npermutations, n) int matrix for a single H2D upload."""
     ny = classes_y_safe.shape[0]
     out = np.empty((npermutations, ny), dtype=classes_y_safe.dtype)
     for i in prange(npermutations):
         for t in range(ny):
             out[i, t] = classes_y_safe[t]
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(i + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(i + 1))
         for j in range(ny - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             kk = int(state >> np.uint64(33)) % (j + 1)
             tmp = out[i, j]
             out[i, j] = out[i, kk]
@@ -468,10 +440,8 @@ def _build_shuffle_matrix(classes_y_safe: np.ndarray, base_seed: np.uint64, nper
 
 
 def _cuda_hist_kernel_factory():
-    """Build the numba.cuda joint-histogram kernel lazily (avoid CUDA driver
-    lookup at import on a CPU-only host). One block per candidate column; threads
-    stride over rows and atomically populate a per-column joint histogram in
-    GLOBAL memory (no shared-mem cap on nbins -> works for any column cardinality).
+    """Build the numba.cuda joint-histogram kernel lazily (avoid CUDA driver lookup at import on a CPU-only host). One block per candidate column; threads stride over
+    rows and atomically populate a per-column joint histogram in GLOBAL memory (no shared-mem cap on nbins -> works for any column cardinality).
     """
     if not cuda_available():
         return None
@@ -503,20 +473,17 @@ def _cuda_hist_kernel_factory():
 
 
 def _cuda_hist_kernel_batched_factory():
-    """Batched joint-histogram kernel: ALL P=(npermutations+1) y-vectors in ONE launch. grid (K, P);
-    block (k, p) bins column k against y_all[p] into counts_flat[p*total_size + off_k ...]. Lets the whole
-    noise gate run from resident counts (paired with the GPU MI kernel) so only the (P, K) MI matrix
-    leaves the device. Counts are integer + commutative -> identical to the per-perm kernel."""
+    """Batched joint-histogram kernel: ALL P=(npermutations+1) y-vectors in ONE launch. grid (K, P); block (k, p) bins column k against y_all[p] into
+    counts_flat[p*total_size + off_k ...]. Lets the whole noise gate run from resident counts (paired with the GPU MI kernel) so only the (P, K) MI matrix leaves
+    the device. Counts are integer + commutative -> identical to the per-perm kernel."""
     if not cuda_available():
         return None
 
     @_nb_cuda.jit(cache=True)
     def _kernel_b(disc_2d, col_offsets, y_all, counts_flat, n, K_y, total_size):
         """numba.cuda kernel: grid (K, P), accumulates the joint histogram of column k against permutation p's y-vector in one launch across all permutations."""
-        # bench-attempt-rejected (2026-06-21): column-major (K,n) coalescing of this batched hist was
-        # 0.79-1.05x (LOSS) - the host transpose-copy cost outweighs any coalescing gain and the kernel
-        # is not actually bandwidth-coalescing-bound here (consistent with the radix/noise-gate coalescing
-        # washes). Kept row-major (n, K).
+        # bench-attempt-rejected (2026-06-21): column-major (K,n) coalescing of this batched hist was 0.79-1.05x (LOSS) - the host transpose-copy cost outweighs any
+        # coalescing gain and the kernel is not actually bandwidth-coalescing-bound here (consistent with the radix/noise-gate coalescing washes). Kept row-major (n, K).
         k = _nb_cuda.blockIdx.x
         p = _nb_cuda.blockIdx.y
         if k >= disc_2d.shape[1]:
@@ -533,18 +500,15 @@ def _cuda_hist_kernel_batched_factory():
 
 
 def _cuda_hist_kernel_batched_shared_factory():
-    """Shared-memory PRIVATIZED batched joint-histogram. Each block (k, p) accumulates column k's joint
-    histogram for y_all[p] in DYNAMIC SHARED memory (shared atomics ~20x faster than global AND no
-    cross-block contention), then flushes its disjoint ``counts_flat[p*total_size+off_k : ...]`` slice with
-    PLAIN writes (one block owns that slice). Fixes the global-atomic-contention the elevated nvprof
-    metrics exposed (atomic_transactions_per_request ~14.6, ~430M L2 atomic transactions on the
-    global-atomic kernel). Counts are integer + commutative -> BIT-IDENTICAL. The caller gates on the
-    per-column histogram (nb_k*K_y int32) fitting the shared budget; else the global-atomic kernel.
+    """Shared-memory PRIVATIZED batched joint-histogram. Each block (k, p) accumulates column k's joint histogram for y_all[p] in DYNAMIC SHARED memory (shared atomics
+    ~20x faster than global AND no cross-block contention), then flushes its disjoint ``counts_flat[p*total_size+off_k : ...]`` slice with PLAIN writes (one block
+    owns that slice). Fixes the global-atomic-contention the elevated nvprof metrics exposed (atomic_transactions_per_request ~14.6, ~430M L2 atomic transactions on
+    the global-atomic kernel). Counts are integer + commutative -> BIT-IDENTICAL. The caller gates on the per-column histogram (nb_k*K_y int32) fitting the shared
+    budget; else the global-atomic kernel.
 
-    bench-attempt-rejected (2026-06-21): column-major (K,n) coalescing of THIS shared kernel is 0.89x
-    (loss) even with the transpose amortised over all P perms - post-privatization the kernel is
-    SHARED-ATOMIC-bound (n counts/block), not disc-load-bound (despite gld_efficiency ~13.8%), so fixing
-    the load layout doesn't help and the transpose pass only adds work. Kept row-major (n, K)."""
+    bench-attempt-rejected (2026-06-21): column-major (K,n) coalescing of THIS shared kernel is 0.89x (loss) even with the transpose amortised over all P perms -
+    post-privatization the kernel is SHARED-ATOMIC-bound (n counts/block), not disc-load-bound (despite gld_efficiency ~13.8%), so fixing the load layout doesn't
+    help and the transpose pass only adds work. Kept row-major (n, K)."""
     if not cuda_available():
         return None
 
@@ -584,19 +548,15 @@ def _cuda_hist_kernel_batched_shared_factory():
 def _cuda_hist_kernel_batched_shared_cm_factory():
     """COLUMN-MAJOR (K, n) variant of the shared-mem privatized batched joint-histogram ``_kernel_bs``.
 
-    bench-CORRECTION: the 2026-06-21 note on ``_kernel_bs`` claimed the shared kernel is
-    "shared-atomic-bound (n counts/block), not disc-load-bound" and rejected the column-major layout.
-    A CUDA-event component decomposition at the real gate shape (n=100k, K=583, P=26, nbins=K_y=20,
-    128 threads) DISPROVES that: the per-row shared atomics are only ~3% of the kernel (34ms of 1031ms;
-    a loads-only no-atomic probe ran 997ms), warp-private sub-histogram replication gave ~1.0x, and the
-    kernel runs at ~12 GB/s << the ~96 GB/s read peak - it is LOAD-bound, throttled by the stride-K
-    ``disc_2d[r, k]`` read (consecutive threads read rows = K*itemsize apart -> ~1/8 coalesced). Reading
-    the SAME values from a (K, n) C-order buffer (``disc_cm[k, r]`` = consecutive threads read consecutive
-    memory) is fully coalesced: kernel-only 1036ms -> 82ms = 12.55x at 147 GB/s, and with a fresh
-    per-call cupy transpose folded in the NET is 5.59x (1031ms -> 184ms). Counts are summed over the same
-    column values regardless of layout -> BIT-IDENTICAL (verified maxdiff 0 vs ``_kernel_bs``). The
-    transpose is paid ONCE per gate launch (all P y-vectors share the one (K, n) disc); the original
-    ``_kernel_bs`` stays the fallback (compile/transpose failure) so CPU / no-CUDA is byte-unchanged."""
+    bench-CORRECTION: the 2026-06-21 note on ``_kernel_bs`` claimed the shared kernel is "shared-atomic-bound (n counts/block), not disc-load-bound" and rejected
+    the column-major layout. A CUDA-event component decomposition at the real gate shape (n=100k, K=583, P=26, nbins=K_y=20, 128 threads) DISPROVES that: the
+    per-row shared atomics are only ~3% of the kernel (34ms of 1031ms; a loads-only no-atomic probe ran 997ms), warp-private sub-histogram replication gave ~1.0x,
+    and the kernel runs at ~12 GB/s << the ~96 GB/s read peak - it is LOAD-bound, throttled by the stride-K ``disc_2d[r, k]`` read (consecutive threads read rows =
+    K*itemsize apart -> ~1/8 coalesced). Reading the SAME values from a (K, n) C-order buffer (``disc_cm[k, r]`` = consecutive threads read consecutive memory) is
+    fully coalesced: kernel-only 1036ms -> 82ms = 12.55x at 147 GB/s, and with a fresh per-call cupy transpose folded in the NET is 5.59x (1031ms -> 184ms). Counts
+    are summed over the same column values regardless of layout -> BIT-IDENTICAL (verified maxdiff 0 vs ``_kernel_bs``). The transpose is paid ONCE per gate launch
+    (all P y-vectors share the one (K, n) disc); the original ``_kernel_bs`` stays the fallback (compile/transpose failure) so CPU / no-CUDA is byte-unchanged.
+    """
     if not cuda_available():
         return None
 
@@ -619,9 +579,8 @@ def _cuda_hist_kernel_batched_shared_cm_factory():
             sh[i] = 0
             i += nthreads
         _nb_cuda.syncthreads()
-        # COALESCED disc load: disc_cm[k, r] -> consecutive threads (r=tid, tid+1, ...) read consecutive
-        # memory (vs the (n, K) row-major disc_2d[r, k] stride-K read = ~1/8 coalesced). 12.55x kernel-only
-        # at this shape (load-bound; atomics ~3%). Counts are layout-invariant -> BIT-IDENTICAL.
+        # COALESCED disc load: disc_cm[k, r] -> consecutive threads (r=tid, tid+1, ...) read consecutive memory (vs the (n, K) row-major disc_2d[r, k] stride-K read =
+        # ~1/8 coalesced). 12.55x kernel-only at this shape (load-bound; atomics ~3%). Counts are layout-invariant -> BIT-IDENTICAL.
         for r in range(tid, n, nthreads):
             cx = disc_cm[k, r]
             cy = y_all[p, r]

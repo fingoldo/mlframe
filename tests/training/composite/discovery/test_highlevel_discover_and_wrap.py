@@ -1,17 +1,12 @@
 """Unit + biz_value tests for ``composite.highlevel.discover_and_wrap``.
 
-The one-call helper is pure orchestration over the composite public API. These
-tests pin:
+The one-call helper is pure orchestration over the composite public API. These tests pin:
 
-* the happy path returns a fitted estimator + a non-empty Markdown report
-  (unit);
-* on a synthetic with a discoverable composite structure the wrapped estimator's
-  honest-test RMSE BEATS a plain inner trained on raw y (biz_value -- the actual
+* the happy path returns a fitted estimator + a non-empty Markdown report (unit);
+* on a synthetic with a discoverable composite structure the wrapped estimator's honest-test RMSE BEATS a plain inner trained on raw y (biz_value -- the actual
   measurable win the helper exists to deliver);
-* the no-spec path returns ``estimator=None`` + a still-rendered report instead
-  of crashing (edge);
-* ``calibrate_conformal=True`` produces a usable prediction interval on a
-  held-out slice (feature).
+* the no-spec path returns ``estimator=None`` + a still-rendered report instead of crashing (edge);
+* ``calibrate_conformal=True`` produces a usable prediction interval on a held-out slice (feature).
 """
 
 from __future__ import annotations
@@ -29,11 +24,9 @@ warnings.filterwarnings("ignore")
 def _linear_composite_df(n: int = 3000, seed: int = 7) -> pd.DataFrame:
     """``y = 3.0 + 2.5*base + g(other) + small_noise``.
 
-    ``base`` carries a strong LINEAR contribution to ``y``; ``other`` carries a
-    weaker nonlinear one. A composite that subtracts the fitted linear part of
-    ``base`` (``linear_residual``) leaves a small residual the inner learns from
-    ``other`` cleanly, while a plain inner on raw ``y`` must fit the big linear
-    ramp AND the residual together -- the composite should win on honest test.
+    ``base`` carries a strong LINEAR contribution to ``y``; ``other`` carries a weaker nonlinear one. A composite that subtracts the fitted linear part of ``base``
+    (``linear_residual``) leaves a small residual the inner learns from ``other`` cleanly, while a plain inner on raw ``y`` must fit the big linear ramp AND the
+    residual together -- the composite should win on honest test.
     """
     rng = np.random.default_rng(seed)
     base = rng.normal(scale=2.0, size=n)
@@ -52,8 +45,7 @@ def _split(n: int, seed: int = 0):
 
 
 def _small_inner():
-    """Small deterministic inner, identical for composite + raw baseline so the
-    RMSE delta isolates the composite transform, not the model family."""
+    """Small deterministic inner, identical for composite + raw baseline so the RMSE delta isolates the composite transform, not the model family."""
     try:
         from lightgbm import LGBMRegressor
 
@@ -124,9 +116,8 @@ def test_discover_and_wrap_returns_fitted_estimator_and_report():
 
 def test_biz_val_discover_and_wrap_beats_plain_inner_on_raw_y():
     """biz_value: wrapped composite RMSE < plain-inner-on-raw-y RMSE on honest
-    test rows. Measured delta is large (composite removes the dominant linear
-    ramp); floor at a conservative 5% relative improvement so a regression that
-    silently drops the transform trips this."""
+    test rows. Measured delta is large (composite removes the dominant linear ramp); floor at a conservative 5% relative improvement so a regression that silently
+    drops the transform trips this."""
     from mlframe.training.composite.highlevel import discover_and_wrap
 
     df = _linear_composite_df()
@@ -157,8 +148,7 @@ def test_biz_val_discover_and_wrap_beats_plain_inner_on_raw_y():
 
 
 def test_discover_and_wrap_auto_config_when_none():
-    """When ``config`` is omitted the helper auto-suggests one and still fits;
-    config_rationale is populated."""
+    """When ``config`` is omitted the helper auto-suggests one and still fits; config_rationale is populated."""
     from mlframe.training.composite.highlevel import discover_and_wrap
 
     df = _linear_composite_df()
@@ -218,8 +208,7 @@ def test_discover_and_wrap_no_spec_returns_none_estimator_and_report():
 
 def test_discover_and_wrap_conformal_interval_on_holdout():
     """Feature: calibrate_conformal=True yields a usable prediction interval with
-    lower <= upper and roughly the requested marginal coverage on held-out
-    rows."""
+    lower <= upper and roughly the requested marginal coverage on held-out rows."""
     from mlframe.training.composite.highlevel import discover_and_wrap
 
     df = _linear_composite_df()
@@ -244,6 +233,5 @@ def test_discover_and_wrap_conformal_interval_on_holdout():
     assert lower.shape == upper.shape == (test_idx.shape[0],)
     assert np.all(lower <= upper)
     coverage = float(np.mean((y_test >= lower) & (y_test <= upper)))
-    # Split-conformal guarantees marginal coverage >= 1-alpha in expectation;
-    # allow finite-sample slack on the lower side.
+    # Split-conformal guarantees marginal coverage >= 1-alpha in expectation; allow finite-sample slack on the lower side.
     assert coverage >= 0.82, f"conformal coverage {coverage:.3f} too low for alpha=0.1"

@@ -1,17 +1,13 @@
 """biz_value: ADAPTIVE-FREQUENCY Fourier univariate FE (2026-06-03).
 
-The fixed Fourier univariate grid only covers z-space frequencies {1, 2}; an
-ARBITRARY-period oscillation (``y = sin(3.7*x)``, ``sin(5.3*x)``, ``sin(6.8*x)``)
+The fixed Fourier univariate grid only covers z-space frequencies {1, 2}; an ARBITRARY-period oscillation (``y = sin(3.7*x)``, ``sin(5.3*x)``, ``sin(6.8*x)``)
 lands at a NON-integer z-space frequency and is MISSED by the fixed grid
 (recovered at |corr| 0.02-0.23). The adaptive detector sweeps a coarse z-space
-frequency grid, local-refines around the peak, validates the dominant frequency
-on a HELD-OUT stride slice, and -- when it clears the floor -- adds it to that
-column's Fourier set, tagged ``adaptive=True`` so MRMR protects the held-out-
-validated sin/cos pair past the screen (a single leg has low marginal MI --
-phase -- so the screen would otherwise keep a lower-MI fixed-freq twin).
+frequency grid, local-refines around the peak, validates the dominant frequency on a HELD-OUT stride slice, and -- when it clears the floor -- adds it to that
+column's Fourier set, tagged ``adaptive=True`` so MRMR protects the held-out-validated sin/cos pair past the screen (a single leg has low marginal MI -- phase
+-- so the screen would otherwise keep a lower-MI fixed-freq twin).
 
-Contracts pinned (verification gates A, C, D, plus the detector unit + the
-default-on protection path):
+Contracts pinned (verification gates A, C, D, plus the detector unit + the default-on protection path):
 
 * A  RECOVERY:    default MRMR (adaptive ON) on a 3-tone arbitrary-period
                   signal -> Ridge on the FULL selected support clears OOS
@@ -49,10 +45,8 @@ def _make_mrmr(**overrides):
 
 
 def _build_multitone(seed: int, n: int = 4000):
-    """``y = sin(3.7*x) + sin(5.3*x) + sin(6.8*x) + small noise`` over
-    x ~ uniform(-3, 3), plus 4 pure-noise columns. None of the three tones
-    lands on the fixed z-space grid {1, 2}; only adaptive detection recovers
-    them.
+    """``y = sin(3.7*x) + sin(5.3*x) + sin(6.8*x) + small noise`` over x ~ uniform(-3, 3), plus 4 pure-noise columns. None of the three tones lands on the fixed
+    z-space grid {1, 2}; only adaptive detection recovers them.
     """
     rng = np.random.default_rng(seed)
     x = rng.uniform(-3.0, 3.0, size=n)
@@ -102,8 +96,7 @@ class TestDetectorUnit:
         assert abs(f - expected) < 0.35, f"detected z-freq {f:.3f} far from expected {expected:.3f} for sin({true_w}*x)"
 
     def test_n_gate_below_min_rows_returns_none(self):
-        """N-gated: below min_rows the detector must not fire (small-n false
-        positive guard)."""
+        """N-gated: below min_rows the detector must not fire (small-n false positive guard)."""
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             _detect_fourier_freq_for_col,
         )
@@ -216,8 +209,7 @@ class TestGateCNoiseControl:
 
 
 # ---------------------------------------------------------------------------
-# Gate D: transform()/recipe replay byte-matches fit for a re-added adaptive
-# feature
+# Gate D: transform()/recipe replay byte-matches fit for a re-added adaptive feature
 # ---------------------------------------------------------------------------
 
 
@@ -239,15 +231,13 @@ class TestGateDReplayByteMatch:
         present = [a for a in adaptive if a in out1.columns]
         assert present, f"no adaptive feature {adaptive} present in transform output columns {list(out1.columns)}"
 
-        # Replay determinism: transform with a SHUFFLED y must be identical
-        # (recipes are pure functions of X), and re-running transform matches.
+        # Replay determinism: transform with a SHUFFLED y must be identical (recipes are pure functions of X), and re-running transform matches.
         rng = np.random.default_rng(seed + 1000)
         y_shuf = pd.Series(rng.permutation(y.to_numpy()), name="y")
         out2 = sel.transform(X, y=y_shuf)
         pd.testing.assert_frame_equal(out1, out2)
 
-        # And the recomputed adaptive column equals an independent
-        # recipe-replay from the stored recipe (fit-time value reproduction).
+        # And the recomputed adaptive column equals an independent recipe-replay from the stored recipe (fit-time value reproduction).
         from mlframe.feature_selection.filters.engineered_recipes import apply_recipe
 
         recipes = {r.name: r for r in (getattr(sel, "_engineered_recipes_", []) or [])}

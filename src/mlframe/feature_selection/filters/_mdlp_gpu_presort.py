@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 
@@ -47,7 +48,8 @@ class Presorted:
     """What the host passes would have produced for one column.
 
     ``xs`` / ``ys``: the finite values (double precision) in ascending order with their labels, ties in row order. ``uniq`` / ``counts``: the distinct values (in the column's dtype) and their counts.
-    ``dedup``: ``(x, y)`` of the deduplicated pairs when the column has exact duplicate pairs, ``None`` when it has none (the host then keeps ``xs`` and ``ys`` as they are) or when the labels could not be keyed."""
+    ``dedup``: ``(x, y)`` of the deduplicated pairs when the column has exact duplicate pairs, ``None`` when it has none (the host then keeps ``xs`` and ``ys`` as they are) or when the labels could not be keyed.
+    """
 
     xs: np.ndarray
     ys: np.ndarray
@@ -130,9 +132,9 @@ def _download(device_array: Any) -> np.ndarray:
     """``device_array`` on the host; a big one lands in page-locked memory (the copy then runs at the bus rate)."""
     if int(device_array.nbytes) < _PINNED_MIN_BYTES:
         return np.asarray(device_array.get())
-    import cupyx
+    from mlframe.utils.cupy_pinned import empty_pinned
 
-    out = cupyx.empty_pinned(device_array.shape, device_array.dtype)
+    out = empty_pinned(device_array.shape, device_array.dtype)
     device_array.get(out=out)
     return np.asarray(out)
 
@@ -208,7 +210,7 @@ def _eligible(column: np.ndarray) -> "np.ndarray | None":
             return None
     else:
         return None
-    return x32 if bool(np.isfinite(x32).all()) else None
+    return x32 if all_finite(x32) else None
 
 
 def presort_block(columns: "list[np.ndarray]", labels: np.ndarray) -> "list[Presorted | None]":
@@ -243,8 +245,9 @@ def _presort_on_device(x32s: "list[np.ndarray]", labels: np.ndarray) -> "tuple[n
     Two fused kernels and one sort of 64-bit keys: ``mdlp_keys`` builds the keys, the sort orders every column at once (stable: the row is the last key bits), ``mdlp_unpack`` reads value, label and
     run start off the sorted keys; the runs, their counts and the number of runs of each column follow from the start flags."""
     import cupy as cp
-    import cupyx
     from pyutilz.performance.gpu_hw_launch import block_size_for
+
+    from mlframe.utils.cupy_pinned import empty_pinned
 
     from ._device_sort_safe import device_sort
 
@@ -254,7 +257,7 @@ def _presort_on_device(x32s: "list[np.ndarray]", labels: np.ndarray) -> "tuple[n
     if 32 + row_bits + col_bits > 64:
         raise ValueError(f"a block of {k} columns of {n} rows does not fit a 64-bit key")
     keys_kernel, unpack_kernel = _kernels(cp, labels.dtype)
-    staged = cupyx.empty_pinned((k, n), np.float32)
+    staged = empty_pinned((k, n), np.float32)  # page-locked whatever the staging policy (cupyx.empty_pinned goes through its capped allocator)
     for r, x in enumerate(x32s):
         staged[r] = x
     values = cp.asarray(staged)
@@ -264,7 +267,7 @@ def _presort_on_device(x32s: "list[np.ndarray]", labels: np.ndarray) -> "tuple[n
     threads = block_size_for(keys_kernel, work_items=n, max_width=1024)
     keys_kernel((-(-n // threads), k), (threads,), (bits, key, np.int64(n), np.int32(row_bits)))
     del bits, values
-    sk = device_sort(key)
+    sk = device_sort(key, in_place=True)
     del key
     d_labels = cp.asarray(labels)
     xs32 = cp.empty(k * n, dtype=cp.float32)
@@ -292,7 +295,7 @@ def _duplicate_pairs(cp: Any, device_sort: Any, flat_start: Any, ys: Any, run_st
     run_id = cp.cumsum(flat_start.astype(cp.int64)) - 1
     ybits = max(1, int(ys.max()).bit_length())
     key2 = (run_id.astype(cp.uint64) << np.uint64(ybits)) | ys.ravel().astype(cp.uint64)
-    sk2 = device_sort(key2)
+    sk2 = device_sort(key2, in_place=True)
     del key2
     fresh = cp.ones(k * n, dtype=cp.bool_)
     fresh[1:] = sk2[1:] != sk2[:-1]

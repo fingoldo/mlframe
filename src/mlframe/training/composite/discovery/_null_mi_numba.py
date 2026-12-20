@@ -1,10 +1,9 @@
 """Permutation-null MI for one column, all permutations at once, from permutations drawn up front.
 
-The auto-base null block-shuffles each feature's bin codes ``auto_base_null_perms`` times and takes the MI against y's
-codes, one Python iteration per (column, permutation): 481 us each at n=100k, serial. The permutations themselves are
-cheap to draw, so they are drawn first in exactly the order the loop consumed the generator, and this kernel runs the
-gather + joint-histogram MI for every permutation of a column in parallel. It calls the same gather and MI kernels the
-loop called, so each null MI is the identical number.
+The auto-base null block-shuffles each feature's bin codes ``auto_base_null_perms`` times and takes the MI against y's codes, one Python iteration per (column,
+permutation): 481 us each at n=100k, serial. The permutations themselves are cheap to draw, so they are drawn first in exactly the order the loop consumed the
+generator, and this kernel runs the gather + joint-histogram MI for every permutation of a column in parallel. It calls the same gather and MI kernels the loop
+called, so each null MI is the identical number.
 """
 
 from __future__ import annotations

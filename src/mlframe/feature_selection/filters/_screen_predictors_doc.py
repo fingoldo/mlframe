@@ -30,32 +30,22 @@ from __future__ import annotations
 # [min_relevance_gain]
 # stopping conditions
 # [min_relevance_gain_relative_to_first]
-# diminishing-returns stop. Stops greedy selection when the
-# current candidate's gain falls below this fraction of the FIRST-selected
-# feature's gain. Catches "trailing noise" leakage on imbalanced y where
-# tiny-but-statistically-positive gains squeeze past min_relevance_gain
-# (e.g. Layer 13: signal gain 0.0176, noise gain 0.0004 - both clear the
-# H(y)-relative floor at 1% imbalance, but noise is 2.5% of signal).
-# 0.0 disables; default 0.05 = stop once gain drops below 5% of first
-# gain. Only applies from the second selected feature onward.
+# diminishing-returns stop. Stops greedy selection when the current candidate's gain falls below this fraction of the FIRST-selected feature's gain. Catches
+# "trailing noise" leakage on imbalanced y where tiny-but-statistically-positive gains squeeze past min_relevance_gain (e.g. Layer 13: signal gain 0.0176, noise
+# gain 0.0004 - both clear the H(y)-relative floor at 1% imbalance, but noise is 2.5% of signal). 0.0 disables; default 0.05 = stop once gain drops below 5% of
+# first gain. Only applies from the second selected feature onward.
 # [cardinality_bias_correction]
-# Miller-Madow MI bias correction at the selection gate.
-# Plug-in mutual information OVERESTIMATES MI for high-cardinality
-# features (Paninski 2003, Miller 1955). For a binned feature with
+# Miller-Madow MI bias correction at the selection gate. Plug-in mutual information OVERESTIMATES MI for high-cardinality features (Paninski 2003, Miller 1955).
+# For a binned feature with
 # |X| bins, target with |Y| classes, and n samples the plug-in MI
 # picks up a bias of ~(|X|-1)*(|Y|-1)/(2n). On a 1200-level user_id
-# at n=2500 with binary y that's ~0.24 nats - enough to make pure
-# noise outrank real numeric signal (Layer 10 seed=101 hijack:
-# user_id raw gain 0.328, after MM correction 0.088; num_signal_1
-# raw 0.187 -> corrected 0.185; the corrected ordering puts the
-# real signal first and demotes user_id to #3, where the relative-
-# gain floor then excludes it). True = subtract MM bias from gains
-# at the floor comparison only (does NOT mutate mrmr_gains_ which
-# remains the raw plug-in value for downstream consumers).
+# at n=2500 with binary y that's ~0.24 nats - enough to make pure noise outrank real numeric signal (Layer 10 seed=101 hijack:
+# user_id raw gain 0.328, after MM correction 0.088; num_signal_1 raw 0.187 -> corrected 0.185; the corrected ordering puts the real signal first and demotes
+# user_id to #3, where the relative-gain floor then excludes it). True = subtract MM bias from gains at the floor comparison only (does NOT mutate mrmr_gains_
+# which remains the raw plug-in value for downstream consumers).
 # [raw_cardinality_cols]
-# Column NAMES whose bin count is a raw level count (categoricals). Only these are eligible for the
-# cardinality ceiling: a numeric column discretised by a SUPERVISED strategy earns bins for EXPLAINING the
-# target, so judging it by bin count drops the strongest feature. None = judge every column by bin count.
+# Column NAMES whose bin count is a raw level count (categoricals). Only these are eligible for the cardinality ceiling: a numeric column discretised by a
+# SUPERVISED strategy earns bins for EXPLAINING the target, so judging it by bin count drops the strongest feature. None = judge every column by bin count.
 # [max_confirmation_cand_nbins]
 # Confirmation-step cardinality cutoff. ``None`` falls back to ``MAX_CONFIRMATION_CAND_NBINS``; ``MRMR.fit`` overrides with ``quantization_nbins ** interactions_max_order * 2``.
 # [fe_fallback_to_all]
@@ -69,95 +59,65 @@ from __future__ import annotations
 # column with one of its own parents (e.g. ``(orig_i, kway(orig_i, orig_j))`` is redundant since the engineered col already contains orig_i's info). Threaded
 # through ``should_skip_candidate``. ``None`` preserves legacy behaviour.
 # [dcd_config]
-# Dynamic Cluster Discovery (DCD) config dict. When
-# not None, DCD is active for this screen call. Keys: enable, tau_cluster,
+# Dynamic Cluster Discovery (DCD) config dict. When not None, DCD is active for this screen call. Keys: enable, tau_cluster,
 # distance, cluster_size_threshold, swap_gain_threshold, swap_method,
 # pairwise_cache_max, min_cluster_size, max_cluster_size, X_raw,
-# quantization_method, quantization_nbins, quantization_dtype, factors_cols.
-# None preserves pre-Wave-9 behaviour bit-stable.
+# quantization_method, quantization_nbins, quantization_dtype, factors_cols. None preserves pre-Wave-9 behaviour bit-stable.
 # [engineered_recipes]
-# Layer 43 (PART A) — host-MRMR engineered_recipes dict (name ->
-# EngineeredRecipe). Threaded into ``commit_swap`` so the DCD PC1 aggregate
-# gets registered as a replayable recipe. Pre-fix it was hardcoded to None
-# at the commit_swap callsite -> aggregate appeared in ``selected_vars`` /
-# ``cols`` but the remap in _mrmr_fit_impl.py dropped it from
-# ``_engineered_recipes_`` so ``get_feature_names_out`` silently lost it.
+# Layer 43 (PART A) — host-MRMR engineered_recipes dict (name -> EngineeredRecipe). Threaded into ``commit_swap`` so the DCD PC1 aggregate gets registered as a
+# replayable recipe. Pre-fix it was hardcoded to None at the commit_swap callsite -> aggregate appeared in ``selected_vars`` / ``cols`` but the remap in
+# _mrmr_fit_impl.py dropped it from ``_engineered_recipes_`` so ``get_feature_names_out`` silently lost it.
 # [raw_feature_names]
-# — directed-FE tie-break (see ScreenContext.raw_feature_names).
-# ``raw_feature_names`` is the set of ORIGINAL (pre-FE) input column names;
-# any candidate whose ``factors_names`` entry is not in it is engineered.
-# On a near-tie in selection gain (within ``prefer_engineered_rel_eps``
-# relative tolerance) the greedy pick prefers the engineered candidate over a
-# raw one - deterministic, and the whole point of directed FE: surface the
-# nonlinear combination, not its raw parent (which a shallow downstream can't
-# use). ``None`` raw-name set falls back to the syntactic ``(``/``__``
-# heuristic; rel-eps ``0.0`` restores the legacy pure-index tie-break.
+# — directed-FE tie-break (see ScreenContext.raw_feature_names). ``raw_feature_names`` is the set of ORIGINAL (pre-FE) input column names; any candidate whose
+# ``factors_names`` entry is not in it is engineered. On a near-tie in selection gain (within ``prefer_engineered_rel_eps`` relative tolerance) the greedy pick
+# prefers the engineered candidate over a raw one - deterministic, and the whole point of directed FE: surface the nonlinear combination, not its raw parent
+# (which a shallow downstream can't use). ``None`` raw-name set falls back to the syntactic ``(``/``__`` heuristic; rel-eps ``0.0`` restores the legacy pure-index
+# tie-break.
 # [prefer_engineered_rel_eps]
-# RC1: widened 0.01 -> 0.15. On non-monotone targets (e.g.
-# y=sign(x1^2-1)) the binned-MI of the raw parent x1 edges out its engineered
-# linearizer x1__He2 by more than 1% (estimation noise; in EXACT MI they are
-# equal because He2 is a deterministic function of x1), so a 1% band left the
-# raw parent winning and the engineered linearizer pruned - the downstream a
-# linear model needs (x1^2-1) was lost (AUC ~0.5 vs ~0.99). A 0.15 band lets
-# the engineered linearizer win over its near-tied raw parent. Still gated to
-# the leading band + engineered-only promotion (clear raw winners untouched).
+# RC1: widened 0.01 -> 0.15. On non-monotone targets (e.g. y=sign(x1^2-1)) the binned-MI of the raw parent x1 edges out its engineered linearizer x1__He2 by more
+# than 1% (estimation noise; in EXACT MI they are equal because He2 is a deterministic function of x1), so a 1% band left the raw parent winning and the
+# engineered linearizer pruned - the downstream a linear model needs (x1^2-1) was lost (AUC ~0.5 vs ~0.99). A 0.15 band lets the engineered linearizer win over
+# its near-tied raw parent. Still gated to the leading band + engineered-only promotion (clear raw winners untouched).
 # [screen_fdr_null_permutations]
-# — Westfall-Young maxT permutation-null gain floor. In a wide
-# candidate pool (embedding / TF-IDF matrices, p >> sqrt(n)) the MAX marginal
-# MI over p pure-noise columns is a positive order statistic that grows with
-# p; per-candidate Miller-Madow correction centres each column's EXPECTED
-# bias near zero but cannot remove this max-over-p selection inflation, so the
-# best-of-p noise clears the abs/rel floors by chance and the greedy admits a
-# noise cloud (Layer-20 p=500: 15 noise dims pass a <=15 bound). The null
-# shuffles y K times, records the per-shuffle MAX corrected marginal MI over
-# the pool, and floors order-1 selection at the q-th quantile of that
-# distribution - the chance ceiling for THIS pool. SELF-GATING: tiny at small
-# p (keeps weak genuine signals), large at high p (rejects the noise cloud).
-# Applied when the pool has >= ``screen_fdr_min_features`` candidates (wide pool: embedding / TF-IDF best-of-p bias) OR when a NARROW pool meets the high-cardinality-target
-# gate (``screen_fdr_target_oversplit_ratio`` / ``screen_fdr_min_rows_per_joint_cell``). The narrow-pool gate catches a distinct finite-sample-bias regime: a heavy-tailed
-# (log-normal) regression target whose quantile binning yields a high-cardinality target (~10 equal-frequency bins, matching feature cardinality), lifting pure-noise columns
-# past the abs/rel gain floors after the genuine signals are picked. The gate fires ONLY when the target is high-cardinality (nbins_y >= median feature nbins - a continuous
-# regression target, not a low-card classification one) AND the (X,y) joint table is dense enough that the floor is itself reliable - so a dense weak-signal regression pool
-# like sklearn diabetes (MDLP nbins_y=64 but ~1.0-1.5 rows per joint cell at n=330) keeps the floor OFF and preserves its 10 weak features, while lognormal (7.8 rows per
-# joint cell at n=2500) fires. The original ratio=3 keyed on the MDLP ~30-bin over-split that the target-rebin guard now removes. See
-# the narrow-pool rule in ``_screen_predictors_prescreen.compute_fdr_gain_floor``. ``screen_fdr_null_permutations=0`` disables. Default 200 (raised from 25): the floor is the 95th
-# percentile of a per-shuffle MAX, an extreme upper-tail order statistic whose K=25 estimate is high-variance (~1.25 draws above the quantile); 200 draws stabilise the
-# floor several-fold run-to-run (bench ``_benchmarks/bench_maxt_floor_stability.py``) - a lower-variance noise floor is the correct behavior, the rescore cost stays
-# sub-second at production widths.
+# — Westfall-Young maxT permutation-null gain floor. In a wide candidate pool (embedding / TF-IDF matrices, p >> sqrt(n)) the MAX marginal MI over p pure-noise
+# columns is a positive order statistic that grows with p; per-candidate Miller-Madow correction centres each column's EXPECTED bias near zero but cannot remove
+# this max-over-p selection inflation, so the best-of-p noise clears the abs/rel floors by chance and the greedy admits a noise cloud (Layer-20 p=500: 15 noise
+# dims pass a <=15 bound). The null shuffles y K times, records the per-shuffle MAX corrected marginal MI over the pool, and floors order-1 selection at the q-th
+# quantile of that distribution - the chance ceiling for THIS pool. SELF-GATING: tiny at small p (keeps weak genuine signals), large at high p (rejects the noise
+# cloud). Applied when the pool has >= ``screen_fdr_min_features`` candidates (wide pool: embedding / TF-IDF best-of-p bias) OR when a NARROW pool meets the
+# high-cardinality-target gate (``screen_fdr_target_oversplit_ratio`` / ``screen_fdr_min_rows_per_joint_cell``). The narrow-pool gate catches a distinct
+# finite-sample-bias regime: a heavy-tailed (log-normal) regression target whose quantile binning yields a high-cardinality target (~10 equal-frequency bins,
+# matching feature cardinality), lifting pure-noise columns past the abs/rel gain floors after the genuine signals are picked. The gate fires ONLY when the target
+# is high-cardinality (nbins_y >= median feature nbins - a continuous regression target, not a low-card classification one) AND the (X,y) joint table is dense
+# enough that the floor is itself reliable - so a dense weak-signal regression pool like sklearn diabetes (MDLP nbins_y=64 but ~1.0-1.5 rows per joint cell at
+# n=330) keeps the floor OFF and preserves its 10 weak features, while lognormal (7.8 rows per joint cell at n=2500) fires. The original ratio=3 keyed on the MDLP
+# ~30-bin over-split that the target-rebin guard now removes. See the narrow-pool rule in ``_screen_predictors_prescreen.compute_fdr_gain_floor``.
+# ``screen_fdr_null_permutations=0`` disables. Default 200 (raised from 25): the floor is the 95th percentile of a per-shuffle MAX, an extreme upper-tail order
+# statistic whose K=25 estimate is high-variance (~1.25 draws above the quantile); 200 draws stabilise the floor several-fold run-to-run (bench
+# ``_benchmarks/bench_maxt_floor_stability.py``) - a lower-variance noise floor is the correct behavior, the rescore cost stays sub-second at production widths.
 # [screen_fdr_min_rows_per_joint_cell]
-# 8.0 -> 7.0. MDLP now bins the lognormal biz_val target into 64 bins (not the
-# ~10-30 assumed at this gate's original calibration), which pushed the lognormal fixture's
-# measured rows/cell to exactly 7.8125 - just under the old 8.0 bar, silently disabling the
-# gate it exists to trigger. Diabetes (the no-regression side) measures ~1.0-1.5 rows/cell,
-# so 7.0 keeps its comfortable separation while restoring the lognormal win.
+# 8.0 -> 7.0. MDLP now bins the lognormal biz_val target into 64 bins (not the ~10-30 assumed at this gate's original calibration), which pushed the lognormal
+# fixture's measured rows/cell to exactly 7.8125 - just under the old 8.0 bar, silently disabling the gate it exists to trigger. Diabetes (the no-regression side)
+# measures ~1.0-1.5 rows/cell, so 7.0 keeps its comfortable separation while restoring the lognormal win.
 # [existing_dcd_state]
-# When MRMR.fit re-screens after a feature-engineering step (confirm-rescreen
-# loop), the DCDState from the prior pass is threaded back in here so cluster
-# discovery accumulates across passes instead of being rebuilt empty each
-# time (which dropped the screen-1 dup cluster from the published summary).
+# When MRMR.fit re-screens after a feature-engineering step (confirm-rescreen loop), the DCDState from the prior pass is threaded back in here so cluster
+# discovery accumulates across passes instead of being rebuilt empty each time (which dropped the screen-1 dup cluster from the published summary).
 # [seed_caches]
-# fix: analogous to ``existing_dcd_state`` above - thread the PRIOR screen round's
-# relevance/redundancy caches back in instead of starting empty every round. A given cache key
-# (a column-index tuple, or an (X,Z) conditional-MI key) is a deterministic function of the data,
-# which does not change across rounds (only grows via appended engineered columns; existing
-# indices' content is stable), so a cached value computed in round N-1 is EXACT, not approximate,
-# for round N - the same guarantee this memoization already provides WITHIN one round, just not
-# previously carried across the 2-3 rounds a typical fit runs. ``seed_caches``, when given, is the
-# 4-tuple ``(entropy_cache, cached_MIs, cached_confident_MIs, cached_cond_MIs)`` returned by a
-# PRIOR ``screen_predictors`` call in the same fit. ``None`` (default) preserves the legacy
-# fresh-empty-caches behaviour.
+# fix: analogous to ``existing_dcd_state`` above - thread the PRIOR screen round's relevance/redundancy caches back in instead of starting empty every round. A
+# given cache key (a column-index tuple, or an (X,Z) conditional-MI key) is a deterministic function of the data, which does not change across rounds (only grows
+# via appended engineered columns; existing indices' content is stable), so a cached value computed in round N-1 is EXACT, not approximate, for round N - the same
+# guarantee this memoization already provides WITHIN one round, just not previously carried across the 2-3 rounds a typical fit runs. ``seed_caches``, when given,
+# is the 4-tuple ``(entropy_cache, cached_MIs, cached_confident_MIs, cached_cond_MIs)`` returned by a PRIOR ``screen_predictors`` call in the same fit. ``None``
+# (default) preserves the legacy fresh-empty-caches behaviour.
 # [seed_maxt_floor_cache]
-# fix: optional cross-round cache for the maxT permutation-null gain floor (see
-# ``compute_fdr_gain_floor``'s ``maxt_floor_cache`` docstring). A plain dict the caller owns and
-# threads unchanged into every ``screen_predictors`` call within one fit (mutated in place - no
-# need to read it back from the return tuple). ``None`` (default) disables caching, legacy behaviour.
+# fix: optional cross-round cache for the maxT permutation-null gain floor (see ``compute_fdr_gain_floor``'s ``maxt_floor_cache`` docstring). A plain dict the
+# caller owns and threads unchanged into every ``screen_predictors`` call within one fit (mutated in place - no need to read it back from the return tuple).
+# ``None`` (default) disables caching, legacy behaviour.
 # [seed_workers_pool]
-# fix: thread back a joblib ``Parallel`` pool built by a PRIOR ``screen_predictors``
-# call in the same fit (only meaningful when ``n_workers>1``). Building a fresh pool + eager
-# warmup dispatch on every one of the ~3 screen/re-screen rounds per fit respawns ``n_workers``
-# threads each time for no benefit - the pool config (backend/n_jobs) is fixed by the MRMR
-# instance for the whole ``fit()`` call, so a warmed pool from round 1 is safe to reuse verbatim
-# in rounds 2-3. ``None`` (default) preserves the legacy fresh-pool-per-call behaviour.
+# fix: thread back a joblib ``Parallel`` pool built by a PRIOR ``screen_predictors`` call in the same fit (only meaningful when ``n_workers>1``). Building a fresh
+# pool + eager warmup dispatch on every one of the ~3 screen/re-screen rounds per fit respawns ``n_workers`` threads each time for no benefit - the pool config
+# (backend/n_jobs) is fixed by the MRMR instance for the whole ``fit()`` call, so a warmed pool from round 1 is safe to reuse verbatim in rounds 2-3. ``None``
+# (default) preserves the legacy fresh-pool-per-call behaviour.
 
 SCREEN_PREDICTORS_DOC = """Finds best predictors for the target. ``factors_data`` must be an n-by-m array of integers (ordinal encoded).
 

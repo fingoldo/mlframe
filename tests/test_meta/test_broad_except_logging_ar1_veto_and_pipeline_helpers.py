@@ -1,12 +1,10 @@
-"""Baseline-debt wave 9: representative logging regression tests for the 18 genuine
-broad_except_swallow sites fixed across training/core/_ar1_failsafe_veto.py,
+"""Baseline-debt wave 9: representative logging regression tests for the 18 genuine broad_except_swallow sites fixed across training/core/_ar1_failsafe_veto.py,
 training/core/_phase_composite_post_moe.py, training/feature_handling/fingerprint.py,
 training/neural/_muon_triton_kernel.py, training/pipeline/_pipeline_helpers.py,
 training/reporting/_reporting.py, training/strategies/pipeline_cache.py,
-training/neural/_flat_torch_module/_flat_torch_predict_accel.py, and
-training/composite/ensemble/__init__.py -- one spot-check per file rather than one test per
-site, since these are uniform additive debug-log-on-failure changes with no behavior change on
-the success path (already covered by each module's existing test suite).
+training/neural/_flat_torch_module/_flat_torch_predict_accel.py, and training/composite/ensemble/__init__.py -- one spot-check per file rather than one test per
+site, since these are uniform additive debug-log-on-failure changes with no behavior change on the success path (already covered by each module's existing test
+suite).
 """
 
 from __future__ import annotations
@@ -96,8 +94,7 @@ def test_muon_triton_kernel_get_ktc_logs_on_import_failure(caplog):
 
 
 def test_pipeline_helpers_selector_feature_names_logs_on_get_support_failure(caplog):
-    """`_selector_output_columns` (a plain module function, not actually a closure despite the
-    old docstring's claim) must log when `get_support()` raises."""
+    """`_selector_output_columns` (a plain module function, not actually a closure despite the old docstring's claim) must log when `get_support()` raises."""
     from mlframe.training.pipeline._pipeline_helpers import _selector_output_columns
 
     class _RaisingSelector:

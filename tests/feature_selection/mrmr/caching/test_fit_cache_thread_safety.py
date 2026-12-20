@@ -1,16 +1,13 @@
 """Thread-safety regression tests for the process-wide ``MRMR._FIT_CACHE``.
 
-The fit cache is read (``in`` / ``[]`` / ``move_to_end``) and written (``[]=`` / ``move_to_end`` /
-``popitem(last=False)`` / ``clear``) by every ``MRMR.fit`` call. Under concurrent fits (multi-target
-discovery, joblib-threading callers, web-service workers -- all anticipated by the class docstring) two
-threads racing those operations on the same ``OrderedDict`` can raise ``KeyError`` /
-``RuntimeError: OrderedDict mutated during iteration`` or evict the wrong entry. The fix guards every
-read-then-mutate sequence with ``_MRMR_FIT_CACHE_LOCK`` (an ``RLock``) in ``_fit_impl_core``, exposed on the
-class as ``MRMR._FIT_CACHE_LOCK`` after the first fit.
+The fit cache is read (``in`` / ``[]`` / ``move_to_end``) and written (``[]=`` / ``move_to_end`` / ``popitem(last=False)`` / ``clear``) by every ``MRMR.fit``
+call. Under concurrent fits (multi-target discovery, joblib-threading callers, web-service workers -- all anticipated by the class docstring) two threads racing
+those operations on the same ``OrderedDict`` can raise ``KeyError`` / ``RuntimeError: OrderedDict mutated during iteration`` or evict the wrong entry. The fix
+guards every read-then-mutate sequence with ``_MRMR_FIT_CACHE_LOCK`` (an ``RLock``) in ``_fit_impl_core``, exposed on the class as ``MRMR._FIT_CACHE_LOCK``
+after the first fit.
 
-The byte-cap eviction iterates ``_FIT_CACHE.values()`` (via ``_mrmr_cache_bytes_total``) while other threads
-mutate the dict; that iterate-while-mutate window is the part that *deterministically* raised pre-fix -- see
-``test_unlocked_iterate_while_mutate_raises_but_lock_serializes`` which reproduces both halves.
+The byte-cap eviction iterates ``_FIT_CACHE.values()`` (via ``_mrmr_cache_bytes_total``) while other threads mutate the dict; that iterate-while-mutate window
+is the part that *deterministically* raised pre-fix -- see ``test_unlocked_iterate_while_mutate_raises_but_lock_serializes`` which reproduces both halves.
 """
 
 from __future__ import annotations
@@ -60,18 +57,15 @@ def test_fit_cache_lock_is_rlock_and_published_on_class():
 def test_fit_holds_lock_around_every_cache_mutation():
     """Structural proof: every ``_FIT_CACHE`` mutation in a real fit happens while THIS thread holds the lock.
 
-    This is the deterministic D2 sensor. Instrument ``MRMR._FIT_CACHE`` with an ``OrderedDict`` subclass whose
-    mutating methods (``__setitem__`` / ``move_to_end`` / ``popitem`` / ``clear``) record whether
-    ``_MRMR_FIT_CACHE_LOCK._is_owned()`` holds at call time -- ``_is_owned`` is per-calling-thread, so it is
-    True only inside a ``with _MRMR_FIT_CACHE_LOCK:`` region on the fitting thread. The store + LRU/byte-cap
-    eviction path is the one that mutates, so a fit that actually stores an entry exercises it. Pre-fix
-    (no lock) every recorded value would be False; post-fix every value must be True.
+    This is the deterministic D2 sensor. Instrument ``MRMR._FIT_CACHE`` with an ``OrderedDict`` subclass whose mutating methods (``__setitem__`` / ``move_to_end`` /
+    ``popitem`` / ``clear``) record whether ``_MRMR_FIT_CACHE_LOCK._is_owned()`` holds at call time -- ``_is_owned`` is per-calling-thread, so it is True only
+    inside a ``with _MRMR_FIT_CACHE_LOCK:`` region on the fitting thread. The store + LRU/byte-cap eviction path is the one that mutates, so a fit that actually
+    stores an entry exercises it. Pre-fix (no lock) every recorded value would be False; post-fix every value must be True.
 
-    Why structural rather than racing the bug: the ``OrderedDict mutated during iteration`` race is real (it
-    was reproduced in a standalone high-contention probe: 4 mutator + 4 reader threads x ~2M ops, which raised
-    ``RuntimeError`` on every run) but it is GIL-scheduling-sensitive and does not trip deterministically under
-    pytest at a bounded, fast scale -- a timing-dependent assertion would be flaky, which the suite forbids.
-    The lock-ownership instrumentation proves the same guarantee with zero timing dependence.
+    Why structural rather than racing the bug: the ``OrderedDict mutated during iteration`` race is real (it was reproduced in a standalone high-contention probe: 4
+    mutator + 4 reader threads x ~2M ops, which raised ``RuntimeError`` on every run) but it is GIL-scheduling-sensitive and does not trip deterministically under
+    pytest at a bounded, fast scale -- a timing-dependent assertion would be flaky, which the suite forbids. The lock-ownership instrumentation proves the same
+    guarantee with zero timing dependence.
     """
     lock_states: list[bool] = []
 
@@ -193,9 +187,8 @@ def test_clear_fit_cache_holds_the_canonical_lock():
     """CORE_CLASS-2 regression (mrmr_audit_2026-07-22/core_class.md): ``clear_fit_cache()`` used to call
     ``cls._FIT_CACHE.clear()`` with no lock at all, unlike every other ``_FIT_CACHE`` mutation site.
 
-    Structural proof (same technique as ``test_fit_holds_lock_around_every_cache_mutation``, chosen for the
-    same non-flaky reason): instrument ``.clear()`` to record whether this thread holds
-    ``_MRMR_FIT_CACHE_LOCK`` at call time. Pre-fix this is always False; post-fix always True.
+    Structural proof (same technique as ``test_fit_holds_lock_around_every_cache_mutation``, chosen for the same non-flaky reason): instrument ``.clear()`` to
+    record whether this thread holds ``_MRMR_FIT_CACHE_LOCK`` at call time. Pre-fix this is always False; post-fix always True.
     """
     lock_states: list[bool] = []
 
@@ -219,9 +212,8 @@ def test_clear_fit_cache_holds_the_canonical_lock():
 
 
 def test_clear_fit_cache_concurrent_with_in_flight_fits():
-    """CORE_CLASS-2 regression: a thread calling ``clear_fit_cache()`` mid-fit-storm must not raise ``KeyError``
-    in another thread's cache-hit path (the unlocked ``.clear()`` could interleave between a lock-protected
-    membership check and the immediately-following subscript read in ``_fit_impl_core.py``).
+    """CORE_CLASS-2 regression: a thread calling ``clear_fit_cache()`` mid-fit-storm must not raise ``KeyError`` in another thread's cache-hit path (the unlocked
+    ``.clear()`` could interleave between a lock-protected membership check and the immediately-following subscript read in ``_fit_impl_core.py``).
     """
     MRMR.clear_fit_cache()
     errors: list = []

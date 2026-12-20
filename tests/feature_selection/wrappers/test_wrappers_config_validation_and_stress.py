@@ -62,8 +62,7 @@ class TestB6_DuplicateColumns:
             leakage_corr_threshold=None,
         )
         rfecv.fit(X, y)
-        # b and d are exact duplicates of a; only one of {a, b, d} should remain.
-        # c is independent and should remain.
+        # b and d are exact duplicates of a; only one of {a, b, d} should remain. c is independent and should remain.
         names_in = list(rfecv.feature_names_in_)
         assert "c" in names_in
         # At most one of {a, b, d}
@@ -366,8 +365,7 @@ class TestFDR_Helper:
 class TestS1_RecallVariance:
     """Groups tests covering TestS1_RecallVariance."""
     def test_baseline_recall_distribution(self):
-        """50 random seeds -> recall distribution. Expect mean >= 0.7 and
-        std <= 0.2 on a well-conditioned synthetic problem."""
+        """50 random seeds -> recall distribution. Expect mean >= 0.7 and std <= 0.2 on a well-conditioned synthetic problem."""
         recalls = []
         for seed in range(30):  # 30 seeds (50 was too slow for CI)
             X, y = make_classification(
@@ -403,8 +401,7 @@ class TestS1_RecallVariance:
 class TestS2_StabilityConvergence:
     """Groups tests covering TestS2_StabilityConvergence."""
     def test_higher_b_more_stable(self):
-        """As bootstrap count grows, support_ should stabilise. Pairwise
-        Jaccard between B=20 and B=80 should be >= 0.7."""
+        """As bootstrap count grows, support_ should stabilise. Pairwise Jaccard between B=20 and B=80 should be >= 0.7."""
         X, y = make_classification(
             n_samples=500,
             n_features=15,
@@ -439,11 +436,8 @@ class TestS2_StabilityConvergence:
 class TestS4_TiedImportanceOrdering:
     """Groups tests covering TestS4_TiedImportanceOrdering."""
     def test_column_shuffle_preserves_informative_class(self):
-        """Build X with 5 features carrying identical signal + small noise.
-        Run RFECV with shuffled column order; selection should pick from
-        the informative class (sig*) regardless of order. The SPECIFIC
-        sig copy may differ across orderings since they're tied - test the
-        CLASS of selected features, not the exact set."""
+        """Build X with 5 features carrying identical signal + small noise. Run RFECV with shuffled column order; selection should pick from the informative class (sig*)
+        regardless of order. The SPECIFIC sig copy may differ across orderings since they're tied - test the CLASS of selected features, not the exact set."""
         rng = np.random.default_rng(0)
         n = 300
         signal = (rng.standard_normal(n) > 0).astype(float)
@@ -505,11 +499,9 @@ class TestB11_SmallSample:
     def test_n_lt_2cv_reduces_cv_and_still_fits(self):
         """n=4 against cv=3 is now served by reducing the fold count, not by refusing.
 
-        This previously asserted a rejection. The minority-vs-cv check no longer refuses a target whose
-        minority class merely cannot fill the requested folds -- it reduces cv to what the minority supports
-        (2 here) -- so a 4-row balanced problem is fittable and the old assertion pinned a behaviour that had
-        been deliberately removed. What still matters is that the reduction produces a usable, fitted
-        selector rather than a silently degenerate one.
+        This previously asserted a rejection. The minority-vs-cv check no longer refuses a target whose minority class merely cannot fill the requested folds -- it
+        reduces cv to what the minority supports (2 here) -- so a 4-row balanced problem is fittable and the old assertion pinned a behaviour that had been deliberately
+        removed. What still matters is that the reduction produces a usable, fitted selector rather than a silently degenerate one.
         """
         rng = np.random.default_rng(0)
         X = pd.DataFrame(rng.standard_normal((4, 5)), columns=list("abcde"))
@@ -527,12 +519,10 @@ class TestB11_SmallSample:
 
 
 class TestFsWrappers2MinorityClassDtype:
-    """FS_WRAPPERS-2 (2026-08-05 audit): the minority-class-vs-cv check in _init_fit_state gated its
-    per-class count computation on ``y.dtype.kind in "iu"`` (via np.bincount(y.astype(int))), so a
-    float- or bool-dtype classification y silently skipped this early, actionable ValueError and instead
-    crashed much later with a far less actionable message (deep inside the wrapped classifier or
-    StratifiedKFold.split). Counts now come from the same dtype-agnostic np.unique(y, return_counts=True)
-    call already used for the "y has only N unique classes" check."""
+    """FS_WRAPPERS-2 (2026-08-05 audit): the minority-class-vs-cv check in _init_fit_state gated its per-class count computation on ``y.dtype.kind in "iu"`` (via
+    np.bincount(y.astype(int))), so a float- or bool-dtype classification y silently skipped this early, actionable ValueError and instead crashed much later with a
+    far less actionable message (deep inside the wrapped classifier or StratifiedKFold.split). Counts now come from the same dtype-agnostic np.unique(y,
+    return_counts=True) call already used for the "y has only N unique classes" check."""
 
     @pytest.mark.parametrize("dtype", [np.int64, np.float64, np.bool_])
     def test_minority_class_violation_raises_across_y_dtypes(self, dtype):
@@ -584,12 +574,10 @@ class TestH37_MRMRConstantY:
 class TestS5_CrossEstimator:
     """Groups tests covering TestS5_CrossEstimator."""
     def test_multi_estimator_score_le_each_estimator_alone(self):
-        """The min-aggregation rule means multi-estimator's per-fold score
-        is the WORST across estimators. So the multi-estimator's CV mean
-        score should be <= the best single estimator's CV mean."""
-        # We test the contract indirectly: multi-estimator selection should
-        # never include MORE features than the loosest single-estimator
-        # baseline that produces the same recall threshold.
+        """The min-aggregation rule means multi-estimator's per-fold score is the WORST across estimators. So the multi-estimator's CV mean score should be <= the best
+        single estimator's CV mean."""
+        # We test the contract indirectly: multi-estimator selection should never include MORE features than the loosest single-estimator baseline that produces the same
+        # recall threshold.
         X, y = make_classification(
             n_samples=400,
             n_features=12,

@@ -1,12 +1,10 @@
 """Two replay contracts on the predict path: column ORDER, and the pinned row-wise column list.
 
-PRD-06: `predict_from_models` dropped extra columns but never reordered to the fit-time order, while the suite path
-did. LGB/XGB accept a frame carrying every required name in the wrong order and score each value against another
-feature's split thresholds - wrong predictions, no exception.
+PRD-06: `predict_from_models` dropped extra columns but never reordered to the fit-time order, while the suite path did. LGB/XGB accept a frame carrying every
+required name in the wrong order and score each value against another feature's split thresholds - wrong predictions, no exception.
 
-PRD-08: the row-wise replay re-derived its input columns from the serving frame's dtypes instead of the list pinned at
-fit time (taken after the numeric filter AND the all-null drop), so a column that was all-null on train but has values
-at serve time silently entered every `row_summary_*` feature.
+PRD-08: the row-wise replay re-derived its input columns from the serving frame's dtypes instead of the list pinned at fit time (taken after the numeric filter
+AND the all-null drop), so a column that was all-null on train but has values at serve time silently entered every `row_summary_*` feature.
 """
 
 from __future__ import annotations

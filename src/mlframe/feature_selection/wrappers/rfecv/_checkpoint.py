@@ -1,13 +1,9 @@
 """Checkpoint resume for ``RFECV.fit``.
 
-Carved out of ``_rfecv_fit``'s pre-while setup. Restores mutable outer-
-loop state iff the checkpoint signature matches the current
-``(X.shape, y.shape, columns_key)``. Mismatch silently starts fresh so
-users can keep the same ``checkpoint_path`` across experiments.
+Carved out of ``_rfecv_fit``'s pre-while setup. Restores mutable outer-loop state iff the checkpoint signature matches the current ``(X.shape, y.shape,
+columns_key)``. Mismatch silently starts fresh so users can keep the same ``checkpoint_path`` across experiments.
 
-Re-imported at the parent's module bottom so historical
-``from ._fit import _maybe_resume_from_checkpoint`` keeps
-resolving transparently.
+Re-imported at the parent's module bottom so historical ``from ._fit import _maybe_resume_from_checkpoint`` keeps resolving transparently.
 """
 from __future__ import annotations
 
@@ -20,15 +16,12 @@ logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
 
 
 def _maybe_resume_from_checkpoint(self, *, signature, verbose, state: Dict[str, Any]) -> Dict[str, Any]:
-    """Mutate the passed ``state`` dict in place to reflect any matching
-    checkpoint, then return it.
+    """Mutate the passed ``state`` dict in place to reflect any matching checkpoint, then return it.
 
-    ``state`` carries the mutable outer-loop bindings (nsteps,
-    evaluated_scores_*, feature_importances, selected_features_per_nfeatures,
+    ``state`` carries the mutable outer-loop bindings (nsteps, evaluated_scores_*, feature_importances, selected_features_per_nfeatures,
     prev_score, prev_nfeatures, n_noimproving_iters, best_nfeatures,
-    best_iter, best_score, dummy_scores, Optimizer). Caller unpacks the
-    updated dict after the call so the parent function's locals stay in
-    sync with what the checkpoint restored.
+    best_iter, best_score, dummy_scores, Optimizer). Caller unpacks the updated dict after the call so the parent function's locals stay in sync with what the
+    checkpoint restored.
     """
     if self.checkpoint_path is None:
         return state

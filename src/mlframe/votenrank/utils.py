@@ -19,9 +19,8 @@ def ranking2top(ranking: pd.Series) -> list:
 def kendall_tau(df: pd.DataFrame) -> dict[str, float]:
     """Kendall tau rank correlation between the arithmetic-mean ("AM") ranking and every other ranking method in ``df``.
 
-    scipy>=1.18's array-api promotion rejects raw string labels (``ValueError: could not convert string to
-    float``), so labels are mapped to AM's own integer rank codes before scoring -- only relative order
-    matters for Kendall tau, and every method column is a permutation of the same label set as AM.
+    scipy>=1.18's array-api promotion rejects raw string labels (``ValueError: could not convert string to float``), so labels are mapped to AM's own integer rank
+    codes before scoring -- only relative order matters for Kendall tau, and every method column is a permutation of the same label set as AM.
     """
     res_d = {}
     for method, subset in df.items():
@@ -39,10 +38,8 @@ def agreement_rate(df: pd.DataFrame, k: int, top_k: bool = True) -> dict[str, fl
     if k < 1:
         # k=0 with top_k=False slices iloc[-0:], which is the whole subset, while the denominator stays 1: rates above 1.0 (audit 29-F21).
         raise ValueError(f"agreement_rate: k must be at least 1, got {k}")
-    # Clamp k to actual subset size so `iloc[-k:]` doesn't silently return the WHOLE subset
-    # (and divide by k anyway, inflating the agreement rate vs AM). On a 3-row leaderboard with
-    # k=10, unclamped code would count all 3 rows but still divide by 10 -- silently misreporting
-    # agreement.
+    # Clamp k to actual subset size so `iloc[-k:]` doesn't silently return the WHOLE subset (and divide by k anyway, inflating the agreement rate vs AM). On a 3-row
+    # leaderboard with k=10, unclamped code would count all 3 rows but still divide by 10 -- silently misreporting agreement.
     res_d = {}
     _k_eff = k
     for method, subset in df.items():
@@ -60,14 +57,12 @@ def tracker_filename(model: str, task: str, dirpath: str) -> str:
 
 
 def _parse_tracker_dirname(dirname: str, known_models: Iterable[str]) -> tuple[str, str] | None:
-    """Split a ``tracker_filename``-produced directory name (``"{model}_{task}_{run_index}"``) back into
-    ``(model, task)``, or ``None`` if it can't be parsed.
+    """Split a ``tracker_filename``-produced directory name (``"{model}_{task}_{run_index}"``) back into ``(model, task)``, or ``None`` if it can't be parsed.
 
-    A naive ``dirname.split("_")`` into exactly 3 parts breaks the moment model or task itself contains an
-    underscore. The trailing run-index suffix is always numeric, so it's peeled off from the right first;
-    the remaining ``"{model}_{task}"`` is then split at the underscore position whose prefix matches a
-    KNOWN model name in ``known_models`` -- the only source of truth for where the model/task boundary
-    actually is (task names may themselves contain underscores; model names are the closed, known set).
+    A naive ``dirname.split("_")`` into exactly 3 parts breaks the moment model or task itself contains an underscore. The trailing run-index suffix is always
+    numeric, so it's peeled off from the right first; the remaining ``"{model}_{task}"`` is then split at the underscore position whose prefix matches a KNOWN model
+    name in ``known_models`` -- the only source of truth for where the model/task boundary actually is (task names may themselves contain underscores; model names
+    are the closed, known set).
     """
     known_models = tuple(known_models)
     parts = dirname.rsplit("_", 1)
@@ -95,7 +90,7 @@ def get_tracker_table(data: pd.DataFrame, dirpath: str) -> pd.DataFrame:
     for task in data.columns:
         tracker_cols += [task.split(".")[0] + "_" + attr for attr in di_attrs + info_attrs]
 
-    tracker_cols = list(set(tracker_cols))
+    tracker_cols = list(dict.fromkeys(tracker_cols))
     tracker_res = pd.DataFrame(columns=tracker_cols, index=data.index)
 
     skipped_runs: list[str] = []

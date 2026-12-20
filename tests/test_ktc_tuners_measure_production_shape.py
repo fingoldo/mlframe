@@ -1,18 +1,15 @@
 """Both KTC tuners must time the call shape production actually runs.
 
-The calibration and inference tuners hoisted `cp.asarray` out of the timed region and returned a device
-array, so the persisted crossover came from a GPU-resident workload -- while every production caller passes
-a host array and pays the upload on entry and the download on exit. The measurement therefore systematically
-over-selected `cupy`. The inference tuner was biased the other way on the CPU side as well: its njit lambdas
-re-copied the input each iteration, an allocation `apply_logical_constraints` never makes.
+The calibration and inference tuners hoisted `cp.asarray` out of the timed region and returned a device array, so the persisted crossover came from a
+GPU-resident workload -- while every production caller passes a host array and pays the upload on entry and the download on exit. The measurement therefore
+systematically over-selected `cupy`. The inference tuner was biased the other way on the CPU side as well: its njit lambdas re-copied the input each iteration,
+an allocation `apply_logical_constraints` never makes.
 
-The sibling `votenrank/_confidence_gated_blend_ktc_dispatch.py` already measured this correctly, and its own
-docstring records what the difference is worth: "cupy resident 0.8 ms / cupy e2e 8.5 ms (host input: H2D
-transfer dominates -- slower than njit_parallel)".
+The sibling `votenrank/_confidence_gated_blend_ktc_dispatch.py` already measured this correctly, and its own docstring records what the difference is worth:
+"cupy resident 0.8 ms / cupy e2e 8.5 ms (host input: H2D transfer dominates -- slower than njit_parallel)".
 
-These tests substitute a fake `cupy` whose operations are numpy's, so the tuners run to completion with no
-device present and the transfer calls can simply be counted: one transfer per timed invocation means it sits
-inside the region, a single transfer for the whole measurement means it was hoisted back out.
+These tests substitute a fake `cupy` whose operations are numpy's, so the tuners run to completion with no device present and the transfer calls can simply be
+counted: one transfer per timed invocation means it sits inside the region, a single transfer for the whole measurement means it was hoisted back out.
 """
 
 from __future__ import annotations
@@ -81,9 +78,8 @@ def test_the_inference_tuner_measures_the_transfer_on_every_iteration(fake_cupy)
 def test_the_inference_tuner_gives_the_njit_side_a_restored_buffer(fake_cupy):
     """The in-place kernels must see violating data every iteration, without being charged for the restore.
 
-    This one pins a contract rather than catching the old behaviour: the previous form restored the buffer
-    too, just inside the timed region via `preds.copy()`. It guards the naive fix -- dropping the copy and
-    passing the same buffer straight through, which would measure a converged no-op from the second call on.
+    This one pins a contract rather than catching the old behaviour: the previous form restored the buffer too, just inside the timed region via `preds.copy()`. It
+    guards the naive fix -- dropping the copy and passing the same buffer straight through, which would measure a converged no-op from the second call on.
     """
     import mlframe.inference.logical_constraints as lc
     from mlframe.inference._ktc_dispatch import _make_tuner

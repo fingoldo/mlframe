@@ -1,12 +1,8 @@
-"""Regression guard for the cluster_aggregate_mode pickle-default mismatch
-(audit 2026-06-03: cluster-aggregate-1).
+"""Regression guard for the cluster_aggregate_mode pickle-default mismatch (audit 2026-06-03: cluster-aggregate-1).
 
-The MRMR constructor defaults ``cluster_aggregate_mode='replace'`` (the
-deliberate Wave-8 fix for the duplicate-vote effect), but ``__setstate__``'s
-legacy-default table injected ``'augment'`` for attribute-less (pre-Wave-8)
-pickles -- so an old pipeline silently unpickled to the SUPERSEDED behaviour
-instead of matching a freshly-constructed estimator. The legacy default is now
-'replace' to match the constructor.
+The MRMR constructor defaults ``cluster_aggregate_mode='replace'`` (the deliberate Wave-8 fix for the duplicate-vote effect), but ``__setstate__``'s
+legacy-default table injected ``'augment'`` for attribute-less (pre-Wave-8) pickles -- so an old pipeline silently unpickled to the SUPERSEDED behaviour instead
+of matching a freshly-constructed estimator. The legacy default is now 'replace' to match the constructor.
 """
 
 from __future__ import annotations

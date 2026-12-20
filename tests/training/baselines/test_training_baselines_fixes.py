@@ -1,11 +1,9 @@
 """Regression tests for audits/full_audit_2026-07-21/training_baselines.md (F1-F10).
 
-P1/P2 (test-coverage proposals for F1/F2/F3) are satisfied by the tests below. P3 (behavioral-equivalence
-or delete the duplicate compute_dummy_baselines) is satisfied structurally: F4's fix makes the facade a
-thin delegating wrapper, so the two implementations can no longer drift -- the round-trip test below is
-extra confidence, not the only guard. P4-P7 are refactor/docs/robustness proposals not implemented in this
-pass (P6's n_classes ceiling and P4's shared tie-break helper are real but separate, larger-scope
-robustness/refactor items; P5 and P7 are pure docs).
+P1/P2 (test-coverage proposals for F1/F2/F3) are satisfied by the tests below. P3 (behavioral-equivalence or delete the duplicate compute_dummy_baselines) is
+satisfied structurally: F4's fix makes the facade a thin delegating wrapper, so the two implementations can no longer drift -- the round-trip test below is
+extra confidence, not the only guard. P4-P7 are refactor/docs/robustness proposals not implemented in this pass (P6's n_classes ceiling and P4's shared
+tie-break helper are real but separate, larger-scope robustness/refactor items; P5 and P7 are pure docs).
 """
 
 from __future__ import annotations
@@ -103,8 +101,7 @@ def test_f2_regression_constant_baselines_match_nanmean_nanmedian():
     test_y = rng.normal(loc=5.0, scale=1.0, size=50)
     train_X, val_X, test_X = _reg_frames(300, 50, 50, seed=4)
 
-    # Smoke-check the public facade doesn't raise on NaN-containing train_y before drilling into
-    # the internal dispatcher below for the exact constant-value check.
+    # Smoke-check the public facade doesn't raise on NaN-containing train_y before drilling into the internal dispatcher below for the exact constant-value check.
     compute_dummy_baselines(
         target_type="regression", target_name="t4",
         train_X=train_X, val_X=val_X, test_X=test_X,

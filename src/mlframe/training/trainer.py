@@ -95,9 +95,8 @@ from mlframe._optional_imports import import_optional
 
 
 def _lgb_classifier_cls() -> type:
-    """Trainer-local wrapper around the factory. Reads
-    ``USE_LGB_DATASET_REUSE_SHIM`` from THIS module so test monkeypatches on
-    ``trainer.USE_LGB_DATASET_REUSE_SHIM`` flip dispatch as documented."""
+    """Trainer-local wrapper around the factory. Reads ``USE_LGB_DATASET_REUSE_SHIM`` from THIS module so test monkeypatches on ``trainer.USE_LGB_DATASET_REUSE_SHIM``
+    flip dispatch as documented."""
     if USE_LGB_DATASET_REUSE_SHIM and _LGBMClassifierWithDatasetReuse is not None:
         return _LGBMClassifierWithDatasetReuse
     lgbm_cls: type = import_optional("lightgbm", "boosting", "LightGBM models").LGBMClassifier
@@ -113,10 +112,8 @@ def _lgb_regressor_cls() -> type:
 
 
 def _xgb_classifier_cls() -> type:
-    """Trainer-local wrapper around the XGB factory. Reads
-    ``USE_XGB_DMATRIX_REUSE_SHIM`` from THIS module so test monkeypatches on
-    ``trainer.USE_XGB_DMATRIX_REUSE_SHIM`` flip dispatch as documented (the
-    factory's own constant is a different binding)."""
+    """Trainer-local wrapper around the XGB factory. Reads ``USE_XGB_DMATRIX_REUSE_SHIM`` from THIS module so test monkeypatches on
+    ``trainer.USE_XGB_DMATRIX_REUSE_SHIM`` flip dispatch as documented (the factory's own constant is a different binding)."""
     if USE_XGB_DMATRIX_REUSE_SHIM and _XGBClassifierWithDMatrixReuse is not None:
         return _XGBClassifierWithDMatrixReuse
     return XGBClassifier
@@ -172,14 +169,11 @@ from ._data_helpers import (  # noqa: F401
 )
 from ._oof_weight_param import oof_weight_fit_param
 
-# Backward-compat re-export. The live CatBoost-train Pool cache lives in
-# mlframe.training._cb_pool; previously this module had its own dead stub at this
-# slot that nothing wrote to, so any external caller doing
-# ``mlframe.training.trainer._CB_POOL_CACHE.clear()`` (e.g. the suite-startup clear
-# at _phase_config_setup.py and 4 sites in tests/training/test_training_overhead_integration_fixes.py)
-# silently cleared an empty dict and the real cache kept its stale Pool entries.
-# Aliasing here so the existing clear-callers route through to the real cache without
-# code changes; new code should import _CB_POOL_CACHE from mlframe.training._cb_pool directly.
+# Backward-compat re-export. The live CatBoost-train Pool cache lives in mlframe.training._cb_pool; previously this module had its own dead stub at this slot that
+# nothing wrote to, so any external caller doing ``mlframe.training.trainer._CB_POOL_CACHE.clear()`` (e.g. the suite-startup clear at _phase_config_setup.py and 4
+# sites in tests/training/test_training_overhead_integration_fixes.py) silently cleared an empty dict and the real cache kept its stale Pool entries. Aliasing
+# here so the existing clear-callers route through to the real cache without code changes; new code should import _CB_POOL_CACHE from mlframe.training._cb_pool
+# directly.
 from mlframe.training.cb.shared import CB_POOL_CACHE as _CB_POOL_CACHE  # noqa: F401
 
 logger = logging.getLogger(__name__)
@@ -210,21 +204,17 @@ def _compute_oof_preds(
     is to ensure the predictions a meta-learner sees on each training row were produced by a sub-model that did NOT
     see that row during fit. ``cross_val_predict`` returns exactly that vector (one held-out prediction per row).
 
-    Splitter selection mirrors the feature selectors' shared policy (``feature_selection.cv_policy``): temporal suites (``has_time``) forward-chain
-    over ``timestamps`` (row order when None; with ``group_ids``, whole groups in time order) so no future train row
-    predicts a past one -- a shuffled fold leaks future-into-past on autocorrelated/non-stationary targets and yields
-    optimistic, selection-biased OOF (the OOF surface drives ensemble winner selection). ``GroupKFold`` honours an
-    explicit grouping signal; only the genuinely i.i.d. case uses shuffled ``KFold`` (seeded from the suite seed).
-    Multi-output / multilabel paths are deliberately skipped here - upstream classifier-chain / multi-output wrappers
-    are non-trivial to retrofit through ``cross_val_predict`` and the level-1 stacker only reads ``oof_preds`` when
-    ``max_ensembling_level > 1``; for the multi-output case we fail fast at the stacker rather than risk silently
+    Splitter selection mirrors the feature selectors' shared policy (``feature_selection.cv_policy``): temporal suites (``has_time``) forward-chain over
+    ``timestamps`` (row order when None; with ``group_ids``, whole groups in time order) so no future train row predicts a past one -- a shuffled fold leaks
+    future-into-past on autocorrelated/non-stationary targets and yields optimistic, selection-biased OOF (the OOF surface drives ensemble winner selection).
+    ``GroupKFold`` honours an explicit grouping signal; only the genuinely i.i.d. case uses shuffled ``KFold`` (seeded from the suite seed). Multi-output /
+    multilabel paths are deliberately skipped here - upstream classifier-chain / multi-output wrappers are non-trivial to retrofit through ``cross_val_predict`` and
+    the level-1 stacker only reads ``oof_preds`` when ``max_ensembling_level > 1``; for the multi-output case we fail fast at the stacker rather than risk silently
     miscomputing OOFs. Empty/None inputs return (None, None) so callers proceed with normal training.
 
-    ``sample_weight``, when given (aligned to ``train_df``, i.e. already sliced to the same rows), is threaded
-    into each fold's ``.fit()`` call so the OOF sub-models optimize the SAME weighted objective as the real
-    (already-fit) model being stacked -- without this, a weighted suite's OOF predictions silently come from
-    an unweighted refit, a systematically different sub-model than the one actually deployed as an ensemble
-    member.
+    ``sample_weight``, when given (aligned to ``train_df``, i.e. already sliced to the same rows), is threaded into each fold's ``.fit()`` call so the OOF
+    sub-models optimize the SAME weighted objective as the real (already-fit) model being stacked -- without this, a weighted suite's OOF predictions silently come
+    from an unweighted refit, a systematically different sub-model than the one actually deployed as an ensemble member.
     """
     diag: dict = diagnostics if diagnostics is not None else {}
 
@@ -279,19 +269,15 @@ def _compute_oof_preds(
         )
 
     if group_ids is not None and len(group_ids) == n_rows:
-        # Drop shuffle: GroupKFold does not accept shuffle/seed, and group-aware OOF respects the user's grouping signal.
-        # Group structure takes precedence over the time axis: TimeSeriesSplit has no group-awareness, so a grouped
-        # temporal suite keeps whole groups together (the splitter upstream already assigns spanning groups to the
-        # later split, preserving temporal honesty at the group granularity).
+        # Drop shuffle: GroupKFold does not accept shuffle/seed, and group-aware OOF respects the user's grouping signal. Group structure takes precedence over the time
+        # axis: TimeSeriesSplit has no group-awareness, so a grouped temporal suite keeps whole groups together (the splitter upstream already assigns spanning groups to
+        # the later split, preserving temporal honesty at the group granularity).
         _n_distinct_groups = len(set(np.asarray(group_ids)))
         diag["fold_scheme"] = "group"
         if _n_distinct_groups < 2:
-            # GroupKFold(n_splits=1) raises ValueError at CONSTRUCTION time (sklearn requires
-            # n_splits >= 2), outside the try/except below that only wraps cross_val_predict --
-            # a train fold with only 1 distinct group used to crash the whole per-model training
-            # call after the model already trained, uncaught. No meaningful group-aware OOF is
-            # possible with a single group anyway; skip gracefully like the other "not computable"
-            # branches in this function.
+            # GroupKFold(n_splits=1) raises ValueError at CONSTRUCTION time (sklearn requires n_splits >= 2), outside the try/except below that only wraps cross_val_predict
+            # -- a train fold with only 1 distinct group used to crash the whole per-model training call after the model already trained, uncaught. No meaningful group-aware
+            # OOF is possible with a single group anyway; skip gracefully like the other "not computable" branches in this function.
             return _skip(f"only {_n_distinct_groups} distinct group(s) present, need >= 2 for GroupKFold")
         splitter = GroupKFold(n_splits=min(n_splits, _n_distinct_groups))
         _groups_arg = np.asarray(group_ids)
@@ -299,12 +285,10 @@ def _compute_oof_preds(
         splitter = iid_oof_splitter(train_target, n_splits, random_seed, is_classifier_model, diag)
         _groups_arg = None
 
-    # sklearn's cross_val_predict slices any array-like `params` entry to each fold's train indices
-    # automatically (same mechanism the older `fit_params=` kwarg used before sklearn's metadata-routing
-    # rename) -- pass the FULL (train_df-aligned) sample_weight array, not pre-sliced per fold. Only
-    # thread it when the cloned estimator's .fit() actually accepts it (mirrors _setup_sample_weight's
-    # own check) -- an unsupported kwarg would otherwise make cross_val_predict raise TypeError on every
-    # fold and OOF silently skip entirely, which is worse than just falling back to an unweighted OOF fit.
+    # sklearn's cross_val_predict slices any array-like `params` entry to each fold's train indices automatically (same mechanism the older `fit_params=` kwarg used
+    # before sklearn's metadata-routing rename) -- pass the FULL (train_df-aligned) sample_weight array, not pre-sliced per fold. Only thread it when the cloned
+    # estimator's .fit() actually accepts it (mirrors _setup_sample_weight's own check) -- an unsupported kwarg would otherwise make cross_val_predict raise TypeError
+    # on every fold and OOF silently skip entirely, which is worse than just falling back to an unweighted OOF fit.
     _cvp_params = None
     _weight_key = oof_weight_fit_param(estimator) if sample_weight is not None else None
     if _weight_key is not None:
@@ -461,9 +445,8 @@ def _build_configs_from_params(
     show_prob_histogram=False,
     prob_histogram_yscale="auto",
     show_inline_population_labels=True,
-    # None sentinels: when the caller omits these, ReportingConfig's own field defaults are the
-    # single source, so trainer-level defaults can never drift from the config (the prior literals
-    # had drifted: a stale title template missing KS/MCC/BSS and the slow kaleido-PNG plot_outputs).
+    # None sentinels: when the caller omits these, ReportingConfig's own field defaults are the single source, so trainer-level defaults can never drift from the
+    # config (the prior literals had drifted: a stale title template missing KS/MCC/BSS and the slow kaleido-PNG plot_outputs).
     title_metrics_template=None,
     plot_outputs=None,
     plot_dpi=None,
@@ -492,20 +475,14 @@ def _build_configs_from_params(
     val_probs=None,
     test_preds=None,
     test_probs=None,
-    # Catch-all for new ReportingConfig fields that flow through
-    # train_eval.py:300 via ``**all_params`` (which expands the
-    # caller's reporting_config). Each new ReportingConfig field
-    # otherwise breaks the splat with TypeError. Recognised fields
-    # below are routed into the config objects; everything else
-    # is silently dropped so the splat survives future additions.
-    # Observed in prod: ``honest_estimator_diagnostics`` (added
-    # to ReportingConfig but never plumbed here) raised TypeError
-    # at process_model.
+    # Catch-all for new ReportingConfig fields that flow through train_eval.py:300 via ``**all_params`` (which expands the caller's reporting_config). Each new
+    # ReportingConfig field otherwise breaks the splat with TypeError. Recognised fields below are routed into the config objects; everything else is silently dropped
+    # so the splat survives future additions.
+    # Observed in prod: ``honest_estimator_diagnostics`` (added to ReportingConfig but never plumbed here) raised TypeError at process_model.
     honest_estimator_diagnostics=None,
     # ReportingConfig.mase_seasonality
     # (default 1 at _reporting_configs.py:140). Passed as int|None
-    # here so callers that don't set it leave ReportingConfig at
-    # its source default. Mirrors honest_estimator_diagnostics gate.
+    # here so callers that don't set it leave ReportingConfig at its source default. Mirrors honest_estimator_diagnostics gate.
     mase_seasonality=None,
     **_unused_reporting_kwargs,
 ) -> tuple:
@@ -558,10 +535,8 @@ def _configure_xgboost_params(
 ) -> dict:
     """Configure XGBoost model parameters.
 
-    Goes through the ``_xgb_classifier_cls`` / ``_xgb_regressor_cls``
-    factories so the DMatrix-reuse shim toggle (``USE_XGB_DMATRIX_REUSE_SHIM``,
-    declared at module level) is the single switching point. To revert to
-    vanilla XGBoost, see the docstring of ``USE_XGB_DMATRIX_REUSE_SHIM``.
+    Goes through the ``_xgb_classifier_cls`` / ``_xgb_regressor_cls`` factories so the DMatrix-reuse shim toggle (``USE_XGB_DMATRIX_REUSE_SHIM``, declared at module
+    level) is the single switching point. To revert to vanilla XGBoost, see the docstring of ``USE_XGB_DMATRIX_REUSE_SHIM``.
     """
     xgb_configs = cpu_configs if prefer_cpu_for_xgboost else configs
 
@@ -586,10 +561,8 @@ def _configure_lightgbm_params(
 ) -> dict:
     """Configure LightGBM model parameters.
 
-    Goes through the ``_lgb_classifier_cls`` / ``_lgb_regressor_cls``
-    factories so the Dataset-reuse shim toggle (``USE_LGB_DATASET_REUSE_SHIM``,
-    declared at module level) is the single switching point. To revert to
-    vanilla LightGBM, see the docstring of ``USE_LGB_DATASET_REUSE_SHIM``.
+    Goes through the ``_lgb_classifier_cls`` / ``_lgb_regressor_cls`` factories so the Dataset-reuse shim toggle (``USE_LGB_DATASET_REUSE_SHIM``, declared at module
+    level) is the single switching point. To revert to vanilla LightGBM, see the docstring of ``USE_LGB_DATASET_REUSE_SHIM``.
     """
     lgb_configs = cpu_configs if prefer_cpu_for_lightgbm else configs
 
@@ -617,14 +590,9 @@ def _configure_mlp_params(
 
     When ``target_type`` is supplied (multiclass / multilabel), consult ``NeuralNetStrategy.get_classif_objective_kwargs`` for the correct loss_fn + labels_dtype + task_type. Falls back to the legacy ``use_regression`` boolean for back-compat.
 
-    ``n_train`` (when known) drives a small-data depth auto-tune: the
-    suite default of nlayers=2 (lowered from 4 on 2026-05-27 after the
-    extreme-AR regression run showed deeper nets gain nothing over
-    boosters on tabular targets) already minimises the over-fit /
-    OOD-extrapolation surface on <10k-row train splits, but the
-    auto-tune still drops to nlayers=1 (single hidden layer) on very
-    small data unless the caller has set
-    ``mlp_kwargs["network_params"]["nlayers"]`` explicitly.
+    ``n_train`` (when known) drives a small-data depth auto-tune: the suite default of nlayers=2 (lowered from 4 on 2026-05-27 after the extreme-AR regression run
+    showed deeper nets gain nothing over boosters on tabular targets) already minimises the over-fit / OOD-extrapolation surface on <10k-row train splits, but the
+    auto-tune still drops to nlayers=1 (single hidden layer) on very small data unless the caller has set ``mlp_kwargs["network_params"]["nlayers"]`` explicitly.
     """
     mlp_kwargs = config_params.get("mlp_kwargs", {})
 
@@ -635,32 +603,24 @@ def _configure_mlp_params(
             "(lightning + torchmetrics). Install via "
             "``pip install mlframe[neural]`` or omit ``mlp`` from mlframe_models."
         )
-    # Defaults: nlayers=2 + ratio=2.0 -> 128->64->1, shallow tabular MLP.
-    # cut from nlayers=4 (128->64->32->16->1)
-    # to nlayers=2. Empirically on extreme-AR + group-aware-split regime
-    # (TVT_regression.log) the 4-layer network never closed the gap to
-    # boosters (R^2=-0.16 on test) -- the extra depth added optimisation
-    # difficulty and OOD-extrapolation surface without measurable
-    # accuracy gain. Shallower nets also halve training time and reduce
-    # memory pressure during forward / backward. Callers wanting the
-    # historical 4-layer topology can override via
-    # ``mlp_kwargs["network_params"]["nlayers"]=4``.
-    # Zero dropout + no batchnorm: dropout catastrophically kills the MLP on near-linear targets (y ~= 0.95 * x_prev + tiny residual) - four hidden layers of dropout=0.15 destroy ~52% of the signal (0.85^4) on every forward pass and the network cannot find the strong linear mapping. Tabular regression with strong linear / additive signal does not benefit from dropout (none of the big tabular libs - CB / XGB / LGB - use it either). Users with truly noise-dominated data can opt in via ``mlp_kwargs["network_params"]["dropout_prob"]=0.15``.
+    # Defaults: nlayers=2 + ratio=2.0 -> 128->64->1, shallow tabular MLP. cut from nlayers=4 (128->64->32->16->1) to nlayers=2. Empirically on extreme-AR +
+    # group-aware-split regime (TVT_regression.log) the 4-layer network never closed the gap to boosters (R^2=-0.16 on test) -- the extra depth added optimisation
+    # difficulty and OOD-extrapolation surface without measurable accuracy gain. Shallower nets also halve training time and reduce memory pressure during forward /
+    # backward. Callers wanting the historical 4-layer topology can override via ``mlp_kwargs["network_params"]["nlayers"]=4``. Zero dropout + no batchnorm: dropout
+    # catastrophically kills the MLP on near-linear targets (y ~= 0.95 * x_prev + tiny residual) - four hidden layers of dropout=0.15 destroy ~52% of the signal
+    # (0.85^4) on every forward pass and the network cannot find the strong linear mapping. Tabular regression with strong linear / additive signal does not benefit
+    # from dropout (none of the big tabular libs - CB / XGB / LGB - use it either). Users with truly noise-dominated data can opt in via
+    # ``mlp_kwargs["network_params"]["dropout_prob"]=0.15``.
     from mlframe.training._trainer_config_builders import _default_mlp_network_params
     mlp_network_params = _default_mlp_network_params(_arch_cls)
     if mlp_kwargs:
         mlp_network_params.update(mlp_kwargs.get("network_params", {}))
 
-    # Small-data depth auto-tune: 4-layer LeakyReLU MLP over-fits the
-    # train split and catastrophically extrapolates on the test split
-    # when n_train is small (regression-collapse-sensor caught this on
-    # the resiliency-suite mixed-scale scenario; 4920-row train,
+    # Small-data depth auto-tune: 4-layer LeakyReLU MLP over-fits the train split and catastrophically extrapolates on the test split when n_train is small
+    # (regression-collapse-sensor caught this on the resiliency-suite mixed-scale scenario; 4920-row train,
     # 80-row test, pred_std ~600x target_std). Bench-confirmed:
-    # nlayers=2 STILL collapses on the mixed-scale resiliency scenario;
-    # nlayers=1 is the only depth that produces honest predictions under
-    # the small-data + short-budget regime. Only auto-applies when the
-    # caller hasn't explicitly set nlayers in network_params; explicit
-    # override always wins.
+    # nlayers=2 STILL collapses on the mixed-scale resiliency scenario; nlayers=1 is the only depth that produces honest predictions under the small-data +
+    # short-budget regime. Only auto-applies when the caller hasn't explicitly set nlayers in network_params; explicit override always wins.
     _SMALL_DATA_NLAYERS_AUTO_TUNE_THRESHOLD = 10_000
     _is_small_data = n_train is not None and n_train < _SMALL_DATA_NLAYERS_AUTO_TUNE_THRESHOLD
     _user_overrode_network = bool(mlp_kwargs and "nlayers" in mlp_kwargs.get("network_params", {}))
@@ -676,13 +636,9 @@ def _configure_mlp_params(
             )
 
     mlp_general_params = configs.MLP_GENERAL_PARAMS.copy()
-    # NOTE on LR auto-tune: an earlier iteration also auto-reduced
-    # learning_rate from 3e-3 to 3e-4 on small data, but that broke
-    # scenario01 (near-perfect AR signal that needs the full 3e-3 step
-    # to converge within max_epochs=30). The mixed-scale scenario that
-    # motivated the LR cut (scenario05) requires more than just LR
-    # tuning -- the per-target HPT detector in the file-level TODO is
-    # the right place. Keep nlayers=1 small-data tune; leave LR alone.
+    # NOTE on LR auto-tune: an earlier iteration also auto-reduced learning_rate from 3e-3 to 3e-4 on small data, but that broke scenario01 (near-perfect AR signal
+    # that needs the full 3e-3 step to converge within max_epochs=30). The mixed-scale scenario that motivated the LR cut (scenario05) requires more than just LR
+    # tuning -- the per-target HPT detector in the file-level TODO is the right place. Keep nlayers=1 small-data tune; leave LR alone.
     if use_regression:
         import torch
         import torch.nn.functional as F
@@ -695,11 +651,8 @@ def _configure_mlp_params(
         # Auto-standardise the regression target for MLP: a kaiming-init network outputs ~0 at init, so on a target with mean=11500 the network takes many epochs just to learn the constant offset.
         # Stock sklearn ``TransformedTargetRegressor`` standardises ONLY the ``y`` arg of fit(), leaving ``eval_set=(X_val, y_val)`` unchanged; PyTorch-Lightning consumes ``eval_set`` for its val_dataloader and computes ``val_loss`` against RAW y_val while the model predicts on STANDARDISED scale (gap of train_loss=0.16 std-units vs val_loss=1.3e+8 raw-units). The subclass below intercepts ``eval_set`` in fit_kwargs and transforms its y component too, keeping train + val on the same scale so early-stop / val_MSE callbacks see meaningful numbers.
         #
-        # ``_TTRWithEvalSetScaling`` lives at module level
-        # (``mlframe.training._ttr_eval_set_scaling``) so dill can serialise
-        # fitted MLP models. Pre-fix the class was defined INSIDE this
-        # function and dill choked on the ABC-metaclass ``_abc._abc_data``
-        # slot through the function closure (production log:
+        # ``_TTRWithEvalSetScaling`` lives at module level (``mlframe.training._ttr_eval_set_scaling``) so dill can serialise fitted MLP models. Pre-fix the class was
+        # defined INSIDE this function and dill choked on the ABC-metaclass ``_abc._abc_data`` slot through the function closure (production log:
         # ``Could not save model: cannot pickle '_abc._abc_data' object``).
         from sklearn.preprocessing import StandardScaler
 
@@ -717,24 +670,17 @@ def _configure_mlp_params(
                 mlp_general_params["model_params"] = mlp_general_params.get("model_params", {}).copy()
                 if "loss_fn" in mlp_obj:
                     mlp_general_params["model_params"]["loss_fn"] = mlp_obj["loss_fn"]
-                # task_type lands inside model_params and is consumed by
-                # MLPTorchModel.__init__ to switch predict_step activation.
+                # task_type lands inside model_params and is consumed by MLPTorchModel.__init__ to switch predict_step activation.
                 if "task_type" in mlp_obj:
                     mlp_general_params["model_params"]["task_type"] = mlp_obj["task_type"]
                 if "labels_dtype" in mlp_obj:
                     mlp_general_params["datamodule_params"] = mlp_general_params.get("datamodule_params", {}).copy()
                     mlp_general_params["datamodule_params"]["labels_dtype"] = mlp_obj["labels_dtype"]
-        # ``output_activation="tanh_train_range"`` is a REGRESSION-head bound
-        # (the default set at :709, the only activation that requires
-        # output_activation_scale/center per flat.generate_mlp). It is meaningless
-        # for a classification head and -- worse -- a binary classifier builds
-        # a 1-output sigmoid head (num_classes==1), which makes generate_mlp
-        # take the bounded-output branch and demand scale/center that the
-        # classifier never computes (the y-derived auto-fill in base.py is
-        # gated on num_classes==1 regression). Drop ONLY the train-range value
-        # so the classifier head uses its native default; an explicit caller
-        # 'linear' (or any future classifier-valid activation) is preserved.
-        # Surfaced by fuzz (7 binary/multiclass mlp combos).
+        # ``output_activation="tanh_train_range"`` is a REGRESSION-head bound (the default set at :709, the only activation that requires output_activation_scale/center
+        # per flat.generate_mlp). It is meaningless for a classification head and -- worse -- a binary classifier builds a 1-output sigmoid head (num_classes==1), which
+        # makes generate_mlp take the bounded-output branch and demand scale/center that the classifier never computes (the y-derived auto-fill in base.py is gated on
+        # num_classes==1 regression). Drop ONLY the train-range value so the classifier head uses its native default; an explicit caller 'linear' (or any future
+        # classifier-valid activation) is preserved. Surfaced by fuzz (7 binary/multiclass mlp combos).
         _cls_network_params = dict(mlp_network_params)
         if _cls_network_params.get("output_activation") == "tanh_train_range":
             _cls_network_params.pop("output_activation")
@@ -752,12 +698,8 @@ __all__ = [
 
 
 # ----------------------------------------------------------------------
-# Sibling-module re-exports. The two largest functions live in
-# ``_trainer_train_and_evaluate.py`` (~673 LOC) and
-# ``_trainer_configure.py`` (~557 LOC) so this file stays below the
-# 1k-LOC monolith threshold. _configure_recurrent_params moved to
-# _trainer_configure_recurrent.py (this file had crept back to
-# 1001 lines).
+# Sibling-module re-exports. The two largest functions live in ``_trainer_train_and_evaluate.py`` (~673 LOC) and ``_trainer_configure.py`` (~557 LOC) so this file
+# stays below the 1k-LOC monolith threshold. _configure_recurrent_params moved to _trainer_configure_recurrent.py (this file had crept back to 1001 lines).
 # ----------------------------------------------------------------------
 from ._trainer_train_and_evaluate import train_and_evaluate_model
 from ._trainer_configure import configure_training_params

@@ -4,11 +4,9 @@ Run: ``python -m mlframe.training.composite._benchmarks.bench_regime_headroom``
 
 Two questions:
 1. cProfile of ``regime_headroom_map`` at prod shape -> where does the wall go?
-2. Grouped SSE reduction A/B: the shipped ``np.bincount`` path vs a fused ``numba.njit`` single-pass kernel. With only
-   ~10 bins the bincount output arrays are tiny/cache-resident, so the njit kernel is within noise of bincount while
-   adding a JIT-warm dependency -> bincount stays the DEFAULT. The intrinsic cost is the single ``np.argsort``-backed
-   ``np.quantile`` + ``np.searchsorted`` binning (O(n log n)), which has no cheaper exact alternative. Verdict: no
-   actionable speedup.
+2. Grouped SSE reduction A/B: the shipped ``np.bincount`` path vs a fused ``numba.njit`` single-pass kernel. With only ~10 bins the bincount output arrays are
+   tiny/cache-resident, so the njit kernel is within noise of bincount while adding a JIT-warm dependency -> bincount stays the DEFAULT. The intrinsic cost is the
+   single ``np.argsort``-backed ``np.quantile`` + ``np.searchsorted`` binning (O(n log n)), which has no cheaper exact alternative. Verdict: no actionable speedup.
 """
 from __future__ import annotations
 

@@ -1,8 +1,7 @@
 """Regression tests for the reporting_core audit findings.
 
-Grouped by the defect CLASS rather than the module, because most of these recur: a recorded outcome that can
-only ever be one value, a catalogue that drifts from the code it describes, and "not requested" reported as
-"failed".
+Grouped by the defect CLASS rather than the module, because most of these recur: a recorded outcome that can only ever be one value, a catalogue that drifts
+from the code it describes, and "not requested" reported as "failed".
 """
 
 import os

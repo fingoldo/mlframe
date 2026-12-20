@@ -16,6 +16,9 @@ import weakref
 from typing import Any, Callable, Sequence
 
 import numpy as np
+from pyutilz.performance.gpu_hw_launch import block_size_for
+
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +143,137 @@ def _build_elementwise(cp: Any, raw_frame: Any, specs: "list[tuple[str, str, Any
     return True
 
 
+_ELEMENTWISE_SRC = r"""
+template <typename T>
+__device__ __forceinline__ void elementwise_cells(const T* __restrict__ M, const long long n, const int ns, const int* __restrict__ src, const int* __restrict__ kind,
+                                                  const double* __restrict__ arg, const int* __restrict__ dst, const int k, T* __restrict__ out, const int w)
+{
+    const long long total = n * (long long)k;
+    for (long long e = blockIdx.x * (long long)blockDim.x + threadIdx.x; e < total; e += (long long)gridDim.x * blockDim.x) {
+        const long long i = e / k;
+        const int t = (int)(e - i * k);
+        const T x = M[i * ns + src[t]];
+        T r;
+        if (kind[t] == 0) {
+            const T step = (T)arg[t];
+            r = (T)(rint(x / step) * step);
+        } else {
+            const double v = (double)x * arg[t];
+            const double f = floor(v);
+            r = (T)(isfinite(v) ? f - 10.0 * floor(f / 10.0) : 0.0);
+        }
+        out[i * w + dst[t]] = r;
+    }
+}
+template <typename T>
+__device__ __forceinline__ void elementwise_cells_rows(const T* __restrict__ M, const long long n, const int* __restrict__ src, const int* __restrict__ kind,
+                                                       const double* __restrict__ arg, const int k, T* __restrict__ out)
+{
+    // (sources, rows) in, (cells, rows) out: consecutive threads take consecutive rows of one cell, so the read of the source row and the write of the cell row are both coalesced
+    const long long total = n * (long long)k;
+    for (long long e = blockIdx.x * (long long)blockDim.x + threadIdx.x; e < total; e += (long long)gridDim.x * blockDim.x) {
+        const int t = (int)(e / n);
+        const long long i = e - (long long)t * n;
+        const T x = M[(long long)src[t] * n + i];
+        T r;
+        if (kind[t] == 0) {
+            const T step = (T)arg[t];
+            r = (T)(rint(x / step) * step);
+        } else {
+            const double v = (double)x * arg[t];
+            const double f = floor(v);
+            r = (T)(isfinite(v) ? f - 10.0 * floor(f / 10.0) : 0.0);
+        }
+        out[e] = r;
+    }
+}
+extern "C" __global__ void elementwise_cells_rows_f32(const float* M, const long long n, const int* src, const int* kind, const double* arg, const int k, float* out)  // dtype-ok: arg is the double spec array built here
+{ elementwise_cells_rows<float>(M, n, src, kind, arg, k, out); }
+extern "C" __global__ void elementwise_cells_rows_f64(const double* M, const long long n, const int* src, const int* kind, const double* arg, const int k, double* out)  // dtype-ok: launched only for a double matrix; arg is the double spec array
+{ elementwise_cells_rows<double>(M, n, src, kind, arg, k, out); }
+extern "C" __global__ void elementwise_cells_f32(const float* M, const long long n, const int ns, const int* src, const int* kind, const double* arg, const int* dst, const int k, float* out, const int w)  // dtype-ok: arg is the double spec array built here
+{ elementwise_cells<float>(M, n, ns, src, kind, arg, dst, k, out, w); }
+extern "C" __global__ void elementwise_cells_f64(const double* M, const long long n, const int ns, const int* src, const int* kind, const double* arg, const int* dst, const int k, double* out, const int w)  // dtype-ok: launched only for a double matrix; arg is the double spec array
+{ elementwise_cells<double>(M, n, ns, src, kind, arg, dst, k, out, w); }
+"""
+
+
+def _elementwise_module() -> Any:
+    """The compiled module of the fused rounding and digit kernel (built on first use)."""
+    from ._raw_module_cache import RawModuleCache
+
+    global _ELEMENTWISE_MODULE
+    if _ELEMENTWISE_MODULE is None:
+        _ELEMENTWISE_MODULE = RawModuleCache(_ELEMENTWISE_SRC)
+    return _ELEMENTWISE_MODULE
+
+
+_ELEMENTWISE_MODULE: Any = None
+
+
+def _build_elementwise_fused(cp: Any, raw_frame: Any, specs: "list[tuple[str, str, Any]]", out: Any, dtype: Any) -> bool:
+    """:func:`_build_elementwise` in one launch per pass of ``_SOURCES_PER_PASS`` sources: every rounding and digit column of the pass is computed from its stored raw column by one kernel with the
+    same arithmetic (``rint(x / step) * step`` in the criterion dtype; ``floor(x * 10^k) mod 10`` in double precision, 0 where not finite), instead of a gather, a few elementwise launches and a column
+    scatter per (kind, parameter) group. ``False`` when a raw column is not stored."""
+    from ._fe_frame_device_store import frame_matrix
+
+    dt = np.dtype(dtype)
+    # Intentional float64: dtype dispatch; the per-spec args go to the kernel as double
+    if dt not in (np.dtype(np.float32), np.dtype(np.float64)) or out.dtype != dt or not out.flags.c_contiguous:
+        return _build_elementwise(cp, raw_frame, specs, out, dtype)
+    kernel = _elementwise_module().get(cp).get_function("elementwise_cells_f32" if dt == np.float32 else "elementwise_cells_f64")
+    todo = [j for j, (_s, k, _a) in enumerate(specs) if k in _ELEMENTWISE]
+    sources = list(dict.fromkeys(specs[j][0] for j in todo))
+    n, w = int(out.shape[0]), int(out.shape[1])
+    for p0 in range(0, len(sources), _SOURCES_PER_PASS):
+        chunk = sources[p0 : p0 + _SOURCES_PER_PASS]
+        M = frame_matrix(raw_frame, chunk, dtype)
+        if M is None:
+            return False
+        M = cp.ascontiguousarray(M)
+        where = {s: i for i, s in enumerate(chunk)}
+        js = [j for j in todo if specs[j][0] in where]
+        # the rounding step goes in as the criterion-dtype value the host divides by; the digit scale is the double 10.0 ** k the host multiplies by
+        # Intentional float64: dtype dispatch; the per-spec args go to the kernel as double
+        args = np.array([float(dt.type(specs[j][2])) if specs[j][1] == "round" else 10.0 ** int(specs[j][2]) for j in js], dtype=np.float64)
+        meta = cp.asarray(np.array([[where[specs[j][0]] for j in js], [0 if specs[j][1] == "round" else 1 for j in js], js], dtype=np.int32))
+        k = len(js)
+        threads = block_size_for(kernel, work_items=n * k)
+        blocks = int(min(65535, max(1, (n * k + threads - 1) // threads)))
+        kernel((blocks,), (threads,), (M, np.int64(n), np.int32(M.shape[1]), meta[0], meta[1], cp.asarray(args), meta[2], np.int32(k), out, np.int32(w)))
+        del M
+    return True
+
+
+def elementwise_cells_rows(cp: Any, raw_frame: Any, specs: "list[tuple[str, str, Any]]", dtype: Any) -> Any:
+    """The ``(len(specs), n)`` device matrix of rounding and digit cells (every spec of kind ``"round"`` or ``"digit"``), row ``t`` being cell ``specs[t]``: the arithmetic of
+    :func:`_build_elementwise_fused`, read from the stored raw columns as ``(sources, rows)`` and written cell row by cell row, so both sides are coalesced and the result copied to the host is the
+    column-major ``(n, len(specs))`` matrix as it stands. ``None`` when a raw column is not stored, a spec is not elementwise or the dtype is not float32 / double.
+    """
+    from ._fe_frame_device_store import frame_matrix
+
+    dt = np.dtype(dtype)
+    # Intentional float64: dtype dispatch; the per-spec args go to the kernel as double
+    if dt not in (np.dtype(np.float32), np.dtype(np.float64)) or any(k not in _ELEMENTWISE for _s, k, _a in specs):
+        return None
+    sources = list(dict.fromkeys(s for s, _k, _a in specs))
+    M = frame_matrix(raw_frame, sources, dtype, rows=True)
+    if M is None:
+        return None
+    M = cp.ascontiguousarray(M)
+    where = {s: i for i, s in enumerate(sources)}
+    # Intentional float64: dtype dispatch; the per-spec args go to the kernel as double
+    args = np.array([float(dt.type(a)) if k == "round" else 10.0 ** int(a) for _s, k, a in specs], dtype=np.float64)
+    meta = cp.asarray(np.array([[where[s] for s, _k, _a in specs], [0 if k == "round" else 1 for _s, k, _a in specs]], dtype=np.int32))
+    n, k = int(M.shape[1]), len(specs)
+    out = cp.empty((k, n), dtype=dt)
+    kernel = _elementwise_module().get(cp).get_function("elementwise_cells_rows_f32" if dt == np.float32 else "elementwise_cells_rows_f64")
+    threads = block_size_for(kernel, work_items=n * k)
+    blocks = int(min(65535, max(1, (n * k + threads - 1) // threads)))
+    kernel((blocks,), (threads,), (M, np.int64(n), meta[0], meta[1], cp.asarray(args), np.int32(k), out))
+    return out
+
+
 def _build_basis(cp: Any, raw_frame: Any, specs: "list[tuple[str, str, Any]]", out: Any, dtype: Any) -> bool:
     """Fill the basis-cell columns of ``out`` per pass of at most ``_SOURCES_PER_PASS`` (source, basis) pairs; ``False`` when the store lacks a raw column or an evaluator drops a cell."""
     from ._fe_frame_device_store import frame_matrix
@@ -172,7 +306,7 @@ def _build(cp: Any, raw_frame: Any, specs: "list[tuple[str, str, Any]]", dtype: 
     out = cp.empty((len(raw_frame), len(specs)), dtype=dtype)
     if any(k not in _ELEMENTWISE for _s, k, _a in specs) and not _build_basis(cp, raw_frame, specs, out, dtype):
         return None
-    if any(k in _ELEMENTWISE for _s, k, _a in specs) and not _build_elementwise(cp, raw_frame, specs, out, dtype):
+    if any(k in _ELEMENTWISE for _s, k, _a in specs) and not _build_elementwise_fused(cp, raw_frame, specs, out, dtype):
         return None
     return out
 
@@ -186,6 +320,7 @@ def _agrees(built: np.ndarray, host: np.ndarray) -> bool:
     return bool(same_nan and np.all(np.nan_to_num(np.abs(built - host)) <= tol[None, :]))
 
 
+@oom_resilient
 def cells_block(block: np.ndarray) -> Any:
     """The ``(n, w)`` device matrix of ``block``, a whole-height column slice of a registered engineered matrix, built from the stored raw columns; ``None`` (the caller uploads ``block``) when it is not such a
     slice, a raw column is not stored, or the built cells differ from the host ones on the sample of rows."""
@@ -208,6 +343,7 @@ def cells_block(block: np.ndarray) -> Any:
             return None
         return dev
     except Exception as exc:  # no device, out of memory, an evaluator fault: the block is uploaded  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+        reraise_oom(exc)
         logger.debug("device cells not used (%s: %s)", type(exc).__name__, exc)
         return None
 

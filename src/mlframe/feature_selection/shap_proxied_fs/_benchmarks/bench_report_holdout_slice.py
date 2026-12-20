@@ -1,8 +1,7 @@
 """A/B: does carving a report-only slice off the ShapProxied holdout cost selection quality? (audit FS-07)
 
-Arm A: ``report_holdout_fraction=0`` (selection sees the whole holdout; the winner's ``honest_loss`` is a min over
-candidates, optimistic). Arm B: ``report_holdout_fraction=0.25`` (selection sees 75% of it; the chosen subset is scored
-once on the untouched 25%).
+Arm A: ``report_holdout_fraction=0`` (selection sees the whole holdout; the winner's ``honest_loss`` is a min over candidates, optimistic). Arm B:
+``report_holdout_fraction=0.25`` (selection sees 75% of it; the chosen subset is scored once on the untouched 25%).
 
 Bed: the biz_val design (5 informative, 4 noise, 2 columns redundant with informative ones), per seed. Per arm and seed:
 informative recall, noise kept, a fresh model's Brier on an independent 5000-row test set drawn from the same process

@@ -1,8 +1,7 @@
 """``PlotlyRenderer._scatter``, carved out to keep ``plotly.py`` under the 1000-LOC house limit.
 
-Same pattern as ``_plotly_network`` / ``_plotly_heatmap``: the method is defined here as a plain function and
-bound back onto the class at the bottom of ``plotly.py``, so ``PlotlyRenderer._scatter`` and the ``_render_panel``
-dispatch keep resolving unchanged.
+Same pattern as ``_plotly_network`` / ``_plotly_heatmap``: the method is defined here as a plain function and bound back onto the class at the bottom of
+``plotly.py``, so ``PlotlyRenderer._scatter`` and the ``_render_panel`` dispatch keep resolving unchanged.
 """
 
 from __future__ import annotations
@@ -83,22 +82,18 @@ def _scatter(self, fig, p: ScatterPanelSpec, row: int, col: int) -> None:
             color_arr = color_arr[idx]
 
     marker: dict = dict(opacity=p.point_alpha)
-    # ScatterPanelSpec.point_size follows matplotlib's ``s=`` (area in pt^2); plotly marker.size is the
-    # DIAMETER in px. Without conversion large mpl areas blow up to giant circles and the auto-axis range
-    # goes haywire. Conversion: plotly_diameter_px = sqrt(mpl_area_pt2) * 1.33.
+    # ScatterPanelSpec.point_size follows matplotlib's ``s=`` (area in pt^2); plotly marker.size is the DIAMETER in px. Without conversion large mpl areas blow up to
+    # giant circles and the auto-axis range goes haywire. Conversion: plotly_diameter_px = sqrt(mpl_area_pt2) * 1.33.
     if size_arr is not None:
         marker["size"] = np.sqrt(np.maximum(np.asarray(size_arr, dtype=float), 0.0)) * 1.33
     else:
         marker["size"] = float(math.sqrt(max(float(p.point_size), 0.0)) * 1.33)
     _scatter_color_arr_none(color_arr, marker, p)
 
-    # inline_labels are (x, y, text) triples placed AT THOSE COORDINATES on matplotlib. Using them as
-    # per-point marker text put them on the wrong points, and the len == n gate silently dropped a shorter
-    # list entirely -- the common case, since these annotate a handful of bins, not every row. They are
-    # emitted as annotations below instead; there is no per-point text path here.
-    # add_annotation re-validates the whole growing tuple per call (O(n^2) over a loop), so only the FIRST call
-    # is made through it -- to let plotly resolve this subplot's axis refs -- and the rest are built as plain
-    # Annotation objects and assigned in one go.
+    # inline_labels are (x, y, text) triples placed AT THOSE COORDINATES on matplotlib. Using them as per-point marker text put them on the wrong points, and the len
+    # == n gate silently dropped a shorter list entirely -- the common case, since these annotate a handful of bins, not every row. They are emitted as annotations
+    # below instead; there is no per-point text path here. add_annotation re-validates the whole growing tuple per call (O(n^2) over a loop), so only the FIRST call
+    # is made through it -- to let plotly resolve this subplot's axis refs -- and the rest are built as plain Annotation objects and assigned in one go.
     _labels = tuple(p.inline_labels or ())
     _lab_colors = tuple(p.inline_label_colors or ())
 
@@ -113,9 +108,8 @@ def _scatter(self, fig, p: ScatterPanelSpec, row: int, col: int) -> None:
     error_y = _err_to_plotly(_subset_error_spec(p.y_err, idx, n))
     error_x = _err_to_plotly(_subset_error_spec(p.x_err, idx, n))
 
-    # WebGL renders large scatters orders of magnitude faster than SVG-mode go.Scatter; ndarrays pass
-    # through to plotly natively (faster + smaller than .tolist()). Scattergl has no error_y/error_x support,
-    # so a panel carrying error bars uses SVG-mode go.Scatter (bin counts are small, so no perf concern).
+    # WebGL renders large scatters orders of magnitude faster than SVG-mode go.Scatter; ndarrays pass through to plotly natively (faster + smaller than .tolist()).
+    # Scattergl has no error_y/error_x support, so a panel carrying error bars uses SVG-mode go.Scatter (bin counts are small, so no perf concern).
     if error_y is not None or error_x is not None:
         trace_cls = go.Scatter
     else:
@@ -176,13 +170,11 @@ def _scatter_main_traces(
     def _sel_err(err, mask, muted: bool = False):
         """Narrow a plotly error spec to the masked points, keeping symmetric/asymmetric structure.
 
-        ``muted=True`` also RESTYLES the interval, which the matplotlib twin has always done
-        (``ecolor="0.75"``, ``elinewidth=0.6``, ``capsize=0``) to implement the spec's stated intent that a
-        low-evidence interval reads as "we know nothing here". Narrowing the arrays alone drew the weak whiskers
-        identically to the strong ones, so the distinction ``low_evidence_ci_width`` exists for was lost on the
-        HTML backend -- and worse, the weak trace sets ``marker.color`` to a fully transparent
-        ``rgba(0,0,0,0)``, which plotly's error bars INHERIT when ``error_y.color`` is unset, so they could
-        render invisible rather than merely undifferentiated.
+        ``muted=True`` also RESTYLES the interval, which the matplotlib twin has always done (``ecolor="0.75"``, ``elinewidth=0.6``, ``capsize=0``) to implement the
+        spec's stated intent that a low-evidence interval reads as "we know nothing here". Narrowing the arrays alone drew the weak whiskers identically to the strong
+        ones, so the distinction ``low_evidence_ci_width`` exists for was lost on the HTML backend -- and worse, the weak trace sets ``marker.color`` to a fully
+        transparent ``rgba(0,0,0,0)``, which plotly's error bars INHERIT when ``error_y.color`` is unset, so they could render invisible rather than merely
+        undifferentiated.
         """
         if err is None:
             return None
@@ -203,12 +195,10 @@ def _scatter_main_traces(
     def _sel_hover(mask=None):
         """The spec's per-point hovertext, narrowed to this trace's own rows.
 
-        Attached HERE, on the trace that knows the row subset, rather than by the post-hoc interactivity pass.
-        That pass keys a panel's hovertext by subplot axis and attaches it only when a trace's point count
-        exactly equals ``len(sup)``, so every scatter panel that downsampled or split into strong/weak traces
-        silently lost it -- and the per-point DENOMINATOR is precisely what the spec field exists to carry
-        ("without it a rate computed from 3 rows renders identically to one from 300k"). The fallback was the
-        generic axis-name template, so the tooltip still looked plausible and nothing signalled the loss.
+        Attached HERE, on the trace that knows the row subset, rather than by the post-hoc interactivity pass. That pass keys a panel's hovertext by subplot axis and
+        attaches it only when a trace's point count exactly equals ``len(sup)``, so every scatter panel that downsampled or split into strong/weak traces silently lost
+        it -- and the per-point DENOMINATOR is precisely what the spec field exists to carry ("without it a rate computed from 3 rows renders identically to one from
+        300k"). The fallback was the generic axis-name template, so the tooltip still looked plausible and nothing signalled the loss.
         """
         ht = getattr(p, "hovertext", None)
         if not ht:
@@ -224,11 +214,9 @@ def _scatter_main_traces(
             return {}
         return dict(hovertext=[str(v) for v in arr], hoverinfo="text")
 
-    # ``weak.any()`` alone, deliberately: the old guard also required at least one STRONG point, so a panel
-    # where EVERY bin rests on too little data fell through to the confident branch and rendered
-    # pixel-identical to one built on 300k-row bins -- the confidence signal vanished at the exact moment it
-    # mattered most, taking the "too few rows to read" legend entry with it. With the strong subset empty the
-    # trace below is simply empty, which both backends skip cleanly.
+    # ``weak.any()`` alone, deliberately: the old guard also required at least one STRONG point, so a panel where EVERY bin rests on too little data fell through to
+    # the confident branch and rendered pixel-identical to one built on 300k-row bins -- the confidence signal vanished at the exact moment it mattered most, taking
+    # the "too few rows to read" legend entry with it. With the strong subset empty the trace below is simply empty, which both backends skip cleanly.
     if weak.any():
         strong = ~weak
         fig.add_trace(
@@ -289,22 +277,18 @@ def _scatter_labels(_labels, _lab_colors, fig, _lab_font, row, col, go):
     if _labels:
         # Both of the matplotlib twin's protections, which this branch had neither of.
         #
-        # A CONTRAST HALO. ``auto_text_color`` deliberately picks white for a label sitting on a dark bubble;
-        # with no halo and a fixed upward shift, that white text lands on the white panel and disappears
-        # entirely -- the exact failure auto_text_color exists to prevent, defeated by the missing outline.
-        # plotly has no text stroke, so the halo is a tight opaque box in the opposite tone: it keeps the
-        # label legible wherever it lands without hiding the marker underneath.
+        # A CONTRAST HALO. ``auto_text_color`` deliberately picks white for a label sitting on a dark bubble; with no halo and a fixed upward shift, that white text lands
+        # on the white panel and disappears entirely -- the exact failure auto_text_color exists to prevent, defeated by the missing outline. plotly has no text stroke,
+        # so the halo is a tight opaque box in the opposite tone: it keeps the label legible wherever it lands without hiding the marker underneath.
         #
-        # EDGE FLIPPING. A fixed anchor puts the text on one side of its point always, so a point in the
-        # busy bottom-left of a reliability diagram had its label clipped by the axis. The anchors flip
-        # against the panel's own range, using the same fraction matplotlib uses.
+        # EDGE FLIPPING. A fixed anchor puts the text on one side of its point always, so a point in the busy bottom-left of a reliability diagram had its label clipped
+        # by the axis. The anchors flip against the panel's own range, using the same fraction matplotlib uses.
         _xs = [float(lx) for lx, _, _ in _labels]
         _ys = [float(ly) for _, ly, _ in _labels]
         _xlo, _xhi = min(_xs), max(_xs)
         _ylo, _yhi = min(_ys), max(_ys)
-        # A zero span is a collapsed axis, not a missing measurement; 1.0 keeps the ratio finite so every
-        # label lands on the "not near an edge" side instead of dividing by zero. Written as an explicit
-        # comparison rather than ``span or 1.0`` so it reads as the degenerate-axis guard it is.
+        # A zero span is a collapsed axis, not a missing measurement; 1.0 keeps the ratio finite so every label lands on the "not near an edge" side instead of dividing
+        # by zero. Written as an explicit comparison rather than ``span or 1.0`` so it reads as the degenerate-axis guard it is.
         _raw_xspan, _raw_yspan = _xhi - _xlo, _yhi - _ylo
         _xspan = 1.0 if _raw_xspan == 0 else _raw_xspan
         _yspan = 1.0 if _raw_yspan == 0 else _raw_yspan
@@ -325,10 +309,9 @@ def _scatter_labels(_labels, _lab_colors, fig, _lab_font, row, col, go):
             backing = "rgba(0,0,0,0.55)" if str(colour).lower() == "white" else "rgba(255,255,255,0.75)"
             return {"bgcolor": backing, "borderpad": 1}
 
-        # MUTUAL DE-COLLISION, the third protection neither backend had. Anchor flipping keeps a label off
-        # the axis; it does nothing about two labels landing on each other, which is what happens when the
-        # low-probability bins of a reliability diagram crowd into one corner. Keep the ones whose boxes
-        # clear each other -- a point that loses its label keeps its marker.
+        # MUTUAL DE-COLLISION, the third protection neither backend had. Anchor flipping keeps a label off the axis; it does nothing about two labels landing on each
+        # other, which is what happens when the low-probability bins of a reliability diagram crowd into one corner. Keep the ones whose boxes clear each other -- a point
+        # that loses its label keeps its marker.
         _keep = non_colliding_label_indices(
             _xs, _ys, [str(t) for _, _, t in _labels], fontsize=8,
             x_span=_xspan, y_span=_yspan,
@@ -357,9 +340,8 @@ def _scatter_emphasised_subset_worst_errors(p, size_arr, fig, go, row, col):
         ox, oy = np.asarray(p.x), np.asarray(p.y)
         hi_idx = hi_idx[(hi_idx >= 0) & (hi_idx < len(ox))]
         if hi_idx.size:
-            # matplotlib rings at 4x the point's own AREA. A constant 12 px diameter is smaller than the
-            # point it highlights on any panel with large bubbles, so the ring disappears inside it. Same
-            # area-to-diameter mapping the marker sizing above uses.
+            # matplotlib rings at 4x the point's own AREA. A constant 12 px diameter is smaller than the point it highlights on any panel with large bubbles, so the ring
+            # disappears inside it. Same area-to-diameter mapping the marker sizing above uses.
             _base_area = float(p.point_size) if size_arr is None else float(np.median(np.asarray(p.point_size, dtype=float)))
             _ring_px = math.sqrt(max(_base_area, 0.0) * 4.0) * 1.33
             fig.add_trace(
@@ -403,18 +385,16 @@ def _scatter_perfect_fit_line(p, n, x, y, fig, go, row, col):
             # Square the panel so y=x is 45deg; probability-vs-probability (calibration) skips this so the panel
             # fills its cell width and aligns with the population histogram below.
             fig.update_yaxes(scaleanchor=_axis_ref(fig, row, col), scaleratio=1.0, row=row, col=col)
-        # The data-hull window goes with ``equal_aspect``, matching the matplotlib twin, which applies lo..hi
-        # only in that branch and lets the non-square case (calibration) autoscale on purpose. Applying it
-        # unconditionally windowed the reliability scatter exactly to its data -- points flush against the
-        # frame, no margin -- while the PNG of the same spec kept matplotlib's 5% padding, so the same gap
-        # looked large in one backend and small in the other. Explicit xlim/ylim still win, below.
+        # The data-hull window goes with ``equal_aspect``, matching the matplotlib twin, which applies lo..hi only in that branch and lets the non-square case
+        # (calibration) autoscale on purpose. Applying it unconditionally windowed the reliability scatter exactly to its data -- points flush against the frame, no
+        # margin -- while the PNG of the same spec kept matplotlib's 5% padding, so the same gap looked large in one backend and small in the other. Explicit xlim/ylim
+        # still win, below.
         if p.equal_aspect:
             fig.update_yaxes(range=list(p.ylim) if p.ylim is not None else [lo, hi], row=row, col=col)
             fig.update_xaxes(range=list(p.xlim) if p.xlim is not None else [lo, hi], row=row, col=col)
         else:
-            # Autoscaled, but an EXPLICIT limit from the builder still wins -- the matplotlib twin applies
-            # xlim/ylim after its own branch for the same reason. Without this the non-square perfect-fit
-            # panel silently ignored a limit the caller asked for.
+            # Autoscaled, but an EXPLICIT limit from the builder still wins -- the matplotlib twin applies xlim/ylim after its own branch for the same reason. Without this
+            # the non-square perfect-fit panel silently ignored a limit the caller asked for.
             if p.xlim is not None:
                 fig.update_xaxes(range=list(p.xlim), row=row, col=col)
             if p.ylim is not None:

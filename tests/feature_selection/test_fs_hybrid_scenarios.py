@@ -2,14 +2,12 @@
 
 Three families of assertion:
 
-* **Determinism** -- every generator is a pure function of ``(name, seed)``; two calls with the same seed are
-  bit-identical (``assert_array_equal``, never ``allclose``), and stream naming uses ``blake2b`` so it cannot
-  drift with ``PYTHONHASHSEED``.
+* **Determinism** -- every generator is a pure function of ``(name, seed)``; two calls with the same seed are bit-identical (``assert_array_equal``, never
+  ``allclose``), and stream naming uses ``blake2b`` so it cannot drift with ``PYTHONHASHSEED``.
 * **Varsortability** -- every emitted column carries unit variance, so the ``VarianceSortArm`` control cannot
   read the generative order off the marginal variances (Reisach, Seiler & Drton, NeurIPS 2021).
-* **Planted structure** -- each bed is checked for the property it exists to test: zero marginal MI on XOR
-  operands with non-zero joint MI, individually-weak members on ``group_additive``, a compensating pair,
-  independence on the null controls, and information genuinely destroyed by cluster aggregation.
+* **Planted structure** -- each bed is checked for the property it exists to test: zero marginal MI on XOR operands with non-zero joint MI, individually-weak
+  members on ``group_additive``, a compensating pair, independence on the null controls, and information genuinely destroyed by cluster aggregation.
 """
 
 from __future__ import annotations

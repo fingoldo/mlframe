@@ -1,9 +1,8 @@
 """Regression test: ``sign_residual_baseline``'s 5th output column (``{prefix}_baseline_score``) must be a
 bias-corrected point estimate distinct from ``{prefix}_mu``, not a duplicate of it.
 
-Pre-fix, ``_process`` returned ``np.column_stack([mu_query, p_pos, bias_signal, abs_bias, mu_query])`` — the 5th
-column was an exact copy of the 1st, wasting a feature slot instead of encoding the bias-adjusted prediction the
-module's docstring describes.
+Pre-fix, ``_process`` returned ``np.column_stack([mu_query, p_pos, bias_signal, abs_bias, mu_query])`` — the 5th column was an exact copy of the 1st, wasting a
+feature slot instead of encoding the bias-adjusted prediction the module's docstring describes.
 """
 
 from __future__ import annotations

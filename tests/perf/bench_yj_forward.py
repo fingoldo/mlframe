@@ -1,8 +1,7 @@
 """Iter-47 benchmark for ``_yj_forward`` candidates.
 
 Hotspot identified by ``_profile_fuzz_1m`` 500k seed=99 cb-only:
-``composite_unary_transforms.py:118(_yj_forward)`` -- 5.80s tottime
-on 72 calls (Brent neg-loglik scan during ``yeo_johnson_y_fit``).
+``composite_unary_transforms.py:118(_yj_forward)`` -- 5.80s tottime on 72 calls (Brent neg-loglik scan during ``yeo_johnson_y_fit``).
 
 Variants benchmarked:
 - ``cur``: current production (fancy indexing + per-side np.power).

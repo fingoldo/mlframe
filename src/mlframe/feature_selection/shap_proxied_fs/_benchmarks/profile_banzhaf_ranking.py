@@ -3,11 +3,9 @@
 Run: python -m mlframe.feature_selection.shap_proxied_fs._benchmarks.profile_banzhaf_ranking
 
 Two measurements per the gt_03 plan sec 4 step 4:
-  1. Isolated ``banzhaf_msr`` batched-matmul wall at (n_samples, n_features, n_coalitions) in
-     {(3000, 112, 4096), (10000, 112, 4096)}.
-  2. End-to-end ``ShapProxiedFS`` prescreen STAGE wall, ``prescreen_ranking="banzhaf"`` vs
-     ``"mean_abs_phi"``, on a fixture sized to force the prescreen block -- asserts the banzhaf
-     stage adds <= 0.5s over mean_abs_phi at the first (3000, 112) point.
+  1. Isolated ``banzhaf_msr`` batched-matmul wall at (n_samples, n_features, n_coalitions) in {(3000, 112, 4096), (10000, 112, 4096)}.
+  2. End-to-end ``ShapProxiedFS`` prescreen STAGE wall, ``prescreen_ranking="banzhaf"`` vs ``"mean_abs_phi"``, on a fixture sized to force the prescreen block --
+     asserts the banzhaf stage adds <= 0.5s over mean_abs_phi at the first (3000, 112) point.
 """
 
 from __future__ import annotations

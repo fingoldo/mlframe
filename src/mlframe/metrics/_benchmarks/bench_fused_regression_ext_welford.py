@@ -1,7 +1,8 @@
 """A/B bench: fully-fused single-pass (Welford + online co-moment) vs the 2-pass extended 12-metric block (_regression_extras.py).
 
 Run: python src/mlframe/metrics/_benchmarks/bench_fused_regression_ext_welford.py (PYTHONPATH=src, CUDA off).
-Result @N=10M: 1.06x@mean=0 / 0.99x@mean=11500 (identity ~1e-13). REJECTED: pass1 is ALU-bound on MAPE/SMAPE divisions, so eliminating pass2 memory read nets nothing while per-element Welford divisions add cost. Kept for re-test on other HW."""
+Result @N=10M: 1.06x@mean=0 / 0.99x@mean=11500 (identity ~1e-13). REJECTED: pass1 is ALU-bound on MAPE/SMAPE divisions, so eliminating pass2 memory read nets nothing while per-element Welford divisions add cost. Kept for re-test on other HW.
+"""
 import sys
 from typing import Any, cast
 cast(Any, sys.modules)['cupy']=None

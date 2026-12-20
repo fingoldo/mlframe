@@ -47,9 +47,8 @@ def _adasyn_synthesize(X_minority: np.ndarray, X_full: np.ndarray, y_binary_full
     if n_min < 2:
         return X_minority.copy() if n_min > 0 else np.zeros((0, X_minority.shape[1] if n_min > 0 else 1), dtype=np.float32)
     from sklearn.neighbors import NearestNeighbors
-    # Find kNN of each positive in the FULL dataset to compute neg_fraction per positive. Capped to
-    # X_full.shape[0] like every other kNN call in this package -- an uncapped k_global+1 crashes with
-    # sklearn's ValueError on small folds/subsets where the full dataset is smaller than k_global+1.
+    # Find kNN of each positive in the FULL dataset to compute neg_fraction per positive. Capped to X_full.shape[0] like every other kNN call in this package -- an
+    # uncapped k_global+1 crashes with sklearn's ValueError on small folds/subsets where the full dataset is smaller than k_global+1.
     nn_full = NearestNeighbors(n_neighbors=min(k_global + 1, X_full.shape[0])).fit(X_full)
     _d_full, ids_full = nn_full.kneighbors(X_minority)
     neg_fraction = (y_binary_full[ids_full[:, 1:]] <= 0.5).mean(axis=1)
@@ -61,9 +60,8 @@ def _adasyn_synthesize(X_minority: np.ndarray, X_full: np.ndarray, y_binary_full
     _d_pos, ids_pos = nn_pos.kneighbors(X_minority)
     rng = np.random.default_rng(seed)
     src = rng.choice(n_min, size=n_synthetic, p=weights)
-    # Draw (nbr, alpha) in the exact per-iteration order the PCG64 stream produced them (alpha truncated to
-    # float32 to mirror the legacy float32 store-rounding), then hoist the gather + convex interpolation into a
-    # single vectorized pass. Bit-identical to the row loop; ~1.5x faster on the synthesize step.
+    # Draw (nbr, alpha) in the exact per-iteration order the PCG64 stream produced them (alpha truncated to float32 to mirror the legacy float32 store-rounding), then
+    # hoist the gather + convex interpolation into a single vectorized pass. Bit-identical to the row loop; ~1.5x faster on the synthesize step.
     k_hi = min(k_smote + 1, n_min)
     nbr = np.empty(n_synthetic, dtype=np.int64)
     alpha = np.empty(n_synthetic, dtype=np.float32)

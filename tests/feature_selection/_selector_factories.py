@@ -1,23 +1,15 @@
 """Single source of truth for mlframe feature-selector contract testing.
 
-Every shared cross-selector contract test imports ``SELECTOR_SPECS`` from here so
-that "which selectors are contract-covered" is decided in ONE place. Adding a
-selector to the production registry without a spec here trips
-``test_every_registered_selector_has_contract_factory`` (see
-test_selector_registry.py) -- registration then implies contract coverage instead
-of relying on an author remembering to append to a hand-rolled factory list in two
-separate suites.
+Every shared cross-selector contract test imports ``SELECTOR_SPECS`` from here so that "which selectors are contract-covered" is decided in ONE place. Adding a
+selector to the production registry without a spec here trips ``test_every_registered_selector_has_contract_factory`` (see test_selector_registry.py) --
+registration then implies contract coverage instead of relying on an author remembering to append to a hand-rolled factory list in two separate suites.
 
-Each spec carries CAPABILITY FLAGS instead of the old per-test ``try/except ->
-pytest.skip`` hatches: a contract a selector genuinely supports runs as a hard
-assertion (a regression FAILS, never silently degrades to a skip); a contract it
-legitimately does not support is an explicit ``xfail``/branch keyed off the flag,
-so the asymmetry stays visible in the report rather than hiding.
+Each spec carries CAPABILITY FLAGS instead of the old per-test ``try/except -> pytest.skip`` hatches: a contract a selector genuinely supports runs as a hard
+assertion (a regression FAILS, never silently degrades to a skip); a contract it legitimately does not support is an explicit ``xfail``/branch keyed off the
+flag, so the asymmetry stays visible in the report rather than hiding.
 
-``make(task)`` returns a FRESH unfitted selector. The heavy real-selector members
-(BorutaShap shadow trials, ShapProxiedFS / HybridSelector internal model fits) are
-~10-12 s each, so their specs set ``slow=True`` and ``needs_shap=True``; the
-collection hook in conftest.py skips slow specs under ``MLFRAME_FAST=1``.
+``make(task)`` returns a FRESH unfitted selector. The heavy real-selector members (BorutaShap shadow trials, ShapProxiedFS / HybridSelector internal model fits)
+are ~10-12 s each, so their specs set ``slow=True`` and ``needs_shap=True``; the collection hook in conftest.py skips slow specs under ``MLFRAME_FAST=1``.
 """
 
 from __future__ import annotations
@@ -30,14 +22,12 @@ import pytest
 from sklearn.linear_model import LogisticRegression, Ridge
 
 # ---------------------------------------------------------------------------
-# Robust selected-mask extraction. Selectors expose their selection in three
-# different shapes; normalise all of them to a bool mask of length
-# n_features_in_ so a single assertion layer works across the family:
+# Robust selected-mask extraction. Selectors expose their selection in three different shapes; normalise all of them to a bool mask of length n_features_in_ so a
+# single assertion layer works across the family:
 #   - RFECV / ShapProxiedFS / BorutaShap: ``support_`` (bool mask OR int indices)
 #   - MRMR:                                ``support_`` int indices
 #   - HybridSelector:                      no ``support_``; ``get_support()`` only
-# Falls back to deriving the mask from get_feature_names_out vs feature_names_in_
-# for selectors that expose neither (none today, but keeps the helper total).
+# Falls back to deriving the mask from get_feature_names_out vs feature_names_in_ for selectors that expose neither (none today, but keeps the helper total).
 
 
 def selected_mask(selector) -> np.ndarray:
@@ -105,8 +95,7 @@ class SelectorSpec:
       rejects_duplicate_names -- fit raises on duplicate column NAMES (else silent positional pick)
       nan_in_X_policy     -- "tolerates" | "raises" | "unknown" (skip the hard assert)
       determinism         -- 1.0 => same-seed refit is exactly equal; 0<f<1 => Jaccard floor
-      column_order_invariant -- fitting on column-reversed X selects the same name set
-      validates_transform_width -- transform raises on a wrong-width ndarray
+      column_order_invariant -- fitting on column-reversed X selects the same name set validates_transform_width -- transform raises on a wrong-width ndarray
     """
 
     name: str
@@ -130,8 +119,7 @@ class SelectorSpec:
     marks: tuple = field(default_factory=tuple)
 
 
-# --- factories -------------------------------------------------------------
-# Tiny, fast configs; identical-shaped so the contract layer stays uniform.
+# --- factories ------------------------------------------------------------- Tiny, fast configs; identical-shaped so the contract layer stays uniform.
 
 
 def _make_mrmr(task: str = "binary"):
@@ -193,9 +181,8 @@ def _make_boruta_shap(task: str = "binary"):
 
 def _make_hybrid(task: str = "binary"):
     """Fast, unfitted HybridSelector (FE/tree members off) for the contract battery."""
-    # use_fe / use_tree_member off keeps it deterministic + as fast as the heavy
-    # members allow; the MRMR + ShapProxied members still run (that is the point
-    # of exercising the real composition through the contract).
+    # use_fe / use_tree_member off keeps it deterministic + as fast as the heavy members allow; the MRMR + ShapProxied members still run (that is the point of
+    # exercising the real composition through the contract).
     from mlframe.feature_selection.hybrid_selector import HybridSelector
 
     return HybridSelector(use_fe=False, use_tree_member=False, random_state=0)
@@ -250,9 +237,8 @@ def _make_cascade_select(task: str = "binary"):
 
 def _make_group_aware_rfecv(task: str = "binary"):
     """Fast, unfitted GroupAware(RFECV) built through the production registry for the contract battery."""
-    # The PRODUCTION-DEFAULT wrap the training suite instantiates via the registry
-    # (cluster_reduce=True). Built through the registry so the contract exercises
-    # the exact default-ON code path users get, not a hand-rolled CorrelatedFeaturesSelector.
+    # The PRODUCTION-DEFAULT wrap the training suite instantiates via the registry (cluster_reduce=True). Built through the registry so the contract exercises the
+    # exact default-ON code path users get, not a hand-rolled CorrelatedFeaturesSelector.
     from mlframe.feature_selection import registry
 
     return registry.get("RFECV").instantiate(
@@ -373,7 +359,6 @@ SELECTOR_SPECS: dict[str, SelectorSpec] = {
         make=_make_group_aware_rfecv,
         tasks=("binary",),
         supports_sample_weight=True,  # forwards sample_weight to the inner RFECV
-        validates_transform_width=False,  # wrapper does not re-validate ndarray width
         nan_in_X_policy="unknown",
         determinism=1.0,
         slow=True,

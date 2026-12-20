@@ -5,17 +5,12 @@ LGB with::
 
     train and valid dataset categorical_feature do not match.
 
-The polars-ds pipeline's output Polars frame was converted to pandas
-via ``get_pandas_view_of_polars_df`` (to_arrow + to_pandas). Polars
-String columns survived as pandas object/string - NOT Categorical.
-LightGBM sklearn auto-detects categorical_feature from input dtype at
-predict time and compared the result against the fit-time spec; the
-mismatch raised before the booster's scorer ran.
+The polars-ds pipeline's output Polars frame was converted to pandas via ``get_pandas_view_of_polars_df`` (to_arrow + to_pandas). Polars String columns survived
+as pandas object/string - NOT Categorical. LightGBM sklearn auto-detects categorical_feature from input dtype at predict time and compared the result against
+the fit-time spec; the mismatch raised before the booster's scorer ran.
 
-The fix coerces ``metadata['cat_features']`` columns to pandas
-``category`` dtype right after the Polars-to-pandas conversion. CB and
-XGB accept the cast too (CB happily takes Categorical via Pool; XGB
-requires non-object dtypes).
+The fix coerces ``metadata['cat_features']`` columns to pandas ``category`` dtype right after the Polars-to-pandas conversion. CB and XGB accept the cast too
+(CB happily takes Categorical via Pool; XGB requires non-object dtypes).
 """
 
 from __future__ import annotations
@@ -73,8 +68,7 @@ def _run_suite(df, models_list, classification: bool = True):
 
 
 def test_predict_from_models_lgb_polars_cats():
-    """LGB predict on Polars input with cat columns must complete without
-    the categorical_feature-mismatch error."""
+    """LGB predict on Polars input with cat columns must complete without the categorical_feature-mismatch error."""
     pytest.importorskip("lightgbm")
     pytest.importorskip("polars_ds")
     df = _build_polars_frame_with_cats()

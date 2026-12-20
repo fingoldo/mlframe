@@ -1,18 +1,14 @@
-"""Regression test for the GPU-contention serialize gate on ``check_prospective_fe_pairs``
-(MRMR audit finding #27, confirmed pre-existing 2026-06-20 fix -- see the "GPU-FE SERIALIZE" comment in
-``_mrmr_fe_step/_step_core.py``).
+"""Regression test for the GPU-contention serialize gate on ``check_prospective_fe_pairs`` (MRMR audit finding #27, confirmed pre-existing 2026-06-20 fix -- see
+the "GPU-FE SERIALIZE" comment in ``_mrmr_fe_step/_step_core.py``).
 
-Finding #27 worried that ``check_prospective_fe_pairs``'s joblib ``backend="threading"`` fan-out branch
-has no protection against N threads all contending for the single GPU when the per-pair candidate
-materialise/binning runs on CUDA -- the same "joblib threading over GPU-bound tasks = contention, not
-parallelism" pathology already fixed for the sibling ``compute_pair_mis_and_floor`` loky path. Reading
-the current code shows this was ALREADY fixed (2026-06-20, predates the audit) via a different but
-equally effective mechanism: route to the SERIAL-main-thread branch whenever the GPU-discretize path is
-active, so only ONE thread ever touches the device, regardless of pair count or ``n_jobs``.
+Finding #27 worried that ``check_prospective_fe_pairs``'s joblib ``backend="threading"`` fan-out branch has no protection against N threads all contending for
+the single GPU when the per-pair candidate materialise/binning runs on CUDA -- the same "joblib threading over GPU-bound tasks = contention, not parallelism"
+pathology already fixed for the sibling ``compute_pair_mis_and_floor`` loky path. Reading the current code shows this was ALREADY fixed (2026-06-20, predates
+the audit) via a different but equally effective mechanism: route to the SERIAL-main-thread branch whenever the GPU-discretize path is active, so only ONE
+thread ever touches the device, regardless of pair count or ``n_jobs``.
 
-``_should_serialize_fe_pair_check`` (extracted 2026-07-09 for direct testability) is the exact predicate
-gating that routing decision; these tests pin its contract so a future refactor cannot silently drop the
-GPU-contention protection.
+``_should_serialize_fe_pair_check`` (extracted 2026-07-09 for direct testability) is the exact predicate gating that routing decision; these tests pin its
+contract so a future refactor cannot silently drop the GPU-contention protection.
 """
 
 from __future__ import annotations

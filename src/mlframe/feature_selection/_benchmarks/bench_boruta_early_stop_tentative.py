@@ -1,8 +1,7 @@
 """Committed re-verification bench for BorutaShap ``early_stop_tentative`` (margin-gated adaptive trial-stop).
 
-Claim under test: the margin-gated stop reclaims large wall-time at DECISION-EQUIVALENCE -- the CONFIRMED (accepted)
-set is identical to running the full ``n_trials`` cap, while skipping the trailing trials that only re-test a residual
-tentative tail that never resolves.
+Claim under test: the margin-gated stop reclaims large wall-time at DECISION-EQUIVALENCE -- the CONFIRMED (accepted) set is identical to running the full
+``n_trials`` cap, while skipping the trailing trials that only re-test a residual tentative tail that never resolves.
 
 Design: 5 synthetic scenarios x 3 seeds = 15 cells. Each cell fits BorutaShap twice (cap-run vs early-stop-run) with
 an identical RandomForest surrogate + identical random_state, and records:
@@ -11,10 +10,9 @@ an identical RandomForest surrogate + identical random_state, and records:
   - Jaccard of the ACCEPTED set (the load-bearing "confirmed" output) -- the flip criterion,
   - Jaccard of the rejected set and of selected_features_.
 
-Flip rule (mlframe CLAUDE.md "variant defaults: accurate-first, speed breaks ties"): flip the default to ON only if
-the accepted-set Jaccard is >= ~0.95 across the MAJORITY of cells (here we require the mean and the per-scenario means
-to clear the bar). The accepted set is the decision that matters; a near-identical rejected set is the documented slack
-(a feature that would reject between the stop trial and the cap).
+Flip rule (mlframe CLAUDE.md "variant defaults: accurate-first, speed breaks ties"): flip the default to ON only if the accepted-set Jaccard is >= ~0.95 across
+the MAJORITY of cells (here we require the mean and the per-scenario means to clear the bar). The accepted set is the decision that matters; a near-identical
+rejected set is the documented slack (a feature that would reject between the stop trial and the cap).
 
 Run (host-safe, GPU off):
   CUDA_VISIBLE_DEVICES="" MLFRAME_NO_CUDA_AUTOCONFIG=1 MLFRAME_KEEP_BROKEN_CUPY=1 \

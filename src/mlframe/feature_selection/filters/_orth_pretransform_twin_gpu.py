@@ -85,7 +85,8 @@ def _kernel(cp: Any, real: str) -> Any:
 def orth_pretransform_dev(src: Any, ia: Any, code: Any, sd: Any, real: str = "float") -> Any:
     """``(n, K)`` C-contiguous device matrix: column ``k`` is the pre-transform ``code[k]`` (``PRETRANSFORM_CODE``) of the row ``src[ia[k]]``, with ``tanh`` scaled by ``sd[k]``.
 
-    ``src`` is the ``(P, n)`` C-contiguous device matrix of the source columns in the criterion dtype ``real``; ``ia`` / ``code`` are ``(K,)`` int32 and ``sd`` a ``(K,)`` value-type host or device vector."""
+    ``src`` is the ``(P, n)`` C-contiguous device matrix of the source columns in the criterion dtype ``real``; ``ia`` / ``code`` are ``(K,)`` int32 and ``sd`` a ``(K,)`` value-type host or device vector.
+    """
     import cupy as cp
 
     # Intentional float64: the ``double`` module evaluates the forms in double precision, as the host does

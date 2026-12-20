@@ -1,14 +1,12 @@
 """Binning-smoothing: replace each value by its bin's representative (PZAD datapreprocessing).
 
-The data-preprocessing lecture (Дьяконов 2020, slides 55-62) covers discretization and the slide-62 exercise
-«написать кодировщик бинов»: after binning a numeric feature, encode each value by a bin REPRESENTATIVE rather
-than the raw value — the classic Han & Kamber "smoothing by bin means / bin medians / bin boundaries" noise-
-reduction step. This keeps the feature on its original scale (unlike `sklearn.KBinsDiscretizer`, which returns
-the bin INDEX or a one-hot / kmeans-ordinal code) while collapsing within-bin noise.
+The data-preprocessing lecture (Дьяконов 2020, slides 55-62) covers discretization and the slide-62 exercise «написать кодировщик бинов»: after binning a
+numeric feature, encode each value by a bin REPRESENTATIVE rather than the raw value — the classic Han & Kamber "smoothing by bin means / bin medians / bin
+boundaries" noise-reduction step. This keeps the feature on its original scale (unlike `sklearn.KBinsDiscretizer`, which returns the bin INDEX or a one-hot /
+kmeans-ordinal code) while collapsing within-bin noise.
 
-- ``fit_bin_smoother`` learns the bin edges + per-bin representatives on the training data (so it can be applied
-  to held-out data without leakage — the lecture's repeated "предобработка + классификация — общий пайплайн, не
-  допускать утечки" caution).
+- ``fit_bin_smoother`` learns the bin edges + per-bin representatives on the training data (so it can be applied to held-out data without leakage — the
+  lecture's repeated "предобработка + классификация — общий пайплайн, не допускать утечки" caution).
 - ``apply_bin_smoother`` maps new values through fitted edges/representatives.
 - ``bin_smooth`` is the in-sample convenience (fit + transform on the same array).
 
@@ -58,15 +56,11 @@ def fit_bin_smoother(x: np.ndarray, *, n_bins: int = 10, binning: str = "quantil
         edges = np.linspace(lo, hi, n_bins + 1) if hi > lo else np.array([lo, hi + 1.0])
     edges = np.unique(edges)  # collapse duplicate quantiles / degenerate ranges
     if len(edges) < 2:
-        # Every finite value collapsed to a single quantile/uniform edge (a constant / zero-variance
-        # column -- not an exotic corner case, a realistic one: a zero-variance feature, an all-same-
-        # category-coded numeric column, a post-filter column constant within a subset). Pre-fix this left
-        # a smoother with zero-length bin_mean/bin_median and an empty interior, which apply_bin_smoother
-        # then crashed on (np.clip(..., 0, -1) clips every index to -1, and reps[-1] on a zero-length array
-        # raises IndexError). A single degenerate
-        # bin spanning the constant value (mean == median == that value) is a more useful smoother than
-        # raising, and apply_bin_smoother's existing digitize/clip logic already handles a 1-bin smoother
-        # correctly with no further changes there.
+        # Every finite value collapsed to a single quantile/uniform edge (a constant / zero-variance column -- not an exotic corner case, a realistic one: a zero-variance
+        # feature, an all-same-category-coded numeric column, a post-filter column constant within a subset). Pre-fix this left a smoother with zero-length
+        # bin_mean/bin_median and an empty interior, which apply_bin_smoother then crashed on (np.clip(..., 0, -1) clips every index to -1, and reps[-1] on a zero-length
+        # array raises IndexError). A single degenerate bin spanning the constant value (mean == median == that value) is a more useful smoother than raising, and
+        # apply_bin_smoother's existing digitize/clip logic already handles a 1-bin smoother correctly with no further changes there.
         v = float(edges[0])
         return {
             "edges": np.array([v, v]), "interior": np.array([], dtype=np.float64),

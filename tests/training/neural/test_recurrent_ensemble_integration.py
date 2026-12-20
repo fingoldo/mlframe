@@ -1,14 +1,12 @@
 """Recurrent models must JOIN the score_ensemble blend, not silently bypass it.
 
-Pre-fix flow: ``_train_one_target`` ran ``score_ensemble`` for each target with the booster member list; then
-``train_recurrent_models`` ran AFTER the per-target loop and just appended raw model objects to
-``ctx.models[type][target]``. ``score_ensemble`` had already returned, so the recurrent member's predictions
-never participated in the blend - the recurrent model was effectively dead weight from the ensemble's perspective.
+Pre-fix flow: ``_train_one_target`` ran ``score_ensemble`` for each target with the booster member list; then ``train_recurrent_models`` ran AFTER the
+per-target loop and just appended raw model objects to ``ctx.models[type][target]``. ``score_ensemble`` had already returned, so the recurrent member's
+predictions never participated in the blend - the recurrent model was effectively dead weight from the ensemble's perspective.
 
-Post-fix flow: ``_phase_recurrent.train_recurrent_models`` computes val/test/train preds for each fitted
-recurrent model, wraps each in a member-entry compatible with ``score_ensemble``, appends it to
-``ctx.models[type][target]``, then ``_rerun_ensemble_with_recurrent`` calls back into ``score_ensemble`` with the
-augmented member list. ``ctx.metadata['recurrent_ensemble_integration']`` records the rerun for observability.
+Post-fix flow: ``_phase_recurrent.train_recurrent_models`` computes val/test/train preds for each fitted recurrent model, wraps each in a member-entry
+compatible with ``score_ensemble``, appends it to ``ctx.models[type][target]``, then ``_rerun_ensemble_with_recurrent`` calls back into ``score_ensemble`` with
+the augmented member list. ``ctx.metadata['recurrent_ensemble_integration']`` records the rerun for observability.
 """
 
 from __future__ import annotations
@@ -28,9 +26,8 @@ pytest.importorskip("lightning")  # the recurrent (LSTM) training path needs it;
 
 pytestmark = [pytest.mark.requires_torch, pytest.mark.requires_cb, pytest.mark.uses_torch]
 
-# This module's contract is narrowly about recurrent_ensemble_integration metadata wiring, not model
-# quality or any of these reporting/diagnostic passes -- disabling them cut this file's wall time from
-# ~250s to a fraction of that (baseline diagnostics, dummy baselines, conformal intervals, and the
+# This module's contract is narrowly about recurrent_ensemble_integration metadata wiring, not model quality or any of these reporting/diagnostic passes --
+# disabling them cut this file's wall time from ~250s to a fraction of that (baseline diagnostics, dummy baselines, conformal intervals, and the
 # target-distribution analyzer are all real per-target work on top of the tiny CB+LSTM fit itself).
 _FAST_SUITE_KWARGS = dict(
     baseline_diagnostics_config=BaselineDiagnosticsConfig(enabled=False),
@@ -95,9 +92,8 @@ def test_recurrent_member_joins_ensemble_after_integration(tmp_path):
     )
 
     assert trained is not None
-    # The integration bookkeeping is the contract this test enforces. It is populated by
-    # _rerun_ensemble_with_recurrent only when (a) a prior ensemble existed for this target AND (b) at least
-    # one recurrent member was fit successfully AND (c) the rebuild call did not raise.
+    # The integration bookkeeping is the contract this test enforces. It is populated by _rerun_ensemble_with_recurrent only when (a) a prior ensemble existed for
+    # this target AND (b) at least one recurrent member was fit successfully AND (c) the rebuild call did not raise.
     rec_meta = (metadata or {}).get("recurrent_ensemble_integration") or {}
     assert rec_meta, (
         "recurrent_ensemble_integration metadata missing; either the rerun never fired or train_recurrent_models "
@@ -123,9 +119,8 @@ def test_recurrent_member_joins_ensemble_after_integration(tmp_path):
 
 
 def test_recurrent_skipped_gracefully_when_predict_fails(monkeypatch, tmp_path):
-    """Defensive contract: if the recurrent member's predict() emits NaN on a split, the helper drops that
-    member from the ensemble rebuild rather than poisoning the blend. This pins the ``np.all(np.isfinite())``
-    guard inside ``_safe_predict_recurrent`` so a future refactor cannot regress to silently-NaN preds."""
+    """Defensive contract: if the recurrent member's predict() emits NaN on a split, the helper drops that member from the ensemble rebuild rather than poisoning the
+    blend. This pins the ``np.all(np.isfinite())`` guard inside ``_safe_predict_recurrent`` so a future refactor cannot regress to silently-NaN preds."""
     pytest.importorskip("torch")
     pytest.importorskip("catboost")
 
@@ -135,8 +130,7 @@ def test_recurrent_skipped_gracefully_when_predict_fails(monkeypatch, tmp_path):
     real_predict = _pr._safe_predict_recurrent
 
     def _nan_predict(*, model, sequences, features, is_classification, **_extra):
-        # **_extra absorbs newly-added kwargs (ctx, split) so this patch keeps
-        # working when the production helper grows signature parameters.
+        # **_extra absorbs newly-added kwargs (ctx, split) so this patch keeps working when the production helper grows signature parameters.
         """Nan predict."""
         return None  # mimic predict-failure path
 
@@ -162,9 +156,8 @@ def test_recurrent_skipped_gracefully_when_predict_fails(monkeypatch, tmp_path):
         **_FAST_SUITE_KWARGS,
     )
 
-    # When predict is forced to None on every split, the helper appends the raw model (legacy path) but does
-    # NOT register the member under recurrent_ensemble_integration; the rerun is skipped because there are no
-    # SimpleNamespace member entries to augment with.
+    # When predict is forced to None on every split, the helper appends the raw model (legacy path) but does NOT register the member under
+    # recurrent_ensemble_integration; the rerun is skipped because there are no SimpleNamespace member entries to augment with.
     rec_meta = (metadata or {}).get("recurrent_ensemble_integration") or {}
     # If rec_meta is populated, every recorded entry must NOT claim an LSTM member (since predict failed).
     for by_name in rec_meta.values():

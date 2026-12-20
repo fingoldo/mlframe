@@ -1,8 +1,7 @@
 """Ordered target encoding with rows that have no label: they are encoded, but feed nothing forward.
 
-The oracle is the definition written as a plain loop: in causal order, a row's encoding is its category's sum and count
-of strictly earlier LABELLED rows, smoothed toward the prior (the labelled mean, or the expanding labelled mean of
-strictly earlier rows, falling back to 0.0 when there is none).
+The oracle is the definition written as a plain loop: in causal order, a row's encoding is its category's sum and count of strictly earlier LABELLED rows,
+smoothed toward the prior (the labelled mean, or the expanding labelled mean of strictly earlier rows, falling back to 0.0 when there is none).
 """
 
 from __future__ import annotations

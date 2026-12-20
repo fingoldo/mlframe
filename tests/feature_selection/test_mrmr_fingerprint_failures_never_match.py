@@ -1,9 +1,8 @@
 """A fingerprint the code could not fully compute must never match another one.
 
-MRMR skips a fit when the frame's fingerprint matches a cached one. When a column's cell sample could not be read, the
-sample fell back to an empty tuple, so two frames of the same shape that differ only in that column shared a
-fingerprint; an ndarray parameter whose content hash failed fell back to repr(), which numpy summarises. Both now give
-a never-matching token: the cache misses instead of hitting wrongly.
+MRMR skips a fit when the frame's fingerprint matches a cached one. When a column's cell sample could not be read, the sample fell back to an empty tuple, so
+two frames of the same shape that differ only in that column shared a fingerprint; an ndarray parameter whose content hash failed fell back to repr(), which
+numpy summarises. Both now give a never-matching token: the cache misses instead of hitting wrongly.
 """
 
 from __future__ import annotations

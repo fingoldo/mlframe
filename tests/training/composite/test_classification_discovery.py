@@ -23,18 +23,16 @@ def _dominant_feature_data(n: int = 3000, seed: int = 0, n_noise: int = 6):
 
 
 def _tiny_capacity_inner(seed: int = 0):
-    """Capacity-constrained booster: few trees/leaves, so it cannot cheaply
-    approximate a steep continuous linear ramp the way a linear margin can --
-    see test_biz_val_classification_discovery.py for the measured OOS effect."""
+    """Capacity-constrained booster: few trees/leaves, so it cannot cheaply approximate a steep continuous linear ramp the way a linear margin can -- see
+    test_biz_val_classification_discovery.py for the measured OOS effect."""
     from lightgbm import LGBMClassifier
 
     return LGBMClassifier(n_estimators=25, num_leaves=7, learning_rate=0.1, random_state=seed, verbose=-1, n_jobs=1, min_child_samples=15)
 
 
 def _steep_ramp_data(n: int = 1200, seed: int = 0, n_noise: int = 18):
-    """Steep single-feature logit + many noise columns; n=1200 measured (10/10
-    seeds) to give the stage-2 paired CV + honest holdout enough rows to
-    reliably accept the composite anchor (see test_biz_val_classification_discovery.py)."""
+    """Steep single-feature logit + many noise columns; n=1200 measured (10/10 seeds) to give the stage-2 paired CV + honest holdout enough rows to reliably accept the
+    composite anchor (see test_biz_val_classification_discovery.py)."""
     rng = np.random.default_rng(seed)
     X = rng.normal(0, 1, (n, 1 + n_noise))
     logit = 8.0 * X[:, 0]

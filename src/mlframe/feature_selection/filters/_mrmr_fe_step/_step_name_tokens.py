@@ -6,9 +6,8 @@ lowercase letter plus optional digits, which matches the ``a`` / ``b`` / ``x12``
 nothing at all in ``mul(log(revenue),sin(customer_age))``. On any real frame the coverage sets came back empty, the prunes short-circuited,
 and the documented protection silently did not exist.
 
-The step already knows the answer exactly: ``prospective_additions`` is keyed by the ``(i, j)`` operand indices the candidate was built from,
-and engineered operands carry their own ``src_names``, so the provenance resolves by walking that chain to the raw columns rather than by
-guessing at the name.
+The step already knows the answer exactly: ``prospective_additions`` is keyed by the ``(i, j)`` operand indices the candidate was built from, and engineered
+operands carry their own ``src_names``, so the provenance resolves by walking that chain to the raw columns rather than by guessing at the name.
 """
 
 from __future__ import annotations

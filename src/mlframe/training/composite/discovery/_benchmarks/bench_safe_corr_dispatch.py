@@ -1,25 +1,18 @@
 """Wall-time bench: numpy vs numba ``|corr(y, X[:, j])|`` over all columns (y: 50k, X: 50k x 200).
 
-``_safe_abs_corr_all`` computes the per-column absolute Pearson correlation of every
-feature column against ``y`` in the forbidden-base leakage filter (``_filter.py``). The
-numpy reference centres the whole ``X`` (an (n, F) temporary), folds the per-column
-variance with an einsum and takes one ``X_dev.T @ y_dev`` matmul. The numba kernel
-(``_corr_numba._abs_corr_all_kernel``) walks each column in ``prange`` register loops
-against the pre-centred ``y`` with NO (n, F) centred temporary, and is numerically
-equivalent to the reference within ~1e-9 (bit-identical wherever the near-1 leak
-decision is sensitive -- borderline columns re-decided exactly; see the dispatcher
-docstring + the ``test_corr_numba_bit_identity`` regression test).
+``_safe_abs_corr_all`` computes the per-column absolute Pearson correlation of every feature column against ``y`` in the forbidden-base leakage filter
+(``_filter.py``). The numpy reference centres the whole ``X`` (an (n, F) temporary), folds the per-column variance with an einsum and takes one ``X_dev.T @
+y_dev`` matmul. The numba kernel (``_corr_numba._abs_corr_all_kernel``) walks each column in ``prange`` register loops against the pre-centred ``y`` with NO (n,
+F) centred temporary, and is numerically equivalent to the reference within ~1e-9 (bit-identical wherever the near-1 leak decision is sensitive -- borderline
+columns re-decided exactly; see the dispatcher docstring + the ``test_corr_numba_bit_identity`` regression test).
 
-This bench warms the kernel once, then times both paths on a (50_000, 200) matrix at
-the dispatcher's production shape (n >= 20k AND F >= 64 -> the kernel is the default),
-repeated several times (min-of-reps reported to suppress scheduler noise). It also
-asserts the two outputs agree to ~1e-9 so a future "just rewrite the kernel" cannot
-silently diverge.
+This bench warms the kernel once, then times both paths on a (50_000, 200) matrix at the dispatcher's production shape (n >= 20k AND F >= 64 -> the kernel is
+the default), repeated several times (min-of-reps reported to suppress scheduler noise). It also asserts the two outputs agree to ~1e-9 so a future "just
+rewrite the kernel" cannot silently diverge.
 
 MEASURED (this Windows host, py3.14, n=50_000 F=200, warm, min-of-reps): see the printed
-numbers / the JSON written under ``_results/``. On a contended host the parallel
-kernel's win can be marginal -- the dispatcher stays gated (n >= 20k AND F >= 64) so it
-only engages where it amortises, and the bench records the host's actual numbers.
+numbers / the JSON written under ``_results/``. On a contended host the parallel kernel's win can be marginal -- the dispatcher stays gated (n >= 20k AND F
+>= 64) so it only engages where it amortises, and the bench records the host's actual numbers.
 
 Usage::
 

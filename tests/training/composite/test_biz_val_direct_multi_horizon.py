@@ -1,11 +1,9 @@
 """biz_value test for ``training.composite.DirectMultiHorizonEnsemble``.
 
-The win: a recursive one-step-ahead forecaster, applied H times to generate a multi-horizon forecast, feeds
-each step's own PREDICTED value back in as the next step's lag feature. If the underlying lag-to-lag model
-has any attenuation bias (a realistic effect of engineered lag features carrying measurement noise -- classic
-regression-dilution bias), that bias compounds multiplicatively across H recursive applications. A
-``DirectMultiHorizonEnsemble`` instead fits one model per horizon step directly from the SAME origin-time
-features every time -- no feedback loop, so the per-horizon error is a one-shot estimation error, not a
+The win: a recursive one-step-ahead forecaster, applied H times to generate a multi-horizon forecast, feeds each step's own PREDICTED value back in as the next
+step's lag feature. If the underlying lag-to-lag model has any attenuation bias (a realistic effect of engineered lag features carrying measurement noise --
+classic regression-dilution bias), that bias compounds multiplicatively across H recursive applications. A ``DirectMultiHorizonEnsemble`` instead fits one model
+per horizon step directly from the SAME origin-time features every time -- no feedback loop, so the per-horizon error is a one-shot estimation error, not a
 compounded one. Pooled RMSE across all horizons should be materially lower for the direct strategy.
 """
 
@@ -85,12 +83,10 @@ def test_direct_multi_horizon_grouped_blocks_multi_output():
 
 
 class _AutoTaskLasso(BaseEstimator, RegressorMixin):
-    """``Lasso`` for a single-column block, ``MultiTaskLasso`` for a multi-column block. ``MultiTaskLasso``
-    forces the SAME sparse feature-support across every column of the block (an L2,1 joint penalty) --
-    a block whose columns genuinely share the same relevant features benefits from that joint shrinkage
-    (less variance than fitting each column's ``Lasso`` separately); a block that blends columns driven by
-    DIFFERENT feature subsets forces the joint support to compromise, incorrectly zeroing out features that
-    only matter for some of the block's columns (underfit for every regime the block spans)."""
+    """``Lasso`` for a single-column block, ``MultiTaskLasso`` for a multi-column block. ``MultiTaskLasso`` forces the SAME sparse feature-support across every column
+    of the block (an L2,1 joint penalty) -- a block whose columns genuinely share the same relevant features benefits from that joint shrinkage (less variance than
+    fitting each column's ``Lasso`` separately); a block that blends columns driven by DIFFERENT feature subsets forces the joint support to compromise, incorrectly
+    zeroing out features that only matter for some of the block's columns (underfit for every regime the block spans)."""
 
     def __init__(self, alpha: float = 0.3) -> None:
         self.alpha = alpha
@@ -107,10 +103,9 @@ class _AutoTaskLasso(BaseEstimator, RegressorMixin):
 
 
 def _make_regime_horizon_dataset(n: int, n_regimes: int, steps_per_regime: int, p_per_regime: int, n_irrelevant: int, seed: int, noise: float):
-    """Horizon made of ``n_regimes`` genuinely distinct linear regimes, each lasting ``steps_per_regime``
-    steps and driven by its OWN disjoint subset of ``p_per_regime`` features (plus shared irrelevant
-    features every regime ignores). Every column within one regime shares the exact same relevant features
-    -- the true block boundary a joint (multi-task) model should discover."""
+    """Horizon made of ``n_regimes`` genuinely distinct linear regimes, each lasting ``steps_per_regime`` steps and driven by its OWN disjoint subset of
+    ``p_per_regime`` features (plus shared irrelevant features every regime ignores). Every column within one regime shares the exact same relevant features -- the
+    true block boundary a joint (multi-task) model should discover."""
     rng = np.random.default_rng(seed)
     horizon = n_regimes * steps_per_regime
     p = n_regimes * p_per_regime + n_irrelevant

@@ -6,8 +6,7 @@ Targets:
 - mlframe.training.preprocessing.save_split_artifacts
 
 NOTE: the audit listed save_split_artifacts as being in training/io.py and using numpy.save,
-but the real implementation is in training/preprocessing.py and uses parquet via
-save_series_or_df(). Tests target the real behavior.
+but the real implementation is in training/preprocessing.py and uses parquet via save_series_or_df(). Tests target the real behavior.
 """
 
 from __future__ import annotations
@@ -39,8 +38,7 @@ def _load_metadata(metadata_dir: Path) -> dict:
 
 
 def test_validate_requires_trusted_root(tmp_path):
-    # Path content doesn't matter -- the function rejects on trusted_root=None
-    # before any filesystem touch.
+    # Path content doesn't matter -- the function rejects on trusted_root=None before any filesystem touch.
     """Validate requires trusted root."""
     candidate = str(tmp_path / "anything.joblib")
     with pytest.raises(ValueError, match="trusted_root is required"):
@@ -118,8 +116,7 @@ def test_load_metadata_missing_file_raises(tmp_path):
 
 
 def test_validate_cross_drive_rejected(monkeypatch, tmp_path):
-    # commonpath raises ValueError across drives on Windows; simulate that failure on any OS so the
-    # wrapping into "not inside trusted_root" is exercised everywhere.
+    # commonpath raises ValueError across drives on Windows; simulate that failure on any OS so the wrapping into "not inside trusted_root" is exercised everywhere.
     """Validate cross drive rejected."""
 
     def _cross_drive(_paths):
@@ -212,10 +209,8 @@ def test_finalize_no_save_when_no_dirs():
 
 
 def test_finalize_bubbles_ioerror(tmp_path, monkeypatch):
-    # 2026-04-29: format switched joblib -> pickle + zstd via
-    # atomic_write_bytes(metadata_file, _writer). Monkeypatch the new
-    # write entry point. _finalize_and_save_metadata catches
-    # (OSError, IOError) and re-raises after logging.
+    # 2026-04-29: format switched joblib -> pickle + zstd via atomic_write_bytes(metadata_file, _writer). Monkeypatch the new write entry point.
+    # _finalize_and_save_metadata catches (OSError, IOError) and re-raises after logging.
     """Finalize bubbles ioerror."""
     bad_dir = tmp_path / "bad"
     bad_dir.mkdir()

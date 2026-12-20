@@ -1,9 +1,8 @@
 """A bounded, thread-safe LRU whose entries are tied to a feature matrix by weak reference.
 
-The per-fold caches of the shared-fold fitters (the LightGBM dataset and the ridge factorisation) key an entry on the
-matrix's ``id`` plus the fold rows. An ``id`` is reused once its matrix is freed, so each entry also holds a weak
-reference to the matrix and hits only while that exact object is alive. One implementation, so the two caches cannot
-drift in how they drop dead entries or bound themselves.
+The per-fold caches of the shared-fold fitters (the LightGBM dataset and the ridge factorisation) key an entry on the matrix's ``id`` plus the fold rows. An
+``id`` is reused once its matrix is freed, so each entry also holds a weak reference to the matrix and hits only while that exact object is alive. One
+implementation, so the two caches cannot drift in how they drop dead entries or bound themselves.
 """
 
 from __future__ import annotations

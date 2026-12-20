@@ -1,10 +1,8 @@
 """DCD anchor->aggregate swap machinery (carved from ``_dynamic_cluster_discovery.py``).
 
-Holds the K-fold OOF method bake-off (``_select_swap_method_auto``), the swap-acceptance gate
-(``evaluate_swap_candidate``), and ``commit_swap`` which threads the engineered-recipes host dict.
-The aggregate / info-theory / recipe helpers are lazy-imported in-body as in the original;
-``_binarize_aggregate`` comes from the metrics sibling and ``SwapDecision`` is lazy-imported from
-the parent inside ``evaluate_swap_candidate`` to avoid an import cycle.
+Holds the K-fold OOF method bake-off (``_select_swap_method_auto``), the swap-acceptance gate (``evaluate_swap_candidate``), and ``commit_swap`` which threads
+the engineered-recipes host dict. The aggregate / info-theory / recipe helpers are lazy-imported in-body as in the original; ``_binarize_aggregate`` comes from
+the metrics sibling and ``SwapDecision`` is lazy-imported from the parent inside ``evaluate_swap_candidate`` to avoid an import cycle.
 """
 
 from __future__ import annotations
@@ -30,8 +28,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-# combiner shapes to pick from. The original 3 cover homogeneous linear
-# averaging; the 4 additions extend the menu with:
+# combiner shapes to pick from. The original 3 cover homogeneous linear averaging; the 4 additions extend the menu with:
 #   - ``pca_pc2``: secondary principal component (correlated multi-latent
 #     clusters where PC1 leaves shared structure on the table)
 #   - ``median_z``: row-robust to outlier members
@@ -51,17 +48,15 @@ def _select_swap_method_auto(
     member_names: tuple,
     n_folds: int = 5,
 ) -> tuple:
-    """K-fold OOF MI bake-off over the three linear-combiner methods.
+    """K-fold OOF MI bake-off over the ``_AUTO_METHOD_CANDIDATES`` combiner methods.
 
     For each method in ``_AUTO_METHOD_CANDIDATES``:
       1. Split rows into ``n_folds`` folds (deterministic by hash of member_names).
-      2. For each fold: derive weights on the train rows of Z, project the
-         held-out rows to a scalar aggregate, bin via the quantization recipe.
+      2. For each fold: derive weights on the train rows of Z, project the held-out rows to a scalar aggregate, bin via the quantization recipe.
       3. Compute MI(aggregate_oof; y_held_out) on the held-out rows.
       4. Mean the per-fold MIs.
-    Returns ``(winner_method, scores_dict)`` where ``scores_dict`` maps every
-    method to its mean OOF MI. Caches under ``state._auto_method_cache`` keyed
-    by ``member_names`` for cheap re-evaluation.
+    Returns ``(winner_method, scores_dict)`` where ``scores_dict`` maps every method to its mean OOF MI. Caches under ``state._auto_method_cache`` keyed by
+    ``member_names`` for cheap re-evaluation.
     """
     from .._cluster_aggregate import _derive_weights
     # Cache lookup - same cluster, same bake-off result.
@@ -91,13 +86,11 @@ def _select_swap_method_auto(
 
     n_samples = Z.shape[0]
     n_folds_eff = max(2, min(int(n_folds), n_samples))
-    # Deterministic shuffle seeded by member_names so repeat runs are stable. ``hash()`` on a tuple
-    # of NAME STRINGS is NOT stable across processes -- Python randomises string hashing per-process
-    # by default (``PYTHONHASHSEED``), so the pre-fix ``hash(cache_key)`` seed (and therefore the
-    # fold split, and therefore which combiner method wins the OOF bake-off) silently differed run
-    # to run despite the docstring's "repeat runs are stable" claim (same bug class already fixed
-    # elsewhere in this package, e.g. ``_fe_cmi_redundancy_gate.py``'s ``zlib.crc32`` salts). Use a
-    # CRC32 of the encoded member names instead -- deterministic across processes/platforms.
+    # Deterministic shuffle seeded by member_names so repeat runs are stable. ``hash()`` on a tuple of NAME STRINGS is NOT stable across processes -- Python
+    # randomises string hashing per-process by default (``PYTHONHASHSEED``), so the pre-fix ``hash(cache_key)`` seed (and therefore the fold split, and therefore
+    # which combiner method wins the OOF bake-off) silently differed run to run despite the docstring's "repeat runs are stable" claim (same bug class already fixed
+    # elsewhere in this package, e.g. ``_fe_cmi_redundancy_gate.py``'s ``zlib.crc32`` salts). Use a CRC32 of the encoded member names instead -- deterministic across
+    # processes/platforms.
     seed_material = zlib.crc32("\x1f".join(cache_key).encode("utf-8")) & 0xFFFFFFFF
     rng = np.random.default_rng(int(seed_material))
     perm = rng.permutation(n_samples)
@@ -105,22 +98,14 @@ def _select_swap_method_auto(
     fold_sizes[: n_samples % n_folds_eff] += 1
     fold_bounds = np.concatenate([[0], np.cumsum(fold_sizes)])
 
-    # Layer 50: loop folds-outer / methods-inner with a per-fold
-    # SVD cache. Pre-fix the loop was methods-outer; 4 of the 7 candidates
-    # (``mean_inv_var``, ``pca_pc1``, ``pca_pc2``, ``factor_score``) each
-    # re-SVD'd the SAME Z_train independently - 4x redundant SVD work per
-    # fold per cluster. Profile on p=200/n=5000/10 latents attributed
-    # 0.444s tottime / 150 calls to ``np.linalg.svd`` alone; with the cache
-    # the 4 SVDs collapse to 1 (~4x reduction on the SVD line item, ~2x
-    # reduction on the auto-bake-off cumtime). Bit-equivalent: every method
-    # consumes the SAME vt[0] / vt[1] / Zc / communalities arrays it would
-    # have computed independently; the cache just hands back the precomputed
-    # result instead of redoing it.
+    # Layer 50: loop folds-outer / methods-inner with a per-fold SVD cache. Pre-fix the loop was methods-outer; 4 of the 7 candidates (``mean_inv_var``, ``pca_pc1``,
+    # ``pca_pc2``, ``factor_score``) each re-SVD'd the SAME Z_train independently - 4x redundant SVD work per fold per cluster. Profile on p=200/n=5000/10 latents
+    # attributed 0.444s tottime / 150 calls to ``np.linalg.svd`` alone; with the cache the 4 SVDs collapse to 1 (~4x reduction on the SVD line item, ~2x reduction on
+    # the auto-bake-off cumtime). Bit-equivalent: every method consumes the SAME vt[0] / vt[1] / Zc / communalities arrays it would have computed independently; the
+    # cache just hands back the precomputed result instead of redoing it.
     scores: dict[str, list] = {m: [] for m in _AUTO_METHOD_CANDIDATES}
-    # Per-fold Z_train cache slot (reset on every new fold). The dict is
-    # reused as a sentinel: cleared at the top of each fold so methods
-    # within the fold see the same SVD; methods across folds get a fresh
-    # cache (Z_train differs by row partition).
+    # Per-fold Z_train cache slot (reset on every new fold). The dict is reused as a sentinel: cleared at the top of each fold so methods within the fold see the same
+    # SVD; methods across folds get a fresh cache (Z_train differs by row partition).
     svd_cache: dict = {}
     for f in range(n_folds_eff):
         test_idx = perm[fold_bounds[f] : fold_bounds[f + 1]]
@@ -135,11 +120,8 @@ def _select_swap_method_auto(
             try:
                 w = _derive_weights(Z_train, method, svd_cache=svd_cache)
                 if w is None:
-                    # Layer 44: non-linear / row-reduction combiners (median /
-                    # median_z / signed_max_abs / signed_l2_sum) have no weight
-                    # vector. Apply the same row-reducer the recipe will use at
-                    # replay so the K-fold MI estimate matches the production
-                    # path.
+                    # Layer 44: non-linear / row-reduction combiners (median / median_z / signed_max_abs / signed_l2_sum) have no weight vector. Apply the same row-reducer the recipe
+                    # will use at replay so the K-fold MI estimate matches the production path.
                     from .._cluster_aggregate import (
                         _apply_method_nonlinear, _NONLINEAR_METHODS,
                     )
@@ -150,15 +132,13 @@ def _select_swap_method_auto(
                     # Intentional float64: stored recipe parameters (mean/std/signs/weights) keep their f64 contract, so transforms match the persisted payload.
                     rep_test = Z_test @ np.asarray(w, dtype=np.float64)
                 rep_test = np.nan_to_num(rep_test, nan=0.0, posinf=0.0, neginf=0.0)
-                # Bin rep_test with the recipe's quantization (uses test-fold
-                # edges - cheap, fold-local).
+                # Bin rep_test with the recipe's quantization (uses test-fold edges - cheap, fold-local).
                 rep_binned = _binarize_aggregate(
                     rep_test, method=state.quantization_method,
                     n_bins=state.quantization_nbins, dtype=state.quantization_dtype,
                 )
                 y_test = y_arr[test_idx]
-                # MI(rep_binned; y_test). Use the mlframe info_theory.mi with
-                # a 2-col data block (rep_binned, y_test).
+                # MI(rep_binned; y_test). Use the mlframe info_theory.mi with a 2-col data block (rep_binned, y_test).
                 from ..info_theory import mi as _mi_func
                 _data = stack_columns([
                     rep_binned.astype(np.int64), y_test.astype(np.int64),
@@ -175,10 +155,8 @@ def _select_swap_method_auto(
                 log_throttle(logger, "dcd_swap.auto_method_fold_failed", logging.WARNING, "auto swap-method bake-off: %s failed on fold %d (%s: %s); the fold is skipped for it", method, f, type(e).__name__, e)
                 continue
 
-    # Reduce per-method per-fold lists to mean OOF MI; tie-break by candidate
-    # order (mean_z first). Bit-equivalent to the pre-Layer-50 flow: same
-    # MI values, same averaging, same tie-break - the only change was the
-    # loop nesting order to enable per-fold SVD caching.
+    # Reduce per-method per-fold lists to mean OOF MI; tie-break by candidate order (mean_z first). Bit-equivalent to the pre-Layer-50 flow: same MI values, same
+    # averaging, same tie-break - the only change was the loop nesting order to enable per-fold SVD caching.
     mean_scores = {m: (float(np.mean(v)) if v else 0.0) for m, v in scores.items()}
     winner = max(_AUTO_METHOD_CANDIDATES, key=lambda m: (mean_scores.get(m, 0.0), -_AUTO_METHOD_CANDIDATES.index(m)))
     result = (winner, mean_scores)
@@ -198,8 +176,7 @@ def evaluate_swap_candidate(
     entropy_cache: Optional[dict] = None,
     full_npermutations: int = 0,
 ) -> SwapDecision:
-    """Decide whether (and how) to swap ``anchor`` for a better cluster
-    representative.
+    """Decide whether (and how) to swap ``anchor`` for a better cluster representative.
 
     Returns a SwapDecision with ``accept=False`` if either:
       - the cluster is below ``min_cluster_size`` members
@@ -210,25 +187,17 @@ def evaluate_swap_candidate(
 
     Layer 45: three exclusive branches are evaluated:
 
-      A. No swap — anchor's CMI already dominates the cluster; ``branch="none"``.
-      B. Member swap — a cluster member's CMI dominates the anchor's AND
-         the candidate aggregate's. The anchor index in ``selected_vars`` is
-         simply replaced by the member index (no new aggregate column);
-         ``branch="member"``.
+      A. No swap — anchor's CMI already dominates the cluster; ``branch="none"``. B. Member swap — a cluster member's CMI dominates the anchor's AND
+         the candidate aggregate's. The anchor index in ``selected_vars`` is simply replaced by the member index (no new aggregate column); ``branch="member"``.
       C. Aggregate swap — the aggregate's CMI dominates both the anchor's
          and every member's. Existing behaviour; ``branch="aggregate"``.
 
-    The branch with the highest CMI wins (tie-break order: aggregate >
-    member > none, because aggregate already passed the explicit
-    permutation null when present). Both the aggregate AND the member
-    branch run the permutation null when one is requested (B > 0). A follow-up closed the member-branch side door that
-    previously bypassed it. The null's draw count is sourced from
-    ``state.swap_npermutations`` (NOT the screening-confidence
-    ``full_npermutations``, which only acts as the on/off switch); see the
-    ``swap_npermutations`` field comment for why decoupling is mandatory.
+    The branch with the highest CMI wins (tie-break order: aggregate > member > none, because aggregate already passed the explicit permutation null when present).
+    Both the aggregate AND the member branch run the permutation null when one is requested (B > 0). A follow-up closed the member-branch side door that previously
+    bypassed it. The null's draw count is sourced from ``state.swap_npermutations`` (NOT the screening-confidence ``full_npermutations``, which only acts as the
+    on/off switch); see the ``swap_npermutations`` field comment for why decoupling is mandatory.
 
-    No mutation occurs until ``commit_swap`` is called with the returned
-    decision (Critic1/B-2 pre-confirmation guarantee).
+    No mutation occurs until ``commit_swap`` is called with the returned decision (Critic1/B-2 pre-confirmation guarantee).
     """
     st = _SimpleNamespace()  # long-lived locals of this function (see the stage helpers in ``_dcd_swap_stages``)
     st.rep_relevance = None
@@ -326,11 +295,9 @@ def _evaluate_swap_cand_upper_tail_shuffled_rep(B, state, anchor, target, S_minu
             state._perm_seed = int(getattr(state, "_perm_seed", 0)) + B + 1
             target_arr = np.asarray(target, dtype=np.int64)
             n_exceed = 0
-            # Hoist permutation-invariant H(Z) + H(Y,Z) (only the appended rep
-            # column is shuffled, so y/z are fixed across draws). Bit-identical
-            # by construction; see _run_member_null + bench_dcd_swap_null_entropy_hoist.py.
-            # Also keeps the dense Z/YZ (or Y) CLASS LABEL arrays - not just their entropies - the
-            # batched-prange path below needs (previously discarded via ``_, _fz_a, _ = ...``).
+            # Hoist permutation-invariant H(Z) + H(Y,Z) (only the appended rep column is shuffled, so y/z are fixed across draws). Bit-identical by construction; see
+            # _run_member_null + bench_dcd_swap_null_entropy_hoist.py. Also keeps the dense Z/YZ (or Y) CLASS LABEL arrays - not just their entropies - the batched-prange
+            # path below needs (previously discarded via ``_, _fz_a, _ = ...``).
             _h_z_a = -1.0
             _h_yz_a = -1.0
             _h_x_a = -1.0
@@ -355,22 +322,17 @@ def _evaluate_swap_cand_upper_tail_shuffled_rep(B, state, anchor, target, S_minu
                 _y_classes_a, _fy_a, _y_nclasses_a = _merge_a(data_with_rep, np.sort(target_arr), None, np.asarray(nbins_with_rep, dtype=np.int64))
                 _h_y_a = float(_entropy_a(_fy_a))
 
-            # BATCHED: the MEMBER branch's null (``_run_member_null`` ->
-            # ``_dcd_swap_null.run_member_null``) was already parallelised via ``prange`` over B
-            # pre-generated shuffles against precomputed Z/YZ class labelings; this AGGREGATE branch
-            # ran the equivalent B-loop serially, one ``conditional_mi``/``mi`` call per draw, because it
-            # discarded the class arrays those kernels need (see the hoist above). Reuse the SAME
-            # ``_dcd_swap_null`` kernels here instead of writing a new one. Tiny B keeps the exact serial
-            # mutate-free loop (prange spawn not worth it below ``_PARALLEL_MIN_B``, mirrors the member path).
+            # BATCHED: the MEMBER branch's null (``_run_member_null`` -> ``_dcd_swap_null.run_member_null``) was already parallelised via ``prange`` over B pre-generated
+            # shuffles against precomputed Z/YZ class labelings; this AGGREGATE branch ran the equivalent B-loop serially, one ``conditional_mi``/``mi`` call per draw,
+            # because it discarded the class arrays those kernels need (see the hoist above). Reuse the SAME ``_dcd_swap_null`` kernels here instead of writing a new one.
+            # Tiny B keeps the exact serial mutate-free loop (prange spawn not worth it below ``_PARALLEL_MIN_B``, mirrors the member path).
             from mlframe.feature_selection.filters._dynamic_cluster_discovery._dcd_swap_null import _PARALLEL_MIN_B, _member_null_cmi_prange, _member_null_mi_prange
             if B >= _PARALLEL_MIN_B:
-                # Pre-generate all B shuffles of the rep column SERIALLY with the SAME rng sequence the
-                # (still-present, tiny-B) serial path below uses - bit-identical permutation multiset -
-                # then ``prange`` the per-draw (C)MI over a thread-local shuffled column. No frame copy: Y/Z
-                # are read read-only from ``data_with_rep`` (already built once above), only the shuffled
-                # rep column is passed directly into the kernel.
-                # the draws are Fisher-Yates shuffles on every core from per-draw seeds taken from ``rng`` (as the member null's: 199 sequential host shuffles of 500000 rows were 2.2 s, and the int64 matrix of
-                # them 800 MB), as int64 rows; a shuffle is a uniform permutation whichever generator draws it, so the p-value is the same valid permutation null
+                # Pre-generate all B shuffles of the rep column (per-draw seeds from ``rng``; the tiny-B serial path below keeps the legacy draws, so the null is the same in
+                # distribution, not draw for draw), then ``prange`` the per-draw (C)MI over a thread-local shuffled column. No frame copy: Y/Z are read read-only from
+                # ``data_with_rep`` (already built once above), only the shuffled rep column is passed directly into the kernel. the draws are Fisher-Yates shuffles on every core
+                # from per-draw seeds taken from ``rng`` (as the member null's: 199 sequential host shuffles of 500000 rows were 2.2 s, and the int64 matrix of them 800 MB), as
+                # int64 rows; a shuffle is a uniform permutation whichever generator draws it, so the p-value is the same valid permutation null
                 from mlframe.feature_selection.filters._dynamic_cluster_discovery._dcd_swap_null import (
                     GROUPED_MIN_CELLS,
                     _grouped_exceed_count,
@@ -441,14 +403,10 @@ def _evaluate_swap_cand_upper_tail_shuffled_rep(B, state, anchor, target, S_minu
 
 def _commit_member_swap(state: DCDState, anchor: int, decision: SwapDecision, new_idx: int, selected_vars: list, predictors_log: Optional[list]) -> int:
     """Member-swap branch of ``commit_swap``: re-seat the cluster under the chosen member (no new column) and log it; returns the member index."""
-    # Layer 45: member-swap branch. The decision points at an
-    # existing factors_data column (a cluster member), not a new aggregate.
-    # No matrix extension, no recipe, no pool_pruned_mask resize. We
-    # simply unprune the chosen member (discover_cluster_members had
-    # pruned every member when it grew the cluster), replace the anchor
-    # index in selected_vars, and reseat the cluster bookkeeping under
-    # the member as the new anchor. The rest of the pipeline - bin counts,
-    # transform replay, support_ resolution - already trusts the column.
+    # Layer 45: member-swap branch. The decision points at an existing factors_data column (a cluster member), not a new aggregate. No matrix extension, no recipe, no
+    # pool_pruned_mask resize. We simply unprune the chosen member (discover_cluster_members had pruned every member when it grew the cluster), replace the anchor
+    # index in selected_vars, and reseat the cluster bookkeeping under the member as the new anchor. The rest of the pipeline - bin counts, transform replay, support_
+    # resolution - already trusts the column.
     member_idx = new_idx
     # Replace anchor in selected_vars with the chosen member.
     try:
@@ -456,25 +414,21 @@ def _commit_member_swap(state: DCDState, anchor: int, decision: SwapDecision, ne
         selected_vars[pos] = member_idx
     except ValueError:
         selected_vars.append(member_idx)
-    # Move cluster ownership to the new anchor; drop the chosen
-    # member from its own membership set (it IS the anchor now).
+    # Move cluster ownership to the new anchor; drop the chosen member from its own membership set (it IS the anchor now).
     cluster_members = state.cluster_anchors.pop(int(anchor), set())
     new_member_set = {int(m) for m in cluster_members if int(m) != member_idx}
-    # Add old anchor as a member of the new cluster (it's still
-    # SU-redundant with the new anchor and should stay pruned).
+    # Add old anchor as a member of the new cluster (it's still SU-redundant with the new anchor and should stay pruned).
     new_member_set.add(int(anchor))
     state.cluster_anchors[member_idx] = new_member_set
     for m in new_member_set:
         state.member_to_anchor[int(m)] = member_idx
-    # Mark old anchor as pruned (it's now a member); unprune the new
-    # anchor (it must be eligible for downstream confirm/select).
+    # Mark old anchor as pruned (it's now a member); unprune the new anchor (it must be eligible for downstream confirm/select).
     assert state.pool_pruned_mask is not None, "DCD swap application requires a populated DCDState.pool_pruned_mask"
     if int(anchor) < state.pool_pruned_mask.shape[0]:
         state.pool_pruned_mask[int(anchor)] = True
     if 0 <= member_idx < state.pool_pruned_mask.shape[0]:
         state.pool_pruned_mask[member_idx] = False
-    # Remove the new anchor from member_to_anchor since it is itself
-    # the anchor now (anchors aren't tracked there).
+    # Remove the new anchor from member_to_anchor since it is itself the anchor now (anchors aren't tracked there).
     state.member_to_anchor.pop(member_idx, None)
     if predictors_log is not None:
         predictors_log.append(
@@ -504,14 +458,10 @@ def _commit_member_swap(state: DCDState, anchor: int, decision: SwapDecision, ne
 
 def _register_engineered_recipe(state: DCDState, decision: SwapDecision, engineered_recipes: dict) -> None:
     """Upgrade the swap ``recipe_obj`` to a frozen ``cluster_aggregate`` EngineeredRecipe (with fit-time bin edges) and store it in ``engineered_recipes``."""
-    # Layer 43 (PART A): when an ``engineered_recipes`` dict is
-    # supplied (host MRMR's name->EngineeredRecipe map), upgrade the swap
-    # ``recipe_obj`` (a plain dict carrying method/members/mean/std/signs/
-    # weights) to a frozen ``EngineeredRecipe`` of kind ``cluster_aggregate``
-    # so the ``_mrmr_fit_impl`` remap routes it into ``self._engineered_recipes_``
-    # and ``get_feature_names_out`` / ``transform`` replay the PC1 aggregate
-    # column. Pre-fix this stored a raw dict and the remap dropped the
-    # aggregate from ``support_``/output silently.
+    # Layer 43 (PART A): when an ``engineered_recipes`` dict is supplied (host MRMR's name->EngineeredRecipe map), upgrade the swap ``recipe_obj`` (a plain dict
+    # carrying method/members/mean/std/signs/ weights) to a frozen ``EngineeredRecipe`` of kind ``cluster_aggregate`` so the ``_mrmr_fit_impl`` remap routes it into
+    # ``self._engineered_recipes_`` and ``get_feature_names_out`` / ``transform`` replay the PC1 aggregate column. Pre-fix this stored a raw dict and the remap
+    # dropped the aggregate from ``support_``/output silently.
     _recipe = decision.recipe_obj
     if isinstance(_recipe, dict):
         try:
@@ -524,8 +474,7 @@ def _register_engineered_recipe(state: DCDState, decision: SwapDecision, enginee
                 "method": str(state.quantization_method),
                 "dtype": np.dtype(state.quantization_dtype).str,
             }
-            # Persist fit-time bin edges so ``_apply_cluster_aggregate``
-            # uses identical edges at transform-time (no re-quantile drift).
+            # Persist fit-time bin edges so ``_apply_cluster_aggregate`` uses identical edges at transform-time (no re-quantile drift).
             _bin = np.asarray(decision.binned_rep)
             if _bin.size > 0:
                 # Edges follow the SAME rule/bin count as ``_binarize_aggregate`` used for ``decision.binned_rep`` (method-aware; quantile ties collapse the
@@ -534,10 +483,8 @@ def _register_engineered_recipe(state: DCDState, decision: SwapDecision, enginee
                 # Derive edges from the continuous rep consistent with the fit-time binning.
                 try:
                     if decision.rep_continuous is not None:
-                        # evaluate_swap_candidate already built the standardized + sign-aligned
-                        # aggregate (Z / rep_continuous) that these edges must match - reuse it
-                        # directly instead of re-deriving M/Z from X_raw + the recipe's stored
-                        # mean/std/signs (own comment below).
+                        # evaluate_swap_candidate already built the standardized + sign-aligned aggregate (Z / rep_continuous) that these edges must match - reuse it directly instead of
+                        # re-deriving M/Z from X_raw + the recipe's stored mean/std/signs (own comment below).
                         _cont = np.nan_to_num(
                             np.asarray(decision.rep_continuous, dtype=_crit_np_dtype()),
                             copy=False, nan=0.0, posinf=0.0, neginf=0.0,
@@ -545,8 +492,7 @@ def _register_engineered_recipe(state: DCDState, decision: SwapDecision, enginee
                         _edges = _aggregate_fit_edges(_cont, method=str(state.quantization_method), n_bins=_req_bins)
                         _quant["edges"] = _edges.tolist()
                     elif state.X_raw_ref is not None and hasattr(state.X_raw_ref, "columns"):
-                        # Fallback: reconstruct the standardized + sign-aligned matrix the swap
-                        # was evaluated against. X_raw_ref + src_names are the canonical sources.
+                        # Fallback: reconstruct the standardized + sign-aligned matrix the swap was evaluated against. X_raw_ref + src_names are the canonical sources.
                         _M = state.X_raw_ref[list(_src_names)].to_numpy(
                             dtype=_crit_np_dtype(), copy=True,
                         )
@@ -560,8 +506,7 @@ def _register_engineered_recipe(state: DCDState, decision: SwapDecision, enginee
                         _Z = ((_M - _mean) / _std) * _signs
                         # Layer 44: non-linear / row-reduction methods
                         # (median / median_z / signed_max_abs / signed_l2_sum)
-                        # rebuild via the shared reducer; linear methods
-                        # stay on ``Z @ weights``.
+                        # rebuild via the shared reducer; linear methods stay on ``Z @ weights``.
                         from .._cluster_aggregate import (
                             _apply_method_nonlinear, _NONLINEAR_METHODS,
                         )
@@ -613,17 +558,14 @@ def commit_swap(
     engineered_recipes: Optional[dict] = None,
     predictors_log: Optional[list] = None,
 ) -> int:
-    """Atomic mutation of state, the host MRMR data structures, and the
-    cluster bookkeeping. ``data_ref`` is a dict containing references the
-    caller wants updated: keys ``data``, ``cols``, ``nbins`` map to the
-    np.ndarray / list / np.ndarray objects to be replaced in-place via
-    re-assignment to the SAME dict (caller reads them back).
+    """Atomic mutation of state, the host MRMR data structures, and the cluster bookkeeping. ``data_ref`` is a dict containing references the caller wants updated:
+    keys ``data``, ``cols``, ``nbins`` map to the np.ndarray / list / np.ndarray objects to be replaced in-place via re-assignment to the SAME dict (caller reads
+    them back).
     """
     if not decision.accept:
         return -1
     new_idx = int(decision.new_col_idx)
-    # SwapDecision.branch always exists (default
-    # "none"), never absent - the getattr default was unreachable defensive code.
+    # SwapDecision.branch always exists (default "none"), never absent - the getattr default was unreachable defensive code.
     is_member_swap = decision.branch == "member" and not decision.aggregate_name and decision.binned_rep is None
     if is_member_swap:
         return _commit_member_swap(state, anchor, decision, new_idx, selected_vars, predictors_log)
@@ -641,15 +583,10 @@ def commit_swap(
     state.factors_data = new_data
     state.cols = new_cols
     state.factors_nbins = new_nbins
-    # invalidate the int64 view of factors_nbins
-    # cached by pair_su / pair_su_batch / pair_vi. It is built lazily at the
-    # PRE-swap length and then reused while IGNORING the passed factors_nbins
-    # (lines 451-454 / 511-514 / 559-562 / 654-657); without this reset, any
-    # pair_su on the new aggregate column index would index the stale, too-short
-    # array and raise IndexError (re-raised as a fit-aborting RuntimeError at
-    # _screen_predictors.py). Invalidating the derived cache where the source
-    # mutates is the runtime-cache contract. The next call rebuilds it at the
-    # new length.
+    # invalidate the int64 view of factors_nbins cached by pair_su / pair_su_batch / pair_vi. It is built lazily at the PRE-swap length and then reused while IGNORING
+    # the passed factors_nbins (lines 451-454 / 511-514 / 559-562 / 654-657); without this reset, any pair_su on the new aggregate column index would index the stale,
+    # too-short array and raise IndexError (re-raised as a fit-aborting RuntimeError at _screen_predictors.py). Invalidating the derived cache where the source
+    # mutates is the runtime-cache contract. The next call rebuilds it at the new length.
     state._fn_arr_cached = None
     # Expand pool_pruned_mask to match (new column is implicitly NOT pruned).
     state.pool_pruned_mask = np.concatenate([
@@ -685,9 +622,8 @@ def commit_swap(
             "aggregate_name": decision.aggregate_name,
             "n_members": len(cluster_members),
         })
-    # Layer 43 (PART B): record the chosen swap method (and any
-    # K-fold OOF bake-off scores when ``auto`` ran) in the swap_log entry so
-    # downstream callers can audit per-cluster method selection.
+    # Layer 43 (PART B): record the chosen swap method (and any K-fold OOF bake-off scores when ``auto`` ran) in the swap_log entry so downstream callers can audit
+    # per-cluster method selection.
     _swap_log_entry = {
         "anchor": int(anchor),
         "new_col_idx": new_idx,
@@ -695,8 +631,7 @@ def commit_swap(
         "n_members": len(cluster_members),
         "rep_relevance": float(decision.rep_relevance),
         "anchor_relevance_in_ctx": float(decision.anchor_relevance_in_ctx),
-        # Layer 45: branch discriminator on every swap_log entry. Aggregate
-        # path here; member-swap path emits "branch":"member" above.
+        # Layer 45: branch discriminator on every swap_log entry. Aggregate path here; member-swap path emits "branch":"member" above.
         "branch": "aggregate",
         "member_relevance": float(decision.member_relevance),
     }

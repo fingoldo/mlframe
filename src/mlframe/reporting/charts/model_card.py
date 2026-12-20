@@ -1,19 +1,15 @@
 """One-glance per-model MODEL CARD: an executive-summary FigureSpec for fast triage.
 
-``compose_model_card_figure`` builds a compact card for one (model, split): a header text block with the
-task-appropriate headline metrics rendered as a clean key/value list, a one-line TRAFFIC-LIGHT verdict
-(GREEN / AMBER / RED) derived from simple thresholds with a stated reason, and up to 3 mini sparkline
-panels (decimated/subsampled) giving instant visual context. It is the panel a data scientist reads first
-before opening the dense full diagnostic figures.
+``compose_model_card_figure`` builds a compact card for one (model, split): a header text block with the task-appropriate headline metrics rendered as a clean
+key/value list, a one-line TRAFFIC-LIGHT verdict (GREEN / AMBER / RED) derived from simple thresholds with a stated reason, and up to 3 mini sparkline panels
+(decimated/subsampled) giving instant visual context. It is the panel a data scientist reads first before opening the dense full diagnostic figures.
 
-Classification headline: ROC_AUC, PR_AUC (average precision), ECE, Brier, KS, MCC; minis = ROC + score
-distribution + cumulative gain. Regression headline: RMSE, MAE, R2, bias (mean residual), heteroscedasticity
-flag; minis = residual-vs-pred + residual histogram + pred-vs-actual.
+Classification headline: ROC_AUC, PR_AUC (average precision), ECE, Brier, KS, MCC; minis = ROC + score distribution + cumulative gain. Regression headline:
+RMSE, MAE, R2, bias (mean residual), heteroscedasticity flag; minis = residual-vs-pred + residual histogram + pred-vs-actual.
 
-Metrics reuse existing kernels (binary ``_ScoreSort`` for ROC/PR/KS/gain, ``delong_auc_ci``,
-``fast_brier_score_loss``, ``compute_ece_and_brier_decomposition``); the minis reuse the same shared sort so
-the card adds no full recompute on top of metric extraction. Degenerate input degrades to an honest
-AnnotationPanelSpec (single-class / no-finite-pairs / constant residuals) rather than a fake chart.
+Metrics reuse existing kernels (binary ``_ScoreSort`` for ROC/PR/KS/gain, ``delong_auc_ci``, ``fast_brier_score_loss``,
+``compute_ece_and_brier_decomposition``); the minis reuse the same shared sort so the card adds no full recompute on top of metric extraction. Degenerate input
+degrades to an honest AnnotationPanelSpec (single-class / no-finite-pairs / constant residuals) rather than a fake chart.
 """
 
 from __future__ import annotations
@@ -204,12 +200,10 @@ def _headline_bar(metric_fmt: List[Tuple[str, float, bool]], verdict_color: str)
     for name, raw, higher in metric_fmt:
         # The RAW value rides the category label. The bar length is a rescaled "quality" -- an error metric is
         # shown as 1 - metric so a long bar always reads as good -- which makes the lengths comparable but the
-        # NUMBERS unreadable: a reader cannot tell a 1-Brier of 0.76 from a Brier of 0.24 by looking, and those
-        # are the same measurement. Naming the raw value next to the bar costs nothing and removes the guess.
-        # Name the metric the raw value BELONGS to. ``metric_fmt`` calls an inverted entry "1-ECE" because
-        # that is what the bar LENGTH shows, but the number beside it is the ECE itself -- printing
-        # "1-ECE 0.275" next to a bar of length 0.725 states something false. The bar stays inverted (long =
-        # good, which is the whole point of the panel) and the label names ECE, as the title explains.
+        # NUMBERS unreadable: a reader cannot tell a 1-Brier of 0.76 from a Brier of 0.24 by looking, and those are the same measurement. Naming the raw value next to the
+        # bar costs nothing and removes the guess. Name the metric the raw value BELONGS to. ``metric_fmt`` calls an inverted entry "1-ECE" because that is what the bar
+        # LENGTH shows, but the number beside it is the ECE itself -- printing "1-ECE 0.275" next to a bar of length 0.725 states something false. The bar stays inverted
+        # (long = good, which is the whole point of the panel) and the label names ECE, as the title explains.
         cats.append(f"{name.removeprefix('1-')}  {raw:.3f}")
         q = raw if higher else (1.0 - raw)
         vals.append(float(np.clip(q, 0.0, 1.0)))
@@ -222,11 +216,9 @@ def _headline_bar(metric_fmt: List[Tuple[str, float, bool]], verdict_color: str)
         ylabel="metric",
         orientation="horizontal",
         colors=(color,) * len(cats),
-        # No shared reference line. 0.5 is chance for ROC_AUC and for KS, and means nothing at all for a
-        # rescaled 1 - Brier or 1 - ECE, so ONE line across all of them invited a comparison that is not
-        # defined: a 0.5 AUC bar (pure chance) sat level with a 1-Brier of 0.5 (catastrophic) and with the
-        # reference itself, implying the three were commensurate. The raw values in the labels are what the
-        # reader should judge each metric by, against its own baseline.
+        # No shared reference line. 0.5 is chance for ROC_AUC and for KS, and means nothing at all for a rescaled 1 - Brier or 1 - ECE, so ONE line across all of them
+        # invited a comparison that is not defined: a 0.5 AUC bar (pure chance) sat level with a 1-Brier of 0.5 (catastrophic) and with the reference itself, implying the
+        # three were commensurate. The raw values in the labels are what the reader should judge each metric by, against its own baseline.
         #
         # Bar ORDER is deliberately the caller's, not sorted by value: a model card is read against other
         # model cards, and a per-card ordering would put the same metric in a different row on each one.
@@ -350,11 +342,9 @@ def _card_figure(
     figsize: Tuple[float, float],
 ) -> FigureSpec:
     """Assemble the shared card layout: header and headline bar over three mini panels, with the explanatory caption and verdict."""
-    # The top row's third cell is empty and the bottom row's is a mini panel, but ``col_width_ratios``
-    # applies to the WHOLE grid -- there is no per-row spanning. Collapsing the third column to ~0 to
-    # widen the header therefore crushed "mini gain" into an unreadable sliver, legend wider than the
-    # panel. The top two cells stay wider than the third, which keeps the header's text out of a single
-    # narrow column, without taking the third mini panel's width away from it.
+    # The top row's third cell is empty and the bottom row's is a mini panel, but ``col_width_ratios`` applies to the WHOLE grid -- there is no per-row spanning.
+    # Collapsing the third column to ~0 to widen the header therefore crushed "mini gain" into an unreadable sliver, legend wider than the panel. The top two cells
+    # stay wider than the third, which keeps the header's text out of a single narrow column, without taking the third mini panel's width away from it.
     grid = ((header, bar, None), tuple(minis))
     col_ratios = (1.3, 1.3, 1.0)
     return FigureSpec(
@@ -400,8 +390,7 @@ def compose_model_card_figure(
     Layout: row 0 = [header key/value + verdict text | headline-quality bar], row 1 = up to 3 mini sparklines.
     Degenerate input (single class / no finite pairs / constant target) returns an honest 1-panel text card.
 
-    The verdict (``ModelCardVerdict``) is also reachable standalone via ``model_card_verdict(...)`` for tests
-    and downstream triage logic without rendering.
+    The verdict (``ModelCardVerdict``) is also reachable standalone via ``model_card_verdict(...)`` for tests and downstream triage logic without rendering.
     """
     t = task.strip().lower()
     figsize = figsize_for_grid(2, 3, cell_width=cell_width, cell_height=cell_height)

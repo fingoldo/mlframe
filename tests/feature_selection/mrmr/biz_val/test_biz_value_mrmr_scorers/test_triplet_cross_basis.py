@@ -1,55 +1,41 @@
 """Layer 56 biz_value: TRI-PRODUCT cross-basis ORTHOGONAL-POLYNOMIAL FE.
 
-Validates ``hybrid_orth_mi_triplet_fe`` introduced 2026-05-31 (sibling
-module ``_orthogonal_triplet_fe``), which extends Layer 22's pair-cross-
-basis pipeline with a third leg:
-``He_a(z_i) * He_b(z_j) * He_c(z_k)`` cells ranked by MI uplift vs the
-BEST individual leg.
+Validates ``hybrid_orth_mi_triplet_fe`` introduced 2026-05-31 (sibling module ``_orthogonal_triplet_fe``), which extends Layer 22's pair-cross-basis pipeline
+with a third leg:
+``He_a(z_i) * He_b(z_j) * He_c(z_k)`` cells ranked by MI uplift vs the BEST individual leg.
 
 Why this layer matters
 ----------------------
 
-Layer 22 covers pair non-linearities (XOR, saddle, circle). Layer 56
-covers genuine 3-way interactions:
+Layer 22 covers pair non-linearities (XOR, saddle, circle). Layer 56 covers genuine 3-way interactions:
 
-* 3-way XOR ``y = sign(x_1 * x_2 * x_3)``
-  -> ``He_1(z_1) * He_1(z_2) * He_1(z_3)`` IS the signal. Every PAIR
-     marginal MI is zero by symmetry (the third var randomises balanced),
-     so the Layer 22 pair stage cannot find it. The triplet stage emits
-     exactly the right cell and the engineered MI dominates.
+* 3-way XOR ``y = sign(x_1 * x_2 * x_3)`` -> ``He_1(z_1) * He_1(z_2) * He_1(z_3)`` IS the signal. Every PAIR
+     marginal MI is zero by symmetry (the third var randomises balanced), so the Layer 22 pair stage cannot find it. The triplet stage emits exactly the right cell
+     and the engineered MI dominates.
 
-* Volume target ``y = sign(price * quantity * count - threshold)``
-  -> ``He_1*He_1*He_1`` recovers the product structure even when the
+* Volume target ``y = sign(price * quantity * count - threshold)`` -> ``He_1*He_1*He_1`` recovers the product structure even when the
      marginals carry little univariate signal.
 
-Linear LogReg on raw (x_1, x_2, x_3) cannot solve 3-way XOR -> AUC
-~0.50. LogReg on (x_1, x_2, x_3, x_1*x_2*x_3) recovers >= 0.85 holdout.
+Linear LogReg on raw (x_1, x_2, x_3) cannot solve 3-way XOR -> AUC ~0.50. LogReg on (x_1, x_2, x_3, x_1*x_2*x_3) recovers >= 0.85 holdout.
 
 Contracts pinned
 ----------------
 
-* TestTripletGeneration: ``generate_triplet_cross_basis_features``
-  emits the expected (deg_a, deg_b, deg_c) cells per triplet with the
-  right naming and skips degenerate (self-aliased / missing) triplets.
+* TestTripletGeneration: ``generate_triplet_cross_basis_features`` emits the expected (deg_a, deg_b, deg_c) cells per triplet with the right naming and skips
+  degenerate (self-aliased / missing) triplets.
 
-* TestXor3WayDiscovery: ``y = sign(x1 * x2 * x3)`` -- the cell
-  ``x1*x2*x3__He1_He1_He1`` enters the cross_scores top winners.
+* TestXor3WayDiscovery: ``y = sign(x1 * x2 * x3)`` -- the cell ``x1*x2*x3__He1_He1_He1`` enters the cross_scores top winners.
 
-* TestVolumeDiscovery: ``y = sign(price * quantity * count - threshold)``
-  -- the triplet term wins the ranking.
+* TestVolumeDiscovery: ``y = sign(price * quantity * count - threshold)`` -- the triplet term wins the ranking.
 
-* TestXorLogRegLift: linear LogReg's holdout AUC on 3-way XOR jumps
-  from ~0.50 (raw, unsolvable) to >= 0.85 with the triplet FE applied.
+* TestXorLogRegLift: linear LogReg's holdout AUC on 3-way XOR jumps from ~0.50 (raw, unsolvable) to >= 0.85 with the triplet FE applied.
 
-* TestNoiseTripletPruned: noise_a * noise_b * noise_c is filtered by
-  the absolute MI floor even when a real signal pulls the floor high.
+* TestNoiseTripletPruned: noise_a * noise_b * noise_c is filtered by the absolute MI floor even when a real signal pulls the floor high.
 
-* TestDefaultDisabledByteIdentical: ``fe_hybrid_orth_triplet_enable=False``
-  (the default) keeps ``support_`` and ``feature_names_in_`` identical to
-  a fit without the triplet flag.
+* TestDefaultDisabledByteIdentical: ``fe_hybrid_orth_triplet_enable=False`` (the default) keeps ``support_`` and ``feature_names_in_`` identical to a fit
+  without the triplet flag.
 
-* TestPickleAndClone: sklearn-style ``clone`` preserves the new ctor
-  params; ``pickle`` round-trips a fitted MRMR with triplet recipes.
+* TestPickleAndClone: sklearn-style ``clone`` preserves the new ctor params; ``pickle`` round-trips a fitted MRMR with triplet recipes.
 
 Consolidated verbatim from test_biz_value_mrmr_layer56.py (per audit finding test_code_quality-16).
 """
@@ -96,9 +82,7 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 def _build_xor3(seed: int, n: int = 3000):
     """``y = sign(x1 * x2 * x3)`` -- pure 3-way XOR on Gaussians.
 
-    Every pair-cross-basis term has zero marginal MI because the third
-    factor randomises balanced; only ``He_1*He_1*He_1`` recovers the
-    sign of the triple product.
+    Every pair-cross-basis term has zero marginal MI because the third factor randomises balanced; only ``He_1*He_1*He_1`` recovers the sign of the triple product.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
@@ -120,8 +104,7 @@ def _build_xor3(seed: int, n: int = 3000):
 def _build_volume(seed: int, n: int = 3000):
     """``y = sign(price * quantity * count - threshold)``.
 
-    Realistic three-way multiplicative signal. He_1^3 captures the
-    centred product structure once the legs are z-scored.
+    Realistic three-way multiplicative signal. He_1^3 captures the centred product structure once the legs are z-scored.
     """
     rng = np.random.default_rng(seed)
     # log-normal-ish positive marginals to avoid degenerate sign behaviour.
@@ -143,9 +126,8 @@ def _build_volume(seed: int, n: int = 3000):
 
 
 def _build_xor3_with_noise(seed: int, n: int = 3000):
-    """3-way XOR signal on (x1, x2, x3) + spectator noise legs. The
-    noise*noise*noise triplet must be filtered by the absolute MI floor
-    anchored on the strong x1*x2*x3 cell.
+    """3-way XOR signal on (x1, x2, x3) + spectator noise legs. The noise*noise*noise triplet must be filtered by the absolute MI floor anchored on the strong x1*x2*x3
+    cell.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
@@ -166,9 +148,7 @@ def _build_xor3_with_noise(seed: int, n: int = 3000):
 
 
 def _build_linear(seed: int, n: int = 1500):
-    """Plain linear-additive signal. Used for the default-disabled
-    byte-identical contract.
-    """
+    """Plain linear-additive signal. Used for the default-disabled byte-identical contract."""
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
     x2 = rng.standard_normal(n)
@@ -296,8 +276,7 @@ class TestXor3WayDiscovery:
         )
         new_cols = [c for c in X_aug.columns if c not in X.columns]
         triplet_cols = [c for c in new_cols if c.split("__", 1)[0].count("*") == 2]
-        # The He_1*He_1*He_1 cell on (x1, x2, x3) -- any permutation of leg
-        # order -- must enter the augmented frame.
+        # The He_1*He_1*He_1 cell on (x1, x2, x3) -- any permutation of leg order -- must enter the augmented frame.
         ok = False
         for c in triplet_cols:
             head = c.split("__", 1)[0]
@@ -353,8 +332,7 @@ class TestXorLogRegLift:
         n_train = 2800
         Xtr, ytr = X.iloc[:n_train], y.iloc[:n_train]
         Xte, yte = X.iloc[n_train:], y.iloc[n_train:]
-        # Baseline: raw LogReg on x1, x2, x3, noise -- 3-way XOR is
-        # unsolvable by linear LogReg, AUC ~0.50.
+        # Baseline: raw LogReg on x1, x2, x3, noise -- 3-way XOR is unsolvable by linear LogReg, AUC ~0.50.
         m_raw = LogisticRegression(max_iter=500).fit(Xtr.to_numpy(), ytr.to_numpy())
         auc_raw = roc_auc_score(yte.to_numpy(), m_raw.predict_proba(Xte.to_numpy())[:, 1])
         # Augmented: triplet FE on the full frame, then refit LogReg.
@@ -443,8 +421,7 @@ class TestDefaultDisabledByteIdentical:
         names = list(m.feature_names_in_)
         triplet_names = [n for n in names if str(n).count("*") == 2]
         assert not triplet_names, f"seed={seed}: default fe_hybrid_orth_triplet_enable=False should NOT inject triplet columns; got {triplet_names}"
-        # ``hybrid_orth_features_`` is the standard list; with both master
-        # and triplet OFF it must be empty.
+        # ``hybrid_orth_features_`` is the standard list; with both master and triplet OFF it must be empty.
         assert list(m.hybrid_orth_features_) == [], f"seed={seed}: hybrid_orth_features_ should be empty when both master and triplet flags are off"
 
     @pytest.mark.parametrize("seed", SEEDS)

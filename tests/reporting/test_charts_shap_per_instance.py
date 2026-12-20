@@ -121,9 +121,8 @@ def test_paths_written(tmp_path):
 def test_biz_val_responsible_feature_dominates_instance_attribution():
     """A confident-wrong positive forced by an f2 outlier MUST have f2 as the largest |SHAP| in that row.
 
-    Construct y = 1 iff f0 > 0. Then plant rows with f0 < 0 (true label 0) but a large positive f2 spike,
-    and TRAIN with those rows mislabelled as 1 so the forest learns 'big f2 -> positive'. At score time
-    those planted rows become confident-wrong positives (true=0, prob high). The per-instance attribution
+    Construct y = 1 iff f0 > 0. Then plant rows with f0 < 0 (true label 0) but a large positive f2 spike, and TRAIN with those rows mislabelled as 1 so the forest
+    learns 'big f2 -> positive'. At score time those planted rows become confident-wrong positives (true=0, prob high). The per-instance attribution
     must blame f2 (largest |SHAP|) -- the explanation correctly attributes the costly error to f2.
     """
     rng = np.random.default_rng(7)

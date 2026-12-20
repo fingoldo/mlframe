@@ -1,10 +1,7 @@
 """Predict / score mixins carved out of ``neural.base``.
 
-``_PredictMixin`` holds the batched Lightning-trainer predict path
-(``_predict_raw``) plus the base ``predict`` / ``score``;
-``_ClassifierPredictMixin`` holds the classifier label / probability
-overrides. Both operate purely on ``self`` so the estimator classes mix
-them in unchanged.
+``_PredictMixin`` holds the batched Lightning-trainer predict path (``_predict_raw``) plus the base ``predict`` / ``score``; ``_ClassifierPredictMixin`` holds
+the classifier label / probability overrides. Both operate purely on ``self`` so the estimator classes mix them in unchanged.
 """
 from __future__ import annotations
 
@@ -38,8 +35,7 @@ class _PredictMixin:
         """
         Internal method for memory-efficient batched prediction using Lightning's trainer.predict().
 
-        This method processes data in batches to avoid OOM errors, leveraging the existing
-        DataModule prediction infrastructure.
+        This method processes data in batches to avoid OOM errors, leveraging the existing DataModule prediction infrastructure.
 
         Args:
             X: Input data (numpy array, pandas DataFrame, polars DataFrame, or torch.Tensor)
@@ -75,9 +71,8 @@ class _PredictMixin:
         #   3. Adaptive resolver based on free memory + input width.
         # The legacy ``datamodule_params["batch_size"]`` (train batch) is the last-resort fallback when the resolver fails.
         #
-        # The legacy fallback was a hardcoded 64, which made 4M-row predict paths spend minutes on DataLoader overhead for
-        # microseconds of actual MLP compute. The adaptive resolver picks the biggest batch that fits 25% of free memory at the
-        # input width, clamped to ``[64, 16384]``.
+        # The legacy fallback was a hardcoded 64, which made 4M-row predict paths spend minutes on DataLoader overhead for microseconds of actual MLP compute. The
+        # adaptive resolver picks the biggest batch that fits 25% of free memory at the input width, clamped to ``[64, 16384]``.
         if batch_size is not None:
             pred_batch_size = int(batch_size)
             _batch_source = "predict argument"
@@ -92,10 +87,8 @@ class _PredictMixin:
 
         prediction_trainer, _requested_accelerator = self._get_prediction_trainer(trainer_params)
 
-        # F-G fix: cache the accelerator the current prediction_trainer
-        # was built with so the next _predict_raw call (after
-        # ``self.trainer = None`` below) can re-resolve to the same
-        # device instead of falling through to accelerator="auto".
+        # F-G fix: cache the accelerator the current prediction_trainer was built with so the next _predict_raw call (after ``self.trainer = None`` below) can re-resolve
+        # to the same device instead of falling through to accelerator="auto".
         try:
             self._last_predict_accelerator = trainer_params.get(
                 "accelerator", "auto",
@@ -103,10 +96,8 @@ class _PredictMixin:
         except Exception as _e_cache_acc:  # nosec B110 - best-effort path
             logger.debug("Could not cache _last_predict_accelerator (%s); next predict falls through to accelerator='auto'", _e_cache_acc)
 
-        # Unconditional eval() switch - cheap idempotent op, removes the spurious
-        # "Model was in training mode during prediction" warning that fired on
-        # every legit predict-after-fit (Lightning's Trainer.fit leaves the model
-        # in train mode on exit).
+        # Unconditional eval() switch - cheap idempotent op, removes the spurious "Model was in training mode during prediction" warning that fired on every legit
+        # predict-after-fit (Lightning's Trainer.fit leaves the model in train mode on exit).
         self.model.eval()
         if hasattr(self.model, "_orig_mod"):
             self.model._orig_mod.eval()
@@ -132,8 +123,7 @@ class _PredictMixin:
                     action="predict",
                     primary_trainer=prediction_trainer,
                     model=self.model,
-                    # Originally-requested accelerator (pre-``safe_accelerator`` downgrade) -- see the
-                    # comment above the construction of ``prediction_trainer`` for why the resolved
+                    # Originally-requested accelerator (pre-``safe_accelerator`` downgrade) -- see the comment above the construction of ``prediction_trainer`` for why the resolved
                     # value would silently defeat this gate on a broken/absent-CUDA host.
                     accelerator=str(_requested_accelerator),
                     run_fn=lambda t: t.predict(model=self.model, datamodule=datamodule),
@@ -163,8 +153,7 @@ class _PredictMixin:
 
     def _resolve_predict_datamodule(self) -> Any:
         """Return the datamodule used for prediction (the retained training one, or a temporary one); raise ``NotFittedError`` if unfitted."""
-        # Lazy import: the package __init__ imports this mixin at class-definition
-        # time, so a module-top ``from . import ...`` would be a cycle.
+        # Lazy import: the package __init__ imports this mixin at class-definition time, so a module-top ``from . import ...`` would be a cycle.
         from . import _PREDICT_ONLY_DM_PARAM_KEYS
 
         if not hasattr(self, "model") or self.model is None:
@@ -173,24 +162,16 @@ class _PredictMixin:
             raise NotFittedError("Model has not been fitted yet. Call fit() before predict().")
 
         if not hasattr(self, "prediction_datamodule") or self.prediction_datamodule is None:
-            # Reaches here only when the estimator was reconstructed
-            # without ever going through .fit() (e.g. user-constructed
-            # bare estimator, or a load() path that bypasses the sklearn
-            # lifecycle). The post-fit memory-safety pass now only NULLs
-            # the heavy train/val tensors INSIDE the datamodule (see
-            # fit() epilogue), keeping the lightweight shell around so
-            # predict-after-fit no longer reaches this branch at all.
+            # Reaches here only when the estimator was reconstructed without ever going through .fit() (e.g. user-constructed bare estimator, or a load() path that bypasses
+            # the sklearn lifecycle). The post-fit memory-safety pass now only NULLs the heavy train/val tensors INSIDE the datamodule (see fit() epilogue), keeping the
+            # lightweight shell around so predict-after-fit no longer reaches this branch at all.
             logger.warning("No datamodule found from training. Creating temporary datamodule for prediction.")
-            # Same predict-only-key strip as the fit-time construction: the
-            # temporary datamodule constructor rejects ``predict_batch_size``
-            # (it is read off self.datamodule_params at line ~1161 below, not
-            # passed to the datamodule).
+            # Same predict-only-key strip as the fit-time construction: the temporary datamodule constructor rejects ``predict_batch_size`` (it is read off
+            # self.datamodule_params at line ~1161 below, not passed to the datamodule).
             datamodule = self.datamodule_class(**{k: v for k, v in self.datamodule_params.items() if k not in _PREDICT_ONLY_DM_PARAM_KEYS})
         else:
-            # Pre-fix this else-branch was missing and ``datamodule`` was
-            # left unbound; line 522 ``datamodule.setup_predict(...)`` then
-            # raised ``UnboundLocalError`` whenever a training-time
-            # datamodule was retained on the estimator.
+            # Pre-fix this else-branch was missing and ``datamodule`` was left unbound; line 522 ``datamodule.setup_predict(...)`` then raised ``UnboundLocalError`` whenever
+            # a training-time datamodule was retained on the estimator.
             datamodule = self.prediction_datamodule
         return datamodule
 
@@ -216,17 +197,13 @@ class _PredictMixin:
                 "enable_checkpointing": False,
                 "enable_progress_bar": False,
             }
-            # Inherit the live trainer's precision when the caller didn't ask for
-            # a specific one; an explicit ``precision`` arg is applied below.
+            # Inherit the live trainer's precision when the caller didn't ask for a specific one; an explicit ``precision`` arg is applied below.
             if precision is None and hasattr(self.trainer, "precision"):
                 trainer_params["precision"] = self.trainer.precision
 
-        # Honor explicit predict(device=, precision=) overrides in BOTH paths.
-        # These used to live only in the ``else`` (live-trainer) branch, but
-        # ``self.trainer`` is reset to None after fit and after every predict, so
-        # the normal post-fit predict path always took the other branch and
-        # silently dropped the device/precision arguments documented on the
-        # public predict()/predict_proba() API.
+        # Honor explicit predict(device=, precision=) overrides in BOTH paths. These used to live only in the ``else`` (live-trainer) branch, but ``self.trainer`` is
+        # reset to None after fit and after every predict, so the normal post-fit predict path always took the other branch and silently dropped the device/precision
+        # arguments documented on the public predict()/predict_proba() API.
         if device is not None:
             if device.startswith("cuda"):
                 trainer_params["accelerator"] = "cuda"
@@ -235,17 +212,12 @@ class _PredictMixin:
         if precision is not None:
             trainer_params["precision"] = precision
 
-        # Multilabel-MLP predict -> CPU: the multilabel head + the
-        # per-feature permutation-importance loop (dozens of predicts per fit)
-        # churn the model across devices and intermittently corrupt the CUDA
+        # Multilabel-MLP predict -> CPU: the multilabel head + the per-feature permutation-importance loop (dozens of predicts per fit) churn the model across devices and
+        # intermittently corrupt the CUDA
         # context -- "Expected all tensors on the same device, cpu and cuda:0"
-        # escalating to "CUDA illegal memory access" and an outright process
-        # crash on some hosts (cu118, observed). The first GPU attempt
-        # is what poisons the context, so retrying-on-CPU after the fact is not
-        # enough; route the WHOLE multilabel predict to CPU up front. GPU never
-        # gets touched -> the context stays clean -> predictions are stable. GPU
-        # acceleration is marginal for a small-MLP predict anyway, and
-        # binary/regression MLP predict is unaffected (still GPU). 16-mixed
+        # escalating to "CUDA illegal memory access" and an outright process crash on some hosts (cu118, observed). The first GPU attempt is what poisons the context, so
+        # retrying-on-CPU after the fact is not enough; route the WHOLE multilabel predict to CPU up front. GPU never gets touched -> the context stays clean ->
+        # predictions are stable. GPU acceleration is marginal for a small-MLP predict anyway, and binary/regression MLP predict is unaffected (still GPU). 16-mixed
         # precision is invalid on CPU, so drop it when forcing CPU.
         if getattr(self, "_is_multilabel", False):
             trainer_params["accelerator"] = "cpu"
@@ -254,35 +226,24 @@ class _PredictMixin:
 
     def _get_prediction_trainer(self, trainer_params: dict[str, Any]) -> tuple[Any, str]:
         """Return ``(prediction_trainer, requested_accelerator)``; the trainer is reused from the per-(accelerator, precision) cache when present."""
-        # F-67 prediction-trainer caching (reinstated): F-67 originally cached one L.Trainer per
-        # (accelerator, precision) key, but was reverted -- reusing a Trainer across predict calls
-        # accumulated Lightning's prediction-loop state (``predict_loop.max_batches`` grew one entry per call
-        # against the CombinedLoader's single iterable), raising "Mismatch in number of limits (N) and number
-        # of iterables (1)" on the SECOND+ predict. Re-verified against the currently-installed Lightning
-        # (2.6.5): reusing one Trainer across many predict() calls with a FRESH TorchDataModule each time (this
-        # code's actual pattern -- ``datamodule.setup_predict(...)`` above always builds a new datamodule/
-        # dataloader) no longer reproduces that error; the CombinedLoader instance is rebuilt per call, only
-        # the outer Trainer object is reused. Safe now for another reason too: ``run_with_cuda_cpu_fallback``
-        # (``_cuda_fallback.py``) serializes every Trainer call process-wide, so concurrent permutation-
-        # importance threads (the scenario that made F-67's bug "exactly its benefit case") can no longer race
-        # on this cached Trainer's internal state either. Validated (see test_predict_trainer_cache_reuse.py):
-        # 100+ sequential predicts, a real multi-feature permutation_importance sweep, a multilabel model, and
-        # 8-thread concurrent predict -- all clean. Cache key matches the F-67 design (accelerator, precision);
-        # a mid-suite device/precision flip still rebuilds. ``_prediction_trainer_cache`` is pickle-excluded at
-        # __getstate__ (F-73b) since a cached Trainer isn't picklable -- the next predict() after a load()
-        # rebuilds it lazily.
-        # CUDA-broken-host guard (mirrors ``_base_fit.py``'s primary-trainer construction): resolve
-        # via ``safe_accelerator`` BEFORE building the Trainer, not after. Without this, a caller/test
-        # that lands "cuda"/"gpu"/"auto" in ``trainer_params["accelerator"]`` (the cached
-        # ``_last_predict_accelerator``, a ``device="cuda"`` override, or a live trainer whose
-        # accelerator reflects a prior GPU fit) went straight into ``L.Trainer(accelerator="cuda")`` on
-        # a host with no usable CUDA device, and Lightning raises
-        # ``MisconfigurationException: CUDAAccelerator can not run on your system`` at CONSTRUCTION
-        # time -- before ``run_with_cuda_cpu_fallback`` below ever gets a chance to catch anything,
-        # since it only wraps the ``.predict()`` call, not building ``prediction_trainer`` itself.
-        # ``_requested_accelerator`` (the pre-downgrade value) is kept for the fallback gate below so a
-        # caller who explicitly asked for CUDA (e.g. these CPU-fallback regression tests) still gets the
-        # CUDA-fingerprint retry semantics even once the probe has downgraded the trainer to "cpu".
+        # F-67 prediction-trainer caching (reinstated): F-67 originally cached one L.Trainer per (accelerator, precision) key, but was reverted -- reusing a Trainer
+        # across predict calls accumulated Lightning's prediction-loop state (``predict_loop.max_batches`` grew one entry per call against the CombinedLoader's single
+        # iterable), raising "Mismatch in number of limits (N) and number of iterables (1)" on the SECOND+ predict. Re-verified against the currently-installed Lightning
+        # (2.6.5): reusing one Trainer across many predict() calls with a FRESH TorchDataModule each time (this code's actual pattern -- ``datamodule.setup_predict(...)``
+        # above always builds a new datamodule/ dataloader) no longer reproduces that error; the CombinedLoader instance is rebuilt per call, only the outer Trainer
+        # object is reused. Safe now for another reason too: ``run_with_cuda_cpu_fallback`` (``_cuda_fallback.py``) serializes every Trainer call process-wide, so
+        # concurrent permutation-importance threads (the scenario that made F-67's bug "exactly its benefit case") can no longer race on this cached Trainer's internal
+        # state either. Validated (see test_predict_trainer_cache_reuse.py):
+        # 100+ sequential predicts, a real multi-feature permutation_importance sweep, a multilabel model, and 8-thread concurrent predict -- all clean. Cache key matches
+        # the F-67 design (accelerator, precision); a mid-suite device/precision flip still rebuilds. ``_prediction_trainer_cache`` is pickle-excluded at __getstate__
+        # (F-73b) since a cached Trainer isn't picklable -- the next predict() after a load() rebuilds it lazily.
+        # CUDA-broken-host guard (mirrors ``_base_fit.py``'s primary-trainer construction): resolve via ``safe_accelerator`` BEFORE building the Trainer, not after.
+        # Without this, a caller/test that lands "cuda"/"gpu"/"auto" in ``trainer_params["accelerator"]`` (the cached ``_last_predict_accelerator``, a ``device="cuda"``
+        # override, or a live trainer whose accelerator reflects a prior GPU fit) went straight into ``L.Trainer(accelerator="cuda")`` on a host with no usable CUDA
+        # device, and Lightning raises ``MisconfigurationException: CUDAAccelerator can not run on your system`` at CONSTRUCTION time -- before
+        # ``run_with_cuda_cpu_fallback`` below ever gets a chance to catch anything, since it only wraps the ``.predict()`` call, not building ``prediction_trainer``
+        # itself. ``_requested_accelerator`` (the pre-downgrade value) is kept for the fallback gate below so a caller who explicitly asked for CUDA (e.g. these
+        # CPU-fallback regression tests) still gets the CUDA-fingerprint retry semantics even once the probe has downgraded the trainer to "cpu".
         _requested_accelerator = str(trainer_params.get("accelerator", "auto"))
         _resolved_accelerator = safe_accelerator(_requested_accelerator)
         if _resolved_accelerator != _requested_accelerator and _requested_accelerator in ("cuda", "gpu"):
@@ -407,36 +368,23 @@ class _ClassifierPredictMixin:
             numpy.ndarray: Predicted class labels
         """
         raw = self._predict_raw(X, device=device, precision=precision, batch_size=batch_size)
-        # Multilabel: each of the K labels is an independent sigmoid, so predict()
-        # must return an (N, K) 0/1 indicator matrix (each label thresholded
-        # independently), NOT a single argmax label per row. The multilabel head
-        # sets _is_multilabel=True and leaves _label_encoder/classes_ unset, so
-        # without this guard the code fell through to ``argmax`` -> shape (N,),
-        # breaking the predict() contract and degenerating multilabel
-        # permutation-importance (predict vs 2-D y mismatch).
+        # Multilabel: each of the K labels is an independent sigmoid, so predict() must return an (N, K) 0/1 indicator matrix (each label thresholded independently), NOT
+        # a single argmax label per row. The multilabel head sets _is_multilabel=True and leaves _label_encoder/classes_ unset, so without this guard the code fell
+        # through to ``argmax`` -> shape (N,), breaking the predict() contract and degenerating multilabel permutation-importance (predict vs 2-D y mismatch).
         if getattr(self, "_is_multilabel", False):
             return (np.asarray(raw) >= 0.5).astype(np.int64)
         # F-05 binary path: raw has shape (N, 1) and contains P(y=1).
         # Use ``> 0.5`` (strict) so the predict() / predict_proba contract holds:
-        # at raw==0.5 a ``>= 0.5`` threshold returned class 1 while
-        # ``argmax(predict_proba)`` -> ``argmax([0.5, 0.5])`` returns 0 (numpy
-        # tie-break to first index). The strict comparison aligns the two
-        # public methods on collapsed / under-trained models where many rows
-        # sit at exactly 0.5.
+        # at raw==0.5 a ``>= 0.5`` threshold returned class 1 while ``argmax(predict_proba)`` -> ``argmax([0.5, 0.5])`` returns 0 (numpy tie-break to first index). The
+        # strict comparison aligns the two public methods on collapsed / under-trained models where many rows sit at exactly 0.5.
         if getattr(self, "_binary_sigmoid_head", False):
             idx = (raw.reshape(-1) > 0.5).astype(np.int64)
         else:
             idx = np.argmax(raw, axis=1)
-        # sklearn convention: ``predict`` returns LABELS (entries of
-        # ``classes_``), not argmax INDICES. Pre-fix this returned the bare
-        # indices, which the downstream reporting layer band-aided with
-        # ``model.classes_[preds]`` (see _reporting_probabilistic.py:266);
-        # any direct ``accuracy_score(y, model.predict(X))`` silently
-        # miscalled for any y whose value set was not ``{0..K-1}``. F-01 in
-        # the mlp audit. The ``_label_encoder`` branch is the
-        # canonical path; ``classes_`` direct indexing covers estimators
-        # loaded from an older pickle that has classes_ but no encoder; the
-        # final ``return idx`` covers multilabel / dropped-state cases.
+        # sklearn convention: ``predict`` returns LABELS (entries of ``classes_``), not argmax INDICES. Pre-fix this returned the bare indices, which the downstream
+        # reporting layer band-aided with ``model.classes_[preds]`` (see _reporting_probabilistic.py:266); any direct ``accuracy_score(y, model.predict(X))`` silently
+        # miscalled for any y whose value set was not ``{0..K-1}``. F-01 in the mlp audit. The ``_label_encoder`` branch is the canonical path; ``classes_`` direct
+        # indexing covers estimators loaded from an older pickle that has classes_ but no encoder; the final ``return idx`` covers multilabel / dropped-state cases.
         if getattr(self, "_label_encoder", None) is not None:
             return np.asarray(self._label_encoder.inverse_transform(idx))
         if getattr(self, "classes_", None) is not None:
@@ -457,10 +405,8 @@ class _ClassifierPredictMixin:
             numpy.ndarray: Predicted class probabilities, shape (N, K).
         """
         raw = self._predict_raw(X, device=device, precision=precision, batch_size=batch_size)
-        # F-05 binary path: raw has shape (N, 1) with P(y=1); stack
-        # [1-p, p] to honour the sklearn (N, 2) ``predict_proba`` contract.
-        # The column order matches ``classes_`` (sorted): col 0 = P(class[0]),
-        # col 1 = P(class[1]).
+        # F-05 binary path: raw has shape (N, 1) with P(y=1); stack [1-p, p] to honour the sklearn (N, 2) ``predict_proba`` contract. The column order matches
+        # ``classes_`` (sorted): col 0 = P(class[0]), col 1 = P(class[1]).
         if getattr(self, "_binary_sigmoid_head", False):
             p1 = raw.reshape(-1)
             return np.column_stack([1.0 - p1, p1])

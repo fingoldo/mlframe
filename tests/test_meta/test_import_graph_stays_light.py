@@ -1,10 +1,9 @@
 """Importing the reporting or preprocessing package must not drag in the feature-selection filters stack.
 
 `reporting.charts.fuzzy_membership` imported `feature_engineering.fuzzy_features` at module scope (which imports
-`feature_selection.drop_near_noise_univariate_auc`), and `preprocessing.auto_transform_select` imported
-`feature_selection.filters` directly. Both therefore paid the filters stack - cupy, the numba.cuda probe and the
-typed-dict warm-up - on every import: measured `import mlframe.reporting` 22.2 s and `import mlframe.preprocessing`
-19.6-21.2 s, against `import mlframe.metrics` 5.3 s, and the same cost landed in every loky worker.
+`feature_selection.drop_near_noise_univariate_auc`), and `preprocessing.auto_transform_select` imported `feature_selection.filters` directly. Both therefore
+paid the filters stack - cupy, the numba.cuda probe and the typed-dict warm-up - on every import: measured `import mlframe.reporting` 22.2 s and `import
+mlframe.preprocessing` 19.6-21.2 s, against `import mlframe.metrics` 5.3 s, and the same cost landed in every loky worker.
 """
 
 from __future__ import annotations

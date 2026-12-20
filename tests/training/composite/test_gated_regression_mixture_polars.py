@@ -1,10 +1,7 @@
-"""TRAINING_COMPOSITE_CORE_A-2b (2026-08-05 audit): GatedRegressionMixture.fit's / ._predict_branch's
-row-subsetting fell back to ``np.asarray(X)[mask]`` for any X lacking ``.iloc`` (e.g. a polars DataFrame),
-silently down-converting it to an untyped/object ndarray before fitting/predicting a branch regressor --
-the same bug class as TRAINING_COMPOSITE_CORE_A-2's ``gated_outlier.py``, and directly contradicted by
-this file's own ``_concat_feature`` a few lines away, which DOES handle polars explicitly. Fixed by adding
-a flavour-native ``_subset_rows`` helper (polars ``DataFrame[idx]`` / pandas ``.iloc`` / ndarray fancy
-index).
+"""TRAINING_COMPOSITE_CORE_A-2b (2026-08-05 audit): GatedRegressionMixture.fit's / ._predict_branch's row-subsetting fell back to ``np.asarray(X)[mask]`` for any X
+lacking ``.iloc`` (e.g. a polars DataFrame), silently down-converting it to an untyped/object ndarray before fitting/predicting a branch regressor -- the same
+bug class as TRAINING_COMPOSITE_CORE_A-2's ``gated_outlier.py``, and directly contradicted by this file's own ``_concat_feature`` a few lines away, which DOES
+handle polars explicitly. Fixed by adding a flavour-native ``_subset_rows`` helper (polars ``DataFrame[idx]`` / pandas ``.iloc`` / ndarray fancy index).
 """
 
 from __future__ import annotations

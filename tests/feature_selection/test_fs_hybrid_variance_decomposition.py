@@ -1,10 +1,8 @@
 """The variance decomposition must recover components it was given, and must not invent one it was not.
 
-Every assertion here is on a number the module produced from data whose true components are known by
-construction, rather than on the shape of its output. The interesting direction is the second one: a
-method-of-moments estimator that clamps at zero will report a small positive bed effect on data that has
-none unless the level above it is de-biased, and a decomposition that always finds a bed effect is the
-same as one that never ran.
+Every assertion here is on a number the module produced from data whose true components are known by construction, rather than on the shape of its output. The
+interesting direction is the second one: a method-of-moments estimator that clamps at zero will report a small positive bed effect on data that has none unless
+the level above it is de-biased, and a decomposition that always finds a bed effect is the same as one that never ran.
 """
 
 from __future__ import annotations
@@ -95,8 +93,7 @@ def test_a_large_bed_effect_beats_the_data_draw() -> None:
 def test_a_shared_base_level_cancels_and_does_not_reach_any_component() -> None:
     """Adding a shared per-cell bump of sd 1.0 to both arms leaves every component where it was.
 
-    That bump is fifty times the largest real component here, so anything short of exact cancellation
-    would swamp the decomposition rather than perturb it.
+    That bump is fifty times the largest real component here, so anything short of exact cancellation would swamp the decomposition rather than perturb it.
     """
     quiet = decompose_paired_variance(_cells(scenario_sd=0.030, seed_sd=0.015, cv_sd=0.008), arm="treated", null_arm="null")
 

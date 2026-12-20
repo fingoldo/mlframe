@@ -1,6 +1,5 @@
 """Shared synthetic-dataset builder used by several ``_benchmarks/`` scripts in this directory:
-independently duplicated across those scripts, consolidated here so a fix can't silently drift out
-of sync across copies.
+independently duplicated across those scripts, consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 

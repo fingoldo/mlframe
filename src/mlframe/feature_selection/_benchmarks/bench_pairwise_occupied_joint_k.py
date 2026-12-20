@@ -1,12 +1,9 @@
 """Bench: ``_pairwise_occupied_joint_k`` pure-Python set-per-pair loop vs njit boolean-seen.
 
-The order-2 maxT permutation-null + auto-prevalence-debias paths call
-``pairwise_mm_joint_bias`` -> ``_pairwise_occupied_joint_k`` on the FULL C(p,2) pair pool
-of numeric vars once per FE step. The OLD body builds a Python ``set`` per pair and walks
-all n rows in interpreter (O(n_pairs * n) with per-row hashing + boxing). The result is just
-the count of DISTINCT joint codes ``a*nbins_b + b`` per pair -- exactly reproducible with a
-flat boolean "seen" buffer of length nbins_a*nbins_b under numba, so the NEW kernel is
-BIT-IDENTICAL by construction (it counts the same distinct codes).
+The order-2 maxT permutation-null + auto-prevalence-debias paths call ``pairwise_mm_joint_bias`` -> ``_pairwise_occupied_joint_k`` on the FULL C(p,2) pair pool
+of numeric vars once per FE step. The OLD body builds a Python ``set`` per pair and walks all n rows in interpreter (O(n_pairs * n) with per-row hashing +
+boxing). The result is just the count of DISTINCT joint codes ``a*nbins_b + b`` per pair -- exactly reproducible with a flat boolean "seen" buffer of length
+nbins_a*nbins_b under numba, so the NEW kernel is BIT-IDENTICAL by construction (it counts the same distinct codes).
 
 Run:  CUDA_VISIBLE_DEVICES="" python bench_pairwise_occupied_joint_k.py
 """

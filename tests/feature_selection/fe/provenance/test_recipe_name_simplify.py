@@ -1,8 +1,7 @@
 """Value-preservation + canonical-form pins for ``simplify_fe_name``.
 
-The simplifier must (1) produce the expected cleaner name and (2) NEVER change the value the
-op-name denotes -- verified by evaluating BOTH the original and simplified names on random data
-through an independent reference interpreter.
+The simplifier must (1) produce the expected cleaner name and (2) NEVER change the value the op-name denotes -- verified by evaluating BOTH the original and
+simplified names on random data through an independent reference interpreter.
 """
 
 import numpy as np
@@ -15,9 +14,8 @@ from mlframe.feature_selection.filters.engineered_recipes._recipe_name_simplify 
 
 # The reference interpreter is wired to the ACTUAL FE op implementations (guarded ``_safe_div``,
 # data-dependent ``smart_log``, ``sqrt(|x|)``, non-negative ``abs_diff``/``hypot``, the
-# non-symmetrical ``signed``) so every value-preservation assertion respects the real guard
-# semantics rather than idealised math. An identity that holds in ideal algebra but breaks
-# under these guards (e.g. ``exp(log x) -> x``) must therefore FAIL this harness if mis-added.
+# non-symmetrical ``signed``) so every value-preservation assertion respects the real guard semantics rather than idealised math. An identity that holds in ideal
+# algebra but breaks under these guards (e.g. ``exp(log x) -> x``) must therefore FAIL this harness if mis-added.
 from mlframe.feature_selection.filters.feature_engineering import (
     create_unary_transformations,
     create_binary_transformations,
@@ -167,6 +165,5 @@ def test_rejected_identities_not_applied():
     # exp(log x) != x because smart_log adds a data-dependent shift -> must stay verbatim.
     # (exp/log round-trip is not even attempted, but pin the structural no-op anyway.)
     for nm in ("exp(log(a))", "sqr(sqrt(a))", "sqrt(sqr(a))", "reciproc(reciproc(a))"):
-        # whatever simplify returns, it must still denote the identical value under real ops;
-        # the safest correct behaviour is to leave these cross-op pairs unchanged.
+        # whatever simplify returns, it must still denote the identical value under real ops; the safest correct behaviour is to leave these cross-op pairs unchanged.
         assert simplify_fe_name(nm) == nm, f"unexpected rewrite of rejected pair: {nm}"

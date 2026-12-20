@@ -2,16 +2,13 @@
 
 Covers four bugs in the uniform binning kernels:
 
-* **B1** ``discretize_uniform`` / ``discretize_uniform_parallel``: the uniform affine map left NaN
-  unchanged through ``np.clip`` (a no-op on NaN), then ``.astype(int8)`` produced a garbage bin code
-  (RuntimeWarning: invalid value encountered in cast) and NaN rows silently collided into bin 0 with
-  real low values. NaN now routes to a dedicated NaN bin (``n_bins``), distinct from real bin 0.
-* **B2** ``mlframe.core.arrays.arrayMinMax`` (used by the uniform path): a leading-NaN column seeded
-  min=max=NaN under the no-NaN fastmath assumption, poisoning the whole column. min/max is now
-  NaN-aware (finite-subset over the scan) while staying bit-identical on all-finite input.
+* **B1** ``discretize_uniform`` / ``discretize_uniform_parallel``: the uniform affine map left NaN unchanged through ``np.clip`` (a no-op on NaN), then
+  ``.astype(int8)`` produced a garbage bin code (RuntimeWarning: invalid value encountered in cast) and NaN rows silently collided into bin 0 with real low
+  values. NaN now routes to a dedicated NaN bin (``n_bins``), distinct from real bin 0.
+* **B2** ``mlframe.core.arrays.arrayMinMax`` (used by the uniform path): a leading-NaN column seeded min=max=NaN under the no-NaN fastmath assumption, poisoning
+  the whole column. min/max is now NaN-aware (finite-subset over the scan) while staying bit-identical on all-finite input.
 
-The bit-identity test pins the all-finite uniform codes against a captured reference so the NaN
-routing cannot regress the common case.
+The bit-identity test pins the all-finite uniform codes against a captured reference so the NaN routing cannot regress the common case.
 """
 
 from __future__ import annotations

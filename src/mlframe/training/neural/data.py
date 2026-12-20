@@ -24,19 +24,16 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-# Shared 2GB eager-vs-lazy safety threshold: below this, a full-frame copy is cheap and worth the
-# per-batch conversion savings; above it, a full copy risks doubling peak RAM on a 100+GB frame. Used by
-# both TorchDataset's own eager-tensor gate and TorchDataModule._convert_features_dtype's astype gate -- the dtype conversion previously ran
-# unconditionally, ahead of and regardless of TorchDataset's gate, allocating a full copy before that gate
-# ever got a say).
+# Shared 2GB eager-vs-lazy safety threshold: below this, a full-frame copy is cheap and worth the per-batch conversion savings; above it, a full copy risks
+# doubling peak RAM on a 100+GB frame. Used by both TorchDataset's own eager-tensor gate and TorchDataModule._convert_features_dtype's astype gate -- the dtype
+# conversion previously ran unconditionally, ahead of and regardless of TorchDataset's gate, allocating a full copy before that gate ever got a say).
 _EAGER_CONVERSION_BYTES_CAP = 2 * 1024**3  # 2 GB
 
 
 def _estimate_bytes(obj) -> int:
     """Best-effort byte-size estimate for an ndarray / polars / pandas carrier; 0 if unknown/unavailable.
 
-    pandas.DataFrame has neither ``.nbytes`` nor ``.estimated_size`` (only Series/Index expose
-    ``.nbytes``).
+    pandas.DataFrame has neither ``.nbytes`` nor ``.estimated_size`` (only Series/Index expose ``.nbytes``).
     """
     try:
         if hasattr(obj, "nbytes"):
@@ -53,9 +50,8 @@ def _estimate_bytes(obj) -> int:
 def _try_astype_float32(series: pd.Series) -> tuple[pd.Series, bool]:
     """Attempt a single column's ``astype("float32")``; return ``(converted_or_original, ok)``.
 
-    Factored out of the per-column retry loop so the try/except isn't nested inside the loop body
-    (PERF203) -- a per-column loop is unavoidable here since a whole-frame astype fails on ANY single
-    non-convertible column.
+    Factored out of the per-column retry loop so the try/except isn't nested inside the loop body (PERF203) -- a per-column loop is unavoidable here since a
+    whole-frame astype fails on ANY single non-convertible column.
     """
     try:
         return series.astype("float32"), True
@@ -78,12 +74,11 @@ def _labels_to_tensor(labels, labels_dtype, device, share_memory):
     elif not isinstance(labels, (np.ndarray, torch.Tensor)):
         labels = np.asarray(labels)
 
-    # Preserve 2-D labels for multilabel ``(N, K)``. ``reshape(-1)`` would flatten to ``(N*K,)`` and silently break BCEWithLogitsLoss
-    # (``target.shape != input.shape``). Pure 1-D labels (regression / single-label classification) keep their original shape.
-    # ``pl.DataFrame.to_numpy()`` on a single-column frame returns ``(N, 1)`` - under default ``labels_dtype=int64`` cross_entropy then sees a
-    # 2-D Long target and errors with ``Expected floating point type for target with class probabilities, got Long``. Squeeze the trailing
-    # length-1 dim so single-label classification delivers ``(N,)`` regardless of whether the upstream carrier was a Series or a 1-col
-    # DataFrame. Genuine multilabel ``(N, K>=2)`` is unaffected.
+    # Preserve 2-D labels for multilabel ``(N, K)``. ``reshape(-1)`` would flatten to ``(N*K,)`` and silently break BCEWithLogitsLoss (``target.shape !=
+    # input.shape``). Pure 1-D labels (regression / single-label classification) keep their original shape. ``pl.DataFrame.to_numpy()`` on a single-column frame
+    # returns ``(N, 1)`` - under default ``labels_dtype=int64`` cross_entropy then sees a 2-D Long target and errors with ``Expected floating point type for target
+    # with class probabilities, got Long``. Squeeze the trailing length-1 dim so single-label classification delivers ``(N,)`` regardless of whether the upstream
+    # carrier was a Series or a 1-col DataFrame. Genuine multilabel ``(N, K>=2)`` is unaffected.
     _arr = np.asarray(labels)
     if _arr.ndim == 1:
         _arr = _arr.reshape(-1)  # explicit 1-D contiguous (no-op for already-1D)
@@ -146,9 +141,8 @@ class TorchDataset(Dataset):
     Multi-GPU note: this dataset is single-process / single-GPU. For multi-GPU DDP, designate rank-0 to load data once, then pass the shared-memory
     tensor handle to ranks 1..N-1 via ``ForkingPickler``.
 
-    Note on pinning: PyTorch DataLoader's own ``pin_memory=True`` kwarg performs per-batch pinning (already wired via
-    ``_create_dataloader: dl_params["pin_memory"] = on_gpu``). Pinning the WHOLE feature tensor once would lock the buffer's RAM permanently - only
-    worth it for small frames AND a GPU target.
+    Note on pinning: PyTorch DataLoader's own ``pin_memory=True`` kwarg performs per-batch pinning (already wired via ``_create_dataloader: dl_params["pin_memory"]
+    = on_gpu``). Pinning the WHOLE feature tensor once would lock the buffer's RAM permanently - only worth it for small frames AND a GPU target.
     """
 
     def __init__(
@@ -163,8 +157,7 @@ class TorchDataset(Dataset):
         share_memory: bool = True,
         row_shuffle_seed: Optional[int] = None,
     ):
-        # forward to torch Dataset base for forward-compat
-        # (currently a no-op; reserves the hook for future torch state).
+        # forward to torch Dataset base for forward-compat (currently a no-op; reserves the hook for future torch state).
         super().__init__()
         self.features_dtype = features_dtype
         self.labels_dtype = labels_dtype
@@ -189,8 +182,7 @@ class TorchDataset(Dataset):
         )
         if self._eager_features:
             self.features = to_tensor_any(features, features_dtype, device)
-            # Promote to shared memory so DataLoader workers attach to the same buffer (zero-copy across procs). Guarded: some tensor types / devices
-            # reject share_memory_().
+            # Promote to shared memory so DataLoader workers attach to the same buffer (zero-copy across procs). Guarded: some tensor types / devices reject share_memory_().
             if self._share_memory and isinstance(self.features, torch.Tensor) and self.features.device.type == "cpu":
                 try:
                     self.features.share_memory_()
@@ -281,25 +273,17 @@ class TorchDataset(Dataset):
         return x, y
 
     def __getitems__(self, indices):
-        """Defensive batched-fetch path for callers that pair this dataset with
-        a custom ``batch_sampler`` (PyTorch >= 1.13 calls ``__getitems__`` when
-        present instead of running ``[dataset[i] for i in indices]``).
+        """Defensive batched-fetch path for callers that pair this dataset with a custom ``batch_sampler`` (PyTorch >= 1.13 calls ``__getitems__`` when present instead of
+        running ``[dataset[i] for i in indices]``).
 
-        Standard mlframe flow doesn't reach this method: ``TorchDataModule``
-        configures the DataLoader with ``batch_size=None`` and lets this
-        dataset's own ``batch_size>0`` internal batching produce one stacked
-        batch per integer index — DataLoader iterates ints, not lists. Added
-        for protocol completeness so an external user pairing
-        ``TorchDataset(batch_size=0)`` with a list-yielding sampler (akin to
-        the LTR ``GroupBatchSampler``) gets one batched tensor index instead
+        Standard mlframe flow doesn't reach this method: ``TorchDataModule`` configures the DataLoader with ``batch_size=None`` and lets this dataset's own
+        ``batch_size>0`` internal batching produce one stacked batch per integer index — DataLoader iterates ints, not lists. Added for protocol completeness so an
+        external user pairing ``TorchDataset(batch_size=0)`` with a list-yielding sampler (akin to the LTR ``GroupBatchSampler``) gets one batched tensor index instead
         of N per-row index calls.
 
-        Internal-batch mode delegates per-item — each ``__getitem__`` call
-        already returns a stacked batch and the DataLoader semantics would
-        not double-batch. Sample mode batch-indexes the underlying tensors
-        once and emits a list of per-row tuples so ``default_collate`` stacks
-        them in the standard way (no custom collate required at the
-        DataLoader side).
+        Internal-batch mode delegates per-item — each ``__getitem__`` call already returns a stacked batch and the DataLoader semantics would not double-batch. Sample
+        mode batch-indexes the underlying tensors once and emits a list of per-row tuples so ``default_collate`` stacks them in the standard way (no custom collate
+        required at the DataLoader side).
         """
         if self.batch_size > 0:
             return [self[i] for i in indices]
@@ -447,8 +431,7 @@ class TorchDataModule(LightningDataModule):
 
     def prepare_data(self):
         """
-        Called once on main process for data download/preprocessing.
-        Do not assign state here (self.x = y) as it won't be available to other processes.
+        Called once on main process for data download/preprocessing. Do not assign state here (self.x = y) as it won't be available to other processes.
         """
         pass
 
@@ -493,11 +476,10 @@ class TorchDataModule(LightningDataModule):
         """
         Convert features to float32 for compatibility.
 
-        Skips the eager ``.astype()`` copy for a frame above the same 2GB threshold ``TorchDataset``
-        itself gates on -- this runs at ``setup()``, ahead of and regardless of that downstream gate, so
-        an unconditional full-frame copy here previously happened BEFORE TorchDataset's own eager/lazy
-        split ever got a say, allocating a full copy of a 100+GB frame either way. The per-batch conversion path (already
-        dtype-aware via ``features_dtype``) casts lazily instead for frames above the cap.
+        Skips the eager ``.astype()`` copy for a frame above the same 2GB threshold ``TorchDataset`` itself gates on -- this runs at ``setup()``, ahead of and
+        regardless of that downstream gate, so an unconditional full-frame copy here previously happened BEFORE TorchDataset's own eager/lazy split ever got a say,
+        allocating a full copy of a 100+GB frame either way. The per-batch conversion path (already dtype-aware via ``features_dtype``) casts lazily instead for frames
+        above the cap.
 
         Args:
             feature_names: List of feature attribute names to convert
@@ -511,12 +493,10 @@ class TorchDataModule(LightningDataModule):
                 try:
                     setattr(self, feature_name, features.astype("float32"))
                 except (ValueError, TypeError):
-                    # A whole-frame astype fails if ANY single column is non-numeric-convertible; falling back to
-                    # "keep original dtype" then leaves EVERY column (including the convertible ones) at the
-                    # original dtype, which crashes torch.from_numpy downstream on the frame's object dtype. Retry
-                    # per-column so only the genuinely bad column(s) are logged and left as-is; a caller upstream
-                    # (e.g. the neural estimator's cat-code replay) is expected to have already numericised any
-                    # column it knows about -- a survivor here is a real, unexpected schema drift worth logging.
+                    # A whole-frame astype fails if ANY single column is non-numeric-convertible; falling back to "keep original dtype" then leaves EVERY column (including the
+                    # convertible ones) at the original dtype, which crashes torch.from_numpy downstream on the frame's object dtype. Retry per-column so only the genuinely bad
+                    # column(s) are logged and left as-is; a caller upstream (e.g. the neural estimator's cat-code replay) is expected to have already numericised any column it knows
+                    # about -- a survivor here is a real, unexpected schema drift worth logging.
                     if hasattr(features, "columns"):
                         bad_cols = []
                         converted = {}
@@ -533,8 +513,7 @@ class TorchDataModule(LightningDataModule):
                                 feature_name,
                                 bad_cols,
                             )
-                        # Rebuild from the column labels directly: ``assign(**converted)`` needs string keys and raised
-                        # TypeError on integer labels (audit 40-F27).
+                        # Rebuild from the column labels directly: ``assign(**converted)`` needs string keys and raised TypeError on integer labels (audit 40-F27).
                         setattr(self, feature_name, pd.DataFrame({_c: converted[_c] for _c in features.columns}, index=features.index))
 
     def teardown(self, stage: Optional[str] = None):
@@ -547,8 +526,7 @@ class TorchDataModule(LightningDataModule):
             if self.trainer is None:
                 return False
             return type(self.trainer.accelerator).__name__ == "CUDAAccelerator"
-        # AttributeError is already a subclass of Exception; the prior (AttributeError, Exception) tuple
-        # was dead/pointless.
+        # AttributeError is already a subclass of Exception; the prior (AttributeError, Exception) tuple was dead/pointless.
         except Exception as exc:
             log_throttle(logger, "data.on_gpu", logging.WARNING, "neural.data: CUDAAccelerator detection failed, treating as non-CUDA: %s", exc)
             return False
@@ -602,28 +580,19 @@ class TorchDataModule(LightningDataModule):
 
         dl_params["shuffle"] = shuffle
         dl_params["drop_last"] = drop_last
-        # setdefault (not unconditional assignment): some driver/CUDA-toolkit combos crash during
-        # CachingHostAllocator/CUDAEvent teardown when pinned memory is in play (observed as a
-        # fatal std::terminate from a tensor destructor, not a catchable Python exception) -- a
-        # caller-supplied dataloader_params["pin_memory"]=False must be the only way out since GPU
-        # detection alone can't distinguish a healthy pinned-memory path from a broken one.
-        # MLFRAME_MLP_PIN_MEMORY (if set) wins over the on_gpu auto-detect but not over an explicit
-        # per-call dataloader_params value, letting a whole process/test run opt out at once.
+        # setdefault (not unconditional assignment): some driver/CUDA-toolkit combos crash during CachingHostAllocator/CUDAEvent teardown when pinned memory is in play
+        # (observed as a fatal std::terminate from a tensor destructor, not a catchable Python exception) -- a caller-supplied dataloader_params["pin_memory"]=False must
+        # be the only way out since GPU detection alone can't distinguish a healthy pinned-memory path from a broken one. MLFRAME_MLP_PIN_MEMORY (if set) wins over the
+        # on_gpu auto-detect but not over an explicit per-call dataloader_params value, letting a whole process/test run opt out at once.
         from mlframe.training.mlp_runtime_defaults import pin_memory_env_override
 
         _env_pin = pin_memory_env_override()
         dl_params.setdefault("pin_memory", on_gpu if _env_pin is None else _env_pin)
 
-        # F-71b: OS-aware num_workers default for MLP, mirrors
-        # F-71's RecurrentConfig.num_workers logic. Windows spawn semantics
-        # cost ~150-300 ms per worker per epoch, so stay at 0. Linux + macOS
-        # fork is cheap; default to 2. With TorchDataset's share_memory_()
-        # promotion (data.py:101) workers attach to the same backing buffer
-        # at zero copy cost, so num_workers=2 is essentially free on Linux
-        # even when the eager-tensor path is in use. Slow-path frames (>2GB
-        # cap, per-batch conversion) benefit from workers more directly.
-        # Only set as a fallback -- the user-supplied ``dataloader_params``
-        # value still wins.
+        # F-71b: OS-aware num_workers default for MLP, mirrors F-71's RecurrentConfig.num_workers logic. Windows spawn semantics cost ~150-300 ms per worker per epoch, so
+        # stay at 0. Linux + macOS fork is cheap; default to 2. With TorchDataset's share_memory_() promotion (data.py:101) workers attach to the same backing buffer at
+        # zero copy cost, so num_workers=2 is essentially free on Linux even when the eager-tensor path is in use. Slow-path frames (>2GB cap, per-batch conversion)
+        # benefit from workers more directly. Only set as a fallback -- the user-supplied ``dataloader_params`` value still wins.
         import os as _os
         dl_params.setdefault(
             "num_workers", 0 if _os.name == "nt" else 2,
@@ -733,13 +702,9 @@ class TorchDataModule(LightningDataModule):
 
         if batch_size is not None:
             self.batch_size = batch_size
-            # _create_dataloader resolves the batch from
-            # ``dataloader_params['batch_size']`` whenever that key is present
-            # (the suite seeds it with 'auto'), which would shadow this predict
-            # override and route the predict split through the TRAIN batch-size
-            # resolver. Mirror the override into dataloader_params so the predict
-            # dataloader honors the resolved predict batch size. (New dict, so the
-            # shared/original dataloader_params is left untouched.)
+            # _create_dataloader resolves the batch from ``dataloader_params['batch_size']`` whenever that key is present (the suite seeds it with 'auto'), which would shadow
+            # this predict override and route the predict split through the TRAIN batch-size resolver. Mirror the override into dataloader_params so the predict dataloader
+            # honors the resolved predict batch size. (New dict, so the shared/original dataloader_params is left untouched.)
             self.dataloader_params = {**self.dataloader_params, "batch_size": batch_size}
 
         self.setup(stage="predict")

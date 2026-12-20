@@ -77,12 +77,10 @@ def test_extract_lgb_history_canonicalises_positional_splits():
 
 
 def test_extract_lgb_history_single_eval_set_is_val_not_train():
-    """mlframe's own default fit path (``_setup_eval_set``) registers exactly ONE eval set for a plain
-    (non-shard) fit -- the VALIDATION data, never a train re-eval -- so lgb names it ``valid_0`` with no
-    ``training`` key anywhere. The old canonicalisation mapped a lone positional entry to "train"
-    unconditionally, so the resulting chart showed a single series labelled "train" that was actually the
-    validation curve early stopping was watching -- and silently lost the "val optimum" star marker, which
-    requires both train and val to be present."""
+    """mlframe's own default fit path (``_setup_eval_set``) registers exactly ONE eval set for a plain (non-shard) fit -- the VALIDATION data, never a train re-eval --
+    so lgb names it ``valid_0`` with no ``training`` key anywhere. The old canonicalisation mapped a lone positional entry to "train" unconditionally, so the
+    resulting chart showed a single series labelled "train" that was actually the validation curve early stopping was watching -- and silently lost the "val
+    optimum" star marker, which requires both train and val to be present."""
     it = np.arange(20)
     val = 1.0 / (1.0 + it)
     evals = {"valid_0": {"l2": val.tolist()}}
@@ -175,9 +173,8 @@ def test_render_training_curves_writes_file(tmp_path):
 
 
 def test_keep_figure_handles_populates_figure_specs(tmp_path):
-    """With keep_figure_handles=True the render path stores the pure-data FigureSpec in metrics["figure_specs"]
-    (INV-56); default False leaves it absent. Pre-fix the config field did not exist so the getattr defaulted False
-    and figure_specs was never populated even when requested."""
+    """With keep_figure_handles=True the render path stores the pure-data FigureSpec in metrics["figure_specs"] (INV-56); default False leaves it absent. Pre-fix the
+    config field did not exist so the getattr defaulted False and figure_specs was never populated even when requested."""
     from mlframe.training.configs import ReportingConfig
 
     assert "keep_figure_handles" in ReportingConfig.model_fields

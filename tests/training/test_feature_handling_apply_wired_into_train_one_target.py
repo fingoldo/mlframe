@@ -165,9 +165,8 @@ def test_wired_on_passes_frames_and_target_to_apply(monkeypatch):
 
 
 def test_sample_weight_kwarg_accepted_today():
-    """The helper accepts ``sample_weight`` and threads it through to ``feature_handling_apply``
-    (TRAINING_FEATURE_HANDLING_TARGETS-2). With a text-only FHC (no target-encoder handlers) the weight
-    is simply unused by any handler in the chain, so this just confirms the call still succeeds.
+    """The helper accepts ``sample_weight`` and threads it through to ``feature_handling_apply`` (TRAINING_FEATURE_HANDLING_TARGETS-2). With a text-only FHC (no
+    target-encoder handlers) the weight is simply unused by any handler in the chain, so this just confirms the call still succeeds.
     """
     from mlframe.training.feature_handling import tfidf_only
 
@@ -277,7 +276,8 @@ def test_train_one_target_actually_calls_the_helper(monkeypatch):
     ctx.calib_idx = None
     ctx.calib_df = None
     sample_weights = np.linspace(0.5, 1.5, 10)
-    ctx.sample_weights = sample_weights
+    # ``ctx.sample_weights`` is ``{weight schema: weights}``; the helper takes the first non-uniform schema, sliced to the train rows.
+    ctx.sample_weights = {"uniform": None, "recency": sample_weights}
     target = np.arange(10, dtype=np.float64) * 2.0
 
     with pytest.raises(_Reached):
@@ -290,4 +290,4 @@ def test_train_one_target_actually_calls_the_helper(monkeypatch):
     assert kwargs["cur_target_name"] == "t1"
     assert (kwargs["train_df"], kwargs["val_df"], kwargs["test_df"]) == ("train-frame", "val-frame", "test-frame")
     assert np.array_equal(kwargs["current_train_target"], target[:5])
-    assert kwargs["sample_weight"] is sample_weights
+    assert np.array_equal(kwargs["sample_weight"], sample_weights[:5])

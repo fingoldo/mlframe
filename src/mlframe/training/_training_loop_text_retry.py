@@ -12,9 +12,8 @@ logger = logging.getLogger("mlframe.training._training_loop")
 def retry_params_after_empty_text_dictionary(model: Any, train_df: Any, train_target: Any, fit_params: dict) -> tuple[bool, dict]:
     """``(try_again, fit_params)`` after CatBoost raised "Dictionary size is 0" for at least one text column.
 
-    Tries a unigram dictionary first, which keeps every text feature; otherwise drops only the columns the installed
-    CatBoost cannot build a vocabulary for, rerouting them to ``cat_features``. With no text features in the params the
-    error is an unexpected variant: ``try_again`` is False and the caller re-raises.
+    Tries a unigram dictionary first, which keeps every text feature; otherwise drops only the columns the installed CatBoost cannot build a vocabulary for,
+    rerouting them to ``cat_features``. With no text features in the params the error is an unexpected variant: ``try_again`` is False and the caller re-raises.
     """
     try_again = False
     text_feat = fit_params.get("text_features") or []
@@ -26,16 +25,12 @@ def retry_params_after_empty_text_dictionary(model: Any, train_df: Any, train_ta
                 unusable_text_features,
             )
 
-            # The default text pipeline builds BIGRAMS, and a column of one token per row can never
-            # produce one -- which is what empties the dictionary. Switching to unigrams keeps every
-            # text feature instead of discarding the columns the caller deliberately promoted, so try
-            # that before considering any of them unusable.
+            # The default text pipeline builds BIGRAMS, and a column of one token per row can never produce one -- which is what empties the dictionary. Switching to unigrams
+            # keeps every text feature instead of discarding the columns the caller deliberately promoted, so try that before considering any of them unusable.
             _rescued = False
             if unigram_rescues_text_features(train_df, train_target, text_feat, verbose=True):
-                # ``text_processing`` is a CatBoost PARAMETER, not a ``fit()`` keyword -- passing it
-                # through fit_params raises TypeError and takes the whole suite down instead of
-                # rescuing the fit. The scaled-occurrence path in ``_training_loop`` already sets it
-                # the supported way; do the same here.
+                # ``text_processing`` is a CatBoost PARAMETER, not a ``fit()`` keyword -- passing it through fit_params raises TypeError and takes the whole suite down instead of
+                # rescuing the fit. The scaled-occurrence path in ``_training_loop`` already sets it the supported way; do the same here.
                 try:
                     model.set_params(text_processing=unigram_text_processing())
                     _rescued = True

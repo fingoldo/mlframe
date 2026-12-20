@@ -1,27 +1,20 @@
 """Spatial kNN aggregator features.
 
-For each row in a query set, find the ``k`` nearest reference rows in
-2-D / 3-D / N-D Euclidean coordinate space and emit aggregate
-statistics (median / IQR / std / mean) of an arbitrary label column.
+For each row in a query set, find the ``k`` nearest reference rows in 2-D / 3-D / N-D Euclidean coordinate space and emit aggregate statistics (median / IQR /
+std / mean) of an arbitrary label column.
 
 Distinct from ``feature_engineering.transformer.compute_row_attention``:
-that module attends in HIGH-DIM FEATURE space (per-row representation
-attention); this one attends in PHYSICAL COORDINATE space (geo / lat-
-long / wellbore XY / 3D point cloud).
+that module attends in HIGH-DIM FEATURE space (per-row representation attention); this one attends in PHYSICAL COORDINATE space (geo / lat-long / wellbore XY /
+3D point cloud).
 
-Leak-safe by default: the reference pool is supplied separately from
-the query pool, so callers can pass e.g. ``ref_df = full[is_train]``
-and ``q_df = full`` to get per-row features computed against ONLY
-training rows (no test labels leaking into engineered features).
+Leak-safe by default: the reference pool is supplied separately from the query pool, so callers can pass e.g. ``ref_df = full[is_train]`` and ``q_df = full`` to
+get per-row features computed against ONLY training rows (no test labels leaking into engineered features).
 
-Same-group filter: pass ``q_group_ids`` + ``ref_group_ids`` to exclude
-ref rows that share a group with the query row (typical wellbore /
-panel-data leak guard: don't let row i's neighbours include other rows
-from the SAME well).
+Same-group filter: pass ``q_group_ids`` + ``ref_group_ids`` to exclude ref rows that share a group with the query row (typical wellbore / panel-data leak guard:
+don't let row i's neighbours include other rows from the SAME well).
 
-Bucketed kNN: pass ``q_bucket`` + ``ref_bucket`` to restrict
-neighbours to the SAME bucket value as the query. Useful for
-azimuth-binned spatial kNN (only neighbours within ~20deg azimuth).
+Bucketed kNN: pass ``q_bucket`` + ``ref_bucket`` to restrict neighbours to the SAME bucket value as the query. Useful for azimuth-binned spatial kNN (only
+neighbours within ~20deg azimuth).
 """
 
 from __future__ import annotations
@@ -42,7 +35,8 @@ from typing import Iterable, Optional, Sequence
 import numpy as np
 
 from ._safe_ratio import safe_div
-from ._spatial_bucket import _bucket_agg, _bucket_pool, _compact_bucket_neighbours  # carved out of this module to keep it under the 1000-LOC budget
+# carved out of this module to keep it under the 1000-LOC budget
+from ._spatial_bucket import _bucket_agg, _bucket_pool, _bucket_self_index, _compact_bucket_neighbours
 
 logger = logging.getLogger(__name__)
 
@@ -53,10 +47,8 @@ _DEFAULT_AGG_FNS: tuple = ("median", "iqr", "std", "mean")
 def _factorize_codes(values: np.ndarray) -> tuple:
     """Map a 1-D array of arbitrary labels to dense int codes [0, n_uniq).
 
-    Returns ``(codes, uniques)``. Mirrors the value->code mapping that the
-    per-row ``np.unique(row)`` loop used to derive implicitly; doing it once
-    over the flattened neighbour matrix lets the count matrix be built in a
-    single vectorized pass.
+    Returns ``(codes, uniques)``. Mirrors the value->code mapping that the per-row ``np.unique(row)`` loop used to derive implicitly; doing it once over the
+    flattened neighbour matrix lets the count matrix be built in a single vectorized pass.
     """
     uniques, codes = np.unique(values, return_inverse=True)
     return codes.astype(np.intp, copy=False), uniques
@@ -65,12 +57,9 @@ def _factorize_codes(values: np.ndarray) -> tuple:
 def _row_count_entropy_majority(codes: np.ndarray, n_codes: int) -> tuple:
     """Vectorized per-row Shannon entropy + majority share over dense codes.
 
-    ``codes`` is an ``(n_q, k)`` int matrix of bin/class codes in
-    ``[0, n_codes)``. Builds the ``(n_q, n_codes)`` count matrix via
-    ``np.add.at`` (one pass, no per-query Python loop), then reduces. Bit-
-    identical to the prior per-row ``np.bincount`` / ``np.unique`` loop: same
-    counts, same ``p = counts/sum``, same ``-sum(p_nz*log(p_nz))`` and
-    ``p.max()`` per row.
+    ``codes`` is an ``(n_q, k)`` int matrix of bin/class codes in ``[0, n_codes)``. Builds the ``(n_q, n_codes)`` count matrix via ``np.add.at`` (one pass, no
+    per-query Python loop), then reduces. Bit-identical to the prior per-row ``np.bincount`` / ``np.unique`` loop: same counts, same ``p = counts/sum``, same
+    ``-sum(p_nz*log(p_nz))`` and ``p.max()`` per row.
     """
     n_q, k = codes.shape
     counts = np.zeros((n_q, n_codes), dtype=np.int64)
@@ -138,8 +127,7 @@ def _group_filtered_neighbours(
     """Keep each query's first ``k`` neighbours from a different group; return their labels, distances and validity mask."""
     q_group_ids = np.asarray(q_group_ids)
     ref_group_ids = np.asarray(ref_group_ids)
-    # mask[i, j] = True iff neighbour j of query i belongs to a
-    # different group than query i.
+    # mask[i, j] = True iff neighbour j of query i belongs to a different group than query i.
     same_group = ref_group_ids[indices] == q_group_ids[:, None]
     # Compact: for each row, take first k columns where same_group=False
     sorted_mask = np.where(same_group, np.iinfo(np.int64).max, np.arange(q_k))
@@ -148,11 +136,9 @@ def _group_filtered_neighbours(
     compact_indices = np.take_along_axis(indices, keep_idx, axis=1)
     compact_dist = np.take_along_axis(distances, keep_idx, axis=1)
     compact_mask = ~np.take_along_axis(same_group, keep_idx, axis=1)
-    # The overquery cap (q_k = min(ref pool, k*4+1)) is a heuristic sized for "typical" panel data
-    # (1-5 same-group members). A query row whose own group is unusually dense can exhaust the
-    # entire q_k candidate window with same-group hits, silently degrading that row's aggregates to
-    # partial-k / all-NaN with no signal to the caller that the cap (not genuine data sparsity) was
-    # the cause -- surface a count/warning so this is diagnosable instead of silent.
+    # The overquery cap (q_k = min(ref pool, k*4+1)) is a heuristic sized for "typical" panel data (1-5 same-group members). A query row whose own group is unusually
+    # dense can exhaust the entire q_k candidate window with same-group hits, silently degrading that row's aggregates to partial-k / all-NaN with no signal to the
+    # caller that the cap (not genuine data sparsity) was the cause -- surface a count/warning so this is diagnosable instead of silent.
     n_valid = compact_mask.sum(axis=1)
     starved = (n_valid < k) & (q_k < n_ref)
     if starved.any():
@@ -166,8 +152,7 @@ def _group_filtered_neighbours(
             k,
             q_k,
         )
-    # Where mask is False (no valid neighbour for that slot),
-    # carry NaN; aggregators below handle NaN via np.nanmean / etc.
+    # Where mask is False (no valid neighbour for that slot), carry NaN; aggregators below handle NaN via np.nanmean / etc.
     labels_arr = np.where(
         compact_mask,
         ref_labels[compact_indices],
@@ -299,35 +284,25 @@ def knn_aggregate(
     ref_coords
         ``(n_r, d)`` reference coordinates.
     ref_labels
-        ``(n_r,)`` numeric labels (the value to aggregate over the
-        neighbour ring). Non-finite entries are dropped from the ref
-        pool BEFORE the KDTree build.
+        ``(n_r,)`` numeric labels (the value to aggregate over the neighbour ring). Non-finite entries are dropped from the ref pool BEFORE the KDTree build.
     k
-        Neighbour count. The actual query asks for ``k + 1`` and skips
-        the self-match if the same point appears in both pools (so
-        ``query is ref`` is leak-safe by construction).
+        Neighbour count. The actual query asks for ``k + 1`` and skips the self-match if the same point appears in both pools (so ``query is ref`` is leak-safe by
+        construction).
     query_is_ref
-        Whether the query pool IS the reference pool, which is what makes
-        the rank-0 self-match removal correct. ``None`` (the default)
-        infers it by identity (``query_coords is ref_coords``). Pass it
-        explicitly when the two arrays hold the same rows without being
-        the same object. When it is False the removal is skipped, because
-        a distance-0 hit is then a genuine coincident neighbour -- two
-        different entities at one address, an ordinary condition in
-        geocoded data -- and dropping it shifts the whole k-ring outward.
+        Whether the query pool IS the reference pool, which is what makes the rank-0 self-match removal correct. ``None`` (the default) infers it by identity
+        (``query_coords is ref_coords``). Pass it explicitly when the two arrays hold the same rows without being the same object. When it is False the removal is
+        skipped, because a distance-0 hit is then a genuine coincident neighbour -- two different entities at one address, an ordinary condition in geocoded data -- and
+        dropping it shifts the whole k-ring outward.
     agg_fns
-        Iterable of aggregator names to compute. Default is the
-        canonical four (median / iqr / std / mean).
+        Iterable of aggregator names to compute. Default is the canonical four (median / iqr / std / mean).
     q_group_ids, ref_group_ids
         Per-row group identifiers. When BOTH supplied, neighbour
         candidates that share a group with the query row are EXCLUDED
         from the k-nearest selection. Use this for panel / clustered
         data where same-group rows leak.
     distance_weighted
-        When True, aggregators use ``1 / (dist + weight_eps)`` weights
-        instead of uniform. Currently only ``mean`` is weighted;
-        median / IQR / std stay uniform (a weighted-median impl is
-        future work).
+        When True, aggregators use ``1 / (dist + weight_eps)`` weights instead of uniform. Currently only ``mean`` is weighted; median / IQR / std stay uniform (a
+        weighted-median impl is future work).
     weight_eps
         Added to distance to avoid div-by-zero on coincident points.
     leaf_size
@@ -336,10 +311,8 @@ def knn_aggregate(
     Returns
     -------
     dict
-        ``{agg_name: np.ndarray of shape (n_q,)}`` for every requested
-        aggregator, plus ``"_nearest_distance": np.ndarray (n_q,)``
-        (distance to k=1 neighbour after group filtering, for the
-        common "nearest-neighbour distance" feature).
+        ``{agg_name: np.ndarray of shape (n_q,)}`` for every requested aggregator, plus ``"_nearest_distance": np.ndarray (n_q,)`` (distance to k=1 neighbour after
+        group filtering, for the common "nearest-neighbour distance" feature).
     """
     try:
         from sklearn.neighbors import KDTree
@@ -361,17 +334,13 @@ def knn_aggregate(
 
     tree = KDTree(ref_coords, leaf_size=leaf_size)
 
-    # Decide query k. With group filtering we may need to overquery to
-    # have enough usable neighbours after dropping same-group hits.
+    # Decide query k. With group filtering we may need to overquery to have enough usable neighbours after dropping same-group hits.
     q_k = k + 1
     if q_group_ids is not None and ref_group_ids is not None:
-        # Cap overquery at the ref pool size; double k as the
-        # heuristic safe budget for typical panel data (1-5 group
-        # members on average).
+        # Cap overquery at the ref pool size; double k as the heuristic safe budget for typical panel data (1-5 group members on average).
         q_k = min(ref_coords.shape[0], k * 4 + 1)
 
-    # Replace non-finite query coords with 0; we'll fill output with
-    # NaN at the end for those rows. (KDTree.query rejects non-finite.)
+    # Replace non-finite query coords with 0; we'll fill output with NaN at the end for those rows. (KDTree.query rejects non-finite.)
     q_finite = np.isfinite(query_coords).all(axis=1)
     q_clean = np.where(np.isfinite(query_coords), query_coords, 0.0)
     distances, indices = tree.query(q_clean, k=q_k)
@@ -384,11 +353,10 @@ def knn_aggregate(
         labels_arr, compact_dist = _self_excluded_neighbours(indices, distances, q_k, k, _query_is_ref, ref_labels, self_index)
 
     # Aggregate. Use nan-aware variants if same-group filter introduced NaN.
-    if q_group_ids is not None:
+    if q_group_ids is not None and ref_group_ids is not None:
         out_aggs = _group_aware_aggregates(labels_arr, agg_fns, distance_weighted, compact_dist, weight_eps)
-        # Consistent with the aggregates above. A query row whose own group exhausts the whole q_k window has
-        # correctly-NaN aggregates but was still handed `compact_dist[:, 0]` -- a SAME-group distance, i.e. a
-        # within-group proximity value leaking into a column documented as group-filtered.
+        # Consistent with the aggregates above. A query row whose own group exhausts the whole q_k window has correctly-NaN aggregates but was still handed
+        # `compact_dist[:, 0]` -- a SAME-group distance, i.e. a within-group proximity value leaking into a column documented as group-filtered.
         out_aggs["_nearest_distance"] = np.where(compact_mask[:, 0], compact_dist[:, 0], np.nan)
     else:
         out_aggs = _resolve_aggs(labels_arr, agg_fns)
@@ -417,14 +385,10 @@ def knn_within_bucket_aggregate(
 ) -> dict:
     """kNN aggregator restricted to a per-row bucket match.
 
-    For each query, only ref rows with ``ref_bucket == q_bucket`` are
-    eligible as neighbours. Useful when the bucket encodes a categorical
-    similarity dimension that geometric distance doesn't capture (e.g.
-    azimuth bucket, formation label, season, customer segment).
+    For each query, only ref rows with ``ref_bucket == q_bucket`` are eligible as neighbours. Useful when the bucket encodes a categorical similarity dimension that
+    geometric distance doesn't capture (e.g. azimuth bucket, formation label, season, customer segment).
 
-    Builds one KDTree per unique bucket value (lazy on demand) so the
-    per-query work stays sub-linear in ref size. Single-pass over the
-    query array.
+    Builds one KDTree per unique bucket value (lazy on demand) so the per-query work stays sub-linear in ref size. Single-pass over the query array.
 
     Same group filter (``q_group_ids`` + ``ref_group_ids``) layers on top.
     """
@@ -447,6 +411,7 @@ def knn_within_bucket_aggregate(
 
     # Drop non-finite refs
     ref_finite = np.isfinite(ref_coords).all(axis=1) & np.isfinite(ref_labels)
+    self_pos = _self_positions(ref_finite) if query_is_ref else None
     ref_coords = ref_coords[ref_finite]
     ref_labels = ref_labels[ref_finite]
     ref_bucket = ref_bucket[ref_finite]
@@ -455,8 +420,7 @@ def knn_within_bucket_aggregate(
 
     n_q = query_coords.shape[0]
 
-    # Pre-bucket the ref pool. For each bucket value -> KDTree + label
-    # subset + group_ids subset.
+    # Pre-bucket the ref pool. For each bucket value -> KDTree + label subset + group_ids subset.
     bucket_to_tree, bucket_to_labels, bucket_to_groups = _bucket_pool(KDTree, ref_coords, ref_labels, ref_bucket, ref_group_ids, k)
 
     out_aggs: dict = {name: np.full(n_q, np.nan, dtype=np.float64) for name in agg_fns}
@@ -482,7 +446,9 @@ def knn_within_bucket_aggregate(
             )
         else:
             if query_is_ref:
-                compact_indices, compact_dist = _drop_self_match(indices, distances, k)
+                if self_pos is None:  # query_is_ref built self_pos above
+                    raise RuntimeError("knn_within_bucket_aggregate: the reference self positions were not built")
+                compact_indices, compact_dist = _drop_self_match(indices, distances, k, _bucket_self_index(self_pos, ref_bucket, b, q_idx))
             else:
                 compact_indices = indices[:, :k]
                 compact_dist = distances[:, :k]
@@ -509,13 +475,10 @@ def local_density_features(
     * ``dist_to_kth`` — distance to the k-th nearest neighbour
     * ``dist_median`` — median pairwise distance to k neighbours
     * ``dist_iqr`` — IQR of distances to k neighbours
-    * ``local_density`` — ``k / (pi * dist_to_kth^d)`` (d-dim ball
-      density estimator)
+    * ``local_density`` — ``k / (pi * dist_to_kth^d)`` (d-dim ball density estimator)
 
-    Free-lunch outlier signal and a sparse/dense submarket detector
-    — no label dependency. Used in real estate (regime by density),
-    epidemiology (population proxy), panel data (cluster size for
-    hierarchical effects).
+    Free-lunch outlier signal and a sparse/dense submarket detector — no label dependency. Used in real estate (regime by density), epidemiology (population proxy),
+    panel data (cluster size for hierarchical effects).
     """
     try:
         from sklearn.neighbors import KDTree
@@ -560,16 +523,12 @@ def local_density_features(
         q25 = np.where(short_ring, np.nan, np.quantile(compact_dist, 0.25, axis=1))
         q75 = np.where(short_ring, np.nan, np.quantile(compact_dist, 0.75, axis=1))
     dist_iqr = q75 - q25
-    # d-dim ball volume up to constant: density = k / r^d (drop the
-    # pi/Gamma constant; it's the same for every row -> meaningless to ML).
-    # The denominator is clamped, not padded. An additive `+ 1e-12` is an ABSOLUTE floor under a quantity whose
-    # scale is arbitrary: r^d falls off geometrically in d, so at d=8 and r=0.01 the true 1e17 came back as
-    # 9.999e12 -- every dense row saturating onto the same value and the feature losing all variation exactly
-    # where it carries the most signal. Clamping to the smallest positive normal instead engages only once r^d
-    # has genuinely underflowed (duplicate points, or coordinates that were non-finite and got mapped to the
-    # origin above), and leaves every representable denominator untouched. Such a row's density is unbounded in
-    # this model, so it saturates at the largest finite double rather than becoming an `inf` that no downstream
-    # estimator accepts -- still the largest value in the column, which is what it should be.
+    # d-dim ball volume up to constant: density = k / r^d (drop the pi/Gamma constant; it's the same for every row -> meaningless to ML). The denominator is clamped,
+    # not padded. An additive `+ 1e-12` is an ABSOLUTE floor under a quantity whose scale is arbitrary: r^d falls off geometrically in d, so at d=8 and r=0.01 the
+    # true 1e17 came back as 9.999e12 -- every dense row saturating onto the same value and the feature losing all variation exactly where it carries the most signal.
+    # Clamping to the smallest positive normal instead engages only once r^d has genuinely underflowed (duplicate points, or coordinates that were non-finite and got
+    # mapped to the origin above), and leaves every representable denominator untouched. Such a row's density is unbounded in this model, so it saturates at the
+    # largest finite double rather than becoming an `inf` that no downstream estimator accepts -- still the largest value in the column, which is what it should be.
     _finfo = np.finfo(np.float64)
     _rd = np.asarray(dist_to_kth, dtype=np.float64) ** d
     local_density = np.minimum(float(k) / np.maximum(_rd, _finfo.tiny), _finfo.max)
@@ -593,15 +552,12 @@ def inverse_distance_weighted_aggregate(
 ) -> dict:
     """IDW (inverse-distance-weighted) interpolation as a feature.
 
-    Geostat classic; dominates uniform-mean kNN when distance carries
-    decay information. Returns dict with:
+    Geostat classic; dominates uniform-mean kNN when distance carries decay information. Returns dict with:
     * ``idw`` — IDW estimate (weights ``1 / dist^power``)
-    * ``idw_loo_residual`` — leave-one-out residual of the closest
-      neighbour (cheap uncertainty surrogate without kriging variance)
+    * ``idw_loo_residual`` — leave-one-out residual of the closest neighbour (cheap uncertainty surrogate without kriging variance)
 
-    Use cases: weather (temp/precip from station network — IDW is the
-    operational baseline), real estate (price-per-sqft from comps with
-    distance decay), epi (incidence smoothing across reporting units).
+    Use cases: weather (temp/precip from station network — IDW is the operational baseline), real estate (price-per-sqft from comps with distance decay), epi
+    (incidence smoothing across reporting units).
     """
     try:
         from sklearn.neighbors import KDTree
@@ -636,13 +592,11 @@ def inverse_distance_weighted_aggregate(
         compact_indices = indices[:, :k]
         compact_dist = distances[:, :k]
         ring_mask = np.ones(compact_dist.shape, dtype=bool)
-    # No additive epsilon on the denominator. `d**power` falls off geometrically, so a fixed 1e-12 stops
-    # being negligible at entirely ordinary distances -- at power=4 it already dominates by d=1e-3 -- and it
-    # does so UNEVENLY across a row, which is what corrupts inverse-distance weighting: near neighbours whose
-    # d**power sits below the pad all collapse onto the same weight while farther ones keep theirs.
-    # Dividing by the row's own nearest distance first is exact (the common row factor cancels in the
-    # normalisation below), lands every weight in (0, 1], and cannot overflow.
-    # Slots with no valid different-group neighbour (ring_mask False, distance inf) get weight 0; a row with none at all is NaN (audit 05-F4).
+    # No additive epsilon on the denominator. `d**power` falls off geometrically, so a fixed 1e-12 stops being negligible at entirely ordinary distances -- at power=4
+    # it already dominates by d=1e-3 -- and it does so UNEVENLY across a row, which is what corrupts inverse-distance weighting: near neighbours whose d**power sits
+    # below the pad all collapse onto the same weight while farther ones keep theirs. Dividing by the row's own nearest distance first is exact (the common row factor
+    # cancels in the normalisation below), lands every weight in (0, 1], and cannot overflow. Slots with no valid different-group neighbour (ring_mask False, distance
+    # inf) get weight 0; a row with none at all is NaN (audit 05-F4).
     no_valid = ~ring_mask.any(axis=1)
     _dmin = np.where(no_valid[:, None], 1.0, compact_dist.min(axis=1, keepdims=True))
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -656,8 +610,7 @@ def inverse_distance_weighted_aggregate(
     weights_norm = weights / w_sum
     label_arr = labels[compact_indices]
     idw = (label_arr * weights_norm).sum(axis=1)
-    # Leave-one-out residual: predict from neighbours 1..k-1 (drop the
-    # nearest), compare to the nearest's label.
+    # Leave-one-out residual: predict from neighbours 1..k-1 (drop the nearest), compare to the nearest's label.
     if k >= 2:
         loo_w = weights[:, 1:]
         # The slice can be all-zero only when the nearest neighbour was the sole coincident point; fall back
@@ -690,11 +643,9 @@ def knn_label_dispersion_features(
     """Label-uncertainty signals over the kNN ring.
 
     Returns dict with:
-    * ``local_label_entropy`` — Shannon entropy of the (binned for
-      regression / class-frequency for classification) neighbour labels.
-    * ``local_disagreement_ratio`` — fraction of neighbours on the
-      opposite side of the GLOBAL median (regression) / fraction of
-      neighbours with NON-majority class (classification).
+    * ``local_label_entropy`` — Shannon entropy of the (binned for regression / class-frequency for classification) neighbour labels.
+    * ``local_disagreement_ratio`` — fraction of neighbours on the opposite side of the GLOBAL median (regression) / fraction of neighbours with NON-majority class
+      (classification).
     * ``local_majority_share`` — largest fraction in any bin / class.
 
     Cheap regime detector: stable submarket vs heterogeneous boundary.
@@ -749,23 +700,19 @@ def knn_label_dispersion_features(
             edges = np.quantile(finite_lab, np.linspace(0, 1, n_bins + 1))
             edges = np.unique(edges)
             if edges.size >= 2:
-                # Per-row binned histogram, vectorized: searchsorted gives dense
-                # bin codes in [0, n_codes), and np.add.at builds the full
-                # (n_q, n_codes) count matrix in one pass (replaces the per-row
-                # np.bincount Python loop).
+                # Per-row binned histogram, vectorized: searchsorted gives dense bin codes in [0, n_codes), and np.add.at builds the full (n_q, n_codes) count matrix in one pass
+                # (replaces the per-row np.bincount Python loop).
                 binned = np.searchsorted(edges[1:-1], label_arr, side="right")
                 n_codes = max(2, edges.size - 1)
                 ent, maj = _row_count_entropy_majority(binned, n_codes)
                 entropy[:] = ent
                 majority_share[:] = maj
-                # Disagreement: fraction of neighbour labels on opposite side
-                # of the global median.
+                # Disagreement: fraction of neighbour labels on opposite side of the global median.
                 opp = (label_arr > global_median) != (label_arr[:, :1] > global_median)
                 disagreement = opp.mean(axis=1)
     else:
-        # Classification: per-row class fraction, vectorized. Factorize the kNN
-        # label values to dense codes, then build the (n_q, n_codes) count matrix
-        # with np.add.at (replaces the per-row np.unique Python loop).
+        # Classification: per-row class fraction, vectorized. Factorize the kNN label values to dense codes, then build the (n_q, n_codes) count matrix with np.add.at
+        # (replaces the per-row np.unique Python loop).
         flat_codes, _ = _factorize_codes(label_arr.reshape(-1))
         codes = flat_codes.reshape(label_arr.shape)
         n_codes = int(codes.max()) + 1 if codes.size else 1
@@ -796,17 +743,14 @@ def radius_aggregate(
 ) -> dict:
     """Fixed-radius (not fixed-k) neighbour aggregator.
 
-    ``query_is_ref`` (default: ``q_coords is ref_coords``) removes each row's own entry from its ball so train-time features match serve-time
-    ones (audit 05-F3).
+    ``query_is_ref`` (default: ``q_coords is ref_coords``) removes each row's own entry from its ball so train-time features match serve-time ones (audit 05-F3).
 
     Returns dict with:
     * ``n_within_r`` — count of ref points inside radius
-    * ``mean_within_r`` / ``median_within_r`` — label aggregators (NaN
-      where ``n_within_r < min_count``)
+    * ``mean_within_r`` / ``median_within_r`` — label aggregators (NaN where ``n_within_r < min_count``)
 
-    Use cases: regulatory "comps within X miles", contact-tracing
-    catchment, station-network averaging where station density varies.
-    Distinct from kNN aggregator which masks density variation.
+    Use cases: regulatory "comps within X miles", contact-tracing catchment, station-network averaging where station density varies. Distinct from kNN aggregator
+    which masks density variation.
     """
     try:
         from sklearn.neighbors import KDTree
@@ -862,24 +806,18 @@ def knn_gradient_features(
 ) -> dict:
     """Local linear gradient via WLS fit on the kNN ring.
 
-    Fit ``label ~ 1 + dx_1 + dx_2 + ... + dx_d`` over the k nearest
-    reference rows (weights ``1 / (dist + eps)``). Emits:
+    Fit ``label ~ 1 + dx_1 + dx_2 + ... + dx_d`` over the k nearest reference rows (weights ``1 / (dist + eps)``). Emits:
     * ``grad_norm`` — magnitude of gradient vector
     * ``grad_axis_0``, ``grad_axis_1``, ... — per-axis slopes
     * ``wls_residual_std`` — std of fit residuals (local curvature)
 
-    Use cases: real estate price gradient toward CBD/waterfront,
-    weather temperature / pressure gradient (physically meaningful),
-    epi incidence gradient = wavefront velocity proxy.
+    Use cases: real estate price gradient toward CBD/waterfront, weather temperature / pressure gradient (physically meaningful), epi incidence gradient = wavefront
+    velocity proxy.
 
     Perf: the WLS solve is fully vectorised (batched einsum + one
-    np.linalg.solve over all queries). After that the cost is the sklearn
-    KDTree build + query, not the linear algebra. A GPU port is NOT added
-    here on purpose: the batched solve is already sub-tenth-of-a-second,
-    GPU KDTree (cuVS) has no Windows wheel, and H2D transfer of the
-    (n_q, k, d+1) design tensor would eat any GPU-linalg win. The spatial
-    kNN family stays CPU; the GPU axis lives in the batched-numerics
-    kernels (joint_hist / mi) where it measurably wins.
+    np.linalg.solve over all queries). After that the cost is the sklearn KDTree build + query, not the linear algebra. A GPU port is NOT added here on purpose: the
+    batched solve is already sub-tenth-of-a-second, GPU KDTree (cuVS) has no Windows wheel, and H2D transfer of the (n_q, k, d+1) design tensor would eat any
+    GPU-linalg win. The spatial kNN family stays CPU; the GPU axis lives in the batched-numerics kernels (joint_hist / mi) where it measurably wins.
     """
     try:
         from sklearn.neighbors import KDTree
@@ -920,8 +858,7 @@ def knn_gradient_features(
     grad_norm = np.full(n_q, np.nan, dtype=np.float64)
     resid_std = np.full(n_q, np.nan, dtype=np.float64)
 
-    # Batched weighted normal equations: build (n_q, k, d+1) design tensor,
-    # batch-solve all queries at once. ~10-50x vs per-row Python loop.
+    # Batched weighted normal equations: build (n_q, k, d+1) design tensor, batch-solve all queries at once. ~10-50x vs per-row Python loop.
     valid = np.isfinite(q).all(axis=1)
     if not (q_group_ids is not None and ref_group_ids is not None):
         short_ring = np.zeros(q.shape[0], dtype=bool)
@@ -937,18 +874,14 @@ def knn_gradient_features(
     Xty = np.einsum("ijk,ij->ik", X_all, w_all * y_all)[:, :, None]
     eye = np.eye(d + 1, dtype=np.float64) * 1e-12
     XtX_reg = XtX + eye
-    # np.linalg.solve on a stacked (n_q, d+1, d+1) batch raises LinAlgError for the ENTIRE batch if ANY
-    # single query's design matrix is singular (e.g. duplicate/quantized reference coordinates collapsing
-    # a neighborhood's direction) -- silently NaN-ing every OTHER query's gradient too. Even short of that
-    # (the fixed 1e-12 ridge above already prevents an outright LinAlgError in most degenerate cases), a
-    # rank-deficient neighborhood still solves "successfully" to a spurious near-zero gradient in the
-    # collapsed direction, silently masking that no reliable local gradient exists there. Detect (near-)
-    # singular matrices up front via their batched singular values -- a condition-number check is
-    # scale-invariant (unlike a raw determinant threshold, which is not: det scales with the data's
-    # coordinate/weight magnitude, so a fixed absolute cutoff would misfire on differently-scaled inputs).
-    # Substitute a well-conditioned placeholder (identity) for just the flagged rows so the solve never
-    # raises, then overwrite exactly those rows' betas with NaN afterward -- every other query still gets a
-    # normal, fully-vectorized batched solve.
+    # np.linalg.solve on a stacked (n_q, d+1, d+1) batch raises LinAlgError for the ENTIRE batch if ANY single query's design matrix is singular (e.g.
+    # duplicate/quantized reference coordinates collapsing a neighborhood's direction) -- silently NaN-ing every OTHER query's gradient too. Even short of that (the
+    # fixed 1e-12 ridge above already prevents an outright LinAlgError in most degenerate cases), a rank-deficient neighborhood still solves "successfully" to a
+    # spurious near-zero gradient in the collapsed direction, silently masking that no reliable local gradient exists there. Detect (near-) singular matrices up front
+    # via their batched singular values -- a condition-number check is scale-invariant (unlike a raw determinant threshold, which is not: det scales with the data's
+    # coordinate/weight magnitude, so a fixed absolute cutoff would misfire on differently-scaled inputs). Substitute a well-conditioned placeholder (identity) for
+    # just the flagged rows so the solve never raises, then overwrite exactly those rows' betas with NaN afterward -- every other query still gets a normal,
+    # fully-vectorized batched solve.
     sv = np.linalg.svd(XtX_reg, compute_uv=False)
     singular = (sv[:, -1] <= 0) | (sv[:, 0] / np.maximum(sv[:, -1], 1e-300) > 1e12) | ~valid
     if singular.any():

@@ -1,15 +1,13 @@
 """``masked_multilabel_logloss_objective``/``flatten_masked_multilabel``: sentinel-masked multi-label loss.
 
 Source: 4th_santander-product-recommendation.md -- implemented a LambdaRank/MAP-style objective but exposed
-via the simpler multiclass-classification interface: flattened ``row_num * n_classes`` labels with a
-"don't care" SENTINEL value (>1.5, outside the valid ``{0, 1}`` label range) marking previously-owned products
-that must be excluded from the loss entirely (neither a positive nor a negative example), avoiding the 24x
+via the simpler multiclass-classification interface: flattened ``row_num * n_classes`` labels with a "don't care" SENTINEL value (>1.5, outside the valid ``{0,
+1}`` label range) marking previously-owned products that must be excluded from the loss entirely (neither a positive nor a negative example), avoiding the 24x
 row explosion XGBoost's native ``rank:map``/group-based ranking API would otherwise require.
 
-Generic beyond recommendation: any masked-multilabel scenario (partially-labeled multi-target problems where
-some (row, label) pairs are known-inapplicable rather than genuinely negative) can reuse this convention --
-encode "ignore in loss" via a sentinel label value, and the custom XGBoost objective below zeroes both
-gradient and hessian for those entries so they exert no update pressure on the trees.
+Generic beyond recommendation: any masked-multilabel scenario (partially-labeled multi-target problems where some (row, label) pairs are known-inapplicable
+rather than genuinely negative) can reuse this convention -- encode "ignore in loss" via a sentinel label value, and the custom XGBoost objective below zeroes
+both gradient and hessian for those entries so they exert no update pressure on the trees.
 """
 from __future__ import annotations
 
@@ -31,8 +29,7 @@ def flatten_masked_multilabel(y_multilabel: np.ndarray, dont_care_mask: np.ndarr
         ``(n_rows, n_labels)`` boolean -- True marks a cell to EXCLUDE from the loss (e.g. an already-owned
         product: neither a valid positive nor negative training example for "will newly acquire").
     sentinel
-        Value written at don't-care cells; must be outside ``{0, 1}`` (default ``2.0``, matching the source's
-        own ``>1.5`` convention).
+        Value written at don't-care cells; must be outside ``{0, 1}`` (default ``2.0``, matching the source's own ``>1.5`` convention).
 
     Returns
     -------
@@ -56,25 +53,21 @@ def masked_multilabel_logloss_objective(
     Parameters
     ----------
     sentinel
-        The don't-care label value produced by :func:`flatten_masked_multilabel` -- entries equal to it get
-        zero gradient AND zero hessian (no contribution to any tree split), the standard XGBoost convention
-        for "this sample doesn't participate in this objective's loss."
+        The don't-care label value produced by :func:`flatten_masked_multilabel` -- entries equal to it get zero gradient AND zero hessian (no contribution to any tree
+        split), the standard XGBoost convention for "this sample doesn't participate in this objective's loss."
     use_sample_weight
-        Opt-in (default ``False``, matching prior uniform-weight behavior bit-for-bit). When ``True``, the raw
-        grad/hess are additionally scaled by ``dtrain.get_weight()`` -- XGBoost does NOT auto-apply DMatrix
-        weights to custom objectives (only to built-in ones), so this multiplication must happen here.
+        Opt-in (default ``False``, matching prior uniform-weight behavior bit-for-bit). When ``True``, the raw grad/hess are additionally scaled by
+        ``dtrain.get_weight()`` -- XGBoost does NOT auto-apply DMatrix weights to custom objectives (only to built-in ones), so this multiplication must happen here.
         Combine with :func:`flatten_masked_multilabel_class_weights` (e.g. seeded by
         :func:`compute_inverse_frequency_class_weights`) to upweight rare label classes instead of treating
-        every unmasked (row, label) cell as equally important. Raises ``ValueError`` at call time if the
-        DMatrix carries no weight vector (or one of the wrong length) -- silently falling back to uniform
-        weighting would defeat the purpose of asking for weighting.
+        every unmasked (row, label) cell as equally important. Raises ``ValueError`` at call time if the DMatrix carries no weight vector (or one of the wrong length)
+        -- silently falling back to uniform weighting would defeat the purpose of asking for weighting.
 
     Returns
     -------
     callable
-        ``objective(y_pred_margin, dtrain) -> (grad, hess)`` matching XGBoost's ``obj=`` custom-objective
-        signature exactly (``dtrain`` is the ``xgboost.DMatrix`` being trained on; its ``.get_label()``
-        supplies the sentinel-masked label array) -- pass directly as ``xgb.train(..., obj=this_callable)``.
+        ``objective(y_pred_margin, dtrain) -> (grad, hess)`` matching XGBoost's ``obj=`` custom-objective signature exactly (``dtrain`` is the ``xgboost.DMatrix`` being
+        trained on; its ``.get_label()`` supplies the sentinel-masked label array) -- pass directly as ``xgb.train(..., obj=this_callable)``.
     """
 
     return _MaskedMultilabelLogloss(sentinel=sentinel, use_sample_weight=use_sample_weight)
@@ -83,11 +76,10 @@ def masked_multilabel_logloss_objective(
 class _MaskedMultilabelLogloss:
     """Sentinel-masked, optionally sample-weighted logloss gradient/hessian, as an XGBoost ``obj=`` callable.
 
-    A CLASS rather than the closure this replaces. A nested function is unpicklable, so a model configured with
-    ``objective=masked_multilabel_logloss_objective()`` could not be pickled or joblib-dumped; the bundle writer
-    falls back to dill, which serialises bytecode, and a bundle written under one interpreter or xgboost version
-    is then not guaranteed to load under another -- precisely the fragility the safe-load allowlist exists to
-    avoid. An instance of a module-level class pickles by reference to the class, so the fallback never fires.
+    A CLASS rather than the closure this replaces. A nested function is unpicklable, so a model configured with ``objective=masked_multilabel_logloss_objective()``
+    could not be pickled or joblib-dumped; the bundle writer falls back to dill, which serialises bytecode, and a bundle written under one interpreter or xgboost
+    version is then not guaranteed to load under another -- precisely the fragility the safe-load allowlist exists to avoid. An instance of a module-level class
+    pickles by reference to the class, so the fallback never fires.
 
     ``__slots__`` keeps it as cheap as the closure was; the two attributes ARE the closed-over values.
     """
@@ -116,12 +108,10 @@ class _MaskedMultilabelLogloss:
         y_pred_margin_arr = np.asarray(y_pred_margin, dtype=np.float64)
         y_true_arr = np.asarray(dtrain.get_label(), dtype=np.float64)  # type: ignore[attr-defined]
 
-        # dtrain.get_label() has round-tripped through XGBoost's internal float32 label storage, so a
-        # sentinel not exactly representable in float32 would compare unequal here even for a genuine
-        # sentinel cell (float64(sentinel) != float64(float32(sentinel)) in general). Quantize the sentinel
-        # through float32 too before comparing, so both sides are compared at the precision the label
-        # array actually survived at -- the default sentinel (2.0) is exactly representable either way, so
-        # this is a no-op for it and only matters for a caller-supplied non-default sentinel.
+        # dtrain.get_label() has round-tripped through XGBoost's internal float32 label storage, so a sentinel not exactly representable in float32 would compare unequal
+        # here even for a genuine sentinel cell (float64(sentinel) != float64(float32(sentinel)) in general). Quantize the sentinel through float32 too before comparing,
+        # so both sides are compared at the precision the label array actually survived at -- the default sentinel (2.0) is exactly representable either way, so this is a
+        # no-op for it and only matters for a caller-supplied non-default sentinel.
         care_mask = y_true_arr != np.float64(np.float32(sentinel))
         prob = 1.0 / (1.0 + np.exp(-y_pred_margin_arr))
 
@@ -150,9 +140,8 @@ def flatten_masked_multilabel_class_weights(y_multilabel: np.ndarray, dont_care_
     y_multilabel
         ``(n_rows, n_labels)`` ground truth -- used only for its shape.
     dont_care_mask
-        ``(n_rows, n_labels)`` boolean mask; don't-care cells get weight ``0.0`` (their grad/hess are already
-        zeroed by the objective's sentinel check regardless, so this just keeps the weight vector's semantics
-        consistent with "excluded from the loss").
+        ``(n_rows, n_labels)`` boolean mask; don't-care cells get weight ``0.0`` (their grad/hess are already zeroed by the objective's sentinel check regardless, so
+        this just keeps the weight vector's semantics consistent with "excluded from the loss").
     class_weights
         ``(n_labels,)`` per-class weight, e.g. inverse label frequency to upweight rare classes. ``None``
         (default) gives every care cell weight ``1.0`` -- the uniform-weight baseline.
@@ -181,9 +170,8 @@ def flatten_masked_multilabel_class_weights(y_multilabel: np.ndarray, dont_care_
 def compute_inverse_frequency_class_weights(y_multilabel: np.ndarray, dont_care_mask: np.ndarray) -> np.ndarray:
     """Per-class weights inversely proportional to positive-label rate among care (unmasked) cells.
 
-    Rare positive classes (few positives among unmasked cells) get upweighted proportionally to
-    ``1 / positive_rate``, then normalized so the weights' mean is ``1.0`` -- keeps the overall gradient/hessian
-    scale comparable to the unweighted objective (avoids implicitly changing the effective learning rate).
+    Rare positive classes (few positives among unmasked cells) get upweighted proportionally to ``1 / positive_rate``, then normalized so the weights' mean is
+    ``1.0`` -- keeps the overall gradient/hessian scale comparable to the unweighted objective (avoids implicitly changing the effective learning rate).
 
     Parameters
     ----------

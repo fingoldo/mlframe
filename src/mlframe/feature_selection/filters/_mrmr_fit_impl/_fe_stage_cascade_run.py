@@ -37,6 +37,8 @@ def _run_four_stages_together(self, stages, after_early_a, _y_np, _X_step_input,
     # dev box (four stages' buffers ran the host out of pinned memory), so the default keeps early_a ahead of the three concurrent cascades.
     # Re-measured at 100000 x 100 after the slot-pool fixes (pinned staging now falls back to pageable uploads instead of failing), one process, pairs in opposite
     # orders: 91.5 / 115.5 s with early_a beside the others against 94.1 / 101.4 s with early_a first; the streamed MI still lost its pinned staging, so it stays opt-in.
+    # Re-measured at 100000 x 1000 on the 4 GB card: 315.4 s, H2D 5948 MB, 19 out-of-memory tracebacks with early_a beside the others against 252.7 s, H2D 3696 MB, 1 with early_a first;
+    # the four stages' device buffers do not fit the card, so it stays opt-in.
     dominant: dict = {}
 
     def _keep(outcomes: list) -> int:
@@ -59,7 +61,8 @@ def _run_four_stages_together(self, stages, after_early_a, _y_np, _X_step_input,
 
 def _run_later_cascades(self, later, n_rows, n_cols):
     """The results of early_b, mid_a and mid_b run together on the best placement the machine allows, or ``None`` when they have to run one after another: the planner of
-    ``filters/_fe_plan`` first (``_fe_stage_planned``), then the three together when they fit the RAM, else the fastest order-keeping waves that do (``_fe_stage_waves``)."""
+    ``filters/_fe_plan`` first (``_fe_stage_planned``), then the three together when they fit the RAM, else the fastest order-keeping waves that do (``_fe_stage_waves``).
+    """
     from ._fe_stage_planned import planner_enabled, run_planned_cascades
 
     outs = run_planned_cascades(self, later, n_rows, n_cols) if planner_enabled() else None
@@ -87,7 +90,10 @@ def _run_fe_stage_cascades(self, X, y, verbose, fe_max_steps, _y_np, _fe_family_
     seed_empty_fe_rosters(self)
     self.fe_plan_report_ = {}  # this fit's plans (``_fe_stage_planned``): the hybrid variant lanes of early_a, then the later cascades
     _X_full = X
-    _dead = [c for c, reason in (getattr(self, "degenerate_columns_", None) or {}).items() if reason in ("constant", "all_nan")]
+    # the scan's verdicts as recorded so far: the audit's collinearity pass may still run beside the fit, and it adds no constant / all-NaN verdict
+    from .._mrmr_degenerate import degenerate_verdicts_so_far
+
+    _dead = [c for c, reason in degenerate_verdicts_so_far(self).items() if reason in ("constant", "all_nan")]
     _X_step_input = fe_drop_columns(_X_full, _dead)
     # The other cascades take the raw input columns early_a records (``list(X.columns)`` of the step input), so they are known before it runs and early_a can run beside them.
     # With dropped constant / all-NaN columns the sequential path replaces the recorded columns by the full frame's (``_after_early_a``): the same value here.

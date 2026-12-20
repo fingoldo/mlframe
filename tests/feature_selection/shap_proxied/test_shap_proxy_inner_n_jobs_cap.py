@@ -1,15 +1,12 @@
-"""Tests for the iter54 ``inner_n_jobs_cap`` knob that controls per-fit booster ``n_jobs`` inside the
-parallel pools (OOF-SHAP / reval / refine / trust-guard).
+"""Tests for the iter54 ``inner_n_jobs_cap`` knob that controls per-fit booster ``n_jobs`` inside the parallel pools (OOF-SHAP / reval / refine / trust-guard).
 
-The default (False) lets xgboost manage all cores via its own thread pool (booster ``n_jobs=-1``);
-iter53 A/B at width 4000+10000 measured the legacy cap as 8-9% e2e slower on 8-core boxes. The cap
-is preserved as opt-in for HW where measurement says it helps.
+The default (False) lets xgboost manage all cores via its own thread pool (booster ``n_jobs=-1``); iter53 A/B at width 4000+10000 measured the legacy cap as
+8-9% e2e slower on 8-core boxes. The cap is preserved as opt-in for HW where measurement says it helps.
 
 These tests do NOT measure perf -- they verify:
   1. The kwarg is accepted on every public dispatcher.
-  2. The chosen subset and honest loss are bit-identical between cap=False and cap=True (both modes
-     reach the same byte-equivalent xgboost training given the same seeds; the cap only affects how
-     xgboost's internal thread pool is sized, not the model weights).
+  2. The chosen subset and honest loss are bit-identical between cap=False and cap=True (both modes reach the same byte-equivalent xgboost training given the same
+     seeds; the cap only affects how xgboost's internal thread pool is sized, not the model weights).
   3. The selector facade threads ``inner_n_jobs_cap`` through to all four downstream public
      functions (compute_shap_matrix, proxy_trust_guard, revalidate_top_n, within_cluster_refine).
 """
@@ -40,9 +37,8 @@ def test_parallel_honest_losses_accepts_cap_kwarg():
     losses_default = _parallel_honest_losses(tasks, LinearRegression(), Xs, ys, Xh, yh, False, "rmse", n_jobs=1)
     losses_cap_off = _parallel_honest_losses(tasks, LinearRegression(), Xs, ys, Xh, yh, False, "rmse", n_jobs=1, inner_n_jobs_cap=False)
     losses_cap_on = _parallel_honest_losses(tasks, LinearRegression(), Xs, ys, Xh, yh, False, "rmse", n_jobs=1, inner_n_jobs_cap=True)
-    # The cap only affects how each booster's internal n_jobs gets set; LinearRegression doesn't
-    # have an n_jobs param it cares about for tiny matrices, but the dispatcher must still complete
-    # and return numerically equal floats across all three calling conventions.
+    # The cap only affects how each booster's internal n_jobs gets set; LinearRegression doesn't have an n_jobs param it cares about for tiny matrices, but the
+    # dispatcher must still complete and return numerically equal floats across all three calling conventions.
     assert np.allclose(losses_default, losses_cap_off)
     assert np.allclose(losses_default, losses_cap_on)
 

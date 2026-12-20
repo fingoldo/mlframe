@@ -1,12 +1,10 @@
 """``windowed_edge_aggregate_diff``: first-N vs last-N record aggregate diff/ratio features per group.
 
 Source: 1st_amex-default-prediction.md ("diff: last value - nth value", user/month-based rank features) and
-1st_home-credit-default-risk.md (Ryan's aggregates over "last 3, 5 and first 2, 4 applications"). Complements
-mlframe's existing recency/rolling-window aggregations (which pick window edges by TIME/lookback horizon)
-with a RECORD-COUNT-based edge split: for each group's sequence of rows (ordered by ``time_col``), aggregate
-the first ``n`` records and the last ``n`` records separately, then emit both the raw edge aggregates and
-their diff/ratio -- a simple, cheap trend-direction signal ("has this entity's behavior grown or shrunk since
-its earliest observed records") distinct from a fixed-lookback trailing window.
+1st_home-credit-default-risk.md (Ryan's aggregates over "last 3, 5 and first 2, 4 applications"). Complements mlframe's existing recency/rolling-window
+aggregations (which pick window edges by TIME/lookback horizon) with a RECORD-COUNT-based edge split: for each group's sequence of rows (ordered by
+``time_col``), aggregate the first ``n`` records and the last ``n`` records separately, then emit both the raw edge aggregates and their diff/ratio -- a simple,
+cheap trend-direction signal ("has this entity's behavior grown or shrunk since its earliest observed records") distinct from a fixed-lookback trailing window.
 """
 from __future__ import annotations
 
@@ -39,10 +37,9 @@ def windowed_edge_aggregate_diff(
     value_col
         Column to aggregate.
     n
-        Number of records to take from each edge (groups with fewer than ``2*n`` rows use overlapping or
-        smaller edge slices -- ``min(n, group_size)`` records from each end; a group with exactly one row
-        has an identical first/last slice, giving diff=0/ratio=1, which is the correct "no observed trend"
-        answer rather than a crash or NaN).
+        Number of records to take from each edge (groups with fewer than ``2*n`` rows use overlapping or smaller edge slices -- ``min(n, group_size)`` records from each
+        end; a group with exactly one row has an identical first/last slice, giving diff=0/ratio=1, which is the correct "no observed trend" answer rather than a crash
+        or NaN).
     agg
         One of ``{"mean", "sum", "min", "max", "median", "std"}``.
 
@@ -63,10 +60,9 @@ def windowed_edge_aggregate_diff(
     first_vals = np.empty(len(entities), dtype=np.float64)
     last_vals = np.empty(len(entities), dtype=np.float64)
 
-    # Extract the whole-frame numpy arrays ONCE and index by group positions, instead of a per-entity
-    # sub-DataFrame + Series.to_numpy() pair -- the latter was the dominant cProfile hotspot (repeated
-    # pandas column-access machinery per group: _ixs/_box_col_values/__finalize__), same bug class as the
-    # df[df[col]==val] rescan fixed elsewhere this session, just at the column-extraction layer instead.
+    # Extract the whole-frame numpy arrays ONCE and index by group positions, instead of a per-entity sub-DataFrame + Series.to_numpy() pair -- the latter was the
+    # dominant cProfile hotspot (repeated pandas column-access machinery per group: _ixs/_box_col_values/__finalize__), same bug class as the df[df[col]==val] rescan
+    # fixed elsewhere this session, just at the column-extraction layer instead.
     time_arr = df[time_col].to_numpy()
     value_arr = df[value_col].to_numpy(dtype=np.float64)
     # A NaN entity is its own group (audit 24-F40): pd.unique lists NaN as an entity, but the default groupby drops it, so a
@@ -79,7 +75,7 @@ def windowed_edge_aggregate_diff(
 
     for i in range(len(entities)):
         positions = by_code[bounds[i] : bounds[i + 1]]
-        order = np.argsort(time_arr[positions])
+        order = np.argsort(time_arr[positions], kind="stable")
         sorted_vals = value_arr[positions][order]
         k = min(n, len(sorted_vals))
         first_vals[i] = reducer(sorted_vals[:k])

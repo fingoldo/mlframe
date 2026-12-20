@@ -2,36 +2,28 @@
 ``conditional_permutation_test``.
 
 OLD: the Python ``for p in range(B)`` loop copies X, shuffles each stratum with
-``rng.permutation``, then calls ``_cmi_plugin_njit`` -- which rebuilds the full
-``(K_x,K_y,K_z)`` joint AND recomputes the ``Pz`` / ``Pyz`` marginals on every
-permutation. But Y and Z are FIXED across all B permutations (only X is permuted
-within Z-strata), so ``Pz`` and ``Pyz`` never change -- recomputing them B times
+``rng.permutation``, then calls ``_cmi_plugin_njit`` -- which rebuilds the full ``(K_x,K_y,K_z)`` joint AND recomputes the ``Pz`` / ``Pyz`` marginals on every
+permutation. But Y and Z are FIXED across all B permutations (only X is permuted within Z-strata), so ``Pz`` and ``Pyz`` never change -- recomputing them B
+times
 is wasted work, on top of B numpy copies + B*|strata| Python-level shuffles.
 
 Two NEW variants benched:
 
-* ``new_null_dist`` (v1) -- BIT-IDENTICAL: keeps OLD's exact ``rng.permutation``
-  draws (builds the permuted-X matrix in Python with the identical rng), hoists
+* ``new_null_dist`` (v1) -- BIT-IDENTICAL: keeps OLD's exact ``rng.permutation`` draws (builds the permuted-X matrix in Python with the identical rng), hoists
   ``Pz`` / ``Pyz`` out of the per-permutation loop, runs histogram+CMI in one njit
   kernel. Bit-identical to OLD (``max_abs=0``) but MEASURED 0.93-0.97x -- a LOSS:
-  the marginal-hoist saving (one O(n) pass of ~three) is dwarfed by materialising
-  the ``(B,n)`` int64 perm matrix; the dominant per-permutation O(n) joint rebuild
+  the marginal-hoist saving (one O(n) pass of ~three) is dwarfed by materialising the ``(B,n)`` int64 perm matrix; the dominant per-permutation O(n) joint rebuild
   is unavoidable (X changes every permutation) and already njit in OLD.
 
-* ``new2_null_dist`` (v2) -- fully fused in njit (in-kernel Fisher-Yates from a
-  precomputed uniform buffer, no perm matrix, ``Pxz`` folded from ``joint``).
-  MEASURED 2.5-2.9x faster and the null-distribution MEANS match OLD to ~1e-4, but
-  it consumes a DIFFERENT RNG stream than OLD's ``rng.permutation`` so the null is
-  NOT bit-identical; per-input p-values diverge up to ~0.13 near the boundary
-  (0 decision flips over 200 trials, but the boundary risk is real). A near-alpha
-  decision could flip on some input -> selection-altering -> not shippable as the
-  default per CLAUDE.md "Gate a big win on its safe condition".
+* ``new2_null_dist`` (v2) -- fully fused in njit (in-kernel Fisher-Yates from a precomputed uniform buffer, no perm matrix, ``Pxz`` folded from ``joint``).
+  MEASURED 2.5-2.9x faster and the null-distribution MEANS match OLD to ~1e-4, but it consumes a DIFFERENT RNG stream than OLD's ``rng.permutation`` so the null
+  is NOT bit-identical; per-input p-values diverge up to ~0.13 near the boundary (0 decision flips over 200 trials, but the boundary risk is real). A near-alpha
+  decision could flip on some input -> selection-altering -> not shippable as the default per CLAUDE.md "Gate a big win on its safe condition".
 
 VERDICT: REJECTED. v1 is bit-identical but slower; v2 is 2.5x faster but not
-bit-identical and the divergence can move a near-alpha significance decision, with
-no cheap predicate to gate the safe case. Kept here per "REJECTED != DELETED" so
-a future agent on different HW / with a bit-exact in-njit RNG (e.g. a numba PCG64
-matching numpy's stream) can revisit -- that would unlock the 2.5x bit-identically.
+bit-identical and the divergence can move a near-alpha significance decision, with no cheap predicate to gate the safe case. Kept here per "REJECTED != DELETED"
+so a future agent on different HW / with a bit-exact in-njit RNG (e.g. a numba PCG64 matching numpy's stream) can revisit -- that would unlock the 2.5x
+bit-identically.
 
 Run: CUDA_VISIBLE_DEVICES="" python bench_cmi_perm_stop_fused_loop.py        # v1 (bit-identical, LOSS)
      CUDA_VISIBLE_DEVICES="" python bench_cmi_perm_stop_fused_loop.py --v2   # v2 (2.5x, RNG-divergent)
@@ -68,8 +60,7 @@ def old_null_dist(x_int, y_int, z_comp, K_x, K_y, K_z, n_permutations, seed):
 # ----- NEW fused kernel -----
 @njit(nogil=True, cache=True)
 def _cmi_perm_loop_njit(x_int, y_int, z_comp, perm_x_mat, K_x, K_y, K_z):
-    """perm_x_mat[p] is the already-permuted X for permutation p (built in Python
-    with the matched rng). Pz / Pyz computed once; joint+Pxz per permutation."""
+    """perm_x_mat[p] is the already-permuted X for permutation p (built in Python with the matched rng). Pz / Pyz computed once; joint+Pxz per permutation."""
     n = x_int.shape[0]
     B = perm_x_mat.shape[0]
     Pz = np.zeros(K_z, dtype=np.float64)
@@ -146,6 +137,8 @@ def bench():
         b = new_null_dist(x, y, z, K_x, K_y, K_z, B, 7)
         max_abs = float(np.max(np.abs(a - b)))
         bit_id = bool(np.array_equal(a, b))
+        if not bit_id:
+            raise AssertionError(f"fused null distribution differs from the old loop at n={n} (max_abs={max_abs:.2e})")
         # timing best-of-5
         args = (x, y, z, K_x, K_y, K_z, B, 1)
         to = _best_of5(old_null_dist, args)

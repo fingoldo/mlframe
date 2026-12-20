@@ -60,10 +60,6 @@
       "count": 1,
       "note": "known debt, shrink-only: the figure is a share of the free room (or of a fit_bytes budget), not the bytes the operation needs; convert with fit_items(room, per_item, n, slack=...) from _device_budget, or mark '# share-ok: <reason>' when a fixed share is the reviewed answer (sibling-stage split)"
     },
-    "cuda-memory-share-gates::filters/_fe_gpu_vram.py::a memory gate or block is sized as 0.5 x a free/room figure: size it from the bytes the operation needs plus a margin against the absolute free room, or mark `# share-ok: <reason>`": {
-      "count": 1,
-      "note": "known debt, shrink-only: the figure is a share of the free room (or of a fit_bytes budget), not the bytes the operation needs; convert with fit_items(room, per_item, n, slack=...) from _device_budget, or mark '# share-ok: <reason>' when a fixed share is the reviewed answer (sibling-stage split)"
-    },
     "cuda-memory-share-gates::filters/_fe_gpu_vram.py::a memory gate or block is sized as a free/room figure divided by 4: size it from the bytes the operation needs plus a margin against the absolute free room, or mark `# share-ok: <reason>`": {
       "count": 1,
       "note": "known debt, shrink-only: the figure is a share of the free room (or of a fit_bytes budget), not the bytes the operation needs; convert with fit_items(room, per_item, n, slack=...) from _device_budget, or mark '# share-ok: <reason>' when a fixed share is the reviewed answer (sibling-stage split)"

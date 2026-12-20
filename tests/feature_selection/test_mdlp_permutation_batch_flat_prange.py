@@ -1,8 +1,7 @@
 """The batched MDLP permutation kernel must parallelise a BFS level that holds a single node.
 
-``_mdlp_permutation_batch_njit`` used to ``prange`` over NODES only, so the root level (one node, and the
-largest one) ran all its permutation scans on one thread; the flat prange over (node, permutation) pairs
-spreads them. Accept flags must stay bit-identical to the per-node layout (same per-draw seeds).
+``_mdlp_permutation_batch_njit`` used to ``prange`` over NODES only, so the root level (one node, and the largest one) ran all its permutation scans on one
+thread; the flat prange over (node, permutation) pairs spreads them. Accept flags must stay bit-identical to the per-node layout (same per-draw seeds).
 """
 
 from __future__ import annotations

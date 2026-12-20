@@ -5,9 +5,8 @@ the column's own history: a leg validated against raw ``x`` in the FE stage can 
 screen. The probe answers the only question that matters at this point, "does adding this to the design we actually kept buy anything on data
 the fit has not seen", and every protection pass in this package decides on it.
 
-It lived as a closure inside the hinge block of ``_group2``, which meant the orth-basis protection reached it through ``locals()`` and the
-``_group1`` passes could not reach it at all, so those re-added unconditionally. Building it here lets each pass construct its own against its
-own view of the selected set.
+It lived as a closure inside the hinge block of ``_group2``, which meant the orth-basis protection reached it through ``locals()`` and the ``_group1`` passes
+could not reach it at all, so those re-added unconditionally. Building it here lets each pass construct its own against its own view of the selected set.
 """
 
 from __future__ import annotations
@@ -19,6 +18,7 @@ from collections.abc import Sequence
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
 from ..._fe_usability_signal import _crit_np_dtype
 from ..._lazy_host_codes import host_as
 import pandas as pd
@@ -44,9 +44,40 @@ def selected_design_columns(*, X: Any, cols: Sequence[str], selected_vars: Seque
         except (TypeError, ValueError):
             # A raw categorical/string selected column (e.g. under skip_categorical_encoding) is not a numeric R^2-baseline regressor.
             continue
-        if values.shape[0] == y_ref.shape[0] and np.all(np.isfinite(values)):
+        if values.shape[0] == y_ref.shape[0] and all_finite(values):
             out.append(values)
     return out
+
+
+class LazyHeldoutProbe:
+    """The probe of :func:`build_heldout_incr_probe` over the selected design, built on its first call; ``sel_value_cols`` reads the design columns then too.
+
+    The selected set and the engineered values are taken when the object is made, so later re-adds do not change the baseline (as with the eager build). A fit whose protections have no
+    candidate to test never reads the selected columns, which for resident engineered columns saves their copy to the host."""
+
+    def __init__(self, *, X: Any, cols: Sequence[str], selected_vars: Sequence[int], eng_continuous_snapshot: dict, y_gate: Optional[np.ndarray], random_seed: Optional[int], cv_policy: Any = None):
+        self._X = X
+        self._cols = list(cols)
+        self._selected = list(selected_vars)
+        self._snapshot = dict(eng_continuous_snapshot or {})
+        self._y_gate = y_gate
+        self._random_seed = random_seed
+        self._cv_policy = cv_policy
+        self._values: Optional[list] = None
+        self._probe: Optional[Callable[..., float]] = None
+
+    @property
+    def sel_value_cols(self) -> list:
+        """The continuous values of the selected columns (:func:`selected_design_columns`), read once."""
+        if self._values is None:
+            self._values = selected_design_columns(X=self._X, cols=self._cols, selected_vars=self._selected, eng_continuous_snapshot=self._snapshot, y_ref=self._y_gate)
+        return self._values
+
+    def __call__(self, candidate_vals: Any, src_vals: Any = None) -> float:
+        """Held-out R^2 gain of adding ``candidate_vals`` to the selected design (see :func:`build_heldout_incr_probe`)."""
+        if self._probe is None:
+            self._probe = build_heldout_incr_probe(y_gate=self._y_gate, sel_value_cols=self.sel_value_cols, random_seed=self._random_seed, cv_policy=self._cv_policy)
+        return float(self._probe(candidate_vals, src_vals))
 
 
 def coerce_gate_target(y_np: Any, n_rows: int) -> Optional[np.ndarray]:
@@ -57,7 +88,7 @@ def coerce_gate_target(y_np: Any, n_rows: int) -> Optional[np.ndarray]:
     except Exception as exc:
         logger.warning("mrmr: y coercion for the held-out protection gate failed: %r", exc, exc_info=True)
         return None
-    if y_vec.shape[0] == int(n_rows) and np.all(np.isfinite(y_vec)):
+    if y_vec.shape[0] == int(n_rows) and all_finite(y_vec):
         return y_vec
     return None
 
@@ -116,12 +147,12 @@ def build_heldout_incr_probe(
         """Held-out R^2 gain of adding ``candidate_vals`` to the selected design plus the source and its degree-2 poly."""
         cand = np.asarray(candidate_vals, dtype=_crit_np_dtype())
         cand = cand.reshape(-1, 1) if cand.ndim == 1 else cand.reshape(cand.shape[0], -1)
-        if cand.shape[0] != n or not np.all(np.isfinite(cand)):
+        if cand.shape[0] != n or not all_finite(cand):
             return 0.0
         smooth: list = []
         if src_vals is not None:
             sv = np.asarray(src_vals, dtype=_crit_np_dtype()).reshape(-1)
-            if sv.shape[0] == n and np.all(np.isfinite(sv)):
+            if sv.shape[0] == n and all_finite(sv):
                 # The source is usually a selected column already; repeating it would make the design rank deficient, which the scorer
                 # handles by falling back to lstsq, but not adding the duplicate keeps the baseline meaningful in the first place.
                 if not any(np.array_equal(sv, col) for col in sel_value_cols):
@@ -152,6 +183,6 @@ def candidate_values(name: str, *, X: Any, eng_continuous_snapshot: dict, y_ref:
     except (TypeError, ValueError) as _exc:
         logger.debug("candidate_values fell back to its default after %s", type(_exc).__name__)
         return None
-    if values.shape[0] != y_ref.shape[0] or not np.all(np.isfinite(values)):
+    if values.shape[0] != y_ref.shape[0] or not all_finite(values):
         return None
     return values

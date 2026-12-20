@@ -1,11 +1,9 @@
 """Regression coverage for ``_get_col_codes_i64``'s column-codes cache (2026-07-21).
 
-Found live via wellbore-50k cProfile: ``_resolve_pair_prevalence_gate``'s asymmetric-synergy branch
-re-copies ``data[:, col_idx]`` into a fresh contiguous int64 array on EVERY call even though a small set
-of bootstrap/anchor columns repeats across thousands of different partner pairs within one fit
-(41902 ``np.ascontiguousarray`` calls / 22.7s tottime in that one function; a column-slice copy costs
-~1ms vs ~0.4us for an already-contiguous array per a direct microbench). ``_col_codes_cache`` memoizes
-per column index for the duration of one gate pre-pass -- selection-equivalence verified against a clean
+Found live via wellbore-50k cProfile: ``_resolve_pair_prevalence_gate``'s asymmetric-synergy branch re-copies ``data[:, col_idx]`` into a fresh contiguous int64
+array on EVERY call even though a small set of bootstrap/anchor columns repeats across thousands of different partner pairs within one fit (41902
+``np.ascontiguousarray`` calls / 22.7s tottime in that one function; a column-slice copy costs ~1ms vs ~0.4us for an already-contiguous array per a direct
+microbench). ``_col_codes_cache`` memoizes per column index for the duration of one gate pre-pass -- selection-equivalence verified against a clean
 origin/master checkout (same bit-identical pass/fail on the existing F2 synergy suite).
 """
 from __future__ import annotations

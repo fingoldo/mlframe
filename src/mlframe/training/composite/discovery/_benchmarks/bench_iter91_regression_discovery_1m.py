@@ -1,10 +1,8 @@
 """iter91 cProfile harness: composite-target discovery on a REGRESSION target at 1M rows.
 
-Drives ``CompositeTargetDiscovery.fit`` with the suite-default regression discovery combo
-(mi_estimator='bin', screening='hybrid', multi_base + stacked-residual surfaces on by default)
-from a 1M-row synthetic regression frame. The discovery internally subsamples the MI screen
-(mi_sample_n=100k) and the tiny-model rerank (tiny_model_sample_n=20k) -- this harness drives
-those at their real working sizes via the 1M input, matching production.
+Drives ``CompositeTargetDiscovery.fit`` with the suite-default regression discovery combo (mi_estimator='bin', screening='hybrid', multi_base + stacked-residual
+surfaces on by default) from a 1M-row synthetic regression frame. The discovery internally subsamples the MI screen (mi_sample_n=100k) and the tiny-model rerank
+(tiny_model_sample_n=20k) -- this harness drives those at their real working sizes via the 1M input, matching production.
 
 Run:
     MLFRAME_SKIP_NUMBA_PREWARM=1 CUDA_VISIBLE_DEVICES="" NUMBA_DISABLE_CUDA=1 \

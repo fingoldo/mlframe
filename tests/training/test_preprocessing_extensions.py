@@ -1,7 +1,6 @@
 """Tests for `apply_preprocessing_extensions` + `PreprocessingExtensionsConfig`.
 
-These tests use pandas inputs directly (bypassing the suite) so they don't
-transitively import torch/pytorch_lightning during collection.
+These tests use pandas inputs directly (bypassing the suite) so they don't transitively import torch/pytorch_lightning during collection.
 """
 
 from __future__ import annotations
@@ -35,18 +34,16 @@ def test_none_config_is_noop(small_df):
 
 def test_empty_config_is_noop(small_df):
     """Empty config is noop."""
-    # ``row_wise_summary_stats_enabled`` / ``row_wise_extreme_columns_enabled`` default to True on
-    # PreprocessingExtensionsConfig itself (documented, intentional -- generically-safe additive
-    # row-wise FE steps enabled by default; see the class docstring). The bare constructor is NOT an
-    # all-off config, so a genuine "empty config" test must disable them explicitly.
+    # ``row_wise_summary_stats_enabled`` / ``row_wise_extreme_columns_enabled`` default to True on PreprocessingExtensionsConfig itself (documented, intentional --
+    # generically-safe additive row-wise FE steps enabled by default; see the class docstring). The bare constructor is NOT an all-off config, so a genuine "empty
+    # config" test must disable them explicitly.
     cfg = PreprocessingExtensionsConfig(row_wise_summary_stats_enabled=False, row_wise_extreme_columns_enabled=False)
     a, _, _, p = apply_preprocessing_extensions(small_df, None, None, cfg, verbose=0)
     assert p is None
     assert a is small_df
 
 
-# Full PreprocessingExtensionsConfig.scaler Literal: every value routes through
-# the same apply_preprocessing_extensions code path. Fast mode trims to one
+# Full PreprocessingExtensionsConfig.scaler Literal: every value routes through the same apply_preprocessing_extensions code path. Fast mode trims to one
 # representative; full mode covers every variant the validator accepts.
 @pytest.mark.parametrize(
     "scaler",
@@ -67,9 +64,8 @@ def test_empty_config_is_noop(small_df):
 )
 def test_scaler_variants_produce_expected_shape(small_df, scaler):
     """Scaler variants produce expected shape."""
-    # Isolate the scaler's own shape effect: row_wise_summary_stats_enabled / row_wise_extreme_columns_enabled
-    # default to True on PreprocessingExtensionsConfig (documented, intentional additive row-wise FE) and
-    # would otherwise add columns unrelated to what this test checks.
+    # Isolate the scaler's own shape effect: row_wise_summary_stats_enabled / row_wise_extreme_columns_enabled default to True on PreprocessingExtensionsConfig
+    # (documented, intentional additive row-wise FE) and would otherwise add columns unrelated to what this test checks.
     cfg = PreprocessingExtensionsConfig(scaler=scaler, row_wise_summary_stats_enabled=False, row_wise_extreme_columns_enabled=False)
     out, _, _, pipe = apply_preprocessing_extensions(small_df, None, None, cfg, verbose=0)
     assert out.shape == small_df.shape
@@ -171,10 +167,9 @@ def _polars_frame_with_wide_categoricals(n_rows: int = 300, n_cat: int = 8):
 def test_polars_categoricals_are_not_converted_before_being_dropped():
     """Categorical/Enum columns no extension stage reads must never reach the polars->pandas bridge.
 
-    ``to_pandas`` materialises them as pandas ``object`` -- one Python ``str`` per cell -- and the numeric
-    gate then drops every one of them. On a production 2.7M-row frame that round trip cost 3.9 minutes for
-    23 columns whose values were never read. Pinning the behaviour by asserting the bridge is handed only
-    the relevant subset: a pure output-shape assertion would pass just as well on the wasteful path.
+    ``to_pandas`` materialises them as pandas ``object`` -- one Python ``str`` per cell -- and the numeric gate then drops every one of them. On a production
+    2.7M-row frame that round trip cost 3.9 minutes for 23 columns whose values were never read. Pinning the behaviour by asserting the bridge is handed only the
+    relevant subset: a pure output-shape assertion would pass just as well on the wasteful path.
     """
     pl = pytest.importorskip("polars")
     df = _polars_frame_with_wide_categoricals()
@@ -202,11 +197,9 @@ def test_polars_categoricals_are_not_converted_before_being_dropped():
 def test_timedelta_column_is_dropped_instead_of_crashing_the_sklearn_bridge():
     """A timedelta column must take the documented "non-numeric -> drop with a WARN" path.
 
-    ``select_dtypes(include="number")`` selects timedelta64, but every sklearn step downstream then calls
-    ``np.result_type`` across the frame and timedelta64 has no common dtype with float64 -- raising a
-    ``DTypePromotionError`` from inside ``sklearn.utils.validation`` that names neither the offending column
-    nor this pipeline. Passing the numeric gate never made a timedelta column usable, it only swapped a
-    clean drop for an opaque crash.
+    ``select_dtypes(include="number")`` selects timedelta64, but every sklearn step downstream then calls ``np.result_type`` across the frame and timedelta64 has no
+    common dtype with float64 -- raising a ``DTypePromotionError`` from inside ``sklearn.utils.validation`` that names neither the offending column nor this
+    pipeline. Passing the numeric gate never made a timedelta column usable, it only swapped a clean drop for an opaque crash.
     """
     rng = np.random.default_rng(0)
     df = pd.DataFrame({f"num{i}": rng.standard_normal(100) for i in range(3)})

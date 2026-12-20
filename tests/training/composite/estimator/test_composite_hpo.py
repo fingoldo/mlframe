@@ -17,10 +17,8 @@ from mlframe.training.composite.estimator import CompositeTargetEstimator
 
 
 def _make_diff_data(n: int = 1500, seed: int = 0):
-    """Target y = base + g(feat), so the ``diff`` transform (y - base) makes the
-    residual a clean function of ``feat`` -- diff should clearly beat a no-op /
-    ratio composite. ``base`` is a large-magnitude random walk so predicting raw
-    y is hard but the residual is easy."""
+    """Target y = base + g(feat), so the ``diff`` transform (y - base) makes the residual a clean function of ``feat`` -- diff should clearly beat a no-op / ratio
+    composite. ``base`` is a large-magnitude random walk so predicting raw y is hard but the residual is easy."""
     rng = np.random.default_rng(seed)
     base = np.cumsum(rng.normal(0, 1, n)) + 100.0
     feat = rng.uniform(-2, 2, n)
@@ -105,9 +103,8 @@ def test_n_trials_respected():
 
 
 def test_best_score_le_fixed_baseline():
-    """The optimized CV score must be <= a fixed-default composite's CV score
-    on the SAME folds (the optimizer can never do worse than a config in its
-    own search space)."""
+    """The optimized CV score must be <= a fixed-default composite's CV score on the SAME folds (the optimizer can never do worse than a config in its own search
+    space)."""
     X, y = _make_diff_data(n=800)
     res = optimize_composite(
         X,
@@ -178,16 +175,11 @@ def test_time_ordering_uses_purged_cv():
 
 
 def test_biz_val_optimize_composite_recovers_base_aware_transform_and_beats_default():
-    """On data where y = base + g(feat), the optimizer must recover a BASE-AWARE
-    transform and beat the base-blind ``log_y``. Both ``diff`` (T=y-base) and
-    ``ratio`` (T=y/base) exploit ``base`` to make the residual learnable, so
-    either is a correct recovery; ``log_y`` ignores ``base`` and cannot. On this
-    DGP ``ratio`` is in fact the honest CV winner (best-of-depth CV-RMSE ~0.18 vs
-    ``diff`` ~0.52 vs ``log_y`` ~3.21): the tree reads the ``base`` column to model
-    T=y/base precisely, while contiguous-CV drift of the random-walk base penalises
-    ``diff``'s incidental base splits. So (a) asserts a base-aware winner, not the
-    exact identity, and (b) that it beats the fixed base-blind default on held-out
-    RMSE."""
+    """On data where y = base + g(feat), the optimizer must recover a BASE-AWARE transform and beat the base-blind ``log_y``. Both ``diff`` (T=y-base) and ``ratio``
+    (T=y/base) exploit ``base`` to make the residual learnable, so either is a correct recovery; ``log_y`` ignores ``base`` and cannot. On this DGP ``ratio`` is in
+    fact the honest CV winner (best-of-depth CV-RMSE ~0.18 vs ``diff`` ~0.52 vs ``log_y`` ~3.21): the tree reads the ``base`` column to model T=y/base precisely,
+    while contiguous-CV drift of the random-walk base penalises ``diff``'s incidental base splits. So (a) asserts a base-aware winner, not the exact identity,
+    and (b) that it beats the fixed base-blind default on held-out RMSE."""
     X, y = _make_diff_data(n=1500, seed=1)
     y = np.asarray(y, dtype=float)
     n_tr = 1100

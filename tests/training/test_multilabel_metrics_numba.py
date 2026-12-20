@@ -30,9 +30,8 @@ from mlframe.metrics.core import (
 )
 
 # ---------------------------------------------------------------------------
-# Bitmap packer: fused njit kernels must be bit-identical to the numpy
-# reference (np.packbits-pad64-view) across byte-aligned + non-aligned K,
-# all-zero / all-one rows, and the parallel-dispatch threshold.
+# Bitmap packer: fused njit kernels must be bit-identical to the numpy reference (np.packbits-pad64-view) across byte-aligned + non-aligned K, all-zero / all-one
+# rows, and the parallel-dispatch threshold.
 # ---------------------------------------------------------------------------
 
 
@@ -144,8 +143,7 @@ def test_jaccard_matches_sklearn_samples(seed, N, K):
     rng = np.random.default_rng(seed)
     y_true = rng.integers(0, 2, size=(N, K)).astype(np.uint8)
     y_pred = rng.integers(0, 2, size=(N, K)).astype(np.uint8)
-    # Avoid empty-union rows for direct comparison (sklearn raises on them).
-    # Add a 1 in column 0 to guarantee non-empty rows.
+    # Avoid empty-union rows for direct comparison (sklearn raises on them). Add a 1 in column 0 to guarantee non-empty rows.
     y_true[:, 0] = 1
     y_pred[:, 0] = 1
     fast = fast_jaccard_score(y_true, y_pred)
@@ -181,8 +179,7 @@ def test_subset_accuracy_perfect_match_one_mismatch():
 
 
 def test_hamming_loss_known_value():
-    # 2 rows, 3 labels each. Mismatches: row0 col2 (1 mismatch); row1 cols 0,1 (2 mismatches).
-    # Total 3 mismatches / 6 elements = 0.5
+    # 2 rows, 3 labels each. Mismatches: row0 col2 (1 mismatch); row1 cols 0,1 (2 mismatches). Total 3 mismatches / 6 elements = 0.5
     """Hamming loss known value."""
     y_true = np.array([[1, 0, 1], [0, 1, 1]], dtype=np.uint8)
     y_pred = np.array([[1, 0, 0], [1, 0, 1]], dtype=np.uint8)
@@ -256,9 +253,8 @@ def test_hamming_par_equivalence_large():
     y_pred = rng.integers(0, 2, size=(50_000, 25)).astype(np.uint8)
     seq = _fast_hamming_loss_seq(y_true, y_pred)
     par = _fast_hamming_loss_par(y_true, y_pred)
-    # Welford-style aggregation: par computes mean of per-row means, seq
-    # is total mismatches / total cells. These match exactly when all rows
-    # have the same K (which they do here).
+    # Welford-style aggregation: par computes mean of per-row means, seq is total mismatches / total cells. These match exactly when all rows have the same K (which
+    # they do here).
     assert abs(seq - par) < 1e-12
 
 

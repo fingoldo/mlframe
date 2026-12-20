@@ -1,13 +1,10 @@
 """``_safe_div`` must be EXACT on every nonzero denominator -- heavy-tail regression pin.
 
-The binary FE registry's ``div`` (and the hermite-FE sibling) guard against ``x/0`` blowup.
-The guard must NOT perturb nonzero denominators: a heavy-tailed ratio target such as
-``y = 0.2*a**2/b`` (with ``b`` uniform on (0,1), so ``b`` can be ~1e-6) concentrates almost
-all of its magnitude on the smallest-``b`` points, and a relative error of even ``2e-9/b``
-there inflates a linear downstream's test MAE by ~0.05 (the whole irreducible ``f/5`` floor).
-The prior ``x / (y + sign(y)*eps + eps)`` form perturbed every positive denominator by
-``2*eps``; the fix divides exactly wherever ``y != 0`` and substitutes ``eps`` only at exact
-zero. These pins assert the exactness + the finite-at-zero behaviour for both implementations.
+The binary FE registry's ``div`` (and the hermite-FE sibling) guard against ``x/0`` blowup. The guard must NOT perturb nonzero denominators: a heavy-tailed
+ratio target such as ``y = 0.2*a**2/b`` (with ``b`` uniform on (0,1), so ``b`` can be ~1e-6) concentrates almost all of its magnitude on the smallest-``b``
+points, and a relative error of even ``2e-9/b`` there inflates a linear downstream's test MAE by ~0.05 (the whole irreducible ``f/5`` floor). The prior ``x /
+(y + sign(y)*eps + eps)`` form perturbed every positive denominator by ``2*eps``; the fix divides exactly wherever ``y != 0`` and substitutes ``eps`` only at
+exact zero. These pins assert the exactness + the finite-at-zero behaviour for both implementations.
 """
 
 from __future__ import annotations

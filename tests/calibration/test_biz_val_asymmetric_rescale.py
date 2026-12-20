@@ -1,10 +1,9 @@
 """biz_value test for ``calibration.asymmetric_rescale`` (``fit_asymmetric_rescale``, ``apply_asymmetric_rescale``).
 
-The win (8th_ubiquant-market-prediction.md): a model whose predictions are systematically over/under-scaled
-DIFFERENTLY for positive vs negative regimes (a genuine asymmetric miscalibration, not overfitting noise)
-should have that fixed by a sign-conditional rescale factor. To respect this idea's own known overfitting
-risk, the factor is fit on one validation split and evaluated on a SEPARATE HELD-OUT split, confirming a
-genuine, non-overfit improvement rather than an in-sample-only artifact.
+The win (8th_ubiquant-market-prediction.md): a model whose predictions are systematically over/under-scaled DIFFERENTLY for positive vs negative regimes (a
+genuine asymmetric miscalibration, not overfitting noise) should have that fixed by a sign-conditional rescale factor. To respect this idea's own known
+overfitting risk, the factor is fit on one validation split and evaluated on a SEPARATE HELD-OUT split, confirming a genuine, non-overfit improvement rather
+than an in-sample-only artifact.
 """
 
 from __future__ import annotations
@@ -69,9 +68,8 @@ def test_biz_val_cross_validate_asymmetric_rescale_flags_stable_vs_unstable_fit(
     y_true_stable, y_pred_stable = _make_asymmetric_miscalibration_dataset(n=4000, seed=42)
     stable_result = cross_validate_asymmetric_rescale(y_true_stable, y_pred_stable, _neg_mse, n_folds=5, factor_range=(1.0, 2.0), n_factors=50, seed=0)
 
-    # pure noise, no real asymmetric relationship, tiny n, heavy-tailed (Cauchy) so a handful of outliers per
-    # fold dominate the grid search: each fold's 1-D search chases whichever outliers landed in its training
-    # split, so the fitted factor should swing wildly fold-to-fold (high CV, flagged unstable).
+    # pure noise, no real asymmetric relationship, tiny n, heavy-tailed (Cauchy) so a handful of outliers per fold dominate the grid search: each fold's 1-D search
+    # chases whichever outliers landed in its training split, so the fitted factor should swing wildly fold-to-fold (high CV, flagged unstable).
     rng = np.random.default_rng(1)
     n_noise = 25
     y_true_noise = rng.standard_cauchy(size=n_noise) * 0.3

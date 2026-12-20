@@ -1,9 +1,8 @@
 """Base of the strict parameter models generated from a callable's signature: only the fields the caller wrote are forwarded.
 
-"Set" matters: a field the caller did not write keeps the callee's own default (or the suite's own, such as the shallow-merged MRMR
-defaults) instead of the model's. ``model_dump`` therefore emits only the fields that were set, so ``Config(**config.model_dump())``
-rebuilds an equal config with the same set fields (a full dump would mark every field as written), and ``to_kwargs`` returns exactly
-what the caller wrote.
+"Set" matters: a field the caller did not write keeps the callee's own default (or the suite's own, such as the shallow-merged MRMR defaults) instead of the
+model's. ``model_dump`` therefore emits only the fields that were set, so ``Config(**config.model_dump())`` rebuilds an equal config with the same set fields (a
+full dump would mark every field as written), and ``to_kwargs`` returns exactly what the caller wrote.
 """
 
 from __future__ import annotations

@@ -2,20 +2,14 @@
 
 Three protect-against-revert tests:
 
-- NEW-A: passing ``precomputed_trivial_baseline`` MUST elide the
-  internal ``best_trivial_pair`` call inside ``optimise_hermite_pair``.
-  Counts ``best_trivial_pair`` invocations across a 5-restart loop and
-  asserts they drop from 5 to 0 when the caller hoists the baseline.
+- NEW-A: passing ``precomputed_trivial_baseline`` MUST elide the internal ``best_trivial_pair`` call inside ``optimise_hermite_pair``. Counts
+  ``best_trivial_pair`` invocations across a 5-restart loop and asserts they drop from 5 to 0 when the caller hoists the baseline.
 
-- NEW-B: the basis-matrix GEMV gate MUST stay ON for polynomial bases
-  under ``multi_fidelity=True``. Pre-flip the gate was
-  ``not _multi_fidelity_active``; post-flip ``always when basis is
-  polynomial``. A revert to the old gating would silently regress the
-  1.13-1.19x speedup measured 2026-05-20.
+- NEW-B: the basis-matrix GEMV gate MUST stay ON for polynomial bases under ``multi_fidelity=True``. Pre-flip the gate was ``not _multi_fidelity_active``;
+  post-flip ``always when basis is polynomial``. A revert to the old gating would silently regress the 1.13-1.19x speedup measured 2026-05-20.
 
-- NEW-D: passing a small ``early_stop_no_improve`` MUST measurably
-  shorten ``optimise_hermite_pair`` wall time vs an effectively-infinite
-  value on a target where the warm-start finds the optimum early.
+- NEW-D: passing a small ``early_stop_no_improve`` MUST measurably shorten ``optimise_hermite_pair`` wall time vs an effectively-infinite value on a target
+  where the warm-start finds the optimum early.
 """
 
 from __future__ import annotations
@@ -28,8 +22,7 @@ import pytest
 
 
 class TestNewATrivialBaselineHoist:
-    """precomputed_trivial_baseline must skip the internal
-    best_trivial_pair call inside optimise_hermite_pair."""
+    """precomputed_trivial_baseline must skip the internal best_trivial_pair call inside optimise_hermite_pair."""
 
     def test_precomputed_baseline_elides_internal_call(self) -> None:
         """Precomputed baseline elides internal call."""
@@ -44,9 +37,8 @@ class TestNewATrivialBaselineHoist:
         x_b = rng.normal(size=n)
         y = (x_a * x_b > 0).astype(np.int64)
 
-        # Without precomputed baseline: best_trivial_pair runs once per
-        # optimise_hermite_pair call. We loop 5 times to mirror the
-        # fe_smart_polynom_iters=5 restart pattern.
+        # Without precomputed baseline: best_trivial_pair runs once per optimise_hermite_pair call. We loop 5 times to mirror the fe_smart_polynom_iters=5 restart
+        # pattern.
         original = fe_baselines.best_trivial_pair
         call_count_without = {"n": 0}
 
@@ -69,9 +61,7 @@ class TestNewATrivialBaselineHoist:
                 )
         assert call_count_without["n"] == 5, f"expected 5 best_trivial_pair calls (one per restart) without precompute; got {call_count_without['n']}"
 
-        # WITH precomputed baseline: the caller pre-runs best_trivial_pair
-        # ONCE then feeds the result via precomputed_trivial_baseline.
-        # Internal calls must drop to ZERO.
+        # WITH precomputed baseline: the caller pre-runs best_trivial_pair ONCE then feeds the result via precomputed_trivial_baseline. Internal calls must drop to ZERO.
         from mlframe.feature_selection.filters.fe_baselines import (
             best_trivial_pair,
         )
@@ -115,14 +105,11 @@ class TestNewATrivialBaselineHoist:
 
 
 class TestNewBBasisMatrixGate:
-    """The 2026-05-20 gate flip enables the basis-matrix GEMV path
-    REGARDLESS of multi_fidelity. A revert to the pre-2026-05-20 gating
-    (``not _multi_fidelity_active``) would silently leave the 1.13-1.19x
-    speedup on the table at the 1500-sample CMA inner scale.
+    """The 2026-05-20 gate flip enables the basis-matrix GEMV path REGARDLESS of multi_fidelity. A revert to the pre-2026-05-20 gating (``not _multi_fidelity_active``)
+    would silently leave the 1.13-1.19x speedup on the table at the 1500-sample CMA inner scale.
 
-    We don't time the call (flaky on CI); we ASSERT the structural fact
-    that ``_eval_coef_pair`` is invoked with non-None B_a/B_b when
-    multi_fidelity=True at n>=4000 with a polynomial basis.
+    We don't time the call (flaky on CI); we ASSERT the structural fact that ``_eval_coef_pair`` is invoked with non-None B_a/B_b when multi_fidelity=True at
+    n>=4000 with a polynomial basis.
     """
 
     @pytest.mark.parametrize("basis", ["hermite", "legendre", "chebyshev", "laguerre"])
@@ -143,12 +130,9 @@ class TestNewBBasisMatrixGate:
             x_b = rng.exponential(2.0, n)
         y = (x_a * x_b > 0).astype(np.int64)
 
-        # After the hermite_fe monolith split, _eval_coef_pair lives in the
-        # _hermite_fe_optimise sibling; the parent re-exports it but the actual
-        # call site inside optimise_hermite_pair resolves to the sibling's own
-        # globals. The default ``cma_batch`` optimiser (since 2026-05-22) calls
-        # ``_eval_coef_pair_batch`` instead of ``_eval_coef_pair`` for the
-        # inner CMA loop, so the gate sensor must intercept BOTH.
+        # After the hermite_fe monolith split, _eval_coef_pair lives in the _hermite_fe_optimise sibling; the parent re-exports it but the actual call site inside
+        # optimise_hermite_pair resolves to the sibling's own globals. The default ``cma_batch`` optimiser (since 2026-05-22) calls ``_eval_coef_pair_batch`` instead of
+        # ``_eval_coef_pair`` for the inner CMA loop, so the gate sensor must intercept BOTH.
         from mlframe.feature_selection.filters import _hermite_fe_optimise as _opt_mod
 
         captured = {"saw_non_none_B": False, "calls": 0}
@@ -192,14 +176,10 @@ class TestNewBBasisMatrixGate:
 
 
 class TestNewDPlateauEarlyStop:
-    """Plateau early-stop in _run_cma_search MUST measurably shorten
-    wall time on a target where CMA converges quickly (warm-start
-    already at optimum).
+    """Plateau early-stop in _run_cma_search MUST measurably shorten wall time on a target where CMA converges quickly (warm-start already at optimum).
 
-    biz_value sensor: with ``early_stop_no_improve=20`` (small) vs
-    ``=10000`` (effectively off), the small value runs strictly less
-    work. We don't pin a speedup ratio (flaky on shared CI) but assert
-    a non-trivial wall-time gap (at least 1.5x).
+    biz_value sensor: with ``early_stop_no_improve=20`` (small) vs ``=10000`` (effectively off), the small value runs strictly less work. We don't pin a speedup
+    ratio (flaky on shared CI) but assert a non-trivial wall-time gap (at least 1.5x).
     """
 
     def test_early_stop_shortens_wall_time(self) -> None:
@@ -267,8 +247,7 @@ class TestNewDPlateauEarlyStop:
 
         med_on = float(np.median(t_on))
         med_off = float(np.median(t_off))
-        # Floor: 1.5x. Measured 5.29x in dev; 1.5x catches a full revert
-        # of the early-stop branch without being flaky on CI.
+        # Floor: 1.5x. Measured 5.29x in dev; 1.5x catches a full revert of the early-stop branch without being flaky on CI.
         assert med_off / max(med_on, 1e-9) >= 1.5, (
             f"NEW-D plateau early-stop did not shorten wall time: "
             f"on={med_on:.3f}s, off={med_off:.3f}s "

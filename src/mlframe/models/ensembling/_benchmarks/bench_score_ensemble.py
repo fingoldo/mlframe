@@ -1,9 +1,8 @@
 """Bench for CPX17: the flavour-INVARIANT outlier-member gate (cross-member median +
 per-member MAE/STD) is recomputed once per flavour inside ``ensemble_probabilistic_predictions``.
 
-``score_ensemble`` fans ``_process_single_ensemble_method`` over n_flavours; each flavour's
-per-split call re-runs ``np.median(axis=0)`` + ``_per_member_mae_std`` + the threshold gate on
-the SAME member array. The gate result (kept-member mask) does not depend on the flavour.
+``score_ensemble`` fans ``_process_single_ensemble_method`` over n_flavours; each flavour's per-split call re-runs ``np.median(axis=0)`` +
+``_per_member_mae_std`` + the threshold gate on the SAME member array. The gate result (kept-member mask) does not depend on the flavour.
 
 This bench measures:
   1. the isolated cost of the gate (median + per-member MAE/STD) at a realistic split shape;
@@ -38,8 +37,7 @@ def main():
     n_classes = 2
     flavours = ["arithm", "harm", "median", "quad", "geo"]  # several flavours
 
-    # Realistic member probs: most members clustered, one clear outlier (5x off) so the gate
-    # actually drops a member (exercises the re-materialise path too).
+    # Realistic member probs: most members clustered, one clear outlier (5x off) so the gate actually drops a member (exercises the re-materialise path too).
     base = rng.uniform(0.0, 1.0, size=(n_samples, n_classes))
     members = []
     for _m in range(n_members):

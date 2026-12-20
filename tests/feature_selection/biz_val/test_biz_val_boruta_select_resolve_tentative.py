@@ -5,16 +5,14 @@ across the simultaneously-tested features -- with many candidate columns this is
 problem (family-wise error rate inflation): at ``alpha=0.05`` and, say, 20 pure-noise columns, roughly one is
 expected to cross significance by chance alone and get wrongly "confirmed" every run.
 
-``resolve_tentative=True`` (``correction="bonferroni"``) instead tests every still-undecided feature EVERY round
-against a threshold corrected for both the repeated per-round testing and the simultaneously-tested feature
-count, and never falls back to an uncorrected end-of-run test -- a feature that isn't significant under the
-correction stays "tentative" rather than being handed a lucky uncorrected pass.
+``resolve_tentative=True`` (``correction="bonferroni"``) instead tests every still-undecided feature EVERY round against a threshold corrected for both the
+repeated per-round testing and the simultaneously-tested feature count, and never falls back to an uncorrected end-of-run test -- a feature that isn't
+significant under the correction stays "tentative" rather than being handed a lucky uncorrected pass.
 
-The win measured below: across 12 seeded synthetic datasets (2 genuinely weak-but-real signal columns + 20 pure
-noise columns each), the single-shot mode falsely "confirms" 5 noise columns in total (one dataset even confirms
-2), while the corrected multi-round mode falsely confirms 0 -- at a real, honestly-reported cost in recall (13 of
-24 possible true confirms recovered vs. 17), the expected trade-off of controlling the family-wise error rate
-rather than testing every feature independently.
+The win measured below: across 12 seeded synthetic datasets (2 genuinely weak-but-real signal columns + 20 pure noise columns each), the single-shot mode
+falsely "confirms" 5 noise columns in total (one dataset even confirms 2), while the corrected multi-round mode falsely confirms 0 -- at a real,
+honestly-reported cost in recall (13 of 24 possible true confirms recovered vs. 17), the expected trade-off of controlling the family-wise error rate rather
+than testing every feature independently.
 """
 
 from __future__ import annotations
@@ -140,18 +138,15 @@ def test_boruta_select_convergence_rounds_stops_early_same_confirmed_set():
 
 
 # ---------------------------------------------------------------------------
-# mrmr_audit_2026-07-20 B-22: correction="bh" must ALSO correct for repeated
-# per-round testing, not just the per-round across-feature comparison. Prior
-# to the fix, "bh" reused a flat per-round alpha=0.05 across every round a
-# feature stayed undecided -- the exact false-positive inflation the
-# docstring claims BOTH correction modes prevent.
+# mrmr_audit_2026-07-20 B-22: correction="bh" must ALSO correct for repeated per-round testing, not just the per-round across-feature comparison. Prior to the
+# fix, "bh" reused a flat per-round alpha=0.05 across every round a feature stayed undecided -- the exact false-positive inflation the docstring claims BOTH
+# correction modes prevent.
 # ---------------------------------------------------------------------------
 
 
 def test_biz_val_boruta_select_bh_correction_cuts_false_confirms():
-    """``correction="bh"`` must suppress false confirms on pure-noise columns at least as well as
-    ``"bonferroni"`` -- on this fixture, pre-fix "bh" (uncorrected-across-rounds) let materially more
-    noise columns slip through than the fixed version."""
+    """``correction="bh"`` must suppress false confirms on pure-noise columns at least as well as ``"bonferroni"`` -- on this fixture, pre-fix "bh"
+    (uncorrected-across-rounds) let materially more noise columns slip through than the fixed version."""
     total_false_confirm_bh = 0
     total_true_confirm_bh = 0
 
@@ -170,31 +165,25 @@ def test_biz_val_boruta_select_bh_correction_cuts_false_confirms():
         total_false_confirm_bh += sum(1 for k, v in by_bh.items() if k.startswith("noise") and v == "confirmed")
         total_true_confirm_bh += sum(1 for k, v in by_bh.items() if k.startswith("weak") and v == "confirmed")
 
-    # Same false-confirm ceiling as the "bonferroni" biz_value test above (<=1 out of 240 noise-column
-    # decisions) -- pre-fix (flat per-round alpha, no /rounds_run budget), "bh" let materially more
-    # noise columns through on this fixture.
+    # Same false-confirm ceiling as the "bonferroni" biz_value test above (<=1 out of 240 noise-column decisions) -- pre-fix (flat per-round alpha, no /rounds_run
+    # budget), "bh" let materially more noise columns through on this fixture.
     assert total_false_confirm_bh <= 1, total_false_confirm_bh
-    # BH is less conservative than bonferroni per round even after the /rounds_run fix (it corrects
-    # across features via step-up rather than a flat per-feature division), so it should still recover
-    # a real majority of the true signal.
+    # BH is less conservative than bonferroni per round even after the /rounds_run fix (it corrects across features via step-up rather than a flat per-feature
+    # division), so it should still recover a real majority of the true signal.
     assert total_true_confirm_bh >= 8, total_true_confirm_bh
 
 
 def test_boruta_select_bh_correction_requires_more_rounds_than_flat_alpha_would():
-    """Regression pin for B-22: a feature with a BORDERLINE win rate (significant under a flat
-    per-round alpha=0.05, but NOT significant once that alpha is also divided by rounds_run) must stay
-    "tentative" under the fixed "bh" branch. Constructed via a deterministic importance_fn: a
-    "borderline" column wins exactly 9/10 rounds (binomial two-sided p ~= 0.0215 -- significant at a
-    flat alpha=0.05, but NOT once alpha is divided by rounds_run=10, i.e. alpha=0.005). The pre-fix bh
-    code path used the SAME flat 0.05 every round regardless of rounds_run, so this fixture isolates
-    the /rounds_run behaviour rather than the step-up mechanics BH shares with the already-tested
-    "bonferroni" branch."""
+    """Regression pin for B-22: a feature with a BORDERLINE win rate (significant under a flat per-round alpha=0.05, but NOT significant once that alpha is also
+    divided by rounds_run) must stay "tentative" under the fixed "bh" branch. Constructed via a deterministic importance_fn: a "borderline" column wins exactly 9/10
+    rounds (binomial two-sided p ~= 0.0215 -- significant at a flat alpha=0.05, but NOT once alpha is divided by rounds_run=10, i.e. alpha=0.005). The pre-fix bh
+    code path used the SAME flat 0.05 every round regardless of rounds_run, so this fixture isolates the /rounds_run behaviour rather than the step-up mechanics BH
+    shares with the already-tested "bonferroni" branch."""
     from scipy.stats import binomtest as _binomtest
 
     n = 10
-    # Miss FIRST, then win every remaining round -- 9/10 wins overall, but no PARTIAL-round win streak
-    # is extreme enough to false-confirm before round 10 even under the flat (pre-fix) alpha, isolating
-    # the final-round /rounds_run divide as the one thing that must keep this fixture "tentative".
+    # Miss FIRST, then win every remaining round -- 9/10 wins overall, but no PARTIAL-round win streak is extreme enough to false-confirm before round 10 even under
+    # the flat (pre-fix) alpha, isolating the final-round /rounds_run divide as the one thing that must keep this fixture "tentative".
     win_pattern = [False, True, True, True, True, True, True, True, True, True]  # 9/10 wins
     p_flat = _binomtest(9, n, p=0.5, alternative="two-sided").pvalue
     assert p_flat < 0.05, "fixture must be significant under a FLAT (uncorrected-by-rounds) alpha=0.05"

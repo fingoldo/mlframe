@@ -117,14 +117,11 @@ class TestBuildPipelineClonesSharedComponents:
     """Regression for the cross-target ensemble OOF-refit crash ("The feature names should match those
     that were passed during fit") surfaced by test_composite_integration.py.
 
-    Root cause: the suite builds ``imputer`` / ``scaler`` / ``category_encoder`` ONCE per suite
-    (``_get_pipeline_components``) and threads the SAME instances into ``build_pipeline`` for every
-    target / pre_pipeline / model. Before the fix, ``build_pipeline`` embedded these shared objects
-    directly into each model's ``Pipeline`` -- so fitting pipeline B (a later model) mutated the SAME
-    imputer/scaler pipeline A (an earlier model) had already stored, silently corrupting A's
-    ``feature_names_in_`` the moment B was fit on a differently-shaped X. Any later call into A's
-    "already fitted" pipeline (cross-target ensemble OOF refit, a second predict) then raised a
-    feature-name mismatch that had nothing to do with A's own training data.
+    Root cause: the suite builds ``imputer`` / ``scaler`` / ``category_encoder`` ONCE per suite (``_get_pipeline_components``) and threads the SAME instances into
+    ``build_pipeline`` for every target / pre_pipeline / model. Before the fix, ``build_pipeline`` embedded these shared objects directly into each model's
+    ``Pipeline`` -- so fitting pipeline B (a later model) mutated the SAME imputer/scaler pipeline A (an earlier model) had already stored, silently corrupting A's
+    ``feature_names_in_`` the moment B was fit on a differently-shaped X. Any later call into A's "already fitted" pipeline (cross-target ensemble OOF refit, a
+    second predict) then raised a feature-name mismatch that had nothing to do with A's own training data.
     """
 
     def test_imputer_and_scaler_are_cloned_per_pipeline(self):
@@ -147,10 +144,9 @@ class TestBuildPipelineClonesSharedComponents:
         assert pipeline_a.named_steps["scaler"] is not pipeline_b.named_steps["scaler"]
 
     def test_fitting_a_later_pipeline_does_not_corrupt_an_earlier_ones_fit_state(self):
-        """End-to-end repro of the OOF-refit crash: fit pipeline A on 2 columns, then fit a SIBLING
-        pipeline B (sharing A's original imputer/scaler instances) on 4 columns. A must still
-        transform its own 2-column shape afterward -- pre-fix, B's fit silently overwrote A's
-        imputer/scaler state, and A.transform(2-col X) raised "feature names unseen at fit time"."""
+        """End-to-end repro of the OOF-refit crash: fit pipeline A on 2 columns, then fit a SIBLING pipeline B (sharing A's original imputer/scaler instances) on 4
+        columns. A must still transform its own 2-column shape afterward -- pre-fix, B's fit silently overwrote A's imputer/scaler state, and A.transform(2-col X)
+        raised "feature names unseen at fit time"."""
         strat = LinearModelStrategy()
         shared_imputer = SimpleImputer(strategy="mean")
         shared_scaler = StandardScaler()
@@ -178,11 +174,9 @@ class TestBuildPipelineClonesSharedComponents:
 
 
 class TestAllStrategiesCloneSharedComponents:
-    """Sentinel guard for every registered strategy (not just LinearModelStrategy): build_pipeline
-    must never embed the caller's imputer/scaler/category_encoder instance by reference, since the
-    suite always threads ONE shared instance of each into every strategy's build_pipeline call. A
-    future strategy subclass that stores the raw instance re-introduces the corruption bug fixed in
-    ``TestBuildPipelineClonesSharedComponents`` -- this test fails immediately for that subclass
+    """Sentinel guard for every registered strategy (not just LinearModelStrategy): build_pipeline must never embed the caller's imputer/scaler/category_encoder
+    instance by reference, since the suite always threads ONE shared instance of each into every strategy's build_pipeline call. A future strategy subclass that
+    stores the raw instance re-introduces the corruption bug fixed in ``TestBuildPipelineClonesSharedComponents`` -- this test fails immediately for that subclass
     without needing another end-to-end suite crash to notice it.
     """
 
@@ -224,11 +218,10 @@ class TestAllStrategiesCloneSharedComponents:
 class TestNumericOnlyTransformerAllNanColumn:
     """Regression for the cb/mlp pre_pipeline crash ``ValueError: Shape of passed values is (N, k-d), indices imply (N, k)``.
 
-    An all-NaN numeric column (degenerate fuzz input, or a column normalised to all-NaN after inf->NaN) was fed to a default
-    ``SimpleImputer()`` (``keep_empty_features=False``), which DROPPED the empty column. ``_NumericOnlyTransformer`` then tried
-    to rebuild the scaled numeric block under the FULL ``num_cols`` label list and the pandas DataFrame constructor raised
-    the opaque shape-mismatch. Two contracts pin the fix: the default imputer keeps empty features, and the wrapper survives
-    a width-changing inner regardless.
+    An all-NaN numeric column (degenerate fuzz input, or a column normalised to all-NaN after inf->NaN) was fed to a default ``SimpleImputer()``
+    (``keep_empty_features=False``), which DROPPED the empty column. ``_NumericOnlyTransformer`` then tried to rebuild the scaled numeric block under the FULL
+    ``num_cols`` label list and the pandas DataFrame constructor raised the opaque shape-mismatch. Two contracts pin the fix: the default imputer keeps empty
+    features, and the wrapper survives a width-changing inner regardless.
     """
 
     def test_default_imputer_keeps_empty_features(self):

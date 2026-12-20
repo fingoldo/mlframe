@@ -106,8 +106,7 @@ def _volatility_normalized_residual_inverse(
     t_hat: np.ndarray, base: np.ndarray, params: dict[str, Any],
     history_base: Optional[np.ndarray] = None,
 ) -> np.ndarray:
-    """Undo the transform: ``y = T_hat * max(vol, floor) + EWMA_k(base)`` with the same floored volatility as the forward; ``history_base`` as in
-    the forward."""
+    """Undo the transform: ``y = T_hat * max(vol, floor) + EWMA_k(base)`` with the same floored volatility as the forward; ``history_base`` as in the forward."""
     from ._nonlinear_ewma_fracdiff import _warn_cold_recurrence, _with_history
     t_f = np.asarray(t_hat, dtype=np.float64).reshape(-1)
     _warn_cold_recurrence("volatility_normalized_residual", t_f.size, int(params["k"]), params, history_base)

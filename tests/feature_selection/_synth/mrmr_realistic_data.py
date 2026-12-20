@@ -2,33 +2,24 @@
 
 WHY THIS EXISTS
 ---------------
-The existing MRMR/FE suite is dense in *component* tests on CLEAN, DESIGNED
-fixtures (a single hand-built target term, a fixed seed, a known winning recipe).
-Every one of the four 2026-06 production bugs (BUG1 raw-redundancy, BUG2 recipe
-survival, BUG3 poly escalation, prewarp slice replay) was an END-TO-END CONTRACT
-violation that a clean-fixture unit test structurally could not see -- it only
-showed up on the user's first *real* task: uniform[0,1] features, a HIDDEN
-confounder term in ``y`` (a variable that drives the target but is NOT a column
-of ``X``), a pure-noise feature, a MULTI-TERM ADDITIVE target, ``fe_max_steps=2``.
+The existing MRMR/FE suite is dense in *component* tests on CLEAN, DESIGNED fixtures (a single hand-built target term, a fixed seed, a known winning recipe).
+Every one of the four 2026-06 production bugs (BUG1 raw-redundancy, BUG2 recipe survival, BUG3 poly escalation, prewarp slice replay) was an END-TO-END CONTRACT
+violation that a clean-fixture unit test structurally could not see -- it only showed up on the user's first *real* task: uniform[0,1] features, a HIDDEN
+confounder term in ``y`` (a variable that drives the target but is NOT a column of ``X``), a pure-noise feature, a MULTI-TERM ADDITIVE target,
+``fe_max_steps=2``.
 
-This module produces that *class* of data -- not one fixture -- parametrised over
-distributions, target families, and a confounder, so the invariant layer can
+This module produces that *class* of data -- not one fixture -- parametrised over distributions, target families, and a confounder, so the invariant layer can
 fuzz the contracts the bugs violated.
 
 KEY DESIGN PROPERTIES (each maps to a bug the layer must catch)
-  * additive multi-term targets ``y = sum_i term_i + confounder + noise`` -- so a
-    raw operand can be FULLY captured by an engineered term (BUG1) OR carry a
+  * additive multi-term targets ``y = sum_i term_i + confounder + noise`` -- so a raw operand can be FULLY captured by an engineered term (BUG1) OR carry a
     genuine PRIVATE additive term (the must-not-over-drop converse of BUG1).
-  * a hidden confounder ``f`` (in ``y``, never in ``X``) -- irreducible residual,
-    exactly the user's repro, the thing clean fixtures omit.
-  * a pure-noise feature ``e`` (in ``X``, never in ``y``) -- a relevance
-    true-negative that must never be selected.
-  * varied operand distributions (uniform / normal / lognormal / heavy-tail) so
-    binning / prewarp / replay are exercised off the tidy uniform[0,1] grid.
+  * a hidden confounder ``f`` (in ``y``, never in ``X``) -- irreducible residual, exactly the user's repro, the thing clean fixtures omit.
+  * a pure-noise feature ``e`` (in ``X``, never in ``y``) -- a relevance true-negative that must never be selected.
+  * varied operand distributions (uniform / normal / lognormal / heavy-tail) so binning / prewarp / replay are exercised off the tidy uniform[0,1] grid.
   * both regression and classification targets.
 
-Every generator returns ``(df, y, meta)`` where ``meta`` carries the structural
-ground truth the invariants assert against (which raws are subsumed, which raws
+Every generator returns ``(df, y, meta)`` where ``meta`` carries the structural ground truth the invariants assert against (which raws are subsumed, which raws
 are private, the confounder/noise names, the task).
 """
 
@@ -42,8 +33,7 @@ import pandas as pd
 
 
 # ---------------------------------------------------------------------------
-# operand distributions -- a raw feature is a draw from one of these. Names map
-# 1:1 to the ``distribution`` axis the fuzzer parametrises over.
+# operand distributions -- a raw feature is a draw from one of these. Names map 1:1 to the ``distribution`` axis the fuzzer parametrises over.
 # ---------------------------------------------------------------------------
 def _draw(rng: np.random.Generator, kind: str, n: int) -> np.ndarray:
     """Test helper: if kind == 'uniform': return rng.uniform(0.2, 1.2, n); if kind == 'uniform_signed': return rng.uniform(-2.5, 2.5...; if kind == 'normal': return rng.normal(0.0, 1.0, n)."""
@@ -61,8 +51,7 @@ def _draw(rng: np.random.Generator, kind: str, n: int) -> np.ndarray:
 
 
 def _positive(x: np.ndarray) -> np.ndarray:
-    """Map any real array into a strictly-positive range for log/div operands
-    without collapsing its rank structure (shift + small floor)."""
+    """Map any real array into a strictly-positive range for log/div operands without collapsing its rank structure (shift + small floor)."""
     lo = np.nanmin(x)
     return (x - lo) + 0.5
 
@@ -83,18 +72,14 @@ class CaseMeta:
 
 
 # ---------------------------------------------------------------------------
-# target families -- multi-term additive structures. Each builds a continuous
-# signal from a frame of raw operands + a hidden confounder draw, and reports
-# which raws are SUBSUMED (appear only inside one fused engineered term and
-# carry no private additive term) vs PRIVATE (also enter y additively alone).
+# target families -- multi-term additive structures. Each builds a continuous signal from a frame of raw operands + a hidden confounder draw, and reports which
+# raws are SUBSUMED (appear only inside one fused engineered term and carry no private additive term) vs PRIVATE (also enter y additively alone).
 # ---------------------------------------------------------------------------
 def _family_ratio_plus_trig(cols: dict, conf: np.ndarray):
     """y = w*a**2/b + g/k + log(c)*sin(d) + confounder.
 
-    The user's CASE family. ``a`` is SUBSUMED: it appears only inside the fused
-    composite term ``a**2/b`` (no private additive ``a``). ``c``/``d`` enter only
-    via ``log(c)*sin(d)``. This is the exact shape of BUG1 (raw ``a`` wrongly
-    kept) and BUG3 (the (a,b) ratio interaction the synergy gate blocked).
+    The user's CASE family. ``a`` is SUBSUMED: it appears only inside the fused composite term ``a**2/b`` (no private additive ``a``). ``c``/``d`` enter only via
+    ``log(c)*sin(d)``. This is the exact shape of BUG1 (raw ``a`` wrongly kept) and BUG3 (the (a,b) ratio interaction the synergy gate blocked).
     """
     a, b, c, d = cols["a"], cols["b"], cols["c"], cols["d"]
     k = cols["k"]
@@ -108,8 +93,7 @@ def _family_ratio_plus_trig(cols: dict, conf: np.ndarray):
 def _family_subsumed_plus_private(cols: dict, conf: np.ndarray):
     """y = a**2/b + 3*a + log(c)*sin(d) + confounder.
 
-    The CONVERSE control for BUG1: ``a`` enters BOTH the fused ``a**2/b`` term AND
-    a genuine PRIVATE additive ``3*a`` -> ``a`` carries an independent residual and
+    The CONVERSE control for BUG1: ``a`` enters BOTH the fused ``a**2/b`` term AND a genuine PRIVATE additive ``3*a`` -> ``a`` carries an independent residual and
     MUST be kept. ``b``/``c``/``d`` are subsumed.
     """
     a, b, c, d = cols["a"], cols["b"], cols["c"], cols["d"]
@@ -120,9 +104,8 @@ def _family_subsumed_plus_private(cols: dict, conf: np.ndarray):
 
 
 def _family_smooth_interaction(cols: dict, conf: np.ndarray):
-    """y = w*a*b + g/k + confounder. A clean bilinear product + a separate ratio
-    additive term -- the smooth low-raw-MI interaction the escalation must route
-    (BUG3 prevalence-gate territory)."""
+    """y = w*a*b + g/k + confounder. A clean bilinear product + a separate ratio additive term -- the smooth low-raw-MI interaction the escalation must route (BUG3
+    prevalence-gate territory)."""
     a, b, g, k = cols["a"], cols["b"], cols["g"], cols["k"]
     kp = _positive(k) + 0.3
     sig = 1.5 * a * b + 0.5 * _positive(g) / kp + conf
@@ -154,11 +137,9 @@ def make_realistic_case(
 ) -> tuple[pd.DataFrame, pd.Series, CaseMeta]:
     """Build ONE realistic random case.
 
-    The frame always contains a PURE-NOISE column ``e`` (in X, not in y); ``y``
-    always contains a HIDDEN CONFOUNDER ``f`` (in y, not in X). The operand
-    columns the chosen ``target_family`` needs are drawn from ``distribution``;
-    any leftover canonical columns are added as extra noise features so the
-    frame width / config noise stays realistic.
+    The frame always contains a PURE-NOISE column ``e`` (in X, not in y); ``y`` always contains a HIDDEN CONFOUNDER ``f`` (in y, not in X). The operand columns the
+    chosen ``target_family`` needs are drawn from ``distribution``; any leftover canonical columns are added as extra noise features so the frame width / config
+    noise stays realistic.
     """
     rng = np.random.default_rng(seed)
     operands = _FAMILY_OPERANDS[target_family]
@@ -187,8 +168,7 @@ def make_realistic_case(
     df = pd.DataFrame(data)
 
     if task == "classification":
-        # median split -> balanced binary target; the additive structure is
-        # preserved through the threshold so FE can still recover it via AUC.
+        # median split -> balanced binary target; the additive structure is preserved through the threshold so FE can still recover it via AUC.
         thresh = np.nanmedian(sig)
         y = pd.Series((sig > thresh).astype(int), name="y")
     else:
@@ -208,8 +188,7 @@ def make_realistic_case(
     return df, y, meta
 
 
-# A compact, representative grid for the fuzzer. Kept small enough that each case
-# can be fit ISOLATED in its own subprocess within the RAM/time budget, yet wide
+# A compact, representative grid for the fuzzer. Kept small enough that each case can be fit ISOLATED in its own subprocess within the RAM/time budget, yet wide
 # enough to vary every axis the four bugs lived on.
 def default_fuzz_grid() -> list[dict]:
     """Default fuzz grid."""

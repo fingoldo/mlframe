@@ -1,8 +1,7 @@
 """Sensor: ``_param_oracle.py`` store carve into ``_param_oracle_store.py``.
 
-Verifies parent re-export identity AND calls into the moved bodies (ParquetStore
-round-trip + aggregation, median, canonical JSON) so a missing import would fail
-at runtime, not pass an import-only check.
+Verifies parent re-export identity AND calls into the moved bodies (ParquetStore round-trip + aggregation, median, canonical JSON) so a missing import would
+fail at runtime, not pass an import-only check.
 """
 
 from __future__ import annotations

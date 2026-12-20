@@ -1,12 +1,9 @@
-"""cProfile harness for ``filters._sliced_inverse_regression_fe.sir_direction_features``
-(mrmr_audit_2026-07-20 fe_expansion.md "Sliced Inverse Regression (SIR)").
+"""cProfile harness for ``filters._sliced_inverse_regression_fe.sir_direction_features`` (mrmr_audit_2026-07-20 fe_expansion.md "Sliced Inverse Regression (SIR)").
 
 Run: ``python -m mlframe.feature_selection._benchmarks.bench_sliced_inverse_regression_cprofile``
 
-Cost is dominated by the per-slice mean bookkeeping (a Python loop over n_slices, small) plus a
-p x p generalized eigenproblem (``scipy.linalg.eigh``) -- p is typically small (a handful of
-candidate columns), so the eigensolve itself should be cheap; expect the slice loop / covariance
-matmuls to dominate at large n.
+Cost is dominated by the per-slice mean bookkeeping (a Python loop over n_slices, small) plus a p x p generalized eigenproblem (``scipy.linalg.eigh``) -- p is
+typically small (a handful of candidate columns), so the eigensolve itself should be cheap; expect the slice loop / covariance matmuls to dominate at large n.
 """
 
 from __future__ import annotations

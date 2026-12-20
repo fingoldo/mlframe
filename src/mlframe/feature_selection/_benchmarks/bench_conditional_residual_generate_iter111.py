@@ -1,7 +1,6 @@
 """iter111 bench: conditional-residual generate at n=10M.
 
-Replaces the inner-loop ``np.add.at`` unbuffered scatter (2 calls per (x_i, x_j)
-pair) with ``np.bincount`` (a single C pass, bit-identical accumulation order)
+Replaces the inner-loop ``np.add.at`` unbuffered scatter (2 calls per (x_i, x_j) pair) with ``np.bincount`` (a single C pass, bit-identical accumulation order)
 and hoists the per-x_i finiteness mask + global mean out of the inner loop.
 
 Run (block cupy before import; py3.14 contention segfault otherwise):
@@ -50,12 +49,10 @@ def main(n: int = 10_000_000) -> None:
 if __name__ == "__main__":
     import sys
 
-    # Blocking cupy here, not at module import time: this process-wide poisoning (sys.modules["cupy"] = None
-    # permanently fails every later "import cupy" in this SAME process) must stay scoped to a standalone run of
-    # this script. At module level it would also poison cupy for any OTHER process that happens to import this
-    # file as a side effect (pyutilz's kernel-tuning registry walks every _benchmarks module to find
-    # @kernel_tuner-decorated functions) - found live when it broke a kernel-tuning-cache refresh
-    # that needed real cupy for unrelated kernels.
+    # Blocking cupy here, not at module import time: this process-wide poisoning (sys.modules["cupy"] = None permanently fails every later "import cupy" in this SAME
+    # process) must stay scoped to a standalone run of this script. At module level it would also poison cupy for any OTHER process that happens to import this file
+    # as a side effect (pyutilz's kernel-tuning registry walks every _benchmarks module to find @kernel_tuner-decorated functions) - found live when it broke a
+    # kernel-tuning-cache refresh that needed real cupy for unrelated kernels.
     if "cupy" not in sys.modules:
         cast(Any, sys.modules)["cupy"] = None
     main()

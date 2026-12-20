@@ -1,14 +1,11 @@
 """Adversarial validation: a folk-standard Kaggle diagnostic with a clean non-cooperative-game reading.
 
-Train a classifier to distinguish train rows (label 0) from test rows (label 1); its OOF AUC
-quantifies train/test distribution shift (0.5 = indistinguishable, no shift; higher = the two sets are
-increasingly separable, i.e. more shift), and its per-train-row P(test-like) identifies which training
-rows most resemble the test distribution. Reads as a discriminator in a domain-adaptation game: the
-classifier is the "player" trying to tell the two distributions apart, and the resulting density-ratio
-weights are the practical, near-zero-implementation-cost payoff -- reweighting training rows by how
-test-like they are (importance weighting under covariate shift) without any adversarial TRAINING loop
-(see :mod:`_adversarial_reweighting` for the actual minimax game -- this module is deliberately simpler
-and standalone).
+Train a classifier to distinguish train rows (label 0) from test rows (label 1); its OOF AUC quantifies train/test distribution shift (0.5 = indistinguishable,
+no shift; higher = the two sets are increasingly separable, i.e. more shift), and its per-train-row P(test-like) identifies which training rows most resemble
+the test distribution. Reads as a discriminator in a domain-adaptation game: the classifier is the "player" trying to tell the two distributions apart, and the
+resulting density-ratio weights are the practical, near-zero-implementation-cost payoff -- reweighting training rows by how test-like they are (importance
+weighting under covariate shift) without any adversarial TRAINING loop (see :mod:`_adversarial_reweighting` for the actual minimax game -- this module is
+deliberately simpler and standalone).
 """
 
 from __future__ import annotations
@@ -35,14 +32,11 @@ def adversarial_validation(
     trees, depth 4). ``X_train``/``X_test`` accept numpy arrays or pandas DataFrames (same columns).
 
     Returns a dict with:
-        ``auc`` -- OOF AUC of train-vs-test discrimination (0.5 = no detectable shift).
-        ``train_test_proba`` -- ``(n_train,)`` OOF ``P(this training row looks test-like)``.
-        ``top_shift_features`` -- discriminator feature-importance ranking, first 20 names (or
-        column indices as strings if the inputs are unlabeled arrays) -- the features driving the
-        shift, if any.
-        ``suggested_weights`` -- ``(n_train,)`` density-ratio importance weights
-        ``p / (1 - p) * n_train / n_test`` (the prior-corrected odds) clipped to ``[0.1, 10]`` (bounds the variance of the importance-weighting
-        estimator against near-1 probabilities) and renormalized to mean 1.
+        ``auc`` -- OOF AUC of train-vs-test discrimination (0.5 = no detectable shift). ``train_test_proba`` -- ``(n_train,)`` OOF ``P(this training row looks
+        test-like)``. ``top_shift_features`` -- discriminator feature-importance ranking, first 20 names (or column indices as strings if the inputs are unlabeled
+        arrays) -- the features driving the shift, if any. ``suggested_weights`` -- ``(n_train,)`` density-ratio importance weights ``p / (1 - p) * n_train / n_test``
+        (the prior-corrected odds) clipped to ``[0.1, 10]`` (bounds the variance of the importance-weighting estimator against near-1 probabilities) and renormalized to
+        mean 1.
     """
     import pandas as pd
     from sklearn.metrics import roc_auc_score
@@ -91,10 +85,9 @@ def adversarial_validation(
     auc = float(roc_auc_score(y_domain, oof_proba))
     train_test_proba = oof_proba[:n_train]
 
-    # An estimator exposing `coef_` but not `feature_importances_` -- a LogisticRegression, say -- leaves
-    # `importances` all zero, and `argsort` of an all-zero vector returns 0..19 in plain column order. The
-    # function then reported the frame's FIRST TWENTY COLUMN NAMES as the features driving the shift, which
-    # carries no information at all and is indistinguishable from a real ranking to the operator acting on it.
+    # An estimator exposing `coef_` but not `feature_importances_` -- a LogisticRegression, say -- leaves `importances` all zero, and `argsort` of an all-zero vector
+    # returns 0..19 in plain column order. The function then reported the frame's FIRST TWENTY COLUMN NAMES as the features driving the shift, which carries no
+    # information at all and is indistinguishable from a real ranking to the operator acting on it.
     if n_fi_folds == 0:
         logger.warning(
             "adversarial_validation: %s exposes no feature_importances_, so no per-feature shift ranking is "

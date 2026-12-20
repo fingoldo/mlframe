@@ -1,8 +1,7 @@
-"""Wave 13 finding #4: mah_bin_edges/mah_mi re-derived y's quantile/label binning from scratch on EVERY column
-call even though y is fit-constant across the whole per_feature_edges dispatch. _get_y_binning caches the binning
-keyed on (id(y), K) with a weakref identity guard. These tests pin: (1) results are unchanged by the cache
-(equivalence vs the pre-fix uncached computation), (2) the cache actually avoids recomputation on repeat calls
-with the same y object, (3) different y objects (or y rebound to a new object after GC) never share a stale entry.
+"""Wave 13 finding #4: mah_bin_edges/mah_mi re-derived y's quantile/label binning from scratch on EVERY column call even though y is fit-constant across the whole
+per_feature_edges dispatch. _get_y_binning caches the binning keyed on (id(y), K) with a weakref identity guard. These tests pin: (1) results are unchanged by
+the cache (equivalence vs the pre-fix uncached computation), (2) the cache actually avoids recomputation on repeat calls with the same y object, (3) different y
+objects (or y rebound to a new object after GC) never share a stale entry.
 """
 
 import numpy as np
@@ -55,9 +54,8 @@ def test_get_y_binning_cache_hit_skips_recompute(monkeypatch):
 
 
 def test_mah_bin_edges_and_mah_mi_equivalent_across_repeated_calls_with_same_y():
-    """Selection-equivalence: calling mah_bin_edges/mah_mi many times with different X columns but the SAME y
-    object (the per_feature_edges dispatch shape) must give the same per-column result as calling each in
-    isolation with a freshly-cleared cache -- the cache must never leak state across columns."""
+    """Selection-equivalence: calling mah_bin_edges/mah_mi many times with different X columns but the SAME y object (the per_feature_edges dispatch shape) must give
+    the same per-column result as calling each in isolation with a freshly-cleared cache -- the cache must never leak state across columns."""
     clear_mah_y_binning_cache()
     rng = np.random.default_rng(2)
     n = 2000

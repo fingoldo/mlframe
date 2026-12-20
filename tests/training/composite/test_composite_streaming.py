@@ -1,16 +1,11 @@
-"""Regression + biz_value tests for the streaming drift detector hardening
-(audit composite_2026_06_10 FUTURE items S7, S8).
+"""Regression + biz_value tests for the streaming drift detector hardening (audit composite_2026_06_10 FUTURE items S7, S8).
 
-S7 -- pure level-shift drift (slope alpha unchanged, intercept beta jumps) must
-trigger a refit. The pre-fix detector tested ONLY the alpha z-score, so a
-level-shift left every prediction biased by the intercept delta yet never
-refit. These tests FAIL on the alpha-only logic.
+S7 -- pure level-shift drift (slope alpha unchanged, intercept beta jumps) must trigger a refit. The pre-fix detector tested ONLY the alpha z-score, so a
+level-shift left every prediction biased by the intercept delta yet never refit. These tests FAIL on the alpha-only logic.
 
-S8 -- a FIFO rolling buffer mixes pre- and post-drift rows; an OLS over the
-WHOLE buffer is biased toward the dead (pre-drift) regime. The change-point-
-aware refit fits ONLY the live (post-change) segment and recovers the current
-coefficients measurably better than the blended whole-buffer fit. The biz_value
-test pins that win; it FAILS on the whole-buffer-only logic.
+S8 -- a FIFO rolling buffer mixes pre- and post-drift rows; an OLS over the WHOLE buffer is biased toward the dead (pre-drift) regime. The change-point-aware
+refit fits ONLY the live (post-change) segment and recovers the current coefficients measurably better than the blended whole-buffer fit. The biz_value test
+pins that win; it FAILS on the whole-buffer-only logic.
 """
 
 from __future__ import annotations
@@ -45,9 +40,8 @@ def _brute_best_split(y, base, min_segment_n=30):
 class TestLevelShiftDrift:
     """Groups tests covering level shift drift."""
     def test_pure_level_shift_triggers_refit(self) -> None:
-        """Slope unchanged (alpha=1.0), intercept jumps from 0 to 8 -- a pure
-        level shift. The alpha-only pre-fix detector NEVER refits this (the
-        slope z-score is ~0); the beta z-score must fire it.
+        """Slope unchanged (alpha=1.0), intercept jumps from 0 to 8 -- a pure level shift. The alpha-only pre-fix detector NEVER refits this (the slope z-score is ~0); the
+        beta z-score must fire it.
         """
         rng = np.random.default_rng(10)
         n = 500
@@ -72,9 +66,8 @@ class TestLevelShiftDrift:
         assert abs(new_beta - 8.0) < 0.5
 
     def test_alpha_only_zscore_would_not_fire_on_level_shift(self) -> None:
-        """Direct pin of the pre-fix gap: on a pure level shift the SLOPE
-        z-score alone is below threshold, so an alpha-only detector no-ops.
-        Our detector must escalate via z_beta instead.
+        """Direct pin of the pre-fix gap: on a pure level shift the SLOPE z-score alone is below threshold, so an alpha-only detector no-ops. Our detector must escalate
+        via z_beta instead.
         """
         rng = np.random.default_rng(11)
         n = 600
@@ -87,15 +80,13 @@ class TestLevelShiftDrift:
             current_beta=0.0,
             z_threshold=3.0,
         )
-        # Pre-fix behaviour (alpha-only): z_alpha < threshold -> would be
-        # "no_drift". Post-fix: z_beta carries the drift.
+        # Pre-fix behaviour (alpha-only): z_alpha < threshold -> would be "no_drift". Post-fix: z_beta carries the drift.
         assert info["z_alpha"] < 3.0
         assert info["refit"] is True
         assert info["z_score"] == pytest.approx(info["z_beta"], rel=1e-9)
 
     def test_slope_drift_still_labelled_drift_detected(self) -> None:
-        """A genuine slope drift keeps the original 'drift_detected' reason
-        (back-compat with the alpha-drift contract)."""
+        """A genuine slope drift keeps the original 'drift_detected' reason (back-compat with the alpha-drift contract)."""
         rng = np.random.default_rng(12)
         n = 500
         base = rng.normal(loc=10.0, scale=2.0, size=n)
@@ -112,8 +103,7 @@ class TestLevelShiftDrift:
         assert info["z_alpha"] > 3.0
 
     def test_no_drift_when_both_coefs_match(self) -> None:
-        """Neither slope nor intercept drift -> no refit (guards against the
-        level-shift z_beta spuriously firing on a stationary buffer)."""
+        """Neither slope nor intercept drift -> no refit (guards against the level-shift z_beta spuriously firing on a stationary buffer)."""
         rng = np.random.default_rng(13)
         n = 500
         base = rng.normal(loc=10.0, scale=2.0, size=n)
@@ -188,9 +178,8 @@ class TestChangePointDetection:
         assert cp["cp_index"] == -1
 
     def test_on_scan_matches_brute_force(self) -> None:
-        """The O(n) prefix-sum split scan must select the SAME break index and
-        report the SAME combined SSE as the O(n^2) per-segment-refit reference
-        (numerical equivalence of the perf optimization)."""
+        """The O(n) prefix-sum split scan must select the SAME break index and report the SAME combined SSE as the O(n^2) per-segment-refit reference (numerical
+        equivalence of the perf optimization)."""
         rng = np.random.default_rng(23)
         for s in range(5):
             n = 400 + 40 * s
@@ -222,13 +211,11 @@ class TestChangePointAwareRefit:
     """Groups tests covering change point aware refit."""
     def test_biz_value_change_point_refit_beats_whole_buffer(self) -> None:
         """biz_value (S8): on a FIFO buffer that drifted mid-window, the
-        change-point-aware refit recovers the LIVE-regime alpha markedly better
-        than the whole-buffer (blended) fit. Pins the measurable win; FAILS on
-        the whole-buffer-only logic (detect_change_point=False).
+        change-point-aware refit recovers the LIVE-regime alpha markedly better than the whole-buffer (blended) fit. Pins the measurable win; FAILS on the
+        whole-buffer-only logic (detect_change_point=False).
 
         Setup: 320 dead rows (alpha=0.5) then 200 live rows (alpha=2.5). The
-        true live alpha is 2.5. A whole-buffer OLS lands somewhere in between
-        (biased toward the larger dead segment).
+        true live alpha is 2.5. A whole-buffer OLS lands somewhere in between (biased toward the larger dead segment).
         """
         n_seeds = 8
         true_post_alpha = 2.5
@@ -266,16 +253,14 @@ class TestChangePointAwareRefit:
             errs_full.append(abs(a_full - true_post_alpha))
         mean_cp = float(np.mean(errs_cp))
         mean_full = float(np.mean(errs_full))
-        # The change-point refit recovers the live alpha to within tight error;
-        # the blended whole-buffer fit is badly biased toward the dead regime.
+        # The change-point refit recovers the live alpha to within tight error; the blended whole-buffer fit is badly biased toward the dead regime.
         assert mean_cp < 0.10, f"cp refit should track live alpha; mean err {mean_cp:.4f}"
         # Measured win is large (blend lands near ~1.5, |err|~1.0 vs cp ~0.03);
         # floor at 5x with margin so a regression that disables the cp path trips.
         assert mean_full > 5.0 * mean_cp, f"change-point refit must beat whole-buffer fit by >5x on the live-alpha error; cp={mean_cp:.4f} full={mean_full:.4f}"
 
     def test_change_point_disabled_is_legacy_full_buffer(self) -> None:
-        """With detect_change_point=False the refit uses the whole buffer and
-        reports change_point=-1 (legacy path preserved as an opt-out)."""
+        """With detect_change_point=False the refit uses the whole buffer and reports change_point=-1 (legacy path preserved as an opt-out)."""
         y, base = _make_mixed_buffer(
             200,
             n_pre=300,
@@ -297,8 +282,7 @@ class TestChangePointAwareRefit:
         assert 0.5 < a_full < 2.5
 
     def test_homogeneous_buffer_uses_full_window(self) -> None:
-        """No break -> change_point=-1 and n_fit == finite buffer size; the fit
-        is numerically identical to the legacy whole-buffer path."""
+        """No break -> change_point=-1 and n_fit == finite buffer size; the fit is numerically identical to the legacy whole-buffer path."""
         rng = np.random.default_rng(201)
         n = 500
         base = rng.normal(loc=10.0, scale=2.0, size=n)

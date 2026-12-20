@@ -1,8 +1,7 @@
 """Regression tests for audits/full_audit_2026-07-21/x_cicd_dependencies.md findings F1-F7.
 
-PR1-PR4 are proposals (a workflow-level timeout meta-test suggestion, a lockfile-reproducibility
-question, a lint-fail-fast ordering tradeoff, and a YAML-anchor de-duplication idea) with no reported
-bug -- assessed, no fix required beyond what F1-F7 already cover.
+PR1-PR4 are proposals (a workflow-level timeout meta-test suggestion, a lockfile-reproducibility question, a lint-fail-fast ordering tradeoff, and a YAML-anchor
+de-duplication idea) with no reported bug -- assessed, no fix required beyond what F1-F7 already cover.
 """
 
 from __future__ import annotations
@@ -80,12 +79,10 @@ def test_f3_release_publish_job_has_timeout():
 
 
 def test_f2_f3_every_job_in_every_workflow_has_a_timeout():
-    """Broader sweep: this repo's own documented convention is that every REGULAR (non-reusable-
-    workflow-call) job sets timeout-minutes. A ``uses:``-based job is exempt: GitHub's schema only
-    allows ``name``/``uses``/``with``/``secrets``/``needs``/``if``/``permissions`` on that job
-    shape -- adding ``timeout-minutes`` there is a real YAML syntax error (confirmed via
-    ``actionlint`` after an earlier, incorrect version of this test flagged 9 such jobs and the
-    proposed "fix" broke `actionlint` on every one of them)."""
+    """Broader sweep: this repo's own documented convention is that every REGULAR (non-reusable-workflow-call) job sets timeout-minutes. A ``uses:``-based job is
+    exempt: GitHub's schema only allows ``name``/``uses``/``with``/``secrets``/``needs``/``if``/``permissions`` on that job shape -- adding ``timeout-minutes``
+    there is a real YAML syntax error (confirmed via ``actionlint`` after an earlier, incorrect version of this test flagged 9 such jobs and the proposed "fix"
+    broke `actionlint` on every one of them)."""
     import yaml
 
     workflow_dir = REPO_ROOT / ".github" / "workflows"
@@ -99,11 +96,9 @@ def test_f2_f3_every_job_in_every_workflow_has_a_timeout():
 
 
 def test_ci_jobs_have_timeout_minutes():
-    """Wires the shared py_ci_shared.ci_workflow_timeout_gate check (meta-test proposal #12 from
-    audits/full_audit_2026-07-21/META_TEST_PROPOSALS.md) across every workflow file -- an
-    independent, regex-based implementation of the same invariant as
-    test_f2_f3_every_job_in_every_workflow_has_a_timeout above (also uses:-exempt, see that
-    function's docstring)."""
+    """Wires the shared py_ci_shared.ci_workflow_timeout_gate check (meta-test proposal #12 from audits/full_audit_2026-07-21/META_TEST_PROPOSALS.md) across every
+    workflow file -- an independent, regex-based implementation of the same invariant as test_f2_f3_every_job_in_every_workflow_has_a_timeout above (also
+    uses:-exempt, see that function's docstring)."""
     from py_ci_shared.ci_workflow_timeout_gate import assert_all_jobs_have_timeout
 
     workflow_dir = REPO_ROOT / ".github" / "workflows"
@@ -121,11 +116,9 @@ def test_f4_dependabot_python_ecosystem_reenabled():
     """F4: the Python dependency ecosystem must stay enabled at a non-zero PR limit.
 
     Originally written against `package-ecosystem: pip`. It became `uv` on 2026-09-08 when uv.lock landed:
-    the pip ecosystem reads pyproject.toml and does not know uv.lock exists, so every security-patch PR
-    would have left the lock describing the old graph. The invariant F4 actually protects is that this
-    repo keeps an automated security-patch signal at all -- dependency-review only inspects new deps in an
-    incoming diff, and pip-audit is continue-on-error and opens nothing -- so it is asserted on whichever
-    Python ecosystem is configured, not on the name `pip`.
+    the pip ecosystem reads pyproject.toml and does not know uv.lock exists, so every security-patch PR would have left the lock describing the old graph. The
+    invariant F4 actually protects is that this repo keeps an automated security-patch signal at all -- dependency-review only inspects new deps in an incoming
+    diff, and pip-audit is continue-on-error and opens nothing -- so it is asserted on whichever Python ecosystem is configured, not on the name `pip`.
     """
     import yaml
 
@@ -198,9 +191,8 @@ def test_f5_numba_coverage_workflow_is_valid_yaml():
 
 
 # ---------------------------------------------------------------------------
-# F6: covered by tests/test_meta/test_numba_coverage_workflow_exists.py's new
-# test_numba_coverage_workflow_nightly_gate_is_intentionally_off -- imported here as a sanity check
-# that it actually exists (not duplicating its assertions).
+# F6: covered by tests/test_meta/test_numba_coverage_workflow_exists.py's new test_numba_coverage_workflow_nightly_gate_is_intentionally_off -- imported here as a
+# sanity check that it actually exists (not duplicating its assertions).
 # ---------------------------------------------------------------------------
 
 

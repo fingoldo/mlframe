@@ -1,9 +1,8 @@
 """Regression: BorutaShap + ShapProxiedFS honor a wall-clock budget (``max_runtime_mins``)
 and a filesystem stop-flag (``stop_file``) -- parity with MRMR / RFECV.
 
-Both must abort cleanly and still expose a valid (possibly partial) selection
-(``support_`` / ``selected_features_``), so a runaway FS on a big frame can be bounded
-without losing the run.
+Both must abort cleanly and still expose a valid (possibly partial) selection (``support_`` / ``selected_features_``), so a runaway FS on a big frame can be
+bounded without losing the run.
 """
 
 from __future__ import annotations

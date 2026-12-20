@@ -1,13 +1,11 @@
 """A wall-clock budget for the post-fit diagnostics block as a WHOLE.
 
-One diagnostic used to carry a 20-second cap of its own while the block around it had none, so a production run
-skipped the interaction-strength surface for being projected at 20s and then spent six and a half minutes on the
-diagnostics that had no budget -- longer than the model fit itself (4m53s). A cap that binds on one member of a
-group and on nothing else does not limit anything; it just picks an arbitrary victim.
+One diagnostic used to carry a 20-second cap of its own while the block around it had none, so a production run skipped the interaction-strength surface for
+being projected at 20s and then spent six and a half minutes on the diagnostics that had no budget -- longer than the model fit itself (4m53s). A cap that binds
+on one member of a group and on nothing else does not limit anything; it just picks an arbitrary victim.
 
-The budget is advisory and checked BETWEEN diagnostics, never inside one: a half-drawn figure is worse than a
-missing one, and no diagnostic here is interruptible. Everything skipped is named in a single line at the end,
-so a shortened report never looks like a complete one.
+The budget is advisory and checked BETWEEN diagnostics, never inside one: a half-drawn figure is worse than a missing one, and no diagnostic here is
+interruptible. Everything skipped is named in a single line at the end, so a shortened report never looks like a complete one.
 """
 
 from __future__ import annotations
@@ -41,18 +39,16 @@ def is_ensemble_variant_name(model_name: "str | None") -> bool:
 class HeavyDiagnosticsPolicy:
     """Decides whether the expensive diagnostics run for THIS model.
 
-    A production run rendered the full set for five ensemble aggregations of two members correlated at 0.996 --
-    every flavour returned the same test AUC and Brier to two decimals, so the SHAP and PDP surfaces were
-    redrawn five times to describe the same model. Restricting them to one model is a change of scope, not of
+    A production run rendered the full set for five ensemble aggregations of two members correlated at 0.996 -- every flavour returned the same test AUC and Brier
+    to two decimals, so the SHAP and PDP surfaces were redrawn five times to describe the same model. Restricting them to one model is a change of scope, not of
     budget: the metrics and calibration panels, which exist precisely to compare members, still run for all.
 
     ``mode`` is "best" (heavy diagnostics on the primary model only) or "all" (the previous behaviour).
     """
 
     def __init__(self, mode: str = "best", is_primary: bool = True) -> None:
-        # A caller passing "" -- or "ALL " with a stray space, or any typo -- is asking for something this
-        # cannot honour, and silently turning it into "best" hides the mistake. The comment above this line used
-        # to claim that was surfaced; nothing was, so an unrecognised mode quietly got the RESTRICTIVE behaviour.
+        # A caller passing "" -- or "ALL " with a stray space, or any typo -- is asking for something this cannot honour, and silently turning it into "best" hides the
+        # mistake. The comment above this line used to claim that was surfaced; nothing was, so an unrecognised mode quietly got the RESTRICTIVE behaviour.
         self.mode = "best" if mode is None else str(mode).strip().lower()
         if self.mode not in ("best", "all"):
             logger.warning(
@@ -73,14 +69,12 @@ class HeavyDiagnosticsPolicy:
 class DiagnosticsBudget:
     """Elapsed-time gate for a sequence of independent diagnostics.
 
-    ``max_seconds <= 0`` disables the gate entirely, which is the escape hatch for a caller who wants the full
-    report regardless of cost.
+    ``max_seconds <= 0`` disables the gate entirely, which is the escape hatch for a caller who wants the full report regardless of cost.
 
     Start the clock. ``policy`` decides scope (which diagnostics apply here); the budget decides time.
 
-    ``charts``, the report's ``metrics["charts"]`` dict, receives every diagnostic this budget drops under
-    ``charts["skipped"]`` with the reason. The log line alone left a truncated report looking identical to a
-    complete one to anything reading ``charts``.
+    ``charts``, the report's ``metrics["charts"]`` dict, receives every diagnostic this budget drops under ``charts["skipped"]`` with the reason. The log line alone
+    left a truncated report looking identical to a complete one to anything reading ``charts``.
     """
 
     def __init__(
@@ -104,11 +98,10 @@ class DiagnosticsBudget:
         self.out_of_scope: List[str] = []
         self._t0 = time.perf_counter()
         self.skipped: List[str] = []
-        # Per-diagnostic wall time for the ones that actually ran. A wall-clock profiler sees this whole
-        # block as one opaque "render_post_fit_diagnostics" phase spanning ~13 independent chart builders
-        # (SHAP x3, PDP/PDP-2D, interaction strength, slice finder, decision curve, decile table, risk
-        # coverage, model card, ...) -- without this, finding which ONE of them actually dominates means
-        # re-running under cProfile. Logged by ``report()`` so the answer is in the run's own log, every time.
+        # Per-diagnostic wall time for the ones that actually ran. A wall-clock profiler sees this whole block as one opaque "render_post_fit_diagnostics" phase spanning
+        # ~13 independent chart builders (SHAP x3, PDP/PDP-2D, interaction strength, slice finder, decision curve, decile table, risk coverage, model card, ...) --
+        # without this, finding which ONE of them actually dominates means re-running under cProfile. Logged by ``report()`` so the answer is in the run's own log, every
+        # time.
         self.timings: List[Tuple[str, float]] = []
 
     @property
@@ -159,9 +152,8 @@ class DiagnosticsBudget:
     def report(self) -> None:
         """Say what was dropped and why, once; log a per-diagnostic timing breakdown, worst first.
 
-        The breakdown is unconditional (not just on a skip) at INFO level: identifying the one slow
-        diagnostic among a dozen independent ones is exactly the question a caller has no other cheap way
-        to answer, since they all nest under the same outer phase-timer entry.
+        The breakdown is unconditional (not just on a skip) at INFO level: identifying the one slow diagnostic among a dozen independent ones is exactly the question a
+        caller has no other cheap way to answer, since they all nest under the same outer phase-timer entry.
         """
         if self.timings:
             _ranked = sorted(self.timings, key=lambda kv: kv[1], reverse=True)

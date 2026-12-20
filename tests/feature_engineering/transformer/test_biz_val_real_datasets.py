@@ -41,10 +41,8 @@ pytest.importorskip("lightgbm")
 pytest.importorskip("xgboost")
 pytest.importorskip("catboost")
 
-# Module docstring: "Time budget: ~10-15 minutes on a 16-core CPU box."
-# A single test in here cold-starts numba kernels that exceed pytest's
-# default per-test timeout. Mark the whole module slow_only so `pytest
-# --fast` skips it (the fast-mode conftest filter handles the skip).
+# Module docstring: "Time budget: ~10-15 minutes on a 16-core CPU box." A single test in here cold-starts numba kernels that exceed pytest's default per-test
+# timeout. Mark the whole module slow_only so `pytest --fast` skips it (the fast-mode conftest filter handles the skip).
 pytestmark = [pytest.mark.slow_only, pytest.mark.biz_transformer, pytest.mark.network]
 pytest.importorskip("sklearn")
 
@@ -147,8 +145,7 @@ from mlframe.feature_engineering.transformer import (
     compute_target_quantile_attention,
 )
 
-# Earlier pytestmark = pytest.mark.fast was here -- replaced by the slow_only
-# marker at module top (the file's ~10-15 min wall budget makes fast-mode
+# Earlier pytestmark = pytest.mark.fast was here -- replaced by the slow_only marker at module top (the file's ~10-15 min wall budget makes fast-mode
 # inappropriate; a stale "fast" marker silently overrides the new slow_only).
 
 
@@ -1322,9 +1319,8 @@ def _print_matrix_multi_metric(records: List[Dict]) -> None:
 
 
 def _cap_rows(X: np.ndarray, y: np.ndarray, cap: Optional[int] = None, seed: int = 0) -> Tuple[np.ndarray, np.ndarray]:
-    # Cap removed: previous default cap=4000 truncated mammography (loss of 64% of positives)
-    # and kin8nm (half the data), turning records into noisy single-seed point estimates.
-    # Default is now no cap; tests run on full datasets. Pass an explicit cap if needed.
+    # Cap removed: previous default cap=4000 truncated mammography (loss of 64% of positives) and kin8nm (half the data), turning records into noisy single-seed point
+    # estimates. Default is now no cap; tests run on full datasets. Pass an explicit cap if needed.
     """Helper: Cap rows."""
     if cap is None or X.shape[0] <= cap:
         return X, y
@@ -9711,12 +9707,11 @@ def test_row_attention_ymean_carries_neighbour_signal_and_matches_train_oof(conf
     ``projection="importance"`` (floors sit about 10% below); the train-OOF and held-out AUCs differ by 0.016 and 0.011 on average, so the bound
     of 0.05 catches a train/predict mismatch without tripping on seed noise.
 
-    Not asserted, because it does not hold: that adding these features lifts a booster. On this target ``+rowattn`` lowers LightGBM's AUC by 0.011 to
-    0.015 on average over six seeds, against +0.038 for an exact Euclidean kNN-mean-y over the informative columns. The gap is the space the neighbours are
-    searched in more than the metric: a neighbour-mean feature searched in all 12 standardised columns lifts by -0.004 (Euclidean) and -0.008 (cosine), in a
-    random 8-d projection by -0.001 either way, and in the 4 columns a quick LightGBM ranks highest (it picked the informative columns 0 to 3 on every seed) by
-    +0.038 (Euclidean, equal to the oracle) and +0.016 (cosine). ``projection="importance"`` lifts by -0.005 to +0.003, so it does not yet reproduce that
-    top-column selection.
+    Not asserted, because it does not hold: that adding these features lifts a booster. On this target ``+rowattn`` lowers LightGBM's AUC by 0.011 to 0.015 on
+    average over six seeds, against +0.038 for an exact Euclidean kNN-mean-y over the informative columns. The gap is the space the neighbours are searched in more
+    than the metric: a neighbour-mean feature searched in all 12 standardised columns lifts by -0.004 (Euclidean) and -0.008 (cosine), in a random 8-d projection by
+    -0.001 either way, and in the 4 columns a quick LightGBM ranks highest (it picked the informative columns 0 to 3 on every seed) by +0.038 (Euclidean, equal to
+    the oracle) and +0.016 (cosine). ``projection="importance"`` lifts by -0.005 to +0.003, so it does not yet reproduce that top-column selection.
     """
     held_out, gap = [], []
     for seed in range(3):

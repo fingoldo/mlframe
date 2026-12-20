@@ -1,12 +1,10 @@
 """Regression guards for pyplot lifecycle fixes.
 
-INV-50: plot_pit_diagram + the extractors-showcase histogram created pyplot figures and
-called a bare plt.show() that never closed them -> figure-registry leaks in long sessions
-and discarded work in headless runs. They now save (when given a path) and always close.
+INV-50: plot_pit_diagram + the extractors-showcase histogram created pyplot figures and called a bare plt.show() that never closed them -> figure-registry leaks
+in long sessions and discarded work in headless runs. They now save (when given a path) and always close.
 
-INV-53: the lifecycle helpers used plt.ion(), which is process-global and never reverted,
-leaking interactive mode into the user's session. _show_plots_unless_agg now uses
-plt.show(block=False) and never flips plt.isinteractive().
+INV-53: the lifecycle helpers used plt.ion(), which is process-global and never reverted, leaking interactive mode into the user's session.
+_show_plots_unless_agg now uses plt.show(block=False) and never flips plt.isinteractive().
 """
 
 from __future__ import annotations
@@ -52,9 +50,8 @@ def test_build_pit_diagram_spec_is_a_histogram_with_ks_title():
 
 
 def test_plot_pit_diagram_routes_through_spec_pipeline(tmp_path, monkeypatch):
-    """INV-42: plot_pit_diagram must hand a HistogramPanelSpec FigureSpec to render_and_save,
-    NOT draw a standalone plt.hist. On the pre-fix code it called plt.hist directly and never
-    touched render_and_save, so this spy would never fire."""
+    """INV-42: plot_pit_diagram must hand a HistogramPanelSpec FigureSpec to render_and_save, NOT draw a standalone plt.hist. On the pre-fix code it called plt.hist
+    directly and never touched render_and_save, so this spy would never fire."""
     import mlframe.reporting.renderers as renderers
     from mlframe.reporting.spec import FigureSpec, HistogramPanelSpec
 

@@ -1,32 +1,25 @@
 """Beds whose LABELS are wrong, and the only place the declared ceiling and the reachable one diverge.
 
-Every other bed in this library is clean: the achievable AUC is what the scenario declared, because the
-calibrator bisected the link scale until it was. These beds are the case where that cannot happen. A bed
-declaring "0.85 achievable" and then flipping fifteen per cent of its labels ships data whose real ceiling
-is 0.843, and no link scale recovers the difference -- the information is gone from the labels.
+Every other bed in this library is clean: the achievable AUC is what the scenario declared, because the calibrator bisected the link scale until it was. These
+beds are the case where that cannot happen. A bed declaring "0.85 achievable" and then flipping fifteen per cent of its labels ships data whose real ceiling is
+0.843, and no link scale recovers the difference -- the information is gone from the labels.
 
-That gap is the whole point, and it is why the corruption layer had to be able to state how it transforms
-``true_prob`` before it was allowed to exist. With the transformation declared, the generator knows the
-law the corrupted labels actually came from, so the ceiling stays exact and the loss is measurable rather
-than merely suspected. Without it, an arm that "wins" on a noisy bed would be winning against a ceiling
-nobody computed.
+That gap is the whole point, and it is why the corruption layer had to be able to state how it transforms ``true_prob`` before it was allowed to exist. With the
+transformation declared, the generator knows the law the corrupted labels actually came from, so the ceiling stays exact and the loss is measurable rather than
+merely suspected. Without it, an arm that "wins" on a noisy bed would be winning against a ceiling nobody computed.
 
 Three corruptions, chosen because they damage different things:
 
-* **uniform flip** -- every row's label is flipped with the same probability. Symmetric, so the ranking is
-  untouched in expectation and only the separability shrinks. The easy case, and the control for the other
-  two.
-* **feature-dependent flip** -- the flip rate is high inside a region of one column's range and zero
-  outside it. The ranking IS damaged, unevenly, and the column that decides where is informative about the
-  label's RELIABILITY while carrying no signal of its own. Nothing that scores a column by its association
-  with the observed label can see that.
-* **post-binning** -- the label is coarsened after the fact. Equivalent to observing a threshold of the
-  truth rather than the truth, which is what happens whenever a continuous outcome reaches a dataset as a
-  grade or a bucket.
+* **uniform flip** -- every row's label is flipped with the same probability. Symmetric, so the ranking is untouched in expectation and only the separability
+  shrinks. The easy case, and the control for the other two.
+* **feature-dependent flip** -- the flip rate is high inside a region of one column's range and zero outside it. The ranking IS damaged, unevenly, and the
+  column that decides where is informative about the label's RELIABILITY while carrying no signal of its own. Nothing that scores a column by its association with
+  the observed label can see that.
+* **post-binning** -- the label is coarsened after the fact. Equivalent to observing a threshold of the truth rather than the truth, which is what happens
+  whenever a continuous outcome reaches a dataset as a grade or a bucket.
 
-The declared ceiling and the achieved one are both recorded, and the generator adds a caveat whenever they
-differ by more than a percentage point. A report quoting the declared number on these beds is quoting a
-number the data cannot reach.
+The declared ceiling and the achieved one are both recorded, and the generator adds a caveat whenever they differ by more than a percentage point. A report
+quoting the declared number on these beds is quoting a number the data cannot reach.
 """
 
 from __future__ import annotations
@@ -61,9 +54,8 @@ def _structure(n_informative: int, n_noise: int) -> Tuple[Tuple[FeatureSpec, ...
 def uniform_flip_spec(n_informative: int = 5, n_noise: int = 30, n_samples: int = 6000, ceiling: float = 0.85, seed: int = 0, rate: float = FLIP_RATE) -> DatasetSpec:
     """Return the symmetric label-noise bed: every row flipped with the same probability.
 
-    The control of the family. A uniform flip damages separability without touching the ranking in
-    expectation, so a method that loses here loses to noise rather than to structure -- and the gap
-    between the declared ceiling and the reachable one is the amount of information the flip destroyed.
+    The control of the family. A uniform flip damages separability without touching the ranking in expectation, so a method that loses here loses to noise rather
+    than to structure -- and the gap between the declared ceiling and the reachable one is the amount of information the flip destroyed.
     """
     features, weights = _structure(n_informative, n_noise)
     return DatasetSpec(
@@ -88,15 +80,12 @@ def uniform_flip_spec(n_informative: int = 5, n_noise: int = 30, n_samples: int 
 def feature_dependent_flip_spec(n_informative: int = 5, n_noise: int = 30, n_samples: int = 6000, ceiling: float = 0.85, seed: int = 0, rate: float = REGION_FLIP_RATE) -> DatasetSpec:
     """Return the bed where label reliability depends on a column, and that column carries no signal itself.
 
-    ``s0`` decides where the labels are unreliable: inside its top region they flip at a high rate, outside
-    it they do not flip at all. It is informative about the label's RELIABILITY while carrying its own
-    signal separately, which is a real and common shape -- a measurement device that is accurate only in
-    part of its range, an annotator who is confident only on part of the input.
+    ``s0`` decides where the labels are unreliable: inside its top region they flip at a high rate, outside it they do not flip at all. It is informative about the
+    label's RELIABILITY while carrying its own signal separately, which is a real and common shape -- a measurement device that is accurate only in part of its
+    range, an annotator who is confident only on part of the input.
 
-    Nothing that scores a column by its association with the OBSERVED label can see this. The damage is
-    concentrated where a method is least able to notice it, and a method that reweights by an estimated
-    reliability would do better than one that does not -- which is a distinction this suite could not draw
-    on any other bed.
+    Nothing that scores a column by its association with the OBSERVED label can see this. The damage is concentrated where a method is least able to notice it, and
+    a method that reweights by an estimated reliability would do better than one that does not -- which is a distinction this suite could not draw on any other bed.
     """
     features, weights = _structure(n_informative, n_noise)
     return DatasetSpec(

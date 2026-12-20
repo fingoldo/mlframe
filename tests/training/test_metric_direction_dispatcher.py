@@ -1,8 +1,6 @@
-"""Wave-20 sensors: central metric_name_higher_is_better dispatcher +
-migration of 6 production sites from ad-hoc whitelists.
+"""Wave-20 sensors: central metric_name_higher_is_better dispatcher + migration of 6 production sites from ad-hoc whitelists.
 
-Wave 20 audit found 6 production sites where ad-hoc substring / tuple
-whitelists determined metric direction (minimize vs maximize):
+Wave 20 audit found 6 production sites where ad-hoc substring / tuple whitelists determined metric direction (minimize vs maximize):
 
 #1 P0 _callbacks.py:73 derive_mode - drives ACTUAL training early-stop;
    `endswith("e") -> "min"` fallback misclassified custom metric names
@@ -22,14 +20,11 @@ whitelists determined metric direction (minimize vs maximize):
 #6 P0 _phase_composite_post.py:509 best-model verdict - substring
    whitelist same shape as #4.
 
-The fix is a single new helper ``metric_name_higher_is_better(name)`` in
-metrics_registry that strips val_/test_/oof_ prefixes and @k cutoffs,
-looks up against a comprehensive built-in table (higher: AUC, F1,
+The fix is a single new helper ``metric_name_higher_is_better(name)`` in metrics_registry that strips val_/test_/oof_ prefixes and @k cutoffs, looks up against
+a comprehensive built-in table (higher: AUC, F1,
 accuracy, R2, AP, NDCG, MAP, MRR, gini, kappa, mcc, pr_auc, precision,
-recall, balanced_accuracy, ...; lower: RMSE, MAE, MSE, MAPE, log_loss,
-brier, ICE, ECE, KL, perplexity, pinball, hamming, ...), and falls back
-to the per-target registry. Returns None for genuinely unknown metrics
-so callers can default explicitly (instead of silently picking wrong).
+recall, balanced_accuracy, ...; lower: RMSE, MAE, MSE, MAPE, log_loss, brier, ICE, ECE, KL, perplexity, pinball, hamming, ...), and falls back to the per-target
+registry. Returns None for genuinely unknown metrics so callers can default explicitly (instead of silently picking wrong).
 
 All 6 sites now call this single dispatcher.
 """
@@ -79,11 +74,9 @@ import pytest
         ("val_logloss", False),
         ("val_brier", False),
         ("val_brier_score", False),
-        # Multi-class / multi-label aggregation variants. Without these, the
-        # canonicalised lookup misses the parent ("log_loss" != "log_loss_macro")
-        # and _pick_strongest warns then silently defaults to minimize.
-        # _dummy_metrics_pick_plot.py always emits the *_macro / *_micro
-        # variants for multilabel / multiclass dummy baseline tables.
+        # Multi-class / multi-label aggregation variants. Without these, the canonicalised lookup misses the parent ("log_loss" != "log_loss_macro") and _pick_strongest
+        # warns then silently defaults to minimize. _dummy_metrics_pick_plot.py always emits the *_macro / *_micro variants for multilabel / multiclass dummy baseline
+        # tables.
         ("val_log_loss_macro", False),
         ("val_log_loss_micro", False),
         ("test_logloss_weighted", False),
@@ -116,8 +109,7 @@ def test_metric_name_higher_is_better_known(name, expected):
 
 
 def test_metric_name_higher_is_better_unknown_returns_none():
-    """Genuinely unknown metric MUST return None (not a silent default)
-    so the caller is forced to decide whether to raise / warn / default."""
+    """Genuinely unknown metric MUST return None (not a silent default) so the caller is forced to decide whether to raise / warn / default."""
     from mlframe.training.metrics_registry import metric_name_higher_is_better
 
     assert metric_name_higher_is_better("val_completely_made_up_xyz") is None
@@ -148,9 +140,7 @@ def test_metric_name_higher_is_better_handles_non_string():
         ("val_pinball", "min"),
         ("val_ICE", "min"),
         ("val_brier", "min"),
-        # Wave-20 P0 cases: pre-fix derive_mode classified these as "min" via
-        # the endswith("e") fallback. Post-fix: registry dispatcher returns
-        # correct direction.
+        # Wave-20 P0 cases: pre-fix derive_mode classified these as "min" via the endswith("e") fallback. Post-fix: registry dispatcher returns correct direction.
         ("val_gini", "max"),
         ("val_kappa", "max"),
         ("val_pr_auc", "max"),
@@ -182,9 +172,7 @@ def test_callbacks_derive_mode_correct_direction(name, expected):
 
 
 def test_derive_mode_unknown_warns_and_defaults_min(caplog):
-    """Genuinely unknown metric must WARN loudly + return 'min'. The
-    WARN is the loud-fail surface: pre-fix the unknown silently became
-    'min' with no log signal."""
+    """Genuinely unknown metric must WARN loudly + return 'min'. The WARN is the loud-fail surface: pre-fix the unknown silently became 'min' with no log signal."""
     from mlframe.training.callbacks._callbacks import UniversalCallback
 
     class _MockCallback(UniversalCallback):
@@ -204,8 +192,7 @@ def test_derive_mode_unknown_warns_and_defaults_min(caplog):
 
 
 def _imports_dispatcher(module) -> bool:
-    """True iff the module body imports metric_name_higher_is_better from the registry
-    (possibly function-local). AST wiring fact, not a string-membership proxy."""
+    """True iff the module body imports metric_name_higher_is_better from the registry (possibly function-local). AST wiring fact, not a string-membership proxy."""
     import ast
     from pathlib import Path
 
@@ -239,8 +226,7 @@ def test_composite_post_uses_central_dispatcher():
 
 
 def test_callbacks_derive_mode_not_endswith_e_heuristic():
-    """derive_mode must classify by the registry, NOT the pre-fix endswith('e') fallback that
-    silently sent custom metrics to 'min' and trained the WORST iteration."""
+    """derive_mode must classify by the registry, NOT the pre-fix endswith('e') fallback that silently sent custom metrics to 'min' and trained the WORST iteration."""
     from mlframe.training.callbacks._callbacks import UniversalCallback
 
     class _MockCallback(UniversalCallback):
@@ -250,8 +236,7 @@ def test_callbacks_derive_mode_not_endswith_e_heuristic():
             self.metric_history = {}
 
     cb = _MockCallback()
-    # 'val_balanced_accuracy' / 'val_pr_auc' end in vowel-ish forms the old heuristic mishandled;
-    # 'gini'/'kappa'/'mcc' are higher-is-better despite no 'e' suffix.
+    # 'val_balanced_accuracy' / 'val_pr_auc' end in vowel-ish forms the old heuristic mishandled; 'gini'/'kappa'/'mcc' are higher-is-better despite no 'e' suffix.
     assert cb.derive_mode("val_balanced_accuracy") == "max"
     assert cb.derive_mode("val_pr_auc") == "max"
     assert cb.derive_mode("val_gini") == "max"

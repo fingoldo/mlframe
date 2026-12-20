@@ -1,15 +1,12 @@
 """biz_value test for ``per_group_recency_weighted_agg(params=[...])`` (opt-in multi-decay mode).
 
-A single decay rate is a tradeoff: a FAST decay (heavy weight on the last row or two) is sensitive to a
-just-happened regime shift but estimates a stable long-run level from an effectively small, noisy sample; a
-SLOW decay (near-uniform weight across the whole history) averages away noise to nail a stable long-run level
-but dilutes a single-row recent spike into hundreds of points of history. Each entity here carries two
-INDEPENDENT signals: a one-row recent shock (only visible to a fast decay) and a small, noisy-but-consistent
-baseline shift (only reliably recoverable by averaging the full history, i.e. a slow decay). The label is
-driven by EITHER signal being present, so no single decay rate is a good detector for both -- a downstream
-classifier fed BOTH decay rates from one ``per_group_recency_weighted_agg(..., params=[fast, slow])`` call
-should beat whichever single decay it's fed alone. This also exercises the multi-decay call path directly
-(not two separate single-``param`` calls), with a second test pinning it bit-identical to those calls.
+A single decay rate is a tradeoff: a FAST decay (heavy weight on the last row or two) is sensitive to a just-happened regime shift but estimates a stable
+long-run level from an effectively small, noisy sample; a SLOW decay (near-uniform weight across the whole history) averages away noise to nail a stable
+long-run level but dilutes a single-row recent spike into hundreds of points of history. Each entity here carries two INDEPENDENT signals: a one-row recent
+shock (only visible to a fast decay) and a small, noisy-but-consistent baseline shift (only reliably recoverable by averaging the full history, i.e. a slow
+decay). The label is driven by EITHER signal being present, so no single decay rate is a good detector for both -- a downstream classifier fed BOTH decay rates
+from one ``per_group_recency_weighted_agg(..., params=[fast, slow])`` call should beat whichever single decay it's fed alone. This also exercises the
+multi-decay call path directly (not two separate single-``param`` calls), with a second test pinning it bit-identical to those calls.
 """
 
 from __future__ import annotations
@@ -81,13 +78,10 @@ def test_multi_decay_matches_two_single_param_calls_bit_identical():
     n_entities, n_hist = 400, 15
     values, group_ids, order, _ = _make_dual_signal_data(n_entities, n_hist, seed=1)
 
-    # assert_allclose (not assert_array_equal): the batched multi-param path and the two single-param
-    # calls diverge by ~1 ULP under NUMBA_DISABLE_JIT=1 (observed: 0.7030888054058227 vs ...225 for
-    # agg="std", ~8.9e-16 relative) -- both call the same accumulation logic, just via different code
-    # paths (batched vs single), and NUMBA_DISABLE_JIT's plain-Python fallback doesn't preserve the
-    # exact same floating-point reduction order njit-compiled code does. Production always runs with
-    # JIT enabled, where these stay bit-identical; the tolerance here only accommodates the
-    # coverage-only JIT-disabled environment.
+    # assert_allclose (not assert_array_equal): the batched multi-param path and the two single-param calls diverge by ~1 ULP under NUMBA_DISABLE_JIT=1 (observed:
+    # 0.7030888054058227 vs ...225 for agg="std", ~8.9e-16 relative) -- both call the same accumulation logic, just via different code paths (batched vs single), and
+    # NUMBA_DISABLE_JIT's plain-Python fallback doesn't preserve the exact same floating-point reduction order njit-compiled code does. Production always runs with
+    # JIT enabled, where these stay bit-identical; the tolerance here only accommodates the coverage-only JIT-disabled environment.
     for agg in ("mean", "sum", "min", "max", "std", "var"):
         multi = per_group_recency_weighted_agg(values, group_ids, agg=agg, order=order, scheme="exp", params=[0.6, 0.9])
         single_a = per_group_recency_weighted_agg(values, group_ids, agg=agg, order=order, scheme="exp", param=0.6)

@@ -1,11 +1,8 @@
 """Unit tests for ``mlframe.metrics.ranking`` (NDCG / MAP / MRR).
 
-Binary-relevance NDCG matches sklearn ``ndcg_score`` exactly because the
-exponential gain formula ``(2^rel - 1)`` reduces to linear when y in {0,1}
-(``2^1 - 1 == 1``). For graded relevance, our formula matches what
-LightGBM / CatBoost / XGBoost rankers internally optimise (Burges 2005),
-which differs from sklearn's linear gain — graded tests use hand-computed
-ground truth.
+Binary-relevance NDCG matches sklearn ``ndcg_score`` exactly because the exponential gain formula ``(2^rel - 1)`` reduces to linear when y in {0,1} (``2^1 - 1
+== 1``). For graded relevance, our formula matches what LightGBM / CatBoost / XGBoost rankers internally optimise (Burges 2005), which differs from sklearn's
+linear gain — graded tests use hand-computed ground truth.
 """
 
 from __future__ import annotations
@@ -97,8 +94,7 @@ class TestNDCG:
         assert ndcg_at_k(y, s, gids, k=4) == pytest.approx(1.0)
 
     def test_graded_relevance_inverse_order(self):
-        """y=[3,2,1,0], score reversed -> DCG/IDCG == ratio of two known sums.
-        Hand-computed: DCG_inv = 0 + 1/log2(3) + 3/log2(4) + 7/log2(5)
+        """y=[3,2,1,0], score reversed -> DCG/IDCG == ratio of two known sums. Hand-computed: DCG_inv = 0 + 1/log2(3) + 3/log2(4) + 7/log2(5)
                                 = 0 + 0.6309 + 1.5 + 3.0140 = 5.1449
         IDCG = 9.3928 -> NDCG = 0.5478
         """
@@ -128,8 +124,7 @@ class TestMAP:
 
     def test_inverse_order_gives_low_map(self):
         """Two relevant items at positions 3 and 4 (1-indexed):
-        precision@3 = 1/3, precision@4 = 2/4 = 1/2
-        AP = (1/3 + 1/2) / min(4, 2) = (0.833) / 2 = 0.417
+        precision@3 = 1/3, precision@4 = 2/4 = 1/2 AP = (1/3 + 1/2) / min(4, 2) = (0.833) / 2 = 0.417
         """
         y = np.array([0, 0, 1, 1])
         s = np.array([1.0, 0.9, 0.5, 0.4])

@@ -1,10 +1,9 @@
 """`remediation_verified` was True by construction, for every input, including a failed remediation.
 
-`auto_remediate=True` recursed into the detector with a callback that ignored its `fit_df` argument and looked
-the stitched values up by index instead. Both branches of the re-check were therefore handed element-for-element
-identical arrays: the leaky and honest scores were equal every fold, the inflation was exactly 0.0, and the flag
-could not return False. The docstring claimed it "proves the suggested recomputation boundary actually removes
-the inflation rather than masking it" -- it proved nothing.
+`auto_remediate=True` recursed into the detector with a callback that ignored its `fit_df` argument and looked the stitched values up by index instead. Both
+branches of the re-check were therefore handed element-for-element identical arrays: the leaky and honest scores were equal every fold, the inflation was
+exactly 0.0, and the flag could not return False. The docstring claimed it "proves the suggested recomputation boundary actually removes the inflation rather
+than masking it" -- it proved nothing.
 
 The verification now scores the caller-visible remediated array against an honest per-fold refit of the original
 feature, and reports the residual gap it measured as `remediation_inflation`.

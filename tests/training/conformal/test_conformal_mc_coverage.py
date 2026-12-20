@@ -1,13 +1,10 @@
 """Monte-Carlo empirical-coverage guarantees for the conformal quantile kernels.
 
-These lock in the FINITE-SAMPLE correctness of the nonconformity-quantile rank
-that every conformal estimator in the package rests on. Existing tests check
-single-shot biz_value wins; here we average empirical coverage over many trials
-and assert it meets the nominal ``1 - alpha`` at a SMALL calibration size, where
+These lock in the FINITE-SAMPLE correctness of the nonconformity-quantile rank that every conformal estimator in the package rests on. Existing tests check
+single-shot biz_value wins; here we average empirical coverage over many trials and assert it meets the nominal ``1 - alpha`` at a SMALL calibration size, where
 the ``ceil((n+1)(1-alpha))`` finite-sample correction actually matters.
 
-An off-by-one in the rank (dropping the ``+1`` correction) drops coverage from
-~0.90 to ~0.87 at ``n_cal=30`` -- below nominal -- so this test fails on that
+An off-by-one in the rank (dropping the ``+1`` correction) drops coverage from ~0.90 to ~0.87 at ``n_cal=30`` -- below nominal -- so this test fails on that
 regression. Validated against the buggy variant during authoring.
 """
 
@@ -50,8 +47,7 @@ def test_weighted_uniform_reduces_to_unweighted_coverage() -> None:
 
 
 def test_weighted_conformal_restores_coverage_under_shift() -> None:
-    """Tibshirani weighting restores 1-alpha under covariate shift where the
-    unweighted band under-covers; the normalisation/self-weight must be right."""
+    """Tibshirani weighting restores 1-alpha under covariate shift where the unweighted band under-covers; the normalisation/self-weight must be right."""
     rng = np.random.default_rng(1)
     alpha, mu = 0.1, 1.0
     covs_w, covs_u = [], []
@@ -71,8 +67,7 @@ def test_weighted_conformal_restores_coverage_under_shift() -> None:
 
 
 def test_signed_cqr_quantile_mc_coverage() -> None:
-    """Signed (CQR-style) score quantile delivers nominal coverage on a symmetric
-    base band -- the signed rank must not take abs()."""
+    """Signed (CQR-style) score quantile delivers nominal coverage on a symmetric base band -- the signed rank must not take abs()."""
     rng = np.random.default_rng(2)
     alpha, c = 0.1, 1.0
     covs = []

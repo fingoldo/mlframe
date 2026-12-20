@@ -1,12 +1,10 @@
 """trainer's four shim pickers are a deliberate copy of the factory's, not a carve leftover.
 
-`_model_factories` and `trainer` each define `_xgb_classifier_cls` / `_xgb_regressor_cls` /
-`_lgb_classifier_cls` / `_lgb_regressor_cls` with the same logic, differing only in local import aliases.
-A duplicate-function scan reports them, and the obvious "fix" is to have trainer delegate to the factory.
+`_model_factories` and `trainer` each define `_xgb_classifier_cls` / `_xgb_regressor_cls` / `_lgb_classifier_cls` / `_lgb_regressor_cls` with the same logic,
+differing only in local import aliases. A duplicate-function scan reports them, and the obvious "fix" is to have trainer delegate to the factory.
 
-That would break documented behaviour. Each picker reads `USE_*_SHIM` from ITS OWN module, so
-`monkeypatch.setattr(trainer, "USE_LGB_DATASET_REUSE_SHIM", False)` flips the trainer's dispatch -- which is
-how the toggle is documented and how the existing shim tests drive it. The factory's constant is a separate
+That would break documented behaviour. Each picker reads `USE_*_SHIM` from ITS OWN module, so `monkeypatch.setattr(trainer, "USE_LGB_DATASET_REUSE_SHIM",
+False)` flips the trainer's dispatch -- which is how the toggle is documented and how the existing shim tests drive it. The factory's constant is a separate
 binding and deliberately does not follow.
 
 These tests pin both halves, so a consolidation fails here rather than silently detaching the toggle.
@@ -50,9 +48,8 @@ def test_the_trainer_flag_drives_the_trainer_picker(flag, picker, monkeypatch):
 def test_the_factory_picker_does_not_follow_the_trainer_flag(flag, picker, monkeypatch):
     """The half that makes the duplication deliberate rather than accidental.
 
-    If trainer's picker were consolidated to delegate to the factory, the two modules would share one
-    binding and this assertion would stop holding -- which is exactly the detachment of the documented
-    toggle that the duplication exists to avoid.
+    If trainer's picker were consolidated to delegate to the factory, the two modules would share one binding and this assertion would stop holding -- which is
+    exactly the detachment of the documented toggle that the duplication exists to avoid.
     """
     from mlframe.training import _model_factories as fac_mod
     from mlframe.training import trainer as tr_mod

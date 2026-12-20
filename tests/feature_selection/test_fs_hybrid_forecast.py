@@ -1,9 +1,8 @@
 """Tests for scoring the pre-registration's own predictions.
 
-The four outcome cells have to be distinguishable, and the two that matter are the ones a lazy
-implementation collapses: a prediction that FAILED (the bed expected to defeat an arm and the arm paid) is
-a finding about our priors, and an unpredicted failure is either a discovery or a broken bed. Folding
-either into "as expected" would leave the scorecard flattering by construction.
+The four outcome cells have to be distinguishable, and the two that matter are the ones a lazy implementation collapses: a prediction that FAILED (the bed
+expected to defeat an arm and the arm paid) is a finding about our priors, and an unpredicted failure is either a discovery or a broken bed. Folding either into
+"as expected" would leave the scorecard flattering by construction.
 """
 
 from __future__ import annotations

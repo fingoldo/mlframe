@@ -1,10 +1,9 @@
 """Which ``TargetTypes`` member the features-and-targets extractor must be told for a fuzz combo.
 
-``SimpleFeaturesAndTargetsExtractor(regression=...)`` is a boolean, so a combo whose ``target_type`` is ``quantile_regression`` or
-``multi_target_regression`` was handed ``regression=False`` by every suite that wrote ``regression=(combo.target_type == "regression")``
-and the extractor then treated the continuous column as a binary classification target. LightGBM's classifier encoder was fitted on
-a thousand distinct float labels and the fit failed with "y contains previously unseen labels". Passing the exact target type removes
-the guess.
+``SimpleFeaturesAndTargetsExtractor(regression=...)`` is a boolean, so a combo whose ``target_type`` is ``quantile_regression`` or ``multi_target_regression``
+was handed ``regression=False`` by every suite that wrote ``regression=(combo.target_type == "regression")`` and the extractor then treated the continuous
+column as a binary classification target. LightGBM's classifier encoder was fitted on a thousand distinct float labels and the fit failed with "y contains
+previously unseen labels". Passing the exact target type removes the guess.
 """
 
 from __future__ import annotations

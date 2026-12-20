@@ -1,10 +1,9 @@
 """Regression: ``_train_model_with_fallback`` must skip a 0-feature train frame instead of crashing the backend.
 
-The suite-level guard at ``_trainer_train_and_evaluate`` short-circuits the common FS-empties-everything case, but any
-column-dropping step between that check and the fit primitive (or a direct caller) can still hand a 0-feature frame to
-``_train_model_with_fallback``. On a real CatBoost backend that raises ``CatBoostError: Input data must have at least
-one feature`` and aborts the whole suite run. The guard now returns ``(None, None)`` so the caller's ``if model is None``
-skip path handles it. Pre-fix this test failed with the CatBoostError; post-fix it returns a clean skip.
+The suite-level guard at ``_trainer_train_and_evaluate`` short-circuits the common FS-empties-everything case, but any column-dropping step between that check
+and the fit primitive (or a direct caller) can still hand a 0-feature frame to ``_train_model_with_fallback``. On a real CatBoost backend that raises
+``CatBoostError: Input data must have at least one feature`` and aborts the whole suite run. The guard now returns ``(None, None)`` so the caller's ``if model
+is None`` skip path handles it. Pre-fix this test failed with the CatBoostError; post-fix it returns a clean skip.
 """
 
 import os
@@ -18,10 +17,9 @@ import pytest
 
 @pytest.fixture(scope="module", autouse=True)
 def _restore_cuda_env_after_module():
-    """Undo this module's CUDA_VISIBLE_DEVICES override once its own tests finish -- an unrestored
-    module-level setdefault poisons every later test in the same pytest-xdist worker (see the
-    identical bug fixed in test_biz_val_hybrid_cooccur_clusterrep.py, which caused a ~13-test
-    GPU-dispatch failure cluster in a completely different worker)."""
+    """Undo this module's CUDA_VISIBLE_DEVICES override once its own tests finish -- an unrestored module-level setdefault poisons every later test in the same
+    pytest-xdist worker (see the identical bug fixed in test_biz_val_hybrid_cooccur_clusterrep.py, which caused a ~13-test GPU-dispatch failure cluster in a
+    completely different worker)."""
     _PRIOR_CUDA_ENV.update({"CUDA_VISIBLE_DEVICES": os.environ.get("CUDA_VISIBLE_DEVICES")})
     os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
     yield

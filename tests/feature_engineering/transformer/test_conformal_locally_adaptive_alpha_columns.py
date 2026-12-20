@@ -1,6 +1,5 @@
-"""FE_TRANSFORMER_A-5: compute_conformal_locally_adaptive_features's output column names were hardcoded
-to _width_a01/_width_a02 regardless of the actual configurable alphas parameter values -- mislabels
-columns for non-default alphas and IndexErrors/silently drops columns when len(alphas) != 2."""
+"""FE_TRANSFORMER_A-5: compute_conformal_locally_adaptive_features's output column names were hardcoded to _width_a01/_width_a02 regardless of the actual
+configurable alphas parameter values -- mislabels columns for non-default alphas and IndexErrors/silently drops columns when len(alphas) != 2."""
 
 from __future__ import annotations
 
@@ -38,9 +37,8 @@ def test_three_alphas_all_get_named_columns_not_silently_dropped():
 
 
 def test_default_two_alphas_column_names_unchanged():
-    """Default alphas=(0.1, 0.2) must still produce the original _width_a10/_width_a20 column names
-    (renamed from the old hardcoded _width_a01/_width_a02 -- those never matched the actual default
-    alpha values 0.1/0.2 in the first place)."""
+    """Default alphas=(0.1, 0.2) must still produce the original _width_a10/_width_a20 column names (renamed from the old hardcoded _width_a01/_width_a02 -- those
+    never matched the actual default alpha values 0.1/0.2 in the first place)."""
     X, y, Xq = _make_data(seed=2)
     out = compute_conformal_locally_adaptive_features(X, y, X_query=Xq, seed=0)
     assert set(out.columns) == {"cla_width_a10", "cla_width_a20", "cla_sigma_hat", "cla_pred", "cla_width_ratio"}

@@ -39,9 +39,8 @@ class ErrorBiasResult:
 def _signed_error(y_true: np.ndarray, y_pred: np.ndarray) -> np.ndarray:
     """Signed residual y_true - y_pred: positive => the model UNDER-predicts here, negative => it OVER-predicts.
 
-    ONE convention for the whole figure. Group tagging previously used ``y_pred - y_true`` while the per-segment
-    bias readout in the same figure used ``y_true - y_pred``, so the two halves disagreed about which sign meant
-    "over" and a comment existed solely to reconcile them. The suptitle already declares this one.
+    ONE convention for the whole figure. Group tagging previously used ``y_pred - y_true`` while the per-segment bias readout in the same figure used ``y_true -
+    y_pred``, so the two halves disagreed about which sign meant "over" and a comment existed solely to reconcile them. The suptitle already declares this one.
     """
     return np.asarray(_as_float_1d(y_true) - _as_float_1d(y_pred))
 
@@ -52,9 +51,8 @@ def _tag_error_groups(
 ) -> Dict[str, np.ndarray]:
     """Split rows into OVER / UNDER / MAJORITY by signed-error quantile.
 
-    The top ``tail_fraction`` of signed errors (most positive) are OVER-estimates, the bottom ``tail_fraction``
-    (most negative) UNDER-estimates, the middle is MAJORITY. Quantile cut via ``np.quantile`` (k-way partition,
-    O(n)); no full sort.
+    ``signed_err`` is ``y_true - y_pred``: the bottom ``tail_fraction`` (most negative) are OVER-estimates, the top ``tail_fraction`` (most positive)
+    UNDER-estimates, the middle is MAJORITY. Quantile cut via ``np.quantile`` (k-way partition, O(n)); no full sort.
     """
     finite = np.isfinite(signed_err)
     hi_cut = np.quantile(signed_err[finite], 1.0 - tail_fraction) if finite.any() else np.inf
@@ -84,9 +82,8 @@ def error_bias_per_feature(
 ) -> ErrorBiasResult:
     """Own Evidently error-bias reimplementation: which feature values drive extreme errors.
 
-    Rows are tagged into the top-``tail_fraction`` signed-error OVER-estimates, the bottom-``tail_fraction``
-    UNDER-estimates, and the MAJORITY middle. For each (up to ``max_features``) feature the three groups' value
-    distributions are overlaid as density histograms (one LinePanelSpec per feature), and a group-mean table is
+    Rows are tagged into the top-``tail_fraction`` signed-error OVER-estimates, the bottom-``tail_fraction`` UNDER-estimates, and the MAJORITY middle. For each (up
+    to ``max_features``) feature the three groups' value distributions are overlaid as density histograms (one LinePanelSpec per feature), and a group-mean table is
     returned. Per-feature binning is via ``np.histogram`` (O(n)); group means via masked sums.
     """
     import pandas as pd
@@ -173,18 +170,15 @@ def _error_bias_panel(col: np.ndarray, name: str, *, masks: Dict[str, np.ndarray
     try:
         edges = np.histogram_bin_edges(cf, bins=nbins)
     except ValueError as _exc:
-        # A near-constant finite column (e.g. an MLP-engineered feature with ~zero variance) has a range so
-        # tiny that numpy can't carve it into ``nbins`` distinct finite-precision edges -- raises "Too many
-        # bins for data range" (caught live via a fuzz combo with mlp in the model mix). This one feature's
-        # bias panel isn't meaningful anyway (no spread to bin), so skip it rather than aborting the whole
-        # diagnostic (best-effort, matches every other panel in this dispatcher).
+        # A near-constant finite column (e.g. an MLP-engineered feature with ~zero variance) has a range so tiny that numpy can't carve it into ``nbins`` distinct
+        # finite-precision edges -- raises "Too many bins for data range" (caught live via a fuzz combo with mlp in the model mix). This one feature's bias panel isn't
+        # meaningful anyway (no spread to bin), so skip it rather than aborting the whole diagnostic (best-effort, matches every other panel in this dispatcher).
         logger.warning("_error_bias_panel skipped this feature: the histogram could not be binned (%s)", type(_exc).__name__)  # a skip, not a fallback (20-F32)
         return None
     if edges.size < 2 or not np.all(np.diff(edges) > 0):
-        # numpy doesn't always raise on a near-constant huge-magnitude column -- it can instead
-        # return edges collapsed to fewer distinct floats than requested (zero-width bins), which
-        # silently produces NaN/inf densities downstream via divide-by-zero in np.histogram's
-        # normalization instead of raising. Skip this feature's panel the same way as above.
+        # numpy doesn't always raise on a near-constant huge-magnitude column -- it can instead return edges collapsed to fewer distinct floats than requested (zero-width
+        # bins), which silently produces NaN/inf densities downstream via divide-by-zero in np.histogram's normalization instead of raising. Skip this feature's panel the
+        # same way as above.
         return None
     # Heavy-tailed feature: equal-width bins put nearly every row in the first bin and the three group curves
     # overlap at 0 (a production budget column spanning 0..1e6). asinh-spaced bins spread the bulk and the tail.

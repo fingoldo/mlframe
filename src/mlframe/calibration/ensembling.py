@@ -3,9 +3,8 @@
 Naive-Bayes-style ensembles — one sub-model per (near-)independent feature or feature group — should combine
 member probabilities MULTIPLICATIVELY in odds space, not arithmetically or by raw probability product:
 ``P(y=1|X) / P(y=0|X) ~ prod_i P(y=1|x_i) / P(y=0|x_i)`` under conditional independence of the ``x_i`` given
-``y``. Averaging or multiplying raw probabilities directly does not correspond to any correct combination
-rule; summing log-odds (logits) does, and is numerically the same operation with none of the probability-
-product's under/overflow risk on many members.
+``y``. Averaging or multiplying raw probabilities directly does not correspond to any correct combination rule; summing log-odds (logits) does, and is
+numerically the same operation with none of the probability-product's under/overflow risk on many members.
 
 Backend: numpy baseline, fused ``numba.njit`` kernels (single-thread and ``prange``-parallel), and a cupy
 GPU path — size- AND hardware-dependent, so the choice routes through
@@ -223,36 +222,29 @@ def odds_ratio_combine(
         Optional ``(n_members,)`` per-member weight applied to each member's logit before summing (e.g. to
         down-weight a noisier sub-model). Defaults to equal weight (1.0) for every member.
     clip
-        Probabilities are clipped to ``[clip, 1 - clip]`` before the logit transform to avoid +/-inf logits
-        from exactly-0/1 member predictions.
+        Probabilities are clipped to ``[clip, 1 - clip]`` before the logit transform to avoid +/-inf logits from exactly-0/1 member predictions.
     check_independence
-        Opt-in. When ``True``, empirically estimates each member's correlation against the leave-one-out
-        consensus (mean logit) of the other members (``mlframe.calibration._independence_check.
-        member_residual_correlation``) before combining, and acts on it per ``on_correlation_violation`` if
-        the conditional-independence assumption underlying log-odds summation is meaningfully violated
-        (correlated/redundant members otherwise cause systematically over-confident combined probabilities,
-        since shared evidence gets double-counted). Costs an extra O(n*k^2) pass; default ``False`` keeps
-        the hot path exactly as before.
+        Opt-in. When ``True``, empirically estimates each member's correlation against the leave-one-out consensus (mean logit) of the other members
+        (``mlframe.calibration._independence_check. member_residual_correlation``) before combining, and acts on it per ``on_correlation_violation`` if the
+        conditional-independence assumption underlying log-odds summation is meaningfully violated (correlated/redundant members otherwise cause systematically
+        over-confident combined probabilities, since shared evidence gets double-counted). Costs an extra O(n*k^2) pass; default ``False`` keeps the hot path exactly as
+        before.
     correlation_threshold
-        Mean absolute member-vs-consensus correlation above which members are considered meaningfully
-        redundant/correlated (0 = a member's logit is unrelated to what the others already say, ~1 =
-        the member is essentially a redundant re-measurement of the same signal). Only used when
-        ``check_independence=True``. Default 0.85: genuinely conditionally-independent members still show
-        moderate (~0.5-0.7) consensus correlation purely through their shared dependence on y, so the
-        threshold sits above that band and only fires on members carrying near-duplicate signal.
+        Mean absolute member-vs-consensus correlation above which members are considered meaningfully redundant/correlated (0 = a member's logit is unrelated to what
+        the others already say, ~1 = the member is essentially a redundant re-measurement of the same signal). Only used when ``check_independence=True``. Default 0.85:
+        genuinely conditionally-independent members still show moderate (~0.5-0.7) consensus correlation purely through their shared dependence on y, so the threshold
+        sits above that band and only fires on members carrying near-duplicate signal.
     on_correlation_violation
-        ``"warn"`` (default when triggered): emit a ``UserWarning`` and still return the ordinary log-odds
-        sum. ``"fallback"``: emit a ``UserWarning`` AND return an equal-weight log opinion pool instead
-        (``sigmoid(mean_i logit(p_i))``, i.e. the geometric mean of the member odds) — bounded amplification
-        that does not compound double-counted shared evidence the way an unbounded sum does. Ignored when
-        ``check_independence=False``.
+        ``"warn"`` (default when triggered): emit a ``UserWarning`` and still return the ordinary log-odds sum. ``"fallback"``: emit a ``UserWarning`` AND return a log
+        opinion pool instead: equal weights, or the supplied ``weights`` normalised to sum 1 (``sigmoid(mean_i logit(p_i))`` for equal weights, i.e. the geometric mean
+        of the member odds) — bounded amplification that does not compound double-counted shared evidence the way an unbounded sum does. Ignored when
+        ``check_independence=False``. Any other value raises ``ValueError``.
 
     prior
-        Base rate P(y=1). Per-feature posteriors each already contain the prior, so the naive-Bayes combination is
-        ``sigmoid(sum_i w_i * logit(p_i) - (sum_i w_i - 1) * logit(prior))``; without the subtraction the prior is counted once per
-        member (three members that each say the base rate 0.1 would combine to 0.0014). ``"auto"`` (default) estimates it as the mean of
-        all member probabilities, which is the base rate for calibrated members; pass a float to use a known rate, or ``None`` to keep
-        the plain logit sum (the historical behaviour). Not applied to the equal-weight pool fallback, whose weights sum to 1.
+        Base rate P(y=1). Per-feature posteriors each already contain the prior, so the naive-Bayes combination is ``sigmoid(sum_i w_i * logit(p_i) - (sum_i w_i - 1) *
+        logit(prior))``; without the subtraction the prior is counted once per member (three members that each say the base rate 0.1 would combine to 0.0014).
+        ``"auto"`` (default) estimates it as the mean of all member probabilities, which is the base rate for calibrated members; pass a float to use a known rate, or
+        ``None`` to keep the plain logit sum (the historical behaviour). Not applied to the equal-weight pool fallback, whose weights sum to 1.
 
     Returns
     -------
@@ -267,6 +259,11 @@ def odds_ratio_combine(
         raise ValueError(f"odds_ratio_combine: member_probs must be 2D (n_samples, n_members); got shape {p.shape}")
     if p.shape[1] == 0:
         raise ValueError(f"odds_ratio_combine: member_probs has 0 members (shape {p.shape}); at least one member is required.")
+
+    if on_correlation_violation not in ("warn", "fallback"):
+        raise ValueError(f"odds_ratio_combine: on_correlation_violation must be 'warn' or 'fallback'; got {on_correlation_violation!r}")
+    if weights is not None and np.shape(weights) != (p.shape[1],):
+        raise ValueError(f"odds_ratio_combine: weights shape {np.shape(weights)} must equal (n_members,) = ({p.shape[1]},)")
 
     if check_independence and p.shape[1] >= 2:
         diag = member_residual_correlation(p, clip=clip)

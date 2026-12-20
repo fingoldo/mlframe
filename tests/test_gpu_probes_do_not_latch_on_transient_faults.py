@@ -1,19 +1,16 @@
 """A transient device fault must not pin a subsystem to its CPU path for the rest of the process.
 
-Three probes cached a broad `except Exception` as `False` for the process lifetime, reporting it only at
-debug. The exceptions they actually see are not facts about the machine -- another process holding the
-card, a CUDA OOM at probe time, a driver reset, a fault raised out of `getDeviceCount` under contention --
-so the first one to land decided the whole run. `ImportError` is the one genuine absence and stays cached,
-because cupy not being installed is a fact about the install rather than a moment.
+Three probes cached a broad `except Exception` as `False` for the process lifetime, reporting it only at debug. The exceptions they actually see are not facts
+about the machine -- another process holding the card, a CUDA OOM at probe time, a driver reset, a fault raised out of `getDeviceCount` under contention -- so
+the first one to land decided the whole run. `ImportError` is the one genuine absence and stays cached, because cupy not being installed is a fact about the
+install rather than a moment.
 
-What each latch cost: `_core_auc_brier` gives back the ~10% end-to-end win its own A/B header records at
-200k (CPU 9.37/8.29s against GPU 7.98/7.89s) for every later metric call; `cluster_su_gpu_available` puts
-the whole ShapProxiedFS cluster-SU pair loop on the CPU for every later fit.
+What each latch cost: `_core_auc_brier` gives back the ~10% end-to-end win its own A/B header records at 200k (CPU 9.37/8.29s against GPU 7.98/7.89s) for every
+later metric call; `cluster_su_gpu_available` puts the whole ShapProxiedFS cluster-SU pair loop on the CPU for every later fit.
 
-The MRMR fit-entry re-arm is the same class one level up: it re-armed three of the five process-global GPU
-circuit breakers in the package, leaving `_ksg` and `_permutation_null_resident` with exactly the
-process-lifetime stickiness its own docstring describes as the defect. Both reset functions already
-existed with no production caller.
+The MRMR fit-entry re-arm is the same class one level up: it re-armed three of the five process-global GPU circuit breakers in the package, leaving `_ksg` and
+`_permutation_null_resident` with exactly the process-lifetime stickiness its own docstring describes as the defect. Both reset functions already existed with
+no production caller.
 """
 
 from __future__ import annotations
@@ -47,8 +44,7 @@ def _cupy_raising(monkeypatch, exc: BaseException | None):
     stub = types.SimpleNamespace(
         cuda=types.SimpleNamespace(runtime=types.SimpleNamespace(getDeviceCount=lambda: 1)),
         zeros=lambda *a, **k: _Arr(),
-        # The transformer probe also round-trips an asarray; without it the stub raises AttributeError and
-        # the probe reads a working device as a broken one.
+        # The transformer probe also round-trips an asarray; without it the stub raises AttributeError and the probe reads a working device as a broken one.
         asarray=lambda *a, **k: _Arr(),
         float32="float32",
     )
@@ -143,8 +139,7 @@ class TestClusterSuProbe:
 class TestTransformerGpuProbe:
     """`feature_engineering.transformer._utils.is_gpu_available`.
 
-    Found by the check written after the two probes above, not by review: the same broad `except` caching
-    the same verdict, one package over.
+    Found by the check written after the two probes above, not by review: the same broad `except` caching the same verdict, one package over.
     """
 
     @pytest.fixture(autouse=True)
@@ -181,8 +176,7 @@ class TestTransformerGpuProbe:
 def test_the_fit_entry_rearm_covers_every_circuit_breaker_in_the_package():
     """Every reset_*_gpu_circuit_breaker the package defines must be called by the fit-entry re-arm.
 
-    Two existed with no production caller at all, so the flags they clear kept exactly the
-    process-lifetime stickiness the re-arm exists to bound to one fit.
+    Two existed with no production caller at all, so the flags they clear kept exactly the process-lifetime stickiness the re-arm exists to bound to one fit.
     """
     import ast
     import pathlib

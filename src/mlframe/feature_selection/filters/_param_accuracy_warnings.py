@@ -1,18 +1,15 @@
 """Fit-time warnings for parameter values we KNOW degrade selection accuracy.
 
-Many MRMR knobs accept VALID values that nonetheless make the selection measurably worse - usually a
-``*_enable=False`` that opts OUT of an on-by-default accuracy mechanism "for byte-identical legacy /
-replay", or a numeric knob pinned to a documented-bad setting. Those are legitimate (replay parity,
-ablation, speed) but a user who set one WITHOUT that intent gets silently worse features.
+Many MRMR knobs accept VALID values that nonetheless make the selection measurably worse - usually a ``*_enable=False`` that opts OUT of an on-by-default
+accuracy mechanism "for byte-identical legacy / replay", or a numeric knob pinned to a documented-bad setting. Those are legitimate (replay parity, ablation,
+speed) but a user who set one WITHOUT that intent gets silently worse features.
 
-This module centralises the known-bad values in one registry (``ACCURACY_SUBOPTIMAL``) and emits a
-SINGLE consolidated ``UserWarning`` at fit time listing every triggered one with its accuracy cost and
-how to restore the better behaviour. It fires only on the explicitly-bad value (every default is the
-GOOD value, so a default-config fit is silent), and at most once per fitted estimator.
+This module centralises the known-bad values in one registry (``ACCURACY_SUBOPTIMAL``) and emits a SINGLE consolidated ``UserWarning`` at fit time listing every
+triggered one with its accuracy cost and how to restore the better behaviour. It fires only on the explicitly-bad value (every default is the GOOD value, so a
+default-config fit is silent), and at most once per fitted estimator.
 
-The same registry is the single source of truth for the unified ``# [ACCURACY-CAVEAT]`` markers in the
-constructor signature: each flagged parameter's docstring/inline note points here so the "which values
-are bad" knowledge lives in ONE place, not scattered across the 3000-line constructor.
+The same registry is the single source of truth for the unified ``# [ACCURACY-CAVEAT]`` markers in the constructor signature: each flagged parameter's
+docstring/inline note points here so the "which values are bad" knowledge lives in ONE place, not scattered across the 3000-line constructor.
 """
 from __future__ import annotations
 
@@ -39,9 +36,8 @@ def _eq(target: Any) -> Callable[[Any], bool]:
     return lambda v: v == target
 
 
-# The known accuracy-degrading values. Every entry's trigger differs from the parameter's DEFAULT, so a
-# default-config fit triggers nothing. Keep this list in sync with the constructor's [ACCURACY-CAVEAT]
-# markers. Ordered roughly by impact.
+# The known accuracy-degrading values. Every entry's trigger differs from the parameter's DEFAULT, so a default-config fit triggers nothing. Keep this list in
+# sync with the constructor's [ACCURACY-CAVEAT] markers. Ordered roughly by impact.
 ACCURACY_SUBOPTIMAL: list[_Caveat] = [
     _Caveat(
         "fe_discrete_structural_operators_enable", _eq(False),
@@ -103,11 +99,9 @@ def warn_accuracy_suboptimal_params(estimator: Any) -> None:
     """Emit ONE consolidated UserWarning listing every accuracy-degrading parameter value set on
     ``estimator``. Silent on a default config. Never raises - a missing attribute is simply skipped.
 
-    The guard used to be a plain one-shot latch
-    (``_accuracy_caveats_warned_``), so a ``set_params()`` call that degraded a param AFTER the first
-    fit (e.g. flipping ``dcd_enable`` from True to False between two ``fit()`` calls on the same
-    instance) never re-fired the warning. Now the latch stores WHICH attrs last triggered, and re-warns
-    whenever the current triggered set differs from that - including growing, shrinking, or changing."""
+    The guard used to be a plain one-shot latch (``_accuracy_caveats_warned_``), so a ``set_params()`` call that degraded a param AFTER the first fit (e.g. flipping
+    ``dcd_enable`` from True to False between two ``fit()`` calls on the same instance) never re-fired the warning. Now the latch stores WHICH attrs last triggered,
+    and re-warns whenever the current triggered set differs from that - including growing, shrinking, or changing."""
     triggered = []
     for c in ACCURACY_SUBOPTIMAL:
         try:

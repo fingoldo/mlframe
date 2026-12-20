@@ -1,8 +1,7 @@
 """Tests for auto-wrap of non-native-ES models in PartialFitESWrapper.
 
-The auto-wrap helper (``mlframe.training._data_helpers.maybe_wrap_for_partial_fit_es``)
-folds sklearn estimators whose model_category isn't natively wired into ``_setup_eval_set``
-into a PartialFitESWrapper so val drives ES. Tests cover:
+The auto-wrap helper (``mlframe.training._data_helpers.maybe_wrap_for_partial_fit_es``) folds sklearn estimators whose model_category isn't natively wired into
+``_setup_eval_set`` into a PartialFitESWrapper so val drives ES. Tests cover:
 
   - dispatch decisions across model categories (SGD / Ridge / Lasso / LinearRegression / LGB)
   - downstream attribute access via __getattr__ (.coef_, .feature_importances_, .classes_)
@@ -66,8 +65,7 @@ def test_sgd_classifier_wraps_with_classification_flag(clf_data) -> None:
     wrapped, did = maybe_wrap_for_partial_fit_es(model, model_category="sgd", X_val=X_val, y_val=y_val, is_classification=True)
     assert did is True
     wrapped.fit(X_tr, y_tr)
-    # The wrapper used predict_proba internally for log-loss evaluation; sanity check
-    # that classes_ propagates via __getattr__:
+    # The wrapper used predict_proba internally for log-loss evaluation; sanity check that classes_ propagates via __getattr__:
     assert np.array_equal(wrapped.classes_, np.array([0, 1]))
 
 
@@ -174,8 +172,7 @@ def test_external_val_set_used_when_fit_called_without_x_val(reg_data) -> None:
     )
     # NO X_val=/y_val= passed to fit -- wrapper uses external_X_val
     wrapper.fit(X_tr, y_tr)
-    # Reference: the same wrapper given the identical val set explicitly must record the identical metric history,
-    # proving the external set is what scored each epoch.
+    # Reference: the same wrapper given the identical val set explicitly must record the identical metric history, proving the external set is what scored each epoch.
     explicit = PartialFitESWrapper(
         SGDRegressor(max_iter=1, tol=None, random_state=0, learning_rate="constant", eta0=0.01),
         metric="rmse",
@@ -269,16 +266,12 @@ def test_detect_budget_param_runtime_probe() -> None:
 
 
 def test_auto_wrap_partial_fit_es_gate_short_circuit_logic() -> None:
-    """Trainer-side gate: when ``control.behavior.auto_wrap_partial_fit_es`` is
-    False, the call to ``maybe_wrap_for_partial_fit_es`` is skipped entirely.
+    """Trainer-side gate: when ``control.behavior.auto_wrap_partial_fit_es`` is False, the call to ``maybe_wrap_for_partial_fit_es`` is skipped entirely.
 
-    The gate lives at ``_trainer_train_and_evaluate.py`` right after the
-    ``_setup_eval_set`` block; it reads ``_beh.get("auto_wrap_partial_fit_es",
-    True)`` (or the falling-back ``getattr(control, ...)`` branch) and only
-    invokes the wrap helper when the value is truthy. The wrap helper itself
-    is imported function-locally so module-level monkeypatching cannot trap
-    the call. Pin the gate's short-circuit logic here as a small invariant
-    instead -- the gate is 3 lines and the inversion mirrors exactly.
+    The gate lives at ``_trainer_train_and_evaluate.py`` right after the ``_setup_eval_set`` block; it reads ``_beh.get("auto_wrap_partial_fit_es", True)`` (or the
+    falling-back ``getattr(control, ...)`` branch) and only invokes the wrap helper when the value is truthy. The wrap helper itself is imported function-locally so
+    module-level monkeypatching cannot trap the call. Pin the gate's short-circuit logic here as a small invariant instead -- the gate is 3 lines and the inversion
+    mirrors exactly.
     """
     # auto_wrap=False -> skip wrap entirely (no call).
     _beh_off = {"auto_wrap_partial_fit_es": False}
@@ -295,8 +288,7 @@ def test_auto_wrap_partial_fit_es_gate_short_circuit_logic() -> None:
     _auto_wrap_default = _beh_default.get("auto_wrap_partial_fit_es", True)
     assert _auto_wrap_default is True
 
-    # Fallback branch (``control`` has no ``behavior`` attribute) reads via
-    # ``getattr(control, "auto_wrap_partial_fit_es", True)``. Same default.
+    # Fallback branch (``control`` has no ``behavior`` attribute) reads via ``getattr(control, "auto_wrap_partial_fit_es", True)``. Same default.
     class _BareControl:
         """Groups tests covering bare control."""
         pass
@@ -311,8 +303,7 @@ def test_auto_wrap_partial_fit_es_gate_short_circuit_logic() -> None:
 
 
 def test_auto_wrap_partial_fit_es_field_default_preserves_behaviour() -> None:
-    """``TrainingBehaviorConfig.auto_wrap_partial_fit_es`` default is True so
-    omitting the field reproduces the pre-S27 behaviour (wrap fires)."""
+    """``TrainingBehaviorConfig.auto_wrap_partial_fit_es`` default is True so omitting the field reproduces the pre-S27 behaviour (wrap fires)."""
     from mlframe.training.configs import TrainingBehaviorConfig
 
     beh = TrainingBehaviorConfig()

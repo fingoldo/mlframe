@@ -1,13 +1,9 @@
 """Simple-mode linear-usability raw retention (variant-3).
 
-Under ``use_simple_mode=True`` MRMR still runs feature engineering, and the
-raw-vs-engineered redundancy sweep would drop a raw whose conditional MI collapses
-given a surviving engineered child -- correct for a truly-subsumed ratio operand
-(``a`` in ``a**2/b``), but WRONG for a dominant private LINEAR term (``s0`` in
-``y=2*s0-1.3*s1+0.8*s2``) that a nonlinear engineered nesting only encodes
-non-linearly. The linear-usability keep-leg restores such linearly-usable raws in
-simple mode (a downstream linear model still needs them) while leaving the full-mode
-subsumed-drop untouched (I4b). These tests pin both directions.
+Under ``use_simple_mode=True`` MRMR still runs feature engineering, and the raw-vs-engineered redundancy sweep would drop a raw whose conditional MI collapses
+given a surviving engineered child -- correct for a truly-subsumed ratio operand (``a`` in ``a**2/b``), but WRONG for a dominant private LINEAR term (``s0`` in
+``y=2*s0-1.3*s1+0.8*s2``) that a nonlinear engineered nesting only encodes non-linearly. The linear-usability keep-leg restores such linearly-usable raws in
+simple mode (a downstream linear model still needs them) while leaving the full-mode subsumed-drop untouched (I4b). These tests pin both directions.
 """
 
 from __future__ import annotations
@@ -28,8 +24,7 @@ def _bin10(x: np.ndarray) -> np.ndarray:
 
 
 def test_linear_residual_keeps_dominant_linear_term_under_nonlinear_child():
-    """A genuine linear term retains significant partial linear signal given a nonlinear
-    child built from it; a subsumed ratio operand does not."""
+    """A genuine linear term retains significant partial linear signal given a nonlinear child built from it; a subsumed ratio operand does not."""
     rng = np.random.default_rng(0)
     n = 4000
     s0 = rng.normal(size=n)
@@ -46,9 +41,8 @@ def test_linear_residual_keeps_dominant_linear_term_under_nonlinear_child():
 
 
 def test_simple_mode_keeps_linear_raw_full_mode_drops_subsumed():
-    """``linear_usability_keep`` (set from ``use_simple_mode`` at the call site) flips the
-    verdict on a linearly-usable-but-CMI-subsumed raw: kept in simple mode, dropped in full
-    mode. The same call on a TRULY subsumed ratio operand drops in BOTH modes."""
+    """``linear_usability_keep`` (set from ``use_simple_mode`` at the call site) flips the verdict on a linearly-usable-but-CMI-subsumed raw: kept in simple mode,
+    dropped in full mode. The same call on a TRULY subsumed ratio operand drops in BOTH modes."""
     rng = np.random.default_rng(1)
     n = 6000
     s0 = rng.normal(size=n)

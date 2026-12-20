@@ -1,9 +1,8 @@
 """Name test for spatial-coordinate columns, used by the auto-base spatial-coord demoter.
 
-Correlation alone cannot tell an X/Y/Z triplet from a group of synonyms: ``desc_len``/``desc_words``/``desc_lines`` or
-``budget_amount``/``budget_per_position`` correlate as tightly as coordinates do. A production run demoted 11-14 such
-text-length and budget features per target (including the top-MI ``budget_amount``) as "spatial coords". Synonym groups
-are the dedup step's job, which keeps one representative; the spatial demoter now also requires coordinate-like names.
+Correlation alone cannot tell an X/Y/Z triplet from a group of synonyms: ``desc_len``/``desc_words``/``desc_lines`` or ``budget_amount``/``budget_per_position``
+correlate as tightly as coordinates do. A production run demoted 11-14 such text-length and budget features per target (including the top-MI ``budget_amount``)
+as "spatial coords". Synonym groups are the dedup step's job, which keeps one representative; the spatial demoter now also requires coordinate-like names.
 """
 
 from __future__ import annotations

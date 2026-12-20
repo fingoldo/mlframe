@@ -1,9 +1,7 @@
 """Determinism regression: ``metadata["cat_features"]`` must preserve input order.
 
-Pre-fix, ``raw_cat_features = list(set(...))`` reordered the categorical feature
-list per PYTHONHASHSEED, making a fixed-random_state suite non-reproducible (the
-recipe + CatBoost Pool cat_features order changed run-to-run). The fix is an
-order-preserving dedup. This test pins first-seen input order.
+Pre-fix, ``raw_cat_features = list(set(...))`` reordered the categorical feature list per PYTHONHASHSEED, making a fixed-random_state suite non-reproducible
+(the recipe + CatBoost Pool cat_features order changed run-to-run). The fix is an order-preserving dedup. This test pins first-seen input order.
 """
 
 import pandas as pd

@@ -1,11 +1,8 @@
-"""Regression guard for the orthogonal-basis cluster aggregator sign-alignment
-(audit 2026-06-03: gap-03).
+"""Regression guard for the orthogonal-basis cluster aggregator sign-alignment (audit 2026-06-03: gap-03).
 
 detect_clusters_by_correlation links members on |corr|, so a cluster may
-contain an anticorrelated reflection ({z, -z+eps}). The old compute_cluster_-
-aggregate z-scored each member with NO sign alignment, so under mean_z the two
-reflections cancelled to a near-constant (dead) aggregate. The fix sign-aligns
-members to the reference before combining, so reflections add constructively
+contain an anticorrelated reflection ({z, -z+eps}). The old compute_cluster_- aggregate z-scored each member with NO sign alignment, so under mean_z the two
+reflections cancelled to a near-constant (dead) aggregate. The fix sign-aligns members to the reference before combining, so reflections add constructively
 (matching the canonical filters._cluster_aggregate path).
 """
 
@@ -37,8 +34,7 @@ def test_mean_z_does_not_cancel_anticorrelated_members():
     """Mean z does not cancel anticorrelated members."""
     X, z = _anticorrelated_reflections()
     agg = compute_cluster_aggregate(X, ["a", "b", "c"], aggregator="mean_z")
-    # Pre-fix: a,c ~ +u and b ~ -u -> mean ~ (u - u + u)/3, partial cancellation
-    # and for the 2-member {a,b} case ~0. Post-fix the aligned mean tracks z.
+    # Pre-fix: a,c ~ +u and b ~ -u -> mean ~ (u - u + u)/3, partial cancellation and for the 2-member {a,b} case ~0. Post-fix the aligned mean tracks z.
     assert float(np.std(agg)) > 0.5, f"aggregate cancelled (std={np.std(agg):.4f})"
     assert abs(float(np.corrcoef(agg, z)[0, 1])) > 0.9
 

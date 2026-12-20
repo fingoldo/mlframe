@@ -152,8 +152,7 @@ def _nonzero_step(next_value, next_weight, has_weights, return_exotic_means, ret
         if has_weights:
             weighted_harmonic_mean += next_weight * addend
     if return_n_zer_pos_int:
-        # Was `next_value % 1` -- robust for positive floats but fragile around negative
-        # values and denormals. `np.floor(x) == x` is the exact integer check.
+        # Was `next_value % 1` -- robust for positive floats but fragile around negative values and denormals. `np.floor(x) == x` is the exact integer check.
         if np.floor(next_value) == next_value:
             ninteger = ninteger + 1
     return harmonic_mean, weighted_harmonic_mean, ninteger
@@ -332,8 +331,7 @@ def _finish_moments(  # pragma: no cover
             weighted_std += weighted_std_c
             weighted_skew += weighted_skew_c
             weighted_kurt += weighted_kurt_c
-        # sum_weights==0 (all-zero weight column)
-        # used to crash the njit kernel here.
+        # sum_weights==0 (all-zero weight column) used to crash the njit kernel here.
         if sum_weights == 0.0:
             weighted_std = np.nan
         else:
@@ -353,12 +351,10 @@ def _finish_moments(  # pragma: no cover
             if weighted_std == 0:
                 weighted_skew, weighted_kurt = 0.0, 0.0
             else:
-                # ``sum_weights``, not ``size``. The accumulators above sum ``w_i * d_i**k``, so the
-                # weighted moment is that divided by the total WEIGHT -- which is what ``weighted_std`` and
-                # ``weighted_mad`` in this same block already divide by. Dividing by the row count instead
-                # scaled both statistics by ``sum_weights / size``: with weights normalised to sum to 1 at
-                # n=200 that is a factor of 200, and the excess kurtosis then collapsed toward the constant
-                # -3.0 -- the same signature the comment forty lines up records from an earlier bug here.
+                # ``sum_weights``, not ``size``. The accumulators above sum ``w_i * d_i**k``, so the weighted moment is that divided by the total WEIGHT -- which is what
+                # ``weighted_std`` and ``weighted_mad`` in this same block already divide by. Dividing by the row count instead scaled both statistics by ``sum_weights / size``:
+                # with weights normalised to sum to 1 at n=200 that is a factor of 200, and the excess kurtosis then collapsed toward the constant -3.0 -- the same signature the
+                # comment forty lines up records from an earlier bug here.
                 factor = sum_weights * weighted_std**3
                 if factor:
                     weighted_skew = weighted_skew / factor

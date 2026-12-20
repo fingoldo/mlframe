@@ -1,9 +1,8 @@
 """Regression: GPU FE must DEGRADE to CPU under memory pressure, never drop the engineered feature.
 
-On a host that is itself out of RAM (paging), cupy cannot allocate the pinned H2D staging buffer and raises
-``cudaErrorMemoryAllocation``. Pre-fix, ``polyeval_dispatch`` picked the CUDA backend at n>=500k and the raised error
-propagated to ``generate_univariate_basis_features``, which caught it and SKIPPED the whole column -- silently losing the
-feature. These tests pin the fallback: a failing CUDA polyeval returns the CPU result, and the resident builder bails
+On a host that is itself out of RAM (paging), cupy cannot allocate the pinned H2D staging buffer and raises ``cudaErrorMemoryAllocation``. Pre-fix,
+``polyeval_dispatch`` picked the CUDA backend at n>=500k and the raised error propagated to ``generate_univariate_basis_features``, which caught it and SKIPPED
+the whole column -- silently losing the feature. These tests pin the fallback: a failing CUDA polyeval returns the CPU result, and the resident builder bails
 early (routing to the host/CPU path) when free VRAM is insufficient.
 """
 

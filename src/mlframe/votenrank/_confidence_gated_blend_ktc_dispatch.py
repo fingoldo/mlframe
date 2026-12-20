@@ -8,12 +8,10 @@ Measured on this dev box, 2026-07-10 (n=1,000,000 elements, host-array input):
     cupy resident  0.8 ms  (data already on GPU)
     cupy e2e       8.5 ms  (host input: H2D transfer dominates -- slower than njit_parallel)
 
-No backend dominates uniformly: cupy wins only when the caller already has GPU-resident arrays (skips
-transfer), otherwise njit_parallel wins for host input at large n while plain njit/numpy are competitive at
-small n once dispatch overhead is accounted for. Routed through
-``pyutilz.performance.kernel_tuning.cache.KernelTuningCache`` per the project's "measure, don't hardcode a
-threshold" rule, with a real (not placeholder) tuner that measures all available backends at the ACTUAL call
-shape on first use, non-blocking via ``async_sweep=True``.
+No backend dominates uniformly: cupy wins only when the caller already has GPU-resident arrays (skips transfer), otherwise njit_parallel wins for host input at
+large n while plain njit/numpy are competitive at small n once dispatch overhead is accounted for. Routed through
+``pyutilz.performance.kernel_tuning.cache.KernelTuningCache`` per the project's "measure, don't hardcode a threshold" rule, with a real (not placeholder) tuner
+that measures all available backends at the ACTUAL call shape on first use, non-blocking via ``async_sweep=True``.
 
 Env override: ``MLFRAME_CONFIDENCE_BLEND_BACKEND=numpy|njit|njit_parallel|cupy``.
 """
@@ -34,9 +32,8 @@ _KERNEL_NAME = "votenrank_confidence_gated_blend"
 
 
 def _make_tuner(n: int) -> Callable[[], list]:
-    """Zero-arg tuner measuring every available backend at size ``n`` for HOST-array input (the common
-    caller shape); GPU-resident-input callers should force ``cupy`` directly since the measured e2e cost here
-    includes a transfer that a resident caller wouldn't pay."""
+    """Zero-arg tuner measuring every available backend at size ``n`` for HOST-array input (the common caller shape); GPU-resident-input callers should force ``cupy``
+    directly since the measured e2e cost here includes a transfer that a resident caller wouldn't pay."""
 
     def _tuner() -> list:
         """Measure every available backend at size n and return the region dict for the fastest one."""

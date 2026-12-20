@@ -1,22 +1,17 @@
-"""Regression + biz_value sensors for the deferred (FUTURE) audit finding D11
-in ``src/mlframe/training/composite/discovery/screening.py``.
+"""Regression + biz_value sensors for the deferred (FUTURE) audit finding D11 in ``src/mlframe/training/composite/discovery/screening.py``.
 
 D11: ``_mi_to_target`` used a GLOBAL all-column finite mask
-(``np.isfinite(target) & np.all(np.isfinite(feature_matrix), axis=1)``).
-One mostly-NaN column then dropped the jointly-observed rows out from
-under EVERY other column -- a single 99%-NaN column could leave <50 rows
-and zero the MI for the whole sweep (silent degeneration of the
-documented heavy-tail ``mi_estimator='knn'`` option). The fix masks
-PER PAIR: each column's MI is computed on the rows where that column and
-the target are both finite, so a bad column only zeros its own MI.
+(``np.isfinite(target) & np.all(np.isfinite(feature_matrix), axis=1)``). One mostly-NaN column then dropped the jointly-observed rows out from under EVERY other
+column -- a single 99%-NaN column could leave <50 rows and zero the MI for the whole sweep (silent degeneration of the documented heavy-tail
+``mi_estimator='knn'`` option). The fix masks PER PAIR: each column's MI is computed on the rows where that column and the target are both finite, so a bad
+column only zeros its own MI.
 
 Pinned on BOTH estimators:
 
 - ``estimator='bin'``: per-pair masking recovers the dense columns' MI.
 - ``estimator='knn'``: same, through the Kraskov path.
 
-Bit-identity is preserved on all-finite matrices (no NaN -> the global
-mask was the identity and the per-pair mask is too), pinned below.
+Bit-identity is preserved on all-finite matrices (no NaN -> the global mask was the identity and the per-pair mask is too), pinned below.
 """
 
 from __future__ import annotations
@@ -41,9 +36,8 @@ def _informative_matrix(n: int, k: int, rng: np.random.Generator):
 
 @pytest.mark.parametrize("estimator", ["bin", "knn"])
 def test_mi_to_target_one_mostly_nan_column_does_not_zero_the_sweep(estimator):
-    """D11 regression: a single 99%-NaN column must NOT collapse MI for the
-    dense informative columns. Pre-fix the global AND-mask retained only the
-    ~1% rows where the bad column was finite -> <50 rows -> MI 0.0."""
+    """D11 regression: a single 99%-NaN column must NOT collapse MI for the dense informative columns. Pre-fix the global AND-mask retained only the ~1% rows where the
+    bad column was finite -> <50 rows -> MI 0.0."""
     rng = np.random.default_rng(20260611)
     n, k = 4000, 6
     X, target = _informative_matrix(n, k, rng)
@@ -65,15 +59,13 @@ def test_mi_to_target_one_mostly_nan_column_does_not_zero_the_sweep(estimator):
         nbins=16,
         aggregation="mean",
     )
-    # The 5 dense columns carry real MI; per-pair masking must surface it.
-    # Pre-fix returns exactly 0.0 (global mask -> <50 rows -> early 0.0).
+    # The 5 dense columns carry real MI; per-pair masking must surface it. Pre-fix returns exactly 0.0 (global mask -> <50 rows -> early 0.0).
     assert mi > 0.05, f"[{estimator}] per-pair mask should recover dense-column MI, got {mi}"
 
 
 @pytest.mark.parametrize("estimator", ["bin", "knn"])
 def test_mi_to_target_bit_identical_on_all_finite_matrix(estimator):
-    """The per-pair mask is the identity when nothing is NaN, so the value
-    must match a manual per-column computation over the full rows."""
+    """The per-pair mask is the identity when nothing is NaN, so the value must match a manual per-column computation over the full rows."""
     rng = np.random.default_rng(7)
     n, k = 2000, 4
     X, target = _informative_matrix(n, k, rng)
@@ -92,8 +84,7 @@ def test_mi_to_target_bit_identical_on_all_finite_matrix(estimator):
 
 def test_mi_to_target_bad_column_only_zeros_itself_knn():
     """biz_value: quantify the recovery. With one 99%-NaN column, the global
-    mask zeroes the WHOLE sweep (0.0) while per-pair masking returns ~the MI
-    of the clean k-1 columns -- a strictly positive, large recovery."""
+    mask zeroes the WHOLE sweep (0.0) while per-pair masking returns ~the MI of the clean k-1 columns -- a strictly positive, large recovery."""
     rng = np.random.default_rng(123)
     n, k = 4000, 6
     X, target = _informative_matrix(n, k, rng)
@@ -123,9 +114,8 @@ def test_mi_to_target_bad_column_only_zeros_itself_knn():
         estimator="knn",
         aggregation="sum",
     )
-    # SUM aggregation: bad column contributes ~0 (its <50 finite rows gate to
-    # 0.0), so the poisoned sweep recovers ~the clean-column total instead of
-    # collapsing to 0.0. Floor at half the clean total to absorb noise.
+    # SUM aggregation: bad column contributes ~0 (its <50 finite rows gate to 0.0), so the poisoned sweep recovers ~the clean-column total instead of collapsing to
+    # 0.0. Floor at half the clean total to absorb noise.
     assert poisoned_mi >= 0.5 * clean_mi > 0.0, f"poisoned={poisoned_mi}, clean={clean_mi}: bad column should only zero itself, not the whole sweep"
 
 

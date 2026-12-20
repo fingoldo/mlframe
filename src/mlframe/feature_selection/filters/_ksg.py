@@ -2,29 +2,22 @@
 
 Two estimators in this module:
 
-* **Mixed-KSG** (Gao, Kannan, Oh, Viswanath 2017, NeurIPS;
-  https://arxiv.org/abs/1709.06212). Estimates I(X; Y) directly from k-NN
-  distances without binning. Handles discrete-continuous mixtures cleanly via
-  the Gao tie-handling fix. Provably asymptotically unbiased; the strongest
-  non-neural baseline in the Czyz et al. NeurIPS 2023 benchmark
-  (https://arxiv.org/abs/2306.11078).
+* **Mixed-KSG** (Gao, Kannan, Oh, Viswanath 2017, NeurIPS; https://arxiv.org/abs/1709.06212). Estimates I(X; Y) directly from k-NN distances without binning.
+  Handles discrete-continuous mixtures cleanly via the Gao tie-handling fix. Provably asymptotically unbiased; the strongest non-neural baseline in the Czyz et
+  al. NeurIPS 2023 benchmark (https://arxiv.org/abs/2306.11078).
 
-* **KSG-LNC** (Gao, Ver Steeg, Galstyan 2015, AISTATS;
-  https://arxiv.org/abs/1411.2003). Patches the classical KSG estimator for
+* **KSG-LNC** (Gao, Ver Steeg, Galstyan 2015, AISTATS; https://arxiv.org/abs/1411.2003). Patches the classical KSG estimator for
   strongly-correlated variables via Local Nonuniformity Correction:
-  per-neighbour local PCA + ellipsoidal volume in place of the L-inf box.
-  Closed-form correction with no CV-tuned hyperparameter (alpha = 0.65 for
-  d=2, k=5 per the paper).
+  per-neighbour local PCA + ellipsoidal volume in place of the L-inf box. Closed-form correction with no CV-tuned hyperparameter (alpha = 0.65 for d=2, k=5 per
+  the paper).
 
 Optimization pattern (per README.md methodology):
 - ``_ksg_cc_fast.knn_chebyshev_2d`` for the spatial queries (numba, a scan along the sort by x; it replaced ``sklearn.neighbors.KDTree``
   and returns the same distances and indices, 0.089 s -> under a millisecond at 20000 points).
 - ``@njit`` for the digamma aggregation hot loop.
-- ``cupy`` fallback path (``mixed_ksg_mi_gpu``) for N >= ``_KSG_GPU_THRESHOLD``
-  where H2D bandwidth pays back.
+- ``cupy`` fallback path (``mixed_ksg_mi_gpu``) for N >= ``_KSG_GPU_THRESHOLD`` where H2D bandwidth pays back.
 
-The plug-in MI fast path remains the default for MRMR; KSG estimators are
-opt-in via the future ``mi_estimator='mixed_ksg'`` knob on ``MRMR.__init__``.
+The plug-in MI fast path remains the default for MRMR; KSG estimators are opt-in via the future ``mi_estimator='mixed_ksg'`` knob on ``MRMR.__init__``.
 """
 
 from __future__ import annotations
@@ -41,11 +34,10 @@ from mlframe.feature_selection.filters._device_sort_safe import device_argsort, 
 
 logger = logging.getLogger(__name__)
 
-# process-level circuit breaker for ksg_mi_dispatch's GPU path, mirroring
-# info_theory/_cmi_cuda.py's pattern. Pre-fix, the only guard was ``except ImportError: pass`` - a real
-# runtime/driver fault (CUDA OOM, context corruption) raised something OTHER than ImportError and
-# propagated straight out of ksg_mi_dispatch instead of falling back to CPU, and (unlike every other GPU
-# path in this package) nothing prevented every subsequent call from re-attempting the same doomed launch.
+# process-level circuit breaker for ksg_mi_dispatch's GPU path, mirroring info_theory/_cmi_cuda.py's pattern. Pre-fix, the only guard was ``except ImportError:
+# pass`` - a real runtime/driver fault (CUDA OOM, context corruption) raised something OTHER than ImportError and propagated straight out of ksg_mi_dispatch
+# instead of falling back to CPU, and (unlike every other GPU path in this package) nothing prevented every subsequent call from re-attempting the same doomed
+# launch.
 _KSG_GPU_FAILED = False
 
 
@@ -147,9 +139,8 @@ def _mixed_ksg_aggregate(k: int, n: int, n_x: np.ndarray, n_y: np.ndarray) -> fl
 
 
 def _query_knn_chebyshev(arr_2d: np.ndarray, k: int) -> np.ndarray:
-    """k-NN distances in Chebyshev (L-inf) metric. Returns ``eps[i] = d_k[i]``
-    where d_k is the distance to the k-th nearest neighbour (excluding self).
-    Routes through ``_ksg_cc_fast.knn_chebyshev_2d`` (the neighbours of every point of a plane, found along the sort by x).
+    """k-NN distances in Chebyshev (L-inf) metric. Returns ``eps[i] = d_k[i]`` where d_k is the distance to the k-th nearest neighbour (excluding self). Routes through
+    ``_ksg_cc_fast.knn_chebyshev_2d`` (the neighbours of every point of a plane, found along the sort by x).
     """
     from ._ksg_cc_fast import knn_chebyshev_2d
 
@@ -211,8 +202,7 @@ def _jitter_ties(v: np.ndarray, intens: float, rng: np.random.Generator) -> np.n
 def mixed_ksg_mi(x: np.ndarray, y: np.ndarray, k: int = 5, use_gpu: bool = False, intens: float = 1e-10, max_input_n: int = 50000, seed: int = 0) -> float:
     """Mixed-KSG mutual information estimator (Gao et al. NeurIPS 2017).
 
-    Handles discrete-continuous mixtures via Gao's tie-aware count rule.
-    Returns I(X; Y) in nats; clamped at 0 for finite-sample negative noise.
+    Handles discrete-continuous mixtures via Gao's tie-aware count rule. Returns I(X; Y) in nats; clamped at 0 for finite-sample negative noise.
 
     Args:
         x: 1-D array (continuous or mixed discrete-continuous).
@@ -220,14 +210,10 @@ def mixed_ksg_mi(x: np.ndarray, y: np.ndarray, k: int = 5, use_gpu: bool = False
         k: nearest-neighbour count. Czyz 2023 recommends ``k=5..10``;
             default 5 matches the Gao 2017 paper.
         use_gpu: If True and CuPy available and N >= ``_KSG_GPU_THRESHOLD``,
-            route the eps-radius counting through cupy. KDTree build stays CPU
-            (no equivalent in cupy without RAFT).
+            route the eps-radius counting through cupy. KDTree build stays CPU (no equivalent in cupy without RAFT).
         intens: 2026-05-29 fix - tie-breaking noise magnitude (matches NPEET_LNC
-            reference line 47, ``intens=1e-10``). Without this, k-NN on
-            integer / discrete columns with ties produces ``eps[i]=0`` for many
-            points, which gives ``count_within_eps -> 0`` and ``digamma(0)``
-            blow-up. Bench regression: discrete_low_card mean MI 0.0000 (bug)
-            -> ~0.50 (signal-tracking) with this fix.
+            reference line 47, ``intens=1e-10``). Without this, k-NN on integer / discrete columns with ties produces ``eps[i]=0`` for many points, which gives
+            ``count_within_eps -> 0`` and ``digamma(0)`` blow-up. Bench regression: discrete_low_card mean MI 0.0000 (bug) -> ~0.50 (signal-tracking) with this fix.
         max_input_n: cap on input size; a caller passing more rows is subsampled to this many
             before the O(N log N) kNN search, bounding worst-case cost on very large inputs.
         seed: RNG seed for jitter.
@@ -247,27 +233,21 @@ def mixed_ksg_mi(x: np.ndarray, y: np.ndarray, k: int = 5, use_gpu: bool = False
     n = x.size
     if n < 2 * k + 2:
         return 0.0
-    # stress-bench fix: KDTree is O(N log N) for build + O(N log N)
-    # for query but the constant is large; at N=100k each call is ~10s, at
-    # N=1M extrapolating ~100s. Sub-sample to ``max_input_n`` so MRMR's
-    # 100x100 pair loop stays tractable on million-row datasets. The bench
-    # shows MI converges by N=20k for KSG; 50k default gives a safety margin
-    # without paying the full N=1M cost.
+    # stress-bench fix: KDTree is O(N log N) for build + O(N log N) for query but the constant is large; at N=100k each call is ~10s, at N=1M extrapolating ~100s.
+    # Sub-sample to ``max_input_n`` so MRMR's 100x100 pair loop stays tractable on million-row datasets. The bench shows MI converges by N=20k for KSG; 50k default
+    # gives a safety margin without paying the full N=1M cost.
     #
-    # BIAS CAVEAT: sub-sampling raises the kNN-distance estimator's bias - KSG MI bias scales
-    # ~ k/N_eff, so capping N_eff at max_input_n leaves a small positive-bias floor that the full
-    # sample would shrink further. The 20k-convergence bench above shows the residual is negligible
-    # for the screening use here; raise max_input_n (paying the runtime) when an unbiased MI on a
-    # >50k sample is required.
+    # BIAS CAVEAT: sub-sampling raises the kNN-distance estimator's bias - KSG MI bias scales ~ k/N_eff, so capping N_eff at max_input_n leaves a small positive-bias
+    # floor that the full sample would shrink further. The 20k-convergence bench above shows the residual is negligible for the screening use here; raise max_input_n
+    # (paying the runtime) when an unbiased MI on a >50k sample is required.
     if n > int(max_input_n):
         idx = rng.choice(n, size=int(max_input_n), replace=False)
         x = x[idx]
         y = y[idx]
         n = int(max_input_n)
-    # Tie-breaking noise: only on column(s) with ties to keep the continuous
-    # path bit-for-bit identical to pre-fix.
-    # Centred and scaled to the column's own spread first: an absolute 1e-10 vanishes next to values above ~1e6 (float64 spacing there is larger), which
-    # left the ties in place and blew the estimate up (MI of x = y = 1e8 + {0,1,2} came out 11.9 nats instead of ln 3).
+    # Tie-breaking noise: only on column(s) with ties to keep the continuous path bit-for-bit identical to pre-fix. Centred and scaled to the column's own spread
+    # first: an absolute 1e-10 vanishes next to values above ~1e6 (float64 spacing there is larger), which left the ties in place and blew the estimate up (MI of x =
+    # y = 1e8 + {0,1,2} came out 11.9 nats instead of ln 3).
     if np.unique(x).size < n:
         x = _jitter_ties(x, intens, rng)
     if np.unique(y).size < n:
@@ -316,14 +296,12 @@ def _lnc_correction_v2(knn_xy: np.ndarray, log_d_x: float, log_d_y: float, alpha
         The non-negative correction ``log_knn_dist - V_rect`` for this point, or 0.0 when the gate fires or fewer than 3 neighbours exist.
 
     Pipeline (matches reference lines 141-200):
-      1. 2x2 covariance of knn_xy (already centered to the point, NOT to
-         neighbour mean).
+      1. 2x2 covariance of knn_xy (already centered to the point, NOT to neighbour mean).
       2. Eigenvectors v of covariance.
       3. For each axis i: max_j |knn_xy[j] @ v[:, i]| -> semi-axis cur[i].
       4. V_rect = sum_i log(cur[i]).
       5. log_knn_dist = log_d_x + log_d_y.
-      6. Gate: if V_rect >= log_knn_dist + log(alpha) -> set V_rect=log_knn_dist
-         (correction becomes 0).
+      6. Gate: if V_rect >= log_knn_dist + log(alpha) -> set V_rect=log_knn_dist (correction becomes 0).
       7. Return (log_knn_dist - V_rect) if positive; else 0.
     """
     n_pts = knn_xy.shape[0]
@@ -333,8 +311,7 @@ def _lnc_correction_v2(knn_xy: np.ndarray, log_d_x: float, log_d_y: float, alpha
     c00 = 0.0
     c01 = 0.0
     c11 = 0.0
-    # Reference iterates from index 1 (skipping the focus point itself which has
-    # coords [0, 0] after centering); we mirror that to match line-by-line.
+    # Reference iterates from index 1 (skipping the focus point itself which has coords [0, 0] after centering); we mirror that to match line-by-line.
     for i in range(1, n_pts):
         u = knn_xy[i, 0]
         v = knn_xy[i, 1]
@@ -364,8 +341,7 @@ def _lnc_correction_v2(knn_xy: np.ndarray, log_d_x: float, log_d_y: float, alpha
                 return 0.0
         e1u, e1v = v1u / norm1, v1v / norm1
         e2u, e2v = -e1v, e1u
-    # Semi-axes via max-abs projection (includes the focus point at origin which
-    # gives projection 0 - harmless).
+    # Semi-axes via max-abs projection (includes the focus point at origin which gives projection 0 - harmless).
     a1 = 0.0
     a2 = 0.0
     for i in range(n_pts):
@@ -402,13 +378,11 @@ def _lnc_correction(neighbours_xy: np.ndarray, eps: float, alpha: float) -> floa
 def _kraskov1_aggregate(k: int, n: int, n_x: np.ndarray, n_y: np.ndarray, d: int) -> float:
     """Classical Kraskov-1 MI estimator (Kraskov 2004 eq. 8):
        I = psi(k) - (d - 1) / k + (d - 1) * psi(N) - mean(psi(n_x + 1) + psi(n_y + 1))
-    Used as the LNC base per Gao 2015 / NPEET_LNC reference (NOT the Gao 2017
-    Mixed-KSG, which is the base for ``mixed_ksg_mi``).
+    Used as the LNC base per Gao 2015 / NPEET_LNC reference (NOT the Gao 2017 Mixed-KSG, which is the base for ``mixed_ksg_mi``).
 
-    The ``+1`` matches the neighbour-count convention used here and in ``_mixed_ksg_aggregate``: ``_count_within_eps``
-    returns the number of points STRICTLY within the marginal radius EXCLUDING the point itself, whereas the KSG-1
-    digamma term is ``psi(n_x)`` with ``n_x`` counted in the closed-ball convention INCLUDING self (NPEET ``avgdigamma``).
-    Using ``psi(n_x)`` against the self-excluding count is an open/closed-ball mismatch that systematically biases MI.
+    The ``+1`` matches the neighbour-count convention used here and in ``_mixed_ksg_aggregate``: ``_count_within_eps`` returns the number of points STRICTLY within
+    the marginal radius EXCLUDING the point itself, whereas the KSG-1 digamma term is ``psi(n_x)`` with ``n_x`` counted in the closed-ball convention INCLUDING self
+    (NPEET ``avgdigamma``). Using ``psi(n_x)`` against the self-excluding count is an open/closed-ball mismatch that systematically biases MI.
     """
     psi_k = _digamma_scalar(float(k))
     psi_n = _digamma_scalar(float(n))
@@ -432,9 +406,7 @@ def ksg_lnc_mi(
     """KSG with Local Nonuniformity Correction (Gao et al. AISTATS 2015).
 
     Canonical port of ``NPEET_LNC/lnc.py`` (Gao 2015 reference implementation):
-    line-by-line audit comparing this function to ``mi_LNC`` in
-    https://github.com/BiuBiuBiLL/NPEET_LNC/blob/master/lnc.py is the ground
-    truth; deviations are bugs.
+    line-by-line audit comparing this function to ``mi_LNC`` in https://github.com/BiuBiuBiLL/NPEET_LNC/blob/master/lnc.py is the ground truth; deviations are bugs.
 
     Args:
         x: 1-D array, the first variable.
@@ -442,14 +414,12 @@ def ksg_lnc_mi(
         k: nearest-neighbour count (default 5 matches Gao 2015 sec. 4 and
             NPEET_LNC default).
         alpha: PCA-bounding-box gate threshold. Default ``0.25`` is the
-            NPEET_LNC default for d=2, k=5 (per Gao 2015 paper Fig. 1
-            calibration). 0.25 is intentional and NOT a typo: a smaller alpha
-            permits the correction to fire more aggressively.
+            NPEET_LNC default for d=2, k=5 (per Gao 2015 paper Fig. 1 calibration). 0.25 is intentional and NOT a typo: a smaller alpha permits the correction to fire more
+            aggressively.
         intens: tie-breaking noise magnitude (Gao 2015 line 47 of reference).
             Default ``1e-10`` matches NPEET_LNC; floor on numerical artefacts.
         low_entropy_skip: when ``y``'s unique-value fraction falls below ``min_y_unique_frac``,
-            skip the LNC correction and fall back to canonical Mixed-KSG, which is better
-            calibrated for discrete-mixed data (LNC otherwise inflates the no-signal floor).
+            skip the LNC correction and fall back to canonical Mixed-KSG, which is better calibrated for discrete-mixed data (LNC otherwise inflates the no-signal floor).
         min_y_unique_frac: the unique-value-fraction threshold used by ``low_entropy_skip``.
         seed: RNG seed for tie-breaking noise.
 
@@ -470,17 +440,13 @@ def ksg_lnc_mi(
     n = x.size
     if n < 2 * k + 2:
         return 0.0
-    # fix: low-entropy pre-filter.
-    # On binary / few-class y the local PCA inside the LNC correction sees
-    # collapsing eigenstructure (most neighbours share y), inflating the
-    # log(box / pca_box) term and producing a NON-zero MI on truly random
-    # (x, y) pairs (no_signal floor ~0.15 vs Mixed-KSG's 0.01). Skip the
-    # correction in those cases and fall back to canonical Kraskov-1.
+    # fix: low-entropy pre-filter. On binary / few-class y the local PCA inside the LNC correction sees collapsing eigenstructure (most neighbours share y), inflating
+    # the log(box / pca_box) term and producing a NON-zero MI on truly random (x, y) pairs (no_signal floor ~0.15 vs Mixed-KSG's 0.01). Skip the correction in those
+    # cases and fall back to canonical Kraskov-1.
     if low_entropy_skip:
         uniq_y_count = np.unique(y).size
         if uniq_y_count / n < float(min_y_unique_frac):
-            # Use mixed-KSG (Gao 2017) which is calibrated for discrete-mixed
-            # data; LNC adds no benefit and inflates the floor on such inputs.
+            # Use mixed-KSG (Gao 2017) which is calibrated for discrete-mixed data; LNC adds no benefit and inflates the floor on such inputs.
             return mixed_ksg_mi(x, y, k=int(k), intens=intens, seed=seed)
     # Tie-breaking noise (NPEET_LNC line 47).
     # Centred first (MI is shift-invariant): an absolute 1e-10 vanishes next to values above ~1e6, leaving the ties in place.
@@ -489,8 +455,7 @@ def ksg_lnc_mi(
     # Intentional float64: KSG estimator: kNN distances and digamma sums need f64 accuracy (accumulator)
     xy = stack_columns([x, y]).astype(np.float64)
     _d_k, idx_k = knn_chebyshev_2d(xy, k)
-    # Per-axis marginal distances d_x, d_y to k-th nearest neighbour in joint
-    # (NOT the joint L-inf radius). Reference lines 128-131.
+    # Per-axis marginal distances d_x, d_y to k-th nearest neighbour in joint (NOT the joint L-inf radius). Reference lines 128-131.
     # Intentional float64: KSG estimator: kNN distances and digamma sums need f64 accuracy (accumulator)
     dvec_x = np.zeros(n, dtype=np.float64)
     # Intentional float64: KSG estimator: kNN distances and digamma sums need f64 accuracy (accumulator)
@@ -522,15 +487,11 @@ def ksg_lnc_mi(
 # =============================================================================
 # (removed) ColumnKNNCache
 # -----------------------------------------------------------------------------
-# A per-column ``np.sort`` cache was removed: it was never consumed
-# (no caller in the tree) and was unwireable into the actual hot path without
-# changing MI values. The pair MI cost is dominated by the JOINT (x, y) KDTree,
-# which is irreducibly per-pair and not cacheable per column. The only
-# per-column structure it cached was ``np.sort`` of a column for
-# ``_count_within_eps`` - but (a) that sort is now ~1.5 ms after the CPX7
-# vectorisation (negligible vs the joint tree), and (b) mixed_ksg_mi jitters
-# tied columns with fresh per-call noise, so a cross-pair cached sort would be
-# stale and produce DIFFERENT counts. Dead code, removed rather than wired.
+# A per-column ``np.sort`` cache was removed: it was never consumed (no caller in the tree) and was unwireable into the actual hot path without changing MI
+# values. The pair MI cost is dominated by the JOINT (x, y) KDTree, which is irreducibly per-pair and not cacheable per column. The only per-column structure it
+# cached was ``np.sort`` of a column for ``_count_within_eps`` - but (a) that sort is now ~1.5 ms after the CPX7 vectorisation (negligible vs the joint tree),
+# and (b) mixed_ksg_mi jitters tied columns with fresh per-call noise, so a cross-pair cached sort would be stale and produce DIFFERENT counts. Dead code, removed
+# rather than wired.
 # =============================================================================
 
 
@@ -540,8 +501,7 @@ def ksg_lnc_mi(
 
 
 def mixed_ksg_mi_gpu(x: np.ndarray, y: np.ndarray, k: int = 5, intens: float = 1e-10, max_input_n: int = 50000, seed: int = 0) -> float:
-    """cupy-accelerated mixed-KSG. KDTree build still CPU; the eps-radius
-    counts move to cupy via sorted-array binary search (cp.searchsorted)."""
+    """cupy-accelerated mixed-KSG. KDTree build still CPU; the eps-radius counts move to cupy via sorted-array binary search (cp.searchsorted)."""
     try:
         import cupy as cp
     except ImportError:
@@ -597,8 +557,7 @@ def ksg_mi_dispatch(x: np.ndarray, y: np.ndarray, *, k: int = 5, estimator: str 
     * CPU mixed-KSG / KSG-LNC for N < ``_KSG_GPU_THRESHOLD`` (default 50000).
     * cupy mixed-KSG above that threshold IF CuPy is importable.
 
-    The threshold honours ``MLFRAME_KSG_GPU_N`` env var per the
-    ``kernel_tuning_cache`` methodology in README.md.
+    The threshold honours ``MLFRAME_KSG_GPU_N`` env var per the ``kernel_tuning_cache`` methodology in README.md.
     """
     x = np.asarray(x).ravel()
     n = x.size
@@ -611,11 +570,17 @@ def ksg_mi_dispatch(x: np.ndarray, y: np.ndarray, *, k: int = 5, estimator: str 
         except ImportError as _imp:
             log_throttle(logger, "_ksg.dispatch_no_cupy", logging.WARNING, "ksg_mi_dispatch: cupy unavailable (%s); CPU mixed-KSG", _imp)
         except Exception as _exc:
-            # A real runtime/driver fault (CUDA OOM, context corruption) rather than "cupy absent" -
-            # trip the circuit breaker so every subsequent call in this process goes straight to CPU
-            # instead of re-attempting the same doomed launch, and fall back to CPU for THIS call too.
-            _KSG_GPU_FAILED = True
-            logger.warning("ksg_mi_dispatch: GPU path failed (%s: %s); circuit breaker tripped -> CPU for the rest of the process", type(_exc).__name__, _exc)
+            from ._oom_retry import is_device_oom, release_after_oom
+
+            if is_device_oom(_exc):
+                release_after_oom()
+                # a short pool or card leaves the context intact: this call runs on the CPU and the next one tries the card again (a concurrent stage may hold the memory now)
+                log_throttle(logger, "_ksg.dispatch_oom", logging.WARNING, "ksg_mi_dispatch: the card ran short (%s); this call runs on the CPU, the next one tries the card again", _exc)
+            else:
+                # A runtime/driver fault (context corruption) rather than "cupy absent" or a short card - trip the circuit breaker so every subsequent call in this process goes
+                # straight to CPU instead of re-attempting the same doomed launch, and fall back to CPU for THIS call too.
+                _KSG_GPU_FAILED = True
+                logger.warning("ksg_mi_dispatch: GPU path failed (%s: %s); circuit breaker tripped -> CPU for the rest of the process", type(_exc).__name__, _exc)
     if estimator == "mixed_ksg":
         return mixed_ksg_mi(x, y, k=k)
     if estimator == "ksg_lnc":

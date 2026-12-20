@@ -1,9 +1,8 @@
 """Regression tests for audits/mrmr_audit_2026-07-16/10_config_dataclass_proposal.md (finding #1).
 
-Purely additive migration: nested pydantic config dataclasses (FastSearchConfig,
-StabilitySelectionConfig, SynergyRedundancyConfig, GroupAwareConfig, DCDConfig, HybridOrthConfig)
-as NEW optional MRMR ctor kwargs, expanding onto the existing flat attrs when passed. The flat-kwarg
-path (every existing caller) must be entirely unaffected when no config is passed.
+Purely additive migration: nested pydantic config dataclasses (FastSearchConfig, StabilitySelectionConfig, SynergyRedundancyConfig, GroupAwareConfig, DCDConfig,
+HybridOrthConfig) as NEW optional MRMR ctor kwargs, expanding onto the existing flat attrs when passed. The flat-kwarg path (every existing caller) must be
+entirely unaffected when no config is passed.
 """
 from __future__ import annotations
 
@@ -123,10 +122,8 @@ def test_pickle_round_trip_preserves_config_and_derived_flat_attrs():
 
 
 def test_legacy_pickle_missing_config_keys_restores_none_and_flat_value_intact():
-    """A pickle predating this migration (state dict missing the new config keys entirely) restores
-    every config attr to None (the ctor default) via __setstate__'s existing fresh-instance catch-all,
-    while the flat attr it pickled with (dcd_enable=False, set via the plain flat kwarg, not a config)
-    survives unchanged."""
+    """A pickle predating this migration (state dict missing the new config keys entirely) restores every config attr to None (the ctor default) via __setstate__'s
+    existing fresh-instance catch-all, while the flat attr it pickled with (dcd_enable=False, set via the plain flat kwarg, not a config) survives unchanged."""
     m = MRMR(verbose=0, dcd_enable=False)
     state = m.__getstate__()
     for key in ("fast_search_config", "stability_config", "synergy_config", "group_aware_config", "dcd_config", "hybrid_orth_config"):

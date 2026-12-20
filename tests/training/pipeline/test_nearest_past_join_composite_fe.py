@@ -1,10 +1,8 @@
 """Unit + biz_value coverage for ``mlframe.training.pipeline._nearest_past_join_composite_fe``.
 
-The underlying trick (``nearest_past_join``) already has its own biz_value test at the function
-level. This file covers the suite-wiring layer: the auxiliary-events-table contract, schema
-alignment, no-op gates, and predict-time replay (no fit-time state -- inherently leak-safe by
-construction) -- plus one biz_value test proving the wired module recovers a step-function signal a
-naive stale/no-join baseline can't.
+The underlying trick (``nearest_past_join``) already has its own biz_value test at the function level. This file covers the suite-wiring layer: the
+auxiliary-events-table contract, schema alignment, no-op gates, and predict-time replay (no fit-time state -- inherently leak-safe by construction) -- plus one
+biz_value test proving the wired module recovers a step-function signal a naive stale/no-join baseline can't.
 """
 
 from __future__ import annotations
@@ -104,10 +102,9 @@ def test_replay_nearest_past_join_composite_fe_noop_without_persisted_metadata()
 
 
 def test_biz_val_nearest_past_join_composite_wiring_recovers_step_function():
-    """Each entity's true state undergoes a step-change at a per-entity random time; the target IS
-    that state. A model using only the (entity, t) key with no join has no way to know the CURRENT
-    value at an arbitrary query time; the wired nearest-past-value join attaches exactly the last
-    known state as of each query time, letting a linear model recover the target near-perfectly."""
+    """Each entity's true state undergoes a step-change at a per-entity random time; the target IS that state. A model using only the (entity, t) key with no join has
+    no way to know the CURRENT value at an arbitrary query time; the wired nearest-past-value join attaches exactly the last known state as of each query time,
+    letting a linear model recover the target near-perfectly."""
     rng = np.random.default_rng(2)
     n_entities = 30
     right_rows_per_entity = 20

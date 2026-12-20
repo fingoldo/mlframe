@@ -1,11 +1,9 @@
 """iter92 A/B bench: fused njit block-shuffle gather vs the legacy numpy broadcast+mask+gather.
 
-The auto-base permutation-MI null filter (``_auto_base.py``) block-shuffles each screened column's
-bin-codes (int64) or values (float32) ``auto_base_null_perms`` times per column to build the null MI
-distribution. The legacy ``_block_shuffle`` fast path built a ``(n_blocks, block_len)`` int64 index
-template (broadcast), ravelled it, boolean-masked ``idx < m``, then fancy-indexed ``arr[idx]`` --
-O(n_blocks*block_len) temp + mask every call. ``block_shuffle_gather`` fuses index-build + gather
-into one njit pass with no temp/mask, bit-identical (same element order for the same ``perm`` draw).
+The auto-base permutation-MI null filter (``_auto_base.py``) block-shuffles each screened column's bin-codes (int64) or values (float32)
+``auto_base_null_perms`` times per column to build the null MI distribution. The legacy ``_block_shuffle`` fast path built a ``(n_blocks, block_len)`` int64
+index template (broadcast), ravelled it, boolean-masked ``idx < m``, then fancy-indexed ``arr[idx]`` -- O(n_blocks*block_len) temp + mask every call.
+``block_shuffle_gather`` fuses index-build + gather into one njit pass with no temp/mask, bit-identical (same element order for the same ``perm`` draw).
 
 At the 1M-driven discovery the MI screen subsamples to ~100k; the null block length is
 ``sqrt(n_screen)`` so the shuffled arrays are ~20k-100k long. Measured per-call (warm, best-of):

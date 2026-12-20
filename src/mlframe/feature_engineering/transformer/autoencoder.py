@@ -83,11 +83,8 @@ def _extract_bottleneck(ae, scaler, X: np.ndarray, bottleneck_dim: int) -> np.nd
     h1 = np.tanh(X_s @ ae.coefs_[0] + ae.intercepts_[0])
     bottleneck = np.tanh(h1 @ ae.coefs_[1] + ae.intercepts_[1])
     if bottleneck.shape[1] != bottleneck_dim:
-        # Defensive: should match by construction, but handle slight architecture drift gracefully.
-        pad = np.zeros((bottleneck.shape[0], bottleneck_dim), dtype=np.float32)
-        cols = min(bottleneck.shape[1], bottleneck_dim)
-        pad[:, :cols] = bottleneck[:, :cols]
-        bottleneck = pad
+        # By construction hidden_layer_sizes=(hidden, bottleneck_dim, hidden): a mismatch is a bug, not input to pad (same as the denoising variant).
+        raise ValueError(f"autoencoder: bottleneck width {bottleneck.shape[1]} != bottleneck_dim {bottleneck_dim}.")
     return np.asarray(bottleneck.astype(np.float32))
 
 

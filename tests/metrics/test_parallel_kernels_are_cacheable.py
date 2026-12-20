@@ -1,9 +1,8 @@
 """Parallel numba kernels on the startup path load from the on-disk cache instead of compiling in every process.
 
-A production run spent 58 s of every start compiling ``metric_kernels``; most of it was one parallel calibration
-kernel that numba refused to cache because it called ``numba.get_num_threads()`` inside ("uses dynamic globals"),
-11-12 s per signature. The mutual-information kernels are the exception: they are deliberately ``cache=False``
-(a restored cache of another source state once served them stale), which costs about 14.5 s per process.
+A production run spent 58 s of every start compiling ``metric_kernels``; most of it was one parallel calibration kernel that numba refused to cache because it
+called ``numba.get_num_threads()`` inside ("uses dynamic globals"), 11-12 s per signature. The mutual-information kernels are the exception: they are
+deliberately ``cache=False`` (a restored cache of another source state once served them stale), which costs about 14.5 s per process.
 """
 
 from __future__ import annotations

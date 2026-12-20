@@ -151,8 +151,7 @@ def test_wrap_with_logging_skips_missing_methods():
     # _Dummy has no fit_transform, should silently skip.
     """Wrap with logging skips missing methods."""
     wrapped = wrap_with_logging(_Dummy(), methods=("fit", "transform", "fit_transform"))
-    # fit_transform shouldn't exist as an instrumented method on the proxy class,
-    # but attribute access falls through __getattr__ to the inner object, which
-    # also lacks it — so AttributeError is the expected outcome.
+    # fit_transform shouldn't exist as an instrumented method on the proxy class, but attribute access falls through __getattr__ to the inner object, which also lacks
+    # it — so AttributeError is the expected outcome.
     with pytest.raises(AttributeError):
         wrapped.fit_transform([1, 2, 3])

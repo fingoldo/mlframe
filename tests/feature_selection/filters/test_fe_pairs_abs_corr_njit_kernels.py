@@ -1,11 +1,8 @@
-"""Wave 11 (Category 3) M6: ``_pairs_score.py``'s degenerate-pair veto and ``_pairs_emit.py``'s
-diverse-multi-emit dedup both computed a manual ``np.corrcoef`` despite ``_abs_corr_finite_njit`` (masked)
-already being used elsewhere in ``_pairs_core.py`` for the identical shape. Both call sites actually needed
-the ZERO-FILL semantics of the pre-fix ``np.corrcoef(np.nan_to_num(a), np.nan_to_num(b))`` (not the masked
-semantics ``_abs_corr_finite_njit`` provides), so a new sibling kernel ``_abs_corr_zerofill_njit`` was added
-and both call sites were swapped to it. This pins the new kernel against the exact pre-fix
-nan_to_num-then-corrcoef reference, plus the ``min_n`` extension to ``_abs_corr_finite_njit`` used by the H2
-fix in ``_ratio_delta_fe.py``.
+"""Wave 11 (Category 3) M6: ``_pairs_score.py``'s degenerate-pair veto and ``_pairs_emit.py``'s diverse-multi-emit dedup both computed a manual ``np.corrcoef``
+despite ``_abs_corr_finite_njit`` (masked) already being used elsewhere in ``_pairs_core.py`` for the identical shape. Both call sites actually needed the
+ZERO-FILL semantics of the pre-fix ``np.corrcoef(np.nan_to_num(a), np.nan_to_num(b))`` (not the masked semantics ``_abs_corr_finite_njit`` provides), so a new
+sibling kernel ``_abs_corr_zerofill_njit`` was added and both call sites were swapped to it. This pins the new kernel against the exact pre-fix
+nan_to_num-then-corrcoef reference, plus the ``min_n`` extension to ``_abs_corr_finite_njit`` used by the H2 fix in ``_ratio_delta_fe.py``.
 """
 
 from __future__ import annotations
@@ -74,9 +71,8 @@ def test_abs_corr_zerofill_floors_constant_columns_to_zero():
 
 
 def test_abs_corr_finite_njit_min_n_matches_masked_corrcoef_at_thin_overlap():
-    """The ``min_n`` param H2 relies on: a masked corrcoef defined from as few as 2 jointly-finite rows
-    must be reproduced exactly with ``min_n=2``, while the default ``min_n=8`` still floors thin overlaps
-    to 0.0 for the small-sample-noise-protected call sites."""
+    """The ``min_n`` param H2 relies on: a masked corrcoef defined from as few as 2 jointly-finite rows must be reproduced exactly with ``min_n=2``, while the default
+    ``min_n=8`` still floors thin overlaps to 0.0 for the small-sample-noise-protected call sites."""
     rng = np.random.default_rng(9)
     n = 40
     a = rng.normal(size=n)

@@ -51,9 +51,8 @@ class TestSurrogateDedup:
         opt.submit_evaluations(candidates=[7], evaluations=[0.3], durations=[None])
         # Force a suggest_candidate which triggers fit.
         _ = opt.suggest_candidate()
-        # Inspect known_candidates / known_evaluations: duplicates remain in storage,
-        # but surrogate sees the deduped view via the dedup logic in model.fit.
-        # We verify the deduped view directly by reproducing the dedup.
+        # Inspect known_candidates / known_evaluations: duplicates remain in storage, but surrogate sees the deduped view via the dedup logic in model.fit. We verify the
+        # deduped view directly by reproducing the dedup.
         _xs = opt.known_candidates
         _ys = opt.known_evaluations
         _unique_x, _inv = np.unique(_xs, return_inverse=True)
@@ -132,8 +131,7 @@ class TestScipyAliasedToDichotomic:
 class TestConvergenceTolerance:
     """Groups tests covering TestConvergenceTolerance."""
     def test_tol_breaks_on_plateau(self):
-        # Synthetic: feed RFECV a plateau-prone problem; convergence_tol should
-        # cause an earlier break than legacy.
+        # Synthetic: feed RFECV a plateau-prone problem; convergence_tol should cause an earlier break than legacy.
         """Tol breaks on plateau."""
         X, y = make_regression(n_samples=200, n_features=15, n_informative=3, random_state=0)
         sel_legacy = RFECV(estimator=Ridge(), cv=3, max_refits=30, random_state=0)

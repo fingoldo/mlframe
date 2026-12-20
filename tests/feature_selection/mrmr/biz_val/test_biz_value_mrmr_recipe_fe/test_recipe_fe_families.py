@@ -7,8 +7,7 @@ FAMILY C -- RankGauss (rank-Gaussianisation).
 Contracts pinned (real numbers, never xfail):
 
 A (rare-category)
-* y depends on whether the merchant is RARE; the is_rare feature's MI clears
-  the raw category-frequency baseline and beats raw count MI; AUC lift >= +0.10.
+* y depends on whether the merchant is RARE; the is_rare feature's MI clears the raw category-frequency baseline and beats raw count MI; AUC lift >= +0.10.
 
 B (conditional-residual)
 * y = f(income - E[income | age_bin]); the conditional-residual feature
@@ -16,11 +15,8 @@ B (conditional-residual)
   AUC lift >= +0.10).
 
 C (rankgauss) -- DPI-RESPECTING
-* heavy-tail x; a LINEAR model on rankgauss(x) beats one on raw x
-  (downstream AUC lift >= +0.05). We DO NOT assert an MI gain: RankGauss is
-  monotone so by the data-processing inequality MI(rankgauss(x);y) ~=
-  MI(x;y); we instead assert MI is approximately PRESERVED (no destruction)
-  and pin the downstream linear lift.
+* heavy-tail x; a LINEAR model on rankgauss(x) beats one on raw x (downstream AUC lift >= +0.05). We DO NOT assert an MI gain: RankGauss is monotone so by the
+  data-processing inequality MI(rankgauss(x);y) ~= MI(x;y); we instead assert MI is approximately PRESERVED (no destruction) and pin the downstream linear lift.
 
 ALL
 * no leakage: transform(X) deterministic + recipe carries no y reference.
@@ -56,11 +52,8 @@ from tests.feature_selection.conftest import legacy_mrmr
 
 
 def _build_rare_merchant(seed: int, n: int = 8000):
-    """Many merchants. A handful are DOMINANT (huge share), most appear only a
-    few times (rare long tail). y=1 iff the row's merchant is RARE (a rare
-    merchant is a fraud signal). The raw merchant id (high-cardinality) and its
-    raw count are weak / noisy signals; the binary is_rare indicator is the
-    clean predictor."""
+    """Many merchants. A handful are DOMINANT (huge share), most appear only a few times (rare long tail). y=1 iff the row's merchant is RARE (a rare merchant is a
+    fraud signal). The raw merchant id (high-cardinality) and its raw count are weak / noisy signals; the binary is_rare indicator is the clean predictor."""
     rng = np.random.default_rng(int(seed))
     # 6 dominant merchants take ~70% of the mass; the rest are a long rare tail.
     n_dominant = 6
@@ -74,17 +67,13 @@ def _build_rare_merchant(seed: int, n: int = 8000):
     is_rare_true = merchant_code >= n_dominant
     flip = rng.random(n) < 0.03
     y = is_rare_true.astype(int) ^ flip.astype(int)
-    # Merchant ids are ARBITRARY labels: shuffle the code->id map so the raw
-    # integer id carries NO ordinal rarity signal (a linear model on the raw id
-    # cannot read rarity off the id magnitude). is_rare still recovers it from
-    # the fit-time frequency. This is the real-world case: a merchant id is a
-    # surrogate key, not an ordered rarity rank.
+    # Merchant ids are ARBITRARY labels: shuffle the code->id map so the raw integer id carries NO ordinal rarity signal (a linear model on the raw id cannot read
+    # rarity off the id magnitude). is_rare still recovers it from the fit-time frequency. This is the real-world case: a merchant id is a surrogate key, not an
+    # ordered rarity rank.
     id_perm = rng.permutation(n_dominant + n_rare)
     merchant = id_perm[merchant_code]
-    # Two uninformative raw numeric covariates (a realistic prod frame never has
-    # a lone feature). They anchor the Layer-91 raw-MI noise floor on a genuine
-    # median+MAD distribution instead of the degenerate single-column case where
-    # the floor collapses onto the one column's own (binning-inflated) MI.
+    # Two uninformative raw numeric covariates (a realistic prod frame never has a lone feature). They anchor the Layer-91 raw-MI noise floor on a genuine median+MAD
+    # distribution instead of the degenerate single-column case where the floor collapses onto the one column's own (binning-inflated) MI.
     noise1 = rng.normal(0.0, 1.0, n)
     noise2 = rng.normal(0.0, 1.0, n)
     X = pd.DataFrame(
@@ -103,16 +92,13 @@ def _build_rare_merchant(seed: int, n: int = 8000):
 
 
 def _build_conditional_income(seed: int, n: int = 8000):
-    """``income`` rises with ``age`` along a strongly NON-LINEAR, non-monotone
-    trend (a multi-bump curve). y depends NOT on the income level but on whether
-    income is HIGH *for the person's age bracket* -- the conditional residual
+    """``income`` rises with ``age`` along a strongly NON-LINEAR, non-monotone trend (a multi-bump curve). y depends NOT on the income level but on whether income is
+    HIGH *for the person's age bracket* -- the conditional residual
     ``income - E[income | age_bin]``.
 
-    The non-linear trend is the point: a LINEAR model on (age, income) cannot
-    reconstruct ``income - f(age)`` for a non-linear f, so the raw pair leaves
-    the conditional anomaly invisible; the bin-conditional residual recovers it
-    explicitly. (A linear age-trend would let the linear model form the residual
-    itself, masking the feature's value -- that is the wrong test.)"""
+    The non-linear trend is the point: a LINEAR model on (age, income) cannot reconstruct ``income - f(age)`` for a non-linear f, so the raw pair leaves the
+    conditional anomaly invisible; the bin-conditional residual recovers it explicitly. (A linear age-trend would let the linear model form the residual itself,
+    masking the feature's value -- that is the wrong test.)"""
     rng = np.random.default_rng(int(seed))
     age = rng.uniform(20.0, 70.0, n)
     # Non-linear, non-monotone age->income curve (peaks mid-career, dips, etc.).
@@ -122,9 +108,8 @@ def _build_conditional_income(seed: int, n: int = 8000):
     resid_true = income - age_trend  # deviation from the age-bracket expectation
     flip = rng.random(n) < 0.03
     y = (resid_true > 0.0).astype(int) ^ flip.astype(int)
-    # Uninformative raw covariates anchor the Layer-91 raw-MI noise floor on a
-    # genuine median+MAD distribution rather than the degenerate 2-column case
-    # (a realistic prod frame is never just two columns).
+    # Uninformative raw covariates anchor the Layer-91 raw-MI noise floor on a genuine median+MAD distribution rather than the degenerate 2-column case (a realistic
+    # prod frame is never just two columns).
     noise1 = rng.normal(0.0, 1.0, n)
     noise2 = rng.normal(0.0, 1.0, n)
     X = pd.DataFrame({"age": age, "income": income, "noise1": noise1, "noise2": noise2})
@@ -137,18 +122,14 @@ def _build_conditional_income(seed: int, n: int = 8000):
 
 
 def _build_heavytail_linear(seed: int, n: int = 8000):
-    """Two latent Gaussians (z1, z2) drive y linearly (logit on z1 + z2). The
-    OBSERVED feature for z1 is a heavy-tailed monotone warp ``x1 = sinh(3*z1)``
-    (a few extreme outliers dominate the raw scale); z2 is observed cleanly.
+    """Two latent Gaussians (z1, z2) drive y linearly (logit on z1 + z2). The OBSERVED feature for z1 is a heavy-tailed monotone warp ``x1 = sinh(3*z1)`` (a few
+    extreme outliers dominate the raw scale); z2 is observed cleanly.
 
-    A linear model on (x1, z2) is wrecked: the x1 outliers blow up the raw
-    feature scale, so the shared L2 regularisation crushes BOTH coefficients
-    and the joint decision boundary is distorted -> lower AUC. RankGauss(x1)
-    restores a well-scaled Gaussian marginal so the linear model fits both
-    directions cleanly -> higher AUC.
+    A linear model on (x1, z2) is wrecked: the x1 outliers blow up the raw feature scale, so the shared L2 regularisation crushes BOTH coefficients and the joint
+    decision boundary is distorted -> lower AUC. RankGauss(x1) restores a well-scaled Gaussian marginal so the linear model fits both directions cleanly -> higher
+    AUC.
 
-    Monotone => MI(x1;y) ~= MI(rankgauss(x1);y) (DPI); the win is the
-    DOWNSTREAM joint-linear fit, NOT an MI gain on the single column.
+    Monotone => MI(x1;y) ~= MI(rankgauss(x1);y) (DPI); the win is the DOWNSTREAM joint-linear fit, NOT an MI gain on the single column.
     """
     rng = np.random.default_rng(int(seed))
     z1 = rng.normal(0.0, 1.0, n)
@@ -262,11 +243,8 @@ class TestConditionalResidualSignal:
             mi_income = _mi_one(X["income"].to_numpy(), y)
             gains.append(mi_resid - mi_income)
         mean_gain = float(np.mean(gains))
-        # The residual MUST out-carry raw income (the conditional-anomaly signal
-        # raw income hides). The margin is modest in MI units because the raw
-        # income column's plug-in MI is upward-biased by binning, while the
-        # headline win shows DOWNSTREAM (see test_logreg_auc_lift, +0.15). All
-        # seeds clear a positive margin.
+        # The residual MUST out-carry raw income (the conditional-anomaly signal raw income hides). The margin is modest in MI units because the raw income column's
+        # plug-in MI is upward-biased by binning, while the headline win shows DOWNSTREAM (see test_logreg_auc_lift, +0.15). All seeds clear a positive margin.
         assert mean_gain >= 0.02 and min(gains) > 0.0, (
             f"conditional-residual MI gain {mean_gain:.4f} < 0.02 over raw "
             f"income (per-seed {[round(g, 4) for g in gains]}); the residual "
@@ -324,9 +302,8 @@ class TestRankGaussDownstreamLift:
     """RankGauss preserves MI (DPI) but improves a linear model's joint fit on heavy-tailed data."""
 
     def test_dpi_mi_preserved_not_added(self):
-        """RankGauss is monotone -> by the data-processing inequality it can NOT
-        ADD MI. We assert MI is approximately PRESERVED (within binning noise),
-        never that it INCREASES (that would violate the DPI -- the L90 lesson)."""
+        """RankGauss is monotone -> by the data-processing inequality it can NOT ADD MI. We assert MI is approximately PRESERVED (within binning noise), never that it
+        INCREASES (that would violate the DPI -- the L90 lesson)."""
         from mlframe.feature_selection.filters._extra_fe_families import (
             generate_rankgauss_features,
             engineered_name_rankgauss,
@@ -340,8 +317,7 @@ class TestRankGaussDownstreamLift:
             mi_rg = _mi_one(enc[engineered_name_rankgauss("x1")].to_numpy(), y)
             deltas.append(mi_rg - mi_raw)
         mean_delta = float(np.mean(deltas))
-        # Monotone => same equi-frequency bin pattern => MI essentially equal.
-        # Allow only small binning-noise wobble in either direction.
+        # Monotone => same equi-frequency bin pattern => MI essentially equal. Allow only small binning-noise wobble in either direction.
         assert abs(mean_delta) <= 0.02, (
             f"rankgauss changed MI by {mean_delta:.4f} (per-seed "
             f"{[round(d, 4) for d in deltas]}); a monotone transform must "
@@ -378,10 +354,8 @@ class TestRankGaussDownstreamLift:
                 top_k=4,
             )
             assert appended, f"seed={s}: no rankgauss survivors."
-            # The downstream model uses the Gaussianised x1 in place of the raw
-            # heavy-tailed x1, KEEPING the clean z2 -- the contract is that
-            # rankgauss(x1) is a better JOINT linear-model input than raw x1
-            # (the outliers no longer dominate the shared regularised scale).
+            # The downstream model uses the Gaussianised x1 in place of the raw heavy-tailed x1, KEEPING the clean z2 -- the contract is that rankgauss(x1) is a better JOINT
+            # linear-model input than raw x1 (the outliers no longer dominate the shared regularised scale).
             Xtr_rg = Xtr[["z2"]].reset_index(drop=True).copy()
             Xte_rg = Xte[["z2"]].reset_index(drop=True).copy()
             for r in recipes:
@@ -493,15 +467,10 @@ class TestDefaultDisabledByteIdentical:
         assert list(m.rankgauss_features_) == []
 
     def test_mrmr_rare_category_enabled_adds_columns(self):
-        # The is_rare / freq_band columns ARE materialised and compete for
-        # selection; on the rare-merchant fixture the default-on univariate
-        # Fourier basis independently reads the rarity pattern off the merchant
-        # id (``merchant__qcos*`` / ``merchant__sin*``) and ranks ahead, so the
-        # post-selection ``rare_category_features_`` roster reconciles empty --
-        # NOT a mechanism failure but a redundant sibling winning. Isolate the
-        # family under test (disable the same general-FE competitors the sibling
-        # fixtures disable) so the roster reflects the rare-category mechanism's
-        # own output.
+        # The is_rare / freq_band columns ARE materialised and compete for selection; on the rare-merchant fixture the default-on univariate Fourier basis independently
+        # reads the rarity pattern off the merchant id (``merchant__qcos*`` / ``merchant__sin*``) and ranks ahead, so the post-selection ``rare_category_features_``
+        # roster reconciles empty -- NOT a mechanism failure but a redundant sibling winning. Isolate the family under test (disable the same general-FE competitors the
+        # sibling fixtures disable) so the roster reflects the rare-category mechanism's own output.
         """With fe_rare_category_enable=True and general-FE competitors isolated, rare-category columns are added."""
 
         X, y, _ = _build_rare_merchant(42, n=4000)
@@ -510,10 +479,9 @@ class TestDefaultDisabledByteIdentical:
             fe_rare_category_enable=True,
             fe_rare_category_cols=("merchant",),
             fe_rare_category_top_k=4,
-            # This preset used fe_max_steps=0 to isolate the family under test from the general-FE
-            # competitors. That is no longer what the knob means: 0 is the unconditional "no feature
-            # engineering at all" contract and switches off the family being measured too, leaving the
-            # roster empty. Isolation is already expressed by the explicit fe_*_enable=False flags below.
+            # This preset used fe_max_steps=0 to isolate the family under test from the general-FE competitors. That is no longer what the knob means: 0 is the unconditional
+            # "no feature engineering at all" contract and switches off the family being measured too, leaving the roster empty. Isolation is already expressed by the
+            # explicit fe_*_enable=False flags below.
             fe_max_steps=1,
             fe_univariate_basis_enable=False,
             fe_univariate_fourier_enable=False,
@@ -536,13 +504,10 @@ class TestDefaultDisabledByteIdentical:
 
     def test_local_mi_floor_anchored_on_raw_not_engineered_pool(self):
         """raw_floor_X anchors the local-MI noise floor on raw inputs, avoiding self-suppression from a pre-augmented X."""
-        # Regression sensor for the raw_floor_X contract: the local-MI noise floor
-        # MUST anchor on RAW inputs only. Inside MRMR, X is already augmented with
-        # earlier FE families' engineered columns; passing that wide X as the floor
-        # baseline inflated med+k*MAD and suppressed genuine conditional-residual
-        # columns. The wide frame here carries strong engineered signal columns that
-        # lift the polluted floor above the residual MI; the raw-anchored floor
-        # (raw_floor_X) keeps the survivors, the polluted one drops them.
+        # Regression sensor for the raw_floor_X contract: the local-MI noise floor MUST anchor on RAW inputs only. Inside MRMR, X is already augmented with earlier FE
+        # families' engineered columns; passing that wide X as the floor baseline inflated med+k*MAD and suppressed genuine conditional-residual columns. The wide frame
+        # here carries strong engineered signal columns that lift the polluted floor above the residual MI; the raw-anchored floor (raw_floor_X) keeps the survivors, the
+        # polluted one drops them.
         from mlframe.feature_selection.filters._extra_fe_families import (
             hybrid_conditional_residual_fe,
         )
@@ -575,14 +540,10 @@ class TestDefaultDisabledByteIdentical:
 
     def test_mrmr_rankgauss_enabled_adds_columns(self):
         """With fe_rankgauss_enable=True and general-FE competitors isolated, rankgauss columns are added."""
-        # As with the rare-category sibling above, the default-on general-FE
-        # competitors (univariate basis/Fourier + the pair-FE step) independently
-        # consume the rankgauss column into a composite (e.g.
-        # ``mul(exp(z2),exp(rankgauss__x1))``), so the post-selection
-        # ``rankgauss_features_`` roster reconciles empty -- a redundant sibling
-        # winning, NOT a mechanism failure (the rankgauss col still reaches the
-        # output). Isolate the family under test by disabling those competitors so
-        # the roster reflects the rankgauss mechanism's own output.
+        # As with the rare-category sibling above, the default-on general-FE competitors (univariate basis/Fourier + the pair-FE step) independently consume the rankgauss
+        # column into a composite (e.g. ``mul(exp(z2),exp(rankgauss__x1))``), so the post-selection ``rankgauss_features_`` roster reconciles empty -- a redundant sibling
+        # winning, NOT a mechanism failure (the rankgauss col still reaches the output). Isolate the family under test by disabling those competitors so the roster
+        # reflects the rankgauss mechanism's own output.
 
         X, y = _build_heavytail_linear(42, n=4000)
         m = legacy_mrmr(
@@ -590,22 +551,18 @@ class TestDefaultDisabledByteIdentical:
             fe_rankgauss_enable=True,
             fe_rankgauss_cols=("x1",),
             fe_rankgauss_top_k=4,
-            # This preset used fe_max_steps=0 to isolate the family under test from the general-FE
-            # competitors. That is no longer what the knob means: 0 is the unconditional "no feature
-            # engineering at all" contract and switches off the family being measured too, leaving the
-            # roster empty. Isolation is already expressed by the explicit fe_*_enable=False flags below.
+            # This preset used fe_max_steps=0 to isolate the family under test from the general-FE competitors. That is no longer what the knob means: 0 is the unconditional
+            # "no feature engineering at all" contract and switches off the family being measured too, leaving the roster empty. Isolation is already expressed by the
+            # explicit fe_*_enable=False flags below.
             fe_max_steps=1,
             fe_univariate_basis_enable=False,
             fe_univariate_fourier_enable=False,
         )
         m.fit(X, pd.Series(y, name="y"))
-        # ``rankgauss_features_`` is a SURVIVOR roster: it lists only rankgauss columns that made the support
-        # standing alone. The family needs an FE budget to run at all, and that same budget is what enables the
-        # general pair search, which here folds the rankgauss column into a composite
-        # (``add(z2, rankgauss__x1)``) that outranks it standalone - so the roster is empty while the mechanism
-        # demonstrably produced the winning feature. There is no budget setting that runs this family without
-        # also running the pair step, so the assertion tracks the real contract: the mechanism's output reaches
-        # the support, on its own or as an operand of what beat it.
+        # ``rankgauss_features_`` is a SURVIVOR roster: it lists only rankgauss columns that made the support standing alone. The family needs an FE budget to run at all,
+        # and that same budget is what enables the general pair search, which here folds the rankgauss column into a composite (``add(z2, rankgauss__x1)``) that outranks
+        # it standalone - so the roster is empty while the mechanism demonstrably produced the winning feature. There is no budget setting that runs this family without
+        # also running the pair step, so the assertion tracks the real contract: the mechanism's output reaches the support, on its own or as an operand of what beat it.
         support = list(m.get_feature_names_out())
         roster = list(getattr(m, "rankgauss_features_", []) or [])
         assert roster or any("rankgauss__" in str(c) for c in support), f"no rankgauss contribution in the support; got {support}"

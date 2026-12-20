@@ -1,22 +1,19 @@
 """ShapProxiedFS - feature selection by ranking subsets via summed SHAP values.
 
 Idea (Mazzanti / TDS, extended): train one model on all features, compute SHAP values once, then
-approximate the OOS prediction of a model trained on any feature subset ``S`` by the coalition value
-``base + sum_{j in S} phi_j``. Rank subsets by a proper ML metric of ``(y, proxy_pred)`` instead of
-honestly retraining 2^n models, then honestly re-validate the cheap top-N to pick the final subset.
+approximate the OOS prediction of a model trained on any feature subset ``S`` by the coalition value ``base + sum_{j in S} phi_j``. Rank subsets by a proper ML
+metric of ``(y, proxy_pred)`` instead of honestly retraining 2^n models, then honestly re-validate the cheap top-N to pick the final subset.
 
 Pipeline: fit big model -> OOF SHAP (per-fold base) -> proxy-rank subsets (exact numba/GPU brute
 force for n<=~22, else beam/greedy/GA/annealing/gradient) -> proxy-trust guard -> honest re-validate
 top-N on a disjoint holdout -> expose the sklearn selector contract.
 
-Honest about limits: the proxy attributes the *full* model restricted to S, not a model retrained on
-S, so it under-credits subsets that drop features whose signal correlated survivors could recover
-(the empirical "<50% coverage breaks down" wall). Hence the trust guard, the disjoint-holdout
-re-validation, the ``min_selected_ratio`` knob, and the importance-top-k ablation in the report.
+Honest about limits: the proxy attributes the *full* model restricted to S, not a model retrained on S, so it under-credits subsets that drop features whose
+signal correlated survivors could recover (the empirical "<50% coverage breaks down" wall). Hence the trust guard, the disjoint-holdout re-validation, the
+``min_selected_ratio`` knob, and the importance-top-k ablation in the report.
 
-sklearn contract mirrors BorutaShap: ``support_`` (bool mask in input-column order),
-``selected_features_`` (names in input order), ``feature_names_in_``, ``n_features_in_``;
-``transform`` uses name-based ``X.loc[:, selected]``; ``NotFittedError`` before fit.
+sklearn contract mirrors BorutaShap: ``support_`` (bool mask in input-column order), ``selected_features_`` (names in input order), ``feature_names_in_``,
+``n_features_in_``; ``transform`` uses name-based ``X.loc[:, selected]``; ``NotFittedError`` before fit.
 """
 from __future__ import annotations
 

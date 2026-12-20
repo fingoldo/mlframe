@@ -1,10 +1,9 @@
 """Regression: the exhaustive-synergy decision must NOT be gated on GPU PRESENCE.
 
-Found by the CPU/GPU-equivalency agent (P0-1, 2026-06-22): decide_exhaustive_sweep hard-declined when no
-CUDA device was present, so a balanced (L=0) interaction feature -- which only the exhaustive C(p,2) sweep
-recovers -- existed on a CUDA host and silently vanished on a CPU host. The fix predicts on the available
-backend (CUDA where present, else the CPU njit-prange kernel) and runs the sweep there, so the decision is
-hardware-INDEPENDENT (affordable-or-not), not device-gated.
+Found by the CPU/GPU-equivalency agent (P0-1, 2026-06-22): decide_exhaustive_sweep hard-declined when no CUDA device was present, so a balanced (L=0)
+interaction feature -- which only the exhaustive C(p,2) sweep recovers -- existed on a CUDA host and silently vanished on a CPU host. The fix predicts on the
+available backend (CUDA where present, else the CPU njit-prange kernel) and runs the sweep there, so the decision is hardware-INDEPENDENT (affordable-or-not),
+not device-gated.
 """
 
 from __future__ import annotations
@@ -50,8 +49,7 @@ def test_auto_runs_exhaustive_on_cpu_when_affordable(no_gpu):
 
 
 def test_auto_declines_on_cost_not_on_gpu_absence(no_gpu):
-    # A tiny budget makes the large CPU sweep unaffordable -> decline, but the REASON must be cost/budget,
-    # NOT "no CUDA GPU available" (the old device-gate wording).
+    # A tiny budget makes the large CPU sweep unaffordable -> decline, but the REASON must be cost/budget, NOT "no CUDA GPU available" (the old device-gate wording).
     """Auto declines on cost not on gpu absence."""
     use, reason = ex.decide_exhaustive_sweep(
         _stub("auto", max_seconds=0.001),

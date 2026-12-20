@@ -1,13 +1,11 @@
 """biz_value test for ``feature_engineering.relational_dfs`` (cutoff-time-aware relational aggregation).
 
-The win: a naive multi-table join that aggregates a child table WITHOUT respecting each parent row's own
-cutoff time silently includes future child events. If the (synthetic, ground-truth) label is partly driven
-by events that happen at/after the cutoff -- a realistic leakage scenario, e.g. "events causally simultaneous
-with the outcome being predicted" -- a model trained on the naive aggregate looks great in-sample but is
-badly miscalibrated in production, where those future events genuinely haven't happened yet at serving time
-and the feature can only legitimately be computed from pre-cutoff data. ``compute_relational_features``
-enforces the cutoff at aggregation time, so the SAME feature-computation code path is used consistently for
-both training and serving, eliminating the train/serve mismatch by construction.
+The win: a naive multi-table join that aggregates a child table WITHOUT respecting each parent row's own cutoff time silently includes future child events. If
+the (synthetic, ground-truth) label is partly driven by events that happen at/after the cutoff -- a realistic leakage scenario, e.g. "events causally
+simultaneous with the outcome being predicted" -- a model trained on the naive aggregate looks great in-sample but is badly miscalibrated in production, where
+those future events genuinely haven't happened yet at serving time and the feature can only legitimately be computed from pre-cutoff data.
+``compute_relational_features`` enforces the cutoff at aggregation time, so the SAME feature-computation code path is used consistently for both training and
+serving, eliminating the train/serve mismatch by construction.
 """
 
 from __future__ import annotations
@@ -68,9 +66,8 @@ def test_biz_val_relational_dfs_cutoff_safe_beats_leaky_join_at_serving_time():
     # of time) used to build the TRAINING feature -- the bug this idea exists to prevent.
     leaky_full = child_df.groupby("cust_id")["amount"].sum().reindex(parent["cust_id"]).to_numpy().reshape(-1, 1)
 
-    # At actual serving time, the leaky pipeline can only legitimately see pre-cutoff data (post-cutoff
-    # events haven't happened yet) -- so its SERVING feature is necessarily the pre-cutoff-only aggregate,
-    # mismatched from what it was trained on.
+    # At actual serving time, the leaky pipeline can only legitimately see pre-cutoff data (post-cutoff events haven't happened yet) -- so its SERVING feature is
+    # necessarily the pre-cutoff-only aggregate, mismatched from what it was trained on.
     pre_only = child_df[child_df["ts"] < 10.0]
     leaky_serving = pre_only.groupby("cust_id")["amount"].sum().reindex(parent["cust_id"]).fillna(0.0).to_numpy().reshape(-1, 1)
 
@@ -116,18 +113,16 @@ def test_stack_relational_features_depth_2_respects_both_hop_cutoffs():
         child_value_cols={},
         prefix="l2",
     )
-    # Outlet 10 (opened_at=5) sees sales before ts=5 -> revenue=10+20=30 (sale_ts=1,3); sale_ts=95 excluded.
-    # Outlet 11 (opened_at=90) sees sales before ts=90 -> none (sale_ts=91 and 200 are both at/after its own
-    # opened_at) -> 0 after the depth-2 zero-fill. Rolled up onto the store (cutoff=100, sees both outlets):
+    # Outlet 10 (opened_at=5) sees sales before ts=5 -> revenue=10+20=30 (sale_ts=1,3); sale_ts=95 excluded. Outlet 11 (opened_at=90) sees sales before ts=90 -> none
+    # (sale_ts=91 and 200 are both at/after its own opened_at) -> 0 after the depth-2 zero-fill. Rolled up onto the store (cutoff=100, sees both outlets):
     # 30 + 0 = 30.
     result_col = next(c for c in out.columns if "sale_revenue_sum" in c and "mean" not in c)
     assert out[result_col].item() == 30
 
 
 def test_stack_relational_chain_depth_2_matches_stack_relational_features():
-    # RelationalHop/stack_relational_chain generalizes stack_relational_features from a fixed depth-2 chain
-    # to arbitrary depth; a single-hop chain must reproduce the depth-2-specific path BIT-IDENTICALLY --
-    # this is the proof the generalization is correct, not just additive.
+    # RelationalHop/stack_relational_chain generalizes stack_relational_features from a fixed depth-2 chain to arbitrary depth; a single-hop chain must reproduce the
+    # depth-2-specific path BIT-IDENTICALLY -- this is the proof the generalization is correct, not just additive.
     """Stack relational chain depth 2 matches stack relational features."""
     parent = pd.DataFrame({"store_id": [1, 2], "cutoff": [100, 100]})
     outlets = pd.DataFrame({"outlet_id": [10, 11, 12], "store_id": [1, 1, 2], "opened_at": [5, 90, 20]})
@@ -158,10 +153,9 @@ def test_stack_relational_chain_depth_2_matches_stack_relational_features():
 
 
 def _make_depth3_dataset(seed: int, n_accounts: int = 250):
-    # account (grandparent) -> device (parent) -> session (child) -> event (grandchild). The real signal
-    # driving y lives in event-level values, reachable from the account only via a depth-3 rollup (event ->
-    # session sum -> device mean -> account mean); session/device-level raw columns are pure noise, so a
-    # depth-2-limited rollup (which can only see device+session, never events) cannot recover it.
+    # account (grandparent) -> device (parent) -> session (child) -> event (grandchild). The real signal driving y lives in event-level values, reachable from the
+    # account only via a depth-3 rollup (event -> session sum -> device mean -> account mean); session/device-level raw columns are pure noise, so a depth-2-limited
+    # rollup (which can only see device+session, never events) cannot recover it.
     """Helper: Make depth3 dataset."""
     rng = np.random.default_rng(seed)
     accounts = pd.DataFrame({"account_id": np.arange(n_accounts), "cutoff": np.full(n_accounts, 2000.0)})

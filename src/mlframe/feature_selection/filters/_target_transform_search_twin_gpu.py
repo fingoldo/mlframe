@@ -1,9 +1,8 @@
 """GPU twin of ``_target_transform_search._mutual_information``: the plug-in MI (nats) of two integer code vectors.
 
-The host function bins the pair into a joint histogram with ``np.bincount`` and reads the MI off the normalised table. The twin counts the
-pairs in one fused launch (one thread per row, ``atomicAdd`` into the ``(ka, kb)`` joint table) and reduces the table on the device with the
-same formula, so the value matches the host within rounding. Type-generic source: ``{REAL}`` is the count and probability type, one compiled
-module per type.
+The host function bins the pair into a joint histogram with ``np.bincount`` and reads the MI off the normalised table. The twin counts the pairs in one fused
+launch (one thread per row, ``atomicAdd`` into the ``(ka, kb)`` joint table) and reduces the table on the device with the same formula, so the value matches the
+host within rounding. Type-generic source: ``{REAL}`` is the count and probability type, one compiled module per type.
 """
 
 from __future__ import annotations

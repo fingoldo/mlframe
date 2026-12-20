@@ -1,10 +1,8 @@
 """Iter59 adaptive-prescreen A/B: ``adaptive_prescreen_by_stability`` False vs True at C3 / C3_hard.
 
-The lever measures per-fold SHAP rank stability and narrows the prescreen pool when stability is
-low (where the rank tail past the strongly-informative core is noise). Iter58 found cap=28 beats
-cap>=32 at C3_hard (snr=2); the hypothesis is that mid-rank features 29..32 are noise at low SNR,
-hurting beam's choice. This bench measures whether narrowing the cap below the default at the
-low-SNR regime (where stability drops) recovers / improves recall.
+The lever measures per-fold SHAP rank stability and narrows the prescreen pool when stability is low (where the rank tail past the strongly-informative core is
+noise). Iter58 found cap=28 beats cap>=32 at C3_hard (snr=2); the hypothesis is that mid-rank features 29..32 are noise at low SNR, hurting beam's choice. This
+bench measures whether narrowing the cap below the default at the low-SNR regime (where stability drops) recovers / improves recall.
 
 Two scales::
 

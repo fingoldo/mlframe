@@ -2,26 +2,20 @@
 
 The fitted wrapper carries a fitted sklearn inner model + the transform registry
 + the conformal / streaming machinery. At SERVE time none of that is needed for a
-plain point prediction: the inverse of the composite target is a pure numpy
-function of the inner's RAW (T-scale) prediction, the base column(s), and a small
+plain point prediction: the inverse of the composite target is a pure numpy function of the inner's RAW (T-scale) prediction, the base column(s), and a small
 dict of fitted scalars (alpha / beta / clip envelope / eps / ...).
 
 :func:`export_serving_spec` distils a fitted estimator into a plain
-JSON-serialisable dict capturing exactly that. :func:`load_serving_spec` rebuilds
-a pure-callable ``predict(X_base_matrix, inner_raw_pred) -> y`` that applies the
-SAME T-clip -> inverse -> y-clip + domain-fallback the live ``predict`` does, using
-ONLY numpy + the spec dict -- no sklearn, no transform registry, no estimator class.
+JSON-serialisable dict capturing exactly that. :func:`load_serving_spec` rebuilds a pure-callable ``predict(X_base_matrix, inner_raw_pred) -> y`` that applies
+the SAME T-clip -> inverse -> y-clip + domain-fallback the live ``predict`` does, using ONLY numpy + the spec dict -- no sklearn, no transform registry, no
+estimator class.
 
-The INNER model is NOT captured: it must be served separately (its own booster
-file / ONNX / pickle) and its raw T-scale prediction passed into the rebuilt
-callable. This keeps the spec tiny + JSON-clean and decouples the inverse maths
-(stable, dependency-light) from the heavy model artefact (framework-specific).
+The INNER model is NOT captured: it must be served separately (its own booster file / ONNX / pickle) and its raw T-scale prediction passed into the rebuilt
+callable. This keeps the spec tiny + JSON-clean and decouples the inverse maths (stable, dependency-light) from the heavy model artefact (framework-specific).
 
-Only transforms whose inverse is a closed-form numpy expression are covered (the
-additive-residual + simple-ratio family); transforms whose inverse needs the
-registry (PCHIP splines, rolling-median recurrence, per-group lookups, ...) raise a
-clear :class:`NotImplementedError` at export time so a caller never ships a spec
-that would silently mis-predict at serve time.
+Only transforms whose inverse is a closed-form numpy expression are covered (the additive-residual + simple-ratio family); transforms whose inverse needs the
+registry (PCHIP splines, rolling-median recurrence, per-group lookups, ...) raise a clear :class:`NotImplementedError` at export time so a caller never ships a
+spec that would silently mis-predict at serve time.
 """
 from __future__ import annotations
 
@@ -47,13 +41,10 @@ __all__ = [
 # Bump when the spec schema changes in a way that breaks old loaders.
 SERVING_SPEC_VERSION = 1
 
-# Transforms whose inverse is a pure closed-form numpy expression of
-# (t_hat, base, fitted_params) -- reproducible WITHOUT the registry. Each maps
-# to a key in ``_INVERSE_TABLE`` below. Transforms NOT listed here (PCHIP
-# monotonic_residual, rolling/ewma/frac recurrence, per-bin median lookups,
-# grouped per-row alpha, unary y-only clips, chained transforms, ...) raise
-# NotImplementedError at export: their inverse needs registry-resident state /
-# logic that the lightweight table deliberately does not reimplement.
+# Transforms whose inverse is a pure closed-form numpy expression of (t_hat, base, fitted_params) -- reproducible WITHOUT the registry. Each maps to a key in
+# ``_INVERSE_TABLE`` below. Transforms NOT listed here (PCHIP monotonic_residual, rolling/ewma/frac recurrence, per-bin median lookups, grouped per-row alpha,
+# unary y-only clips, chained transforms, ...) raise
+# NotImplementedError at export: their inverse needs registry-resident state / logic that the lightweight table deliberately does not reimplement.
 LIGHTWEIGHT_TRANSFORMS: tuple[str, ...] = (
     "diff",
     "additive_residual",
@@ -65,22 +56,18 @@ LIGHTWEIGHT_TRANSFORMS: tuple[str, ...] = (
     "logratio",
 )
 
-# Whether each lightweight transform consumes a base column. ``True`` for every
-# entry above (all are base-dependent); kept explicit so the loader can size a
-# zeros placeholder for any future base-free addition without guessing.
+# Whether each lightweight transform consumes a base column. ``True`` for every entry above (all are base-dependent); kept explicit so the loader can size a zeros
+# placeholder for any future base-free addition without guessing.
 _REQUIRES_BASE: dict[str, bool] = {name: True for name in LIGHTWEIGHT_TRANSFORMS}
 
-# Whether the transform takes a MULTI-column base matrix (n, K) rather than a
-# single (n,) base vector. Only ``linear_residual_multi`` does.
+# Whether the transform takes a MULTI-column base matrix (n, K) rather than a single (n,) base vector. Only ``linear_residual_multi`` does.
 _MULTI_BASE: dict[str, bool] = {name: False for name in LIGHTWEIGHT_TRANSFORMS}
 _MULTI_BASE["linear_residual_multi"] = True
 
 
 # ----------------------------------------------------------------------
-# Numpy-only inverse table. Each function mirrors EXACTLY the registry inverse
-# for the named transform (cross-checked against transforms/{simple,linear}.py)
-# so the rebuilt predict is bit-identical to estimator.predict on the same raw
-# inner prediction. base is 1-D (n,) for single-base transforms, 2-D (n, K) for
+# Numpy-only inverse table. Each function mirrors EXACTLY the registry inverse for the named transform (cross-checked against transforms/{simple,linear}.py) so
+# the rebuilt predict is bit-identical to estimator.predict on the same raw inner prediction. base is 1-D (n,) for single-base transforms, 2-D (n, K) for
 # linear_residual_multi.
 # ----------------------------------------------------------------------
 
@@ -92,8 +79,7 @@ def _inv_additive_residual(t_hat: np.ndarray, base: np.ndarray, p: dict[str, Any
 
 def _inv_linear_residual(t_hat: np.ndarray, base: np.ndarray, p: dict[str, Any]) -> np.ndarray:
     """Inverts ``linear_residual``/``linear_residual_robust``/``theilsen_residual``: ``y = t_hat + alpha*base + beta``."""
-    # _linear_residual_inverse -> t + alpha*base + beta. Shared by linear_residual,
-    # linear_residual_robust, theilsen_residual (all return {alpha, beta}).
+    # _linear_residual_inverse -> t + alpha*base + beta. Shared by linear_residual, linear_residual_robust, theilsen_residual (all return {alpha, beta}).
     return cast("np.ndarray", t_hat + float(p["alpha"]) * base + float(p["beta"]))
 
 
@@ -105,16 +91,14 @@ def _inv_linear_residual_multi(t_hat: np.ndarray, base: np.ndarray, p: dict[str,
     alphas = np.asarray(p["alphas"], dtype=np.float64)
     if base.shape[1] != alphas.size:
         raise ValueError(f"linear_residual_multi serving: base has {base.shape[1]} columns " f"but fitted alphas has {alphas.size} entries")
-    # Normalise to a canonical C-contiguous layout before the matvec: BLAS dgemv rounds an (n,K)@(K,)
-    # product differently for C- vs F-ordered bases (~1 ULP), and the predict path always feeds a
-    # C-contiguous base (via the soft-shrink guard's ascontiguousarray), so this keeps serving byte-identical.
+    # Normalise to a canonical C-contiguous layout before the matvec: BLAS dgemv rounds an (n,K)@(K,) product differently for C- vs F-ordered bases (~1 ULP), and the
+    # predict path always feeds a C-contiguous base (via the soft-shrink guard's ascontiguousarray), so this keeps serving byte-identical.
     return cast("np.ndarray", t_hat + (np.ascontiguousarray(base, dtype=np.float64) @ alphas) + float(p["beta"]))
 
 
 def _inv_ratio(t_hat: np.ndarray, base: np.ndarray, p: dict[str, Any]) -> np.ndarray:
     """Inverts ``ratio``: ``y = t_hat * safe_base``, flooring near-zero base at ``eps`` to match the forward transform exactly."""
-    # _ratio_inverse -> t * safe_base, with the SAME eps-floor as the forward so
-    # the round-trip is exact on in-domain near-zero base rows.
+    # _ratio_inverse -> t * safe_base, with the SAME eps-floor as the forward so the round-trip is exact on in-domain near-zero base rows.
     eps = float(p["eps"])
     safe_base = np.where(np.abs(base) < eps, np.sign(base + 1e-300) * eps, base)
     return np.asarray(t_hat * safe_base)
@@ -140,9 +124,8 @@ _INVERSE_TABLE: dict[str, Callable[[np.ndarray, np.ndarray, dict[str, Any]], np.
     "logratio": _inv_logratio,
 }
 
-# Per-transform base-side domain predicate (numpy-only mirror of the registry
-# domain_check with y=None). Rows failing this route to the fallback at serve
-# time, exactly as the live predict path does. Default: finite base.
+# Per-transform base-side domain predicate (numpy-only mirror of the registry domain_check with y=None). Rows failing this route to the fallback at serve time,
+# exactly as the live predict path does. Default: finite base.
 def _domain_finite(base: np.ndarray) -> np.ndarray:
     """Default base-domain predicate: every row (or every column of a multi-base row) must be finite."""
     return np.asarray(np.isfinite(base) if base.ndim == 1 else np.all(np.isfinite(base), axis=1))
@@ -167,18 +150,15 @@ _DOMAIN_TABLE: dict[str, Callable[[np.ndarray], np.ndarray]] = {
 
 
 # ----------------------------------------------------------------------
-# Spec keys that must survive json round-trip. fitted_params_ may carry numpy
-# scalars / arrays (alphas list, bin_edges ndarray); _jsonify coerces to plain
-# python so json.dumps never trips on a numpy type or a non-finite float.
+# Spec keys that must survive json round-trip. fitted_params_ may carry numpy scalars / arrays (alphas list, bin_edges ndarray); _jsonify coerces to plain python
+# so json.dumps never trips on a numpy type or a non-finite float.
 # ----------------------------------------------------------------------
 
 def _jsonify(value: Any) -> Any:
     """Recursively coerce numpy scalars / arrays + non-finite floats to JSON-safe python.
 
-    json.dumps cannot serialise np.float64 / np.ndarray and emits the
-    non-standard ``Infinity`` / ``NaN`` tokens for inf / nan. We map non-finite
-    floats to sentinel strings so a strict JSON consumer round-trips them, and
-    _de_jsonify reverses the mapping on load.
+    json.dumps cannot serialise np.float64 / np.ndarray and emits the non-standard ``Infinity`` / ``NaN`` tokens for inf / nan. We map non-finite floats to sentinel
+    strings so a strict JSON consumer round-trips them, and _de_jsonify reverses the mapping on load.
     """
     if isinstance(value, dict):
         return {str(k): _jsonify(v) for k, v in value.items()}
@@ -218,12 +198,9 @@ def _de_jsonify(value: Any) -> Any:
 def export_serving_spec(estimator: Any) -> Dict[str, Any]:
     """Distil a fitted ``CompositeTargetEstimator`` into a JSON-serialisable serving spec.
 
-    The returned dict carries everything the lightweight serve path needs to
-    reproduce ``predict`` WITHOUT sklearn or the transform registry: the
-    transform name, the base column name(s), the fitted params (alpha / beta /
-    eps / clip envelope / median_t / ...), the fallback strategy, and the
-    schema version. The INNER model is intentionally excluded -- serve it
-    separately and feed its raw T-scale prediction into the
+    The returned dict carries everything the lightweight serve path needs to reproduce ``predict`` WITHOUT sklearn or the transform registry: the transform name,
+    the base column name(s), the fitted params (alpha / beta / eps / clip envelope / median_t / ...), the fallback strategy, and the schema version. The INNER model
+    is intentionally excluded -- serve it separately and feed its raw T-scale prediction into the
     :func:`load_serving_spec` callable.
 
     Raises
@@ -231,9 +208,8 @@ def export_serving_spec(estimator: Any) -> Dict[str, Any]:
     ValueError
         If ``estimator`` is not fitted (no ``fitted_params_``).
     NotImplementedError
-        If ``transform_name`` is not in :data:`LIGHTWEIGHT_TRANSFORMS` -- its
-        inverse needs registry-resident logic the lightweight table does not
-        reimplement; serve it via the full estimator instead.
+        If ``transform_name`` is not in :data:`LIGHTWEIGHT_TRANSFORMS` -- its inverse needs registry-resident logic the lightweight table does not reimplement; serve it
+        via the full estimator instead.
     """
     transform_name = getattr(estimator, "transform_name", None)
     fitted_params = getattr(estimator, "fitted_params_", None)
@@ -248,8 +224,7 @@ def export_serving_spec(estimator: Any) -> Dict[str, Any]:
             "recurrence / per-group lookup / unary y-transform / chain)."
         )
 
-    # Resolve the base column name(s). Prefer the estimator's own resolver so the
-    # base_columns / base_column priority matches fit / predict exactly.
+    # Resolve the base column name(s). Prefer the estimator's own resolver so the base_columns / base_column priority matches fit / predict exactly.
     resolver = getattr(estimator, "_resolve_base_columns", None)
     if callable(resolver):
         base_columns: tuple[str, ...] = tuple(resolver())
@@ -322,36 +297,28 @@ def load_serving_spec(
     Parameters
     ----------
     spec
-        A dict produced by :func:`export_serving_spec` (optionally round-tripped
-        through ``json.dumps`` / ``json.loads``).
+        A dict produced by :func:`export_serving_spec` (optionally round-tripped through ``json.dumps`` / ``json.loads``).
     inner_predict
-        Optional caller-supplied hook that maps a feature matrix ``X`` to the
-        inner model's RAW (T-scale) prediction. The INNER model is served
-        separately (its own booster file / ONNX / pickle); this hook is the only
-        coupling to it. When provided, the returned callable accepts ``X`` and
-        calls ``inner_predict(X)`` internally. When ``None``, the caller passes
-        the already-computed raw prediction directly.
+        Optional caller-supplied hook that maps a feature matrix ``X`` to the inner model's RAW (T-scale) prediction. The INNER model is served separately (its own
+        booster file / ONNX / pickle); this hook is the only coupling to it. When provided, the returned callable accepts ``X`` and calls ``inner_predict(X)``
+        internally. When ``None``, the caller passes the already-computed raw prediction directly.
 
     Returns
     -------
     predict : callable
         ``predict(base, inner_raw_pred) -> y``. ``base`` is the base-column
         matrix: a 1-D ``(n,)`` array (single-base transforms) or a 2-D
-        ``(n, K)`` array (``linear_residual_multi``). ``inner_raw_pred`` is the
-        inner model's T-scale prediction ``(n,)``. When ``inner_predict`` was
-        supplied at load time, the SECOND positional arg may instead be the raw
-        feature matrix ``X`` -- it is routed through ``inner_predict`` first.
+        ``(n, K)`` array (``linear_residual_multi``). ``inner_raw_pred`` is the inner model's T-scale prediction ``(n,)``. When ``inner_predict`` was supplied at load
+        time, the SECOND positional arg may instead be the raw feature matrix ``X`` -- it is routed through ``inner_predict`` first.
 
-        Applies T-clip -> domain-aware inverse -> y-clip + fallback using ONLY
-        numpy + the spec dict; bit-identical to ``CompositeTargetEstimator.predict``
-        on the same raw inner prediction.
+        Applies T-clip -> domain-aware inverse -> y-clip + fallback using ONLY numpy + the spec dict; bit-identical to ``CompositeTargetEstimator.predict`` on the same
+        raw inner prediction.
 
     Raises
     ------
     NotImplementedError
-        If the spec's transform has no lightweight numpy inverse (should not
-        happen for a spec produced by :func:`export_serving_spec`, but guards a
-        hand-edited / forward-compatible spec).
+        If the spec's transform has no lightweight numpy inverse (should not happen for a spec produced by :func:`export_serving_spec`, but guards a hand-edited /
+        forward-compatible spec).
     """
     spec = _de_jsonify(dict(spec))
     transform_name = str(spec.get("transform_name"))
@@ -363,8 +330,7 @@ def load_serving_spec(
     multi_base = bool(spec.get("multi_base", False))
     domain_fn = _DOMAIN_TABLE.get(transform_name, _domain_finite)
 
-    # Pre-resolve the clip envelope + the finite fallback constant once at load
-    # so the hot predict path does only array work.
+    # Pre-resolve the clip envelope + the finite fallback constant once at load so the hot predict path does only array work.
     t_clip_low = float(params.get("t_clip_low", float("-inf")))
     t_clip_high = float(params.get("t_clip_high", float("+inf")))
     y_clip_low = float(params.get("y_clip_low", float("-inf")))
@@ -372,12 +338,9 @@ def load_serving_spec(
     _med = params.get("y_train_median", 0.0)
     fallback_const = float(_med) if np.isfinite(_med) else 0.0
     if not np.isfinite(_med):
-        # Bit-identical parity with CompositeTargetEstimator's own fit-time coercion
-        # (estimator/_estimator.py) and predict-time _finite_median_fallback -- both silently
-        # coerce a non-finite y_train_median to 0.0. The fit-time path logs a warning when this
-        # first happens; this loaded-spec path is often reached later / in a different process
-        # (a spec exported once, loaded many times) where that original warning was never seen,
-        # so it is re-surfaced here too.
+        # Bit-identical parity with CompositeTargetEstimator's own fit-time coercion (estimator/_estimator.py) and predict-time _finite_median_fallback -- both silently
+        # coerce a non-finite y_train_median to 0.0. The fit-time path logs a warning when this first happens; this loaded-spec path is often reached later / in a
+        # different process (a spec exported once, loaded many times) where that original warning was never seen, so it is re-surfaced here too.
         logger.warning(
             "load_serving_spec: spec's y_train_median is non-finite (degenerate training domain); "
             "fallback constant set to 0.0. Predict-time fallback will return 0 instead of NaN for "
@@ -386,8 +349,7 @@ def load_serving_spec(
 
     def predict(base: Any, inner_raw_pred: Any) -> np.ndarray:
         """Applies T-clip -> domain-aware inverse -> y-clip/fallback to reproduce ``CompositeTargetEstimator.predict`` in pure numpy."""
-        # When an inner_predict hook was supplied, the 2nd arg is the raw feature
-        # matrix X; route it through the hook to obtain the T-scale prediction.
+        # When an inner_predict hook was supplied, the 2nd arg is the raw feature matrix X; route it through the hook to obtain the T-scale prediction.
         if inner_predict is not None:
             t_hat = np.asarray(inner_predict(inner_raw_pred), dtype=np.float64).reshape(-1)
         else:

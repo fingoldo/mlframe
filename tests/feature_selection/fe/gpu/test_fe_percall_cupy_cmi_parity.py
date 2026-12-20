@@ -1,10 +1,8 @@
 """Parity: the per-call cupy CMI routes (bincount-based, post 2026-06-25) == per-call CPU path.
 
-The per-call device CMI helpers (``_cmi_from_binned_cupy``, ``joint_cardinalities_cupy``,
-``_cmi_from_binned_fixed_yz_cupy``) count partitions via ``cp.bincount`` (one kernel) instead of
-``cp.unique`` (a sort = 5-10 cub MergeSort launches per call). This pins that the cheaper counting is
-selection-equivalent to the CPU ``_cmi_from_binned`` so it can stay the STRICT/CMI_GPU per-call route.
-cupy-gated."""
+The per-call device CMI helpers (``_cmi_from_binned_cupy``, ``joint_cardinalities_cupy``, ``_cmi_from_binned_fixed_yz_cupy``) count partitions via
+``cp.bincount`` (one kernel) instead of ``cp.unique`` (a sort = 5-10 cub MergeSort launches per call). This pins that the cheaper counting is
+selection-equivalent to the CPU ``_cmi_from_binned`` so it can stay the STRICT/CMI_GPU per-call route. cupy-gated."""
 
 import numpy as np
 import pytest
@@ -56,10 +54,9 @@ def test_joint_cardinalities_cupy_matches_host(seed):
 @pytest.mark.parametrize("conditional", [False, True])
 def test_cmi_from_binned_accepts_device_resident_x_when_gate_says_cpu(conditional):
     """Regression: _cmi_from_binned's shape-aware _cmi_gpu_enabled(n=x.size, p=1) gate can legitimately
-    say "small n, use CPU" while x is ALREADY a cupy array (e.g. _step_score.py's DEVICE-BORN marginal-MI
-    path bins a candidate via _quantile_bin_gpu_resident BEFORE calling here, independent of this call's
-    own n/p heuristic). Pre-fix this crashed with 'TypeError: Implicit conversion to a NumPy array is not
-    allowed' from np.ascontiguousarray(cupy_array) -- reproduced live during a production wellbore fit."""
+    say "small n, use CPU" while x is ALREADY a cupy array (e.g. _step_score.py's DEVICE-BORN marginal-MI path bins a candidate via _quantile_bin_gpu_resident
+    BEFORE calling here, independent of this call's own n/p heuristic). Pre-fix this crashed with 'TypeError: Implicit conversion to a NumPy array is not allowed'
+    from np.ascontiguousarray(cupy_array) -- reproduced live during a production wellbore fit."""
     pytest.importorskip("cupy")
     import cupy as cp
 

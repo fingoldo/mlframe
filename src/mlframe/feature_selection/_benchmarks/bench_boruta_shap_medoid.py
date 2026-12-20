@@ -1,10 +1,7 @@
-"""Validate cluster-medoid pre-reduction for BorutaShap -- specifically whether
-its SHADOW-importance null behaves under reduction (audit integration-defaults-3,
-the BorutaShap follow-up). Concern: BorutaShap accepts a feature when its SHAP/
-gini importance beats the max SHADOW (permuted) importance; reducing to medoids
+"""Validate cluster-medoid pre-reduction for BorutaShap -- specifically whether its SHADOW-importance null behaves under reduction (audit integration-defaults-3,
+the BorutaShap follow-up). Concern: BorutaShap accepts a feature when its SHAP/ gini importance beats the max SHADOW (permuted) importance; reducing to medoids
 changes the shadow null (fewer features -> different max-shadow). Counter-effect:
-redundant copies split a cluster's importance across members, DILUTING each
-member's per-feature test -> medoids (one representative) should give a CLEANER,
+redundant copies split a cluster's importance across members, DILUTING each member's per-feature test -> medoids (one representative) should give a CLEANER,
 more reliable BorutaShap decision.
 
 Compare full BorutaShap vs BorutaShap-on-medoids-then-expand: OOS AUC + wall-clock

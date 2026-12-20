@@ -62,7 +62,6 @@ _MODULES: dict = {}
 _MODULES_LOCK = threading.Lock()
 # k * m * m pair terms from which the device wins when the kernel-tuning cache has no measurement on this host (GTX 1050 Ti, m=500: about 5 columns)
 _HSIC_DEVICE_MIN_WORK = 1_000_000
-_HSIC_CODE_VERSION = "hsic_biased_backend-v3"  # v3: the device side is the full-device twin (bandwidth by bisection on the device); v2: the sweep compares the selection view at the strict tolerance
 
 
 def _hsic_kernel(real: str) -> Any:
@@ -154,7 +153,7 @@ def hsic_backend(m: int, k: int) -> str:
             tuner=_run_hsic_sweep,
             axes=["m", "k"],
             fallback={"kernel_choice": fallback},
-            code_version=_HSIC_CODE_VERSION,
+            code_version=_SPEC.code_version(),  # the registry entry's version: the fit's lookup and retune_all read and write one entry
             async_sweep=True,
         )
         if isinstance(res, str):
@@ -208,7 +207,7 @@ def _run_hsic_sweep():
     return list(
         sweep_backend_grid(
             {"cpu": _cpu, "device": _device},
-            {"m": [200, 500, 1000], "k": [8, 100, 400]},
+            {"m": [200, 500, 1000], "k": [8, 100, 400, 1000]},
             _make_inputs,
             reference="cpu",
             repeats=2,
@@ -227,10 +226,11 @@ from pyutilz.performance.kernel_tuning.registry import kernel_tuner
 _SPEC = kernel_tuner(
     kernel_name="hsic_biased_backend",
     variant_fns=(),  # the two backends are timed by the sweep callable
+    extra_fns=(_run_hsic_sweep,),  # the sweep and its grid: an edit of either re-tunes
     tuner=_run_hsic_sweep,
-    axes={"m": [200, 500, 1000], "k": [8, 100, 400]},
+    axes={"m": [200, 500, 1000], "k": [8, 100, 400, 1000]},
     fallback={"kernel_choice": "cpu"},
     gpu_capable=True,
-    salt=2,
+    salt=3,
     cli_label="hsic_biased_backend",
 )

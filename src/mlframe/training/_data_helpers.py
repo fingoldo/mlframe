@@ -1,7 +1,6 @@
 """Data preparation helpers extracted from ``trainer.py``.
 
-Train/val/test DataFrame manipulation, target extraction, column
-validation, infinity checking, and model info/path setup.
+Train/val/test DataFrame manipulation, target extraction, column validation, infinity checking, and model info/path setup.
 """
 
 from __future__ import annotations
@@ -32,9 +31,8 @@ logger = logging.getLogger(__name__)
 def _validate_trusted_path(path: str, trusted_root: str | None) -> None:
     """Raise ValueError if ``path`` is not inside ``trusted_root`` (absolute commonpath check).
 
-    Thin re-export of the single shared implementation (``mlframe.core.helpers.validate_trusted_path``)
-    so existing call sites in this module keep working unchanged; see that function's docstring for the
-    fail-closed contract.
+    Thin re-export of the single shared implementation (``mlframe.core.helpers.validate_trusted_path``) so existing call sites in this module keep working
+    unchanged; see that function's docstring for the fail-closed contract.
     """
     from mlframe.core.helpers import validate_trusted_path as _validate
 
@@ -92,22 +90,16 @@ def _extract_target_subset(
     """
     if idx is None:
         return target
-    # Normalise boolean masks to integer positions at the top so both backends see the
-    # same idx shape. Pre-fix: pandas branch accepted bool via numpy-style ``.values[mask]``
-    # (works because numpy supports bool indexing), but polars ``target.gather(mask)``
-    # rejects boolean and raises ``InvalidOperationError``. Same caller code -> opposite
-    # behaviour per backend. Convert with np.flatnonzero so both branches take the integer
-    # path uniformly.
+    # Normalise boolean masks to integer positions at the top so both backends see the same idx shape. Pre-fix: pandas branch accepted bool via numpy-style
+    # ``.values[mask]`` (works because numpy supports bool indexing), but polars ``target.gather(mask)`` rejects boolean and raises ``InvalidOperationError``. Same
+    # caller code -> opposite behaviour per backend. Convert with np.flatnonzero so both branches take the integer path uniformly.
     _idx_arr = np.asarray(idx)
     if _idx_arr.dtype == np.bool_:
         idx = np.flatnonzero(_idx_arr)
     if isinstance(target, pd.Series):
-        # ``.values[idx]`` (np take) is 9x faster than ``.iloc[idx]`` for
-        # numeric targets (bench: 0.036s vs 0.324s per 100k-row subset on
-        # 1M-row Series x 100 iterations). Wrap the result back in a
-        # pd.Series so the contract documented in the
-        # return-annotation stays intact - the wrap is a thin view, costs
-        # ~10 us vs the 290 ms saved on subset itself.
+        # ``.values[idx]`` (np take) is 9x faster than ``.iloc[idx]`` for numeric targets (bench: 0.036s vs 0.324s per 100k-row subset on 1M-row Series x 100 iterations).
+        # Wrap the result back in a pd.Series so the contract documented in the return-annotation stays intact - the wrap is a thin view, costs ~10 us vs the 290 ms saved
+        # on subset itself.
         return pd.Series(
             target.values[idx],
             index=target.index[idx] if target.index is not None else None,
@@ -147,10 +139,8 @@ def _subset_dataframe(
     if idx is None:
         result = df
     elif isinstance(df, pd.DataFrame):
-        # Validate boolean masks eagerly: ``df.iloc[bool_idx]`` with a
-        # mismatched-length bool array raises a confusing IndexError deep in
-        # pandas, often masked when ``df`` is empty (no error) or when the
-        # mismatch is by one row. Surface the precondition violation here.
+        # Validate boolean masks eagerly: ``df.iloc[bool_idx]`` with a mismatched-length bool array raises a confusing IndexError deep in pandas, often masked when ``df``
+        # is empty (no error) or when the mismatch is by one row. Surface the precondition violation here.
         _idx_arr = np.asarray(idx) if idx is not None and not isinstance(idx, np.ndarray) else idx
         if isinstance(_idx_arr, np.ndarray) and _idx_arr.dtype == bool:
             if _idx_arr.shape[0] != len(df):
@@ -191,14 +181,11 @@ def _setup_sample_weight(sample_weight, train_idx, model_obj, fit_params):
         return
 
     if isinstance(sample_weight, pd.DataFrame):
-        # A DataFrame sample_weight is a single-column frame in practice; squeeze to a Series
-        # so the shared dispatch below applies uniformly regardless of train_idx.
+        # A DataFrame sample_weight is a single-column frame in practice; squeeze to a Series so the shared dispatch below applies uniformly regardless of train_idx.
         sample_weight = sample_weight.iloc[:, 0]
-    # Route through _extract_target_subset for the pandas/polars/numpy dispatch AND its
-    # boolean-mask -> integer-position normalisation (a bool train_idx worked via numpy-style
-    # indexing on pandas/plain-array sample_weight but raised InvalidOperationError on a
-    # pl.Series -- this helper never had a polars branch at all, unlike its sibling
-    # _extract_target_subset, which was fixed for exactly this divergence).
+    # Route through _extract_target_subset for the pandas/polars/numpy dispatch AND its boolean-mask -> integer-position normalisation (a bool train_idx worked via
+    # numpy-style indexing on pandas/plain-array sample_weight but raised InvalidOperationError on a pl.Series -- this helper never had a polars branch at all, unlike
+    # its sibling _extract_target_subset, which was fixed for exactly this divergence).
     subset = _extract_target_subset(sample_weight, train_idx)
     if isinstance(subset, pd.Series):
         subset = subset.values
@@ -223,16 +210,10 @@ def _initialize_mutable_defaults(drop_columns, default_drop_columns, fi_kwargs, 
 def _target_as_numpy(target):
     """Plain numpy array of a target for the finiteness checks; nullable and polars nulls come through as NaN."""
     # Coerce target to a plain numpy ndarray for the np.isfinite checks below.
-    # Pre-fix shape (previous silent-coercion audit): bare
-    # ``target.values if pd.Series else target`` returned a pandas
-    # ExtensionArray for nullable Int64 / Float64 columns, and the
-    # subsequent ``np.isfinite`` raised TypeError that was caught at the
-    # outer except and silently set nan_count = inf_count = 0 -- defeating
-    # the whole purpose of this NaN-detection function. Same hazard on the
-    # polars Int64-with-null branch. Coerce via to_numpy(na_value=nan) so
-    # both ExtensionArray-nullable-Int AND polars-Int-with-null appear as
-    # NaN to np.isfinite. Float dtypes are unaffected (NaN was already
-    # representable natively).
+    # Pre-fix shape (previous silent-coercion audit): bare ``target.values if pd.Series else target`` returned a pandas ExtensionArray for nullable Int64 / Float64
+    # columns, and the subsequent ``np.isfinite`` raised TypeError that was caught at the outer except and silently set nan_count = inf_count = 0 -- defeating the
+    # whole purpose of this NaN-detection function. Same hazard on the polars Int64-with-null branch. Coerce via to_numpy(na_value=nan) so both
+    # ExtensionArray-nullable-Int AND polars-Int-with-null appear as NaN to np.isfinite. Float dtypes are unaffected (NaN was already representable natively).
     if isinstance(target, pd.Series):
         try:
             # na_value=nan only valid for float output; integer dtype + has_na -> fall back.
@@ -256,12 +237,8 @@ def _check_classification_target(target, subset_name):
     """Raise on a single-class classification target and log degenerate multilabel columns."""
     try:
         arr_np = np.asarray(target)
-        # Object dtype with nested arrays (polars ``pl.List`` roundtrip
-        # for multilabel) presents as 1-D but each cell is itself an
-        # array. Stack to a true 2-D shape so the per-label degenerate
-        # check below works without ``np.unique`` choking on cell-array
-        # comparison ("truth value ambiguous", surfaced 3-way fuzz
-        # c0000).
+        # Object dtype with nested arrays (polars ``pl.List`` roundtrip for multilabel) presents as 1-D but each cell is itself an array. Stack to a true 2-D shape so the
+        # per-label degenerate check below works without ``np.unique`` choking on cell-array comparison ("truth value ambiguous", surfaced 3-way fuzz c0000).
         if arr_np.dtype == object and arr_np.ndim == 1 and arr_np.shape[0] > 0:
             _first = arr_np[0]
             if hasattr(_first, "shape") or (hasattr(_first, "__len__") and not isinstance(_first, (str, bytes))):
@@ -271,11 +248,8 @@ def _check_classification_target(target, subset_name):
                     logger.debug("swallowed exception in _data_helpers.py: %s", e)
                     pass
         if arr_np.ndim > 1:
-            # Multilabel / multiclass-prob: per-column unique check.
-            # If ANY column has only one unique value, the model
-            # for that label is degenerate but the others may
-            # train. Report at WARNING and let the per-backend
-            # path decide.
+            # Multilabel / multiclass-prob: per-column unique check. If ANY column has only one unique value, the model for that label is degenerate but the others may train.
+            # Report at WARNING and let the per-backend path decide.
             degenerate_cols = [_i for _i in range(arr_np.shape[1]) if len(np.unique(arr_np[:, _i])) < 2]
             if degenerate_cols:
                 logger.warning(
@@ -289,14 +263,10 @@ def _check_classification_target(target, subset_name):
                 )
         else:
             if len(np.unique(arr_np)) < 2:
-                # arr_np.size == 0 (an empty target) means np.unique returns an empty array too
-                # (len 0 < 2), so this branch also fires on a genuinely EMPTY target, not just a
-                # single-value one -- arr_np.flat[0] on an empty array raises IndexError, which
-                # the `except ValueError: raise` below does NOT match, so it fell through to the
-                # generic `except Exception` and was silently swallowed as a debug log, masking
-                # the intended diagnostic entirely and letting the empty target proceed straight
-                # to a much more opaque downstream backend crash. Guard the message construction
-                # so both the single-value and empty-target cases raise their own clear ValueError.
+                # arr_np.size == 0 (an empty target) means np.unique returns an empty array too (len 0 < 2), so this branch also fires on a genuinely EMPTY target, not just a
+                # single-value one -- arr_np.flat[0] on an empty array raises IndexError, which the `except ValueError: raise` below does NOT match, so it fell through to the
+                # generic `except Exception` and was silently swallowed as a debug log, masking the intended diagnostic entirely and letting the empty target proceed straight to
+                # a much more opaque downstream backend crash. Guard the message construction so both the single-value and empty-target cases raise their own clear ValueError.
                 _value_desc = f"({arr_np.flat[0]!r}); classification needs at least 2 classes" if arr_np.size > 0 else "-- the target is EMPTY (0 rows)"
                 raise ValueError(
                     f"{subset_name} target has only one unique value "
@@ -309,29 +279,21 @@ def _check_classification_target(target, subset_name):
     except ValueError:
         raise
     except Exception as e:  # nosec B110 - non-trivial body
-        # np.unique/asarray edge cases on object dtype etc -- let the
-        # downstream backend surface its own error.
+        # np.unique/asarray edge cases on object dtype etc -- let the downstream backend surface its own error.
         logger.debug("target uniqueness pre-check failed, deferring to downstream backend: %s", e)
 
 
 def _validate_target_values(target, subset_name="train", is_classification=None):
-    """Check target for NaN / infinity values and (for classification)
-    single-class collapse before training.
+    """Check target for NaN / infinity values and (for classification) single-class collapse before training.
 
-    Single-class detection: when ``is_classification=True`` and the
-    target carries fewer than 2 unique values, raise a ValueError
-    BEFORE the per-backend fit. CatBoost otherwise crashes with
-    ``target_converter.cpp:404: Target contains only one unique value``,
-    XGBoost with ``num_class is 1, expected at least 2``, etc. -- all
-    opaque C++ errors. The proximate cause in fuzz is upstream filter
-    aggression (outlier_detection + trainset_aging_limit + rare imbalance
-    class) eliminating the minority class entirely from train. The
-    early raise gives operators a clear diagnostic instead of a deep
-    backend crash (fuzz seed=99 c0016 / 2026-04-27).
+    Single-class detection: when ``is_classification=True`` and the target carries fewer than 2 unique values, raise a ValueError BEFORE the per-backend fit.
+    CatBoost otherwise crashes with ``target_converter.cpp:404: Target contains only one unique value``, XGBoost with ``num_class is 1, expected at least 2``, etc.
+    -- all opaque C++ errors. The proximate cause in fuzz is upstream filter aggression (outlier_detection + trainset_aging_limit + rare imbalance class)
+    eliminating the minority class entirely from train. The early raise gives operators a clear diagnostic instead of a deep backend crash (fuzz seed=99 c0016 /
+    2026-04-27).
 
-    is_classification=None preserves the historical behaviour: only
-    the NaN/inf check runs, so callers that haven't been migrated to
-    pass the flag explicitly are unaffected.
+    is_classification=None preserves the historical behaviour: only the NaN/inf check runs, so callers that haven't been migrated to pass the flag explicitly are
+    unaffected.
     """
     arr = _target_as_numpy(target)
     # Single-pass finiteness check; only re-scan the (typically empty) non-finite subset to split nan_count vs inf_count.
@@ -384,10 +346,8 @@ def _setup_model_info_and_paths(model, model_name, model_name_prefix, plot_file,
         if isinstance(model_obj, TransformedTargetRegressor):
             model_obj = model_obj.regressor
     model_type_name = type(model_obj).__name__ if model_obj is not None else ""
-    # strip internal mixin suffixes so chart titles show
-    # the canonical class name (XGBClassifier, not the
-    # XGBClassifierWithDMatrixReuse internal subclass). Implementation
-    # detail not relevant to end users.
+    # strip internal mixin suffixes so chart titles show the canonical class name (XGBClassifier, not the XGBClassifierWithDMatrixReuse internal subclass).
+    # Implementation detail not relevant to end users.
     model_type_name = strip_shim_suffix(model_type_name)
 
     if plot_file:
@@ -401,16 +361,13 @@ def _setup_model_info_and_paths(model, model_name, model_name_prefix, plot_file,
 
     if model_name_prefix:
         model_name = model_name_prefix + model_name
-    # Whitespace-delimited TOKEN check, not raw substring: a model_name that merely CONTAINS
-    # model_type_name as part of an unrelated word (e.g. model_type_name="CB" and a
-    # user-supplied prefix containing "CBOW-embeddings") would otherwise silently skip the
-    # intended prefixing, letting two different model types collide on the same
-    # model_file_name and overwrite each other's .dump.
+    # Whitespace-delimited TOKEN check, not raw substring: a model_name that merely CONTAINS model_type_name as part of an unrelated word (e.g. model_type_name="CB"
+    # and a user-supplied prefix containing "CBOW-embeddings") would otherwise silently skip the intended prefixing, letting two different model types collide on the
+    # same model_file_name and overwrite each other's .dump.
     if model_type_name not in model_name.split():
         model_name = model_type_name + " " + model_name
 
-    # Falsy guard: avoid creating a relative `./models/` leak when data_dir="".
-    # See also `_setup_model_directories` in core.py.
+    # Falsy guard: avoid creating a relative `./models/` leak when data_dir="". See also `_setup_model_directories` in core.py.
     if data_dir and models_subdir:
         ensure_dir_exists(join(data_dir, models_subdir))
         from mlframe.utils.safe_filename import safe_file_stem
@@ -432,26 +389,18 @@ def _disable_xgboost_early_stopping_if_needed(model_type_name, model_obj):
 
 
 def _normalize_multilabel_target(target):
-    """Stack a 1-D object array of per-row label arrays (the polars
-    ``pl.List(pl.Int8)`` -> pandas object roundtrip) into a true 2-D
-    ndarray ``(N, K)``. Returns ``target`` unchanged for any other shape.
+    """Stack a 1-D object array of per-row label arrays (the polars ``pl.List(pl.Int8)`` -> pandas object roundtrip) into a true 2-D ndarray ``(N, K)``. Returns
+    ``target`` unchanged for any other shape.
 
     Performed once per split so every downstream consumer (sklearn
     estimators, MultiOutputClassifier, drift_report, evaluation,
-    metrics, CB Pool, XGB) sees a canonical 2-D multilabel target
-    instead of an object-of-arrays trap. Surfaced 3-way fuzz c0008
-    where sklearn ``check_X_y`` -> ``_object_dtype_isnan(y)`` did
-    ``y != y`` on the cell-array column and raised ``truth value of
-    array ambiguous``.
+    metrics, CB Pool, XGB) sees a canonical 2-D multilabel target instead of an object-of-arrays trap. Surfaced 3-way fuzz c0008 where sklearn ``check_X_y`` ->
+    ``_object_dtype_isnan(y)`` did ``y != y`` on the cell-array column and raised ``truth value of array ambiguous``.
 
     iter636 (perf): ``np.asarray(target.tolist())`` instead of the
-    previous ``np.stack([np.asarray(c) for c in target])`` listcomp.
-    The listcomp crosses the Python<->numpy boundary N times (one
-    ``np.asarray`` per row); ``.tolist()`` is one C-level conversion
-    to a pure Python nested list and ``np.asarray`` then uses numpy's
-    native fast path for nested-list construction. Bench at N=50k,
-    K=2: 90.5ms -> 14.5ms (6.2x). Cell ragged-length / dtype mismatch
-    is still trapped via the try/except guard so semantics match.
+    previous ``np.stack([np.asarray(c) for c in target])`` listcomp. The listcomp crosses the Python<->numpy boundary N times (one ``np.asarray`` per row);
+    ``.tolist()`` is one C-level conversion to a pure Python nested list and ``np.asarray`` then uses numpy's native fast path for nested-list construction. Bench
+    at N=50k, K=2: 90.5ms -> 14.5ms (6.2x). Cell ragged-length / dtype mismatch is still trapped via the try/except guard so semantics match.
     """
     if target is None or not isinstance(target, np.ndarray):
         return target
@@ -510,10 +459,9 @@ def _update_model_name_after_training(model_name, train_df_len, train_details, b
 
 
 def _hgb_supports_external_val(model_obj: Any) -> bool:
-    """True if ``model_obj.fit`` accepts ``X_val``/``y_val`` (sklearn>=1.7's native external-validation-set
-    early stopping for HistGradientBoosting*). Absent on sklearn<1.7 (mlframe's floor on Python 3.9, which
-    caps at sklearn<1.7) -- callers must fall back to HGB's own internal validation_fraction-based ES
-    instead of raising ``TypeError: fit() got an unexpected keyword argument 'X_val'``.
+    """True if ``model_obj.fit`` accepts ``X_val``/``y_val`` (sklearn>=1.7's native external-validation-set early stopping for HistGradientBoosting*). Absent on
+    sklearn<1.7 (mlframe's floor on Python 3.9, which caps at sklearn<1.7) -- callers must fall back to HGB's own internal validation_fraction-based ES instead of
+    raising ``TypeError: fit() got an unexpected keyword argument 'X_val'``.
     """
     fit = getattr(model_obj, "fit", None)
     if fit is None:
@@ -527,11 +475,9 @@ def _hgb_supports_external_val(model_obj: Any) -> bool:
 
 def _assert_nonempty_val(val_df: Any, model_category: str) -> None:
     """Raise ``ValueError`` when the validation frame has zero rows (a 0-row eval_set silently disables early stopping)."""
-    # Defensive non-empty val assertion. A 0-row val silently disables early stopping
-    # (the booster fits to max_iter on a degenerate / empty eval_set). Outlier detection
-    # now raises on val-collapse, but a 0-row val can still reach here from a different
-    # source (aging-limit, sequential split, drift filter). Surface it with an actionable
-    # error from ANY source instead of training without a working ES signal.
+    # Defensive non-empty val assertion. A 0-row val silently disables early stopping (the booster fits to max_iter on a degenerate / empty eval_set). Outlier
+    # detection now raises on val-collapse, but a 0-row val can still reach here from a different source (aging-limit, sequential split, drift filter). Surface it
+    # with an actionable error from ANY source instead of training without a working ES signal.
     if val_df is not None:
         _n_val = val_df.shape[0] if hasattr(val_df, "shape") else len(val_df)
         if _n_val == 0:
@@ -559,8 +505,7 @@ def _setup_eval_set(
 ) -> None:
     """Configure eval_set/validation data for different model types.
 
-    Modifies fit_params in-place to add the appropriate eval_set configuration
-    based on the model type (LightGBM, CatBoost, XGBoost, etc.).
+    Modifies fit_params in-place to add the appropriate eval_set configuration based on the model type (LightGBM, CatBoost, XGBoost, etc.).
 
     Parameters
     ----------
@@ -577,19 +522,15 @@ def _setup_eval_set(
     model_obj : Any, optional
         Model object for XGBoost callback setup.
     model_category : str, optional
-        Short model type name (cb, xgb, lgb, etc.). If provided, used directly
-        instead of deriving from model_type_name for reliable matching.
+        Short model type name (cb, xgb, lgb, etc.). If provided, used directly instead of deriving from model_type_name for reliable matching.
     extra_eval_sets : list of SliceEvalSet, optional
-        Additional per-shard eval-sets to register *after* the full-val eval-set. When provided
-        the booster sees a list ``[full_val, shard_0, ..., shard_K-1]`` and the slice-stable
-        callback can aggregate per-shard metrics positionally. ``None`` keeps the legacy
-        single-val path bit-identical. See ``mlframe.training._slice_helpers.build_slice_eval_sets``.
+        Additional per-shard eval-sets to register *after* the full-val eval-set. When provided the booster sees a list ``[full_val, shard_0, ..., shard_K-1]`` and the
+        slice-stable callback can aggregate per-shard metrics positionally. ``None`` keeps the legacy single-val path bit-identical. See
+        ``mlframe.training._slice_helpers.build_slice_eval_sets``.
     sample_weight_val, base_margin_val, group_ids_val : np.ndarray, optional
-        Per-row attributes for the *full* val. When ``extra_eval_sets`` is given, the function
-        also propagates ``sample_weight_eval_set`` / ``base_margin_eval_set`` / ``eval_qid``
-        (XGB) / ``eval_group`` (LGB) lists in parallel so each registered eval-set has its own
-        aligned arrays; without it they are attached to the single val the same way (see
-        ``_attach_eval_row_attributes``).
+        Per-row attributes for the *full* val. When ``extra_eval_sets`` is given, the function also propagates ``sample_weight_eval_set`` / ``base_margin_eval_set`` /
+        ``eval_qid`` (XGB) / ``eval_group`` (LGB) lists in parallel so each registered eval-set has its own aligned arrays; without it they are attached to the single
+        val the same way (see ``_attach_eval_row_attributes``).
     """
     eval_set_configs = {
         "lgb": ("eval_set", "tuple"),
@@ -616,30 +557,20 @@ def _setup_eval_set(
 
     _assert_nonempty_val(val_df, model_category)
 
-    # Historical 0-row val skip in _setup_eval_set removed
-    # (batch 4). The original empty-val window came from outlier
-    # detection rejecting almost every val row; that's now guarded at
-    # the source in ``core._apply_outlier_detection_global`` (val-side
-    # min_keep floor + class-balance pre-check). If a 0-row val still
-    # arrives here it's an upstream bug -- let CB raise its own
-    # "Labels variable is empty" so the bug surfaces immediately
-    # instead of silently training without early-stopping val.
+    # Historical 0-row val skip in _setup_eval_set removed (batch 4). The original empty-val window came from outlier detection rejecting almost every val row; that's
+    # now guarded at the source in ``core._apply_outlier_detection_global`` (val-side min_keep floor + class-balance pre-check). If a 0-row val still arrives here
+    # it's an upstream bug -- let CB raise its own "Labels variable is empty" so the bug surfaces immediately instead of silently training without early-stopping val.
 
-    # Session 6: when the model is wrapped in MultiOutputClassifier
-    # (multilabel path), eval_set / X_val / y_val keyword args propagate
-    # verbatim to each per-label inner estimator. y_val stays 2-D and crashes
-    # the inner fit ("y should be a 1d array, got an array of shape (n,K)").
-    # Skip the eval_set injection for wrapped models -- inner estimators must
-    # rely on their own internal early-stopping (HGB validation_fraction,
-    # or no early stopping for LGB/XGB/Linear).
+    # Session 6: when the model is wrapped in MultiOutputClassifier (multilabel path), eval_set / X_val / y_val keyword args propagate verbatim to each per-label
+    # inner estimator. y_val stays 2-D and crashes the inner fit ("y should be a 1d array, got an array of shape (n,K)"). Skip the eval_set injection for wrapped
+    # models -- inner estimators must rely on their own internal early-stopping (HGB validation_fraction, or no early stopping for LGB/XGB/Linear).
     if model_type_name in ("MultiOutputClassifier", "MultiOutputRegressor", "ClassifierChain"):
         return
 
     param_name, value_format = eval_set_configs[model_category]
 
-    # Build the eval-set list. Without extra_eval_sets this is the legacy single-tuple/list
-    # exactly as before. With shards we always emit a list-of-tuples so the booster registers
-    # one eval per element; LGB tuple-only path is upgraded to list (LGB accepts both).
+    # Build the eval-set list. Without extra_eval_sets this is the legacy single-tuple/list exactly as before. With shards we always emit a list-of-tuples so the
+    # booster registers one eval per element; LGB tuple-only path is upgraded to list (LGB accepts both).
     use_shards = extra_eval_sets is not None and len(extra_eval_sets) > 0
     if use_shards:
         _register_shard_eval_sets(fit_params, param_name, value_format, val_df, val_target, extra_eval_sets, model_obj)
@@ -665,9 +596,8 @@ def _register_shard_eval_sets(fit_params, param_name, value_format, val_df, val_
     if value_format in ("tuple", "list_of_tuples", "list_of_tuples_values"):
         fit_params[param_name] = eval_list
     elif value_format == "separate":
-        # HGB / NGB only support a single (X_val, y_val) pair. Slice-stable ES is not supported
-        # for these models via the online multi-eval-set path; the caller should route through
-        # ``on_unsupported`` policy (default ``posthoc``). Here we just register the full val.
+        # HGB / NGB only support a single (X_val, y_val) pair. Slice-stable ES is not supported for these models via the online multi-eval-set path; the caller should
+        # route through ``on_unsupported`` policy (default ``posthoc``). Here we just register the full val.
         if _hgb_supports_external_val(model_obj):
             fit_params["X_val"] = val_df
             fit_params["y_val"] = val_target
@@ -716,12 +646,11 @@ def _attach_eval_row_attributes(
 ) -> None:
     """Per-eval-set weights / margins / query groups, under the kwarg each booster actually reads.
 
-    One list entry per registered eval set: the full val first, then each shard. The val weights matter for the single
-    val too: without them a weighted run trained on weighted rows but early-stopped on an UNWEIGHTED val metric, and a
-    ranker's val NDCG treated every val row as one query. The names differ per library - XGBoost
-    ``sample_weight_eval_set`` / ``base_margin_eval_set`` / ``eval_qid`` (rankers only), LightGBM ``eval_sample_weight`` /
-    ``eval_group`` as group SIZES (rankers only), and CatBoost none at all: its weights go on the eval Pool
-    (``cb._cb_eval_weights``). Group kwargs are passed only to an estimator whose fit accepts them.
+    One list entry per registered eval set: the full val first, then each shard. The val weights matter for the single val too: without them a weighted run trained
+    on weighted rows but early-stopped on an UNWEIGHTED val metric, and a ranker's val NDCG treated every val row as one query. The names differ per library -
+    XGBoost ``sample_weight_eval_set`` / ``base_margin_eval_set`` / ``eval_qid`` (rankers only), LightGBM ``eval_sample_weight`` / ``eval_group`` as group SIZES
+    (rankers only), and CatBoost none at all: its weights go on the eval Pool (``cb._cb_eval_weights``). Group kwargs are passed only to an estimator whose fit
+    accepts them.
     """
     if model_category not in ("xgb", "lgb", "cb"):
         return
@@ -744,18 +673,16 @@ def _attach_eval_row_attributes(
 def _groupids_to_sizes(group_ids: Any) -> np.ndarray | None:
     """Convert a per-row qid vector into LGB's per-query group-sizes vector.
 
-    Rows must be already sorted by qid -- the standard ranker contract. Returns ``None``
-    if input is ``None`` (so the caller can leave gaps in the eval_group list).
+    Rows must be already sorted by qid -- the standard ranker contract. Returns ``None`` if input is ``None`` (so the caller can leave gaps in the eval_group list).
     """
     if group_ids is None:
         return None
     arr = np.asarray(group_ids)
     if arr.size == 0:
         return np.empty(0, dtype=np.int64)
-    # Run-length encode consecutive equal qids -- silently WRONG on out-of-order input (a qid
-    # reappearing after a gap gets split into two separate "groups"), so surface a violation of
-    # the documented sorted-by-qid contract instead of letting it silently corrupt eval_group
-    # sizes (which LightGBM would then misinterpret as extra query boundaries).
+    # Run-length encode consecutive equal qids -- silently WRONG on out-of-order input (a qid reappearing after a gap gets split into two separate "groups"), so
+    # surface a violation of the documented sorted-by-qid contract instead of letting it silently corrupt eval_group sizes (which LightGBM would then misinterpret as
+    # extra query boundaries).
     boundaries = np.concatenate([[0], np.flatnonzero(np.diff(arr)) + 1, [arr.size]])
     sizes = np.diff(boundaries).astype(np.int64)
     if boundaries.size - 1 > np.unique(arr).size:
@@ -769,10 +696,9 @@ def _groupids_to_sizes(group_ids: Any) -> np.ndarray | None:
     return sizes
 
 
-# Early-stopping callback setup (dichotomic/partial-fit ES auto-wrap, GPU-CatBoost callback-skip
-# probe, _setup_early_stopping_callback) lives in the sibling module below -- carved out to keep
-# this file under the project's 1000-LOC budget. Re-exported here so existing call sites/imports
-# (``from ._data_helpers import maybe_wrap_for_partial_fit_es``, etc.) are unaffected.
+# Early-stopping callback setup (dichotomic/partial-fit ES auto-wrap, GPU-CatBoost callback-skip probe, _setup_early_stopping_callback) lives in the sibling
+# module below -- carved out to keep this file under the project's 1000-LOC budget. Re-exported here so existing call sites/imports (``from ._data_helpers import
+# maybe_wrap_for_partial_fit_es``, etc.) are unaffected.
 from ._data_helpers_early_stopping import (  # noqa: F401 -- re-export, not a local use
     _NATIVE_ES_CATEGORIES,
     _BUDGET_PARAM_BY_CATEGORY,

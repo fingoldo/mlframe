@@ -1,31 +1,27 @@
 """Anchor-subset sampling primitives for the SHAP-proxy trust guard.
 
-Pure numpy helpers: softmax weighting of unit F-scores, WRSwoR column draws, a Zipf cardinality
-prior, and the stratified anchor-subset sampler. Leaf module - no back-import to the revalidate
-parent, so the loss / refine siblings can depend on it freely.
+Pure numpy helpers: softmax weighting of unit F-scores, WRSwoR column draws, a Zipf cardinality prior, and the stratified anchor-subset sampler. Leaf module -
+no back-import to the revalidate parent, so the loss / refine siblings can depend on it freely.
 """
 
 from __future__ import annotations
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters.shared import crit_np_dtype as _crit_np_dtype
 def _softmax_weights(scores, temperature="auto"):
     """Normalise ``scores`` to a length-N probability vector via softmax with a temperature knob.
 
-    ``scores`` is the proxy/unit-space F-score vector (length n_anchor_columns). -inf sentinels for
-    constant/degenerate columns sink to zero probability. NaN/non-finite entries get the minimum
-    finite score so they remain pickable but at the noise floor (never the high-prior tier).
+    ``scores`` is the proxy/unit-space F-score vector (length n_anchor_columns). -inf sentinels for constant/degenerate columns sink to zero probability.
+    NaN/non-finite entries get the minimum finite score so they remain pickable but at the noise floor (never the high-prior tier).
 
-    ``temperature='auto'`` (default since iter97): set temperature to the std of finite scores so the
-    softmax is scale-invariant. Raw F-statistics span O(1)-O(100+) on real cohorts; a fixed
-    ``temperature=1.0`` then collapses softmax to near-one-hot on the top entry (effective sample size
-    ~1) and the stratified anchor sampler draws essentially identical anchors, killing the trust-guard
-    Spearman signal. Standardising by the score std keeps the softmax entropy bounded regardless of
-    whether the caller passes raw F-scores (std ~40) or log/z-scored values (std ~1). Passing a
-    numeric ``temperature`` restores the legacy fixed-divisor behaviour (used by the unit-test fixture
-    where weights have a calibrated [0,10] range).
+    ``temperature='auto'`` (default since iter97): set temperature to the std of finite scores so the softmax is scale-invariant. Raw F-statistics span O(1)-O(100+)
+    on real cohorts; a fixed ``temperature=1.0`` then collapses softmax to near-one-hot on the top entry (effective sample size ~1) and the stratified anchor
+    sampler draws essentially identical anchors, killing the trust-guard Spearman signal. Standardising by the score std keeps the softmax entropy bounded
+    regardless of whether the caller passes raw F-scores (std ~40) or log/z-scored values (std ~1). Passing a numeric ``temperature`` restores the legacy
+    fixed-divisor behaviour (used by the unit-test fixture where weights have a calibrated [0,10] range).
 
-    Returns a length-N double precision vector that sums to 1; falls back to a uniform vector when every entry
+    Returns a length-N vector in the criterion dtype (float32 by default) that sums to 1; falls back to a uniform vector when every entry
     is non-finite (degenerate input, e.g. all-constant working frame) so callers never crash."""
     s = np.asarray(scores, dtype=_crit_np_dtype()).copy()
     finite = np.isfinite(s)
@@ -35,9 +31,8 @@ def _softmax_weights(scores, temperature="auto"):
     # but never NaN out the normalisation); subtract the max for numerical stability.
     s[~finite] = s[finite].min()
     if isinstance(temperature, str) and temperature == "auto":
-        # Scale-invariant: divide by the std of finite scores (clamped from below so a near-constant
-        # vector doesn't blow up to a one-hot via tiny-number division). With std-normalised input the
-        # softmax entropy is bounded ~ log(n) / e regardless of the raw score magnitude.
+        # Scale-invariant: divide by the std of finite scores (clamped from below so a near-constant vector doesn't blow up to a one-hot via tiny-number division). With
+        # std-normalised input the softmax entropy is bounded ~ log(n) / e regardless of the raw score magnitude.
         std = float(np.std(s[finite]))
         temp = max(1e-3, std)
     else:
@@ -54,12 +49,10 @@ def _softmax_weights(scores, temperature="auto"):
 def _weighted_choice_no_replace(rng, n, k, probs):
     """Sample ``k`` distinct indices from ``range(n)`` without replacement, weighted by ``probs``.
 
-    Uses the Efraimidis-Spirakis exponential-key reservoir trick: key_i = -log(U_i)/p_i, take the k
-    smallest. O(n) per call, correct under WRSwoR weights (numpy's ``rng.choice(..., replace=False)``
-    with ``p=`` already implements this, but we wrap to handle zero-weight rows + degenerate cases
-    without raising)."""
+    Uses the Efraimidis-Spirakis exponential-key reservoir trick: key_i = -log(U_i)/p_i, take the k smallest. O(n) per call, correct under WRSwoR weights (numpy's
+    ``rng.choice(..., replace=False)`` with ``p=`` already implements this, but we wrap to handle zero-weight rows + degenerate cases without raising)."""
     probs = np.asarray(probs, dtype=_crit_np_dtype())
-    if probs.sum() <= 0 or not np.all(np.isfinite(probs)):
+    if probs.sum() <= 0 or not all_finite(probs):
         return rng.choice(n, size=k, replace=False)
     # Mass might be concentrated on < k entries; expand zero-weight rows to a tiny epsilon so the
     # sampler can still draw k distinct picks (the leakage is bounded by ``eps * (n-nnz)``).
@@ -75,14 +68,12 @@ def _zipf_card_probs(min_card, max_card, alpha):
     """Build a length-(max_card-min_card+1) probability vector ``p(k) ∝ k^(-alpha)`` over the closed
     range ``[min_card, max_card]``. Used by the Zipf cardinality prior in ``_sample_anchor_subsets``.
 
-    Pulled out as a small helper so unit tests can inspect the prior directly (mean k under Zipf is a
-    cheap structural assertion of "small-k-heavy"). ``alpha`` is clamped to ``>=0``; ``alpha=0`` is
-    mathematically uniform in ``k`` (every entry equals ``1/range``). Returns a double precision vector that
-    sums to 1; never NaN/zero for ``min_card>=1`` (we never raise ``0**alpha``)."""
+    Pulled out as a small helper so unit tests can inspect the prior directly (mean k under Zipf is a cheap structural assertion of "small-k-heavy"). ``alpha`` is
+    clamped to ``>=0``; ``alpha=0`` is mathematically uniform in ``k`` (every entry equals ``1/range``). Returns a vector in the criterion dtype (float32 by
+    default) that sums to 1; never NaN/zero for ``min_card>=1`` (we never raise ``0**alpha``)."""
     alpha = max(0.0, float(alpha))
     ks = np.arange(int(min_card), int(max_card) + 1, dtype=_crit_np_dtype())
-    # ``ks`` starts at ``min_card`` which the calling sampler clamps to ``>=1`` (semantics preserved),
-    # so ``ks ** -alpha`` is finite for every entry.
+    # ``ks`` starts at ``min_card`` which the calling sampler clamps to ``>=1`` (semantics preserved), so ``ks ** -alpha`` is finite for every entry.
     w = ks ** (-alpha) if alpha > 0 else np.ones_like(ks)
     total = w.sum()
     if not np.isfinite(total) or total <= 0:
@@ -99,38 +90,28 @@ def _sample_anchor_subsets(
     ``cardinality_dist`` controls how each anchor's column count ``k`` is drawn over
     ``[min_card, max_card]``:
 
-      - ``'uniform'`` (default; pre-iter15 behaviour): each ``k`` is drawn uniformly in
-        ``[min_card, max_card]``. Matches the legacy sampler bit-for-bit with identical ``rng`` state.
-        Default after the iter15 honest-negative bench (see below): on the iter14 width=6000 regime
-        (two_stage prefilter -> 400-col cohort) the Zipf prior consistently REGRESSED Spearman across
-        ``alpha`` in {0.25, 0.5, 1.0}, monotonically with alpha (alpha=1.0: -0.183; alpha=0.5: -0.023;
-        alpha=0.25: -0.013). Hypothesis was that small-k anchors give honest models a wider loss range
-        to rank, but at the iter14 regime the post-prefilter cohort already concentrates informatives;
-        small-k samples land in the "all-noise or all-signal" extremes where the proxy and honest
-        agree TRIVIALLY (no nuance for Spearman to rank), while large-k samples land in the
-        interesting informative-mix-vs-noise-mix middle where the proxy is actually being asked to
-        rank. Recall@k DID improve under Zipf (1.0 vs 0.833) and recovery was preserved (10/12 across
-        all alphas) - so the prior may pay in other regimes (e.g. callers with low-redundancy data or
+      - ``'uniform'`` (default; pre-iter15 behaviour): each ``k`` is drawn uniformly in ``[min_card, max_card]``. Matches the legacy sampler bit-for-bit with
+        identical ``rng`` state. Default after the iter15 honest-negative bench (see below): on the iter14 width=6000 regime (two_stage prefilter -> 400-col cohort) the
+        Zipf prior consistently REGRESSED Spearman across ``alpha`` in {0.25, 0.5, 1.0}, monotonically with alpha (alpha=1.0: -0.183; alpha=0.5: -0.023; alpha=0.25:
+        -0.013). Hypothesis was that small-k anchors give honest models a wider loss range to rank, but at the iter14 regime the post-prefilter cohort already
+        concentrates informatives; small-k samples land in the "all-noise or all-signal" extremes where the proxy and honest agree TRIVIALLY (no nuance for Spearman to
+        rank), while large-k samples land in the interesting informative-mix-vs-noise-mix middle where the proxy is actually being asked to rank. Recall@k DID improve
+        under Zipf (1.0 vs 0.833) and recovery was preserved (10/12 across all alphas) - so the prior may pay in other regimes (e.g. callers with low-redundancy data or
         no prefilter). Kept as an opt-in knob for that use case.
-      - ``'zipf'`` (opt-in; iter15): ``P(k) ∝ k^(-zipf_alpha)``. Small-k anchors are FAR more common
-        (k=1..~10 dominate). ``zipf_alpha=1.0`` is the canonical 1/k Zipf; ``alpha=0`` degenerates to
-        uniform-k. Lever is exposed but defaulted OFF after the iter15 honest-negative finding above.
+      - ``'zipf'`` (opt-in; iter15): ``P(k) ∝ k^(-zipf_alpha)``. Small-k anchors are FAR more common (k=1..~10 dominate). ``zipf_alpha=1.0`` is the canonical 1/k
+        Zipf; ``alpha=0`` degenerates to uniform-k. Lever is exposed but defaulted OFF after the iter15 honest-negative finding above.
 
     The column-content sampler is independent of ``cardinality_dist``:
 
-      Default column draw (``weights is None``): ``k`` columns chosen uniformly at random without
-      replacement.
+      Default column draw (``weights is None``): ``k`` columns chosen uniformly at random without replacement.
 
-      Weighted mode (``weights`` supplied, length ``n_features``): ``k`` columns split between a
-      quality-weighted core (``1 - uniform_tail_frac`` of ``k``) drawn by softmax(weights) without
-      replacement, and a uniform tail (``uniform_tail_frac`` of ``k``) drawn uniformly from the
-      remaining columns. The uniform tail keeps coverage of tail-of-distribution cases the F-score
-      under-represents (e.g. pure-interaction informatives with weak marginals). ``uniform_tail_frac``
-      = 0 -> pure-weighted, 1.0 -> uniform column draw (cardinality prior still applies).
+      Weighted mode (``weights`` supplied, length ``n_features``): ``k`` columns split between a quality-weighted core (``1 - uniform_tail_frac`` of ``k``) drawn by
+      softmax(weights) without replacement, and a uniform tail (``uniform_tail_frac`` of ``k``) drawn uniformly from the remaining columns. The uniform tail keeps
+      coverage of tail-of-distribution cases the F-score under-represents (e.g. pure-interaction informatives with weak marginals). ``uniform_tail_frac`` = 0 ->
+      pure-weighted, 1.0 -> uniform column draw (cardinality prior still applies).
 
-    Weighted columns whose F-score is -inf (constants) or non-finite get the noise-floor probability
-    via ``_softmax_weights`` so they're never the high-prior tier but stay technically reachable
-    through the uniform tail."""
+    Weighted columns whose F-score is -inf (constants) or non-finite get the noise-floor probability via ``_softmax_weights`` so they're never the high-prior tier
+    but stay technically reachable through the uniform tail."""
     max_card = n_features if max_card is None else min(max_card, n_features)
     use_weights = weights is not None
     if use_weights:
@@ -140,10 +121,9 @@ def _sample_anchor_subsets(
             use_weights = False
     if use_weights:
         probs_all = _softmax_weights(weights)
-    # Cardinality prior: pre-build the Zipf probs once (cheap, length max_card-min_card+1) so the per-
-    # anchor draw is a single ``rng.choice`` rather than rebuilding weights inside the loop. Uniform
-    # mode keeps the legacy ``rng.integers`` call so the bit-for-bit guarantee versus pre-iter15
-    # behaviour is preserved (same RNG state -> same anchor list).
+    # Cardinality prior: pre-build the Zipf probs once (cheap, length max_card-min_card+1) so the per-anchor draw is a single ``rng.choice`` rather than rebuilding
+    # weights inside the loop. Uniform mode keeps the legacy ``rng.integers`` call so the bit-for-bit guarantee versus pre-iter15 behaviour is preserved (same RNG
+    # state -> same anchor list).
     card_mode = str(cardinality_dist).lower()
     if card_mode not in ("zipf", "uniform"):
         raise ValueError(f"_sample_anchor_subsets: cardinality_dist must be 'zipf' or 'uniform', got {cardinality_dist!r}")

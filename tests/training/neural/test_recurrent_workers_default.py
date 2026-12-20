@@ -1,11 +1,9 @@
 """F-71 (2026-05-31): RecurrentConfig.num_workers default is OS-aware.
 
 Windows: 0 (spawn semantics expensive).
-Linux / macOS: 2 (fork is cheap; F-46/F-51/F-52 make per-worker cost
-amortize well).
+Linux / macOS: 2 (fork is cheap; F-46/F-51/F-52 make per-worker cost amortize well).
 
-The default is exposed via a ``field(default_factory=...)`` so a user
-can still override via RecurrentConfig(num_workers=...).
+The default is exposed via a ``field(default_factory=...)`` so a user can still override via RecurrentConfig(num_workers=...).
 """
 
 from __future__ import annotations
@@ -30,8 +28,7 @@ def test_default_num_workers_helper_is_os_aware():
 
 
 def test_recurrent_config_num_workers_default_matches_os_helper():
-    """The dataclass field MUST consult the OS-aware factory at every
-    instantiation (not a class-level cached 0)."""
+    """The dataclass field MUST consult the OS-aware factory at every instantiation (not a class-level cached 0)."""
     cfg = RecurrentConfig()
     expected = 0 if os.name == "nt" else 2
     assert cfg.num_workers == expected
@@ -44,15 +41,13 @@ def test_recurrent_config_num_workers_explicit_override_preserved():
 
 
 def test_recurrent_config_two_instances_get_independent_defaults():
-    """Sanity that the default_factory is called per-instance, not
-    once at class-creation time (catches the common dataclass mutable-
-    default pitfall the OS-helper alternative could re-introduce)."""
+    """Sanity that the default_factory is called per-instance, not once at class-creation time (catches the common dataclass mutable-default pitfall the OS-helper
+    alternative could re-introduce)."""
     cfg_a = RecurrentConfig()
     cfg_b = RecurrentConfig()
     # Same OS in this process, so same default value:
     assert cfg_a.num_workers == cfg_b.num_workers
-    # But each was independently evaluated -- mutate one's num_workers
-    # and verify the other's is untouched.
+    # But each was independently evaluated -- mutate one's num_workers and verify the other's is untouched.
     cfg_a.num_workers = 999
     assert cfg_b.num_workers != 999
 
@@ -61,9 +56,8 @@ def test_recurrent_config_two_instances_get_independent_defaults():
 
 
 def test_mlp_dataloader_num_workers_os_aware_default():
-    """F-71b: When the user doesn't pass num_workers in dataloader_params,
-    _create_dataloader fills it in with 0 on Windows / 2 on Linux+macOS.
-    Mirrors F-71's RecurrentConfig behaviour for the MLP path."""
+    """F-71b: When the user doesn't pass num_workers in dataloader_params, _create_dataloader fills it in with 0 on Windows / 2 on Linux+macOS. Mirrors F-71's
+    RecurrentConfig behaviour for the MLP path."""
     import numpy as np
     import torch
     from mlframe.training.neural.data import TorchDataModule
@@ -117,9 +111,8 @@ def test_recurrent_config_pin_memory_explicit_override_preserved():
 
 
 def test_recurrent_wrapper_pin_memory_false_overrides_cuda_available(monkeypatch):
-    """A RecurrentConfig(pin_memory=False) must reach the DataLoader as pin_memory=False even
-    when torch.cuda.is_available() reports True -- GPU auto-detection can't distinguish a healthy
-    pinned-memory path from one that crashes at CUDAEvent/CachingHostAllocator teardown."""
+    """A RecurrentConfig(pin_memory=False) must reach the DataLoader as pin_memory=False even when torch.cuda.is_available() reports True -- GPU auto-detection can't
+    distinguish a healthy pinned-memory path from one that crashes at CUDAEvent/CachingHostAllocator teardown."""
     import numpy as np
     import torch
     from mlframe.training.neural._recurrent_data import RecurrentDataset
@@ -155,8 +148,7 @@ def test_recurrent_wrapper_pin_memory_defaults_to_cuda_available(monkeypatch):
 
 
 def test_recurrent_wrapper_env_var_pin_memory_wins_over_cuda_available(monkeypatch):
-    """MLFRAME_MLP_PIN_MEMORY=0 must win over torch.cuda.is_available()=True when the config
-    itself doesn't set pin_memory (None -- auto-detect)."""
+    """MLFRAME_MLP_PIN_MEMORY=0 must win over torch.cuda.is_available()=True when the config itself doesn't set pin_memory (None -- auto-detect)."""
     import numpy as np
     import torch
     from mlframe.training.neural._recurrent_data import RecurrentDataset

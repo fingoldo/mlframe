@@ -1,12 +1,10 @@
 """transform() must not deep-copy the whole caller frame to replay recipes (mrmr_audit_2026-09-14 PERIPHERY-2).
 
-The replay loop needs a private frame it can append engineered columns onto; it used to take that ownership
-by deep-copying ALL of X on every call. Frames here reach 100+ GB and the loop only ever reads single named
-columns, so columns no recipe can name were copied for nothing.
+The replay loop needs a private frame it can append engineered columns onto; it used to take that ownership by deep-copying ALL of X on every call. Frames here
+reach 100+ GB and the loop only ever reads single named columns, so columns no recipe can name were copied for nothing.
 
-``copy(deep=False)`` is deliberately NOT the fix -- this repo has already shipped a bug where a shallow copy
-shared the source BlockManager and a later setitem promoted the shared block, leaking the new column back
-onto the caller's frame. So the ownership guarantee is pinned here too, not just the narrowing.
+``copy(deep=False)`` is deliberately NOT the fix -- this repo has already shipped a bug where a shallow copy shared the source BlockManager and a later setitem
+promoted the shared block, leaking the new column back onto the caller's frame. So the ownership guarantee is pinned here too, not just the narrowing.
 """
 
 import numpy as np

@@ -1,14 +1,12 @@
 """iter94 A/B: ``_mi_from_binned_pair`` strided-column hot loop in composite-discovery screening.
 
-The screening per-feature MI loop (``_mi_per_feature_prebinned``) calls ``_mi_from_binned_pair``
-once per feature column with ``feature_binned[:, j]`` -- a STRIDED slice of a C-contiguous (n, F)
-int16 prebin matrix. At HEAD the wrapper ran ``np.ascontiguousarray`` on BOTH inputs, forcing a
-full O(n) copy of every strided column on each of the ~2.4k hot-loop calls (profiled 0.244s tottime
-/ 2406 calls at 1M, cumtime ~= tottime so the cost is the wrapper-local copies, not the njit kernel).
+The screening per-feature MI loop (``_mi_per_feature_prebinned``) calls ``_mi_from_binned_pair`` once per feature column with ``feature_binned[:, j]`` -- a
+STRIDED slice of a C-contiguous (n, F) int16 prebin matrix. At HEAD the wrapper ran ``np.ascontiguousarray`` on BOTH inputs, forcing a full O(n) copy of every
+strided column on each of the ~2.4k hot-loop calls (profiled 0.244s tottime / 2406 calls at 1M, cumtime ~= tottime so the cost is the wrapper-local copies, not
+the njit kernel).
 
-The njit kernel indexes element-by-element (``int(x_idx[i])``), so it consumes a strided slice / any
-integer dtype directly; the copies were pure waste. This bench measures the per-column MI loop OLD
-(2x ascontiguousarray) vs NEW (pass-through), bit-identity included.
+The njit kernel indexes element-by-element (``int(x_idx[i])``), so it consumes a strided slice / any integer dtype directly; the copies were pure waste. This
+bench measures the per-column MI loop OLD (2x ascontiguousarray) vs NEW (pass-through), bit-identity included.
 
 Run:
     MLFRAME_SKIP_NUMBA_PREWARM=1 CUDA_VISIBLE_DEVICES="" NUMBA_DISABLE_CUDA=1 \

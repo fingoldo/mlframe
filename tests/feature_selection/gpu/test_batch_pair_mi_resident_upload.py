@@ -1,8 +1,7 @@
-"""RESIDENT UPLOAD (2026-07-12): ``batch_pair_mi_cuda``/``batch_pair_mi_cupy`` must upload the
-fit-constant ``factors_data``/``classes_y``/``freqs_y``/``nbins`` ONCE across repeated calls with the
-SAME content (successive pair-chunks of one greedy round), instead of a fresh ``to_device``/``cp.asarray``
-every call. Proves the ``resident_operand`` adoption fix in ``_batch_pair_mi_cuda_kernels.py`` /
-``batch_pair_mi_gpu.py`` engages and stays bit-identical to the pre-fix raw-upload path.
+"""RESIDENT UPLOAD (2026-07-12): ``batch_pair_mi_cuda``/``batch_pair_mi_cupy`` must upload the fit-constant ``factors_data``/``classes_y``/``freqs_y``/``nbins``
+ONCE across repeated calls with the SAME content (successive pair-chunks of one greedy round), instead of a fresh ``to_device``/``cp.asarray`` every call.
+Proves the ``resident_operand`` adoption fix in ``_batch_pair_mi_cuda_kernels.py`` / ``batch_pair_mi_gpu.py`` engages and stays bit-identical to the pre-fix
+raw-upload path.
 """
 
 from __future__ import annotations

@@ -207,8 +207,7 @@ def test_pr_curve_decimates_but_metrics_on_full_n():
 
 
 def test_pr_curve_dummy_baseline_is_analytic_prevalence():
-    # The constant-prediction PR baseline AP equals the positive-class prevalence; the legend
-    # reports it as the second '/' term in 'PR AUC=%.2f/%.2fR'.
+    # The constant-prediction PR baseline AP equals the positive-class prevalence; the legend reports it as the second '/' term in 'PR AUC=%.2f/%.2fR'.
     """Pr curve dummy baseline is analytic prevalence."""
     n = 40_000
     rng = np.random.default_rng(9)
@@ -352,10 +351,9 @@ def test_compute_ml_perf_by_time_fast_path_used_for_day_divisor_freq():
     DAY_NS = 86_400_000_000_000
 
     def floorable(freq):
-        """Mirrors compute_ml_perf_by_time's own floorable test: `.nanos` raises for genuinely
-        non-fixed offsets in both pandas 2.x and 3.x, which is the actual fixed-duration signal --
-        NOT isinstance(Tick), which pandas>=3 stopped applying to Day (PDEP-14-adjacent offset
-        refactor) even though Day.nanos still works identically."""
+        """Mirrors compute_ml_perf_by_time's own floorable test: `.nanos` raises for genuinely non-fixed offsets in both pandas 2.x and 3.x, which is the actual
+        fixed-duration signal -- NOT isinstance(Tick), which pandas>=3 stopped applying to Day (PDEP-14-adjacent offset refactor) even though Day.nanos still works
+        identically."""
         off = to_offset(_normalize_pandas_offset_alias(freq))
         try:
             nanos = off.nanos

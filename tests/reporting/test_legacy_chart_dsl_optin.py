@@ -5,14 +5,12 @@
 - ``mlframe.training.targets.target_temporal_audit.plot_target_over_time``
 
 Each function gained ``plot_outputs`` + ``base_path`` kwargs in 2026-05-08:
-when set, the function delegates to the shared spec pipeline
-(``build_*_spec`` + ``render_and_save``); when unset, the legacy
-matplotlib code path runs unchanged.
+when set, the function delegates to the shared spec pipeline (``build_*_spec`` + ``render_and_save``); when unset, the legacy matplotlib code path runs
+unchanged.
 
 Tests assert:
 1. Default (no opt-in kwargs) -- legacy path still works (smoke).
-2. Opt-in (``plot_outputs="matplotlib[png]"``) -- file emitted at expected
-   path, both backends optionally exercised.
+2. Opt-in (``plot_outputs="matplotlib[png]"``) -- file emitted at expected path, both backends optionally exercised.
 3. Plotly backend works (``plot_outputs="plotly[html]"``).
 4. Multi-backend DSL (``"matplotlib[png] + plotly[html]"``) emits both.
 """
@@ -33,8 +31,7 @@ import pytest
 def _saved(tmp_path, name: str):
     """Path of a chart written through the DSL, under either output layout.
 
-    Charts land in a per-format subfolder by default (``png/dsl.png``); these tests care that the file was
-    written and how big it is, not which layout the run used.
+    Charts land in a per-format subfolder by default (``png/dsl.png``); these tests care that the file was written and how big it is, not which layout the run used.
     """
     import os as _os
 
@@ -171,8 +168,7 @@ class TestPlotResidualDiagnostics:
         plt.close(fig)
 
     def test_dsl_optin_matplotlib(self, reg_inputs, tmp_path):
-        """The default report (panels_template left unset) now writes THREE files -- perfplot /
-        residuals / res_dist_and_acf -- instead of one combined "resid.png"."""
+        """The default report (panels_template left unset) now writes THREE files -- perfplot / residuals / res_dist_and_acf -- instead of one combined "resid.png"."""
         from mlframe.training.targets.regression_residual_audit import plot_residual_diagnostics
 
         y, yp = reg_inputs
@@ -195,8 +191,7 @@ class TestPlotResidualDiagnostics:
             assert os.path.exists(_path), f"missing {_name}"
             assert os.path.getsize(_path) > 5000
             _written.append(_path)
-        # Unconditional (not just per-iteration) check that all three files actually appeared, not just
-        # that SOME did before an early exit hid a missing one.
+        # Unconditional (not just per-iteration) check that all three files actually appeared, not just that SOME did before an early exit hid a missing one.
         assert len(_written) == 3
 
     def test_dsl_optin_matplotlib_legacy_template_writes_one_file(self, reg_inputs, tmp_path):

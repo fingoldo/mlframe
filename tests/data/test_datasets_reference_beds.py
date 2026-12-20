@@ -1,8 +1,7 @@
 """The published reference beds, the nonlinear terms they need, and the calibration bug they exposed.
 
-These beds are the only ones in the suite whose structure was not chosen by the author of one of the arms
-being judged, which is the entire reason for having them. That makes their FIDELITY the thing to test: a
-Friedman-1 that quietly became something else is worse than no reference bed at all, because it still
+These beds are the only ones in the suite whose structure was not chosen by the author of one of the arms being judged, which is the entire reason for having
+them. That makes their FIDELITY the thing to test: a Friedman-1 that quietly became something else is worse than no reference bed at all, because it still
 carries the name.
 """
 
@@ -94,11 +93,9 @@ def test_basis_term_names_an_unknown_column_loudly() -> None:
 def test_reference_bed_reaches_the_ceiling_it_declares(name: str) -> None:
     """A bed whose achievable AUC does not match its spec is not the difficulty anybody declared.
 
-    Regression test for a real defect. The calibrator abandoned the bisection whenever either bracket end
-    produced a non-finite AUC -- which every published bed does at the wide end, because their coefficients
-    are stated in the units of their own inputs and drive the logistic to saturation. It then returned the
-    unit scale without raising: Friedman-1 shipped at an achievable AUC of 0.966 against a declared 0.85,
-    and only the calibration record said so.
+    Regression test for a real defect. The calibrator abandoned the bisection whenever either bracket end produced a non-finite AUC -- which every published bed
+    does at the wide end, because their coefficients are stated in the units of their own inputs and drive the logistic to saturation. It then returned the unit
+    scale without raising: Friedman-1 shipped at an achievable AUC of 0.966 against a declared 0.85, and only the calibration record said so.
     """
     generated = generate(scenario_registry.get(name).build(seed=0))
     requested = generated.calibration["requested"]
@@ -171,7 +168,7 @@ def test_friedman3_signal_is_the_ratio_and_the_same_four_columns() -> None:
 
     assert sorted({edge.source for edge in spec.edges}) == ["x0", "x1", "x2", "x3"]
     kinds = [term.kind for term in spec.targets[0].link.basis_terms]
-    assert kinds == ["ratio"]
+    assert kinds == ["friedman_phase"]
 
 
 def test_weston_guyon_weights_every_informative_column_equally() -> None:

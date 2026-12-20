@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 import polars as pl
 import torch
@@ -10,16 +11,13 @@ import torch
 def _make_binary_focal_loss(gamma: float, alpha: float):
     """Build a callable focal-loss for binary classification.
 
-    Uses torchvision.ops.sigmoid_focal_loss when available (one fused
-    kernel, well-tested). Falls back to a pure-PyTorch implementation
-    otherwise (torchvision is optional). Both paths accept the standard
+    Uses torchvision.ops.sigmoid_focal_loss when available (one fused kernel, well-tested). Falls back to a pure-PyTorch implementation otherwise (torchvision is
+    optional). Both paths accept the standard
     ``(predictions, targets, reduction='mean'|'sum'|'none')`` signature
-    so they compose with the estimator's _compute_weighted_loss /
-    _loss_unreduced shape handling.
+    so they compose with the estimator's _compute_weighted_loss / _loss_unreduced shape handling.
 
-    Lin et al. 2017 (RetinaNet): FL(p_t) = -alpha * (1 - p_t)^gamma * log(p_t).
-    Default alpha=0.25 weights the minority class (class 1) higher;
-    gamma=2.0 is the original paper's recommended starting point.
+    Lin et al. 2017 (RetinaNet): FL(p_t) = -alpha * (1 - p_t)^gamma * log(p_t). Default alpha=0.25 weights the minority class (class 1) higher; gamma=2.0 is the
+    original paper's recommended starting point.
     """
     try:
         from torchvision.ops import sigmoid_focal_loss as _tv_focal
@@ -29,13 +27,11 @@ def _make_binary_focal_loss(gamma: float, alpha: float):
 
     def _focal(input, target, reduction: str = "mean"):  # noqa: A002 -- matches torch.nn.functional loss-fn convention (input, target)
         """Compute the focal loss between ``input`` logits and ``target`` labels, dispatching to ``torchvision``'s fused kernel when available and otherwise a pure-PyTorch fallback; both honor the ``mean``/``sum``/``none`` reduction contract."""
-        # The estimator passes labels as float for the BCE-replacement
-        # path (labels_dtype was set to float32). Cast defensively in case
-        # a custom carrier slips a Long through.
+        # The estimator passes labels as float for the BCE-replacement path (labels_dtype was set to float32). Cast defensively in case a custom carrier slips a Long
+        # through.
         if target.dtype != input.dtype:
             target = target.to(input.dtype)
-        # Shape alignment: squeeze either side's (N, 1) -> (N,) so the
-        # focal kernel sees matching ranks (BCE-shaped path).
+        # Shape alignment: squeeze either side's (N, 1) -> (N,) so the focal kernel sees matching ranks (BCE-shaped path).
         if input.dim() == 2 and input.shape[-1] == 1 and target.dim() == 1:
             input = input.squeeze(-1)  # noqa: A001
         elif target.dim() == 2 and target.shape[-1] == 1 and input.dim() == 1:
@@ -62,13 +58,11 @@ def _make_binary_focal_loss(gamma: float, alpha: float):
 
 
 def _validate_no_nan_inf(arg_name: str, data, allow_object_dtype: bool = False) -> None:
-    """Reject NaN / inf in features or labels at fit() entry with a clear,
-    actionable error. Pre-fix NaN propagated silently through the network
-    producing all-NaN predictions.
+    """Reject NaN / inf in features or labels at fit() entry with a clear, actionable error. Pre-fix NaN propagated silently through the network producing all-NaN
+    predictions.
 
-    ``allow_object_dtype=True`` short-circuits the check for object-dtype
-    targets (string / Python labels), which the LabelEncoder block will
-    reject downstream with its own message if invalid.
+    ``allow_object_dtype=True`` short-circuits the check for object-dtype targets (string / Python labels), which the LabelEncoder block will reject downstream with
+    its own message if invalid.
     """
     if data is None:
         return
@@ -85,9 +79,8 @@ def _validate_no_nan_inf(arg_name: str, data, allow_object_dtype: bool = False) 
         arr = data.detach().cpu().numpy()
     else:
         arr = np.asarray(data)
-    # Skip the finite-check on non-numeric dtypes; np.isnan raises on
-    # object/str arrays. LabelEncoder will reject string labels for
-    # regressors downstream; this guard is for numeric data only.
+    # Skip the finite-check on non-numeric dtypes; np.isnan raises on object/str arrays. LabelEncoder will reject string labels for regressors downstream; this guard
+    # is for numeric data only.
     if arr.dtype.kind not in ("f", "i", "u", "b"):
         if allow_object_dtype:
             return
@@ -98,7 +91,7 @@ def _validate_no_nan_inf(arg_name: str, data, allow_object_dtype: bool = False) 
         )
     if arr.dtype.kind == "f":
         # Only float arrays can carry NaN / inf; int / bool arrays can't.
-        if not np.isfinite(arr).all():
+        if not all_finite(arr):
             n_nan = int(np.isnan(arr).sum())
             n_inf = int(np.isinf(arr).sum())
             raise ValueError(

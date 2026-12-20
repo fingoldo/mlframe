@@ -4,21 +4,16 @@ step in ``_greedy_expand_one_seed``, instead of re-scanning ALL parent columns
 
 WHY
 ---
-For a given expansion order, ``parent_set``/``parent_classes``/``parent_nclasses``
-are fixed for the WHOLE ``for k in candidate_pool`` sweep -- only the single
+For a given expansion order, ``parent_set``/``parent_classes``/``parent_nclasses`` are fixed for the WHOLE ``for k in candidate_pool`` sweep -- only the single
 BEST candidate gets accepted, and only AFTER the sweep finishes. The OLD code
 still called ``merge_vars`` on the full re-sorted ``parent_set | {k}`` tuple
-for every candidate, re-deriving the parent's contribution from raw columns
-each time even though ``parent_classes``/``parent_nclasses`` were already
-sitting in scope, loop-invariant.
+for every candidate, re-deriving the parent's contribution from raw columns each time even though ``parent_classes``/``parent_nclasses`` were already sitting in
+scope, loop-invariant.
 
-Same order-sensitivity caveat as the coordinate-ascent sibling fix
-(``bench_kway_coord_ascent_frozen_prefix.py``): ``merge_vars``'s dense
-renumbering depends on merge ORDER, so the candidate must be spliced into its
-correct SORTED position (via incremental prefix states) rather than simply
-appended after the parent -- verified bit-identical end-to-end below (unlike
-the coordinate-ascent case, ``parent_set`` never mutates mid-sweep here, so
-no "stale cache after mid-sweep accept" hazard applies).
+Same order-sensitivity caveat as the coordinate-ascent sibling fix (``bench_kway_coord_ascent_frozen_prefix.py``): ``merge_vars``'s dense renumbering depends on
+merge ORDER, so the candidate must be spliced into its correct SORTED position (via incremental prefix states) rather than simply appended after the parent --
+verified bit-identical end-to-end below (unlike the coordinate-ascent case, ``parent_set`` never mutates mid-sweep here, so no "stale cache after mid-sweep
+accept" hazard applies).
 
 Run:
   CUDA_VISIBLE_DEVICES="" python -m mlframe.feature_selection.filters._benchmarks.bench_greedy_expand_seed_frozen_prefix

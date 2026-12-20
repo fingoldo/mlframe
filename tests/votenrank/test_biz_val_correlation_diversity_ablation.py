@@ -1,10 +1,9 @@
 """biz_value test for ``votenrank.correlation_diversity_ablation.diversity_ablation_report``.
 
-The win (1st_mechanisms-of-action-moa-prediction.md): a low-correlation, lower-individual-accuracy model
-(different architecture, different feature view) can genuinely improve a blend despite ranking below the
-top models on individual score -- a naive "keep only the top-K by individual score" filter would wrongly
-drop it. This test constructs exactly that scenario: two highly-correlated strong models (near-duplicates of
-each other) plus one weaker-individually but genuinely-diverse model, and confirms the ablation report both
+The win (1st_mechanisms-of-action-moa-prediction.md): a low-correlation, lower-individual-accuracy model (different architecture, different feature view) can
+genuinely improve a blend despite ranking below the top models on individual score -- a naive "keep only the top-K by individual score" filter would wrongly
+drop it. This test constructs exactly that scenario: two highly-correlated strong models (near-duplicates of each other) plus one weaker-individually but
+genuinely-diverse model, and confirms the ablation report both
 (a) flags the diverse model as low-correlation-but-lower-accuracy and (b) measures a REAL blend improvement
 from including it.
 """
@@ -28,15 +27,13 @@ def _make_diverse_ensemble_dataset(n: int, seed: int):
     x_diverse = rng.normal(size=n)
     y_true = 2.0 * x_shared + 1.0 * x_diverse
 
-    # Two strong, near-duplicate models: both see x_shared well, both miss the x_diverse component -- highly
-    # correlated with each other (same errors), individually strong-looking on a metric that undersells the
-    # blind spot they share.
+    # Two strong, near-duplicate models: both see x_shared well, both miss the x_diverse component -- highly correlated with each other (same errors), individually
+    # strong-looking on a metric that undersells the blind spot they share.
     model_a = 2.0 * x_shared + 0.1 * rng.standard_normal(n)
     model_b = 2.0 * x_shared + 0.1 * rng.standard_normal(n)
 
-    # A genuinely diverse model: WORSE individually (barely sees x_shared, more noise overall) but captures
-    # the x_diverse component the other two entirely miss -- low correlation with A/B by construction, and a
-    # real blend contribution despite ranking last on individual RMSE.
+    # A genuinely diverse model: WORSE individually (barely sees x_shared, more noise overall) but captures the x_diverse component the other two entirely miss -- low
+    # correlation with A/B by construction, and a real blend contribution despite ranking last on individual RMSE.
     model_c = 0.3 * x_shared + 1.0 * x_diverse + 1.2 * rng.standard_normal(n)
 
     return y_true, {"model_a": model_a, "model_b": model_b, "model_c": model_c}
@@ -78,12 +75,10 @@ def test_diversity_ablation_single_model_returns_empty():
 
 
 def _make_redundant_trio_dataset(n: int, seed: int):
-    """Three candidates each pairwise-diverse from ``best`` (and from each other, below the correlation
-    threshold), but jointly redundant: ``c3`` is built as a near-recombination of ``c1``'s and ``c2``'s own
-    realized values, so it captures no directional information beyond what ``c1``+``c2`` (or ``c3`` alone)
-    already spans. A naive strategy that includes every pairwise-flagged candidate would add all three; the
-    genuinely-informative blend only needs ONE of them (whichever the greedy search finds captures the joint
-    signal best) on top of ``best``.
+    """Three candidates each pairwise-diverse from ``best`` (and from each other, below the correlation threshold), but jointly redundant: ``c3`` is built as a
+    near-recombination of ``c1``'s and ``c2``'s own realized values, so it captures no directional information beyond what ``c1``+``c2`` (or ``c3`` alone) already
+    spans. A naive strategy that includes every pairwise-flagged candidate would add all three; the genuinely-informative blend only needs ONE of them (whichever
+    the greedy search finds captures the joint signal best) on top of ``best``.
     """
     rng = np.random.default_rng(seed)
     shared = rng.normal(size=n)
@@ -133,8 +128,7 @@ def test_biz_val_diversity_ablation_greedy_search_avoids_redundant_trio():
     naive_all_loss = _blend_rmse(["best", "c1", "c2", "c3"])  # naive: include every pairwise-flagged candidate
     greedy_loss = _blend_rmse(["best", *list(selected)])
 
-    # Measured: naive_all_loss=1.3325, greedy_loss=1.2640, improvement=0.0685 (seed=0, n=4000) -- threshold set
-    # ~12% below the measured improvement.
+    # Measured: naive_all_loss=1.3325, greedy_loss=1.2640, improvement=0.0685 (seed=0, n=4000) -- threshold set ~12% below the measured improvement.
     assert greedy_loss < naive_all_loss - 0.06, (
         f"expected the greedy search's smaller selection to beat blindly including the whole redundant trio "
         f"by >=0.06 RMSE, got naive_all={naive_all_loss:.4f} greedy={greedy_loss:.4f}"
@@ -142,9 +136,8 @@ def test_biz_val_diversity_ablation_greedy_search_avoids_redundant_trio():
 
 
 def test_constant_prediction_model_is_flagged_not_silently_excluded():
-    """VOTENRANK-5: a constant/zero-variance prediction column has undefined (NaN) correlation with every
-    other model. Pre-fix, np.nanmax on the all-NaN off-diagonal row returned NaN, and NaN < threshold is
-    always False, so the constant model was silently excluded from the report instead of flagged."""
+    """VOTENRANK-5: a constant/zero-variance prediction column has undefined (NaN) correlation with every other model. Pre-fix, np.nanmax on the all-NaN off-diagonal
+    row returned NaN, and NaN < threshold is always False, so the constant model was silently excluded from the report instead of flagged."""
     rng = np.random.default_rng(2)
     n = 500
     y_true = rng.normal(size=n)

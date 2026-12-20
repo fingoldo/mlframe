@@ -1,10 +1,8 @@
 """
-Composite-target discovery (default OFF, auto-enabled per suite when a regression target shows a
-heavy-tail/skewed-target pathology and the caller left ``enabled`` at its default -- see
-``_maybe_auto_enable_discovery``; an explicit ``enabled=False`` is always respected).
+Composite-target discovery (default OFF, auto-enabled per suite when a regression target shows a heavy-tail/skewed-target pathology and the caller left
+``enabled`` at its default -- see ``_maybe_auto_enable_discovery``; an explicit ``enabled=False`` is always respected).
 
-Runs after outlier detection, before per-target training. Each discovered spec
-becomes one entry in ``target_by_type[regression]``; specs are stored on
+Runs after outlier detection, before per-target training. Each discovered spec becomes one entry in ``target_by_type[regression]``; specs are stored on
 ``metadata["composite_target_specs"]`` for downstream inversion at predict time.
 """
 from __future__ import annotations
@@ -13,6 +11,7 @@ import logging
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ..baselines import BaselineDiagnostics
 from ..configs import TargetTypes
@@ -61,9 +60,8 @@ from ._phase_composite_discovery_target import DiscoveryTargetCtx, discover_one_
 def composite_t_full(transform: Any, spec: Any, y_arr: np.ndarray, base_full: np.ndarray, filtered_train_idx: Any) -> "tuple[np.ndarray, np.ndarray]":
     """``(T for every row, T before imputation)`` of one composite spec, with its train-fitted parameters.
 
-    A row where ``y`` is valid but the base violates the transform's domain gets the train median of T, so val/test
-    rows still have a value to score. A row where ``y`` itself is missing keeps a missing T: filling it made up a
-    composite label the per-target loop would then train on.
+    A row where ``y`` is valid but the base violates the transform's domain gets the train median of T, so val/test rows still have a value to score. A row where
+    ``y`` itself is missing keeps a missing T: filling it made up a composite label the per-target loop would then train on.
     """
     valid = transform.domain_check(y_arr, base_full)
     t_full = np.full(y_arr.shape[0], np.nan, dtype=np.float64)
@@ -72,7 +70,7 @@ def composite_t_full(transform: Any, spec: Any, y_arr: np.ndarray, base_full: np
         base_for_forward = base_full[valid, :] if base_full.ndim == 2 else base_full[valid]
         t_full[valid] = call_transform(transform, "forward", y_arr[valid], base_for_forward, spec.fitted_params)
     t_raw = t_full.copy()  # un-imputed: charts and the dedup must not see the fill value
-    if not np.all(np.isfinite(t_full)):
+    if not all_finite(t_full):
         t_train = t_full[filtered_train_idx]
         t_train = t_train[np.isfinite(t_train)]
         if t_train.size > 0:
@@ -87,11 +85,9 @@ def composite_t_full(transform: Any, spec: Any, y_arr: np.ndarray, base_full: np
 
 def _surface_composite_feature_stacking(composite_target_discovery_config: Any, metadata: dict, n_specs_total: int) -> None:
     """When the config enables composite feature stacking and specs were discovered, publish them under ``metadata["composite_feature_stacking"]`` and warn."""
-    # Composite-feature-stacking stub: surface the discovered specs so the
-    # downstream FE pipeline (caller-specific) can opt in via
-    # ``composite_oof_predictions`` / ``composite_predictions_as_feature``.
-    # Wiring the columns into a generic FE pipeline is non-trivial because
-    # the consumer is project-specific, so we ship a metadata marker + warn.
+    # Composite-feature-stacking stub: surface the discovered specs so the downstream FE pipeline (caller-specific) can opt in via ``composite_oof_predictions`` /
+    # ``composite_predictions_as_feature``. Wiring the columns into a generic FE pipeline is non-trivial because the consumer is project-specific, so we ship a
+    # metadata marker + warn.
     if getattr(
         composite_target_discovery_config,
         "composite_feature_stacking_enabled", False,
@@ -159,9 +155,8 @@ def run_composite_target_discovery(
         composite_target_discovery_config = _maybe_auto_enable_discovery(
             composite_target_discovery_config, target_by_type=target_by_type, train_idx=train_idx, metadata=metadata,
         )
-        # The auto-enabled copy is local to this phase, while post-processing is handed the caller's original config and
-        # would read enabled=False there: the cross-target ensemble and the lag failsafe would be skipped for exactly the
-        # heavy-tail targets auto-enable exists for. Publish the effective decision so those gates see it.
+        # The auto-enabled copy is local to this phase, while post-processing is handed the caller's original config and would read enabled=False there: the cross-target
+        # ensemble and the lag failsafe would be skipped for exactly the heavy-tail targets auto-enable exists for. Publish the effective decision so those gates see it.
         metadata["composite_discovery_effective_enabled"] = bool(composite_target_discovery_config.enabled)
 
     _gpu_families, _kept_spec_total = _init_composite_discovery_metadata(
@@ -196,16 +191,10 @@ def run_composite_target_discovery(
     ))
     _existing_diags = metadata.get("baseline_diagnostics", {})
 
-    # Extreme-AR + group-aware short-circuit: when the target is
-    # dominated by an AR lag and the split is group-aware, the
-    # residual T = y - alpha * lag has near-zero signal on unseen
-    # groups; every trained model on T overfits per-group patterns
-    # and produces predictions worse than the trivial median(T)
-    # dummy in y-scale on the test split. Discovery + training of
-    # such specs is pure waste (observed in prod: 3 composite
-    # specs shipped, all trained models on residuals failed
-    # dummy-floor gate with R2<0 and pred_std 3-5x target_std,
-    # multi-minute wall-time per target wasted).
+    # Extreme-AR + group-aware short-circuit: when the target is dominated by an AR lag and the split is group-aware, the residual T = y - alpha * lag has near-zero
+    # signal on unseen groups; every trained model on T overfits per-group patterns and produces predictions worse than the trivial median(T) dummy in y-scale on the
+    # test split. Discovery + training of such specs is pure waste (observed in prod: 3 composite specs shipped, all trained models on residuals failed dummy-floor
+    # gate with R2<0 and pred_std 3-5x target_std, multi-minute wall-time per target wasted).
     _extreme_ar_skip = bool(getattr(
         composite_target_discovery_config,
         "extreme_ar_group_aware_skip", True,
@@ -251,9 +240,8 @@ def run_composite_target_discovery(
         data_dir=data_dir,
     )
 
-    # Global selection: every base target's discovery has now run, so every candidate's honest-holdout
-    # quality score is comparable at once. Keep the best-scoring specs across the WHOLE run (not an equal
-    # share per target) up to max_total_composite_targets; None keeps every discovered spec (old behaviour).
+    # Global selection: every base target's discovery has now run, so every candidate's honest-holdout quality score is comparable at once. Keep the best-scoring
+    # specs across the WHOLE run (not an equal share per target) up to max_total_composite_targets; None keeps every discovered spec (old behaviour).
     _kept_composite = select_composites_to_train(_pending_composite, composite_target_discovery_config, metadata)
     _kept_composite = insert_composite_targets(target_by_type, _kept_composite, metadata)
 
@@ -270,14 +258,13 @@ def _run_composite_targ_split_cfg_overrides_td(*, _td_knobs, split_config, group
     _split_cfg_overrides = _td_knobs.get("split_config", {}) or {}
     _group_aware_recommended = bool(_split_cfg_overrides.get("prefer_group_aware", False))
 
-    # The ACTUAL production splitter is group-aware iff ``split_config.use_groups`` is set AND the suite produced ``group_ids`` (see
-    # _phase_helpers_fit_split.py:288, the single place the real splitter routes through GroupShuffleSplit / StratifiedGroupKFold). This is
-    # distinct from ``_group_aware_recommended`` above, which is only the target-distribution analyzer's HINT (knob_overrides). The tiny-CV
-    # rerank must follow the real splitter: a user who configured a group-aware split WITHOUT the analyzer recommending it previously got a
-    # plain-KFold rerank that promoted per-group memorisers whose trained models then failed the production group-aware test (the documented
-    # prod failure). Gate the rerank on EITHER signal so neither a recommendation-only nor a config-only group-aware setup is missed.
-    # ``setup_configuration`` normalises split_config to a ``TrainingSplitConfig`` object, but accept a raw dict too so a caller that
-    # bypasses the suite boundary (tests, custom drivers) is still honoured rather than silently treated as group-naive.
+    # The ACTUAL production splitter is group-aware iff ``split_config.use_groups`` is set AND the suite produced ``group_ids`` (see _phase_helpers_fit_split.py:288,
+    # the single place the real splitter routes through GroupShuffleSplit / StratifiedGroupKFold). This is distinct from ``_group_aware_recommended`` above, which is
+    # only the target-distribution analyzer's HINT (knob_overrides). The tiny-CV rerank must follow the real splitter: a user who configured a group-aware split
+    # WITHOUT the analyzer recommending it previously got a plain-KFold rerank that promoted per-group memorisers whose trained models then failed the production
+    # group-aware test (the documented prod failure). Gate the rerank on EITHER signal so neither a recommendation-only nor a config-only group-aware setup is missed.
+    # ``setup_configuration`` normalises split_config to a ``TrainingSplitConfig`` object, but accept a raw dict too so a caller that bypasses the suite boundary
+    # (tests, custom drivers) is still honoured rather than silently treated as group-naive.
     if isinstance(split_config, dict):
         _split_cfg_use_groups = bool(split_config.get("use_groups", False))
     else:
@@ -285,15 +272,13 @@ def _run_composite_targ_split_cfg_overrides_td(*, _td_knobs, split_config, group
     _splitter_group_aware = _split_cfg_use_groups and group_ids is not None
     _group_aware_active = _group_aware_recommended or _splitter_group_aware
 
-    # Extreme-AR skip safety gate: only auto-skip discovery when the model zoo cannot extrapolate unboundedly on unseen
-    # groups (tree ensembles / Ridge). A neural or plain-linear model could be rescued by a residualised target, so its
-    # presence keeps discovery running even on a strongly-AR target.
+    # Extreme-AR skip safety gate: only auto-skip discovery when the model zoo cannot extrapolate unboundedly on unseen groups (tree ensembles / Ridge). A neural or
+    # plain-linear model could be rescued by a residualised target, so its presence keeps discovery running even on a strongly-AR target.
     _bounded_only_zoo = _zoo_is_bounded_only(mlframe_models)
 
-    # Part B (zoo-aware rerank-skip): on a bounded-only zoo the "raw already near-perfect -> composite has no headroom"
-    # rerank-skip is safe to re-enable (no unbounded model needs a residual target). Default the ratio to a conservative
-    # value when the user left it at 0; unbounded zoos keep the user's value (0 = never skip). One model_copy reused for
-    # every target so the shared config object is never mutated.
+    # Part B (zoo-aware rerank-skip): on a bounded-only zoo the "raw already near-perfect -> composite has no headroom" rerank-skip is safe to re-enable (no unbounded
+    # model needs a residual target). Default the ratio to a conservative value when the user left it at 0; unbounded zoos keep the user's value (0 = never skip). One
+    # model_copy reused for every target so the shared config object is never mutated.
     _disc_cfg_base = composite_target_discovery_config
     _disc_cfg_base = _run_composite_targ_every_target_shared_config(_bounded_only_zoo, composite_target_discovery_config, _disc_cfg_base)
 
@@ -304,11 +289,9 @@ def _run_composite_targ_split_cfg_overrides_td(*, _td_knobs, split_config, group
     _grp_max_required: int = 0
     _grp_filtered_slice = _run_composite_targ_group_ids_none_group(group_ids, _group_aware_active, filtered_train_idx, _grp_filtered_slice)
 
-    # Candidates accepted by EVERY base target's own discovery, buffered rather than written straight into
-    # target_by_type: max_total_composite_targets is a budget for the whole run, and picking the best-scoring
-    # specs across targets (instead of an equal per-target share) requires seeing all of them first. See the
-    # config field's own docstring for the production motivation (47 composite targets from 5 base targets,
-    # no overall ceiling).
+    # Candidates accepted by EVERY base target's own discovery, buffered rather than written straight into target_by_type: max_total_composite_targets is a budget for
+    # the whole run, and picking the best-scoring specs across targets (instead of an equal per-target share) requires seeing all of them first. See the config
+    # field's own docstring for the production motivation (47 composite targets from 5 base targets, no overall ceiling).
     _pending_composite: list[dict] = []
     ctx = DiscoveryTargetCtx(
         metadata=metadata, group_ids=group_ids, mlframe_models=mlframe_models, composite_target_discovery_config=composite_target_discovery_config,
@@ -581,12 +564,9 @@ def _run_composite_targ_nan_rows_domain_violations(_disc, train_df_pd, val_df_pd
 
     for _spec in _disc.specs_:
         _transform = _get_transform_local(_spec.transform_name)
-        # Multi-base specs (extra_base_columns non-empty) need a
-        # (n_total, 1+K) matrix stacking the primary base column
-        # with each extra base. linear_residual_multi.forward
-        # consumes that 2-D matrix; passing only the primary
-        # column raises ValueError("base has N columns but
-        # fitted alphas has M entries") in the forward call.
+        # Multi-base specs (extra_base_columns non-empty) need a (n_total, 1+K) matrix stacking the primary base column with each extra base.
+        # linear_residual_multi.forward consumes that 2-D matrix; passing only the primary column raises ValueError("base has N columns but fitted alphas has M entries")
+        # in the forward call.
         _extra_bases = tuple(getattr(_spec, "extra_base_columns", ()) or ())
         _base_primary = _full_base(_spec.base_column)
         if _extra_bases:
@@ -596,10 +576,9 @@ def _run_composite_targ_nan_rows_domain_violations(_disc, train_df_pd, val_df_pd
         else:
             _base_full = _base_primary
         _ct_t_full, _t_by_spec_for_charts[_spec.name] = composite_t_full(_transform, _spec, _y_arr, _base_full, filtered_train_idx)
-        # Not written to target_by_type yet -- buffered so the max_total_composite_targets budget
-        # (spent across ALL base targets, not per-target) can pick the best-scoring specs seen so
-        # far across the WHOLE run once every target's own discovery has finished. See the
-        # end-of-function flush for the actual target_by_type write + log line.
+        # Not written to target_by_type yet -- buffered so the max_total_composite_targets budget (spent across ALL base targets, not per-target) can pick the
+        # best-scoring specs seen so far across the WHOLE run once every target's own discovery has finished. See the end-of-function flush for the actual target_by_type
+        # write + log line.
         _raw_rmse = getattr(_spec, "honest_holdout_raw_rmse", None)
         _rmse_gain = getattr(_spec, "honest_holdout_rmse_gain", None)
         _rel_gain: float
@@ -608,9 +587,8 @@ def _run_composite_targ_nan_rows_domain_violations(_disc, train_df_pd, val_df_pd
             _gain_is_rmse = True
         else:
             _gain_is_rmse = False
-            # Honest-holdout RMSE re-score didn't run for this spec (disabled / too few holdout rows) --
-            # fall back to the honest MI-gain (still holdout-measured, just not RMSE-scaled) so the spec
-            # is still globally rankable rather than silently excluded from the budget entirely.
+            # Honest-holdout RMSE re-score didn't run for this spec (disabled / too few holdout rows) -- fall back to the honest MI-gain (still holdout-measured, just not
+            # RMSE-scaled) so the spec is still globally rankable rather than silently excluded from the budget entirely.
             _honest_mi = getattr(_spec, "honest_holdout_gain", None)
             _rel_gain = float(_honest_mi) if _honest_mi is not None else float(_spec.mi_gain)
         _pending_composite.append({

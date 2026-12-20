@@ -1,9 +1,8 @@
 """Round-4 idea A3-5 -- RICHER FE OPERATOR CLASS (conditional / threshold / ratio / signed) vs PRODUCTS.
 
-mlframe's FE binary operators are products / sums / div / min-max / hypot / atan2 -- it LACKS
-conditional/threshold/ratio terms. Some real signal (incl. parts of madelon's structure) is
-threshold/conditional, which PRODUCTS cannot linearize. This bench MEASURES whether a richer
-operator CLASS recovers signal that products miss.
+mlframe's FE binary operators are products / sums / div / min-max / hypot / atan2 -- it LACKS conditional/threshold/ratio terms. Some real signal (incl. parts
+of madelon's structure) is threshold/conditional, which PRODUCTS cannot linearize. This bench MEASURES whether a richer operator CLASS recovers signal that
+products miss.
 
 Two parts (all bench-local, NO production edit; operators are LEAK-SAFE: thresholds computed on
 TRAIN only, ratios use eps):
@@ -13,10 +12,9 @@ TRAIN only, ratios use eps):
       mechanism. Beds: gated y=(a>0)*b ; proximity y=(|a-b|<0.5) ; ratio y=a/(|b|+1) ; signed
       y=sign(a)*|b| ; threshold-and y=(a>0)&(b>0).
 
-  (2) REAL beds -- madelon (load_real) + hard_synth. Pick the top tree-co-occurrence pairs via
-      shallow_tree_signals (reused from round4_tree_seed_bench), engineer EACH new operator class for
-      those pairs, append to the raw frame, compare downstream AUC vs the products-only (a*b) version
-      (== round4 tree_top25+cooccur). Do threshold/ratio operators ADD over products on real data?
+  (2) REAL beds -- madelon (load_real) + hard_synth. Pick the top tree-co-occurrence pairs via shallow_tree_signals (reused from round4_tree_seed_bench), engineer
+      EACH new operator class for those pairs, append to the raw frame, compare downstream AUC vs the products-only (a*b) version (== round4 tree_top25+cooccur). Do
+      threshold/ratio operators ADD over products on real data?
 
 VERDICT printed at the end: (a) designed beds confirm recovery of non-product signal? (b) real-data
 gain over products-only? Recommend the operator set to add to the FE registry only if (b) holds.
@@ -38,9 +36,8 @@ EPS = 1e-9
 N_JOBS = 4  # machine under concurrent load
 
 
-# ------------------------------------------------------------------ leak-safe operators
-# Each operator is fit on TRAIN (computes any threshold/median from train only) and applied to both
-# train and test with the SAME stored parameters. column-wise; vectorised numpy.
+# ------------------------------------------------------------------ leak-safe operators Each operator is fit on TRAIN (computes any threshold/median from train
+# only) and applied to both train and test with the SAME stored parameters. column-wise; vectorised numpy.
 
 def _fit_params(Xtr, pairs):
     """Per-pair train-only parameters: thresholds (0 and train-median) for each operand, used by ops."""
@@ -265,10 +262,9 @@ def main():
     # The verdicts below read the mean over the seeds; the PART 2 verdict also reports the paired standard error of the gain.
     df = df_all.groupby(["bed", "variant"], as_index=False).mean(numeric_only=True)
 
-    # ---- PART 1 verdict: did the right operator recover where products fail?
-    # The discriminating model is LOGIT (linear): it CANNOT represent threshold/ratio/conditional
-    # terms without the engineered operator, and products cannot linearize them either. Trees (lgbm)
-    # recover thresholds natively from raw splits, so we report lgbm/mean too but judge on logit.
+    # ---- PART 1 verdict: did the right operator recover where products fail? The discriminating model is LOGIT (linear): it CANNOT represent
+    # threshold/ratio/conditional terms without the engineered operator, and products cannot linearize them either. Trees (lgbm) recover thresholds natively from raw
+    # splits, so we report lgbm/mean too but judge on logit.
     print("\n=================== PART 1 VERDICT (designed; recovery judged on LOGIT) ===================")
     print("  (recovery := right-operator logit > 0.80 AND products-only logit < 0.70)")
     for kind in ["gated", "proximity", "ratio", "signed", "thr_and"]:

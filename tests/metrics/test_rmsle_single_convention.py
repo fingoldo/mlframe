@@ -1,9 +1,8 @@
 """RMSLE must mean one thing in this repo, and must be reproducible.
 
-`metrics.scoring.rmsle_loss` clipped negatives to 0 and kept them in the average, while `fast_rmsle` (the registry
-metric) skipped them and averaged over the rest: the same predictions scored differently under the scorer and the
-metric, and the skipping variant rewarded a model for pushing more rows below zero. The parallel kernel also summed
-per-thread partials, so its value moved in the last ulps between identical calls.
+`metrics.scoring.rmsle_loss` clipped negatives to 0 and kept them in the average, while `fast_rmsle` (the registry metric) skipped them and averaged over the
+rest: the same predictions scored differently under the scorer and the metric, and the skipping variant rewarded a model for pushing more rows below zero. The
+parallel kernel also summed per-thread partials, so its value moved in the last ulps between identical calls.
 """
 
 from __future__ import annotations

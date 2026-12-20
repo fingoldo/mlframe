@@ -1,10 +1,8 @@
 """Tests for opt-in data-aware binary panel emphasis.
 
-Covers the pure selection helper ``select_binary_emphasis_panels`` (back-compat
-default, imbalanced vs balanced selection, single-class / tiny-n fallback,
-custom-template-not-reordered gate) plus end-to-end emphasis through
-``render_multi_target_panels`` and a biz_value assertion that the adaptive
-order leads with the right diagnostic for the data skew.
+Covers the pure selection helper ``select_binary_emphasis_panels`` (back-compat default, imbalanced vs balanced selection, single-class / tiny-n fallback,
+custom-template-not-reordered gate) plus end-to-end emphasis through ``render_multi_target_panels`` and a biz_value assertion that the adaptive order leads with
+the right diagnostic for the data skew.
 """
 
 from __future__ import annotations
@@ -18,9 +16,8 @@ from mlframe.reporting import render_multi_target_panels
 from mlframe.reporting.auto_dispatch import select_binary_emphasis_panels
 
 _DEFAULT = "ROC PR SCORE_DIST KS THRESHOLD GAIN PIT"
-# The REAL ReportingConfig.binary_panels field default (KS/GAIN are opt-in only, not in it); _DEFAULT above stays a
-# generic all-tokens template so the pure-selector tests can still assert that emphasis preserves an explicitly
-# requested KS/GAIN.
+# The REAL ReportingConfig.binary_panels field default (KS/GAIN are opt-in only, not in it); _DEFAULT above stays a generic all-tokens template so the
+# pure-selector tests can still assert that emphasis preserves an explicitly requested KS/GAIN.
 _CONFIG_DEFAULT = "ROC PR SCORE_DIST THRESHOLD PIT"
 
 
@@ -144,8 +141,7 @@ class TestDispatcherEmphasis:
         assert os.path.exists(tmp_path / "bin_binary_panels.png"), _render_debug(tmp_path)
 
     def test_data_aware_applies_only_when_default(self, monkeypatch):
-        """Emphasis fires only when binary_panels_is_default=True; a custom
-        template is passed through untouched even in data_aware mode."""
+        """Emphasis fires only when binary_panels_is_default=True; a custom template is passed through untouched even in data_aware mode."""
 
         captured = {}
 
@@ -190,16 +186,13 @@ class TestDispatcherEmphasis:
 
 
 # ---------------------------------------------------------------------------
-# Suite threading: ReportingConfig.panel_emphasis reaches the dispatcher via
-# report_model_perf (the boundary where binary_panels_is_default is computed).
+# Suite threading: ReportingConfig.panel_emphasis reaches the dispatcher via report_model_perf (the boundary where binary_panels_is_default is computed).
 # ---------------------------------------------------------------------------
 
 
 class TestReportModelPerfThreading:
-    """report_model_perf reads panel_emphasis / emphasis_imbalance_* off the
-    ReportingConfig and computes binary_panels_is_default by comparing the
-    threaded binary_panels to the field default, so data_aware takes effect in
-    a real suite run (the dispatcher is otherwise never told to emphasize)."""
+    """report_model_perf reads panel_emphasis / emphasis_imbalance_* off the ReportingConfig and computes binary_panels_is_default by comparing the threaded
+    binary_panels to the field default, so data_aware takes effect in a real suite run (the dispatcher is otherwise never told to emphasize)."""
 
     def _run(self, monkeypatch, tmp_path, reporting_config, binary_panels):
         """Helper: Run."""
@@ -314,8 +307,7 @@ class TestReportModelPerfThreading:
 class TestBizValuePanelEmphasis:
     """Groups tests for: TestBizValuePanelEmphasis."""
     def test_biz_imbalanced_leads_pr_drops_roc(self):
-        """On a 0.03 base-rate synthetic, data_aware leads with PR/THRESHOLD and
-        excludes ROC (optimistic under imbalance). all-mode keeps ROC first."""
+        """On a 0.03 base-rate synthetic, data_aware leads with PR/THRESHOLD and excludes ROC (optimistic under imbalance). all-mode keeps ROC first."""
         y = _imbalanced_y(rate=0.03)
         data_aware = select_binary_emphasis_panels(y, _DEFAULT, emphasis="data_aware").split()
         assert data_aware[0] == "PR"
@@ -332,8 +324,7 @@ class TestBizValuePanelEmphasis:
         assert "ROC" in data_aware
 
     def test_biz_backcompat_default_identical_to_current(self):
-        """The default (emphasis="all") selection is identical to the current
-        behavior for BOTH skews -- no surprise change for existing users."""
+        """The default (emphasis="all") selection is identical to the current behavior for BOTH skews -- no surprise change for existing users."""
         for y in (_imbalanced_y(rate=0.03), _balanced_y()):
             assert select_binary_emphasis_panels(y, _DEFAULT, emphasis="all") == _DEFAULT
 
@@ -346,14 +337,12 @@ class TestBizValuePanelEmphasis:
 def test_emphasis_selection_stays_linear_in_n():
     """The base-rate derivation is one O(n) pass, asserted as a COMPLEXITY CLASS rather than a wall-clock ceiling.
 
-    This used to be ``assert total < 0.5`` on one profiled run of 20 calls over 1M rows, with no warmup and no
-    best-of-N, under a profiler whose own overhead is load-dependent. On a contended runner that flakes red for
-    reasons unrelated to the code, and the predictable repair is to raise the constant -- after which a genuine
-    O(n^2) regression fits comfortably under the new ceiling.
+    This used to be ``assert total < 0.5`` on one profiled run of 20 calls over 1M rows, with no warmup and no best-of-N, under a profiler whose own overhead is
+    load-dependent. On a contended runner that flakes red for reasons unrelated to the code, and the predictable repair is to raise the constant -- after which a
+    genuine O(n^2) regression fits comfortably under the new ceiling.
 
-    A single n-vs-4n ratio is not robust enough either: measured on this box the same linear pass produced
-    ratios from 6.7x to 14.6x across trials, and its absolute time at 1M swung from 9.6ms to 102ms under load.
-    So the assertion is the MEDIAN per-doubling ratio over four doublings -- linear is ~2 per doubling (measured
+    A single n-vs-4n ratio is not robust enough either: measured on this box the same linear pass produced ratios from 6.7x to 14.6x across trials, and its absolute
+    time at 1M swung from 9.6ms to 102ms under load. So the assertion is the MEDIAN per-doubling ratio over four doublings -- linear is ~2 per doubling (measured
     2.40 / 2.00 / 1.88 / 4.16, median 2.2), quadratic would be ~4, and a median is immune to one spiked step.
     """
     import statistics

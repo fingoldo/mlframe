@@ -1,8 +1,7 @@
 """Edge-case coverage for ``mlframe.calibration.quality`` binning + GoF statistics.
 
-Covers ``bin_predictions`` / ``estimate_calibration_quality_binned`` degenerate shapes,
-``anderson_darling_statistic`` at n=1 / all-tied / empty, the Miller-Madow ECI correction,
-and ``mean_squared_deviation`` on empty / known inputs.
+Covers ``bin_predictions`` / ``estimate_calibration_quality_binned`` degenerate shapes, ``anderson_darling_statistic`` at n=1 / all-tied / empty, the
+Miller-Madow ECI correction, and ``mean_squared_deviation`` on empty / known inputs.
 """
 
 from __future__ import annotations
@@ -35,8 +34,7 @@ def test_bin_predictions_single_sample_one_bin():
 
 
 def test_estimate_calibration_quality_binned_nbins_gt_n_caps_and_stays_finite():
-    # nbins=50 but only 5 samples: nbins is capped to n so every pocket holds >=1 row and
-    # no NaN leaks into the reliability curve or the metrics.
+    # nbins=50 but only 5 samples: nbins is capped to n so every pocket holds >=1 row and no NaN leaks into the reliability curve or the metrics.
     """Estimate calibration quality binned nbins gt n caps and stays finite."""
     y_true = np.array([0.0, 1.0, 0.0, 1.0, 1.0])
     y_pred = np.array([0.1, 0.9, 0.2, 0.8, 0.7])
@@ -75,9 +73,8 @@ def test_anderson_darling_empty_returns_nan():
 
 
 def test_eci_miller_madow_reduces_bias_vs_plugin():
-    # MM adds (k_obs-1)/(2N) to the plug-in entropy, which strictly lowers ECI toward its
-    # perfect-calibration floor of 0. On near-uniform (calibrated) PIT values MM must be
-    # <= the raw plug-in and closer to 0.
+    # MM adds (k_obs-1)/(2N) to the plug-in entropy, which strictly lowers ECI toward its perfect-calibration floor of 0. On near-uniform (calibrated) PIT values MM
+    # must be <= the raw plug-in and closer to 0.
     """Eci miller madow reduces bias vs plugin."""
     pit = np.clip(np.random.default_rng(0).random(500), 0.0, 1.0)
     eci_mm = entropy_calibration_index(pit, bins=10, miller_madow=True)

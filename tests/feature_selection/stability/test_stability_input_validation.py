@@ -1,29 +1,20 @@
-"""Wave 9.1 loop-iter-41 regression: ``StabilityMRMR.fit`` MUST
-validate inputs before dispatching bootstraps.
+"""Wave 9.1 loop-iter-41 regression: ``StabilityMRMR.fit`` MUST validate inputs before dispatching bootstraps.
 
 Pre-fix at ``stability.py:73, 105``:
 
-1. ``sub_size = int(self.sample_fraction * n_samples)``
-   With ``sample_fraction=0.05, n=10`` -> ``int(0.5) = 0``. Every
-   clone fit on X[0:0] -> garbage selection probabilities, no warning.
+1. ``sub_size = int(self.sample_fraction * n_samples)`` With ``sample_fraction=0.05, n=10`` -> ``int(0.5) = 0``. Every clone fit on X[0:0] -> garbage selection
+   probabilities, no warning.
 
-2. ``self.selection_probabilities_ = counts / self.n_bootstraps``
-   With ``n_bootstraps=0`` -> div-by-zero RuntimeWarning + NaN probs +
-   empty support. Indistinguishable from a legitimate "all below
-   threshold" result.
+2. ``self.selection_probabilities_ = counts / self.n_bootstraps`` With ``n_bootstraps=0`` -> div-by-zero RuntimeWarning + NaN probs + empty support.
+   Indistinguishable from a legitimate "all below threshold" result.
 
-3. Negative / out-of-range ``support_threshold`` / ``sample_fraction``
-   leaked to numpy with unhelpful errors.
+3. Negative / out-of-range ``support_threshold`` / ``sample_fraction`` leaked to numpy with unhelpful errors.
 
 Severity: P1/P2 silent corruption (depending on sub-case) in
-parameter-sweep / grid-search loops where the wrapper sees the full
-range of input values.
+parameter-sweep / grid-search loops where the wrapper sees the full range of input values.
 
-Fix at stability.py:68: explicit param validation up front with
-sklearn-style ``ValueError`` (after the ``__init__`` -> ``fit``
-boundary as sklearn convention requires). Floor sub_size at 2 so the
-inner MRMR never sees a 0-row fit; reject out-of-range params with
-informative messages.
+Fix at stability.py:68: explicit param validation up front with sklearn-style ``ValueError`` (after the ``__init__`` -> ``fit`` boundary as sklearn convention
+requires). Floor sub_size at 2 so the inner MRMR never sees a 0-row fit; reject out-of-range params with informative messages.
 """
 
 from __future__ import annotations
@@ -82,11 +73,8 @@ def test_sample_fraction_out_of_range_raises(frac):
 
 
 def test_support_threshold_negative_raises():
-    """Only strictly-negative support_threshold is rejected. 0.0 and
-    >1.0 are documented sentinels (stability.py:90-100): 0.0 keeps
-    every touched feature (>=0 always satisfied); >1.0 yields empty
-    support (no probability can clear it). Reject only the values
-    that produce numerically undefined behaviour, not the useful
+    """Only strictly-negative support_threshold is rejected. 0.0 and >1.0 are documented sentinels (stability.py:90-100): 0.0 keeps every touched feature (>=0 always
+    satisfied); >1.0 yields empty support (no probability can clear it). Reject only the values that produce numerically undefined behaviour, not the useful
     extremes.
     """
     StabilityMRMR, MRMR, X, y = _setup()
@@ -146,9 +134,8 @@ def test_valid_params_still_work():
 
 
 def test_tiny_n_with_tiny_frac_raises_informatively():
-    """Pre-fix gave sub_size=0 and silent empty fits. Post-fix the
-    floor sub_size=2 either succeeds (if MRMR can fit 2 rows - unusual)
-    or raises a clear inner-MRMR error - either way no silent corruption.
+    """Pre-fix gave sub_size=0 and silent empty fits. Post-fix the floor sub_size=2 either succeeds (if MRMR can fit 2 rows - unusual) or raises a clear inner-MRMR
+    error - either way no silent corruption.
     """
     StabilityMRMR, MRMR, X, y = _setup()
     with pytest.raises((ValueError, RuntimeError)):

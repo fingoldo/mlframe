@@ -4,12 +4,9 @@ Two independent backends:
 - matplotlib: ``matplotlib_style`` (style sheet) + ``matplotlib_rcparams`` (key/value overrides on top).
 - plotly:     ``plotly_template`` (theme name).
 
-When all three are ``None`` (the default), the user's pre-suite plot-backend
-state is preserved untouched -- so a script that does ``plt.style.use("ggplot")``
-before invoking ``train_mlframe_models_suite`` keeps that style. When set on the
-config, the helper applies them PROCESS-WIDE (not reverted on suite exit).
-Failures (typo in style name, etc.) are logged at WARNING level rather than
-aborting the suite.
+When all three are ``None`` (the default), the user's pre-suite plot-backend state is preserved untouched -- so a script that does ``plt.style.use("ggplot")``
+before invoking ``train_mlframe_models_suite`` keeps that style. When set on the config, the helper applies them PROCESS-WIDE (not reverted on suite exit).
+Failures (typo in style name, etc.) are logged at WARNING level rather than aborting the suite.
 """
 
 from __future__ import annotations
@@ -58,8 +55,7 @@ class TestConfigDefaults:
         assert cfg.plotly_template == "ggplot2"
 
     def test_matplotlib_style_accepts_list_of_styles(self) -> None:
-        """matplotlib supports stacking multiple style sheets; the
-        config must accept a list."""
+        """matplotlib supports stacking multiple style sheets; the config must accept a list."""
         cfg = ReportingConfig(matplotlib_style=["seaborn-v0_8", "dark_background"])
         assert cfg.matplotlib_style == ["seaborn-v0_8", "dark_background"]
 
@@ -72,8 +68,7 @@ class TestConfigDefaults:
 class TestNoOpPath:
     """Groups tests covering no op path."""
     def test_all_none_does_nothing(self) -> None:
-        """``None`` for every field -- helper returns early without
-        touching any backend state."""
+        """``None`` for every field -- helper returns early without touching any backend state."""
         # Snapshot before
         before_font_size = plt.rcParams["font.size"]
         _apply_plot_style_overrides()

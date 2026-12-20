@@ -1,12 +1,9 @@
 """Regression sensors for the cache.py FUTURE items of the 2026-06-10 composite audit.
 
-- S25: ``compute_config_signature_v1`` UNCONDITIONALLY folds the on-disk schema
-  epoch + ``mlframe.__version__`` into every config signature. Pre-fix the
-  version component was opt-in (only present when ``library_versions`` was
-  passed), so a direct R&D caller following the module recipe built keys with
-  no code-version component and replayed stale specs across mlframe upgrades.
-- S18: eviction byte accounting counts the ``.pkl.sha256`` sidecar (so the cap
-  agrees with ``_discovery_cache_bytes_total``), and orphan ``*.tmp`` /
+- S25: ``compute_config_signature_v1`` UNCONDITIONALLY folds the on-disk schema epoch + ``mlframe.__version__`` into every config signature. Pre-fix the version
+  component was opt-in (only present when ``library_versions`` was passed), so a direct R&D caller following the module recipe built keys with no code-version
+  component and replayed stale specs across mlframe upgrades.
+- S18: eviction byte accounting counts the ``.pkl.sha256`` sidecar (so the cap agrees with ``_discovery_cache_bytes_total``), and orphan ``*.tmp`` /
   ``.lru.lock`` files are swept by eviction and ``clear()``.
 """
 
@@ -36,10 +33,8 @@ class _Cfg:
 class TestS25VersionFoldedUnconditionally:
     """Groups tests covering s25 version folded unconditionally."""
     def test_signature_folds_mlframe_version_without_library_versions(self) -> None:
-        """The whole point of S25: a caller passing NO library_versions still
-        gets a code-version component, so the digest moves on an mlframe bump."""
-        # Snapshot the JSON payload that gets hashed, without depending on the
-        # opaque digest. Intercept stdlib json.dumps (production hashes via it).
+        """The whole point of S25: a caller passing NO library_versions still gets a code-version component, so the digest moves on an mlframe bump."""
+        # Snapshot the JSON payload that gets hashed, without depending on the opaque digest. Intercept stdlib json.dumps (production hashes via it).
         captured = {}
         real_dumps = json.dumps
 
@@ -60,8 +55,7 @@ class TestS25VersionFoldedUnconditionally:
         assert schema["mlframe"] not in ("", None)
 
     def test_signature_changes_when_mlframe_version_bumps_no_library_versions(self) -> None:
-        """Pre-fix this was the bug: without library_versions the signature was
-        version-blind, so two mlframe versions shared a cache entry."""
+        """Pre-fix this was the bug: without library_versions the signature was version-blind, so two mlframe versions shared a cache entry."""
         sig_real = compute_config_signature_v1(_Cfg())  # NO library_versions
         with mock.patch("mlframe.__version__", "999.999"):
             sig_bumped = compute_config_signature_v1(_Cfg())  # NO library_versions
@@ -94,12 +88,9 @@ class TestS18EvictionAccountingAndSweep:
         """S18: the eviction byte cap must agree with _discovery_cache_bytes_total
         (which counts .pkl + .pkl.sha256).
 
-        Discriminating construction: with TINY values the ~100 B sidecar dominates
-        the ~25 B pkl, so a cap set strictly between the pkl-ONLY total and the
-        pkl+sidecar total makes the pre-fix (pkl-only) accounting measure UNDER
-        budget and evict nothing, while the post-fix (sidecar-inclusive) accounting
-        measures OVER budget and evicts. Pre-fix leaves all 3 entries; post-fix
-        evicts down to <= the cap."""
+        Discriminating construction: with TINY values the ~100 B sidecar dominates the ~25 B pkl, so a cap set strictly between the pkl-ONLY total and the pkl+sidecar
+        total makes the pre-fix (pkl-only) accounting measure UNDER budget and evict nothing, while the post-fix (sidecar-inclusive) accounting measures OVER budget and
+        evicts. Pre-fix leaves all 3 entries; post-fix evicts down to <= the cap."""
         cache = DiscoveryCache(str(tmp_path), max_entries=None, max_size_mb=float("inf"))
         # Tiny values: the fixed-size .sha256 sidecar is the dominant per-entry cost.
         for k in ("a", "b", "c"):
@@ -108,14 +99,12 @@ class TestS18EvictionAccountingAndSweep:
         pkl_only = sum(os.path.getsize(os.path.join(d, n)) for n in os.listdir(d) if n.endswith(".pkl"))
         reported = _discovery_cache_bytes_total(cache)
         assert reported > pkl_only, "sidecars must contribute to the reported footprint"
-        # Cap strictly between pkl-only and pkl+sidecar totals. Pre-fix accounting
-        # (pkl_only <= cap) is under budget -> no eviction; post-fix (reported > cap)
-        # is over budget -> eviction fires.
+        # Cap strictly between pkl-only and pkl+sidecar totals. Pre-fix accounting (pkl_only <= cap) is under budget -> no eviction; post-fix (reported > cap) is over
+        # budget -> eviction fires.
         cap_bytes = (pkl_only + reported) / 2.0
         assert pkl_only <= cap_bytes < reported  # the discriminating band
         cache.max_size_mb = cap_bytes / (1024 * 1024)
-        # Re-touch eviction without adding bytes: invalidate+re-set the same key is
-        # noisy; instead call the private evictor directly (it is what set() runs).
+        # Re-touch eviction without adding bytes: invalidate+re-set the same key is noisy; instead call the private evictor directly (it is what set() runs).
         removed = cache._evict_to_caps()
         n_pkl = len([f for f in os.listdir(d) if f.endswith(".pkl")])
         post_total = _discovery_cache_bytes_total(cache)
@@ -155,8 +144,7 @@ class TestS18EvictionAccountingAndSweep:
         assert not os.path.exists(orphan), "eviction did not sweep the aged orphan tmp"
 
     def test_eviction_preserves_fresh_inflight_tmp(self, tmp_path) -> None:
-        """A fresh (in-flight) *.tmp must NOT be yanked by the sweep -- only aged
-        orphans are reclaimed, so a concurrent write is never corrupted."""
+        """A fresh (in-flight) *.tmp must NOT be yanked by the sweep -- only aged orphans are reclaimed, so a concurrent write is never corrupted."""
         cache = DiscoveryCache(str(tmp_path), max_entries=1, max_size_mb=None)
         fresh = os.path.join(cache.cache_dir, "fresh.tmp")
         with open(fresh, "wb") as f:
@@ -168,9 +156,8 @@ class TestS18EvictionAccountingAndSweep:
 
 
 def test_get_on_absent_key_is_a_silent_miss(tmp_path, caplog) -> None:
-    """A never-written key is an ordinary miss: ``get`` returns the default without routing the absent path
-    through safe_pickle's sidecar verification, which logged an ERROR ("payload ... does not exist") plus a
-    "unreadable/unverifiable entry" WARNING on every first-run lookup."""
+    """A never-written key is an ordinary miss: ``get`` returns the default without routing the absent path through safe_pickle's sidecar verification, which logged an
+    ERROR ("payload ... does not exist") plus a "unreadable/unverifiable entry" WARNING on every first-run lookup."""
     import logging
 
     cache = DiscoveryCache(str(tmp_path))

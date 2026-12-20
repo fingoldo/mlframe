@@ -1,14 +1,11 @@
 """Regression sensor for S48: the train-prediction cache used by the cross-target ensemble
 must key on the INNER model id plus frame identity, not just ``id(comp)``.
 
-Wrap-pass writes the train predict under both ``(id(wrapper), id(frame), shape)`` and
-``(id(inner), id(frame), shape)``. Ensemble-pass builds a fresh shim around the same wrapper for
-the SAME train frame; the reader (``_phase_composite_post_xt_ensemble._get_train_pred``) peels one
-shim via ``getattr(_comp, "model", _comp)`` and looks up ``(id(inner), id(frame), shape)``: this
-must HIT (cache reuse, no redundant .predict). An unwrapped component (no ``.model``) peels to
-itself, so the same key recovers the legacy ``id(_comp)`` fallback. The frame-id component shields
-against ``id()`` recycling across GC; without it a freed inner landing at the same address would
-return a stale prediction array.
+Wrap-pass writes the train predict under both ``(id(wrapper), id(frame), shape)`` and ``(id(inner), id(frame), shape)``. Ensemble-pass builds a fresh shim
+around the same wrapper for the SAME train frame; the reader (``_phase_composite_post_xt_ensemble._get_train_pred``) peels one shim via ``getattr(_comp,
+"model", _comp)`` and looks up ``(id(inner), id(frame), shape)``: this must HIT (cache reuse, no redundant .predict). An unwrapped component (no ``.model``)
+peels to itself, so the same key recovers the legacy ``id(_comp)`` fallback. The frame-id component shields against ``id()`` recycling across GC; without it a
+freed inner landing at the same address would return a stale prediction array.
 """
 
 from __future__ import annotations
@@ -61,8 +58,7 @@ def test_S48_cache_lookup_peels_one_shim_layer_via_dot_model():
     cache[(id(inner_wrapper), *frame_key)] = pre
     assert inner_wrapper.n_predict == 1
 
-    # Ensemble pass: builds a fresh shim around the SAME inner_wrapper, looks up under
-    # (id(getattr(shim, 'model', shim)),) + frame_key. Must HIT.
+    # Ensemble pass: builds a fresh shim around the SAME inner_wrapper, looks up under (id(getattr(shim, 'model', shim)),) + frame_key. Must HIT.
     fresh_shim = _FakeShim(inner_wrapper)
     _inner_for_cache = getattr(fresh_shim, "model", fresh_shim)
     got = cache.get((id(_inner_for_cache), *frame_key))
@@ -72,8 +68,7 @@ def test_S48_cache_lookup_peels_one_shim_layer_via_dot_model():
 
 
 def test_S48_cache_key_includes_frame_identity_against_id_recycling():
-    """Different frames must NOT alias in the cache even when the inner-model id matches.
-    This is the defence against ``id()`` recycling across GC events."""
+    """Different frames must NOT alias in the cache even when the inner-model id matches. This is the defence against ``id()`` recycling across GC events."""
     inner_wrapper = _FakeFittedInner()
     cache: dict[tuple, np.ndarray] = {}
 
@@ -99,12 +94,10 @@ def test_S48_lookup_peels_one_shim_and_keys_on_frame_for_unwrapped_and_wrapped()
     """Behavioural restatement of the cross-target ensemble train-prediction cache invariant
     (the cache loop now lives in ``_phase_composite_post_xt_ensemble._get_train_pred``).
 
-    The reader builds the lookup key by peeling exactly one shim layer via
-    ``getattr(comp, "model", comp)`` and prefixing ``id(inner)`` to the frame key. This is the
-    unified replacement for the old inner-keyed-first / id(comp)-fallback pair: a WRAPPED component
-    keys on its inner model (HIT against the wrap-pass write); an UNWRAPPED component (lag_predict,
-    no ``.model``) peels to itself so ``id(inner) == id(comp)``, recovering the old fallback in one key.
-    The frame-id stays in the key so two distinct frames never alias under id() recycling.
+    The reader builds the lookup key by peeling exactly one shim layer via ``getattr(comp, "model", comp)`` and prefixing ``id(inner)`` to the frame key. This is
+    the unified replacement for the old inner-keyed-first / id(comp)-fallback pair: a WRAPPED component keys on its inner model (HIT against the wrap-pass write);
+    an UNWRAPPED component (lag_predict, no ``.model``) peels to itself so ``id(inner) == id(comp)``, recovering the old fallback in one key. The frame-id stays in
+    the key so two distinct frames never alias under id() recycling.
     """
 
     def lookup_key(comp, frame_key):

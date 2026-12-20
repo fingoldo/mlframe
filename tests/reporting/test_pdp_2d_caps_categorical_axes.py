@@ -1,8 +1,7 @@
 """The two-feature PDP caps a categorical axis to the same number of labels as the one-feature PDP.
 
-A categorical axis with k labels costs k predictions over (sample x k) rows. The one-feature sweep capped the labels to
-``CATEGORICAL_PDP_MAX_CATEGORIES``; the two-feature sweep swept every declared label, so a 2000-category column made a 2000-row surface and
-a 2000 x grid predict over sample x 2000 rows.
+A categorical axis with k labels costs k predictions over (sample x k) rows. The one-feature sweep capped the labels to ``CATEGORICAL_PDP_MAX_CATEGORIES``; the
+two-feature sweep swept every declared label, so a 2000-category column made a 2000-row surface and a 2000 x grid predict over sample x 2000 rows.
 """
 
 from __future__ import annotations

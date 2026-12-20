@@ -1,21 +1,17 @@
 """Save/load roundtrip tests for multi-output models (Session 5).
 
 Catches joblib-pickle drift in three multilabel dispatch paths:
-- Native CB (`loss_function='MultiLogloss'`): CB pickle preserves
-  `loss_function`, `classes_` arrays, model state.
-- `MultiOutputClassifier` wrapper: sklearn wrapper preserves per-estimator
-  `classes_` — CB-inside-wrapper has historical pickle quirks (CB init
-  mutates params after first fit).
-- `_ChainEnsemble`: `ClassifierChain.order_` is numpy array; cross-version
-  pickle compatibility verified by explicit roundtrip.
+- Native CB (`loss_function='MultiLogloss'`): CB pickle preserves `loss_function`, `classes_` arrays, model state.
+- `MultiOutputClassifier` wrapper: sklearn wrapper preserves per-estimator `classes_` — CB-inside-wrapper has historical pickle quirks (CB init mutates params
+  after first fit).
+- `_ChainEnsemble`: `ClassifierChain.order_` is numpy array; cross-version pickle compatibility verified by explicit roundtrip.
 
 Each test pattern:
 1. Fit a small multilabel model
 2. Generate predictions on (X_pred, y_pred_original)
 3. joblib.dump → joblib.load
 4. Generate predictions on same X_pred
-5. Assert np.allclose(original, loaded) — pickle is a pure-data transform,
-   must be numerically identical.
+5. Assert np.allclose(original, loaded) — pickle is a pure-data transform, must be numerically identical.
 """
 
 from __future__ import annotations
@@ -60,8 +56,7 @@ def _make_multilabel(N=300, K=3, seed=0):
 
 
 def test_cb_multilogloss_save_load_roundtrip(tmp_path: Path):
-    """CatBoost native multilabel: loss_function='MultiLogloss' preserves
-    across joblib.dump/load; predictions bit-identical."""
+    """CatBoost native multilabel: loss_function='MultiLogloss' preserves across joblib.dump/load; predictions bit-identical."""
     pytest.importorskip("catboost")
     from catboost import CatBoostClassifier
 
@@ -119,9 +114,7 @@ def test_multioutputclassifier_wrapper_save_load_roundtrip(tmp_path: Path):
 
 
 def test_multioutputclassifier_near_constant_label_roundtrip(tmp_path: Path):
-    """When a label is ~99% class 0 (realistic rare-positive case), LR fits
-    but classes_ still has 2 entries. Roundtrip must preserve prediction
-    determinism."""
+    """When a label is ~99% class 0 (realistic rare-positive case), LR fits but classes_ still has 2 entries. Roundtrip must preserve prediction determinism."""
     X, y = _make_multilabel()
     # Force label 2 to be 99% zeros + 1% ones (rare but LR-fittable).
     y[:, 2] = 0
@@ -182,8 +175,7 @@ def test_chain_ensemble_save_load_roundtrip(tmp_path: Path):
 
 
 def test_chain_ensemble_by_frequency_order_roundtrip(tmp_path: Path):
-    """chain_order_strategy='by_frequency' resolves orders at fit time; they
-    must survive roundtrip."""
+    """chain_order_strategy='by_frequency' resolves orders at fit time; they must survive roundtrip."""
     X, y = _make_multilabel()
     X_tr = X[:240]
     y_tr = y[:240]
@@ -217,8 +209,7 @@ def test_chain_ensemble_by_frequency_order_roundtrip(tmp_path: Path):
 
 
 def test_per_class_calibrated_model_save_load_roundtrip(tmp_path: Path):
-    """_PerClassIsotonicCalibrator wrapped in _PostHocMultiCalibratedModel
-    survives pickle: calibrators dict + is_exclusive flag + target_type."""
+    """_PerClassIsotonicCalibrator wrapped in _PostHocMultiCalibratedModel survives pickle: calibrators dict + is_exclusive flag + target_type."""
     from mlframe.training.trainer import (
         _PerClassIsotonicCalibrator,
         _PostHocMultiCalibratedModel,

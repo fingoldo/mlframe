@@ -1,10 +1,8 @@
-"""Regression test: crps_from_quantiles fused per-alpha pinball is bit-identical
-to the prior per-column loop.
+"""Regression test: crps_from_quantiles fused per-alpha pinball is bit-identical to the prior per-column loop.
 
-The per-alpha mean pinball vector inside ``crps_from_quantiles`` was built by a
-Python loop calling ``pinball_loss(y, p[:, k], a[k])`` K times; it now uses the
-fused ``_fast_pinball_per_alpha`` matrix kernel (2.2x-6.9x faster, N in {10k..1M}).
-This locks in bit-identity so the perf change cannot silently alter CRPS values.
+The per-alpha mean pinball vector inside ``crps_from_quantiles`` was built by a Python loop calling ``pinball_loss(y, p[:, k], a[k])`` K times; it now uses the
+fused ``_fast_pinball_per_alpha`` matrix kernel (2.2x-6.9x faster, N in {10k..1M}). This locks in bit-identity so the perf change cannot silently alter CRPS
+values.
 """
 
 from __future__ import annotations

@@ -1,19 +1,15 @@
 """Shared colormaps + palettes for mlframe reporting.
 
-Single source of truth so matplotlib + plotly renderers produce visually
-consistent output across backends. matplotlib uses the colormap name
-directly; plotly uses ``plotly.colors.sample_colorscale`` with a
-matplotlib-compatible name.
+Single source of truth so matplotlib + plotly renderers produce visually consistent output across backends. matplotlib uses the colormap name directly; plotly
+uses ``plotly.colors.sample_colorscale`` with a matplotlib-compatible name.
 
 Conventions:
-- ``CALIBRATION``: diverging ``RdYlBu`` -- the reliability scatter colours its bubbles by the SIGNED
-  calibration gap, so the palette needs a meaningful midpoint. Overridable per run via
-  ``calibration_cmap`` / ``set_calibration_cmap`` (suite: ``ReportingConfig.calibration_colormap``).
+- ``CALIBRATION``: diverging ``RdYlBu`` -- the reliability scatter colours its bubbles by the SIGNED calibration gap, so the palette needs a meaningful
+  midpoint. Overridable per run via ``calibration_cmap`` / ``set_calibration_cmap`` (suite: ``ReportingConfig.calibration_colormap``).
 - ``CONFUSION``: ``RdBu_r`` (diverging, centred on zero; red diagonal = confusion good)
 - ``HEATMAP_GENERIC``: the "no preference" sentinel; resolves to ``HEATMAP_CMAP`` (viridis)
 - ``BAR_PRIMARY``: ``"steelblue"`` (single-series bar default)
-- ``LINE_PALETTE``: discrete categorical palette for overlaid line
-  plots (per-class ROC, multi-line NDCG@k etc.)
+- ``LINE_PALETTE``: discrete categorical palette for overlaid line plots (per-class ROC, multi-line NDCG@k etc.)
 """
 
 from __future__ import annotations
@@ -27,10 +23,9 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-# Diverging, because the reliability diagram's colour channel now carries the SIGNED calibration gap
-# (observed - predicted), whose midpoint -- zero, i.e. calibrated -- is exactly the meaningful one. Red reads as
-# over-confident, blue as under-confident, pale as calibrated. Callers that colour by bin population instead pass
-# the same map with autoscaled limits, matching the palette the long-standing matplotlib calibration plot used.
+# Diverging, because the reliability diagram's colour channel now carries the SIGNED calibration gap (observed - predicted), whose midpoint -- zero, i.e.
+# calibrated -- is exactly the meaningful one. Red reads as over-confident, blue as under-confident, pale as calibrated. Callers that colour by bin population
+# instead pass the same map with autoscaled limits, matching the palette the long-standing matplotlib calibration plot used.
 CALIBRATION = "RdYlBu"
 
 # Per-thread override for the calibration colormap, same shape and same reason as the renderers' output-layout
@@ -59,9 +54,8 @@ def calibration_cmap() -> str:
     module-level constant read at import time would be fixed before that ever happens.
     """
     override = get_calibration_cmap_override()
-    # `is not None`, so the tri-state contract is str / None with `set_calibration_cmap(None)` as the one CLEAR
-    # path. `if override:` made an empty string behave as a silent second clear rather than as the invalid
-    # colormap name it is -- and the two sibling overrides in `save.py` already use an explicit sentinel.
+    # `is not None`, so the tri-state contract is str / None with `set_calibration_cmap(None)` as the one CLEAR path. `if override:` made an empty string behave as a
+    # silent second clear rather than as the invalid colormap name it is -- and the two sibling overrides in `save.py` already use an explicit sentinel.
     if override is not None:
         if not override.strip():
             raise ValueError("calibration_cmap: the thread override is an empty string; pass None to clear it.")
@@ -71,18 +65,15 @@ def calibration_cmap() -> str:
 
 
 CONFUSION = "RdBu_r"
-# CB-safe heatmap defaults. ``HEATMAP_CMAP`` (viridis) is perceptually uniform and colourblind-safe for
-# unsigned magnitude heatmaps (confusion / PSI drift / weak-segment / co-occurrence / per-label threshold /
-# 2-D PDP); ``DIVERGING_CMAP`` (RdBu_r) is the signed/centred-at-zero counterpart. ``auto_text_color`` picks
+# CB-safe heatmap defaults. ``HEATMAP_CMAP`` (viridis) is perceptually uniform and colourblind-safe for unsigned magnitude heatmaps (confusion / PSI drift /
+# weak-segment / co-occurrence / per-label threshold / 2-D PDP); ``DIVERGING_CMAP`` (RdBu_r) is the signed/centred-at-zero counterpart. ``auto_text_color`` picks
 # the cell-text colour by perceived luminance, so the bright high-end of viridis stays readable.
 HEATMAP_CMAP = "viridis"
 DIVERGING_CMAP = "RdBu_r"
-# Generic-heatmap placeholder kept as the spec-field default; renderers resolve it to ``HEATMAP_CMAP`` so an
-# un-overridden HeatmapPanelSpec renders CB-safe on both backends. Builders that want a specific map pass it.
-# A sentinel meaning "the caller expressed no preference", NOT a colormap name. It used to be the literal string
-# "Blues", which made it indistinguishable from a builder genuinely asking for matplotlib's Blues -- the resolver
-# below silently turned that request into viridis with no way to express the difference. The token is deliberately
-# not a valid colormap name so the two can never be confused again.
+# Generic-heatmap placeholder kept as the spec-field default; renderers resolve it to ``HEATMAP_CMAP`` so an un-overridden HeatmapPanelSpec renders CB-safe on
+# both backends. Builders that want a specific map pass it. A sentinel meaning "the caller expressed no preference", NOT a colormap name. It used to be the
+# literal string "Blues", which made it indistinguishable from a builder genuinely asking for matplotlib's Blues -- the resolver below silently turned that
+# request into viridis with no way to express the difference. The token is deliberately not a valid colormap name so the two can never be confused again.
 HEATMAP_GENERIC = "__mlframe_default_heatmap__"
 
 BAR_PRIMARY = "steelblue"
@@ -95,11 +86,10 @@ PERFECT_FIT_LINE = "green"
 NORMAL_OVERLAY = "red"
 ZERO_LINE = "green"
 
-# Discrete categorical palette: matplotlib tab10. The tab20 lightness variants that used to extend it are gone --
-# under simulated deuteranopia/protanopia a hue and its lighter twin separate by as little as 2.8 (against 14.6 for
-# the worst tab10 pair), so they read as one colour to a red-green colourblind viewer. Past 10 series the dash cycle
-# in ``line_style`` distinguishes the wrap instead, which survives any colour vision. Plotly aliases tab10 via
-# ``qualitative.Plotly`` (visually similar, not identical) -- cross-backend renderings won't pixel-match here.
+# Discrete categorical palette: matplotlib tab10. The tab20 lightness variants that used to extend it are gone -- under simulated deuteranopia/protanopia a hue
+# and its lighter twin separate by as little as 2.8 (against 14.6 for the worst tab10 pair), so they read as one colour to a red-green colourblind viewer. Past 10
+# series the dash cycle in ``line_style`` distinguishes the wrap instead, which survives any colour vision. Plotly aliases tab10 via ``qualitative.Plotly``
+# (visually similar, not identical) -- cross-backend renderings won't pixel-match here.
 LINE_PALETTE: Tuple[str, ...] = (
     "#1f77b4",  # tab:blue
     "#ff7f0e",  # tab:orange
@@ -120,12 +110,11 @@ def line_color(idx: int) -> str:
 
 
 def line_style(idx: int) -> str:
-    """Line style that varies on each palette WRAP, so colour reuse past 20 series is still distinguishable.
+    """Line style that varies on each palette WRAP, so colour reuse past 10 series is still distinguishable.
 
-    ``line_color`` cycles at ``len(LINE_PALETTE)``, so a 25-class overlay draws classes 0 and 20 in the exact
-    same colour with nothing else to tell them apart. Advancing the dash pattern once per wrap keeps every
-    series visually distinct up to 20 * len(_LINE_STYLE_CYCLE) of them, at no cost for the common K <= 20 case
-    (wrap 0 is a solid line, which is what every existing caller already draws).
+    ``line_color`` cycles at ``len(LINE_PALETTE)``, so a 25-class overlay draws classes 0 and 10 in the exact same colour with nothing else to tell them apart.
+    Advancing the dash pattern once per wrap keeps every series visually distinct up to len(LINE_PALETTE) * len(_LINE_STYLE_CYCLE) of them, at no cost for the
+    common K <= len(LINE_PALETTE) case (wrap 0 is a solid line, which is what every existing caller already draws).
     """
     return _LINE_STYLE_CYCLE[(idx // len(LINE_PALETTE)) % len(_LINE_STYLE_CYCLE)]
 
@@ -148,10 +137,8 @@ def resolve_heatmap_cmap(colormap: Optional[str]) -> str:
 
 
 # Feature "friend graph" node classes (mlframe.feature_selection friend_graph):
-# green = unique informative feature, red = suspected redundant sink/aggregator,
-# yellow = middling. Shared here so both renderers and any external dashboard
-# read the same legend colors. ``FRIEND_GRAPH_EDGE_CMAP`` shades edges by the
-# mutual information they carry.
+# green = unique informative feature, red = suspected redundant sink/aggregator, yellow = middling. Shared here so both renderers and any external dashboard read
+# the same legend colors. ``FRIEND_GRAPH_EDGE_CMAP`` shades edges by the mutual information they carry.
 FRIEND_GRAPH_NODE_COLORS = {
     "green": "#2ca02c",  # tab:green - unique knowledge
     "red": "#d62728",  # tab:red - suspected sink / aggregator
@@ -159,13 +146,11 @@ FRIEND_GRAPH_NODE_COLORS = {
 }
 FRIEND_GRAPH_EDGE_CMAP = "plasma"
 
-# Confusion-matrix marginal strips. Two colours, because the strips answer two DIFFERENT questions -- how
-# many rows each true class has, and how much volume the model sent to each predicted class -- and a reader
-# comparing them has to be able to tell which strip is which. They live here rather than as literals in a
-# renderer because the two backends had drifted apart on exactly this: matplotlib painted blue and green
-# while plotly painted both strips with TREND_LINE, a constant whose documented job is the robust-fit
-# overlay line. The same confusion matrix came out blue-and-green as a PNG and two identical oranges as
-# HTML, with the orange colliding with the trend line's meaning elsewhere in the same report.
+# Confusion-matrix marginal strips. Two colours, because the strips answer two DIFFERENT questions -- how many rows each true class has, and how much volume the
+# model sent to each predicted class -- and a reader comparing them has to be able to tell which strip is which. They live here rather than as literals in a
+# renderer because the two backends had drifted apart on exactly this: matplotlib painted blue and green while plotly painted both strips with TREND_LINE, a
+# constant whose documented job is the robust-fit overlay line. The same confusion matrix came out blue-and-green as a PNG and two identical oranges as HTML, with
+# the orange colliding with the trend line's meaning elsewhere in the same report.
 CONFUSION_COL_MARGIN = "#4c72b0"  # top strip: predicted-class volume
 CONFUSION_ROW_MARGIN = "#55a868"  # right strip: true-class support
 
@@ -173,24 +158,18 @@ CONFUSION_ROW_MARGIN = "#55a868"  # right strip: true-class support
 def friend_graph_node_color(klass: str) -> str:
     """Resolve a friend-graph node class ('green'/'red'/'yellow') to a hex color.
 
-    Unknown classes fall back to gray so a mis-labelled node is still visible
-    rather than crashing the render."""
+    Unknown classes fall back to gray so a mis-labelled node is still visible rather than crashing the render."""
     return FRIEND_GRAPH_NODE_COLORS.get(klass, "#7f7f7f")
 
 
 def auto_text_color(value: float, colormap: str, vmin: float = 0.0, vmax: float = 1.0) -> str:
-    """Pick ``"black"`` or ``"white"`` text for an overlay on a
-    colormap-shaded background, by perceived-luminance threshold.
+    """Pick ``"black"`` or ``"white"`` text for an overlay on a colormap-shaded background, by perceived-luminance threshold.
 
-    Without this, naive ``white if value > 0.5 else black`` heuristics
-    fail on light-end colormaps (viridis -> bright yellow at 0.85,
-    RdYlBu -> pale yellow at 0.5, etc.) -- white text on a yellow
-    cell is unreadable. We sample the colormap at the normalised value,
-    compute the standard sRGB perceived luminance (Rec. 601), and
-    return the color that maximises contrast.
+    Without this, naive ``white if value > 0.5 else black`` heuristics fail on light-end colormaps (viridis -> bright yellow at 0.85, RdYlBu -> pale yellow at 0.5,
+    etc.) -- white text on a yellow cell is unreadable. We sample the colormap at the normalised value, compute the standard sRGB perceived luminance (Rec. 601),
+    and return the color that maximises contrast.
 
-    Falls back to ``"black"`` if the colormap can't be loaded
-    (matplotlib import error, unknown name).
+    Falls back to ``"black"`` if the colormap can't be loaded (matplotlib import error, unknown name).
     """
     try:
         import matplotlib
@@ -213,13 +192,11 @@ def auto_text_color(value: float, colormap: str, vmin: float = 0.0, vmax: float 
 def auto_text_colors_batch(values: np.ndarray, colormap: str, vmin: float = 0.0, vmax: float = 1.0) -> np.ndarray:
     """Vectorized twin of :func:`auto_text_color` for a whole matrix at once.
 
-    A per-cell heatmap render (confusion matrix, PSI drift grid, ...) previously called
-    ``auto_text_color`` once per cell, paying matplotlib's colormap-sampling call overhead ``rows*cols``
-    times even though every cell shares the same colormap. Sampling the colormap ONCE on the full
-    normalised value array reuses matplotlib's own vectorized ``cm(array)`` path. Bit-identical to calling
-    ``auto_text_color`` per element (same normalise / clip / Rec. 601 luminance formula), NaN cells must be
-    pre-substituted by the caller (mirroring ``auto_text_color``'s own ``cell if np.isfinite(cell) else
-    vmin`` call-site convention) since this function does not special-case them.
+    A per-cell heatmap render (confusion matrix, PSI drift grid, ...) previously called ``auto_text_color`` once per cell, paying matplotlib's colormap-sampling
+    call overhead ``rows*cols`` times even though every cell shares the same colormap. Sampling the colormap ONCE on the full normalised value array reuses
+    matplotlib's own vectorized ``cm(array)`` path. Bit-identical to calling ``auto_text_color`` per element (same normalise / clip / Rec. 601 luminance formula),
+    NaN cells must be pre-substituted by the caller (mirroring ``auto_text_color``'s own ``cell if np.isfinite(cell) else vmin`` call-site convention) since this
+    function does not special-case them.
     """
     arr = np.asarray(values, dtype=np.float64)
     try:
@@ -235,9 +212,8 @@ def auto_text_colors_batch(values: np.ndarray, colormap: str, vmin: float = 0.0,
         return np.where(luminance > 0.5, "black", "white")
     except Exception as exc:
         logger.debug("auto_text_colors_batch: colormap lookup for %r failed, falling back to 'black': %s", colormap, exc)
-        # Same dtype as the success path above (``np.where`` on two str literals yields '<U5'). Returning
-        # object dtype here made the result's dtype depend on whether matplotlib happened to load, so a
-        # caller doing dtype-sensitive work saw different behaviour in the two branches.
+        # Same dtype as the success path above (``np.where`` on two str literals yields '<U5'). Returning object dtype here made the result's dtype depend on whether
+        # matplotlib happened to load, so a caller doing dtype-sensitive work saw different behaviour in the two branches.
         return np.full(arr.shape, "black", dtype="<U5")
 
 

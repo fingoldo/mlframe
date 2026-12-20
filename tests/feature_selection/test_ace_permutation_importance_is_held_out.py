@@ -1,13 +1,11 @@
 """`ace_select(importance="permutation")` scored permutation importance on the rows it had just fitted on.
 
-The docstrings describe it twice as held-out PFI, and that is the whole reason to choose the mode: sklearn's
-permutation importance is advertised as unbiased where impurity importance skews toward high-cardinality
-columns. Computed in-sample against the default fully-grown 120-tree forest it is not: the forest memorises its
-training set, so permuting a high-cardinality CONTRAST column also produces a large importance drop.
+The docstrings describe it twice as held-out PFI, and that is the whole reason to choose the mode: sklearn's permutation importance is advertised as unbiased
+where impurity importance skews toward high-cardinality columns. Computed in-sample against the default fully-grown 120-tree forest it is not: the forest
+memorises its training set, so permuting a high-cardinality CONTRAST column also produces a large importance drop.
 
-That matters because the acceptance bar is the 100th percentile over the contrast importances. Memorised
-contrasts inflate the bar, and genuinely relevant but low-cardinality real features then fail the one-sided
-t-test -- the caller gets a smaller-than-correct accepted set, with no warning, in the mode advertised as
+That matters because the acceptance bar is the 100th percentile over the contrast importances. Memorised contrasts inflate the bar, and genuinely relevant but
+low-cardinality real features then fail the one-sided t-test -- the caller gets a smaller-than-correct accepted set, with no warning, in the mode advertised as
 removing exactly that bias.
 """
 

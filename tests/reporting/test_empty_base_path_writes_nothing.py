@@ -4,9 +4,8 @@ Found as two stray files in the repository working tree after a test run: ``.htm
 written into the process's working directory. ``resolve_output_path`` had composed each name out of the extension
 alone, because ``base_path`` was empty, and the result is dot-prefixed, so a plain ``ls`` never shows it.
 
-``render_and_save`` computes ``will_save = bool(base_path)`` and drops save-only backends accordingly, so the
-contract was already stated in the code. The save loop underneath it just never consulted it: a backend kept alive
-by ``keep_handles`` or by an interactive session rendered and then wrote, empty path and all.
+``render_and_save`` computes ``will_save = bool(base_path)`` and drops save-only backends accordingly, so the contract was already stated in the code. The save
+loop underneath it just never consulted it: a backend kept alive by ``keep_handles`` or by an interactive session rendered and then wrote, empty path and all.
 """
 
 from __future__ import annotations

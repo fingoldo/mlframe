@@ -3,19 +3,14 @@
 Building blocks for composite-target discovery. This module ships:
 
 1. The transform registry (forward / inverse / fit / domain check).
-2. ``CompositeTargetEstimator`` -- sklearn-compatible wrapper that
-   hides the transform-and-invert loop from downstream callers.
-3. ``CompositeTargetDiscovery`` -- auto-finds the best (base, transform)
-   pairs by MI gain over the raw target, with strict train-only
-   fitting and forbidden-base filtering.
+2. ``CompositeTargetEstimator`` -- sklearn-compatible wrapper that hides the transform-and-invert loop from downstream callers.
+3. ``CompositeTargetDiscovery`` -- auto-finds the best (base, transform) pairs by MI gain over the raw target, with strict train-only fitting and forbidden-base
+   filtering.
 
-Concept. A composite target is a transform ``T = f(y, base)`` such
-that the model learns ``T`` from features ``X`` (typically excluding
-the dominant feature ``base``), and a wrapper applies ``f^{-1}`` at
-predict time to recover ``y`` in the original scale. The structural
+Concept. A composite target is a transform ``T = f(y, base)`` such that the model learns ``T`` from features ``X`` (typically excluding the dominant feature
+``base``), and a wrapper applies ``f^{-1}`` at predict time to recover ``y`` in the original scale. The structural
 example: ``y = target`` and ``base = lag_feature``, where the autoregressive
-lag is captured natively by the transform and the model is forced to
-explain the remaining residual.
+lag is captured natively by the transform and the model is forced to explain the remaining residual.
 
 Public surface
 --------------
@@ -39,25 +34,17 @@ Public surface
 
 Design choices
 --------------
-- Transforms are looked up by **name** at fit/predict time, never
-  stored as per-instance callables. This keeps :func:`sklearn.clone`
-  semantics honest, makes pickle work with the standard library
-  (no closure traps -> no PII leakage via captured DataFrames), and
-  lets the wrapper survive process boundaries (joblib, Optuna).
-- Transforms are **frozen**: ``forward``, ``inverse``, ``fit``,
-  ``domain_check`` are pure module-level functions registered in
+- Transforms are looked up by **name** at fit/predict time, never stored as per-instance callables. This keeps :func:`sklearn.clone` semantics honest, makes
+  pickle work with the standard library (no closure traps -> no PII leakage via captured DataFrames), and lets the wrapper survive process boundaries (joblib,
+  Optuna).
+- Transforms are **frozen**: ``forward``, ``inverse``, ``fit``, ``domain_check`` are pure module-level functions registered in
   :data:`_TRANSFORMS_REGISTRY` at import time. Adding a new transform =
   one dataclass entry + one parametrized test row.
-- Fitted parameters (``alpha``, ``beta``, MAD floor, post-inverse
-  y-clip bounds) are computed **only on training rows passed to
-  ``fit``**. The wrapper never re-fits at predict time; downstream
-  composite-target discovery is responsible for using the same
-  ``train_idx`` discipline at the screening step.
-- Numerical safety: MAD-soft-cap with floor (against degenerate
-  ``T_train`` collapsing to a constant), post-inverse y-clip to the
-  ``[Q001/10, Q999*10]`` bounds of ``y_train`` (against ``exp(...)``
-  blow-up in ``logratio``), and ``np.isfinite`` guards on incoming
-  ``base`` values at predict (against adversarial ``+inf`` injection).
+- Fitted parameters (``alpha``, ``beta``, MAD floor, post-inverse y-clip bounds) are computed **only on training rows passed to ``fit``**. The wrapper never
+  re-fits at predict time; downstream composite-target discovery is responsible for using the same ``train_idx`` discipline at the screening step.
+- Numerical safety: MAD-soft-cap with floor (against degenerate ``T_train`` collapsing to a constant), post-inverse y-clip to the ``[Q001/10, Q999*10]`` bounds
+  of ``y_train`` (against ``exp(...)`` blow-up in ``logratio``), and ``np.isfinite`` guards on incoming ``base`` values at predict (against adversarial ``+inf``
+  injection).
 
 Out of scope for this module
 ----------------------------
@@ -71,16 +58,14 @@ logger = logging.getLogger(__name__)
 
 
 # ----------------------------------------------------------------------
-# CompositeSpec moved to composite_spec.py (broke circular import with
-# composite_discovery). Re-export below preserves callers doing
-# ``from mlframe.training.composite import CompositeSpec``.
+# CompositeSpec moved to composite_spec.py (broke circular import with composite_discovery). Re-export below preserves callers doing ``from
+# mlframe.training.composite import CompositeSpec``.
 # ----------------------------------------------------------------------
 from ._frame_columns import frame_columns
 from .spec import CompositeSpec
 
-# Re-export everything from composite_transforms for full back-compat.
-# Existing callers ``from mlframe.training.composite import Transform,
-# _TRANSFORMS_REGISTRY, get_transform, ...`` keep working unchanged.
+# Re-export everything from composite_transforms for full back-compat. Existing callers ``from mlframe.training.composite import Transform, _TRANSFORMS_REGISTRY,
+# get_transform, ...`` keep working unchanged.
 # ----------------------------------------------------------------------
 from .transforms import (
     DomainViolationError,
@@ -100,8 +85,7 @@ from .transforms import (
 )
 
 # ----------------------------------------------------------------------
-# Re-export CompositeTargetEstimator + helpers from composite_estimator
-# for full back-compat (callers import from this module).
+# Re-export CompositeTargetEstimator + helpers from composite_estimator for full back-compat (callers import from this module).
 # ----------------------------------------------------------------------
 from .estimator import (
     CompositeTargetEstimator,
@@ -178,12 +162,10 @@ from .ensemble.feature_stacking import (
 # ----------------------------------------------------------------------
 from .discovery import CompositeTargetDiscovery
 
-# Re-export the config alongside the discovery class so a single import
-# location serves both; same module path the lazy dict-config path uses.
+# Re-export the config alongside the discovery class so a single import location serves both; same module path the lazy dict-config path uses.
 from ..configs import CompositeTargetDiscoveryConfig
 
-# Classification composite (base-margin residual modelling) + split-conformal
-# prediction interval helper -- the two FUTURE extensions.
+# Classification composite (base-margin residual modelling) + split-conformal prediction interval helper -- the two FUTURE extensions.
 from .classification import CompositeClassificationEstimator
 from .classification_discovery import (
     CompositeClassificationDiscovery,
@@ -290,20 +272,17 @@ from mlframe.training.composite.discovery.shared import stability_select_specs
 from .simplex import CompositeSimplexEstimator, aitchison_distance
 from .qrf import CompositeQRFEstimator
 
-# Conformal classification prediction SETS (LAC / APS), base-vs-residual
-# attribution, and deployed-model drift monitoring.
+# Conformal classification prediction SETS (LAC / APS), base-vs-residual attribution, and deployed-model drift monitoring.
 from .attribution import explain_prediction, attribution_summary
 from .monitoring import CompositeDriftMonitor
 
 # GLM-family composite (log-link Poisson / Gamma / Tweedie residual over a base mean).
 from .glm import CompositeGLMEstimator
 
-# Native pinball-quantile composite: one inner per quantile fit on the transform
-# T, inverted to y-scale, non-crossing enforced per row.
+# Native pinball-quantile composite: one inner per quantile fit on the transform T, inverted to y-scale, non-crossing enforced per row.
 from .quantile import CompositeQuantileEstimator
 
-# Multi-output composite: one CompositeTargetEstimator per column of a vector
-# target (n, K), each with its own transform + base; predict returns (n, K).
+# Multi-output composite: one CompositeTargetEstimator per column of a vector target (n, K), each with its own transform + base; predict returns (n, K).
 from .multi_output import (
     CompositeMultiOutputEstimator,
     make_per_column_specs,
@@ -327,11 +306,9 @@ from ._heteroscedastic import HeteroscedasticCompositeEstimator
 from ._pseudo_bma import pseudo_bma_weights, blend as pseudo_bma_blend
 from .calendar_anomaly import detect_calendar_anomalies, apply_calendar_anomaly_flag
 
-# Curated public surface for ``from ...composite import *`` -- excludes the
-# submodule names + stdlib leakage (logging / annotations) that bare star-import
-# would otherwise pull in. Direct ``from ...composite import <submodule>`` and
-# any underscore-prefixed internal symbol still resolve; __all__ governs only
-# the star-import set.
+# Curated public surface for ``from ...composite import *`` -- excludes the submodule names + stdlib leakage (logging / annotations) that bare star-import would
+# otherwise pull in. Direct ``from ...composite import <submodule>`` and any underscore-prefixed internal symbol still resolve; __all__ governs only the
+# star-import set.
 __all__ = [
     "CompositeTargetEstimator",
     "CompositeClassificationEstimator",

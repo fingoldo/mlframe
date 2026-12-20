@@ -1,8 +1,6 @@
-"""Regression test for a default_via_or trap in ``apply_synergy_bootstrap``: ``fe_synergy_max_sweep_cost``
-resolution used to read ``float(getattr(self, "fe_synergy_max_sweep_cost", 5e8) or float("inf"))``, which
-silently rewrote an explicit, legitimate ``0.0`` (meaning "disable the synergy sweep -- any real n*p^2
-cost exceeds a 0 budget") into ``float("inf")`` (meaning "unlimited budget, always allow") -- the exact
-opposite of the configured intent.
+"""Regression test for a default_via_or trap in ``apply_synergy_bootstrap``: ``fe_synergy_max_sweep_cost`` resolution used to read ``float(getattr(self,
+"fe_synergy_max_sweep_cost", 5e8) or float("inf"))``, which silently rewrote an explicit, legitimate ``0.0`` (meaning "disable the synergy sweep -- any real
+n*p^2 cost exceeds a 0 budget") into ``float("inf")`` (meaning "unlimited budget, always allow") -- the exact opposite of the configured intent.
 """
 from __future__ import annotations
 
@@ -38,9 +36,8 @@ def test_synergy_max_sweep_cost_zero_disables_sweep_not_rewritten_to_unlimited()
         cols=cols,
         target_indices=[2],
         categorical_vars=set(),
-        # Empty (not {0}) -- with the bug present, the pre-rank path (wrongly reached because cost
-        # was rewritten to inf) can coincidentally keep the SAME column already excluded here and
-        # mask the bug; an empty set means ANY kept column shows up as "added".
+        # Empty (not {0}) -- with the bug present, the pre-rank path (wrongly reached because cost was rewritten to inf) can coincidentally keep the SAME column already
+        # excluded here and mask the bug; an empty set means ANY kept column shows up as "added".
         numeric_vars_to_consider=set(),
         non_numeric_idx=set(),
         verbose=False,

@@ -1,8 +1,6 @@
 """Regression: ``_process_special_values_fused`` (renamed to
-``_process_special_values``) must log null/inf counts for pandas
-input too. Pre-fix only the polars branch logged. The "fused" suffix
-was also misleading - the pandas branch was never single-pass - so
-the function is renamed.
+``_process_special_values``) must log null/inf counts for pandas input too. Pre-fix only the polars branch logged. The "fused" suffix was also misleading - the
+pandas branch was never single-pass - so the function is renamed.
 """
 
 from __future__ import annotations
@@ -13,8 +11,7 @@ import pandas as pd
 
 
 def test_pandas_branch_logs_null_and_inf_counts(caplog):
-    """Pandas frame with NaN + +/-inf should produce log lines mentioning
-    the counts (same level of observability as the polars branch)."""
+    """Pandas frame with NaN + +/-inf should produce log lines mentioning the counts (same level of observability as the polars branch)."""
     from mlframe.training.preprocessing import _process_special_values
 
     df = pd.DataFrame(
@@ -31,9 +28,8 @@ def test_pandas_branch_logs_null_and_inf_counts(caplog):
 
 
 def test_old_fused_name_is_deprecated_but_still_callable():
-    """Backward-compat: the historic ``_process_special_values_fused`` alias
-    keeps working so old call sites don't blow up - but the new
-    ``_process_special_values`` is the canonical name."""
+    """Backward-compat: the historic ``_process_special_values_fused`` alias keeps working so old call sites don't blow up - but the new ``_process_special_values`` is
+    the canonical name."""
     from mlframe.training import preprocessing as pm
 
     assert hasattr(pm, "_process_special_values")

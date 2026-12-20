@@ -1,8 +1,7 @@
 """Integration tests proving wave-5 spec fields are ACTIVATED in the consumer charts.
 
-Each test renders the activated panel on both backends and asserts the concrete artist/trace
-that the activation produces (CI errorbar band, worst-K red overlay, horizontal CONFUSED_PAIRS,
-secondary axis, fills, trend line, threshold contours), not just that a spec was built.
+Each test renders the activated panel on both backends and asserts the concrete artist/trace that the activation produces (CI errorbar band, worst-K red
+overlay, horizontal CONFUSED_PAIRS, secondary axis, fills, trend line, threshold contours), not just that a spec was built.
 """
 
 from __future__ import annotations

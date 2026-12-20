@@ -29,34 +29,23 @@ from ._utils import require_seed, validate_numeric_input
 
 logger = logging.getLogger(__name__)
 
-# Cap on the vertically-stacked perturbation matrix (float32 elems). 64M ~ 256MB; above this
-# fall back to the per-feature loop to bound peak RAM.
+# Cap on the vertically-stacked perturbation matrix (float32 elems). 64M ~ 256MB; above this fall back to the per-feature loop to bound peak RAM.
 _MAX_STACK_ELEMS = 64_000_000
 
 
 def _oof_train_predictions(Xt: np.ndarray, y_t: np.ndarray, is_binary: bool, seed: int, groups=None) -> np.ndarray:
-    """Inner-KFold(3) OOF predictions on Xt, used ONLY for ``resid_train`` (the statistic that sets the
-    quantile-band thresholds in ``compute_fisher_weighted_residual_features``). An in-sample prediction is
-    close to y_t almost by construction (the model was just fit on these exact rows), which understates the
-    true residual and biases which rows land in the high-weighted-residual bands -- the same leakage class
-    already fixed for ``bidir_residual_band.py::_fit_baseline_predict``. The FULL-fit model used elsewhere
-    in ``_process`` (for ``p_query``/``fisher_query``/``fisher_train``) is untouched: it must stay a single
-    full fit since the Fisher-gradient probe and query path need that same model object. Falls back to a
-    single in-sample fit when there are too few rows for a 3-fold inner split.
+    """Inner-KFold(3) OOF predictions on Xt, used ONLY for ``resid_train`` (the statistic that sets the quantile-band thresholds in
+    ``compute_fisher_weighted_residual_features``). An in-sample prediction is close to y_t almost by construction (the model was just fit on these exact rows),
+    which understates the true residual and biases which rows land in the high-weighted-residual bands -- the same leakage class already fixed for
+    ``bidir_residual_band.py::_fit_baseline_predict``. The FULL-fit model used elsewhere in ``_process`` (for ``p_query``/``fisher_query``/``fisher_train``) is
+    untouched: it must stay a single full fit since the Fisher-gradient probe and query path need that same model object. Falls back to a single in-sample fit when
+    there are too few rows for a 3-fold inner split.
     """
-    try:
-        import lightgbm as lgb
-    except ImportError as exc:
-        raise ImportError("fisher_weighted_residual requires lightgbm") from exc
-
     def _fit_predict(X_fit: np.ndarray, y_fit: np.ndarray, X_pred: np.ndarray, rs: int) -> np.ndarray:
-        """Fit a shallow LightGBM baseline on (X_fit, y_fit), return its predictions on X_pred."""
+        """Fit the shared shallow LightGBM baseline on (X_fit, y_fit), return its predictions on X_pred."""
+        m = _bo.fit_shallow_member(X_fit, y_fit, is_binary, rs, owner=__name__)
         if is_binary:
-            m = lgb.LGBMClassifier(n_estimators=50, max_depth=3, learning_rate=0.1, random_state=int(rs), verbose=-1, n_jobs=-1)
-            m.fit(X_fit, y_fit.astype(np.int32))
             return np.asarray(m.predict_proba(X_pred))[:, 1].astype(np.float32)
-        m = lgb.LGBMRegressor(n_estimators=50, max_depth=3, learning_rate=0.1, random_state=int(rs), verbose=-1, n_jobs=-1)
-        m.fit(X_fit, y_fit)
         return np.asarray(m.predict(X_pred)).astype(np.float32)
 
     n = Xt.shape[0]
@@ -77,16 +66,14 @@ def _finite_difference_grad_norm(model, X: np.ndarray, is_binary: bool, eps: flo
     else:
         p_base = model.predict(X).astype(np.float32)
     grad_sq_sum = np.zeros(n, dtype=np.float32)
-    # Batched finite-difference: stack d copies of X into one (d*n, d) matrix, add eps to
-    # block j's column j, then a SINGLE predict over the stack instead of d separate calls.
-    # Bit-identical to the per-feature predict (tree models predict per-row independently);
-    # amortizes LightGBM per-call overhead. Gated on stack size to bound peak RAM.
+    # Batched finite-difference: stack d copies of X into one (d*n, d) matrix, add eps to block j's column j, then a SINGLE predict over the stack instead of d
+    # separate calls. Bit-identical to the per-feature predict (tree models predict per-row independently); amortizes LightGBM per-call overhead. Gated on stack size
+    # to bound peak RAM.
     stack_elems = d * n * d
     if stack_elems <= _MAX_STACK_ELEMS and d > 1:
-        # No `.copy()`. `broadcast_to` gives a zero-stride view, and reshaping a non-contiguous broadcast
-        # view cannot itself be a view -- numpy has already allocated a full, writeable, independent
-        # (d*n, d) array by this point (verified: it shares no memory with X and is writeable). Copying it
-        # again allocated a second one, so the transient peak was twice what `_MAX_STACK_ELEMS` budgets:
+        # No `.copy()`. `broadcast_to` gives a zero-stride view, and reshaping a non-contiguous broadcast view cannot itself be a view -- numpy has already allocated a
+        # full, writeable, independent (d*n, d) array by this point (verified: it shares no memory with X and is writeable). Copying it again allocated a second one, so
+        # the transient peak was twice what `_MAX_STACK_ELEMS` budgets:
         # 1.02 GB rather than 512 MB at the cap, before `predict_proba`'s own (d*n, n_classes) output.
         stack = np.broadcast_to(X, (d, n, d)).reshape(d * n, d)
         if not stack.flags.writeable:  # n == 1: the reshape of the broadcast stays a read-only view

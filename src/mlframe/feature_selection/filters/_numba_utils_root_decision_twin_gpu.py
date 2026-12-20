@@ -1,6 +1,6 @@
 """Device twin of ``root_decision_packed`` (``_numba_utils_root_decision``): the root-split decision of the binary MDLP search on a bit-packed label stream.
 
-One block per column. The host decision is reproduced step for step: the deduplicated stream ``bits`` of ``m`` points with its forbidden boundaries
+One block per column. The host decision is reproduced step for step: the weighted-cell stream ``bits`` of ``m`` points (``dedup_label_bits``: all rows, each tie run as its zeros then its ones) with its forbidden boundaries
 ``forb`` (sorted), then the uniform early exits (``m < 2 * min_split``, the analytic gate on ``m``, a column with one class), the candidate count, the
 threshold ``x*`` from the chi-square(1) tail, the existence scan that exits early when no candidate's bound reaches ``x*``, and only then the exact gain
 scan and the analytic p-value. The verdict is an int (``ACCEPTED`` 1, ``REJECTED`` 0, ``UNDECIDED`` -1) and must match the host exactly.
@@ -255,7 +255,7 @@ def _pow2_threads(kern: Any, work_items: int) -> int:
 
 def root_decision_packed_dev(bits: np.ndarray, m: np.ndarray, forb: np.ndarray, n_forb: np.ndarray, min_split_size: int, alpha: float,
                              analytic_min_n: int, analytic_min_cell: float, *, variant: str = "dyn") -> "np.ndarray | None":
-    """Device root verdicts of ``C`` columns: ``bits`` is ``(C, W)`` uint64 (deduplicated packed streams, as ``dedup_label_bits`` writes them), ``m`` the point
+    """Device root verdicts of ``C`` columns: ``bits`` is ``(C, W)`` uint64 (weighted-cell packed streams, as ``dedup_label_bits`` writes them), ``m`` the point
     counts, ``forb`` ``(C, F)`` int64 sorted boundaries with ``n_forb`` valid per column. Returns int32 verdicts (ACCEPTED, REJECTED or UNDECIDED per column),
     or ``None`` without a usable device."""
     if gpu_globally_disabled() or not cuda_available_for_run():

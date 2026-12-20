@@ -1,35 +1,26 @@
 """Wave 72 (2026-05-21): polars cast(strict=False) silent OOV-nulling.
 
-Audit found 6 P2 sites where `pl.col(...).cast(enum_dt, strict=False)` silently
-nulls cast-failed values without logging the count. mlframe NOT use cast(strict=False)
-for numeric narrowing -- only for Enum OOV handling on val/test splits.
+Audit found 6 P2 sites where `pl.col(...).cast(enum_dt, strict=False)` silently nulls cast-failed values without logging the count. mlframe NOT use
+cast(strict=False) for numeric narrowing -- only for Enum OOV handling on val/test splits.
 
-Strongest concern: _phase_helpers.py:826 built val Enum from train-ONLY domain,
-biasing ES away from val-rare-cat-sensitive splits. Wave 72 fix extends domain
-to train+val UNION (test stays unseen), making val strict=True (any cast failure
-is now a logic bug, not silent), and adds null-count delta logging on test.
+Strongest concern: _phase_helpers.py:826 built val Enum from train-ONLY domain, biasing ES away from val-rare-cat-sensitive splits. Wave 72 fix extends domain
+to train+val UNION (test stays unseen), making val strict=True (any cast failure is now a logic bug, not silent), and adds null-count delta logging on test.
 
 Sites fixed (5 actionable):
 
-  1. training/core/_phase_helpers.py:826 (Enum cast for str cols)
-     Domain extended from train-only -> train+val. val cast is now strict=True.
-     test cast keeps strict=False + delta-log via _enum_cast(split_name="test").
+  1. training/core/_phase_helpers.py:826 (Enum cast for str cols) Domain extended from train-only -> train+val. val cast is now strict=True. test cast keeps
+     strict=False + delta-log via _enum_cast(split_name="test").
 
-  2. training/core/_phase_polars_fixes.py:222 (dict-alignment test cast)
-     Added null-pre/null-post delta + logger.info on nonzero OOV.
+  2. training/core/_phase_polars_fixes.py:222 (dict-alignment test cast) Added null-pre/null-post delta + logger.info on nonzero OOV.
 
-  3. training/strategies.py:693 (XGB category_map cast)
-     Wrapped cast with null-count tracking; logs OOV cols when nonzero.
+  3. training/strategies.py:693 (XGB category_map cast) Wrapped cast with null-count tracking; logs OOV cols when nonzero.
 
-  4. training/strategies.py:889 (HGB low-card category_map cast)
-     Tracked via _strict_false_cols list + post-cast delta-log.
+  4. training/strategies.py:889 (HGB low-card category_map cast) Tracked via _strict_false_cols list + post-cast delta-log.
 
-  5. training/strategies.py:886 (HGB high-card to_physical UInt32 cast)
-     Same _strict_false_cols tracking; the to_physical().cast(UInt32) chain
-     keeps the null-bit so post-cast UInt32 has null where Enum had OOV-null.
+  5. training/strategies.py:886 (HGB high-card to_physical UInt32 cast) Same _strict_false_cols tracking; the to_physical().cast(UInt32) chain keeps the null-bit
+     so post-cast UInt32 has null where Enum had OOV-null.
 
-All fixes follow the uniform "null_count() pre + null_count() post + logger.info
-delta when nonzero" pattern so OOV-cast-failure is no longer invisible.
+All fixes follow the uniform "null_count() pre + null_count() post + logger.info delta when nonzero" pattern so OOV-cast-failure is no longer invisible.
 """
 
 from __future__ import annotations
@@ -45,10 +36,8 @@ def _read(rel: str) -> str:
 
 
 def _read_phase_helpers_combined() -> str:
-    """Read the union of _phase_helpers.py + _phase_helpers_fit_split.py.
-    The enum-cast block moved into the sibling during the 2026-05-21
-    monolith split (re-exported via the bottom-of-file import at
-    _phase_helpers.py:714). Both locations are valid for the wave-72 sensor."""
+    """Read the union of _phase_helpers.py + _phase_helpers_fit_split.py. The enum-cast block moved into the sibling during the 2026-05-21 monolith split (re-exported
+    via the bottom-of-file import at _phase_helpers.py:714). Both locations are valid for the wave-72 sensor."""
     return _read("training/core/_phase_helpers.py") + "\n" + _read("training/core/_phase_helpers_fit_split.py")
 
 
@@ -155,8 +144,7 @@ def test_strategies_hgb_cat_cast_logs_oov_delta(caplog) -> None:
 
 
 def test_train_plus_val_enum_domain_eliminates_val_oov() -> None:
-    """val-only categorical values must NOT cast to null when the Enum domain
-    is built from train+val (vs train-only)."""
+    """val-only categorical values must NOT cast to null when the Enum domain is built from train+val (vs train-only)."""
     pl = __import__("polars")
 
     # train has "a", "b"; val has "a", "c" -- val-only "c" must survive.

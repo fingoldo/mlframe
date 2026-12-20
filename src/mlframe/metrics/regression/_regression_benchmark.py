@@ -1,21 +1,16 @@
 """Benchmark-relative and threshold regression functionals (PZAD err_regression).
 
-The regression-metrics lecture (Дьяконов 2020) groups several functionals that the
-existing mlframe metrics (RMSLE / MAPE / SMAPE / MASE / wMAPE / Huber / deviances /
-pinball) do not yet cover:
+The regression-metrics lecture (Дьяконов 2020) groups several functionals that the existing mlframe metrics (RMSLE / MAPE / SMAPE / MASE / wMAPE / Huber /
+deviances / pinball) do not yet cover:
 
 - **eB / epsilon-band accuracy** (slide 37): the fraction of predictions within a
   tolerance ``|y - a| <= eps`` (a QUALITY functional, higher is better). This is the
-  exact "predict the amount to within $10" functional from the dunnhumby Shopper
-  Challenge (see caseclients.md) and any "close enough" acceptance criterion.
-- **REL_MAE / MRAE / Percent-Better** (slide 34): error measured RELATIVE to a
-  benchmark predictor's errors. mlframe's MASE only benchmarks against the naive
-  seasonal forecast; these benchmark against an ARBITRARY supplied prediction vector,
-  answering "did my model beat this specific baseline, and by how much".
+  exact "predict the amount to within $10" functional from the dunnhumby Shopper Challenge (see caseclients.md) and any "close enough" acceptance criterion.
+- **REL_MAE / MRAE / Percent-Better** (slide 34): error measured RELATIVE to a benchmark predictor's errors. mlframe's MASE only benchmarks against the naive
+  seasonal forecast; these benchmark against an ARBITRARY supplied prediction vector, answering "did my model beat this specific baseline, and by how much".
 - **logcosh** (slide 18): a smooth, parameter-free Huber-like loss.
 
-All are njit kernels with a thin validating Python wrapper, matching the module style
-of ``_regression_extras``.
+All are njit kernels with a thin validating Python wrapper, matching the module style of ``_regression_extras``.
 """
 
 from __future__ import annotations

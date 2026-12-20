@@ -1,9 +1,8 @@
 """Regression test: binned_unique_count must not crash when entity_col contains NaN/missing labels.
 
-Pre-fix, pd.factorize's -1 sentinel for a NaN entity label flowed unmasked into the combined
-(entity_code, bin_code) key whenever that row's value_col observation was itself finite, producing
-a negative key and then a negative "unique_entity_code" fed straight into np.bincount, which
-raises ValueError on any negative input.
+Pre-fix, pd.factorize's -1 sentinel for a NaN entity label flowed unmasked into the combined (entity_code, bin_code) key whenever that row's value_col
+observation was itself finite, producing a negative key and then a negative "unique_entity_code" fed straight into np.bincount, which raises ValueError on any
+negative input.
 """
 
 from __future__ import annotations

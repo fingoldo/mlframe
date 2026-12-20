@@ -1,15 +1,12 @@
 """biz_value test for ``holiday_calendar_features(..., include_nearest_name=True)``.
 
 Source: av_top3_xtreme_mlhack_datafest2017.md -- Mark Landry's Spanish holiday flags distinguished
-national/local/observance TIERS rather than treating every holiday as one blanket event; the ``holidays``
-package's ``country_holidays()`` calendar already carries each holiday's NAME (e.g. "Christmas Day" vs a
-minor observance) in its dict values, which the existing ``is_holiday``/``is_eve`` flags collapse to one
-bit. Different holidays cause genuinely different-magnitude demand spikes in practice (Christmas Eve ~70x
-median per the source, a minor observance far less) -- a blanket ``is_holiday`` flag can only ever let a
-model learn ONE average effect size across all holidays, while target-encoding the new per-row holiday NAME
-lets it learn a per-holiday magnitude. Uses the existing leakage-safe
-``mlframe.training.feature_handling.ordered_target_encoder.ordered_target_encode`` for the encoding step
-(not reimplemented here).
+national/local/observance TIERS rather than treating every holiday as one blanket event; the ``holidays`` package's ``country_holidays()`` calendar already
+carries each holiday's NAME (e.g. "Christmas Day" vs a minor observance) in its dict values, which the existing ``is_holiday``/``is_eve`` flags collapse to one
+bit. Different holidays cause genuinely different-magnitude demand spikes in practice (Christmas Eve ~70x median per the source, a minor observance far less) --
+a blanket ``is_holiday`` flag can only ever let a model learn ONE average effect size across all holidays, while target-encoding the new per-row holiday NAME
+lets it learn a per-holiday magnitude. Uses the existing leakage-safe ``mlframe.training.feature_handling.ordered_target_encoder.ordered_target_encode`` for the
+encoding step (not reimplemented here).
 """
 
 from __future__ import annotations
@@ -51,10 +48,9 @@ def test_biz_val_nearest_holiday_name_target_encoding_beats_blanket_is_holiday_f
     encoded_name = ordered_target_encode(feats["holiday_nearest_holiday_name"].to_numpy(), y, order=order, smoothing=1.0)
     encoded_blanket = ordered_target_encode(feats["holiday_is_holiday"].to_numpy(), y, order=order, smoothing=1.0)
 
-    # Evaluate on HOLIDAY rows only, past a decade-long causal warm-up (each of the ~10 distinct named
-    # holidays needs several PRIOR occurrences before its expanding-mean encoding stabilizes) -- the ~99%
-    # non-holiday rows are baseline for both encodings and would wash out the per-holiday-magnitude signal
-    # this feature is specifically about if included in the RMSE.
+    # Evaluate on HOLIDAY rows only, past a decade-long causal warm-up (each of the ~10 distinct named holidays needs several PRIOR occurrences before its
+    # expanding-mean encoding stabilizes) -- the ~99% non-holiday rows are baseline for both encodings and would wash out the per-holiday-magnitude signal this
+    # feature is specifically about if included in the RMSE.
     is_holiday_row = feats["holiday_is_holiday"].to_numpy()
     warm = (dates.dt.year >= dates.dt.year.min() + 10).to_numpy()
     eval_mask = is_holiday_row & warm

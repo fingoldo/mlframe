@@ -2,9 +2,8 @@
 
 Run: python -m mlframe.votenrank._benchmarks.profile_shapley_blend
 
-Measures wall at (n_models, n_rows) in {(7, 4000), (20, 50000)} (plan section 5's grid), with and
-without ``score_subsample``, to show the subsample knob actually bounds the AUC-sort cost at large
-n_rows.
+Measures wall at (n_models, n_rows) in {(7, 4000), (20, 50000)} (plan section 5's grid), with and without ``score_subsample``, to show the subsample knob
+actually bounds the AUC-sort cost at large n_rows.
 """
 
 from __future__ import annotations
@@ -39,7 +38,7 @@ def bench_wall_grid():
     print("n_models, n_rows, score_subsample, wall_s")
     for n_models, n_rows in ((7, 4000), (20, 50000)):
         preds, y = _make_pool(n_models, n_rows)
-        for subsample in (None, 5000):
+        for subsample in (None, 2000 if n_rows < 10000 else 5000):
             rng = np.random.default_rng(1)
             shapley_model_values(preds, y, n_permutations=20, score_subsample=subsample, rng=rng)  # warm
             rng = np.random.default_rng(1)
@@ -58,7 +57,7 @@ def bench_cprofile():
     shapley_model_values(preds, y, n_permutations=5, rng=rng)  # warm
     pr = cProfile.Profile()
     pr.enable()
-    shapley_model_values(preds, y, n_permutations=30, rng=np.random.default_rng(0))
+    shapley_model_values(preds, y, n_permutations=30, score_subsample=None, rng=np.random.default_rng(0))
     pr.disable()
     s = io.StringIO()
     ps = pstats.Stats(pr, stream=s).sort_stats("cumtime")

@@ -22,18 +22,15 @@ def _require_plotly():
         raise ImportError("plotly is required for interactive plotting; install it with `pip install mlframe[viz]`.") from exc
     return px, go, write_image
 
-# NUMBA_NJIT_PARAMS lives in ``._numba_params`` so split-out sibling modules
-# (``_calibration_plot.py``, etc.) can import the same object without
-# duplicating the dict. Re-exported here to preserve every historical
-# ``from mlframe.metrics.core import NUMBA_NJIT_PARAMS`` import site.
+# NUMBA_NJIT_PARAMS lives in ``._numba_params`` so split-out sibling modules (``_calibration_plot.py``, etc.) can import the same object without duplicating the
+# dict. Re-exported here to preserve every historical ``from mlframe.metrics.core import NUMBA_NJIT_PARAMS`` import site.
 from ._numba_params import (  # noqa: F401
     NUMBA_NJIT_PARAMS,
     _PARALLEL_REDUCTION_THRESHOLD,
     _PARALLEL_MULTILABEL_THRESHOLD,
 )
 
-# CB logits->probabilities (binary + multiclass) live in ``_core_cb_logits.py``;
-# imported at module-top so subsequent in-module references resolve before the
+# CB logits->probabilities (binary + multiclass) live in ``_core_cb_logits.py``; imported at module-top so subsequent in-module references resolve before the
 # bottom-of-file re-export block fires.
 from ._core_cb_logits import (  # noqa: F401
     _cb_logits_to_probs_binary_seq, _cb_logits_to_probs_binary_par,
@@ -42,10 +39,8 @@ from ._core_cb_logits import (  # noqa: F401
     cb_logits_to_probs_multiclass,
 )
 
-# AUC + Brier kernels and combined Brier+precision scorer live in
-# ``_core_auc_brier.py``; imported here so historical names
-# (``fast_roc_auc``, ``fast_numba_auc_nonw``, ``fast_aucs``, ``fast_numba_aucs``,
-# ``fast_brier_score_loss``, ``brier_score_loss``, ``brier_and_precision_score``,
+# AUC + Brier kernels and combined Brier+precision scorer live in ``_core_auc_brier.py``; imported here so historical names (``fast_roc_auc``,
+# ``fast_numba_auc_nonw``, ``fast_aucs``, ``fast_numba_aucs``, ``fast_brier_score_loss``, ``brier_score_loss``, ``brier_and_precision_score``,
 # ``make_brier_precision_scorer``) resolve at module scope.
 from ._core_auc_brier import (  # noqa: F401
     fast_roc_auc, fast_roc_auc_unstable, fast_numba_auc_nonw, fast_numba_auc_weighted,
@@ -57,8 +52,7 @@ from ._core_auc_brier import (  # noqa: F401
     brier_and_precision_score, make_brier_precision_scorer,
 )
 
-# GPU dispatch + batch metrics live in ``_gpu_metrics.py``; re-exported here so
-# historical ``from mlframe.metrics.core import compute_batch_aucs`` (and the other
+# GPU dispatch + batch metrics live in ``_gpu_metrics.py``; re-exported here so historical ``from mlframe.metrics.core import compute_batch_aucs`` (and the other
 # moved names) imports continue to resolve. See sibling for SSOT.
 from ._gpu_metrics import (  # noqa: F401
     _GPU_BATCH_THRESHOLD_N, _GPU_BATCH_THRESHOLD_M,
@@ -73,18 +67,15 @@ from ._gpu_metrics import (  # noqa: F401
     _resolve_backend,
 )
 
-# Precision + classification report + MAPE kernels live in
-# ``_core_precision_mape.py``; imported here so existing call sites resolve.
+# Precision + classification report + MAPE kernels live in ``_core_precision_mape.py``; imported here so existing call sites resolve.
 from ._core_precision_mape import (  # noqa: F401
     fast_precision, fast_classification_report,
     _max_abs_pct_error_kernel, _max_abs_pct_error_kernel_par,
     _MAPE_ZERO_WARN_SEEN, maximum_absolute_percentage_error,
 )
 
-# Multilabel metrics (hamming_loss, subset_accuracy, jaccard_score_multilabel +
-# private numba kernels + bitmap-popcount fastpath) live in
-# ``_multilabel_metrics.py``; re-exported below so historical
-# ``from mlframe.metrics.core import hamming_loss`` imports keep resolving.
+# Multilabel metrics (hamming_loss, subset_accuracy, jaccard_score_multilabel + private numba kernels + bitmap-popcount fastpath) live in
+# ``_multilabel_metrics.py``; re-exported below so historical ``from mlframe.metrics.core import hamming_loss`` imports keep resolving.
 from ._multilabel_metrics import (  # noqa: F401
     _fast_hamming_loss_seq, _fast_hamming_loss_par,
     _fast_subset_accuracy_seq, _fast_subset_accuracy_par,
@@ -96,39 +87,30 @@ from ._multilabel_metrics import (  # noqa: F401
     hamming_loss, subset_accuracy, jaccard_score_multilabel,
 )
 
-# Closed set of title-metrics tokens recognised by render_title_metrics() and
-# validated by ReportingConfig at construction time. Order in DEFAULT matches
-# the historical title layout (ICE first, then BR with decomposition, ECE between
+# Closed set of title-metrics tokens recognised by render_title_metrics() and validated by ReportingConfig at construction time. Order in DEFAULT matches the
+# historical title layout (ICE first, then BR with decomposition, ECE between
 # BR and CMAEW per spec, then LL, ROC_AUC, PR_AUC). Adding a new token requires:
 # 1) extending TITLE_METRIC_TOKENS, 2) adding a render_* branch in
 # render_title_metric_token, 3) updating ReportingConfig validator allowed-set.
 TITLE_METRIC_TOKENS: frozenset = frozenset({
     "ICE", "BR", "BR_DECOMP", "ECE", "CMAEW",
     "COV", "LL", "ROC_AUC", "PR_AUC", "DENS",
-    # audit batch additions. Each has a render_* branch
-    # in ``_calibration_plot.render_title_metric_token``. Adding new
-    # tokens here REQUIRES adding to the renderer; ReportingConfig
-    # validates against this set at config construction time.
-    # GINI intentionally NOT a title token: =2*AUC-1, redundant with
-    # ROC_AUC for a chart-title operator; still computed into metrics
-    # dict (under "Gini") for downstream callers that report on it.
+    # audit batch additions. Each has a render_* branch in ``_calibration_plot.render_title_metric_token``. Adding new tokens here REQUIRES adding to the renderer;
+    # ReportingConfig validates against this set at config construction time. GINI intentionally NOT a title token: =2*AUC-1, redundant with ROC_AUC for a chart-title
+    # operator; still computed into metrics dict (under "Gini") for downstream callers that report on it.
     "KS", "MCC", "BSS",
     # Threshold-dependent PR/RE/F1 at the 0.5 threshold (PRF) and at the F1-optimal threshold chosen on val (PRF_TUNED).
     "PRF", "PRF_TUNED",
 })
 
 
-# calibration plot rendering (render_title_metric_token, fast_calibration_binning,
-# _close_unless_interactive, show_calibration_plot, DEFAULT_TITLE_METRICS_TOKENS)
+# calibration plot rendering (render_title_metric_token, fast_calibration_binning, _close_unless_interactive, show_calibration_plot, DEFAULT_TITLE_METRICS_TOKENS)
 # moved to sibling _calibration_plot.py; re-exported below.
 from .calibration import DEFAULT_TITLE_METRICS_TOKENS, render_title_metric_token, fast_calibration_binning, show_calibration_plot  # noqa: F401
 from mlframe.metrics.calibration.shared import close_unless_interactive as _close_unless_interactive, show_plots_unless_agg  # noqa: F401
 
-# Calibration metric kernels (CMAEW, ECE, Murphy Brier-decomp,
-# fast_calibration_metrics) live in ``_calibration_metrics.py``; re-exported
-# below so historical
-# ``from mlframe.metrics.core import calibration_metrics_from_freqs`` (and the
-# other moved names) imports continue to resolve.
+# Calibration metric kernels (CMAEW, ECE, Murphy Brier-decomp, fast_calibration_metrics) live in ``_calibration_metrics.py``; re-exported below so historical
+# ``from mlframe.metrics.core import calibration_metrics_from_freqs`` (and the other moved names) imports continue to resolve.
 from .calibration import (  # noqa: F401
     calibration_metrics_from_freqs,
     compute_brier_decomposition_debiased,
@@ -138,9 +120,8 @@ from .calibration import (  # noqa: F401
     fast_calibration_metrics,
 )
 
-# Per-group AUC helpers live in ``_auc_per_group.py``; re-exported below so
-# historical ``from mlframe.metrics.core import fast_aucs_per_group`` (and the
-# other moved names) imports continue to resolve. See sibling for SSOT.
+# Per-group AUC helpers live in ``_auc_per_group.py``; re-exported below so historical ``from mlframe.metrics.core import fast_aucs_per_group`` (and the other
+# moved names) imports continue to resolve. See sibling for SSOT.
 from ._auc_per_group import (  # noqa: F401
     fast_aucs_per_group, fast_aucs_per_group_optimized,
     compute_grouped_group_aucs, fast_numba_aucs_simple,
@@ -161,20 +142,16 @@ from mlframe.metrics.classification.shared import (  # noqa: F401
     predictions_time_instability,
 )
 
-# ICE metric + ``compute_probabilistic_multiclass_error`` live in
-# ``_ice_metric.py``; re-exported below so historical
-# ``from mlframe.metrics.core import ICE`` / ``compute_probabilistic_multiclass_error``
-# imports continue to resolve. See sibling for SSOT.
+# ICE metric + ``compute_probabilistic_multiclass_error`` live in ``_ice_metric.py``; re-exported below so historical ``from mlframe.metrics.core import ICE`` /
+# ``compute_probabilistic_multiclass_error`` imports continue to resolve. See sibling for SSOT.
 from ._ice_metric import (  # noqa: F401
     compute_probabilistic_multiclass_error,
     ICE,
     _install_catboost_sklearn_clone_patch,
 )
 
-# ICE-from-base-metrics aggregator lives in ``_calibration_metrics.py`` (it
-# composes the calibration outputs into the single ICE score). Re-exported
-# below so historical ``from mlframe.metrics.core import integral_calibration_error_from_metrics``
-# imports keep resolving.
+# ICE-from-base-metrics aggregator lives in ``_calibration_metrics.py`` (it composes the calibration outputs into the single ICE score). Re-exported below so
+# historical ``from mlframe.metrics.core import integral_calibration_error_from_metrics`` imports keep resolving.
 from .calibration import integral_calibration_error_from_metrics  # noqa: F401
 
 # Regression metrics live in ``_regression_metrics.py``; re-exported below to keep
@@ -198,9 +175,8 @@ from mlframe.metrics.regression.shared import (  # noqa: F401
     fused_regression_pass2_par as _fused_regression_pass2_par,
 )
 
-# Binary log-loss + probability-separation kernels live in
-# ``_log_loss_and_separation.py``; re-exported below so historical
-# ``from mlframe.metrics.core import fast_log_loss`` imports keep resolving.
+# Binary log-loss + probability-separation kernels live in ``_log_loss_and_separation.py``; re-exported below so historical ``from mlframe.metrics.core import
+# fast_log_loss`` imports keep resolving.
 from ._log_loss_and_separation import (  # noqa: F401
     _fast_log_loss_binary_seq, _fast_log_loss_binary_par,
     fast_log_loss_binary, fast_log_loss,
@@ -208,10 +184,8 @@ from ._log_loss_and_separation import (  # noqa: F401
     probability_separation_score,
 )
 
-# Fairness / robustness subgrouping + metrics live in ``_fairness_metrics.py``;
-# re-exported below so historical
-# ``from mlframe.metrics.core import create_fairness_subgroups`` (and the other
-# moved names) imports continue to resolve. See sibling for SSOT.
+# Fairness / robustness subgrouping + metrics live in ``_fairness_metrics.py``; re-exported below so historical ``from mlframe.metrics.core import
+# create_fairness_subgroups`` (and the other moved names) imports continue to resolve. See sibling for SSOT.
 from ._fairness_metrics import (  # noqa: F401
     create_fairness_subgroups, create_fairness_subgroups_indices,
     create_robustness_standard_bins, compute_fairness_metrics,
@@ -219,11 +193,9 @@ from ._fairness_metrics import (  # noqa: F401
     compute_robustness_metrics, robust_mlperf_metric,
 )
 
-# Numba warmup helpers (``numba_warmup``, ``_assert_numba_nogil_active``,
-# ``prewarm_numba_cache``, ``_prewarm_numba_cache_body``) live in
-# ``_core_numba_warmup.py``. Re-exported at bottom so the warmup module's
-# function-body imports of ``mlframe.metrics.core`` resolve against the fully
-# populated facade (avoids partial-module-import error on lazy callers).
+# Numba warmup helpers (``numba_warmup``, ``_assert_numba_nogil_active``, ``prewarm_numba_cache``, ``_prewarm_numba_cache_body``) live in
+# ``_core_numba_warmup.py``. Re-exported at bottom so the warmup module's function-body imports of ``mlframe.metrics.core`` resolve against the fully populated
+# facade (avoids partial-module-import error on lazy callers).
 from ._core_numba_warmup import (  # noqa: F401
     numba_warmup,
     _assert_numba_nogil_active,
@@ -231,10 +203,8 @@ from ._core_numba_warmup import (  # noqa: F401
     _prewarm_numba_cache_body,
 )
 
-# Additional classification metrics (binary + multiclass).
-# audit batch. Re-exported here so historical
-# ``from mlframe.metrics.core import ks_statistic`` style imports resolve
-# at module scope.
+# Additional classification metrics (binary + multiclass). audit batch. Re-exported here so historical ``from mlframe.metrics.core import ks_statistic`` style
+# imports resolve at module scope.
 # Tier 2 additions:
 from mlframe.metrics.classification.shared import (  # noqa: F401
     ks_statistic,
@@ -283,8 +253,7 @@ from .regression import (  # noqa: F401
     fast_tweedie_deviance,
 )
 
-# Additional multilabel metrics (LRAP / coverage / ranking-loss / one-error
-# / macro+micro+weighted F1).
+# Additional multilabel metrics (LRAP / coverage / ranking-loss / one-error / macro+micro+weighted F1).
 from ._multilabel_extras import (  # noqa: F401
     label_ranking_average_precision,
     coverage_error,

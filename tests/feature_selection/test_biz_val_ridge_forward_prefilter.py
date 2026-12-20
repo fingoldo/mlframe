@@ -1,10 +1,8 @@
 """biz_value test for ``feature_selection.ridge_forward_prefilter.ridge_coefficient_prefilter``.
 
-The win (Bojan's 1st_home-credit-default-risk.md pattern): with many raw candidate features, most of them
-noise, a cheap Ridge-coefficient ranking + a small CV sweep over log-spaced pool sizes should prune down to a
-SMALL fraction of the original feature count while keeping CV score close to (not meaningfully worse than)
-the full-feature-set score -- "almost no CV loss" with a materially smaller downstream MRMR/RFECV candidate
-pool.
+The win (Bojan's 1st_home-credit-default-risk.md pattern): with many raw candidate features, most of them noise, a cheap Ridge-coefficient ranking + a small CV
+sweep over log-spaced pool sizes should prune down to a SMALL fraction of the original feature count while keeping CV score close to (not meaningfully worse
+than) the full-feature-set score -- "almost no CV loss" with a materially smaller downstream MRMR/RFECV candidate pool.
 """
 
 from __future__ import annotations
@@ -72,11 +70,10 @@ def test_ridge_prefilter_classification_returns_valid_feature_names():
 
 
 def _make_collinear_pair_dataset(n: int, d_noise: int, seed: int):
-    """Two near-duplicate informative features sharing one latent signal (correlated ~0.9 with each other),
-    plus 6 independently-informative features and ``d_noise`` pure-noise features. A single small-alpha
-    Ridge fit on standardized data splits the coefficient weight between the duplicate pair somewhat
-    arbitrarily (driven by each column's own noise realization), so at a tight pool size ONE of the two
-    duplicates is dropped in a meaningful fraction of random draws even though both are genuinely useful.
+    """Two near-duplicate informative features sharing one latent signal (correlated ~0.9 with each other), plus 6 independently-informative features and ``d_noise``
+    pure-noise features. A single small-alpha Ridge fit on standardized data splits the coefficient weight between the duplicate pair somewhat arbitrarily (driven
+    by each column's own noise realization), so at a tight pool size ONE of the two duplicates is dropped in a meaningful fraction of random draws even though both
+    are genuinely useful.
     """
     rng = np.random.default_rng(seed)
     signal = rng.normal(size=n)
@@ -92,16 +89,13 @@ def _make_collinear_pair_dataset(n: int, d_noise: int, seed: int):
 
 
 def test_biz_val_ridge_prefilter_bootstrap_stability_recovers_dropped_collinear_feature():
-    """A single noisy Ridge fit drops one half of a genuinely-useful collinear duplicate pair from a tight
-    pool in a meaningful fraction of random seeds (arbitrary coefficient split under collinearity). The
-    opt-in ``n_bootstrap`` stability-selection mode re-fits across bootstrap row resamples and keeps the
-    duplicate if it lands in the top pool often enough, recovering the full pair reliably more often than
-    the single-fit baseline.
+    """A single noisy Ridge fit drops one half of a genuinely-useful collinear duplicate pair from a tight pool in a meaningful fraction of random seeds (arbitrary
+    coefficient split under collinearity). The opt-in ``n_bootstrap`` stability-selection mode re-fits across bootstrap row resamples and keeps the duplicate if it
+    lands in the top pool often enough, recovering the full pair reliably more often than the single-fit baseline.
 
     Measured over 40 independent seeds (n=150, 306 candidate features, pool size fixed at 4):
-    single-fit retains BOTH duplicates in 65% of seeds; bootstrap stability-selection (B=150,
-    threshold=0.35) retains both in 75% of seeds -- thresholds below set ~10pp/~15% relative below the
-    measured values to absorb run-to-run noise while still proving the recovery effect.
+    single-fit retains BOTH duplicates in 65% of seeds; bootstrap stability-selection (B=150, threshold=0.35) retains both in 75% of seeds -- thresholds below set
+    ~10pp/~15% relative below the measured values to absorb run-to-run noise while still proving the recovery effect.
     """
     n_seeds = 40
     single_both = 0

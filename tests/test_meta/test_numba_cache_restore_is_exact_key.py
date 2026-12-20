@@ -1,8 +1,7 @@
 """A numba cache restore in CI matches the source hash exactly; a prefix fallback can serve kernels compiled against an older callee.
 
-``_numba_cache_deps`` stamps only ``from X import fn`` callees, so a kernel that reaches a changed callee another way keeps
-machine code compiled against the old body. A ``restore-keys`` prefix fallback hands such a stale cache to a run with changed
-sources, and the failure is wrong results rather than a crash.
+``_numba_cache_deps`` stamps only ``from X import fn`` callees, so a kernel that reaches a changed callee another way keeps machine code compiled against the
+old body. A ``restore-keys`` prefix fallback hands such a stale cache to a run with changed sources, and the failure is wrong results rather than a crash.
 """
 
 from __future__ import annotations

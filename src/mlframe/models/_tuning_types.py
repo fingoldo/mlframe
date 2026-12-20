@@ -1,9 +1,7 @@
-"""``MLTaskType`` / ``HashableDict``: zero-dependency shared types used across the ``tuning.py`` /
-``tuning_rules.py`` / ``tuning_catboost.py`` split (monolith split, CLAUDE.md "sibling re-export"
-convention). Carved into their own module specifically because BOTH downstream siblings need them
-independently -- keeping them in ``tuning.py`` itself would force ``tuning_rules.py`` to import back
-from ``tuning.py``, which (combined with ``tuning.py`` needing ``ParamsOptimizer`` back from
-``tuning_rules.py``) would create an import cycle.
+"""``MLTaskType`` / ``HashableDict``: zero-dependency shared types used across the ``tuning.py`` / ``tuning_rules.py`` / ``tuning_catboost.py`` split (monolith
+split, CLAUDE.md "sibling re-export" convention). Carved into their own module specifically because BOTH downstream siblings need them independently -- keeping
+them in ``tuning.py`` itself would force ``tuning_rules.py`` to import back from ``tuning.py``, which (combined with ``tuning.py`` needing ``ParamsOptimizer``
+back from ``tuning_rules.py``) would create an import cycle.
 """
 
 from __future__ import annotations

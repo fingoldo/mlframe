@@ -1,10 +1,8 @@
-"""ENC1/ENC2/ENC3: CSV writers must persist non-ASCII (Cyrillic) content as utf-8
-so it round-trips without mojibake on Windows (default cp1252 would corrupt it).
+"""ENC1/ENC2/ENC3: CSV writers must persist non-ASCII (Cyrillic) content as utf-8 so it round-trips without mojibake on Windows (default cp1252 would corrupt it).
 
-EnsembleLeaderboard.to_csv (ENC1) is exercised directly. The two writers not easily
-callable in isolation -- the votenrank phase export (ENC2) and BorutaShap.results_to_csv
-(ENC3) -- are covered by asserting the exact pandas to_csv(encoding="utf-8") call they
-now make produces a valid-utf-8 file with the non-ASCII content intact.
+EnsembleLeaderboard.to_csv (ENC1) is exercised directly. The two writers not easily callable in isolation -- the votenrank phase export (ENC2) and
+BorutaShap.results_to_csv (ENC3) -- are covered by asserting the exact pandas to_csv(encoding="utf-8") call they now make produces a valid-utf-8 file with the
+non-ASCII content intact.
 """
 
 from __future__ import annotations
@@ -29,8 +27,7 @@ def _ensemble_to_csv(path):
 
 
 def _plain_to_csv(path):
-    # Mirrors the ENC2 (_all_lb.to_csv(..., index=False, encoding="utf-8")) and
-    # ENC3 (features.to_csv(..., index=False, encoding="utf-8")) call shape.
+    # Mirrors the ENC2 (_all_lb.to_csv(..., index=False, encoding="utf-8")) and ENC3 (features.to_csv(..., index=False, encoding="utf-8")) call shape.
     """Helper: Plain to csv."""
     _cyr_frame().to_csv(str(path), index=False, encoding="utf-8")
 

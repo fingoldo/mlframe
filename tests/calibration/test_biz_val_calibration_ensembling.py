@@ -1,10 +1,8 @@
 """biz_value + unit tests for ``calibration.ensembling.odds_ratio_combine``.
 
-The win: under conditional independence of member sub-models given y, log-odds summation recovers the TRUE
-joint posterior essentially exactly, while naive arithmetic averaging of member probabilities does not (it
-systematically under-states confidence when multiple independent members agree) — measured via log-loss
-against ground truth on a known conditionally-independent generative model where the true combined posterior
-has a closed form.
+The win: under conditional independence of member sub-models given y, log-odds summation recovers the TRUE joint posterior essentially exactly, while naive
+arithmetic averaging of member probabilities does not (it systematically under-states confidence when multiple independent members agree) — measured via
+log-loss against ground truth on a known conditionally-independent generative model where the true combined posterior has a closed form.
 """
 
 from __future__ import annotations
@@ -80,9 +78,8 @@ def test_biz_val_odds_ratio_combine_beats_naive_mean_on_conditionally_independen
     ll_naive = log_loss(y, naive_mean, labels=[0.0, 1.0])
     ll_true = log_loss(y, true_combined_prob, labels=[0.0, 1.0])
 
-    # odds_ratio_combine should essentially match the true closed-form posterior's log-loss (both derive from
-    # the same conditional-independence combination rule), while naive averaging discards the "multiple
-    # independent members agreeing" signal and is measurably worse. Floor set with margin below the measured gap.
+    # odds_ratio_combine should essentially match the true closed-form posterior's log-loss (both derive from the same conditional-independence combination rule),
+    # while naive averaging discards the "multiple independent members agreeing" signal and is measurably worse. Floor set with margin below the measured gap.
     assert ll_combined == pytest.approx(ll_true, abs=1e-6)
     assert (
         ll_naive > ll_combined + 0.05
@@ -94,9 +91,8 @@ def _make_correlated_duplicate_members(n: int, k: int, seed: int, noise: float =
     conditionally independent given y): member_j = sigmoid(z + small iid noise_j) for every j.
 
     True calibrated posterior only needs ONE measurement's worth of evidence: logit(P(y=1|z)) = z. Naive
-    log-odds summation across k near-duplicate members sums k copies of ~z -> systematically over-confident
-    (~k times too extreme in logit space), while the equal-weight log opinion pool (geometric mean of member
-    odds, i.e. mean of the logits) recovers ~z and stays well-calibrated.
+    log-odds summation across k near-duplicate members sums k copies of ~z -> systematically over-confident (~k times too extreme in logit space), while the
+    equal-weight log opinion pool (geometric mean of member odds, i.e. mean of the logits) recovers ~z and stays well-calibrated.
     """
     rng = np.random.default_rng(seed)
     z = rng.standard_normal(n) * 1.5
@@ -110,9 +106,8 @@ def test_member_residual_correlation_low_for_conditionally_independent_members()
     """Member residual correlation low for conditionally independent members."""
     _, member_probs, _ = _make_conditionally_independent_data(3000, 6, seed=11)
     diag = member_residual_correlation(member_probs)
-    # conditionally-independent members still show a moderate consensus correlation purely through their
-    # shared dependence on y (measured ~0.65 here) -- well clear of the near-duplicate band (~0.99+) and
-    # below the default correlation_threshold=0.85.
+    # conditionally-independent members still show a moderate consensus correlation purely through their shared dependence on y (measured ~0.65 here) -- well clear of
+    # the near-duplicate band (~0.99+) and below the default correlation_threshold=0.85.
     assert diag["mean_abs_residual_correlation"] < 0.75
 
 
@@ -153,9 +148,8 @@ def test_odds_ratio_combine_check_independence_no_warning_on_independent_members
 
 def test_biz_val_odds_ratio_combine_independence_fallback_wins_on_correlated_members():
     """Scenario (b): strongly correlated (near-duplicate) submodels. Naive log-odds summation double-counts
-    the shared latent signal k times over and is systematically over-confident; the auto-fallback equal-
-    weight log opinion pool (triggered by ``on_correlation_violation='fallback'``) recovers a much better
-    calibrated combined probability, measured via Brier score against the true labels."""
+    the shared latent signal k times over and is systematically over-confident; the auto-fallback equal-weight log opinion pool (triggered by
+    ``on_correlation_violation='fallback'``) recovers a much better calibrated combined probability, measured via Brier score against the true labels."""
     y, member_probs = _make_correlated_duplicate_members(4000, 12, seed=21)
 
     with pytest.warns(UserWarning, match="residual correlation"):

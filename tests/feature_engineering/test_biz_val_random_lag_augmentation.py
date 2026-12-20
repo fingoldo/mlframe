@@ -1,13 +1,11 @@
 """biz_value test for ``feature_engineering.randomize_as_of_lag``.
 
-The win: per-entity history trends linearly with entity-specific slope, and a naive as-of feature pipeline
-always computes TRAINING features at the freshest possible cutoff (lag=0). At TRUE serving time, a fixed
-pipeline-refresh delay means features are always computed at a materially staler cutoff -- a train/serve
-freshness mismatch. A model trained only on freshest-cutoff features learns a coefficient calibrated for
-that regime, which is miscalibrated for the systematically-different staler feature distribution it will
-actually see served. Training with a per-row RANDOMIZED lag (spanning the true serving-lag range) instead
-teaches a coefficient that generalizes to the fixed staleness level actually encountered at serve time --
-mirroring the Power Laws Forecasting 1st place's random-lag training / sequential-lag validation split.
+The win: per-entity history trends linearly with entity-specific slope, and a naive as-of feature pipeline always computes TRAINING features at the freshest
+possible cutoff (lag=0). At TRUE serving time, a fixed pipeline-refresh delay means features are always computed at a materially staler cutoff -- a train/serve
+freshness mismatch. A model trained only on freshest-cutoff features learns a coefficient calibrated for that regime, which is miscalibrated for the
+systematically-different staler feature distribution it will actually see served. Training with a per-row RANDOMIZED lag (spanning the true serving-lag range)
+instead teaches a coefficient that generalizes to the fixed staleness level actually encountered at serve time -- mirroring the Power Laws Forecasting 1st
+place's random-lag training / sequential-lag validation split.
 """
 
 from __future__ import annotations
@@ -73,13 +71,11 @@ def test_biz_val_randomize_as_of_lag_beats_freshest_only_training_under_serve_st
 
 
 def test_biz_val_randomize_as_of_lag_histogram_beats_uniform_under_skewed_serving_lag():
-    """Real serving-pipeline staleness is rarely uniform -- most requests hit a fast-refreshed cache
-    (short lag) and a minority hit a slow/stale path (long tail). Training with ``randomize_as_of_lag``'s
-    default UNIFORM draw over the same ``[min_lag, max_lag]`` range oversamples the rare long-lag regime
-    relative to its true frequency, biasing the learned coefficient away from the short-lag-dominated
-    regime the model actually sees served. Training with the opt-in empirical ``lag_histogram_edges``/
-    ``lag_histogram_counts`` mode -- shaped to match the true observed staleness histogram -- should
-    generalize better to test rows whose serving lag is drawn from that same skewed distribution."""
+    """Real serving-pipeline staleness is rarely uniform -- most requests hit a fast-refreshed cache (short lag) and a minority hit a slow/stale path (long tail).
+    Training with ``randomize_as_of_lag``'s default UNIFORM draw over the same ``[min_lag, max_lag]`` range oversamples the rare long-lag regime relative to its
+    true frequency, biasing the learned coefficient away from the short-lag-dominated regime the model actually sees served. Training with the opt-in empirical
+    ``lag_histogram_edges``/ ``lag_histogram_counts`` mode -- shaped to match the true observed staleness histogram -- should generalize better to test rows whose
+    serving lag is drawn from that same skewed distribution."""
     n_entities, n_history = 600, 40
     history_df, y, label_t = _make_entity_history(n_entities, n_history, seed=2)
     train_entities = np.arange(0, 400)

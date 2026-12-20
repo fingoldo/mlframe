@@ -3,8 +3,7 @@
 Iter 82 mechanism. Info-theoretic agent's #5 ranked.
 
 Per row: emit predictive_info = H(y) - H(y | baseline_pred_bin). Bin baseline predictions into K=10
-quantiles; per bin compute conditional entropy/variance of y; assign each query to its baseline-bin and
-emit the entropy reduction.
+quantiles; per bin compute conditional entropy/variance of y; assign each query to its baseline-bin and emit the entropy reduction.
 
 5 features: pred_info_delta, baseline_pred, baseline_bin, H_y_given_bin, H_y_marginal.
 """
@@ -42,8 +41,7 @@ def _train_bin_entropies(
     """Conditional entropy H(y | bin) per baseline-prediction bin; empty bins fall back to the marginal ``H_y``."""
     # Global marginal entropy H_y (already computed above for both branches) is the correct
     # fallback for an empty bin -- H(y) - H(y|bin) = 0 ("no information gain from this bin") is
-    # neutral, whereas the previous 0.0 default falsely read as "perfectly certain" (var==1 for
-    # regression's log-variance form).
+    # neutral, whereas the previous 0.0 default falsely read as "perfectly certain" (var==1 for regression's log-variance form).
     H_y_per_bin = np.full(n_bins, H_y, dtype=np.float32)
     for b in range(n_bins):
         mask = _bin_mask(p_train, bin_edges, b, n_bins)

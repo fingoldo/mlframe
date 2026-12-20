@@ -1,13 +1,9 @@
 """Profiling benchmark for the cat-FE orchestrator.
 
-Per ``mlframe/CLAUDE.md`` "Profile every new feature with cProfile +
-optimize hotspots": this script measures cat-FE orchestrator time across
-a grid of (N_cat_cols, n_samples) and emits a JSON results file plus a
-cProfile call-graph attribution. The dispatch decision rule (per
-``mlframe/CLAUDE.md`` "Numerical-kernel acceleration ladder + size-aware
-dispatch"): GPU activates when ``N>=200 AND n>=500k`` -- the threshold
-where CPU prange becomes memory-bandwidth-bound and per-pair merge_vars
-costs dominate.
+Per ``mlframe/CLAUDE.md`` "Profile every new feature with cProfile + optimize hotspots": this script measures cat-FE orchestrator time across a grid of
+(N_cat_cols, n_samples) and emits a JSON results file plus a cProfile call-graph attribution. The dispatch decision rule (per ``mlframe/CLAUDE.md``
+"Numerical-kernel acceleration ladder + size-aware dispatch"): GPU activates when ``N>=200 AND n>=500k`` -- the threshold where CPU prange becomes
+memory-bandwidth-bound and per-pair merge_vars costs dominate.
 
 Usage:
 
@@ -19,15 +15,11 @@ Output:
     _results/bench_categorical_fe_YYYYMMDD_HHMMSS.json
     _results/bench_categorical_fe_YYYYMMDD_HHMMSS_profile.txt
 
-Per the user's ``feedback_save_useful_scripts_in_package`` rule, the
-script lives under the package (not D:/Temp) so any maintainer can
-re-run it.
+Per the user's ``feedback_save_useful_scripts_in_package`` rule, the script lives under the package (not D:/Temp) so any maintainer can re-run it.
 
-The benchmark is intentionally fast (under 2 min wall) so it can ship
-as a smoke check; production-shape sweeps (N=500, n=1M) are commented
-in but disabled by default. Per ``feedback_perf_measure_first``: the
-output decision is a RATIO comparison (CPU vs GPU), not absolute
-numbers -- numbers will rot, ratios survive hardware changes.
+The benchmark is intentionally fast (under 2 min wall) so it can ship as a smoke check; production-shape sweeps (N=500, n=1M) are commented in but disabled by
+default. Per ``feedback_perf_measure_first``: the output decision is a RATIO comparison (CPU vs GPU), not absolute numbers -- numbers will rot, ratios survive
+hardware changes.
 """
 
 from __future__ import annotations
@@ -52,10 +44,8 @@ from mlframe.feature_selection.filters.info_theory import merge_vars
 
 
 def make_synthetic(n: int, n_cat: int, signal_pair: bool = True, seed: int = 0):
-    """Synthetic n_cat-col categorical dataset. If ``signal_pair=True``,
-    columns 0 and 1 form an XOR synergy pair; rest are independent uniform.
-    Returns ``(data, nbins, classes_y, freqs_y, target_idx)`` ready for
-    ``run_cat_interaction_step``."""
+    """Synthetic n_cat-col categorical dataset. If ``signal_pair=True``, columns 0 and 1 form an XOR synergy pair; rest are independent uniform. Returns ``(data,
+    nbins, classes_y, freqs_y, target_idx)`` ready for ``run_cat_interaction_step``."""
     rng = np.random.default_rng(seed)
     cols = []
     nbins_list = []
@@ -126,13 +116,11 @@ def main() -> None:
     json_path = out_dir / f"bench_categorical_fe_{ts}.json"
     profile_path = out_dir / f"bench_categorical_fe_{ts}_profile.txt"
 
-    # Warmup -- numba @njit kernel compile happens on first call. Discard
-    # the timing.
+    # Warmup -- numba @njit kernel compile happens on first call. Discard the timing.
     print("Warming up numba kernels...")
     time_one(n=200, n_cat=4, warmup=True)
 
-    # Grid: small + medium shapes. Skip the n>=500k shape unless
-    # explicitly requested -- it adds 60+s to the bench.
+    # Grid: small + medium shapes. Skip the n>=500k shape unless explicitly requested -- it adds 60+s to the bench.
     grid = [(n, n_cat) for n in (1_000, 10_000, 100_000) for n_cat in (10, 50, 100)]
     if os.environ.get("MLFRAME_CAT_FE_BENCH_PROD"):
         grid.extend([(500_000, 200), (1_000_000, 200)])
@@ -144,8 +132,7 @@ def main() -> None:
         results.append(r)
         print(f"  n={n:>8} n_cat={n_cat:>4} pairs={r['n_pairs_considered']:>6} " f"recipes={r['n_recipes_produced']:>3} wall={r['wall_seconds']:.3f}s")
 
-    # cProfile attribution on one mid-shape config so the user can see
-    # where time goes. n=10k, n_cat=50 is a reasonable representative.
+    # cProfile attribution on one mid-shape config so the user can see where time goes. n=10k, n_cat=50 is a reasonable representative.
     print("Capturing cProfile attribution at n=10000, n_cat=50...")
     pr = cProfile.Profile()
     pr.enable()
@@ -155,10 +142,8 @@ def main() -> None:
         stats = pstats.Stats(pr, stream=f).sort_stats("cumulative")
         stats.print_stats(40)  # top 40 by cumulative time
 
-    # Decision-rule output: per ``mlframe/CLAUDE.md`` we publish RATIOS,
-    # not absolute numbers. The bench reports wall times so the user
-    # can DERIVE the ratios per their hardware -- this is healthier
-    # than baking in numbers that will rot.
+    # Decision-rule output: per ``mlframe/CLAUDE.md`` we publish RATIOS, not absolute numbers. The bench reports wall times so the user can DERIVE the ratios per
+    # their hardware -- this is healthier than baking in numbers that will rot.
     payload = {
         "timestamp": ts,
         "platform": {

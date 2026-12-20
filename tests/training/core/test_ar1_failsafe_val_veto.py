@@ -1,10 +1,9 @@
 """Regression: the AR(1) lag-failsafe val cross-check reproduces + fixes the prod "ship lag over the better model" bug.
 
 Prod (TV_training.log): lag_predict and the trained LGBM tied on group-K-fold OOF (~13.64 each), so the failsafe shipped
-zero-param lag_predict (test RMSE 12.29) even though the trained model scored 9.31 on BOTH the group-disjoint val and test
-splits -- a 32% worse deployment. ``decide_ar1_failsafe_val_veto`` catches this: on the val split (same honest regime as
-test) the trained component beats lag by far more than the failsafe tolerance, so the OOF tie is confirmed spurious and
-the veto returns the trained index to deploy instead of lag.
+zero-param lag_predict (test RMSE 12.29) even though the trained model scored 9.31 on BOTH the group-disjoint val and test splits -- a 32% worse deployment.
+``decide_ar1_failsafe_val_veto`` catches this: on the val split (same honest regime as test) the trained component beats lag by far more than the failsafe
+tolerance, so the OOF tie is confirmed spurious and the veto returns the trained index to deploy instead of lag.
 """
 
 from __future__ import annotations

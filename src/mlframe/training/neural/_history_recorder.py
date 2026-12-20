@@ -1,12 +1,9 @@
-"""Lightning callback that records per-epoch train/val metric history in the booster-compatible
-``evals_result_`` shape.
+"""Lightning callback that records per-epoch train/val metric history in the booster-compatible ``evals_result_`` shape.
 
-The per-model training-curve chart (``training/reporting/_reporting._render_training_curves``,
-default-ON via ``ReportingConfig.training_curves``) auto-emits for any fitted model exposing
-``evals_result_`` -- lgb/xgb/cb already do. Neural (lightning) estimators expose no such history, so the
-training-curve panel (with the early-stop vline + wasted-post-ES shading) was missing from neural reports.
-This recorder accumulates ``{split: {metric: [...]}}`` across epochs so the neural estimator can expose
-the same accessor and get the same chart for free, no reporting-side change.
+The per-model training-curve chart (``training/reporting/_reporting._render_training_curves``, default-ON via ``ReportingConfig.training_curves``) auto-emits
+for any fitted model exposing ``evals_result_`` -- lgb/xgb/cb already do. Neural (lightning) estimators expose no such history, so the training-curve panel
+(with the early-stop vline + wasted-post-ES shading) was missing from neural reports. This recorder accumulates ``{split: {metric: [...]}}`` across epochs so
+the neural estimator can expose the same accessor and get the same chart for free, no reporting-side change.
 """
 from __future__ import annotations
 
@@ -23,10 +20,9 @@ logger = logging.getLogger(__name__)
 class TrainingHistoryRecorder(Callback):
     """Accumulate per-epoch train/val metrics into the booster ``evals_result_`` shape + track best epoch.
 
-    Both splits are recorded at validation-epoch-end from ``trainer.callback_metrics`` (which holds the
-    latest train AND val values), so the ``train`` / ``val`` lists stay length-aligned -- one append per
-    validated epoch. The Lightning sanity-check val pass (before training) is skipped so it does not inject
-    a spurious leading point. ``mode`` follows the monitored metric's direction (``"min"`` for losses).
+    Both splits are recorded at validation-epoch-end from ``trainer.callback_metrics`` (which holds the latest train AND val values), so the ``train`` / ``val``
+    lists stay length-aligned -- one append per validated epoch. The Lightning sanity-check val pass (before training) is skipped so it does not inject a spurious
+    leading point. ``mode`` follows the monitored metric's direction (``"min"`` for losses).
     """
 
     def __init__(self, monitor: str = "val_loss", mode: str = "min") -> None:
@@ -76,10 +72,9 @@ class TrainingHistoryRecorder(Callback):
 class IterationMetricsRecorder(Callback):
     """Capture the FULL target-type metric suite per validation epoch into ``iteration_metrics_``.
 
-    Accumulates the concatenated val predictions + labels at each validation epoch (same pattern as
-    ``AggregatingValidationCallback``) and feeds them to ``mlframe.metrics.compute_all_metrics``. The marginal cost
-    is only the (cheap, numba-kernel) metric suite because the predictions are already materialised each epoch --
-    hence per-iteration capture is default-ON for neural (unlike boosters, which must re-predict val per round).
+    Accumulates the concatenated val predictions + labels at each validation epoch (same pattern as ``AggregatingValidationCallback``) and feeds them to
+    ``mlframe.metrics.compute_all_metrics``. The marginal cost is only the (cheap, numba-kernel) metric suite because the predictions are already materialised each
+    epoch -- hence per-iteration capture is default-ON for neural (unlike boosters, which must re-predict val per round).
 
     ``iteration_metrics_`` is ``{epoch -> {metric_name -> float}}``; the trainer stamps it onto the estimator after
     fit. The Lightning sanity-check val pass is skipped so it injects no spurious leading point.

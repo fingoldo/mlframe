@@ -1,11 +1,8 @@
-"""Suite-end verdict block must compare a composite model's y-scale RMSE
-against a y-scale dummy, never the T-scale (residual) dummy.
+"""Suite-end verdict block must compare a composite model's y-scale RMSE against a y-scale dummy, never the T-scale (residual) dummy.
 
-``_phase_dummy_baselines`` stamps ``y_scale_strongest_metrics`` (the strongest
-dummy inverted to y-scale) precisely so the verdict is apples-to-apples. The
-verdict formatter previously ignored it: when no raw-y trivial baseline was
-mappable it left ``dummy_val`` on the T-scale and printed it next to the
-y-scale model metric -- a scale mismatch the operator reads as a real lift.
+``_phase_dummy_baselines`` stamps ``y_scale_strongest_metrics`` (the strongest dummy inverted to y-scale) precisely so the verdict is apples-to-apples. The
+verdict formatter previously ignored it: when no raw-y trivial baseline was mappable it left ``dummy_val`` on the T-scale and printed it next to the y-scale
+model metric -- a scale mismatch the operator reads as a real lift.
 """
 
 from __future__ import annotations
@@ -16,8 +13,7 @@ from mlframe.training.baselines import format_suite_end_summary
 
 
 def _rep(t_scale_rmse: float, y_scale_rmse: float) -> dict:
-    """A composite-target dummy report: strongest dummy on T-scale + its
-    y-scale inversion under ``y_scale_strongest_metrics``."""
+    """A composite-target dummy report: strongest dummy on T-scale + its y-scale inversion under ``y_scale_strongest_metrics``."""
     return {
         "strongest": "median",
         "primary_metric": "val_RMSE",
@@ -37,8 +33,7 @@ def test_verdict_uses_yscale_dummy_when_no_raw_map():
     m = re.search(r"val_RMSE=([0-9.]+)\s+Composite", out)
     assert m, f"composite row with dummy_metric not found:\n{out}"
     dummy_printed = float(m.group(1))
-    # Pre-fix bug: dummy_printed == 1.2 (T-scale), yielding lift 0.0040x and a
-    # false MODELS_BARELY_BEAT_TRIVIAL. Post-fix: dummy_printed == 480 (y-scale).
+    # Pre-fix bug: dummy_printed == 1.2 (T-scale), yielding lift 0.0040x and a false MODELS_BARELY_BEAT_TRIVIAL. Post-fix: dummy_printed == 480 (y-scale).
     assert abs(dummy_printed - 480.0) < 1e-6, f"dummy_metric printed on the wrong scale: {dummy_printed} (expected 480 y-scale)"
     assert "y-scale inv" in out
     assert "TASK_NON_TRIVIAL_AND_MODELS_HEALTHY" in out
@@ -47,8 +42,7 @@ def test_verdict_uses_yscale_dummy_when_no_raw_map():
 
 def test_verdict_raw_y_map_still_preferred_over_yscale_inv():
     """When a raw-y trivial baseline IS mappable, the verdict prefers it over the fitted-alpha y-scale inversion."""
-    # When a raw-y trivial baseline IS mappable, it remains the preferred dummy
-    # (truly-trivial median(y_raw)), not the fitted-alpha y-scale inversion.
+    # When a raw-y trivial baseline IS mappable, it remains the preferred dummy (truly-trivial median(y_raw)), not the fitted-alpha y-scale inversion.
     db = {
         "regression": {
             "y-linres-base": _rep(t_scale_rmse=1.2, y_scale_rmse=480.0),
@@ -69,10 +63,9 @@ def test_verdict_raw_y_map_still_preferred_over_yscale_inv():
 
 
 def test_composite_without_yscale_model_metric_does_not_fall_through_to_t_scale(caplog):
-    """A composite whose y-scale MODEL metric is missing must NOT borrow its T-scale (residual) model
-    metric for the verdict -- that mixed a ~1.2 residual RMSE against a ~13 y-scale dummy and printed a
-    false 9x lift / TASK_NON_TRIVIAL_AND_MODELS_HEALTHY while the model's real y-scale R^2 was -146.
-    With no usable y-scale model metric the composite row must honestly show best_model='-'.
+    """A composite whose y-scale MODEL metric is missing must NOT borrow its T-scale (residual) model metric for the verdict -- that mixed a ~1.2 residual RMSE against
+    a ~13 y-scale dummy and printed a false 9x lift / TASK_NON_TRIVIAL_AND_MODELS_HEALTHY while the model's real y-scale R^2 was -146. With no usable y-scale model
+    metric the composite row must honestly show best_model='-'.
     """
     import logging
     from types import SimpleNamespace

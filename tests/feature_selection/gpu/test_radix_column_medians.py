@@ -32,3 +32,20 @@ def test_order_statistics_equal_sort():
     ranks = [0, 776, 388, 388, 10]
     assert cp.array_equal(radix_order_statistics(M, ranks), cp.sort(M, axis=0)[cp.asarray(ranks)])
     assert radix_order_statistics(M, [777]) is None
+
+
+def test_blocks_of_columns_give_the_same_medians(monkeypatch):
+    """With a block of 5 columns (24 columns: four full blocks and a tail of 4) every select reads at most 5 columns, and the medians equal the one-pass ones."""
+    from mlframe.feature_selection.filters import _gpu_resident_select as S
+
+    rng = np.random.default_rng(3)
+    M = cp.asarray(rng.standard_normal((3001, 24)).astype(np.float32))
+    whole = radix_column_medians(M)
+    widths: list = []
+    real = S.radix_order_statistics
+    monkeypatch.setattr(S, "radix_order_statistics", lambda m, r, **k: (widths.append(int(m.shape[1])), real(m, r, **k))[1])
+    monkeypatch.setattr(S, "_MEDIAN_BLOCK_BYTES", 5 * 3001 * 4)
+    got = S.radix_column_medians(M)
+    assert widths == [5, 5, 5, 5, 4]
+    assert cp.array_equal(got, whole)
+    assert cp.array_equal(got, cp.stack([cp.median(M[:, j]) for j in range(24)]))

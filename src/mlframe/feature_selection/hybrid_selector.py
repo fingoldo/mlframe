@@ -5,9 +5,8 @@ Design principles (both explicit in this class):
      reused component selectors instead of each one recomputing them:
        - MI / SU / per-column bins: produced by MRMR (retain_artifacts=True) and injected into ShapProxiedFS via
          its ``precomputed=`` hook (skips ShapProxiedFS's own univariate pre-screen + re-binning).
-       - permutation FEATURE IMPORTANCE: one honest held-out pass (mirrors RFECV's permutation importance). Drives
-         the cheap relevance pre-screen that narrows X before the expensive wrappers, and breaks ties when emitting
-         one representative per redundant cluster.
+       - permutation FEATURE IMPORTANCE: one honest held-out pass (mirrors RFECV's permutation importance). Drives the cheap relevance pre-screen that narrows X before
+         the expensive wrappers, and breaks ties when emitting one representative per redundant cluster.
        - raw-correlation CLUSTERS: computed once; used both to pre-merge correlated columns before the BorutaShap
          gate (the measured R2b-6 win) and to de-duplicate the final selection.
   2. REUSE, DON'T REIMPLEMENT. The members are the real production selectors composed as whole objects
@@ -108,46 +107,38 @@ class HybridSelector:
                  random_state: int = 42, classification: "Optional[bool]" = None, name: str = "hybrid",
                  keep_augmented_data: bool = True, twin_corr: "Optional[float]" = None,
                  fit_on_train_only: bool = True):
-        # cooccur_weight (default "gain" - MEASURED win on interaction beds): how the tree member ranks candidate
-        # co-occurrence PAIRS proposed from GBM split co-occurrence. "count" weights a pair by raw frequency (how many
-        # trees split on both a and b); "gain" weights it by the summed split GAIN the two features contribute within
-        # each tree (how much they actually reduce loss). Frequency over-rewards shallow high-frequency-but-low-gain
-        # splits, so gain ranks true interactions higher. See _tree_signals; "count" recoverable for replay/legacy.
+        # cooccur_weight (default "gain" - MEASURED win on interaction beds): how the tree member ranks candidate co-occurrence PAIRS proposed from GBM split
+        # co-occurrence. "count" weights a pair by raw frequency (how many trees split on both a and b); "gain" weights it by the summed split GAIN the two features
+        # contribute within each tree (how much they actually reduce loss). Frequency over-rewards shallow high-frequency-but-low-gain splits, so gain ranks true
+        # interactions higher. See _tree_signals; "count" recoverable for replay/legacy.
         self.cooccur_weight = cooccur_weight
-        # cluster_rep (default "first"): when a correlation cluster is collapsed to one representative, which member to
-        # keep. "first" = the cluster's first column (default); "max_fi" = highest single mean perm-FI; "sum_fi" =
-        # highest summed-per-repeat perm-FI. The FI-based reps are bed-dependent - benched 5/9 cells but they REGRESS
-        # first-column on some correlated-cluster beds (>0.005 honest-AUC), so they stay OPT-IN, not the default. See
-        # _rep_member + _benchmarks/fs_hybrid/round5_innovate_cooccur_clusterrep.json.
+        # cluster_rep (default "first"): when a correlation cluster is collapsed to one representative, which member to keep. "first" = the cluster's first column
+        # (default); "max_fi" = highest single mean perm-FI; "sum_fi" = highest summed-per-repeat perm-FI. The FI-based reps are bed-dependent - benched 5/9 cells but
+        # they REGRESS first-column on some correlated-cluster beds (>0.005 honest-AUC), so they stay OPT-IN, not the default. See _rep_member +
+        # _benchmarks/fs_hybrid/round5_innovate_cooccur_clusterrep.json.
         self.cluster_rep = cluster_rep
         # tree_rich_ops (default the full set - MEASURED +0.020 on madelon 3-seed over products-only, variance
         # halved): the operators the tree member engineers per co-occurrence pair. Beyond the "mul" product,
         # absdiff/signed/ratio recover NON-product interaction signal (|a-b|, sign(a)|b|, a/(|b|+1)) a bilinear term
-        # cannot linearize; the synergy gate keeps each only where it genuinely helps (madelon gains, synth unchanged).
-        # Set to ("mul",) for products-only. See _TREE_OPS.
+        # cannot linearize; the synergy gate keeps each only where it genuinely helps (madelon gains, synth unchanged). Set to ("mul",) for products-only. See _TREE_OPS.
         self.tree_rich_ops = tree_rich_ops
-        # mrmr_synergy_cap (default 250 - MEASURED win): the MRMR member's fe_synergy_screen_max_features. MRMR's
-        # default (60) SKIPS the synergy bootstrap on frames wider than 60 cols, so on a moderate-width frame
-        # (e.g. hard_synth, 220 cols) MRMR never engineers the interaction products its bootstrap would find. Raising
-        # to 250 enables the bootstrap on moderate-p frames -> hybrid hard_synth +0.030 (3-seed, all seeds up,
-        # ADDITIVE to the tree member), byte-identical no-op on narrow frames (synth 52<=cap, bootstrap already ran)
-        # AND on very-wide frames (madelon 500>250, bootstrap still skipped -> avoids its O(p^2) cost where it finds
-        # nothing: madelon's 5-dim XOR is not bilinear). 250 is the cost/benefit sweet spot. (round4_hybrid_mrmrcap_bench)
-        # fit_on_train_only (default True, measured): MRMR's engineered columns and the tree
-        # co-occurrence products are SELECTED with the labels of the rows the shared permutation-FI later scores them on, so noise
-        # products/transforms that happened to fit the holdout rows look important there. True fits both stages on the train
-        # partition only (the holdout stays unseen until the FI pass); False restores the legacy fit-on-all-rows behaviour.
+        # mrmr_synergy_cap (default 250 - MEASURED win): the MRMR member's fe_synergy_screen_max_features. MRMR's default (60) SKIPS the synergy bootstrap on frames wider
+        # than 60 cols, so on a moderate-width frame (e.g. hard_synth, 220 cols) MRMR never engineers the interaction products its bootstrap would find. Raising to 250
+        # enables the bootstrap on moderate-p frames -> hybrid hard_synth +0.030 (3-seed, all seeds up, ADDITIVE to the tree member), byte-identical no-op on narrow
+        # frames (synth 52<=cap, bootstrap already ran) AND on very-wide frames (madelon 500>250, bootstrap still skipped -> avoids its O(p^2) cost where it finds
+        # nothing: madelon's 5-dim XOR is not bilinear). 250 is the cost/benefit sweet spot. (round4_hybrid_mrmrcap_bench) fit_on_train_only (default True, measured):
+        # MRMR's engineered columns and the tree co-occurrence products are SELECTED with the labels of the rows the shared permutation-FI later scores them on, so noise
+        # products/transforms that happened to fit the holdout rows look important there. True fits both stages on the train partition only (the holdout stays unseen
+        # until the FI pass); False restores the legacy fit-on-all-rows behaviour.
         self.fit_on_train_only = fit_on_train_only
         self.mrmr_synergy_cap = mrmr_synergy_cap
-        # hybrid_corr_max_features (default 2000 - the wide-data clustering guard): corr_clusters is the one uncapped
-        # super-linear-in-p hotspot (a full p x p Pearson matrix; ~800 MB float64 at p=10k). BEFORE clustering, X_aug is
-        # narrowed to the columns the shared permutation-FI found relevant (FI>0) PLUS all MRMR-relevant and engineered
-        # columns (those never drop, they passed their own FE gate). The relevant set is typically << p on wide noisy
-        # frames, so clustering only ever sees the survivors. If the survivor set is still larger than this cap, the
-        # corr_clusters blocked path (see CORR_BLOCK_THRESHOLD) keeps peak memory at O(n*p) instead of O(p^2). Columns
-        # dropped here are pure-noise singletons (FI==0, not MRMR-relevant, not engineered): they would each form their
-        # own singleton cluster and never be voted/selected anyway, so dropping them before clustering is selection-
-        # neutral on the kept set. Set very high (or None) to cluster the full augmented frame (legacy behaviour).
+        # hybrid_corr_max_features (default 2000 - the wide-data clustering guard): corr_clusters is the one uncapped super-linear-in-p hotspot (a full p x p Pearson
+        # matrix; ~800 MB float64 at p=10k). BEFORE clustering, X_aug is narrowed to the columns the shared permutation-FI found relevant (FI>0) PLUS all MRMR-relevant
+        # and engineered columns (those never drop, they passed their own FE gate). The relevant set is typically << p on wide noisy frames, so clustering only ever sees
+        # the survivors. If the survivor set is still larger than this cap, the corr_clusters blocked path (see CORR_BLOCK_THRESHOLD) keeps peak memory at O(n*p) instead
+        # of O(p^2). Columns dropped here are pure-noise singletons (FI==0, not MRMR-relevant, not engineered): they would each form their own singleton cluster and never
+        # be voted/selected anyway, so dropping them before clustering is selection-neutral on the kept set. Set very high (or None) to cluster the full augmented frame
+        # (legacy behaviour).
         self.hybrid_corr_max_features = hybrid_corr_max_features
         # twin_corr (default None, off): the conditional-redundancy pass after the vote. A kept column whose |corr| with another kept column reaches this value is dropped when it adds nothing to a held-out
         # fit given the rest (see ``_hybrid_twin_prune``); it catches the noisy copy that sits just below ``corr_thr`` and so is never clustered with the column it copies. Off by default because it costs recall:
@@ -160,36 +151,31 @@ class HybridSelector:
         self.fi_guard = fi_guard
         self.corr_thr = corr_thr
         self.use_mrmr = use_mrmr
-        # use_shap / use_boruta (default ON, matching use_mrmr/use_tree_member's existing pattern): the SHAP and
-        # Boruta members are each independently gated on/off so a caller who only needs the cheap MRMR/tree
-        # co-occurrence signal (e.g. tests asserting purely on _tree_prod_pairs_, which is fully finalised before
-        # either member runs) is not forced to pay for both - SHAP alone measured ~200s on a 26-candidate frame
-        # (exact brute-force search routes there at n<=~26, see shap_proxied_fs's own n_sub gate) and Boruta ~17s
-        # (see the bench-attempt-rejected comment above on why they cannot be parallelised together). Both default
-        # True so existing callers relying on the full ensemble vote see zero behaviour change.
+        # use_shap / use_boruta (default ON, matching use_mrmr/use_tree_member's existing pattern): the SHAP and Boruta members are each independently gated on/off so a
+        # caller who only needs the cheap MRMR/tree co-occurrence signal (e.g. tests asserting purely on _tree_prod_pairs_, which is fully finalised before either member
+        # runs) is not forced to pay for both - SHAP alone measured ~200s on a 26-candidate frame (exact brute-force search routes there at n<=~26, see shap_proxied_fs's
+        # own n_sub gate) and Boruta ~17s (see the bench-attempt-rejected comment above on why they cannot be parallelised together). Both default True so existing
+        # callers relying on the full ensemble vote see zero behaviour change.
         self.use_shap = use_shap
         self.use_boruta = use_boruta
-        # use_tree_member (default ON - MEASURED win on interaction-heavy real data): a cheap shallow-GBM that
-        # contributes a signal the MI-filter members structurally MISS. MRMR's marginal-MI greedy collapses on
-        # interaction-heavy data (madelon: 3 features, lgbm 0.69) because the informative operands have ~0 marginal
+        # use_tree_member (default ON - MEASURED win on interaction-heavy real data): a cheap shallow-GBM that contributes a signal the MI-filter members structurally
+        # MISS. MRMR's marginal-MI greedy collapses on interaction-heavy data (madelon: 3 features, lgbm 0.69) because the informative operands have ~0 marginal
         # MI; a depth-limited GBM branches on them anyway. The member adds two things to the shared composition:
         #   (1) a VOTE for its top-`tree_top_k` features by split importance, and
         #   (2) candidate co-occurrence PRODUCT columns (raw[a]*raw[b] for the top-`tree_cooccur_pairs` pairs that
         #       co-occur within a tree, gain-weighted) folded into the shared augmented frame.
-        # Both are GATED by the shared honest permutation-FI so the member self-regulates by regime: on madelon the
-        # product columns clear the FI floor and lift the hybrid 0.805 -> ~0.84 (beating standalone tree_top20+cooccur
-        # 0.840 measured 3-seed); on the FE-saturated synthetic the raw products do NOT clear the floor (MRMR's
-        # Hermite/prewarp transforms are what win there), so they are not voted and MRMR's win is preserved - the
-        # two FE styles fail oppositely and the composition keeps both. (round4_tree_seed_bench / _tree_rescue_validate)
+        # Both are GATED by the shared honest permutation-FI so the member self-regulates by regime: on madelon the product columns clear the FI floor and lift the hybrid
+        # 0.805 -> ~0.84 (beating standalone tree_top20+cooccur 0.840 measured 3-seed); on the FE-saturated synthetic the raw products do NOT clear the floor (MRMR's
+        # Hermite/prewarp transforms are what win there), so they are not voted and MRMR's win is preserved - the two FE styles fail oppositely and the composition keeps
+        # both. (round4_tree_seed_bench / _tree_rescue_validate)
         self.use_tree_member = use_tree_member
         self.tree_top_k = tree_top_k
         self.tree_cooccur_pairs = tree_cooccur_pairs
         self.tree_n_estimators = tree_n_estimators
         self.tree_max_depth = tree_max_depth
-        # tree_prod_gate: which co-occurrence products earn a vote. The gate is the regime self-regulator - it must
-        # admit madelon's true interaction products (big win) while rejecting the FE-saturated bed's weak raw products
-        # (which dilute, esp. distance-based downstreams). "synergy" (default): admit prod(a,b) only if its shared-FI
-        # exceeds BOTH operands' FI (a genuine interaction adds information beyond its parts). "relevant_median":
+        # tree_prod_gate: which co-occurrence products earn a vote. The gate is the regime self-regulator - it must admit madelon's true interaction products (big win)
+        # while rejecting the FE-saturated bed's weak raw products (which dilute, esp. distance-based downstreams). "synergy" (default): admit prod(a,b) only if its
+        # shared-FI exceeds BOTH operands' FI (a genuine interaction adds information beyond its parts). "relevant_median":
         # FI >= median FI over the prescreened survivors (a high bar). "raw_median": FI >= median over ALL raw cols
         # (loose - regresses the FE-saturated bed because its many noise features drag the median to ~0).
         self.tree_prod_gate = tree_prod_gate
@@ -199,19 +185,16 @@ class HybridSelector:
         # only FE creates the term. Engineering is replayed leakage-free at transform time via the fitted MRMR member.
         self.use_fe = use_fe
         self.fe_max_steps = fe_max_steps
-        # boruta_driver: importance measure for the BorutaShap member. "gini" is the default. The held-out
-        # "permutation" driver was tried as a noise-leak fix (gini admits ~1-3 spurious columns that, under vote=1,
-        # cap the linear downstream): MEASURED net-negative without FE (it only partially cut noise 2.33->1.33 AND
-        # cost recall 0.96->0.88 -> auc 0.784->0.779, at 2.5x runtime) and merely TIED gini with FE on (0.8299 vs
-        # 0.8288) at ~2x cost. The real cure for the noise-capped linear downstream is feature engineering (use_fe),
-        # which lifts logit ~0.75->0.85 so residual noise no longer matters. So gini stays the default; permutation
-        # remains available as the high-precision option.
+        # boruta_driver: importance measure for the BorutaShap member. "gini" is the default. The held-out "permutation" driver was tried as a noise-leak fix (gini admits
+        # ~1-3 spurious columns that, under vote=1, cap the linear downstream): MEASURED net-negative without FE (it only partially cut noise 2.33->1.33 AND cost recall
+        # 0.96->0.88 -> auc 0.784->0.779, at 2.5x runtime) and merely TIED gini with FE on (0.8299 vs 0.8288) at ~2x cost. The real cure for the noise-capped linear
+        # downstream is feature engineering (use_fe), which lifts logit ~0.75->0.85 so residual noise no longer matters. So gini stays the default; permutation remains
+        # available as the high-precision option.
         self.boruta_driver = boruta_driver
         # anchor_fe (default OFF - MEASURED net-negative): the idea was to keep ALL of MRMR's picks verbatim and let
         # the other members only ADD, so selected ⊇ mrmr_selected. But that guarantees more FEATURES, not higher AUC:
-        # benched on make_dataset (anchor 0.8348 < no-anchor 0.8356 < mrmr_fe 0.8367) AND on the hard bed (anchor
-        # 0.7744 < no-anchor 0.7752) - the kept-then-added features dilute the set. The plain cluster-vote (anchor_fe
-        # =False) is the better default on both beds. Kept as an option; not the fix it was meant to be.
+        # benched on make_dataset (anchor 0.8348 < no-anchor 0.8356 < mrmr_fe 0.8367) AND on the hard bed (anchor 0.7744 < no-anchor 0.7752) - the kept-then-added
+        # features dilute the set. The plain cluster-vote (anchor_fe =False) is the better default on both beds. Kept as an option; not the fix it was meant to be.
         self.anchor_fe = anchor_fe
         self.random_state = random_state
         # classification (default None -> sniff via type_of_target, but a 2-value FLOAT regression target sniffs as
@@ -219,19 +202,16 @@ class HybridSelector:
         # and skip value-sniffing entirely (mirrors hetero_vote / ShapProxiedFS which take an explicit classification=).
         self.classification = classification
         self.name = name
-        # keep_augmented_data (default True - preserves the pre-existing behavior every _benchmarks/fs_hybrid/
-        # combine-rule/diagnostic script depends on: self._Xaug_/self._y_ populated after fit()). A live
-        # (non-pickled) fitted HybridSelector otherwise retains a full copy of the augmented (raw + engineered)
-        # training data for its whole in-process lifetime - __getstate__ already drops both before pickling, so
-        # this only matters for a caller keeping the fitted object around unpickled (e.g. a long-lived service).
-        # Set False to free that memory immediately after fit() instead of waiting for pickling/GC.
+        # keep_augmented_data (default True - preserves the pre-existing behavior every _benchmarks/fs_hybrid/ combine-rule/diagnostic script depends on:
+        # self._Xaug_/self._y_ populated after fit()). A live (non-pickled) fitted HybridSelector otherwise retains a full copy of the augmented (raw + engineered)
+        # training data for its whole in-process lifetime - __getstate__ already drops both before pickling, so this only matters for a caller keeping the fitted object
+        # around unpickled (e.g. a long-lived service). Set False to free that memory immediately after fit() instead of waiting for pickling/GC.
         self.keep_augmented_data = keep_augmented_data
 
     # ------------------------------------------------------------------ shared-once artifacts
     def _holdout_split(self, n, y):
-        """Positional ``(train_idx, holdout_idx)`` of the shared 30% holdout. Newest rows / whole groups are held out on temporal /
-        grouped data (the shared suite policy); i.i.d. keeps the stratified shuffle (stratified only when every class has >=2 rows,
-        so a rare class cannot crash train_test_split)."""
+        """Positional ``(train_idx, holdout_idx)`` of the shared 30% holdout. Newest rows / whole groups are held out on temporal / grouped data (the shared suite policy);
+        i.i.d. keeps the stratified shuffle (stratified only when every class has >=2 rows, so a rare class cannot crash train_test_split)."""
         from sklearn.model_selection import train_test_split
         from mlframe.feature_selection.cv_policy import get_cv_policy, holdout_indices
 
@@ -256,23 +236,18 @@ class HybridSelector:
         Xtr, Xva, ytr, yva = _rows(X, tr_idx), _rows(X, va_idx), _ytake(tr_idx), _ytake(va_idx)
         m = lgb.LGBMClassifier(n_estimators=200, num_leaves=31, learning_rate=0.06, n_jobs=-1, verbose=-1, random_state=self.random_state)
         m.fit(Xtr, ytr)
-        # permutation_importance's n_jobs=-1 spins up a loky PROCESS pool per call; on the small/medium beds most
-        # HybridSelector callers actually use (unit/biz_value fixtures, a few thousand rows x a few dozen columns)
-        # the per-repeat LightGBM predict is so cheap that process-spawn/IPC overhead dominates the wall time --
-        # measured 31.0s (n_jobs=-1) vs 1.8s (n_jobs=1) at n=2000/23 cols/4 repeats (17.5x), the exact shape of
-        # test_gain_mode_ranks_a_true_operand_pair_among_top's XOR bed. At n=100000/150 cols the parallel pool
-        # does pay off (98.2s vs 111.8s, a modest win) -- but the crossover is noisy in between (observed a
-        # pathological 50.2s parallel vs 9.7s serial at n=20000/50 cols, consistent with LightGBM's own internal
-        # OpenMP threading oversubscribing against the outer process pool), so this only flips the clearly-safe
-        # small case and leaves anything ambiguous or large on the untouched default.
+        # permutation_importance's n_jobs=-1 spins up a loky PROCESS pool per call; on the small/medium beds most HybridSelector callers actually use (unit/biz_value
+        # fixtures, a few thousand rows x a few dozen columns) the per-repeat LightGBM predict is so cheap that process-spawn/IPC overhead dominates the wall time --
+        # measured 31.0s (n_jobs=-1) vs 1.8s (n_jobs=1) at n=2000/23 cols/4 repeats (17.5x), the exact shape of test_gain_mode_ranks_a_true_operand_pair_among_top's XOR
+        # bed. At n=100000/150 cols the parallel pool does pay off (98.2s vs 111.8s, a modest win) -- but the crossover is noisy in between (observed a pathological 50.2s
+        # parallel vs 9.7s serial at n=20000/50 cols, consistent with LightGBM's own internal OpenMP threading oversubscribing against the outer process pool), so this
+        # only flips the clearly-safe small case and leaves anything ambiguous or large on the untouched default.
         _n_jobs_pi = 1 if (Xva.shape[0] * Xva.shape[1]) <= 100_000 else -1
         pi = permutation_importance(m, Xva, yva, n_repeats=4, random_state=self.random_state, n_jobs=_n_jobs_pi)
-        # store the summed-per-repeat importance too (drives cluster_rep="sum_fi"); falls back to mean*n_repeats if the
-        # raw per-repeat matrix is unavailable. sum_fi prefers members whose importance is consistently high across
-        # repeats, a more stable representative than a single lucky mean.
-        # `importances` is a real key on sklearn's permutation_importance Bunch (the raw (n_features, n_repeats)
-        # matrix, alongside importances_mean/importances_std) -- an external class the first-party-only
-        # code_audit scanner can't see, hence its getattr_unknown_attribute false positive here.
+        # store the summed-per-repeat importance too (drives cluster_rep="sum_fi"); falls back to mean*n_repeats if the raw per-repeat matrix is unavailable. sum_fi
+        # prefers members whose importance is consistently high across repeats, a more stable representative than a single lucky mean. `importances` is a real key on
+        # sklearn's permutation_importance Bunch (the raw (n_features, n_repeats) matrix, alongside importances_mean/importances_std) -- an external class the
+        # first-party-only code_audit scanner can't see, hence its getattr_unknown_attribute false positive here.
         imp = getattr(pi, "importances", None)
         sums = imp.sum(axis=1) if imp is not None else pi.importances_mean * 4.0
         self._fi_sum_ = {c: float(s) for c, s in zip(X.columns, sums)}
@@ -284,14 +259,12 @@ class HybridSelector:
         self._mrmr_member, self._eng_names, self._eng_rename = None, [], {}
         try:
             from mlframe.feature_selection.filters import MRMR
-            # fe_strict (round-3 M3-4/M3-7): tighter synergy + engineered-MI prevalence gates than MRMR's defaults
-            # (1.15 / 0.90). Measured on make_dataset: cuts spurious noise-product engineered features (~1.0 -> 0.67)
-            # and HALVES the engineered set (15 -> 7) while raising standalone mrmr_fe AUC 0.831 -> 0.837 - a cleaner,
-            # more parsimonious FE substrate to share to the other members.
+            # fe_strict (round-3 M3-4/M3-7): tighter synergy + engineered-MI prevalence gates than MRMR's defaults (1.15 / 0.90). Measured on make_dataset: cuts spurious
+            # noise-product engineered features (~1.0 -> 0.67) and HALVES the engineered set (15 -> 7) while raising standalone mrmr_fe AUC 0.831 -> 0.837 - a cleaner, more
+            # parsimonious FE substrate to share to the other members.
             fe_strict = dict(fe_synergy_min_prevalence=1.5, fe_min_engineered_mi_prevalence=0.97) if self.use_fe else {}
-            # mrmr_synergy_cap (default 250; see __init__): raise the MRMR member's fe_synergy_screen_max_features so
-            # its synergy bootstrap RUNS on moderate-width frames (e.g. 220 cols) where MRMR's default (60) skips it.
-            # MEASURED additive to the tree member: hybrid hard_synth +0.030 (3-seed), no-op on narrow + very-wide frames.
+            # mrmr_synergy_cap (default 250; see __init__): raise the MRMR member's fe_synergy_screen_max_features so its synergy bootstrap RUNS on moderate-width frames
+            # (e.g. 220 cols) where MRMR's default (60) skips it. MEASURED additive to the tree member: hybrid hard_synth +0.030 (3-seed), no-op on narrow + very-wide frames.
             if self.use_fe and getattr(self, "mrmr_synergy_cap", None) is not None:
                 fe_strict["fe_synergy_screen_max_features"] = int(self.mrmr_synergy_cap)
             m = MRMR(verbose=0, fe_max_steps=(self.fe_max_steps if self.use_fe else 0), n_jobs=-1,
@@ -322,11 +295,10 @@ class HybridSelector:
             return [], None
 
     def _tree_signals(self, X, y):
-        """One cheap depth-limited GBM on RAW X -> (importance-ranked feature list, top co-occurring raw pairs).
-        Co-occurrence proxy: within each tree, every pair of split features gets a count weighted by the tree's
-        total split gain - features the tree branches on together are the interactions it exploits, a supervised
-        operand proposer blind to marginal MI (the exact signal MRMR's marginal-MI greedy discards). Stored on self
-        (ranked features + product pairs) so the product columns replay leakage-free at transform time."""
+        """One cheap depth-limited GBM on RAW X -> (importance-ranked feature list, top co-occurring raw pairs). Co-occurrence proxy: within each tree, every pair of split
+        features gets a count weighted by the tree's total split gain - features the tree branches on together are the interactions it exploits, a supervised operand
+        proposer blind to marginal MI (the exact signal MRMR's marginal-MI greedy discards). Stored on self (ranked features + product pairs) so the product columns
+        replay leakage-free at transform time."""
         self._tree_ranked_, self._tree_prod_pairs_, self._tree_prod_names_, self._tree_op_ = [], [], [], {}
         if not self.use_tree_member:
             return
@@ -356,9 +328,8 @@ class HybridSelector:
                     per_feat = g.groupby("split_feature")["split_gain"].sum()
                     for a, b in combinations(feats, 2):
                         pair_w[(a, b)] = pair_w.get((a, b), 0.0) + float(per_feat.get(a, 0.0)) + float(per_feat.get(b, 0.0))
-            # The co-occurrence PRODUCTS are feature engineering -> gate them on use_fe (use_fe=False means no
-            # engineering of ANY kind, raw selection only). The importance RANKING above is kept regardless, so the
-            # top-k selection votes still work under use_fe=False if tree_top_k>0.
+            # The co-occurrence PRODUCTS are feature engineering -> gate them on use_fe (use_fe=False means no engineering of ANY kind, raw selection only). The importance
+            # RANKING above is kept regardless, so the top-k selection votes still work under use_fe=False if tree_top_k>0.
             if self.use_fe:
                 _pair_w_sorted = sorted(pair_w.items(), key=lambda kv: kv[1], reverse=True)[: self.tree_cooccur_pairs]
                 top = [(a, b) for (a, b), _ in _pair_w_sorted if a in cols and b in cols]
@@ -394,8 +365,7 @@ class HybridSelector:
             return [nm for nm in prods if fi.get(nm, 0.0) >= floor]
         # default "synergy": a product earns its place only if it is more informative than BOTH operands alone
         # (FI[a*b] > max(FI[a], FI[b])) - a genuine interaction adds information beyond its parts. Regime-agnostic:
-        # madelon's true products clear it; the FE-saturated bed's redundant raw products (subsumed by the operands
-        # or by MRMR's transforms) do not.
+        # madelon's true products clear it; the FE-saturated bed's redundant raw products (subsumed by the operands or by MRMR's transforms) do not.
         out = []
         for (a, b), nm in zip(self._tree_prod_pairs_, prods):
             if fi.get(nm, 0.0) > max(fi.get(a, 0.0), fi.get(b, 0.0)):
@@ -403,10 +373,9 @@ class HybridSelector:
         return out
 
     def _rep_member(self, members):
-        """Pick the kept representative of a (correlation) cluster per ``cluster_rep``. ``members`` is already the
-        candidate subset (filtered to in-frame / relevant). "first" (the constructor default) = the cluster's first column;
-        "max_fi" = highest single mean perm-FI; "sum_fi" = highest summed-per-repeat perm-FI (most stable).
-        Empty input returns None. Pure function of the shared FI - no extra compute."""
+        """Pick the kept representative of a (correlation) cluster per ``cluster_rep``. ``members`` is already the candidate subset (filtered to in-frame / relevant).
+        "first" (the constructor default) = the cluster's first column; "max_fi" = highest single mean perm-FI; "sum_fi" = highest summed-per-repeat perm-FI (most
+        stable). Empty input returns None. Pure function of the shared FI - no extra compute."""
         if not members:
             return None
         rep = str(getattr(self, "cluster_rep", "sum_fi")).lower()
@@ -465,7 +434,10 @@ class HybridSelector:
                 logger.warning("restrict_artifacts() failed: %s", e)
                 precomputed = None
         p = len(relevant)
-        s = ShapProxiedFS(classification=True, n_splits=3, top_n=20, min_features=min(8, p),
+        # no subset-size floor (ShapProxiedFS's own min_features=1): a floor of 8 made the member keep 8 columns whenever 8 survived the prescreen, and under vote=1 its picks alone
+        # selected them (3 to 4 noise columns of a 5-column high-VIF cluster on 600 rows). Floor 1 against 8, 3 seeds: synth and hard_synth AUC equal or up (+0.0017 at most), 0 to 3
+        # columns fewer, the fit 35 to 85 percent faster.
+        s = ShapProxiedFS(classification=True, n_splits=3, top_n=20,
                           prefilter_top=min(40, p), prefilter_n_estimators=60, oof_shap_n_estimators=60,
                           revalidation_n_estimators=60, n_revalidation_models=2, trust_guard=True,
                           trust_guard_n_estimators=20, cluster_features="auto", within_cluster_refine=True,
@@ -474,11 +446,9 @@ class HybridSelector:
         return [c for c in s.selected_features_ if c in X.columns]
 
     def _run_boruta_premerge(self, X, y, relevant):
-        """BorutaShap on the SHARED cluster representatives (premerge, R2b-6), then re-expand accepted reps. Uses the
-        boruta_driver importance measure - "gini" by default (measured net-negative for "permutation" without FE;
-        see __init__'s boruta_driver comment for the full benchmark), with "permutation" available as the
-        high-precision, held-out option (~0 noise leak, vs "gini" which admits the top spurious column and caps the
-        linear downstream under vote=1)."""
+        """BorutaShap on the SHARED cluster representatives (premerge, R2b-6), then re-expand accepted reps. Uses the boruta_driver importance measure - "gini" by default
+        (measured net-negative for "permutation" without FE; see __init__'s boruta_driver comment for the full benchmark), with "permutation" available as the
+        high-precision, held-out option (~0 noise leak, vs "gini" which admits the top spurious column and caps the linear downstream under vote=1)."""
         from mlframe.feature_selection.boruta_shap import BorutaShap
         from sklearn.ensemble import RandomForestClassifier
         # restrict the shared clusters to the relevant survivors; rep = highest-FI member of each restricted cluster
@@ -514,10 +484,9 @@ class HybridSelector:
                 f"HybridSelector.fit: duplicate column names not supported: {dup_names[:10]}. "
                 f"De-duplicate (e.g. ``X.loc[:, ~X.columns.duplicated()]`` or rename) before fitting."
             )
-        # HybridSelector is intrinsically CLASSIFICATION-only: the shared FI uses a stratified split + LGBMClassifier, and
-        # the ShapProxiedFS / BorutaShap members are wired with classification=True (binary). A continuous / multi-output
-        # target previously crashed deep inside sklearn's stratify ("least populated class has 1 member") or the LGBM 1d
-        # check - opaque tracebacks. Detect the unsupported target shape up front and raise an actionable error.
+        # HybridSelector is intrinsically CLASSIFICATION-only: the shared FI uses a stratified split + LGBMClassifier, and the ShapProxiedFS / BorutaShap members are
+        # wired with classification=True (binary). A continuous / multi-output target previously crashed deep inside sklearn's stratify ("least populated class has 1
+        # member") or the LGBM 1d check - opaque tracebacks. Detect the unsupported target shape up front and raise an actionable error.
         from sklearn.utils.multiclass import type_of_target
         y_arr = np.asarray(y)
         if y_arr.ndim > 1 and not (y_arr.ndim == 2 and y_arr.shape[1] == 1):
@@ -526,9 +495,8 @@ class HybridSelector:
                 f"(multilabel / multi-output is not supported)."
             )
         if self.classification is False:
-            # Caller explicitly declared a regression task: HybridSelector is classification-only, so reject up front
-            # instead of value-sniffing (a 2-value float regression target would otherwise sniff as "binary" and be fed
-            # to LGBMClassifier silently). This is the whole point of the explicit knob.
+            # Caller explicitly declared a regression task: HybridSelector is classification-only, so reject up front instead of value-sniffing (a 2-value float regression
+            # target would otherwise sniff as "binary" and be fed to LGBMClassifier silently). This is the whole point of the explicit knob.
             raise ValueError(
                 "HybridSelector supports classification targets only; got classification=False (regression). "
                 "For regression use MRMR / RFECV / CorrelatedFeaturesSelector with a regression estimator."
@@ -588,11 +556,10 @@ class HybridSelector:
     @rng_hygienic_fit
     @_tqdm_off_during_call
     def fit(self, X, y):
-        """Run the full hybrid pipeline: bridge to a pandas view, validate a classification target, run MRMR (stage 0,
-        engineers the shared FE columns), score the augmented frame with one shared permutation-FI pass, gate/admit tree
-        co-occurrence products, cluster-prescreen wide frames, run the member selectors (mrmr/shap/boruta/tree) on the
-        shared narrowed space, then combine their votes cluster-aware (stage 3). Populates the sklearn-style fitted
-        attributes (``feature_names_in_``, ``n_features_in_``, ``selected_features_``) used by ``transform``."""
+        """Run the full hybrid pipeline: bridge to a pandas view, validate a classification target, run MRMR (stage 0, engineers the shared FE columns), score the
+        augmented frame with one shared permutation-FI pass, gate/admit tree co-occurrence products, cluster-prescreen wide frames, run the member selectors
+        (mrmr/shap/boruta/tree) on the shared narrowed space, then combine their votes cluster-aware (stage 3). Populates the sklearn-style fitted attributes
+        (``feature_names_in_``, ``n_features_in_``, ``selected_features_``) used by ``transform``."""
         self._validate_params()
         # Polars frames carry their column names in a plain ``list`` (no ``.has_duplicates`` / ``.iloc`` / ``.values``), so the pandas-only glue below
         # would crash at the first ``X.columns.has_duplicates``. Bridge to an Arrow-backed pandas VIEW once at the boundary (zero-copy for numeric cols),
@@ -613,12 +580,11 @@ class HybridSelector:
         self.mrmr_selected_, self.artifacts_ = self._run_mrmr(X_fit, y_fit) if self.use_mrmr else ([], None)
         if not self.use_mrmr:
             self._mrmr_member, self._eng_names, self._eng_rename = None, [], {}
-        # tree signals on RAW X (importance ranking + co-occurrence product pairs). The candidate product columns are
-        # folded into the augmented frame and scored by the ONE shared FI pass, THEN GATED: only gate-admitted products
-        # survive - rejected ones are pruned from the frame AND the replay pairs, so they never reach the clusters,
-        # members, vote, or transform. This makes tree_prod_gate actually BIND (it is the regime self-regulator: on
-        # interaction-heavy data the true products clear synergy/FI; on FE-saturated data the redundant raw products do
-        # not, so they are dropped and MRMR's engineered transforms win unchallenged - no dilution of that regime).
+        # tree signals on RAW X (importance ranking + co-occurrence product pairs). The candidate product columns are folded into the augmented frame and scored by the
+        # ONE shared FI pass, THEN GATED: only gate-admitted products survive - rejected ones are pruned from the frame AND the replay pairs, so they never reach the
+        # clusters, members, vote, or transform. This makes tree_prod_gate actually BIND (it is the regime self-regulator: on interaction-heavy data the true products
+        # clear synergy/FI; on FE-saturated data the redundant raw products do not, so they are dropped and MRMR's engineered transforms win unchallenged - no dilution of
+        # that regime).
         self._tree_signals(X_fit, y_fit)
         X_aug = self._augment(X)  # all candidate products present, for honest FI scoring
         fi_full = self._shared_perm_fi(X_aug, y, _split)  # the single (expensive) shared FI pass
@@ -634,11 +600,10 @@ class HybridSelector:
 
         # shared artifacts: restrict the already-computed FI to the kept columns (no recompute), cluster the kept frame
         self.fi_ = {c: fi_full.get(c, 0.0) for c in cols}
-        # WIDE-DATA CLUSTERING GUARD (hybrid_corr_max_features): narrow X_aug to the relevance-survivor set BEFORE the
-        # O(p^2) corr_clusters. Survivors = FI>0 OR MRMR-relevant OR engineered (the exact prescreen rule below). The
-        # dropped columns are pure-noise singletons (FI==0, not MRMR, not engineered) - they would each cluster alone
-        # and never be voted/selected, so omitting them is selection-neutral on the kept set while bounding clustering
-        # cost on wide frames. self.fi_ retains the FULL frame so _rep_fi / cluster_rep still see every column.
+        # WIDE-DATA CLUSTERING GUARD (hybrid_corr_max_features): narrow X_aug to the relevance-survivor set BEFORE the O(p^2) corr_clusters. Survivors = FI>0 OR
+        # MRMR-relevant OR engineered (the exact prescreen rule below). The dropped columns are pure-noise singletons (FI==0, not MRMR, not engineered) - they would each
+        # cluster alone and never be voted/selected, so omitting them is selection-neutral on the kept set while bounding clustering cost on wide frames. self.fi_ retains
+        # the FULL frame so _rep_fi / cluster_rep still see every column.
         cluster_cols = self._clustering_columns(cols, engineered)
         self._cluster_cols_ = cluster_cols
         X_cluster = X_aug[cluster_cols] if len(cluster_cols) != len(cols) else X_aug
@@ -663,18 +628,14 @@ class HybridSelector:
         self.relevant_ = relevant
 
         # STAGE 2 - reuse the member selectors on the shared, narrowed augmented space.
-        # bench-attempt-rejected (2026-06-08, member-parallelism): _run_shap (~7s) and _run_boruta_premerge (~17s)
-        # are independent (no shared mutable state) so they LOOK parallelizable, but each already runs n_jobs=-1
-        # internally (sklearn RF / njit / LGBM) and SATURATES all cores on its own. Probed on the 8-core dev box
-        # (hard_synth 1500x220): a 2-thread overlap won only 1.02x (22.34s -> 21.95s; bit-identical) - no real
-        # overlap, the inner pools time-slice the same cores. loky/process parallelism would be WORSE here: the
-        # members are unequal (17s vs 7s) and RF/LGBM scale ~linearly with cores, so capping each to 4 cores to fit
-        # two processes roughly doubles the 17s member to ~33s > the 24s sequential sum, and it multiplies the
-        # RAM-tight ~8GB footprint + risks RNG non-determinism (re-seeded children break the bit-identical combine).
-        # So the members stay SEQUENTIAL: the wall is irreducible sub-selector compute (already optimized upstream),
-        # not glue. The hybrid's OWN glue is ~0.05s (<0.15% of wall); see corr_clusters for the one glue micro-opt.
-        # With fit_on_train_only the members must see the same train partition as MRMR; passing the full frame leaked
-        # held-out rows into member selection (audit 24-F20).
+        # bench-attempt-rejected (2026-06-08, member-parallelism): _run_shap (~7s) and _run_boruta_premerge (~17s) are independent (no shared mutable state) so they LOOK
+        # parallelizable, but each already runs n_jobs=-1 internally (sklearn RF / njit / LGBM) and SATURATES all cores on its own. Probed on the 8-core dev box
+        # (hard_synth 1500x220): a 2-thread overlap won only 1.02x (22.34s -> 21.95s; bit-identical) - no real overlap, the inner pools time-slice the same cores.
+        # loky/process parallelism would be WORSE here: the members are unequal (17s vs 7s) and RF/LGBM scale ~linearly with cores, so capping each to 4 cores to fit two
+        # processes roughly doubles the 17s member to ~33s > the 24s sequential sum, and it multiplies the RAM-tight ~8GB footprint + risks RNG non-determinism (re-seeded
+        # children break the bit-identical combine). So the members stay SEQUENTIAL: the wall is irreducible sub-selector compute (already optimized upstream), not glue.
+        # The hybrid's OWN glue is ~0.05s (<0.15% of wall); see corr_clusters for the one glue micro-opt. With fit_on_train_only the members must see the same train
+        # partition as MRMR; passing the full frame leaked held-out rows into member selection (audit 24-F20).
         if self.fit_on_train_only:
             member_sel = self._run_members(X_aug.iloc[_split[0]], y_fit, relevant, cols, engineered)
         else:
@@ -708,9 +669,8 @@ class HybridSelector:
             # survivor set still over the cap: keep the engineered + MRMR cols (must survive) and top-FI raw fill.
             must = [c for c in cluster_cols if c in engineered or c in mrmr_set_pre]
             rest = [c for c in cluster_cols if c not in engineered and c not in mrmr_set_pre]
-            # Full sort key (-fi, col) so ties on importance break deterministically by column name instead of
-            # depending on the input order - otherwise two equal-FI columns at the cap boundary could be kept
-            # or dropped non-reproducibly across runs / platforms.
+            # Full sort key (-fi, col) so ties on importance break deterministically by column name instead of depending on the input order - otherwise two equal-FI columns
+            # at the cap boundary could be kept or dropped non-reproducibly across runs / platforms.
             rest = sorted(rest, key=lambda c: (-self.fi_.get(c, 0.0), c))[: max(cap - len(must), 0)]
             _keep_set = set(must) | set(rest)
             cluster_cols = [c for c in cols if c in _keep_set]  # preserve original column order
@@ -745,9 +705,8 @@ class HybridSelector:
                 member_sel["boruta"] = []
         else:
             member_sel["boruta"] = []
-        # TREE member: votes for its top-k features by split importance, plus the (already gate-admitted, already in
-        # the frame) co-occurrence PRODUCT columns. The product gating happened up front (tree_prod_gate), so the
-        # surviving products are exactly the regime-appropriate ones; here the member simply casts their vote.
+        # TREE member: votes for its top-k features by split importance, plus the (already gate-admitted, already in the frame) co-occurrence PRODUCT columns. The product
+        # gating happened up front (tree_prod_gate), so the surviving products are exactly the regime-appropriate ones; here the member simply casts their vote.
         if self.use_tree_member and self._tree_ranked_:
             tree_votes = [c for c in self._tree_ranked_[: self.tree_top_k] if c in relevant]
             tree_votes += [nm for nm in getattr(self, "_tree_prod_names_", []) if nm in cols]
@@ -771,15 +730,12 @@ class HybridSelector:
             """Cluster r's credibility score: the highest shared-FI among its still-present members (0.0 if none survived the frame)."""
             return max((self.fi_.get(m, 0.0) for m in self.members_[r] if m in cols), default=0.0)
 
-        # FI-CREDIBILITY GUARD (off by default - MEASURED net loss): a cluster confirmed by only ONE member is
-        # admitted only if its shared-permutation-FI clears the credibility floor = the median rep-FI of the
-        # CONSENSUS clusters (>= 2 members). The intent was to drop the single-member noise leak while keeping
-        # real single-member features. Benched (round2_hybrid_bench.py, 3 seeds on make_dataset): it DOES cut
-        # noise 2.33 -> 0.33, but the single-member BASE features are exactly the weaker-FI ones, so they fall
-        # below the consensus-FI median too -> base_recall collapses 0.958 -> 0.792 and auc_mean drops 0.784 ->
-        # 0.772 (it degenerates to the vote=2 consensus set). The leaked noise's AUC cost is small (lgbm tolerates
-        # it) while the lost recall is not. So fi_guard stays OFF by default; keep it only when a downstream needs
-        # a cleaner, lower-recall set. Uses the already-shared FI, no extra compute.
+        # FI-CREDIBILITY GUARD (off by default - MEASURED net loss): a cluster confirmed by only ONE member is admitted only if its shared-permutation-FI clears the
+        # credibility floor = the median rep-FI of the CONSENSUS clusters (>= 2 members). The intent was to drop the single-member noise leak while keeping real
+        # single-member features. Benched (round2_hybrid_bench.py, 3 seeds on make_dataset): it DOES cut noise 2.33 -> 0.33, but the single-member BASE features are
+        # exactly the weaker-FI ones, so they fall below the consensus-FI median too -> base_recall collapses 0.958 -> 0.792 and auc_mean drops 0.784 -> 0.772 (it
+        # degenerates to the vote=2 consensus set). The leaked noise's AUC cost is small (lgbm tolerates it) while the lost recall is not. So fi_guard stays OFF by
+        # default; keep it only when a downstream needs a cleaner, lower-recall set. Uses the already-shared FI, no extra compute.
         consensus_fis = [_rep_fi(r) for r, s in support.items() if s >= 2]
         floor = float(np.median(consensus_fis)) if (self.fi_guard and consensus_fis) else float("-inf")
         chosen = []
@@ -799,9 +755,8 @@ class HybridSelector:
         return chosen, cluster_votes
 
     def _combine(self, member_sel, cols):
-        """Cluster-aware vote: a cluster is kept when >= ``vote`` members picked any of its features; each kept
-        cluster contributes its highest-shared-FI member (or all members under ``expand_clusters``). Pure function
-        of the shared state (self.fi_ / self.members_ / self.cluster_of_) and the per-member selections, so it is
+        """Cluster-aware vote: a cluster is kept when >= ``vote`` members picked any of its features; each kept cluster contributes its highest-shared-FI member (or all
+        members under ``expand_clusters``). Pure function of the shared state (self.fi_ / self.members_ / self.cluster_of_) and the per-member selections, so it is
         unit-testable without the expensive member fits."""
         if self.anchor_fe and member_sel.get("mrmr"):
             return self._combine_anchored(member_sel, cols)
@@ -874,18 +829,16 @@ class HybridSelector:
         return np.asarray(list(self.raw_selected_), dtype=object)
 
     def get_support(self, indices: bool = False):
-        """Boolean mask (or integer indices) over the ORIGINAL input columns marking the selected RAW features.
-        Engineered (eng_N) selections are not original columns, so they are excluded from the mask; use
-        get_feature_names_out() / selected_features_ to see engineered survivors too."""
+        """Boolean mask (or integer indices) over the ORIGINAL input columns marking the selected RAW features. Engineered (eng_N) selections are not original columns, so
+        they are excluded from the mask; use get_feature_names_out() / selected_features_ to see engineered survivors too."""
         names = list(self.feature_names_in_)
         selected = set(self.raw_selected_)
         mask = np.array([c in selected for c in names], dtype=bool)
         return np.flatnonzero(mask) if indices else mask
 
     def __getstate__(self):
-        """Drop the transient fit-time data (X_aug / y stashed only for combine-rule diagnostics) so a fitted
-        HybridSelector pickles small and does not retain training data. The fitted MRMR member is kept (needed to
-        replay feature engineering at transform time)."""
+        """Drop the transient fit-time data (X_aug / y stashed only for combine-rule diagnostics) so a fitted HybridSelector pickles small and does not retain training
+        data. The fitted MRMR member is kept (needed to replay feature engineering at transform time)."""
         state = dict(self.__dict__)
         state.pop("_Xaug_", None)
         state.pop("_y_", None)

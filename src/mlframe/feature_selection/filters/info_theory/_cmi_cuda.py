@@ -2,38 +2,32 @@
 
 The dominant large-``n`` cost of MRMR is the greedy Fleuret redundancy step: for every
 candidate column ``X_j`` it evaluates ``I(X_j; Y | Z)`` against the just-selected feature ``Z``,
-each greedy round. The CPU path (``info_theory._entropy_kernels.conditional_mi``) is a serial
-njit that rebuilds four joint histograms per call via the per-row ``merge_vars`` melt - O(p * n)
-per round with no parallelism.
+each greedy round. The CPU path (``info_theory._entropy_kernels.conditional_mi``) is a serial njit that rebuilds four joint histograms per call via the per-row
+``merge_vars`` melt - O(p * n) per round with no parallelism.
 
 This module adds a BATCHED GPU kernel that computes ``I(X_j; Y | Z)`` for ALL ``p`` candidates in a
-single launch, returning a ``(p,)`` double array. ``Y`` and ``Z`` are fixed across candidates, so
-``H(Y, Z)`` and ``H(Z)`` are computed ONCE per round; only the per-candidate 3-variable joint
-``H(X_j, Y, Z)`` (and the 2-variable ``H(X_j, Z)``) are the per-candidate piece. One block per
-candidate, shared-memory histogram (mirrors ``filters/gpu.py``'s ``compute_joint_hist_*`` design).
+single launch, returning a ``(p,)`` double array. ``Y`` and ``Z`` are fixed across candidates, so ``H(Y, Z)`` and ``H(Z)`` are computed ONCE per round; only the
+per-candidate 3-variable joint ``H(X_j, Y, Z)`` (and the 2-variable ``H(X_j, Z)``) are the per-candidate piece. One block per candidate, shared-memory histogram
+(mirrors ``filters/gpu.py``'s ``compute_joint_hist_*`` design).
 
     I(X; Y | Z) = H(X, Z) + H(Y, Z) - H(Z) - H(X, Y, Z)
 
-returned RAW (clamped at 0), bit-comparable (within ~1e-9) to the CPU ``conditional_mi`` on the
-SAME discretized inputs - see ``test_cmi_cuda_kernel.py``.
+returned RAW (clamped at 0), bit-comparable (within ~1e-9) to the CPU ``conditional_mi`` on the SAME discretized inputs - see ``test_cmi_cuda_kernel.py``.
 
 PARITY: the CPU ``entropy`` reduces ``-(log(p) * p)`` over the NONZERO joint bins in ascending
-merged-class-id order, with ``p = count / n`` in double. The kernel walks the dense per-candidate
-histogram in the same ascending merged-class order, skips zero bins, and accumulates in double -
-reproducing the CPU reduction value (sequential add order matches numpy ``.sum`` for the small
-nonzero-bin counts here). The merged class id ``cz + cx * nbz + cy * (nbx * nbz)`` keeps ``Z`` the
-fastest-varying axis so the (X, Z) marginal and (Y, Z) marginal collapse in the same monotone order
-the CPU ``merge_vars`` pruning produces.
+merged-class-id order, with ``p = count / n`` in double. The kernel walks the dense per-candidate histogram in the same ascending merged-class order, skips zero
+bins, and accumulates in double - reproducing the CPU reduction value (sequential add order matches numpy ``.sum`` for the small nonzero-bin counts here). The
+merged class id ``cz + cx * nbz + cy * (nbx * nbz)`` keeps ``Z`` the fastest-varying axis so the (X, Z) marginal and (Y, Z) marginal collapse in the same
+monotone order the CPU ``merge_vars`` pruning produces.
 
 PICKLE: NO live CUDA context or RawKernel object is ever stored on a class instance - the kernel is
 a module-level singleton built lazily in ``_get_kernel()`` and attached to THIS module's namespace.
 Callers hold only plain numpy arrays. Safe to pickle any consumer.
 
 DISPATCH: ``conditional_mi_batched_dispatch`` is the public entry. It routes to CUDA at large
-``(n, p)`` where the launch wins, and to the CPU per-candidate loop otherwise / when no GPU. The
-size/HW gate integrates with ``pyutilz`` ``kernel_tuning_cache`` (via the FS ``_kernel_tuning``
-singleton) - NO hardcoded thresholds baked into the hot path; a hand fallback only applies on
-cache miss / pyutilz-unavailable.
+``(n, p)`` where the launch wins, and to the CPU per-candidate loop otherwise / when no GPU. The size/HW gate integrates with ``pyutilz``
+``kernel_tuning_cache`` (via the FS ``_kernel_tuning`` singleton) - NO hardcoded thresholds baked into the hot path; a hand fallback only applies on cache miss
+/ pyutilz-unavailable.
 """
 from __future__ import annotations
 
@@ -57,13 +51,11 @@ from ._class_encoding import merge_vars
 
 logger = logging.getLogger(__name__)
 
-# Below this many candidates the njit-parallel CMI loop's thread-spawn overhead is not worth it -> exact serial path.
-# Lowered 32 -> 8 (2026-07): at the default 30k SCREEN-SUBSAMPLE size (the typical per-candidate CMI shape once the
-# Q1 screen subsample engages) prange beats the serial loop 2.4-7.8x for EVERY p>=4, and p>=8 wins universally
-# (1.7-8.6x) across n=1k..30k - each candidate's exact conditional_mi on ~30k rows dwarfs the ~50us thread spawn.
-# The old 32 floor kept small candidate pools (the wellbore's serial single-core / ~44%-CPU window) on ONE core.
-# 8 captures nearly all the win while keeping the tiniest pools (p<8, sub-ms, where spawn variance matters at very
-# small n) serial. Both branches are exact CMI (selection-equivalent); the threshold only trades cores for spawn.
+# Below this many candidates the njit-parallel CMI loop's thread-spawn overhead is not worth it -> exact serial path. Lowered 32 -> 8 (2026-07): at the default
+# 30k SCREEN-SUBSAMPLE size (the typical per-candidate CMI shape once the Q1 screen subsample engages) prange beats the serial loop 2.4-7.8x for EVERY p>=4, and
+# p>=8 wins universally (1.7-8.6x) across n=1k..30k - each candidate's exact conditional_mi on ~30k rows dwarfs the ~50us thread spawn. The old 32 floor kept
+# small candidate pools (the wellbore's serial single-core / ~44%-CPU window) on ONE core. 8 captures nearly all the win while keeping the tiniest pools (p<8,
+# sub-ms, where spawn variance matters at very small n) serial. Both branches are exact CMI (selection-equivalent); the threshold only trades cores for spawn.
 # Bench: info_theory/_benchmarks/bench_cmi_parallel_threshold.py. Override via MLFRAME_CMI_PARALLEL_MIN_CANDS.
 import os as _os_thr
 try:
@@ -71,18 +63,14 @@ try:
 except (TypeError, ValueError):
     _CMI_PARALLEL_MIN_CANDS = 8
 
-# F-ORDER (column-contiguous) VIEW CACHE for the CPU CMI melt.
-# ``factors_data`` is (n, nfeat) C-contiguous, so reading candidate column ``xi`` in the per-candidate
-# melt strides ``nfeat*4`` bytes - every O(n) pass thrashes cache lines. The batched-GPU path already
-# side-steps this by transposing to (candidates, n) contiguous (line ~684); the CPU melt did not. A
-# column-contiguous (F-order) copy of the SAME matrix makes every candidate column a contiguous run:
-# the identical loop runs 2-6x faster, BIT-IDENTICAL (asfortranarray only changes physical order, so
-# ``data[r, col]`` yields the same value -> same histograms -> same CMI). See bench_cmi_layout_probe.py.
-# ``factors_data`` is a fit-constant across the greedy loop (the dispatch already caches y/z uploads on
-# ``id(factors_data)``), so the O(n*nfeat) transpose is paid ONCE per fit and reused across every round
-# and every Z. Cached by ``id`` with a WEAKREF identity guard: a recycled id (allocator reuse after the
-# original is GC'd) fails the ``ref() is factors_data`` check and rebuilds -> never returns a stale copy.
-# Gated by a byte cap (backstop against a surprise large-n alloc) + an A/B toggle (REJECTED!=DELETED).
+# F-ORDER (column-contiguous) VIEW CACHE for the CPU CMI melt. ``factors_data`` is (n, nfeat) C-contiguous, so reading candidate column ``xi`` in the
+# per-candidate melt strides ``nfeat*4`` bytes - every O(n) pass thrashes cache lines. The batched-GPU path already side-steps this by transposing to (candidates,
+# n) contiguous (line ~684); the CPU melt did not. A column-contiguous (F-order) copy of the SAME matrix makes every candidate column a contiguous run:
+# the identical loop runs 2-6x faster, BIT-IDENTICAL (asfortranarray only changes physical order, so ``data[r, col]`` yields the same value -> same histograms ->
+# same CMI). See bench_cmi_layout_probe.py. ``factors_data`` is a fit-constant across the greedy loop (the dispatch already caches y/z uploads on
+# ``id(factors_data)``), so the O(n*nfeat) transpose is paid ONCE per fit and reused across every round and every Z. Cached by ``id`` with a WEAKREF identity
+# guard: a recycled id (allocator reuse after the original is GC'd) fails the ``ref() is factors_data`` check and rebuilds -> never returns a stale copy. Gated by
+# a byte cap (backstop against a surprise large-n alloc) + an A/B toggle (REJECTED!=DELETED).
 _FORDER_CACHE: dict = {}
 _FORDER_LOCK = threading.Lock()
 try:
@@ -96,12 +84,14 @@ def _cmi_forder_enabled() -> bool:
     return _os_thr.environ.get("MLFRAME_CMI_FORDER", "1").strip().lower() not in ("0", "false", "off", "no")
 
 
-def _cmi_forder_view(factors_data: np.ndarray) -> np.ndarray:
+def _cmi_forder_view(factors_data: np.ndarray, *, create: bool = True) -> np.ndarray:
     """Return a column-contiguous (F-order) copy of ``factors_data``, cached per fit.
 
-    Bit-identical to the input (same values, same shape, same column indexing) but with contiguous
-    column reads for the melt. Returns the input unchanged when already F-contiguous, when disabled,
-    when not a 2-D array, or when the copy would exceed ``MLFRAME_CMI_FORDER_MAX_MB``.
+    Bit-identical to the input (same values, same shape, same column indexing) but with contiguous column reads for the melt. Returns the input unchanged when
+    already F-contiguous, when disabled, when not a 2-D array, or when the copy would exceed ``MLFRAME_CMI_FORDER_MAX_MB``.
+
+    ``create=False``: only an existing copy is returned (else the input): for a caller that reads a column or two of the matrix, where making the copy (21 ms at 30000 x 1119) costs
+    more than the strided reads it saves.
     """
     import weakref
     if not _cmi_forder_enabled():
@@ -117,8 +107,9 @@ def _cmi_forder_view(factors_data: np.ndarray) -> np.ndarray:
         ent = _FORDER_CACHE.get(key)
         if ent is not None and ent[0]() is factors_data:
             return np.asarray(ent[1])
-        # Purge entries whose original array has been GC'd (frees their cached F-copy; also clears any
-        # recycled-id collision) before inserting the fresh one.
+        if not create:
+            return factors_data
+        # Purge entries whose original array has been GC'd (frees their cached F-copy; also clears any recycled-id collision) before inserting the fresh one.
         dead = [k for k, v in _FORDER_CACHE.items() if v[0]() is None]
         for k in dead:
             del _FORDER_CACHE[k]
@@ -137,8 +128,7 @@ _cmi_joint_hist_cuda = None
 _KERNEL_LOCK = threading.Lock()
 _CUPY_OK: Optional[bool] = None
 
-# Tuning-region name for the kernel_tuning_cache dispatch (mirrors the
-# joint-hist dispatch keys in filters/gpu.py).
+# Tuning-region name for the kernel_tuning_cache dispatch (mirrors the joint-hist dispatch keys in filters/gpu.py).
 _TUNING_REGION = "cmi_batched"
 
 
@@ -164,9 +154,8 @@ def cupy_available() -> bool:
 def _get_kernel():
     """Build (idempotently) and return the batched 3-var joint-hist RawKernel.
 
-    One block per candidate; shared-memory histogram of size ``nbx * nby * nbz`` ints. Each block
-    strides over the n samples of its candidate column, atomically bumping the shared histogram,
-    then reduces shared -> the candidate's global slot in one pass.
+    One block per candidate; shared-memory histogram of size ``nbx * nby * nbz`` ints. Each block strides over the n samples of its candidate column, atomically
+    bumping the shared histogram, then reduces shared -> the candidate's global slot in one pass.
     """
     global _cmi_joint_hist_cuda
     if _cmi_joint_hist_cuda is not None:
@@ -223,12 +212,10 @@ def _get_kernel():
         return module._cmi_joint_hist_cuda
 
 
-# FUSED CMI-from-joint (launch-reduction). conditional_mi_batched_cuda called
-# _entropy_from_counts_axis FOUR times (H(Z), H(X,Z), H(Y,Z), H(X,Y,Z)), each marg.sum(axis) + xlogx EK +
-# .sum(axis=1) = ~3 cuLaunchKernel -> ~12 per call (the measured #1 hidden launch source, 228+95). One block
-# per candidate now reads the global joint once, builds the (X,Z)/(Y,Z)/(Z) marginals in shared memory via
-# atomicAdd, reduces all four plug-in entropies (block tree reduction, 256 threads), and writes the clamped
-# CMI - ONE launch. Same float64 p*log p over nonzero cells -> within the documented ~1e-9 parity gate.
+# FUSED CMI-from-joint (launch-reduction). conditional_mi_batched_cuda called _entropy_from_counts_axis FOUR times (H(Z), H(X,Z), H(Y,Z), H(X,Y,Z)), each
+# marg.sum(axis) + xlogx EK + .sum(axis=1) = ~3 cuLaunchKernel -> ~12 per call (the measured #1 hidden launch source, 228+95). One block per candidate now reads
+# the global joint once, builds the (X,Z)/(Y,Z)/(Z) marginals in shared memory via atomicAdd, reduces all four plug-in entropies (block tree reduction, 256
+# threads), and writes the clamped CMI - ONE launch. Same float64 p*log p over nonzero cells -> within the documented ~1e-9 parity gate.
 _cmi_from_joint_cuda = None
 
 
@@ -305,24 +292,20 @@ def _get_cmi_from_joint_kernel(real_t: str = "double"):
 def _entropy_from_counts_axis(counts_3d, axes, n):
     """Shannon entropy (nats) of a marginal of the 3-D joint count tensor.
 
-    ``counts_3d`` is (p, nby, nbx, nbz) int (Y, X, Z layout matching the merged id Z-fastest /
-    X-next / Y-slowest). ``axes`` are the axes to SUM OUT before the entropy reduction (so the
-    remaining axes form the marginal). Returns a (p,) double entropy vector.
+    ``counts_3d`` is (p, nby, nbx, nbz) int (Y, X, Z layout matching the merged id Z-fastest / X-next / Y-slowest). ``axes`` are the axes to SUM OUT before the
+    entropy reduction (so the remaining axes form the marginal). Returns a (p,) double entropy vector.
 
-    Reduction matches the CPU ``entropy``: ``p_bin = count / n`` in double, ``-sum p log p`` over
-    nonzero bins. CuPy reduces a contiguous flattened marginal; the small nonzero-bin counts here
-    make the double accumulation track numpy's within ~1e-12 (well inside the 1e-9 gate).
+    Reduction matches the CPU ``entropy``: ``p_bin = count / n`` in double, ``-sum p log p`` over nonzero bins. CuPy reduces a contiguous flattened marginal; the
+    small nonzero-bin counts here make the double accumulation track numpy's within ~1e-12 (well inside the 1e-9 gate).
     """
 
     marg = counts_3d.sum(axis=axes)  # (p, ...) remaining axes
     marg = marg.reshape(marg.shape[0], -1)
-    # Fused x*log(x) (launch-reduction): one ElementwiseKernel folds the /n + zero-mask + log + multiply
-    # (cp.divide + cp.where + cp.log + multiply, ~4 cuLaunchKernel) into a single launch - ``c>0 ?
-    # (c*invn)*log(c*invn) : 0`` - then one sum(axis=1). Same float64 plug-in entropy -> within the 1e-9
-    # selection gate (cmi_cuda parity tests stay < 1e-9). ElementwiseKernel launches via the same
-    # cuLaunchKernel driver API -> genuine count reduction, not a counter shift.
-    # Double, as the docstring says: the four-entropy fallback subtracts these, and float32 entropies of size log(n) left about 1e-6 nats of
-    # cancellation error against the 1e-9 parity gate.
+    # Fused x*log(x) (launch-reduction): one ElementwiseKernel folds the /n + zero-mask + log + multiply (cp.divide + cp.where + cp.log + multiply, ~4 cuLaunchKernel)
+    # into a single launch - ``c>0 ? (c*invn)*log(c*invn) : 0`` - then one sum(axis=1). Same float64 plug-in entropy -> within the 1e-9 selection gate (cmi_cuda
+    # parity tests stay < 1e-9). ElementwiseKernel launches via the same cuLaunchKernel driver API -> genuine count reduction, not a counter shift. Double, as the
+    # docstring says: the four-entropy fallback subtracts these, and float32 entropies of size log(n) left about 1e-6 nats of cancellation error against the 1e-9
+    # parity gate.
     contrib = _get_xlogx_kernel("float64")(marg, 1.0 / float(n))  # Intentional float64: the x log x contributions are summed in double
     return -contrib.sum(axis=1)
 
@@ -344,23 +327,18 @@ def _get_xlogx_kernel(real_name: str):
             _xlogx_kernels[real_name] = kern
     return kern
 
-# FIX3: y and z are fit-CONSTANTS across the greedy CMI loop (the same target / just-selected
-# columns for every candidate batch in a round, and z changes only ONCE per greedy round). The prior code
-# re-uploaded BOTH via cp.asarray on EVERY call -> per-candidate-batch H2D churn (the measured safe_cuda_api
-# 0.63s + .get() 0.45s overhead on the CPU-strict path, where the CMI GPU launch is neutral-to-hurting vs the
-# njit pool MI it replaces). Cache the uploaded device copy keyed on array IDENTITY (id + shape + dtype) so
-# repeated calls in the same greedy loop reuse it. Selection-equivalent (same values, just not re-uploaded).
-# Pickle-safe: module-level (never on an instance), cleared at FE-step teardown via clear_cmi_resident_cache().
-# WALL A/B (CPU-strict 90k uniform, quiet box, MLFRAME_CMI_RESIDENT_CACHE 0 vs 1): warm median
-# 8.82s -> 8.96s, min 8.79s -> 8.84s == FLAT (within run-to-run noise). At this shape (n_feat=1) the greedy
-# CMI loop runs too few rounds/candidate-batches for the per-call y/z H2D to be on the critical path, so the
-# cache does not move the wall here. Mechanism verified (5 same-y/z dispatch calls -> exactly 2 cache entries
-# = y,z uploaded ONCE not per call). KEPT: it is selection-equivalent and can only help (never hurt) at the
+# FIX3: y and z are fit-CONSTANTS across the greedy CMI loop (the same target / just-selected columns for every candidate batch in a round, and z changes only
+# ONCE per greedy round). The prior code re-uploaded BOTH via cp.asarray on EVERY call -> per-candidate-batch H2D churn (the measured safe_cuda_api 0.63s + .get()
+# 0.45s overhead on the CPU-strict path, where the CMI GPU launch is neutral-to-hurting vs the njit pool MI it replaces). Cache the uploaded device copy keyed on
+# array IDENTITY (id + shape + dtype) so repeated calls in the same greedy loop reuse it. Selection-equivalent (same values, just not re-uploaded).
+# Pickle-safe: module-level (never on an instance), cleared at FE-step teardown via clear_cmi_resident_cache(). WALL A/B (CPU-strict 90k uniform, quiet box,
+# MLFRAME_CMI_RESIDENT_CACHE 0 vs 1): warm median 8.82s -> 8.96s, min 8.79s -> 8.84s == FLAT (within run-to-run noise). At this shape (n_feat=1) the greedy CMI
+# loop runs too few rounds/candidate-batches for the per-call y/z H2D to be on the critical path, so the cache does not move the wall here. Mechanism verified (5
+# same-y/z dispatch calls -> exactly 2 cache entries = y,z uploaded ONCE not per call). KEPT: it is selection-equivalent and can only help (never hurt) at the
 # many-round shapes where the H2D churn IS the safe_cuda_api/.get() overhead; the value is shape-dependent.
-# LRU FIX (.md #1): was a plain dict cleared WHOLESALE past 16
-# entries, undoing FIX3's own re-upload-avoidance on any greedy round touching >16 distinct y/z roles.
-# OrderedDict mirrors ``_fe_resident_operands.py``'s ``_FE_RESIDENT_OPERANDS`` exactly: move-to-end on hit,
-# evict only the single coldest entry on overflow.
+# LRU FIX (.md #1): was a plain dict cleared WHOLESALE past 16 entries, undoing FIX3's own re-upload-avoidance on any greedy round touching >16 distinct y/z
+# roles. OrderedDict mirrors ``_fe_resident_operands.py``'s ``_FE_RESIDENT_OPERANDS`` exactly: move-to-end on hit, evict only the single coldest entry on
+# overflow.
 from ._cmi_resident_cache import (  # noqa: F401 -- the resident caches live in their own module; re-exported here for callers and tests
     _CMI_RESIDENT_CACHE,
     _CMI_RESIDENT_CACHE_MAX_ENTRIES,
@@ -424,13 +402,11 @@ def conditional_mi_batched_cuda(
             f"({joint_size * 4} bytes for the histogram kernel); use the host path or coarser bins"
         )
 
-    # OOB SCREEN (FIX2): the joint-hist kernel uses raw codes DIRECTLY as a flat shared-mem
-    # offset (``cell = cz + cx*nbz + cy*(nbx*nbz)``) sized from nbins_* (= factors_nbins.max()). A -1
-    # sentinel or a code >= its nbins indexes OUTSIDE the histogram -> cudaErrorIllegalAddress (a hard,
-    # unrecoverable GPU crash, NOT a Python error). Mirror the host min/max screen batch_pair_mi_cuda
-    # already does so an upstream OOB surfaces as a clear ValueError instead. Cheap: one min+max per
-    # array on the host inputs (already materialized as numpy above). Skipped when ``codes_trusted`` (the
-    # resident dispatch path already ran the equivalent, strictly-superset check once for the whole matrix).
+    # OOB SCREEN (FIX2): the joint-hist kernel uses raw codes DIRECTLY as a flat shared-mem offset (``cell = cz + cx*nbz + cy*(nbx*nbz)``) sized from nbins_* (=
+    # factors_nbins.max()). A -1 sentinel or a code >= its nbins indexes OUTSIDE the histogram -> cudaErrorIllegalAddress (a hard, unrecoverable GPU crash, NOT a
+    # Python error). Mirror the host min/max screen batch_pair_mi_cuda already does so an upstream OOB surfaces as a clear ValueError instead. Cheap: one min+max per
+    # array on the host inputs (already materialized as numpy above). Skipped when ``codes_trusted`` (the resident dispatch path already ran the equivalent,
+    # strictly-superset check once for the whole matrix).
     from .._fe_batched_mi import _assert_codes_in_range
     if not codes_trusted:
         _assert_codes_in_range(Xc if Xc_g is None else Xc_g, int(nbins_x), "conditional_mi_batched_cuda X codes")
@@ -439,10 +415,9 @@ def conditional_mi_batched_cuda(
 
     kern = _get_kernel()
 
-    # FIX3/XC-RESIDENT: y, z, and now Xc are fit-constants (Xc a SUBSET-gather of the fit-constant
-    # factors_data) -> the dispatch passes their cached device uploads so none are re-uploaded per candidate
-    # batch (kills the per-call H2D churn). When called directly (tests/benches) they arrive None -> upload
-    # once here (the old behaviour, preserved for direct callers).
+    # FIX3/XC-RESIDENT: y, z, and now Xc are fit-constants (Xc a SUBSET-gather of the fit-constant factors_data) -> the dispatch passes their cached device uploads so
+    # none are re-uploaded per candidate batch (kills the per-call H2D churn). When called directly (tests/benches) they arrive None -> upload once here (the old
+    # behaviour, preserved for direct callers).
     if Xc_g is None:
         Xc_g = cp.asarray(Xc)
     if y_g is None:
@@ -458,11 +433,9 @@ def conditional_mi_batched_cuda(
         shared_mem=joint_size * 4,
     )
 
-    # FUSED (launch-reduction): one block-per-candidate kernel reads the global joint once, builds the
-    # (X,Z)/(Y,Z)/(Z) marginals in shared memory, reduces all four plug-in entropies, and writes the clamped
-    # CMI in ONE launch - replacing the four _entropy_from_counts_axis calls (~12 cuLaunchKernel) + the
-    # cmi assembly + maximum. Same float64 p*log p over nonzero cells -> within the ~1e-9 parity gate.
-    # Falls back to the four-call cupy path on any kernel error.
+    # FUSED (launch-reduction): one block-per-candidate kernel reads the global joint once, builds the (X,Z)/(Y,Z)/(Z) marginals in shared memory, reduces all four
+    # plug-in entropies, and writes the clamped CMI in ONE launch - replacing the four _entropy_from_counts_axis calls (~12 cuLaunchKernel) + the cmi assembly +
+    # maximum. Same float64 p*log p over nonzero cells -> within the ~1e-9 parity gate. Falls back to the four-call cupy path on any kernel error.
     try:
         cmi_t = crit_float_dtype()
         cmi_g = cp.empty(p, dtype=cmi_t)
@@ -492,9 +465,8 @@ def conditional_mi_batched_cuda(
 @njit(parallel=True, cache=True, nogil=True)
 def _cpu_cmi_loop_parallel(factors_data, cand_indices, y, z, factors_nbins, var_is_nominal) -> np.ndarray:
     """``prange`` CMI over candidates - each ``conditional_mi(X_j; Y | Z)`` is independent and stateless
-    (``entropy_cache=None``), so this fans the exact per-candidate kernel across ALL cores. Bit-identical to the serial
-    loop (verified maxdiff 0.0; ~9x on 16 cores at p=400). ``var_is_nominal`` is passed through but unused inside
-    ``conditional_mi`` (it hardcodes ``None`` to ``merge_vars``)."""
+    (``entropy_cache=None``), so this fans the exact per-candidate kernel across ALL cores. Bit-identical to the serial loop (verified maxdiff 0.0; ~9x on 16 cores
+    at p=400). ``var_is_nominal`` is passed through but unused inside ``conditional_mi`` (it hardcodes ``None`` to ``merge_vars``)."""
     p = len(cand_indices)
     out = np.empty(p, dtype=np.float64)  # Intentional float64: exact CPU CMI output vector, the reference oracle for the 1e-9 parity gate
     for i in prange(p):
@@ -504,17 +476,15 @@ def _cpu_cmi_loop_parallel(factors_data, cand_indices, y, z, factors_nbins, var_
 
 
 # --------------------------------------------------------------------------------------------------------------------
-# Y,Z-ENTROPY HOIST (2026-07): in an MRMR greedy round Y (target) and Z (just-selected feature) are FIXED across the
-# WHOLE candidate pool, yet ``conditional_mi`` rebuilds H(Z), the (Y,Z) joint melt (``classes_yz``) and H(Y,Z) on EVERY
-# candidate - its existing ``entropy_z``/``entropy_yz`` params cannot remove that work because the H(X,Y,Z) term is
-# built by melting X on top of ``classes_yz`` (needed per candidate). This pair of kernels computes the fixed (Y,Z)/Z
-# terms + ``classes_yz`` ONCE per call and reuses a per-candidate COPY of ``classes_yz`` for the H(X,Y,Z) melt, so each
-# candidate does only the two X-dependent melts (X,Z and X-on-YZ) instead of all four. BIT-IDENTICAL by construction:
-# same merge order (unpack_and_sort), same ``entropy`` reduction - verified maxabsdiff EXACTLY 0.0 in
-# ``_benchmarks/bench_cmi_yz_hoist.py`` and ``tests/.../test_cpu_cmi_loop_yz_hoist_identity.py``. Measured 1.60-1.74x
-# (serial AND prange, n=1e6, nb=10/16, p=10..300) - this path is the dominant wellbore main-process hotspot (the GPU
-# CMI cascade routes all redundancy through it). Mirrors the already-shipped ``_mi_greedy_cmi_fe.cmi_from_binned_fixed_yz``
-# hoist for the binned-values FE path; this applies the SAME win to the merge_vars ``conditional_mi`` path.
+# Y,Z-ENTROPY HOIST (2026-07): in an MRMR greedy round Y (target) and Z (just-selected feature) are FIXED across the WHOLE candidate pool, yet ``conditional_mi``
+# rebuilds H(Z), the (Y,Z) joint melt (``classes_yz``) and H(Y,Z) on EVERY candidate - its existing ``entropy_z``/``entropy_yz`` params cannot remove that work
+# because the H(X,Y,Z) term is built by melting X on top of ``classes_yz`` (needed per candidate). This pair of kernels computes the fixed (Y,Z)/Z terms +
+# ``classes_yz`` ONCE per call and reuses a per-candidate COPY of ``classes_yz`` for the H(X,Y,Z) melt, so each candidate does only the two X-dependent melts (X,Z
+# and X-on-YZ) instead of all four. BIT-IDENTICAL by construction:
+# same merge order (unpack_and_sort), same ``entropy`` reduction - verified maxabsdiff EXACTLY 0.0 in ``_benchmarks/bench_cmi_yz_hoist.py`` and
+# ``tests/.../test_cpu_cmi_loop_yz_hoist_identity.py``. Measured 1.60-1.74x (serial AND prange, n=1e6, nb=10/16, p=10..300) - this path is the dominant wellbore
+# main-process hotspot (the GPU CMI cascade routes all redundancy through it). Mirrors the already-shipped ``_mi_greedy_cmi_fe.cmi_from_binned_fixed_yz`` hoist
+# for the binned-values FE path; this applies the SAME win to the merge_vars ``conditional_mi`` path.
 
 
 @njit(cache=True, nogil=True)
@@ -537,12 +507,11 @@ def _cmi_yz_fixed_terms(factors_data, y, z, factors_nbins, dtype):
 def _cmi_one_fixed_yz(factors_data, xi, zi, classes_yz, nclasses_yz, ent_yz, ent_z, factors_nbins, dtype):
     """I(X_i; Y | Z) reusing the fixed (Y,Z)/Z terms: only the X-dependent (X,Z) and (X-on-YZ) melts run.
 
-    Both melts use the freqs-ONLY pruned kernels ``conditional_mi`` itself already uses - ``_entropy_xz_fused``
-    (single-pass ``joint_freqs_2var`` for the 2-var X u Z union) and ``_entropy_x_onto_classes`` (histograms X onto
-    the precomputed (Y,Z) labels ``classes_yz`` READ-ONLY, no length-n scratch copy, no discarded relabel/remap).
-    Wasted-work audit (2026-07): the prior body called full ``merge_vars`` twice, each building + remapping a
-    length-n ``final_classes`` array (and a ``classes_yz.copy()``) that this path immediately discards - only the
-    joint freqs feed ``entropy``. Bit-identical BY CONSTRUCTION (same kernels as ``conditional_mi``, maxabsdiff
+    Both melts use the freqs-ONLY pruned kernels ``conditional_mi`` itself already uses - ``_entropy_xz_fused`` (single-pass ``joint_freqs_2var`` for the 2-var X u
+    Z union) and ``_entropy_x_onto_classes`` (histograms X onto the precomputed (Y,Z) labels ``classes_yz`` READ-ONLY, no length-n scratch copy, no discarded
+    relabel/remap). Wasted-work audit (2026-07): the prior body called full ``merge_vars`` twice, each building + remapping a length-n ``final_classes`` array (and
+    a ``classes_yz.copy()``) that this path immediately discards - only the joint freqs feed ``entropy``. Bit-identical BY CONSTRUCTION (same kernels as
+    ``conditional_mi``, maxabsdiff
     EXACTLY 0.0), measured 1.33-1.65x at the wellbore redundancy shape (n=30k, p=100..2000, nbins 10-16, |Z|=1).
     Bench: ``_benchmarks/bench_cmi_pruned_melts.py``. ``classes_yz`` is never mutated -> prange-safe with no copy."""
     xz = np.empty(2, dtype=np.int64)
@@ -600,9 +569,8 @@ def _cpu_cmi_loop(factors_data, cand_indices, y, z, factors_nbins, dtype=np.int3
     factors_nbins = np.asarray(factors_nbins)
     _vin = np.empty(0, dtype=np.int64)  # var_is_nominal placeholder (unused inside conditional_mi)
 
-    # Column-contiguous view of the fit-constant matrix -> contiguous candidate-column reads in the
-    # melt (2-6x, bit-identical; cached once per fit). Falls through to the C-order input when disabled
-    # / oversized / already F-contiguous.
+    # Column-contiguous view of the fit-constant matrix -> contiguous candidate-column reads in the melt (2-6x, bit-identical; cached once per fit). Falls through to
+    # the C-order input when disabled / oversized / already F-contiguous.
     fd = _cmi_forder_view(factors_data)
 
     import os as _os
@@ -620,12 +588,11 @@ def _cpu_cmi_loop(factors_data, cand_indices, y, z, factors_nbins, dtype=np.int3
     return out
 
 
-# CIRCUIT BREAKER (2026-07): a cudaErrorLaunchFailure / illegal-address is an EXECUTION fault that POISONS the CUDA
-# context - every SUBSEQUENT launch on that context then fails identically. In the wellbore run the first fault
-# cascaded into 1515 futile GPU retries (each logged + each paying the host-side setup before failing) before falling
-# to CPU. Once ANY GPU CMI launch faults we trip this flag and route ALL further CMI to the (now-hoisted) CPU path for
-# the rest of the process - no re-attempt on a dead context. Cheap, correct, and kills the retry spam. Reset only via
-# reset_cmi_gpu_circuit_breaker() (tests). NOT a substitute for preventing the fault; a resilience backstop.
+# CIRCUIT BREAKER (2026-07): a cudaErrorLaunchFailure / illegal-address is an EXECUTION fault that POISONS the CUDA context - every SUBSEQUENT launch on that
+# context then fails identically. In the wellbore run the first fault cascaded into 1515 futile GPU retries (each logged + each paying the host-side setup before
+# failing) before falling to CPU. Once ANY GPU CMI launch faults we trip this flag and route ALL further CMI to the (now-hoisted) CPU path for the rest of the
+# process - no re-attempt on a dead context. Cheap, correct, and kills the retry spam. Reset only via reset_cmi_gpu_circuit_breaker() (tests). NOT a substitute
+# for preventing the fault; a resilience backstop.
 _CMI_GPU_FAILED = False
 
 
@@ -638,9 +605,8 @@ def reset_cmi_gpu_circuit_breaker() -> None:
 def _cmi_cuda_shmem_fits(joint_size: int, nbins_x: int = 0, nbins_y: int = 0, nbins_z: int = 0, cc_smem_bytes: int = 48 * 1024) -> bool:
     """Do BOTH batched-CMI kernels' shared-memory requests fit the per-block limit (cc 6.x = 48 KB)?
 
-    Kernel 1 (joint histogram) needs ``joint_size * 4`` bytes. Kernel 2 (``cmi_from_joint``) needs
-    ``256*8 + (nbx*nbz + nby*nbz + nbz)*4`` - which can EXCEED kernel 1 when an axis is degenerate (e.g. ``nby=1``
-    makes ``nbx*nbz == joint_size``, so kernel 2 = ``joint_size*4 + 2048 + 8*nbz``). Guarding only kernel 1 let that
+    Kernel 1 (joint histogram) needs ``joint_size * 4`` bytes. Kernel 2 (``cmi_from_joint``) needs ``256*8 + (nbx*nbz + nby*nbz + nbz)*4`` - which can EXCEED kernel
+    1 when an axis is degenerate (e.g. ``nby=1`` makes ``nbx*nbz == joint_size``, so kernel 2 = ``joint_size*4 + 2048 + 8*nbz``). Guarding only kernel 1 let that
     over-request launch-fail. When the individual nbins are unknown (default 0) only kernel 1 is checked (legacy)."""
     if joint_size * 4 > cc_smem_bytes:
         return False
@@ -651,12 +617,44 @@ def _cmi_cuda_shmem_fits(joint_size: int, nbins_x: int = 0, nbins_y: int = 0, nb
     return True
 
 
+_CMI_MIN_BLOCK = 64
+"""Fewest candidates per batched launch worth the device: below it a launch does not repay its transfers."""
+
+
+def _cmi_candidate_block(n: int, p: int, joint_size: int, src_itemsize: int = 1) -> int:
+    """Candidates per batched launch: ``p`` when the whole launch's buffers fit the room this thread's allocations have with their margin, else the widest halving of ``p`` that does; 0 when not even
+    ``min(p, _CMI_MIN_BLOCK)`` candidates fit. A sizing search: a refusal starts no shared OOM cooldown.
+
+    A candidate holds its gathered codes (``src_itemsize`` bytes a row, the resident matrix's own type), their int32 widening (4 bytes a row; both are alive while the widening runs) and its joint
+    table. The room is what this thread's allocations can still get under its pool's limit (``room_bytes``): sized on the device's free memory alone, a 1.2 GB block was refused by a pool limited
+    to 2.6 GB at 100000 x 10000, and each refusal ran that call's candidates on the host (15 s a call)."""
+    try:
+        import cupy as cp
+
+        _free_b, total_b = cp.cuda.runtime.memGetInfo()
+        from mlframe.feature_selection.filters._device_budget import room_bytes
+
+        room = int(room_bytes(cp))  # under the pool's limit, the device's free memory and the pool's idle cached blocks
+    except Exception as e:
+        log_throttle(logger, "_cmi_candidate_block.probe_failed", logging.WARNING, "_cmi_candidate_block: VRAM probe failed (%s: %s); the batched CMI runs on the CPU", type(e).__name__, e)
+        return 0
+    from mlframe.feature_selection.filters._device_budget import with_margin
+    from mlframe.feature_selection.filters._fe_gpu_vram import fe_gpu_has_vram_cushion
+
+    per_candidate = n * (4 + max(1, int(src_itemsize))) + joint_size * 4
+    block = int(p)
+    while block >= 1 and (
+        with_margin(block * per_candidate) > room or not fe_gpu_has_vram_cushion(block * per_candidate, free_b=room, total_b=total_b, sizing=True)
+    ):
+        block //= 2
+    return block if block >= min(int(p), _CMI_MIN_BLOCK) else 0
+
+
 def _vram_guard_passes(n: int, p: int, joint_size: int) -> bool:
     """Whether the batched launch's device buffers fit the free-VRAM cap and the absolute cushion floor."""
-    # VRAM guard (GTX 1050 Ti = 4 GB): the dominant device buffer is the candidate matrix Xc
-    # (p * n * 4 bytes); the joint output is p * joint_size * 4. Reject if the combined working
-    # set would exceed a conservative slice of free VRAM (leave headroom for the model / other
-    # worker). Best-effort free-VRAM probe; falls back to a fixed cap.
+    # VRAM guard (GTX 1050 Ti = 4 GB): the dominant device buffer is the candidate matrix Xc (p * n * 4 bytes); the joint output is p * joint_size * 4. Reject if the
+    # combined working set would exceed a conservative slice of free VRAM (leave headroom for the model / other worker). Best-effort free-VRAM probe; falls back to a
+    # fixed cap.
     bytes_needed = p * n * 4 + p * joint_size * 4
     free_b: Optional[int] = None
     total_b: Optional[int] = None
@@ -668,8 +666,15 @@ def _vram_guard_passes(n: int, p: int, joint_size: int) -> bool:
         # Unknown free VRAM: falling through would ALLOW CUDA, and one launch fault latches _CMI_GPU_FAILED for the whole process.
         log_throttle(logger, "cmi_cuda.vram_probe_failed", logging.WARNING, "_should_use_cuda: VRAM probe failed (%s: %s); keeping CMI on the CPU for %.2fGB of device buffers", type(e).__name__, e, bytes_needed / 1024**3)
         return False
-    from mlframe.feature_selection.filters._device_budget import with_margin
+    from mlframe.feature_selection.filters._device_budget import room_bytes, with_margin
 
+    try:
+        # the room this thread's allocations can get: the device's free memory plus the idle blocks its pool already holds, under the pool's limit. The device's free memory alone counts the
+        # pool's cached blocks as taken: 0.55 GB free with gigabytes idle in the pool sent the batched CMI of a 100000 x 10000 fit to the host (35 s) while the candidate sizing, which reads the
+        # same room, had found that the whole launch fits
+        free_b = int(room_bytes(cp))
+    except Exception as e:  # no pool information (a stand-in module): the device's free memory stands
+        logger.debug("_vram_guard_passes: pool room unavailable (%s: %s); using the device's free memory", type(e).__name__, e)
     if with_margin(bytes_needed) > free_b:
         log_throttle(
             logger, "cmi_cuda.vram_cap_exceeded", logging.WARNING,
@@ -677,12 +682,10 @@ def _vram_guard_passes(n: int, p: int, joint_size: int) -> bool:
             bytes_needed / 1024**3, free_b / 1024**3, n, p,
         )
         return False
-    # ABSOLUTE cushion guard: the relative cap above is computed only AFTER the cupy pool may
-    # have already eaten the card; on a near-full / SHARED 4 GB card that lets the next launch fault. Require
-    # an ABSOLUTE free-VRAM floor (default >=1 GB) BEFORE touching the GPU. Pure ADD - tightens, never loosens.
-    # Reuses the ``memGetInfo`` probe already taken above for the relative cap (``free_b``/``total_b``) instead
-    # of letting ``fe_gpu_has_vram_cushion`` re-query the device a second time per dispatch -
-    # falls back to that function's own probe when the probe above failed (``free_b``/``total_b`` still None).
+    # ABSOLUTE cushion guard: the relative cap above is computed only AFTER the cupy pool may have already eaten the card; on a near-full / SHARED 4 GB card that lets
+    # the next launch fault. Require an ABSOLUTE free-VRAM floor (default >=1 GB) BEFORE touching the GPU. Pure ADD - tightens, never loosens. Reuses the
+    # ``memGetInfo`` probe already taken above for the relative cap (``free_b``/``total_b``) instead of letting ``fe_gpu_has_vram_cushion`` re-query the device a
+    # second time per dispatch - falls back to that function's own probe when the probe above failed (``free_b``/``total_b`` still None).
     try:
         from mlframe.feature_selection.filters._fe_gpu_vram import fe_gpu_has_vram_cushion
         if free_b is not None and total_b is not None:
@@ -704,17 +707,14 @@ def _vram_guard_passes(n: int, p: int, joint_size: int) -> bool:
 
 def _strict_forces_cuda(n: int, p: int) -> bool:
     """Whether MLFRAME_FE_GPU_STRICT forces CUDA for this call's (n, p) shape."""
-    # STRICT GPU mode (MLFRAME_FE_GPU_STRICT=1, diagnostic, default OFF): force CUDA past the KTC crossover /
-    # size threshold once the VRAM + shared-mem guards above have passed (forcing past those would OOM, not
-    # diagnose). The CPU/CUDA conditional-MI backends are numerically equivalent (~1e-9) -> selection-equivalent.
+    # STRICT GPU mode (MLFRAME_FE_GPU_STRICT=1, diagnostic, default OFF): force CUDA past the KTC crossover / size threshold once the VRAM + shared-mem guards above
+    # have passed (forcing past those would OOM, not diagnose). The CPU/CUDA conditional-MI backends are numerically equivalent (~1e-9) -> selection-equivalent.
     try:
         from mlframe.feature_selection.filters._fe_gpu_strict import fe_gpu_strict_enabled
-        # Pass THIS call's own (n, p) shape, not just the fit-level row count: STRICT used to
-        # force every dispatch to CUDA for the rest of a >=100k-row fit even when a LATE-round call has shrunk
-        # to a handful of candidates (conditional_mi_batched_dispatch's p = len(cand_indices), which shrinks
-        # every greedy round) - forcing GPU on a trivially small call pays full host<->device round-trip +
-        # kernel-launch overhead for negligible compute, which is a plausible driver of low CPU+GPU utilization
-        # simultaneously. See fe_gpu_strict_enabled's docstring / _STRICT_MIN_CALL_WORK.
+        # Pass THIS call's own (n, p) shape, not just the fit-level row count: STRICT used to force every dispatch to CUDA for the rest of a >=100k-row fit even when a
+        # LATE-round call has shrunk to a handful of candidates (conditional_mi_batched_dispatch's p = len(cand_indices), which shrinks every greedy round) - forcing GPU
+        # on a trivially small call pays full host<->device round-trip + kernel-launch overhead for negligible compute, which is a plausible driver of low CPU+GPU
+        # utilization simultaneously. See fe_gpu_strict_enabled's docstring / _STRICT_MIN_CALL_WORK.
         if fe_gpu_strict_enabled(n=n, p=p):
             return True
     except Exception as e:
@@ -744,11 +744,10 @@ def _kernel_tuning_cache_decision(n: int, p: int, joint_size: int) -> Optional[b
 
 def _ktc_crossover_decision(n: int, p: int) -> Optional[bool]:
     """The per-host swept CPU-vs-CUDA crossover verdict, or ``None`` when the sweep has not measured this shape."""
-    # per-host KTC-derived crossover (sibling _cmi_cuda_ktc). The legacy "FS
-    # kernel_tuning_cache singleton" lookup above is a manual cache; this adds the SWEPT crossover the repo
-    # rule mandates - a kernel_tuner that benches CPU vs CUDA on the real (n, p) conditional-MI shapes and
-    # records the faster backend per region. On a measured hit it IS the gate; the hardcoded heuristic below
-    # survives ONLY as the un-tuned (pre-sweep / no-cupy / lookup-failure) bootstrap default, per the rule.
+    # per-host KTC-derived crossover (sibling _cmi_cuda_ktc). The legacy "FS kernel_tuning_cache singleton" lookup above is a manual cache; this adds the SWEPT
+    # crossover the repo rule mandates - a kernel_tuner that benches CPU vs CUDA on the real (n, p) conditional-MI shapes and records the faster backend per region.
+    # On a measured hit it IS the gate; the hardcoded heuristic below survives ONLY as the un-tuned (pre-sweep / no-cupy / lookup-failure) bootstrap default, per the
+    # rule.
     try:
         from ._cmi_cuda_ktc import cmi_use_cuda as _ktc_cmi_use_cuda
 
@@ -763,16 +762,13 @@ def _ktc_crossover_decision(n: int, p: int) -> Optional[bool]:
 def _should_use_cuda(n: int, p: int, joint_size: int, nbins_x: int = 0, nbins_y: int = 0, nbins_z: int = 0) -> bool:
     """Size/HW gate. Routes to CUDA at large (n, p) where the batched launch wins; CPU otherwise.
 
-    Integrates with the FS kernel_tuning_cache singleton (pyutilz). On cache hit the decision is the
-    measured one; on cache miss / pyutilz-unavailable a hand fallback applies (NO hardcoded value on
-    the hot path - the fallback is the documented bootstrap heuristic only). VRAM guard: the joint
-    buffer is ``p * joint_size * 4`` bytes; reject if it would exceed a conservative slice.
+    Integrates with the FS kernel_tuning_cache singleton (pyutilz). On cache hit the decision is the measured one; on cache miss / pyutilz-unavailable a hand
+    fallback applies (NO hardcoded value on the hot path - the fallback is the documented bootstrap heuristic only). VRAM guard: the joint buffer is ``p *
+    joint_size * 4`` bytes; reject if it would exceed a conservative slice.
     """
-    # The project-wide opt-out is checked FIRST, before every other gate including STRICT mode. STRICT's
-    # `return True` below sits above the tuning-cache path, and that path is the only one that consulted
-    # `cmi_use_cuda` -- whose own comment says 'The global GPU opt-out outranks both the tuning cache and
-    # STRICT mode'. With STRICT on, MLFRAME_DISABLE_GPU=1 was therefore ignored here while every other call
-    # site in the package honoured it.
+    # The project-wide opt-out is checked FIRST, before every other gate including STRICT mode. STRICT's `return True` below sits above the tuning-cache path, and
+    # that path is the only one that consulted `cmi_use_cuda` -- whose own comment says 'The global GPU opt-out outranks both the tuning cache and STRICT mode'. With
+    # STRICT on, MLFRAME_DISABLE_GPU=1 was therefore ignored here while every other call site in the package honoured it.
     try:
         from mlframe.feature_selection.filters._gpu_policy import gpu_globally_disabled
 
@@ -784,8 +780,12 @@ def _should_use_cuda(n: int, p: int, joint_size: int, nbins_x: int = 0, nbins_y:
         return False
     if not cupy_available():
         return False
-    if not _vram_guard_passes(n, p, joint_size):
-        return False
+    block = _cmi_candidate_block(n, p, joint_size)
+    if block >= p or block == 0:
+        if not _vram_guard_passes(n, p, joint_size):  # the whole launch (with its warning when it does not fit)
+            return False
+    else:
+        log_throttle(logger, "cmi_cuda.candidate_blocks", logging.INFO, "_should_use_cuda: batched CMI in candidate blocks of %d (n=%d, p=%d)", block, n, p)
     # Shared-mem guard: cc 6.x has 48 KB/block and BOTH kernels must fit (see _cmi_cuda_shmem_fits).
     if not _cmi_cuda_shmem_fits(joint_size, nbins_x, nbins_y, nbins_z):
         return False
@@ -801,10 +801,9 @@ def _should_use_cuda(n: int, p: int, joint_size: int, nbins_x: int = 0, nbins_y:
     if decision is not None:
         return decision
 
-    # Hand bootstrap heuristic (un-tuned default ONLY): the batched launch amortizes its host<->device
-    # transfer + launch overhead once p and n are both sizable. Measured crossover (GTX 1050 Ti,
-    # bench_cmi_cuda): CUDA wins from roughly n*p >= ~1e6 with p >= ~100. KEPT as the safe default for
-    # un-tuned hosts; superseded per-host by the swept crossover above once the sweep has run.
+    # Hand bootstrap heuristic (un-tuned default ONLY): the batched launch amortizes its host<->device transfer + launch overhead once p and n are both sizable.
+    # Measured crossover (GTX 1050 Ti, bench_cmi_cuda): CUDA wins from roughly n*p >= ~1e6 with p >= ~100. KEPT as the safe default for un-tuned hosts; superseded
+    # per-host by the swept crossover above once the sweep has run.
     return (n * p) >= 1_000_000 and p >= 64
 
 
@@ -819,12 +818,10 @@ def conditional_mi_batched_dispatch(
 ) -> np.ndarray:
     """Public entry: ``I(X_j; Y | Z)`` for every candidate column in ``cand_indices`` -> (p,) double.
 
-    Routes to the batched CUDA kernel at large ``(n, p)`` (where it wins), else to the exact CPU
-    ``conditional_mi`` loop. ``y_index`` / ``z_index`` are the single column indices of the target
-    and the just-selected feature; ``cand_indices`` are the candidate column indices.
+    Routes to the batched CUDA kernel at large ``(n, p)`` (where it wins), else to the exact CPU ``conditional_mi`` loop. ``y_index`` / ``z_index`` are the single
+    column indices of the target and the just-selected feature; ``cand_indices`` are the candidate column indices.
 
-    ``force`` - ``"cuda"`` or ``"cpu"`` overrides the size/HW gate (tests / benchmarks). Default
-    ``None`` uses the dispatcher.
+    ``force`` - ``"cuda"`` or ``"cpu"`` overrides the size/HW gate (tests / benchmarks). Default ``None`` uses the dispatcher.
     """
     cand_indices = np.asarray(cand_indices)
     y_index = int(np.asarray(y_index).ravel()[0])
@@ -845,40 +842,49 @@ def conditional_mi_batched_dispatch(
     if use_cuda:
         y = np.ascontiguousarray(factors_data[:, y_index], dtype=np.int32)
         z = np.ascontiguousarray(factors_data[:, z_index], dtype=np.int32)
-        # OOB SCREEN (FIX2): screen HERE, BEFORE the GPU try/except below, so a -1 /
-        # out-of-range code (illegal-address) surfaces as a ValueError instead of being swallowed by
-        # the device-fault fallback (which would silently mask a real bug -> CPU). Cheap host min/max.
-        # Xc's OOB check is now the ONE-TIME whole-matrix guard inside ``_resident_factors_device``
-        # (see XC RESIDENT MATRIX above) - it is strictly a superset of the old per-round Xc-subset
-        # check, so it is not repeated here.
+        # OOB SCREEN (FIX2): screen HERE, BEFORE the GPU try/except below, so a -1 / out-of-range code (illegal-address) surfaces as a ValueError instead of being
+        # swallowed by the device-fault fallback (which would silently mask a real bug -> CPU). Cheap host min/max. Xc's OOB check is now the ONE-TIME whole-matrix guard
+        # inside ``_resident_factors_device`` (see XC RESIDENT MATRIX above) - it is strictly a superset of the old per-round Xc-subset check, so it is not repeated here.
         from .._fe_batched_mi import _assert_codes_in_range
         _assert_codes_in_range(y, int(nbins_y), "conditional_mi_batched_dispatch y codes")
         _assert_codes_in_range(z, int(nbins_z), "conditional_mi_batched_dispatch z codes")
         try:
             import cupy as cp
 
-            # FIX3: y/z are fit-constants across the greedy loop -> upload ONCE per (factors_data, column)
-            # and reuse the device copy on every candidate batch, eliminating the per-call H2D churn (the
-            # safe_cuda_api / .get() overhead measured on the CPU-strict path). Keyed on the stable parent
-            # factors_data identity + column index (the freshly-sliced y/z host arrays change id per call).
+            # FIX3: y/z are fit-constants across the greedy loop -> upload ONCE per (factors_data, column) and reuse the device copy on every candidate batch, eliminating the
+            # per-call H2D churn (the safe_cuda_api / .get() overhead measured on the CPU-strict path). Keyed on the stable parent factors_data identity + column index (the
+            # freshly-sliced y/z host arrays change id per call).
             _fid = id(factors_data)
             y_g = _resident_upload(y, (_fid, "y", int(y_index), int(nbins_y)))
             z_g = _resident_upload(z, (_fid, "z", int(z_index), int(nbins_z)))
-            # XC RESIDENT: factors_data itself is uploaded ONCE per fit (id-keyed, weakref-guarded) and the
-            # round's candidate columns are GATHERED on-device (fancy-index + transpose) - no host re-slice,
-            # no re-upload, of the single largest operand any GPU kernel here touches. codes_trusted=True
-            # because _resident_factors_device already ran the (strictly stronger) whole-matrix OOB guard.
+            # XC RESIDENT: factors_data itself is uploaded ONCE per fit (id-keyed, weakref-guarded) and the round's candidate columns are GATHERED on-device (fancy-index +
+            # transpose) - no host re-slice, no re-upload, of the single largest operand any GPU kernel here touches. codes_trusted=True because _resident_factors_device
+            # already ran the (strictly stronger) whole-matrix OOB guard.
             factors_dev = _resident_factors_device(factors_data, factors_nbins)
-            Xc_g = cp.ascontiguousarray(factors_dev[:, cand_indices].T)
-            return conditional_mi_batched_cuda(
-                None, y, z, nbins_x, nbins_y, nbins_z, y_g=y_g, z_g=z_g, Xc_g=Xc_g, codes_trusted=True,
-            )
+            # Each candidate's CMI is its own (one block per candidate, the same nbins_x table width for all): a launch too wide for the free VRAM runs in candidate
+            # blocks, each gathered and widened to int32 on its own, and the pieces join into the whole answer.
+            block = p if force == "cuda" else _cmi_candidate_block(n, p, joint_size, int(factors_dev.dtype.itemsize))
+            if block >= 1:
+                parts = []
+                for c0 in range(0, p, block):
+                    Xc_g = factors_dev[:, cand_indices[c0 : c0 + block]].T.astype(cp.int32, order="C")
+                    parts.append(conditional_mi_batched_cuda(None, y, z, nbins_x, nbins_y, nbins_z, y_g=y_g, z_g=z_g, Xc_g=Xc_g, codes_trusted=True))
+                    del Xc_g
+                return parts[0] if len(parts) == 1 else np.concatenate(parts)
         except Exception as _exc:
-            # Trip the process-level circuit breaker: a launch fault poisons the CUDA context, so every subsequent
-            # GPU CMI would fault identically (the wellbore 1515-retry cascade). Route all further CMI to CPU.
-            global _CMI_GPU_FAILED
-            _CMI_GPU_FAILED = True
-            logger.warning("cmi_cuda: GPU path failed (%s); circuit breaker tripped -> CPU for the rest of the process", _exc)
+            from .._oom_retry import is_device_oom, release_after_oom
+
+            if is_device_oom(_exc):
+                release_after_oom()
+                # a short pool or card (a concurrent stage held the memory the block was sized for) leaves the context intact: this call runs on the host and the next one
+                # tries the card again. Tripping the breaker here sent every later CMI of a 100000 x 10000 fit to the host after one collision between two cascades.
+                log_throttle(logger, "cmi_cuda.oom", logging.WARNING, "cmi_cuda: the card ran short (%s); this call runs on the CPU, the next one tries the card again", _exc)
+            else:
+                # Trip the process-level circuit breaker: a launch fault poisons the CUDA context, so every subsequent
+                # GPU CMI would fault identically (the wellbore 1515-retry cascade). Route all further CMI to CPU.
+                global _CMI_GPU_FAILED
+                _CMI_GPU_FAILED = True
+                logger.warning("cmi_cuda: GPU path failed (%s); circuit breaker tripped -> CPU for the rest of the process", _exc)
 
     return _cpu_cmi_loop(factors_data, cand_indices, np.asarray([y_index]), np.asarray([z_index]), factors_nbins, dtype=dtype)
 

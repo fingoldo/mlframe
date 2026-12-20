@@ -130,18 +130,13 @@ class TestTorchDatasetInitialization:
     def test_cpu_device_initialization(self, sample_numpy_data):
         """Test initialization with CPU device.
 
-        Pre-Wave-22 behavior: features kept as np.ndarray (lazy);
-        per-batch conversion in ``__getitem__``.
+        Pre-Wave-22 behavior: features kept as np.ndarray (lazy); per-batch conversion in ``__getitem__``.
 
-        Wave 22 behavior: under the 2 GB byte cap, features are eager-
-        converted to a CPU torch.Tensor in ``__init__`` to eliminate
-        per-batch type-check overhead (~3x per-batch speedup on
-        pandas/polars). Above the cap, features stay in their original
-        carrier.
+        Wave 22 behavior: under the 2 GB byte cap, features are eager-converted to a CPU torch.Tensor in ``__init__`` to eliminate per-batch type-check overhead (~3x
+        per-batch speedup on pandas/polars). Above the cap, features stay in their original carrier.
 
-        Sample data is tiny (well under 2 GB) so this test now asserts
-        the eager path fires. The lazy fallback for huge frames is
-        covered in ``test_torch_dataset_concurrency.TestByteCap``.
+        Sample data is tiny (well under 2 GB) so this test now asserts the eager path fires. The lazy fallback for huge frames is covered in
+        ``test_torch_dataset_concurrency.TestByteCap``.
         """
         features, labels = sample_numpy_data
         dataset = TorchDataset(features, labels, device=None)

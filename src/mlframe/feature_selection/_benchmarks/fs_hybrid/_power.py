@@ -1,24 +1,20 @@
 """Power analysis for the paired design, estimated from cells that already exist rather than from a guess.
 
-The pre-registration fixes ``R = 20`` dataset seeds per (arm, scenario) and owes a justification. The honest
-way to produce one is the quantity the design actually depends on: ``tau``, the standard deviation of the
-per-``dataset_seed`` paired difference ``arm - all-features`` inside one scenario. Everything else follows,
-because the headline test is a paired ``t`` on ``m`` such differences with ``SE = tau / sqrt(m)``.
+The pre-registration fixes ``R = 20`` dataset seeds per (arm, scenario) and owes a justification. The honest way to produce one is the quantity the design
+actually depends on: ``tau``, the standard deviation of the per-``dataset_seed`` paired difference ``arm - all-features`` inside one scenario. Everything else
+follows, because the headline test is a paired ``t`` on ``m`` such differences with ``SE = tau / sqrt(m)``.
 
-``tau`` is not assumed here. Phase 0 wrote thousands of cells over 20 seeds, so every (scenario, arm, model,
-K) combination supplies a direct estimate, and the planning number is a quantile over those estimates rather
-than a single pilot cell that happened to be quiet. This matters because ``tau`` is strongly heterogeneous
-across beds -- a wide bed with an unstable selector moves by an order of magnitude more per seed than a
-narrow one -- so a design sized on the median is underpowered on exactly the cells where the question is
-hardest.
+``tau`` is not assumed here. Phase 0 wrote thousands of cells over 20 seeds, so every (scenario, arm, model, K) combination supplies a direct estimate, and the
+planning number is a quantile over those estimates rather than a single pilot cell that happened to be quiet. This matters because ``tau`` is strongly
+heterogeneous across beds -- a wide bed with an unstable selector moves by an order of magnitude more per seed than a narrow one -- so a design sized on the
+median is underpowered on exactly the cells where the question is hardest.
 
 Two directions are reported, and they answer different questions:
 
 * ``required_replicates(tau, delta)`` -- how many seeds detect a difference of ``delta`` at 80% power. This
   is the planning direction, used before spending compute.
-* ``detectable_effect(tau, m)`` -- the smallest difference ``m`` seeds can resolve. This is the interpretive
-  direction, and it is the one that makes a null result readable: "no arm beat the null" means something
-  different when the design could only have seen a 0.05 gap than when it could have seen 0.005.
+* ``detectable_effect(tau, m)`` -- the smallest difference ``m`` seeds can resolve. This is the interpretive direction, and it is the one that makes a null
+  result readable: "no arm beat the null" means something different when the design could only have seen a 0.05 gap than when it could have seen 0.005.
 
 The estimate is conditional on the beds and arms that produced it and does not transfer to a different grid;
 ``tau`` is a property of the scenario population, which is hand-picked here by construction.

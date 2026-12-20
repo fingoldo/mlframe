@@ -1,36 +1,25 @@
-"""Regression + biz_value tests for the Phase 2 burst-shuffle optimization in
-``_confirm_pairs_bandit_ucb1``.
+"""Regression + biz_value tests for the Phase 2 burst-shuffle optimization in ``_confirm_pairs_bandit_ucb1``.
 
-iter11 added ``_bulk_shuffle_and_compute_three_mis`` for Phase 1 (every
-survivor gets ``min_perms`` shuffles up front - the bulk kernel ran them in
-parallel via prange across n_perms). Phase 2 stayed sequential because UCB1
-needs each result to pick the next allocation - one ``_step_pair`` call per
-loop iteration.
+iter11 added ``_bulk_shuffle_and_compute_three_mis`` for Phase 1 (every survivor gets ``min_perms`` shuffles up front - the bulk kernel ran them in parallel via
+prange across n_perms). Phase 2 stayed sequential because UCB1 needs each result to pick the next allocation - one ``_step_pair`` call per loop iteration.
 
-iter21 takes a burst approach: when UCB1 picks ``best_j``, run K consecutive
-shuffles for that SAME pair via the bulk kernel before re-checking UCB1. The
-most ambiguous pair stays the most ambiguous until its CI narrows, so
-committing K shuffles to it before re-scoring costs almost no UCB1 fidelity
-and gives ~Kx parallel speedup. Profile of fuzz combos c0066 / c0142
-attributed 9-12s tottime to Phase 2 sequential shuffles; this fix collapses
-most of that into bulk-parallel work.
+iter21 takes a burst approach: when UCB1 picks ``best_j``, run K consecutive shuffles for that SAME pair via the bulk kernel before re-checking UCB1. The most
+ambiguous pair stays the most ambiguous until its CI narrows, so committing K shuffles to it before re-scoring costs almost no UCB1 fidelity and gives ~Kx
+parallel speedup. Profile of fuzz combos c0066 / c0142 attributed 9-12s tottime to Phase 2 sequential shuffles; this fix collapses most of that into
+bulk-parallel work.
 
 This test pins:
-  (1) the bandit still returns a survivor set + confidence dict shape-compatible
-      with the pre-iter21 contract (no surprise behavior break)
-  (2) the burst loop terminates within total_budget (no infinite loop, no
-      overshoot)
-  (3) the K=1 fallback path is exercised when budget remaining is 1 (no bulk
-      call on degenerate single-shuffle case)
+  (1) the bandit still returns a survivor set + confidence dict shape-compatible with the pre-iter21 contract (no surprise behavior break)
+  (2) the burst loop terminates within total_budget (no infinite loop, no overshoot)
+  (3) the K=1 fallback path is exercised when budget remaining is 1 (no bulk call on degenerate single-shuffle case)
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-# This test only needs the kernel-level invariants; the full bandit needs lots
-# of mlframe scaffolding we don't want to recreate. Just verify the bulk
-# kernel itself still works correctly under K=8 calls (the burst size).
+# This test only needs the kernel-level invariants; the full bandit needs lots of mlframe scaffolding we don't want to recreate. Just verify the bulk kernel
+# itself still works correctly under K=8 calls (the burst size).
 from mlframe.feature_selection.filters.cat_interactions import (
     _bulk_shuffle_and_compute_three_mis,
 )
@@ -51,8 +40,7 @@ def _seed_inputs(n: int = 50_000, k_y: int = 3):
 
 
 def test_burst_kernel_handles_K8_call():
-    """The bulk kernel must run cleanly at the iter21 burst size (K=8)
-    without shape errors or NaN outputs."""
+    """The bulk kernel must run cleanly at the iter21 burst size (K=8) without shape errors or NaN outputs."""
     cp, fp, cx1, fx1, cx2, fx2, cy, fy = _seed_inputs()
     ip, ix1, ix2 = _bulk_shuffle_and_compute_three_mis(
         cp,
@@ -74,12 +62,9 @@ def test_burst_kernel_handles_K8_call():
 
 
 def test_burst_K1_degenerate_falls_back_to_step_pair():
-    """When the remaining budget is 1, the burst code path takes the
-    sequential ``_step_pair`` branch instead of paying the bulk-kernel
-    dispatch overhead. We can't unit-test the call dispatch directly without
-    mocking, but we CAN verify that K=1 invocations of the bulk kernel
-    produce the same statistical distribution as a single _shuffle_and_compute
-    call (so the burst-vs-sequential equivalence is solid in either path)."""
+    """When the remaining budget is 1, the burst code path takes the sequential ``_step_pair`` branch instead of paying the bulk-kernel dispatch overhead. We can't
+    unit-test the call dispatch directly without mocking, but we CAN verify that K=1 invocations of the bulk kernel produce the same statistical distribution as a
+    single _shuffle_and_compute call (so the burst-vs-sequential equivalence is solid in either path)."""
     cp, fp, cx1, fx1, cx2, fx2, cy, fy = _seed_inputs(n=10_000)
     ip, ix1, ix2 = _bulk_shuffle_and_compute_three_mis(
         cp,
@@ -97,18 +82,15 @@ def test_burst_K1_degenerate_falls_back_to_step_pair():
     assert ip.shape == (1,) and ix1.shape == (1,) and ix2.shape == (1,)
     assert np.all(np.isfinite(ip)) and np.all(np.isfinite(ix1)) and np.all(np.isfinite(ix2))
 
-    # The 1-sample MI value is too noisy for ratio-equivalence — under random
-    # shuffles the variance across single samples is large. Just check that
-    # the K=1 bulk output is positive + finite (correctness, not distribution).
+    # The 1-sample MI value is too noisy for ratio-equivalence — under random shuffles the variance across single samples is large. Just check that the K=1 bulk
+    # output is positive + finite (correctness, not distribution).
     assert ip[0] > 0 and ix1[0] > 0 and ix2[0] > 0
 
 
 def test_burst_unique_seeds_per_invocation_avoid_duplicate_permutations():
-    """Successive burst calls must use different base_seeds so the same pair
-    sampled twice doesn't get a perfectly correlated permutation distribution.
-    The iter21 code seeds with ``base + counter * 0x9E3779B1`` per call; this
-    test pins that two consecutive calls with adjacent counters yield distinct
-    permutations (sampled via the MI output divergence)."""
+    """Successive burst calls must use different base_seeds so the same pair sampled twice doesn't get a perfectly correlated permutation distribution. The iter21 code
+    seeds with ``base + counter * 0x9E3779B1`` per call; this test pins that two consecutive calls with adjacent counters yield distinct permutations (sampled via
+    the MI output divergence)."""
     cp, fp, cx1, fx1, cx2, fx2, cy, fy = _seed_inputs(n=10_000)
     ip_a, _, _ = _bulk_shuffle_and_compute_three_mis(
         cp,

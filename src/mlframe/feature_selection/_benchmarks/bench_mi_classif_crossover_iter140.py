@@ -1,10 +1,8 @@
 """iter140 microbench: plug-in MI classif njit-vs-cuda crossover on the running host.
 
-Measures ``_plugin_mi_classif_njit`` vs ``_plugin_mi_classif_cuda`` (k=1) and the batch
-variants (k>1) across n, to find the real GPU crossover on THIS GPU and compare it to the
-``plugin_mi_classif_dispatch`` hardcoded fallback (75k single / 10k batch, measured on a
-GTX 1050 Ti cc 6.1, 2026-05-20). Run in its own subprocess so a native cupy crash cannot
-take down the calling session.
+Measures ``_plugin_mi_classif_njit`` vs ``_plugin_mi_classif_cuda`` (k=1) and the batch variants (k>1) across n, to find the real GPU crossover on THIS GPU and
+compare it to the ``plugin_mi_classif_dispatch`` hardcoded fallback (75k single / 10k batch, measured on a GTX 1050 Ti cc 6.1, 2026-05-20). Run in its own
+subprocess so a native cupy crash cannot take down the calling session.
 
 Usage:  python -m mlframe.feature_selection._benchmarks.bench_mi_classif_crossover_iter140
 """

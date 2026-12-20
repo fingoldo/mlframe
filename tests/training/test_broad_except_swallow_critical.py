@@ -1,34 +1,23 @@
 """Wave-16 P0 sensors: silent broad-except swallows that masked data corruption.
 
-Four sites where ``except Exception: pass`` (no logger.warning, no re-raise)
-silently degraded production behaviour:
+Four sites where ``except Exception: pass`` (no logger.warning, no re-raise) silently degraded production behaviour:
 
-1. ``_phase_train_one_target.py:1127-1130`` -- per-frame ``apply_drops`` in the
-   pre-screen loop swallowed failure silently. If ONE frame's ``apply_drops``
-   raised, that frame kept the pre-screen-dropped columns while siblings had
-   them removed; downstream training hit "feature missing" with no signal.
+1. ``_phase_train_one_target.py:1127-1130`` -- per-frame ``apply_drops`` in the pre-screen loop swallowed failure silently. If ONE frame's ``apply_drops``
+   raised, that frame kept the pre-screen-dropped columns while siblings had them removed; downstream training hit "feature missing" with no signal.
 
-2. ``feature_handling/apply.py:552`` -- ``_input_content_token`` returned a
-   literal ``0`` on hash failure. The ``InMemoryKey`` then collided across
-   distinct train frames, replaying one suite's fitted encoder for another
-   suite's data.
+2. ``feature_handling/apply.py:552`` -- ``_input_content_token`` returned a literal ``0`` on hash failure. The ``InMemoryKey`` then collided across distinct
+   train frames, replaying one suite's fitted encoder for another suite's data.
 
-3. ``feature_handling/apply.py:583`` -- ``_target_content_token`` returned a
-   literal ``0`` on hash failure. The target-mean / WoE encoder cache slot
-   collided across distinct targets in a multi-target suite, reusing target-1's
-   fitted state for target-2.
+3. ``feature_handling/apply.py:583`` -- ``_target_content_token`` returned a literal ``0`` on hash failure. The target-mean / WoE encoder cache slot collided
+   across distinct targets in a multi-target suite, reusing target-1's fitted state for target-2.
 
-4. ``feature_handling/target_encoders.py:143`` -- ``_objectwise_isnull``
-   returned an all-False mask on per-row introspection failure, so the target
-   encoder silently treated None / NaN rows as VALID encoded values, averaging
-   their non-numeric content into the per-category mean / WoE.
+4. ``feature_handling/target_encoders.py:143`` -- ``_objectwise_isnull`` returned an all-False mask on per-row introspection failure, so the target encoder
+   silently treated None / NaN rows as VALID encoded values, averaging their non-numeric content into the per-category mean / WoE.
 
-5. ``preprocessing/transforms.py:200`` -- the pd.NA-clearing branch silently
-   failed when the extension-dtype cast raised, leaving pd.NA in the frame for
+5. ``preprocessing/transforms.py:200`` -- the pd.NA-clearing branch silently failed when the extension-dtype cast raised, leaving pd.NA in the frame for
    CatBoost to crash on later.
 
-Each sensor exercises the bug shape AND asserts the post-fix observable
-(WARN-log fires / no all-False mask / id-based fallback / no zero token).
+Each sensor exercises the bug shape AND asserts the post-fix observable (WARN-log fires / no all-False mask / id-based fallback / no zero token).
 """
 
 from __future__ import annotations
@@ -44,10 +33,9 @@ import pytest
 def test_pre_screen_apply_drops_failure_is_atomic_no_partial_drop(caplog, monkeypatch):
     """A per-mirror ``apply_drops`` failure must leave EVERY frame untouched (atomic), not partially dropped.
 
-    The pre-screen stages all mirror drops into a dict and only reassigns ctx attributes once every mirror
-    succeeds; a single failure raises before any reassignment, the outer except skips the whole pre-screen and
-    logs it. Behavioural assertion: inject a failure on the second mirror and confirm no frame lost its dropped
-    column (rollback by construction), no columns are recorded as dropped, and the skip is logged.
+    The pre-screen stages all mirror drops into a dict and only reassigns ctx attributes once every mirror succeeds; a single failure raises before any
+    reassignment, the outer except skips the whole pre-screen and logs it. Behavioural assertion: inject a failure on the second mirror and confirm no frame lost
+    its dropped column (rollback by construction), no columns are recorded as dropped, and the skip is logged.
     """
     import pandas as pd
     from types import SimpleNamespace
@@ -109,8 +97,7 @@ def test_pre_screen_apply_drops_failure_is_atomic_no_partial_drop(caplog, monkey
 
 
 class _UnhashableTarget:
-    """Object that breaks every reasonable hashing path so _target_content_token
-    falls through to the except branch."""
+    """Object that breaks every reasonable hashing path so _target_content_token falls through to the except branch."""
 
     @property
     def shape(self):  # poisoned attr access used inside the hash path
@@ -122,8 +109,7 @@ class _UnhashableTarget:
 
 
 def test_target_content_token_fallback_uses_id_not_zero(caplog):
-    """Pre-fix the except branch returned literal 0 → all targets collide in
-    the InMemoryKey cache. Post-fix: id-based fallback + WARN log."""
+    """Pre-fix the except branch returned literal 0 → all targets collide in the InMemoryKey cache. Post-fix: id-based fallback + WARN log."""
     from mlframe.training.feature_handling.apply import _target_content_token
 
     t1 = _UnhashableTarget()
@@ -142,16 +128,14 @@ def test_target_content_token_fallback_uses_id_not_zero(caplog):
 
 
 def test_text_column_content_token_fallback_uses_id_not_zero(caplog):
-    """Pre-fix the except branch returned literal 0 → distinct frames collided
-    in the text-encoder cache. Post-fix: id-based fallback + WARN log."""
+    """Pre-fix the except branch returned literal 0 → distinct frames collided in the text-encoder cache. Post-fix: id-based fallback + WARN log."""
     from mlframe.training.feature_handling.apply import _text_column_content_token
 
     import pandas as pd
 
     class _ExplodingDf(pd.DataFrame):
-        """Pandas subclass whose column access raises - forces the hash
-        path into the except branch (the function recognises us as a
-        pandas DataFrame via isinstance, then explodes on __getitem__)."""
+        """Pandas subclass whose column access raises - forces the hash path into the except branch (the function recognises us as a pandas DataFrame via isinstance, then
+        explodes on __getitem__)."""
 
         def __getitem__(self, key):
             raise RuntimeError(f"synthetic column access failure for {key!r}")
@@ -183,13 +167,11 @@ def test_objectwise_isnull_handles_normal_object_array():
 
 
 def test_objectwise_isnull_falls_back_to_pandas_isna(monkeypatch):
-    """When per-row ``is None`` ufunc fails, the function must fall back to
-    pandas.isna - NOT return an all-False mask that silently treats null rows
-    as valid (the pre-fix bug)."""
+    """When per-row ``is None`` ufunc fails, the function must fall back to pandas.isna - NOT return an all-False mask that silently treats null rows as valid (the
+    pre-fix bug)."""
     from mlframe.training.feature_handling import target_encoders as te
 
-    # Build the input BEFORE monkeypatching so the helper's per-row listcomp
-    # is the only te.np.array() consumer affected.
+    # Build the input BEFORE monkeypatching so the helper's per-row listcomp is the only te.np.array() consumer affected.
     arr = np.array([1.0, None, float("nan"), "x"], dtype=object)
 
     real_array = te.np.array
@@ -214,13 +196,11 @@ def test_objectwise_isnull_falls_back_to_pandas_isna(monkeypatch):
 
 
 def test_objectwise_isnull_raises_when_both_paths_fail(monkeypatch):
-    """If BOTH per-row and pandas.isna fail, the function MUST raise -- not
-    silently return an all-False mask. Loud failure > silent corruption."""
+    """If BOTH per-row and pandas.isna fail, the function MUST raise -- not silently return an all-False mask. Loud failure > silent corruption."""
     from mlframe.training.feature_handling import target_encoders as te
     import pandas as pd
 
-    # Construct input BEFORE patching so the helper's np.array is the only
-    # call that hits the synthetic failure.
+    # Construct input BEFORE patching so the helper's np.array is the only call that hits the synthetic failure.
     arr = np.array([1.0, None], dtype=object)
 
     def _bad_array(*args, **kwargs):
@@ -242,9 +222,8 @@ def test_objectwise_isnull_raises_when_both_paths_fail(monkeypatch):
 
 
 def test_transforms_extension_dtype_clear_logs_on_failure(caplog, monkeypatch):
-    """When the extension-dtype astype call fails, a WARN log must fire so
-    operators see the pd.NA stayed in the frame (CatBoost will crash later).
-    Pre-fix this branch swallowed the failure silently."""
+    """When the extension-dtype astype call fails, a WARN log must fire so operators see the pd.NA stayed in the frame (CatBoost will crash later). Pre-fix this branch
+    swallowed the failure silently."""
     import pandas as pd
     from mlframe.preprocessing import transforms as tr
 

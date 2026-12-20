@@ -1,6 +1,5 @@
-"""CALIBRATION-9: estimate_calibration_quality_binned must raise a clear ValueError on a non-positive
-nbins instead of letting nbins=0 reach the njit bin_predictions kernel, where bin_size = s // nbins
-raises an opaque ZeroDivisionError with no context about which argument was wrong.
+"""CALIBRATION-9: estimate_calibration_quality_binned must raise a clear ValueError on a non-positive nbins instead of letting nbins=0 reach the njit
+bin_predictions kernel, where bin_size = s // nbins raises an opaque ZeroDivisionError with no context about which argument was wrong.
 """
 
 from __future__ import annotations

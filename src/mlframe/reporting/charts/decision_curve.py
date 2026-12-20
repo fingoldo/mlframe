@@ -2,30 +2,24 @@
 
 Decision-curve analysis (Vickers & Elkin 2006) answers a question ROC / PR
 cannot: across the clinically/operationally plausible range of threshold
-probabilities ``pt``, does acting on the model's predictions yield more NET
-BENEFIT than the two trivial policies -- treat everyone (act on all) and treat
-no one (act on none)? It is the standard "is this model worth deploying"
-diagnostic in medical ML and any cost-sensitive screening setting.
+probabilities ``pt``, does acting on the model's predictions yield more NET BENEFIT than the two trivial policies -- treat everyone (act on all) and treat no
+one (act on none)? It is the standard "is this model worth deploying" diagnostic in medical ML and any cost-sensitive screening setting.
 
 At a threshold probability ``pt`` a row is flagged positive iff its score
 ``>= pt``. The net benefit of that policy is::
 
     NB(pt) = TP/n - FP/n * (pt / (1 - pt))
 
-where the odds factor ``pt/(1-pt)`` is the harm-to-benefit exchange rate
-implied by choosing ``pt`` as the action threshold. Reference policies:
+where the odds factor ``pt/(1-pt)`` is the harm-to-benefit exchange rate implied by choosing ``pt`` as the action threshold. Reference policies:
 
 * treat-all:  NB_all(pt) = prevalence - (1 - prevalence) * pt/(1-pt)
 * treat-none: NB_none(pt) = 0 (a flat line on the x-axis)
 
-A useful model's curve sits ABOVE both references over a ``pt`` range; a
-useless model's curve hugs treat-none (NB ~ 0) and never beats treat-all.
+A useful model's curve sits ABOVE both references over a ``pt`` range; a useless model's curve hugs treat-none (NB ~ 0) and never beats treat-all.
 
 EFFICIENCY: every TP(pt)/FP(pt) for all <=200 ``pt`` points comes from ONE
-descending score sort + a single cumulative-sum pass, then a vectorised
-``searchsorted`` maps each ``pt`` onto the sweep -- no per-pt re-scan of the
-data, no Python row loop. The spec carries only the <=200-point curves, never
-length-n arrays.
+descending score sort + a single cumulative-sum pass, then a vectorised ``searchsorted`` maps each ``pt`` onto the sweep -- no per-pt re-scan of the data, no
+Python row loop. The spec carries only the <=200-point curves, never length-n arrays.
 """
 
 from __future__ import annotations
@@ -37,6 +31,7 @@ import logging
 
 import numpy as np
 
+from mlframe.reporting.charts._binary_shared import _finite_binary_filter
 from mlframe.reporting.spec import AnnotationPanelSpec, FigureSpec, LinePanelSpec, PanelSpec
 
 # DCA is read over a plausible action-threshold WINDOW, not the full [0,1]: above ~0.6 the odds factor explodes and every
@@ -66,15 +61,12 @@ class DecisionCurveResult:
 logger = logging.getLogger(__name__)
 
 def _finite_binary(y_true, y_score) -> Tuple[np.ndarray, np.ndarray]:
-    """Finite (y in {0,1}, score) pairs as int8 / float64; rows with non-finite score or off-{0,1} label dropped."""
-    yt = np.asarray(y_true, dtype=np.float64).ravel()
-    ys = np.asarray(y_score, dtype=np.float64).ravel()
-    mask = np.isfinite(ys) & np.isfinite(yt) & ((yt == 0.0) | (yt == 1.0))
-    dropped = int(mask.size - mask.sum())
+    """Finite (y in {0,1}, score) pairs as int8 / float64; rows with non-finite score or off-{0,1} label dropped (and counted in a warning)."""
+    yt, ys, dropped, _offenders = _finite_binary_filter(y_true, y_score)
     if dropped:
         # Dropping rows silently turned a multiclass or NaN-laden target into a curve from a subset (20-F37).
-        logger.warning("decision curve: dropped %d of %d rows with a non-finite score or a label outside {0, 1}", dropped, mask.size)
-    return yt[mask].astype(np.int8), ys[mask]
+        logger.warning("decision curve: dropped %d of %d rows with a non-finite score or a label outside {0, 1}", dropped, dropped + yt.size)
+    return yt, ys
 
 
 def effective_binary_n(y_true: Any, y_score: Any) -> int:
@@ -96,12 +88,23 @@ def compute_net_benefit(
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Net-benefit of the model + treat-all + treat-none over a threshold-probability grid.
 
-    Returns ``(pt, nb_model, nb_treat_all, nb_treat_none)``. All TP(pt)/FP(pt) come from one descending score sort plus
-    one cumulative-sum pass: ``cum_pos[i]`` / ``cum_neg[i]`` are the TP / FP when flagging the top ``i`` scored rows. A
-    row is flagged iff ``score >= pt``, so ``searchsorted`` on the ascending unique scores maps each ``pt`` to the count
-    of rows at or above it -- vectorised, O(n log n + P log n), never P full scans.
+    Returns ``(pt, nb_model, nb_treat_all, nb_treat_none)``. All TP(pt)/FP(pt) come from one descending score sort plus one cumulative-sum pass: ``cum_pos[i]`` /
+    ``cum_neg[i]`` are the TP / FP when flagging the top ``i`` scored rows. A row is flagged iff ``score >= pt``, so ``searchsorted`` on the ascending unique scores
+    maps each ``pt`` to the count of rows at or above it -- vectorised, O(n log n + P log n), never P full scans.
     """
     yt, ys = _finite_binary(y_true, y_score)
+    return _net_benefit_from_pairs(yt, ys, pt_grid=pt_grid, pt_range=pt_range, n_thresholds=n_thresholds)
+
+
+def _net_benefit_from_pairs(
+    yt: np.ndarray,
+    ys: np.ndarray,
+    *,
+    pt_grid: Optional[np.ndarray] = None,
+    pt_range: Tuple[float, float] = DEFAULT_PT_RANGE,
+    n_thresholds: int = DEFAULT_N_THRESHOLDS,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """``compute_net_benefit`` on rows already filtered by ``_finite_binary`` (so callers filter, and warn about dropped rows, once)."""
     n = ys.size
     if pt_grid is None:
         pt = np.linspace(pt_range[0], pt_range[1], n_thresholds)
@@ -140,21 +143,18 @@ def compute_net_benefit(
 # Floor for the usefulness margin: below this a "gain" is numerically indistinguishable from FP rounding
 # no matter how large the sample, so an enormous n must not drive the bar to zero.
 _MIN_USEFULNESS_MARGIN = 1e-3
-# ~95% one-sided normal quantile. Net benefit is a difference of per-row rates, so its sampling error shrinks
-# as 1/sqrt(n); 0.5/sqrt(n) bounds the standard error of a proportion (worst case p=0.5) and z scales it to a
-# confidence bar. Not an exact test -- the reference curve is estimated from the same rows -- but it is the
-# right ORDER, which a flat constant is not.
+# ~95% one-sided normal quantile. Net benefit is a difference of per-row rates, so its sampling error shrinks as 1/sqrt(n); 0.5/sqrt(n) bounds the standard error
+# of a proportion (worst case p=0.5) and z scales it to a confidence bar. Not an exact test -- the reference curve is estimated from the same rows -- but it is
+# the right ORDER, which a flat constant is not.
 _USEFULNESS_Z = 1.96
 
 
 def _usefulness_margin(n_rows: int) -> float:
     """Net-benefit advantage a model must clear before the chart calls it useful, scaled to sample size.
 
-    A flat 1e-3 bar treated a 2000-row sample and a 2M-row sample identically. At n=2000 the net-benefit
-    curve of a PURELY RANDOM score wanders ~0.01 above the reference envelope on noise alone -- ten times the
-    old bar -- so random predictions were labelled "USEFUL" on the figure. Verified by simulation across n
-    (see ``tests/reporting/test_decision_curve_adaptive_margin.py``): random scores now fail at every size
-    tested, while a genuinely informative score still passes.
+    A flat 1e-3 bar treated a 2000-row sample and a 2M-row sample identically. At n=2000 the net-benefit curve of a PURELY RANDOM score wanders ~0.01 above the
+    reference envelope on noise alone -- ten times the old bar -- so random predictions were labelled "USEFUL" on the figure. Verified by simulation across n (see
+    ``tests/reporting/test_decision_curve_adaptive_margin.py``): random scores now fail at every size tested, while a genuinely informative score still passes.
     """
     if n_rows <= 0:
         return _MIN_USEFULNESS_MARGIN
@@ -173,14 +173,14 @@ def build_decision_curve_spec(
 ) -> DecisionCurveResult:
     """Decision-curve analysis FigureSpec: model net-benefit vs treat-all / treat-none.
 
-    The model curve is drawn over treat-all (sloped) and treat-none (flat at 0); where the model line sits above both
-    references, acting on its predictions is the better policy at that action threshold. The verdict ``useful`` is True
-    iff the model strictly beats BOTH references somewhere in ``pt_range`` by more than ``_usefulness_margin(n)``
-    (a sample-size-scaled bar, not a flat constant -- see that function), and
-    ``best_pt_advantage`` quantifies the largest net-benefit gain over the better reference.
+    The model curve is drawn over treat-all (sloped) and treat-none (flat at 0); where the model line sits above both references, acting on its predictions is the
+    better policy at that action threshold. The verdict ``useful`` is True iff the model strictly beats BOTH references somewhere in ``pt_range`` by more than
+    ``_usefulness_margin(n)`` (a sample-size-scaled bar, not a flat constant -- see that function), and ``best_pt_advantage`` quantifies the largest net-benefit
+    gain over the better reference.
     """
-    pt, nb_model, nb_all, nb_none = compute_net_benefit(y_true, y_score, pt_range=pt_range, n_thresholds=n_thresholds)
-    n_eff = effective_binary_n(y_true, y_score)
+    yt_f, ys_f = _finite_binary(y_true, y_score)  # filtered once: one dropped-rows warning, one float64 conversion
+    pt, nb_model, nb_all, nb_none = _net_benefit_from_pairs(yt_f, ys_f, pt_range=pt_range, n_thresholds=n_thresholds)
+    n_eff = int(yt_f.size)
     n_raw = int(np.size(np.asarray(y_true).ravel()))
     n_dropped = max(0, n_raw - n_eff)
     if n_eff == 0:
@@ -227,11 +227,10 @@ def build_decision_curve_spec(
         fill_to_baseline=(False, False, False),
         ylim=ylim,
     )
-    # How-to-read footnote (``FigureSpec.caption``, rendered small + dim under the axes). A decision curve is
-    # not self-explanatory: "net benefit" is a unit nobody reads off other charts, and the actionable content
-    # is a COMPARISON against two reference policies rather than the curve's own shape. Spelling out the
-    # decision rule -- and, when the model loses, saying so in the operator's terms -- is what turns this from
-    # a plot into an answer. The verdict sentence is data-dependent, so it reports THIS model, not the generic case.
+    # How-to-read footnote (``FigureSpec.caption``, rendered small + dim under the axes). A decision curve is not self-explanatory: "net benefit" is a unit nobody
+    # reads off other charts, and the actionable content is a COMPARISON against two reference policies rather than the curve's own shape. Spelling out the decision
+    # rule -- and, when the model loses, saying so in the operator's terms -- is what turns this from a plot into an answer. The verdict sentence is data-dependent,
+    # so it reports THIS model, not the generic case.
     _pt_lo, _pt_hi = (float(pt[0]), float(pt[-1])) if pt.size else (0.0, 1.0)
     if useful:
         _best_pt = float(pt[int(np.nanargmax(advantage))]) if advantage.size else float("nan")

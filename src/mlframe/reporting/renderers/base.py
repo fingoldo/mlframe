@@ -1,7 +1,6 @@
 """Renderer Protocol + factory.
 
-Backends are lazy-imported (matplotlib + plotly are heavy modules) so
-importing the renderer package doesn't pull both in unconditionally.
+Backends are lazy-imported (matplotlib + plotly are heavy modules) so importing the renderer package doesn't pull both in unconditionally.
 """
 
 from __future__ import annotations
@@ -15,9 +14,8 @@ from mlframe.reporting.spec import FigureSpec
 class Renderer(Protocol):
     """Backend renderer Protocol.
 
-    Implementations build a native figure (matplotlib ``Figure`` or
-    plotly ``go.Figure``) from the spec, save to a file in a given
-    format, and optionally show interactively.
+    Implementations build a native figure (matplotlib ``Figure`` or plotly ``go.Figure``) from the spec, save to a file in a given format, and optionally show
+    interactively.
     """
 
     backend: str  # "matplotlib" | "plotly"
@@ -25,16 +23,14 @@ class Renderer(Protocol):
     def render(self, spec: FigureSpec, *, static_legend: bool = False) -> Any:
         """Build native figure handle from the spec.
 
-        ``static_legend`` is honoured by the plotly backend (see
-        ``PlotlyRenderer.render``); other backends accept and ignore it.
+        ``static_legend`` is honoured by the plotly backend (see ``PlotlyRenderer.render``); other backends accept and ignore it.
         """
         ...
 
     def save(self, fig: Any, path: str, fmt: str) -> None:
         """Write figure to ``path`` in format ``fmt``.
 
-        Raises ``ValueError`` if the renderer doesn't support the
-        format (caller should consult ``BACKEND_FORMATS`` first).
+        Raises ``ValueError`` if the renderer doesn't support the format (caller should consult ``BACKEND_FORMATS`` first).
         """
         ...
 

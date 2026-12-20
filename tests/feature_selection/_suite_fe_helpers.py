@@ -1,27 +1,17 @@
-"""Shared scaffold for END-TO-END ``train_mlframe_models_suite`` feature-engineering
-quality tests (2026-06-12).
+"""Shared scaffold for END-TO-END ``train_mlframe_models_suite`` feature-engineering quality tests (2026-06-12).
 
-``train_mlframe_models_suite`` is the library's main entry point, and the
-quantized-transform-output bug (engineered features handed to a downstream model as
-~10-level rank codes instead of their continuous value) only surfaced as a
-FAILED test-split R2 there -- every isolated unit test stayed green. This module
-provides the proven building blocks so the suite-entrypoint test files stay terse
-and reliable:
+``train_mlframe_models_suite`` is the library's main entry point, and the quantized-transform-output bug (engineered features handed to a downstream model as
+~10-level rank codes instead of their continuous value) only surfaced as a FAILED test-split R2 there -- every isolated unit test stayed green. This module
+provides the proven building blocks so the suite-entrypoint test files stay terse and reliable:
 
-* ``make_*`` generators for targets whose signal is a SYNTHESIZABLE feature MRMR's
-  FE can build (a ratio, a product, a polynomial, a trig product, a cluster
-  aggregate), each in a chosen input ``distribution``. Every generator returns
-  ``(df, meta)`` where ``df`` includes the target column ``y`` and ``meta`` records
-  the recoverable structure + a SAFE n (kept as small as measurement allows so the
-  end-to-end suite fit -- FE + MRMR + RFECV -- stays fast in CI; heavy-tailed ratios
-  still need more rows than bounded products for stable FE synthesis -- see
-  ``MRMR_FE_TEST_GAP_ANALYSIS.md``).
-* ``run_suite`` -- one call that runs the suite with a chosen model + optional MRMR
-  feature selection and returns the fitted entries + the per-split metrics.
+* ``make_*`` generators for targets whose signal is a SYNTHESIZABLE feature MRMR's FE can build (a ratio, a product, a polynomial, a trig product, a cluster
+  aggregate), each in a chosen input ``distribution``. Every generator returns ``(df, meta)`` where ``df`` includes the target column ``y`` and ``meta`` records
+  the recoverable structure + a SAFE n (kept as small as measurement allows so the end-to-end suite fit -- FE + MRMR + RFECV -- stays fast in CI; heavy-tailed
+  ratios still need more rows than bounded products for stable FE synthesis -- see ``MRMR_FE_TEST_GAP_ANALYSIS.md``).
+* ``run_suite`` -- one call that runs the suite with a chosen model + optional MRMR feature selection and returns the fitted entries + the per-split metrics.
 * ``best_test_metric`` / ``prediction_span_fraction`` -- the assertions today's bug
   needed: a LINEAR model on a magnitude-carrying engineered feature must reach high
-  test-R2, and its predictions must SPAN the target (the bug capped predictions far
-  below the heavy tail).
+  test-R2, and its predictions must SPAN the target (the bug capped predictions far below the heavy tail).
 
 Keep n modest in fast mode; the generators expose ``safe_n`` so callers can scale.
 """
@@ -83,8 +73,7 @@ def _frame(cols: dict, sig: np.ndarray, rng, distribution: str, noise_scale: flo
 # magnitude-carrying / synthesizable targets
 # ---------------------------------------------------------------------------
 def make_ratio_heavytail(seed: int, distribution: str = "uniform", n: int | None = None) -> SuiteCase:
-    """y = 0.2*a**2/b + f/5 + log(2c)*sin(d/3). The user's CASE2: a HEAVY-TAILED ratio
-    (1/b, b->0) dominates Var(y) ~99.99%, so a LINEAR model needs the continuous
+    """y = 0.2*a**2/b + f/5 + log(2c)*sin(d/3). The user's CASE2: a HEAVY-TAILED ratio (1/b, b->0) dominates Var(y) ~99.99%, so a LINEAR model needs the continuous
     magnitude of ``a**2/b`` (the bug capped predictions and collapsed R2). f hidden."""
     n = n or 20_000
     rng = np.random.default_rng(seed)
@@ -96,8 +85,7 @@ def make_ratio_heavytail(seed: int, distribution: str = "uniform", n: int | None
 
 
 def make_bilinear(seed: int, distribution: str = "uniform", n: int | None = None) -> SuiteCase:
-    """y = 1.5*a*b + 0.5*g/k. A clean bilinear PRODUCT + a ratio term -- the smooth
-    low-raw-MI interaction FE must synthesize (a linear model on raws cannot)."""
+    """y = 1.5*a*b + 0.5*g/k. A clean bilinear PRODUCT + a ratio term -- the smooth low-raw-MI interaction FE must synthesize (a linear model on raws cannot)."""
     n = n or 8_000
     rng = np.random.default_rng(seed)
     a, b, g, k = (draw(rng, distribution, n) for _ in range(4))
@@ -107,8 +95,7 @@ def make_bilinear(seed: int, distribution: str = "uniform", n: int | None = None
 
 
 def make_poly(seed: int, distribution: str = "normal", n: int | None = None) -> SuiteCase:
-    """y = a**3 - 3a + 0.5*b**2. A pure polynomial: FE's orth-poly / sqr / qubed must
-    make it linearly accessible. Defaults to normal inputs (orth-poly territory)."""
+    """y = a**3 - 3a + 0.5*b**2. A pure polynomial: FE's orth-poly / sqr / qubed must make it linearly accessible. Defaults to normal inputs (orth-poly territory)."""
     n = n or 8_000
     rng = np.random.default_rng(seed)
     a, b = draw(rng, distribution, n), draw(rng, distribution, n)
@@ -128,8 +115,7 @@ def make_trig_product(seed: int, distribution: str = "uniform", n: int | None = 
 
 
 def make_cluster_linear(seed: int, distribution: str = "normal", n: int | None = None) -> SuiteCase:
-    """y = 3*mean(cluster) + noise, where m1..m3 are tight copies of one latent. The
-    cluster-aggregate FE must deliver the CONTINUOUS aggregate magnitude."""
+    """y = 3*mean(cluster) + noise, where m1..m3 are tight copies of one latent. The cluster-aggregate FE must deliver the CONTINUOUS aggregate magnitude."""
     n = n or 5_000
     rng = np.random.default_rng(seed)
     latent = draw(rng, distribution, n)
@@ -164,8 +150,7 @@ def run_suite(
     random_seed: int = 0,
     behavior_kwargs: dict | None = None,
 ):
-    """Run ``train_mlframe_models_suite`` with ``model`` + optional MRMR FS. Returns
-    ``(entries, metadata)`` where ``entries`` is the list of fitted model entries for
+    """Run ``train_mlframe_models_suite`` with ``model`` + optional MRMR FS. Returns ``(entries, metadata)`` where ``entries`` is the list of fitted model entries for
     the (single) target. All the noisy optional stages are off for speed."""
     from mlframe.training.core import train_mlframe_models_suite
     from mlframe.training.configs import (
@@ -208,8 +193,7 @@ def run_suite(
 
 
 def best_test_metric(entries, key: str = "R2") -> float:
-    """Best test-split metric across the fitted entries (R2 for regression, roc_auc
-    for classification). Returns -inf if absent."""
+    """Best test-split metric across the fitted entries (R2 for regression, roc_auc for classification). Returns -inf if absent."""
     best = float("-inf")
     for e in entries:
         m = getattr(e, "metrics", None) or {}
@@ -225,8 +209,7 @@ def best_test_metric(entries, key: str = "R2") -> float:
 
 
 def prediction_span_fraction(entries) -> float:
-    """Max over entries of: (range of test predictions) / (range of test target). The
-    quantized-output bug capped a heavy-tail target's predictions at a tiny fraction
+    """Max over entries of: (range of test predictions) / (range of test target). The quantized-output bug capped a heavy-tail target's predictions at a tiny fraction
     (~0.001) of its true range; a healthy linear fit spans most of it."""
     best = 0.0
     for e in entries:

@@ -1,16 +1,14 @@
 """One binned LightGBM dataset per (feature matrix, fold, thread), reused by every spec the rerank scores on it.
 
-Within one base every spec's tiny model trains on the same feature rows per fold; only the label differs. The sklearn
-``LGBMRegressor`` re-bins those rows on every fit, which at the tiny-model defaults (13.3k x 100, 60 trees, 15 leaves)
-is 328 ms of a fit that otherwise takes about 0.9 s. Building the dataset once and swapping its label gives predictions
-identical to the per-fit path (max abs diff 0.0 over 32 specs) and 1.32x on the fits.
+Within one base every spec's tiny model trains on the same feature rows per fold; only the label differs. The sklearn ``LGBMRegressor`` re-bins those rows on
+every fit, which at the tiny-model defaults (13.3k x 100, 60 trees, 15 leaves) is 328 ms of a fit that otherwise takes about 0.9 s. Building the dataset once
+and swapping its label gives predictions identical to the per-fit path (max abs diff 0.0 over 32 specs) and 1.32x on the fits.
 
 Parity holds only when the fit uses every row of the fold: a row ``subset`` keeps the parent's bin boundaries, which a
 fresh fit on fewer rows would place differently. Callers therefore use this path only for unmasked folds.
 
-``set_label`` mutates the dataset, and the rerank scores specs from a thread pool, so the cache is per thread: each
-worker builds its own copy once and reuses it for every spec it takes. Entries hold a weak reference to the feature
-matrix, so a freed matrix whose ``id`` is reused can never hit a stale dataset.
+``set_label`` mutates the dataset, and the rerank scores specs from a thread pool, so the cache is per thread: each worker builds its own copy once and reuses
+it for every spec it takes. Entries hold a weak reference to the feature matrix, so a freed matrix whose ``id`` is reused can never hit a stale dataset.
 """
 
 from __future__ import annotations
@@ -92,10 +90,9 @@ def _fold_dataset(x: np.ndarray, rows: np.ndarray, params: Dict[str, Any]) -> An
 def fit_on_rows(x: np.ndarray, fit_rows: np.ndarray, target: np.ndarray, *, params: Dict[str, Any], n_estimators: int) -> Any:
     """Train on ``x[fit_rows]`` with the dataset built under the shared construction lock; returns the booster.
 
-    The masked-fold path: a spec whose fold trains on a SUBSET of its rows must not reuse the PARENT fold's bins, which
-    were placed on more rows. It gets its own dataset, binned on exactly the rows it trains on, cached under those rows
-    so the seed repeats of the same spec reuse it. Predictions are bit-identical to the sklearn wrapper's own fit, in
-    both the default and the deterministic mode.
+    The masked-fold path: a spec whose fold trains on a SUBSET of its rows must not reuse the PARENT fold's bins, which were placed on more rows. It gets its own
+    dataset, binned on exactly the rows it trains on, cached under those rows so the seed repeats of the same spec reuse it. Predictions are bit-identical to the
+    sklearn wrapper's own fit, in both the default and the deterministic mode.
 
     The wrapper constructs inside ``fit`` with no serialisation -- the second construction site, and the one a
     production kernel died in after the cached path had been serialised.

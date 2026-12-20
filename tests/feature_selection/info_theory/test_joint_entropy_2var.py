@@ -1,13 +1,10 @@
-"""Byte-identity regression tests for ``joint_entropy_2var`` -- the FUSED 2-variable joint
-ENTROPY fast path that replaces ``entropy(joint_freqs_2var(...))`` in the DCD pairwise-SU hot
-loop (``_dcd_metrics.pair_su`` su branch).
+"""Byte-identity regression tests for ``joint_entropy_2var`` -- the FUSED 2-variable joint ENTROPY fast path that replaces ``entropy(joint_freqs_2var(...))`` in
+the DCD pairwise-SU hot loop (``_dcd_metrics.pair_su`` su branch).
 
-``joint_entropy_2var(fd, ia, ib, nb_a, nb_b)`` MUST return the EXACT same float64 as
-``entropy(joint_freqs_2var(fd, ia, ib, nb_a, nb_b))`` (and hence, transitively, as
-``entropy(merge_vars(fd, [ia, ib], ...)[1])``), while skipping the intermediate normalized-freqs
-array, the ``freqs[freqs > 0]`` mask, and entropy's ``log(freqs) * freqs`` temporary that the
-two-call form allocates-then-discards. These tests pin the bit-identity contract so a future edit
-to either kernel cannot silently drift the DCD redundancy score.
+``joint_entropy_2var(fd, ia, ib, nb_a, nb_b)`` MUST return the EXACT same float64 as ``entropy(joint_freqs_2var(fd, ia, ib, nb_a, nb_b))`` (and hence,
+transitively, as ``entropy(merge_vars(fd, [ia, ib], ...)[1])``), while skipping the intermediate normalized-freqs array, the ``freqs[freqs > 0]`` mask, and
+entropy's ``log(freqs) * freqs`` temporary that the two-call form allocates-then-discards. These tests pin the bit-identity contract so a future edit to either
+kernel cannot silently drift the DCD redundancy score.
 """
 
 import numpy as np
@@ -51,18 +48,14 @@ def _make(kind, n, k, nbins, seed=0):
 @pytest.mark.parametrize("kind", ["uniform", "sparse", "skew", "const"])
 @pytest.mark.parametrize("n", [37, 600, 2407])
 def test_joint_entropy_2var_byte_identical(kind, n):
-    """Fused joint entropy is EXACTLY (abs-diff 0.0) ``entropy(joint_freqs_2var(...))`` AND
-    ``entropy(merge_vars(...)[1])`` across data shapes/distributions -- so the DCD SU score is
-    bit-identical to the two-call form it replaces.
+    """Fused joint entropy is EXACTLY (abs-diff 0.0) ``entropy(joint_freqs_2var(...))`` AND ``entropy(merge_vars(...)[1])`` across data shapes/distributions -- so the
+    DCD SU score is bit-identical to the two-call form it replaces.
 
-    Skipped under NUMBA_DISABLE_JIT=1: this pins bit-identity between two COMPILED code paths --
-    under real njit both the fused and two-call forms compile to the same deterministic op order,
-    but interpreted (plain numpy) execution of the same source can genuinely reorder floating-point
-    accumulation differently between the two, landing 1-2 ULPs (~2.2e-15, ~10x float64 epsilon)
-    apart -- confirmed live via numba-coverage-nightly across all 12 parametrizations. Not a real
-    divergence (mathematically negligible, and the compiled contract this test exists to gate is
-    inapplicable once compilation itself is off), matching skip_under_numba_disabled_jit's own
-    documented reasoning.
+    Skipped under NUMBA_DISABLE_JIT=1: this pins bit-identity between two COMPILED code paths -- under real njit both the fused and two-call forms compile to the
+    same deterministic op order, but interpreted (plain numpy) execution of the same source can genuinely reorder floating-point accumulation differently between
+    the two, landing 1-2 ULPs (~2.2e-15, ~10x float64 epsilon) apart -- confirmed live via numba-coverage-nightly across all 12 parametrizations. Not a real
+    divergence (mathematically negligible, and the compiled contract this test exists to gate is inapplicable once compilation itself is off), matching
+    skip_under_numba_disabled_jit's own documented reasoning.
     """
     nbins = 10
     k = 40
@@ -86,8 +79,7 @@ def test_joint_entropy_2var_byte_identical(kind, n):
 
 @skip_under_numba_disabled_jit
 def test_joint_entropy_2var_unequal_nbins():
-    """Columns with DIFFERENT bin counts: class id ``ca + cb*nb_a`` -> same entropy as the
-    two-call form (which inherits merge_vars' encoding).
+    """Columns with DIFFERENT bin counts: class id ``ca + cb*nb_a`` -> same entropy as the two-call form (which inherits merge_vars' encoding).
 
     Skipped under NUMBA_DISABLE_JIT=1: same compiled-vs-interpreted FP-reorder class as
     test_joint_entropy_2var_byte_identical above (confirmed live: 4.4e-16, ~2x float64 epsilon).

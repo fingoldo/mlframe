@@ -18,9 +18,8 @@ MRMR_FE_ORDER_COL = "mrmr_fe_order"
 MRMR_FE_LAG_VAL_COL = "mrmr_fe_lval"
 
 
-# Module scope so the fuzz-harness tests can import the vocab and the row builder rather than keeping
-# their own copies. A test that duplicates both compares its copies with each other and stays green
-# through any change to the real ones.
+# Module scope so the fuzz-harness tests can import the vocab and the row builder rather than keeping their own copies. A test that duplicates both compares its
+# copies with each other and stays green through any change to the real ones.
 TEXT_VOCAB = [
     "python",
     "rust",
@@ -52,9 +51,8 @@ TEXT_VOCAB = [
 def build_text_rows(rng, n: int, vocab=None) -> list:
     """``n`` rows of three space-joined tokens drawn from ``vocab``, vectorised.
 
-    The naive per-row loop builds n separate Python lists of 3 ints plus n ``" ".join`` calls; indexing a
-    str-array gives the same per-cell strings without ever allocating the idx-list, and ``map`` builds the
-    joined strings as a streaming iterator the list constructor materialises in one shot.
+    The naive per-row loop builds n separate Python lists of 3 ints plus n ``" ".join`` calls; indexing a str-array gives the same per-cell strings without ever
+    allocating the idx-list, and ``map`` builds the joined strings as a streaming iterator the list constructor materialises in one shot.
     """
     import numpy as np  # local, matching this module's deliberately deferred numpy import
 
@@ -66,9 +64,7 @@ def build_text_rows(rng, n: int, vocab=None) -> list:
 
 def _apply_weird(pool: list[str], kind: "str | None") -> list[str]:
     """Substitute or extend pool entries with pathological values per the ``weird_cat_content`` kind."""
-    # R3-5 weird_cat_content: substitute specific pool entries with
-    # pathological values that historically broke auto-detection, TF-IDF,
-    # or encoder dispatch.
+    # R3-5 weird_cat_content: substitute specific pool entries with pathological values that historically broke auto-detection, TF-IDF, or encoder dispatch.
     if not kind:
         return pool
     pool = list(pool)
@@ -81,8 +77,7 @@ def _apply_weird(pool: list[str], kind: "str | None") -> list[str]:
         pool.append("кат́")  # cyrillic + combining acute
         pool.append("\U0001f600\U0001f4ca")  # emoji pair
     elif kind == "null_like":
-        # strings that LOOK like nulls but are real string values.
-        # Pipeline bugs sometimes treat these as actual nulls.
+        # strings that LOOK like nulls but are real string values. Pipeline bugs sometimes treat these as actual nulls.
         pool.extend(["None", "NaN", "null", "NA"])
     return pool
 
@@ -104,8 +99,7 @@ def _build_cat_columns(combo: FuzzCombo, rng, n: int) -> tuple[dict, list[str]]:
     cat_cols: dict = {}
     cat_names: list[str] = []
     for i in range(combo.cat_feature_count):
-        # Wrap with modulo so cat_feature_count > len(cat_pools) cycles
-        # through the pool list rather than IndexError-ing.
+        # Wrap with modulo so cat_feature_count > len(cat_pools) cycles through the pool list rather than IndexError-ing.
         pool = _apply_weird(_CAT_POOLS[i % len(_CAT_POOLS)], combo.weird_cat_content)
         values = [pool[j % len(pool)] for j in range(n)]
         if combo.null_fraction_cats > 0:
@@ -122,10 +116,8 @@ def _target_regression(combo: FuzzCombo, rng, n: int, num_cols: dict):
 
     target = 2.0 * num_cols["num_0"] - 1.5 * num_cols["num_1"] + rng.standard_normal(n) * 0.3
     if combo._canonical_inject_point_mass():
-        # Zero-inflated / "no purchase" pattern: collapse ~30% of rows to
-        # a single point-mass value so the train split clears the
-        # gated_outlier auto-detection threshold (>=5% single-value
-        # share, see DEFAULTS_CHANGELOG.md's gated_outlier entry).
+        # Zero-inflated / "no purchase" pattern: collapse ~30% of rows to a single point-mass value so the train split clears the gated_outlier auto-detection threshold
+        # (>=5% single-value share, see DEFAULTS_CHANGELOG.md's gated_outlier entry).
         is_point_mass = rng.random(n) < 0.30
         target = np.where(is_point_mass, 0.0, target).astype("float32")
     return target, "target_reg"
@@ -135,29 +127,18 @@ def _target_multi_target_regression(combo: FuzzCombo, rng, n: int, num_cols: dic
     """K=2 continuous targets when every model natively handles them, else the 1-D regression target."""
     import numpy as np
 
-    # F-24 audit-pass-9 #8: K=2 independent continuous targets derived
-    # from disjoint informative features. Shape (N, K=2) float32 so the
-    # estimator's auto-detect at training/neural/base.py:548 takes the
-    # multi-target branch (num_classes=K head sharing trunk). Both
-    # targets carry distinct signal so the MSE-on-(N,K) loss is
+    # F-24 audit-pass-9 #8: K=2 independent continuous targets derived from disjoint informative features. Shape (N, K=2) float32 so the estimator's auto-detect at
+    # training/neural/base.py:548 takes the multi-target branch (num_classes=K head sharing trunk). Both targets carry distinct signal so the MSE-on-(N,K) loss is
     # well-defined and per-target metrics are meaningfully different.
     #
-    # iter633 fix: emit (N, K) ONLY when EVERY model in the combo
-    # natively handles a 2-D continuous target. The CANON_KEY at
-    # :2306-2313 collapses MTR-without-native-backend to "regression"
-    # for dedup but a mixed combo (one native + one non-native, e.g.
-    # mlp+linear or cb+lgb+xgb where lgb chokes) still crashes the
+    # iter633 fix: emit (N, K) ONLY when EVERY model in the combo natively handles a 2-D continuous target. The CANON_KEY at :2306-2313 collapses
+    # MTR-without-native-backend to "regression" for dedup but a mixed combo (one native + one non-native, e.g. mlp+linear or cb+lgb+xgb where lgb chokes) still
+    # crashes the
     # non-native model with ``Unknown label type: continuous-multioutput``.
-    # The "native" gate is restricted to ``cb`` (CatBoost MultiRMSE,
-    # configured by ``_ensure_cb_mtr_loss``) because the MLP F-24 (N,K)
-    # auto-detect path documented in
-    # docs/multi_target_regression_design.md hangs in
-    # torch.nn.utils.clip_grad on the smoke harness (observed
-    # 2026-05-31 on cb+mlp combo), and the xgb multi_output_tree
-    # dispatcher is opt-in. Whenever a non-cb-only combo is detected,
-    # downgrade the frame to 1-D regression so the canon's
-    # "equivalent to regression" promise holds at the data level
-    # instead of crashing or hanging at model.fit.
+    # The "native" gate is restricted to ``cb`` (CatBoost MultiRMSE, configured by ``_ensure_cb_mtr_loss``) because the MLP F-24 (N,K) auto-detect path documented in
+    # docs/multi_target_regression_design.md hangs in torch.nn.utils.clip_grad on the smoke harness (observed 2026-05-31 on cb+mlp combo), and the xgb
+    # multi_output_tree dispatcher is opt-in. Whenever a non-cb-only combo is detected, downgrade the frame to 1-D regression so the canon's "equivalent to
+    # regression" promise holds at the data level instead of crashing or hanging at model.fit.
     _NATIVE_MTR_MODELS = {"cb"}
     if all(m in _NATIVE_MTR_MODELS for m in combo.models):
         t0 = 2.0 * num_cols["num_0"] - 1.5 * num_cols["num_1"] + rng.standard_normal(n) * 0.3
@@ -173,9 +154,8 @@ def _target_binary(combo: FuzzCombo, rng, n: int, num_cols: dict):
     import numpy as np
 
     logits = num_cols["num_0"] - 0.5 * num_cols["num_1"] + rng.standard_normal(n) * 0.3
-    # Use the canonical imbalance value (clamped by n_rows via
-    # _canonical_imbalance) so we never generate a target whose split
-    # would reliably drop a class from val/test.
+    # Use the canonical imbalance value (clamped by n_rows via _canonical_imbalance) so we never generate a target whose split would reliably drop a class from
+    # val/test.
     imb = combo._canonical_imbalance()
     if imb == "rare_5pct":
         thresh = np.quantile(logits, 0.95)
@@ -201,9 +181,8 @@ def _target_multilabel(rng, n: int, num_cols: dict):
     """(N, 3) correlated binary label matrix with no all-zero rows."""
     import numpy as np
 
-    # K=3 binary labels with deliberate label correlation so chain ensemble
-    # has a chance to win. Post-generation guarantee: no all-zero rows
-    # (iterstrat / sklearn reject those silently).
+    # K=3 binary labels with deliberate label correlation so chain ensemble has a chance to win. Post-generation guarantee: no all-zero rows (iterstrat / sklearn
+    # reject those silently).
     k = 3
     logit0 = num_cols["num_0"] - 0.4 * num_cols["num_1"] + rng.standard_normal(n) * 0.4
     y0 = (logit0 > 0).astype("int8")
@@ -241,18 +220,15 @@ def _target_ltr(rng, n: int, num_cols: dict):
     """Graded relevance 0..3 target; also adds the ``qid`` group column to ``num_cols``."""
     import numpy as np
 
-    # Graded relevance 0..3 derived from the same informative features
-    # as regression, then bucketed. Synthetic queries with ~8 docs each
-    # — group_field 'qid' is added below for the ranker suite.
-    # Post-generation guarantee: every query has at least one positive
-    # (some library rankers warn or NDCG goes NaN otherwise).
+    # Graded relevance 0..3 derived from the same informative features as regression, then bucketed. Synthetic queries with ~8 docs each — group_field 'qid' is added
+    # below for the ranker suite.
+    # Post-generation guarantee: every query has at least one positive (some library rankers warn or NDCG goes NaN otherwise).
     score = 1.5 * num_cols["num_0"] - 0.7 * num_cols["num_1"] + rng.standard_normal(n) * 0.4
     # Quantile-cut to 4 levels (0..3) so frame has graded relevance.
     q = [np.quantile(score, i / 4) for i in range(1, 4)]
     target = np.digitize(score, q).astype("int32")
     qid = _ltr_qid(n)
-    # Guarantee at least one positive per query: for any query whose
-    # docs are all-zero, flip the highest-score doc to relevance 1.
+    # Guarantee at least one positive per query: for any query whose docs are all-zero, flip the highest-score doc to relevance 1.
     for q_id in np.unique(qid):
         mask = qid == q_id
         if (target[mask] == 0).all():
@@ -265,18 +241,14 @@ def _target_ltr(rng, n: int, num_cols: dict):
 
 def _build_target(combo: FuzzCombo, rng, n: int, num_cols: dict):
     """Dispatch on ``combo.target_type`` and return ``(target, target_col)``."""
-    # Target: derive from num_0 + num_1 with noise so models have signal.
-    # R3-2 multi_classification_{3,5}: discretise a continuous score into
-    # N bins by quantile so distribution is approximately balanced.
-    # R3-4 imbalance_ratio: on binary, shift threshold so minority class
-    # is 5%/1% of rows instead of ~50/50. Not applied to multi-class
-    # (implementation complexity not worth it — balanced multiclass is
-    # the useful axis to exercise).
+    # Target: derive from num_0 + num_1 with noise so models have signal. R3-2 multi_classification_{3,5}: discretise a continuous score into N bins by quantile so
+    # distribution is approximately balanced.
+    # R3-4 imbalance_ratio: on binary, shift threshold so minority class is 5%/1% of rows instead of ~50/50. Not applied to multi-class (implementation complexity not
+    # worth it — balanced multiclass is the useful axis to exercise).
     tt = combo.target_type
     if tt in ("regression", "quantile_regression"):
-        # Quantile regression (TargetTypes.QUANTILE_REGRESSION) rides the SAME 1-D continuous-target
-        # shape as plain regression -- only suite-side dispatch differs (fits K quantiles instead of
-        # the conditional mean). Reuses the regression target generator verbatim.
+        # Quantile regression (TargetTypes.QUANTILE_REGRESSION) rides the SAME 1-D continuous-target shape as plain regression -- only suite-side dispatch differs (fits K
+        # quantiles instead of the conditional mean). Reuses the regression target generator verbatim.
         return _target_regression(combo, rng, n, num_cols)
     if tt == "multi_target_regression":
         return _target_multi_target_regression(combo, rng, n, num_cols)
@@ -293,36 +265,22 @@ def _build_target(combo: FuzzCombo, rng, n: int, num_cols: dict):
 
 def _build_text_columns(combo: FuzzCombo, rng, n: int) -> dict[str, list]:
     """Text columns (only when CB will consume them); empty when the gate is closed."""
-    # Text columns: only emit when CB will actually consume them. Each
-    # "text" row is a 3-word sentence drawn from a shared vocabulary so
-    # CB's TF-IDF builds a non-empty dictionary (a single-word-per-row
-    # column above the cardinality threshold would otherwise degenerate).
-    # Use the canonical text count so combos that would crash CB's
-    # text-estimator on a small NaN-heavy fold never see a text column
-    # in the data — _canonical_text_col_count returns 0 in that window.
+    # Text columns: only emit when CB will actually consume them. Each "text" row is a 3-word sentence drawn from a shared vocabulary so CB's TF-IDF builds a
+    # non-empty dictionary (a single-word-per-row column above the cardinality threshold would otherwise degenerate). Use the canonical text count so combos that
+    # would crash CB's text-estimator on a small NaN-heavy fold never see a text column in the data — _canonical_text_col_count returns 0 in that window.
     _eff_text_col_count = combo._canonical_text_col_count()
-    # Text columns are only ROUTABLE when auto-detection runs: the suite
-    # classifies them as text_features (CB consumes them, every non-CB model
-    # excludes them via core/_misc_helpers.py:876 supports_text_features
-    # gate). With auto_detect_cats=False the text column is never classified
-    # nor excluded, so in a mixed combo (cb + hgb/lgb/xgb) the raw object
-    # column reaches the non-CB model's numeric pipeline and crashes with
-    # "could not convert string to float". Gate emission on auto_detect_cats
-    # so an unroutable text column is never produced. Surfaced by fuzz
-    # (2 cb+non-cb combos with auto-detect off).
+    # Text columns are only ROUTABLE when auto-detection runs: the suite classifies them as text_features (CB consumes them, every non-CB model excludes them via
+    # core/_misc_helpers.py:876 supports_text_features gate). With auto_detect_cats=False the text column is never classified nor excluded, so in a mixed combo (cb +
+    # hgb/lgb/xgb) the raw object column reaches the non-CB model's numeric pipeline and crashes with "could not convert string to float". Gate emission on
+    # auto_detect_cats so an unroutable text column is never produced. Surfaced by fuzz (2 cb+non-cb combos with auto-detect off).
     want_text = _eff_text_col_count > 0 and "cb" in combo.models and combo.auto_detect_cats
     text_vocab = TEXT_VOCAB
     text_cols: dict[str, list] = {}
     if want_text:
-        # Vectorised token-row build. The naive per-row loop builds n separate
-        # Python lists of 3 ints + n " ".join calls -> ~n * (3 * 28B int + 1 list
-        # header + 3 dict lookups) overhead, which OOMed on c0028 at n=200k under
-        # concurrent profiler memory pressure (iter536 MemoryError at the
-        # ``rows.append(" ".join(...))`` site). Numpy fancy-indexing into a
-        # str-array gives the same per-cell strings without ever allocating the
-        # Python-int idx-list, and the ``map(" ".join, words)`` builds the joined
-        # strings as a streaming iterator the list constructor materialises in
-        # one shot.
+        # Vectorised token-row build. The naive per-row loop builds n separate Python lists of 3 ints + n " ".join calls -> ~n * (3 * 28B int + 1 list header + 3 dict
+        # lookups) overhead, which OOMed on c0028 at n=200k under concurrent profiler memory pressure (iter536 MemoryError at the ``rows.append(" ".join(...))`` site).
+        # Numpy fancy-indexing into a str-array gives the same per-cell strings without ever allocating the Python-int idx-list, and the ``map(" ".join, words)`` builds
+        # the joined strings as a streaming iterator the list constructor materialises in one shot.
         for i in range(_eff_text_col_count):
             text_cols[f"text_{i}"] = build_text_rows(rng, n, text_vocab)
     return text_cols
@@ -332,26 +290,21 @@ def _xor_pair_columns(combo: FuzzCombo, n: int, target) -> dict:
     """``num_xor_a`` / ``num_xor_b`` columns whose XOR equals the binarised target, drawn from a separate seeded stream."""
     import numpy as np
 
-    # Draw two independent Bernoulli(0.5) cols from a separate stream so
-    # the per-combo seed produces a deterministic pair.
+    # Draw two independent Bernoulli(0.5) cols from a separate stream so the per-combo seed produces a deterministic pair.
     _xor_rng = np.random.default_rng(combo.seed + 7919)  # 7919 = 1000th prime
     xor_a = _xor_rng.integers(0, 2, size=n).astype("float32")
-    # Force XOR(xor_a, xor_b) ~ target where target is binarised. For
-    # non-binary targets, binarise via threshold at median so the
-    # synergy signal survives the y-discretisation MRMR runs.
+    # Force XOR(xor_a, xor_b) ~ target where target is binarised. For non-binary targets, binarise via threshold at median so the synergy signal survives the
+    # y-discretisation MRMR runs.
     if combo.target_type == "binary_classification":
         y_bin = target.astype("int32")
     elif combo.target_type == "multilabel_classification":
         # Use label-0 as the discriminating y for the XOR pair.
         y_bin = target[:, 0].astype("int32")
     elif combo.target_type == "multi_target_regression" and target.ndim == 2:
-        # iter633: native-MTR branch leaves target 2-D; XOR pair needs
-        # a 1-D y, use target-0 as the discriminating signal (mirrors
-        # the multilabel branch above).
+        # iter633: native-MTR branch leaves target 2-D; XOR pair needs a 1-D y, use target-0 as the discriminating signal (mirrors the multilabel branch above).
         y_bin = (target[:, 0] > np.median(target[:, 0])).astype("int32")
     else:
-        # Regression / multiclass / LTR / non-native MTR (1-D after
-        # iter633 downgrade): binarise around median.
+        # Regression / multiclass / LTR / non-native MTR (1-D after iter633 downgrade): binarise around median.
         y_bin = (target > np.median(target)).astype("int32")
     # xor_b = xor_a XOR y_bin => XOR(xor_a, xor_b) == y_bin.
     # Pure synergy: marginal MI(xor_a, y) ~ 0, MI(xor_b, y) ~ 0, but
@@ -364,10 +317,8 @@ def _label_leak_column(rng, n: int, target):
     """Feature equal to the first target dimension plus tiny noise."""
     import numpy as np
 
-    # 2-D targets (multilabel_classification, multi_target_regression,
-    # quantile_regression) can't be broadcast as a single feature; leak
-    # the first column / target only -- still catastrophic for a model
-    # that silently mis-uses the first target dimension.
+    # 2-D targets (multilabel_classification, multi_target_regression, quantile_regression) can't be broadcast as a single feature; leak the first column / target
+    # only -- still catastrophic for a model that silently mis-uses the first target dimension.
     _target_arr = np.asarray(target)
     if _target_arr.ndim >= 2:
         leak_src = _target_arr[:, 0]
@@ -380,38 +331,29 @@ def _inject_constant_columns(combo: FuzzCombo, n: int, num_cols: dict, extra_num
     """Add the degenerate / zero / rank-deficient / all-NaN numeric columns selected by the combo."""
     import numpy as np
 
-    # inject_degenerate_cols (#7): add one constant + one all-null numeric
-    # column that the ``remove_constant_columns`` flag should strip.
-    # The CB+multilabel canon at canonical_key was retired 2026-04-27
-    # (batch 2): the production fix landed in trainer / wrappers.py
-    # ensures num_const / num_null aren't mis-promoted to cat_features.
+    # inject_degenerate_cols (#7): add one constant + one all-null numeric column that the ``remove_constant_columns`` flag should strip. The CB+multilabel canon at
+    # canonical_key was retired 2026-04-27 (batch 2): the production fix landed in trainer / wrappers.py ensures num_const / num_null aren't mis-promoted to
+    # cat_features.
     if combo.inject_degenerate_cols:
         extra_num_cols["num_const"] = np.full(n, 7.5, dtype="float32")
         extra_num_cols["num_null"] = np.full(n, np.nan, dtype="float32")
-    # inject_zero_col (#40): add an all-zero numeric column as an
-    # uninformative feature. Triggers the per-model "constant feature"
-    # handling in CB/XGB/LGB/HGB — not supposed to break anything.
+    # inject_zero_col (#40): add an all-zero numeric column as an uninformative feature. Triggers the per-model "constant feature" handling in CB/XGB/LGB/HGB — not
+    # supposed to break anything.
     if combo.inject_zero_col:
         extra_num_cols["num_zero"] = np.zeros(n, dtype="float32")
-    # Fix G — adversarial columns.
-    # inject_rank_deficient: a colinear pair (num_dep = 2 * num_0).
-    # Should NOT crash linear models or destabilise GBDTs — this is a
+    # Fix G — adversarial columns. inject_rank_deficient: a colinear pair (num_dep = 2 * num_0). Should NOT crash linear models or destabilise GBDTs — this is a
     # correctness guard, not a performance ask.
     if combo.inject_rank_deficient:
         extra_num_cols["num_dep"] = (2.0 * num_cols["num_0"]).astype("float32")
-    # inject_all_nan_col: a column that is 100% NaN. Separate from
-    # inject_degenerate_cols (which covers const + null together) so
-    # combos can toggle it independently.
+    # inject_all_nan_col: a column that is 100% NaN. Separate from inject_degenerate_cols (which covers const + null together) so combos can toggle it independently.
     if combo.inject_all_nan_col:
         extra_num_cols["num_all_nan"] = np.full(n, np.nan, dtype="float32")
 
 
 def _apply_test_drift(combo: FuzzCombo, n: int, num_cols: dict, cat_cols: dict) -> None:
     """Perturb the last 15% of rows in place so test/val slices see a distribution mismatch."""
-    # R3-1 inject_test_drift: perturb the last 15% of rows so test/val
-    # slices see a distribution mismatch. Real prod bug surface (unseen
-    # categories, out-of-range values, feature shift) — catches pipelines
-    # that memoise train stats without guarding against unseen state.
+    # R3-1 inject_test_drift: perturb the last 15% of rows so test/val slices see a distribution mismatch. Real prod bug surface (unseen categories, out-of-range
+    # values, feature shift) — catches pipelines that memoise train stats without guarding against unseen state.
     if not (combo.inject_test_drift and n >= 20):
         return
     tail = max(3, int(n * 0.15))
@@ -423,9 +365,8 @@ def _apply_test_drift(combo: FuzzCombo, n: int, num_cols: dict, cat_cols: dict) 
         # shift num_0 by +5 sigma (covariate shift)
         num_cols["num_0"][tail_slice] = num_cols["num_0"][tail_slice] + 5.0
     elif combo.inject_test_drift == "unseen_category" and combo.cat_feature_count > 0:
-        # overwrite the FIRST cat column's tail values with a string
-        # that didn't exist in the training portion.
-        # (cat_cols[f"cat_0"] is already populated; mutate in place.)
+        # overwrite the FIRST cat column's tail values with a string that didn't exist in the training portion. (cat_cols[f"cat_0"] is already populated; mutate in
+        # place.)
         cat_cols["cat_0"] = list(cat_cols["cat_0"])
         unseen = "ZZZ_UNSEEN"
         for j in range(n - tail, n):
@@ -473,33 +414,22 @@ def _build_extra_num_columns(combo: FuzzCombo, rng, n: int, num_cols: dict, cat_
     """Data-axis injections: returns the extra numeric columns, mutating ``num_cols`` / ``cat_cols`` in place for drift and inf/nan."""
     import numpy as np
 
-    # Data-axis injections (2026-04-24 combo extension).
-    # inject_inf_nan: drop np.inf/-np.inf/np.nan into num_0's first 3 rows
+    # Data-axis injections (2026-04-24 combo extension). inject_inf_nan: drop np.inf/-np.inf/np.nan into num_0's first 3 rows
     if combo.inject_inf_nan and n >= 3:
         num_cols["num_0"][0] = np.inf
         num_cols["num_0"][1] = -np.inf
         num_cols["num_0"][2] = np.nan
     extra_num_cols: dict = {}
     _inject_constant_columns(combo, n, num_cols, extra_num_cols)
-    # 2026-05-31 audit-pass-8 #10: XOR-synergy pair injection. Two binary
-    # cols whose XOR predicts y at high MI but whose individual MI with y
-    # is ~0 -- the canonical hard case for greedy MRMR. The new fleuret-
-    # mode conditional-MI gate at evaluation.py:596 (_force_cond branch)
-    # is what surfaces these survivors in mrmr_gains_. Gate at the canon
-    # layer collapses this back to False outside (use_mrmr_fs AND
-    # interactions_max_order >= 2) so dedup absorbs phantom variation.
-    # The synergy is derived from the target so the conditional-MI test
-    # at high n surfaces it -- pre-fix this pair was dropped silently by
-    # the absolute-floor branch.
+    # 2026-05-31 audit-pass-8 #10: XOR-synergy pair injection. Two binary cols whose XOR predicts y at high MI but whose individual MI with y is ~0 -- the canonical
+    # hard case for greedy MRMR. The new fleuret-mode conditional-MI gate at evaluation.py:596 (_force_cond branch) is what surfaces these survivors in mrmr_gains_.
+    # Gate at the canon layer collapses this back to False outside (use_mrmr_fs AND interactions_max_order >= 2) so dedup absorbs phantom variation. The synergy is
+    # derived from the target so the conditional-MI test at high n surfaces it -- pre-fix this pair was dropped silently by the absolute-floor branch.
     if combo.inject_xor_synergy_pair_cfg:
         extra_num_cols.update(_xor_pair_columns(combo, n, target))
-    # inject_label_leak: a feature exactly equal to target + tiny noise.
-    # A correctly-functioning suite trains on this happily; the val
-    # metric must land near-perfect. Deliberately NOT asserted here —
-    # the adversarial axis catches pipeline corruption that SILENTLY
-    # suppresses the leak (e.g. label-column reordering, caller-frame
-    # mutation); any crash is the real bug we're probing for.
-    # For multilabel (target is (N, K)): leak label 0 specifically.
+    # inject_label_leak: a feature exactly equal to target + tiny noise. A correctly-functioning suite trains on this happily; the val metric must land near-perfect.
+    # Deliberately NOT asserted here — the adversarial axis catches pipeline corruption that SILENTLY suppresses the leak (e.g. label-column reordering, caller-frame
+    # mutation); any crash is the real bug we're probing for. For multilabel (target is (N, K)): leak label 0 specifically.
     if combo.inject_label_leak:
         extra_num_cols["num_leak"] = _label_leak_column(rng, n, target)
     _apply_test_drift(combo, n, num_cols, cat_cols)
@@ -544,25 +474,16 @@ def _build_pandas_frame(combo: FuzzCombo, n: int, parts: dict, target, target_co
     for name, values in parts["cat_cols"].items():
         data[name] = pd.Categorical(values)
     for name, values in parts["text_cols"].items():
-        # pandas object dtype with n_unique > threshold triggers text
-        # auto-promotion inside ``_auto_detect_feature_types``.
+        # pandas object dtype with n_unique > threshold triggers text auto-promotion inside ``_auto_detect_feature_types``.
         data[name] = pd.array(values, dtype="string")
-    # with_datetime_col (#11): add a pandas datetime64 column.
-    # 2026-05-31 audit-pass-8 #9: when the zero-weight-batch axis is on,
-    # force a ts column AND splat the last 20% of rows to a far-past
-    # timestamp (year 1900) so recency-weight schemes collapse that
-    # contiguous block to ~0 weights.
+    # with_datetime_col (#11): add a pandas datetime64 column. 2026-05-31 audit-pass-8 #9: when the zero-weight-batch axis is on, force a ts column AND splat the last
+    # 20% of rows to a far-past timestamp (year 1900) so recency-weight schemes collapse that contiguous block to ~0 weights.
     if combo.with_datetime_col or inject_zero_wb:
         data["ts"] = _pandas_ts_column(n, inject_zero_wb, ts_epoch_unit(combo))
-    # Multilabel target: 2-D (N, K) stored as an object column of list cells.
-    # SimpleFeaturesAndTargetsExtractor unpacks back to (N, K) ndarray at
-    # consumption time.
-    # F-24 audit-pass-9 #8: (N, K) continuous MTR targets are stored the same way (a
-    # single object column of list cells), and the estimator branch at training/neural/base.py:548
-    # auto-detects (N, K>=2) shape and routes through the multi-target regression head.
-    # iter633: only when every model in combo natively handles 2-D
-    # MTR (see :6788 branch); non-native combos receive a 1-D
-    # target so ``target.ndim == 2`` selects the native path.
+    # Multilabel target: 2-D (N, K) stored as an object column of list cells. SimpleFeaturesAndTargetsExtractor unpacks back to (N, K) ndarray at consumption time.
+    # F-24 audit-pass-9 #8: (N, K) continuous MTR targets are stored the same way (a single object column of list cells), and the estimator branch at
+    # training/neural/base.py:548 auto-detects (N, K>=2) shape and routes through the multi-target regression head. iter633: only when every model in combo natively
+    # handles 2-D MTR (see :6788 branch); non-native combos receive a 1-D target so ``target.ndim == 2`` selects the native path.
     if combo.target_type == "multilabel_classification" or _is_2d_mtr(combo, target):
         data[target_col] = pd.array([row.tolist() for row in target], dtype=object)
     else:
@@ -608,9 +529,8 @@ def _build_polars_frame(combo: FuzzCombo, rng, n: int, parts: dict, target, targ
     for name, values in parts["cat_cols"].items():
         data_pl[name] = _polars_cat_series(values, build_input_type)
     for name, values in parts["text_cols"].items():
-        # Text columns are always pl.Utf8 — the auto-detector routes them
-        # to text_features via cardinality threshold (hundreds of unique
-        # 3-word sentences on 300+ rows) regardless of combo.input_type.
+        # Text columns are always pl.Utf8 — the auto-detector routes them to text_features via cardinality threshold (hundreds of unique 3-word sentences on 300+ rows)
+        # regardless of combo.input_type.
         data_pl[name] = pl.Series(values, dtype=pl.Utf8)
     if want_embedding:
         emb_dim = 4
@@ -620,25 +540,19 @@ def _build_polars_frame(combo: FuzzCombo, rng, n: int, parts: dict, target, targ
                 [vecs[j].tolist() for j in range(n)],
                 dtype=pl.List(pl.Float32),
             )
-    # with_datetime_col (#11): polars datetime64 column.
-    # 2026-05-31 audit-pass-8 #9: when the zero-weight-batch axis is on,
-    # force a ts column AND splat the last 20% of rows to a far-past
-    # timestamp (year 1900) so recency-weight schemes collapse that
-    # contiguous block to ~0 weights.
+    # with_datetime_col (#11): polars datetime64 column. 2026-05-31 audit-pass-8 #9: when the zero-weight-batch axis is on, force a ts column AND splat the last 20%
+    # of rows to a far-past timestamp (year 1900) so recency-weight schemes collapse that contiguous block to ~0 weights.
     if combo.with_datetime_col or inject_zero_wb:
         data_pl["ts"] = _polars_ts_series(n, inject_zero_wb, ts_epoch_unit(combo))
-    # Multilabel target: 2-D (N, K) stored as pl.List(pl.Int8) column.
-    # SimpleFeaturesAndTargetsExtractor unpacks back to (N, K) ndarray.
+    # Multilabel target: 2-D (N, K) stored as pl.List(pl.Int8) column. SimpleFeaturesAndTargetsExtractor unpacks back to (N, K) ndarray.
     if combo.target_type == "multilabel_classification":
         data_pl[target_col] = pl.Series(
             [row.tolist() for row in target],
             dtype=pl.List(pl.Int8),
         )
     elif _is_2d_mtr(combo, target):
-        # F-24 audit-pass-9 #8: (N, K) continuous targets stored as a
-        # pl.List(pl.Float32) column (mirrors multilabel polars wiring).
-        # iter633: only when every model in combo natively handles 2-D MTR;
-        # non-native combos receive a 1-D target so the else-branch runs.
+        # F-24 audit-pass-9 #8: (N, K) continuous targets stored as a pl.List(pl.Float32) column (mirrors multilabel polars wiring). iter633: only when every model in
+        # combo natively handles 2-D MTR; non-native combos receive a 1-D target so the else-branch runs.
         data_pl[target_col] = pl.Series(
             [row.tolist() for row in target],
             dtype=pl.List(pl.Float32),
@@ -653,17 +567,11 @@ def build_frame_for_combo(combo: FuzzCombo):
 
     Returns (df, target_col_name, cat_feature_names: list[str]).
 
-    Text columns (``combo.text_col_count > 0``) are only emitted when
-    ``"cb"`` is in ``combo.models`` — CatBoost is the only strategy that
-    consumes ``text_features`` (see ``strategies.py``
-    ``supports_text_features=True`` for CB; every other model either
-    drops them via ``core.py:486-496`` or never looks at them). Same
-    gate for embedding columns (``pl.List(pl.Float32)``). We still
-    emit them SOMETIMES (not always) because the CB×text_features and
-    CB×embeddings paths have their own TF-IDF / feature-dispatch
-    edge cases that the earlier fuzz runs never exercised — pin them
-    behind the "cb present" gate so a CB-less combo doesn't spuriously
-    fail for a reason unrelated to what's being sampled.
+    Text columns (``combo.text_col_count > 0``) are only emitted when ``"cb"`` is in ``combo.models`` — CatBoost is the only strategy that consumes
+    ``text_features`` (see ``strategies.py`` ``supports_text_features=True`` for CB; every other model either drops them via ``core.py:486-496`` or never looks at
+    them). Same gate for embedding columns (``pl.List(pl.Float32)``). We still emit them SOMETIMES (not always) because the CB×text_features and CB×embeddings paths
+    have their own TF-IDF / feature-dispatch edge cases that the earlier fuzz runs never exercised — pin them behind the "cb present" gate so a CB-less combo
+    doesn't spuriously fail for a reason unrelated to what's being sampled.
     """
     import numpy as np
 
@@ -675,26 +583,17 @@ def build_frame_for_combo(combo: FuzzCombo):
     target, target_col = _build_target(combo, rng, n, num_cols)
     text_cols = _build_text_columns(combo, rng, n)
 
-    # Embedding columns: only Polars inputs support detection via
-    # ``pl.List(pl.Float32)``; pandas has no robust native analog the
-    # auto-detector recognises — skip for pandas to avoid spurious
-    # xfails unrelated to the axis under test.
+    # Embedding columns: only Polars inputs support detection via ``pl.List(pl.Float32)``; pandas has no robust native analog the auto-detector recognises — skip for
+    # pandas to avoid spurious xfails unrelated to the axis under test.
     want_embedding = combo.embedding_col_count > 0 and "cb" in combo.models and combo.input_type != "pandas"
 
     extra_num_cols = _build_extra_num_columns(combo, rng, n, num_cols, cat_cols, target)
-    # 2026-05-31 audit-pass-8 #9: zero-weight-batch injection. Inserts a
-    # contiguous block of far-past timestamps for the last 20% of rows so
-    # the recency-weight builder (FTE._build_sample_weights when
-    # ``weight_schemas`` includes "recency") produces ~0 weights for that
-    # block -- at least one MLP training batch then sees
-    # weight_sum < 1e-12 and the once-per-fit WARN at
-    # _flat_torch_module.py:233-256 fires. Gate at the canon layer
-    # collapses this back to False outside ('mlp' in models AND
-    # weight_schemas != ("uniform",)) so non-recency / non-MLP combos
-    # don't accumulate phantom variation. The injection unconditionally
-    # adds a ``ts`` column when active so the recency builder has
-    # something to consume (existing ``with_datetime_col`` axis is
-    # orthogonal and may also emit ``ts`` -- the active branch wins).
+    # 2026-05-31 audit-pass-8 #9: zero-weight-batch injection. Inserts a contiguous block of far-past timestamps for the last 20% of rows so the recency-weight
+    # builder (FTE._build_sample_weights when ``weight_schemas`` includes "recency") produces ~0 weights for that block -- at least one MLP training batch then sees
+    # weight_sum < 1e-12 and the once-per-fit WARN at _flat_torch_module.py:233-256 fires. Gate at the canon layer collapses this back to False outside ('mlp' in
+    # models AND weight_schemas != ("uniform",)) so non-recency / non-MLP combos don't accumulate phantom variation. The injection unconditionally adds a ``ts``
+    # column when active so the recency builder has something to consume (existing ``with_datetime_col`` axis is orthogonal and may also emit ``ts`` -- the active
+    # branch wins).
     _inject_zero_wb = zero_weight_batch_injected(combo)
     # Unique row key for TrainingSplitConfig.id_column, emitted only when the combo's split recipe keys on it (otherwise it would just be a
     # monotone index feature nobody asked for).
@@ -702,10 +601,8 @@ def build_frame_for_combo(combo: FuzzCombo):
     if _row_id_col is not None:
         extra_num_cols[_row_id_col] = np.arange(n, dtype="int64")
 
-    # 2026-05-12 Wave 30: when no model in the combo supports polars
-    # natively (CB/XGB/HGB), build a pandas frame regardless of the
-    # axis-sampled input_type. CatBoostEncoder and other sklearn-native
-    # transformers reject polars DataFrames with ``ValueError: Unexpected
+    # 2026-05-12 Wave 30: when no model in the combo supports polars natively (CB/XGB/HGB), build a pandas frame regardless of the axis-sampled input_type.
+    # CatBoostEncoder and other sklearn-native transformers reject polars DataFrames with ``ValueError: Unexpected
     # input type: <class 'polars...'>``. Canonicalised in canonical_key
     # so dedup collapses these combos correctly.
     _any_polars_native = any(m in combo.models for m in ("cb", "xgb", "hgb", "mlp", "lstm", "gru", "transformer"))
@@ -720,29 +617,17 @@ def build_frame_for_combo(combo: FuzzCombo):
 
 # 2026-05-31 audit-pass-8 #6 verification-probe TODO.
 #
-# Architectural default-flip dc9723ea (2026-05-30): binary classification on
-# PytorchLightningClassifier now silently uses the 1-output sigmoid + BCE
-# head whenever ``len(self.classes_) == 2`` (training/neural/base.py:438-443).
-# There is no opt-in flag and no back-compat shim.
+# Architectural default-flip dc9723ea (2026-05-30): binary classification on PytorchLightningClassifier now silently uses the 1-output sigmoid + BCE head whenever
+# ``len(self.classes_) == 2`` (training/neural/base.py:438-443). There is no opt-in flag and no back-compat shim.
 #
-# Today no convenient builder-side hook exists to assert
-# ``model._binary_sigmoid_head is True`` after fit -- the fuzz harness does
-# not retain the fitted MLP estimator objects in the path that test_iter613
-# exercises (the suite builds them inside _phase_train_one_target and
-# discards once preds + metrics are stamped). Verification therefore stays
-# a TODO until either (a) the suite exposes a per-model fit-hook the fuzz
-# harness can opt into, or (b) a dedicated sensor in
-# tests/training/test_fuzz_regression_sensors.py spins up a single binary
-# MLP fit and inspects ``estimator._binary_sigmoid_head`` directly.
+# Today no convenient builder-side hook exists to assert ``model._binary_sigmoid_head is True`` after fit -- the fuzz harness does not retain the fitted MLP
+# estimator objects in the path that test_iter613 exercises (the suite builds them inside _phase_train_one_target and discards once preds + metrics are stamped).
+# Verification therefore stays a TODO until either (a) the suite exposes a per-model fit-hook the fuzz harness can opt into, or (b) a dedicated sensor in
+# tests/training/test_fuzz_regression_sensors.py spins up a single binary MLP fit and inspects ``estimator._binary_sigmoid_head`` directly.
 #
-# Failure mode being guarded against: a downstream wrapper (calibration
-# wrapper, multilabel adapter, recurrent estimator subclass) silently
-# overrides the gate to ``False`` and reverts to the legacy 2-output
-# softmax head -- pickled-model state-dict incompatibility + (N, 2)
-# prediction-shape regressions follow without any other warning.
+# Failure mode being guarded against: a downstream wrapper (calibration wrapper, multilabel adapter, recurrent estimator subclass) silently overrides the gate to
+# ``False`` and reverts to the legacy 2-output softmax head -- pickled-model state-dict incompatibility + (N, 2) prediction-shape regressions follow without any
+# other warning.
 #
-# Until then the gate is exercised indirectly: every binary-classification
-# fuzz combo flows through the new branch and a regression at
-# training/neural/base.py:438-443 surfaces as either a shape mismatch
-# downstream (predict_proba returns (N, 1) instead of (N, 2)) or a loss
-# mismatch (CE vs BCE).
+# Until then the gate is exercised indirectly: every binary-classification fuzz combo flows through the new branch and a regression at
+# training/neural/base.py:438-443 surfaces as either a shape mismatch downstream (predict_proba returns (N, 1) instead of (N, 2)) or a loss mismatch (CE vs BCE).

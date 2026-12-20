@@ -75,11 +75,10 @@ class TestWideDataGuardFires:
         assert sel.n_repeats == 5
 
     def test_wide_frame_yields_multipoint_curve_and_narrow_support(self):
-        # The pre-fix failure mode: perm-FI's O(p*n_repeats) per-fold cost let only 2-3 N be explored before the
-        # budget ran out -> curve degenerated -> support ~= all features. With the fallback to fast native importance,
-        # the MBH explores a real multi-point grid in the SAME refit budget and the parsimonious rule lands below p.
-        # roc_auc scorer + clear signal so the model beats the dummy at N=0 (otherwise the early "dummy-beats-first"
-        # stop fires at iter 1 -- a synthetic-data artifact unrelated to the perm-FI cost bug).
+        # The pre-fix failure mode: perm-FI's O(p*n_repeats) per-fold cost let only 2-3 N be explored before the budget ran out -> curve degenerated -> support ~= all
+        # features. With the fallback to fast native importance, the MBH explores a real multi-point grid in the SAME refit budget and the parsimonious rule lands below
+        # p. roc_auc scorer + clear signal so the model beats the dummy at N=0 (otherwise the early "dummy-beats-first" stop fires at iter 1 -- a synthetic-data artifact
+        # unrelated to the perm-FI cost bug).
         """Wide frame yields multipoint curve and narrow support."""
         Xdf, y = _wide_frame(n_samples=600, n_features=60, n_informative=10)
         sel = RFECV(

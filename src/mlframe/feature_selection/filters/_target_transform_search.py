@@ -17,6 +17,7 @@ import dataclasses
 from typing import Callable, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit, prange
 
 __all__ = ["TargetTransform", "default_transforms", "propose_target_transforms", "gate_target_transform", "search_target_transform", "GateResult"]
@@ -167,7 +168,7 @@ def propose_target_transforms(X: np.ndarray, y: np.ndarray, transforms: Optional
         if t.needs_positive and not positive:
             continue
         z = t.forward(y)
-        if not np.isfinite(z).all():
+        if not all_finite(z):
             continue
         kept.append((t.name, _equal_width_codes(z, n_bins)))
     if not kept or X.shape[0] == 0:
@@ -222,7 +223,7 @@ def gate_target_transform(
     for fit_idx, eval_idx in (halves, halves[::-1]):
         lo, hi = float(y[fit_idx].min()), float(y[fit_idx].max())
         z_t = transform.forward(y[fit_idx])
-        if not np.isfinite(z_t).all():
+        if not all_finite(z_t):
             return GateResult(transform.name, 0.0, 0.0, False)
         loss_t = _ridge_loss(X[fit_idx], z_t, X[eval_idx], y[eval_idx], transform, lo, hi, alpha)
         loss_i = _ridge_loss(X[fit_idx], ident.forward(y[fit_idx]), X[eval_idx], y[eval_idx], ident, lo, hi, alpha)

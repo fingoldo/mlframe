@@ -18,14 +18,14 @@ from __future__ import annotations
 from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_usability_signal import _crit_np_dtype
 
 
 def trivial_pair_features(x_a: np.ndarray, x_b: np.ndarray) -> dict:
     """Return a dict of trivial pair-feature transforms.
 
-    All produce 1-D arrays the same length as ``x_a``. NaN/inf cells are masked by the consuming code; here we emit raw values plus a
-    ratio with epsilon for safety.
+    All produce 1-D arrays the same length as ``x_a``. NaN/inf cells are masked by the consuming code; here we emit raw values plus a ratio with epsilon for safety.
     """
     x_a = np.asarray(x_a, dtype=_crit_np_dtype())
     x_b = np.asarray(x_b, dtype=_crit_np_dtype())
@@ -61,7 +61,7 @@ def _mi_1d(
     random_state: int = 42,
 ) -> float:
     """1-D MI(x, y) using the configured estimator (fast plug-in or slower KSG; ``random_state`` seeds the KSG jitter)."""
-    if not np.all(np.isfinite(x)):
+    if not all_finite(x):
         return 0.0
     if mi_estimator == "plugin":
         # Lazy-import to avoid circular dep.
@@ -95,19 +95,16 @@ def score_trivial_baselines(
 
     The dict's iteration order is the rank order, so ``next(iter(scores))`` is the winner.
 
-    2026-05-18 PERFORMANCE: previously called ``_mi_1d`` 12x serially (~25ms each = 300ms total on n=200k).
-    Now batches all 12 trivial features into a single
-    ``_plugin_mi_classif_batch_njit`` / ``_plugin_mi_regression_batch_njit``
-    call which parallelises over columns via ``@njit(parallel=True)``.
-    Measured ~12x speedup on this hot path (cProfile 2026-05-18 showed
-    best_trivial_pair was 25% of polynom-FE wall time).
+    2026-05-18 PERFORMANCE: previously called ``_mi_1d`` 12x serially (~25ms each = 300ms total on n=200k). Now batches all 12 trivial features into a single
+    ``_plugin_mi_classif_batch_njit`` / ``_plugin_mi_regression_batch_njit`` call which parallelises over columns via ``@njit(parallel=True)``. Measured ~12x
+    speedup on this hot path (cProfile 2026-05-18 showed best_trivial_pair was 25% of polynom-FE wall time).
     """
     feats = trivial_pair_features(x_a, x_b)
     # Filter finite-only features ONCE; stack into (n, k) for batch MI.
     valid_names = []
     valid_cols = []
     for name, f in feats.items():
-        if np.all(np.isfinite(f)):
+        if all_finite(f):
             valid_names.append(name)
             valid_cols.append(f)
     if not valid_cols:
@@ -138,8 +135,7 @@ def score_trivial_baselines(
                 mi_estimator=mi_estimator, plugin_n_bins=plugin_n_bins,
                 n_neighbors=n_neighbors, random_state=random_state,
             )
-    # Secondary key on name; tied MIs no longer make
-    # next(iter(...)) winner depend on dict insertion order.
+    # Secondary key on name; tied MIs no longer make next(iter(...)) winner depend on dict insertion order.
     return dict(sorted(scores.items(), key=lambda kv: (-kv[1], kv[0])))
 
 
@@ -159,8 +155,7 @@ def auto_unary_transforms(x: np.ndarray, y: np.ndarray, *,
     """
     eps = 1e-9
     x = np.asarray(x, dtype=_crit_np_dtype())
-    # x*x*x over x**3 avoids np.power dispatch (~3x; same antipattern
-    # as iter138 fixes). x**2 stays (numpy special-cases it via np.square).
+    # x*x*x over x**3 avoids np.power dispatch (~3x; same antipattern as iter138 fixes). x**2 stays (numpy special-cases it via np.square).
     transforms = {
         "identity": x,
         "log_abs": np.log(np.abs(x) + eps),
@@ -173,10 +168,9 @@ def auto_unary_transforms(x: np.ndarray, y: np.ndarray, *,
     base = _mi_1d(x, y, discrete_target=discrete_target, mi_estimator=mi_estimator, plugin_n_bins=plugin_n_bins, n_neighbors=n_neighbors, random_state=random_state)
     out = {}
     for name, arr in transforms.items():
-        if not np.all(np.isfinite(arr)):
+        if not all_finite(arr):
             continue
-        # "identity" is the literal same input already scored as ``base`` above - reuse it
-        # instead of recomputing an identical _mi_1d call.
+        # "identity" is the literal same input already scored as ``base`` above - reuse it instead of recomputing an identical _mi_1d call.
         mi = base if name == "identity" else _mi_1d(arr, y, discrete_target=discrete_target, mi_estimator=mi_estimator, plugin_n_bins=plugin_n_bins, n_neighbors=n_neighbors, random_state=random_state)
         if name == "identity" or mi >= base * min_uplift:
             out[name] = (arr, float(mi))
@@ -219,11 +213,10 @@ def score_triplet_baselines(
     feats = triplet_pair_features(x_a, x_b, x_c)
     scores = {}
     for name, f in feats.items():
-        if not np.all(np.isfinite(f)):
+        if not all_finite(f):
             continue
         scores[name] = _mi_1d(f, y, discrete_target=discrete_target, mi_estimator=mi_estimator, plugin_n_bins=plugin_n_bins, n_neighbors=n_neighbors, random_state=random_state)
-    # Secondary key on name; tied MIs no longer make
-    # next(iter(...)) winner depend on dict insertion order.
+    # Secondary key on name; tied MIs no longer make next(iter(...)) winner depend on dict insertion order.
     return dict(sorted(scores.items(), key=lambda kv: (-kv[1], kv[0])))
 
 
@@ -237,8 +230,7 @@ def best_trivial_pair(
 ) -> tuple | None:
     """Return ``(name, feature_array, mi_value)`` for the best trivial pair feature. ``None`` if all trivial features are non-finite.
 
-    2026-05-18 PERFORMANCE: shares the same batch MI path as
-    ``score_trivial_baselines`` (parallel over columns via numba).
+    2026-05-18 PERFORMANCE: shares the same batch MI path as ``score_trivial_baselines`` (parallel over columns via numba).
     Pre-fix: 12 serial single-MI calls = 300ms on n=200k. Post-fix:
     1 batched call ~ 30ms (~10x speedup on this hot path).
     """
@@ -246,7 +238,7 @@ def best_trivial_pair(
     valid_names = []
     valid_cols = []
     for name, f in feats.items():
-        if np.all(np.isfinite(f)):
+        if all_finite(f):
             valid_names.append(name)
             valid_cols.append(f)
     if not valid_cols:
@@ -266,17 +258,14 @@ def best_trivial_pair(
             # Intentional float64: njit kernel operand contract (f64 signature)
             y_njit = np.asarray(y, dtype=np.float64)
             mi_arr = _plugin_mi_regression_batch_njit(X_batch, y_njit, plugin_n_bins)
-        # MI batch kernel may return NaN for degenerate
-        # features. Pre-fix np.argmax picks the NaN's index -> wrong "best
-        # baseline" + bogus float(mi_arr[best_idx]) feeds downstream MI gate.
+        # MI batch kernel may return NaN for degenerate features. Pre-fix np.argmax picks the NaN's index -> wrong "best baseline" + bogus float(mi_arr[best_idx]) feeds
+        # downstream MI gate.
         _finite_mask = np.isfinite(mi_arr)
         if not _finite_mask.any():
-            # All-NaN: no valid baseline - caller treats None as
-            # "no baseline beat the gate" which is the correct semantic.
+            # All-NaN: no valid baseline - caller treats None as "no baseline beat the gate" which is the correct semantic.
             return None
-        # Among the finite maxima, the lexicographically smallest NAME: plug-in MI is quantised, so exact ties are real,
-        # and np.argmax's lowest-index rule let the enumeration order of the candidate pool decide which baseline an
-        # engineered candidate had to beat.
+        # Among the finite maxima, the lexicographically smallest NAME: plug-in MI is quantised, so exact ties are real, and np.argmax's lowest-index rule let the
+        # enumeration order of the candidate pool decide which baseline an engineered candidate had to beat.
         _max = float(np.max(mi_arr[_finite_mask]))
         _tied = [int(i) for i in np.flatnonzero(_finite_mask & (mi_arr == _max))]
         best_idx = min(_tied, key=lambda i: str(valid_names[i]))

@@ -15,23 +15,15 @@ logger = logging.getLogger(__name__)
 class _LagPredictDeployableModel:
     """Wraps the ``lag_predict`` dummy baseline as a deployable model.
 
-    Observed in prod: lag_predict beat every trained component
-    on TEST RMSE (11.58 vs ensemble's 12.73). The dummy was visible in
-    the dummy-baselines table but invisible to CT_ENSEMBLE's component
-    pool -- final delivery used the worse stacker output. This wrapper
-    presents lag_predict via the same ``predict(X) -> ndarray`` shape
-    every other CT_ENSEMBLE component exposes, so the existing
-    honest-OOF gate naturally selects it when it dominates.
+    Observed in prod: lag_predict beat every trained component on TEST RMSE (11.58 vs ensemble's 12.73). The dummy was visible in the dummy-baselines table but
+    invisible to CT_ENSEMBLE's component pool -- final delivery used the worse stacker output. This wrapper presents lag_predict via the same ``predict(X) ->
+    ndarray`` shape every other CT_ENSEMBLE component exposes, so the existing honest-OOF gate naturally selects it when it dominates.
 
-    Prediction rule: ``y_hat[i] = X[lag_column].iloc[i]`` -- zero
-    trainable parameters, returns the lag-target value verbatim per
-    row. Inference cost is one column access; never extrapolates.
+    Prediction rule: ``y_hat[i] = X[lag_column].iloc[i]`` -- zero trainable parameters, returns the lag-target value verbatim per row. Inference cost is one column
+    access; never extrapolates.
 
-    Implements ``get_params``/``set_params``/``fit`` so ``sklearn.clone``
-    accepts it during honest-OOF refit (CompositeCrossTargetEnsemble path,
-    clone failed -> component dropped -> NNLS
-    weights missed lag_predict and ensemble landed at RMSE 13.30 vs
-    lag_predict's 11.58 floor).
+    Implements ``get_params``/``set_params``/``fit`` so ``sklearn.clone`` accepts it during honest-OOF refit (CompositeCrossTargetEnsemble path, clone failed ->
+    component dropped -> NNLS weights missed lag_predict and ensemble landed at RMSE 13.30 vs lag_predict's 11.58 floor).
     """
 
     def __init__(self, lag_column: str) -> None:

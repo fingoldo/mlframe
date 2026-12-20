@@ -1,12 +1,10 @@
 """biz_value test for the iterative-refinement (peel-back) mode of ``build_test_like_validation_fold``.
 
-The win: when train/test differ on TWO features -- a dominant but target-IRRELEVANT drift feature (e.g. a
-collection-date artifact, here ``leak``, offset by 5 std between train and test but uncorrelated with y) and a
-subtler, target-RELEVANT covariate-shift feature (``x``, a mixture-regime shift as in the base biz_value test)
--- a one-shot adversarial classifier fits mostly on the dominant ``leak`` feature and selects a validation fold
-that is not actually enriched for the regime that matches test on ``x``. Peeling ``leak`` away after the first
-iteration forces the classifier onto ``x``, producing a fold whose validation error tracks true test error far
-more closely.
+The win: when train/test differ on TWO features -- a dominant but target-IRRELEVANT drift feature (e.g. a collection-date artifact, here ``leak``, offset by 5
+std between train and test but uncorrelated with y) and a subtler, target-RELEVANT covariate-shift feature (``x``, a mixture-regime shift as in the base
+biz_value test) -- a one-shot adversarial classifier fits mostly on the dominant ``leak`` feature and selects a validation fold that is not actually enriched
+for the regime that matches test on ``x``. Peeling ``leak`` away after the first iteration forces the classifier onto ``x``, producing a fold whose validation
+error tracks true test error far more closely.
 """
 
 from __future__ import annotations
@@ -24,11 +22,10 @@ def _make_layered_drift_scenario(seed: int):
     rng = np.random.default_rng(seed)
     n_train, n_test = 3000, 600
 
-    # segment: the REAL distinguishing feature -- its distribution genuinely differs between train's minority
-    # regime B and majority regime A, and test is drawn entirely from regime B (mirrors the base biz_value
-    # scenario). x: the value-relevant covariate used for the downstream y prediction; x's own MARGINAL
-    # distribution does NOT shift between train and test (only how y depends on x, via regime, does) -- so a
-    # classifier can only find the real regime-B-like rows through segment, not through x.
+    # segment: the REAL distinguishing feature -- its distribution genuinely differs between train's minority regime B and majority regime A, and test is drawn
+    # entirely from regime B (mirrors the base biz_value scenario). x: the value-relevant covariate used for the downstream y prediction; x's own MARGINAL
+    # distribution does NOT shift between train and test (only how y depends on x, via regime, does) -- so a classifier can only find the real regime-B-like rows
+    # through segment, not through x.
     regime = rng.random(n_train) < 0.2  # True = minority regime B, matches test.
     x_train = rng.normal(0, 1, n_train)
     segment_train = np.where(regime, rng.normal(3, 0.5, n_train), rng.normal(0, 0.5, n_train))

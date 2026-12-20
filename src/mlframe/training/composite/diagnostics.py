@@ -1,10 +1,7 @@
 """Visualisation helpers for composite-target discovery output.
 
-Eight plot helpers + Markdown rendering integration. All use matplotlib
-non-interactively (``Agg`` backend safe), return the ``Figure`` so the
-caller can ``.savefig()`` or ``.show()`` as they prefer. Lazy-imports
-matplotlib so this module's import cost stays zero when the helpers
-aren't called.
+Eight plot helpers + Markdown rendering integration. All use matplotlib non-interactively (``Agg`` backend safe), return the ``Figure`` so the caller can
+``.savefig()`` or ``.show()`` as they prefer. Lazy-imports matplotlib so this module's import cost stays zero when the helpers aren't called.
 
 Plots
 -----
@@ -39,9 +36,8 @@ Plots
 - :func:`plot_interval_width_vs_x`: width-vs-feature scatter showing
   adaptive (CQR) vs constant (split-conformal) interval width.
 
-Each helper returns a ``matplotlib.figure.Figure``; the caller is
-responsible for ``savefig`` / display / close. The Figure objects do
-NOT auto-display under ``Agg``.
+Each helper returns a ``matplotlib.figure.Figure``; the caller is responsible for ``savefig`` / display / close. The Figure objects do NOT auto-display under
+``Agg``.
 """
 from __future__ import annotations
 
@@ -55,22 +51,19 @@ logger = logging.getLogger(__name__)
 
 
 def _lazy_pyplot():
-    """Lazy-import matplotlib.pyplot. Picks the ``Agg`` backend when
-    the current backend is interactive (Agg is the headless default
-    in CI / scripts; we don't want a stray ``plt.show()`` blocking).
+    """Lazy-import matplotlib.pyplot. Picks the ``Agg`` backend when the current backend is interactive (Agg is the headless default in CI / scripts; we don't want a
+    stray ``plt.show()`` blocking).
 
-    Raises a clear ``ImportError`` when matplotlib is not installed so a
-    caller on a headless box without the plotting extra gets an actionable
-    message instead of a bare ``ModuleNotFoundError``."""
+    Raises a clear ``ImportError`` when matplotlib is not installed so a caller on a headless box without the plotting extra gets an actionable message instead of a
+    bare ``ModuleNotFoundError``."""
     try:
         import matplotlib
     except ImportError as exc:  # pragma: no cover - exercised only without matplotlib
         raise ImportError(
             "matplotlib is required for mlframe composite diagnostic plots; " "install it via `pip install matplotlib` (or `pip install mlframe[all]`)."
         ) from exc
-    # Only force Agg when the backend is still the unresolved auto-sentinel; calling get_backend() would itself resolve (and thus pin) a
-    # backend, so we must read the raw rcParam to tell "user hasn't picked one yet" from "already configured". A user who ran
-    # matplotlib.use(...) keeps their choice.
+    # Only force Agg when the backend is still the unresolved auto-sentinel; calling get_backend() would itself resolve (and thus pin) a backend, so we must read the
+    # raw rcParam to tell "user hasn't picked one yet" from "already configured". A user who ran matplotlib.use(...) keeps their choice.
     try:
         _raw = dict.__getitem__(matplotlib.rcParams, "backend")
         if isinstance(_raw, str) and _raw == matplotlib.rcsetup._auto_backend_sentinel:
@@ -102,9 +95,8 @@ def _top_value_share(arr: np.ndarray) -> tuple[float, float]:
 def _asinh_panel(ax, arr: np.ndarray, color: str, name: str, bins: int) -> None:
     """Histogram of ``arr`` on an asinh-scaled x axis over its [0.1%, 99.9%] range, log density, tails counted in the label.
 
-    A linear axis over a heavy-tailed target puts almost every row into the first bar (a production chart spanned 0..90 000
-    with one visible bar). asinh is linear near zero and logarithmic in both tails, so zeros, negatives and the tail all
-    stay readable; the tick labels are in original units.
+    A linear axis over a heavy-tailed target puts almost every row into the first bar (a production chart spanned 0..90 000 with one visible bar). asinh is linear
+    near zero and logarithmic in both tails, so zeros, negatives and the tail all stay readable; the tick labels are in original units.
     """
     lo, hi = np.quantile(arr, [0.001, 0.999])
     if lo == hi:
@@ -149,15 +141,13 @@ def plot_target_distribution(
 ) -> Any:
     """Side-by-side distributions of ``y`` and ``T = transform(y, base)`` with a plain-language verdict.
 
-    The question the chart answers: did the transform make the target easier to model -- a less skewed, lighter-tailed,
-    smaller-spread T -- or did it barely change the shape? Each panel has its own asinh-scaled x axis (y and T generally
-    live on different scales) and a log density axis, so both the spike and the tail are visible. The header states
-    std / skew / excess kurtosis before and after, the change, and the most frequent value's share.
+    The question the chart answers: did the transform make the target easier to model -- a less skewed, lighter-tailed, smaller-spread T -- or did it barely change
+    the shape? Each panel has its own asinh-scaled x axis (y and T generally live on different scales) and a log density axis, so both the spike and the tail are
+    visible. The header states std / skew / excess kurtosis before and after, the change, and the most frequent value's share.
 
     A footer explains what y and T are, since a reader seeing this chart without the discovery docs has no way to know:
-    y is the original target, T the substitute target the models train on, built from y and a base column and converted
-    back to y after prediction. ``y_name`` / ``transform_name`` / ``base_column`` make that footer concrete (the
-    transform's registry description is quoted when available).
+    y is the original target, T the substitute target the models train on, built from y and a base column and converted back to y after prediction. ``y_name`` /
+    ``transform_name`` / ``base_column`` make that footer concrete (the transform's registry description is quoted when available).
     """
     plt = _lazy_pyplot()
     y_arr = np.asarray(y, dtype=np.float64).reshape(-1)
@@ -247,21 +237,17 @@ def plot_qq(
 ) -> Any:
     """Q-Q plot of ``T`` quantiles against the standard normal.
 
-    A perfectly normal ``T`` lands on the y=x line. Heavy-tail T
-    bows away from the line at the extremes; light-tail (uniform-ish)
-    bows toward the line. Useful for diagnosing whether ``logratio``
-    actually normalised the target.
+    A perfectly normal ``T`` lands on the y=x line. Heavy-tail T bows away from the line at the extremes; light-tail (uniform-ish) bows toward the line. Useful for
+    diagnosing whether ``logratio`` actually normalised the target.
 
-    The scatter is decimated to ~2000 order statistics on large inputs
-    (a screen has fewer horizontal pixels) while the extreme ranks are
-    always kept; the fit line uses the full order statistics.
+    The scatter is decimated to ~2000 order statistics on large inputs (a screen has fewer horizontal pixels) while the extreme ranks are always kept; the fit line
+    uses the full order statistics.
     """
     plt = _lazy_pyplot()
     t_arr = np.asarray(t).reshape(-1)
     finite = t_arr[np.isfinite(t_arr)]
     if finite.size < 5:
-        # Not enough data; render an empty placeholder so the caller
-        # still has a Figure object to handle uniformly.
+        # Not enough data; render an empty placeholder so the caller still has a Figure object to handle uniformly.
         fig, ax = plt.subplots(figsize=figsize)
         ax.text(0.5, 0.5, f"too few finite T values (n={finite.size})", ha="center", va="center", transform=ax.transAxes)
         ax.set_title(title)
@@ -299,15 +285,10 @@ def plot_linear_fit(
     title: str = "Linear residual fit",
     figsize: tuple[float, float] = (8, 5),
 ) -> Any:
-    """Scatter of ``y`` against ``base`` with the fitted
-    ``alpha * base + beta`` line overlaid. R^2 annotated in the
-    upper-left corner.
+    """Scatter of ``y`` against ``base`` with the fitted ``alpha * base + beta`` line overlaid. R^2 annotated in the upper-left corner.
 
-    If ``alpha`` / ``beta`` are not supplied, computes them via OLS
-    so the helper works for ad-hoc inspection without a
-    ``CompositeSpec`` already in hand. When supplied (e.g. from a
-    spec's ``fitted_params``), the helper plots THAT line so the
-    visual matches what the discovery actually saved.
+    If ``alpha`` / ``beta`` are not supplied, computes them via OLS so the helper works for ad-hoc inspection without a ``CompositeSpec`` already in hand. When
+    supplied (e.g. from a spec's ``fitted_params``), the helper plots THAT line so the visual matches what the discovery actually saved.
     """
     plt = _lazy_pyplot()
     y_arr = np.asarray(y).reshape(-1).astype(np.float64)
@@ -365,13 +346,11 @@ def plot_mi_gain_with_jitter(
 ) -> Any:
     """Bar chart of per-spec ``mi_gain`` with Gaussian-jitter error bars.
 
-    The error bars are NOT a bootstrap CI on the MI estimate. A true bootstrap would
-    require resampling the screening sample and recomputing MI per replicate, which
+    The error bars are NOT a bootstrap CI on the MI estimate. A true bootstrap would require resampling the screening sample and recomputing MI per replicate, which
     is infeasible from the spec-dict input alone. Instead each replicate adds
     independent Gaussian noise scaled to ``jitter_scale * |mi_gain|`` (default 5%);
-    the resulting 2.5/97.5 percentile band reflects this synthetic noise only and
-    should be read as a visual cue for "small gains are not robustly ranked", NOT as
-    a statistical uncertainty.
+    the resulting 2.5/97.5 percentile band reflects this synthetic noise only and should be read as a visual cue for "small gains are not robustly ranked", NOT as a
+    statistical uncertainty.
 
     Parameters
     ----------
@@ -404,8 +383,7 @@ def plot_mi_gain_with_jitter(
     gains = np.array([float(s.get("mi_gain", float("nan"))) for s in specs])
 
     # Per-spec independent Gaussian jitter at ``jitter_scale * |gain|``. This is a
-    # visual heuristic for "small gains are not robustly ranked", NOT a CI on the MI
-    # estimate (which would require resampling the screening sample, infeasible from
+    # visual heuristic for "small gains are not robustly ranked", NOT a CI on the MI estimate (which would require resampling the screening sample, infeasible from
     # the spec-dict input).
     rng = np.random.default_rng(random_state)
     n = gains.size
@@ -453,9 +431,8 @@ def plot_mi_gain_with_ci(
     figsize: tuple[float, float] = (10, 5),
     random_state: int = 42,
 ) -> Any:
-    """Deprecated alias. The error bars are Gaussian jitter, not a bootstrap CI;
-    use :func:`plot_mi_gain_with_jitter` directly. Kept for back-compat with
-    pre-rename callers.
+    """Deprecated alias. The error bars are Gaussian jitter, not a bootstrap CI; use :func:`plot_mi_gain_with_jitter` directly. Kept for back-compat with pre-rename
+    callers.
     """
     import warnings as _w
     _w.warn(
@@ -481,15 +458,11 @@ def plot_per_fold_tiny_rmse(
     title: str = "Per-fold tiny CV-RMSE per composite spec",
     figsize: tuple[float, float] = (10, 5),
 ) -> Any:
-    """Boxplot of per-fold tiny CV-RMSE (y-scale, after inverse) per
-    composite spec. Shows the cross-fold variance directly so a spec
-    whose mean RMSE is best-by-a-hair but has wide fold spread can be
-    flagged as unstable.
+    """Boxplot of per-fold tiny CV-RMSE (y-scale, after inverse) per composite spec. Shows the cross-fold variance directly so a spec whose mean RMSE is best-by-a-hair
+    but has wide fold spread can be flagged as unstable.
 
-    ``per_fold_rmses`` is ``{spec_name: [rmse_fold_0, rmse_fold_1, ...]}``.
-    Pass ``raw_baseline`` to overlay the raw-y baseline RMSE as a
-    dashed horizontal line; specs whose box sits entirely above this
-    line are gate-rejected.
+    ``per_fold_rmses`` is ``{spec_name: [rmse_fold_0, rmse_fold_1, ...]}``. Pass ``raw_baseline`` to overlay the raw-y baseline RMSE as a dashed horizontal line;
+    specs whose box sits entirely above this line are gate-rejected.
     """
     plt = _lazy_pyplot()
     if not per_fold_rmses:
@@ -522,21 +495,15 @@ def plot_per_family_disagreement(
     title: str = "Per-family rerank rank-correlation",
     figsize: tuple[float, float] = (6, 5),
 ) -> Any:
-    """Heatmap of Spearman rank-correlation between tiny-model
-    families' rerank rankings.
+    """Heatmap of Spearman rank-correlation between tiny-model families' rerank rankings.
 
-    ``per_family_scores`` is ``{family: [score_for_spec_0, score_for_spec_1, ...]}``
-    aligned to ``spec_names``. When per-family screening is enabled,
-    different families (LightGBM / XGBoost / CatBoost / linear) can
-    disagree on which composite is best -- this heatmap surfaces how
-    aligned they are. High off-diagonal correlation = consensus is
-    safe; low = "union" or "borda" aggregation matters.
+    ``per_family_scores`` is ``{family: [score_for_spec_0, score_for_spec_1, ...]}`` aligned to ``spec_names``. When per-family screening is enabled, different
+    families (LightGBM / XGBoost / CatBoost / linear) can disagree on which composite is best -- this heatmap surfaces how aligned they are. High off-diagonal
+    correlation = consensus is safe; low = "union" or "borda" aggregation matters.
 
-    ``spec_names`` is not used for axis labels (the heatmap is family x family,
-    not spec x spec) but its declared alignment to ``per_family_scores`` IS
+    ``spec_names`` is not used for axis labels (the heatmap is family x family, not spec x spec) but its declared alignment to ``per_family_scores`` IS
     enforced: a length mismatch means the caller built the two arguments from
-    different spec sets, which would silently corrupt every correlation in the
-    matrix, so it is checked eagerly here instead.
+    different spec sets, which would silently corrupt every correlation in the matrix, so it is checked eagerly here instead.
     """
     plt = _lazy_pyplot()
     from scipy.stats import spearmanr
@@ -573,9 +540,8 @@ def plot_per_family_disagreement(
     ax.set_xticklabels(families, rotation=30, ha="right")
     ax.set_yticks(range(n_fam))
     ax.set_yticklabels(families)
-    # Auto-flip text colour by background luminance: dark text on
-    # light cells (corr near 0) was unreadable on white-on-yellow
-    # cells (memory note feedback_chart_color_consistency).
+    # Auto-flip text colour by background luminance: dark text on light cells (corr near 0) was unreadable on white-on-yellow cells (memory note
+    # feedback_chart_color_consistency).
     for i in range(n_fam):
         for j in range(n_fam):
             v = corr[i, j]
@@ -595,15 +561,10 @@ def plot_alpha_stability(
     figsize: tuple[float, float] = (10, 4),
     expected_alpha: float | None = None,
 ) -> Any:
-    """Line plot of fitted ``alpha`` (linear_residual coefficient)
-    across rolling windows of the train data.
+    """Line plot of fitted ``alpha`` (linear_residual coefficient) across rolling windows of the train data.
 
-    A drift in ``alpha`` over time signals concept drift in the
-    base->y relationship. ``alpha_per_window`` is the sequence of
-    fitted alphas; ``window_indices`` gives x-axis labels (e.g.
-    timestamps or window IDs). ``expected_alpha`` overlays a
-    horizontal reference line (e.g. the alpha fitted on the full
-    train).
+    A drift in ``alpha`` over time signals concept drift in the base->y relationship. ``alpha_per_window`` is the sequence of fitted alphas; ``window_indices``
+    gives x-axis labels (e.g. timestamps or window IDs). ``expected_alpha`` overlays a horizontal reference line (e.g. the alpha fitted on the full train).
     """
     plt = _lazy_pyplot()
     alpha_arr = np.asarray(alpha_per_window, dtype=np.float64)
@@ -658,11 +619,8 @@ def plot_predictions_vs_actual(
 ) -> Any:
     """Side-by-side scatter ``y_pred`` vs ``y_true`` per composite.
 
-    ``y_pred_per_spec`` is ``{spec_name: y_hat_array}`` where each
-    ``y_hat_array`` is in the y-scale (post-inverse). On large
-    datasets we subsample to ``sample_n`` rows for plot legibility.
-    The diagonal y=x is overlaid for reference; tight clusters along
-    it = good predictions.
+    ``y_pred_per_spec`` is ``{spec_name: y_hat_array}`` where each ``y_hat_array`` is in the y-scale (post-inverse). On large datasets we subsample to ``sample_n``
+    rows for plot legibility. The diagonal y=x is overlaid for reference; tight clusters along it = good predictions.
     """
     plt = _lazy_pyplot()
     n_specs = len(y_pred_per_spec)
@@ -713,9 +671,8 @@ def plot_predictions_vs_actual(
 
 
 def _subsample_idx(n: int, cap: int, random_state: int) -> np.ndarray:
-    """Random row indices for subsampling a large input down to ``cap`` rows.
-    Returns ``arange(n)`` (no copy of a fresh array beyond the range itself)
-    when ``n <= cap`` so small inputs are plotted in full and in order."""
+    """Random row indices for subsampling a large input down to ``cap`` rows. Returns ``arange(n)`` (no copy of a fresh array beyond the range itself) when ``n <=
+    cap`` so small inputs are plotted in full and in order."""
     if n <= cap:
         return np.arange(n)
     rng = np.random.default_rng(random_state)
@@ -735,21 +692,15 @@ def plot_reliability_diagram(
 ) -> Any:
     """Reliability diagram for :class:`CompositeClassificationEstimator` calibration.
 
-    Plots per-bin observed accuracy against mean predicted confidence (the
-    standard reliability curve, valid binary and multiclass) plus the y=x
-    perfect-calibration diagonal, and annotates the Expected Calibration
-    Error (ECE). Bars are sized to bin counts so empty bins are visible.
+    Plots per-bin observed accuracy against mean predicted confidence (the standard reliability curve, valid binary and multiclass) plus the y=x perfect-calibration
+    diagonal, and annotates the Expected Calibration Error (ECE). Bars are sized to bin counts so empty bins are visible.
 
     Two input shapes are accepted:
 
-    - ``report`` -- the dict returned by
-      ``CompositeClassificationEstimator.calibration_report`` (keys
-      ``bin_confidence`` / ``bin_accuracy`` / ``bin_count`` / ``ece``).
-      Already-binned, so nothing is recomputed.
-    - ``y_true`` + ``proba`` -- raw labels and the ``predict_proba`` matrix;
-      binned here with the SAME equal-width top-label scheme
-      ``calibration_report`` uses. Large inputs are subsampled to
-      ``sample_n`` rows before binning (disclosed in the annotation).
+    - ``report`` -- the dict returned by ``CompositeClassificationEstimator.calibration_report`` (keys ``bin_confidence`` / ``bin_accuracy`` / ``bin_count`` /
+      ``ece``). Already-binned, so nothing is recomputed.
+    - ``y_true`` + ``proba`` -- raw labels and the ``predict_proba`` matrix; binned here with the SAME equal-width top-label scheme ``calibration_report`` uses.
+      Large inputs are subsampled to ``sample_n`` rows before binning (disclosed in the annotation).
 
     Pass exactly one of (``report``) or (``y_true`` and ``proba``).
     """
@@ -768,8 +719,7 @@ def plot_reliability_diagram(
     nb = bin_conf.size
     centers = (np.arange(nb) + 0.5) / nb
     valid = np.isfinite(bin_conf) & np.isfinite(bin_acc)
-    # Bar widths track bin occupancy so under-populated bins read as thin / absent;
-    # the line+markers trace the reliability curve over the populated bins only.
+    # Bar widths track bin occupancy so under-populated bins read as thin / absent; the line+markers trace the reliability curve over the populated bins only.
     if bin_cnt.sum() > 0:
         widths = 0.9 / nb * (bin_cnt / bin_cnt.max())
     else:
@@ -799,11 +749,9 @@ def _bin_top_label_calibration(
     sample_n: int,
     random_state: int,
 ) -> dict[str, Any]:
-    """Equal-width top-label reliability binning, delegating the shared binning core to
-    ``_calibration_binning.top_label_calibration_bins`` (the SAME function
-    ``CompositeClassificationEstimator.calibration_report`` calls) so the standalone plotter
-    produces the identical curve by construction, not by two independently-maintained
-    implementations happening to agree. Subsamples to ``sample_n`` rows."""
+    """Equal-width top-label reliability binning, delegating the shared binning core to ``_calibration_binning.top_label_calibration_bins`` (the SAME function
+    ``CompositeClassificationEstimator.calibration_report`` calls) so the standalone plotter produces the identical curve by construction, not by two
+    independently-maintained implementations happening to agree. Subsamples to ``sample_n`` rows."""
     from ._calibration_binning import top_label_calibration_bins
 
     proba_arr = np.asarray(proba, dtype=np.float64)
@@ -814,11 +762,9 @@ def _bin_top_label_calibration(
     idx = _subsample_idx(n, sample_n, random_state)
     proba_arr = proba_arr[idx]
     y_arr = y_arr[idx]
-    # Map argmax column back to a label via the sorted unique labels -- the same class ordering
-    # sklearn's ``classes_`` (and the estimator) uses. This caller has no fitted estimator to read
-    # classes_ from directly (it only receives raw proba/y_true arrays), so it derives a proxy;
-    # falls back to raw column indices when the observed label count doesn't match proba's width
-    # (e.g. not every class is present in this particular slice).
+    # Map argmax column back to a label via the sorted unique labels -- the same class ordering sklearn's ``classes_`` (and the estimator) uses. This caller has no
+    # fitted estimator to read classes_ from directly (it only receives raw proba/y_true arrays), so it derives a proxy; falls back to raw column indices when the
+    # observed label count doesn't match proba's width (e.g. not every class is present in this particular slice).
     classes = np.unique(y_arr)
     if classes.size != proba_arr.shape[1]:
         classes = np.arange(proba_arr.shape[1])
@@ -837,12 +783,9 @@ def plot_interval_coverage(
 ) -> Any:
     """Empirical coverage + mean width for conformal / CQR / Mondrian bands.
 
-    Sorts the rendered sample by ``y_true`` and draws each interval as a
-    vertical span (green when it covers ``y_true``, red when it misses),
-    overlaying the true value. Annotates the EMPIRICAL coverage (fraction of
-    rows with ``lower <= y_true <= upper``) and the mean band width, both
-    computed on the FULL input (not just the rendered subsample) so the
-    numbers are honest at any scale.
+    Sorts the rendered sample by ``y_true`` and draws each interval as a vertical span (green when it covers ``y_true``, red when it misses), overlaying the true
+    value. Annotates the EMPIRICAL coverage (fraction of rows with ``lower <= y_true <= upper``) and the mean band width, both computed on the FULL input (not just
+    the rendered subsample) so the numbers are honest at any scale.
     """
     plt = _lazy_pyplot()
     y_arr = np.asarray(y_true, dtype=np.float64).reshape(-1)
@@ -866,8 +809,7 @@ def plot_interval_coverage(
     order = sub[np.argsort(y_f[sub])]
     x = np.arange(order.size)
     cov_sub = covered_mask[order]
-    # Two vlines calls (covered / missed) instead of per-row plotting keep the
-    # render O(2) matplotlib artists even for the full 5k subsample.
+    # Two vlines calls (covered / missed) instead of per-row plotting keep the render O(2) matplotlib artists even for the full 5k subsample.
     if cov_sub.any():
         ax.vlines(x[cov_sub], lo_f[order][cov_sub], hi_f[order][cov_sub], color="tab:green", alpha=0.5, linewidth=1.0, label="covered")
     if (~cov_sub).any():
@@ -901,12 +843,9 @@ def plot_interval_width_vs_x(
 ) -> Any:
     """Scatter of band width ``upper - lower`` against a 1D feature ``x``.
 
-    Visualises whether the interval width ADAPTS to the input: a CQR / Mondrian
-    band widens in high-variance regions (sloped / heteroscedastic cloud) while
-    a split-conformal band is constant (flat horizontal line). Annotates the
-    width coefficient-of-variation -- near zero means constant width, larger
-    means adaptive. Large inputs subsample to ``sample_n`` for the scatter; the
-    CV is computed on the full finite input.
+    Visualises whether the interval width ADAPTS to the input: a CQR / Mondrian band widens in high-variance regions (sloped / heteroscedastic cloud) while a
+    split-conformal band is constant (flat horizontal line). Annotates the width coefficient-of-variation -- near zero means constant width, larger means adaptive.
+    Large inputs subsample to ``sample_n`` for the scatter; the CV is computed on the full finite input.
     """
     plt = _lazy_pyplot()
     x_arr = np.asarray(x, dtype=np.float64).reshape(-1)

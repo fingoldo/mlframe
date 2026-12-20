@@ -1,22 +1,17 @@
 """Micro-bench: batched per-fold single-base OLS vs sequential ``lstsq``.
 
-The tiny-CV per-fold ``linear_residual`` refit solves K independent single-base
-(2-parameter) OLS systems. The legacy path calls ``np.linalg.lstsq`` once per
-fold, paying K x SVD/dispatch overhead. ``_linear_residual_fit_batched`` computes
-each fold's five reductions (n, Sx, Sy, Sxx, Sxy) on the contiguous segment, then
-derives all K (alpha, beta) pairs in ONE vectorised arithmetic pass via the
-closed-form normal equations -- exact, no lstsq.
+The tiny-CV per-fold ``linear_residual`` refit solves K independent single-base (2-parameter) OLS systems. The legacy path calls ``np.linalg.lstsq`` once per
+fold, paying K x SVD/dispatch overhead. ``_linear_residual_fit_batched`` computes each fold's five reductions (n, Sx, Sy, Sxx, Sxy) on the contiguous segment,
+then derives all K (alpha, beta) pairs in ONE vectorised arithmetic pass via the closed-form normal equations -- exact, no lstsq.
 
 Run:
     CUDA_VISIBLE_DEVICES="" python -m \
       mlframe.training.composite.transforms._benchmarks.bench_batched_fold_ols
 
 Reference numbers (this dev box, K=5, mixed fold sizes up to 20k):
-    seq-lstsq ~1320 us/call, batched ~260 us/call -> ~5.1x, bit-identical to the
-    sequential closed-form reference (alphas/betas exactly equal incl. a
-    zero-variance fold). The batched path is the normal-equations form, which
-    differs from lstsq by ~1 ULP -- so the bit-identity contract is
-    batched-vs-sequential-CLOSED-FORM, not batched-vs-lstsq.
+    seq-lstsq ~1320 us/call, batched ~260 us/call -> ~5.1x, bit-identical to the sequential closed-form reference (alphas/betas exactly equal incl. a zero-variance
+    fold). The batched path is the normal-equations form, which differs from lstsq by ~1 ULP -- so the bit-identity contract is batched-vs-sequential-CLOSED-FORM,
+    not batched-vs-lstsq.
 """
 from __future__ import annotations
 

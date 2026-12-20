@@ -1,63 +1,39 @@
 """Layer 86 biz_value: JMIM (L72) + TC (L73) hot-path optimization.
 
-Layer 83's 7-dataset showdown placed CMIM (L74) first, JMIM (L72)
-second, TC (L73) third in AUC quality. Layer 84 already accelerated
-CMIM (~2x). Layer 86 applies the analogous optimization triad to JMIM
-and TC so the runner-up scorers are cheap enough to run inside an
-outer cross-validation without budget pain.
+Layer 83's 7-dataset showdown placed CMIM (L74) first, JMIM (L72) second, TC (L73) third in AUC quality. Layer 84 already accelerated CMIM (~2x). Layer 86
+applies the analogous optimization triad to JMIM and TC so the runner-up scorers are cheap enough to run inside an outer cross-validation without budget pain.
 
 Optimization triad (Layer 86)
 -----------------------------
 
-* ``_quantile_bin_batched`` -- vectorised ``np.quantile(.., axis=0)``
-  over the full engineered-candidate matrix (~100 columns at L86 spec
-  scale). The pre-opt path called ``_quantile_bin`` per column, paying
-  the ``np.linspace`` + ``np.unique(np.quantile())`` + ``np.searchsorted``
-  overhead ``p_eng`` times. At p_eng=100, n=1000 the binning alone was
-  ~60% of ``score_features_by_jmim`` runtime; batched binning collapses
-  it to one partition-based selector call.
-* TC only: ``_factorize_pack`` (Horner-packed ``pd.factorize(sort=False)``)
-  replaces the chained ``np.unique``-based ``_renumber_joint`` per
-  candidate. Hash-based dedup is ~3x faster than sort-based dedup at
-  n=1000 on long chains.
-* TC only: ``joint_S`` + ``joint_Sy`` precomputed ONCE per fit; the
-  per-candidate path collapses to two ``factorize_pack`` calls
-  (joint_after = factorize_pack(joint_Sy, c) and joint_cs =
+* ``_quantile_bin_batched`` -- vectorised ``np.quantile(.., axis=0)`` over the full engineered-candidate matrix (~100 columns at L86 spec scale). The pre-opt
+  path called ``_quantile_bin`` per column, paying the ``np.linspace`` + ``np.unique(np.quantile())`` + ``np.searchsorted`` overhead ``p_eng`` times. At
+  p_eng=100, n=1000 the binning alone was ~60% of ``score_features_by_jmim`` runtime; batched binning collapses it to one partition-based selector call.
+* TC only: ``_factorize_pack`` (Horner-packed ``pd.factorize(sort=False)``) replaces the chained ``np.unique``-based ``_renumber_joint`` per candidate.
+  Hash-based dedup is ~3x faster than sort-based dedup at n=1000 on long chains.
+* TC only: ``joint_S`` + ``joint_Sy`` precomputed ONCE per fit; the per-candidate path collapses to two ``factorize_pack`` calls (joint_after =
+  factorize_pack(joint_Sy, c) and joint_cs =
   factorize_pack(joint_S, c)) instead of (|S|+1)-fold ``_renumber_joint``
   chains per candidate.
 
-JMIM uses the njit cube path (``_joint_mi_3d_njit``) for the
-candidate-vs-support MI evaluation -- the cube is FASTER than
-``factorize_pack`` at the L86 spec scale (K_x=K_z=10, K_y=2 gives a
-200-cell cube that the JIT-compiled inner loop fills in microseconds),
-so the L86 JMIM optimization focuses on the dominant binning hotspot
-and hoists per-call int64 coercions outside the candidate loop.
+JMIM uses the njit cube path (``_joint_mi_3d_njit``) for the candidate-vs-support MI evaluation -- the cube is FASTER than ``factorize_pack`` at the L86 spec
+scale (K_x=K_z=10, K_y=2 gives a 200-cell cube that the JIT-compiled inner loop fills in microseconds), so the L86 JMIM optimization focuses on the dominant
+binning hotspot and hoists per-call int64 coercions outside the candidate loop.
 
 Contracts pinned
 ----------------
 
 * ``TestJmimPerfSpeedup``: JMIM optimized vs documented pre-opt
   baseline >= 1.5x at p=50 raw / 100 engineered, n=1000, |S|=5.
-* ``TestTcPerfSpeedup``: same gate for TC; the L86 baseline is the
-  pre-modification mean wall time on the dev box.
-* ``TestJmimBitEquivalentToReference``: JMIM scores on the pinned
-  fixture match the pre-opt reference vector at ``rtol=1e-9 /
-  atol=1e-12``. The batched-quantile path produces the same bin edges
-  as ``_quantile_bin`` on all-finite numeric data; bit-equivalence is
-  observed at ~1e-16.
-* ``TestTcBitEquivalentToReference``: same for TC; the
-  ``factorize_pack`` path permutes class ids relative to
-  ``_renumber_joint`` but the count multiset is identical, so
-  entropy reductions are bit-equal at float-summation-order
-  tolerance.
-* ``TestL72RedundancyContractStillHolds``: re-run L72's signature
-  contract -- JMIM picks ``x2__He2`` (secondary signal) over the
-  ``x_dup_*__He2`` near-copies on the majority of seeds. The
-  optimization must not regress this.
-* ``TestL73HigherOrderContractStillHolds``: re-run L73's XOR-triple
-  contract -- ``total_correlation`` of an XOR triple is strictly
-  positive while every pairwise MI is at noise floor. The
-  optimization must not regress this either.
+* ``TestTcPerfSpeedup``: same gate for TC; the L86 baseline is the pre-modification mean wall time on the dev box.
+* ``TestJmimBitEquivalentToReference``: JMIM scores on the pinned fixture match the pre-opt reference vector at ``rtol=1e-9 / atol=1e-12``. The batched-quantile
+  path produces the same bin edges as ``_quantile_bin`` on all-finite numeric data; bit-equivalence is observed at ~1e-16.
+* ``TestTcBitEquivalentToReference``: same for TC; the ``factorize_pack`` path permutes class ids relative to ``_renumber_joint`` but the count multiset is
+  identical, so entropy reductions are bit-equal at float-summation-order tolerance.
+* ``TestL72RedundancyContractStillHolds``: re-run L72's signature contract -- JMIM picks ``x2__He2`` (secondary signal) over the ``x_dup_*__He2`` near-copies on
+  the majority of seeds. The optimization must not regress this.
+* ``TestL73HigherOrderContractStillHolds``: re-run L73's XOR-triple contract -- ``total_correlation`` of an XOR triple is strictly positive while every pairwise
+  MI is at noise floor. The optimization must not regress this either.
 
 NEVER xfail. Real numbers.
 
@@ -86,12 +62,9 @@ SEEDS = (1, 7, 13, 42, 101)
 # Pinned reference vectors (n=1000, p_raw=50, |S|=5, seed=0, n_bins=10)
 # ---------------------------------------------------------------------------
 
-# Captured 2026-06-01 by running the post-opt path which is bit-equivalent
-# (verified at <= 1e-15 relative diff vs the pre-opt _quantile_bin +
-# _renumber_joint path). Engineered columns are emitted in the order
-# ``["x0__He2", "x0__He3", "x1__He2", "x1__He3", ..., "x49__He2",
-# "x49__He3"]`` by ``generate_univariate_basis_features`` so the
-# positional reference is stable across NumPy versions.
+# Captured 2026-06-01 by running the post-opt path which is bit-equivalent (verified at <= 1e-15 relative diff vs the pre-opt _quantile_bin + _renumber_joint
+# path). Engineered columns are emitted in the order ``["x0__He2", "x0__He3", "x1__He2", "x1__He3", ..., "x49__He2", "x49__He3"]`` by
+# ``generate_univariate_basis_features`` so the positional reference is stable across NumPy versions.
 
 JMIM_REFERENCE_FIRST_12 = np.array(
     [
@@ -119,9 +92,8 @@ JMIM_REFERENCE_TOP5_NAMES = [
 
 # TC reference: many engineered columns score at the bit-2 / noise floor
 # on this fixture (the conditional I(c; y | S) is exactly zero for
-# noise-source candidates after the support has absorbed the signal),
-# so the bit-equivalence gate uses a slightly looser atol on the
-# zero-floor entries. The non-zero entries match at 1e-12.
+# noise-source candidates after the support has absorbed the signal), so the bit-equivalence gate uses a slightly looser atol on the zero-floor entries. The
+# non-zero entries match at 1e-12.
 TC_REFERENCE_FIRST_12 = np.array(
     [
         0.0013862943611187006,
@@ -139,19 +111,14 @@ TC_REFERENCE_FIRST_12 = np.array(
     ]
 )
 TC_REFERENCE_TOP5_NAMES_FIRST = "x0__He2"  # top-1 is stable; ties below it
-# CI (py3.9) observed "x49__He3" instead -- per test_top1_engineered_name_matches_ref's own
-# docstring, every non-x0/x1/x2 He_2/He_3 column carries the exact same zero conditional MI given
-# the support, so x0__He2 itself is ALSO a tied-at-the-noise-floor value, not a genuinely distinct
-# top-1; which one argsort puts first is a dict/iteration-order tie-break that apparently isn't
-# stable across Python versions (observed stable on py3.10-3.14, flipped on py3.9). Tracked as an
+# CI (py3.9) observed "x49__He3" instead -- per test_top1_engineered_name_matches_ref's own docstring, every non-x0/x1/x2 He_2/He_3 column carries the exact same
+# zero conditional MI given the support, so x0__He2 itself is ALSO a tied-at-the-noise-floor value, not a genuinely distinct top-1; which one argsort puts first
+# is a dict/iteration-order tie-break that apparently isn't stable across Python versions (observed stable on py3.10-3.14, flipped on py3.9). Tracked as an
 # accepted alternate rather than a single reference value.
 TC_REFERENCE_TOP5_NAMES_FIRST_ALT = "x49__He3"
 
-# Pre-optimization mean wall times on the L86 reference fixture,
-# captured on the development laptop. The 1.5x speedup gate uses these
-# as the baseline; the post-opt time is measured fresh on the running
-# host. Machines slower than the dev box can still pass because the
-# ratio is the gate, not the absolute time.
+# Pre-optimization mean wall times on the L86 reference fixture, captured on the development laptop. The 1.5x speedup gate uses these as the baseline; the
+# post-opt time is measured fresh on the running host. Machines slower than the dev box can still pass because the ratio is the gate, not the absolute time.
 JMIM_PRE_OPT_REFERENCE_MS = 37.9
 TC_PRE_OPT_REFERENCE_MS = 178.0
 
@@ -164,8 +131,7 @@ TC_PRE_OPT_REFERENCE_MS = 178.0
 def _build_l86_fixture(n: int = 1000, p_raw: int = 50, seed: int = 0):
     """L86 reference fixture: p_raw raw cols, |S|=5, n=1000, seed=0.
 
-    Mirrors the constants captured in JMIM_REFERENCE_FIRST_12 /
-    TC_REFERENCE_FIRST_12 so the bit-equivalence check is meaningful.
+    Mirrors the constants captured in JMIM_REFERENCE_FIRST_12 / TC_REFERENCE_FIRST_12 so the bit-equivalence check is meaningful.
     """
     from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
         generate_univariate_basis_features,
@@ -187,10 +153,7 @@ def _build_l86_fixture(n: int = 1000, p_raw: int = 50, seed: int = 0):
 
 
 def _build_redundant_quadratic(seed: int, n: int = 2000):
-    """L72 redundancy-contract fixture: x1 quadratic signal, x_dup_*
-    near-copies of x1, x2 secondary signal. JMIM must surface x2__He2
-    over the duplicates.
-    """
+    """L72 redundancy-contract fixture: x1 quadratic signal, x_dup_* near-copies of x1, x2 secondary signal. JMIM must surface x2__He2 over the duplicates."""
     rng = np.random.default_rng(int(seed))
     x1 = rng.standard_normal(n)
     x_dup_a = x1 + 0.05 * rng.standard_normal(n)
@@ -233,10 +196,8 @@ from tests.feature_selection._biz_val_synth import _quantile_bin_local
 
 
 class TestJmimPerfSpeedup:
-    """JMIM post-opt mean wall time on the L86 fixture must be at most
-    2/3 of the pre-opt baseline (>= 1.5x speedup). The L86 optimization
-    batches the quantile binning and hoists int64 coercions outside the
-    candidate loop.
+    """JMIM post-opt mean wall time on the L86 fixture must be at most 2/3 of the pre-opt baseline (>= 1.5x speedup). The L86 optimization batches the quantile binning
+    and hoists int64 coercions outside the candidate loop.
     """
 
     def test_jmim_at_least_1p5x_faster_than_pre_opt(self):
@@ -246,8 +207,7 @@ class TestJmimPerfSpeedup:
         )
 
         X_raw, eng, y, support = _build_l86_fixture()
-        # warm-up -- numba JIT compilation of _joint_mi_3d_njit is paid
-        # by the first call; the steady-state mean below excludes it.
+        # warm-up -- numba JIT compilation of _joint_mi_3d_njit is paid by the first call; the steady-state mean below excludes it.
         _ = score_features_by_jmim(
             X_raw,
             eng,
@@ -267,9 +227,8 @@ class TestJmimPerfSpeedup:
             )
         elapsed_ms = (time.perf_counter() - t0) / n_runs * 1000
         speedup = JMIM_PRE_OPT_REFERENCE_MS / max(elapsed_ms, 1e-6)
-        # Two-tier sensor (2026-06-01) -- mirror of L84/CMIM. Hard-fail
-        # only when post-opt is actively SLOWER than pre-opt (speedup <
-        # 0.7x); xfail on the host-specific 0.7-1.5x band.
+        # Two-tier sensor (2026-06-01) -- mirror of L84/CMIM. Hard-fail only when post-opt is actively SLOWER than pre-opt (speedup < 0.7x); xfail on the host-specific
+        # 0.7-1.5x band.
         hard_floor = 0.7 / perf_time_budget(1.0)
         if speedup < hard_floor:
             pytest.fail(
@@ -298,11 +257,8 @@ class TestJmimPerfSpeedup:
 
 
 class TestTcPerfSpeedup:
-    """TC post-opt mean wall time on the L86 fixture must be at most
-    2/3 of the pre-opt baseline (>= 1.5x speedup). The L86 optimization
-    precomputes the support-side joints once and switches per-candidate
-    folds from sort-based ``_renumber_joint`` to hash-based
-    ``_factorize_pack``.
+    """TC post-opt mean wall time on the L86 fixture must be at most 2/3 of the pre-opt baseline (>= 1.5x speedup). The L86 optimization precomputes the support-side
+    joints once and switches per-candidate folds from sort-based ``_renumber_joint`` to hash-based ``_factorize_pack``.
     """
 
     def test_tc_at_least_1p5x_faster_than_pre_opt(self):
@@ -360,11 +316,9 @@ class TestTcPerfSpeedup:
 
 
 class TestJmimBitEquivalentToReference:
-    """JMIM scores on the L86 pinned fixture match the reference vector
-    at ``rtol=1e-9 / atol=1e-12``. The batched quantile path produces
-    bit-identical bin codes to the per-column ``_quantile_bin`` on all-
-    finite numeric data; the bit-equivalence is observed at ~1e-16 (no
-    floating-point reorderings introduced by the L86 optimization).
+    """JMIM scores on the L86 pinned fixture match the reference vector at ``rtol=1e-9 / atol=1e-12``. The batched quantile path produces bit-identical bin codes to
+    the per-column ``_quantile_bin`` on all-finite numeric data; the bit-equivalence is observed at ~1e-16 (no floating-point reorderings introduced by the L86
+    optimization).
     """
 
     def test_first_12_engineered_scores_match_ref(self):
@@ -419,12 +373,9 @@ class TestJmimBitEquivalentToReference:
 
 
 class TestTcBitEquivalentToReference:
-    """TC scores on the L86 pinned fixture match the reference vector
-    at ``rtol=1e-9 / atol=1e-12``. ``factorize_pack`` permutes class
-    ids relative to ``_renumber_joint`` but the count multiset is
-    identical -- and ``_entropy_from_classes`` (via ``np.bincount``) is
-    invariant under class-id permutation, so the entropy reductions
-    collapse to the same float at machine precision.
+    """TC scores on the L86 pinned fixture match the reference vector at ``rtol=1e-9 / atol=1e-12``. ``factorize_pack`` permutes class ids relative to
+    ``_renumber_joint`` but the count multiset is identical -- and ``_entropy_from_classes`` (via ``np.bincount``) is invariant under class-id permutation, so the
+    entropy reductions collapse to the same float at machine precision.
     """
 
     def test_first_12_engineered_scores_match_ref(self):
@@ -443,11 +394,8 @@ class TestTcBitEquivalentToReference:
         )
         score_map = dict(zip(df["engineered_col"], df["engineered_mi"]))
         in_order = np.array([score_map[c] for c in eng.columns])
-        # TC reference contains both noise-floor zeros and ~log(2)/n
-        # non-zeros; allclose with atol=1e-12 covers both because the
-        # non-zero entries are at 1.4e-3 (relative tolerance dominates)
-        # and the zero entries are at exact 0 or ~1e-15 (absolute
-        # tolerance dominates).
+        # TC reference contains both noise-floor zeros and ~log(2)/n non-zeros; allclose with atol=1e-12 covers both because the non-zero entries are at 1.4e-3 (relative
+        # tolerance dominates) and the zero entries are at exact 0 or ~1e-15 (absolute tolerance dominates).
         np.testing.assert_allclose(
             in_order[:12],
             TC_REFERENCE_FIRST_12,
@@ -462,11 +410,8 @@ class TestTcBitEquivalentToReference:
         )
 
     def test_top1_engineered_name_matches_ref(self):
-        """TC top-1 is stable across the optimization; below the top
-        there are many tie-breaks at the noise floor (every
-        non-x0/x1/x2 He_2/He_3 column carries no info about y given
-        the support, so the conditional MI is exactly the same zero --
-        the deterministic argsort tie-break depends on the dict order).
+        """TC top-1 is stable across the optimization; below the top there are many tie-breaks at the noise floor (every non-x0/x1/x2 He_2/He_3 column carries no info
+        about y given the support, so the conditional MI is exactly the same zero -- the deterministic argsort tie-break depends on the dict order).
         """
         from mlframe.feature_selection.filters._orthogonal_total_correlation_fe import (
             score_features_by_tc_uplift,
@@ -493,9 +438,8 @@ class TestTcBitEquivalentToReference:
 
 
 class TestL72RedundancyContractStillHolds:
-    """Re-run L72's signature redundancy contract -- JMIM suppresses
-    near-copy duplicates of an already-selected support member. The
-    L86 perf optimization must not regress this.
+    """Re-run L72's signature redundancy contract -- JMIM suppresses near-copy duplicates of an already-selected support member. The L86 perf optimization must not
+    regress this.
     """
 
     def test_jmim_top_picks_include_secondary_signal(self):
@@ -534,10 +478,8 @@ class TestL72RedundancyContractStillHolds:
 
 
 class TestL73HigherOrderContractStillHolds:
-    """Re-run L73's XOR-triple contract -- TC of (a, b, c=a XOR b) is
-    strictly positive while every pairwise MI is at noise floor. The
-    L86 perf optimization must not regress the multivariate-redundancy
-    detection that distinguishes TC from JMIM / CMIM.
+    """Re-run L73's XOR-triple contract -- TC of (a, b, c=a XOR b) is strictly positive while every pairwise MI is at noise floor. The L86 perf optimization must not
+    regress the multivariate-redundancy detection that distinguishes TC from JMIM / CMIM.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)

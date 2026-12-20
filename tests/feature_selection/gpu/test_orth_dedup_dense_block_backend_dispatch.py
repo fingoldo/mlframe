@@ -1,12 +1,10 @@
 """Regression for the dense-block bulk-corrcoef path in ``_dedup_collinear_source_cols``.
 
-cProfile on the wellbore-100k GPU-strict fit found the fully-finite ("dense") candidate block hardcoded to
-``np.corrcoef`` regardless of backend -- unlike the partial-NaN block a few lines below, which already
-dispatches through ``_resolve_pc_backend``/``_pairwise_complete_abs_corr`` (GPU-strict aware, cupy/njit
-selectable). 9 calls to the dense path cost 116.9s cumtime in that profile (p_dense in the thousands after
-FE families stack candidate columns), entirely on CPU even under STRICT mode's "carry FE compute on the
-device" contract. These tests pin: (1) the numpy default path is untouched (backend selection falls through
-to np.corrcoef exactly as before), (2) the cupy/njit dense path (forced via env) produces the same duplicate
+cProfile on the wellbore-100k GPU-strict fit found the fully-finite ("dense") candidate block hardcoded to ``np.corrcoef`` regardless of backend -- unlike the
+partial-NaN block a few lines below, which already dispatches through ``_resolve_pc_backend``/``_pairwise_complete_abs_corr`` (GPU-strict aware, cupy/njit
+selectable). 9 calls to the dense path cost 116.9s cumtime in that profile (p_dense in the thousands after FE families stack candidate columns), entirely on CPU
+even under STRICT mode's "carry FE compute on the device" contract. These tests pin: (1) the numpy default path is untouched (backend selection falls through to
+np.corrcoef exactly as before), (2) the cupy/njit dense path (forced via env) produces the same duplicate
 verdict and the same |corr| values (up to FP noise) as the legacy hardcoded np.corrcoef path.
 """
 
@@ -32,8 +30,7 @@ def _dense_frame(seed: int, n: int = 4000, p: int = 12) -> pd.DataFrame:
 
 
 def test_numpy_backend_default_path_unchanged():
-    """Without a forced/STRICT backend, the dense block must still take the plain np.corrcoef path
-    (no behavior change for the common non-GPU case)."""
+    """Without a forced/STRICT backend, the dense block must still take the plain np.corrcoef path (no behavior change for the common non-GPU case)."""
     X = _dense_frame(seed=1)
     cols = list(X.columns)
     kept = _dedup_collinear_source_cols(X, cols, corr_threshold=0.999)

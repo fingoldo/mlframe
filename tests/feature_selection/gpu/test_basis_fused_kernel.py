@@ -118,3 +118,17 @@ def test_a_refused_vram_cushion_returns_none_without_allocating(monkeypatch):
 
     monkeypatch.setattr(V, "fe_gpu_has_vram_cushion", lambda nbytes: False)
     assert build_basis_fused(cp, "hermite", cp.zeros(100, dtype=cp.float32), 4) is None
+
+
+@pytest.mark.parametrize("basis", ["hermite", "legendre", "chebyshev", "laguerre"])
+@pytest.mark.parametrize("n,nc", [(1, 3), (1000, 8), (100003, 12)])
+def test_widening_instance_equals_the_cast_then_double_kernel(basis, n, nc):
+    """A float32 column with ``real=float64`` gives the design of its double cast bit for bit, and the resident design builder takes it without a cast launch."""
+    from mlframe.feature_selection.filters.hermite_fe._hermite_prewarp_gpu_resident import _build_basis_matrix_gpu
+
+    z = cp.asarray(np.random.default_rng(n).standard_normal(n).astype(np.float32))
+    got = build_basis_fused(cp, basis, z, nc, real=cp.float64)
+    want = build_basis_fused(cp, basis, z.astype(cp.float64), nc)
+    assert got.dtype == np.float64 and bool(cp.array_equal(got, want))
+    assert bool(cp.array_equal(_build_basis_matrix_gpu(cp, basis, z, nc - 1), want))
+    assert build_basis_fused(cp, basis, z.astype(cp.float64), nc, real=cp.float32) is None  # a narrowing request is not taken

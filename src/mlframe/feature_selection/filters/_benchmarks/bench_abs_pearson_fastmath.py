@@ -7,22 +7,17 @@ n in 600..30000, selection-equivalent (diff <=~1e-16 single ULP, NaN rows droppe
 Also documents REJECTED alternatives so the negative results are reproducible:
   * batch-9-forms-into-1-njit-dispatch: 0.33x at n=30000 -- compute-bound not dispatch-bound; the f64 matrix
     materialisation + strided column writes cost more than the 9 saved dispatches.
-  * full ``fastmath=True``: 4x BUT silently returns 0.0 on NaN data (LLVM drops the isfinite test) -> a
-    selection-breaking ~1e-2 error. UNSAFE.
-  * 2026-07-11 re-tried the batch-forms idea with a per-row-outer/per-form-inner loop layout (see
-    ``_abs_pearson_batch_njit`` below): 1.5x SLOWER (205us/form vs 138us/form at n=30000, k=9) -- the scatter
-    writes into k-sized accumulator arrays inside the row loop still defeat the flat branchless/reassoc
-    vectorisation the single-form kernel gets. Independently confirms the original batching rejection above
-    under a different implementation.
+  * full ``fastmath=True``: 4x BUT silently returns 0.0 on NaN data (LLVM drops the isfinite test) -> a selection-breaking ~1e-2 error. UNSAFE.
+  * 2026-07-11 re-tried the batch-forms idea with a per-row-outer/per-form-inner loop layout (see ``_abs_pearson_batch_njit`` below): 1.5x SLOWER (205us/form vs
+    138us/form at n=30000, k=9) -- the scatter writes into k-sized accumulator arrays inside the row loop still defeat the flat branchless/reassoc vectorisation the
+    single-form kernel gets. Independently confirms the original batching rejection above under a different implementation.
   * 2026-07-11 shifted one-pass formula (see ``_abs_pearson_onepass_njit`` below): 2.19x FASTER (33us vs 73us,
     n=30000) but reproduces the exact catastrophic-cancellation failure the two-pass mean-then-center design
     was written to fix -- a near-constant column (``1.0 + linspace(0, 1e-15, 1000)``) against random noise
     returns ``|corr|`` ~0.029 instead of the correct ~0.0. Shifting by a single sample point (``y[0]``) does
-    not reliably keep the accumulated terms at the data's own spread scale the way full mean-centering does.
-    UNSAFE, not shipped.
-  * 2026-07-11 ACCEPTED: ``_abs_pearson_fast`` (skips ``abs_pearson``'s ``np.asarray``/dtype-branch/
-    ``np.ascontiguousarray`` wrapper checks for callers -- ``usability_form_corrs`` -- that can guarantee
-    already-contiguous same-dtype input) is bit-identical and a genuine but modest ~3.8% faster (58.2us vs
+    not reliably keep the accumulated terms at the data's own spread scale the way full mean-centering does. UNSAFE, not shipped.
+  * 2026-07-11 ACCEPTED: ``_abs_pearson_fast`` (skips ``abs_pearson``'s ``np.asarray``/dtype-branch/ ``np.ascontiguousarray`` wrapper checks for callers --
+    ``usability_form_corrs`` -- that can guarantee already-contiguous same-dtype input) is bit-identical and a genuine but modest ~3.8% faster (58.2us vs
     60.5us/call at n=30000); most of the per-call cost is the kernel's own two-pass traversal, not the wrapper.
 
 Run:  python path/to/_benchmarks/bench_abs_pearson_fastmath.py

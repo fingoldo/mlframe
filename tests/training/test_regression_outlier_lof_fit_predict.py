@@ -1,8 +1,7 @@
 """Regression: LocalOutlierFactor (novelty=False) must be scored via fit_predict, not predict.
 
-A plain ``LocalOutlierFactor`` has no usable ``predict`` (that needs ``novelty=True``); calling
-it raises ``AttributeError`` and the outlier-detection step got silently skipped even on clean
-numeric data, with the logged hint wrongly blaming NaN inputs.
+A plain ``LocalOutlierFactor`` has no usable ``predict`` (that needs ``novelty=True``); calling it raises ``AttributeError`` and the outlier-detection step got
+silently skipped even on clean numeric data, with the logged hint wrongly blaming NaN inputs.
 """
 
 from __future__ import annotations

@@ -1,16 +1,13 @@
 """Four report verdicts stated something the numbers behind them did not support.
 
-  * Every regression report recorded `regression_panels` in `charts["failed"]`, for a panel grid that does not
-    exist. `binary_panels` defaults non-empty, so the guard opens for a regression report, the dispatcher
-    returns None because no branch matched, and nothing raised -- so no `panel_exceptions` entry either. An
-    operator reads FAILED and goes looking for a rendering bug, and a genuine failure in that slot is
-    indistinguishable from the no-op.
+  * Every regression report recorded `regression_panels` in `charts["failed"]`, for a panel grid that does not exist. `binary_panels` defaults non-empty, so the
+    guard opens for a regression report, the dispatcher returns None because no branch matched, and nothing raised -- so no `panel_exceptions` entry either. An
+    operator reads FAILED and goes looking for a rendering bug, and a genuine failure in that slot is indistinguishable from the no-op.
   * The residual audit's mild-skew branch appended a rationale and fell through, so residuals with skew +2.0
     were reported as "residuals look ~Gaussian: |skew|=2.00 (< 0.3)" under the verdict "Gaussian
     (well-behaved)" with the advice that MSE is appropriate.
-  * For a zero-mean regression target the analyzer substituted the ABSOLUTE std for `rel_std`, compared it
-    against a relative threshold, printed it under the name `rel_std`, and early-returned -- so daily returns
-    with std 8e-4 were labelled degenerate and every other detector was skipped.
+  * For a zero-mean regression target the analyzer substituted the ABSOLUTE std for `rel_std`, compared it against a relative threshold, printed it under the name
+    `rel_std`, and early-returned -- so daily returns with std 8e-4 were labelled degenerate and every other detector was skipped.
   * The learning curve is computed once per REPORTED split and labelled its two series "train score" and
     "holdout score". On a test report both are scores on disjoint subsets of the test rows.
 """
@@ -53,11 +50,10 @@ class TestAPanelGridThatDoesNotExistIsNotAFailure:
 class TestTheResidualVerdictMatchesTheSkew:
     """A rationale that restates a threshold as though it held is worse than no rationale.
 
-    The fixture is deliberately MILD. A strongly-skewed residual is caught by the formal normality test and
-    reported as "Empirically non-Normal", so it never reaches the contradictory sentence. The gap the defect
-    lives in is a skew above the 0.3 band that the K-squared test lacks the power to reject: at n=200 a
-    standardised gamma(60) gives skew +0.32 and a formal test that does not reject. At n=400 the same shape is
-    rejected by the formal test and never reaches the contradictory sentence, which is why the fixture is small.
+    The fixture is deliberately MILD. A strongly-skewed residual is caught by the formal normality test and reported as "Empirically non-Normal", so it never
+    reaches the contradictory sentence. The gap the defect lives in is a skew above the 0.3 band that the K-squared test lacks the power to reject: at n=200 a
+    standardised gamma(60) gives skew +0.32 and a formal test that does not reject. At n=400 the same shape is rejected by the formal test and never reaches the
+    contradictory sentence, which is why the fixture is small.
     """
 
     def _diagnose(self, shape, n=200):

@@ -5,7 +5,7 @@ import logging
 import numpy as np
 import pandas as pd
 
-from mlframe.feature_selection.wrappers.rfecv import _fit
+from mlframe.feature_selection.wrappers.rfecv import _fit, _fit_numpy_view
 
 
 def _frame():
@@ -21,7 +21,7 @@ def test_small_frame_still_gets_the_float64_view():
 
 def test_frame_above_the_gate_keeps_the_pandas_path_and_logs(monkeypatch, caplog):
     """With a gate below the frame's float64 size no copy is made and the choice is logged."""
-    monkeypatch.setattr(_fit, "_NUMPY_VIEW_MAX_BYTES", 100)
+    monkeypatch.setattr(_fit_numpy_view, "_NUMPY_VIEW_MAX_BYTES", 100)
     with caplog.at_level(logging.INFO, logger="mlframe.feature_selection.wrappers.rfecv"):
         arr, pos = _fit._numpy_view_of_numeric_X(False, _frame(), None, None)
     assert arr is None and pos is None

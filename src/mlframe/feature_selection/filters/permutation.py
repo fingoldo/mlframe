@@ -27,13 +27,11 @@ from ._internals import NMAX_NONPARALLEL_ITERS
 # Re-exported: ``distribute_permutations`` is a cross-module @njit helper and lives in ``_numba_utils`` (see its module docstring).
 from ._numba_utils import _DEFAULT_BASE_SEED, distribute_permutations  # noqa: F401
 
-# HISTORICAL: a first pass at this fix gated the "outer" joblib.Parallel pool behind a measured
-# floor, ``_OUTER_PARALLEL_MIN_PERMUTATIONS = 64`` (npermutations=10 -> 0.36-0.40x SLOWER than serial at
-# n=99401, =100 -> 1.45-1.79x, crossover ~50-100). A follow-up head-to-head bench
-# (``_benchmarks/bench_permutation_njit_prange_vs_joblib.py``) found the existing ``parallel_mi_prange`` njit
-# kernel dominates the joblib pool at EVERY scale tested (including above the floor), so the pool branch was
-# retired outright (see the comment block at its former call site) rather than merely gated - the constant
-# itself is no longer needed and was removed as dead code.
+# HISTORICAL: a first pass at this fix gated the "outer" joblib.Parallel pool behind a measured floor, ``_OUTER_PARALLEL_MIN_PERMUTATIONS = 64`` (npermutations=10
+# -> 0.36-0.40x SLOWER than serial at n=99401, =100 -> 1.45-1.79x, crossover ~50-100). A follow-up head-to-head bench
+# (``_benchmarks/bench_permutation_njit_prange_vs_joblib.py``) found the existing ``parallel_mi_prange`` njit kernel dominates the joblib pool at EVERY scale
+# tested (including above the floor), so the pool branch was retired outright (see the comment block at its former call site) rather than merely gated - the
+# constant itself is no longer needed and was removed as dead code.
 from .info_theory import (
     merge_vars, compute_relevance_score, use_su_normalization, use_mi_miller_madow, use_mi_chao_shen,
 )
@@ -42,14 +40,11 @@ from ._permutation_mi_direct_paths import _mi_direct_analytic_null, _relevance_m
 
 logger = logging.getLogger(__name__)
 
-# GPU CIRCUIT BREAKER. Before this,
-# ``mi_direct``'s GPU fastpath had no persistent failure memory: a CUDA context poisoned by ONE launch fault
-# (see _cmi_cuda.py's own circuit-breaker docstring for the mechanism - a launch fault poisons the context, so
-# every subsequent launch on it faults identically) meant every SUBSEQUENT ``mi_direct`` call would re-attempt
-# the GPU, fail again, and pay the same failed-launch overhead - a retry-storm identical in kind to the
-# "1515 futile GPU retries" incident that motivated the CMI-path breaker, just not yet mirrored here. Trips on
-# the first GPU-fastpath exception; every subsequent call in this process routes straight to CPU without
-# re-attempting. Reset only via ``reset_mi_direct_gpu_circuit_breaker()`` (tests / a fresh CUDA context).
+# GPU CIRCUIT BREAKER. Before this, ``mi_direct``'s GPU fastpath had no persistent failure memory: a CUDA context poisoned by ONE launch fault (see _cmi_cuda.py's
+# own circuit-breaker docstring for the mechanism - a launch fault poisons the context, so every subsequent launch on it faults identically) meant every
+# SUBSEQUENT ``mi_direct`` call would re-attempt the GPU, fail again, and pay the same failed-launch overhead - a retry-storm identical in kind to the "1515
+# futile GPU retries" incident that motivated the CMI-path breaker, just not yet mirrored here. Trips on the first GPU-fastpath exception; every subsequent call
+# in this process routes straight to CPU without re-attempting. Reset only via ``reset_mi_direct_gpu_circuit_breaker()`` (tests / a fresh CUDA context).
 _MI_DIRECT_GPU_FAILED = False
 
 
@@ -67,12 +62,11 @@ def reset_mi_direct_gpu_circuit_breaker() -> None:
 # would have to demand ZERO exceedances, which is too strict for a genuinely-weak leg whose null occasionally ties it. 32 of these per candidate is still microseconds on the
 # screening hot path (each is one ``compute_relevance_score`` call). Tunable via the ``MLFRAME_MRMR_NULL_PERMS`` env var for users who want a tighter/looser null estimate.
 import os as _os
-# VARIANCE CAVEAT (mrmr_critique N-F5, DOC): the null MEAN estimated from ``_NULL_MEAN_MIN_PERMS`` (default 32)
-# shuffles has a sampling SE of ~sigma_null/sqrt(32) (~18% of the per-shuffle spread). That SE is subtracted directly
-# from the observed relevance in the significance-gated debiasing, so two candidates whose debiased relevance is
-# within the null-mean SE of each other can swap order seed-to-seed in the irreversible greedy path. Raise
-# ``MLFRAME_MRMR_NULL_PERMS`` (finer null, proportional cost) when near-tie stability matters; a shrunk/analytic
-# null mean at small budgets is a FUTURE option.
+from mlframe._numba_lcg import umuladd
+# VARIANCE CAVEAT (mrmr_critique N-F5, DOC): the null MEAN estimated from ``_NULL_MEAN_MIN_PERMS`` (default 32) shuffles has a sampling SE of ~sigma_null/sqrt(32)
+# (~18% of the per-shuffle spread). That SE is subtracted directly from the observed relevance in the significance-gated debiasing, so two candidates whose
+# debiased relevance is within the null-mean SE of each other can swap order seed-to-seed in the irreversible greedy path. Raise ``MLFRAME_MRMR_NULL_PERMS``
+# (finer null, proportional cost) when near-tie stability matters; a shrunk/analytic null mean at small budgets is a FUTURE option.
 _NULL_MEAN_MIN_PERMS = 32  # the default; null_mean_min_perms() applies the MLFRAME_MRMR_NULL_PERMS override on every call
 
 
@@ -114,12 +108,10 @@ def _perm_pvalue(nfailed: int, nchecked: int, full_budget: Optional[int] = None)
 def perm_pvalues(nfailed: np.ndarray, nchecked: int) -> np.ndarray:
     """Vectorised twin of :func:`_perm_pvalue` for an array of exceedance counts at one budget.
 
-    Exists so a call site that scores many features at once honours ``MLFRAME_MRMR_ADDONE_PVALUE`` too.
-    Four sites used to hardcode ``(1 + count) / (1 + n)`` inline and consult neither that knob nor the
-    full-budget correction, so an operator setting the var to reproduce legacy selection got a run that mixed
-    two p-value conventions: with the var set, the canonical helper returns 0.0 for 0 failures in 50 while an
-    inline site still returned 1/51, and significance gates then disagreed about the same feature at any alpha
-    between those values.
+    Exists so a call site that scores many features at once honours ``MLFRAME_MRMR_ADDONE_PVALUE`` too. Four sites used to hardcode ``(1 + count) / (1 + n)`` inline
+    and consult neither that knob nor the full-budget correction, so an operator setting the var to reproduce legacy selection got a run that mixed two p-value
+    conventions: with the var set, the canonical helper returns 0.0 for 0 failures in 50 while an inline site still returned 1/51, and significance gates then
+    disagreed about the same feature at any alpha between those values.
     """
     counts = np.asarray(nfailed, dtype=np.float64)  # Intentional float64: p-value count arithmetic
     if nchecked <= 0:
@@ -139,7 +131,7 @@ def _shuffle_arr_lcg_kernel(arr: np.ndarray, state: np.uint64) -> np.uint64:
     """In-place Fisher-Yates shuffle of ``arr`` driven by an inline LCG; returns the advanced LCG state."""
     n = len(arr)
     for j in range(n - 1, 0, -1):
-        state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+        state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
         k = int(state >> np.uint64(33)) % (j + 1)
         tmp = arr[j]
         arr[j] = arr[k]
@@ -148,32 +140,23 @@ def _shuffle_arr_lcg_kernel(arr: np.ndarray, state: np.uint64) -> np.uint64:
 
 
 def shuffle_arr_lcg(arr: np.ndarray, state: np.uint64) -> np.uint64:
-    """Inline LCG Fisher-Yates - same RNG pattern as
-    ``parallel_mi_besag_clifford`` (LCG state-machine + bit-shifted high
-    bits modulo j+1). Returns the post-shuffle state so the caller threads
-    it across iterations.
+    """Inline LCG Fisher-Yates - same RNG pattern as ``parallel_mi_besag_clifford`` (LCG state-machine + bit-shifted high bits modulo j+1). Returns the post-shuffle
+    state so the caller threads it across iterations.
 
-    At n=200_000 the inline variant runs ~6x faster than the @njit
-    ``np.random.shuffle`` wrapper above (0.6 ms vs 3.7 ms / call on the
-    c0055 fuzz combo: 99 calls * 3.7 ms = 370 ms in cProfile, dropped to
-    ~60 ms after the swap). Same statistical guarantee for the permutation
+    At n=200_000 the inline variant runs ~6x faster than the @njit ``np.random.shuffle`` wrapper above (0.6 ms vs 3.7 ms / call on the c0055 fuzz combo: 99 calls *
+    3.7 ms = 370 ms in cProfile, dropped to ~60 ms after the swap). Same statistical guarantee for the permutation
     test: nfailed/npermutations is an unbiased estimator of the p-value
-    regardless of whether the shuffle source is numba's np.random or an
-    inline LCG.
+    regardless of whether the shuffle source is numba's np.random or an inline LCG.
 
-    Thin Python wrapper around ``_shuffle_arr_lcg_kernel``: numba boxes a
-    ``uint64`` return value as a plain Python ``int``, not an ``np.uint64`` scalar. Once the LCG
-    state's high bit sets (roughly even odds per iteration once the stream looks random -
-    typically within the first few calls), re-passing that bare ``int`` into another njit call made
-    numba infer ``int64`` (a raw Python int carries no dtype), which fails to unbox with
-    ``OverflowError: int too big to convert`` for any value >= 2**63. Confirmed via a minimal
+    Thin Python wrapper around ``_shuffle_arr_lcg_kernel``: numba boxes a ``uint64`` return value as a plain Python ``int``, not an ``np.uint64`` scalar. Once the
+    LCG state's high bit sets (roughly even odds per iteration once the stream looks random - typically within the first few calls), re-passing that bare ``int``
+    into another njit call made numba infer ``int64`` (a raw Python int carries no dtype), which fails to unbox with ``OverflowError: int too big to convert`` for
+    any value >= 2**63. Confirmed via a minimal
     repro: the failure is at the numba dispatcher's argument-unboxing boundary (not inside the
-    kernel body), single-threaded, with no other cause - pre-existing, unrelated to this session's
-    ``nogil=True`` addition (reproduces identically without it). Explicitly wrapping both the input
-    and the return in ``np.uint64(...)`` at the PYTHON level (not inside numba) reconstructs a real
-    ``np.uint64`` scalar object each time, which numba always unboxes correctly regardless of
-    magnitude - verified over 5000 chained calls with zero failures (pre-fix: fails within 1-5
-    calls almost every seed).
+    kernel body), single-threaded, with no other cause - pre-existing, unrelated to this session's ``nogil=True`` addition (reproduces identically without it).
+    Explicitly wrapping both the input and the return in ``np.uint64(...)`` at the PYTHON level (not inside numba) reconstructs a real ``np.uint64`` scalar object
+    each time, which numba always unboxes correctly regardless of magnitude - verified over 5000 chained calls with zero failures (pre-fix: fails within 1-5 calls
+    almost every seed).
     """
     return cast(np.uint64, np.uint64(_shuffle_arr_lcg_kernel(arr, np.uint64(state))))
 
@@ -214,13 +197,13 @@ def parallel_mi_besag_clifford(
     i = 0
 
     # Single LCG state - this is sequential by nature (running CI test).
-    state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
+    state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(1))
     local = classes_y.copy()
 
     for i in range(npermutations):
         # Fisher-Yates shuffle.
         for j in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (j + 1)
             tmp = local[j]
             local[j] = local[k]
@@ -281,12 +264,12 @@ def parallel_mi_besag_clifford_with_null(
     i = 0
     sum_perm_mi = 0.0
 
-    state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
+    state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(1))
     local = classes_y.copy()
 
     for i in range(npermutations):
         for j in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (j + 1)
             tmp = local[j]
             local[j] = local[k]
@@ -314,10 +297,9 @@ def parallel_mi_besag_clifford_with_null(
     return nfailed, i + 1, sum_perm_mi
 
 
-# Inner-loop prange permutation-test kernel (serial + parallel) + its per-host dispatch: carved into
-# ._mi_prange_kernel (this file was over the 1k-LOC monolith threshold, CLAUDE.md's "Monolith split
-# via re-export"). Every moved name is re-exported here so existing `from .permutation import
-# parallel_mi_prange` (and its siblings) call sites are unaffected.
+# Inner-loop prange permutation-test kernel (serial + parallel) + its per-host dispatch: carved into ._mi_prange_kernel (this file was over the 1k-LOC monolith
+# threshold, CLAUDE.md's "Monolith split via re-export"). Every moved name is re-exported here so existing `from .permutation import parallel_mi_prange` (and its
+# siblings) call sites are unaffected.
 from ._mi_prange_kernel import (  # noqa: F401 -- re-exported for existing call sites, not used directly here
     parallel_mi_prange,
     _parallel_mi_prange_serial,
@@ -346,13 +328,10 @@ def parallel_mi_prange_with_null(
 ) -> tuple:
     """Null-mean-accumulating twin of :func:`parallel_mi_prange`.
 
-    ``use_mm``/``use_cs`` (critique N-F1, extended to Chao-Shen at ): the permutation null
-    MUST use the SAME estimator as the observed relevance it is tested against. The observed MI is
-    computed with Miller-Madow or Chao-Shen when the corresponding ``mi_correction`` is active, so each
-    shuffle's MI is computed with the same correction too - otherwise the exceedance test compares
-    plug-in shuffles against a corrected observed value (over-rejection) AND
-    ``observed_corrected - null_mean_plugin`` subtracts a mismatched bias (double correction). No-op
-    when both are False (the default), so the plug-in path is unchanged.
+    ``use_mm``/``use_cs`` (critique N-F1, extended to Chao-Shen at ): the permutation null MUST use the SAME estimator as the observed relevance it is tested
+    against. The observed MI is computed with Miller-Madow or Chao-Shen when the corresponding ``mi_correction`` is active, so each shuffle's MI is computed with
+    the same correction too - otherwise the exceedance test compares plug-in shuffles against a corrected observed value (over-rejection) AND ``observed_corrected -
+    null_mean_plugin`` subtracts a mismatched bias (double correction). No-op when both are False (the default), so the plug-in path is unchanged.
 
     Bit-identical ``(nfailed, npermutations)`` to the legacy prange kernel (same per-iter LCG seeding, same exceedance count) but ALSO returns the sum of the
     per-permutation MIs as a third element ``(nfailed, npermutations, sum_perm_mi)``. The mean permutation-null MI is ``sum_perm_mi / npermutations``; subtracting it
@@ -367,11 +346,11 @@ def parallel_mi_prange_with_null(
     mi_perm_arr = np.zeros(npermutations, dtype=np.float64)  # Intentional float64: permutation MI null statistic
 
     for i in prange(npermutations):
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(i + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(i + 1))
 
         local = classes_y.copy()
         for j in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (j + 1)
             tmp = local[j]
             local[j] = local[k]
@@ -406,19 +385,11 @@ def parallel_mi(
     ``base_seed`` threads a per-worker seed through the inline LCG Fisher-Yates so two parallel suite calls with the same seed produce identical ``(nfailed, _i+1)`` output. ``base_seed=0`` keeps the legacy stream
     deterministic across calls in the same process; parent callers (``mi_direct`` joblib branch) should derive per-worker seeds via Knuth multiplicative hash so the worker streams stay independent.
 
-    Switched to per-permutation
-    LCG seeding (``base_seed * 2654435761 + (perm_offset + i + 1)``)
-    matching ``parallel_mi_prange``. Pre-fix the function advanced a
-    single LCG across all iterations from ``base_seed``, so the random
-    stream content was a function of the worker's perm count -
-    aggregating across workers with different counts gave different
-    ``(nfailed, n_checked)``. ``mi_direct(parallelism='outer',
-    n_workers=1..8)`` was NOT bit-exact for the same ``base_seed``
-    (confirmed 4 distinct confidence values across n_workers in {1,2,4,8}
-    for the same data and seed). The new scheme is n_workers-independent
-    by construction: worker w running perms [offset, offset+count)
-    consumes the SAME seeds that a single-worker run would use at those
-    same perm indices.
+    Switched to per-permutation LCG seeding (``base_seed * 2654435761 + (perm_offset + i + 1)``) matching ``parallel_mi_prange``. Pre-fix the function advanced a
+    single LCG across all iterations from ``base_seed``, so the random stream content was a function of the worker's perm count - aggregating across workers with
+    different counts gave different ``(nfailed, n_checked)``. ``mi_direct(parallelism='outer', n_workers=1..8)`` was NOT bit-exact for the same ``base_seed``
+    (confirmed 4 distinct confidence values across n_workers in {1,2,4,8} for the same data and seed). The new scheme is n_workers-independent by construction:
+    worker w running perms [offset, offset+count) consumes the SAME seeds that a single-worker run would use at those same perm indices.
     """
     if npermutations == 0:
         return 0, 0
@@ -428,13 +399,12 @@ def parallel_mi(
     n = classes_y_safe.shape[0]
     _i = 0
     for _i in range(npermutations):
-        # Per-iteration LCG state, index-keyed (matches parallel_mi_prange:176).
-        # Bit-exact across n_workers because the seed for perm index k is
-        # purely a function of base_seed and k - never of the partition.
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(perm_offset + _i + 1)
+        # Per-iteration LCG state, index-keyed (matches parallel_mi_prange:176). Bit-exact across n_workers because the seed for perm index k is purely a function of
+        # base_seed and k - never of the partition.
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(perm_offset + _i + 1))
         # Inline Fisher-Yates with the per-iter LCG.
         for j in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (j + 1)
             tmp = classes_y_safe[j]
             classes_y_safe[j] = classes_y_safe[k]
@@ -446,10 +416,8 @@ def parallel_mi(
             nfailed += 1
             if nfailed >= max_failed:
                 break
-        # Reset classes_y_safe for the next iteration to mirror prange's
-        # ``local = classes_y.copy()``. Mutating in place between perms
-        # would compound permutations into the seed sequence and break
-        # the per-iter independence.
+        # Reset classes_y_safe for the next iteration to mirror prange's ``local = classes_y.copy()``. Mutating in place between perms would compound permutations into
+        # the seed sequence and break the per-iter independence.
         classes_y_safe = np.asarray(classes_y).copy()
     return nfailed, _i + 1
 
@@ -484,9 +452,9 @@ def parallel_mi_with_null(
     n = classes_y_safe.shape[0]
     _i = 0
     for _i in range(npermutations):
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(perm_offset + _i + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(perm_offset + _i + 1))
         for j in range(n - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             k = int(state >> np.uint64(33)) % (j + 1)
             tmp = classes_y_safe[j]
             classes_y_safe[j] = classes_y_safe[k]
@@ -548,30 +516,24 @@ def mi_direct(
     if parallel_kwargs is None:
         parallel_kwargs = {}
 
-    # ---- Analytic large-n null -------------------------------------------------------
-    # The permutation null - the CPU prange shuffles AND the GPU cupy-argsort branch just below -
-    # is the dominant large-n cost (bench_scaling: the GPU argsort permutation generator was 72% of a
+    # ---- Analytic large-n null ------------------------------------------------------- The permutation null - the CPU prange shuffles AND the GPU cupy-argsort
+    # branch just below - is the dominant large-n cost (bench_scaling: the GPU argsort permutation generator was 72% of a
     # 400k fit). At large n the plug-in MI null is analytic, so the shuffles are unnecessary:
     #   null_mean = (Bx-1)(By-1)/(2N)  [nats, Miller-Madow]    p = chi2.sf(2N*MI, (Bx-1)(By-1)) [G-test].
-    # Validated against the permutation kernel (npermutations=64) across n in {5k..200k}: the null mean
-    # matches to 3+ digits even at 5k and the p reproduces the significance decision. Engaged ONLY when
-    # MI is raw (NOT SU-normalised - the 2N*MI~chi2 identity requires it) AND n >= a threshold; below
-    # it the legacy permutation path runs byte-for-byte unchanged. Covers BOTH the 2-tuple confidence
-    # and 4-tuple null-mean contracts, so it also bypasses the GPU permutation branch below.
+    # Validated against the permutation kernel (npermutations=64) across n in {5k..200k}: the null mean matches to 3+ digits even at 5k and the p reproduces the
+    # significance decision. Engaged ONLY when MI is raw (NOT SU-normalised - the 2N*MI~chi2 identity requires it) AND n >= a threshold; below it the legacy
+    # permutation path runs byte-for-byte unchanged. Covers BOTH the 2-tuple confidence and 4-tuple null-mean contracts, so it also bypasses the GPU permutation
+    # branch below.
     _analytic_result, classes_y, freqs_y = _mi_direct_analytic_null(
         factors_data, x, y, factors_nbins, dtype, classes_y, freqs_y, return_null_mean,
     )
     if _analytic_result is not None:
         return _analytic_result
 
-    # Transparent route to the GPU permutation path when CUDA is available AND
-    # the caller is asking for a high enough permutation count to amortise the
-    # H2D copy of (classes_x, classes_y). Profile on 1M x 30 features (commit
-    # 033941b's profile_mrmr_layer3_1m bench) showed CPU ``shuffle_arr``
-    # consuming 51% of MRMR.fit wall at fe_npermutations=10 and 84% at 50.
-    # Routing to ``mi_direct_gpu`` further delegates to ``mi_direct_gpu_batched``
-    # at npermutations>=32 (commit 033941b) which batches permutations 64 at a
-    # time. Same ``(original_mi, confidence)`` contract.
+    # Transparent route to the GPU permutation path when CUDA is available AND the caller is asking for a high enough permutation count to amortise the H2D copy of
+    # (classes_x, classes_y). Profile on 1M x 30 features (commit 033941b's profile_mrmr_layer3_1m bench) showed CPU ``shuffle_arr`` consuming 51% of MRMR.fit wall at
+    # fe_npermutations=10 and 84% at 50. Routing to ``mi_direct_gpu`` further delegates to ``mi_direct_gpu_batched`` at npermutations>=32 (commit 033941b) which
+    # batches permutations 64 at a time. Same ``(original_mi, confidence)`` contract.
     #
     # Gating notes:
     #   * ``parallelism in ("outer", "none")`` - the inner/besag-clifford
@@ -602,9 +564,8 @@ def mi_direct(
         if _gpu_result is not None:
             return _gpu_result
 
-    # Read SU toggle once per call; threaded into every njit branch
-    # below so cardinality-bias correction stays consistent across the permutation
-    # test (original score AND permuted scores both use the same scorer).
+    # Read SU toggle once per call; threaded into every njit branch below so cardinality-bias correction stays consistent across the permutation test (original score
+    # AND permuted scores both use the same scorer).
     _use_su = use_su_normalization()
 
     classes_x, freqs_x, _ = merge_vars(
@@ -660,12 +621,9 @@ def _mi_direct_try_gpu(
 ) -> Optional[tuple]:
     """Try the GPU permutation fastpath of ``mi_direct``; returns its result, or ``None`` when the GPU is unavailable, declined or faulted (circuit breaker trips)."""
     global _MI_DIRECT_GPU_FAILED
-    # This internal fastpath gate never consulted
-    # gpu_globally_disabled()/MLFRAME_DISABLE_GPU - only is_cuda_available() (honors
-    # CUDA_VISIBLE_DEVICES but not the mlframe-specific opt-out). A caller that decided NOT to use
-    # GPU (e.g. confirm_candidate's _confirm_use_gpu=False fallback, which calls plain mi_direct()
-    # with no prefer_gpu=False) could have mi_direct silently re-route to GPU anyway once
-    # npermutations>=32, overriding the caller's explicit opt-out.
+    # This internal fastpath gate never consulted gpu_globally_disabled()/MLFRAME_DISABLE_GPU - only is_cuda_available() (honors CUDA_VISIBLE_DEVICES but not the
+    # mlframe-specific opt-out). A caller that decided NOT to use GPU (e.g. confirm_candidate's _confirm_use_gpu=False fallback, which calls plain mi_direct() with no
+    # prefer_gpu=False) could have mi_direct silently re-route to GPU anyway once npermutations>=32, overriding the caller's explicit opt-out.
     try:
         from pyutilz.core.pythonlib import is_cuda_available
         from ._gpu_policy import gpu_globally_disabled
@@ -674,16 +632,11 @@ def _mi_direct_try_gpu(
         logger.warning("GPU availability check failed, defaulting to False: %s", e)
         _gpu_ok = False
     if _gpu_ok:
-        # Proactive VRAM headroom check: before this,
-        # ``mi_direct``'s GPU fastpath had no upfront capacity guard - unlike the CMI path
-        # (``_cmi_cuda._should_use_cuda``), which already probes ``memGetInfo`` + calls this SAME
-        # ``fe_gpu_has_vram_cushion`` helper before launching. The dominant device buffer here is the
-        # batched-permutation y-matrix (``max(npermutations, 64)`` int32 rows of length ``n``, per the
-        # ``mi_direct_gpu_batched`` delegation above); a near-full card (another process sharing the
-        # GPU, or VRAM eaten by a prior stage) would otherwise only be caught reactively by the
-        # circuit breaker AFTER an actual launch fault. Permissive on probe failure/no-cupy (see the
-        # helper's own docstring), so this can only DECLINE an already-risky launch, never block a
-        # healthy one.
+        # Proactive VRAM headroom check: before this, ``mi_direct``'s GPU fastpath had no upfront capacity guard - unlike the CMI path (``_cmi_cuda._should_use_cuda``),
+        # which already probes ``memGetInfo`` + calls this SAME ``fe_gpu_has_vram_cushion`` helper before launching. The dominant device buffer here is the
+        # batched-permutation y-matrix (``max(npermutations, 64)`` int32 rows of length ``n``, per the ``mi_direct_gpu_batched`` delegation above); a near-full card
+        # (another process sharing the GPU, or VRAM eaten by a prior stage) would otherwise only be caught reactively by the circuit breaker AFTER an actual launch fault.
+        # Permissive on probe failure/no-cupy (see the helper's own docstring), so this can only DECLINE an already-risky launch, never block a healthy one.
         try:
             _n = int(shape_of(x)[0])
             _bytes_needed = _n * max(int(npermutations), 64) * 4 + _n * 8
@@ -708,16 +661,20 @@ def _mi_direct_try_gpu(
                 classes_y=classes_y,
                 freqs_y=freqs_y,
                 use_gpu=True,
-                # The caller's seed reaches all four njit kernels on the CPU path; dropping it here made
-                # the identical public call reproducible on CPU and run-varying on GPU.
+                # The caller's seed reaches all four njit kernels on the CPU path; dropping it here made the identical public call reproducible on CPU and run-varying on GPU.
                 base_seed=base_seed,
             )
         except Exception as _exc:
-            # Promoted DEBUG -> WARNING + trips the circuit breaker: a launch fault poisons
-            # the CUDA context (see the breaker's module-level docstring), so silently retrying at DEBUG on
-            # every future call was both invisible in a normal INFO-level log AND wasted a repeated failed
-            # launch. First fault routes every subsequent mi_direct call straight to CPU for the rest of the
-            # process; only the FIRST fault is logged at WARNING to avoid spamming on every later call.
+            from ._oom_retry import is_device_oom, release_after_oom
+
+            if is_device_oom(_exc):
+                # a short pool or card leaves the context intact: this call runs on the CPU and the next one tries the card again
+                release_after_oom()
+                log_throttle(logger, "mi_direct.oom", logging.WARNING, "mi_direct: the card ran short (%s); this call runs on the CPU, the next one tries the card again", _exc)
+                return None
+            # Promoted DEBUG -> WARNING + trips the circuit breaker: a launch fault poisons the CUDA context (see the breaker's module-level docstring), so silently retrying
+            # at DEBUG on every future call was both invisible in a normal INFO-level log AND wasted a repeated failed launch. First fault routes every subsequent mi_direct
+            # call straight to CPU for the rest of the process; only the FIRST fault is logged at WARNING to avoid spamming on every later call.
             _MI_DIRECT_GPU_FAILED = True
             logger.warning(
                 "mi_direct: GPU fastpath failed (%s: %s); falling back to CPU for the rest of the process "
@@ -748,9 +705,8 @@ def _mi_direct_null_mean_path(
     if original_mi > 0 and npermutations > 0:
         _null_nperms = max(int(npermutations), null_mean_min_perms())
         _cy = classes_y_safe if classes_y_safe is not None else classes_y
-        # Reached from the FE pair sweep's threaded chunk pipeline, where a producer thread runs
-        # while the main thread scores. Two threads inside one prange region aborts the process on
-        # macOS; see mlframe._numba_parallel_guard.
+        # Reached from the FE pair sweep's threaded chunk pipeline, where a producer thread runs while the main thread scores. Two threads inside one prange region aborts
+        # the process on macOS; see mlframe._numba_parallel_guard.
         with parallel_kernel_entry():
             nfailed, n_checked, sum_perm_mi = parallel_mi_prange_with_null(
                 classes_x=classes_x,
@@ -805,20 +761,12 @@ def _permutation_test_mi(original_mi, npermutations, max_failed, min_nonzero_con
                 use_cs=_use_cs,
             )
             i = n_checked - 1
-            # Use RATE-based check
-            # for the BC early-stop path. BC may exit at small ``n_checked``
-            # (as low as ``min_perms=30``) when its Wilson CI on the failure
-            # rate proves the null hypothesis. In that case ``nfailed`` is
-            # also small and the budget-absolute ``nfailed >= max_failed``
-            # comparison (where ``max_failed = npermutations * (1 - mnc)``)
-            # silently FAILS to reject candidates whose actual p-value sits
-            # above the caller's ``1 - min_nonzero_confidence`` threshold.
-            # Confirmed live (seed=8, n=600): BC accepted ``mi=0.0049`` at
-            # ``conf=0.853`` (nfailed_rate=0.147 >> 1-0.99=0.01) while
-            # parallelism='outer' correctly rejected on the same data.
-            # The rate-based form is equivalent to the budget-absolute form
-            # when ``n_checked == npermutations`` (the outer/inner/workers
-            # paths below), so this fix is BC-specific.
+            # Use RATE-based check for the BC early-stop path. BC may exit at small ``n_checked`` (as low as ``min_perms=30``) when its Wilson CI on the failure rate proves
+            # the null hypothesis. In that case ``nfailed`` is also small and the budget-absolute ``nfailed >= max_failed`` comparison (where ``max_failed = npermutations *
+            # (1 - mnc)``) silently FAILS to reject candidates whose actual p-value sits above the caller's ``1 - min_nonzero_confidence`` threshold.
+            # Confirmed live (seed=8, n=600): BC accepted ``mi=0.0049`` at ``conf=0.853`` (nfailed_rate=0.147 >> 1-0.99=0.01) while parallelism='outer' correctly rejected on
+            # the same data. The rate-based form is equivalent to the budget-absolute form when ``n_checked == npermutations`` (the outer/inner/workers paths below), so this
+            # fix is BC-specific.
             _rate_floor = float(1.0 - float(min_nonzero_confidence))
             if nfailed >= max_failed or (n_checked > 0 and (nfailed / float(n_checked)) >= _rate_floor):
                 original_mi = 0.0
@@ -845,20 +793,15 @@ def _permutation_test_mi(original_mi, npermutations, max_failed, min_nonzero_con
             i = n_checked - 1
             if nfailed >= max_failed:
                 original_mi = 0.0
-        # RETIRED: the "outer" joblib.Parallel(backend="threading") pool branch used to live here,
-        # gated on ``n_workers>1 and npermutations>NMAX_NONPARALLEL_ITERS`` (later tightened to
-        # ``npermutations>=_OUTER_PARALLEL_MIN_PERMUTATIONS=64`` after an isolated A/B showed it losing below
-        # that budget: 0.36-0.40x at npermutations=10, n=99401). A follow-up head-to-head bench
-        # (``_benchmarks/bench_permutation_njit_prange_vs_joblib.py``) found the ALREADY-EXISTING
-        # ``parallel_mi_prange`` njit(parallel=True) kernel (below, in the ``else`` branch) STRICTLY DOMINATES
-        # this joblib pool at every scale tested, including where the pool used to win over serial: n=100000/
-        # npermutations=500 -> prange 4.57x over serial vs joblib 1.6-1.7x; n=20000/npermutations=500 -> prange
-        # 7.26x vs joblib 3.3-4.1x. Both kernels share the same per-iteration LCG seeding scheme, so their
-        # ``(nfailed, n_checked)`` output is bit-identical (verified in the bench and in
-        # ``test_mi_direct_outer_parallelism_always_routes_to_prange``). The branch below is kept verbatim
-        # (never executes - the ``elif`` condition that used to guard it has been removed, so control always
-        # falls through to the unified ``else`` below) purely as a historical reference for the joblib-based
-        # dispatch shape; do not re-enable it without a fresh A/B on current hardware.
+        # RETIRED: the "outer" joblib.Parallel(backend="threading") pool branch used to live here, gated on ``n_workers>1 and npermutations>NMAX_NONPARALLEL_ITERS``
+        # (later tightened to ``npermutations>=_OUTER_PARALLEL_MIN_PERMUTATIONS=64`` after an isolated A/B showed it losing below that budget: 0.36-0.40x at
+        # npermutations=10, n=99401). A follow-up head-to-head bench (``_benchmarks/bench_permutation_njit_prange_vs_joblib.py``) found the ALREADY-EXISTING
+        # ``parallel_mi_prange`` njit(parallel=True) kernel (below, in the ``else`` branch) STRICTLY DOMINATES this joblib pool at every scale tested, including where the
+        # pool used to win over serial: n=100000/ npermutations=500 -> prange 4.57x over serial vs joblib 1.6-1.7x; n=20000/npermutations=500 -> prange 7.26x vs joblib
+        # 3.3-4.1x. Both kernels share the same per-iteration LCG seeding scheme, so their ``(nfailed, n_checked)`` output is bit-identical (verified in the bench and in
+        # ``test_mi_direct_outer_parallelism_always_routes_to_prange``). The branch below is kept verbatim (never executes - the ``elif`` condition that used to guard it
+        # has been removed, so control always falls through to the unified ``else`` below) purely as a historical reference for the joblib-based dispatch shape; do not
+        # re-enable it without a fresh A/B on current hardware.
         #
         #     if workers_pool is None:
         #         workers_pool = Parallel(n_jobs=n_workers, **parallel_kwargs)
@@ -885,27 +828,14 @@ def _permutation_test_mi(original_mi, npermutations, max_failed, min_nonzero_con
         #     if nfailed >= max_failed:
         #         original_mi = 0.0
         else:
-            # Route to ``parallel_mi_prange`` (the
-            # njit @njit(parallel=True) kernel) for the n_workers<=1 /
-            # parallelism="outer" fallback. The kernel was previously
-            # gated by ``parallelism == "inner" AND npermutations >
-            # NMAX_NONPARALLEL_ITERS=2`` - so a default-parameter call
-            # (n_workers=1, parallelism="outer", npermutations=10) fell
-            # to the hand-rolled pure-Python LCG below it instead, which
-            # ran 5 million Python loop iterations per call at n=500k
-            # (3158 ms / call on the c0021_1508f146 @500k profile bench;
-            # 65.3 s tottime / 156 calls = 420 ms / call on real-data
-            # MRMR.fit). ``parallel_mi_prange`` implements the SAME
-            # per-iter LCG (Knuth multiplicative hash + PCG step) so
-            # the (nfailed, n_checked) output is bit-equivalent to what
-            # the legacy Python loop produced - the two seeding schemes
-            # were deliberately aligned (PRESERVED in this routing) for
-            # exactly this reason. Below the kernel call
-            # the early-stop ``if nfailed >= max_failed: original_mi = 0``
-            # branch is preserved because ``parallel_mi_prange`` runs
-            # the full budget (no early exit - prange iterations are
-            # independent), matching the inner-parallel contract at
-            # line 412-427.
+            # Route to ``parallel_mi_prange`` (the njit @njit(parallel=True) kernel) for the n_workers<=1 / parallelism="outer" fallback. The kernel was previously gated by
+            # ``parallelism == "inner" AND npermutations > NMAX_NONPARALLEL_ITERS=2`` - so a default-parameter call (n_workers=1, parallelism="outer", npermutations=10) fell
+            # to the hand-rolled pure-Python LCG below it instead, which ran 5 million Python loop iterations per call at n=500k (3158 ms / call on the c0021_1508f146 @500k
+            # profile bench; 65.3 s tottime / 156 calls = 420 ms / call on real-data MRMR.fit). ``parallel_mi_prange`` implements the SAME per-iter LCG (Knuth multiplicative
+            # hash + PCG step) so the (nfailed, n_checked) output is bit-equivalent to what the legacy Python loop produced - the two seeding schemes were deliberately
+            # aligned (PRESERVED in this routing) for exactly this reason. Below the kernel call the early-stop ``if nfailed >= max_failed: original_mi = 0`` branch is
+            # preserved because ``parallel_mi_prange`` runs the full budget (no early exit - prange iterations are independent), matching the inner-parallel contract at line
+            # 412-427.
             nfailed, n_checked = _mi_prange_dispatch(
                 classes_x=classes_x,
                 freqs_x=freqs_x,

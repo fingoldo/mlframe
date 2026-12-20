@@ -76,10 +76,9 @@ def compute_stacked_row_attention(
 ) -> pl.DataFrame:
     """Run row-attention ``n_layers`` times, feeding each layer's output as the next layer's input.
 
-    Layer 0 sees raw X (Mode A: OOF, or Mode B: full-train bank for X_query). It produces ``y_mean`` per head -> shape (N, n_heads).
-    Layer 1 takes layer-0 output as its new "X" and runs row-attention again. Similarity is now computed in the y_mean-per-head space — rows that have similar
-    layer-0 neighbourhood patterns will be close in layer-1's metric.
-    Layer 2..n: keep going if requested. Diminishing returns past layer 2 in our experiments.
+    Layer 0 sees raw X (Mode A: OOF, or Mode B: full-train bank for X_query). It produces ``y_mean`` per head -> shape (N, n_heads). Layer 1 takes layer-0 output as
+    its new "X" and runs row-attention again. Similarity is now computed in the y_mean-per-head space — rows that have similar layer-0 neighbourhood patterns will
+    be close in layer-1's metric. Layer 2..n: keep going if requested. Diminishing returns past layer 2 in our experiments.
 
     Returns: polars DataFrame
         - If ``return_all_layers=True`` (default): concat of every layer's output, shape ``(N, n_layers * n_heads)``. Columns named ``{prefix}_L{layer}_h{head}``.

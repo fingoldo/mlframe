@@ -16,6 +16,9 @@ from dataclasses import dataclass, field
 
 #: Times are compared to this tolerance (seconds) when a plan is validated.
 EPS = 1e-6
+#: Two intervals overlap when they share more than this many seconds. The list scheduler and the validator both use it: a stage shorter than ``EPS`` is real (sub-microsecond
+#: stages occur on small fits), and a scheduler that ignored such a stage placed a second holder of the same resource beside it, so the validator rejected the plan.
+OVERLAP_TOL = 1e-9
 
 
 @dataclass(frozen=True)
@@ -42,7 +45,8 @@ class Task:
 class Instance:
     """The tasks, the capacity of every resource and the transfer delay between machines.
 
-    ``transfer[(a, b)]`` is the delay, in seconds, between the end of a task that ran on machine ``a`` and the start of its successor on machine ``b`` (absent or zero for the same machine)."""
+    ``transfer[(a, b)]`` is the delay, in seconds, between the end of a task that ran on machine ``a`` and the start of its successor on machine ``b`` (absent or zero for the same machine).
+    """
 
     tasks: tuple[Task, ...]
     capacity: Mapping[str, float]
@@ -93,7 +97,8 @@ class Placement:
 class Plan:
     """A schedule: a placement per task, its makespan, a lower bound on the optimal makespan and how it was obtained.
 
-    ``status`` is ``"optimal"`` (proved), ``"feasible"`` (the best found within the time limit, the gap is ``makespan - lower_bound``) or ``"heuristic"`` (list scheduling only)."""
+    ``status`` is ``"optimal"`` (proved), ``"feasible"`` (the best found within the time limit, the gap is ``makespan - lower_bound``) or ``"heuristic"`` (list scheduling only).
+    """
 
     placements: dict[str, Placement]
     makespan: float

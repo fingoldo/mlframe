@@ -1,18 +1,15 @@
 """biz_value: PAIRWISE / n-way MODULAR relationship FE (cheap-first + escalate).
 
-Quantitative contracts for ``_pairwise_modular_fe.detect_pairwise_modular`` -- the prototype that
-extends single-column ``_periodic_fe`` (``x mod calendar_period``) to the uncovered case: a target
-that is a function of an integer modulus of a COMBINATION of columns (``(a+b) mod m``, ``(a*b) mod m``,
-n-way parity ``(x0+x1+x2) mod 2``) or a single column with a hidden PRIME period off the calendar ladder.
+Quantitative contracts for ``_pairwise_modular_fe.detect_pairwise_modular`` -- the prototype that extends single-column ``_periodic_fe`` (``x mod
+calendar_period``) to the uncovered case: a target that is a function of an integer modulus of a COMBINATION of columns (``(a+b) mod m``, ``(a*b) mod m``, n-way
+parity ``(x0+x1+x2) mod 2``) or a single column with a hidden PRIME period off the calendar ladder.
 
-The detector is a PROTOTYPE (not wired into the public MRMR FE path yet) so these tests call it
-directly. They are written to convert cleanly to public-API tests once shipped: the win they pin is the
-MI LIFT of the materialised residue over the raw-combiner baseline (the best a smooth poly/Fourier basis
-could recover) -- exactly the quantity the public path must preserve.
+The detector is a PROTOTYPE (not wired into the public MRMR FE path yet) so these tests call it directly. They are written to convert cleanly to public-API
+tests once shipped: the win they pin is the MI LIFT of the materialised residue over the raw-combiner baseline (the best a smooth poly/Fourier basis could
+recover) -- exactly the quantity the public path must preserve.
 
 Measured (bench_modular_period_detection, 5 seeds): per-family MI lift 0.59..0.65, detection 1.0,
-control FP 0.0, modulus accuracy 1.0. Floors set ~15-20% below measured to absorb seed noise.
-Each test < 5s (n=2000, coarse modulus grid).
+control FP 0.0, modulus accuracy 1.0. Floors set ~15-20% below measured to absorb seed noise. Each test < 5s (n=2000, coarse modulus grid).
 """
 
 from __future__ import annotations

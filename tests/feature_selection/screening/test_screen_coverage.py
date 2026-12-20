@@ -193,10 +193,11 @@ def test_screen_max_consec_unconfirmed_one():
 
 
 def test_screen_max_runtime_mins_immediate():
-    """A near-zero budget truncates the greedy selection after the first evaluation; it can never add noise columns."""
+    """A near-zero budget stops the search after the first scored candidate, before its permutation confirmation: an unconfirmed candidate is never selected, so nothing is."""
     fd, fn, td, tn = _make_data(n=80, m=5, seed=10)
+    assert screen_predictors(**_common_kwargs(fd, fn, td, tn))[0] == [0]  # with no budget the signal is found on this data
     out = screen_predictors(**_common_kwargs(fd, fn, td, tn, max_runtime_mins=1e-9))
-    assert out[0] == [0]
+    assert out[0] == []
 
 
 def test_screen_use_simple_mode_false():

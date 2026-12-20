@@ -1,14 +1,12 @@
 """Phase-0 benchmark arms, each answering with an :class:`~._arm_result.ArmResult`.
 
-Each arm is a small object with ``name``, a DECLARED ``score_kind`` and a ``run(X, y)`` method. The base
-class times the fit (wall + process), builds the :class:`ArmResult` and lets its ``__post_init__`` enforce
-the support/score contract -- so an arm that declares ``continuous`` and loses its score RAISES instead of
-degrading to ``"none"``.
+Each arm is a small object with ``name``, a DECLARED ``score_kind`` and a ``run(X, y)`` method. The base class times the fit (wall + process), builds the
+:class:`ArmResult` and lets its ``__post_init__`` enforce the support/score contract -- so an arm that declares ``continuous`` and loses its score RAISES
+instead of degrading to ``"none"``.
 
 Support extraction reuses the public :func:`mlframe.feature_selection.extract_selected` /
 :func:`mlframe.feature_selection.support_mask_from_selector` (promoted in commit ``5724effc1``), which
-already handle every accessor shape in the package including MRMR's ``np.int64`` INDEX ``support_``. No
-forked mask logic lives here.
+already handle every accessor shape in the package including MRMR's ``np.int64`` INDEX ``support_``. No forked mask logic lives here.
 
 The roster spans the paradigms Phase 0 needs a verdict on:
 
@@ -17,21 +15,16 @@ The roster spans the paradigms Phase 0 needs a verdict on:
   random draw, and variance-sort is the varsortability tripwire);
 * ``univariate-mi`` -- ``estimate_features_relevancy``, the univariate baseline the bench had none of;
 * ``boruta`` / ``ace`` / ``knockoffs`` -- mlframe's all-relevant and FDR machinery;
-* ``skb-f`` / ``skb-mi`` / ``select-fdr`` / ``sfm-lgbm`` / ``lars-order`` -- EXTERNAL sklearn anchors,
-  without which no "mlframe wins" claim is falsifiable;
-* ``mrmr`` / ``rfecv`` / ``boruta-shap`` / ``shap-proxied`` -- mlframe selectors driven BARE (not through
-  ``feature_selection.registry``, whose factories wrap RFECV and BorutaShap in a cluster-medoid
-  ``CorrelatedFeaturesSelector(expand=True)`` by default).
+* ``skb-f`` / ``skb-mi`` / ``select-fdr`` / ``sfm-lgbm`` / ``lars-order`` -- EXTERNAL sklearn anchors, without which no "mlframe wins" claim is falsifiable;
+* ``mrmr`` / ``rfecv`` / ``boruta-shap`` / ``shap-proxied`` -- mlframe selectors driven BARE (not through ``feature_selection.registry``, whose factories wrap
+  RFECV and BorutaShap in a cluster-medoid ``CorrelatedFeaturesSelector(expand=True)`` by default).
 """
 
 from __future__ import annotations
 
-import importlib
 import logging
-import threading
 import time
-from types import TracebackType
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Type
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -40,138 +33,19 @@ from mlframe.feature_selection import extract_selected, support_mask_from_select
 
 from ._arm_result import ArmResult
 
+from ._arms_rfecv_helpers import _rfecv_internal_optimum, _rfecv_rank_vector
+
 logger = logging.getLogger(__name__)
 
 
-# ------------------------------------------------------------------------------------------------- fit counting
-# `n_model_fits` is the PRE-REGISTERED PRIMARY cost axis, chosen because it is deterministic while
-# wall-clock on this contended host is not. The wrapper arms -- rfecv, boruta, boruta-shap, shap-proxied --
-# are precisely the arms whose cost the axis exists to measure, and precisely the arms whose underlying
-# selector publishes no fit count: each of them fans an estimator out internally and reports only its
-# selection. Reporting `None` there and letting `cost_table` skip the row hides the expensive arms from the
-# cost table entirely, which is worse than useless -- a reader compares the cheap arms and concludes
-# wrappers are free.
-#
-# So the count is MEASURED rather than asked for: the estimator classes these selectors fit are patched for
-# the duration of `_compute` and every `fit` call is tallied. Verified applicable here because all four
-# wrapper selectors fan out over THREADS (`RFECV._fit_outer_loop` uses `Parallel(prefer="threads")`,
-# BorutaShap's sub-fit loop uses `backend="threading"`, ShapProxiedFS's fold loop uses `prefer="threads"`),
-# so every fit happens in this process and is visible to the patch. A selector that fanned out over
-# PROCESSES would under-count, which is why the tally is published with its method in `provenance` instead
-# of as a bare number.
-_COUNTED_ESTIMATORS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
-    ("sklearn.ensemble", ("RandomForestClassifier", "RandomForestRegressor", "ExtraTreesClassifier", "ExtraTreesRegressor", "IsolationForest")),
-    ("sklearn.ensemble", ("GradientBoostingClassifier", "GradientBoostingRegressor", "HistGradientBoostingClassifier", "HistGradientBoostingRegressor")),
-    ("sklearn.linear_model", ("Ridge", "Lasso", "LogisticRegression", "LinearRegression", "SGDClassifier")),
-    ("sklearn.dummy", ("DummyClassifier", "DummyRegressor")),
-    ("lightgbm", ("LGBMClassifier", "LGBMRegressor")),
-    ("xgboost", ("XGBClassifier", "XGBRegressor")),
-    ("catboost", ("CatBoostClassifier", "CatBoostRegressor")),
+from ._arms_fit_counter import (  # noqa: F401  (re-exported: the fit-count surface lives in the sibling module)
+    _COUNTED_ESTIMATORS,
+    FITS_SOURCE_COUNTED,
+    FITS_SOURCE_DECLARED,
+    FITS_SOURCE_NOT_MEASURED,
+    FitCounter,
+    _resolve_counted_classes,
 )
-
-#: `provenance["n_model_fits_source"]` values. Each one is a different claim about the same empty-looking
-#: number, and they are never collapsed: a MEASURED zero means "this arm fits no model", while
-#: `not_measured` means nobody counted.
-FITS_SOURCE_COUNTED = "counted_in_process_estimator_fits"
-FITS_SOURCE_DECLARED = "declared_by_the_adapter"
-FITS_SOURCE_NOT_MEASURED = "not_measured"
-
-
-def _resolve_counted_classes() -> Tuple[List[Type[Any]], List[str]]:
-    """Import the estimator classes to instrument, returning `(classes, names_that_could_not_be_imported)`."""
-    classes: List[Type[Any]] = []
-    missing: List[str] = []
-    for module_name, class_names in _COUNTED_ESTIMATORS:
-        try:
-            module = importlib.import_module(module_name)
-        except ImportError:
-            missing.extend(f"{module_name}.{name}" for name in class_names)
-            continue
-        except Exception as exc:
-            # An import that raises anything else would otherwise abort every arm's FitCounter.__enter__; treat it as missing and say why (11-F7).
-            logger.warning("counted estimator module %s failed to import (%s); its classes are not instrumented.", module_name, exc)
-            missing.extend(f"{module_name}.{name}" for name in class_names)
-            continue
-        for name in class_names:
-            obj = getattr(module, name, None)
-            if isinstance(obj, type) and callable(getattr(obj, "fit", None)):
-                classes.append(obj)
-            else:
-                missing.append(f"{module_name}.{name}")
-    return classes, missing
-
-
-class FitCounter:
-    """Context manager tallying every in-process estimator `fit` call made inside its body.
-
-    Attributes:
-        by_class: `{qualified class name: call count}`, populated on exit.
-        missing: Estimator classes that could not be imported, so a reader can see the counter's blind spots.
-    """
-
-    def __init__(self) -> None:
-        self.by_class: Dict[str, int] = {}
-        self.missing: List[str] = []
-        self._lock = threading.Lock()
-        self._restore: List[Tuple[Type[Any], bool, Any]] = []
-
-    def __getstate__(self) -> dict:
-        """Pickle everything but the lock, which cannot be pickled."""
-        state = self.__dict__.copy()
-        del state["_lock"]
-        return state
-
-    def __setstate__(self, state: dict) -> None:
-        """Restore the entries and give the copy a fresh lock."""
-        self.__dict__.update(state)
-        self._lock = threading.Lock()
-
-    @property
-    def total(self) -> int:
-        """Total number of counted `fit` calls."""
-        return int(sum(self.by_class.values()))
-
-    @property
-    def instrumented(self) -> bool:
-        """True when at least one estimator class was successfully patched, i.e. the tally means something."""
-        return bool(self._restore)
-
-    def _wrap(self, cls: Type[Any], original: Any) -> Callable[..., Any]:
-        """Build the counting replacement for one class's `fit`."""
-        label = f"{cls.__module__.split('.')[0]}.{cls.__name__}"
-
-        def counting_fit(estimator: Any, *args: Any, **kwargs: Any) -> Any:
-            """Tally this call, then delegate to the estimator's real `fit`."""
-            with self._lock:
-                self.by_class[label] = self.by_class.get(label, 0) + 1
-            return original(estimator, *args, **kwargs)
-
-        return counting_fit
-
-    def __enter__(self) -> "FitCounter":
-        """Patch every resolvable estimator class's `fit` with a counting wrapper."""
-        classes, self.missing = _resolve_counted_classes()
-        for cls in classes:
-            # Recorded as "was it in this class's OWN __dict__" so an inherited `fit` is removed rather than
-            # pinned onto the subclass on exit, which would leave the class permanently shadowed.
-            own = "fit" in cls.__dict__
-            self._restore.append((cls, own, cls.__dict__.get("fit")))
-            try:
-                cls.fit = self._wrap(cls, cls.fit)
-            except (AttributeError, TypeError):  # an immutable/extension type refuses the patch
-                self._restore.pop()
-        return self
-
-    def __exit__(self, exc_type: Optional[Type[BaseException]], exc: Optional[BaseException], tb: Optional[TracebackType]) -> None:
-        """Restore every patched `fit`, leaving no class permanently instrumented."""
-        for cls, own, original in reversed(self._restore):
-            if own:
-                cls.fit = original
-            else:
-                try:
-                    delattr(cls, "fit")
-                except AttributeError:
-                    pass
 
 
 # ------------------------------------------------------------------------------------------------- helpers
@@ -213,7 +87,8 @@ def _integer_bins(values: np.ndarray, n_bins: int) -> np.ndarray:
     if uniq.size <= 1:
         return np.zeros(v.shape[0], dtype=np.int64)
     if uniq.size <= n_bins:
-        return np.searchsorted(uniq, v).astype(np.int64)
+        # Non-finite rows take bin 0, as in the rank branch below, so codes stay inside 0..n_bins-1.
+        return np.where(np.isfinite(v), np.searchsorted(uniq, v), 0).astype(np.int64)
     # Ranks over the finite values only: argsort puts NaN last, so missing rows used to land in the top bin. Missing rows take bin 0.
     finite = np.isfinite(v)
     n_finite = int(finite.sum())
@@ -238,8 +113,7 @@ class BaseArm:
             y: Target array aligned with the rows of ``X``.
 
         Returns:
-            A dict with keys ``support`` (required) and optionally ``score``, ``ranked_prefix``,
-            ``selection_score``, ``n_model_fits``, ``provenance``.
+            A dict with keys ``support`` (required) and optionally ``score``, ``ranked_prefix``, ``selection_score``, ``n_model_fits``, ``provenance``.
         """
         raise NotImplementedError
 
@@ -276,11 +150,9 @@ class BaseArm:
     def _resolve_fit_count(declared: Optional[int], counter: "FitCounter", provenance: Dict[str, Any]) -> Optional[int]:
         """Pick the fit count to publish and record HOW it was obtained, so no reader has to guess.
 
-        The measurement wins over the adapter's declaration whenever the counter was live: a declared
-        number is a parameter (`n_trials`, `n_iterations`) and an arm that converges early pays less than
-        it asked for. The declaration is kept in `provenance` alongside, and any gap between the two is
-        itself informative. When nothing could be instrumented the count is `None` WITH a reason -- never a
-        bare `None` a reader could mistake for "this arm is free".
+        The measurement wins over the adapter's declaration whenever the counter was live: a declared number is a parameter (`n_trials`, `n_iterations`) and an arm that
+        converges early pays less than it asked for. The declaration is kept in `provenance` alongside, and any gap between the two is itself informative. When nothing
+        could be instrumented the count is `None` WITH a reason -- never a bare `None` a reader could mistake for "this arm is free".
 
         Args:
             declared: The count the arm adapter asserted, if any.
@@ -303,11 +175,9 @@ class BaseArm:
             )
             return counter.total
         if counter.instrumented and counter.total == 0 and declared:
-            # The counter ran and saw nothing, while the adapter says the arm fitted something. That is not
-            # a free arm; it is an arm whose estimator lives in a library the counter cannot instrument --
-            # CatBoost's selection runs entirely in native code, so no Python `fit` is ever called. Taking
-            # the counted zero here would put the most expensive arms in the roster at the top of the
-            # cost table, which is the one direction a cost axis must never be wrong in.
+            # The counter ran and saw nothing, while the adapter says the arm fitted something. That is not a free arm; it is an arm whose estimator lives in a library the
+            # counter cannot instrument -- CatBoost's selection runs entirely in native code, so no Python `fit` is ever called. Taking the counted zero here would put the
+            # most expensive arms in the roster at the top of the cost table, which is the one direction a cost axis must never be wrong in.
             provenance["n_model_fits_source"] = FITS_SOURCE_DECLARED
             provenance["n_model_fits_caveat"] = "the fit counter saw no in-process fit while the adapter declares one, so the work happens in a library it cannot instrument; the declared count is used"
             return int(declared)
@@ -377,9 +247,8 @@ class VarianceSortArm(BaseArm):
 class UnivariateMIArm(BaseArm):
     """``estimate_features_relevancy`` (MI + Miller-Madow debias + G-test + BH) -- the univariate baseline.
 
-    The function takes an INTEGER-BINS polars frame whose last column is the target, and returns
-    ``(columns_to_drop, original_mi_results, all_permuted_mis, mi_algorithms_ranking)``; the raw per-feature
-    MI row of ``original_mi_results`` is a genuine continuous score with full coverage.
+    The function takes an INTEGER-BINS polars frame whose last column is the target, and returns ``(columns_to_drop, original_mi_results, all_permuted_mis,
+    mi_algorithms_ranking)``; the raw per-feature MI row of ``original_mi_results`` is a genuine continuous score with full coverage.
     """
 
     name = "univariate-mi"
@@ -426,8 +295,7 @@ class UnivariateMIArm(BaseArm):
 class SklearnScoreArm(BaseArm):
     """External sklearn univariate anchors: ``SelectKBest(f_classif|mutual_info_classif)`` and ``SelectFdr``.
 
-    ``scores_`` is a full-length continuous statistic in every case, so the declared kind holds for all
-    three variants.
+    ``scores_`` is a full-length continuous statistic in every case, so the declared kind holds for all three variants.
     """
 
     score_kind = "continuous"
@@ -523,9 +391,8 @@ class LarsPathArm(BaseArm):
         support = np.zeros(arr.shape[1], dtype=bool)
         if prefix:
             support[list(prefix)] = True
-        # Zero, not one: `lars_path` solves a regularisation path, it does not fit an estimator, and the
-        # counter correctly sees no fit. Declaring one here made the adapter and the counter disagree, and
-        # the atlas has always reported this arm as costing no model fit at all.
+        # Zero, not one: `lars_path` solves a regularisation path, it does not fit an estimator, and the counter correctly sees no fit. Declaring one here made the
+        # adapter and the counter disagree, and the atlas has always reported this arm as costing no model fit at all.
         return {"support": support, "ranked_prefix": prefix, "n_model_fits": 0, "provenance": {"method": self.method, "n_entered": len(entered), "n_path_steps": int(coefs.shape[1])}}
 
 
@@ -533,8 +400,7 @@ class LarsPathArm(BaseArm):
 class BorutaArm(BaseArm):
     """``filters._boruta.boruta_select``: shadow-contrast all-relevant selection.
 
-    ``win_rate`` is reported for EVERY input feature (not just the confirmed ones), so this arm ranks
-    continuously; ``decision == "confirmed"`` defines the support.
+    ``win_rate`` is reported for EVERY input feature (not just the confirmed ones), so this arm ranks continuously; ``decision == "confirmed"`` defines the support.
     """
 
     name = "boruta"
@@ -592,9 +458,8 @@ class BorutaArm(BaseArm):
 class ACEArm(BaseArm):
     """``ace.ACESelector``: contrast-percentile all-relevant selection with a full-length score.
 
-    The score is ``importances_mean - contrast_threshold`` (the margin over the feature's OWN contrast
-    bar), NOT raw importance: raw impurity importance is confounded with cardinality bias, so ranking on
-    it would measure a different statistic than the selection rule does.
+    The score is ``importances_mean - contrast_threshold`` (the margin over the feature's OWN contrast bar), NOT raw importance: raw impurity importance is
+    confounded with cardinality bias, so ranking on it would measure a different statistic than the selection rule does.
     """
 
     name = "ace"
@@ -676,10 +541,9 @@ def bare_mrmr_kwargs(max_runtime_mins: float, random_seed: int, fe_max_steps: in
 class MRMRArm(BaseArm):
     """MRMR driven BARE (not via ``registry``, which wraps it in nothing but still differs in defaults).
 
-    ``support_`` holds ``np.int64`` POSITIONS in greedy-selection order and the non-selected features have
-    no score at all, hence ``selection_order``. ``max_runtime_mins`` is passed EXPLICITLY: with
-    ``fe_synergy_exhaustive="auto"`` and no runtime budget, the FE synergy stage escalates to an unbudgeted
-    full ``C(p, 2)`` sweep.
+    ``support_`` holds ``np.int64`` POSITIONS in greedy-selection order and the non-selected features have no score at all, hence ``selection_order``.
+    ``max_runtime_mins`` is passed EXPLICITLY: with ``fe_synergy_exhaustive="auto"`` and no runtime budget, the FE synergy stage escalates to an unbudgeted full
+    ``C(p, 2)`` sweep.
     """
 
     def __init__(self, fe: bool = False, max_runtime_mins: float = 2.0, random_seed: int = 0):
@@ -718,83 +582,6 @@ class MRMRArm(BaseArm):
             "provenance": {"fe": self.fe, "max_runtime_mins": self.max_runtime_mins, "n_engineered_reported": len(selected) - len(known), "support_dtype": str(raw_support.dtype)},
         }
 
-
-def _rfecv_rank_vector(model: Any, names: Sequence[str], selected: Sequence[str]) -> np.ndarray:
-    """Rank vector for an mlframe RFECV, tolerating the three shapes its ``ranking_`` actually takes.
-
-    The class docstring promises sklearn's contract -- an integer array where ``ranking_[i]`` is the i-th
-    feature's rank and every survivor is 1 -- but the attribute is set from
-    ``_rank_features_by_importance``, which returns an ordered list of feature NAMES, and on the ordinary
-    (p < n) path it is not set at all. Reading it blindly as float raised
-    ``could not convert string to float: 'f453'`` on every wide bed. All three shapes are handled here
-    rather than in a guard at the call site, because the shape depends on which internal branch the fit
-    took and is not knowable in advance.
-
-    Args:
-        model: A fitted RFECV.
-        names: The input feature names, in column order.
-        selected: The names the selector kept, already intersected with ``names``.
-
-    Returns:
-        A float rank vector aligned to ``names``, lower meaning better, never containing NaN.
-    """
-
-    # The consensus order first, when the fit produced one. `ranking_` assigns rank 1 to EVERY survivor,
-    # so on a bed where RFECV keeps most of the columns it is a single enormous tie group and the cut that
-    # follows is decided by the tie-break rather than by the selector -- which is exactly the artefact that
-    # made an earlier version of the atlas report a perfect parity result. The consensus ranking is a
-    # strict order over all the features, computed by the fit and previously discarded.
-    consensus = getattr(model, "consensus_ranking_", None)
-    if consensus:
-        order = {str(nm): pos for pos, nm in enumerate(consensus)}
-        if set(order) & set(names):
-            return np.asarray([float(order.get(str(nm), len(order))) for nm in names], dtype=np.float64)
-
-    raw = getattr(model, "ranking_", None)
-    if raw is not None and len(np.asarray(raw, dtype=object).ravel()) > 0:
-        arr = np.asarray(raw, dtype=object).ravel()
-        if np.issubdtype(np.asarray(raw).dtype, np.number):
-            if arr.shape[0] == len(names):
-                return np.asarray(raw, dtype=np.float64)
-            # Numeric ranks over a different feature set cannot be aligned by name; the name-order branch would stringify them and match nothing (11-F9).
-            logger.warning("RFECV ranking_ has %d numeric ranks for %d names; falling back to kept-vs-dropped ordering.", arr.shape[0], len(names))
-        else:
-            order = {str(nm): pos for pos, nm in enumerate(arr)}
-            if set(order) & set(names):
-                # An ordered NAME list: position in it IS the rank, and anything it omits ranks after all of it.
-                return np.asarray([float(order.get(str(nm), len(order))) for nm in names], dtype=np.float64)
-    # Attribute absent or unusable: fall back to the only ordering still available, kept-vs-dropped.
-    keep = set(str(c) for c in selected)
-    return np.asarray([0.0 if str(nm) in keep else 1.0 for nm in names], dtype=np.float64)
-
-
-def _rfecv_internal_optimum(model: Any) -> Tuple[Optional[float], Optional[str]]:
-    """Return ``(the CV score RFECV chose on, the name of the metric it is in)``.
-
-    Both halves are needed and the second is the load-bearing one. With ``scoring=None`` this RFECV scores
-    on ``probabilistic_multiclass_error`` (lower is better), not on the AUC the benchmark reports, so
-    differencing the two would produce a number that is a unit mismatch wearing the costume of optimism.
-    The metric travels with the score and the winner's-curse table refuses to subtract across a mismatch.
-    """
-    results = getattr(model, "cv_results_", None)
-    chosen = getattr(model, "n_features_", None)
-    score: Optional[float] = None
-    if isinstance(results, dict) and chosen is not None and "nfeatures" in results and "cv_mean_perf" in results:
-        sizes = list(results["nfeatures"])
-        means = list(results["cv_mean_perf"])
-        for size, mean in zip(sizes, means):
-            if int(size) == int(chosen) and mean is not None and np.isfinite(float(mean)):
-                score = float(mean)
-                break
-    if score is None:
-        fallback = getattr(model, "best_score_", None)
-        score = None if fallback is None else float(fallback)
-
-    scorer = getattr(model, "scoring", None)
-    func = getattr(scorer, "_score_func", None)
-    fname = getattr(func, "__name__", None)
-    metric = fname if fname else (scorer if isinstance(scorer, str) else None)
-    return score, (str(metric) if metric else None)
 
 
 class RFECVArm(BaseArm):
@@ -903,10 +690,9 @@ class BorutaShapArm(BaseArm):
 class ShapProxiedArm(BaseArm):
     """``ShapProxiedFS`` driven BARE. Declares ``score_kind='none'`` -- verified, not assumed.
 
-    The selector materialises only ``support_`` / ``selected_features_`` / ``shap_proxy_report_``; the
-    ``mean_abs_shap`` key that ``registry._report_extract_shap_proxied_fs`` reads is NEVER written anywhere
-    in the package, so no full-coverage per-feature score exists to publish. Declaring ``continuous`` here
-    and letting the read fail would be the exact silent-degradation this harness forbids.
+    The selector materialises only ``support_`` / ``selected_features_`` / ``shap_proxy_report_``; the ``mean_abs_shap`` key that
+    ``registry._report_extract_shap_proxied_fs`` reads is NEVER written anywhere in the package, so no full-coverage per-feature score exists to publish. Declaring
+    ``continuous`` here and letting the read fail would be the exact silent-degradation this harness forbids.
     """
 
     name = "shap-proxied"
@@ -934,12 +720,10 @@ class ShapProxiedArm(BaseArm):
             oof_shap_n_estimators=40,
             revalidation_n_estimators=40,
             n_revalidation_models=2,
-            # Capped on purpose. The selector nests xgboost's thread pool inside joblib's process pool and leaves the
-            # inner thread count uncapped by default, which its author measured as 8-9% faster on a quiet 8-core box.
-            # On a loaded one it is a cliff: on 4000 rows x 35 columns, with a third of the cores busy elsewhere, the
-            # uncapped fit took 139-169 s against 15-27 s capped, and a cell measured under heavier load took 1777 s.
-            # A benchmark cell's cost must not depend on what else the machine was doing, and the selected subset was
-            # identical in all ten runs, so the cap costs nothing the benchmark reads.
+            # Capped on purpose. The selector nests xgboost's thread pool inside joblib's process pool and leaves the inner thread count uncapped by default, which its author
+            # measured as 8-9% faster on a quiet 8-core box. On a loaded one it is a cliff: on 4000 rows x 35 columns, with a third of the cores busy elsewhere, the uncapped
+            # fit took 139-169 s against 15-27 s capped, and a cell measured under heavier load took 1777 s. A benchmark cell's cost must not depend on what else the machine
+            # was doing, and the selected subset was identical in all ten runs, so the cap costs nothing the benchmark reads.
             inner_n_jobs_cap=True,
             random_state=self.random_state,
             verbose=False,
@@ -960,8 +744,7 @@ def build_arm_roster(
 ) -> "Dict[str, Callable[[], BaseArm]]":
     """Factory map ``name -> zero-arg builder`` for every arm, sized to ``n_features``.
 
-    Assembled in `_roster`, which this delegates to; the import is deferred because `_roster` imports the arm
-    classes defined in this module.
+    Assembled in `_roster`, which this delegates to; the import is deferred because `_roster` imports the arm classes defined in this module.
 
     Args:
         n_features: Width of the bench frame; sizes the fixed-K arms and gates the O(d^2) wrappers.

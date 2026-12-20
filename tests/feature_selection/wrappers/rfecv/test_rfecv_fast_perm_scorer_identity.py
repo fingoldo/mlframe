@@ -1,9 +1,7 @@
-"""perf regression guard (P1, 2026-06-08): RFECV's permutation-importance path now scores through a
-fast closed-form scorer that reproduces ``estimator.score()`` BIT-IDENTICALLY but skips the redundant
-per-call ``_check_targets`` / ``type_of_target`` validation. On the scene 2407x299 bench that validation
-was the dominant hotspot (cProfile cumtime ``_check_targets`` ~43s + ``type_of_target`` ~23s, vs the
-irreducible ``predict`` matmul ~27s); the fast path cut the full RFECV wall 69.3s -> 41.5s (1.67x) with a
-byte-for-byte identical selected set.
+"""perf regression guard (P1, 2026-06-08): RFECV's permutation-importance path now scores through a fast closed-form scorer that reproduces ``estimator.score()``
+BIT-IDENTICALLY but skips the redundant per-call ``_check_targets`` / ``type_of_target`` validation. On the scene 2407x299 bench that validation was the
+dominant hotspot (cProfile cumtime ``_check_targets`` ~43s + ``type_of_target`` ~23s, vs the irreducible ``predict`` matmul ~27s); the fast path cut the full
+RFECV wall 69.3s -> 41.5s (1.67x) with a byte-for-byte identical selected set.
 
 These tests pin the bit-identity contract:
   * the fast scorer's permutation importances == the legacy ``estimator.score()`` scorer's importances,
@@ -99,8 +97,7 @@ def test_fast_scorer_falls_back_on_constant_target_regressor():
     model = Ridge().fit(X, y)
     scorer = _make_fast_default_scorer(model)
     val = scorer(model, X, y)
-    # Whatever estimator.score returns on a constant target, the scorer must echo it exactly
-    # and NOT a bogus closed-form value.
+    # Whatever estimator.score returns on a constant target, the scorer must echo it exactly and NOT a bogus closed-form value.
     assert val == model.score(X, y)
 
 
@@ -110,10 +107,9 @@ def test_fast_scorer_falls_back_on_constant_target_regressor():
 
 
 def test_p2_copy_elision_does_not_corrupt_inplace_shuffle():
-    """After the writeable-flag self-check latches ``need_copy=False`` for a non-flag-flipping estimator,
-    permutation_importance still produces identical importances. sklearn's permutation loop reuses one
-    ``X_permuted`` buffer and shuffles a column in place each repeat; reading that buffer directly (no
-    per-call copy) must NOT corrupt the shuffle or the score."""
+    """After the writeable-flag self-check latches ``need_copy=False`` for a non-flag-flipping estimator, permutation_importance still produces identical importances.
+    sklearn's permutation loop reuses one ``X_permuted`` buffer and shuffles a column in place each repeat; reading that buffer directly (no per-call copy) must NOT
+    corrupt the shuffle or the score."""
     rng = np.random.RandomState(2)
     X = rng.randn(400, 10).copy()  # writeable, contiguous (the X_estimator-mirror shape)
     y = (X[:, 0] - X[:, 3] > 0).astype(int)
@@ -125,9 +121,8 @@ def test_p2_copy_elision_does_not_corrupt_inplace_shuffle():
 
 
 def test_p2_keeps_copy_for_writeable_flag_flipping_estimator():
-    """An estimator whose ``predict`` flips the input ndarray's writeable flag to False (CatBoost) must
-    keep the defensive copy: otherwise sklearn's next in-place column shuffle on its reused buffer raises
-    'assignment destination is read-only'. The run must complete AND match the legacy scorer exactly."""
+    """An estimator whose ``predict`` flips the input ndarray's writeable flag to False (CatBoost) must keep the defensive copy: otherwise sklearn's next in-place
+    column shuffle on its reused buffer raises 'assignment destination is read-only'. The run must complete AND match the legacy scorer exactly."""
     cb = pytest.importorskip("catboost")
     rng = np.random.RandomState(3)
     X = rng.randn(400, 8).copy()
@@ -140,16 +135,14 @@ def test_p2_keeps_copy_for_writeable_flag_flipping_estimator():
 
 
 # ---------------------------------------------------------------------------
-# P3 (2026-06-08): assume_finite=True around permutation_importance, gated on a
-# one-time finite check of the fold so the per-call _assert_all_finite rescans
-# are skipped bit-identically.
+# P3 (2026-06-08): assume_finite=True around permutation_importance, gated on a one-time finite check of the fold so the per-call _assert_all_finite rescans are
+# skipped bit-identically.
 # ---------------------------------------------------------------------------
 
 
 def test_p3_assume_finite_path_is_bit_identical():
-    """``get_feature_importances('permutation')`` runs under ``assume_finite=True`` when the fold is all
-    finite. The resulting importances must equal a default-context permutation_importance with the SAME
-    fast scorer EXACTLY (assume_finite only skips a validation that would have passed)."""
+    """``get_feature_importances('permutation')`` runs under ``assume_finite=True`` when the fold is all finite. The resulting importances must equal a default-context
+    permutation_importance with the SAME fast scorer EXACTLY (assume_finite only skips a validation that would have passed)."""
     from mlframe.feature_selection.wrappers._helpers_importance import get_feature_importances
 
     rng = np.random.RandomState(1)
@@ -164,9 +157,8 @@ def test_p3_assume_finite_path_is_bit_identical():
 
 
 def test_y_invariant_hoist_bit_identical_across_repeated_and_new_y():
-    """The scorer caches y-only quantities (np.asarray / yt / mean / ss_tot) keyed by id(_y) because
-    permutation_importance feeds the IDENTICAL _y every call. This pins: (a) repeated calls with the
-    same _y are bit-identical to a fresh-state scorer (cache reuse changes nothing numerically), and
+    """The scorer caches y-only quantities (np.asarray / yt / mean / ss_tot) keyed by id(_y) because permutation_importance feeds the IDENTICAL _y every call. This
+    pins: (a) repeated calls with the same _y are bit-identical to a fresh-state scorer (cache reuse changes nothing numerically), and
     (b) a DIFFERENT _y array invalidates the cache (no stale ss_tot leaks across targets)."""
     rng = np.random.RandomState(7)
     X = rng.randn(300, 6)

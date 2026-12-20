@@ -1,10 +1,9 @@
 """Weighted skewness and kurtosis divided by the ROW COUNT instead of the total weight.
 
-The accumulators sum `w_i * d_i**k`, so the weighted moment is that over `sum(w)` -- which is exactly what
-`weighted_std` and `weighted_mad` in the same block already divide by. Skew and kurtosis used `size`, scaling
-both by `sum_weights / size`. With weights normalised to sum to 1 -- the ordinary case -- that is a factor of n,
-and the excess kurtosis then collapses toward the constant -3.0, the same signature a comment in that file
-records from an earlier bug in the same lines.
+The accumulators sum `w_i * d_i**k`, so the weighted moment is that over `sum(w)` -- which is exactly what `weighted_std` and `weighted_mad` in the same block
+already divide by. Skew and kurtosis used `size`, scaling both by `sum_weights / size`. With weights normalised to sum to 1 -- the ordinary case -- that is a
+factor of n, and the excess kurtosis then collapses toward the constant -3.0, the same signature a comment in that file records from an earlier bug in the same
+lines.
 
 The assertions compare against the textbook weighted standardised moments, so they discriminate: with the old
 denominator the values are off by orders of magnitude, not by a tolerance.

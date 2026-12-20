@@ -141,19 +141,15 @@ class TestDiscoveryCache:
             assert f"key{i}" not in cache
 
     def test_unsafe_key_sanitised_or_rejected(self, tmp_path) -> None:
-        # Audit H-COMP-09: _safe_key now hashes any non-hex key via
-        # blake2b (collision-proof; the legacy "strip non-alnum"
-        # sanitiser collapsed abc-def and abcdef to the same filename).
-        # Path-traversal protection is preserved by construction --
-        # the hashed filename never contains "/" or "..".
+        # Audit H-COMP-09: _safe_key now hashes any non-hex key via blake2b (collision-proof; the legacy "strip non-alnum" sanitiser collapsed abc-def and abcdef to the
+        # same filename). Path-traversal protection is preserved by construction -- the hashed filename never contains "/" or "..".
         """Unsafe key sanitised or rejected."""
         tmp = str(tmp_path)
         cache = DiscoveryCache(tmp)
         # Empty key -> ValueError.
         with pytest.raises(ValueError, match="empty"):
             cache.set("", "value")
-        # Path-traversal characters get hashed into a safe filename; the
-        # write succeeds but cannot escape ``cache_dir``.
+        # Path-traversal characters get hashed into a safe filename; the write succeeds but cannot escape ``cache_dir``.
         cache.set("../../etc/passwd", "value")
         outside_target = os.path.join(tmp, "..", "..", "etc", "passwd")
         assert not os.path.exists(outside_target), "Path-traversal must not escape cache dir"

@@ -1,11 +1,8 @@
-"""Wave 93 (2026-05-21): split _pipeline_helpers.py (1025 lines)
-into _pipeline_helpers.py (now 772 lines) + new _pipeline_cache.py
-(296 lines). The cache machinery (lock, sentinel, fingerprint,
-signature, get/set/clear) moved to the sibling file; the original
-re-exports the cache symbols so existing imports keep working.
+"""Wave 93 (2026-05-21): split _pipeline_helpers.py (1025 lines) into _pipeline_helpers.py (now 772 lines) + new _pipeline_cache.py (296 lines). The cache
+machinery (lock, sentinel, fingerprint, signature, get/set/clear) moved to the sibling file; the original re-exports the cache symbols so existing imports keep
+working.
 
-Backward-compat preserved: every symbol previously importable from
-``mlframe.training.pipeline._pipeline_helpers`` is still importable from there.
+Backward-compat preserved: every symbol previously importable from ``mlframe.training.pipeline._pipeline_helpers`` is still importable from there.
 """
 
 from __future__ import annotations
@@ -42,12 +39,10 @@ def test_cache_symbols_still_importable_from_facade() -> None:
 
 def test_pipeline_helpers_apply_import_does_not_raise() -> None:
     """Regression: ``_pipeline_helpers.py``'s re-export of ``_pipeline_cache.py`` silently dropped
-    ``_PRE_PIPELINE_CACHE_MAX_BYTES`` / ``_approx_entry_bytes`` after that cache-byte-cap feature was added --
-    ``_pipeline_helpers_apply.py`` imports them back FROM ``_pipeline_helpers`` (the facade), so the missing
-    names broke the whole ``mlframe.training.core`` import chain with "cannot import name ... (most likely due
-    to a circular import)" -- a genuinely confusing error for a plain missing re-export. Importing the module
-    at all is the regression guard; the module-split rule is: every symbol the sibling needs back from the
-    facade must be re-exported here, not just the ones present when the split first happened.
+    ``_PRE_PIPELINE_CACHE_MAX_BYTES`` / ``_approx_entry_bytes`` after that cache-byte-cap feature was added -- ``_pipeline_helpers_apply.py`` imports them back FROM
+    ``_pipeline_helpers`` (the facade), so the missing names broke the whole ``mlframe.training.core`` import chain with "cannot import name ... (most likely due to
+    a circular import)" -- a genuinely confusing error for a plain missing re-export. Importing the module at all is the regression guard; the module-split rule is:
+    every symbol the sibling needs back from the facade must be re-exported here, not just the ones present when the split first happened.
     """
     import mlframe.training.pipeline._pipeline_cache as cache_leaf
     import mlframe.training.pipeline._pipeline_helpers as facade

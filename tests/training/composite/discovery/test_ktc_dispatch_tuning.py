@@ -1,9 +1,8 @@
 """Unit: kernel_tuning_cache wiring for the corr/collinear backend dispatchers (measured-FUTURE item B).
 
 Pins: a real sweep runs on a cache miss, persists regions, ``has()`` reflects the persisted
-state, a second ``ensure_*`` call with ``force=False`` is a no-op, and ``choose_*_backend``
-with ``run_auto_tune=True`` consults the persisted cache for a swept cell instead of the
-hardcoded size gate.
+state, a second ``ensure_*`` call with ``force=False`` is a no-op, and ``choose_*_backend`` with ``run_auto_tune=True`` consults the persisted cache for a swept
+cell instead of the hardcoded size gate.
 """
 
 from __future__ import annotations
@@ -41,8 +40,7 @@ def _fake_corr_regions():
 def _fake_collinear_regions():
     """Cheap stand-in for ``_run_sweep_composite_collinear``'s real numpy-vs-numba timing sweep.
 
-    Same rationale as ``_fake_corr_regions``: only the persist/consult wiring is under test in the
-    callers that use this."""
+    Same rationale as ``_fake_corr_regions``: only the persist/consult wiring is under test in the callers that use this."""
     return [
         {"n_samples_max": 2_000, "n_cols_max": 30, "backend_choice": "numba", "numpy_ms": 1.0, "numba_ms": 0.5},
         {"n_samples_max": None, "n_cols_max": None, "backend_choice": "numba"},
@@ -59,9 +57,8 @@ def test_ensure_composite_corr_tuning_runs_and_persists(in_memory_cache):
 
 def test_ensure_composite_corr_tuning_force_false_is_a_noop(in_memory_cache, monkeypatch):
     """A second call with force=False must not re-invoke the sweep once already tuned."""
-    # Only the no-op-on-already-tuned wiring is under test here, not the sweep's own timings
-    # (that's test_ensure_composite_corr_tuning_runs_and_persists) -- fake the first, priming
-    # call so this test doesn't also pay for a real numpy-vs-numba sweep.
+    # Only the no-op-on-already-tuned wiring is under test here, not the sweep's own timings (that's test_ensure_composite_corr_tuning_runs_and_persists) -- fake the
+    # first, priming call so this test doesn't also pay for a real numpy-vs-numba sweep.
     monkeypatch.setattr(ktc, "_run_sweep_composite_corr", lambda *a, **kw: _fake_corr_regions())
     ktc.ensure_composite_corr_tuning()
     calls = []
@@ -85,11 +82,9 @@ def test_choose_corr_backend_consults_persisted_cache(in_memory_cache, monkeypat
     # sweep (see test_ensure_composite_corr_tuning_runs_and_persists for the real-sweep coverage).
     monkeypatch.setattr(ktc, "_run_sweep_composite_corr", lambda *a, **kw: _fake_corr_regions())
     ktc.ensure_composite_corr_tuning()
-    # A cell squarely inside the swept grid (n=10_000, cols=32) must resolve via the cache
-    # lookup path (run_auto_tune=True consults get_or_tune, which hits the persisted region),
-    # not silently fall through to the hardcoded gate -- both paths return a valid backend
-    # name either way, so the real pin is that no exception is raised and the KTC was
-    # actually consulted (verified indirectly: the persisted region exists and covers this cell).
+    # A cell squarely inside the swept grid (n=10_000, cols=32) must resolve via the cache lookup path (run_auto_tune=True consults get_or_tune, which hits the
+    # persisted region), not silently fall through to the hardcoded gate -- both paths return a valid backend name either way, so the real pin is that no exception is
+    # raised and the KTC was actually consulted (verified indirectly: the persisted region exists and covers this cell).
     backend = ktc.choose_corr_backend(10_000, 32, min_rows=20_000, min_cols=64, run_auto_tune=True)
     assert backend in ("numba", "numpy")
     assert in_memory_cache.has("composite_corr_dispatch")

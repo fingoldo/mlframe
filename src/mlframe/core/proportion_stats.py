@@ -1,11 +1,9 @@
 """Proportion (probability) confidence intervals and required sample size.
 
 From PZAD «Оценки среднего, вероятности и плотности» (Дьяконов 2020, slides 45-47):
-estimating a probability p = m/n is a mean of Bernoulli outcomes, and its estimate has
-a precision that shrinks like 1/sqrt(n). The lecture's practical question — "n=10000 is
-enough to estimate p to +/-0.01 at 99% confidence" — and the zodiac-scoring cautionary
-tale (are the between-group differences even significant at the given n?) both need a
-proportion confidence interval and a required-sample-size formula.
+estimating a probability p = m/n is a mean of Bernoulli outcomes, and its estimate has a precision that shrinks like 1/sqrt(n). The lecture's practical question
+— "n=10000 is enough to estimate p to +/-0.01 at 99% confidence" — and the zodiac-scoring cautionary tale (are the between-group differences even significant at
+the given n?) both need a proportion confidence interval and a required-sample-size formula.
 
 Provided:
 - ``wilson_interval``: the Wilson score interval (better small-n / near-0/1 coverage than Wald).
@@ -70,7 +68,7 @@ def required_n_for_proportion(half_width: float, *, confidence: float = 0.95, p:
     """Sample size n so a proportion estimate has the given (Wald) half-width at the confidence level.
 
     ``n = ceil(z^2 * p*(1-p) / half_width^2)``. ``p=0.5`` (default) is the worst case (widest interval);
-    supply a known/expected p for a tighter requirement. Reproduces the lecture's "n=10000 for +/-0.01 at 99%".
+    supply a known/expected p for a tighter requirement. Reproduces the lecture's "n=10000 for +/-0.01" (that is the 95% level, ~9604 worst case; 99% needs ~16590).
     """
     if not (0.0 < half_width < 1.0):
         raise ValueError("required_n_for_proportion: half_width must be in (0, 1).")

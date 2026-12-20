@@ -2,8 +2,7 @@
 
 Evaluates 6 nbins-strategies head-to-head on a synthetic suite spanning:
 
-  * **Distribution shapes**: Gaussian, lognormal, bimodal, heavy-tail t(df=2),
-    uniform, exponential, discrete-low-cardinality, near-constant.
+  * **Distribution shapes**: Gaussian, lognormal, bimodal, heavy-tail t(df=2), uniform, exponential, discrete-low-cardinality, near-constant.
   * **Sample sizes**: n in {500, 2000, 10000} -- formula vs CV trade-off shifts with n.
   * **Signal types**: linear, monotone, threshold, XOR, sin, no-signal noise.
 
@@ -18,13 +17,11 @@ K-fold CV:
 Aggregated metrics (mean +/- std over folds, then per-method across tasks):
 
   * **MI_val**: held-out MI estimate (the metric MRMR optimises).
-  * **MI_recall_signal**: fraction of signal-bearing tasks where method ranked
-    in the top-2 by MI_val (proxy for "would MRMR have picked this column").
+  * **MI_recall_signal**: fraction of signal-bearing tasks where method ranked in the top-2 by MI_val (proxy for "would MRMR have picked this column").
   * **runtime_ms_per_col**.
   * **nbins_chosen**: spread of bin counts produced (diagnostic).
-  * **edge_stability**: cosine-similarity of inner edges between folds (1.0 = identical
-    on every fold; 0.0 = totally unstable). Quantile-based methods should be near 1.0
-    on stationary signals; OptimalJoint may dip if CV picks different M per fold.
+  * **edge_stability**: cosine-similarity of inner edges between folds (1.0 = identical on every fold; 0.0 = totally unstable). Quantile-based methods should be
+    near 1.0 on stationary signals; OptimalJoint may dip if CV picks different M per fold.
 
 Output: a multi-section table written to stdout AND saved to
 ``D:\\Temp\\bench_adaptive_nbins_<ts>.json`` for follow-up plotting.

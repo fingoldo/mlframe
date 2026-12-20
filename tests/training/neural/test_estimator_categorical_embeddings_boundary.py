@@ -229,12 +229,10 @@ def test_categorical_dtype_cat_predict_routes_unseen_without_setitem_error():
 
 def test_predict_time_object_dtype_on_fit_time_numeric_column_is_coerced_not_raised():
     """Regression (bug-hunt batch 25, MLP + mrmr + polars_nullable + ocsvm): a column that is fully NUMERIC at fit
-    time (never named in ``cat_features``, so ``_factorize_cats_fit`` never embeds it) can arrive with a stray
-    categorical null-fill sentinel string (the ``"__MISSING__"`` convention, e.g. from a split-dependent fill) at
-    predict time only. ``_apply_cat_codes`` previously only replayed the columns it KNEW about from fit and left
-    everything else untouched, so this column stayed object dtype all the way to ``torch.from_numpy``, raising
-    "can't convert np.ndarray of type numpy.object_". Coercing it back to numeric (sentinel -> NaN) recovers the
-    intended numeric semantics instead of crashing."""
+    time (never named in ``cat_features``, so ``_factorize_cats_fit`` never embeds it) can arrive with a stray categorical null-fill sentinel string (the
+    ``"__MISSING__"`` convention, e.g. from a split-dependent fill) at predict time only. ``_apply_cat_codes`` previously only replayed the columns it KNEW about
+    from fit and left everything else untouched, so this column stayed object dtype all the way to ``torch.from_numpy``, raising "can't convert np.ndarray of type
+    numpy.object_". Coercing it back to numeric (sentinel -> NaN) recovers the intended numeric semantics instead of crashing."""
     rng = np.random.default_rng(7)
     n = 60
     X = pd.DataFrame({"num_0": rng.normal(size=n).astype(np.float32), "num_1": rng.normal(size=n).astype(np.float32)})

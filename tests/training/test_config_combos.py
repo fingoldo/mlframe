@@ -1,8 +1,7 @@
 """E-P1.2: config combination coverage.
 
-Smoke-level parametrize over (cv_folds, calibration, early_stopping) to
-catch silent argument-handling regressions. No model fit - we only verify
-that combinations can be constructed and accepted by the public API.
+Smoke-level parametrize over (cv_folds, calibration, early_stopping) to catch silent argument-handling regressions. No model fit - we only verify that
+combinations can be constructed and accepted by the public API.
 """
 
 from __future__ import annotations

@@ -1,15 +1,11 @@
 """Regression: a pipeline / selector reused with a STALE fit width must
 recover via fit_transform, not crash.
 
-When a pipeline or feature-selector object is reused across rounds it can carry
-fit state for a different input width (e.g. fitted on the FS-reduced output of a
-prior model, then handed the raw frame). sklearn then raises
-``ValueError: Unexpected input dimension N, expected M`` (or ``X has N features,
-but ... is expecting M``) from ``transform``. ``_apply_pre_pipeline_transforms``
-already recovers from the NotFittedError / AttributeError flavours of stale
-state by re-fitting; the dimension-mismatch ValueError is the same failure mode
-and was previously uncaught -> the run crashed (surfaced by fuzz ``c0143`` once
-the upstream test-transform skip was fixed).
+When a pipeline or feature-selector object is reused across rounds it can carry fit state for a different input width (e.g. fitted on the FS-reduced output of a
+prior model, then handed the raw frame). sklearn then raises ``ValueError: Unexpected input dimension N, expected M`` (or ``X has N features, but ... is
+expecting M``) from ``transform``. ``_apply_pre_pipeline_transforms`` already recovers from the NotFittedError / AttributeError flavours of stale state by
+re-fitting; the dimension-mismatch ValueError is the same failure mode and was previously uncaught -> the run crashed (surfaced by fuzz ``c0143`` once the
+upstream test-transform skip was fixed).
 """
 
 from __future__ import annotations
@@ -47,9 +43,8 @@ def test_apply_pre_pipeline_recovers_from_stale_fit_width():
     pipe = Pipeline([("pre", SelectKBest(f_classif, k=2))]).fit(X4, y4)
     assert pipe.named_steps["pre"].n_features_in_ == 4
 
-    # Now hand it the RAW 8-feature train (the reuse mismatch). Pre-fix
-    # pipe.transform raised "Unexpected input dimension 8, expected 4" (uncaught
-    # -> crash); post-fix it is recognized as stale fit state and re-fitted.
+    # Now hand it the RAW 8-feature train (the reuse mismatch). Pre-fix pipe.transform raised "Unexpected input dimension 8, expected 4" (uncaught -> crash); post-fix
+    # it is recognized as stale fit state and re-fitted.
     X8 = pd.DataFrame(rng.normal(size=(120, 8)), columns=[f"f{i}" for i in range(8)])
     y8 = (X8["f0"] > 0).astype(int)
 

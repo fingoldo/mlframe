@@ -1,10 +1,9 @@
 """biz_value + unit tests for ``feature_engineering.fuzzy_entity.fuzzy_entity_group_features``.
 
-The win: on synthetic fraud-style data where each entity has a "usual" attribute value it uses most of the
-time, and fraud rows are exactly the ones where the value deviates from that usual pattern, BOTH
-``group_mode_match`` (does this row match the group's usual value) and ``value_occurrence_count_in_group``
-(has this exact value been seen in this group before) carry strong, quantifiable correlation with the fraud
-label — while the raw value/group columns alone (without the within-group context) carry essentially none.
+The win: on synthetic fraud-style data where each entity has a "usual" attribute value it uses most of the time, and fraud rows are exactly the ones where the
+value deviates from that usual pattern, BOTH ``group_mode_match`` (does this row match the group's usual value) and ``value_occurrence_count_in_group`` (has
+this exact value been seen in this group before) carry strong, quantifiable correlation with the fraud label — while the raw value/group columns alone (without
+the within-group context) carry essentially none.
 """
 
 from __future__ import annotations
@@ -105,12 +104,11 @@ def test_biz_val_fuzzy_entity_features_predict_deviation_while_raw_value_does_no
 
 def _make_noisy_key_fraud_data(n_entities: int, events_per_entity: int, seed: int, key_typo_rate: float = 0.4, deviation_rate: float = 0.15):
     """Same fraud-style generative process as ``_make_fraud_style_data``, but the entity KEY itself is noisy:
-    each event's key is the entity's canonical id string (``"cust_NNNNNN"``, 11 chars), occasionally
-    perturbed by a single-character typo in its LAST character only, simulating a trailing OCR/checksum-digit
-    error. Only the last char is perturbable so ``fuzzy_block_prefix_len=10`` (all but the last char) blocks
-    keys into small buckets of entities sharing the same first 10 chars, keeping clustering sub-quadratic even
-    as ``n_entities`` grows -- a fixed prefix length that ignores where the id's distinguishing digits actually
-    live (e.g. blocking on ``"cust_0"`` for all 6-digit zero-padded ids) would put ~all keys in one giant block.
+    each event's key is the entity's canonical id string (``"cust_NNNNNN"``, 11 chars), occasionally perturbed by a single-character typo in its LAST character
+    only, simulating a trailing OCR/checksum-digit error. Only the last char is perturbable so ``fuzzy_block_prefix_len=10`` (all but the last char) blocks keys
+    into small buckets of entities sharing the same first 10 chars, keeping clustering sub-quadratic even as ``n_entities`` grows -- a fixed prefix length that
+    ignores where the id's distinguishing digits actually live (e.g. blocking on ``"cust_0"`` for all 6-digit zero-padded ids) would put ~all keys in one giant
+    block.
     """
     rng = np.random.default_rng(seed)
     value_pool = np.arange(1000, 1000 + n_entities * 3)
@@ -120,10 +118,9 @@ def _make_noisy_key_fraud_data(n_entities: int, events_per_entity: int, seed: in
     values: list[int] = []
     y: list[float] = []
     for e in range(n_entities):
-        # spaced out (x97, not sequential) so a single-last-digit typo lands on unused id space instead of
-        # colliding with another real entity's canonical key -- sequential ids densely cover all last-digit
-        # values within a decade, which would make typos silently relink to the WRONG existing entity instead
-        # of fragmenting into a genuinely novel key.
+        # spaced out (x97, not sequential) so a single-last-digit typo lands on unused id space instead of colliding with another real entity's canonical key --
+        # sequential ids densely cover all last-digit values within a decade, which would make typos silently relink to the WRONG existing entity instead of fragmenting
+        # into a genuinely novel key.
         canonical_key = f"cust_{(e * 97) % 1_000_000:06d}"
         deviates = rng.random(events_per_entity) < deviation_rate
         vals = np.where(deviates, rng.choice(value_pool, size=events_per_entity), usual_value_per_entity[e])
@@ -156,9 +153,8 @@ def test_biz_val_fuzzy_entity_group_features_fuzzy_key_matching_recovers_split_g
     n_fuzzy_groups = len(pd.unique(_cluster_fuzzy_keys(np.asarray(keys), max_distance=1, block_prefix_len=10)))
     assert n_fuzzy_groups <= 160, f"fuzzy clustering should recover close to 150 true entities, got {n_fuzzy_groups} groups"
 
-    # under-populated fragmented groups make "group mode" and "seen this value before" far less informative,
-    # so occurrence-count's correlation with the fraud label should be measurably weaker under exact matching
-    # than under fuzzy matching, which reunites an entity's events into one group.
+    # under-populated fragmented groups make "group mode" and "seen this value before" far less informative, so occurrence-count's correlation with the fraud label
+    # should be measurably weaker under exact matching than under fuzzy matching, which reunites an entity's events into one group.
     corr_exact, _ = spearmanr(out_exact["value_occurrence_count_in_group"], y)
     corr_fuzzy, _ = spearmanr(out_fuzzy["value_occurrence_count_in_group"], y)
     assert (

@@ -1,16 +1,12 @@
-"""biz_value test for ``feature_engineering.transformer.compute_denoising_autoencoder_features`` /
-``swap_noise_augment``.
+"""biz_value test for ``feature_engineering.transformer.compute_denoising_autoencoder_features`` / ``swap_noise_augment``.
 
-The win: a swap-noise DENOISING autoencoder's bottleneck representation should be more ROBUST to input
-perturbation than a PLAIN (non-denoising) autoencoder's bottleneck -- that robustness (not raw reconstruction
-quality) is the entire point of the Porto Seguro 1st-place swap-noise DAE technique, since real production
-inputs are never perfectly clean. Quantified by comparing each encoder's bottleneck-activation shift between
-the clean input and a mildly swap-noise-perturbed version of the SAME input (simulating realistic imperfect
-production data): the DAE's shift should be substantially smaller than the plain AE's.
+The win: a swap-noise DENOISING autoencoder's bottleneck representation should be more ROBUST to input perturbation than a PLAIN (non-denoising) autoencoder's
+bottleneck -- that robustness (not raw reconstruction quality) is the entire point of the Porto Seguro 1st-place swap-noise DAE technique, since real production
+inputs are never perfectly clean. Quantified by comparing each encoder's bottleneck-activation shift between the clean input and a mildly swap-noise-perturbed
+version of the SAME input (simulating realistic imperfect production data): the DAE's shift should be substantially smaller than the plain AE's.
 
-Also verifies ``swap_noise_augment`` preserves each column's marginal distribution (the core reason swap
-noise beats Gaussian/multiplicative corruption for tabular data: every corrupted value is a real value from
-that same column, never an out-of-distribution one).
+Also verifies ``swap_noise_augment`` preserves each column's marginal distribution (the core reason swap noise beats Gaussian/multiplicative corruption for
+tabular data: every corrupted value is a real value from that same column, never an out-of-distribution one).
 """
 
 from __future__ import annotations
@@ -41,9 +37,8 @@ def test_biz_val_denoising_autoencoder_bottleneck_more_robust_to_perturbation_th
     dae, dae_scaler = _fit_dae(X, hidden_size=24, bottleneck_dim=4, max_iter=500, swap_prob=0.3, seed=seed)
     ae, ae_scaler = _fit_autoencoder(X, hidden_size=24, bottleneck_dim=4, max_iter=500, seed=seed)
 
-    # Mildly-perturbed input simulates realistic imperfect production data (a swap-noise corruption of the
-    # SAME clean rows the encoders were fit on -- not a held-out set; this test is about representation
-    # stability under perturbation, not generalization).
+    # Mildly-perturbed input simulates realistic imperfect production data (a swap-noise corruption of the SAME clean rows the encoders were fit on -- not a held-out
+    # set; this test is about representation stability under perturbation, not generalization).
     X_perturbed = swap_noise_augment(X, swap_prob=0.2, rng=np.random.default_rng(99 + seed))
 
     dae_shift = float(np.mean((_extract_dae(dae, dae_scaler, X, 4) - _extract_dae(dae, dae_scaler, X_perturbed, 4)) ** 2))
@@ -89,10 +84,9 @@ def test_swap_noise_augment_zero_prob_is_identity():
 
 
 def _make_mixed_abstraction_dataset(n: int, seed: int):
-    """Signal split across two levels of abstraction: a low-rank latent (3 dims -> 6 correlated columns,
-    exactly what a small bottleneck is built to compress) and a separate high-rank block (14 near-independent
-    columns) that a narrow bottleneck cannot preserve without discarding most of the low-rank signal, but a
-    wider hidden layer can carry alongside it."""
+    """Signal split across two levels of abstraction: a low-rank latent (3 dims -> 6 correlated columns, exactly what a small bottleneck is built to compress) and a
+    separate high-rank block (14 near-independent columns) that a narrow bottleneck cannot preserve without discarding most of the low-rank signal, but a wider
+    hidden layer can carry alongside it."""
     rng = np.random.default_rng(seed)
     latent = rng.normal(size=(n, 3))
     W = rng.normal(size=(3, 6))
@@ -104,10 +98,9 @@ def _make_mixed_abstraction_dataset(n: int, seed: int):
 
 
 def test_biz_val_denoising_autoencoder_multilayer_extraction_beats_bottleneck_only():
-    """The win: when predictive signal lives at multiple levels of abstraction (some in a low-rank latent
-    the bottleneck compresses well, some in a higher-rank block the narrow bottleneck must discard),
-    concatenating the wider hidden-layer activations (``extract_layers="multi"``) alongside the bottleneck
-    recovers signal a bottleneck-only extraction loses, measured by held-out R2 of a linear probe."""
+    """The win: when predictive signal lives at multiple levels of abstraction (some in a low-rank latent the bottleneck compresses well, some in a higher-rank block
+    the narrow bottleneck must discard), concatenating the wider hidden-layer activations (``extract_layers="multi"``) alongside the bottleneck recovers signal a
+    bottleneck-only extraction loses, measured by held-out R2 of a linear probe."""
     from sklearn.linear_model import Ridge
     from sklearn.metrics import r2_score
     from sklearn.model_selection import train_test_split

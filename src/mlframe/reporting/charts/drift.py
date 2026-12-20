@@ -36,8 +36,7 @@ try:
 except ImportError:
     _NUMBA_AVAILABLE = False
 
-# ``_adversarial_auc_bar`` is imported from HERE by tests/reporting/test_charts_statistical_regressions.py,
-# so the carve keeps it reachable at its old home.
+# ``_adversarial_auc_bar`` is imported from HERE by tests/reporting/test_charts_statistical_regressions.py, so the carve keeps it reachable at its old home.
 from ._drift_shared import _adversarial_auc_bar  # noqa: F401
 from ._drift_shared import (
     ADV_MAX_ROWS_PER_SIDE, ADV_N_ESTIMATORS, ADV_TOP_FEATURES, _frame_columns,
@@ -51,26 +50,22 @@ from mlframe.reporting.spec import (
 # > 0.25 significant drift. Drawn as marker thresholds on the heatmap colorbar scale.
 PSI_MODERATE: float = 0.10
 PSI_SIGNIFICANT: float = 0.25
-# 10-bin PSI is the canonical choice; baseline bin edges are quantile-based so each baseline bin holds ~10% mass
-# (equal-frequency binning makes PSI robust to skewed marginals -- equal-width bins put all mass in one bin on a
-# heavy-tailed feature and report 0 drift regardless).
+# 10-bin PSI is the canonical choice; baseline bin edges are quantile-based so each baseline bin holds ~10% mass (equal-frequency binning makes PSI robust to
+# skewed marginals -- equal-width bins put all mass in one bin on a heavy-tailed feature and report 0 drift regardless).
 PSI_DEFAULT_BINS: int = 10
 # Floor every bucket-bin proportion at this fraction before the log ratio so an empty bucket bin does not blow PSI to
 # +inf (the standard PSI epsilon; 1e-4 corresponds to "<1 in 10k" which is below any actionable per-bucket mass).
 PSI_EPS: float = 1e-4
-# Past this many cells, per-cell numeric annotations overlap into an unreadable smear; the confusion-matrix and
-# multiclass heatmaps apply the same ceiling.
+# Past this many cells, per-cell numeric annotations overlap into an unreadable smear; the confusion-matrix and multiclass heatmaps apply the same ceiling.
 _HEATMAP_CELL_TEXT_MAX: int = 400
 
-# Rows the feature screen ranks on before the exact pass. Every column used to pay a full per-bucket histogram
-# sweep over all rows, and then all but ``max_features`` of those rows were thrown away unseen: measured at
-# 1M x 200 that was 18.6 s to draw a 40x10 grid. Above this many rows the ranking is taken on a bounded
-# stratified sample instead, and only the survivors are recomputed exactly.
+# Rows the feature screen ranks on before the exact pass. Every column used to pay a full per-bucket histogram sweep over all rows, and then all but
+# ``max_features`` of those rows were thrown away unseen: measured at 1M x 200 that was 18.6 s to draw a 40x10 grid. Above this many rows the ranking is taken on
+# a bounded stratified sample instead, and only the survivors are recomputed exactly.
 PSI_SCREEN_ROWS: int = 100_000
 
-# Candidates the screen forwards to the exact pass, as a multiple of ``max_features``. The screen only has to
-# get the top set roughly right -- the exact pass re-ranks within what it forwards -- so a feature the sample
-# under-ranks by a few places is still recovered, while a 3x forward still discards most of the work.
+# Candidates the screen forwards to the exact pass, as a multiple of ``max_features``. The screen only has to get the top set roughly right -- the exact pass
+# re-ranks within what it forwards -- so a feature the sample under-ranks by a few places is still recovered, while a 3x forward still discards most of the work.
 PSI_SCREEN_OVERSAMPLE: int = 3
 
 # The frame must be at least this many times the screen sample before screening is worth it at all.
@@ -104,19 +99,16 @@ def _binned_proportions(values: np.ndarray, edges: np.ndarray) -> np.ndarray:
     nbins = len(edges) - 1
     if finite.size == 0:
         return np.zeros(nbins, dtype=np.float64)
-    # NOT ``np.histogram``: with non-uniform bins -- and quantile edges never are uniform -- numpy sorts the
-    # whole slice before counting, and that sort was 40% of this chart's entire runtime. One vectorised
-    # comparison pass per edge counts the same rows without ordering them, and there are only ~10 edges:
+    # NOT ``np.histogram``: with non-uniform bins -- and quantile edges never are uniform -- numpy sorts the whole slice before counting, and that sort was 40% of
+    # this chart's entire runtime. One vectorised comparison pass per edge counts the same rows without ordering them, and there are only ~10 edges:
     # measured 2.0x at 10k rows, 4.0x at 100k, 1.7x at 1M, counts identical.
     #
-    # bench-attempt-rejected, same profile finding: ``searchsorted`` + ``bincount`` (3x SLOWER at 1M --
-    # 61.6 ms against 20.9 ms -- a per-element binary search is branchy and cache-hostile), and a
-    # ``njit(parallel=True)`` row scan (competitive at 100k, 24.6 ms against 19.6 ms at 1M). Both produced
-    # identical counts; both were rejected on speed. See reporting/_benchmarks/bench_psi_bin_counts.py.
+    # bench-attempt-rejected, same profile finding: ``searchsorted`` + ``bincount`` (3x SLOWER at 1M -- 61.6 ms against 20.9 ms -- a per-element binary search is
+    # branchy and cache-hostile), and a ``njit(parallel=True)`` row scan (competitive at 100k, 24.6 ms against 19.6 ms at 1M). Both produced identical counts; both
+    # were rejected on speed. See reporting/_benchmarks/bench_psi_bin_counts.py.
     #
-    # ``cum[i]`` is the number of values strictly below ``edges[i]``, so differencing gives the half-open
-    # bins ``[e_i, e_i+1)`` that ``histogram`` uses. Its LAST bin is closed, which matters only for a finite
-    # top edge -- ``_quantile_edges`` always hands back +inf, but this helper stays correct without it.
+    # ``cum[i]`` is the number of values strictly below ``edges[i]``, so differencing gives the half-open bins ``[e_i, e_i+1)`` that ``histogram`` uses. Its LAST bin
+    # is closed, which matters only for a finite top edge -- ``_quantile_edges`` always hands back +inf, but this helper stays correct without it.
     cum = np.empty(edges.size, dtype=np.int64)
     for i in range(edges.size):
         cum[i] = np.count_nonzero(finite < edges[i])
@@ -159,9 +151,8 @@ def _psi_verdict(matrix, noise_floor: float, row_labels) -> str:
 def _as_float_column(col: Any) -> Optional[np.ndarray]:
     """The column as float64, or ``None`` when it is not an ordered numeric column at all.
 
-    PSI here is quantile-binned, which only means anything for an ordered numeric column. A string /
-    categorical column used to reach ``np.asarray(..., dtype=float64)`` and take the whole diagnostic down
-    with "could not convert string to float: 'FIXED'" -- one unusable column costing every other column its
+    PSI here is quantile-binned, which only means anything for an ordered numeric column. A string / categorical column used to reach ``np.asarray(...,
+    dtype=float64)`` and take the whole diagnostic down with "could not convert string to float: 'FIXED'" -- one unusable column costing every other column its
     chart. Categorical drift has its own report (categorical PSI over level frequencies).
     """
     try:
@@ -174,17 +165,15 @@ def _as_float_column(col: Any) -> Optional[np.ndarray]:
 def _psi_row(col_by_bucket: np.ndarray, bucket_bounds: np.ndarray, n_buckets: int, base_vals: np.ndarray, nbins: int) -> np.ndarray:
     """PSI per time bucket for one column already laid out in bucket order.
 
-    ``col_by_bucket`` must be the column permuted so that bucket ``b`` occupies
-    ``[bucket_bounds[b], bucket_bounds[b + 1])`` -- one contiguous sweep instead of a full-n boolean mask and
-    copy per bucket.
+    ``col_by_bucket`` must be the column permuted so that bucket ``b`` occupies ``[bucket_bounds[b], bucket_bounds[b + 1])`` -- one contiguous sweep instead of a
+    full-n boolean mask and copy per bucket.
     """
     per_bucket = np.empty(n_buckets, dtype=np.float64)
     edges = _quantile_edges(base_vals, nbins)
     if edges.size < 3:
-        # A baseline with fewer than two distinct finite values has no distribution to compare against: every
-        # later value falls in the single [-inf, +inf] bin and PSI is identically 0. Reporting 0 there said
-        # "stable" about a feature that was constant during the baseline and exploded afterwards -- the exact
-        # case this chart exists to catch. NaN renders blank, which is the honest answer.
+        # A baseline with fewer than two distinct finite values has no distribution to compare against: every later value falls in the single [-inf, +inf] bin and PSI is
+        # identically 0. Reporting 0 there said "stable" about a feature that was constant during the baseline and exploded afterwards -- the exact case this chart exists
+        # to catch. NaN renders blank, which is the honest answer.
         per_bucket[:] = np.nan
         return per_bucket
     base_props = _binned_proportions(base_vals, edges)
@@ -202,17 +191,15 @@ def _peak_psi(per_bucket: np.ndarray) -> float:
 def _stratified_screen_rows(order: np.ndarray, bucket_bounds: np.ndarray, n_buckets: int, screen_rows: int):
     """Row positions spread proportionally over every time bucket, or ``None`` when the frame is small enough.
 
-    Taking the first ``screen_rows`` of a time-sorted frame would show the screen only the earliest period --
-    where, by construction, there is no drift to rank on. Sampling evenly WITHIN each bucket keeps the draw
-    deterministic (a random screen would make the drawn feature set differ run to run on the same data) and
+    Taking the first ``screen_rows`` of a time-sorted frame would show the screen only the earliest period -- where, by construction, there is no drift to rank on.
+    Sampling evenly WITHIN each bucket keeps the draw deterministic (a random screen would make the drawn feature set differ run to run on the same data) and
     spreads it over the bucket's own span rather than its leading edge.
 
     Returns the positions already grouped by bucket, so the caller reads bucket ``b`` as a contiguous slice.
     """
     n = int(order.shape[0])
-    # Below a real reduction the screen is pure overhead: it still gathers a sample per column and then pays
-    # the exact pass anyway. Measured at 200k rows against a 100k screen it was a net LOSS, so require the
-    # sample to be a small fraction of the frame rather than merely smaller than it.
+    # Below a real reduction the screen is pure overhead: it still gathers a sample per column and then pays the exact pass anyway. Measured at 200k rows against a
+    # 100k screen it was a net LOSS, so require the sample to be a small fraction of the frame rather than merely smaller than it.
     if screen_rows <= 0 or n < screen_rows * PSI_SCREEN_MIN_REDUCTION:
         return None, None
     taken = []
@@ -241,19 +228,16 @@ def compute_psi_matrix(
 ) -> Tuple[np.ndarray, Tuple[str, ...], Tuple[str, ...]]:
     """PSI per feature (rows) per time bucket (cols) vs a baseline distribution.
 
-    ``feature_frame`` may be a 2-D ndarray, a pandas DataFrame, or a polars DataFrame (columns pulled one at a time as
-    ndarrays -- never a whole-frame copy, per the 100GB-frame rule). ``baseline_mask`` selects the reference rows
-    (default: the first time bucket, i.e. earliest period == train-like baseline); when given, PSI for every bucket is
-    measured against that fixed reference. Time is split into ``n_time_buckets`` equal-count buckets by sorted
-    timestamp order so each bucket holds a comparable sample (robust to irregular spacing).
+    ``feature_frame`` may be a 2-D ndarray, a pandas DataFrame, or a polars DataFrame (columns pulled one at a time as ndarrays -- never a whole-frame copy, per the
+    100GB-frame rule). ``baseline_mask`` selects the reference rows (default: the first time bucket, i.e. earliest period == train-like baseline); when given, PSI
+    for every bucket is measured against that fixed reference. Time is split into ``n_time_buckets`` equal-count buckets by sorted timestamp order so each bucket
+    holds a comparable sample (robust to irregular spacing).
 
-    Aggregate-first: each (feature, bucket) cell is one ``np.histogram`` over that bucket's column slice against the
-    baseline's quantile edges -- O(n) per feature, no per-row python. Features are ranked by peak PSI and the top
-    ``max_features`` kept so a 500-column frame yields a readable heatmap.
+    Aggregate-first: each (feature, bucket) cell is one ``np.histogram`` over that bucket's column slice against the baseline's quantile edges -- O(n) per feature,
+    no per-row python. Features are ranked by peak PSI and the top ``max_features`` kept so a 500-column frame yields a readable heatmap.
 
-    On a frame wide enough for the ranking to discard most of its own work, that ranking is taken on a bounded
-    stratified row sample (``screen_rows``, 0 disables) and only ``PSI_SCREEN_OVERSAMPLE * max_features``
-    candidates reach the exact pass. Every DRAWN cell is still computed on all rows; the screen chooses which
+    On a frame wide enough for the ranking to discard most of its own work, that ranking is taken on a bounded stratified row sample (``screen_rows``, 0 disables)
+    and only ``PSI_SCREEN_OVERSAMPLE * max_features`` candidates reach the exact pass. Every DRAWN cell is still computed on all rows; the screen chooses which
     features to spend the exact pass on.
 
     Returns ``(matrix[n_feat, n_buckets], row_labels, col_labels)``.
@@ -271,10 +255,9 @@ def compute_psi_matrix(
     for b in range(n_buckets):
         block = order[bucket_bounds[b] : bucket_bounds[b + 1]]
         bucket_of[block] = b
-        # Every column is read as ``col[order]`` and then reduced to one histogram per bucket, and a histogram
-        # does not care in what order it saw its rows -- only WHICH bucket a row lands in. Sorting inside each
-        # bucket therefore leaves every output value untouched while turning the per-column gather from a
-        # random walk into a near-sequential read, which on a strided frame column is most of its cost.
+        # Every column is read as ``col[order]`` and then reduced to one histogram per bucket, and a histogram does not care in what order it saw its rows -- only WHICH
+        # bucket a row lands in. Sorting inside each bucket therefore leaves every output value untouched while turning the per-column gather from a random walk into a
+        # near-sequential read, which on a strided frame column is most of its cost.
         block.sort()
 
     if baseline_mask is None:
@@ -293,9 +276,8 @@ def compute_psi_matrix(
         else:
             numeric.append((_name, as_float))
 
-    # Two-pass on a wide frame: rank every column on a bounded stratified row sample, then recompute only the
-    # candidates that could plausibly be drawn. Every DRAWN cell is still computed on all rows -- the screen
-    # chooses which features to spend the exact pass on, nothing more.
+    # Two-pass on a wide frame: rank every column on a bounded stratified row sample, then recompute only the candidates that could plausibly be drawn. Every DRAWN
+    # cell is still computed on all rows -- the screen chooses which features to spend the exact pass on, nothing more.
     candidates = numeric
     screen_used = 0
     if len(numeric) > max_features * PSI_SCREEN_OVERSAMPLE:
@@ -334,8 +316,7 @@ def compute_psi_matrix(
             "categorical drift is covered by the categorical-PSI report): %s",
             len(skipped), ", ".join(skipped[:10]) + (", ..." if len(skipped) > 10 else ""),
         )
-    # Row labels track the columns that actually produced a row: a skipped column must not shift every
-    # later name onto the wrong row.
+    # Row labels track the columns that actually produced a row: a skipped column must not shift every later name onto the wrong row.
     names = kept_names
     if matrix.shape[0] > max_features:
         keep = np.argsort(peak)[::-1][:max_features]
@@ -363,10 +344,9 @@ def psi_heatmap(
 ) -> FigureSpec:
     """PSI feature x time-bucket drift heatmap.
 
-    Each cell is the 10-bin PSI of a feature's distribution in that time bucket vs the baseline slice. Color is the raw
-    PSI on an RdYlGn_r scale (green = stable, red = drifted); the 0.10 / 0.25 triage thresholds are noted in the title
-    and read directly off the colorbar. Aggregate-first per-bucket histograms, so a 1M-row frame is one O(n) pass per
-    feature. Returns a single-panel FigureSpec.
+    Each cell is the 10-bin PSI of a feature's distribution in that time bucket vs the baseline slice. Color is the raw PSI on an RdYlGn_r scale (green = stable,
+    red = drifted); the 0.10 / 0.25 triage thresholds are noted in the title and read directly off the colorbar. Aggregate-first per-bucket histograms, so a 1M-row
+    frame is one O(n) pass per feature. Returns a single-panel FigureSpec.
     """
     matrix, row_labels, col_labels = compute_psi_matrix(
         feature_frame, timestamps,
@@ -383,9 +363,8 @@ def psi_heatmap(
     # PSI is a chi-square-like statistic: under NO drift its expectation is about (bins-1)/n_bucket. At 50 rows per
     # bucket that floor is ~0.18, well past the "moderate" line, so i.i.d. data painted the grid orange.
     psi_noise_floor = (max(1, int(nbins)) - 1) / float(n_per_bucket)
-    # cell_text shows the PSI numerically so an operator can read the exact value past the color (red cells matter),
-    # but past a few hundred cells the numbers overlap into an unreadable smear -- the same ceiling the confusion
-    # matrix and multiclass heatmaps already apply.
+    # cell_text shows the PSI numerically so an operator can read the exact value past the color (red cells matter), but past a few hundred cells the numbers overlap
+    # into an unreadable smear -- the same ceiling the confusion matrix and multiclass heatmaps already apply.
     cell_text = matrix.copy() if matrix.size <= _HEATMAP_CELL_TEXT_MAX else None
     suppressed = "" if cell_text is not None else f"; per-cell values hidden above {_HEATMAP_CELL_TEXT_MAX} cells"
     heat = HeatmapPanelSpec(
@@ -450,9 +429,8 @@ def _time_as_epoch_ns(ts: np.ndarray) -> np.ndarray:
 def _time_bucket_edges(ts: np.ndarray, n_buckets: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Equal-count time buckets by sorted timestamp order.
 
-    Returns ``(order, bucket_of, bucket_centers)`` where ``bucket_of[i]`` is row i's bucket index and
-    ``bucket_centers`` are the per-bucket mean timestamps (float; used as the x-axis). Equal-count (not equal-width)
-    buckets keep each bucket's residual statistics comparably estimated even when timestamps are clustered.
+    Returns ``(order, bucket_of, bucket_centers)`` where ``bucket_of[i]`` is row i's bucket index and ``bucket_centers`` are the per-bucket mean timestamps (float;
+    used as the x-axis). Equal-count (not equal-width) buckets keep each bucket's residual statistics comparably estimated even when timestamps are clustered.
     """
     n = ts.shape[0]
     order = np.argsort(ts, kind="stable")
@@ -480,11 +458,10 @@ def residual_vs_time(
 ) -> FigureSpec:
     """Regression residual mean +- std per time bin.
 
-    Residual = y_true - y_pred is bucketed into equal-count time bins; the line is the per-bin mean residual and the
-    band is mean +- std. A mean drifting off zero is bias drift (model goes stale); a band that widens over time is
-    variance drift (the model's errors grow). A flat zero reference line is overlaid for the eye. Aggregate-first via
-    weighted bincount (one O(n) pass for the mean, one for the second moment) -- no per-row python at 1M rows.
-    Returns a single-panel FigureSpec.
+    Residual = y_true - y_pred is bucketed into equal-count time bins; the line is the per-bin mean residual and the band is mean +- std. A mean drifting off zero
+    is bias drift (model goes stale); a band that widens over time is variance drift (the model's errors grow). A flat zero reference line is overlaid for the eye.
+    Aggregate-first via weighted bincount (one O(n) pass for the mean, one for the second moment) -- no per-row python at 1M rows. Returns a single-panel
+    FigureSpec.
     """
     yt = np.asarray(y_true, dtype=np.float64).ravel()
     yp = np.asarray(y_pred, dtype=np.float64).ravel()
@@ -502,10 +479,9 @@ def residual_vs_time(
     counts = np.bincount(bucket_of, minlength=nb).astype(np.float64)
     counts_safe = np.where(counts > 0, counts, 1.0)
     mean = np.bincount(bucket_of, weights=resid, minlength=nb) / counts_safe
-    # Two-pass centred variance, NOT E[x^2]-E[x]^2. Residuals of a price/revenue model sit far from zero relative to
-    # their spread, and the raw-moment form then subtracts two nearly-equal large numbers: at centre 1e8 / true std
-    # 0.01 it returned per-bucket stds of [5.1, 0, 0, 0, 7.6]. The clip to zero made that silent -- a negative computed
-    # variance became a zero-width band, which reads as "this bucket's errors are perfectly consistent".
+    # Two-pass centred variance, NOT E[x^2]-E[x]^2. Residuals of a price/revenue model sit far from zero relative to their spread, and the raw-moment form then
+    # subtracts two nearly-equal large numbers: at centre 1e8 / true std 0.01 it returned per-bucket stds of [5.1, 0, 0, 0, 7.6]. The clip to zero made that silent --
+    # a negative computed variance became a zero-width band, which reads as "this bucket's errors are perfectly consistent".
     centred = resid - mean[bucket_of]
     var = np.bincount(bucket_of, weights=centred * centred, minlength=nb) / counts_safe
     std = np.sqrt(np.clip(var, 0.0, None))
@@ -547,17 +523,15 @@ def residual_vs_time(
     return FigureSpec(suptitle="", panels=((line,),), figsize=figsize, caption=caption)
 
 
-# Two-sided tabular CUSUM defaults (Page 1954 / Montgomery SPC): slack k=0.5 sigma is tuned to detect a 1-sigma
-# sustained shift fastest. The textbook decision interval is h=5 sigma (ARL_0 ~ 930), but a drift chart often runs
-# over many thousands of rows where ARL_0 930 produces nuisance false alarms; h=8 sigma pushes ARL_0 into the tens of
-# thousands so a no-drift series stays quiet, at a small cost in detection delay on a true shift. Residuals are
-# standardized first so k/h are in sigma units regardless of the residual scale.
+# Two-sided tabular CUSUM defaults (Page 1954 / Montgomery SPC): slack k=0.5 sigma is tuned to detect a 1-sigma sustained shift fastest. The textbook decision
+# interval is h=5 sigma (ARL_0 ~ 930), but a drift chart often runs over many thousands of rows where ARL_0 930 produces nuisance false alarms; h=8 sigma pushes
+# ARL_0 into the tens of thousands so a no-drift series stays quiet, at a small cost in detection delay on a true shift. Residuals are standardized first so k/h
+# are in sigma units regardless of the residual scale.
 CUSUM_SLACK_K: float = 0.5
 CUSUM_DECISION_H: float = 8.0
-# Target probability that a genuinely drift-free series raises a change-point anywhere along its length. h=8 was
-# chosen for "ARL_0 in the tens of thousands", but Siegmund's approximation puts the TWO-SIDED ARL_0 at h=8, k=0.5
-# near 9,500, so a 6000-row series false-alarms about 47% of the time -- measured: 3 of 4 pure-noise seeds crossed.
-# Series length is what decides whether a fixed h is quiet, so h is solved from the length instead of fixed.
+# Target probability that a genuinely drift-free series raises a change-point anywhere along its length. h=8 was chosen for "ARL_0 in the tens of thousands", but
+# Siegmund's approximation puts the TWO-SIDED ARL_0 at h=8, k=0.5 near 9,500, so a 6000-row series false-alarms about 47% of the time -- measured: 3 of 4
+# pure-noise seeds crossed. Series length is what decides whether a fixed h is quiet, so h is solved from the length instead of fixed.
 CUSUM_FALSE_ALARM_TARGET: float = 0.05
 
 
@@ -585,10 +559,9 @@ _MAD_TO_SIGMA: float = 1.4826
 def _cusum_tabular_loop(z: np.ndarray, k: float, h: float) -> Tuple[np.ndarray, np.ndarray, int]:
     """Two-sided tabular CUSUM recurrence over standardized residuals ``z``.
 
-    ``sp_t = max(0, sp_{t-1} + z_t - k)`` accumulates positive drift, ``sm_t = max(0, sm_{t-1} - z_t - k)`` negative
-    drift. Returns ``(sp, sm, cross_idx)`` where ``cross_idx`` is the first index at which either arm exceeds ``h``
-    (the detected change-point), or -1 if neither crosses. Inherently sequential (each step clips at 0), so this is a
-    single O(n) pass -- njit-compiled when numba is present, plain-Python-loop fallback otherwise.
+    ``sp_t = max(0, sp_{t-1} + z_t - k)`` accumulates positive drift, ``sm_t = max(0, sm_{t-1} - z_t - k)`` negative drift. Returns ``(sp, sm, cross_idx)`` where
+    ``cross_idx`` is the first index at which either arm exceeds ``h`` (the detected change-point), or -1 if neither crosses. Inherently sequential (each step clips
+    at 0), so this is a single O(n) pass -- njit-compiled when numba is present, plain-Python-loop fallback otherwise.
     """
     n = z.shape[0]
     sp = np.empty(n, dtype=np.float64)
@@ -633,30 +606,24 @@ def cusum_residual_drift(
 ) -> FigureSpec:
     """Two-sided tabular CUSUM of standardized regression residuals -- detects a SUSTAINED mean shift.
 
-    Residual = y_true - y_pred is standardized by a robust in-control mean/std (median + MAD over the first
-    ``in_control_frac`` of the time-ordered rows, the period assumed drift-free), then run through the classic
-    two-sided tabular CUSUM with slack ``k`` and decision interval ``h`` (defaults h=8/k=0.5: detects a sustained
-    1-sigma shift fast while keeping false alarms rare over long series). Each arm accumulates one-sided drift and
-    resets to 0 in-control, so a small persistent bias
-    accumulates past ``h`` and trips a change-point alarm long before any single bucket's mean looks abnormal -- the
-    edge over per-bucket ``residual_vs_time``. The detected change-point (first arm crossing) is drawn as a vline and a
-    shaded post-change span; ``+h`` is an hline control limit.
+    Residual = y_true - y_pred is standardized by a robust in-control mean/std (median + MAD over the first ``in_control_frac`` of the time-ordered rows, the period
+    assumed drift-free), then run through the classic two-sided tabular CUSUM with slack ``k`` and decision interval ``h`` (defaults h=8/k=0.5: detects a sustained
+    1-sigma shift fast while keeping false alarms rare over long series). Each arm accumulates one-sided drift and resets to 0 in-control, so a small persistent
+    bias accumulates past ``h`` and trips a change-point alarm long before any single bucket's mean looks abnormal -- the edge over per-bucket ``residual_vs_time``.
+    The detected change-point (first arm crossing) is drawn as a vline and a shaded post-change span; ``+h`` is an hline control limit.
 
     O(n): one robust-stat pass + one cumulative CUSUM recurrence (njit). The crossing is computed on the FULL n; only
-    the PLOTTED curve is decimated to ``max_vertices`` (the crossing marker stays at its true x). ``timestamps`` orders
-    the residuals (index order when None). Edge-degenerate input (n small, all-equal residuals, all-NaN) ->
-    AnnotationPanelSpec. Returns a single-panel FigureSpec.
+    the PLOTTED curve is decimated to ``max_vertices`` (the crossing marker stays at its true x). ``timestamps`` orders the residuals (index order when None).
+    Edge-degenerate input (n small, all-equal residuals, all-NaN) -> AnnotationPanelSpec. Returns a single-panel FigureSpec.
     """
     yt = np.asarray(y_true, dtype=np.float64).ravel()
     yp = np.asarray(y_pred, dtype=np.float64).ravel()
     mask = np.isfinite(yt) & np.isfinite(yp)
     if timestamps is not None:
         ts = np.asarray(timestamps).ravel()
-        # The prior `else mask` branch for non-numeric timestamps was a no-op (`mask &= mask`), so a
-        # datetime64 NaT timestamp was never filtered and could land at an arbitrary sorted position in the
-        # CUSUM's time-ordered residual sequence (np.argsort sorts NaT to the end, silently shifting every
-        # subsequent row's time-order). Filter NaT explicitly for datetime64; other non-numeric dtypes fall
-        # through unfiltered (unchanged from before -- no known non-finite sentinel for them).
+        # The prior `else mask` branch for non-numeric timestamps was a no-op (`mask &= mask`), so a datetime64 NaT timestamp was never filtered and could land at an
+        # arbitrary sorted position in the CUSUM's time-ordered residual sequence (np.argsort sorts NaT to the end, silently shifting every subsequent row's time-order).
+        # Filter NaT explicitly for datetime64; other non-numeric dtypes fall through unfiltered (unchanged from before -- no known non-finite sentinel for them).
         if np.issubdtype(ts.dtype, np.number):
             mask &= np.isfinite(ts.astype(np.float64))
         elif np.issubdtype(ts.dtype, np.datetime64):
@@ -769,12 +736,10 @@ def metric_over_time(
 ) -> FigureSpec:
     """Rolling metric per time bucket as a LinePanelSpec with split / regime shading.
 
-    Wraps ``training.evaluation.compute_ml_perf_by_time`` (numpy-fast, byte-identical day-divisor path) to compute the
-    chosen metric per ``freq`` time bucket, then renders it as a single line with optional shaded ``regimes`` (e.g.
-    train / val / test spans, or detected regime changes) via ``vspans``. ``regimes`` is a sequence of
-    ``(start, end, color, label)`` where start/end are timestamps (matched onto the bucket x-axis); the label rides in
-    the title since vspans are unlabeled. Curves are decimated to ``max_vertices`` so a multi-year daily series stays
-    light. Returns a single-panel FigureSpec.
+    Wraps ``training.evaluation.compute_ml_perf_by_time`` (numpy-fast, byte-identical day-divisor path) to compute the chosen metric per ``freq`` time bucket, then
+    renders it as a single line with optional shaded ``regimes`` (e.g. train / val / test spans, or detected regime changes) via ``vspans``. ``regimes`` is a
+    sequence of ``(start, end, color, label)`` where start/end are timestamps (matched onto the bucket x-axis); the label rides in the title since vspans are
+    unlabeled. Curves are decimated to ``max_vertices`` so a multi-year daily series stays light. Returns a single-panel FigureSpec.
     """
     from mlframe.training.evaluation import compute_ml_perf_by_time
 
@@ -835,9 +800,8 @@ def _is_datetime_index(idx: Any) -> bool:
 def _regimes_to_vspans(regimes: Optional[Sequence[Tuple[Any, Any, str, str]]], alpha: float) -> Optional[Tuple[Tuple[Any, ...], ...]]:
     """Convert ``(start, end, color, label)`` regime spans to LinePanelSpec ``vspans``.
 
-    start/end are coerced to the same numeric x-scale as the line (datetime -> int64 ns, else float). A non-empty
-    label emits a 5-tuple ``(x0, x1, color, alpha, label)`` so the renderer adds a legend proxy per regime; an empty
-    label stays the 4-tuple ``(x0, x1, color, alpha)``.
+    start/end are coerced to the same numeric x-scale as the line (datetime -> int64 ns, else float). A non-empty label emits a 5-tuple ``(x0, x1, color, alpha,
+    label)`` so the renderer adds a legend proxy per regime; an empty label stays the 4-tuple ``(x0, x1, color, alpha)``.
     """
     if not regimes:
         return None

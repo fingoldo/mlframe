@@ -4,9 +4,8 @@ Shared pytest fixtures for feature engineering tests.
 
 import matplotlib
 
-# Set the non-GUI matplotlib backend at COLLECTION time, before any test imports plot_positions
-# / fig.show() etc. Without this the mps plotting tests would crash on headless CI machines
-# or pop interactive windows during local runs.
+# Set the non-GUI matplotlib backend at COLLECTION time, before any test imports plot_positions / fig.show() etc. Without this the mps plotting tests would crash
+# on headless CI machines or pop interactive windows during local runs.
 matplotlib.use("Agg")
 
 import numpy as np
@@ -33,8 +32,7 @@ def sample_dates_df_polars():
 @pytest.fixture(scope="session")
 def sample_ohlcv_polars():
     """Polars OHLCV DataFrame for financial feature tests; session-scoped."""
-    # Local Generator instead of mutating np.random global state; data is
-    # deterministic + read-only so session scope is safe.
+    # Local Generator instead of mutating np.random global state; data is deterministic + read-only so session scope is safe.
     rng = np.random.default_rng(42)
     n = 100
     close = 100 + np.cumsum(rng.standard_normal(n) * 0.5)

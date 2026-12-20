@@ -1,9 +1,8 @@
 """iter76 A/B: ``_mi_per_feature_prebinned`` matrix-level sentinel gate vs the pre-fix per-column scan.
 
-OLD = the pre-fix body (per-column ``col_b >= 0`` + ``.sum()`` O(n) scan for every column), rebuilt
-verbatim here and run against the SAME inputs; NEW = the shipped matrix-level ``(fb < 0).any()`` gate.
-Paired interleaved best-of-N + bit-identity on the per-feature MI vector across all-finite, sentinel-laced,
-and excluded-column inputs.
+OLD = the pre-fix body (per-column ``col_b >= 0`` + ``.sum()`` O(n) scan for every column), rebuilt verbatim here and run against the SAME inputs; NEW = the
+shipped matrix-level ``(fb < 0).any()`` gate. Paired interleaved best-of-N + bit-identity on the per-feature MI vector across all-finite, sentinel-laced, and
+excluded-column inputs.
 
 Run:
     python -m mlframe.training.composite.discovery._benchmarks.bench_mi_per_feature_iter76

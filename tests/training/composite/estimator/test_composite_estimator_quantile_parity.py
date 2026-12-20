@@ -1,12 +1,9 @@
 """Regression + biz_value sensors for the composite predict_quantile parity pass.
 
-- E14: predict_quantile must reuse the domain-mask/fallback + T-scale clip that
-  predict() applies. A NaN / out-of-domain base at predict-time must route to
-  the y_train_median fallback (not a silent NaN quantile), and an inner that
-  blows the T-quantile far outside the fitted T-train envelope must be clipped
-  before the inverse (so the y-scale quantile does not extrapolate wildly).
-- E17: the T-clip hit counts must surface in runtime_stats_ / the callback
-  payload (predict AND predict_quantile) instead of being logged-then-discarded.
+- E14: predict_quantile must reuse the domain-mask/fallback + T-scale clip that predict() applies. A NaN / out-of-domain base at predict-time must route to the
+  y_train_median fallback (not a silent NaN quantile), and an inner that blows the T-quantile far outside the fitted T-train envelope must be clipped before the
+  inverse (so the y-scale quantile does not extrapolate wildly).
+- E17: the T-clip hit counts must surface in runtime_stats_ / the callback payload (predict AND predict_quantile) instead of being logged-then-discarded.
 """
 
 from __future__ import annotations
@@ -81,8 +78,7 @@ def _diff_frame(n: int = 300, seed: int = 0):
 
 
 class TestE14QuantileDomainFallback:
-    """A NaN / out-of-domain base at predict must route to the fallback, not
-    leak a silent NaN quantile (pre-fix predict_quantile had no domain mask)."""
+    """A NaN / out-of-domain base at predict must route to the fallback, not leak a silent NaN quantile (pre-fix predict_quantile had no domain mask)."""
 
     @pytest.mark.parametrize("alpha", [0.5, [0.1, 0.5, 0.9]])
     def test_nan_base_routes_to_fallback_not_nan(self, alpha) -> None:
@@ -113,8 +109,7 @@ class TestE14QuantileDomainFallback:
             np.testing.assert_allclose(cols[:7, 0], med, rtol=0, atol=1e-6 * max(1.0, abs(med)))
 
     def test_nan_fallback_mode_keeps_nan(self) -> None:
-        """fallback_predict='nan' is honoured: violating rows stay NaN, the
-        rest are finite (so the gate did run, it just opted into NaN)."""
+        """fallback_predict='nan' is honoured: violating rows stay NaN, the rest are finite (so the gate did run, it just opted into NaN)."""
         X, y = _diff_frame()
         est = CompositeTargetEstimator(
             base_estimator=_ConstQuantileInner(),
@@ -131,8 +126,7 @@ class TestE14QuantileDomainFallback:
 
 
 class TestE14QuantileTClip:
-    """The inner T-quantile must be T-clipped before the inverse so a blown-out
-    quantile does not extrapolate the y-scale interval far past the envelope."""
+    """The inner T-quantile must be T-clipped before the inverse so a blown-out quantile does not extrapolate the y-scale interval far past the envelope."""
 
     @pytest.mark.parametrize("alpha", [0.5, [0.1, 0.9]])
     def test_blown_quantile_is_t_clipped_before_inverse(self, alpha) -> None:
@@ -147,8 +141,7 @@ class TestE14QuantileTClip:
         t_high = est.fitted_params_["t_clip_high"]
         assert np.isfinite(t_high), "fitted T-clip bound must be finite for the test"
         out = est.predict_quantile(X, alpha)
-        # Without the T-clip, y = T + base ~ 1e6; with it, T is bounded to the
-        # envelope so the y-scale quantile stays near the train range.
+        # Without the T-clip, y = T + base ~ 1e6; with it, T is bounded to the envelope so the y-scale quantile stays near the train range.
         assert np.max(np.abs(out)) < 1.0e5, "blown T-quantile must be clipped"
         # And the clip must register hits in runtime_stats_.
         assert est.runtime_stats_["t_clip_high_hits"] > 0

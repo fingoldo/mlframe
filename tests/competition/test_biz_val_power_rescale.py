@@ -4,9 +4,8 @@ Covers both competition-only tricks:
 
 * ``power_rescale_to_target_sum`` — must hit the target sum to a tight tolerance while
   exactly preserving rank order (Spearman rho == 1.0 vs the original probabilities).
-* ``asymmetric_scale_by_sign`` — on a synthetic signed-target scenario where the model
-  systematically over-scales negative predictions relative to positive ones, the 1-D CV
-  sweep must recover a best scale meaningfully different from 1.0 and improve the metric.
+* ``asymmetric_scale_by_sign`` — on a synthetic signed-target scenario where the model systematically over-scales negative predictions relative to positive
+  ones, the 1-D CV sweep must recover a best scale meaningfully different from 1.0 and improve the metric.
 """
 
 from __future__ import annotations
@@ -61,10 +60,9 @@ def _make_asymmetric_signed_dataset(n: int, seed: int):
     """Build a signed target where positive predictions are over-scaled 1.6x and negative ones are well-calibrated."""
     rng = np.random.default_rng(seed)
     y_true = rng.normal(size=n)
-    # model consistently over-scales POSITIVE predictions by 1.6x relative to true signal, while
-    # negative predictions are well calibrated -- asymmetric_scale_by_sign divides positive preds
-    # by the swept scale (shrinking them back down) and multiplies negative preds by the same scale,
-    # so this asymmetry direction is exactly what the fitted scale factor should correct for.
+    # model consistently over-scales POSITIVE predictions by 1.6x relative to true signal, while negative predictions are well calibrated -- asymmetric_scale_by_sign
+    # divides positive preds by the swept scale (shrinking them back down) and multiplies negative preds by the same scale, so this asymmetry direction is exactly
+    # what the fitted scale factor should correct for.
     y_pred = np.where(y_true > 0, y_true * 1.6, y_true * 1.0) + rng.normal(scale=0.05, size=n)
     return y_true, y_pred
 
@@ -83,9 +81,8 @@ def test_biz_val_asymmetric_scale_by_sign_recovers_nontrivial_scale_and_improves
 
     rescaled_score = neg_mse(rescaled)
 
-    # the fitted scale must genuinely differ from the no-op (1.0); the true positive-side asymmetry is
-    # 1.6x but the optimal joint scale trades off against the (correctly calibrated) negative side, so
-    # the recovered optimum lands below 1.6 while still being clearly non-trivial.
+    # the fitted scale must genuinely differ from the no-op (1.0); the true positive-side asymmetry is 1.6x but the optimal joint scale trades off against the
+    # (correctly calibrated) negative side, so the recovered optimum lands below 1.6 while still being clearly non-trivial.
     assert best_scale > 1.15, f"expected best_scale meaningfully > 1.0 (positive-side asymmetry 1.6x), got {best_scale}"
 
     # the sweep must materially improve the metric over doing nothing

@@ -1,9 +1,8 @@
 """The one place a discovered composite target enters ``target_by_type``.
 
-A plain ``target_by_type[tt][name] = values`` overwrites whatever sat in that slot. A composite spec whose name equals an
-existing target's (a raw column already routed to that type, or an earlier spec of the same run) therefore replaced that
-target's values in silence: the suite went on training a target under a name whose data was no longer its own. The slot
-dict has no owner, so a collision can only be caught where the write happens - here.
+A plain ``target_by_type[tt][name] = values`` overwrites whatever sat in that slot. A composite spec whose name equals an existing target's (a raw column
+already routed to that type, or an earlier spec of the same run) therefore replaced that target's values in silence: the suite went on training a target under a
+name whose data was no longer its own. The slot dict has no owner, so a collision can only be caught where the write happens - here.
 """
 
 from __future__ import annotations

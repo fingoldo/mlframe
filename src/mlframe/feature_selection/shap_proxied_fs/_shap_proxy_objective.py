@@ -1,19 +1,15 @@
 """Objective functions for ranking feature subsets by their SHAP-coalition proxy.
 
-The proxy *margin* of a subset ``S`` on row ``i`` is ``base[i] + sum_{j in S} phi[i, j]``. The brute-
-force / heuristic search maintains this margin incrementally (cheap running sum); the objective here
-is the O(n) reduction applied on top of that margin against the true target ``y``.
+The proxy *margin* of a subset ``S`` on row ``i`` is ``base[i] + sum_{j in S} phi[i, j]``. The brute-force / heuristic search maintains this margin
+incrementally (cheap running sum); the objective here is the O(n) reduction applied on top of that margin against the true target ``y``.
 
 Critical correction over the original research kernel: that kernel scored ``sum |y in {0,1} - margin|``
-i.e. MAE of a 0/1 label against a *log-odds margin* - dimensionally incoherent. We instead map the
-margin through ``sigmoid`` for classification and score with a proper loss (Brier / log-loss), and
-score regression in target space (RMSE / MAE). The incremental-margin speed trick is independent of
-the metric (the running sum is the margin; the loss is a separate pointwise reduction), so proper
-metrics cost the same O(n) per subset.
+i.e. MAE of a 0/1 label against a *log-odds margin* - dimensionally incoherent. We instead map the margin through ``sigmoid`` for classification and score with
+a proper loss (Brier / log-loss), and score regression in target space (RMSE / MAE). The incremental-margin speed trick is independent of the metric (the
+running sum is the margin; the loss is a separate pointwise reduction), so proper metrics cost the same O(n) per subset.
 
-All objectives are returned as a LOSS (lower = better) so every optimizer minimises uniformly.
-AUC (ranking metric, not pointwise) is supported only on the Python path (needs a per-subset sort),
-not inside the numba hot loop - documented in ``METRIC_CODES``.
+All objectives are returned as a LOSS (lower = better) so every optimizer minimises uniformly. AUC (ranking metric, not pointwise) is supported only on the
+Python path (needs a per-subset sort), not inside the numba hot loop - documented in ``METRIC_CODES``.
 """
 
 from __future__ import annotations
@@ -50,9 +46,8 @@ def resolve_metric(classification: bool, metric: str | None) -> str:
 @njit(cache=True, fastmath=True, inline="always")
 def _sigmoid(x: float) -> float:
     """Numerically-stable logistic sigmoid (branches on the sign of ``x`` to avoid overflow in ``exp``), forced inline for the per-element hot loop."""
-    # ``inline="always"`` ensures numba folds the branched-stable form into the per-element loops in
-    # ``score_margin`` rather than emitting a function call (matters because this is the inner
-    # hot path of Brier / log-loss scoring over hundreds of thousands of subsets per fit).
+    # ``inline="always"`` ensures numba folds the branched-stable form into the per-element loops in ``score_margin`` rather than emitting a function call (matters
+    # because this is the inner hot path of Brier / log-loss scoring over hundreds of thousands of subsets per fit).
     if x >= 0.0:
         z = np.exp(-x)
         return float(1.0 / (1.0 + z))
@@ -100,13 +95,11 @@ def score_margin(margin: np.ndarray, y: np.ndarray, metric_code: int) -> float:
 def score_margin_batch(margins: np.ndarray, y: np.ndarray, metric_code: int) -> np.ndarray:
     """Row-batched twin of :func:`score_margin`: one compiled call scores ``B`` stacked margin rows.
 
-    Callers that must score many independent coalitions per proxy-loss reduction (e.g. MSR-Banzhaf's
-    per-chunk coalition sampling) pay njit call-dispatch overhead once per BATCH instead of once per
-    coalition when they call this instead of looping ``score_margin`` row-by-row - the per-call
-    overhead is otherwise ~O(microseconds) but dominates at thousands of tiny per-row calls (measured:
-    4096 sequential ``score_margin_auto`` calls cost ~0.41s of a 0.55s stage wall at n=3000, P=112).
-    ``margins`` is ``(B, n_samples)``; returns the ``(B,)`` per-row loss vector, identical values to
-    calling :func:`score_margin` once per row."""
+    Callers that must score many independent coalitions per proxy-loss reduction (e.g. MSR-Banzhaf's per-chunk coalition sampling) pay njit call-dispatch overhead
+    once per BATCH instead of once per coalition when they call this instead of looping ``score_margin`` row-by-row - the per-call overhead is otherwise
+    ~O(microseconds) but dominates at thousands of tiny per-row calls (measured:
+    4096 sequential ``score_margin_auto`` calls cost ~0.41s of a 0.55s stage wall at n=3000, P=112). ``margins`` is ``(B, n_samples)``; returns the ``(B,)`` per-row
+    loss vector, identical values to calling :func:`score_margin` once per row."""
     b, n = margins.shape
     # Intentional float64: objective output kept f64 (metric accumulator)
     out = np.empty(b, dtype=np.float64)
@@ -142,14 +135,11 @@ def score_margin_batch(margins: np.ndarray, y: np.ndarray, metric_code: int) -> 
 def score_margin_parallel(margin: np.ndarray, y: np.ndarray, metric_code: int) -> float:
     """prange parallel twin of :func:`score_margin` for the tall-data Python hot path.
 
-    Identical reduction, ``prange`` over rows so numba splits the per-element sigmoid+exp work
-    across threads (the reduction variable ``s`` is a numba parallel-reduction, deterministic for
-    a float sum up to summation-order round-off ~1e-15, which a LOSS used only for subset RANKING
-    is insensitive to). Kept as a SEPARATE kernel from the serial one (never an in-place rewrite)
-    because the serial loop is still called from the njit brute-force search kernels in
-    ``_shap_proxy_search`` (which cannot dispatch at the Python level) and is faster below the
-    crossover. Routed by ``score_margin_auto`` on row count; see that dispatcher for the measured
-    crossover and the per-HW tuning hook."""
+    Identical reduction, ``prange`` over rows so numba splits the per-element sigmoid+exp work across threads (the reduction variable ``s`` is a numba
+    parallel-reduction, deterministic for a float sum up to summation-order round-off ~1e-15, which a LOSS used only for subset RANKING is insensitive to). Kept as
+    a SEPARATE kernel from the serial one (never an in-place rewrite) because the serial loop is still called from the njit brute-force search kernels in
+    ``_shap_proxy_search`` (which cannot dispatch at the Python level) and is faster below the crossover. Routed by ``score_margin_auto`` on row count; see that
+    dispatcher for the measured crossover and the per-HW tuning hook."""
     n = margin.shape[0]
     s = 0.0
     if metric_code == 0:  # MAE
@@ -179,21 +169,18 @@ def score_margin_parallel(margin: np.ndarray, y: np.ndarray, metric_code: int) -
     return float(s / n)
 
 
-# Row-count crossover above which the prange ``score_margin_parallel`` beats the serial loop on the
-# Python hot path. Microbench (8-core, fastmath njit): brier 0.77x at n=5000 (parallel LOSES to
-# thread-spawn overhead), 1.43x at n=10000, 2.19x at n=50000; logloss pays from n=5000 (1.92x) up
-# (3.61x at n=100000). 10000 is the safe default: brier already wins there and logloss wins below it,
-# so no caller regresses. Per-HW override via kernel_tuning_cache so the crossover tracks core count
-# / exp throughput instead of a dev-box constant (mirrors the prefilter / cluster_su tuning hooks).
+# Row-count crossover above which the prange ``score_margin_parallel`` beats the serial loop on the Python hot path. Microbench (8-core, fastmath njit): brier
+# 0.77x at n=5000 (parallel LOSES to thread-spawn overhead), 1.43x at n=10000, 2.19x at n=50000; logloss pays from n=5000 (1.92x) up (3.61x at n=100000). 10000 is
+# the safe default: brier already wins there and logloss wins below it, so no caller regresses. Per-HW override via kernel_tuning_cache so the crossover tracks
+# core count / exp throughput instead of a dev-box constant (mirrors the prefilter / cluster_su tuning hooks).
 _SCORE_MARGIN_PARALLEL_MIN_ROWS = 10000
 
 
 def score_margin_auto(margin: np.ndarray, y: np.ndarray, metric_code: int) -> float:
     """Dispatch serial vs prange ``score_margin`` by row count (HW-tuned crossover).
 
-    The fastest path is the default: tall margins (>= the crossover) take the parallel reduction,
-    short ones (anchor subsets, small holdouts) stay serial to dodge thread-spawn overhead. Both
-    kernels compute the same loss; the choice is purely a wall-clock route, never a semantic one."""
+    The fastest path is the default: tall margins (>= the crossover) take the parallel reduction, short ones (anchor subsets, small holdouts) stay serial to dodge
+    thread-spawn overhead. Both kernels compute the same loss; the choice is purely a wall-clock route, never a semantic one."""
     from ._shap_proxy_score_margin_ktc import use_parallel
 
     if use_parallel(margin.shape[0]):
@@ -217,11 +204,9 @@ def coalition_margin(phi: np.ndarray, base: np.ndarray, feature_idx: Sequence[in
 def coalition_margin_T(phi_T: np.ndarray, base: np.ndarray, feature_idx: Sequence[int] | np.ndarray) -> np.ndarray:
     """``coalition_margin`` against a transposed phi (``phi_T`` shape (n_units, n_samples)).
 
-    Gathering ``phi_T[idx]`` selects contiguous rows (unit-stride per unit) and sums down axis 0,
-    vs the row-major ``phi[:, idx]`` strided column gather: measured 4.35x at n=50000 / k=10,
-    bit-identical. Used by ``_Evaluator`` (which caches ``phi_T``) for the non-incremental subset
-    margins (beam/greedy seeds); the row-major :func:`coalition_margin` stays for callers without a
-    transpose (brute-force search kernels, trust guard, revalidate)."""
+    Gathering ``phi_T[idx]`` selects contiguous rows (unit-stride per unit) and sums down axis 0, vs the row-major ``phi[:, idx]`` strided column gather: measured
+    4.35x at n=50000 / k=10, bit-identical. Used by ``_Evaluator`` (which caches ``phi_T``) for the non-incremental subset margins (beam/greedy seeds); the
+    row-major :func:`coalition_margin` stays for callers without a transpose (brute-force search kernels, trust guard, revalidate)."""
     idx = np.asarray(feature_idx, dtype=np.int64)
     if idx.size == 0:
         return np.asarray(np.asarray(base).copy())
@@ -254,10 +239,9 @@ def subset_loss(phi: np.ndarray, base: np.ndarray, y: np.ndarray, feature_idx: S
 
 
 def subset_uncertainty(phi_var: np.ndarray, feature_idx: Sequence[int] | np.ndarray) -> float:
-    """Attribution instability of a subset (lever #7): mean over rows of
-    ``sqrt(sum_{j in S} Var_models(phi_j))``. Subsets whose SHAP attributions are unstable across the
-    config-jittered models get a higher value -> can be penalised so the optimiser prefers subsets the
-    proxy is confident about. Zero when no per-model variance was computed (n_models == 1).
+    """Attribution instability of a subset (lever #7): mean over rows of ``sqrt(sum_{j in S} Var_models(phi_j))``. Subsets whose SHAP attributions are unstable across
+    the config-jittered models get a higher value -> can be penalised so the optimiser prefers subsets the proxy is confident about. Zero when no per-model variance
+    was computed (n_models == 1).
 
     For scoring MANY subsets that share one ``phi_var`` prefer :func:`subset_uncertainty_many`."""
     idx = np.asarray(feature_idx, dtype=np.int64)
@@ -269,10 +253,9 @@ def subset_uncertainty(phi_var: np.ndarray, feature_idx: Sequence[int] | np.ndar
 def subset_uncertainty_many(phi_var: np.ndarray, idx_list: Sequence[Sequence[int] | np.ndarray]) -> np.ndarray:
     """Vectorised :func:`subset_uncertainty` over many subsets sharing one ``phi_var``.
 
-    ``phi_var`` is row-major (n_samples, n_units); the per-subset column gather ``phi_var[:, idx]``
-    is strided. Transpose ONCE to contiguous rows so each subset's gather ``phi_var_T[idx]`` is
-    unit-stride and sum down axis 0 - same layout win as ``subset_redundancy_many`` (~4x at tall n,
-    bit-identical). Returns all-zeros when ``phi_var is None`` (n_models == 1, no per-model variance)."""
+    ``phi_var`` is row-major (n_samples, n_units); the per-subset column gather ``phi_var[:, idx]`` is strided. Transpose ONCE to contiguous rows so each subset's
+    gather ``phi_var_T[idx]`` is unit-stride and sum down axis 0 - same layout win as ``subset_redundancy_many`` (~4x at tall n, bit-identical). Returns all-zeros
+    when ``phi_var is None`` (n_models == 1, no per-model variance)."""
     n = len(idx_list)
     if phi_var is None:
         # Intentional float64: objective output kept f64

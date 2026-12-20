@@ -2,17 +2,13 @@
 
 Runs MRMR.fit at several (n_rows, n_features) sizes, in two phases:
 
-1. **Cold phase**: empty cache. Each fit pays the first-call CuPy NVRTC
-   compile + numba JIT cache miss + the kernel_tuning_cache auto-tune
-   sweep (~30s, one-time). The cache is built incrementally.
-2. **Warm phase**: same fits, second pass. Cache is hit; all JITs warm;
-   dispatch is O(1) lookup; wall time drops to the steady-state.
+1. **Cold phase**: empty cache. Each fit pays the first-call CuPy NVRTC compile + numba JIT cache miss + the kernel_tuning_cache auto-tune sweep (~30s,
+   one-time). The cache is built incrementally.
+2. **Warm phase**: same fits, second pass. Cache is hit; all JITs warm; dispatch is O(1) lookup; wall time drops to the steady-state.
 
 Output: per-size table of cold vs warm wall, speedup, plus the final
-``KernelTuningCache`` dump for the live host. Useful as a sanity check
-that the full session work (Layer 1/2/3 + .get() coalesce + shared-mem
-kernel + cache dispatch + multi-GPU pin + provenance) actually lands
-on a real workload.
+``KernelTuningCache`` dump for the live host. Useful as a sanity check that the full session work (Layer 1/2/3 + .get() coalesce + shared-mem kernel + cache
+dispatch + multi-GPU pin + provenance) actually lands on a real workload.
 
 Run::
 
@@ -83,8 +79,7 @@ def main() -> None:
     except ImportError:
         print("prewarm unavailable")
 
-    # Cold phase. Per Critic 3 B1: each fit wrapped in try/except so an
-    # OOM at one size doesn't kill the whole bench.
+    # Cold phase. Per Critic 3 B1: each fit wrapped in try/except so an OOM at one size doesn't kill the whole bench.
     print("\n--- cold phase (cache may be partially built) ---")
     cold: list[Any] = []
     for n_rows, n_features in _SIZES:

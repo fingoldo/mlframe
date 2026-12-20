@@ -3,11 +3,9 @@
 Covers ``score_interaction_pairs`` + ``discover_interaction_bases`` in
 ``mlframe.training.composite.discovery._interaction_bases``:
 
-- unit: scorer ranks the true interaction pair top on a pure-interaction DGP,
-  flags it ``qualifies``, and rejects an additive (non-interaction) DGP.
+- unit: scorer ranks the true interaction pair top on a pure-interaction DGP, flags it ``qualifies``, and rejects an additive (non-interaction) DGP.
 - unit: edge cases (single candidate, constant column, op dedup).
-- biz_value: on ``y = a*b``, the interaction base beats the best single base on
-  held-out OOS RMSE by a wide margin (floor 50%; measured ~90%).
+- biz_value: on ``y = a*b``, the interaction base beats the best single base on held-out OOS RMSE by a wide margin (floor 50%; measured ~90%).
 """
 
 from __future__ import annotations
@@ -57,13 +55,10 @@ class TestScoreInteractionPairs:
         assert top["gain"] > 0.1
 
     def test_synergy_ratio_far_higher_for_pure_than_additive(self):
-        # Discriminating property: for a PURE-interaction DGP (y=a*b) the product
-        # is informative while the marginals are ~0, so mi_z/add_mi is enormous.
-        # For an ADDITIVE DGP (y=a+b) each base is already informative, so even
-        # though MI(y, a*b) > marginals (a*b correlates with (a+b)^2), the RATIO
-        # mi_z/add_mi is small. The scorer's job is to surface a usable
-        # interaction base, and the synergy RATIO cleanly separates the two
-        # regimes (the gate flags both, but ranks pure interaction far higher).
+        # Discriminating property: for a PURE-interaction DGP (y=a*b) the product is informative while the marginals are ~0, so mi_z/add_mi is enormous. For an ADDITIVE
+        # DGP (y=a+b) each base is already informative, so even though MI(y, a*b) > marginals (a*b correlates with (a+b)^2), the RATIO mi_z/add_mi is small. The scorer's
+        # job is to surface a usable interaction base, and the synergy RATIO cleanly separates the two regimes (the gate flags both, but ranks pure interaction far
+        # higher).
         """Synergy ratio far higher for pure than additive."""
         rng = np.random.default_rng(1)
         n = 4000
@@ -87,8 +82,7 @@ class TestScoreInteractionPairs:
         assert score_interaction_pairs(cand, np.arange(100.0)) == []
 
     def test_constant_column_skipped(self):
-        # A constant base makes a*const constant -> generate_interaction_bases
-        # marks it constant and the scorer drops it.
+        # A constant base makes a*const constant -> generate_interaction_bases marks it constant and the scorer drops it.
         """Constant column skipped."""
         rng = np.random.default_rng(2)
         n = 2000
@@ -97,8 +91,7 @@ class TestScoreInteractionPairs:
         y = a * rng.standard_normal(n)
         cand = {"a": a, "k": const}
         scored = score_interaction_pairs(cand, y, ops=("mul",), top_k=2)
-        # a__mul__k is constant*a (not constant) but k__mul__a same; the pure
-        # constant a*const is non-constant so just assert no crash + finite mi.
+        # a__mul__k is constant*a (not constant) but k__mul__a same; the pure constant a*const is non-constant so just assert no crash + finite mi.
         assert len(scored) > 0
         for rec in scored:
             assert np.isfinite(rec["mi_z"])
@@ -154,8 +147,7 @@ class TestDiscoverInteractionBases:
 class TestBizValInteractionBaseDiscovery:
     """Groups tests covering biz val interaction base discovery."""
     def test_biz_val_interaction_beats_single_base_oos_rmse(self):
-        """On y=a*b, the interaction base must beat the best single base on
-        held-out OOS RMSE by >=50% (measured ~90%), majority of 5 seeds."""
+        """On y=a*b, the interaction base must beat the best single base on held-out OOS RMSE by >=50% (measured ~90%), majority of 5 seeds."""
         single_rmses, inter_rmses = [], []
         for seed in range(5):
             cand_tr, y_tr = _pure_interaction(seed)

@@ -1,12 +1,11 @@
 """CAPSTONE biz_value: the four structural FE operators (gcd / lcm integer-lattice, conditional-gate, row-argmax, pairwise-modular)
 turn their MI edge into a real DOWNSTREAM MODEL-ACCURACY edge on HONEST held-out data -- not just a binned-MI lift.
 
-The earlier biz_value tests (``test_biz_val_conditional_gate_fe.py``, ``test_biz_val_integer_lattice_fe.py``) pin the operators'
-single-column binned-MI lift over the best shipped operator. ``test_biz_value_mrmr_fe_downstream_delta.py`` pins downstream lift for
-the SMOOTH pair composites (mul/div/log/sin) against a LINEAR model. Neither proves the STRUCTURAL operators improve a real model's
-held-out predictions. That is this file: synthesize a target whose signal lives in operator-detectable structure, fit MRMR twice
-(operators ON / ALL OFF) on TRAIN, train the SAME LightGBM on each selection, and assert held-out test-AUC ON >= OFF by a measured
-margin -- because OFF the structural feature is never synthesized and a tree cannot recover it from the raw columns.
+The earlier biz_value tests (``test_biz_val_conditional_gate_fe.py``, ``test_biz_val_integer_lattice_fe.py``) pin the operators' single-column binned-MI lift
+over the best shipped operator. ``test_biz_value_mrmr_fe_downstream_delta.py`` pins downstream lift for the SMOOTH pair composites (mul/div/log/sin) against a
+LINEAR model. Neither proves the STRUCTURAL operators improve a real model's held-out predictions. That is this file: synthesize a target whose signal lives in
+operator-detectable structure, fit MRMR twice (operators ON / ALL OFF) on TRAIN, train the SAME LightGBM on each selection, and assert held-out test-AUC ON >=
+OFF by a measured margin -- because OFF the structural feature is never synthesized and a tree cannot recover it from the raw columns.
 
 Vehicle: ``MRMR.fit`` + direct LightGBM train/predict on a leak-safe split (FE fit on TRAIN, replayed on TEST). The full suite was
 not used -- under host contention a tiny MRMR.fit + a 60-tree LGBM is far cheaper and the assertion is the same HONEST test-set lift.
@@ -19,9 +18,8 @@ MEASURED (seed 42, n=2000, 70/30 split, LGBM 60 trees / 15 leaves):
           MI-only edge here. We assert ONLY the MECHANISM (the argmax composite is selected), NOT a downstream win -- an honest
           negative recording where the operator's value is MI-only on a tree downstream.
 
-gcd is the load-bearing proof: a gradient-boosted tree CANNOT form gcd(a,b) from raw a,b (it is not monotone / not axis-aligned),
-so OFF the signal is unreachable and ON clears it by a real margin. NEVER xfail / weaken: a regressed delta means the operator lost
-downstream value -- fix prod, not the assertion.
+gcd is the load-bearing proof: a gradient-boosted tree CANNOT form gcd(a,b) from raw a,b (it is not monotone / not axis-aligned), so OFF the signal is
+unreachable and ON clears it by a real margin. NEVER xfail / weaken: a regressed delta means the operator lost downstream value -- fix prod, not the assertion.
 """
 
 from __future__ import annotations
@@ -56,11 +54,10 @@ _ALL_FE_OFF = dict(
     fe_row_argmax_enable=False,
     fe_conditional_gate_enable=False,
 )
-# Only the four structural operators ON (smooth FE stays off so the delta is attributable to the structural ops, not basis features).
-# fe_max_steps=0 -> 1 (2026-07-25, commit 9a154522b): fe_max_steps=0 is now an UNCONDITIONAL "no FE at all"
-# contract for every family, including these four -- the prior discrete-structural carve-out that let them
-# fire at a zero budget was retired. A budget of 1 is still specific to these operators: with everything else
-# in _ALL_FE_OFF staying off, only the four explicitly-enabled operators can produce engineered columns.
+# Only the four structural operators ON (smooth FE stays off so the delta is attributable to the structural ops, not basis features). fe_max_steps=0 -> 1
+# (2026-07-25, commit 9a154522b): fe_max_steps=0 is now an UNCONDITIONAL "no FE at all" contract for every family, including these four -- the prior
+# discrete-structural carve-out that let them fire at a zero budget was retired. A budget of 1 is still specific to these operators: with everything else in
+# _ALL_FE_OFF staying off, only the four explicitly-enabled operators can produce engineered columns.
 _OPS_ON = dict(_ALL_FE_OFF)
 _OPS_ON["fe_max_steps"] = 1
 for _k in ("fe_pairwise_modular_enable", "fe_integer_lattice_enable", "fe_row_argmax_enable", "fe_conditional_gate_enable"):
@@ -145,22 +142,20 @@ def test_biz_val_gcd_operator_lifts_downstream_lgbm_auc():
 
 @pytest.mark.timeout(1800)
 def test_biz_val_conditional_gate_operator_lifts_downstream_lgbm_auc():
-    """conditional-gate regime-switch: held-out LGBM AUC ON clears ALL-FE-OFF. The lift is SEED-VOLATILE (seeds where a raw-only
-    tree's axis-aligned splits already approximate the c>0?a:b regime reach ~1.0 OFF too -- seed 42 measures OFF=0.9976, a ceiling
-    effect that leaves no room for a fixed absolute-delta floor). Pin the gate's own capability instead (2026-07-25, same
-    reframing commit 9a154522b already applied to the sibling test_biz_val_filters_conditional_gate.py): ON must essentially solve
-    the regime switch (>=0.999) AND still beat OFF, even if only by a thin margin at a ceiling-effect seed."""
+    """conditional-gate regime-switch: held-out LGBM AUC ON clears ALL-FE-OFF. The lift is SEED-VOLATILE (seeds where a raw-only tree's axis-aligned splits already
+    approximate the c>0?a:b regime reach ~1.0 OFF too -- seed 42 measures OFF=0.9976, a ceiling effect that leaves no room for a fixed absolute-delta floor). Pin
+    the gate's own capability instead (2026-07-25, same reframing commit 9a154522b already applied to the sibling test_biz_val_filters_conditional_gate.py): ON must
+    essentially solve the regime switch (>=0.999) AND still beat OFF, even if only by a thin margin at a ceiling-effect seed."""
     df, y = _gate_target(seed=42)
     auc_on, names_on = _select_train_predict(_OPS_ON, df, y)
     auc_off, names_off = _select_train_predict(_ALL_FE_OFF, df, y)
     delta = auc_on - auc_off
     assert any("gate_" in n for n in names_on), f"conditional-gate composite NOT selected with operators ON: {names_on}"
     assert auc_on >= 0.999, f"conditional-gate ON AUC {auc_on:.4f} should essentially solve c>0?a:b (>=0.999); names={names_on}."
-    # `delta > 0.0` is NOT asserted. The docstring above records OFF=0.9976 at this seed, so the two numbers sit
-    # about 0.0014 apart at the AUC ceiling -- inside the range LightGBM's histogram construction and thread
-    # count move on their own. It fails red on a different LightGBM build, and passes green on fit noise even if
-    # the gate feature carried nothing. The selection assertion above is the contract: the gate composite has to
-    # be CHOSEN, which is a statement about the operator rather than about a hundredth of a percent of AUC.
+    # `delta > 0.0` is NOT asserted. The docstring above records OFF=0.9976 at this seed, so the two numbers sit about 0.0014 apart at the AUC ceiling -- inside the
+    # range LightGBM's histogram construction and thread count move on their own. It fails red on a different LightGBM build, and passes green on fit noise even if
+    # the gate feature carried nothing. The selection assertion above is the contract: the gate composite has to be CHOSEN, which is a statement about the operator
+    # rather than about a hundredth of a percent of AUC.
     print(f"[conditional-gate] ON={auc_on:.4f} OFF={auc_off:.4f} delta={delta:+.4f} (diagnostic, not asserted); OFF names={names_off}")
 
 

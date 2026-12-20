@@ -1,8 +1,7 @@
 """Tests for ``mlframe.reporting.charts.error_analysis``.
 
-Unit (shape/content) + biz_value (a synthetic where each diagnostic MUST show a
-known verdict) + cProfile aggregate-O(n) checks at n>=1e6 for the aggregation-heavy
-builders (heatmap groupby, target overlay histogram, error-bias quantile tagging).
+Unit (shape/content) + biz_value (a synthetic where each diagnostic MUST show a known verdict) + cProfile aggregate-O(n) checks at n>=1e6 for the
+aggregation-heavy builders (heatmap groupby, target overlay histogram, error-bias quantile tagging).
 """
 
 from __future__ import annotations
@@ -94,11 +93,9 @@ def test_weak_segment_heatmap_ndarray_input(reg_clean):
 
 
 def test_weak_segment_heatmap_excludes_nan_rows_from_worst_cell_localization():
-    """REPORTING_B-1: np.digitize sorts NaN after every finite edge, so rows with NaN in the split
-    feature(s) would silently land in the HIGHEST bin instead of being excluded. Inject a huge-error
-    spike ONLY in NaN rows of the split feature -- if the bug is present those rows corrupt the
-    highest bin's mean_err with a spurious spike; fixed code must exclude them entirely, so the
-    highest bin's error stays at the ambient noise level."""
+    """REPORTING_B-1: np.digitize sorts NaN after every finite edge, so rows with NaN in the split feature(s) would silently land in the HIGHEST bin instead of being
+    excluded. Inject a huge-error spike ONLY in NaN rows of the split feature -- if the bug is present those rows corrupt the highest bin's mean_err with a spurious
+    spike; fixed code must exclude them entirely, so the highest bin's error stays at the ambient noise level."""
     rng = np.random.default_rng(7)
     n = 4000
     f0 = rng.uniform(0, 1, n)
@@ -149,8 +146,7 @@ def test_biz_val_weak_segment_localizes_injected_bad_region():
     a_lo, a_hi, b_lo, b_hi, worst_err = res.worst_cell
     global_err = float(np.abs(yt - yp).mean())
     assert worst_err >= 3.0 * global_err, f"worst {worst_err} vs global {global_err}"
-    # Map worst-cell bounds back to which feature is the row/col axis.
-    # split_features[0] is the row axis (feat_a), split_features[1] the col axis (feat_b).
+    # Map worst-cell bounds back to which feature is the row/col axis. split_features[0] is the row axis (feat_a), split_features[1] the col axis (feat_b).
     fa, fb = res.split_features[0], res.split_features[1]
     band = {fa: (a_lo, a_hi), fb: (b_lo, b_hi)}
     f0_lo, f0_hi = band["f0"]
@@ -213,10 +209,9 @@ def test_error_bias_unmatched_feature_name_is_surfaced_not_silently_dropped(reg_
 
 
 def test_error_bias_near_constant_huge_magnitude_column_does_not_raise():
-    """A feature whose range is tiny RELATIVE to its magnitude (e.g. a huge, near-constant engineered value) can
-    have a spread so far below float64 precision at that magnitude that ``np.histogram_bin_edges`` can't carve it
-    into ``nbins`` distinct finite-precision edges, raising "Too many bins for data range" -- caught live via a
-    fuzz combo with mlp in the model mix. Must skip that one feature's panel rather than crash the diagnostic."""
+    """A feature whose range is tiny RELATIVE to its magnitude (e.g. a huge, near-constant engineered value) can have a spread so far below float64 precision at that
+    magnitude that ``np.histogram_bin_edges`` can't carve it into ``nbins`` distinct finite-precision edges, raising "Too many bins for data range" -- caught live
+    via a fuzz combo with mlp in the model mix. Must skip that one feature's panel rather than crash the diagnostic."""
     rng = np.random.default_rng(0)
     n = 200
     base = 1e50
@@ -347,11 +342,10 @@ def test_worst_k_table_pruned_pull_matches_full_matrix():
 def test_worst_k_table_list_valued_embedding_column_does_not_raise():
     """A list-valued object column (e.g. an embedding column) must not crash worst_k_table.
 
-    ``_pull_columns_at_rows`` used to call ``arr.astype(str)`` on every non-numeric column unconditionally, which
-    raises ``ValueError: setting an array element with a sequence`` when the object column holds list/array
-    elements instead of scalars -- numpy can't broadcast a list into a fixed-width string array. Surfaced by
-    profiling/bug_hunt_fuzz_chains.py via render_split_error_diagnostics -> worst_k_table on a frame with a
-    materialized ``emb_0`` embedding column.
+    ``_pull_columns_at_rows`` used to call ``arr.astype(str)`` on every non-numeric column unconditionally, which raises ``ValueError: setting an array element with
+    a sequence`` when the object column holds list/array elements instead of scalars -- numpy can't broadcast a list into a fixed-width string array. Surfaced by
+    src/mlframe/_benchmarks/profiling/bug_hunt_fuzz_chains.py via render_split_error_diagnostics -> worst_k_table on a frame with a materialized ``emb_0`` embedding
+    column.
     """
     rng = np.random.default_rng(3)
     n = 300
@@ -424,8 +418,7 @@ def test_error_bias_pruned_pull_matches_full_matrix():
                 for lab, y in zip(p.series_labels, p.y):
                     got[(p.xlabel, lab)] = y
         expected_items = sorted(expected.items())
-        # One density series per (selected column, error group): 3 groups per column, and
-        # every selected column here is finite-valued so none is skipped above.
+        # One density series per (selected column, error group): 3 groups per column, and every selected column here is finite-valued so none is skipped above.
         assert len(expected_items) == 3 * len(sel), f"expected 3 series for each of {len(sel)} columns, got {sorted(expected)}"
         for key, dens in expected_items:
             assert np.array_equal(got[key], dens, equal_nan=True), f"series {key} diverged"
@@ -532,10 +525,9 @@ def test_target_dist_overlay_regression_panels():
 
 
 def test_target_dist_overlay_heavy_tail_crops_visible_xlim_and_labels_density_clearly():
-    """Production log: a heavy-tailed regression target (excess_kurt=312.5) rendered as a single spike
-    squashed against the left edge with an empty tail out to ~1600 -- the plotted x-range spanned the
-    full min/max instead of the ~p0.5-p99.5 window that actually holds the density mass. Also: the bare
-    "Density" y-label read as unclear to a non-technical reader."""
+    """Production log: a heavy-tailed regression target (excess_kurt=312.5) rendered as a single spike squashed against the left edge with an empty tail out to ~1600
+    -- the plotted x-range spanned the full min/max instead of the ~p0.5-p99.5 window that actually holds the density mass. Also: the bare "Density" y-label read as
+    unclear to a non-technical reader."""
     rng = np.random.default_rng(0)
     # 99.9% of mass in [0, ~5]; 0.1% a long right tail out past 500 -- mirrors the production shape
     # (excess_kurt=312.5: a tiny fraction of extreme rows, not a broad heavy tail).
@@ -643,9 +635,8 @@ def test_biz_val_target_dist_overlay_detects_train_test_shift():
 
 
 def test_resolve_feature_matrix_drops_list_valued_embedding_column():
-    """A pandas object-dtype column holding list elements (e.g. a materialized embedding column) used to make
-    ``arr.astype(str)`` raise ``ValueError: setting an array element with a sequence`` -- numpy can't build a
-    fixed-width string array out of variable-length sequences. It's dropped instead of crashing.
+    """A pandas object-dtype column holding list elements (e.g. a materialized embedding column) used to make ``arr.astype(str)`` raise ``ValueError: setting an array
+    element with a sequence`` -- numpy can't build a fixed-width string array out of variable-length sequences. It's dropped instead of crashing.
     """
     n = 50
     X = pd.DataFrame(
@@ -676,8 +667,7 @@ def test_weak_segment_heatmap_with_embedding_column_does_not_raise(reg_clean):
 
 
 # ----------------------------------------------------------------------------
-# render smoke: every figure-producing builder renders on both backends
-# (the integrator wires these into the suite, so they must survive both).
+# render smoke: every figure-producing builder renders on both backends (the integrator wires these into the suite, so they must survive both).
 # ----------------------------------------------------------------------------
 
 

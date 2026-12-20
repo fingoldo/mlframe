@@ -1,10 +1,7 @@
 """Tests for ``mlframe.signal.dtw`` -- CPU + GPU backends + auto-dispatch.
 
-Correctness contract: GPU paths must produce a path whose endpoint is
-the same global-cost optimum as the CPU dtaidistance baseline. Path
-prefix may differ in the middle when multiple cells share equal cost
-(ties resolved by backtrace policy differently across backends).
-Distance values agree within float32 tolerance.
+Correctness contract: GPU paths must produce a path whose endpoint is the same global-cost optimum as the CPU dtaidistance baseline. Path prefix may differ in
+the middle when multiple cells share equal cost (ties resolved by backtrace policy differently across backends). Distance values agree within float32 tolerance.
 """
 
 from __future__ import annotations
@@ -39,16 +36,14 @@ class TestDtwCpuBaseline:
         assert path[-1] == (len(x) - 1, len(y) - 1)
 
     def test_psi_relaxation_changes_endpoints(self):
-        """psi > 0 relaxes start/end constraints; the path may not
-        start at (0, 0) or end at (n-1, m-1)."""
+        """psi > 0 relaxes start/end constraints; the path may not start at (0, 0) or end at (n-1, m-1)."""
         pytest.importorskip("dtaidistance")
         from mlframe.signal.dtw import dtw_cpu
 
         x, y = _gen_pair(n=200, m=300)
         _, _path_strict = dtw_cpu(x, y, window=50, psi=0)
         _, path_psi = dtw_cpu(x, y, window=50, psi=30)
-        # With psi, endpoints can drift; this is a soft check (we just
-        # assert the path is non-degenerate).
+        # With psi, endpoints can drift; this is a soft check (we just assert the path is non-degenerate).
         assert len(path_psi) > 10
 
 
@@ -70,9 +65,8 @@ class TestDtwGpuBackends:
         x, y = _gen_pair(n=n, m=m, seed=hash(shape) & 0xFFFF)
         d_cpu, _ = dtw_cpu(x, y, window=window)
         d_gpu, path_gpu = dtw_cupy(x, y, window=window)
-        # Cost values differ between dtaidistance (uses 1-Euclidean,
-        # square-root at the END) and our squared-Euclidean diagonal
-        # kernel (root once at the end). Compare relative agreement:
+        # Cost values differ between dtaidistance (uses 1-Euclidean, square-root at the END) and our squared-Euclidean diagonal kernel (root once at the end). Compare
+        # relative agreement:
         # the relative gap should be < 5% on random data.
         rel = abs(d_cpu - d_gpu) / max(d_cpu, 1e-9)
         assert rel < 0.05, f"distance disagreement {rel * 100:.2f}%"
@@ -96,8 +90,7 @@ class TestDtwGpuBackends:
         x, y = _gen_pair(n=n, m=m, seed=hash(shape) & 0xFFFF)
         d_nb, path_nb = dtw_cuda(x, y, window=window)
         d_cp, path_cp = dtw_cupy(x, y, window=window)
-        # Both use the same numerical recipe (squared diff, min-of-3,
-        # final sqrt); distances should agree to fp32 tolerance.
+        # Both use the same numerical recipe (squared diff, min-of-3, final sqrt); distances should agree to fp32 tolerance.
         np.testing.assert_allclose(d_nb, d_cp, rtol=1e-4, atol=1e-3)
         # Endpoint cells must match (both backtraces converge there).
         assert path_nb[-1] == path_cp[-1]
@@ -105,11 +98,9 @@ class TestDtwGpuBackends:
 
 
 class TestDtwBandedGpuBuffer:
-    """CPX-P0-2: the GPU paths store only the 2*window+1 live Sakoe-Chiba
-    diagonals (O(n*window) device RAM) instead of the full (n+1)x(m+1) cost
-    matrix. The banded buffer must produce a BIT-IDENTICAL distance + path to the
-    pre-fix full-matrix sweep AND match the dtaidistance CPU reference, including
-    band-boundary windows."""
+    """CPX-P0-2: the GPU paths store only the 2*window+1 live Sakoe-Chiba diagonals (O(n*window) device RAM) instead of the full (n+1)x(m+1) cost matrix. The banded
+    buffer must produce a BIT-IDENTICAL distance + path to the pre-fix full-matrix sweep AND match the dtaidistance CPU reference, including band-boundary
+    windows."""
 
     pytestmark = [pytest.mark.gpu, pytest.mark.skipif(not _need_cuda(), reason="no CUDA")]
 
@@ -159,9 +150,8 @@ class TestDtwBandedGpuBuffer:
         assert rel < 1e-4, f"banded vs CPU rel gap {rel:.2e}"
 
     def test_banded_cupy_allocates_only_band_sized_device_buffer(self):
-        """The banded path must allocate O(n*window) device RAM, not O(n*m). Measure
-        the actual peak cupy pool growth so a revert to the full-matrix cost buffer
-        (which would allocate >= n*m*4 bytes) trips this regression sensor."""
+        """The banded path must allocate O(n*window) device RAM, not O(n*m). Measure the actual peak cupy pool growth so a revert to the full-matrix cost buffer (which
+        would allocate >= n*m*4 bytes) trips this regression sensor."""
         import cupy as cp
         from mlframe.signal.dtw import dtw_cupy_banded
 
@@ -177,8 +167,7 @@ class TestDtwBandedGpuBuffer:
         peak = mp.total_bytes() - base
         full_bytes = (n + 1) * (m + 1) * 4
         band_bytes = (n + 1) * (2 * window + 1) * 4
-        # Peak growth must be far below the full matrix (allow slack for x/y + pool
-        # rounding); a full-matrix revert allocates ~16 MB here vs the band's ~1.6 MB.
+        # Peak growth must be far below the full matrix (allow slack for x/y + pool rounding); a full-matrix revert allocates ~16 MB here vs the band's ~1.6 MB.
         assert peak < full_bytes // 2, f"peak {peak} >= half the full matrix {full_bytes}"
         assert peak < band_bytes * 6, f"peak {peak} far exceeds band buffer {band_bytes}"
         assert np.isfinite(d_band) and d_band > 0
@@ -205,11 +194,9 @@ class TestDtwBandedGpuBuffer:
 class TestDispatcher:
     """Groups tests covering TestDispatcher."""
     def test_small_n_routes_to_cpu(self, monkeypatch, tmp_path):
-        """Below the threshold the FALLBACK routes to CPU. ``set_dtw_dispatch_threshold``
-        governs the fallback only -- the dispatch (spec.choose) prefers a tuned cache
+        """Below the threshold the FALLBACK routes to CPU. ``set_dtw_dispatch_threshold`` governs the fallback only -- the dispatch (spec.choose) prefers a tuned cache
         entry over the threshold -- so we exercise the fallback path deterministically:
-        an isolated empty cache + autotune off (no on-miss sweep) -> fallback -> the
-        raised threshold -> CPU, matching dtw_cpu exactly."""
+        an isolated empty cache + autotune off (no on-miss sweep) -> fallback -> the raised threshold -> CPU, matching dtw_cpu exactly."""
         pytest.importorskip("dtaidistance")
         monkeypatch.setenv("PYUTILZ_KERNEL_CACHE_DIR", str(tmp_path))
         monkeypatch.setenv("MLFRAME_DTW_AUTOTUNE", "0")
@@ -248,8 +235,7 @@ class TestDispatcher:
         np.testing.assert_allclose(d_disp, d_cupy, rtol=1e-6)
 
     def test_psi_forces_cpu_even_on_gpu_hw(self):
-        """GPU backends don't honour psi; dispatcher must fall to CPU
-        when psi > 0 to preserve correctness."""
+        """GPU backends don't honour psi; dispatcher must fall to CPU when psi > 0 to preserve correctness."""
         pytest.importorskip("dtaidistance")
         from mlframe.signal.dtw import dtw_dispatch, dtw_cpu, set_dtw_dispatch_threshold
 
@@ -293,10 +279,8 @@ class TestDispatcher:
 class TestKernelTuningCacheLookup:
     """Groups tests covering TestKernelTuningCacheLookup."""
     def test_cache_lookup_falls_back_gracefully(self, monkeypatch, tmp_path):
-        """On a cache miss (no tuned entry for ``dtw_dispatch``), the dispatch
-        falls back gracefully to a valid source-code-default backend without
-        raising. Exercised via the spec's choose() with an isolated empty cache +
-        autotune off (so no on-miss sweep) -> the _dtw_fallback_choice heuristic."""
+        """On a cache miss (no tuned entry for ``dtw_dispatch``), the dispatch falls back gracefully to a valid source-code-default backend without raising. Exercised via
+        the spec's choose() with an isolated empty cache + autotune off (so no on-miss sweep) -> the _dtw_fallback_choice heuristic."""
         monkeypatch.setenv("PYUTILZ_KERNEL_CACHE_DIR", str(tmp_path))
         monkeypatch.setenv("MLFRAME_DTW_AUTOTUNE", "0")
         from mlframe.signal.dtw import _DTW_SPEC, _dtw_fallback_choice

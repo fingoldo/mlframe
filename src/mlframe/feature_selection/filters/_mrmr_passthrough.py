@@ -60,7 +60,13 @@ def detect_passthrough_columns(
         return embedding_cols, text_cols
     step = max(1, n // _SAMPLE_ROWS)
 
+    from ._fe_frame_ops import _pandas_column_array
+
     for col in X.columns:
+        # the dtype test first, from the column's backing array: ``X[col]`` built a Series for every column, and a numeric frame has none this scan reads
+        arr = _pandas_column_array(X, col)
+        if arr is not None and not (pd.api.types.is_object_dtype(arr.dtype) or pd.api.types.is_string_dtype(arr.dtype)):
+            continue
         s = X[col]
         # Duplicate-labelled columns yield a DataFrame on ``X[col]``; skip (ambiguous, handled by the dedup pass upstream).
         if getattr(s, "ndim", 1) != 1:

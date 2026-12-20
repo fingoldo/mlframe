@@ -22,13 +22,9 @@ logger = logging.getLogger(__name__)
 def custom_collate_fn(batch: Any) -> Any:
     """Identity collate: hands the raw batch list through unchanged.
 
-    DataLoader's default collate stacks each sample's tensors into a
-    batched tensor. Some datasets in this package yield non-tensor
-    objects (e.g. variable-length sequences pre-collated by their own
-    helpers) where that default raises. Passing this collate selects
-    "don't touch the batch" and lets the consumer handle structure.
-    Equivalent to ``lambda x: x`` but defined as a top-level callable
-    so it can be pickled for multi-worker DataLoaders.
+    DataLoader's default collate stacks each sample's tensors into a batched tensor. Some datasets in this package yield non-tensor objects (e.g. variable-length
+    sequences pre-collated by their own helpers) where that default raises. Passing this collate selects "don't touch the batch" and lets the consumer handle
+    structure. Equivalent to ``lambda x: x`` but defined as a top-level callable so it can be pickled for multi-worker DataLoaders.
     """
     return batch
 
@@ -36,11 +32,9 @@ def custom_collate_fn(batch: Any) -> Any:
 def _coerce_object_ndarray_numeric(data: np.ndarray) -> np.ndarray:
     """Best-effort per-column coercion of an object-dtype ndarray to float64 via ``pandas.to_numeric``.
 
-    An upstream caller that strips DataFrame-ness before reaching here (e.g. sklearn's
-    ``permutation_importance`` or a ``TransformedTargetRegressor`` wrapper passing a bare ndarray) can
-    still carry a stray sentinel string (the ``"__MISSING__"`` categorical null-fill convention landing on
-    a column that was numeric at fit time) even though every genuine value is numeric. ``errors="coerce"``
-    turns unparsable entries into NaN instead of leaving the whole array un-convertible.
+    An upstream caller that strips DataFrame-ness before reaching here (e.g. sklearn's ``permutation_importance`` or a ``TransformedTargetRegressor`` wrapper
+    passing a bare ndarray) can still carry a stray sentinel string (the ``"__MISSING__"`` categorical null-fill convention landing on a column that was numeric at
+    fit time) even though every genuine value is numeric. ``errors="coerce"`` turns unparsable entries into NaN instead of leaving the whole array un-convertible.
     """
     if data.ndim == 1:
         return np.asarray(pd.to_numeric(pd.Series(data), errors="coerce").to_numpy(dtype=np.float64))
@@ -49,11 +43,9 @@ def _coerce_object_ndarray_numeric(data: np.ndarray) -> np.ndarray:
 
 def to_tensor_any(data: Any, dtype: Any = torch.float32, device: Any = None, safe: bool = True) -> torch.Tensor:
     """
-    Converts pandas / polars / numpy / torch input to a torch.Tensor
-    with minimal copies and correct dtype.
+    Converts pandas / polars / numpy / torch input to a torch.Tensor with minimal copies and correct dtype.
 
-    If safe=True, non-numeric (object-dtype) values are coerced numeric (unparsable -> NaN) rather than
-    raising a raw ``torch.from_numpy`` ``TypeError``.
+    If safe=True, non-numeric (object-dtype) values are coerced numeric (unparsable -> NaN) rather than raising a raw ``torch.from_numpy`` ``TypeError``.
     """
 
     # --- Pandas
@@ -68,12 +60,10 @@ def to_tensor_any(data: Any, dtype: Any = torch.float32, device: Any = None, saf
     if isinstance(data, np.ndarray):
         if safe and data.dtype == object:
             data = _coerce_object_ndarray_numeric(data)
-        # Pandas 2.x / PyArrow-backed Series can return read-only ndarrays via to_numpy(); torch emits
-        # "The given NumPy array is not writeable" UserWarning in that case. Bench (bench_torch_from_numpy.py
-        # shape=(1M, 50)): direct from_numpy on read-only is 0.009 ms/iter while .copy to
-        # silence the warning is 66 ms/iter (~7400x slower). We never write through this view: the very
-        # next .to(dtype, device) either reuses the buffer (when dtype/device match) or allocates a fresh
-        # writable tensor (when they don't). So the warning is informational noise; suppress it locally.
+        # Pandas 2.x / PyArrow-backed Series can return read-only ndarrays via to_numpy(); torch emits "The given NumPy array is not writeable" UserWarning in that case.
+        # Bench (bench_torch_from_numpy.py shape=(1M, 50)): direct from_numpy on read-only is 0.009 ms/iter while .copy to silence the warning is 66 ms/iter (~7400x
+        # slower). We never write through this view: the very next .to(dtype, device) either reuses the buffer (when dtype/device match) or allocates a fresh writable
+        # tensor (when they don't). So the warning is informational noise; suppress it locally.
         with _warnings.catch_warnings():
             _warnings.filterwarnings("ignore", message=".*not writ(e)?able.*", category=UserWarning)
             data = torch.from_numpy(data)
@@ -123,18 +113,12 @@ _CUDA_PROBE_LOCK = threading.Lock()
 def _probe_cuda_is_usable() -> bool:
     """Return True iff CUDA reports available AND a representative workload runs.
 
-    ``torch.cuda.is_available()`` is necessary but not sufficient -- the host
-    may carry CUDA libraries (cupy / torch CUDA wheels installed) on top of a
-    broken driver / no GPU / a context the calling process can't open.
-    Lightning's ``accelerator='auto'`` happily resolves to CUDA in that
-    half-broken state and then dies inside ``model_to_device`` with
-    ``CUDA error: an illegal memory access`` / ``CURAND_STATUS_*`` /
-    ``CUDA_ERROR_NO_DEVICE``. A 1-element allocation isn't enough on every
-    host -- some boxes have a CUDA context that opens but crashes on the
-    first non-trivial kernel. The probe runs a small nn.Linear forward +
-    backward + Adam-style sqrt op (the kernel the failure log surfaces),
-    so we either confirm GPU is functional or surface the breakage HERE
-    (cached, ~10ms upfront cost) rather than mid-fit every time."""
+    ``torch.cuda.is_available()`` is necessary but not sufficient -- the host may carry CUDA libraries (cupy / torch CUDA wheels installed) on top of a broken
+    driver / no GPU / a context the calling process can't open. Lightning's ``accelerator='auto'`` happily resolves to CUDA in that half-broken state and then dies
+    inside ``model_to_device`` with ``CUDA error: an illegal memory access`` / ``CURAND_STATUS_*`` / ``CUDA_ERROR_NO_DEVICE``. A 1-element allocation isn't enough
+    on every host -- some boxes have a CUDA context that opens but crashes on the first non-trivial kernel. The probe runs a small nn.Linear forward + backward +
+    Adam-style sqrt op (the kernel the failure log surfaces), so we either confirm GPU is functional or surface the breakage HERE (cached, ~10ms upfront cost)
+    rather than mid-fit every time."""
     with _CUDA_PROBE_LOCK:
         cached = _CUDA_PROBE_CACHE.get("usable")
         if cached is None:
@@ -148,15 +132,10 @@ def _run_cuda_usability_probe() -> bool:
     try:
         if torch.cuda.is_available():
             _dev = torch.device("cuda")
-            # Allocation + transfer + a small matmul + foreach_sqrt mirrors
-            # the ops a Lightning Adam fit drives in the first batch. The
-            # final ``empty_cache`` mirrors what Lightning's CUDA accelerator
-            # does FIRST in ``strategy.setup`` (lightning/pytorch/accelerators
-            # /cuda.py:_clear_cuda_memory) -- some hosts have a CUDA context
-            # that opens, allocates, runs kernels, syncs, BUT crashes the
-            # cache cleanup with ``CUDA error: an illegal memory access``,
-            # which then poisons Lightning's setup AND its teardown.
-            # Probing empty_cache here catches that quirky state up front.
+            # Allocation + transfer + a small matmul + foreach_sqrt mirrors the ops a Lightning Adam fit drives in the first batch. The final ``empty_cache`` mirrors what
+            # Lightning's CUDA accelerator does FIRST in ``strategy.setup`` (lightning/pytorch/accelerators /cuda.py:_clear_cuda_memory) -- some hosts have a CUDA context
+            # that opens, allocates, runs kernels, syncs, BUT crashes the cache cleanup with ``CUDA error: an illegal memory access``, which then poisons Lightning's setup
+            # AND its teardown. Probing empty_cache here catches that quirky state up front.
             _x = torch.randn(64, 8, device=_dev)
             _w = torch.randn(8, 4, device=_dev, requires_grad=True)
             _y = (_x @ _w).sum()
@@ -168,8 +147,7 @@ def _run_cuda_usability_probe() -> bool:
     except Exception as e:
         log_throttle(logger, "_base_tensor_helpers._run_cuda_usability_probe", logging.WARNING, "CUDA context probe failed, treating device as unusable: %s", e)
         ok = False
-        # Best-effort: try empty_cache once more inside the failure handler
-        # so a downstream caller isn't surprised by a half-poisoned context.
+        # Best-effort: try empty_cache once more inside the failure handler so a downstream caller isn't surprised by a half-poisoned context.
         try:
             torch.cuda.empty_cache()
         except Exception as e2:  # nosec B110 - best-effort path
@@ -180,9 +158,8 @@ def _run_cuda_usability_probe() -> bool:
 def safe_accelerator(requested: str | None = "auto") -> str:
     """Resolve ``requested`` to an accelerator string Lightning can use safely.
 
-    ``'auto'`` / ``'cuda'`` / ``'gpu'`` are downgraded to ``'cpu'`` when the
-    CUDA probe fails. Anything else (``'cpu'``, ``'mps'``, ``'tpu'``) passes
-    through unchanged so callers can still force a specific device by name."""
+    ``'auto'`` / ``'cuda'`` / ``'gpu'`` are downgraded to ``'cpu'`` when the CUDA probe fails. Anything else (``'cpu'``, ``'mps'``, ``'tpu'``) passes through
+    unchanged so callers can still force a specific device by name."""
     if requested is None or requested in ("auto", "cuda", "gpu"):
         return "cuda" if _probe_cuda_is_usable() else "cpu"
     return requested

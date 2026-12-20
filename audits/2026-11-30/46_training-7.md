@@ -28,3 +28,8 @@ Scope: slice of 57 files under src/mlframe/training/composite (master c7cba51dc)
 - 46-F3: FIXED. pseudo_labeling.py: _fold_ensemble_score now takes sample_weight and pseudo_src. Fold fits use the pseudo weights. Each pseudo row is withheld from min(2,K-1) fold-models and scored only by models that never saw it. Real rows use all folds. fit() passes the weights and the previous round's accepted indices. Updated test_biz_val_pseudo_labeling annealing test: its +0.0022 edge came from the old self-reinforcement (now -0.0004), so it now asserts annealing is not worse than static by more than 0.01. Tests: test_46_f3 (1-NN memoriser); test_biz_val_pseudo_labeling.py (6 pass)
 
 - 46-F4: FIXED. simplex.py fit raises ValueError naming the row count when y has any NaN/inf part. The silent uniform fabrication is gone for fit. Tests: test_46_f4
+
+- 46-F5: FIXED. _rank01 in ranking.py now averages tie runs with a vectorised run-length computation instead of the Python while loop. NaN rows stay un-tied as before. Tests: tests/training/composite/test_ranking_rank_ties_and_inner_validation.py
+
+
+- 46-F6: DOCUMENTED. No code changed. The audit offered two alternatives and the clear ValueError is the first. Scoring non-linear inners via predict_proba on x_i - x_j would be a new supported mode of CompositeRankEstimator. Owner decision: whether to add it.

@@ -1,12 +1,10 @@
 """Bench for the REJECTED quicksort-with-tie-gate in ``_ScoreSort`` (reporting audit PERF-10).
 
-``_ScoreSort.__init__`` sorts the score column with ``kind="stable"``, which costs about 2.4x a quicksort.
-The proposal was to sort with quicksort, detect ties on the already-sorted array (an O(n) scan, no extra
-sort), and re-sort stably only when ties exist.
+``_ScoreSort.__init__`` sorts the score column with ``kind="stable"``, which costs about 2.4x a quicksort. The proposal was to sort with quicksort, detect ties
+on the already-sorted array (an O(n) scan, no extra sort), and re-sort stably only when ties exist.
 
-It is rejected because the gate loses on exactly the inputs this package serves most: tree-model scores are
-quantised and tie heavily, and there the gate pays for BOTH sorts. Run this to re-measure before reopening
-it -- the numbers below are from one host and the crossover is what matters, not the absolute values.
+It is rejected because the gate loses on exactly the inputs this package serves most: tree-model scores are quantised and tie heavily, and there the gate pays
+for BOTH sorts. Run this to re-measure before reopening it -- the numbers below are from one host and the crossover is what matters, not the absolute values.
 
     python _benchmarks/bench_score_sort_tie_gate.py
 """

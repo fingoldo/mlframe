@@ -1,21 +1,14 @@
 """Regression: the single-column merge cache exposed by
-``_cat_mm_correction._maybe_rerank_with_mm`` (``single_merge_cache_out``) can be
-fed directly into ``_cat_confirm_permutation._confirm_pairs_via_permutation``
-(``single_merge_cache``) to skip re-deriving the SAME single-column
-``merge_vars`` result for the SAME survivor set.
+``_cat_mm_correction._maybe_rerank_with_mm`` (``single_merge_cache_out``) can be fed directly into ``_cat_confirm_permutation._confirm_pairs_via_permutation``
+(``single_merge_cache``) to skip re-deriving the SAME single-column ``merge_vars`` result for the SAME survivor set.
 
-Both functions independently scan the same top-K pairs on the same
-factors_data/nbins/dtype and each maintain their OWN cache of single-column
+Both functions independently scan the same top-K pairs on the same factors_data/nbins/dtype and each maintain their OWN cache of single-column
 ``merge_vars`` results; this test pins that:
-1. The values a shared dict collects from the MM pass are usable AS-IS by the
-   permutation-confirm pass (bit-identical confidence vs the unshared path).
-2. Feeding a pre-populated cache into the confirm pass measurably avoids
-   re-deriving ``merge_vars`` for the columns the MM pass already touched.
+1. The values a shared dict collects from the MM pass are usable AS-IS by the permutation-confirm pass (bit-identical confidence vs the unshared path).
+2. Feeding a pre-populated cache into the confirm pass measurably avoids re-deriving ``merge_vars`` for the columns the MM pass already touched.
 
-No caller wires these two together yet (that needs
-``_cat_interactions_step.py``, out of scope for this module) -- this test
-exercises the two functions directly, standing in for that future orchestrator
-wiring.
+No caller wires these two together yet (that needs ``_cat_interactions_step.py``, out of scope for this module) -- this test exercises the two functions
+directly, standing in for that future orchestrator wiring.
 """
 
 from __future__ import annotations

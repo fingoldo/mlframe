@@ -1,10 +1,7 @@
 """Benchmark polynomial-eval backends across array sizes and hardware.
 
-Compares numpy, njit (single-thread), njit (parallel prange), cupy
-(elementwise), and a custom cupy RawKernel for Hermite, Legendre,
-Chebyshev, Laguerre evaluation. Measures wall-time per call, finds
-the crossover point where each backend wins, and emits a recommended
-size-aware dispatcher table.
+Compares numpy, njit (single-thread), njit (parallel prange), cupy (elementwise), and a custom cupy RawKernel for Hermite, Legendre, Chebyshev, Laguerre
+evaluation. Measures wall-time per call, finds the crossover point where each backend wins, and emits a recommended size-aware dispatcher table.
 
 Run::
 
@@ -263,8 +260,7 @@ if _CUPY_AVAILABLE:
             p_curr = p_next
         return out
 
-    # Custom CUDA RawKernel: one thread per output element, registers for
-    # recurrence state (no extra memory traffic).
+    # Custom CUDA RawKernel: one thread per output element, registers for recurrence state (no extra memory traffic).
     _HERMEVAL_CUDA_KERNEL = cp.RawKernel(r"""
 // dtype-ok: reviewed 2026-11-05: benchmark / prototype code, not on the MRMR fit path. The kernel and the float64 buffers it reads are allocated in the same file (the file never creates a float32 array), so no float32 buffer can reach the double* parameters; the tests that pin the prototypes (test_closed_form, test_fused_emulation) check the double algorithm.
 extern "C" __global__
@@ -414,8 +410,7 @@ void lagval_kernel(const double* __restrict__ x,
 
 
 def _time_call(fn, args, n_warmup=3, n_iter=200):
-    """Return median per-call wall-time over ``n_iter`` calls after
-    ``n_warmup`` warmup calls."""
+    """Return median per-call wall-time over ``n_iter`` calls after ``n_warmup`` warmup calls."""
     for _ in range(n_warmup):
         fn(*args)
     times = []

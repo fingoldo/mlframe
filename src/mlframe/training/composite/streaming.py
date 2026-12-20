@@ -24,26 +24,19 @@ logger = logging.getLogger(__name__)
 
 _STREAMING_DEFAULT_Z_THRESHOLD: float = 3.0
 _STREAMING_DEFAULT_MIN_BUFFER_N: int = 200
-# Minimum rows on EACH side of a candidate change point so both segment OLS
-# fits are well-posed (need >2 for a slope+intercept; 30 keeps the SE sane).
+# Minimum rows on EACH side of a candidate change point so both segment OLS fits are well-posed (need >2 for a slope+intercept; 30 keeps the SE sane).
 _STREAMING_CP_MIN_SEGMENT_N: int = 30
-# F-statistic gate for accepting a single change point. A two-segment fit
-# always lowers SSE (4 free params vs 2); we only act on a break that beats
-# this ratio so noise wiggles never trigger a spurious post-segment refit.
-# 12.0 ~= the upper tail of F(2, n-4) for n in the few-hundred range -- a
-# conservative gate that admits a genuine regime shift (the SSE drop is then
-# large) while rejecting in-regime noise (the drop is marginal). Exposed as a
-# parameter so callers can retune.
+# F-statistic gate for accepting a single change point. A two-segment fit always lowers SSE (4 free params vs 2); we only act on a break that beats this ratio so
+# noise wiggles never trigger a spurious post-segment refit. 12.0 ~= the upper tail of F(2, n-4) for n in the few-hundred range -- a conservative gate that admits
+# a genuine regime shift (the SSE drop is then large) while rejecting in-regime noise (the drop is marginal). Exposed as a parameter so callers can retune.
 _STREAMING_CP_F_THRESHOLD: float = 12.0
 
 
 def _ols_alpha_beta_sse(y: np.ndarray, base: np.ndarray) -> tuple[float, float, float]:
     """Closed-form OLS slope/intercept + residual SSE on a finite 1-D pair.
 
-    Returns ``(alpha, beta, sse)``. ``base`` must already be the finite,
-    cleaned regressor (caller masks NaN/inf). For a degenerate (zero-variance)
-    base the slope is 0 and beta is the mean of ``y`` (matches
-    ``_linear_residual_fit``'s rank-deficient lstsq behaviour).
+    Returns ``(alpha, beta, sse)``. ``base`` must already be the finite, cleaned regressor (caller masks NaN/inf). For a degenerate (zero-variance) base the slope
+    is 0 and beta is the mean of ``y`` (matches ``_linear_residual_fit``'s rank-deficient lstsq behaviour).
     """
     n = y.size
     if n < 2:
@@ -73,15 +66,12 @@ def _detect_change_point(
 ) -> dict[str, Any]:
     """Single-change-point scan over a FIFO buffer.
 
-    Scans every split ``k`` with at least ``min_segment_n`` rows on each side,
-    fits OLS on ``[0:k]`` and ``[k:n]`` independently, and picks the split that
-    minimises the combined two-segment SSE. The break is accepted only when the
-    Chow F-statistic
+    Scans every split ``k`` with at least ``min_segment_n`` rows on each side, fits OLS on ``[0:k]`` and ``[k:n]`` independently, and picks the split that minimises
+    the combined two-segment SSE. The break is accepted only when the Chow F-statistic
 
         F = ((SSE_full - SSE_split) / q) / (SSE_split / (n - 2q)),  q = 2
 
-    exceeds ``f_threshold`` (a regime shift drops SSE far more than the 2 extra
-    free parameters explain; in-regime noise does not).
+    exceeds ``f_threshold`` (a regime shift drops SSE far more than the 2 extra free parameters explain; in-regime noise does not).
 
     Parameters
     ----------
@@ -96,8 +86,7 @@ def _detect_change_point(
     -------
     dict with:
     - ``found``: bool -- a significant break was accepted.
-    - ``cp_index``: int -- index of the first post-change row (the live segment
-      is ``[cp_index:]``); ``-1`` when no break found.
+    - ``cp_index``: int -- index of the first post-change row (the live segment is ``[cp_index:]``); ``-1`` when no break found.
     - ``f_stat``: float -- the Chow F at the best split (NaN when not scannable).
     - ``sse_full`` / ``sse_split``: float -- single- vs two-segment SSE.
     - ``n_post``: int -- rows in the live (post-change) segment.
@@ -116,22 +105,16 @@ def _detect_change_point(
     _, _, sse_full = _ols_alpha_beta_sse(y, base)
     if not np.isfinite(sse_full):
         return no_break
-    # O(n) split scan via prefix sufficient statistics. Each candidate
-    # split's two-segment SSE is computed in O(1) from cumulative sums of
-    # base, y, base^2, base*y, y^2 -- the per-segment OLS SSE is
+    # O(n) split scan via prefix sufficient statistics. Each candidate split's two-segment SSE is computed in O(1) from cumulative sums of base, y, base^2, base*y,
+    # y^2 -- the per-segment OLS SSE is
     #   SSE_seg = Syy - Sxy^2 / Sxx
-    # with the centred sums Sxx = sum(b^2) - (sum b)^2/m, etc. Numerically
-    # equivalent to the per-segment _ols_alpha_beta_sse (same sufficient
-    # statistics) up to FP rounding in the cumulative reduction.
-    # _ols_alpha_beta_sse is retained for sse_full + as the tested reference.
-    # CENTRE once before the prefix sums. Each segment's OLS carries its own intercept, so subtracting a
-    # constant from base and y leaves every residual -- and therefore every segment SSE -- unchanged; what it
-    # removes is the offset that made the sufficient statistics uncomputable. The shipped form differenced
-    # prefix sums of RAW products and then recovered the variance by subtraction again, cancelling twice.
-    # Measured on a planted slope break, against the offset-free truth of 0.985561: at offset 1e7 the raw
-    # form returned 100.0 (101x), and on epoch-second data it returned EXACTLY 0.0 -- which takes the
-    # `best_sse <= 0.0` early return, so a genuine break is reported as `found=False`, indistinguishable
-    # from a stationary buffer. Centred, both regimes return 0.985561 exactly.
+    # with the centred sums Sxx = sum(b^2) - (sum b)^2/m, etc. Numerically equivalent to the per-segment _ols_alpha_beta_sse (same sufficient statistics) up to FP
+    # rounding in the cumulative reduction. _ols_alpha_beta_sse is retained for sse_full + as the tested reference. CENTRE once before the prefix sums. Each segment's
+    # OLS carries its own intercept, so subtracting a constant from base and y leaves every residual -- and therefore every segment SSE -- unchanged; what it removes
+    # is the offset that made the sufficient statistics uncomputable. The shipped form differenced prefix sums of RAW products and then recovered the variance by
+    # subtraction again, cancelling twice. Measured on a planted slope break, against the offset-free truth of 0.985561: at offset 1e7 the raw form returned 100.0
+    # (101x), and on epoch-second data it returned EXACTLY 0.0 -- which takes the `best_sse <= 0.0` early return, so a genuine break is reported as `found=False`,
+    # indistinguishable from a stationary buffer. Centred, both regimes return 0.985561 exactly.
     #
     # This also restores consistency with `sse_full` above: `_ols_alpha_beta_sse` already centres, and
     # `f_stat` divides one by the other, so only one side of that ratio was being computed stably.
@@ -150,8 +133,7 @@ def _detect_change_point(
         sxx = sbb - (sb * sb) / m
         sxy = sby - (sb * sy) / m
         syy_c = syy - (sy * sy) / m
-        # alpha = sxy/sxx; SSE = syy_c - sxy^2/sxx. Degenerate (sxx~0) -> slope
-        # 0, SSE = syy_c (mean-only fit), matching _ols_alpha_beta_sse.
+        # alpha = sxy/sxx; SSE = syy_c - sxy^2/sxx. Degenerate (sxx~0) -> slope 0, SSE = syy_c (mean-only fit), matching _ols_alpha_beta_sse.
         safe = sxx > 1e-300
         sse = np.where(safe, syy_c - np.where(safe, (sxy * sxy), 0.0) / np.where(safe, sxx, 1.0), syy_c)
         return np.maximum(sse, 0.0)
@@ -236,12 +218,9 @@ def _drift_z_scores(
 ) -> tuple[float, float]:
     """Slope and intercept drift z-scores of the buffer fit against the deployed coefficients."""
     n_fit = int(fit_y.size)
-    # Residual-based OLS standard errors. sigma_resid = sqrt(SSE / (n-2)) is the
-    # residual scale of the fit window. The slope SE is the classic
-    # SE(alpha) = sigma_resid / (sqrt(n) * base_std); the intercept SE is
-    # SE(beta) = sigma_resid * sqrt(1/n + base_mean^2 / (n * base_var)) -- the
-    # textbook OLS intercept SE, which is what lets us detect a pure
-    # level-shift (alpha unchanged, beta jumps).
+    # Residual-based OLS standard errors. sigma_resid = sqrt(SSE / (n-2)) is the residual scale of the fit window. The slope SE is the classic SE(alpha) = sigma_resid
+    # / (sqrt(n) * base_std); the intercept SE is SE(beta) = sigma_resid * sqrt(1/n + base_mean^2 / (n * base_var)) -- the textbook OLS intercept SE, which is what
+    # lets us detect a pure level-shift (alpha unchanged, beta jumps).
     if n_fit > 2:
         residuals = fit_y - (alpha_buf * fit_base + beta_buf)
         sse = float(np.sum(residuals * residuals))
@@ -280,16 +259,12 @@ def streaming_alpha_check_and_refit(
         |z| above this (on EITHER the slope or the intercept) triggers a refit.
         Default 3.0 (~99.7% Normal CI).
     min_buffer_n
-        Minimum buffer size to run the check. Below this the function returns
-        ``(current_alpha, current_beta, {"refit": False, ...,
-        "reason": "buffer_too_small"})`` without computing anything.
+        Minimum buffer size to run the check. Below this the function returns ``(current_alpha, current_beta, {"refit": False, ..., "reason": "buffer_too_small"})``
+        without computing anything.
     detect_change_point
-        When True (default), scan the buffer for a single regime break and,
-        if one is found, refit + compute the drift z-scores on the POST-CHANGE
-        segment only. A FIFO buffer mixes pre- and post-drift rows, so a
-        whole-buffer OLS is biased toward the dead regime; fitting the live
-        segment recovers the current coefficients. No break (or too few rows) ->
-        full-buffer fit. Set False to force the whole-buffer fit.
+        When True (default), scan the buffer for a single regime break and, if one is found, refit + compute the drift z-scores on the POST-CHANGE segment only. A FIFO
+        buffer mixes pre- and post-drift rows, so a whole-buffer OLS is biased toward the dead regime; fitting the live segment recovers the current coefficients. No
+        break (or too few rows) -> full-buffer fit. Set False to force the whole-buffer fit.
     cp_min_segment_n, cp_f_threshold
         Change-point scan knobs (min rows per side; F gate to accept a break).
 
@@ -301,15 +276,11 @@ def streaming_alpha_check_and_refit(
       (NaN when refit skipped before any fit). Reported for both the slope-
       drift and the level-shift case.
     - ``z_alpha`` / ``z_beta``: float -- per-coefficient z-scores.
-    - ``alpha_buffer`` / ``beta_buffer``: fresh fit on the (live segment of the)
-      buffer.
-    - ``change_point``: int -- first post-change row index when a break was
-      detected and used, else -1.
+    - ``alpha_buffer`` / ``beta_buffer``: fresh fit on the (live segment of the) buffer.
+    - ``change_point``: int -- first post-change row index when a break was detected and used, else -1.
     - ``cp_f_stat``: float -- the Chow F at the detected break (NaN if none).
-    - ``n_fit``: int -- rows the refit actually used (post-change segment or
-      whole buffer).
-    - ``reason``: str -- "drift_detected" (slope drift) / "drift_detected_level"
-      (intercept/level-shift drift only) / "no_drift" / "buffer_too_small" /
+    - ``n_fit``: int -- rows the refit actually used (post-change segment or whole buffer).
+    - ``reason``: str -- "drift_detected" (slope drift) / "drift_detected_level" (intercept/level-shift drift only) / "no_drift" / "buffer_too_small" /
       "degenerate_buffer".
     """
     # Lazy-import composite-internal helper to break the import cycle.
@@ -331,10 +302,8 @@ def streaming_alpha_check_and_refit(
     y_clean = y_f[finite]
     base_clean = base_f[finite]
 
-    # Change-point-aware fit window. A drifting FIFO buffer holds the dead
-    # regime in its head and the live regime in its tail; fitting the whole
-    # buffer blends them. Restrict the refit window to the live (post-change)
-    # segment when a significant single break is detected.
+    # Change-point-aware fit window. A drifting FIFO buffer holds the dead regime in its head and the live regime in its tail; fitting the whole buffer blends them.
+    # Restrict the refit window to the live (post-change) segment when a significant single break is detected.
     cp_info: dict[str, Any] = {
         "found": False,
         "cp_index": -1,
@@ -374,8 +343,7 @@ def streaming_alpha_check_and_refit(
     cp_used = int(cp_info["cp_index"]) if cp_info["found"] else -1
     cp_f = float(cp_info["f_stat"])
     if z > z_threshold:
-        # Distinguish a pure level-shift (only the intercept moved) so callers
-        # / monitoring can see that the slope was stable but the level drifted.
+        # Distinguish a pure level-shift (only the intercept moved) so callers / monitoring can see that the slope was stable but the level drifted.
         reason = "drift_detected" if z_alpha > z_threshold else "drift_detected_level"
         return alpha_buf, beta_buf, _streaming_info(True, float(z), float(z_alpha), float(z_beta), alpha_buf, beta_buf, cp_used, cp_f, n_fit, reason)
     return current_alpha, current_beta, _streaming_info(False, float(z), float(z_alpha), float(z_beta), alpha_buf, beta_buf, cp_used, cp_f, n_fit, "no_drift")

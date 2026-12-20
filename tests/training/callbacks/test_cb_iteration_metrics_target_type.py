@@ -2,9 +2,8 @@
 non-classification target types) to plain predict, not predict_proba.
 
 Bug: the dispatch used ``"regression" in target_type``, which is False for "learning_to_rank", so a
-ranker wired with the genuine target_type string would hit ``model.predict_proba`` -- rankers don't
-expose that method, raising AttributeError, silently swallowed by the surrounding broad except (debug-only
-log), leaving ``iteration_metrics_`` permanently empty.
+ranker wired with the genuine target_type string would hit ``model.predict_proba`` -- rankers don't expose that method, raising AttributeError, silently
+swallowed by the surrounding broad except (debug-only log), leaving ``iteration_metrics_`` permanently empty.
 """
 
 from __future__ import annotations

@@ -1,7 +1,6 @@
 """val_placement='backward' silently downgrading to 'forward' is a temporal-honesty
 loss: the caller wanted newest-data validation, got random-style instead. Pre-fix
-this was an INFO log -> easy to miss in production runs. New behavior: WARNING
-level with explicit reason and remediation hint.
+this was an INFO log -> easy to miss in production runs. New behavior: WARNING level with explicit reason and remediation hint.
 """
 
 from __future__ import annotations

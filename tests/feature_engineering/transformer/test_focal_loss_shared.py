@@ -43,17 +43,15 @@ def test_focal_objective_grad_hess_match_finite_differences(gamma: float) -> Non
     fd_hess = (loss_plus - 2 * loss_mid + loss_minus) / (eps**2)
 
     np.testing.assert_allclose(grad, fd_grad, atol=2e-3, rtol=2e-3)
-    # hess is floored at 1e-6 for LightGBM's Newton step, so only compare where the
-    # unfloored finite-difference curvature is itself comfortably positive.
+    # hess is floored at 1e-6 for LightGBM's Newton step, so only compare where the unfloored finite-difference curvature is itself comfortably positive.
     keep = fd_hess > 1e-3
     np.testing.assert_allclose(hess[keep], fd_hess[keep], atol=2e-2, rtol=2e-2)
 
 
 def test_focal_objective_reduces_loss_over_gradient_steps() -> None:
     """A Newton step using the objective's (grad, hess) must reduce the focal loss."""
-    # A correct (grad, hess) pair must let a Newton step on a random logit init reduce
-    # the focal loss towards the true label; the pre-fix formula moved preds the wrong
-    # direction for a large share of rows.
+    # A correct (grad, hess) pair must let a Newton step on a random logit init reduce the focal loss towards the true label; the pre-fix formula moved preds the
+    # wrong direction for a large share of rows.
     rng = np.random.default_rng(1)
     labels = rng.integers(0, 2, 500).astype(float)
     preds = rng.uniform(-2.0, 2.0, 500)

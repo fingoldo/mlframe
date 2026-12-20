@@ -1,10 +1,9 @@
 """Biz-value floor gates for supervised / local-model FE transformers that previously had no quantitative floor (they
 were only exercised in the informational ``test_biz_val_real_datasets`` matrix, which always passes).
 
-Each test pins a DELTA-vs-OFF win on a synthetic engineered so the operator's mechanism is the Bayes-relevant feature a
-LINEAR model (logistic regression) cannot otherwise recover, concatenated with raw inputs via the leakage-safe Mode-A
-(splitter) path. The non-linearity of the synthetic is what creates the headroom: a linear-projection operator (LDA /
-NCA) is deliberately NOT pinned here because logreg already finds any linear direction, so those operators show no
+Each test pins a DELTA-vs-OFF win on a synthetic engineered so the operator's mechanism is the Bayes-relevant feature a LINEAR model (logistic regression)
+cannot otherwise recover, concatenated with raw inputs via the leakage-safe Mode-A (splitter) path. The non-linearity of the synthetic is what creates the
+headroom: a linear-projection operator (LDA / NCA) is deliberately NOT pinned here because logreg already finds any linear direction, so those operators show no
 linear-downstream headroom (an honest finding -- their win needs a tree downstream, deferred to a heavier bench).
 
 * ``compute_aux_mlp_features`` - OOF MLP proba/logit recovers a non-linear (XOR-of-blobs) binary boundary.

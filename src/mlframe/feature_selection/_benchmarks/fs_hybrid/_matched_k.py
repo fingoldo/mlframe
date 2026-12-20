@@ -1,22 +1,19 @@
 """Matched-`K` evaluation: turn an arm into a feature *ranking*, then cut it at pre-declared cardinalities.
 
-Comparing arms at whatever cardinality each one chose measures the stopping rule, not the ranking, and
-mixes two effects the pre-registration wants separated. The primary outcome is therefore quality at
-matched `K`, evaluated at one, two and five times the target-set size, with the arm's own self-chosen `K`
-reported as its own separate row.
+Comparing arms at whatever cardinality each one chose measures the stopping rule, not the ranking, and mixes two effects the pre-registration wants separated.
+The primary outcome is therefore quality at matched `K`, evaluated at one, two and five times the target-set size, with the arm's own self-chosen `K` reported
+as its own separate row.
 
-This also dissolves most of the `score_kind` incomparability problem: a `continuous` arm and a
-`selection_order` arm both yield a prefix of length `K`, and prefixes are directly comparable even when
-the objects that produced them are not.
+This also dissolves most of the `score_kind` incomparability problem: a `continuous` arm and a `selection_order` arm both yield a prefix of length `K`, and
+prefixes are directly comparable even when the objects that produced them are not.
 
 The ranking source per `score_kind` (fields as declared by the shared `ArmResult` dataclass):
 
 * `continuous` / `ordinal` -- `score`, descending, ties broken by original column order.
 * `selection_order` -- `ranked_prefix`, which is already the greedy pick order; features outside it have
   no score at all, so a cut beyond its length is truncated and flagged via `coverage`.
-* `none` -- no ranking exists. Matched-`K` rows are not produced; only the self-chosen-`K` row is, and
-  the aggregate must report the arm as absent from matched-`K` tables rather than inventing a score
-  (synthesising a 1/0 pseudo-score and ranking on it silently computes a different statistic per arm).
+* `none` -- no ranking exists. Matched-`K` rows are not produced; only the self-chosen-`K` row is, and the aggregate must report the arm as absent from
+  matched-`K` tables rather than inventing a score (synthesising a 1/0 pseudo-score and ranking on it silently computes a different statistic per arm).
 """
 
 from __future__ import annotations
@@ -110,16 +107,13 @@ def _largest_tie_group(scores: np.ndarray) -> int:
 def ranking_from_arm_result(result: Any, feature_names: Sequence[str], tie_break_seed: Optional[int] = None) -> Ranking:
     """Build a `Ranking` from an `ArmResult` (or any object exposing the same attribute contract).
 
-    Accepts a legacy fs_hybrid adapter too (one exposing only `raw_selected_`), which is treated as
-    `score_kind="none"`: a selected set with no internal order.
+    Accepts a legacy fs_hybrid adapter too (one exposing only `raw_selected_`), which is treated as `score_kind="none"`: a selected set with no internal order.
 
-    ``tie_break_seed`` decides how columns the arm scored EQUALLY are ordered. This is not a detail. An
-    ordinal arm can tie every survivor at rank 1 -- this repository's RFECV does exactly that -- and a
-    stable sort then falls back to column order. On a generated bed whose informative columns are declared
-    first, cutting that ranking at K returns precisely the answer key, and the arm scores a perfect recovery
-    it did not earn. Ties are therefore permuted with a seeded generator, which is what "the arm expressed no
-    preference" actually means, and the realised tie structure is reported on the ranking so a caller can
-    tell a genuine ranking from a coin flip.
+    ``tie_break_seed`` decides how columns the arm scored EQUALLY are ordered. This is not a detail. An ordinal arm can tie every survivor at rank 1 -- this
+    repository's RFECV does exactly that -- and a stable sort then falls back to column order. On a generated bed whose informative columns are declared first,
+    cutting that ranking at K returns precisely the answer key, and the arm scores a perfect recovery it did not earn. Ties are therefore permuted with a seeded
+    generator, which is what "the arm expressed no preference" actually means, and the realised tie structure is reported on the ranking so a caller can tell a
+    genuine ranking from a coin flip.
     """
     names = list(feature_names)
     support = getattr(result, "support", None)
@@ -155,10 +149,9 @@ def ranking_from_arm_result(result: Any, feature_names: Sequence[str], tie_break
     return Ranking(order=tuple(order), score_kind=kind, selected=tuple(selected), coverage=coverage, largest_tie_group=largest_tie)
 
 
-# Absolute K grid for beds with no declared target set, fixed by docs/BENCHMARK_PREREGISTRATION.md section 3a.
-# Deliberately a module constant and NOT a caller-tunable parameter: a tunable invites exactly the silent drift
-# the pre-registration exists to prevent. Changing these values once results exist is a POST-HOC deviation and
-# ships labelled as one.
+# Absolute K grid for beds with no declared target set, fixed by docs/BENCHMARK_PREREGISTRATION.md section 3a. Deliberately a module constant and NOT a
+# caller-tunable parameter: a tunable invites exactly the silent drift the pre-registration exists to prevent. Changing these values once results exist is a
+# POST-HOC deviation and ships labelled as one.
 ABSOLUTE_K_GRID = (5, 10, 20, 50, 100, 200)
 
 
@@ -180,9 +173,8 @@ def matched_k_grid(target_size: int, n_features: int) -> Dict[str, int]:
 def absolute_k_grid(n_features: int) -> Dict[str, int]:
     """Return `{label: K}` for the pre-registered absolute grid, dropping entries at or above `n_features`.
 
-    A real dataset declares no target set, so the multiplier grid has no denominator there and the runner must
-    not invent one. Entries are dropped rather than capped: two labels collapsing onto the same K would double
-    count one comparison, and a K equal to `n_features` is the null hypothesis itself, not a selection.
+    A real dataset declares no target set, so the multiplier grid has no denominator there and the runner must not invent one. Entries are dropped rather than
+    capped: two labels collapsing onto the same K would double count one comparison, and a K equal to `n_features` is the null hypothesis itself, not a selection.
     """
     grid: Dict[str, int] = {}
     for k in ABSOLUTE_K_GRID:

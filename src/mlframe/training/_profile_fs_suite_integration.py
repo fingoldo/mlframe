@@ -1,9 +1,7 @@
 """cProfile harness for the feature-selector wiring in train_mlframe_models_suite.
 
-Profiles the FULL pipeline (train + predict + save + load) of an MRMR-driven
-suite so the FS integration hotspots (selector instantiate / fit_transform /
-report build / pickle-of-fitted-selector / predict-time pre_pipeline reuse)
-are attributed. Run:
+Profiles the FULL pipeline (train + predict + save + load) of an MRMR-driven suite so the FS integration hotspots (selector instantiate / fit_transform / report
+build / pickle-of-fitted-selector / predict-time pre_pipeline reuse) are attributed. Run:
 
     CUDA_VISIBLE_DEVICES="" D:/ProgramData/anaconda3/python.exe -m mlframe.training._profile_fs_suite_integration
 
@@ -71,9 +69,8 @@ def _run_once():
 
 
 def main() -> None:
-    """Profile ``_run_once`` under cProfile, save the raw stats to a ``.prof`` file, and print the top-30
-    cumulative-time and top-20 self-time (tottime) frames -- the standard entry point for rerunning this
-    harness from the command line."""
+    """Profile ``_run_once`` under cProfile, save the raw stats to a ``.prof`` file, and print the top-30 cumulative-time and top-20 self-time (tottime) frames -- the
+    standard entry point for rerunning this harness from the command line."""
     pr = cProfile.Profile()
     pr.enable()
     _run_once()

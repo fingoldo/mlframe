@@ -138,8 +138,7 @@ class TestRFECVAutoTune:
         assert sel.n_features_ >= 1
 
     def test_auto_tune_respects_explicit_user_kwarg(self):
-        # User explicitly sets convergence_tol; auto-tune may also want to set it
-        # for flat curves but must NOT override the explicit value.
+        # User explicitly sets convergence_tol; auto-tune may also want to set it for flat curves but must NOT override the explicit value.
         """Auto tune respects explicit user kwarg."""
         X, y = make_regression(n_samples=200, n_features=10, random_state=0, noise=100)
         sel = RFECV(

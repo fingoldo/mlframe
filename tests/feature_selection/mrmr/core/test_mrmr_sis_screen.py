@@ -2,8 +2,7 @@
 
 Covers, per MRMR_100K_SCALING_DESIGN.md section 5:
   * chunk-vs-full screen rank-equivalence + determinism across runs;
-  * biz_value: recall of planted operands (main-effect AND pure-pair) >= random baseline at L>=0.1
-    on a small fast in-RAM frame;
+  * biz_value: recall of planted operands (main-effect AND pure-pair) >= random baseline at L>=0.1 on a small fast in-RAM frame;
   * one real-scale liveness test (p=20000-50000, memmap, modest n) -- screen completes within a wall
     budget and survivor set is << p and contains the planted signal;
   * a cProfile run confirming the hotspot.
@@ -282,14 +281,12 @@ def test_cprofile_hotspot(tmp_path):
 
 
 def test_sis_screen_encodes_moderate_cardinality_integer_y_gap(monkeypatch):
-    """MRMR-8: an integer y whose cardinality falls between the nominal-factorise threshold
-    (n_rows // 20) and the quantile-bin threshold (max(nbins, 2)) must still be class-encoded to
-    small dense codes before reaching _mi_classif_batch, not passed through raw/unencoded.
+    """MRMR-8: an integer y whose cardinality falls between the nominal-factorise threshold (n_rows // 20) and the quantile-bin threshold (max(nbins, 2)) must still be
+    class-encoded to small dense codes before reaching _mi_classif_batch, not passed through raw/unencoded.
 
-    n=60 -> n_rows // 20 == 3 (skips the low-cardinality-integer factorise branch); y has 5 distinct
-    LARGE-magnitude values (1000..5000, skips the >max(nbins, 2)=10 quantile-bin branch too) -- this
-    combination previously fell through all three branches with no else, reaching the MI kernel with
-    y spanning [1000, 5000] instead of small dense codes."""
+    n=60 -> n_rows // 20 == 3 (skips the low-cardinality-integer factorise branch); y has 5 distinct LARGE-magnitude values (1000..5000, skips the >max(nbins, 2)=10
+    quantile-bin branch too) -- this combination previously fell through all three branches with no else, reaching the MI kernel with y spanning [1000, 5000]
+    instead of small dense codes."""
     import mlframe.feature_selection.filters._mrmr_sis_screen as sis_mod
     from mlframe.feature_selection.filters._orthogonal_univariate_fe import _orth_mi_backends
 

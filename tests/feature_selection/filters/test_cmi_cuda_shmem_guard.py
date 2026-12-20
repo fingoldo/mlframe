@@ -1,8 +1,7 @@
 """Regression: the batched-CMI CUDA dispatch runs TWO kernels; the shared-mem gate must reject a launch when EITHER
-exceeds the 48 KB/block limit. The original guard checked only kernel 1 (joint_size*4) and missed kernel 2
-(cmi_from_joint: 256*8 + (nbx*nbz + nby*nbz + nbz)*4), which EXCEEDS kernel 1 when an axis is degenerate (nby=1 makes
-nbx*nbz == joint_size, so kernel 2 = joint_size*4 + 2048 + 8*nbz). Such a case would pass the gate and launch-fail on
-the device. This pins that _cmi_cuda_shmem_fits rejects it, while a comfortably-small config is still accepted and the
+exceeds the 48 KB/block limit. The original guard checked only kernel 1 (joint_size*4) and missed kernel 2 (cmi_from_joint: 256*8 + (nbx*nbz + nby*nbz +
+nbz)*4), which EXCEEDS kernel 1 when an axis is degenerate (nby=1 makes nbx*nbz == joint_size, so kernel 2 = joint_size*4 + 2048 + 8*nbz). Such a case would
+pass the gate and launch-fail on the device. This pins that _cmi_cuda_shmem_fits rejects it, while a comfortably-small config is still accepted and the
 kernel-1-only overflow is still rejected."""
 
 from mlframe.feature_selection.filters.info_theory._cmi_cuda import _cmi_cuda_shmem_fits

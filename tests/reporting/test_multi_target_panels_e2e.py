@@ -1,15 +1,10 @@
-"""End-to-end smoke for multi-target panel auto-emission through the
-real ``train_mlframe_models_suite`` path with an actual model fit.
+"""End-to-end smoke for multi-target panel auto-emission through the real ``train_mlframe_models_suite`` path with an actual model fit.
 
-Auto-dispatch unit tests already cover the dispatcher in isolation
-(``tests/reporting/test_auto_dispatch.py``); this test verifies the
-full chain: ``ReportingConfig.{plot_outputs,multiclass_panels,multilabel_panels}``
--> ``train_and_evaluate_model`` -> ``_compute_split_metrics``
--> ``report_model_perf`` -> ``render_multi_target_panels`` ->
-file at ``{plot_file}_<split>_{multiclass,multilabel}_panels.png``.
+Auto-dispatch unit tests already cover the dispatcher in isolation (``tests/reporting/test_auto_dispatch.py``); this test verifies the full chain:
+``ReportingConfig.{plot_outputs,multiclass_panels,multilabel_panels}`` -> ``train_and_evaluate_model`` -> ``_compute_split_metrics`` -> ``report_model_perf`` ->
+``render_multi_target_panels`` -> file at ``{plot_file}_<split>_{multiclass,multilabel}_panels.png``.
 
-Kept tiny (200 rows, lgb-only, 30 iterations) so each test runs in
-a few seconds on CPU.
+Kept tiny (200 rows, lgb-only, 30 iterations) so each test runs in a few seconds on CPU.
 """
 
 from __future__ import annotations
@@ -74,9 +69,8 @@ def ml_dataset():
 class TestMultiTargetPanelE2E:
     """Groups tests for: TestMultiTargetPanelE2E."""
     def test_multiclass_panels_auto_emitted(self, mc_dataset, tmp_path):
-        """Default ReportingConfig (multiclass_panels = full template +
-        plot_outputs = matplotlib) emits panel files per (model, split)
-        through the real suite + report_model_perf path."""
+        """Default ReportingConfig (multiclass_panels = full template + plot_outputs = matplotlib) emits panel files per (model, split) through the real suite +
+        report_model_perf path."""
         fte = SimpleFeaturesAndTargetsExtractor(
             target_column="test_target",
             target_type=TargetTypes.MULTICLASS_CLASSIFICATION,
@@ -104,12 +98,9 @@ class TestMultiTargetPanelE2E:
                 use_mlframe_ensembles=False,
                 verbose=0,
             )
-        # Multiclass panel files must appear in tmp_path/charts/...
-        # The exact subdirectory layout depends on plot_file resolution
-        # inside core.py (build_paths -> data_dir/charts/...). Search
-        # recursively for the suffix.
-        # Smart-naming policy: single backend × single fmt -> base.fmt;
-        # otherwise base.<backend>.<fmt>. Match either.
+        # Multiclass panel files must appear in tmp_path/charts/... The exact subdirectory layout depends on plot_file resolution inside core.py (build_paths ->
+        # data_dir/charts/...). Search recursively for the suffix.
+        # Smart-naming policy: single backend × single fmt -> base.fmt; otherwise base.<backend>.<fmt>. Match either.
         emitted = list(tmp_path.rglob("*_multiclass_panels.png")) + list(tmp_path.rglob("*_multiclass_panels.*.png"))
         assert emitted, (
             "no multiclass panel file emitted -- ReportingConfig "

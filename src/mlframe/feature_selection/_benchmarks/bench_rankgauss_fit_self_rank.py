@@ -1,18 +1,16 @@
 """Bench: RankGauss FIT-path rank computation -- two-sweep searchsorted vs argsort self-rank.
 
-At fit time ``generate_rankgauss_features`` ranks the fit values among themselves. The original code did this with
-``_avg_tie_rank(np.sort(x), x)`` -- two full-array ``np.searchsorted`` sweeps (side left + right) -- which is just
-computing the array's own ranks the expensive way. ``_self_avg_tie_rank_and_sorted`` computes the identical average (mid) ranks
-with a single ``argsort`` + a run-length mid-rank scatter, no searchsorted. Bit-identical on continuous AND tied data;
-the replay (apply) path is untouched (there the test values are NOT the fit values, so searchsorted is still required).
+At fit time ``generate_rankgauss_features`` ranks the fit values among themselves. The original code did this with ``_avg_tie_rank(np.sort(x), x)`` -- two
+full-array ``np.searchsorted`` sweeps (side left + right) -- which is just computing the array's own ranks the expensive way. ``_self_avg_tie_rank_and_sorted``
+computes the identical average (mid) ranks with a single ``argsort`` + a run-length mid-rank scatter, no searchsorted. Bit-identical on continuous AND tied
+data; the replay (apply) path is untouched (there the test values are NOT the fit values, so searchsorted is still required).
 
 Run:  CUDA_VISIBLE_DEVICES="" python bench_rankgauss_fit_self_rank.py
 
 Measured (this dev box, python 3.14.3, best-of):
   isolated self-rank @ n=1M:  searchsorted 1.01s  ->  argsort 0.30s   (~3.4x), bit-identical
   full generate_rankgauss_features, 6 cols x 1M rows:  6.72s -> 2.58s  (~2.6x)
-Selection impact: NONE -- RankGauss is monotone (DPI), not MI-gated; output is bit-identical so any downstream
-linear/NN lift is unchanged.
+Selection impact: NONE -- RankGauss is monotone (DPI), not MI-gated; output is bit-identical so any downstream linear/NN lift is unchanged.
 """
 from __future__ import annotations
 

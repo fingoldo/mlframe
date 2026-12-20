@@ -19,18 +19,16 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-# Target types whose per-bin ``target_rate`` is a probability in [0, 1]. For those the drift threshold is a
-# percentage-point difference and compares directly against the spread. Every other type carries the target's own
-# units, where an absolute comparison reduces to "is this target's scale bigger than the threshold".
+# Target types whose per-bin ``target_rate`` is a probability in [0, 1]. For those the drift threshold is a percentage-point difference and compares directly
+# against the spread. Every other type carries the target's own units, where an absolute comparison reduces to "is this target's scale bigger than the threshold".
 _PROBABILITY_RATE_TARGET_TYPES: frozenset[str] = frozenset({"binary_classification", "multiclass_classification", "multilabel_classification"})
 
 
 def _bin_ages(kept_bins: list) -> list[float]:
     """Per-bin observation window (newest bin start minus this bin's start) in float units, oldest bin largest.
 
-    Numeric differences so a datetime64 / Timestamp axis and a plain numeric one both work; the unit cancels inside
-    the maturity fit. Returns an empty list when the starts cannot be differenced, which makes the audit fall back to
-    evenly spaced ages.
+    Numeric differences so a datetime64 / Timestamp axis and a plain numeric one both work; the unit cancels inside the maturity fit. Returns an empty list when the
+    starts cannot be differenced, which makes the audit fall back to evenly spaced ages.
     """
     if not kept_bins:
         return []
@@ -101,10 +99,9 @@ def _unstable_rate_warnings(segments: list, mean_rates: list[float], target_type
 def _dropped_bins_warning(bins: list, kept_bins: list, threshold_n: float, min_bin_fraction: float) -> tuple[int, int, str | None]:
     """``(n_dropped, n_trailing_dropped, warning)`` for the bins the sparse-bin filter removed; warning is None if none were.
 
-    Names the dropped range explicitly. A stability verdict is normally read against the evaluation split, and when the
-    thin bins are the RECENT ones the audit covers a window that ends before that split does -- a production run
-    dropped 5 trailing bins and reported stability over a window ending five weeks before the test period ended. A
-    target still accruing at extract time produces exactly that bin profile.
+    Names the dropped range explicitly. A stability verdict is normally read against the evaluation split, and when the thin bins are the RECENT ones the audit
+    covers a window that ends before that split does -- a production run dropped 5 trailing bins and reported stability over a window ending five weeks before the
+    test period ended. A target still accruing at extract time produces exactly that bin profile.
     """
     dropped_bins = [b for b in bins if not b.kept]
     if not dropped_bins:
@@ -142,9 +139,8 @@ def _maturity_caveat_for_recommendation(maturity: Any) -> str:
     )
 
 
-# The dataclasses + label helper live in the parent module; the change-point detectors live in a
-# sibling. Both parent/sibling finish their top-level loading BEFORE this module is pulled in via the
-# parent's bottom-of-file re-export, so the partial-load imports below resolve cleanly.
+# The dataclasses + label helper live in the parent module; the change-point detectors live in a sibling. Both parent/sibling finish their top-level loading
+# BEFORE this module is pulled in via the parent's bottom-of-file re-export, so the partial-load imports below resolve cleanly.
 from ._target_temporal_types import (
     TemporalAuditResult,
     TimeBin,
@@ -176,9 +172,8 @@ def _audit_from_agg(
     drift_warn_threshold: float,
 ) -> TemporalAuditResult:
     """Internal: turn a pre-computed (bin_start, n_obs, target_rate)
-    aggregation into a full TemporalAuditResult. Shared between
-    ``audit_target_over_time`` (single) and ``audit_targets_over_time``
-    (batch) so the post-aggregation pipeline lives in one place.
+    aggregation into a full TemporalAuditResult. Shared between ``audit_target_over_time`` (single) and ``audit_targets_over_time`` (batch) so the post-aggregation
+    pipeline lives in one place.
     """
     if agg.empty:
         return TemporalAuditResult(
@@ -266,9 +261,8 @@ def _audit_from_agg(
                 most_recent_stable = s
                 break
 
-    # Reuse the bins just computed to ask whether a decline toward the present is a still-accruing (right-censored)
-    # target rather than a regime change. It matters for the recommendation below: under censoring the most-recent
-    # segment is the LEAST mature one, so recommending it as the training window makes the problem worse.
+    # Reuse the bins just computed to ask whether a decline toward the present is a still-accruing (right-censored) target rather than a regime change. It matters for
+    # the recommendation below: under censoring the most-recent segment is the LEAST mature one, so recommending it as the training window makes the problem worse.
     maturity = audit_binned_target_maturity(
         bin_stats=[b.target_rate for b in kept_bins],
         bin_ages=_bin_ages(kept_bins),

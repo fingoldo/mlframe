@@ -48,9 +48,8 @@ class AggregatingValidationCallback(Callback):
         # Forward to Lightning's Callback base so any future state it sets in __init__ is populated (currently a no-op).
         super().__init__()
         params = get_parent_func_args()
-        # postfix="" -- see mlframe.calibration.post's identical fix comment: this class reads
-        # attributes back by their bare param name, but store_params_in_object()'s default postfix
-        # changed to "_param_" without every caller being updated.
+        # postfix="" -- see mlframe.calibration.post's identical fix comment: this class reads attributes back by their bare param name, but store_params_in_object()'s
+        # default postfix changed to "_param_" without every caller being updated.
         store_params_in_object(obj=self, params=params, postfix="")
         self.init_accumulators()
 
@@ -85,22 +84,14 @@ class AggregatingValidationCallback(Callback):
 class ValLossDivergenceCallback(Callback):
     """Detect catastrophic val-loss divergence DURING training.
 
-    Identity-MLP-style collapses on group-aware test splits often show
-    up as val_loss growing wildly within the first few epochs while
-    train_loss decreases (model fits train, extrapolates badly on val
-    because val groups differ from train). The post-predict
-    ``regression-collapse-sensor`` catches this AFTER fit, but operators
-    pay the full training budget first.
+    Identity-MLP-style collapses on group-aware test splits often show up as val_loss growing wildly within the first few epochs while train_loss decreases (model
+    fits train, extrapolates badly on val because val groups differ from train). The post-predict ``regression-collapse-sensor`` catches this AFTER fit, but
+    operators pay the full training budget first.
 
-    This callback WARNs at val-epoch-end when ``current_val / initial_val
-    >= divergence_factor`` (default 100x). The warning includes the
-    epoch number and current value, giving operators a chance to abort
-    OR signal that the model is unrecoverable so the checkpoint loader
-    later doesn't surprise them with a near-dummy fit.
+    This callback WARNs at val-epoch-end when ``current_val / initial_val >= divergence_factor`` (default 100x). The warning includes the epoch number and current
+    value, giving operators a chance to abort OR signal that the model is unrecoverable so the checkpoint loader later doesn't surprise them with a near-dummy fit.
 
-    No automatic stop -- early-stopping already handles the
-    "no-improvement" case; this callback addresses the "actively
-    getting worse by orders of magnitude" case.
+    No automatic stop -- early-stopping already handles the "no-improvement" case; this callback addresses the "actively getting worse by orders of magnitude" case.
     """
 
     def __init__(
@@ -156,13 +147,10 @@ class ValLossDivergenceCallback(Callback):
 class MonotonicDeclineStopCallback(Callback):
     """Monotonic strict-decline overfitting stop for Lightning, COMPLEMENTARY to ``EarlyStopping``.
 
-    At every validation-epoch-end it feeds ``trainer.callback_metrics[monitor]`` to the shared
-    ``MonotonicDeclineStopper``: once the monitored val metric has STRICTLY worsened for
-    ``patience`` consecutive epochs since the global best, it sets ``trainer.should_stop = True``.
-    A new global best, a plateau, or a bounce-up resets the streak. This is the confident-
-    overfitting signal that fires faster than (and alongside) the patience-based ``EarlyStopping``
-    -- whichever stop fires first wins. ``BestEpochModelCheckpoint`` still restores the global-best
-    epoch's weights, so an early monotonic stop keeps the right model.
+    At every validation-epoch-end it feeds ``trainer.callback_metrics[monitor]`` to the shared ``MonotonicDeclineStopper``: once the monitored val metric has
+    STRICTLY worsened for ``patience`` consecutive epochs since the global best, it sets ``trainer.should_stop = True``. A new global best, a plateau, or a
+    bounce-up resets the streak. This is the confident-overfitting signal that fires faster than (and alongside) the patience-based ``EarlyStopping`` -- whichever
+    stop fires first wins. ``BestEpochModelCheckpoint`` still restores the global-best epoch's weights, so an early monotonic stop keeps the right model.
 
     ``mode`` must match the monitored metric's direction (``"min"`` for val_loss / val_RMSE / val_ICE,
     ``"max"`` for AUC-style). ``patience=None`` disables the callback.

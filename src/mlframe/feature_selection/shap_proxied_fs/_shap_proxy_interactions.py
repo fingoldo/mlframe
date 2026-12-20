@@ -1,21 +1,17 @@
 """Interaction-aware coalition value for ShapProxiedFS (lever #5).
 
-The plain coalition value ``base + sum_{j in S} phi_j`` folds each pairwise interaction into the two
-features' main effects, so it cannot tell that dropping ONE partner of an interacting pair destroys
-the joint signal - and for a pure interaction (XOR) each partner's main effect is ~0, so the
-informative pair looks like noise. Using SHAP *interaction* values fixes this: by the additivity of
-interaction values ``phi_j = sum_k Phi_jk``, the coalition value restricted to S is
+The plain coalition value ``base + sum_{j in S} phi_j`` folds each pairwise interaction into the two features' main effects, so it cannot tell that dropping ONE
+partner of an interacting pair destroys the joint signal - and for a pure interaction (XOR) each partner's main effect is ~0, so the informative pair looks like
+noise. Using SHAP *interaction* values fixes this: by the additivity of interaction values ``phi_j = sum_k Phi_jk``, the coalition value restricted to S is
 
     base + sum_{i in S} sum_{k in S} Phi_ik   (interactions WITH excluded features dropped)
 
 which correctly credits a subset for the joint signal it can actually produce. This is the user's
 research ``get_total_contributions`` formula, done as the search objective.
 
-Interaction tensors are O(P^2) memory and slower to compute, so this is opt-in and bounded to a small
-proxy-column count (post-clustering / pre-screen, P is already small). We compute the tensor with one
-in-sample model (a ranking refinement; the honest re-validation downstream stays OOF-disjoint), and
-search with an exhaustive interaction scan for small P plus a greedy-forward pass that recovers
-interacting pairs the main-effect search would miss.
+Interaction tensors are O(P^2) memory and slower to compute, so this is opt-in and bounded to a small proxy-column count (post-clustering / pre-screen, P is
+already small). We compute the tensor with one in-sample model (a ranking refinement; the honest re-validation downstream stays OOF-disjoint), and search with
+an exhaustive interaction scan for small P plus a greedy-forward pass that recovers interacting pairs the main-effect search would miss.
 """
 
 from __future__ import annotations
@@ -37,10 +33,9 @@ from mlframe.feature_selection.shap_proxied_fs._shap_proxy_objective import prox
 logger = logging.getLogger(__name__)
 
 # Min proxy width at which the custom numba interaction kernel is selected over the ``shap`` library.
-# Measured (xgboost regr, 1000 rows, 200 trees): numba beats shap's ``shap_interaction_values`` at
-# every width from P=10 (~1.5x) upward, so the interaction crossover is far LOWER than the main-effect
-# one (the shap interaction call is much heavier than its main-effect call). We keep a small floor so
-# the numba JIT warmup is not paid on trivial widths.
+# Measured (xgboost regr, 1000 rows, 200 trees): numba beats shap's ``shap_interaction_values`` at every width from P=10 (~1.5x) upward, so the interaction
+# crossover is far LOWER than the main-effect one (the shap interaction call is much heavier than its main-effect call). We keep a small floor so the numba JIT
+# warmup is not paid on trivial widths.
 _INTERACTION_NUMBA_MIN_FEATURES = 8
 
 # The device-or-host choice of the interaction tensor is the kernel_tuner entry ``shap_proxy_treeshap_interactions_backend`` (``_shap_proxy_treeshap_interactions_ktc``). The dispatcher
@@ -63,9 +58,8 @@ def _broadcast_base(base, n: int) -> np.ndarray:
     """Return the expected-value base as a ``(n,)`` double precision vector for the coalition-margin contract.
 
     IX3: the in-sample single-model TreeSHAP base is a scalar today, and ``np.full(n, float(base))``
-    relied on that - it would raise (ndim>0) or silently collapse if a future kernel ever returned a
-    per-row base. Handle both: a scalar broadcasts to ``(n,)``; an already per-row ``(n,)`` base is
-    accepted as-is (cast + length-checked) so per-row attributions are NOT collapsed to base[0]."""
+    relied on that - it would raise (ndim>0) or silently collapse if a future kernel ever returned a per-row base. Handle both: a scalar broadcasts to ``(n,)``; an
+    already per-row ``(n,)`` base is accepted as-is (cast + length-checked) so per-row attributions are NOT collapsed to base[0]."""
     # Intentional float64: shap-package import boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
     arr = np.asarray(base, dtype=np.float64)
     if arr.ndim == 0:
@@ -100,9 +94,8 @@ def _interaction_tensor_numba(est, X, *, classification):
 def _interaction_tensor_gpu(est, X, *, classification):
     """cupy/CUDA TreeSHAP interaction tensor for a supported xgboost estimator, else ``None``.
 
-    Same ``(Phi (n,P,P), base (n,))`` contract as ``_interaction_tensor_numba``. Returns ``None`` (so the
-    caller can fall back to numba then shap) if the model is unsupported or the ensemble exceeds the GPU
-    kernel's depth/width scratch caps."""
+    Same ``(Phi (n,P,P), base (n,))`` contract as ``_interaction_tensor_numba``. Returns ``None`` (so the caller can fall back to numba then shap) if the model is
+    unsupported or the ensemble exceeds the GPU kernel's depth/width scratch caps."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap import extract_ensemble
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap_interactions_gpu import interaction_tensor_gpu
 
@@ -121,16 +114,13 @@ def compute_interaction_tensor(
     """Fit one model on X and return ``(Phi, base)`` where Phi is (n, P, P) SHAP interaction values
     (positive class for binary) and base is the scalar expected value broadcast to (n,).
 
-    ``backend`` ("auto" default) routes between the cupy/CUDA TreeSHAP interaction kernel (on a CUDA box
-    once the problem is large enough), the custom numba TreeSHAP interaction kernel (for supported
-    xgboost / lightgbm models on wider proxy widths) and the ``shap`` library (always-correct fallback).
-    The GPU and
-    numba kernels match each other to ~machine eps and ``shap.shap_interaction_values`` to ~1e-4; both
-    are far faster on wide proxies, where the interaction tensor is the search hotspot.
+    ``backend`` ("auto" default) routes between the cupy/CUDA TreeSHAP interaction kernel (on a CUDA box once the problem is large enough), the custom numba
+    TreeSHAP interaction kernel (for supported xgboost / lightgbm models on wider proxy widths) and the ``shap`` library (always-correct fallback). The GPU and
+    numba kernels match each other to ~machine eps and ``shap.shap_interaction_values`` to ~1e-4; both are far faster on wide proxies, where the interaction tensor
+    is the search hotspot.
 
-    ``"shap"`` / ``"treeshap_numba"`` / ``"treeshap_gpu"`` force a path. The GPU path falls back to numba
-    (depth/width cap, missing cupy or device hiccup); the numba path falls back to shap for unsupported
-    models."""
+    ``"shap"`` / ``"treeshap_numba"`` / ``"treeshap_gpu"`` force a path. The GPU path falls back to numba (depth/width cap, missing cupy or device hiccup); the
+    numba path falls back to shap for unsupported models."""
     rng = np.random.default_rng(0) if rng is None else rng
     est = _fit_one(model_template, X, y, classification, int(rng.integers(0, 2**31 - 1)))
 
@@ -153,8 +143,7 @@ def compute_interaction_tensor(
             # trees where the numba pair table needs 55 ms and the device kernel 47 ms (xgboost 3.2.0, tracker OP11-52), values equal to 2e-6; LightGBM has no native interaction predict at all.
             # The device kernel is preferred below when the tuner says it pays (``_interaction_gpu_pays``).
             use_numba = True
-            # Prefer the GPU interaction kernel on a CUDA box once the tensor is large enough that the
-            # per-sample tree*cond-feat work amortises the upload + local-mem spill.
+            # Prefer the GPU interaction kernel on a CUDA box once the tensor is large enough that the per-sample tree*cond-feat work amortises the upload + local-mem spill.
             try:
                 from mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap_interactions_gpu import gpu_interactions_available
 
@@ -181,11 +170,9 @@ def compute_interaction_tensor(
 
     import shap
 
-    # Same shap<0.52 + xgboost>=2.0 base_score workaround compute_shap_matrix already applies
-    # (_shap_proxy_explain.py) -- this TreeExplainer construction was missing it, so an xgboost
-    # estimator that crashes shap's XGBTreeModelLoader in the main SHAP-matrix path crashed here too,
-    # just later (confirmed live: "ValueError: could not convert string to float: '[5.0166667E-1]'"
-    # from shap's XGBTreeModelLoader.__init__ parsing xgboost's array-wrapped base_score string).
+    # Same shap<0.52 + xgboost>=2.0 base_score workaround compute_shap_matrix already applies (_shap_proxy_explain.py) -- this TreeExplainer construction was missing
+    # it, so an xgboost estimator that crashes shap's XGBTreeModelLoader in the main SHAP-matrix path crashed here too, just later (confirmed live: "ValueError: could
+    # not convert string to float: '[5.0166667E-1]'" from shap's XGBTreeModelLoader.__init__ parsing xgboost's array-wrapped base_score string).
     with _maybe_patch_shap_xgb_base_score():
         explainer = shap.TreeExplainer(_unwrap_estimator(est), feature_perturbation="tree_path_dependent")
         Phi = explainer.shap_interaction_values(X)
@@ -245,8 +232,7 @@ def interaction_top_n(
         for r in range(min_card, min(max_card, exhaustive_max_card) + 1):
             for comb in itertools.combinations(range(P), r):
                 loss(comb)
-    # Always run greedy-forward to surface interacting pairs (cheap, dedup via cache); when P is too
-    # wide to enumerate exhaustively this is the only pass that runs.
+    # Always run greedy-forward to surface interacting pairs (cheap, dedup via cache); when P is too wide to enumerate exhaustively this is the only pass that runs.
     current: tuple[int, ...] = ()
     best = float("inf")
     remaining = set(range(P))
@@ -268,43 +254,35 @@ def interaction_top_n(
 
 
 # ===========================================================================================
-# su_seeded_interactions (lever A4-4): a CHEAP pairwise-SU synergy screen that ranks candidate
-# interaction PAIRS at O(P)+O(K) cost, then runs the interaction objective on ONLY the top-K
-# synergistic pairs - NEVER the O(P^2) TreeSHAP interaction tensor that gates ``interaction_aware``
-# to <= max_interaction_features (no-op on wide proxies).
+# su_seeded_interactions (lever A4-4): a CHEAP pairwise-SU synergy screen that ranks candidate interaction PAIRS at O(P)+O(K) cost, then runs the interaction
+# objective on ONLY the top-K synergistic pairs - NEVER the O(P^2) TreeSHAP interaction tensor that gates ``interaction_aware`` to <= max_interaction_features
+# (no-op on wide proxies).
 #
-# WHY this works where the additive coalition proxy is blind: the additive coalition value
-# ``base + sum_{j in S} phi_j`` folds each pairwise interaction into the two operands' MAIN effects.
-# For a PURE interaction (y = sign(a*b), XOR, ...) each operand's marginal signal is ~0, so the
-# informative pair is invisible to the main-effect SHAP search. A pairwise-SU SYNERGY score
+# WHY this works where the additive coalition proxy is blind: the additive coalition value ``base + sum_{j in S} phi_j`` folds each pairwise interaction into the
+# two operands' MAIN effects. For a PURE interaction (y = sign(a*b), XOR, ...) each operand's marginal signal is ~0, so the informative pair is invisible to the
+# main-effect SHAP search. A pairwise-SU SYNERGY score
 #     synergy(a, b ; y) = SU(joint_bin(a, b) ; y) - max( SU(a ; y), SU(b ; y) )
-# is HIGH exactly for such pairs (the joint bin carries about y far beyond either marginal) and ~0
-# for two strong-but-non-interacting marginals (the joint adds nothing past the better marginal). The
-# screen reuses the SAME discrete-SU primitive (``compute_su_from_classes``) and per-column binning
-# (``_column_marginal``) the cluster-SU kernels run, so there is no new estimator machinery.
+# is HIGH exactly for such pairs (the joint bin carries about y far beyond either marginal) and ~0 for two strong-but-non-interacting marginals (the joint adds
+# nothing past the better marginal). The screen reuses the SAME discrete-SU primitive (``compute_su_from_classes``) and per-column binning (``_column_marginal``)
+# the cluster-SU kernels run, so there is no new estimator machinery.
 #
-# SNR GATE (critical): on data where a real interaction sits BELOW the spurious-pair synergy floor
-# (e.g. hard_synth's ia*ib buried in 200 noise cols) the screen MUST skip it rather than seed noise.
-# We estimate the null synergy floor by a target-shuffle permutation: re-run the joint-vs-y SU on
-# permuted y for a sample of pairs, take a high quantile of that null synergy, and keep only observed
-# pairs whose synergy clears ``null_q + z * null_std`` (and a small absolute floor). When NOTHING
-# clears the gate the path NO-OPs cleanly (no product columns engineered, no candidates merged), so
-# the additive default is never regressed.
+# SNR GATE (critical): on data where a real interaction sits BELOW the spurious-pair synergy floor (e.g. hard_synth's ia*ib buried in 200 noise cols) the screen
+# MUST skip it rather than seed noise. We estimate the null synergy floor by a target-shuffle permutation: re-run the joint-vs-y SU on permuted y for a sample of
+# pairs, take a high quantile of that null synergy, and keep only observed pairs whose synergy clears ``null_q + z * null_std`` (and a small absolute floor). When
+# NOTHING clears the gate the path NO-OPs cleanly (no product columns engineered, no candidates merged), so the additive default is never regressed.
 #
-# bench-attempt-rejected (2026-06-04): the dense O(P^2) TreeSHAP interaction tensor
-# (``compute_interaction_tensor`` + ``interaction_top_n``) is the prior ``interaction_aware`` path;
-# it is gated to phi<=16 because the (n, P, P) tensor is prohibitive on wide proxies. This screen is
-# the cheap replacement - do NOT route su_seeded_interactions through the dense tensor.
+# bench-attempt-rejected (2026-06-04): the dense O(P^2) TreeSHAP interaction tensor (``compute_interaction_tensor`` + ``interaction_top_n``) is the prior
+# ``interaction_aware`` path; it is gated to phi<=16 because the (n, P, P) tensor is prohibitive on wide proxies. This screen is the cheap replacement - do NOT
+# route su_seeded_interactions through the dense tensor.
 # ===========================================================================================
 
 
 def _su_bin(col: np.ndarray, n_bins: int) -> np.ndarray:
     """Quantile-bin a numeric column to dense 0..K-1 int64 bin ids (constant -> all-zero one bin).
 
-    Mirrors the discretiser the cluster-SU path uses for on-the-fly binning, but inlined so the screen
-    has no dependency on the heavier ``categorize_dataset`` plumbing (it only needs a pair of columns
-    at a time). Degenerate columns (<=2 distinct quantile edges) collapse to a single bin so their
-    marginal entropy is 0 and they contribute SU=0.
+    Mirrors the discretiser the cluster-SU path uses for on-the-fly binning, but inlined so the screen has no dependency on the heavier ``categorize_dataset``
+    plumbing (it only needs a pair of columns at a time). Degenerate columns (<=2 distinct quantile edges) collapse to a single bin so their marginal entropy is 0
+    and they contribute SU=0.
     """
     # Intentional float64: shap-package import boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
     col = np.asarray(col, dtype=np.float64)
@@ -368,12 +346,10 @@ def _su_marginals(ids: np.ndarray):
 def _pair_synergy_bins_njit(bins_a: np.ndarray, bins_b: np.ndarray, nb_a: int, nb_b: int, target_cls: np.ndarray, target_freq: np.ndarray, marg_su_a: float, marg_su_b: float):
     """Fused njit twin of ``_joint_marg`` + ``_column_marginal`` + ``compute_su_from_classes`` for one pair.
 
-    The pool-scan loop in ``su_synergy_screen`` calls the Python chain this replaces once per column
-    pair (up to C(max_screen_cols, 2) times per fit) purely to bincount the pair's joint bin ids and
-    score them against an already-``@njit`` SU kernel -- a GIL-bound Python-dispatch loop wrapping an
-    already-compiled kernel, the exact pattern CLAUDE.md's dispatch-loop-fusion rule targets. Builds the
-    Cantor joint id (``bins_a * nb_b + bins_b``) and its bincount-derived probability vector inline, then
-    calls ``compute_su_from_classes`` directly (njit calling njit, no Python round-trip per pair).
+    The pool-scan loop in ``su_synergy_screen`` calls the Python chain this replaces once per column pair (up to C(max_screen_cols, 2) times per fit) purely to
+    bincount the pair's joint bin ids and score them against an already-``@njit`` SU kernel -- a GIL-bound Python-dispatch loop wrapping an already-compiled kernel,
+    the exact pattern CLAUDE.md's dispatch-loop-fusion rule targets. Builds the Cantor joint id (``bins_a * nb_b + bins_b``) and its bincount-derived probability
+    vector inline, then calls ``compute_su_from_classes`` directly (njit calling njit, no Python round-trip per pair).
     """
     n = bins_a.shape[0]
     raw = np.empty(n, dtype=np.int64)
@@ -405,17 +381,15 @@ def _synergy_null_gate(
     snr_abs_floor: float,
 ) -> tuple[float, float, float]:
     """Permutation-null SNR gate for ``su_synergy_screen``; returns ``(gate, null_quantile, null_std)``."""
-    # --- SNR gate: target-shuffle permutation null on the synergy ----------------------------------
-    # Re-score a bounded sample of pairs against shuffled targets so the null reflects the SAME joint
-    # binning + cardinality as the observed pairs (a permutation of y destroys any real dependence but
-    # preserves the spurious synergy a high-cardinality joint can manufacture on finite samples).
+    # --- SNR gate: target-shuffle permutation null on the synergy ---------------------------------- Re-score a bounded sample of pairs against shuffled targets so
+    # the null reflects the SAME joint binning + cardinality as the observed pairs (a permutation of y destroys any real dependence but preserves the spurious synergy
+    # a high-cardinality joint can manufacture on finite samples).
     null_vals: list[float] = []
     if pairs:
         sample_n = min(len(pairs), 40)
         sample_pairs = pairs[:sample_n]
         n = yb.shape[0]
-        # Precompute each sample pair's joint marginals ONCE (they do not depend on the permutation,
-        # only y is shuffled) instead of re-binning per permutation.
+        # Precompute each sample pair's joint marginals ONCE (they do not depend on the permutation, only y is shuffled) instead of re-binning per permutation.
         sample_joint = []
         for _syn, _jsu, col_a, col_b in sample_pairs:
             jcls, jfreq = joint_marg(col_a, col_b)
@@ -427,9 +401,8 @@ def _synergy_null_gate(
             yp_cls, yp_freq = _su_marginals(yb_perm)
             for jcls, jfreq in sample_joint:
                 joint_su_perm = float(compute_su_from_classes(jcls, jfreq, yp_cls, yp_freq))
-                # marginal SU under permutation is ~0 for both operands; the spurious synergy is
-                # dominated by the joint's finite-sample SU vs shuffled y, so use the joint directly
-                # as the null synergy proxy (max(marg) under shuffle is also pure noise).
+                # marginal SU under permutation is ~0 for both operands; the spurious synergy is dominated by the joint's finite-sample SU vs shuffled y, so use the joint
+                # directly as the null synergy proxy (max(marg) under shuffle is also pure noise).
                 null_vals.append(joint_su_perm)
 
     if null_vals:
@@ -463,12 +436,10 @@ def su_synergy_screen(
     Parameters
     ----------
     X : pandas.DataFrame
-        The (proxy / unit) columns to screen. Only the leading ``max_screen_cols`` by ``importance``
-        (or by marginal SU(.;y) when ``importance`` is None) enter the O(K^2) pair scan, so the screen
-        stays O(P) marginal binning + O(min(P, max_screen_cols)^2) cheap discrete-SU pair work.
+        The (proxy / unit) columns to screen. Only the leading ``max_screen_cols`` by ``importance`` (or by marginal SU(.;y) when ``importance`` is None) enter the
+        O(K^2) pair scan, so the screen stays O(P) marginal binning + O(min(P, max_screen_cols)^2) cheap discrete-SU pair work.
     y : array-like
-        Target. Classification / low-cardinality targets are used as-is; continuous targets are
-        quantile-binned to ``n_bins``.
+        Target. Classification / low-cardinality targets are used as-is; continuous targets are quantile-binned to ``n_bins``.
     n_bins : int
         Quantile bins per feature column for the discrete SU estimator.
     top_k : int
@@ -476,11 +447,9 @@ def su_synergy_screen(
     max_screen_cols : int
         Cap on the columns entering the pair scan (bounds the O(P^2) pair count cheaply).
     snr_z, snr_null_quantile, snr_abs_floor, n_permutations :
-        SNR gate. The null synergy distribution is estimated by re-scoring a sample of pairs against
-        ``n_permutations`` independent target shuffles; the gate is
-        ``max(snr_abs_floor, quantile(null, snr_null_quantile) + snr_z * std(null))``. A pair is kept
-        iff its observed synergy clears the gate. Noise-buried interactions (synergy below the floor)
-        are correctly skipped -> the caller NO-OPs.
+        SNR gate. The null synergy distribution is estimated by re-scoring a sample of pairs against ``n_permutations`` independent target shuffles; the gate is
+        ``max(snr_abs_floor, quantile(null, snr_null_quantile) + snr_z * std(null))``. A pair is kept iff its observed synergy clears the gate. Noise-buried
+        interactions (synergy below the floor) are correctly skipped -> the caller NO-OPs.
     importance : np.ndarray | None
         Per-column ranking weight (e.g. mean |phi|) used to pick the ``max_screen_cols`` screen pool.
         ``None`` ranks by marginal SU(col; y).
@@ -490,8 +459,7 @@ def su_synergy_screen(
     Returns
     -------
     kept : list[tuple[float, float, str, str]]
-        ``(synergy, joint_su, col_a, col_b)`` for the surviving pairs, best-synergy first, len <= top_k.
-        EMPTY when nothing clears the gate (the no-op signal).
+        ``(synergy, joint_su, col_a, col_b)`` for the surviving pairs, best-synergy first, len <= top_k. EMPTY when nothing clears the gate (the no-op signal).
     info : dict
         Diagnostics: ``gate`` (the SNR threshold), ``null_quantile``/``null_std``, ``n_screened_cols``,
         ``n_pairs``, ``best_synergy``, ``n_kept``.
@@ -530,11 +498,9 @@ def su_synergy_screen(
     def _joint_marg(col_a, col_b):
         """``(joint_class_ids, joint_freqs)`` for the (a, b) pair WITHOUT a per-pair np.unique.
 
-        The Cantor id ``ids_a * nb_b + ids_b`` already lives in ``[0, nb_a*nb_b)``, so bincounting to
-        that fixed length (``_column_marginal`` with the hint) gives a contiguous probability vector
-        directly; empty joint cells just get freq 0 and are skipped by the SU kernel. This drops the
-        argsort-bound ``np.unique`` that dominated the O(P^2) pair scan (bench: ~4.6s -> ~0.5s of the
-        argsort hotspot at P=120).
+        The Cantor id ``ids_a * nb_b + ids_b`` already lives in ``[0, nb_a*nb_b)``, so bincounting to that fixed length (``_column_marginal`` with the hint) gives a
+        contiguous probability vector directly; empty joint cells just get freq 0 and are skipped by the SU kernel. This drops the argsort-bound ``np.unique`` that
+        dominated the O(P^2) pair scan (bench: ~4.6s -> ~0.5s of the argsort hotspot at P=120).
         """
         from mlframe.feature_selection.shap_proxied_fs._shap_proxy_cluster_su import _column_marginal
 
@@ -587,10 +553,9 @@ def sparse_interaction_candidates(
 
     Engineers one product column ``a * b`` per surviving synergistic pair, fits ONE in-sample model on
     ``[X_proxy | products]`` and computes its (additive) SHAP matrix, then ranks candidate subsets by
-    the additive coalition value over the AUGMENTED column set. Because each product column carries the
-    pair's joint signal as a MAIN effect, the additive search now sees the interaction the original
-    main-effect proxy was blind to - WITHOUT ever materialising the dense O(P^2) interaction tensor
-    (only ``len(kept_pairs)`` extra columns are added).
+    the additive coalition value over the AUGMENTED column set. Because each product column carries the pair's joint signal as a MAIN effect, the additive search
+    now sees the interaction the original main-effect proxy was blind to - WITHOUT ever materialising the dense O(P^2) interaction tensor (only ``len(kept_pairs)``
+    extra columns are added).
 
     Returns ``(candidates, product_to_operands)`` where:
       * ``candidates`` is a list of ``(loss, idx_tuple)`` in AUGMENTED proxy-column index space
@@ -621,9 +586,8 @@ def sparse_interaction_candidates(
         if col_a not in col_to_idx or col_b not in col_to_idx:
             continue
         nm = f"_suprod_{k}__{col_a}__x__{col_b}"
-        # IX2: a single NaN/inf product (overflow on large-magnitude operands, or a NaN operand) poisons
-        # the whole in-sample SHAP fit on the augmented frame. Sanitise to finite values up front so one
-        # bad pair cannot take down the entire sparse-interaction ranking; nan->0, +-inf->float bounds.
+        # IX2: a single NaN/inf product (overflow on large-magnitude operands, or a NaN operand) poisons the whole in-sample SHAP fit on the augmented frame. Sanitise to
+        # finite values up front so one bad pair cannot take down the entire sparse-interaction ranking; nan->0, +-inf->float bounds.
         # Intentional float64: shap-package import boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
         prod = X_proxy[col_a].values.astype(np.float64) * X_proxy[col_b].values.astype(np.float64)
         # Intentional float64: shap-package import boundary: float64 kept, cross-package dtype switch deferred (decision recorded).
@@ -644,15 +608,13 @@ def sparse_interaction_candidates(
 
     P = phi_aug.shape[1]
     max_card_eff = P if max_card is None else min(max_card, P)
-    # Bound the additive search the same way the main optimiser does: brute force at small widths,
-    # greedy-forward otherwise. We only need candidate subsets that INCLUDE the product columns to
-    # surface, so greedy-forward (which adds the highest-marginal product columns first) suffices and
-    # is cheap; brute force is used only when the augmented width is small.
+    # Bound the additive search the same way the main optimiser does: brute force at small widths, greedy-forward otherwise. We only need candidate subsets that
+    # INCLUDE the product columns to surface, so greedy-forward (which adds the highest-marginal product columns first) suffices and is cheap; brute force is used
+    # only when the augmented width is small.
     metric_name = resolve_metric(classification, metric)
     if metric_name == "auc":
-        # the njit brute-force / greedy kernels are logloss/brier only; AUC is not rank-equivalent in
-        # the hot loop. Fall back to logloss for the sparse-interaction RANKING only (the honest
-        # re-validation downstream still uses the user's metric on the operand columns).
+        # the njit brute-force / greedy kernels are logloss/brier only; AUC is not rank-equivalent in the hot loop. Fall back to logloss for the sparse-interaction
+        # RANKING only (the honest re-validation downstream still uses the user's metric on the operand columns).
         metric = None
     if P <= 18:
         cands = brute_force_top_n(

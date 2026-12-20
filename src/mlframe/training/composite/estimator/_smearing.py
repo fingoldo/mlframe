@@ -84,9 +84,8 @@ def smeared_prediction(transform_name: str, model: Any, x_fit: Any, t_fit: np.nd
                        sample_weight: Optional[np.ndarray] = None) -> np.ndarray:
     """Discovery-side twin of the estimator's predict: invert ``t_hat`` with smearing for the curved unary transforms.
 
-    The residual quantiles come from :func:`residual_quantiles`, the same function ``CompositeTargetEstimator.fit`` uses, so the subsample,
-    seed and weighting match the trained composite (the gate used to take the unweighted quantiles over every row, audit 35-F26).
-    Other transforms get the plain inverse.
+    The residual quantiles come from :func:`residual_quantiles`, the same function ``CompositeTargetEstimator.fit`` uses, so the subsample, seed and weighting match
+    the trained composite (the gate used to take the unweighted quantiles over every row, audit 35-F26). Other transforms get the plain inverse.
     """
     q = None
     if transform_name in SMEARED_TRANSFORMS:

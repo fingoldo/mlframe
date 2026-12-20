@@ -1,10 +1,8 @@
 """Unit + biz_value tests for the region-adaptive composite-target prototype.
 
 Covers: quantile region partitioning + predict-time routing parity, per-row
-inverse round-trip, OOF per-region transform selection picking the right shape
-per regime, and a biz_value floor pinning the measured OOS-RMSE win of
-region-adaptive over the single best global transform on a region-dependent
-y-base synthetic.
+inverse round-trip, OOF per-region transform selection picking the right shape per regime, and a biz_value floor pinning the measured OOS-RMSE win of
+region-adaptive over the single best global transform on a region-dependent y-base synthetic.
 """
 
 from __future__ import annotations
@@ -65,8 +63,7 @@ def test_forward_inverse_round_trips_within_region_fit_error():
     spec = fit_region_adaptive(y, base, k=4, random_state=0)
     t = spec.forward(y, base)
     y_rec = spec.inverse(t, base)
-    # Exact round-trip (forward then inverse with the same params is identity-ish
-    # up to the transform's own fit; all chosen transforms are exactly invertible).
+    # Exact round-trip (forward then inverse with the same params is identity-ish up to the transform's own fit; all chosen transforms are exactly invertible).
     assert np.allclose(y_rec, y, atol=1e-6)
 
 
@@ -112,11 +109,8 @@ def test_candidates_are_all_registered():
 def test_biz_val_region_adaptive_beats_global_oos_rmse():
     """Region-adaptive must materially beat the single best global transform.
 
-    Measured 2026-06-11 (n=8000, 5 seeds, k=4): global best
-    (polynomial_residual_deg2) OOS RMSE 0.805 vs region-adaptive 0.425 =
-    47.2% improvement, 5/5 seeds. Floor set well below the measured win to
-    absorb seed noise while still tripping on a real regression (e.g. region
-    routing broken -> ratio collapses toward 1.0).
+    Measured 2026-06-11 (n=8000, 5 seeds, k=4): global best (polynomial_residual_deg2) OOS RMSE 0.805 vs region-adaptive 0.425 = 47.2% improvement, 5/5 seeds. Floor
+    set well below the measured win to absorb seed noise while still tripping on a real regression (e.g. region routing broken -> ratio collapses toward 1.0).
     """
     res = run(n=6000, seeds=4, k=4)
     assert res["region_adaptive_rmse_mean"] < res["global_rmse_mean"], res

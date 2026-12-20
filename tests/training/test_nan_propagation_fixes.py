@@ -1,42 +1,29 @@
 """Wave-21 sensors: NaN-propagation through percentile / argmax / quantile.
 
-Five P0 sites where a NaN-bearing input column silently collapsed downstream
-to a useless constant / wrong-winner pick / silent gate-rejection:
+Five P0 sites where a NaN-bearing input column silently collapsed downstream to a useless constant / wrong-winner pick / silent gate-rejection:
 
-1. ``boruta_shap.py:661`` -- ``np.percentile(shadow_importance, p)`` returned
-   NaN when ANY shadow importance was NaN, then ``X_importance > NaN`` was
-   all-False, silently rejecting EVERY feature from the Boruta gate.
+1. ``boruta_shap.py:661`` -- ``np.percentile(shadow_importance, p)`` returned NaN when ANY shadow importance was NaN, then ``X_importance > NaN`` was all-False,
+   silently rejecting EVERY feature from the Boruta gate.
 
-2. ``discretization.py:edges()`` and inline at ``discretize_array``
-   ``np.percentile(arr, quantiles)`` on a NaN-bearing column made every
-   bin edge NaN; ``np.digitize`` / ``np.searchsorted`` then bucketed
-   every row to bin 0 -- the entire discretised feature collapsed to a
-   constant. The FS pipeline calls this 6000+ times per fit (per the
-   module docstring), so the blast radius is the entire screening
-   stage.
+2. ``discretization.py:edges()`` and inline at ``discretize_array`` ``np.percentile(arr, quantiles)`` on a NaN-bearing column made every bin edge NaN;
+   ``np.digitize`` / ``np.searchsorted`` then bucketed every row to bin 0 -- the entire discretised feature collapsed to a constant. The FS pipeline calls this
+   6000+ times per fit (per the module docstring), so the blast radius is the entire screening stage.
 
-3. ``get_binning_edges()`` (njit twin of #2) same shape inside a
-   ``@njit`` body. Numba doesn't expose ``np.nanpercentile``; fix is
-   an inlined ``arr[~np.isnan(arr)]`` filter that numba supports.
+3. ``get_binning_edges()`` (njit twin of #2) same shape inside a ``@njit`` body. Numba doesn't expose ``np.nanpercentile``; fix is an inlined
+   ``arr[~np.isnan(arr)]`` filter that numba supports.
 
-4. ``_rfecv.py`` two ``np.argmax(cv_mean_perf)`` winner-picker sites
-   would pick a NaN slot when every fold of one candidate N was
-   degenerate (``_helpers.py:337`` produces NaN only when all folds
-   are NaN). Caller then returned a never-evaluated N as ``support_``.
+4. ``_rfecv.py`` two ``np.argmax(cv_mean_perf)`` winner-picker sites would pick a NaN slot when every fold of one candidate N was degenerate
+   (``_helpers.py:337`` produces NaN only when all folds are NaN). Caller then returned a never-evaluated N as ``support_``.
 
 5. ``fe_baselines.py:266`` ``np.argmax(mi_arr)`` for the "best baseline"
    pick: if the batch MI kernel emitted NaN for a degenerate feature,
-   argmax picks the NaN's index -> downstream MI gate sees a bogus
-   score and the feature engineering pipeline emits the wrong "best".
+   argmax picks the NaN's index -> downstream MI gate sees a bogus score and the feature engineering pipeline emits the wrong "best".
 
-6. ``apriori_itemsets.py:44`` ``np.quantile(X_ref[:, j], ...)`` on
-   NaN-bearing columns silently emits all-NaN edges + all-zero bin
-   columns (entire feature collapsed to "always-bin-0").
+6. ``apriori_itemsets.py:44`` ``np.quantile(X_ref[:, j], ...)`` on NaN-bearing columns silently emits all-NaN edges + all-zero bin columns (entire feature
+   collapsed to "always-bin-0").
 
-All six fixes use ``np.nanpercentile`` / ``np.nanquantile`` / a finite
-mask + ``np.argmax(arr[finite_mask])`` and raise / fall back loudly
-when EVERY value is NaN (so the operator sees the degenerate case
-explicitly).
+All six fixes use ``np.nanpercentile`` / ``np.nanquantile`` / a finite mask + ``np.argmax(arr[finite_mask])`` and raise / fall back loudly when EVERY value is
+NaN (so the operator sees the degenerate case explicitly).
 """
 
 from __future__ import annotations
@@ -80,8 +67,7 @@ def test_boruta_shadow_threshold_uses_nanpercentile(caplog):
 
 
 def test_discretization_edges_nan_input_finite_output():
-    """The ``edges()`` helper must produce finite bin_edges even when the
-    input array contains NaN. Pre-fix the entire feature collapsed to bin 0."""
+    """The ``edges()`` helper must produce finite bin_edges even when the input array contains NaN. Pre-fix the entire feature collapsed to bin 0."""
     from mlframe.feature_selection.filters.discretization import edges
 
     arr = np.array([1.0, 2.0, np.nan, 4.0, 5.0, 6.0, 7.0, 8.0])
@@ -95,15 +81,13 @@ def test_discretization_edges_nan_input_finite_output():
 
 
 def test_discretize_array_quantile_path_handles_nan():
-    """The inlined quantile path inside ``discretize_array`` must not
-    collapse a NaN-bearing column to bin 0 across the board."""
+    """The inlined quantile path inside ``discretize_array`` must not collapse a NaN-bearing column to bin 0 across the board."""
     from mlframe.feature_selection.filters.discretization import discretize_array
 
     arr = np.array([1.0, 2.0, np.nan, 4.0, 5.0, 6.0, 7.0, 8.0])
     out = discretize_array(arr, n_bins=4, method="quantile")
-    # Post-fix: finite values get sensibly bucketed across the n_bins;
-    # NaN row still bucketed (to bin 0 or wherever NaN searchsort returns)
-    # but the FINITE rows must span multiple bins.
+    # Post-fix: finite values get sensibly bucketed across the n_bins; NaN row still bucketed (to bin 0 or wherever NaN searchsort returns) but the FINITE rows must
+    # span multiple bins.
     finite_bins = out[~np.isnan(arr)]
     n_distinct = len(set(int(b) for b in finite_bins.tolist()))
     assert n_distinct >= 2, (
@@ -123,12 +107,10 @@ def test_get_binning_edges_njit_nan_filter():
 
 
 def test_get_binning_edges_all_nan_column_returns_degenerate_not_raise():
-    """mrmr_audit_2026-07-20 B-11 (P0): an all-NaN column has zero finite values, so ``np.percentile`` on the
-    empty post-mask array used to raise ValueError. In isolation that propagated correctly, but inside
-    ``_discretize_2d_array_njit``'s ``prange`` loop the exception was silently swallowed (a documented numba
-    limitation), leaving the output column at whatever garbage ``np.empty_like`` happened to contain. The fix
-    makes an all-NaN column deterministically map to bin 0 (correct: zero finite values carries zero
-    information) in BOTH the isolated call and the batch prange path, with no exception and no garbage."""
+    """mrmr_audit_2026-07-20 B-11 (P0): an all-NaN column has zero finite values, so ``np.percentile`` on the empty post-mask array used to raise ValueError. In
+    isolation that propagated correctly, but inside ``_discretize_2d_array_njit``'s ``prange`` loop the exception was silently swallowed (a documented numba
+    limitation), leaving the output column at whatever garbage ``np.empty_like`` happened to contain. The fix makes an all-NaN column deterministically map to bin 0
+    (correct: zero finite values carries zero information) in BOTH the isolated call and the batch prange path, with no exception and no garbage."""
     from mlframe.feature_selection.filters.discretization import get_binning_edges, _discretize_2d_array_njit
 
     all_nan = np.full(200, np.nan, dtype=np.float64)
@@ -203,9 +185,8 @@ def test_fe_baselines_handles_all_nan_mi_arr(monkeypatch):
     assert mi == 0.4
 
     monkeypatch.setattr(shared, "plugin_mi_classif_batch_njit", lambda X, *_a, **_kw: np.full(X.shape[1], np.nan))
-    name, arr, mi = best_trivial_pair(x_a, x_b, y)
-    assert name is None and arr is None
-    assert np.isnan(mi)
+    # All-NaN MI: no baseline exists, so the contract is None (callers treat it as "no baseline beat the gate").
+    assert best_trivial_pair(x_a, x_b, y) is None
 
 
 # ---- Site 6: apriori_itemsets discretiser -------------------------------

@@ -1,11 +1,9 @@
 """biz_value tests for ``LeakageSafeEncoder`` weighted means.
 
 Per CLAUDE.md "Every new ML trick gets a biz_val synthetic test":
-  * Unweighted vs weighted per-category means must differ when y varies within a category and weights tilt
-    toward one regime.
-  * Under recency weighting, the recent rows' category mean dominates the encoded value; under uniform
-    weighting the cross-regime average wins. Same encoder call, two weight schemas, opposite per-category
-    mean.
+  * Unweighted vs weighted per-category means must differ when y varies within a category and weights tilt toward one regime.
+  * Under recency weighting, the recent rows' category mean dominates the encoded value; under uniform weighting the cross-regime average wins. Same encoder call,
+    two weight schemas, opposite per-category mean.
 """
 
 from __future__ import annotations
@@ -18,9 +16,8 @@ warnings.filterwarnings("ignore")
 
 
 def _build_regime_split_dataset(n=500, seed=0):
-    """Two categories ``a`` / ``b`` and two regimes (recent / older). In category ``a``, recent rows have
-    y near 1.0 and older rows have y near 0.0. Weighted-mean for ``a`` under recency weighting should be
-    near 1.0; unweighted mean should be near the cross-regime average (~0.5)."""
+    """Two categories ``a`` / ``b`` and two regimes (recent / older). In category ``a``, recent rows have y near 1.0 and older rows have y near 0.0. Weighted-mean for
+    ``a`` under recency weighting should be near 1.0; unweighted mean should be near the cross-regime average (~0.5)."""
     rng = np.random.default_rng(seed)
     cats = rng.choice(["a", "b"], size=n)
     # Older = first 2/3, recent = last 1/3.
@@ -31,8 +28,7 @@ def _build_regime_split_dataset(n=500, seed=0):
 
 
 def test_biz_val_leakage_safe_encoder_weighted_mean_dominates_recent_regime():
-    """Recency-weighted encoder mean for category ``a`` must shift toward the recent-row y (~1.0); unweighted
-    mean must sit at the cross-regime average (~0.5)."""
+    """Recency-weighted encoder mean for category ``a`` must shift toward the recent-row y (~1.0); unweighted mean must sit at the cross-regime average (~0.5)."""
     from mlframe.training.feature_handling.target_encoders import LeakageSafeEncoder
 
     cats, y, is_recent = _build_regime_split_dataset()

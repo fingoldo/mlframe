@@ -1,6 +1,5 @@
-"""End-to-end: the PZAD ensemble blend knobs (Caruana weights + rank_average flavour) flow from
-TrainingBehaviorConfig through train_mlframe_models_suite into the ensembling phase. Pins the production wiring the
-new fuzz axes (use_caruana_weights_in_ensemble_cfg / ens_rank_average_cfg) depend on."""
+"""End-to-end: the PZAD ensemble blend knobs (Caruana weights + rank_average flavour) flow from TrainingBehaviorConfig through train_mlframe_models_suite into the
+ensembling phase. Pins the production wiring the new fuzz axes (use_caruana_weights_in_ensemble_cfg / ens_rank_average_cfg) depend on."""
 
 from __future__ import annotations
 
@@ -45,11 +44,9 @@ def _run(combo, tmp_path):
 
     df, target_col, _ = build_frame_for_combo(combo)
     fte = SimpleFeaturesAndTargetsExtractor(target_column=target_col, regression=False)
-    # Neither test in this file reads chart output or a diagnostics-registry entry -- only the returned
-    # `trained` model dict's structure/naming. No reporting_config was passed here at all (every default-ON
-    # diagnostic fired, incl. adversarial_validation + the ensemble's own scoring charts), and
-    # OutputConfig.save_charts defaults True. Same fix class already validated on
-    # test_ensemble_auroc_at_least_best_single / test_run_grid_sweep_beats_baseline_auroc.
+    # Neither test in this file reads chart output or a diagnostics-registry entry -- only the returned `trained` model dict's structure/naming. No reporting_config
+    # was passed here at all (every default-ON diagnostic fired, incl. adversarial_validation + the ensemble's own scoring charts), and OutputConfig.save_charts
+    # defaults True. Same fix class already validated on test_ensemble_auroc_at_least_best_single / test_run_grid_sweep_beats_baseline_auroc.
     trained, meta = train_mlframe_models_suite(
         df=df,
         target_name=combo.short_id(),

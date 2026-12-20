@@ -2,34 +2,24 @@
 
 WHY THIS LAYER
 --------------
-Production tabular ML pipelines retrain on growing data. A full screening
-refit per epoch is wasteful when only a small fraction of rows changed.
+Production tabular ML pipelines retrain on growing data. A full screening refit per epoch is wasteful when only a small fraction of rows changed.
 Layer 53 adds an opt-in ``MRMR.partial_fit(X_new, y_new)`` API:
 
 * First call -> equivalent to ``fit(X_new, y_new)`` (initialise).
-* Subsequent calls -> buffer the new batch, optionally roll the window,
-  and recompute the screening only once at least
-  ``partial_fit_min_recompute`` new rows are accumulated.
-* ``partial_fit_decay`` reweights historic rows so the resulting fit is
-  biased toward recency. Implemented atop the existing
-  ``sample_weight`` resample contract; legacy fit() is byte-for-byte
-  unchanged.
+* Subsequent calls -> buffer the new batch, optionally roll the window, and recompute the screening only once at least ``partial_fit_min_recompute`` new rows
+  are accumulated.
+* ``partial_fit_decay`` reweights historic rows so the resulting fit is biased toward recency. Implemented atop the existing ``sample_weight`` resample
+  contract; legacy fit() is byte-for-byte unchanged.
 
 CONTRACTS PINNED
 ----------------
-* C1: ``partial_fit`` on a single batch produces a ``support_`` equivalent
-  to plain ``fit`` on the same batch (decay=0, no buffer history).
-* C2: Subsequent batches expand the buffer and update ``support_`` once
-  the recompute threshold is crossed. Calls below threshold leave
-  ``support_`` carried-over (no spurious refits).
-* C3: ``partial_fit_decay > 0`` biases the fit toward the recent batch
-  on a target-flip scenario: the recent target wins the relevance gate.
-* C4: ``partial_fit_window`` truncates the buffer to the most recent
-  ``window`` rows; the discarded prefix has no further influence.
+* C1: ``partial_fit`` on a single batch produces a ``support_`` equivalent to plain ``fit`` on the same batch (decay=0, no buffer history).
+* C2: Subsequent batches expand the buffer and update ``support_`` once the recompute threshold is crossed. Calls below threshold leave ``support_``
+  carried-over (no spurious refits).
+* C3: ``partial_fit_decay > 0`` biases the fit toward the recent batch on a target-flip scenario: the recent target wins the relevance gate.
+* C4: ``partial_fit_window`` truncates the buffer to the most recent ``window`` rows; the discarded prefix has no further influence.
 * C5: Pickle / clone preserves ``support_`` and the partial-fit buffer.
-* C6: Regression on Layer 41 (cluster_members_), Layer 48
-  (cluster_hierarchy attribute survives), Layer 52 (roster discovery for
-  the sibling module).
+* C6: Regression on Layer 41 (cluster_members_), Layer 48 (cluster_hierarchy attribute survives), Layer 52 (roster discovery for the sibling module).
 
 NEVER xfail. Default-OFF: legacy ``fit()`` unchanged.
 """
@@ -57,9 +47,8 @@ warnings.filterwarnings("ignore")
 def _simple_binary_frame(n: int = 500, seed: int = 0, signal_col: str = "x_signal"):
     """Two informative numeric features + 4 noise columns. Binary y.
 
-    ``signal_col`` selects which of the two signal columns drives y. Used
-    in C3 to flip the target relationship between batches and assert that
-    decay > 0 surfaces the recent driver.
+    ``signal_col`` selects which of the two signal columns drives y. Used in C3 to flip the target relationship between batches and assert that decay > 0 surfaces
+    the recent driver.
     """
     rng = np.random.default_rng(int(seed))
     x_signal = rng.standard_normal(n)
@@ -79,9 +68,8 @@ def _simple_binary_frame(n: int = 500, seed: int = 0, signal_col: str = "x_signa
 
 
 def _fast_mrmr(**overrides):
-    """A minimal MRMR with FE / DCD / stability off so the screening is
-    cheap on tiny tests. Layer 53 partial_fit semantics don't depend on
-    those mechanisms; turning them off keeps the suite under 60s."""
+    """A minimal MRMR with FE / DCD / stability off so the screening is cheap on tiny tests. Layer 53 partial_fit semantics don't depend on those mechanisms; turning
+    them off keeps the suite under 60s."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     defaults = dict(
@@ -270,10 +258,8 @@ class TestLayer53_C3_DecayBiasesRecent:
         """C3: with decay=1.0, historical rows are weighted to the floor;
         the resulting fit's relevance is dominated by the newest batch.
 
-        We construct a flip: batch1's target is driven by ``x_signal``;
-        batch2 is driven by ``x_other`` (orthogonal feature). With
-        decay=1.0 the fit should rank ``x_other`` ahead of ``x_signal``
-        in the support_, mirroring the recent driver.
+        We construct a flip: batch1's target is driven by ``x_signal``; batch2 is driven by ``x_other`` (orthogonal feature). With decay=1.0 the fit should rank
+        ``x_other`` ahead of ``x_signal`` in the support_, mirroring the recent driver.
         """
         m = _fast_mrmr(
             partial_fit_decay=1.0,
@@ -289,8 +275,7 @@ class TestLayer53_C3_DecayBiasesRecent:
         assert "x_other" in selected, f"With decay=1.0 + recent batch driven by x_other, selected={selected!r} must include x_other."
 
     def test_decay_zero_keeps_both_drivers_equal(self):
-        """C3 sentry: decay=0 keeps the historic buffer at equal weight,
-        so both drivers (from batch1 and batch2) appear in support_."""
+        """C3 sentry: decay=0 keeps the historic buffer at equal weight, so both drivers (from batch1 and batch2) appear in support_."""
         m = _fast_mrmr(
             partial_fit_decay=0.0,
             partial_fit_min_recompute=50,
@@ -301,9 +286,8 @@ class TestLayer53_C3_DecayBiasesRecent:
         m.partial_fit(X2, y2)
         feature_names = list(m.feature_names_in_)
         selected = set(feature_names[i] for i in m.support_)
-        # No-decay: both batches contribute equally; at least one of the
-        # two signals should be present (both are weak alone after the
-        # 50/50 mix, but neither is excluded by construction).
+        # No-decay: both batches contribute equally; at least one of the two signals should be present (both are weak alone after the 50/50 mix, but neither is excluded
+        # by construction).
         assert selected & {"x_signal", "x_other"}, f"decay=0 should keep at least one of the two drivers in support_; got {selected!r}"
 
 
@@ -328,8 +312,7 @@ class TestLayer53_C4_RollingWindow:
         X2, y2 = _simple_binary_frame(n=100, seed=61)
         m.partial_fit(X2, y2)
         assert len(m._partial_fit_X_buffer_) == 150
-        # The newest batch (100 rows) is preserved intact; 50 from the
-        # historic batch survive.
+        # The newest batch (100 rows) is preserved intact; 50 from the historic batch survive.
         batch_sizes = m._partial_fit_batch_sizes_
         assert batch_sizes[-1] == 100, f"Newest batch must be preserved intact; batch_sizes={batch_sizes!r}"
         assert sum(batch_sizes) == 150
@@ -386,8 +369,7 @@ class TestLayer53_C5_PicklePreserves:
         assert m2._partial_fit_n_seen_ == 300
 
     def test_clone_drops_fitted_state_but_keeps_partial_fit_params(self):
-        """sklearn clone() copies params only; partial_fit state is fitted
-        and must NOT propagate to the clone."""
+        """sklearn clone() copies params only; partial_fit state is fitted and must NOT propagate to the clone."""
         m = _fast_mrmr(
             partial_fit_decay=0.5,
             partial_fit_min_recompute=42,
@@ -418,8 +400,7 @@ class TestLayer53_C6_Regressions:
         assert hasattr(mod, "partial_fit")
 
     def test_layer41_cluster_members_attr_still_set_on_classic_fit(self):
-        """Layer 41 regression: plain fit() still sets cluster_members_
-        attribute regardless of Layer 53 additions."""
+        """Layer 41 regression: plain fit() still sets cluster_members_ attribute regardless of Layer 53 additions."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _simple_binary_frame(n=300, seed=100)
@@ -428,8 +409,7 @@ class TestLayer53_C6_Regressions:
         assert m.cluster_members_ is None
 
     def test_layer48_hierarchy_attribute_compatibility(self):
-        """Layer 48 regression: cluster_hierarchy module still imports
-        cleanly and offers build_cluster_hierarchy."""
+        """Layer 48 regression: cluster_hierarchy module still imports cleanly and offers build_cluster_hierarchy."""
         from mlframe.feature_selection.filters._cluster_hierarchy import (
             build_cluster_hierarchy,
         )
@@ -439,17 +419,14 @@ class TestLayer53_C6_Regressions:
         assert h == {}
 
     def test_layer52_roster_discovery_sibling_module(self):
-        """Layer 52-style roster: Layer 53's sibling module is discoverable
-        via importlib (analogous to the L52 roster sweep)."""
+        """Layer 52-style roster: Layer 53's sibling module is discoverable via importlib (analogous to the L52 roster sweep)."""
         mod = importlib.import_module("mlframe.feature_selection.filters._mrmr_partial_fit")
         # Must expose the public function name.
         assert callable(getattr(mod, "partial_fit", None))
 
     def test_legacy_fit_byte_identical_when_partial_fit_not_called(self):
-        """Default-OFF guarantee: a plain MRMR.fit on a fresh instance
-        yields the same support_ regardless of whether Layer 53 ctor
-        knobs were touched. Two equivalent constructors should produce
-        the same support."""
+        """Default-OFF guarantee: a plain MRMR.fit on a fresh instance yields the same support_ regardless of whether Layer 53 ctor knobs were touched. Two equivalent
+        constructors should produce the same support."""
         X, y = _simple_binary_frame(n=400, seed=120)
         m1 = _fast_mrmr().fit(X, y)
         m2 = _fast_mrmr(

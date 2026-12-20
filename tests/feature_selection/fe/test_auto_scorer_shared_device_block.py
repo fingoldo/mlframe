@@ -42,3 +42,37 @@ def test_tail_dependence_from_a_device_block_equals_the_host_value(monkeypatch):
     np.testing.assert_array_equal(tail_dependence_columns(None, y, device_block=dev), want)  # host kernel on a block fetched from the device
     monkeypatch.setattr(tail_gpu, "use_device", lambda n_rows, **_: True)
     np.testing.assert_array_equal(tail_dependence_columns(None, y, device_block=dev), want)  # device kernel reading the block in place
+
+
+def test_gathered_block_equals_the_per_column_take_over_several_groups(monkeypatch):
+    """The resample cut of 150 stored columns (three gather groups, the last partial) equals taking each column on its own."""
+    import cupy as cp
+
+    from mlframe.feature_selection.filters import _fe_frame_device_store as store
+    from mlframe.feature_selection.filters import _orth_auto_scorer_fe as A
+
+    rng = np.random.default_rng(0)
+    cols = [cp.asarray(rng.standard_normal(3000).astype(np.float32)) for _ in range(150)]
+    monkeypatch.setattr(store, "frame_columns", lambda columns, dt, tags, lookup_only=False: cols)
+    monkeypatch.setattr(A, "_device_block_wanted", lambda n: True)
+    idx = rng.integers(0, 3000, 500)
+    got = A._gathered_device_block([None] * 150, [object()] * 150, idx)
+    assert got is not None and tuple(got.shape) == (150, 500)
+    want = np.stack([cp.asnumpy(c)[idx] for c in cols])
+    np.testing.assert_array_equal(cp.asnumpy(got), want)
+
+
+def test_gather_rows_helper_matches_per_column_indexing_with_and_without_out():
+    """``gather_rows`` over 130 columns (three groups) equals indexing each column, into its own array and into a given one."""
+    import cupy as cp
+
+    from mlframe.feature_selection.filters._device_blocks import gather_rows
+
+    rng = np.random.default_rng(1)
+    cols = [cp.asarray(rng.standard_normal(900).astype(np.float32)) for _ in range(130)]
+    idx = rng.integers(0, 900, 200)
+    want = np.stack([cp.asnumpy(c)[idx] for c in cols])
+    np.testing.assert_array_equal(cp.asnumpy(gather_rows(cp, cols, cp.asarray(idx))), want)
+    out = cp.zeros((130, 200), dtype=cp.float32)
+    assert gather_rows(cp, cols, cp.asarray(idx), out) is out
+    np.testing.assert_array_equal(cp.asnumpy(out), want)

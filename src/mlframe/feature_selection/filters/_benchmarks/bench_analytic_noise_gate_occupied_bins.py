@@ -1,11 +1,9 @@
 """Bench: per-column occupied-bin count in ``analytic_batch_noise_gate``.
 
 OLD: ``np.unique(disc_2d[:, k]).size`` per column -> O(K * n log n) sort just to
-count distinct occupied bin codes. NEW: one njit pass over the (n, K) matrix
-counting occupied bins per column via a per-column presence array -> O(n * K).
+count distinct occupied bin codes. NEW: one njit pass over the (n, K) matrix counting occupied bins per column via a per-column presence array -> O(n * K).
 
-Realistic shape from ``test_analytic_mi_null.py`` (n=80k, K=30, low-card codes)
-and the FE-pair dispatch (analytic gate engages at n >= 50k). Best-of-N, numba
+Realistic shape from ``test_analytic_mi_null.py`` (n=80k, K=30, low-card codes) and the FE-pair dispatch (analytic gate engages at n >= 50k). Best-of-N, numba
 warmed. Identity: occupied-bin counts are exact == (same chi2 df, same gate).
 
 Run:

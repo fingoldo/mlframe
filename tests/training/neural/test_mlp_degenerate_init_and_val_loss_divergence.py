@@ -40,8 +40,7 @@ class TestDegenerateInitProbe:
         from mlframe.training.neural.flat import generate_mlp
 
         caplog.set_level(logging.WARNING, logger="mlframe.training.neural.flat")
-        # Force zeros initialisation. The probe inspects the just-built
-        # nn.Linear modules; with zero weights every layer has std 0.
+        # Force zeros initialisation. The probe inspects the just-built nn.Linear modules; with zero weights every layer has std 0.
         generate_mlp(
             num_features=10,
             num_classes=1,
@@ -102,8 +101,7 @@ class TestValLossDivergenceCallback:
     """Groups tests covering val loss divergence callback."""
     def test_callback_class_exists_and_warns(self, caplog) -> None:
         """Smoke: the callback class is importable and warns at high
-        divergence factors. End-to-end Lightning integration is covered
-        by the suite's neural test harness."""
+        divergence factors. End-to-end Lightning integration is covered by the suite's neural test harness."""
         pytest.importorskip("torch")
         pytest.importorskip("lightning")
         from mlframe.training.neural.base import ValLossDivergenceCallback
@@ -173,16 +171,14 @@ class TestValLossDivergenceCallback:
 
 class TestMRMRIdentityCacheCompositeAware:
     """#7 was already fixed via ``mrmr_identity_cache_include_y=True``.
-    Lock-in test: the default is True, so composite vs raw target on the
-    same X get separate cache slots."""
+    Lock-in test: the default is True, so composite vs raw target on the same X get separate cache slots."""
 
     def test_mrmr_identity_cache_include_y_default_is_true(self) -> None:
         """Mrmr identity cache include y default is true."""
         from mlframe.feature_selection.filters.mrmr import MRMR
         import inspect
 
-        # ``mrmr_identity_cache_include_y`` is a constructor kwarg with
-        # default ``True``; introspect the signature to assert.
+        # ``mrmr_identity_cache_include_y`` is a constructor kwarg with default ``True``; introspect the signature to assert.
         sig = inspect.signature(MRMR.__init__)
         assert "mrmr_identity_cache_include_y" in sig.parameters
         param = sig.parameters["mrmr_identity_cache_include_y"]
@@ -195,9 +191,8 @@ class TestMRMRIdentityCacheCompositeAware:
 
 class TestSaveSizePrecheckThreshold:
     """#4: ``auto_lean_pre_check_mb`` default lowered 100 -> 50 MB so the
-    pre-check fires for MLP-on-4M-row payloads BEFORE the fat dump
-    (which would land at ~120 MB on disk past the post-save sensor's
-    50 MB threshold). Sensor and pre-check thresholds now agree."""
+    pre-check fires for MLP-on-4M-row payloads BEFORE the fat dump (which would land at ~120 MB on disk past the post-save sensor's 50 MB threshold). Sensor and
+    pre-check thresholds now agree."""
 
     def test_default_threshold_is_50_mb(self) -> None:
         """Default threshold is 50 mb."""
@@ -220,24 +215,15 @@ class TestOutsideTrainYEnvelopeSensorBranch:
         """Branch fires when y train stats supplied."""
         from mlframe.training.reporting import _reporting
 
-        # report_regression_model_perf was carved out of _reporting.py into
-        # sibling _reporting_regression.py during the 1k-LOC monolith split;
-        # the logger.warning fires on the sibling's logger now.
+        # report_regression_model_perf was carved out of _reporting.py into sibling _reporting_regression.py during the 1k-LOC monolith split; the logger.warning fires on
+        # the sibling's logger now.
         caplog.set_level(logging.WARNING, logger="mlframe.training.reporting._reporting_regression")
-        # Disable the prediction-envelope-clip that runs BEFORE the
-        # regression-collapse-sensor. Without this, preds[0]=14000 gets
-        # clipped to (y_train_max + 3*std) = 13100 inside
-        # ``clip_predictions_to_train_envelope``, and the collapse-sensor's
-        # ``_above_hi = (pred_max - y_train_max) / y_train_std`` lands at
-        # exactly 3.0 -- below the ``> 3.0`` trip threshold. The test's
-        # premise is the sensor fires on the unclipped pred, so silence
-        # the clip via its documented kill-switch env var.
+        # Disable the prediction-envelope-clip that runs BEFORE the regression-collapse-sensor. Without this, preds[0]=14000 gets clipped to (y_train_max + 3*std) = 13100
+        # inside ``clip_predictions_to_train_envelope``, and the collapse-sensor's ``_above_hi = (pred_max - y_train_max) / y_train_std`` lands at exactly 3.0 -- below
+        # the ``> 3.0`` trip threshold. The test's premise is the sensor fires on the unclipped pred, so silence the clip via its documented kill-switch env var.
         monkeypatch.setenv("MLFRAME_DISABLE_PREDICTION_ENVELOPE_CLIP", "1")
-        # Test rows: in-batch target std=100, mean=11500. Preds: also
-        # mean~11500, std~50 (no in-batch collapse signal). BUT preds
-        # range goes to 14000 while y_train_max=12500 with y_train_std=200.
-        # delta = (14000 - 12500) / 200 = 7.5 sigma -- trips the new
-        # train-envelope branch.
+        # Test rows: in-batch target std=100, mean=11500. Preds: also mean~11500, std~50 (no in-batch collapse signal). BUT preds range goes to 14000 while
+        # y_train_max=12500 with y_train_std=200. delta = (14000 - 12500) / 200 = 7.5 sigma -- trips the new train-envelope branch.
         rng_t = np.random.default_rng(0)
         rng_p = np.random.default_rng(1)
         targets = 11500 + rng_t.normal(0, 100, 1000)
@@ -265,13 +251,11 @@ class TestOutsideTrainYEnvelopeSensorBranch:
         )
 
     def test_no_warn_when_train_stats_not_supplied(self, caplog) -> None:
-        """Backward compat: callers that don't pass y_train stats see
-        the same behaviour as pre-fix (only in-batch checks fire)."""
+        """Backward compat: callers that don't pass y_train stats see the same behaviour as pre-fix (only in-batch checks fire)."""
         from mlframe.training.reporting import _reporting
 
-        # report_regression_model_perf was carved out of _reporting.py into
-        # sibling _reporting_regression.py during the 1k-LOC monolith split;
-        # the logger.warning fires on the sibling's logger now.
+        # report_regression_model_perf was carved out of _reporting.py into sibling _reporting_regression.py during the 1k-LOC monolith split; the logger.warning fires on
+        # the sibling's logger now.
         caplog.set_level(logging.WARNING, logger="mlframe.training.reporting._reporting_regression")
         rng_t = np.random.default_rng(0)
         rng_p = np.random.default_rng(1)

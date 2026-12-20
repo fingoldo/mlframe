@@ -61,9 +61,8 @@ def render_queue_scope(queue: Optional[ReportRenderQueue]) -> Iterator[Optional[
 def resolve_async_render(setting: Any, *, save_charts: bool, data_dir: Optional[str]) -> bool:
     """Whether a suite should render in the background.
 
-    ``True`` / ``False`` are taken literally (``True`` still needs charts to be saved, since with nothing written there is nothing
-    to defer). ``"auto"`` turns it on when charts are saved under a data_dir and the machine has at least
-    ``AUTO_MIN_PHYSICAL_CORES`` physical cores.
+    ``True`` / ``False`` are taken literally (``True`` still needs charts to be saved, since with nothing written there is nothing to defer). ``"auto"`` turns it on
+    when charts are saved under a data_dir and the machine has at least ``AUTO_MIN_PHYSICAL_CORES`` physical cores.
     """
     if setting is False or setting is None:
         return False

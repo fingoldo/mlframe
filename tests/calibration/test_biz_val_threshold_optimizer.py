@@ -1,9 +1,8 @@
 """biz_value test for ``calibration.optimize_decision_threshold`` / ``apply_decision_threshold``.
 
-The win: on an imbalanced binary classification problem, the naive 0.5 decision threshold under-predicts the
-rare positive class (a well-calibrated model's probabilities for true positives can legitimately stay below
-0.5 when positives are rare), giving poor F1. Sweeping the threshold on a validation fold and picking the
-F1-maximizing cutoff should measurably improve F1 over the naive default.
+The win: on an imbalanced binary classification problem, the naive 0.5 decision threshold under-predicts the rare positive class (a well-calibrated model's
+probabilities for true positives can legitimately stay below 0.5 when positives are rare), giving poor F1. Sweeping the threshold on a validation fold and
+picking the F1-maximizing cutoff should measurably improve F1 over the naive default.
 """
 
 from __future__ import annotations
@@ -59,9 +58,8 @@ def test_optimize_decision_threshold_sweep_shape():
 
 
 def test_biz_val_optimize_decision_threshold_per_segment_beats_global_on_heterogeneous_cohorts():
-    """Two cohorts with genuinely different optimal cutoffs: a single global threshold is a compromise
-    that is suboptimal for both, while a per-segment threshold (opt-in via ``groups=``) fits each cohort's
-    own operating point."""
+    """Two cohorts with genuinely different optimal cutoffs: a single global threshold is a compromise that is suboptimal for both, while a per-segment threshold
+    (opt-in via ``groups=``) fits each cohort's own operating point."""
     rng = np.random.default_rng(0)
 
     # Cohort A: well separated scores, F1-optimal cutoff sits near 0.5.
@@ -118,12 +116,10 @@ def test_biz_val_optimize_decision_threshold_cv_report_flags_unstable_threshold(
     stable_result = optimize_decision_threshold(y_stable, proba_stable, metric_fn=f1_score, cv=5, cv_seed=0)
     stable_report = stable_result["cv_report"]
 
-    # A genuinely unstable operating point: few positives, weak separation, small sample -- so the metric's
-    # maximum really does move from fold to fold. The previous fixture was a 4000-row bimodal mixture, which
-    # WAS flagged unstable only because each fold's threshold was being fitted on the fold's TEST index (n/k
-    # rows at k=5) instead of its train index, inflating the spread about twofold. With the spread measured on
-    # the n - n/k rows the caller's own fit uses, that mixture is stable to four decimals -- every fold picks
-    # 0.683 -- and asserting instability there would be asserting the old measurement bug.
+    # A genuinely unstable operating point: few positives, weak separation, small sample -- so the metric's maximum really does move from fold to fold. The previous
+    # fixture was a 4000-row bimodal mixture, which WAS flagged unstable only because each fold's threshold was being fitted on the fold's TEST index (n/k rows at
+    # k=5) instead of its train index, inflating the spread about twofold. With the spread measured on the n - n/k rows the caller's own fit uses, that mixture is
+    # stable to four decimals -- every fold picks 0.683 -- and asserting instability there would be asserting the old measurement bug.
     rng2 = np.random.default_rng(3)
     n_unstable = 300
     n_pos = int(n_unstable * 0.10)
@@ -144,9 +140,8 @@ def test_biz_val_optimize_decision_threshold_cv_report_flags_unstable_threshold(
 
 
 def test_threshold_stability_report_cv_nonnegative_with_negative_threshold_range():
-    """CALIBRATION-10: coefficient_of_variation = std/mean must not sign-flip negative when a caller
-    supplies a threshold_range spanning negative values (mean < 0) -- a negative ratio would trivially
-    pass the is_stable <= threshold check regardless of the true relative spread."""
+    """CALIBRATION-10: coefficient_of_variation = std/mean must not sign-flip negative when a caller supplies a threshold_range spanning negative values (mean < 0) --
+    a negative ratio would trivially pass the is_stable <= threshold check regardless of the true relative spread."""
     rng = np.random.default_rng(3)
     n_pos, n_neg = 200, 200
     y_true = np.concatenate([np.ones(n_pos), np.zeros(n_neg)])

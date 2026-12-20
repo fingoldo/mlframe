@@ -2,9 +2,8 @@
 
 Run: ``python -m mlframe.training.composite._benchmarks.bench_rerank_backends [n_jobs] [sample_n]``
 
-Processes are the default for a parallel rerank because the threaded one took a production kernel down three times out
-of three with a heap corruption. This prices that choice: worker start-up and the memory-mapped hand-off of the screen
-matrix against the per-spec LightGBM fits they wrap.
+Processes are the default for a parallel rerank because the threaded one took a production kernel down three times out of three with a heap corruption. This
+prices that choice: worker start-up and the memory-mapped hand-off of the screen matrix against the per-spec LightGBM fits they wrap.
 
 Verdict (4 physical cores, sample_n=20000, 12 specs x 1 family): serial 32.4 s, threads 20.1 s (with LightGBM's native
 calls serialised, see ``mlframe._lightgbm_thread_safety``), processes 27.6 s on the first fit -- worker start-up and imports
@@ -18,6 +17,7 @@ from __future__ import annotations
 
 import sys
 import time
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -43,7 +43,7 @@ def _run(df: pd.DataFrame, n_jobs: int, backend: str, sample_n: int) -> float:
         mi_nbins=8, mi_estimator="bin", top_k_after_mi=12, eps_mi_gain=-1.0, random_state=11, discovery_n_jobs=1,
         mi_gain_bootstrap_n=0, base_candidates=["base1", "base2"], screening="tiny_model", tiny_screening_models="single_lgbm",
         tiny_model_sample_n=sample_n, tiny_model_n_estimators=60, tiny_model_cv_folds=3, tiny_model_n_seed_repeats=1,
-        deterministic_screening_models=True, require_beats_raw_baseline=False, tiny_rerank_n_jobs=n_jobs, tiny_rerank_backend=backend,
+        deterministic_screening_models=True, require_beats_raw_baseline=False, tiny_rerank_n_jobs=n_jobs, tiny_rerank_backend=cast(Any, backend),
     )
     features = [c for c in df.columns if c != "y"]
     t0 = time.perf_counter()

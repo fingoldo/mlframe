@@ -1,8 +1,7 @@
 """The raw-matplotlib charts saved with different conventions than the FigureSpec renderer.
 
-SHAP and confusion-matrix images sit beside renderer output in one report. The renderer saves with
-``bbox_inches="tight", pad_inches=0.15`` and honours ``FigureSpec.dpi`` so ``ReportingConfig.plot_dpi``
-sets one pixel density for the run; the Path-B saver cropped with no pad and ignored the DPI entirely, so
+SHAP and confusion-matrix images sit beside renderer output in one report. The renderer saves with ``bbox_inches="tight", pad_inches=0.15`` and honours
+``FigureSpec.dpi`` so ``ReportingConfig.plot_dpi`` sets one pixel density for the run; the Path-B saver cropped with no pad and ignored the DPI entirely, so
 those images were cropped tighter and rendered at a different text weight than every neighbouring chart.
 """
 
@@ -30,9 +29,8 @@ def _figure() -> Figure:
 def test_the_path_b_pad_matches_the_renderer(tmp_path: Path):
     """One number, one definition: what the renderer actually passes to savefig is the reference.
 
-    Read off the call rather than out of the source text: a source-text assertion passes for an
-    implementation that computes the right-looking literal and then saves with something else, and breaks on
-    a harmless reformat.
+    Read off the call rather than out of the source text: a source-text assertion passes for an implementation that computes the right-looking literal and then
+    saves with something else, and breaks on a harmless reformat.
     """
     from mlframe.reporting.renderers.matplotlib import MatplotlibRenderer
 

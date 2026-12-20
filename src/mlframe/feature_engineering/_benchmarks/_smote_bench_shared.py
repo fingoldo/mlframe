@@ -1,7 +1,6 @@
 """Shared timing/verification helpers for the ``bench_*_smote_synthesize_vectorized.py`` bench family:
-small utilities independently duplicated across those scripts, consolidated here so a fix can't
-silently drift out of sync across copies. Each benchmark script stays independently runnable from
-this same ``_benchmarks/`` directory -- only the literal duplicated bodies move here.
+small utilities independently duplicated across those scripts, consolidated here so a fix can't silently drift out of sync across copies. Each benchmark script
+stays independently runnable from this same ``_benchmarks/`` directory -- only the literal duplicated bodies move here.
 """
 from __future__ import annotations
 
@@ -23,8 +22,7 @@ def _best(fn: Callable, *a, n: int = 15) -> float:
 
 
 def smote_bit_identity_and_speed_main(old: Callable, new: Callable) -> None:
-    """Shared ``main()`` for a SMOTE-family old-vs-new vectorization bench: verify bit-identity on
-    one seed, then report the best-of-15 timing speedup."""
+    """Shared ``main()`` for a SMOTE-family old-vs-new vectorization bench: verify bit-identity on one seed, then report the best-of-15 timing speedup."""
     rng = np.random.default_rng(0)
     X = rng.standard_normal((500, 30)).astype(np.float32)
     a = old(X, 5000, 5, 1)

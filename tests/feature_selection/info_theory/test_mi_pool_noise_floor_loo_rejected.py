@@ -1,20 +1,14 @@
 """Regression guard for backlog #2 / frontier-idea-3 (leave-candidate-out / trimmed MI noise floor) -- BENCH-REJECTED.
 
-The hypothesis was that the MRMR FE candidate-pool noise floor
-``median(pool) + 3.5 * 1.4826 * MAD(pool)`` self-gates a LONE strong signal
-(the signal pooled into med/MAD lifts the floor above itself), fixable by
-computing med/MAD leave-candidate-out or upper-trimmed. A 300k-draw Monte
-Carlo falsified it: median/MAD is already robust to a single outlier, so the
-miss is rare (~10% of signal pools, driven by WIDE NOISE, not self-pooling),
-and removing the top/held-out value REGRESSES the all-noise case by lowering
-the median while barely moving MAD -- dropping the floor below the remaining
-noise band and admitting noise (all-noise leak ~2-3x worse).
+The hypothesis was that the MRMR FE candidate-pool noise floor ``median(pool) + 3.5 * 1.4826 * MAD(pool)`` self-gates a LONE strong signal (the signal pooled
+into med/MAD lifts the floor above itself), fixable by computing med/MAD leave-candidate-out or upper-trimmed. A 300k-draw Monte Carlo falsified it: median/MAD
+is already robust to a single outlier, so the miss is rare (~10% of signal pools, driven by WIDE NOISE, not self-pooling), and removing the top/held-out value
+REGRESSES the all-noise case by lowering the median while barely moving MAD -- dropping the floor below the remaining noise band and admitting noise (all-noise
+leak ~2-3x worse).
 
 These tests pin the two load-bearing facts so the lever is not re-shipped:
-1. The pooled median+MAD floor is k=1-robust: a lone outlier does NOT lift the
-   floor above itself in the realistic tight-noise regime.
-2. Upper-trimming the pool (the proposed "fix") LOWERS the all-noise floor and
-   leaks noise -- i.e. it would fail the all-noise ship gate.
+1. The pooled median+MAD floor is k=1-robust: a lone outlier does NOT lift the floor above itself in the realistic tight-noise regime.
+2. Upper-trimming the pool (the proposed "fix") LOWERS the all-noise floor and leaks noise -- i.e. it would fail the all-noise ship gate.
 """
 
 from __future__ import annotations
@@ -48,18 +42,15 @@ def test_pooled_floor_is_k1_robust_admits_lone_signal_tight_noise():
     sig = 0.040
     pool = np.concatenate([[sig], noise])
     floor = _classic_floor(pool)
-    # The lone signal is ADMITTED -- median/MAD does NOT self-gate it. The
-    # backlog premise ("lone signal drags up med+MAD and rejects itself") does
-    # not hold in the realistic regime.
+    # The lone signal is ADMITTED -- median/MAD does NOT self-gate it. The backlog premise ("lone signal drags up med+MAD and rejects itself") does not hold in the
+    # realistic regime.
     assert sig >= floor, f"pooled floor {floor:.5f} wrongly rejected lone signal {sig}"
 
 
 def test_upper_trim_leaks_noise_on_at_least_one_all_noise_pool():
-    # The per-pool effect of trimming is seed-dependent (on a right-skewed draw
-    # removing the top value can even RAISE the floor), so we do NOT assert a
-    # single pool. Instead we confirm the failure mode EXISTS: there is an
-    # all-noise pool the classic floor rejects entirely but the trimmed "fix"
-    # leaks. Its existence is why the lever fails the all-noise ship gate.
+    # The per-pool effect of trimming is seed-dependent (on a right-skewed draw removing the top value can even RAISE the floor), so we do NOT assert a single pool.
+    # Instead we confirm the failure mode EXISTS: there is an all-noise pool the classic floor rejects entirely but the trimmed "fix" leaks. Its existence is why the
+    # lever fails the all-noise ship gate.
     """Upper trim leaks noise on at least one all noise pool."""
     rng = np.random.default_rng(7)
     found = False
@@ -75,8 +66,7 @@ def test_upper_trim_leaks_noise_on_at_least_one_all_noise_pool():
 
 
 def test_monte_carlo_trim_regresses_all_noise_leak():
-    # Aggregate evidence (small, deterministic): across many all-noise pools the
-    # upper-trimmed floor admits strictly MORE noise pools than the classic floor.
+    # Aggregate evidence (small, deterministic): across many all-noise pools the upper-trimmed floor admits strictly MORE noise pools than the classic floor.
     """Monte carlo trim regresses all noise leak."""
     rng = np.random.default_rng(7)
     classic_leaks = 0
@@ -90,6 +80,5 @@ def test_monte_carlo_trim_regresses_all_noise_leak():
             classic_leaks += 1
         if (noise >= _upper_trimmed_floor(noise)).any():
             trim_leaks += 1
-    # The trimmed "fix" admits noise on materially more all-noise pools -- the
-    # bench-rejection reason. (~2-3x in the 300k run; require a clear margin here.)
+    # The trimmed "fix" admits noise on materially more all-noise pools -- the bench-rejection reason. (~2-3x in the 300k run; require a clear margin here.)
     assert trim_leaks > classic_leaks * 1.5, f"trim leak {trim_leaks} not materially worse than classic {classic_leaks}"

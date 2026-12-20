@@ -1,10 +1,9 @@
 """Unit coverage for ``_param_accuracy_warnings.warn_accuracy_suboptimal_params`` (mrmr_audit_2026-07-20
 test_coverage.md #2 / edge_cases.md #5-8, and the B-22-adjacent P2 fix for the one-shot latch bug).
 
-Prior to the fix, ``_accuracy_caveats_warned_`` was a bare boolean latch set unconditionally on the
-FIRST call regardless of whether any caveat actually fired -- so ``estimator.fit()`` (clean config, no
-warning) followed by ``estimator.set_params(bad_value); estimator.fit()`` (now genuinely bad) never
-warned on the second fit, because the latch was already tripped by the first, warning-free call.
+Prior to the fix, ``_accuracy_caveats_warned_`` was a bare boolean latch set unconditionally on the FIRST call regardless of whether any caveat actually fired
+-- so ``estimator.fit()`` (clean config, no warning) followed by ``estimator.set_params(bad_value); estimator.fit()`` (now genuinely bad) never warned on the
+second fit, because the latch was already tripped by the first, warning-free call.
 """
 
 from __future__ import annotations
@@ -86,9 +85,8 @@ class TestWarnAccuracySuboptimalParams:
         assert not nbins_caveat.is_bad(10)
 
     def test_fires_at_most_once_per_distinct_param_snapshot(self):
-        """Calling twice with the SAME bad config warns only once (the latch); calling again after
-        restoring the good value, then setting a DIFFERENT bad value, warns again -- the latch is keyed
-        on the parameter snapshot, not a one-shot-forever flag."""
+        """Calling twice with the SAME bad config warns only once (the latch); calling again after restoring the good value, then setting a DIFFERENT bad value, warns
+        again -- the latch is keyed on the parameter snapshot, not a one-shot-forever flag."""
         caveat = ACCURACY_SUBOPTIMAL[0]
         bad_val = False if "enable" in caveat.attr else 0
         est = _clean_estimator(**{caveat.attr: bad_val})
@@ -105,9 +103,8 @@ class TestWarnAccuracySuboptimalParams:
         assert not w2, "identical repeated config must not re-warn"
 
     def test_regression_refit_after_setting_a_new_bad_value_warns_again(self):
-        """B-22-adjacent regression: fit clean (no warning) -> set_params to a bad value -> fit again
-        MUST warn. Pre-fix, the unconditional latch set on the first (warning-free) call silently
-        suppressed this second, genuinely-bad-config warning forever."""
+        """B-22-adjacent regression: fit clean (no warning) -> set_params to a bad value -> fit again MUST warn. Pre-fix, the unconditional latch set on the first
+        (warning-free) call silently suppressed this second, genuinely-bad-config warning forever."""
         caveat = ACCURACY_SUBOPTIMAL[0]
         bad_val = False if "enable" in caveat.attr else 0
         est = _clean_estimator()

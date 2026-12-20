@@ -15,8 +15,7 @@ from mlframe.feature_selection._benchmarks.bench_mrmr_fe_path_micro import _tonu
 
 
 def test_tonumeric_fast_path_does_not_mutate_source_df():
-    """Calling the real production fast path repeatedly must scrub NaNs every time, proving it
-    never mutates its df argument through a numpy view."""
+    """Calling the real production fast path repeatedly must scrub NaNs every time, proving it never mutates its df argument through a numpy view."""
     rng = np.random.default_rng(7)
     n, p = 500, 8
     M = rng.standard_normal((n, p))

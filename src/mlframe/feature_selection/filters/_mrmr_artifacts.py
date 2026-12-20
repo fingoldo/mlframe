@@ -1,22 +1,16 @@
 """MRMR fit-time artifact retention + export for cross-selector reuse.
 
-Carved out of ``_mrmr_fit_impl.py`` per the >1k-LOC sibling-module rule. The
-in-fit screen builds three reusable intermediates that subsequent selectors
+Carved out of ``_mrmr_fit_impl.py`` per the >1k-LOC sibling-module rule. The in-fit screen builds three reusable intermediates that subsequent selectors
 typically recompute from scratch:
 
-* per-column bin assignments (the integer-binned matrix produced by
-  ``categorize_dataset``);
+* per-column bin assignments (the integer-binned matrix produced by ``categorize_dataset``);
 * per-column bin counts;
-* per-feature direct MI(X_j, y), populated as the screen evaluates candidates
-  and surfaced as Symmetric Uncertainty via the marginal entropies.
+* per-feature direct MI(X_j, y), populated as the screen evaluates candidates and surfaced as Symmetric Uncertainty via the marginal entropies.
 
-A common pipeline pattern is ``MRMR(n_features_to_keep=K).fit(X, y)`` ->
-``ShapProxiedFS(precomputed=...).fit(X_narrowed, y)``: the second selector
-benefits from MRMR's relevance ranking (skip / replace its own univariate
-F-statistic pre-screen) and could in principle reuse the bins for any MI-based
-filter that doesn't natively re-quantise. The retention is opt-in via
-``MRMR(retain_artifacts=True)`` so the legacy memory-footprint path is
-byte-identical when the flag is False.
+A common pipeline pattern is ``MRMR(n_features_to_keep=K).fit(X, y)`` -> ``ShapProxiedFS(precomputed=...).fit(X_narrowed, y)``: the second selector benefits
+from MRMR's relevance ranking (skip / replace its own univariate F-statistic pre-screen) and could in principle reuse the bins for any MI-based filter that
+doesn't natively re-quantise. The retention is opt-in via ``MRMR(retain_artifacts=True)`` so the legacy memory-footprint path is byte-identical when the flag is
+False.
 
 The export schema is documented in ``_ARTIFACT_SCHEMA``.
 """
@@ -37,9 +31,8 @@ logger = logging.getLogger(__name__)
 def _assert_nonneg_codes(codes: np.ndarray, what: str) -> None:
     """Fail loudly at the source if a binned-code column carries a negative value before ``np.bincount``.
 
-    The upstream NaN-shift in ``categorize_dataset`` guarantees non-negative codes; a negative one means that shift regressed.
-    Without this guard ``np.bincount`` raises an opaque ``ValueError: 'list' argument must have no negative elements`` /
-    ``negative dimensions are not allowed`` that gives no hint of the real cause.
+    The upstream NaN-shift in ``categorize_dataset`` guarantees non-negative codes; a negative one means that shift regressed. Without this guard ``np.bincount``
+    raises an opaque ``ValueError: 'list' argument must have no negative elements`` / ``negative dimensions are not allowed`` that gives no hint of the real cause.
     """
     if codes.size and codes.min() < 0:
         raise ValueError(
@@ -48,9 +41,8 @@ def _assert_nonneg_codes(codes: np.ndarray, what: str) -> None:
         )
 
 
-# Schema: the dict returned by ``MRMR.export_artifacts`` and consumed by
-# ``ShapProxiedFS(precomputed=...)``. Keys are stable string identifiers;
-# consumers MUST tolerate missing optional keys (forward compat).
+# Schema: the dict returned by ``MRMR.export_artifacts`` and consumed by ``ShapProxiedFS(precomputed=...)``. Keys are stable string identifiers; consumers MUST
+# tolerate missing optional keys (forward compat).
 _ARTIFACT_SCHEMA = {
     # REQUIRED keys
     "feature_names": "list[str], length=n_features_in_, ordered to match X_train.columns at MRMR.fit() time",
@@ -65,8 +57,7 @@ _ARTIFACT_SCHEMA = {
     "target_index_used": "int, the data-space column index of the target the SU / MI vectors were computed against. A multi-target fit uses the first target only.",
 }
 
-# Current schema revision. Consumers in different mlframe versions may inspect
-# this to fall back gracefully if the producer is older.
+# Current schema revision. Consumers in different mlframe versions may inspect this to fall back gracefully if the producer is older.
 ARTIFACT_SCHEMA_VERSION = 1
 
 
@@ -110,16 +101,14 @@ def _fill_marginals_and_su(
     for orig_idx, name in enumerate(feature_names_in):
         data_col = name_to_data_col.get(name)
         if data_col is None:
-            # Column dropped or renamed by categorize_dataset (rare; the
-            # original-frame name should be preserved for raw columns).
+            # Column dropped or renamed by categorize_dataset (rare; the original-frame name should be preserved for raw columns).
             continue
 
         # Direct MI from the cached screen output: keyed by (col_idx,) tuple.
         mi = cached_MIs.get((data_col,))
         if mi is None:
-            # The cardinality-bias pre-screen at _screen_predictors.py:375 can
-            # reject a column before computing MI; we leave NaN so consumers
-            # know the value is missing rather than zero.
+            # The cardinality-bias pre-screen at _screen_predictors.py:375 can reject a column before computing MI; we leave NaN so consumers know the value is missing rather
+            # than zero.
             mi_val = np.nan
         else:
             mi_val = float(mi)
@@ -142,9 +131,8 @@ def _fill_marginals_and_su(
         else:
             h_x = 0.0
 
-        # SU(X, y) = 2 * I(X, y) / (H(X) + H(y)). Use the cached MI when
-        # available; degrade to NaN when either MI is missing or both entropies
-        # are zero (constant column AND constant target).
+        # SU(X, y) = 2 * I(X, y) / (H(X) + H(y)). Use the cached MI when available; degrade to NaN when either MI is missing or both entropies are zero (constant column
+        # AND constant target).
         denom = h_x + h_y
         if (not np.isnan(mi_val)) and denom > 1e-12:
             _su_raw = 2.0 * mi_val / denom
@@ -160,12 +148,10 @@ def _fill_marginals_and_su(
         # else: leave NaN
 
         if retain_bins:
-            # Read the column here rather than above: the batched histogram pass means the entropy no longer needs it, so gathering it
-            # for every feature would pay the strided read back for the common case that exports nothing.
-            # np.ascontiguousarray already allocates a fresh, unaliased buffer for a non-contiguous
-            # slice like this one (verified: ``.base is`` the slice is False) - copies the column out
-            # of the shared ``data`` matrix so a later in-place edit (e.g. DCD aggregate append)
-            # cannot corrupt the export. A trailing ``.copy()`` would only duplicate that same buffer.
+            # Read the column here rather than above: the batched histogram pass means the entropy no longer needs it, so gathering it for every feature would pay the strided
+            # read back for the common case that exports nothing. np.ascontiguousarray already allocates a fresh, unaliased buffer for a non-contiguous slice like this one
+            # (verified: ``.base is`` the slice is False) - copies the column out of the shared ``data`` matrix so a later in-place edit (e.g. DCD aggregate append) cannot
+            # corrupt the export. A trailing ``.copy()`` would only duplicate that same buffer.
             assert bins_dict is not None and nbins_dict is not None  # retain_bins guarantees both were allocated above
             _export_col = data[:, data_col]
             _assert_nonneg_codes(_export_col, f"feature column {name!r} export bins")
@@ -185,38 +171,31 @@ def compute_mrmr_artifacts(
     retain_bins: bool,
     dtype: type = np.int32,
 ) -> dict[str, Any]:
-    """Build the artifact dict from in-fit state, called inside MRMR.fit() when
-    ``retain_artifacts=True``.
+    """Build the artifact dict from in-fit state, called inside MRMR.fit() when ``retain_artifacts=True``.
 
     Parameters
     ----------
     data : np.ndarray, shape (n_samples, n_cols_in_data_space)
-        The integer-binned matrix produced by ``categorize_dataset``. Includes
-        the target column at ``target_indices[0]`` plus all candidate features
-        (raw + engineered). NOT yet remapped to original-frame indices.
+        The integer-binned matrix produced by ``categorize_dataset``. Includes the target column at ``target_indices[0]`` plus all candidate features (raw +
+        engineered). NOT yet remapped to original-frame indices.
     cols : list[str]
-        Column names matching ``data`` axis-1 (cols-space). Engineered features
-        carry synthetic names; the consumer can filter these via
-        ``set(cols) & set(feature_names_in)``.
+        Column names matching ``data`` axis-1 (cols-space). Engineered features carry synthetic names; the consumer can filter these via ``set(cols) &
+        set(feature_names_in)``.
     nbins : np.ndarray, shape (n_cols_in_data_space,), dtype int
         Per-column bin count.
     target_indices : np.ndarray, shape (1 or k,), dtype int
         Index of the target column inside ``data``.
     cached_MIs : dict[tuple[int, ...], float]
-        Direct-MI cache populated by the screen; key=(col_idx_in_cols_space,),
-        value=MI(X_col, y) in nats. Pairs / higher-order tuples are ignored.
+        Direct-MI cache populated by the screen; key=(col_idx_in_cols_space,), value=MI(X_col, y) in nats. Pairs / higher-order tuples are ignored.
     feature_names_in : list[str]
         Original-frame column names; the artifact axes mirror this order.
     support_original : np.ndarray, shape (n_selected,), dtype int
-        ``self.support_`` - positional indices into ``feature_names_in`` of the
-        MRMR-kept raw features.
+        ``self.support_`` - positional indices into ``feature_names_in`` of the MRMR-kept raw features.
     retain_bins : bool
         When True, copy the binned columns into the export dict (memory cost:
-        roughly ``n_samples * n_features_in * dtype-bytes``). When False, only
-        the SU / MI vectors are returned.
+        roughly ``n_samples * n_features_in * dtype-bytes``). When False, only the SU / MI vectors are returned.
     dtype : numpy dtype
-        Match the screen's working dtype so cached MI numbers are comparable
-        across fits.
+        Match the screen's working dtype so cached MI numbers are comparable across fits.
 
     Returns
     -------
@@ -226,9 +205,8 @@ def compute_mrmr_artifacts(
     n_features_in = len(feature_names_in)
     n_samples = int(data.shape[0])
 
-    # Map ORIGINAL-frame column name -> position inside ``cols`` (data-space).
-    # categorize_dataset reorders columns when categoricals exist, so this
-    # cannot be assumed to be identity.
+    # Map ORIGINAL-frame column name -> position inside ``cols`` (data-space). categorize_dataset reorders columns when categoricals exist, so this cannot be assumed
+    # to be identity.
     name_to_data_col = {c: i for i, c in enumerate(cols)}
 
     # Target marginal entropy: H(y). Computed once and reused below.
@@ -288,11 +266,8 @@ def compute_mrmr_artifacts(
 
 
 def validate_artifact_dict(artifacts: dict | None, n_samples: int | None = None) -> bool:
-    """Cheap sanity check on a precomputed artifact dict received from a
-    consumer (ShapProxiedFS / future selectors). Returns True if the dict is
-    structurally valid AND carries at minimum a usable SU vector. Logs a
-    warning and returns False on any failure - callers should then fall back
-    to recomputing from scratch.
+    """Cheap sanity check on a precomputed artifact dict received from a consumer (ShapProxiedFS / future selectors). Returns True if the dict is structurally valid
+    AND carries at minimum a usable SU vector. Logs a warning and returns False on any failure - callers should then fall back to recomputing from scratch.
 
     Also rejects a dict from a newer ``schema_version`` than this reader knows, and ``bins`` without ``nbins_per_feature`` (or the
     reverse). ``n_samples``, when the caller passes its own row count, must equal ``n_samples_at_fit``.

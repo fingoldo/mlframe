@@ -1,18 +1,16 @@
 """Paired one-standard-error parsimony pick for ``revalidate_top_n``.
 
-The relative ``parsimony_tol`` band (default 2% of the best honest loss) is far narrower than the sampling noise of a
-single-holdout loss difference: at a Brier of ~0.04 the band is ~0.0008, while swapping in a pure-noise column moves
-a 375-row holdout Brier by several thousandths either way. The winner of ``top_n`` honest retrains on that one holdout
-therefore tends to be the candidate whose noise columns happened to fit it best (winner's curse), and the stability term
+The relative ``parsimony_tol`` band (default 2% of the best honest loss) is far narrower than the sampling noise of a single-holdout loss difference: at a Brier
+of ~0.04 the band is ~0.0008, while swapping in a pure-noise column moves a 375-row holdout Brier by several thousandths either way. The winner of ``top_n``
+honest retrains on that one holdout therefore tends to be the candidate whose noise columns happened to fit it best (winner's curse), and the stability term
 ``lambda_stab * std`` cannot help because a deterministic booster returns the same loss for every seed (std 0).
 
-This module re-scores the winner against each SMALLER near-best candidate with out-of-fold predictions over ALL rows
-(search + holdout, ``n_folds``-fold, stratified for classification): the comparison is no longer made on the holdout
-that picked the winner, and it uses 4x the rows. The smallest candidate whose paired per-row OOF loss excess over the
-winner is within ``n_se`` standard errors (Breiman's 1-SE rule on the paired difference) wins. A holdout-only paired
-test could not separate the two cases this has to: noise-carrying winners beat the signal-only subset by 1.4-2.5 holdout
-SE on a 3-signal + 9-noise bed, while dropping a genuine weak interaction pair (logit weight 2) cost only 2.1 holdout SE.
-Metrics without a per-row decomposition (AUC, multiclass) keep the relative-tolerance pick unchanged.
+This module re-scores the winner against each SMALLER near-best candidate with out-of-fold predictions over ALL rows (search + holdout, ``n_folds``-fold,
+stratified for classification): the comparison is no longer made on the holdout that picked the winner, and it uses 4x the rows. The smallest candidate whose
+paired per-row OOF loss excess over the winner is within ``n_se`` standard errors (Breiman's 1-SE rule on the paired difference) wins. A holdout-only paired
+test could not separate the two cases this has to: noise-carrying winners beat the signal-only subset by 1.4-2.5 holdout SE on a 3-signal + 9-noise bed, while
+dropping a genuine weak interaction pair (logit weight 2) cost only 2.1 holdout SE. Metrics without a per-row decomposition (AUC, multiclass) keep the
+relative-tolerance pick unchanged.
 """
 from __future__ import annotations
 

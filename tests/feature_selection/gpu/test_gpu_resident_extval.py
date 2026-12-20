@@ -1,7 +1,6 @@
-"""Device-born external-validation candidate materialise+discretise (_gpu_resident_extval) must produce codes
-selection-equivalent to the host path (_materialise_extval_njit float64 + discretize_2d_quantile_batch) it
-replaces -- so wiring it into _emit_pair_features keeps the ext-val MI sweep (and thus FE selection) unchanged
-while the (n,K) candidate matrix stays off the H2D bus.
+"""Device-born external-validation candidate materialise+discretise (_gpu_resident_extval) must produce codes selection-equivalent to the host path
+(_materialise_extval_njit float64 + discretize_2d_quantile_batch) it replaces -- so wiring it into _emit_pair_features keeps the ext-val MI sweep (and thus FE
+selection) unchanged while the (n,K) candidate matrix stays off the H2D bus.
 """
 
 from __future__ import annotations
@@ -77,9 +76,10 @@ def test_device_extval_none_on_empty() -> None:
 
 
 @pytest.mark.gpu
-def test_a_refused_cushion_returns_none_without_allocating(monkeypatch) -> None:
-    """GPU11-13 class fix: when the VRAM cushion is refused, the function returns None before the (n, K) candidate
-    matrix allocation, instead of attempting and failing it on every call."""
+def test_a_refused_cushion_never_builds_the_whole_matrix(monkeypatch) -> None:
+    """GPU11-13 class fix: when the VRAM cushion is refused for the whole (n, K) candidate matrix, that matrix is never built: the candidates are made a block of external factors at a time
+    (sized from the room the pool has), and with no room for a single factor the function returns None before building any candidate."""
+    import mlframe.feature_selection.filters._device_blocks as blocks_mod
     import mlframe.feature_selection.filters._gpu_resident_extval as ext_mod
 
     called = {"n": 0}
@@ -89,17 +89,30 @@ def test_a_refused_cushion_returns_none_without_allocating(monkeypatch) -> None:
         called["n"] += 1
         return False
 
-    monkeypatch.setattr(ext_mod, "fe_gpu_has_vram_cushion", _declining, raising=False)
     import mlframe.feature_selection.filters._fe_gpu_vram as vram_mod
 
     monkeypatch.setattr(vram_mod, "fe_gpu_has_vram_cushion", _declining)
+    ranges: list = []
+    real = ext_mod._candidate_matrix
+
+    def _spy(*a, ext_range=None, **k):
+        """The candidate builder, recording the external factors each call covers."""
+        ranges.append(ext_range)
+        return real(*a, ext_range=ext_range, **k)
+
+    monkeypatch.setattr(ext_mod, "_candidate_matrix", _spy)
     rng = np.random.default_rng(0)
     n = 2000
     param_a = rng.standard_normal(n).astype(np.float64)
-    param_b_list = [rng.standard_normal(n).astype(np.float64)]
+    param_b_list = [rng.standard_normal(n).astype(np.float64) for _ in range(3)]
     out = gpu_materialise_extval_codes_host(param_a, param_b_list, _ALL_OPS, 10)
-    assert out is None
     assert called["n"] == 1, "the cushion check must run exactly once, before any allocation"
+    assert ranges and None not in ranges, "a refused cushion must not build the whole matrix"
+    assert out is not None and out.shape == (n, 3 * _ALL_OPS.shape[0])
+    ranges.clear()
+    monkeypatch.setattr(blocks_mod, "first_block", lambda *a, **k: 0)
+    assert gpu_materialise_extval_codes_host(param_a, param_b_list, _ALL_OPS, 10) is None
+    assert ranges == []
 
 
 def test_an_oom_past_the_cushion_check_notes_the_shared_cooldown(monkeypatch) -> None:

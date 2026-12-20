@@ -1,8 +1,7 @@
 """The wrap-pass watchdog runs by default, checks against the raw split frame, and says so when it cannot run.
 
-It ran only inside the metric block that the default ``skip_wrap_pass_predict=True`` skips; its universal check compared
-the wrapper with the wrapper's own machinery; grouped transforms raised inside it for lack of ``groups``; and both its own
-errors and a split whose predict raised were logged at DEBUG.
+It ran only inside the metric block that the default ``skip_wrap_pass_predict=True`` skips; its universal check compared the wrapper with the wrapper's own
+machinery; grouped transforms raised inside it for lack of ``groups``; and both its own errors and a split whose predict raised were logged at DEBUG.
 """
 
 from __future__ import annotations

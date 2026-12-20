@@ -104,8 +104,7 @@ def _pandas_column_sources(df: Any, pandas_meta: dict | None, use_meta: bool) ->
         _meta_embed_obj = set(pandas_meta.get("embedding_object_cols", []))
     else:
         _columns = list(df.columns)
-        # same dupe-column hazard as the dtype map in _phase_helpers.py;
-        # silently-collapsing dtype dict would feed a wrong schema-hash downstream.
+        # same dupe-column hazard as the dtype map in _phase_helpers.py; silently-collapsing dtype dict would feed a wrong schema-hash downstream.
         if len(set(_columns)) != len(_columns):
             from collections import Counter as _Counter
             _dupes = [_c for _c, _n in _Counter(_columns).items() if _n > 1]
@@ -173,15 +172,12 @@ def _route_polars_columns(
             if name not in cat_features:
                 embedding_features.append(name)
             continue
-        # pl.Enum is a CLOSED, already-encoded nominal categorical (its category set is fixed at schema
-        # time) -- never free text, so it must stay nominal unconditionally, not only when
-        # honor_user_dtype is set (this function's own docstring already documents "pl.Enum stays
-        # nominal" as the intended behavior; the code used to contradict it by including Enum in
-        # is_text_like whenever honor_user_dtype was left at its False default). Promoting an Enum
-        # column to text_features leaks its physical integer code (not the decoded string label) into
-        # CatBoost's text-feature Pool construction, which then rejects it: "text_features must have
-        # string type" -- caught live via a fuzz combo with a high-cardinality polars Enum column.
-        # pl.Enum is an instance-level dtype (not a class), so isinstance() is required alongside the class-level check.
+        # pl.Enum is a CLOSED, already-encoded nominal categorical (its category set is fixed at schema time) -- never free text, so it must stay nominal unconditionally,
+        # not only when honor_user_dtype is set (this function's own docstring already documents "pl.Enum stays nominal" as the intended behavior; the code used to
+        # contradict it by including Enum in is_text_like whenever honor_user_dtype was left at its False default). Promoting an Enum column to text_features leaks its
+        # physical integer code (not the decoded string label) into CatBoost's text-feature Pool construction, which then rejects it: "text_features must have string
+        # type" -- caught live via a fuzz combo with a high-cardinality polars Enum column. pl.Enum is an instance-level dtype (not a class), so isinstance() is required
+        # alongside the class-level check.
         is_enum = isinstance(dtype, pl.Enum)
         is_text_like = dtype in (pl.String, pl.Utf8, pl.Categorical) and not is_enum
         is_user_categorical_dtype = dtype == pl.Categorical or is_enum
@@ -205,10 +201,9 @@ def _auto_detect_feature_types(
     Promotion criteria: not user-assigned, dtype is pl.String/pl.Utf8/pl.Categorical (pl.Enum stays nominal),
     n_unique > threshold. Does NOT mutate ``cat_features`` (caller filters via set-difference).
 
-    ``pandas_meta`` is the mutation-immune snapshot built by ``_phase_fit_pipeline`` (``train_df_pandas_pre_meta``);
-    when supplied AND the caller is on the pandas path, every read goes through the dict instead of ``df``, so any
-    later in-place mutation on the source frame cannot corrupt the detection result. Polars path is unchanged (the
-    polars-pre frame is already a public-API alias and is conceptually immutable).
+    ``pandas_meta`` is the mutation-immune snapshot built by ``_phase_fit_pipeline`` (``train_df_pandas_pre_meta``); when supplied AND the caller is on the pandas
+    path, every read goes through the dict instead of ``df``, so any later in-place mutation on the source frame cannot corrupt the detection result. Polars path is
+    unchanged (the polars-pre frame is already a public-API alias and is conceptually immutable).
 
     Returns: ``(text_features, embedding_features, auto_detected_high_card_to_drop)``.
     """
@@ -224,9 +219,8 @@ def _auto_detect_feature_types(
     _ftc = feature_types_config
     text_features = list(_ftc.text_features or []) if _ftc is not None else []
     embedding_features = list(_ftc.embedding_features or []) if _ftc is not None else []
-    # ``use_text_features=True``: auto-detected cols -> text_features. ``False``: -> auto_detected_high_card_to_drop
-    # so caller drops them entirely (prevents XGB QuantileDMatrix OOM and CB artefact bloat on 2M-level cats).
-    # User-supplied explicit text_features/embedding_features are honored regardless.
+    # ``use_text_features=True``: auto-detected cols -> text_features. ``False``: -> auto_detected_high_card_to_drop so caller drops them entirely (prevents XGB
+    # QuantileDMatrix OOM and CB artefact bloat on 2M-level cats). User-supplied explicit text_features/embedding_features are honored regardless.
     auto_detected_high_card_to_drop: list = []
 
     if feature_types_config is None or not feature_types_config.auto_detect_feature_types:
@@ -248,9 +242,8 @@ def _auto_detect_feature_types(
     else:
         total_rows = df.height if hasattr(df, "height") else len(df)
     min_non_null_abs = max(1, round(total_rows * min_non_null_frac))
-    # Size-aware effective promotion threshold: a flat 300-uniq floor is wrong at both ends of the data-size axis
-    # (on 100-row data every string column stays "cat"; on 10M-row data 300 is still a sliver). pct=0 keeps legacy
-    # behaviour (effective == absolute). The 50-uniq floor prevents pathologically tiny effective thresholds.
+    # Size-aware effective promotion threshold: a flat 300-uniq floor is wrong at both ends of the data-size axis (on 100-row data every string column stays "cat"; on
+    # 10M-row data 300 is still a sliver). pct=0 keeps legacy behaviour (effective == absolute). The 50-uniq floor prevents pathologically tiny effective thresholds.
     pct_threshold = getattr(feature_types_config, "cat_text_cardinality_threshold_pct", 0.0) or 0.0
     if pct_threshold > 0.0:
         threshold = min(abs_threshold, max(50, int(total_rows * pct_threshold)))
@@ -270,26 +263,20 @@ def _auto_detect_feature_types(
         text_like_cols = _route_polars_columns(df, user_assigned, cat_features, embedding_features, honor_user_dtype, honored_user_dtype_cols)
         _auto_detect_featur_text_like_cols(text_like_cols, df, threshold, abs_threshold, min_non_null_abs, skipped_low_non_null, cardinalities, promote_text, text_features, cat_features, promoted, auto_detected_high_card_to_drop)
     else:
-        # pandas path: prefer the mutation-immune ``pandas_meta`` dict snapshot when supplied (built by
-        # ``_phase_fit_pipeline`` before the pipeline mutates dtypes / column set). Both branches share
-        # the same promotion logic; only the source of column-list / dtype-string / n_unique / non-null /
-        # embedding-shape-sniff differs.
+        # pandas path: prefer the mutation-immune ``pandas_meta`` dict snapshot when supplied (built by ``_phase_fit_pipeline`` before the pipeline mutates dtypes /
+        # column set). Both branches share the same promotion logic; only the source of column-list / dtype-string / n_unique / non-null / embedding-shape-sniff differs.
         _columns, _dtypes, _meta_n_unique, _meta_non_null, _meta_embed_obj = _pandas_column_sources(df, pandas_meta, use_meta)
 
         nunique_cols: list = []
-        # pandas 2.3+ / 3.0 surface object string columns under several
-        # ``str(dtype)`` spellings that the legacy ("object","string",...)
-        # prefix list missed, silently dropping every high-cardinality
-        # text column to the numeric-only path (skills_text -> text=[]):
+        # pandas 2.3+ / 3.0 surface object string columns under several ``str(dtype)`` spellings that the legacy ("object","string",...) prefix list missed, silently
+        # dropping every high-cardinality text column to the numeric-only path (skills_text -> text=[]):
         #   * ``pd.StringDtype(na_value=nan)`` -> ``'<StringDtype(na_value=nan)>'``
         #     (observed big machine)
         #   * ``future.infer_string`` / pandas 3.0 default -> ``'str'``
         #     (observed big machine). ``'str'.startswith('string')``
         #     is False, so a bare ``str`` dtype slipped through.
-        # The ``"str"`` token is a prefix of every string spelling
-        # (str / string / string[python] / StringDtype...), so it
-        # subsumes the old "string"/"stringdtype" tokens; "object" and
-        # "category" stay explicit (they don't start with "str").
+        # The ``"str"`` token is a prefix of every string spelling (str / string / string[python] / StringDtype...), so it subsumes the old "string"/"stringdtype" tokens;
+        # "object" and "category" stay explicit (they don't start with "str").
         _string_like_dtype_tokens = ("object", "str", "category")
         if use_meta:
             assert pandas_meta is not None  # guaranteed by the ``use_meta`` construction above
@@ -324,9 +311,8 @@ def _auto_detect_featur_text_like_cols(text_like_cols, df, threshold, abs_thresh
     import polars as pl
 
     if text_like_cols:
-        # Index-based aliases (__autodetect_nu_{i}__ / __autodetect_cnt_{i}__) are collision-proof: even a user
-        # column literally named "__autodetect_nu_0__" cannot collide because we only read the aggregation
-        # output, not the input frame's columns.
+        # Index-based aliases (__autodetect_nu_{i}__ / __autodetect_cnt_{i}__) are collision-proof: even a user column literally named "__autodetect_nu_0__" cannot
+        # collide because we only read the aggregation output, not the input frame's columns.
         _aggs = [pl.col(c).n_unique().alias(f"__autodetect_nu_{i}__") for i, c in enumerate(text_like_cols)] + [
             pl.col(c).count().alias(f"__autodetect_cnt_{i}__") for i, c in enumerate(text_like_cols)
         ]
@@ -363,12 +349,10 @@ def _auto_detect_featur_col_columns(_columns, user_assigned, _dtypes, honor_user
             continue
         _dtype_lc = dtype_name.lower().lstrip("<")
         _is_string_like = any(_dtype_lc.startswith(tok) for tok in _string_like_dtype_tokens) or "stringdtype" in _dtype_lc
-        # A pandas 'category' dtype's categories can be ANY value type (bool/int/float), not just strings --
-        # unlike polars Categorical/Enum, which are always string-backed. A non-string-categories column
-        # promoted to text_features leaks its raw category value (e.g. a literal ``True``/``1``) into
-        # CatBoost's text-feature Pool construction, which rejects it: "text_features must have string type"
-        # (caught live via a fuzz combo with a non-string-categories 'category' column). Treat it like an
-        # honored user dtype: never text-auto-promoted, regardless of cardinality.
+        # A pandas 'category' dtype's categories can be ANY value type (bool/int/float), not just strings -- unlike polars Categorical/Enum, which are always
+        # string-backed. A non-string-categories column promoted to text_features leaks its raw category value (e.g. a literal ``True``/``1``) into CatBoost's
+        # text-feature Pool construction, which rejects it: "text_features must have string type" (caught live via a fuzz combo with a non-string-categories 'category'
+        # column). Treat it like an honored user dtype: never text-auto-promoted, regardless of cardinality.
         if _is_string_like and dtype_name.startswith("category"):
             if _meta_non_string_cat is not None:
                 _is_non_string_cat = col in _meta_non_string_cat
@@ -381,9 +365,8 @@ def _auto_detect_featur_col_columns(_columns, user_assigned, _dtypes, honor_user
         if _is_string_like:
             # Skip object columns whose cells are ndarray / list (embedding vectors). nunique() hashes
             # the cells via PyObjectHashTable which raises ``TypeError: unhashable type: 'numpy.ndarray'``.
-            # Treat them as embeddings: route to embedding_features and skip the cardinality check
-            # (iter#44 fuzz finding). With the metadata dict the sniff was done at snapshot time so we
-            # only consult the precomputed list; the legacy fallback path still probes the live series.
+            # Treat them as embeddings: route to embedding_features and skip the cardinality check (iter#44 fuzz finding). With the metadata dict the sniff was done at
+            # snapshot time so we only consult the precomputed list; the legacy fallback path still probes the live series.
             if dtype_name.startswith("object"):
                 if use_meta:
                     _is_embedding = _meta_embed_obj is not None and col in _meta_embed_obj
@@ -407,17 +390,13 @@ def _auto_detect_featur_nunique_cols(nunique_cols, use_meta, _meta_n_unique, _me
     """Block of _auto_detect_feature_types starting at ``if nunique_cols:``."""
     if nunique_cols:
         if use_meta:
-            # n_unique / non_null are precomputed in the metadata snapshot for every text-candidate
-            # column (string / object / category / bool). No frame is touched here -- the dict is the
-            # sole source of truth, immune to any in-place mutation on the source train_df.
+            # n_unique / non_null are precomputed in the metadata snapshot for every text-candidate column (string / object / category / bool). No frame is touched here --
+            # the dict is the sole source of truth, immune to any in-place mutation on the source train_df.
             _stats = [(col, int(_meta_n_unique[col]), int(_meta_non_null[col])) for col in nunique_cols]
         else:
-            # Legacy fallback: ``df[cols].agg(["nunique","count"])`` returns a 2 x len(cols) frame
-            # where row 0 is nunique and row 1 is count. pandas dispatches both reductions via its
-            # block manager which is materially cheaper than the legacy N x (nunique + notna().sum())
-            # per-column Python -> C round-trip.
-            # PANDAS-AT-IN-AUDIT: one .loc(...).to_dict() per row beats N ``_agg.at`` lookups; .at is
-            # a single-cell scalar accessor and pays a row-level reindex on each call.
+            # Legacy fallback: ``df[cols].agg(["nunique","count"])`` returns a 2 x len(cols) frame where row 0 is nunique and row 1 is count. pandas dispatches both
+            # reductions via its block manager which is materially cheaper than the legacy N x (nunique + notna().sum()) per-column Python -> C round-trip.
+            # PANDAS-AT-IN-AUDIT: one .loc(...).to_dict() per row beats N ``_agg.at`` lookups; .at is a single-cell scalar accessor and pays a row-level reindex on each call.
             _agg = df[nunique_cols].agg(["nunique", "count"])
             _nunique_map = _agg.loc["nunique"].to_dict()
             _count_map = _agg.loc["count"].to_dict()

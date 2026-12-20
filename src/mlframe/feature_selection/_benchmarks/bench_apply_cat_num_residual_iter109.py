@@ -1,10 +1,8 @@
 """iter109 A/B bench: apply_cat_num_residual per-row Python loop vs pd.factorize vectorization @10M.
 
-The count/freq replay paths (apply_count_encoding / apply_frequency_encoding) were vectorized with pd.factorize
-(O(n) hashtable, ~6-8x over the per-row dict.get loop); the cat x num residual replay was left as a scalar
-``for i in range(len(cats))`` loop with a dict.get + float arithmetic per row. At 10M rows that is 10M Python
-iterations. This bench measures the OLD scalar loop vs the NEW factorize-gather, both isolated, and asserts
-bit-identical output.
+The count/freq replay paths (apply_count_encoding / apply_frequency_encoding) were vectorized with pd.factorize (O(n) hashtable, ~6-8x over the per-row dict.get
+loop); the cat x num residual replay was left as a scalar ``for i in range(len(cats))`` loop with a dict.get + float arithmetic per row. At 10M rows that is 10M
+Python iterations. This bench measures the OLD scalar loop vs the NEW factorize-gather, both isolated, and asserts bit-identical output.
 
 Run: python -m mlframe.feature_selection._benchmarks.bench_apply_cat_num_residual_iter109
 """

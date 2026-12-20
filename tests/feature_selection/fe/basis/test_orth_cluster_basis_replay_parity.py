@@ -1,13 +1,9 @@
-"""Regression guard for orth-cluster-basis replay parity under drift
-(audit 2026-06-03: cluster-aggregate-6/7).
+"""Regression guard for orth-cluster-basis replay parity under drift (audit 2026-06-03: cluster-aggregate-6/7).
 
-The recipe replay used to RE-FIT the aggregate z-score / PC1 loading and the
-basis preprocess on whatever test batch it was given, so a given input row's
-engineered value depended on the rest of the batch (and shifted under train/test
-distribution drift). The fix persists the fit-time member mean/std/signs +
-combiner weights + basis preprocess params in the recipe and APPLIES them at
-replay. These tests assert the engineered value of a row is invariant to the
-batch it is scored in.
+The recipe replay used to RE-FIT the aggregate z-score / PC1 loading and the basis preprocess on whatever test batch it was given, so a given input row's
+engineered value depended on the rest of the batch (and shifted under train/test distribution drift). The fix persists the fit-time member mean/std/signs +
+combiner weights + basis preprocess params in the recipe and APPLIES them at replay. These tests assert the engineered value of a row is invariant to the batch
+it is scored in.
 """
 
 from __future__ import annotations
@@ -55,9 +51,7 @@ def _batch_invariance(recipe, seed=1):
     rng = np.random.default_rng(seed)
     cols = list(recipe.src_names)
     Xte = pd.DataFrame({c: rng.standard_normal(300) for c in cols})
-    # Same rows, but with extreme drifted outliers appended -> changes ANY
-    # batch-refit statistic (mean/std/min/max) while leaving the first 300 rows
-    # unchanged.
+    # Same rows, but with extreme drifted outliers appended -> changes ANY batch-refit statistic (mean/std/min/max) while leaving the first 300 rows unchanged.
     drift = pd.DataFrame({c: 50.0 + 20.0 * rng.standard_normal(60) for c in cols})
     Xte_drift = pd.concat([Xte, drift], ignore_index=True)
     with warnings.catch_warnings():
@@ -92,10 +86,8 @@ def test_pc1_replay_invariant_to_batch_distribution():
 
 
 def test_legacy_recipe_without_stats_warns_and_still_replays():
-    # A pre-fix pickle has a recipe with NO persisted stats. Build that legacy
-    # shape via the recipe builder (omitting agg_stats/basis_params). Replay must
-    # still produce finite output but emit the refit-fallback warning. (recipe
-    # .extra is a frozen mappingproxy by design, so we build a fresh one.)
+    # A pre-fix pickle has a recipe with NO persisted stats. Build that legacy shape via the recipe builder (omitting agg_stats/basis_params). Replay must still
+    # produce finite output but emit the refit-fallback warning. (recipe .extra is a frozen mappingproxy by design, so we build a fresh one.)
     """Legacy recipe without stats warns and still replays."""
     from mlframe.feature_selection.filters.engineered_recipes import (
         build_orth_cluster_basis_recipe,

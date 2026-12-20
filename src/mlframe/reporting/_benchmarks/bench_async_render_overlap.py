@@ -1,8 +1,7 @@
 """Thread vs process backend for report rendering overlapped with a GIL-releasing "training" workload.
 
-Replays FigureSpecs captured from a real suite run (``--specs specs.pkl``: a pickled list of ``(spec, output, base_path, kwargs)``)
-while the main thread fits a CatBoost model; measures wall time for: train alone, render alone, sequential, thread-overlapped,
-process-overlapped. Paired/interleaved, best of N.
+Replays FigureSpecs captured from a real suite run (``--specs specs.pkl``: a pickled list of ``(spec, output, base_path, kwargs)``) while the main thread fits a
+CatBoost model; measures wall time for: train alone, render alone, sequential, thread-overlapped, process-overlapped. Paired/interleaved, best of N.
 
 Run:  ``python -m mlframe.reporting._benchmarks.bench_async_render_overlap --specs specs.pkl --rounds 3``
 """

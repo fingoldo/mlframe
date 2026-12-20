@@ -9,7 +9,11 @@ Every draw of a level takes the bin of the level's first position (``binpos[b, s
 never split across bins, so the draws are histogrammed in parallel whatever their order. (The straddling-level path that ordered the draws of a level crossing a bin end
 is kept in the kernel but no level enters it.) The ``(bin, class)`` table is then the host's, and the MI is summed in the host's order in double precision.
 
-Columns with more levels than the shared-memory table holds stay on the host. ``MLFRAME_BOOTSTRAP_RANK_TIED_DEVICE=0|1`` forces a path; otherwise the kernel tuning
+Columns with more levels than the shared-memory table holds are counted on the device too (``_bootstrap_many_levels_gpu``: one fused kernel per (column, resample), the same tie rule,
+only the count tables cross back); ``MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE=0`` leaves them to the host walk. The earlier cupy chain (``_many_level_hists``, kept as the reference) was off
+by default: inside the 100000 x 1000 fit it grew the tied stage from 3.9 s to 6.1 s to replace a 1.1 s host walk. The fused kernel scores 936 such columns of 30000 rows and 10 resamples in
+0.39 s standalone (chain 1.54 s, host walk 1.59 s); in the fit the 936-column call went from 2.42 s (ranks computed and discarded) plus 1.45 s of host walk to 2.37 s.
+``MLFRAME_BOOTSTRAP_RANK_TIED_DEVICE=0|1`` forces a path; otherwise the kernel tuning
 cache (``fe_bootstrap_rank_tied_device``) picks host or device per row count.
 """
 
@@ -20,7 +24,9 @@ import os
 from typing import Optional
 
 import numpy as np
+from numba import njit
 
+from ._numba_utils_cross_module import _mi_of_hist
 from ._device_blocks import upload_codes_widened
 from ._ktc_fallback import device_from_rows
 
@@ -29,6 +35,8 @@ from ._raw_module_cache import RawModuleCache
 from ._bootstrap_rank_mi_gpu import _SWEEP_ROWS
 from typing import Any
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
+from ._fast_host_ops import take_columns
 
 logger = logging.getLogger(__name__)
 
@@ -197,8 +205,9 @@ def use_device_tied(n_rows: int, *, operands: object = None) -> bool:
 
 
 #: Rows from which the device counting sort is the fallback choice. Measured on the GTX 1050 Ti (856 rounding / digit / raw columns, 10 resamples of 80%):
-#: 100000 rows host 2.98 s, device 1.75 s.
-DEVICE_TIED_MIN_ROWS = 30_000
+#: 100000 rows host 2.98 s, device 1.75 s. Crossover re-measured (300 rounded columns, 10 resamples of 80%, min of 3, host / device seconds): 10000 rows 0.068 / 0.044,
+#: 20000 0.168 / 0.081, 30000 0.238 / 0.124, 50000 0.486 / 0.213, 100000 1.209 / 0.496: the device wins from 10000 rows, so the pre-sweep floor sits there.
+DEVICE_TIED_MIN_ROWS = 10_000
 _SALT = 1
 
 
@@ -280,26 +289,75 @@ def _block_width(kernel, shared_bytes: int, m: int) -> int:
 _RANK_SUB_BLOCK = 32  # columns ranked per device pass: the argsort order and the sorted copy are a few MB each at this width
 
 
+_VALUE_CHANGE: Any = None
+_SCATTER_LEVEL: Any = None
+
+
+def _value_change_kernel(cp: Any) -> Any:
+    """Elementwise over the ``(m, n)`` argsort ``order`` of the rows of ``v``: 1 where the sorted value at position ``j > 0`` of its row differs from the one before (``!=``: -0.0 equals +0.0, a NaN differs)."""
+    global _VALUE_CHANGE
+    if _VALUE_CHANGE is None:
+        _VALUE_CHANGE = cp.ElementwiseKernel(
+            "raw T v, raw I order, int64 n",
+            "int32 change",
+            """
+            const long long j = i % n, base = i - j;
+            change = j > 0 && v[base + order[i]] != v[base + order[i - 1]];
+            """,
+            "mlframe_dense_rank_value_change",
+        )
+    return _VALUE_CHANGE
+
+
+def _scatter_level_kernel(cp: Any) -> Any:
+    """Elementwise ``rk[c, order[c, j]] = level[c, j]`` over the ``(m, n)`` sorted positions: the dense rank of every value written back to its row."""
+    global _SCATTER_LEVEL
+    if _SCATTER_LEVEL is None:
+        _SCATTER_LEVEL = cp.ElementwiseKernel(
+            "I order, int32 level, int64 n",
+            "raw int32 rk",
+            "rk[(i / n) * n + order] = level;",
+            "mlframe_dense_rank_scatter",
+        )
+    return _SCATTER_LEVEL
+
+
 def device_dense_ranks(cp: Any, dev: Any) -> "tuple[Any, np.ndarray, np.ndarray]":
     """``(rk (w, n) int32 device, n_levels (w,), ok (w,))`` of the float32 device matrix ``dev`` ``(n, w)``: what ``dense_ranks_f32`` gives the host (the dense rank of every row, -0.0 equal to +0.0, the number of
     distinct values, whether the column is finite), from a device argsort and a running count of the value changes along the sorted column."""
+    from ._dense_rank_levels_gpu import dense_rank_levels, supports
+    from ._device_finite import all_finite
     from ._device_sort_safe import device_argsort
 
     n, w = int(dev.shape[0]), int(dev.shape[1])
     rk = cp.empty((w, n), dtype=cp.int32)
-    n_levels = np.zeros(w, dtype=np.int64)
-    ok = np.zeros(w, dtype=bool)
+    fused = cp.zeros(2 * w, dtype=cp.int64)  # the distinct-value counts, then the non-finite flags (zeroed): one read-back after the last sub-block
     for c0 in range(0, w, _RANK_SUB_BLOCK):
         c1 = min(w, c0 + _RANK_SUB_BLOCK)
         v = cp.ascontiguousarray(dev[:, c0:c1].T)
-        ok[c0:c1] = cp.asnumpy(cp.isfinite(v).all(axis=1))
         order = device_argsort(v, axis=1)
-        srt = cp.take_along_axis(v, order, axis=1)
-        level = cp.zeros(v.shape, dtype=cp.int32)
-        level[:, 1:] = cp.cumsum(srt[:, 1:] != srt[:, :-1], axis=1, dtype=cp.int32)
-        rows = (order + cp.arange(c1 - c0, dtype=order.dtype)[:, None] * n).ravel()  # the flat positions of the sorted values in the block's rows of ``rk``
-        rk[c0:c1].reshape(-1)[rows] = level.ravel()
-        n_levels[c0:c1] = cp.asnumpy(level[:, -1]).astype(np.int64) + 1
+        if not supports(v, order):
+            fused = None
+            break
+        dense_rank_levels(cp, v, cp.ascontiguousarray(order), rk[c0:c1], fused[c0:c1], fused[w + c0 : w + c1])  # launch-ok: one fused launch per 32-column sub-block
+    if fused is not None:
+        host = cp.asnumpy(fused)
+        return rk, host[:w].astype(np.int64), host[w:] == 0
+    ok_dev = cp.empty(w, dtype=cp.bool_)  # every sub-block writes its own flags and top ranks: no zeroing
+    top_dev = cp.empty(w, dtype=cp.int32)  # the highest dense rank of every column: the read-back is one transfer after the last sub-block, not two syncs per sub-block
+    for c0 in range(0, w, _RANK_SUB_BLOCK):
+        c1 = min(w, c0 + _RANK_SUB_BLOCK)
+        v = cp.ascontiguousarray(dev[:, c0:c1].T)
+        all_finite(cp, v, axis=1, out=ok_dev[c0:c1])  # one reduction launch writes the block's flags in place
+        order = device_argsort(v, axis=1)
+        change = cp.empty(v.shape, dtype=cp.int32)
+        _value_change_kernel(cp)(v, order, np.int64(n), change)  # 1 where a sorted value differs from its predecessor in the column (read through the order: no sorted copy)
+        level = cp.cumsum(change, axis=1, dtype=cp.int32)  # the dense rank of every sorted position (the first is 0)
+        _scatter_level_kernel(cp)(order, level, np.int64(n), rk[c0:c1])  # rk[c, order[c, j]] = level[c, j]
+        top_dev[c0:c1] = level[:, -1]
+    both = cp.asnumpy(cp.concatenate([ok_dev.astype(cp.int32), top_dev]))  # one transfer for both vectors
+    ok = both[:w].astype(bool)
+    n_levels = both[w:].astype(np.int64) + 1
     return rk, n_levels, ok
 
 
@@ -313,7 +371,7 @@ def _block_ranks(cp: Any, source: "np.ndarray | None", bits: np.ndarray, c0: int
         if dev is not None:
             rk, n_levels, ok = device_dense_ranks(cp, dev)
             return rk, n_levels, ok, True
-    rk_host, n_levels, ok = rank_fn(np.ascontiguousarray(bits[:, c0:c1]))
+    rk_host, n_levels, ok = rank_fn(take_columns(bits, slice(c0, c1)))
     return rk_host, np.asarray(n_levels), np.asarray(ok), False
 
 
@@ -324,10 +382,60 @@ def _ranks_on_device(cp: Any, rk: Any, local: np.ndarray, on_device: bool) -> An
     return upload_codes_widened(cp, np.ascontiguousarray(rk[local]), np.int16)  # dense ranks cross the bus as uint8 when the block has at most 256 levels
 
 
+def _many_levels_on_device() -> bool:
+    """Whether the tied columns above ``MAX_LEVELS`` levels are counted on the device (the default) instead of left to the host walk (``MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE=0``)."""
+    return os.environ.get("MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE", "").strip() != "0"
+
+
+def _many_level_hists(cp: Any, rk: Any, local: np.ndarray, on_device: bool, n_levels: np.ndarray, idx: Any, binpos: Any, y_draws: Any, lens: Any, n_bins: int, n_classes: int) -> np.ndarray:
+    """``(len(local), B, n_bins, n_classes)`` int64 host count tables of the tied columns ``local`` of the block whose level count is above what the kernel's shared table holds,
+    built on the device by counting arrays in global memory under the same tie rule (``_replicate_mis``): every draw of a level takes the bin of that level's first position in
+    the sorted resample, ``binpos[b, start[level]]``, with ``start`` the draws of the resample at lower levels. Only the small tables cross back."""
+    n_rep, m_max = int(idx.shape[0]), int(idx.shape[1])
+    valid = cp.arange(m_max, dtype=cp.int32)[None, None, :] < lens[None, :, None]  # the padded tail of a shorter resample is no draw
+    binpos32 = binpos.astype(cp.int32)
+    cells = n_rep * int(n_bins) * int(n_classes)
+    out = cp.empty((local.size, cells), dtype=cp.int64)
+    nl_max = int(n_levels.max())
+    # the columns go through in groups (one launch per step for the whole group, not ten per column: one at a time was 9.3 s against the host walk's 1.1 s), sized by the room the calling
+    # thread's pool has now (a fixed 768 MB group ran out of a 606 MB slot pool in the fit): per column the int64 draw levels and keys, the int32 bins, the level counts and starts
+    from ._device_budget import fit_items, room_bytes
+
+    g = fit_items(room_bytes(cp), 8 * n_rep * (4 * m_max + 3 * nl_max), n_items=int(local.size), slack=1.5)
+    for j0 in range(0, local.size, g):
+        cols = local[j0 : j0 + g]
+        gw = int(cols.size)
+        if on_device:
+            sub = rk[cp.asarray(cols)]
+        else:
+            sub = cp.asarray(np.ascontiguousarray(rk[cols], dtype=np.int32))
+        lv = cp.take(sub, idx, axis=1).astype(cp.int64)  # (g, B, m_max): the level of every draw
+        gb = (cp.arange(gw, dtype=cp.int64)[:, None, None] * n_rep + cp.arange(n_rep, dtype=cp.int64)[None, :, None])  # the (column, resample) row
+        cnt = cp.bincount(cp.where(valid, lv + gb * nl_max, gw * n_rep * nl_max).ravel(), minlength=gw * n_rep * nl_max + 1)[: gw * n_rep * nl_max].reshape(gw * n_rep, nl_max)
+        start = cp.minimum(cp.cumsum(cnt, axis=1) - cnt, m_max - 1)  # draws at lower levels; a level absent from a resample is never read, so its clipped start is harmless
+        del cnt
+        first_bin = cp.take_along_axis(cp.tile(binpos32, (gw, 1)), start, axis=1)  # (g * B, nl_max): the bin of each level's first position
+        del start
+        dbin = cp.take_along_axis(first_bin, lv.reshape(gw * n_rep, m_max), axis=1).reshape(gw, n_rep, m_max)
+        key = cp.where(valid, ((gb * int(n_bins) + dbin) * int(n_classes) + y_draws[None]), gw * cells)
+        out[j0 : j0 + gw] = cp.bincount(key.ravel(), minlength=gw * cells + 1)[: gw * cells].reshape(gw, cells)
+    return np.asarray(cp.asnumpy(out)).reshape(local.size, n_rep, int(n_bins), int(n_classes))
+
+
+@njit(cache=True, nogil=True)
+def _mi_of_hists(hists: np.ndarray, lens: np.ndarray, out: np.ndarray, cols: np.ndarray) -> None:
+    """``out[b, cols[j]]`` = the host walk's MI (``_mi_of_hist``) of the table ``hists[j, b]`` of ``lens[b]`` draws."""
+    for j in range(hists.shape[0]):
+        for b in range(hists.shape[1]):
+            out[b, cols[j]] = _mi_of_hist(hists[j, b], lens[b])
+
+
+@oom_resilient
 def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn: Any, source: "np.ndarray | None" = None) -> "Optional[tuple[np.ndarray, np.ndarray, np.ndarray]]":
     """``(mi (B, k), done (k,), ok (k,))`` for the float32 matrix given as raw bits ``(n, k)``: the columns with repeated values and at most ``MAX_LEVELS`` levels are
     scored by the device counting sort (``done``), ``ok`` marks the finite columns. ``rank_fn(bits_block) -> (rk, n_levels, ok)`` gives the host dense ranks of a block of
-    columns; a block is ranked on the host while the device scores the previous one. ``None`` when the path does not apply or the device fails (the host scores all)."""
+    columns; a block is ranked on the host while the device scores the previous one. ``None`` when the path does not apply or the device fails (the host scores all).
+    """
     n_classes = int(prep["n_classes"])
     if n_classes > MAX_CLASSES or int(n_bins) > MAX_BINS:
         return None
@@ -358,6 +466,14 @@ def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn:
                 mi[:, cols] = cp.asnumpy(res)
                 done[cols] = True
                 pending = None
+            many = np.flatnonzero(ok_b & (n_levels < n) & (n_levels > MAX_LEVELS)) if _many_levels_on_device() else np.empty(0, dtype=np.int64)
+            if many.size:
+                # tied columns with more levels than the shared table holds: count tables built in global memory on the device instead of the host walk (see the module notes)
+                from ._bootstrap_many_levels_gpu import many_level_hists_fused
+
+                hists = many_level_hists_fused(cp, rk, many, on_device, n_levels[many], idx, binpos, y_draws, lens, int(n_bins), n_classes)
+                _mi_of_hists(hists, np.asarray(prep["lens"], dtype=np.int64), mi, (c0 + many).astype(np.int64))
+                done[c0 + many] = True
             local = np.flatnonzero(ok_b & (n_levels < n) & (n_levels <= MAX_LEVELS))
             if local.size == 0:
                 continue
@@ -369,19 +485,26 @@ def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn:
             res = cp.zeros((n_rep, local.size), dtype=cp.float64)  # Intentional float64: MI statistic matrix
             sub = int(max(_MIN_SUB_BLOCK, min(local.size, _GATHER_BYTES // max(1, 2 * n_rep * m_max))))
             c_lo = 0
+            lv_buf = part_buf = None  # one gather buffer and one result buffer per column block, sliced per sub-block (the first sub-block is the widest)
             while c_lo < local.size:
                 c_hi = min(local.size, c_lo + sub)
                 try:
                     # the rank of every draw, gathered once per (column, resample) by cheap parallel gathers: the kernel then reads its draws in order instead of
                     # chasing idx -> rank -> level table per draw (the load efficiency of the in-kernel gather was 15 percent)
-                    lv = cp.empty((c_hi - c_lo, n_rep, m_max), dtype=cp.int16)
+                    if lv_buf is None or lv_buf.shape[0] < c_hi - c_lo:
+                        lv_buf = None
+                        lv_buf = cp.empty((c_hi - c_lo, n_rep, m_max), dtype=cp.int16)
+                    lv = lv_buf[: c_hi - c_lo]  # a leading slice of a C-contiguous array stays contiguous
                     cp.take(rk_dev[c_lo:c_hi], idx, axis=1, out=lv)  # one launch for the whole sub-block of columns
                 except cp.cuda.memory.OutOfMemoryError:
                     if sub <= _MIN_SUB_BLOCK:
                         raise
                     sub = max(_MIN_SUB_BLOCK, sub // 2)
                     continue
-                part = cp.zeros((n_rep, c_hi - c_lo), dtype=cp.float64)  # Intentional float64: MI statistic matrix
+                if part_buf is None or part_buf.size < n_rep * (c_hi - c_lo):
+                    part_buf = cp.empty(n_rep * (c_hi - c_lo), dtype=cp.float64)  # Intentional float64: MI statistic matrix
+                part = part_buf[: n_rep * (c_hi - c_lo)].reshape(n_rep, c_hi - c_lo)
+                part.fill(0.0)
                 kernel(
                     ((c_hi - c_lo) * n_rep,), (width,),
                     (rk_dev[c_lo:c_hi], idx, binpos, ycode, lv, y_draws, lens, nl_dev[c_lo:c_hi], np.int64(n), np.int32(m_max), np.int32(n_rep), np.int32(n_bins), np.int32(n_classes), part),
@@ -395,6 +518,7 @@ def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn:
             mi[:, cols] = cp.asnumpy(res)
             done[cols] = True
     except Exception as exc:
+        reraise_oom(exc)
         logger.warning("device tied replicate MI failed (%s: %s); using the host walk", type(exc).__name__, exc)
         return None
     if not done.any():

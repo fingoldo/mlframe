@@ -1,14 +1,11 @@
 """Regression: the predict-time NaN guard's polars fastpath must fill polars
 NULL (not only NaN).
 
-A polars float column can carry ``null`` (not NaN). The guard's NaN gate
-detects it (``np.asarray`` maps null->NaN), so ``_fit_persist_and_transform``
-fires. Its polars fastpath previously used ``fill_nan`` only -- which leaves
-polars nulls untouched -- so the null survived to the bridged pandas frame and
-reached the NaN-intolerant model the guard exists to protect, crashing it.
+A polars float column can carry ``null`` (not NaN). The guard's NaN gate detects it (``np.asarray`` maps null->NaN), so ``_fit_persist_and_transform`` fires.
+Its polars fastpath previously used ``fill_nan`` only -- which leaves polars nulls untouched -- so the null survived to the bridged pandas frame and reached the
+NaN-intolerant model the guard exists to protect, crashing it.
 
-The fastpath now fills both null and NaN, and fills all-null/all-NaN columns
-with 0.0 to match sklearn ``SimpleImputer(keep_empty_features=True)``.
+The fastpath now fills both null and NaN, and fills all-null/all-NaN columns with 0.0 to match sklearn ``SimpleImputer(keep_empty_features=True)``.
 """
 
 from __future__ import annotations

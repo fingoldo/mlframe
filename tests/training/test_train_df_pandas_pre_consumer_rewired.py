@@ -1,18 +1,15 @@
 """Tests for the rewired ``_auto_detect_feature_types`` consumer.
 
-The legacy ``train_df_pandas_pre = train_df.copy(deep=False)`` shallow-copy was kept solely so the
-downstream auto-detect phase could keep reading a DataFrame. It shared the source frame's
-block-manager and leaked any in-place numpy poke (``df[col].values[i] = x``) into the snapshot,
-silently corrupting auto-detect's view of pre-encoding dtypes / cardinality.
+The legacy ``train_df_pandas_pre = train_df.copy(deep=False)`` shallow-copy was kept solely so the downstream auto-detect phase could keep reading a DataFrame.
+It shared the source frame's block-manager and leaked any in-place numpy poke (``df[col].values[i] = x``) into the snapshot, silently corrupting auto-detect's
+view of pre-encoding dtypes / cardinality.
 
 This module pins the post-rewire contract:
 
 1. ``_auto_detect_feature_types`` accepts a ``pandas_meta`` dict and routes every read through it
    (column names, dtype strings, n_unique, non-null counts, embedding-shape sniff).
-2. Mutating the source train_df after the metadata snapshot is built must NOT change the
-   auto-detect output -- the dict is immune by construction.
-3. The legacy shallow-copy slot (``train_df_pandas_pre`` on the phase return tuple / TrainingContext)
-   is gone; the slot now carries the metadata dict.
+2. Mutating the source train_df after the metadata snapshot is built must NOT change the auto-detect output -- the dict is immune by construction.
+3. The legacy shallow-copy slot (``train_df_pandas_pre`` on the phase return tuple / TrainingContext) is gone; the slot now carries the metadata dict.
 """
 
 from __future__ import annotations
@@ -24,10 +21,9 @@ import pandas as pd
 
 
 def test_auto_detect_uses_metadata_dict_when_supplied():
-    """Pass ``pandas_meta`` only (no live frame contents driving the read) and assert auto-detect
-    still classifies the columns correctly. The frame is intentionally a stale post-encoding view
-    (integer codes); only the metadata dict carries the pre-encoding signal that lets auto-detect
-    promote the text column. If the consumer were still reading frame columns the test would fail.
+    """Pass ``pandas_meta`` only (no live frame contents driving the read) and assert auto-detect still classifies the columns correctly. The frame is intentionally a
+    stale post-encoding view (integer codes); only the metadata dict carries the pre-encoding signal that lets auto-detect promote the text column. If the consumer
+    were still reading frame columns the test would fail.
     """
     from mlframe.training.core._misc_helpers import _auto_detect_feature_types
     from mlframe.training.configs import FeatureTypesConfig
@@ -120,13 +116,9 @@ def test_auto_detect_mutation_immune_to_train_df_mutation():
         pandas_meta=pre_meta,
     )
 
-    # Numpy-array in-place poke (escapes block-manager refcount) + wholesale column dtype swap.
-    # pandas 2.3+ marks .to_numpy() and .values views as read-only even
-    # after assigning a fresh writable numpy array to a column. Use
-    # .iloc[:] = scalar (pandas-native setitem) instead -- the metadata-
-    # snapshot consumer doesn't care HOW the value was mutated, only that
-    # the source frame changed. iloc[:] correctly bypasses CoW restrictions
-    # on a per-column basis.
+    # Numpy-array in-place poke (escapes block-manager refcount) + wholesale column dtype swap. pandas 2.3+ marks .to_numpy() and .values views as read-only even
+    # after assigning a fresh writable numpy array to a column. Use .iloc[:] = scalar (pandas-native setitem) instead -- the metadata-snapshot consumer doesn't care
+    # HOW the value was mutated, only that the source frame changed. iloc[:] correctly bypasses CoW restrictions on a per-column basis.
     train_df.iloc[:, train_df.columns.get_loc("numeric_a")] = -1.0
     train_df["skills_text"] = train_df["skills_text"].astype("category").cat.codes
 
@@ -141,9 +133,8 @@ def test_auto_detect_mutation_immune_to_train_df_mutation():
 
 
 def test_metadata_dict_embedding_object_cols_routed_to_embedding():
-    """Object cells holding ndarray / list (sentence-transformer style vectors) must be routed to
-    ``embedding_features`` based on the precomputed ``embedding_object_cols`` list -- the frame
-    cells must NEVER be probed again at consumer time.
+    """Object cells holding ndarray / list (sentence-transformer style vectors) must be routed to ``embedding_features`` based on the precomputed
+    ``embedding_object_cols`` list -- the frame cells must NEVER be probed again at consumer time.
     """
     from mlframe.training.core._misc_helpers import _auto_detect_feature_types
     from mlframe.training.configs import FeatureTypesConfig
@@ -186,11 +177,9 @@ def test_metadata_dict_embedding_object_cols_routed_to_embedding():
 
 
 def test_legacy_shallow_copy_removed_from_phase_helpers_return_tuple():
-    """The phase return tuple must carry ``train_df_pandas_pre_meta`` (dict) and NOT the legacy
-    frame-shaped ``train_df_pandas_pre``. The phase is heavy to run end-to-end inside a unit
-    test (full pipeline + split + dispatch), so the assertion is behavioural at the
-    plumbing layer: the auto-detect phase signature uses the meta kwarg, and the
-    TrainingContext slot has been renamed.
+    """The phase return tuple must carry ``train_df_pandas_pre_meta`` (dict) and NOT the legacy frame-shaped ``train_df_pandas_pre``. The phase is heavy to run
+    end-to-end inside a unit test (full pipeline + split + dispatch), so the assertion is behavioural at the plumbing layer: the auto-detect phase signature uses
+    the meta kwarg, and the TrainingContext slot has been renamed.
     """
     from mlframe.training.core._phase_helpers import _phase_auto_detect_feature_types
     from mlframe.training.core._training_context import TrainingContext
@@ -210,8 +199,7 @@ def test_legacy_shallow_copy_removed_from_phase_helpers_return_tuple():
 def test_auto_detect_falls_back_to_frame_when_meta_absent():
     """Back-compat: with ``pandas_meta=None`` the consumer must still work via the live frame.
 
-    This path remains for legacy callers that never threaded the metadata dict; the dict path is
-    the preferred one whenever a snapshot was taken.
+    This path remains for legacy callers that never threaded the metadata dict; the dict path is the preferred one whenever a snapshot was taken.
     """
     from mlframe.training.core._misc_helpers import _auto_detect_feature_types
     from mlframe.training.configs import FeatureTypesConfig

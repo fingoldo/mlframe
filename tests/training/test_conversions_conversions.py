@@ -26,8 +26,7 @@ def test_get_pandas_view_preserves_pl_enum_as_categorical():
 
 
 def test_extract_base_matrix_single_select():
-    """The multi-column extract must use a single .select(cols).to_numpy() under polars, returning the
-    same content as the prior per-column path."""
+    """The multi-column extract must use a single .select(cols).to_numpy() under polars, returning the same content as the prior per-column path."""
     pl = pytest.importorskip("polars")
     from mlframe.training.composite.estimator import _extract_base_matrix
 
@@ -84,8 +83,7 @@ def test_intize_targets_skips_already_int8_ndarray():
     arr = np.array([0, 1, 0, 1], dtype=np.int8)
     targets = {"t": arr}
     intize_targets(targets)
-    # The result is the same dtype; we accept either same array OR a view -- key is no NEW int8 buffer
-    # was forced through astype.
+    # The result is the same dtype; we accept either same array OR a view -- key is no NEW int8 buffer was forced through astype.
     assert targets["t"].dtype == np.int8
 
 
@@ -99,12 +97,9 @@ def test_coerce_to_numpy_short_circuits_on_ndarray():
 
 
 def test_get_pandas_view_preserves_datetime_dtype():
-    """Datetime columns must survive the Arrow bridge in a recognisable
-    date / datetime form: numpy datetime64, pyarrow date32 (under the
-    use_pyarrow_extension_array=True split-blocks path), or object
-    fallback. The contract is "the column round-trips" -- not the
-    specific dtype, which polars + pyarrow versions both shift across
-    minor releases."""
+    """Datetime columns must survive the Arrow bridge in a recognisable date / datetime form: numpy datetime64, pyarrow date32 (under the
+    use_pyarrow_extension_array=True split-blocks path), or object fallback. The contract is "the column round-trips" -- not the specific dtype, which polars +
+    pyarrow versions both shift across minor releases."""
     pl = pytest.importorskip("polars")
     from mlframe.training.utils import get_pandas_view_of_polars_df
 
@@ -120,10 +115,8 @@ def test_get_pandas_view_preserves_datetime_dtype():
     pdf = get_pandas_view_of_polars_df(df)
     _dt = pdf["ts"].dtype
     _is_arrow_date = hasattr(pd, "ArrowDtype") and isinstance(_dt, pd.ArrowDtype) and any(tok in str(_dt).lower() for tok in ("date", "timestamp"))
-    # pandas 2.3+ surfaces date columns from the Arrow bridge as
-    # ``pd.StringDtype(na_value=nan)`` (lossy but parseable); accept
-    # any string-like extension dtype since the contract is "column
-    # round-trips and remains recoverable", not "specific dtype".
+    # pandas 2.3+ surfaces date columns from the Arrow bridge as ``pd.StringDtype(na_value=nan)`` (lossy but parseable); accept any string-like extension dtype since
+    # the contract is "column round-trips and remains recoverable", not "specific dtype".
     _is_string_like = pd.api.types.is_string_dtype(pdf["ts"]) or "string" in str(_dt).lower()
     assert (
         pd.api.types.is_datetime64_any_dtype(_dt) or _dt == "object" or _is_arrow_date or _is_string_like

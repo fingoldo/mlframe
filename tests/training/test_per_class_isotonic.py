@@ -76,8 +76,7 @@ def test_output_in_0_1_range():
 
 
 def test_constant_label_column_identity():
-    """When a label column has all 0s (or all 1s), calibrator should skip
-    that class and apply identity mapping (not crash)."""
+    """When a label column has all 0s (or all 1s), calibrator should skip that class and apply identity mapping (not crash)."""
     probs, _ = _make_multilabel(N=200, K=3, seed=0)
     # Label 2: all zeros (constant)
     y = np.random.default_rng(1).integers(0, 2, size=(200, 3))
@@ -91,9 +90,8 @@ def test_constant_label_column_identity():
 
 
 def test_calibration_reduces_brier_loss():
-    """On miscalibrated probabilities, per-class isotonic should reduce
-    the Brier loss (expected calibration error). Functional signal that
-    the calibration machinery actually improves predictions."""
+    """On miscalibrated probabilities, per-class isotonic should reduce the Brier loss (expected calibration error). Functional signal that the calibration machinery
+    actually improves predictions."""
     from sklearn.metrics import brier_score_loss
 
     rng = np.random.default_rng(42)
@@ -101,8 +99,7 @@ def test_calibration_reduces_brier_loss():
     K = 3
     # Ground-truth class membership
     y = rng.integers(0, K, size=N)
-    # Miscalibrated probs: one-hot-ish on y but shrunken toward uniform
-    # (flatter-than-true), which isotonic should sharpen.
+    # Miscalibrated probs: one-hot-ish on y but shrunken toward uniform (flatter-than-true), which isotonic should sharpen.
     true_onehot = np.zeros((N, K))
     true_onehot[np.arange(N), y] = 1.0
     miscal = 0.6 * true_onehot + 0.4 / K
@@ -121,12 +118,9 @@ def test_calibration_reduces_brier_loss():
 
 
 def test_multiclass_non_contiguous_labels_calibrate_correct_column():
-    """LABEL-POSITION regression: predict_proba columns are ordered by
-    model.classes_ (sorted unique labels), not by 0..K-1. With non-contiguous
-    labels like [10, 20, 30] the pre-fix ``y == k`` matched zero rows, turning
-    EVERY per-class calibrator into a silent identity no-op (and with labels
-    like [1, 2, 3] it calibrated the wrong column). The fit must align column k
-    to its class label via ``classes`` / ``np.unique``.
+    """LABEL-POSITION regression: predict_proba columns are ordered by model.classes_ (sorted unique labels), not by 0..K-1. With non-contiguous labels like [10, 20,
+    30] the pre-fix ``y == k`` matched zero rows, turning EVERY per-class calibrator into a silent identity no-op (and with labels like [1, 2, 3] it calibrated the
+    wrong column). The fit must align column k to its class label via ``classes`` / ``np.unique``.
     """
     rng = np.random.default_rng(7)
     N = 900
@@ -156,9 +150,8 @@ def test_multiclass_non_contiguous_labels_calibrate_correct_column():
 
 
 def test_multiclass_classes_none_falls_back_to_unique():
-    """When ``classes`` is omitted the fit derives column labels from
-    ``np.unique(y)`` (sklearn classes_ order), so non-contiguous labels still
-    calibrate the right column without the caller passing classes_ explicitly.
+    """When ``classes`` is omitted the fit derives column labels from ``np.unique(y)`` (sklearn classes_ order), so non-contiguous labels still calibrate the right
+    column without the caller passing classes_ explicitly.
     """
     rng = np.random.default_rng(11)
     N = 600
@@ -238,8 +231,7 @@ def test_wrapped_model_predict_uses_decision_rule():
     )
     preds = wrapped.predict(np.zeros((2, 4)))
     assert preds.shape == (2,)
-    # Note: post-calibration argmax may differ from pre-calibration — that's
-    # the whole point. We only check shape + dtype here.
+    # Note: post-calibration argmax may differ from pre-calibration — that's the whole point. We only check shape + dtype here.
     assert set(np.unique(preds)).issubset({0, 1, 2})
 
 
@@ -329,15 +321,11 @@ def test_metrics_registry_user_registration():
 
 
 def test_metrics_registry_documented_failure_modes_are_skipped():
-    """A metric that raises one of the DOCUMENTED recoverable failure modes
-    (ValueError / ZeroDivisionError / TypeError / FloatingPointError) is
-    skipped with a WARN log; other exceptions (RuntimeError / programming
-    bugs) bubble up so they don't masquerade as "metric not applicable".
+    """A metric that raises one of the DOCUMENTED recoverable failure modes (ValueError / ZeroDivisionError / TypeError / FloatingPointError) is skipped with a WARN
+    log; other exceptions (RuntimeError / programming bugs) bubble up so they don't masquerade as "metric not applicable".
 
-    Pre-wave-94 this test asserted that RuntimeError was silently swallowed,
-    which contradicted the code's docstring at metrics_registry.py:94-99.
-    Rewritten to match the design intent (narrow catch, fail-loud on
-    unexpected exceptions) and to cover both branches.
+    Pre-wave-94 this test asserted that RuntimeError was silently swallowed, which contradicted the code's docstring at metrics_registry.py:94-99. Rewritten to
+    match the design intent (narrow catch, fail-loud on unexpected exceptions) and to cover both branches.
     """
     from mlframe.training.metrics_registry import (
         register_metric,

@@ -48,3 +48,13 @@ Scope: the 99 files of manifest `13_feature_selection-6.txt` at master commit `c
 - 13-F6: FIXED. verify_against scores via finite_row_aucs; derived columns are coerced with to_numeric(errors=coerce) and a column with no valid AUC counts as no signal; a raw column with undefined AUC is kept and reported in safety_report. Tests: test_13_f6
 
 - 13-F7: FIXED. find_sample in train_or_test='test' mode samples from X_boruta_train_ and scores anomaly preds on that slice. Tests: test_13_f7
+
+- 13-F8: FIXED. bench_fe_peak_memory.py: renamed _stop to _stop_evt so it no longer shadows Thread._stop. Added a --no-trace flag so the RSS peak is comparable with untraced baselines, and the traced run is labelled as biased high. Tests: none, bench script
+
+- 13-F9: FIXED. The docstring now cites StabilityMRMR.fit and the comment above its Parallel call instead of line numbers.
+
+- 13-F10: FIXED. _basis_cells_ktc.py: module docstring and constant comment now agree. The sweep starts at 2000 rows, and 5000 is a deliberately conservative accuracy-first cut because device and host MI binning differ on small frames. I could not re-measure the crossover, so that rationale comes from the existing comment, not a new measurement.
+
+- 13-F11: FIXED. All five benches (cat_pair_cross_replay_dedup, cat_triple_apply_replay, factorize_lookup_njit_scatter, batch_pair_usability_corr_gpu, cmi_perm_stop_fused_loop) now raise AssertionError on a mismatch. Tests: none, bench scripts
+
+- 13-F12: FIXED. boruta_shap/_auto_dispatch.py: a probe fit failure is now logged at WARNING and the message says routing decides on n/p alone. Routing itself is unchanged. Tests: tests/feature_selection/test_bench_scripts_robustness_guards.py

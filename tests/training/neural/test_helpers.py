@@ -162,9 +162,8 @@ class TestToTensorAny:
 
         assert tensor.device.type == "cuda"
 
-    # --- safe=True object-dtype coercion (a column numeric at fit time can carry a categorical
-    # null-fill sentinel, e.g. "__MISSING__", at predict time if a caller strips the DataFrame
-    # before to_tensor_any; a raw object ndarray previously crashed torch.from_numpy outright) ---
+    # --- safe=True object-dtype coercion (a column numeric at fit time can carry a categorical null-fill sentinel, e.g. "__MISSING__", at predict time if a caller
+    # strips the DataFrame before to_tensor_any; a raw object ndarray previously crashed torch.from_numpy outright) ---
 
     def test_object_dtype_2d_array_with_sentinel_string_is_coerced_not_raised(self):
         """A 2D object ndarray with a stray sentinel string among otherwise-numeric values must be

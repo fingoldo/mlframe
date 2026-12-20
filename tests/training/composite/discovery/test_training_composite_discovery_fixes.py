@@ -1,10 +1,9 @@
 """Regression tests for audits/full_audit_2026-07-21/training_composite_discovery.md findings F1, F2, F6.
 
-F3 (``_calibration_gate.py`` implemented-but-unwired) requires new residual-capture plumbing through
-the tiny-CV loop that doesn't exist anywhere today -- judged out of scope for this fix pass (real
-feature work, not a bug fix); the module is left as its own honestly-documented opt-in code, unused
-but real and tested (see ``tests/training/composite/screening/test_calibration_gate.py``).
-F4 is a docstring-only fix (no behavior to pin). F5 is an architecture/LOC-debt flag, not a bug.
+F3 (``_calibration_gate.py`` implemented-but-unwired) requires new residual-capture plumbing through the tiny-CV loop that doesn't exist anywhere today --
+judged out of scope for this fix pass (real feature work, not a bug fix); the module is left as its own honestly-documented opt-in code, unused but real and
+tested (see ``tests/training/composite/screening/test_calibration_gate.py``). F4 is a docstring-only fix (no behavior to pin). F5 is an architecture/LOC-debt
+flag, not a bug.
 """
 
 from __future__ import annotations
@@ -19,13 +18,10 @@ import pytest
 def _suppress_noisy_logging_during_this_module():
     """Suppress WARNING-and-below logging while this module's tests run, then restore.
 
-    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching
-    ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a process-wide, manager-level
-    override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the
-    rest of this pytest-xdist worker's lifetime, silently swallowing every later test's
-    ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own
-    handler/level setup -- see the identical fix + incident writeup in
-    test_x_ml_correctness_meta_fixes.py.
+    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a
+    process-wide, manager-level override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the rest of this pytest-xdist worker's
+    lifetime, silently swallowing every later test's ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own handler/level setup -- see
+    the identical fix + incident writeup in test_x_ml_correctness_meta_fixes.py.
     """
     logging.disable(logging.CRITICAL)
     yield
@@ -38,9 +34,8 @@ def _suppress_noisy_logging_during_this_module():
 
 
 def test_f1_multibase_promotion_threads_random_state_and_groups(monkeypatch):
-    """apply_multi_base_forward_stepwise now passes the caller's config.random_state and the
-    (train_idx-sliced) group_ids through to forward_stepwise_multi_base, instead of always using
-    the function's own hardcoded defaults (random_state=42, groups=None)."""
+    """apply_multi_base_forward_stepwise now passes the caller's config.random_state and the (train_idx-sliced) group_ids through to forward_stepwise_multi_base,
+    instead of always using the function's own hardcoded defaults (random_state=42, groups=None)."""
     from mlframe.training.composite.discovery import CompositeTargetDiscovery
     from mlframe.training.configs import CompositeTargetDiscoveryConfig
     import mlframe.training.composite.discovery._fit_multibase as fmb_mod
@@ -133,9 +128,8 @@ def test_f2_waic_tiebreak_reads_config_random_state_not_missing_attribute():
 
 
 def test_f2_composite_target_discovery_has_no_random_seed_attribute():
-    """Guards the root cause staying root-caused: if a future refactor ever adds a real
-    `random_seed` attribute to CompositeTargetDiscovery, this test should be revisited -- until
-    then, confirms the class genuinely has no such attribute (only .config.random_state)."""
+    """Guards the root cause staying root-caused: if a future refactor ever adds a real `random_seed` attribute to CompositeTargetDiscovery, this test should be
+    revisited -- until then, confirms the class genuinely has no such attribute (only .config.random_state)."""
     from mlframe.training.composite.discovery import CompositeTargetDiscovery
     from mlframe.training.configs import CompositeTargetDiscoveryConfig
 

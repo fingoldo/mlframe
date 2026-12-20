@@ -1,11 +1,9 @@
 """Regression tests for audits/full_audit_2026-07-21/training_loose_b.md findings F1-F10 and proposals PR3/PR4/PR7.
 
-F1 (unnecessary deep-copy in _training_loop.py's CatBoost NaN-fill path) was found ALREADY fixed by an
-earlier session-wide large-frame-copy sweep predating this cluster's pass -- pinned here, not re-fixed.
-While verifying F1's cross-reference, a SEPARATE, previously-undiscovered instance of the exact same bug
-class was found in preprocessing/degradation_augment.py's match_noise_level (the sibling of
-match_missingness_rate, whose own instance preprocessing.md's F2 already fixed) -- fixed and tested here.
-PR1/PR2/PR5/PR6 (test-coverage / consistency proposals) are closed by the F2/F5/F7/F9 tests below.
+F1 (unnecessary deep-copy in _training_loop.py's CatBoost NaN-fill path) was found ALREADY fixed by an earlier session-wide large-frame-copy sweep predating
+this cluster's pass -- pinned here, not re-fixed. While verifying F1's cross-reference, a SEPARATE, previously-undiscovered instance of the exact same bug class
+was found in preprocessing/degradation_augment.py's match_noise_level (the sibling of match_missingness_rate, whose own instance preprocessing.md's F2 already
+fixed) -- fixed and tested here. PR1/PR2/PR5/PR6 (test-coverage / consistency proposals) are closed by the F2/F5/F7/F9 tests below.
 """
 
 from __future__ import annotations
@@ -61,8 +59,7 @@ def test_f1_degradation_augment_match_noise_level_shares_memory_for_non_numeric_
     assert not np.shares_memory(X_train.copy(deep=True)["cat"].to_numpy(), X_train["cat"].to_numpy())  # the check can fail
 
     out = match_noise_level(X_train, X_test, np.random.default_rng(1))
-    # The non-numeric column was never touched by this function -- a deep=False copy means it shares
-    # the same underlying buffer as X_train's own "cat" column.
+    # The non-numeric column was never touched by this function -- a deep=False copy means it shares the same underlying buffer as X_train's own "cat" column.
     assert np.shares_memory(out["cat"].to_numpy(), X_train["cat"].to_numpy())
     # The numeric column WAS modified (noise added / reassigned) -- must NOT share memory with X_train.
     assert not np.array_equal(out["num"].to_numpy(), X_train["num"].to_numpy())
@@ -129,8 +126,7 @@ def test_f2_compute_oof_preds_timeseries_threads_sample_weight():
 
 
 def test_f2_compute_oof_preds_unsupported_sample_weight_falls_back_gracefully():
-    """An estimator whose .fit() doesn't accept sample_weight must still compute OOF (unweighted),
-    not silently skip entirely."""
+    """An estimator whose .fit() doesn't accept sample_weight must still compute OOF (unweighted), not silently skip entirely."""
     from mlframe.training.trainer import _compute_oof_preds
     from sklearn.base import BaseEstimator
 
@@ -177,8 +173,7 @@ def test_f3_ladder_exhaustion_keeps_last_attempted_network_params():
             self.network = "original_network_object"
 
     class _FakeModelObj:
-        """Mimics the attribute-chain shape `_maybe_refit_on_collapsed_predictions` walks
-        (`estimator_` is one of the recognized nesting attrs)."""
+        """Mimics the attribute-chain shape `_maybe_refit_on_collapsed_predictions` walks (`estimator_` is one of the recognized nesting attrs)."""
 
         def __init__(self, inner):
             self.estimator_ = inner
@@ -209,9 +204,8 @@ def test_f3_ladder_exhaustion_keeps_last_attempted_network_params():
         train_df=train_df, train_target=train_target, fit_params={}, logger_=logging.getLogger("test"),
     )
 
-    # The ladder exhausted (still collapsed); network_params must reflect the LAST-tried rung
-    # (bump_dropout: use_batchnorm=True, nlayers=1, dropout_prob=0.15), NOT the original config --
-    # matching the live `.network`, which was fit under that same last candidate.
+    # The ladder exhausted (still collapsed); network_params must reflect the LAST-tried rung (bump_dropout: use_batchnorm=True, nlayers=1, dropout_prob=0.15), NOT
+    # the original config -- matching the live `.network`, which was fit under that same last candidate.
     assert inner.network_params != orig_params_snapshot
     assert inner.network_params.get("use_batchnorm") is True
     assert inner.network_params.get("nlayers") == 1
@@ -353,8 +347,7 @@ def test_f8_permutation_feature_importances_threads_sample_weight():
 
 
 def test_f8_adaptive_scorer_accepts_sample_weight_kwarg_without_crashing():
-    """Direct regression test for the TypeError sklearn's permutation_importance would raise if the
-    scorer callable didn't accept a sample_weight kwarg."""
+    """Direct regression test for the TypeError sklearn's permutation_importance would raise if the scorer callable didn't accept a sample_weight kwarg."""
     from mlframe.training._feature_importances import _permutation_feature_importances
     from sklearn.dummy import DummyClassifier
 
@@ -533,9 +526,8 @@ def test_pr3_predict_no_warning_when_fully_covered(caplog):
 
 
 def test_pr4_logging_proxy_has_no_instance_dict():
-    """`_LoggingProxy.__getattr__` forwards unknown attrs (incl. `__dict__`) to `self._inner`, so
-    `proxy.__dict__` alone can't tell whether the PROXY class itself carries a __dict__ slot -- check
-    the class's C-level __dictoffset__ instead (0 means no implicit per-instance __dict__ was added)."""
+    """`_LoggingProxy.__getattr__` forwards unknown attrs (incl. `__dict__`) to `self._inner`, so `proxy.__dict__` alone can't tell whether the PROXY class itself
+    carries a __dict__ slot -- check the class's C-level __dictoffset__ instead (0 means no implicit per-instance __dict__ was added)."""
     from mlframe.training.logging_transformers import wrap_with_logging
 
     class _Dummy:

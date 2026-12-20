@@ -1,11 +1,8 @@
 """The ``apply_recipe`` dispatcher: route an ``EngineeredRecipe`` to its replay helper.
 
-The per-kind ``_apply_*`` helpers live in cohesive sibling submodules (numeric
-pair, factorize, hermite/cluster/target-encoding) and in the heavier FE siblings
-one package level up. Each kind has a small handler in ``_KIND_HANDLERS`` that
-lazy-imports its helper at call time, so this dispatcher stays a thin,
-dependency-light routing table with no top-level import cycle against the
-appliers (which themselves recurse back here for nested-engineered operands).
+The per-kind ``_apply_*`` helpers live in cohesive sibling submodules (numeric pair, factorize, hermite/cluster/target-encoding) and in the heavier FE siblings
+one package level up. Each kind has a small handler in ``_KIND_HANDLERS`` that lazy-imports its helper at call time, so this dispatcher stays a thin,
+dependency-light routing table with no top-level import cycle against the appliers (which themselves recurse back here for nested-engineered operands).
 """
 
 from __future__ import annotations
@@ -283,6 +280,46 @@ _KIND_HANDLERS: dict[str, _Handler] = {
 
 
 _REPLAY_VALUES = threading.local()
+#: Orders the get-or-make steps of the scope entries (``scoped_row_frame``, ``scope_memo``) between the threads sharing one scope (``joined_replay_scope``).
+_SCOPE_LOCK = threading.Lock()
+
+
+def current_replay_scope() -> "dict | None":
+    """The entries of the replay scope active on this thread, or ``None``: hand them to :func:`joined_replay_scope` on a worker thread."""
+    return cast("dict | None", getattr(_REPLAY_VALUES, "entries", None))
+
+
+@contextlib.contextmanager
+def joined_replay_scope(entries: "dict | None") -> "Iterator[None]":
+    """Within the block this thread uses the replay scope ``entries`` of another thread (from :func:`current_replay_scope`); with ``None`` nothing changes.
+
+    The scope is thread-local, so the workers of a stage did not see the scope of the thread that started them: two dry credit runs on two threads cut the frame to the
+    same rows each on their own and replayed, and copied back from the device, the same engineered columns twice. Joined, they share the row frame and the replays."""
+    if entries is None:
+        yield
+        return
+    outer = getattr(_REPLAY_VALUES, "entries", None)
+    _REPLAY_VALUES.entries = entries
+    try:
+        yield
+    finally:
+        _REPLAY_VALUES.entries = outer
+
+
+def scope_memo(key: tuple, make: "Callable[[], Any]", anchor: Any = None) -> Any:
+    """``make()`` once per ``key`` in the active replay scope: a thread asking for a key another thread of the scope is making waits for it and gets the same value. Outside a scope
+    ``make()``. ``key`` must name everything the value depends on (the frame object by ``id`` and its rows, the recipes); ``anchor``, the object whose ``id`` the key holds, is kept
+    alive with the entry, so its ``id`` cannot name another object while the scope lasts."""
+    entries = getattr(_REPLAY_VALUES, "entries", None)
+    if entries is None:
+        return make()
+    with _SCOPE_LOCK:
+        slot = entries.setdefault(("scope_memo", *key), [threading.Lock(), False, None, anchor])
+    with slot[0]:
+        if not slot[1]:
+            slot[2] = make()
+            slot[1] = True
+        return slot[2]
 
 
 @contextlib.contextmanager
@@ -306,7 +343,8 @@ def _fit_dtype_output(values: np.ndarray, kind: str = "") -> np.ndarray:
     """A replayed double column handed back at the fit's float dtype, which is the contract of :func:`apply_recipe` (float32 unless discretized): a handler may evaluate in
     double, the column it returns is rounded once. Fit-time replay (``fe_decide_on_subsample``) and ``transform`` go through here, so both see the same rounded numbers.
     Integer and discretized outputs, and a double fit (``MLFRAME_CRIT_DTYPE_RELAXED=0``), are returned as they are; ``MLFRAME_RECIPE_OUT_F64=1`` keeps double. ``unary_binary`` keeps its own
-    policy (``MLFRAME_FE_VRAM_F32``: the numpy replay and the device path agree on the precision of the flag), pinned by ``test_recipe_replay_dtype_survives_a_gpu_fallback``."""
+    policy (``MLFRAME_FE_VRAM_F32``: the numpy replay and the device path agree on the precision of the flag), pinned by ``test_recipe_replay_dtype_survives_a_gpu_fallback``.
+    """
     import os
 
     arr = values if isinstance(values, np.ndarray) else None
@@ -317,6 +355,48 @@ def _fit_dtype_output(values: np.ndarray, kind: str = "") -> np.ndarray:
 
     dt = np.dtype(_crit_np_dtype())
     return arr.astype(dt) if dt.itemsize < arr.dtype.itemsize else values
+
+
+def _replay_key(recipe: Any, X: Any) -> tuple:
+    """The replay-memo key of ``recipe`` on ``X``. unary_binary replays are continuous whatever ``quantization`` says (it is provenance only there), so a stripped
+    copy of the recipe hits the same entry."""
+    quant = None if recipe.kind == "unary_binary" else repr(getattr(recipe, "quantization", None))
+    return (str(recipe.name), str(recipe.kind), quant, id(X), getattr(X, "shape", None))
+
+
+def replayed_host_values(recipe: Any, X: Any) -> "np.ndarray | None":
+    """A copy of the host column :func:`apply_recipe` already returned for ``recipe`` on this very ``X`` in the active replay scope, or ``None`` (no scope, no entry)."""
+    entries = getattr(_REPLAY_VALUES, "entries", None)
+    hit = entries.get(_replay_key(recipe, X)) if entries is not None else None
+    return np.array(hit[1], copy=True) if hit is not None and hit[0] is X else None
+
+
+def scoped_row_frame(X: Any, rows: np.ndarray) -> Any:
+    """``X.iloc[rows]``; inside a replay scope the same frame object for the same ``X`` and rows, so the replays of its engineered columns hit the scope's memo on every
+    call (the replay key is the frame object). Outside a scope a fresh frame."""
+    entries = getattr(_REPLAY_VALUES, "entries", None)
+    if entries is None:
+        return X.iloc[rows]
+    rows = np.ascontiguousarray(rows, dtype=np.int64)
+    key = ("row_frame", id(X), rows.shape[0], hash(rows.tobytes()))
+    with _SCOPE_LOCK:  # threads sharing the scope get one frame object, so their replays share one memo key
+        hit = entries.get(key)
+        if hit is not None and hit[0] is X and np.array_equal(hit[1], rows):
+            return hit[2]
+        sub = X.iloc[rows]
+        entries[key] = (X, rows, sub)
+    return sub
+
+
+def record_replayed_host_values(recipe: Any, X: Any, values: np.ndarray) -> None:
+    """Record ``values``, a host copy of a ``unary_binary`` replay read back from the device, as the scope's replay of ``recipe`` on ``X``, so a later
+    :func:`apply_recipe` or :func:`replayed_host_values` reuses it instead of replaying and copying again. The device replay is the one ``apply_recipe`` itself makes
+    on the strict-resident path (``_materialise_recipe_gpu``: same operators, same non-finite scrub, same dtype), so the recorded column is what it would return.
+    """
+    entries = getattr(_REPLAY_VALUES, "entries", None)
+    if entries is None or getattr(recipe, "kind", None) != "unary_binary":
+        return
+    entries.setdefault(_replay_key(recipe, X), (X, np.array(values, copy=True)))
 
 
 def apply_recipe(
@@ -338,9 +418,7 @@ def apply_recipe(
     entries = getattr(_REPLAY_VALUES, "entries", None)
     if entries is None:
         return _fit_dtype_output(handler(recipe, X, col_cache, basis_cache), recipe.kind)
-    # unary_binary replays are continuous whatever ``quantization`` says (it is provenance only there), so a stripped copy of the recipe hits the same entry.
-    quant = None if recipe.kind == "unary_binary" else repr(getattr(recipe, "quantization", None))
-    key = (str(recipe.name), str(recipe.kind), quant, id(X), getattr(X, "shape", None))
+    key = _replay_key(recipe, X)
     hit = entries.get(key)
     if hit is not None and hit[0] is X:
         cached: np.ndarray = hit[1]

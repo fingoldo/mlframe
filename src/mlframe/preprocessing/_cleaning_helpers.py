@@ -71,8 +71,8 @@ def _count_unique_fractional_parts(n_unique_fracts, fract_part, max_fract_digits
         # Sort the fractional part ONCE; the per-precision distinct-count below rounds inline over this single sorted array
         # (round is monotone, so sort-then-round == round-then-sort), avoiding an O(n log n) re-sort + a rounded-copy alloc per precision.
         # bench-attempt-rejected (2026-07): fusing all precisions into one kernel pass (running per-precision prev/count) was SLOWER at every
-        # max_fract_digits {5,8,12,16}: -6% .. -14% (n=100k continuous). The per-precision kernel wins via its simpler inner loop + early break on
-        # distinct-saturation; the fused pass recomputes np.rint for all precisions per element even after a precision saturates. See _benchmarks/bench_fused_precision_scan.py.
+        # max_fract_digits {5,8,12,16}: -6% .. -14% (n=100k continuous). The per-precision kernel wins via its simpler inner loop (the bench is a plain k-pass vs
+        # 1-pass sweep and does not model the caller's early break); the fused pass recomputes np.rint for all precisions per element even after a precision saturates. See _benchmarks/bench_fused_precision_scan.py.
         if fract_part.dtype.kind == "f":
             _sorted_fract = np.sort(fract_part)
             _count_rounded = _get_count_distinct_rounded_njit()
@@ -224,9 +224,8 @@ def _binary_column_replacement_value(real_val: Any, col_is_numeric: bool, col_is
         return real_val * -1
     if col_is_boolean:
         return not real_val
-    # Neither str/numeric/boolean (e.g. decimal.Decimal, pd.Timestamp): negate
-    # if the type supports arithmetic negation (covers Decimal), else fall back
-    # to a distinguishing string sentinel (mirrors the str branch's "not X" naming).
+    # Neither str/numeric/boolean (e.g. decimal.Decimal, pd.Timestamp): negate if the type supports arithmetic negation (covers Decimal), else fall back to a
+    # distinguishing string sentinel (mirrors the str branch's "not X" naming).
     try:
         return -real_val
     except TypeError as _exc:
@@ -251,9 +250,7 @@ def _rare_value_replacements(to_be_merged, features_transforms, col, default_na_
     repl_instructions = {}
     for next_var in to_be_merged.index:
         if next_var in features_transforms[col]:
-            # collision-detection warning verified
-            # in production logs; keep as honest WARN, drop the "remove
-            # once checked" TODO.
+            # collision-detection warning verified in production logs; keep as honest WARN, drop the "remove once checked" TODO.
             log_throttle(
                 logger,
                 "cleaning_features_transforms_key_collision",
@@ -269,11 +266,9 @@ def _merged_column_dtype(col_is_numeric, default_na_val, default_float_type, df,
     if col_is_numeric and pd.isnull(default_na_val):
         the_type = default_float_type  # to make sure ints are converted to float when NaNs are added
     else:
-        # The CURRENT dtype, not `head`'s. `head = df.head(1)` was snapshotted before
-        # step 3's `astype("category")` ran, so restoring from it silently converted a
-        # just-categorised column back to object -- undoing the documented memory saving
-        # and leaving a 10M-row, 40-distinct-value column at full string-per-row cost,
-        # with `dtypes=df.dtypes` recording the regression as if intended.
+        # The CURRENT dtype, not `head`'s. `head = df.head(1)` was snapshotted before step 3's `astype("category")` ran, so restoring from it silently converted a
+        # just-categorised column back to object -- undoing the documented memory saving and leaving a 10M-row, 40-distinct-value column at full string-per-row cost, with
+        # `dtypes=df.dtypes` recording the regression as if intended.
         the_type = df[col].dtype.name
     return the_type
 
@@ -488,14 +483,11 @@ def _analyse_and_clean__vars_having_only_one(col, constant_features, manyvalued_
         if (col not in manyvalued_features) or (not col_is_numeric):
             features_unique_values[col] = set(col_unique_values.index.to_numpy())
         else:
-            # `col_unique_values` is a `value_counts` Series: its INDEX holds the distinct values and its
-            # VALUES hold the counts. min/max off the index are correct (the extremes are the same either
-            # way), but the median was taken over the distinct-value SET with the counts ignored entirely --
-            # for a monetary or count column concentrated near zero with a long sparse tail, that lands far
-            # out in the tail rather than near zero, and every consumer of `features_ranges` (novelty
-            # detection, range checks, imputation defaults) read a number labelled "median" that was nowhere
-            # near the column's median. Weighting by the counts recovers the real one from the same summary,
-            # with no extra pass over the column.
+            # `col_unique_values` is a `value_counts` Series: its INDEX holds the distinct values and its VALUES hold the counts. min/max off the index are correct (the
+            # extremes are the same either way), but the median was taken over the distinct-value SET with the counts ignored entirely -- for a monetary or count column
+            # concentrated near zero with a long sparse tail, that lands far out in the tail rather than near zero, and every consumer of `features_ranges` (novelty
+            # detection, range checks, imputation defaults) read a number labelled "median" that was nowhere near the column's median. Weighting by the counts recovers the
+            # real one from the same summary, with no extra pass over the column.
             _vals = np.asarray(col_unique_values.index, dtype=np.float64)
             _cnts = np.asarray(col_unique_values.to_numpy(), dtype=np.float64)
             _ok = np.isfinite(_vals) & (_cnts > 0)

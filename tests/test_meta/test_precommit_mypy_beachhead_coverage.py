@@ -1,20 +1,15 @@
 """Meta-test: the local mypy pre-commit hook must cover the FULL strict-mode beachhead.
 
-Found 2026-07-09 (CI/CD architecture review): the beachhead had already expanded twice
-(calibration -> +safe_pickle -> +_gpu_guard/_numba_params/rank_correlation/_core_precision_mape
-in [[tool.mypy.overrides]]) without the pre-commit hook's ``files:`` regex ever being updated to
-match. 5 of 6 beachhead modules were invisible to the local hook: an edit to any of them passed
-``pre-commit run`` locally and only failed in CI's mypy-beachhead job -- a real, not hypothetical,
-local/CI parity gap (the beachhead has already silently drifted like this at least once before).
+Found 2026-07-09 (CI/CD architecture review): the beachhead had already expanded twice (calibration -> +safe_pickle ->
++_gpu_guard/_numba_params/rank_correlation/_core_precision_mape in [[tool.mypy.overrides]]) without the pre-commit hook's ``files:`` regex ever being updated to
+match. 5 of 6 beachhead modules were invisible to the local hook: an edit to any of them passed ``pre-commit run`` locally and only failed in CI's
+mypy-beachhead job -- a real, not hypothetical, local/CI parity gap (the beachhead has already silently drifted like this at least once before).
 
-This test parses pyproject.toml's actual [[tool.mypy.overrides]] list (the source of truth for
-"what's in the beachhead": any override block with ``disallow_untyped_defs = true``) and asserts
-every one of those files is matched by the pre-commit hook's regex.
+This test parses pyproject.toml's actual [[tool.mypy.overrides]] list (the source of truth for "what's in the beachhead": any override block with
+``disallow_untyped_defs = true``) and asserts every one of those files is matched by the pre-commit hook's regex.
 
-The separate CI-workflow-vs-beachhead drift check (mypy.yml's own `modules:` list) was retired
-2026-07-12 along with mypy.yml itself: the whole-project mypy-full.yml (0-error blocking gate)
-now supersedes the beachhead CI job, so there is no longer a second hand-maintained module list
-to drift out of sync.
+The separate CI-workflow-vs-beachhead drift check (mypy.yml's own `modules:` list) was retired 2026-07-12 along with mypy.yml itself: the whole-project
+mypy-full.yml (0-error blocking gate) now supersedes the beachhead CI job, so there is no longer a second hand-maintained module list to drift out of sync.
 """
 
 from __future__ import annotations
@@ -34,10 +29,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _beachhead_module_files() -> list[str]:
-    """Every file covered by a [[tool.mypy.overrides]] block with disallow_untyped_defs=true,
-    resolved to repo-relative paths against the real filesystem: a dotted module resolves to
-    either a single "<path>.py" file or a "<path>" package directory -- the TOML alone can't
-    tell which, so this checks what's actually on disk."""
+    """Every file covered by a [[tool.mypy.overrides]] block with disallow_untyped_defs=true, resolved to repo-relative paths against the real filesystem: a dotted
+    module resolves to either a single "<path>.py" file or a "<path>" package directory -- the TOML alone can't tell which, so this checks what's actually on
+    disk."""
     with open(REPO_ROOT / "pyproject.toml", "rb") as f:
         data = tomllib.load(f)
     overrides = data["tool"]["mypy"]["overrides"]

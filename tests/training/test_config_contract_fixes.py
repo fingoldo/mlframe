@@ -3,8 +3,7 @@
 CFG-04: a dumped `FeatureSelectionConfig` once failed to re-validate because a lever lived in two places; each lever has one
 home now (`rfecv={...}`), so the dump rebuilds an equal config.
 
-CFG-03: `PreprocessingConfig.skip_infinity_checks` defaulted to True (protection off) against `DataConfig`'s False,
-and nothing reads it.
+CFG-03: `PreprocessingConfig.skip_infinity_checks` defaulted to True (protection off) against `DataConfig`'s False, and nothing reads it.
 """
 
 from __future__ import annotations

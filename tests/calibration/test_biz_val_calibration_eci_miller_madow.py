@@ -52,10 +52,9 @@ def test_biz_val_eci_default_is_miller_madow():
 def test_biz_val_eci_correction_magnitude_matches_formula():
     """MM correction equals (K_obs - 1)/(2N): plug-in ECI minus MM ECI must match the closed form exactly.
 
-    Uses a MISCALIBRATED (skewed) PIT so both ECI values sit comfortably above the index's ``max(eci, 0)`` floor.
-    On a near-uniform PIT the MM-corrected ECI underflows that floor and the clamp turns ``mm`` into 0, which
-    legitimately breaks the raw ``plugin - mm`` identity -- the clamp is the correct calibration-index behaviour
-    (ECI cannot be negative), so the identity is only meaningful where neither side is clamped.
+    Uses a MISCALIBRATED (skewed) PIT so both ECI values sit comfortably above the index's ``max(eci, 0)`` floor. On a near-uniform PIT the MM-corrected ECI
+    underflows that floor and the clamp turns ``mm`` into 0, which legitimately breaks the raw ``plugin - mm`` identity -- the clamp is the correct
+    calibration-index behaviour (ECI cannot be negative), so the identity is only meaningful where neither side is clamped.
     """
     rng = np.random.default_rng(3)
     pit = rng.beta(2.0, 5.0, size=2000)

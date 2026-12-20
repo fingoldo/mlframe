@@ -1,8 +1,7 @@
 """CatBoost never receives a polars Categorical column as a text feature.
 
-CatBoost 1.2.10 corrupts memory on that input: building a Pool from such a frame crashed 6 of 6 fresh processes within 60
-constructions, while the same column as ``String`` survived 6 of 6. mlframe's own CatBoost fallback tests died with an
-access violation inside ``Pool.__init__`` in about one run in four.
+CatBoost 1.2.10 corrupts memory on that input: building a Pool from such a frame crashed 6 of 6 fresh processes within 60 constructions, while the same column
+as ``String`` survived 6 of 6. mlframe's own CatBoost fallback tests died with an access violation inside ``Pool.__init__`` in about one run in four.
 """
 
 from __future__ import annotations
@@ -86,8 +85,7 @@ def test_predict_side_reads_the_models_own_text_features():
 
 
 def test_catboost_survives_the_input_that_used_to_crash_it(tmp_path):
-    """Run in a subprocess: before the fix this killed the interpreter in 6 of 6 processes; a test must not take pytest
-    down with it."""
+    """Run in a subprocess: before the fix this killed the interpreter in 6 of 6 processes; a test must not take pytest down with it."""
     pytest.importorskip("catboost")
     script = tmp_path / "repro.py"
     script.write_text(textwrap.dedent('''

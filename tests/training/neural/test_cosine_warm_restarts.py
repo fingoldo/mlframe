@@ -1,16 +1,11 @@
 """C4: verify torch.optim.lr_scheduler.CosineAnnealingWarmRestarts plumbs
 through the existing lr_scheduler / lr_scheduler_kwargs path.
 
-The research-agent recommendation (2026-05-31) was to expose this
-scheduler alongside OneCycleLR because RealMLP-TD uses multi-cycle
-cosine (``coslog4``) as its default for 50-100 epoch fits and it
-gives better final minima than a single OneCycle.
+The research-agent recommendation (2026-05-31) was to expose this scheduler alongside OneCycleLR because RealMLP-TD uses multi-cycle cosine (``coslog4``) as its
+default for 50-100 epoch fits and it gives better final minima than a single OneCycle.
 
-No new code is required — the existing
-``MLPTorchModel(lr_scheduler=..., lr_scheduler_kwargs=...)`` API
-constructs any user-supplied scheduler class. The test PINS that
-contract end-to-end so a future scheduler-handling refactor surfaces
-visibly if it breaks the CosineAnnealingWarmRestarts path.
+No new code is required — the existing ``MLPTorchModel(lr_scheduler=..., lr_scheduler_kwargs=...)`` API constructs any user-supplied scheduler class. The test
+PINS that contract end-to-end so a future scheduler-handling refactor surfaces visibly if it breaks the CosineAnnealingWarmRestarts path.
 """
 
 from __future__ import annotations
@@ -92,8 +87,7 @@ def reg_data():
 
 
 def test_cosine_warm_restarts_completes_fit(reg_data):
-    """CosineAnnealingWarmRestarts(T_0, T_mult, eta_min) must plumb
-    through the lr_scheduler API and the fit must complete."""
+    """CosineAnnealingWarmRestarts(T_0, T_mult, eta_min) must plumb through the lr_scheduler API and the fit must complete."""
     X_tr, X_te, y_tr = reg_data
     params = _params(
         lr_scheduler=CosineAnnealingWarmRestarts,
@@ -108,8 +102,7 @@ def test_cosine_warm_restarts_completes_fit(reg_data):
 
 
 def test_one_cycle_still_works(reg_data):
-    """Regression check: the OneCycleLR special-case path still works
-    after the C4 documentation change."""
+    """Regression check: the OneCycleLR special-case path still works after the C4 documentation change."""
     X_tr, X_te, y_tr = reg_data
     params = _params(
         lr_scheduler=OneCycleLR,
@@ -123,8 +116,7 @@ def test_one_cycle_still_works(reg_data):
 
 
 def test_reduce_on_plateau_still_works(reg_data):
-    """ReduceLROnPlateau requires a monitor metric -- regression check
-    that the lr_scheduler_monitor path is intact."""
+    """ReduceLROnPlateau requires a monitor metric -- regression check that the lr_scheduler_monitor path is intact."""
     X_tr, X_te, y_tr = reg_data
     # Need validation for the monitored metric to exist.
     X_tr2, X_val, y_tr2, y_val = train_test_split(X_tr, y_tr, test_size=0.3, random_state=1)

@@ -1,9 +1,7 @@
-"""TRAINING_LOOSE_C-1 (2026-08-05 audit): _compute_oof_preds constructed GroupKFold(n_splits=1) OUTSIDE
-its try/except when a train fold has only 1 distinct group. sklearn raises ValueError at GroupKFold
-CONSTRUCTION time (requires n_splits >= 2), which the surrounding try (only wrapping cross_val_predict)
-never caught -- an uncaught ValueError crashed the whole per-model training call after the model had
-already trained. Fixed by checking the distinct-group count before constructing the splitter and skipping
-OOF gracefully (matching this function's other "not computable" branches) when fewer than 2 groups exist.
+"""TRAINING_LOOSE_C-1 (2026-08-05 audit): _compute_oof_preds constructed GroupKFold(n_splits=1) OUTSIDE its try/except when a train fold has only 1 distinct group.
+sklearn raises ValueError at GroupKFold CONSTRUCTION time (requires n_splits >= 2), which the surrounding try (only wrapping cross_val_predict) never caught --
+an uncaught ValueError crashed the whole per-model training call after the model had already trained. Fixed by checking the distinct-group count before
+constructing the splitter and skipping OOF gracefully (matching this function's other "not computable" branches) when fewer than 2 groups exist.
 """
 
 from __future__ import annotations

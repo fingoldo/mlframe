@@ -1,12 +1,10 @@
 """Regression test for composite_cache row-order signature.
 
-Pre-fix ``data_signature`` used a seeded-RNG row-sample, which produces identical samples for the
-original frame AND for any row-permutation of it. A shuffled frame therefore hit the cache and
-replayed a stale spec computed against the unshuffled order.
+Pre-fix ``data_signature`` used a seeded-RNG row-sample, which produces identical samples for the original frame AND for any row-permutation of it. A shuffled
+frame therefore hit the cache and replayed a stale spec computed against the unshuffled order.
 
-Post-fix ``data_signature`` folds a cheap O(1) first-and-last row fingerprint into the hash
-(``_row_order_fingerprint``). Shuffled rows => different fingerprint => different signature => no
-stale cache hit.
+Post-fix ``data_signature`` folds a cheap O(1) first-and-last row fingerprint into the hash (``_row_order_fingerprint``). Shuffled rows => different fingerprint
+=> different signature => no stale cache hit.
 """
 
 from __future__ import annotations
@@ -57,10 +55,9 @@ def test_row_order_fingerprint_changes_on_shuffle_polars():
 
 
 def test_data_signature_changes_on_row_swap_outside_sample_pandas():
-    """The seeded RNG sample only inspects ``sample_n`` row positions; pre-fix, swapping two rows
-    OUTSIDE those positions left the signature unchanged (because the per-column min/max/null stats
-    are permutation-invariant and the sample missed the swap). Post-fix the row-order fingerprint
-    on the first/last edge rows changes when the swap touches the head/tail region.
+    """The seeded RNG sample only inspects ``sample_n`` row positions; pre-fix, swapping two rows OUTSIDE those positions left the signature unchanged (because the
+    per-column min/max/null stats are permutation-invariant and the sample missed the swap). Post-fix the row-order fingerprint on the first/last edge rows changes
+    when the swap touches the head/tail region.
     """
     rng = np.random.default_rng(0)
     n = 1000

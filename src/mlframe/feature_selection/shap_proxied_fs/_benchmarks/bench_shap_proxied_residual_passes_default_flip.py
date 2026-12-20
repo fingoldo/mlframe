@@ -6,10 +6,9 @@ Fixtures: mixed-strength bed (6 strong + 6 weak), pure-strong bed (6 strong + no
 pure-noise bed (no signal at all), and 2 ``make_regime_dataset`` regimes (additive high-SNR,
 redundancy) x 3 seeds. Arms: {0 passes, 1 pass rescue, 1 pass blend lambda=1, 1 pass hard-residual}.
 
-Flip rule (gt_09 sec 5): wins weak-recall beds, ties pure beds (no noise inflation), wall-clock
-overhead <=~1.8x acceptable. This script prints the full table; the verdict is recorded in the
-module docstring of the CALLING session's summary, not computed here (REJECTED != DELETED: a losing
-arm stays runnable, only the shipped default is decided elsewhere).
+Flip rule (gt_09 sec 5): wins weak-recall beds, ties pure beds (no noise inflation), wall-clock overhead <=~1.8x acceptable. This script prints the full table;
+the verdict is recorded in the module docstring of the CALLING session's summary, not computed here (REJECTED != DELETED: a losing arm stays runnable, only the
+shipped default is decided elsewhere).
 """
 from __future__ import annotations
 

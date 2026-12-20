@@ -19,11 +19,9 @@ from ._column_gather import gather_columns_cm
 
 @numba.njit(cache=True, nogil=True)
 def _pairwise_occupied_joint_k_njit(factors_data, pair_a, pair_b, nbins):
-    """njit twin of :func:`_pairwise_occupied_joint_k`: counts the SAME distinct joint
-    codes ``a*nbins_b + b`` per pair via a flat boolean ``seen`` buffer of length
-    ``nbins_a*nbins_b`` instead of a Python ``set``. BIT-IDENTICAL by construction (it
-    enumerates the identical code per row and counts first-occurrences). ~90-240x faster
-    than the interpreter set-per-pair loop (bench bench_pairwise_occupied_joint_k.py)."""
+    """njit twin of :func:`_pairwise_occupied_joint_k`: counts the SAME distinct joint codes ``a*nbins_b + b`` per pair via a flat boolean ``seen`` buffer of length
+    ``nbins_a*nbins_b`` instead of a Python ``set``. BIT-IDENTICAL by construction (it enumerates the identical code per row and counts first-occurrences). ~90-240x
+    faster than the interpreter set-per-pair loop (bench bench_pairwise_occupied_joint_k.py)."""
     n = factors_data.shape[0]
     n_pairs = pair_a.shape[0]
     out = np.empty(n_pairs, dtype=np.int64)
@@ -90,18 +88,18 @@ def _occupied_joint_k_cm_twophase_njit(columns_cm, slot_a, slot_b, nb_a, nb_b):
         first = min(n, max(2048, 6 * cells))
         for i in range(first):
             seen[np.int64(col_a[i]) * width + np.int64(col_b[i])] = 1
-        cnt = 0
+        cnt = np.int64(0)  # int64: under NUMBA_DISABLE_JIT a ``python int += np.uint8`` stays uint8 and wraps at 256 cells, where the compiled kernel widens
         for c in range(cells):
-            cnt += seen[c]
+            cnt += np.int64(seen[c])
         i0 = first
         step = max(2048, cells)
         while cnt < cells and i0 < n:
             i1 = min(n, i0 + step)
             for i in range(i0, i1):
                 seen[np.int64(col_a[i]) * width + np.int64(col_b[i])] = 1
-            cnt = 0
+            cnt = np.int64(0)
             for c in range(cells):
-                cnt += seen[c]
+                cnt += np.int64(seen[c])
             i0 = i1
         out[p] = cnt
     return out
@@ -113,19 +111,15 @@ def _pairwise_occupied_joint_k_host(
     pair_b: np.ndarray,
     nbins: np.ndarray,
 ) -> np.ndarray:
-    """Per-pair OCCUPIED joint-bin count of ``(x_a, x_b)`` - the cardinality the
-    plug-in joint MI:func:`batch_pair_mi_prange` actually sees.
+    """Per-pair OCCUPIED joint-bin count of ``(x_a, x_b)`` - the cardinality the plug-in joint MI:func:`batch_pair_mi_prange` actually sees.
 
-    Permutation-INVARIANT (depends only on the X-columns, never on y), so it is
-    precomputed ONCE and reused across all shuffles. Returns an ``int64`` array of
-    length ``len(pair_a)``; entry ``k`` is ``#{distinct (a*nbins_b + b) codes}`` for
-    pair ``k``. Used to subtract the per-pair Miller-Madow MI bias term consistently
-    from BOTH the floor's per-shuffle joint MIs AND the gate's observed ``pair_mi``.
+    Permutation-INVARIANT (depends only on the X-columns, never on y), so it is precomputed ONCE and reused across all shuffles. Returns an ``int64`` array of
+    length ``len(pair_a)``; entry ``k`` is ``#{distinct (a*nbins_b + b) codes}`` for pair ``k``. Used to subtract the per-pair Miller-Madow MI bias term
+    consistently from BOTH the floor's per-shuffle joint MIs AND the gate's observed ``pair_mi``.
 
-    Delegates to the njit boolean-seen kernel (bit-identical distinct-count, ~90-240x
-    over the prior Python set-per-pair loop). Only the index/bin arrays are normalised
-    to int64; ``factors_data`` keeps its native (typically int32) dtype so a wide
-    screening matrix is NOT int64-copied (RAM rule) - numba indexes it directly."""
+    Delegates to the njit boolean-seen kernel (bit-identical distinct-count, ~90-240x over the prior Python set-per-pair loop). Only the index/bin arrays are
+    normalised to int64; ``factors_data`` keeps its native (typically int32) dtype so a wide screening matrix is NOT int64-copied (RAM rule) - numba indexes it
+    directly."""
     pa = np.ascontiguousarray(pair_a, dtype=np.int64)
     pb = np.ascontiguousarray(pair_b, dtype=np.int64)
     nb = np.ascontiguousarray(nbins, dtype=np.int64)
@@ -141,11 +135,12 @@ def _pairwise_occupied_joint_k_host(
 
 
 def _pairwise_occupied_joint_k(factors_data: np.ndarray, pair_a: np.ndarray, pair_b: np.ndarray, nbins: np.ndarray) -> np.ndarray:
-    """:func:`_pairwise_occupied_joint_k_host`, from the device when the kernel-tuning entry ``occupied_joint_k_backend`` chooses it for this many rows x pairs and the rows are at most 200000 (the same integer counts; the host kernel stops a pair as soon as its table is full, which the device does not, so 500000-row pairs stay on the host: 0.81 s against 1.54 s for 50000 pairs)."""
+    """:func:`_pairwise_occupied_joint_k_host`, from the device when the kernel-tuning entry ``occupied_joint_k_backend`` chooses it for this many rows x pairs (the same integer counts; both stop a pair as soon as
+    its table is full, so the earlier cap of 200000 rows, set while the device read every row, is gone)."""
     try:
         from ._occupied_joint_k_gpu import occupied_joint_k_device, occupied_joint_k_device_chosen
 
-        if int(np.shape(pair_a)[0]) and int(factors_data.shape[0]) <= 200_000 and occupied_joint_k_device_chosen(int(factors_data.shape[0]) * int(np.shape(pair_a)[0])):
+        if int(np.shape(pair_a)[0]) and occupied_joint_k_device_chosen(int(factors_data.shape[0]) * int(np.shape(pair_a)[0])):
             got = occupied_joint_k_device(factors_data, pair_a, pair_b, nbins)
             if got is not None:
                 return cast(np.ndarray, got)

@@ -1,17 +1,14 @@
 """Refinement of NEAR-collapsed supervised bin edges (MDLP / Mah / optimal_joint).
 
-A supervised binner that returns NO inner edge already falls back to unsupervised bins in
-``_adaptive_nbins`` so a zero-marginal operand keeps its joint (synergy) signal. The same failure happens
-when the binner returns a split that isolates a sliver of the rows: e.g. the significance-gated MDLP
-accepts a spurious tail cut on a pure-synergy column at its ~5% per-column false-positive rate
-(``x3`` of the wide-synergy fixture: one cut leaving 10 of 2000 rows on one side). The column is then
-almost a single bin, so every joint MI containing it collapses toward zero and a genuine
-``sign(x3*x4)`` interaction drops out of the pair screen (joint MI 0.0037 vs 0.09 on proper bins).
+A supervised binner that returns NO inner edge already falls back to unsupervised bins in ``_adaptive_nbins`` so a zero-marginal operand keeps its joint
+(synergy) signal. The same failure happens when the binner returns a split that isolates a sliver of the rows: e.g. the significance-gated MDLP accepts a
+spurious tail cut on a pure-synergy column at its ~5% per-column false-positive rate (``x3`` of the wide-synergy fixture: one cut leaving 10 of 2000 rows on one
+side). The column is then almost a single bin, so every joint MI containing it collapses toward zero and a genuine ``sign(x3*x4)`` interaction drops out of the
+pair screen (joint MI 0.0037 vs 0.09 on proper bins).
 
 Rule: when one bin holds more than ``1 - 1/(2*fallback_nbins)`` of the rows, the supervised partition
-carries less information than a single unsupervised fallback cut, so treat it as collapsed and ADD the
-fallback edges. The supervised cuts are kept (a genuine tail split still separates its rows); only the
-missing resolution is restored. Columns whose supervised bins are reasonably balanced are untouched.
+carries less information than a single unsupervised fallback cut, so treat it as collapsed and ADD the fallback edges. The supervised cuts are kept (a genuine
+tail split still separates its rows); only the missing resolution is restored. Columns whose supervised bins are reasonably balanced are untouched.
 """
 from __future__ import annotations
 
@@ -62,8 +59,7 @@ def refine_near_collapsed_supervised_edges(
     values and their counts, when the caller has them) give the per-bin counts from a search of the few edges instead of one of every row."""
     if edges is None or not hasattr(edges, "size") or edges.size == 0 or finite.size == 0 or fallback_nbins < 2:
         return edges
-    # Edges are thresholds that rows are compared against, so they stay float64: a float32 cut can move the boundary rows and lose
-    # the supervised cut's exact value.
+    # Edges are thresholds that rows are compared against, so they stay float64: a float32 cut can move the boundary rows and lose the supervised cut's exact value.
     # Intentional float64: edge vector at the production binning width
     inner = np.asarray(edges, dtype=np.float64)
     if uniq is not None and uniq_counts is not None and uniq.size and int(uniq_counts.sum()) == finite.size:

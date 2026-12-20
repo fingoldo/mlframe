@@ -2,23 +2,16 @@
 
 Covers the four implemented FUTURE items:
 
-* **A6** -- ``_warn_unrebuildable_oof_specs``: pass-2 specs whose base is an
-  ephemeral ``_oof_*`` column (which the suite cannot rebuild from the
-  persisted split frames) must be flagged with a loud WARNING instead of
-  silently training a composite on an all-NaN base.
-* **A7** -- ``fit_stacked_on_residual`` emits a WARNING when it merges pass-2
-  specs discovered on the residual target (they carry residual-fitted params
-  but the suite has no residual-aware training route yet), and stamps them
-  ``discovered_on_residual=True``.
-* **A17** -- both stacked methods thread ``time_aware`` / ``cv_splitter`` into
-  ``composite_oof_predictions`` so temporal OOF folds don't leak future->past;
+* **A6** -- ``_warn_unrebuildable_oof_specs``: pass-2 specs whose base is an ephemeral ``_oof_*`` column (which the suite cannot rebuild from the persisted
+  split frames) must be flagged with a loud WARNING instead of silently training a composite on an all-NaN base.
+* **A7** -- ``fit_stacked_on_residual`` emits a WARNING when it merges pass-2 specs discovered on the residual target (they carry residual-fitted params but the
+  suite has no residual-aware training route yet), and stamps them ``discovered_on_residual=True``.
+* **A17** -- both stacked methods thread ``time_aware`` / ``cv_splitter`` into ``composite_oof_predictions`` so temporal OOF folds don't leak future->past;
   default off preserves the historical shuffled-K-fold numerics.
-* **A18** -- ``fit_stacked_on_residual`` honours
-  ``max_pass1_specs_to_aggregate`` (the old ``ranked[:max(1,len(ranked))]`` was
-  a no-op slice that aggregated every pass-1 spec).
+* **A18** -- ``fit_stacked_on_residual`` honours ``max_pass1_specs_to_aggregate`` (the old ``ranked[:max(1,len(ranked))]`` was a no-op slice that aggregated
+  every pass-1 spec).
 
-These pin BEHAVIOUR (warnings firing, kwargs forwarded, cap enforced) rather
-than source strings, and fail on the pre-fix code.
+These pin BEHAVIOUR (warnings firing, kwargs forwarded, cap enforced) rather than source strings, and fail on the pre-fix code.
 """
 
 from __future__ import annotations
@@ -97,9 +90,8 @@ class TestA6UnrebuildableOofWarner:
 # ---------------------------------------------------------------------------
 # A17 + A18: forwarding into composite_oof_predictions
 #
-# We monkeypatch the OOF helper imported INSIDE each method (the methods do a
-# local ``from ..ensemble.feature_stacking import composite_oof_predictions``),
-# so we patch the source symbol and capture every call's kwargs.
+# We monkeypatch the OOF helper imported INSIDE each method (the methods do a local ``from ..ensemble.feature_stacking import composite_oof_predictions``), so we
+# patch the source symbol and capture every call's kwargs.
 # ---------------------------------------------------------------------------
 class _OofRecorder:
     """Groups tests covering oof recorder."""
@@ -244,9 +236,8 @@ class TestA18AggregateCap:
             n_oof_folds=3,
             max_pass1_specs_to_aggregate=1,
         )
-        # Each aggregated pass-1 spec triggers exactly one OOF call. With the cap
-        # at 1, regardless of how many pass-1 specs were found, only 1 OOF call
-        # contributes to the aggregate.
+        # Each aggregated pass-1 spec triggers exactly one OOF call. With the cap at 1, regardless of how many pass-1 specs were found, only 1 OOF call contributes to the
+        # aggregate.
         n_pass1 = len(disc.specs_)
         assert rec.calls, "no OOF calls -- pass-1 found nothing to aggregate"
         assert len(rec.calls) == 1, f"cap=1 must limit aggregation to 1 OOF call, got {len(rec.calls)} (pass1 had >= {n_pass1} specs)"
@@ -274,9 +265,8 @@ class TestA18AggregateCap:
             n_oof_folds=3,
             max_pass1_specs_to_aggregate=0,  # disable cap
         )
-        # On this two-signal frame pass-1 finds several specs; uncapped, more
-        # than one feeds the aggregate (proving the old behaviour is reachable
-        # AND that the cap above genuinely constrained it).
+        # On this two-signal frame pass-1 finds several specs; uncapped, more than one feeds the aggregate (proving the old behaviour is reachable AND that the cap above
+        # genuinely constrained it).
         assert len(rec.calls) >= 2, f"uncapped aggregate must use >=2 OOF calls, got {len(rec.calls)}"
 
     def test_config_field_present_and_wired(self) -> None:

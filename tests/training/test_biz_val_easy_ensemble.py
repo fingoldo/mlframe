@@ -1,8 +1,7 @@
 """biz_value test for ``training.easy_ensemble_fit_predict``.
 
-The win: under extreme class imbalance, EasyEnsemble bagging over independently-undersampled negative
-subsets should beat a single model trained once on the full imbalanced data, since the single model's split
-criterion is dominated by the majority class while every bag in the ensemble sees a balanced problem.
+The win: under extreme class imbalance, EasyEnsemble bagging over independently-undersampled negative subsets should beat a single model trained once on the
+full imbalanced data, since the single model's split criterion is dominated by the majority class while every bag in the ensemble sees a balanced problem.
 """
 
 from __future__ import annotations

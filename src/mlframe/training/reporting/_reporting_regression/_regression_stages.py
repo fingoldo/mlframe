@@ -13,11 +13,8 @@ from mlframe.training.reporting._reporting_regression._small_blocks import _repo
 # --- end imports ---
 
 
-# audit: additional metrics that don't factor into the
-# fused block (sort-based / log-based / parameterised). Each is gated
-# by a narrow try-block so a degenerate input does not poison the
-# whole report. RMSLE warns + returns NaN on negative inputs (the
-# historical behaviour - see _regression_extras docstring).
+# audit: additional metrics that don't factor into the fused block (sort-based / log-based / parameterised). Each is gated by a narrow try-block so a degenerate
+# input does not poison the whole report. RMSLE warns + returns NaN on negative inputs (the historical behaviour - see _regression_extras docstring).
 def _report_regression_metric_stage(st, mase_naive_mae, model_name, MAE, MaxError, R2, RMSE, _ext_MBE, _ext_MAPE_mean, _ext_SMAPE, _ext_wMAPE, _ext_CV_RMSE, _ext_NSE, _ext_Pearson, _ext_EV, mase_seasonality, metrics, targets, preds):
     """Stage of ``report_regression_model_perf``."""
     _ext_RMSLE = np.nan
@@ -38,9 +35,8 @@ def _report_regression_metric_stage(st, mase_naive_mae, model_name, MAE, MaxErro
         MaxError=MaxError,
         R2=R2,
         RMSE=RMSE,
-        # audit: 8 extras lifted from the fused extended block.
-        # NSE numerically equals R2 (sklearn convention) but stamped
-        # separately because hydrology / climate code expects the name.
+        # audit: 8 extras lifted from the fused extended block. NSE numerically equals R2 (sklearn convention) but stamped separately because hydrology / climate code
+        # expects the name.
         MBE=_ext_MBE,
         MAPE_mean=_ext_MAPE_mean,
         SMAPE=_ext_SMAPE,
@@ -74,15 +70,11 @@ def _report_regression_metric_stage(st, mase_naive_mae, model_name, MAE, MaxErro
     return _ext_Cindex, _ext_Huber, _ext_Kendall, _ext_MdAPE, _ext_RMSLE, _ext_Spearman
 
 
-# fused single-pass kernel for the 1-D regression-reporting case.
-# On 1-D inputs the 4 separate ``fast_*`` calls each re-touched (y_true, y_pred)
-# from RAM (4-5 passes total); the fused 2-pass kernel produces numerically
-# equivalent results (<1e-12 abs diff vs sklearn baseline) at 2.3-3.4x the speed
-# across 10k/500k/5M sizes. See ``fast_regression_metrics_block`` docstring +
-# the ``mlframe.metrics._benchmarks.bench_fused_regression_metrics`` bench.
-# 2-D / multioutput regression keeps the legacy per-output dispatch since the
-# multioutput aggregation has a non-trivial dispatch and fusing one target's
-# pass doesn't compose cleanly across outputs.
+# fused single-pass kernel for the 1-D regression-reporting case. On 1-D inputs the 4 separate ``fast_*`` calls each re-touched (y_true, y_pred) from RAM (4-5
+# passes total); the fused 2-pass kernel produces numerically equivalent results (<1e-12 abs diff vs sklearn baseline) at 2.3-3.4x the speed across 10k/500k/5M
+# sizes. See ``fast_regression_metrics_block`` docstring + the ``mlframe.metrics._benchmarks.bench_fused_regression_metrics`` bench. 2-D / multioutput regression
+# keeps the legacy per-output dispatch since the multioutput aggregation has a non-trivial dispatch and fusing one target's pass doesn't compose cleanly across
+# outputs.
 def _report_regression_point_and_sensor_stage(st, sample_weight, model_name, y_train_min, y_train_max, y_train_std, MAE, MaxError, R2, RMSE):
     """Stage of ``report_regression_model_perf``."""
     MAE, RMSE, MaxError, R2, _ext_MBE, _ext_MAPE_mean, _ext_SMAPE, _ext_wMAPE, _ext_CV_RMSE, _ext_NSE, _ext_Pearson, _ext_EV = _report_regression_point_metrics(
@@ -119,23 +111,16 @@ def _report_regression_clip_stage(st, y_train_min, y_train_max, y_train_std, mod
         model_name=model_name,
         report_title=report_title,
     )
-    # Single source of truth from here on: the clip is documented as landing "BEFORE metrics + chart", but
-    # only preds_arr (feeding the numeric metrics) was reassigned -- the residual audit, the DSL chart
-    # path, the legacy matplotlib chart, and this function's own return value all kept reading the
-    # ORIGINAL, unclipped `preds`. During the exact catastrophic-extrapolation scenario the clip exists to
-    # guard against, the title/metrics would show a plausible clipped R2 while the chart/audit/returned
-    # predictions (later stored as entry.test_preds and consumed throughout the rest of the reporting
-    # pipeline) silently showed the raw, unclipped values.
+    # Single source of truth from here on: the clip is documented as landing "BEFORE metrics + chart", but only preds_arr (feeding the numeric metrics) was reassigned
+    # -- the residual audit, the DSL chart path, the legacy matplotlib chart, and this function's own return value all kept reading the ORIGINAL, unclipped `preds`.
+    # During the exact catastrophic-extrapolation scenario the clip exists to guard against, the title/metrics would show a plausible clipped R2 while the
+    # chart/audit/returned predictions (later stored as entry.test_preds and consumed throughout the rest of the reporting pipeline) silently showed the raw,
+    # unclipped values.
     preds = st.preds_arr
     if st.targets_arr.ndim > 1 and st.targets_arr.shape[1] > 1:
-        # WARN-loud when this multioutput path
-        # fires. Multilabel classification SHOULD route to
-        # ``report_probabilistic_model_perf`` via the
-        # ``is_classifier(model)`` dispatch upstream; (N, K) reaching the
-        # regression path means a classifier-mixin wasn't recognised
-        # (likely a model wrapped in something that strips
-        # ClassifierMixin). Fast helpers now compute per-output
-        # correctly, but the dispatch root cause still needs fixing.
+        # WARN-loud when this multioutput path fires. Multilabel classification SHOULD route to ``report_probabilistic_model_perf`` via the ``is_classifier(model)``
+        # dispatch upstream; (N, K) reaching the regression path means a classifier-mixin wasn't recognised (likely a model wrapped in something that strips
+        # ClassifierMixin). Fast helpers now compute per-output correctly, but the dispatch root cause still needs fixing.
         logger.warning(
             "report_regression_model_perf received a multioutput target "
             "(shape=%s); this almost certainly indicates an upstream "
@@ -151,12 +136,9 @@ def _report_regression_clip_stage(st, y_train_min, y_train_max, y_train_std, mod
 def _report_regression_quantile_stage(preds, model, df, targets, st, quantile_alphas):
     """Stage of ``report_regression_model_perf``."""
     if preds is None:
-        # Wrap in _predict_with_fallback so CatBoost's Polars fastpath
-        # dispatcher misses ("No matching signature found") trigger a
-        # symmetric pandas fallback -- same pattern as fit. Without this
-        # wrap, a polars val/test DF + a CB model whose fit path fell
-        # back to pandas would crash at predict time with the identical
-        # opaque TypeError (prod incident).
+        # Wrap in _predict_with_fallback so CatBoost's Polars fastpath dispatcher misses ("No matching signature found") trigger a symmetric pandas fallback -- same
+        # pattern as fit. Without this wrap, a polars val/test DF + a CB model whose fit path fell back to pandas would crash at predict time with the identical opaque
+        # TypeError (prod incident).
         from mlframe.training.trainer import _predict_with_fallback
 
         preds = np.asarray(_predict_with_fallback(model, df, method="predict"))
@@ -164,15 +146,13 @@ def _report_regression_quantile_stage(preds, model, df, targets, st, quantile_al
     if isinstance(targets, pd.Series):
         targets = targets.values
 
-    # The underlying mlframe.metrics.regression fast_* kernels cover the full sklearn signature
-    # (1-D / 2-D, sample_weight, multioutput), but the FUSED block this call site uses on the
-    # common 1-D path (fast_regression_metrics_block_extended, below) does not thread
-    # sample_weight through -- see that branch for which metrics are actually weight-aware here.
+    # The underlying mlframe.metrics.regression fast_* kernels cover the full sklearn signature (1-D / 2-D, sample_weight, multioutput), but the FUSED block this call
+    # site uses on the common 1-D path (fast_regression_metrics_block_extended, below) does not thread sample_weight through -- see that branch for which metrics are
+    # actually weight-aware here.
     st.targets_arr = np.asarray(targets)
     st.preds_arr = np.asarray(preds)
-    # Quantile regression: a single-column target scored against (N, K) per-alpha predictions. The headline
-    # point metrics and the 1-D chart/audit/sensor stages need one point estimate per row, which is the median.
-    # The full (N, K) matrix is still what this function returns, for the quantile panels and stored predictions.
+    # Quantile regression: a single-column target scored against (N, K) per-alpha predictions. The headline point metrics and the 1-D chart/audit/sensor stages need
+    # one point estimate per row, which is the median. The full (N, K) matrix is still what this function returns, for the quantile panels and stored predictions.
     st.full_quantile_preds = None
     _point = select_quantile_point_estimate(st.targets_arr, st.preds_arr, quantile_alphas)
     if _point is not st.preds_arr:

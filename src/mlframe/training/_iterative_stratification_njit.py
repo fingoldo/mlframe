@@ -1,24 +1,19 @@
 """njit port of ``iterstrat.ml_stratifiers.IterativeStratification`` (Sechidis, Tsoumakas, Vlahavas 2011).
 
-cProfile on a 2M-row multilabel-classification combo showed the pure-Python reference implementation
-costing 35.2s tottime / 47.1s cumtime in ONE call -- 35% of the whole 100.8s profiled wall. The reference
-algorithm is a strict SEQUENTIAL greedy state machine (each sample's fold assignment updates running
-per-fold / per-label desired-count totals that gate every later assignment), so it cannot be parallelised
-across samples -- but its per-sample body is pure numpy-per-element overhead (``np.where``, ``.max()``,
-boolean masks, each re-dispatching and allocating on an array of size <= n), the classic GIL-bound
-per-iteration-dispatch pattern from CLAUDE.md, just without the "GIL" part since there's no threading
-here at all -- just raw Python/numpy call overhead repeated ``n`` times. Porting the exact control flow to
-one njit function removes that overhead entirely.
+cProfile on a 2M-row multilabel-classification combo showed the pure-Python reference implementation costing 35.2s tottime / 47.1s cumtime in ONE call -- 35% of
+the whole 100.8s profiled wall. The reference algorithm is a strict SEQUENTIAL greedy state machine (each sample's fold assignment updates running per-fold /
+per-label desired-count totals that gate every later assignment), so it cannot be parallelised across samples -- but its per-sample body is pure
+numpy-per-element overhead (``np.where``, ``.max()``, boolean masks, each re-dispatching and allocating on an array of size <= n), the classic GIL-bound
+per-iteration-dispatch pattern from CLAUDE.md, just without the "GIL" part since there's no threading here at all -- just raw Python/numpy call overhead
+repeated ``n`` times. Porting the exact control flow to one njit function removes that overhead entirely.
 
-TIE-BREAKING IS NOT BIT-IDENTICAL: the reference breaks ties (label selection order, fold selection
-order) via ``sklearn.utils.check_random_state(...).choice(...)``; this port uses numba's own RNG
-(``np.random.seed`` + ``np.random.randint`` inside the njit function, an independent stream from numpy's
-global/legacy RandomState). Per CLAUDE.md's FE/MRMR selection-equivalence exception, the bar here is
-STRATIFICATION QUALITY (per-fold per-label proportions matching the requested ``r``), not which specific
-sample lands in which tied fold -- ties only arise between folds/labels that are, by the algorithm's own
-invariant, equally desirable at that point, so a different tie-break cannot make the split systematically
-worse. Validated via a many-trial sweep comparing per-fold label-count deviation from ``r`` against the
-reference (see profiling/bench_iterative_stratification_njit.py and the regression test)."""
+TIE-BREAKING IS NOT BIT-IDENTICAL: the reference breaks ties (label selection order, fold selection order) via
+``sklearn.utils.check_random_state(...).choice(...)``; this port uses numba's own RNG (``np.random.seed`` + ``np.random.randint`` inside the njit function, an
+independent stream from numpy's global/legacy RandomState). Per CLAUDE.md's FE/MRMR selection-equivalence exception, the bar here is STRATIFICATION QUALITY
+(per-fold per-label proportions matching the requested ``r``), not which specific sample lands in which tied fold -- ties only arise between folds/labels that
+are, by the algorithm's own invariant, equally desirable at that point, so a different tie-break cannot make the split systematically worse. Validated via a
+many-trial sweep comparing per-fold label-count deviation from ``r`` against the reference (see
+src/mlframe/feature_selection/_benchmarks/bench_iterative_stratification_njit.py and the regression test)."""
 from __future__ import annotations
 
 import numpy as np

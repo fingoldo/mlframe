@@ -1,9 +1,8 @@
 """Extra suite diagnostic renderers, complementing ``diagnostics_dispatch``.
 
-Each ``render_*`` entry point draws one diagnostic (model comparison, decile table, model card, prediction stability, split
-comparison, target-distribution overlay) through the active backend(s), and ``build_combined_html_report`` assembles the
-rendered charts into one page. Every render records its outputs in a ``charts`` accounting dict
-(``{"saved": [...], "failed": [...]}``) so a run can assert chart presence without failing the suite.
+Each ``render_*`` entry point draws one diagnostic (model comparison, decile table, model card, prediction stability, split comparison, target-distribution
+overlay) through the active backend(s), and ``build_combined_html_report`` assembles the rendered charts into one page. Every render records its outputs in a
+``charts`` accounting dict (``{"saved": [...], "failed": [...]}``) so a run can assert chart presence without failing the suite.
 """
 
 from __future__ import annotations
@@ -18,14 +17,11 @@ from mlframe.utils.array_shape import ndim_of
 
 logger = logging.getLogger(__name__)
 
-# DIAG_ROW_CAP / DIAG_MAX_FEATURES are NOT redefined here -- the actual consumer (and single source of
-# truth) is diagnostics_dispatch.py:34,37; this module never uses either constant itself, only re-exports
-# them via __all__ below for callers that import from this submodule directly. A top-level `from
-# .diagnostics_dispatch import DIAG_ROW_CAP, DIAG_MAX_FEATURES` would reintroduce the exact half-initialised-
-# parent hazard the lazy _record/_record_path/_save_figure delegates above already document (a sibling
-# importing THIS module first would trigger diagnostics_dispatch's bottom import of this module while it's
-# still partially initialised). Resolve lazily via module __getattr__ instead, deferring the cross-import
-# past both modules' load time.
+# DIAG_ROW_CAP / DIAG_MAX_FEATURES are NOT redefined here -- the actual consumer (and single source of truth) is diagnostics_dispatch.py:34,37; this module never
+# uses either constant itself, only re-exports them via __all__ below for callers that import from this submodule directly. A top-level `from
+# .diagnostics_dispatch import DIAG_ROW_CAP, DIAG_MAX_FEATURES` would reintroduce the exact half-initialised-parent hazard the lazy
+# _record/_record_path/_save_figure delegates above already document (a sibling importing THIS module first would trigger diagnostics_dispatch's bottom import of
+# this module while it's still partially initialised). Resolve lazily via module __getattr__ instead, deferring the cross-import past both modules' load time.
 def __getattr__(name: str):
     """Lazily resolve DIAG_ROW_CAP/DIAG_MAX_FEATURES from diagnostics_dispatch.py (the single source of
     truth) on first access, avoiding a duplicate top-level definition that could drift from the original."""
@@ -36,13 +32,11 @@ def __getattr__(name: str):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-# The four record/save helpers live in the parent ``diagnostics_dispatch``, which re-exports THIS module's
-# render_* + _entry_score at its own bottom -- a mutual cycle. A top-level ``from .diagnostics_dispatch
-# import ...`` was "cycle-safe" only when the parent imported FIRST; when a sibling (e.g. discover_tuners
-# during ``refresh-all``) imports THIS module first, the top-level import re-enters the half-initialised
-# parent, whose bottom then fails to find ``_entry_score`` (defined further down here). Delegate lazily
-# instead: importing this module no longer triggers the parent at import time, so either load order works
-# and the helpers resolve (from the module cache) on first actual call.
+# The four record/save helpers live in the parent ``diagnostics_dispatch``, which re-exports THIS module's render_* + _entry_score at its own bottom -- a mutual
+# cycle. A top-level ``from .diagnostics_dispatch import ...`` was "cycle-safe" only when the parent imported FIRST; when a sibling (e.g. discover_tuners during
+# ``refresh-all``) imports THIS module first, the top-level import re-enters the half-initialised parent, whose bottom then fails to find ``_entry_score``
+# (defined further down here). Delegate lazily instead: importing this module no longer triggers the parent at import time, so either load order works and the
+# helpers resolve (from the module cache) on first actual call.
 def _record(*args, **kwargs):
     """Lazy delegate to the parent module's chart-outcome recorder (see the module docstring for the
     mutual-import reason this isn't a top-level import); appends a saved/failed entry to the ``charts`` dict."""
@@ -122,10 +116,9 @@ def _entry_score(entry: Any) -> Optional[np.ndarray]:
 def _is_real_scalar(v) -> bool:
     """True for a real numeric scalar, including numpy's -- and excluding bools.
 
-    ``isinstance(v, (int, float))`` misses every numpy scalar except ``np.float64``: ``np.float32`` does not
-    inherit from ``float`` and ``np.int64`` does not inherit from ``int``. LightGBM and XGBoost routinely
-    hand back ``float32`` metrics, so that test silently DROPPED those models' AUC/logloss from the
-    leaderboard -- an omission with no warning, indistinguishable from "the model did not report it".
+    ``isinstance(v, (int, float))`` misses every numpy scalar except ``np.float64``: ``np.float32`` does not inherit from ``float`` and ``np.int64`` does not
+    inherit from ``int``. LightGBM and XGBoost routinely hand back ``float32`` metrics, so that test silently DROPPED those models' AUC/logloss from the leaderboard
+    -- an omission with no warning, indistinguishable from "the model did not report it".
     """
     return isinstance(v, (numbers.Real, np.number)) and not isinstance(v, (bool, np.bool_))
 
@@ -133,9 +126,8 @@ def _is_real_scalar(v) -> bool:
 def _flat_scalar_metrics(metrics: Any) -> Dict[str, float]:
     """Best-effort flat ``{name: float}`` from a (possibly nested) per-model test-metrics dict for the leaderboard.
 
-    Merge precedence: a top-level scalar key ALWAYS wins over a same-named key from any nested sub-dict. Among
-    nested sub-dicts themselves, the LAST one (in ``metrics`` iteration order) wins on a name collision --
-    consistent with a plain dict's own last-write-wins semantics.
+    Merge precedence: a top-level scalar key ALWAYS wins over a same-named key from any nested sub-dict. Among nested sub-dicts themselves, the LAST one (in
+    ``metrics`` iteration order) wins on a name collision -- consistent with a plain dict's own last-write-wins semantics.
     """
     out: Dict[str, float] = {}
     if not isinstance(metrics, dict):
@@ -167,10 +159,9 @@ def render_model_comparison_from_suite(
 ) -> bool:
     """Assemble a per-target leaderboard from the suite's returned per-model entries and render it.
 
-    ``model_entries`` are the ``SimpleNamespace`` records the suite returns under ``models[target_type][name]``
-    (each carries ``test_target`` / ``test_probs`` / ``test_preds`` + ``metrics``). Default-ON contract: renders only
-    when >=2 entries carry a usable test score on the same task. The composer subsamples internally, so assembly is
-    bounded regardless of n. This is the post-all-models hook the suite finalize calls once per target.
+    ``model_entries`` are the ``SimpleNamespace`` records the suite returns under ``models[target_type][name]`` (each carries ``test_target`` / ``test_probs`` /
+    ``test_preds`` + ``metrics``). Default-ON contract: renders only when >=2 entries carry a usable test score on the same task. The composer subsamples
+    internally, so assembly is bounded regardless of n. This is the post-all-models hook the suite finalize calls once per target.
     """
     per_model: Dict[str, Dict[str, Any]] = {}
     for i, e in enumerate(model_entries or []):
@@ -200,10 +191,9 @@ def render_model_comparison_from_suite(
     )
 
 
-# Chart-name -> (report section, human label). The combined report used to file EVERY chart under one
-# section literally named "charts", labelled by raw filename basename, so a 40-chart report was one
-# undifferentiated list of strings like "MRMR LGBMClassifier_val_weak_segments". Grouping by what the chart
-# answers, and naming it in words, is the difference between an index and a directory listing.
+# Chart-name -> (report section, human label). The combined report used to file EVERY chart under one section literally named "charts", labelled by raw filename
+# basename, so a 40-chart report was one undifferentiated list of strings like "MRMR LGBMClassifier_val_weak_segments". Grouping by what the chart answers, and
+# naming it in words, is the difference between an index and a directory listing.
 _CHART_SECTIONS: tuple = (
     ("Calibration", ("calib", "reliability", "decile_table", "fairness")),
     ("Discrimination", ("binary_panels", "multiclass", "multilabel", "roc", "model_card", "model_comparison")),
@@ -227,9 +217,8 @@ def _classify_chart(basename: str) -> tuple:
         if any(k in low for k in keys):
             section = name
             break
-    # The suite prefixes every artifact with "<model> <split>_", so the chart's own name is whatever follows
-    # the LAST split marker. Splitting on the final underscore instead would keep only the last word and turn
-    # "weak_segments" into "segments" and "decision_curve" into "curve".
+    # The suite prefixes every artifact with "<model> <split>_", so the chart's own name is whatever follows the LAST split marker. Splitting on the final underscore
+    # instead would keep only the last word and turn "weak_segments" into "segments" and "decision_curve" into "curve".
     label = basename
     for marker in ("_val_", "_test_", "_train_", "_oof_", "_calib_"):
         pos = low.rfind(marker)
@@ -242,9 +231,8 @@ def _classify_chart(basename: str) -> tuple:
 def _candidate_paths(base: str, fmt: str, backends) -> list:
     """Every place ``render_and_save`` could have written ``base`` in ``fmt``, most likely first.
 
-    The report builder LOOKS UP files it did not write, so it has to know both layouts: the per-format subfolder
-    (the default) and the flat one, each with and without the backend infix a multi-output run adds. Reconstructing
-    only one of them silently drops the image from the report rather than failing.
+    The report builder LOOKS UP files it did not write, so it has to know both layouts: the per-format subfolder (the default) and the flat one, each with and
+    without the backend infix a multi-output run adds. Reconstructing only one of them silently drops the image from the report rather than failing.
     """
     out: list = []
     for stem in (f"{base}.{fmt}", *(f"{base}.{b}.{fmt}" for b in backends)):
@@ -311,8 +299,7 @@ def _combined_html_sync(*, base_path: str, chart_paths: Sequence[str], title: st
             _fallback_png = resolve_output_path(p, "matplotlib", "png")
             png = next((c for c in _candidate_paths(p, "png", BACKEND_FORMATS) if os.path.exists(c)), _fallback_png)
         if not os.path.exists(png):
-            # No PNG (e.g. a plotly[html]-only run): fall back to the interactive fragment so the entry
-            # still appears in the index instead of being dropped.
+            # No PNG (e.g. a plotly[html]-only run): fall back to the interactive fragment so the entry still appears in the index instead of being dropped.
             _frag = _find_html_fragment(p)
             if _frag is not None:
                 section, nice = _classify_chart(os.path.basename(p))
@@ -322,8 +309,7 @@ def _combined_html_sync(*, base_path: str, chart_paths: Sequence[str], title: st
         entries.append((section, nice, png))
     if not entries:
         return None
-    # The stitched report is an html artefact like any other, so it belongs in the html/ directory rather
-    # than loose beside it.
+    # The stitched report is an html artefact like any other, so it belongs in the html/ directory rather than loose beside it.
     from mlframe.reporting.renderers.save import resolve_output_path
 
     out_path = resolve_output_path(base_path + "_report", "plotly", "html")
@@ -361,9 +347,8 @@ def build_combined_html_report(
     run; a stitch that later fails is reconciled into ``charts["failed"]`` when the queue is joined.
     """
     charts = metrics_dict.setdefault("charts", {"saved": [], "failed": []}) if isinstance(metrics_dict, dict) else None
-    # The report builder embeds a plotly HTML fragment just as happily as a PNG, so gating the WHOLE report on
-    # "png in plot_outputs" meant a `plotly[html]`-only run -- the interactive-first configuration -- produced
-    # no combined index at all. Any renderable output is enough; the per-entry lookup below picks whichever
+    # The report builder embeds a plotly HTML fragment just as happily as a PNG, so gating the WHOLE report on "png in plot_outputs" meant a `plotly[html]`-only run
+    # -- the interactive-first configuration -- produced no combined index at all. Any renderable output is enough; the per-entry lookup below picks whichever
     # artifact actually exists on disk.
     _outputs = (plot_outputs or "").lower()
     if not base_path or not chart_paths or not _outputs:
@@ -398,9 +383,8 @@ def build_combined_html_report(
             return None
         _record(charts, "combined_html", True)
         if isinstance(metrics_dict, dict) and charts is not None:
-            # Assign, do not setdefault: `setdefault` kept the FIRST path, so rebuilding a report (a
-            # re-render into a new directory, or a second call in the same run) left the metrics dict
-            # pointing at the previous, now-stale document.
+            # Assign, do not setdefault: `setdefault` kept the FIRST path, so rebuilding a report (a re-render into a new directory, or a second call in the same run) left
+            # the metrics dict pointing at the previous, now-stale document.
             charts["combined_report"] = stitched
         return stitched
     except Exception:
@@ -686,10 +670,9 @@ def _ranked_top_features(names: Sequence[str], feature_importances: Optional[Seq
     """Top-``k`` feature names ranked by importance when available, else the first ``k`` names (mirrors pdp_ice)."""
     if feature_importances is not None and len(feature_importances) == len(names):
         importances = np.asarray(feature_importances, dtype=np.float64)
-        # np.argsort sorts NaN LAST (ascending); the prior `[::-1]` reversal then put NaN-importance
-        # features FIRST -- picked as top-ranked instead of excluded. Sort ascending by a NaN-safe
-        # descending key (-x for finite values, so ascending order of the key is descending order of
-        # importance; NaN mapped to +inf so it sinks to the very end regardless).
+        # np.argsort sorts NaN LAST (ascending); the prior `[::-1]` reversal then put NaN-importance features FIRST -- picked as top-ranked instead of excluded. Sort
+        # ascending by a NaN-safe descending key (-x for finite values, so ascending order of the key is descending order of importance; NaN mapped to +inf so it sinks to
+        # the very end regardless).
         sort_key = np.where(np.isnan(importances), np.inf, -importances)
         order = np.argsort(sort_key)
         return [names[int(i)] for i in order][:k]
@@ -725,11 +708,9 @@ def _first_group_column(df: Any, names: Optional[Sequence[str]], max_card: int =
             except Exception as e:  # nosec B112 - swallow converted to debug-log, non-fatal by design
                 logger.debug("suppressed: %s", e)
                 continue
-        # `dt is object` compares the dtype INSTANCE by identity against the Python builtin `object`
-        # TYPE, which a pandas object-dtype (numpy.dtype('O')) never satisfies -- this branch was
-        # unreachable for object-dtype columns. Use equality (numpy defines dtype == object
-        # meaningfully) plus explicit string-dtype coverage for pandas' "string"/polars' "String"/"Utf8"/
-        # pandas>=3's PDEP-14 default string dtype, whose str(dtype) is the bare "str" (not "string").
+        # `dt is object` compares the dtype INSTANCE by identity against the Python builtin `object` TYPE, which a pandas object-dtype (numpy.dtype('O')) never satisfies
+        # -- this branch was unreachable for object-dtype columns. Use equality (numpy defines dtype == object meaningfully) plus explicit string-dtype coverage for
+        # pandas' "string"/polars' "String"/"Utf8"/ pandas>=3's PDEP-14 default string dtype, whose str(dtype) is the bare "str" (not "string").
         elif dt == object or dt_str.startswith("string") or dt_str in ("Utf8", "String", "str"):  # noqa: E721 -- `is` genuinely does not work here (numpy.dtype('O') is object is False); that was the bug just fixed above.
             try:
                 head = col.head(20_000) if hasattr(col, "head") else col
@@ -890,9 +871,8 @@ def render_class_structure_diagnostic(
 
 
 __all__ = [
-    # render_* diagnostics that live in the parent ``diagnostics_dispatch`` (split/target-drift/pdp/slice/
-    # decision-curve/calibration-drift/target-acf/shap) are intentionally NOT re-exported here; they are not
-    # defined in this carved-out module. Only the names actually defined below are listed.
+    # render_* diagnostics that live in the parent ``diagnostics_dispatch`` (split/target-drift/pdp/slice/ decision-curve/calibration-drift/target-acf/shap) are
+    # intentionally NOT re-exported here; they are not defined in this carved-out module. Only the names actually defined below are listed.
     "render_target_dist_overlay",
     "render_engineered_separability_diagnostic",
     "render_category_discriminability_diagnostic",

@@ -1,9 +1,8 @@
 """Regression sentry: MRMR.fit(X, y, sample_weight=None) and MRMR.fit(X, y) must match byte-for-byte.
 
-The sample_weight kwarg is additive; passing None or omitting it must not change support_,
-support_indices_, n_features_in_ or any other public fitted attribute. This pins the contract
-so the FS cache (keyed on params + content hashes, NOT weights) remains valid across pre-fix
-and post-fix snapshots of the codebase.
+The sample_weight kwarg is additive; passing None or omitting it must not change support_, support_indices_, n_features_in_ or any other public fitted
+attribute. This pins the contract so the FS cache (keyed on params + content hashes, NOT weights) remains valid across pre-fix and post-fix snapshots of the
+codebase.
 """
 
 from __future__ import annotations
@@ -87,9 +86,8 @@ def test_mrmr_fit_nonuniform_sample_weight_runs_without_error():
 
 
 def test_mrmr_fit_nonuniform_sample_weight_runs_without_error_on_polars_input():
-    """Regression sensor: the resample branch's polars row-select used ``.take()``, which polars removed
-    (replaced by ``__getitem__``/``.gather()``); a non-uniform weight on a polars X crashed with
-    ``AttributeError: 'DataFrame' object has no attribute 'take'`` before the fix in
+    """Regression sensor: the resample branch's polars row-select used ``.take()``, which polars removed (replaced by ``__getitem__``/``.gather()``); a non-uniform
+    weight on a polars X crashed with ``AttributeError: 'DataFrame' object has no attribute 'take'`` before the fix in
     ``_MRMRFitHelpersMixin._maybe_resample_for_sample_weight``."""
     pl = pytest.importorskip("polars")
     from mlframe.feature_selection.filters.mrmr import MRMR

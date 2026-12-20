@@ -4,14 +4,12 @@ Ground-truth structure (so recovery is measurable):
   - 8 base "causal" latent features z0..z7, iid N(0,1).
   - Signal = linear(z0..z3, z7) + multiplicative interaction (z4*z5)
             + quadratic (z6^2 - 1). Binary target via Bernoulli(sigmoid(.)).
-  - Redundant clusters: noisy copies of z0 (linear), z4 (interaction operand),
-    z6 (quadratic operand) -> correlated groups that test dedup/clustering.
+  - Redundant clusters: noisy copies of z0 (linear), z4 (interaction operand), z6 (quadratic operand) -> correlated groups that test dedup/clustering.
   - Pure noise features.
 
-Why this shape: a tree model captures z4*z5 and z6^2 natively from raw splits;
-a linear model needs engineered product/square features -> exposes per-model
-divergence and the value of MRMR feature-engineering. Redundant clusters let us
-see whether a selector keeps correlated copies (hurts linear/kNN) or collapses them.
+Why this shape: a tree model captures z4*z5 and z6^2 natively from raw splits; a linear model needs engineered product/square features -> exposes per-model
+divergence and the value of MRMR feature-engineering. Redundant clusters let us see whether a selector keeps correlated copies (hurts linear/kNN) or collapses
+them.
 """
 from __future__ import annotations
 import numpy as np

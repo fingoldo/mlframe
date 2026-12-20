@@ -2,14 +2,11 @@
 
 Covers both competition-only override tricks:
 
-* ``monotonic_entity_override`` -- on a synthetic "once fraud always fraud" entity panel
-  where the raw model misses some past occurrences of known-eventually-fraud entities,
-  the override must recover those missed rows and produce a measurable recall/AUC gain.
-* ``known_label_override`` -- on a synthetic partial-known-label recovery scenario, the
-  safe one-directional override must improve the target metric, and must NEVER hurt it,
-  while a naive bidirectional override (applied for comparison only) demonstrably CAN hurt
-  it when some "negative-direction" recovered labels are wrong -- concretely illustrating
-  the asymmetric-safety rationale documented in the module.
+* ``monotonic_entity_override`` -- on a synthetic "once fraud always fraud" entity panel where the raw model misses some past occurrences of
+  known-eventually-fraud entities, the override must recover those missed rows and produce a measurable recall/AUC gain.
+* ``known_label_override`` -- on a synthetic partial-known-label recovery scenario, the safe one-directional override must improve the target metric, and must
+  NEVER hurt it, while a naive bidirectional override (applied for comparison only) demonstrably CAN hurt it when some "negative-direction" recovered labels are
+  wrong -- concretely illustrating the asymmetric-safety rationale documented in the module.
 """
 
 from __future__ import annotations

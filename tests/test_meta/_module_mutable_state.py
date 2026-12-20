@@ -1,10 +1,9 @@
 """Shared AST helpers for the meta-tests on module-level mutable state.
 
-The lock and eviction gates used to look only at names ending in ``_CACHE``. Shared state with any other name was
-invisible to them. ``_DEFERRED_HOST_FILL`` in ``_gpu_resident_fe.py`` is one such registry: it was mutated from
-several threads and dropped pending work on eviction, and neither lock gate ever looked at it. These helpers find
-every module-level dict-like binding that some function mutates, whatever it is called, and follow a local alias
-(``c = _REGISTRY; c[k] = v``), which is how that registry was written.
+The lock and eviction gates used to look only at names ending in ``_CACHE``. Shared state with any other name was invisible to them. ``_DEFERRED_HOST_FILL`` in
+``_gpu_resident_fe.py`` is one such registry: it was mutated from several threads and dropped pending work on eviction, and neither lock gate ever looked at it.
+These helpers find every module-level dict-like binding that some function mutates, whatever it is called, and follow a local alias (``c = _REGISTRY; c[k] =
+v``), which is how that registry was written.
 """
 
 from __future__ import annotations
@@ -79,8 +78,7 @@ def base_name(node: ast.AST) -> str:
 def mutations_of(func: ast.AST, names: set[str]) -> set[str]:
     """Module names from ``names`` mutated anywhere inside ``func``, directly or through a local alias.
 
-    Nested functions are included: a closure mutating the dict is the same hazard, attributed to the enclosing
-    definition a reviewer would read.
+    Nested functions are included: a closure mutating the dict is the same hazard, attributed to the enclosing definition a reviewer would read.
     """
     alias = aliases_in(func, names)
 
@@ -160,10 +158,9 @@ def imported_module_dicts(
 ) -> dict[str, str]:
     """``{local_name: "origin.module:NAME"}`` for names this module imports that are another module's module-level dict.
 
-    A dict defined in one module and mutated or evicted in another is the same shared state; the per-module scans
-    missed it (``_CB_VAL_POOL_CACHE`` is defined in ``_predict_guards`` and evicted in ``cb/_cb_pool``). A dict imported
-    through a re-export module (a package's ``shared.py``: ``from ._registry import _REG as REG``) resolves to its origin
-    through ``reexports`` (see :func:`build_reexport_index`), so the alias does not hide the mutation.
+    A dict defined in one module and mutated or evicted in another is the same shared state; the per-module scans missed it (``_CB_VAL_POOL_CACHE`` is defined in
+    ``_predict_guards`` and evicted in ``cb/_cb_pool``). A dict imported through a re-export module (a package's ``shared.py``: ``from ._registry import _REG as
+    REG``) resolves to its origin through ``reexports`` (see :func:`build_reexport_index`), so the alias does not hide the mutation.
     """
     qual = module_qualname(rel_posix)
     is_pkg = rel_posix.endswith("__init__.py")

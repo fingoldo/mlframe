@@ -259,8 +259,7 @@ def test_positions_within_group_simple_unsorted():
     """Positions within group simple unsorted."""
     df = pl.DataFrame({"g": ["a", "a", "b", "a", "b"], "ts": [3, 1, 2, 2, 1]})
     pos = positions_within_group(df, group_col="g")
-    # Without sort_col: ordinal in arrival order within each group.
-    # Group 'a' rows at indices 0, 1, 3 -> ordinals 0, 1, 2; group 'b' at 2, 4 -> ordinals 0, 1.
+    # Without sort_col: ordinal in arrival order within each group. Group 'a' rows at indices 0, 1, 3 -> ordinals 0, 1, 2; group 'b' at 2, 4 -> ordinals 0, 1.
     np.testing.assert_array_equal(pos.to_numpy(), np.array([0, 1, 0, 2, 1]))
 
 

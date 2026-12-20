@@ -1,6 +1,5 @@
-"""Shared cProfile-report helpers for the training/_benchmarks/ profiling harness family: small
-utilities independently duplicated across those scripts, consolidated here so a fix can't
-silently drift out of sync across copies.
+"""Shared cProfile-report helpers for the training/_benchmarks/ profiling harness family: small utilities independently duplicated across those scripts,
+consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 

@@ -1,11 +1,8 @@
 """Microbench: fused njit `_power_centered` vs the numpy baseline.
 
-`_power_centered(z, yc, y_ss, freq)` is the hottest leaf in the multi-frequency
-Fourier detector (`_orth_extra_basis_fe._detect_fourier_freqs_for_col` ->
-`_refine_peak_freq`): ~13860 calls in the scene-2500 MRMR profile, 0.69s tottime.
-Per call it allocates `ang`, `sin`, `cos`, two centered copies, and walks the
-length-n_train array ~6 times. A single fused njit pass computes the two squared
-correlations in ONE loop with no temporaries.
+`_power_centered(z, yc, y_ss, freq)` is the hottest leaf in the multi-frequency Fourier detector (`_orth_extra_basis_fe._detect_fourier_freqs_for_col` ->
+`_refine_peak_freq`): ~13860 calls in the scene-2500 MRMR profile, 0.69s tottime. Per call it allocates `ang`, `sin`, `cos`, two centered copies, and walks the
+length-n_train array ~6 times. A single fused njit pass computes the two squared correlations in ONE loop with no temporaries.
 
 Run:
   PYTHONPATH=<worktree>/src python bench_power_centered_njit.py

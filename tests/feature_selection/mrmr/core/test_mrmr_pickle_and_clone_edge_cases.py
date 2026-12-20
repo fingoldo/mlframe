@@ -1,6 +1,5 @@
-"""Pickling/clone edge cases (mrmr_audit_2026-07-20 edge_cases.md #175, #179, #223): pickling an
-estimator interrupted mid-fit, and clone() independently re-deriving random_state=-1's fresh seed
-rather than carrying over the already-resolved concrete seed."""
+"""Pickling/clone edge cases (mrmr_audit_2026-07-20 edge_cases.md #175, #179, #223): pickling an estimator interrupted mid-fit, and clone() independently
+re-deriving random_state=-1's fresh seed rather than carrying over the already-resolved concrete seed."""
 
 from __future__ import annotations
 
@@ -43,13 +42,11 @@ class TestPicklingPostFit:
 
 
 class TestPicklingMidFit:
-    """The actual gap: pickling an instance whose fit raised partway through must not crash
-    __getstate__ on missing fitted attributes it assumes exist."""
+    """The actual gap: pickling an instance whose fit raised partway through must not crash __getstate__ on missing fitted attributes it assumes exist."""
 
     def test_pickle_after_interrupted_fit_does_not_crash_getstate(self, monkeypatch):
-        """Patch an internal fit-body step to raise after construction but before support_ is set;
-        catch the exception, then assert pickling the partially-fitted instance either succeeds
-        cleanly or raises a clear error -- never a cryptic AttributeError from __getstate__."""
+        """Patch an internal fit-body step to raise after construction but before support_ is set; catch the exception, then assert pickling the partially-fitted instance
+        either succeeds cleanly or raises a clear error -- never a cryptic AttributeError from __getstate__."""
         X, y = _dataset(seed=1)
         m = MRMR(**_kw(random_state=7))
 
@@ -57,9 +54,8 @@ class TestPicklingMidFit:
             """Simulates a fit-body step failing partway through, after construction."""
             raise RuntimeError("simulated mid-fit failure")
 
-        # Patch the CLASS (not the instance) so the interrupted instance's __dict__ never holds an
-        # unpicklable local closure -- an instance-level patch would itself break the pickle round-trip
-        # this test is trying to isolate, masking the real __getstate__/__setstate__ behavior under test.
+        # Patch the CLASS (not the instance) so the interrupted instance's __dict__ never holds an unpicklable local closure -- an instance-level patch would itself break
+        # the pickle round-trip this test is trying to isolate, masking the real __getstate__/__setstate__ behavior under test.
         monkeypatch.setattr(type(m), "_fit_impl", _boom, raising=False)
         with pytest.raises(RuntimeError, match="simulated mid-fit failure"):
             m.fit(X, y)

@@ -1,10 +1,7 @@
 """Suite-end summary + verdict-table formatting for ``dummy_baselines``.
 
-Split out of ``dummy_baselines.py`` to keep the parent below the 1k-line
-monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports
-the two public formatters so historical
-``from .dummy import format_suite_end_summary``
-imports continue to resolve.
+Split out of ``dummy_baselines.py`` to keep the parent below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports the two
+public formatters so historical ``from .dummy import format_suite_end_summary`` imports continue to resolve.
 
 What lives here:
   - ``format_suite_end_summary``
@@ -30,38 +27,26 @@ def format_suite_end_summary(
 ) -> str:
     """Format the cross-target verdict block emitted at suite end (D6).
 
-    Operator Contract guarantee 2: a single suite-end block with rows per
-    target, columns ``(strongest_dummy, dummy_metric, best_model,
-    model_metric, lift_x, verdict)``.
+    Operator Contract guarantee 2: a single suite-end block with rows per target, columns ``(strongest_dummy, dummy_metric, best_model, model_metric, lift_x,
+    verdict)``.
 
     Auto-emits canonical UPPERCASE WARN tokens (D6, B#10):
-      - ``BEST_MODEL_BELOW_DUMMY`` when ``model/dummy < min_lift`` for a
-        minimize metric (or ``dummy/model < min_lift`` for maximize).
-      - ``ALL_BASELINES_BELOW_RANDOM`` for binary when all classifier
-        baselines have AUC < 0.5 (label-flip suspect).
-      - ``TS_BEATS_TREES`` when the strongest TS baseline beats the best
-        model on val.
-      - ``PARTIAL_FAILURE`` when ``failures_metadata`` is non-empty for
-        the target.
+      - ``BEST_MODEL_BELOW_DUMMY`` when ``model/dummy < min_lift`` for a minimize metric (or ``dummy/model < min_lift`` for maximize).
+      - ``ALL_BASELINES_BELOW_RANDOM`` for binary when all classifier baselines have AUC < 0.5 (label-flip suspect).
+      - ``TS_BEATS_TREES`` when the strongest TS baseline beats the best model on val.
+      - ``PARTIAL_FAILURE`` when ``failures_metadata`` is non-empty for the target.
 
     Parameters
     ----------
     dummy_baselines_metadata
-        ``metadata["dummy_baselines"]`` from
-        ``train_mlframe_models_suite`` -- nested dict
-        ``{target_type: {target_name: report.to_dict()}}``.
+        ``metadata["dummy_baselines"]`` from ``train_mlframe_models_suite`` -- nested dict ``{target_type: {target_name: report.to_dict()}}``.
     failures_metadata
-        ``metadata["dummy_baselines_failures"]`` (same shape) -- used for
-        ``PARTIAL_FAILURE`` WARN.
+        ``metadata["dummy_baselines_failures"]`` (same shape) -- used for ``PARTIAL_FAILURE`` WARN.
     best_model_metrics_by_target
-        Optional ``{(target_type, target_name): {metric: value}}`` -- used
-        for the lift-vs-model column and ``BEST_MODEL_BELOW_DUMMY`` /
-        ``TS_BEATS_TREES`` WARN. When None, only the dummy verdict block
-        is emitted.
+        Optional ``{(target_type, target_name): {metric: value}}`` -- used for the lift-vs-model column and ``BEST_MODEL_BELOW_DUMMY`` / ``TS_BEATS_TREES`` WARN. When
+        None, only the dummy verdict block is emitted.
     min_lift
-        Lift threshold below which the model is flagged as not
-        meaningfully beating dummy. Default 1.5 (model must be >=1.5x
-        better than dummy on the primary metric).
+        Lift threshold below which the model is flagged as not meaningfully beating dummy. Default 1.5 (model must be >=1.5x better than dummy on the primary metric).
     """
     lines: list[str] = []
     if not dummy_baselines_metadata:
@@ -81,8 +66,7 @@ def format_suite_end_summary(
 
     lines.extend(warn_lines)
     if best_model_metrics_by_target is not None:
-        # Say what the count MEANS: "0/1 targets" alone reads as total failure, when it can equally mean one
-        # target that beats its baseline by 1.34x against a 1.50x bar.
+        # Say what the count MEANS: "0/1 targets" alone reads as total failure, when it can equally mean one target that beats its baseline by 1.34x against a 1.50x bar.
         lines.append(
             f"[DUMMY_BASELINES] HEALTH: {n_healthy}/{n_total} target(s) clear the {min_lift:.2f}x lift bar -- "
             f"{'ALL_HEALTHY' if n_healthy == n_total else 'see WARN lines above for what each shortfall is'}"
@@ -95,19 +79,11 @@ def _raw_y_dummy_override(
     dummy_baselines_metadata: dict, composite_to_raw_target_map: Any, target_type: Any, target_name: Any, strongest: Any, dummy_val: Any,
 ) -> tuple[Any, Any, bool]:
     """For composite targets swap in the raw-y trivial dummy: ``(dummy_val, strongest, used_raw_y_dummy)``."""
-    # For composite targets the verdict
-    # baseline must be a TRULY trivial baseline -- i.e. the
-    # raw-y dummy (``median(y_raw)`` constant prediction on
-    # the original y-scale), NOT the inverted T-dummy. Previous
-    # impl inverted ``median(T_train)`` through fitted
-    # ``alpha * base + beta`` to a y-scale value, but that
-    # uses fitted-alpha information from training -- not a
-    # "trivial" baseline. The composite then "barely beat" it
-    # because they're both non-trivial baselines on y-scale.
+    # For composite targets the verdict baseline must be a TRULY trivial baseline -- i.e. the raw-y dummy (``median(y_raw)`` constant prediction on the original
+    # y-scale), NOT the inverted T-dummy. Previous impl inverted ``median(T_train)`` through fitted ``alpha * base + beta`` to a y-scale value, but that uses
+    # fitted-alpha information from training -- not a "trivial" baseline. The composite then "barely beat" it because they're both non-trivial baselines on y-scale.
     #
-    # Correct comparison: composite y-scale model RMSE vs
-    # raw target's strongest dummy RMSE (same scale, same
-    # honesty). Lookup via composite_to_raw_target_map.
+    # Correct comparison: composite y-scale model RMSE vs raw target's strongest dummy RMSE (same scale, same honesty). Lookup via composite_to_raw_target_map.
     _used_raw_y_dummy = False
     if composite_to_raw_target_map is not None:
         _raw_tname = composite_to_raw_target_map.get((str(target_type), str(target_name)))
@@ -121,9 +97,7 @@ def _raw_y_dummy_override(
                     _raw_dummy_val = _raw_data[_raw_strongest].get(_raw_pm)
                     if _raw_dummy_val is not None:
                         dummy_val = _raw_dummy_val
-                        # Override strongest name in the
-                        # output for clarity (the raw-y dummy
-                        # is conceptually different).
+                        # Override strongest name in the output for clarity (the raw-y dummy is conceptually different).
                         strongest = f"{_raw_strongest} [raw-y trivial]"
                         _used_raw_y_dummy = True
     return dummy_val, strongest, _used_raw_y_dummy
@@ -133,13 +107,9 @@ def _best_model_for_target(
     best_model_metrics_by_target: Any, cross_target_ensemble_metrics: Any, target_type: Any, target_name: Any, primary_metric: Any,
 ) -> tuple[float | None, str, bool]:
     """Best of the single best model and the cross-target ensemble on the primary metric: ``(model_val, best_model_name, val_selected)``."""
-    # Best model metric lookup (optional). Considers BOTH the single best
-    # individual model AND the cross-target ensemble (NNLS-stack etc.), then
-    # picks whichever is stronger on the primary metric. On strong-AR targets
-    # the ensemble often beats every single model by stacking on top of
-    # lag_predict; before this change the verdict ignored the ensemble and
-    # falsely flagged BEST_MODEL_BELOW_DUMMY even when CT_ENSEMBLE clearly
-    # cleared the dummy floor.
+    # Best model metric lookup (optional). Considers BOTH the single best individual model AND the cross-target ensemble (NNLS-stack etc.), then picks whichever is
+    # stronger on the primary metric. On strong-AR targets the ensemble often beats every single model by stacking on top of lag_predict; before this change the
+    # verdict ignored the ensemble and falsely flagged BEST_MODEL_BELOW_DUMMY even when CT_ENSEMBLE clearly cleared the dummy floor.
     best_model_name, _val_selected = "-", False  # _val_selected: the shown CT-ensemble metric was chosen on this split
     model_val: float | None = None
     from mlframe.training.metrics_registry import metric_name_higher_is_better as _mhb_pick
@@ -156,9 +126,7 @@ def _best_model_for_target(
         key = (str(target_type), str(target_name))
         model_metrics = best_model_metrics_by_target.get(key, {})
         if model_metrics:
-            # Map the dummy primary_metric to the model's analogue
-            # (e.g. val_RMSE -> RMSE_val or vice versa). Caller is
-            # expected to pass model_metrics keyed compatibly.
+            # Map the dummy primary_metric to the model's analogue (e.g. val_RMSE -> RMSE_val or vice versa). Caller is expected to pass model_metrics keyed compatibly.
             model_val = model_metrics.get(primary_metric)
             best_model_name = str(model_metrics.get("model_name", "--"))
     if cross_target_ensemble_metrics is not None:
@@ -198,10 +166,8 @@ def _lift_and_verdict(
                     f"trivial baseline. Investigate label encoding, target leak, train/test contamination."
                 )
             else:
-                # lift in [1.0, min_lift): the model DOES beat the baseline, just not by the margin
-                # worth deploying for. Calling that BEST_MODEL_BELOW_DUMMY -- as this did at
-                # lift=1.34x -- states the opposite of the measurement and sends the reader hunting
-                # for a label-encoding bug that is not there.
+                # lift in [1.0, min_lift): the model DOES beat the baseline, just not by the margin worth deploying for. Calling that BEST_MODEL_BELOW_DUMMY -- as this did at
+                # lift=1.34x -- states the opposite of the measurement and sends the reader hunting for a label-encoding bug that is not there.
                 verdict = "MODELS_BARELY_BEAT_TRIVIAL"
                 warn_lines.append(
                     f"[DUMMY_BASELINES] WARN BEST_MODEL_LIFT_BELOW_THRESHOLD "
@@ -230,13 +196,9 @@ def _summarise_target_reports(dummy_baselines_metadata, n_total, composite_to_ra
                 dummy_baselines_metadata, composite_to_raw_target_map, target_type, target_name, strongest, dummy_val,
             )
 
-            # No raw-y trivial baseline available (raw target not separately
-            # registered / name mismatch): fall back to this composite's OWN
-            # strongest dummy inverted to y-scale (``y_scale_strongest_metrics``,
-            # stamped in _phase_dummy_baselines). The model metric below is the
-            # composite's y-scale RMSE, so the T-scale ``primary_metric`` value
-            # is a silent scale mismatch -- the inverted dummy is the only
-            # same-scale comparison. ``primary_metric`` decomposes as
+            # No raw-y trivial baseline available (raw target not separately registered / name mismatch): fall back to this composite's OWN strongest dummy inverted to
+            # y-scale (``y_scale_strongest_metrics``, stamped in _phase_dummy_baselines). The model metric below is the composite's y-scale RMSE, so the T-scale
+            # ``primary_metric`` value is a silent scale mismatch -- the inverted dummy is the only same-scale comparison. ``primary_metric`` decomposes as
             # ``<split>_<metric>`` (e.g. ``val_RMSE`` -> split ``val``, metric ``RMSE``).
             dummy_val, strongest = _y_scale_strongest_metric(_used_raw_y_dummy, rep_dict, primary_metric, strongest, dummy_val)
 
@@ -244,12 +206,8 @@ def _summarise_target_reports(dummy_baselines_metadata, n_total, composite_to_ra
                 best_model_metrics_by_target, cross_target_ensemble_metrics, target_type, target_name, primary_metric,
             )
 
-            # registry dispatcher. The previous substring
-            # whitelist missed val_MAPE (MAPE not in 'MAE' substring),
-            # val_MSE (not in 'RMSE'), val_ICE, val_brier, val_KL,
-            # val_perplexity -- all lower-is-better metrics whose lift
-            # was silently computed as model_val/dummy_val (giving
-            # "TASK_NON_TRIVIAL" verdict on degenerate models).
+            # registry dispatcher. The previous substring whitelist missed val_MAPE (MAPE not in 'MAE' substring), val_MSE (not in 'RMSE'), val_ICE, val_brier, val_KL,
+            # val_perplexity -- all lower-is-better metrics whose lift was silently computed as model_val/dummy_val (giving "TASK_NON_TRIVIAL" verdict on degenerate models).
             from mlframe.training.metrics_registry import metric_name_higher_is_better as _mhb
             _direction = _mhb(primary_metric)
             # Unknown -> default to minimize (the prior heuristic-default).
@@ -269,8 +227,7 @@ def _summarise_target_reports(dummy_baselines_metadata, n_total, composite_to_ra
                     f"check for leaked-from-future feature columns."
                 )
 
-            # ALL_BASELINES_BELOW_RANDOM (binary only): every classifier
-            # baseline has AUC < 0.5 -> label flip suspected.
+            # ALL_BASELINES_BELOW_RANDOM (binary only): every classifier baseline has AUC < 0.5 -> label flip suspected.
             _warn_suspected_label_flip(target_type, data, warn_lines, target_name)
 
             _strongest_label = str(strongest)
@@ -317,10 +274,9 @@ def _format_partial_failures(failures_metadata, warn_lines):
 
 
 def _pick_rmse(metric_dict: dict) -> "float | None":
-    """Prefer ``val_RMSE``, falling back to ``RMSE``, using an explicit None-check (not a truthy ``or``
-    fallback) -- an RMSE of exactly 0.0 (a perfectly-fit or degenerate constant target, plausible on the
-    small synthetic regressions this module's own tests use) is falsy and previously fell through to the
-    (possibly absent/stale) fallback key instead of being used directly."""
+    """Prefer ``val_RMSE``, falling back to ``RMSE``, using an explicit None-check (not a truthy ``or`` fallback) -- an RMSE of exactly 0.0 (a perfectly-fit or
+    degenerate constant target, plausible on the small synthetic regressions this module's own tests use) is falsy and previously fell through to the (possibly
+    absent/stale) fallback key instead of being used directly."""
     v = metric_dict.get("val_RMSE")
     return v if v is not None else metric_dict.get("RMSE")
 

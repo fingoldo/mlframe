@@ -1,10 +1,8 @@
 """Bench: NaN-padded corr-matrix scatter in ``base._pairwise_corr_or_nan``.
 
-The multiclass diversity path scatters a dense (K_use, K_use) correlation submatrix back into
-a NaN-padded (original_k, original_k) matrix, once per class. The historical code did this with
-an O(K_use^2) Python double loop; the optimization replaces it with a single ``np.ix_`` block
-assignment -- bit-identical (a pure index reshuffle, no numerics change), measurably faster as
-member count K grows.
+The multiclass diversity path scatters a dense (K_use, K_use) correlation submatrix back into a NaN-padded (original_k, original_k) matrix, once per class. The
+historical code did this with an O(K_use^2) Python double loop; the optimization replaces it with a single ``np.ix_`` block assignment -- bit-identical (a pure
+index reshuffle, no numerics change), measurably faster as member count K grows.
 
 Run: ``python -m mlframe.models.ensembling._benchmarks.bench_pairwise_corr_scatter``
 

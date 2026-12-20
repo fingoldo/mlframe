@@ -1,14 +1,12 @@
 """iter79 bench: fused njit packer for the K<=64 bitmap-Jaccard fast path.
 
-``_pack_for_bitmap`` is the dominant cost of the multilabel-metric block at n=200k
-(cProfile: 0.396s / 0.564s = 70% across 60 calls, 2 per ``jaccard_score_multilabel``).
-The old numpy path allocates a full ``(N, 64)`` zero buffer, copies ``arr`` into the
-first ``K`` columns, and runs ``np.packbits`` over all 64 columns even when K<64.
+``_pack_for_bitmap`` is the dominant cost of the multilabel-metric block at n=200k (cProfile: 0.396s / 0.564s = 70% across 60 calls, 2 per
+``jaccard_score_multilabel``). The old numpy path allocates a full ``(N, 64)`` zero buffer, copies ``arr`` into the first ``K`` columns, and runs
+``np.packbits`` over all 64 columns even when K<64.
 
-The fused njit kernel packs (N, K) uint8 -> (N,) uint64 in one pass, computing each
-label's final bit index directly (``(j>>3)*8 + (7-(j&7))`` -- np.packbits big-endian
-within a byte + the LE uint64 view reversing byte order). Bit-identical to the numpy
-reference; the parallel twin auto-selects above ``_PARALLEL_MULTILABEL_THRESHOLD``.
+The fused njit kernel packs (N, K) uint8 -> (N,) uint64 in one pass, computing each label's final bit index directly (``(j>>3)*8 + (7-(j&7))`` -- np.packbits
+big-endian within a byte + the LE uint64 view reversing byte order). Bit-identical to the numpy reference; the parallel twin auto-selects above
+``_PARALLEL_MULTILABEL_THRESHOLD``.
 
 Run:  python -m mlframe.metrics._benchmarks.bench_multilabel_pack_bitmap_iter79
 

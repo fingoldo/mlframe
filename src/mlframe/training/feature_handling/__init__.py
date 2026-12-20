@@ -1,11 +1,8 @@
 """
 mlframe feature-handling subsystem.
 
-This package houses the abstractions that drive per-model categorical /
-text / numeric handling, embedding providers, the multi-tier cache, and
-the polars-ds vs sklearn dispatcher. The full design rationale lives in
-``docs/feature_handling_architecture.md``; the comments below give the
-two-line tour.
+This package houses the abstractions that drive per-model categorical / text / numeric handling, embedding providers, the multi-tier cache, and the polars-ds vs
+sklearn dispatcher. The full design rationale lives in ``docs/feature_handling_architecture.md``; the comments below give the two-line tour.
 
 Layered structure
 -----------------
@@ -18,13 +15,10 @@ Layered structure
 - ``system``  -- cgroup-aware memory probe, CUDA error classifier,
                      Windows long-path helper.
 - ``cache_backend`` -- ``CacheBackend`` Protocol + ``LocalDiskBackend``
-                     impl (the only backend in v1; S3/GCS/NFS slot in
-                     here later).
+                     impl (the only backend in v1; S3/GCS/NFS slot in here later).
 
-Phase M deliverable. The bigger features (FeatureHandlingConfig top-level
-and most sub-configs, providers, multi-handler concat, cache fingerprint
-logic) land in subsequent phases per the plan in
-``docs/feature_handling_architecture.md`` (forthcoming).
+Phase M deliverable. The bigger features (FeatureHandlingConfig top-level and most sub-configs, providers, multi-handler concat, cache fingerprint logic) land
+in subsequent phases per the plan in ``docs/feature_handling_architecture.md`` (forthcoming).
 """
 
 from __future__ import annotations
@@ -261,6 +255,5 @@ __all__ = [
 
 
 def shutdown() -> None:
-    """Public alias for :func:`shutdown_all` -- frees all provider
-    weights, useful between notebook reloads (round-3 chaos C18)."""
+    """Public alias for :func:`shutdown_all` -- frees all provider weights, useful between notebook reloads (round-3 chaos C18)."""
     shutdown_all()

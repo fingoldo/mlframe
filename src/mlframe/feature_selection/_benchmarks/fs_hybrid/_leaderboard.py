@@ -1,13 +1,11 @@
 """The decision rule: every arm is a paired contrast against the `all-features` null hypothesis.
 
-`all-features` is not a baseline line on a chart -- it is the thing every arm must beat, on the same
-holdout, seed by seed. A scenario where no arm clears it is not an empty result: it is reported as its own
-leaderboard row, `FS does not pay here`. `wrappers/_noise_floor.py` records why this is the expected modal
+`all-features` is not a baseline line on a chart -- it is the thing every arm must beat, on the same holdout, seed by seed. A scenario where no arm clears it is
+not an empty result: it is reported as its own leaderboard row, `FS does not pay here`. `wrappers/_noise_floor.py` records why this is the expected modal
 outcome rather than a pessimistic hedge (madelon: all-features lgbm 0.872 against RFECV-at-251 0.868).
 
-Rows are produced per `(scenario, panel model, K setting)`. The matched-`K` settings (`1k`, `2k`, `5k`)
-are the primary outcome; `self` -- the arm's own chosen cardinality -- is reported separately, because
-comparing arms at whatever cardinality each chose measures the stopping rule rather than the ranking.
+Rows are produced per `(scenario, panel model, K setting)`. The matched-`K` settings (`1k`, `2k`, `5k`) are the primary outcome; `self` -- the arm's own chosen
+cardinality -- is reported separately, because comparing arms at whatever cardinality each chose measures the stopping rule rather than the ranking.
 
 The selector-by-model interaction is reported explicitly: an arm winning under `logistic` and losing under
 `lightgbm` is a result, not noise to be averaged away.
@@ -119,14 +117,12 @@ DIRECTIONAL_VERDICTS = ("beats_null", "loses_to_null", "beats_null_deterministic
 def _classify(stat: PairedTResult, alpha: float, mde: Optional[float] = None) -> str:
     """Turn a paired-`t` result into a verdict label.
 
-    A zero-variance difference has no `t` statistic but is not an absent result: every seed moved by the
-    same amount, so it is labelled `identical_to_null` (delta exactly 0, e.g. an arm that kept every
-    column) or `*_deterministic`, never conflated with too few seeds to test.
+    A zero-variance difference has no `t` statistic but is not an absent result: every seed moved by the same amount, so it is labelled `identical_to_null` (delta
+    exactly 0, e.g. an arm that kept every column) or `*_deterministic`, never conflated with too few seeds to test.
 
-    A non-rejection splits in two. When the observed difference is smaller than the smallest this contrast
-    could have detected, the test has not found an absence -- it was never able to see a difference that
-    size, and calling that `indistinguishable` alongside a contrast that genuinely resolved a null reports
-    two different states as one. `underpowered` says which of the two happened.
+    A non-rejection splits in two. When the observed difference is smaller than the smallest this contrast could have detected, the test has not found an absence --
+    it was never able to see a difference that size, and calling that `indistinguishable` alongside a contrast that genuinely resolved a null reports two different
+    states as one. `underpowered` says which of the two happened.
     """
     if stat.m < 2:
         return "insufficient_seeds"
@@ -151,8 +147,7 @@ def scenario_verdict(
 ) -> ScenarioVerdict:
     """Score every arm in one scenario against the null hypothesis on the paired per-seed differences.
 
-    `cv_seed` is averaged away first, so the statistical function receives exactly one row per
-    `(arm, scenario, dataset_seed)`.
+    `cv_seed` is averaged away first, so the statistical function receives exactly one row per `(arm, scenario, dataset_seed)`.
     """
     collapsed = average_over_cv_seed([r for r in long_rows if r["scenario"] == scenario])
     arms = sorted({str(r["arm"]) for r in collapsed} - {null_arm})
@@ -160,9 +155,8 @@ def scenario_verdict(
     for arm in arms:
         deltas = paired_differences(collapsed, arm=arm, null_arm=null_arm, scenario=scenario)
         stat = paired_t_test(deltas, alpha=alpha)
-        # Computed from THIS contrast's own spread and seed count, not from a leg-wide summary: the spread
-        # varies by an order of magnitude across arms, so one pooled threshold would flatter the noisy ones
-        # and slander the stable ones.
+        # Computed from THIS contrast's own spread and seed count, not from a leg-wide summary: the spread varies by an order of magnitude across arms, so one pooled
+        # threshold would flatter the noisy ones and slander the stable ones.
         mde = detectable_effect(stat.sd_delta, stat.m, alpha=alpha)
         verdicts.append(ArmVerdict(arm=arm, stat=stat, verdict=_classify(stat, alpha, mde), mde=mde))
 
@@ -241,14 +235,11 @@ COST_NOT_MEASURED = "NOT-MEASURED"
 def cost_table(records: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Per arm: total and mean `n_model_fits`, the primary (deterministic) cost axis, WITH its denominator.
 
-    The mean is meaningless without the count it was taken over: the wrapper arms are exactly the ones
-    whose cells fail most often, so their cost mean can be an average over a handful of surviving cells
-    while a cheap arm's is an average over all of them. Every row therefore carries `n_cells`,
-    `n_cells_measured` and, when nothing was measured, an explicit reason -- never a bare empty cell that
-    reads as "free".
+    The mean is meaningless without the count it was taken over: the wrapper arms are exactly the ones whose cells fail most often, so their cost mean can be an
+    average over a handful of surviving cells while a cheap arm's is an average over all of them. Every row therefore carries `n_cells`, `n_cells_measured` and,
+    when nothing was measured, an explicit reason -- never a bare empty cell that reads as "free".
 
-    Wall-clock is carried alongside as advisory only; every figure using it must state that the host was
-    contended.
+    Wall-clock is carried alongside as advisory only; every figure using it must state that the host was contended.
     """
     fits: Dict[str, List[float]] = defaultdict(list)
     wall: Dict[str, List[float]] = defaultdict(list)

@@ -1,8 +1,7 @@
 """Regression coverage for the TVT-run critique fixes (2026-05-29).
 
-One test per defect identified in the user-supplied prod log. Each test asserts
-the OBSERVABLE behaviour the fix promises - never the implementation detail -
-so refactors that preserve the contract pass without churn.
+One test per defect identified in the user-supplied prod log. Each test asserts the OBSERVABLE behaviour the fix promises - never the implementation detail - so
+refactors that preserve the contract pass without churn.
 """
 
 from __future__ import annotations
@@ -17,15 +16,13 @@ import pytest
 
 
 # ---------------------------------------------------------------------------
-# C: composite-discovery feature matrix is float32 (was float64 -> 15.9 GB OOM
-# on 4M x 487 in the user's prod run; float32 halves the footprint).
+# C: composite-discovery feature matrix is float32 (was float64 -> 15.9 GB OOM on 4M x 487 in the user's prod run; float32 halves the footprint).
 # ---------------------------------------------------------------------------
 def test_C_extract_column_array_returns_float32():
     """_extract_column_array must produce float32 on both polars + pandas paths.
 
-    Before the fix the discovery feature-matrix allocation hit 4M*487*8B = 15.9 GB
-    and crashed on hosts where the trainer itself sat at ~100 GB; float32 halves
-    that to ~8 GB which fits comfortably.
+    Before the fix the discovery feature-matrix allocation hit 4M*487*8B = 15.9 GB and crashed on hosts where the trainer itself sat at ~100 GB; float32 halves that
+    to ~8 GB which fits comfortably.
     """
     pl = pytest.importorskip("polars")
     import pandas as pd
@@ -37,15 +34,13 @@ def test_C_extract_column_array_returns_float32():
     a_pd = _extract_column_array(pd_df, "a")
     assert a_pl.dtype == np.float32, f"polars path returned {a_pl.dtype}"
     assert a_pd.dtype == np.float32, f"pandas path returned {a_pd.dtype}"
-    # Memory contract: float32 vs float64 must literally halve nbytes for the
-    # same row count, otherwise the OOM fix is cosmetic.
+    # Memory contract: float32 vs float64 must literally halve nbytes for the same row count, otherwise the OOM fix is cosmetic.
     assert a_pl.nbytes == 4 * len(a_pl)
 
 
 def test_C_build_feature_matrix_shape_and_dtype():
-    """Discovery's per-base feature matrix is the SAME size as before, dtype
-    only changes float64 -> float32. Catches an accidental drop of rows / cols
-    during the share-across-bases refactor."""
+    """Discovery's per-base feature matrix is the SAME size as before, dtype only changes float64 -> float32. Catches an accidental drop of rows / cols during the
+    share-across-bases refactor."""
     pl = pytest.importorskip("polars")
     from mlframe.training.composite.discovery import CompositeTargetDiscovery
     from mlframe.training._composite_target_discovery_config import (
@@ -61,9 +56,8 @@ def test_C_build_feature_matrix_shape_and_dtype():
 
 
 # ---------------------------------------------------------------------------
-# D: _release_ctx_polars_frames clears dataset_reuse_cache so polars buffers
-# can actually be reclaimed (otherwise DMatrix / Dataset / Pool wrappers pin
-# the binned tensors and the RSS-drop sanity check warns at 0.0 MB freed).
+# D: _release_ctx_polars_frames clears dataset_reuse_cache so polars buffers can actually be reclaimed (otherwise DMatrix / Dataset / Pool wrappers pin the binned
+# tensors and the RSS-drop sanity check warns at 0.0 MB freed).
 # ---------------------------------------------------------------------------
 def test_D_release_clears_dataset_reuse_cache():
     """_release_ctx_polars_frames must clear dataset_reuse_cache too, or pinned DMatrix/Dataset/Pool wrappers block RSS reclaim."""
@@ -80,8 +74,7 @@ def test_D_release_clears_dataset_reuse_cache():
             },
         },
     )
-    # Patch the heavy RAM clean-up + RSS-measurement helpers to noops so the
-    # test is hermetic.
+    # Patch the heavy RAM clean-up + RSS-measurement helpers to noops so the test is hermetic.
     with (
         patch.object(mod, "get_process_rss_mb", return_value=0.0),
         patch.object(mod, "maybe_clean_ram_and_gpu", return_value=0.0),
@@ -100,8 +93,7 @@ def test_D_release_clears_dataset_reuse_cache():
 
 
 # ---------------------------------------------------------------------------
-# A: dummy + CT_ENSEMBLE phases respect compute_valset_metrics=False /
-# compute_testset_metrics=False.
+# A: dummy + CT_ENSEMBLE phases respect compute_valset_metrics=False / compute_testset_metrics=False.
 # ---------------------------------------------------------------------------
 def _dummy_baselines_kwargs(reporting_config, metadata):
     """Keyword set for a real ``run_dummy_baselines`` call on a small regression problem."""
@@ -184,11 +176,8 @@ def test_A_ct_ensemble_respects_compute_valset_metrics_false(compute_val, comput
 # E: val_placement downgrade is INFO-level (was WARNING).
 # ---------------------------------------------------------------------------
 def test_E_val_placement_downgrade_emits_warning_with_remediation(caplog):
-    """When val_placement='backward' is requested but timestamps=None, the
-    downgrade-to-forward message is emitted at WARNING level (a silent
-    temporal-honesty loss is worth a loud log line) and the message names
-    the consequence ('Temporal honesty lost') so it isn't easy to miss
-    in production runs."""
+    """When val_placement='backward' is requested but timestamps=None, the downgrade-to-forward message is emitted at WARNING level (a silent temporal-honesty loss is
+    worth a loud log line) and the message names the consequence ('Temporal honesty lost') so it isn't easy to miss in production runs."""
     import pandas as pd
     from mlframe.training.splitting import make_train_test_split
 
@@ -246,14 +235,11 @@ def test_B_temporal_audit_uses_plot_outputs_when_present(monkeypatch, plot_outpu
 
 
 # ---------------------------------------------------------------------------
-# G: cross-target verdict considers the CT_ENSEMBLE metric, not just the
-# single best model.
+# G: cross-target verdict considers the CT_ENSEMBLE metric, not just the single best model.
 # ---------------------------------------------------------------------------
 def test_G_verdict_picks_ensemble_when_better_than_best_model():
-    """On a strong-AR target the NNLS-stack ensemble often clears the dummy
-    floor cleanly while the best single model only marginally beats it. The
-    suite-end verdict must prefer whichever is stronger - before this fix it
-    silently ignored CT_ENSEMBLE and falsely flagged BEST_MODEL_BELOW_DUMMY."""
+    """On a strong-AR target the NNLS-stack ensemble often clears the dummy floor cleanly while the best single model only marginally beats it. The suite-end verdict
+    must prefer whichever is stronger - before this fix it silently ignored CT_ENSEMBLE and falsely flagged BEST_MODEL_BELOW_DUMMY."""
     from mlframe.training.baselines._dummy_summary_format import format_suite_end_summary
 
     dummy_metadata = {
@@ -295,8 +281,7 @@ def test_G_verdict_picks_ensemble_when_better_than_best_model():
 
 
 # ---------------------------------------------------------------------------
-# I: MAPE warmup uses a non-zero y_true vector so no false "n of 10 zero"
-# warning fires at import time.
+# I: MAPE warmup uses a non-zero y_true vector so no false "n of 10 zero" warning fires at import time.
 # ---------------------------------------------------------------------------
 def test_I_mape_warmup_does_not_emit_zero_y_warning(caplog):
     """The numba warmup's MAPE call uses a non-zero y_true, so the rate-limited zero-y_true warning stays silent; a zero vector does trigger it."""
@@ -318,14 +303,11 @@ def test_I_mape_warmup_does_not_emit_zero_y_warning(caplog):
 
 
 # ---------------------------------------------------------------------------
-# J: coerce_to_numpy uses the new allow_copy kwarg first, falling back through
-# zero_copy_only (deprecated alias) so polars 0.20.10+ no longer DeprecationWarns.
+# J: coerce_to_numpy uses the new allow_copy kwarg first, falling back through zero_copy_only (deprecated alias) so polars 0.20.10+ no longer DeprecationWarns.
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
-# Bonus (post-merge follow-up): shap 0.51 + xgboost 3.x base_score crash.
-# XGBoost 3.x persists base_score as a JSON array string ('[0.5]') that
-# shap.explainers._tree calls float() on; the call raises ValueError. mlframe
-# patches shap's module-level float name with a bracket-aware coercer that
+# Bonus (post-merge follow-up): shap 0.51 + xgboost 3.x base_score crash. XGBoost 3.x persists base_score as a JSON array string ('[0.5]') that
+# shap.explainers._tree calls float() on; the call raises ValueError. mlframe patches shap's module-level float name with a bracket-aware coercer that
 # scalars-pass-through and arrays-take-first-element.
 # ---------------------------------------------------------------------------
 def test_shap_xgb_base_score_patch_handles_bracketed_array_string():
@@ -333,13 +315,11 @@ def test_shap_xgb_base_score_patch_handles_bracketed_array_string():
     (a) coerce ``"[0.5]"`` and ``"[5.06E-1, 0.0]"`` to a scalar float
     (b) leave plain scalars (``"0.5"``, ``0.5``) unchanged.
 
-    Exercised in isolation (no real shap call) so the test runs on any host
-    regardless of whether the local xgboost build triggers the array path.
+    Exercised in isolation (no real shap call) so the test runs on any host regardless of whether the local xgboost build triggers the array path.
     """
-    # Test the bracket-aware coercer DIRECTLY. On shap>=0.52 the patch is a STRICT no-op (shap parses the array
-    # base_score natively and uses ``float`` as a numpy dtype, so ``_shap_tree.float`` must NOT be replaced -- see
-    # test_patch_is_noop_on_shap_ge_052), hence the coercer is no longer reachable via ``_shap_tree.float`` there.
-    # The bracket-handling logic itself (the contract under test) lives in the module-level ``_safe_float``.
+    # Test the bracket-aware coercer DIRECTLY. On shap>=0.52 the patch is a STRICT no-op (shap parses the array base_score natively and uses ``float`` as a numpy
+    # dtype, so ``_shap_tree.float`` must NOT be replaced -- see test_patch_is_noop_on_shap_ge_052), hence the coercer is no longer reachable via ``_shap_tree.float``
+    # there. The bracket-handling logic itself (the contract under test) lives in the module-level ``_safe_float``.
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import _safe_float as coerce
 
     assert coerce("[0.5]") == 0.5

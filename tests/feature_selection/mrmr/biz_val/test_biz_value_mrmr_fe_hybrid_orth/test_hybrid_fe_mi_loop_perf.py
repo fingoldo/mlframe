@@ -1,59 +1,44 @@
 """Consolidated from test_biz_value_mrmr_layer31.py.
 
-Layer 31 biz_value: HYBRID FE PERF вЂ” replace per-column sklearn MI loop
-with numba prange batch dispatcher.
+Layer 31 biz_value: HYBRID FE PERF вЂ” replace per-column sklearn MI loop with numba prange batch dispatcher.
 
-Layer 30 collapsed the dedup hotspot from ~5s to ~50ms (100x). cProfile on
-the remaining ~1.4s wall at p=200 attributed ~2.1s cumulative (raw + engineered
-column passes) to ``sklearn.metrics.mutual_info_score`` called in a per-column
-Python loop inside ``_mi_classif_batch``.
+Layer 30 collapsed the dedup hotspot from ~5s to ~50ms (100x). cProfile on the remaining ~1.4s wall at p=200 attributed ~2.1s cumulative (raw + engineered
+column passes) to ``sklearn.metrics.mutual_info_score`` called in a per-column Python loop inside ``_mi_classif_batch``.
 
-Layer 31 (2026-05-31) routes ``_mi_classif_batch`` through
-``plugin_mi_classif_batch_dispatch`` (hermite_fe) вЂ” the same prange-over-columns
-numba batch kernel already used by polynom-pair FE / Hermite MI scoring.
-The KTC dispatcher (``pyutilz.performance.kernel_tuning.cache``) picks njit-CPU
-(default) or cupy-batch (GPU when present and amortising) per (n, k) cell.
+Layer 31 (2026-05-31) routes ``_mi_classif_batch`` through ``plugin_mi_classif_batch_dispatch`` (hermite_fe) вЂ” the same prange-over-columns numba batch kernel
+already used by polynom-pair FE / Hermite MI scoring. The KTC dispatcher (``pyutilz.performance.kernel_tuning.cache``) picks njit-CPU (default) or cupy-batch
+(GPU when present and amortising) per (n, k) cell.
 
 Measured at p=200 n=2000 nbins=10 (warm numba cache):
 
 * MI-batch call alone: ~317 ms (sklearn loop)  ->  ~6 ms (numba batch)  (~53x)
 * full ``hybrid_orth_mi_fe``: ~1.4s (L30 baseline) -> ~0.18s (L31)         (~7.7x)
 
-Bit-equivalence vs sklearn reference holds to within machine epsilon (< 2e-15
-across all tested seeds). Same argsort equi-frequency binning gives the same
-contingency-table marginals as ``np.quantile`` + ``np.searchsorted``; the MI
-plug-in estimator's nested-log sum produces numerically identical floats up
-to fp64 rounding.
+Bit-equivalence vs sklearn reference holds to within machine epsilon (< 2e-15 across all tested seeds). Same argsort equi-frequency binning gives the same
+contingency-table marginals as ``np.quantile`` + ``np.searchsorted``; the MI plug-in estimator's nested-log sum produces numerically identical floats up to fp64
+rounding.
 
-Opt-out: set ``MLFRAME_NUMBA_MI=0`` to force the sklearn reference path
-(e.g. when downstream code asserts exact bit-identity with a frozen golden
-that pre-dates Layer 31).
+Opt-out: set ``MLFRAME_NUMBA_MI=0`` to force the sklearn reference path (e.g. when downstream code asserts exact bit-identity with a frozen golden that
+pre-dates Layer 31).
 
 Contracts
 ---------
-1. **Bit-equivalence vs sklearn (10 seeds)**: ``_mi_classif_batch`` numba path
-   matches ``_mi_classif_batch_sklearn`` to max abs diff < 1e-9 across 10
-   seeds of (n=2000, p=50) Gaussian X with multiclass y. (Empirical bound
-   is < 2e-15; the contract floor is set 6 orders looser to ride out
-   future numba LLVM updates / fastmath reordering without re-tuning.)
+1. **Bit-equivalence vs sklearn (10 seeds)**: ``_mi_classif_batch`` numba path matches ``_mi_classif_batch_sklearn`` to max abs diff < 1e-9 across 10 seeds of
+   (n=2000, p=50) Gaussian X with multiclass y. (Empirical bound is < 2e-15; the contract floor is set 6 orders looser to ride out future numba LLVM updates /
+   fastmath reordering without re-tuning.)
 
-2. **Perf p=200 n=2000**: ``hybrid_orth_mi_fe`` at p=200 / degrees=(2,3,4)
-   scores every column via the numba batch (spy-checked, not wall time);
-   catches reintroduction of either the per-column sklearn loop OR the
-   per-pair corrcoef loop simultaneously.
+2. **Perf p=200 n=2000**: ``hybrid_orth_mi_fe`` at p=200 / degrees=(2,3,4) scores every column via the numba batch (spy-checked, not wall time); catches
+   reintroduction of either the per-column sklearn loop OR the per-pair corrcoef loop simultaneously.
 
 3. **Linear scaling p=500**: MI-scored column work at p=500 is 2.0x-3.0x the p=200 work (linear 2.5x, quadratic 6.25x).
 
-4. **Signal recovery preserved**: quadratic He_2 signal AND XOR pair signal
-   still survive the optimized MI path (same as L21 / L25 / L30 invariant).
+4. **Signal recovery preserved**: quadratic He_2 signal AND XOR pair signal still survive the optimized MI path (same as L21 / L25 / L30 invariant).
 
-5. **Fallback path works**: ``MLFRAME_NUMBA_MI=0`` forces sklearn reference;
-   produces a numerically-identical-to-sklearn answer on a tiny fixture so
-   the opt-out is verified to actually route.
+5. **Fallback path works**: ``MLFRAME_NUMBA_MI=0`` forces sklearn reference; produces a numerically-identical-to-sklearn answer on a tiny fixture so the opt-out
+   is verified to actually route.
 
-NEVER xfail. If the perf budget regresses, the maintainer fixes the prod
-hot path or surfaces the regression as a deliberate budget bump in this
-layer with a separate commit and bench numbers.
+NEVER xfail. If the perf budget regresses, the maintainer fixes the prod hot path or surfaces the regression as a deliberate budget bump in this layer with a
+separate commit and bench numbers.
 
 2026-05-31 Layer 31.
 """
@@ -69,18 +54,15 @@ import pytest
 
 warnings.filterwarnings("ignore")
 
-# Bit-equivalence tolerance. Empirical max diff across 40 seeds was 1.6e-15;
-# 1e-9 leaves 6 orders for future fastmath / LLVM reordering and still
-# beats sklearn's own internal float64 rounding accumulation.
+# Bit-equivalence tolerance. Empirical max diff across 40 seeds was 1.6e-15; 1e-9 leaves 6 orders for future fastmath / LLVM reordering and still beats sklearn's
+# own internal float64 rounding accumulation.
 BIT_EQ_TOL = 1e-9
 
 N_ROWS = 2000
 
 
 def _build_p200_fixture(seed: int):
-    """Replicate the Layer 30 fixture: p=200 frame with a quadratic c0
-    signal plus 3 near-duplicate columns above the 0.999 corr threshold.
-    """
+    """Replicate the Layer 30 fixture: p=200 frame with a quadratic c0 signal plus 3 near-duplicate columns above the 0.999 corr threshold."""
     P_COLS = 200
     rng = np.random.default_rng(seed)
     base = rng.standard_normal(N_ROWS)
@@ -115,10 +97,8 @@ class TestBitEquivalence:
 
     @pytest.mark.parametrize("seed", list(range(10)))
     def test_mi_batch_matches_sklearn_within_tol(self, seed):
-        """``_mi_classif_batch_numba`` returns MI within ``BIT_EQ_TOL`` of
-        ``_mi_classif_batch_sklearn`` across 10 deterministic seeds at
-        (n=2000, p=50, nbins=10) with 3-class y. Empirically the gap is
-        ~1e-15; the 1e-9 contract floor catches any future drift.
+        """``_mi_classif_batch_numba`` returns MI within ``BIT_EQ_TOL`` of ``_mi_classif_batch_sklearn`` across 10 deterministic seeds at (n=2000, p=50, nbins=10) with
+        3-class y. Empirically the gap is ~1e-15; the 1e-9 contract floor catches any future drift.
         """
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             _mi_classif_batch_numba,
@@ -142,10 +122,8 @@ class TestBitEquivalence:
         )
 
     def test_mi_batch_matches_sklearn_with_ties(self):
-        """Integer-valued data with ties (X values quantized to 5 bins,
-        plus jitter) is the realistic feature-engineering input where
-        ``np.quantile`` and argsort can produce different bin assignments.
-        Verify the MI estimate is still numerically equivalent.
+        """Integer-valued data with ties (X values quantized to 5 bins, plus jitter) is the realistic feature-engineering input where ``np.quantile`` and argsort can
+        produce different bin assignments. Verify the MI estimate is still numerically equivalent.
         """
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             _mi_classif_batch_numba,
@@ -163,9 +141,7 @@ class TestBitEquivalence:
         assert diff < BIT_EQ_TOL, f"with-ties: numba MI batch differs from sklearn by max abs {diff:.3e} > tolerance {BIT_EQ_TOL:.0e}."
 
     def test_mi_batch_partial_nan_handled(self):
-        """A column with partial NaNs must still produce a finite MI; the
-        all-NaN column returns 0; the all-finite columns match sklearn.
-        """
+        """A column with partial NaNs must still produce a finite MI; the all-NaN column returns 0; the all-finite columns match sklearn."""
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             _mi_classif_batch_numba,
             _mi_classif_batch_sklearn,
@@ -248,10 +224,8 @@ class TestSignalRecoveryPostL31:
 
     @pytest.mark.parametrize("seed", [0, 1, 2])
     def test_quadratic_signal_recovered(self, seed):
-        """Quadratic He_2 signal on c0 must still survive. Mirrors the L30
-        contract; re-asserted here because the L31 MI dispatcher change
-        could in principle alter the MI ranking tie-breaks on noise cols
-        and accidentally push the c0__He2 winner out of top-K.
+        """Quadratic He_2 signal on c0 must still survive. Mirrors the L30 contract; re-asserted here because the L31 MI dispatcher change could in principle alter the MI
+        ranking tie-breaks on noise cols and accidentally push the c0__He2 winner out of top-K.
         """
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             hybrid_orth_mi_fe,
@@ -275,9 +249,8 @@ class TestSignalRecoveryPostL31:
         )
 
     def test_xor_pair_signal_still_recovered(self):
-        """XOR target on a 2-column source frame must still survive the
-        pair-stage hybrid post-L31. The cross-basis He_1 * He_1 pair
-        column should appear among the appended cols.
+        """XOR target on a 2-column source frame must still survive the pair-stage hybrid post-L31. The cross-basis He_1 * He_1 pair column should appear among the
+        appended cols.
         """
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             hybrid_orth_mi_pair_fe,
@@ -317,25 +290,17 @@ class TestEnvVarOptOut:
     """MLFRAME_NUMBA_MI=0 actually routes _mi_classif_batch to the sklearn reference path."""
 
     def test_env_var_forces_sklearn_path(self):
-        """``MLFRAME_NUMBA_MI=0`` set BEFORE module import forces the
-        sklearn reference. Verified by importing a fresh module copy with
-        the env var set, then asserting ``_MI_BACKEND == 'sklearn'`` and
-        ``_mi_classif_batch`` returns the same answer as
-        ``_mi_classif_batch_sklearn`` (which it must, by construction вЂ”
-        but we round-trip through ``_mi_classif_batch`` to verify the
-        routing logic, not just the called function).
+        """``MLFRAME_NUMBA_MI=0`` set BEFORE module import forces the sklearn reference. Verified by importing a fresh module copy with the env var set, then asserting
+        ``_MI_BACKEND == 'sklearn'`` and ``_mi_classif_batch`` returns the same answer as ``_mi_classif_batch_sklearn`` (which it must, by construction вЂ” but we
+        round-trip through ``_mi_classif_batch`` to verify the routing logic, not just the called function).
         """
         import importlib
         import sys
 
-        # Snapshot original env and module state so we don't pollute other
-        # tests (per MEMORY.md: "Never reload/del modules in tests without
-        # snapshot").
+        # Snapshot original env and module state so we don't pollute other tests (per MEMORY.md: "Never reload/del modules in tests without snapshot").
         mod_name = "mlframe.feature_selection.filters._orthogonal_univariate_fe"
-        # ``_MI_BACKEND`` is now resolved at import time of the
-        # ``_orth_mi_backends`` submodule (post-reorg), so forcing the env at
-        # re-import requires evicting the submodule too -- evicting only the
-        # package leaves the backend-selection module cached under the prior env.
+        # ``_MI_BACKEND`` is now resolved at import time of the ``_orth_mi_backends`` submodule (post-reorg), so forcing the env at re-import requires evicting the
+        # submodule too -- evicting only the package leaves the backend-selection module cached under the prior env.
         backend_mod_name = mod_name + "._orth_mi_backends"
         had_mod = mod_name in sys.modules
         original_mod = sys.modules.get(mod_name)
@@ -365,8 +330,7 @@ class TestEnvVarOptOut:
                 os.environ["MLFRAME_NUMBA_MI"] = original_env  # type: ignore[arg-type]
             else:
                 os.environ.pop("MLFRAME_NUMBA_MI", None)
-            # Restore both modules so the rest of the suite sees the original
-            # (numba-backed) dispatcher singleton.
+            # Restore both modules so the rest of the suite sees the original (numba-backed) dispatcher singleton.
             if original_backend_mod is not None:
                 sys.modules[backend_mod_name] = original_backend_mod
             else:

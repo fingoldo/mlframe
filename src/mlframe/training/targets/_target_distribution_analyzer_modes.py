@@ -1,10 +1,7 @@
-"""Distribution-mode + variance-ratio + target-type classifier helpers
-carved out of ``mlframe.training._target_distribution_analyzer``.
+"""Distribution-mode + variance-ratio + target-type classifier helpers carved out of ``mlframe.training._target_distribution_analyzer``.
 
-Bound back into the parent's namespace via re-export at the parent's
-module bottom so historical
-``from mlframe.training._target_distribution_analyzer import _detect_multi_modal``
-resolves transparently.
+Bound back into the parent's namespace via re-export at the parent's module bottom so historical ``from mlframe.training._target_distribution_analyzer import
+_detect_multi_modal`` resolves transparently.
 """
 
 from __future__ import annotations
@@ -14,10 +11,8 @@ from typing import Literal
 
 import numpy as np
 
-# Parent-resident threshold constants used as default-arg values in
-# ``_detect_multi_modal``. The parent defines these BEFORE its bottom-of-
-# module sibling import, so this static cycle resolves at runtime in the
-# canonical import order.
+# Parent-resident threshold constants used as default-arg values in ``_detect_multi_modal``. The parent defines these BEFORE its bottom-of-module sibling import,
+# so this static cycle resolves at runtime in the canonical import order.
 from ._target_distribution_types import (
     _MULTI_MODAL_KDE_BINS,
     _MULTI_MODAL_MIN_PEAK_SEP_STDS,
@@ -34,19 +29,14 @@ def _detect_multi_modal(
 ) -> tuple[bool, int, float]:
     """Detect >= 2 well-separated peaks via smoothed histogram + antimode check.
 
-    A unimodal but noisy histogram can grow many local maxima from binning
-    noise; counting them naively flags gaussian samples as multi-modal. The
-    correct test is the *antimode* check: a true bimodal distribution has
-    a deep valley BETWEEN the two peaks. We require:
+    A unimodal but noisy histogram can grow many local maxima from binning noise; counting them naively flags gaussian samples as multi-modal. The correct test is
+    the *antimode* check: a true bimodal distribution has a deep valley BETWEEN the two peaks. We require:
 
     1. Two distinct local maxima separated by >= ``min_peak_sep_stds`` * std.
-    2. The minimum bin between them drops to <= ``valley_depth_ratio`` *
-       min(peak_a, peak_b). 0.7 means the antimode must be at least 30%
-       below the lower of the two peaks -- gaussian sampling noise rarely
-       creates valleys that deep across a wide separation.
+    2. The minimum bin between them drops to <= ``valley_depth_ratio`` * min(peak_a, peak_b). 0.7 means the antimode must be at least 30% below the lower of the two
+       peaks -- gaussian sampling noise rarely creates valleys that deep across a wide separation.
 
-    Aggressive smoothing (binomial kernel applied twice) suppresses bin-by-bin
-    noise without erasing genuine separations.
+    Aggressive smoothing (binomial kernel applied twice) suppresses bin-by-bin noise without erasing genuine separations.
 
     Returns (is_multi_modal, n_peaks_above_min_height, max_qualified_separation).
     """
@@ -71,8 +61,7 @@ def _detect_multi_modal(
     ]
     if len(peaks) < 2:
         return False, len(peaks), 0.0
-    # Antimode-qualified pairs: for each pair, check separation in std-units AND
-    # valley-depth between them. Only such pairs count as evidence of multi-modality.
+    # Antimode-qualified pairs: for each pair, check separation in std-units AND valley-depth between them. Only such pairs count as evidence of multi-modality.
     max_qualified_sep = 0.0
     for ii in range(len(peaks)):
         for jj in range(ii + 1, len(peaks)):
@@ -94,8 +83,7 @@ def _detect_multi_modal(
 def _within_between_group_variance_ratio(y: np.ndarray, group_ids: np.ndarray) -> float:
     """Return within-group std / between-group std.
 
-    Ratios near 0 indicate strongly clustered target (group fully determines y).
-    Ratios near or above 1 indicate group label adds no information.
+    Ratios near 0 indicate strongly clustered target (group fully determines y). Ratios near or above 1 indicate group label adds no information.
     """
     # One stable sort, then contiguous slices per group: the old per-group ``group_ids == g`` mask was O(G*n) (audit 41-F5).
     order = np.argsort(group_ids, kind="stable")

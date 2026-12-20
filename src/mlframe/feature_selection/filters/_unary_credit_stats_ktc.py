@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit, prange
 
 from ._ktc_entry import column_entry
@@ -35,7 +36,7 @@ def _host(x: np.ndarray) -> np.ndarray:
     # Intentional float64: regression sums of squares and p-values of the credit test
     a = np.ascontiguousarray(x, dtype=np.float64).ravel()
     n = a.shape[0]
-    if n < 2 or not np.isfinite(a).all():
+    if n < 2 or not all_finite(a):
         return _host_numpy(x)
     # linear-interpolation quantiles (numpy default): position (n - 1) q, so the order statistics at floor and floor + 1
     pos25, pos75 = 0.25 * (n - 1), 0.75 * (n - 1)

@@ -1,8 +1,7 @@
 """biz_value test for ``preprocessing.gaussian_power_transform_search``.
 
 Synthetic: a heavily right-skewed (log-normal-like) feature. The unsupervised search should pick a transform
-that drives absolute skewness far below the raw feature's skewness -- no target/model involved, purely a
-distribution-shape claim.
+that drives absolute skewness far below the raw feature's skewness -- no target/model involved, purely a distribution-shape claim.
 """
 
 from __future__ import annotations
@@ -61,11 +60,9 @@ def test_gaussian_power_transform_search_boxcox_skipped_for_non_positive_column(
 def _make_linear_in_raw_scale_dataset(seed: int = 0, n: int = 5000):
     """Lognormal feature ``x`` whose target is linear in the RAW scale (``y = 3*x + small_noise``).
 
-    Skew-only search picks a log/sqrt-family transform (skew fix on a lognormal is dramatic); but that same
-    transform badly weakens the linear relationship with ``y``, since the true relationship is linear in ``x``,
-    not in ``log(x)``/``sqrt(x)``. This is the exact bug class the target-correlation guard exists to catch --
-    Spearman rank correlation can't see it (every candidate transform is monotonic, so rank corr is invariant),
-    only Pearson can.
+    Skew-only search picks a log/sqrt-family transform (skew fix on a lognormal is dramatic); but that same transform badly weakens the linear relationship with
+    ``y``, since the true relationship is linear in ``x``, not in ``log(x)``/``sqrt(x)``. This is the exact bug class the target-correlation guard exists to catch
+    -- Spearman rank correlation can't see it (every candidate transform is monotonic, so rank corr is invariant), only Pearson can.
     """
     rng = np.random.default_rng(seed)
     x = np.exp(rng.normal(loc=0.0, scale=1.0, size=n))

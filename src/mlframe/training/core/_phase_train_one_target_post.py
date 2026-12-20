@@ -3,9 +3,8 @@
 Holds two cohesive blocks lifted VERBATIM out of the nested pre_pipeline x model x weight
 loop in ``_train_one_target`` so the parent stays under the 1k LOC ceiling:
 
-* ``_evaluate_mlp_extreme_ar_gate`` -- the per-(target, model) extreme-AR + group-aware
-  skip decision (mirrors the composite-discovery skip). Returns the skip flag + the MLP
-  protection flags; the caller keeps the ``continue`` so phase ordering is unchanged.
+* ``_evaluate_mlp_extreme_ar_gate`` -- the per-(target, model) extreme-AR + group-aware skip decision (mirrors the composite-discovery skip). Returns the skip
+  flag + the MLP protection flags; the caller keeps the ``continue`` so phase ordering is unchanged.
 * ``_run_per_model_post_train_tail`` -- the immediately-after-``process_model`` tail:
   TTA uncertainty eval, per-model composite y-scale emit, and the adaptive RAM reclaim.
   All three mutate ``metadata`` / ``ctx.models`` in place, so nothing is returned.
@@ -54,23 +53,16 @@ def _evaluate_mlp_extreme_ar_gate(
 ):
     """Per-(target, model) extreme-AR + group-aware gate.
 
-    Extreme-AR + group-aware MLP skip (mirrors the composite-discovery
-    extreme_ar_group_aware_skip). On AR(1)-dominated targets with a group-aware split, MLP
-    cannot learn a transferable residual: the target is fully explained by the lag, and the
-    MLP's nearly-linear decision surface extrapolates catastrophically on unseen-group test
-    rows (observed in prod: very small pred_std vs target_std, strongly negative R2,
-    predictions near-constant vs target_mean). The ensemble's quality gate catches it, but the
-    wasted train time + multi-MB save dump is pure cost. Skip MLP in this regime; lag_predict +
-    Ridge carry the AR signal.
+    Extreme-AR + group-aware MLP skip (mirrors the composite-discovery extreme_ar_group_aware_skip). On AR(1)-dominated targets with a group-aware split, MLP cannot
+    learn a transferable residual: the target is fully explained by the lag, and the MLP's nearly-linear decision surface extrapolates catastrophically on
+    unseen-group test rows (observed in prod: very small pred_std vs target_std, strongly negative R2, predictions near-constant vs target_mean). The ensemble's
+    quality gate catches it, but the wasted train time + multi-MB save dump is pure cost. Skip MLP in this regime; lag_predict + Ridge carry the AR signal.
 
-    Returns ``(skip, mlp_extreme_ar_fired, mlp_ea_lag1)``. ``skip`` tells the caller to
-    ``continue`` past this model; the two MLP flags drive the downstream weight-decay /
-    output-activation protections. Behaviour is byte-for-byte the inline block it replaced.
+    Returns ``(skip, mlp_extreme_ar_fired, mlp_ea_lag1)``. ``skip`` tells the caller to ``continue`` past this model; the two MLP flags drive the downstream
+    weight-decay / output-activation protections. Behaviour is byte-for-byte the inline block it replaced.
     """
-    # Extreme-AR + group-aware MLP trigger predicate (shared by
-    # 3 protections: skip / drop per-group aggregate cols /
-    # bump weight_decay 100x). Computed once per (target, model)
-    # so the three protections agree on whether to fire.
+    # Extreme-AR + group-aware MLP trigger predicate (shared by 3 protections: skip / drop per-group aggregate cols / bump weight_decay 100x). Computed once per
+    # (target, model) so the three protections agree on whether to fire.
     _mlp_extreme_ar_fired = False
     _mlp_ea_lag1 = None
     _mlp_ea_thr = float(
@@ -80,18 +72,12 @@ def _evaluate_mlp_extreme_ar_gate(
             0.99,
         )
     )
-    # Target-level extreme-AR + group-aware signal (same for every
-    # model; gate only UNBOUNDED-OUTPUT models on it).
+    # Target-level extreme-AR + group-aware signal (same for every model; gate only UNBOUNDED-OUTPUT models on it).
     #
-    # CRITICAL: the stored ``target_distribution_report`` describes the
-    # RAW/picked target (lag1_corr ~1.0 here), computed ONCE before
-    # composite expansion. It is NOT recomputed per composite target.
-    # Composite targets (``TVT-diff-*`` / ``TVT-linres*`` / residuals)
-    # deliberately REMOVE or BOUND the AR variance -- that is exactly
-    # where an MLP belongs and works. So the skip must fire ONLY on the
-    # raw target, NEVER on a composite. Gating on the raw lag1 for a
-    # composite would wrongly drop the MLP from the one regime it can
-    # actually win.
+    # CRITICAL: the stored ``target_distribution_report`` describes the RAW/picked target (lag1_corr ~1.0 here), computed ONCE before composite expansion. It is NOT
+    # recomputed per composite target. Composite targets (``TVT-diff-*`` / ``TVT-linres*`` / residuals) deliberately REMOVE or BOUND the AR variance -- that is
+    # exactly where an MLP belongs and works. So the skip must fire ONLY on the raw target, NEVER on a composite. Gating on the raw lag1 for a composite would wrongly
+    # drop the MLP from the one regime it can actually win.
     _skip_models = tuple(
         getattr(
             behavior_config,
@@ -100,9 +86,7 @@ def _evaluate_mlp_extreme_ar_gate(
         )
     )
     # Only read the (raw-target) AR signal when it could matter for
-    # THIS model: a skip candidate, or the MLP (which uses the flag
-    # for its weight_decay / output-activation protections even when
-    # the hard skip is off).
+    # THIS model: a skip candidate, or the MLP (which uses the flag for its weight_decay / output-activation protections even when the hard skip is off).
     if mlframe_model_name in _skip_models or mlframe_model_name == "mlp":
         _td_report = metadata.get("target_distribution_report", {}) or {}
         _td_diag = _td_report.get("diagnostics", {}) or {}
@@ -198,13 +182,9 @@ def _run_uncertainty_eval(behavior_config, test_df_transformed, current_test_tar
 def _emit_composite_yscale_per_model(ctx, target_type, cur_target_name, mlframe_model_name, metadata, test_df_pd, _train_idx) -> None:
     """Emit the per-model y-scale test metric and chart for a composite target right after its model is trained; non-fatal."""
     # Per-model IMMEDIATE y-scale emit for composite targets:
-    # composite per-model reporting is suppressed upstream (the
-    # T-scale chart is skipped and the T-scale metric line emits
-    # no numbers in the original scale). Without this hook the
-    # operator gets no per-model feedback for composites until
-    # the end-of-target wrap-pass. Idempotent + non-fatal: the
-    # end-of-target pass still runs the full train/val/test
-    # metrics block + watchdog on the (now wrapped) entry.
+    # composite per-model reporting is suppressed upstream (the T-scale chart is skipped and the T-scale metric line emits no numbers in the original scale). Without
+    # this hook the operator gets no per-model feedback for composites until the end-of-target wrap-pass. Idempotent + non-fatal: the end-of-target pass still runs
+    # the full train/val/test metrics block + watchdog on the (now wrapped) entry.
     try:
         from ..composite.transforms import composite_target_names, is_composite_target
 
@@ -236,10 +216,9 @@ def _emit_composite_yscale_per_model(ctx, target_type, cur_target_name, mlframe_
                     test_idx=getattr(ctx, "test_idx", None),
                     test_df_pd=test_df_pd,
                     train_idx=_train_idx,
-                    # The chart path comes from the entry's own recorded chart prefix (set by the trainer), NOT from
-                    # `output_config.plot_file`: that config field defaults to "" and the suite never fills it (the real
-                    # per-target chart dir is a local of the model setup), so reading it left the composite perfplot
-                    # unsaved on every run while the metric log line still printed. Kept only as a user-override fallback.
+                    # The chart path comes from the entry's own recorded chart prefix (set by the trainer), NOT from `output_config.plot_file`: that config field defaults to "" and
+                    # the suite never fills it (the real per-target chart dir is a local of the model setup), so reading it left the composite perfplot unsaved on every run while the
+                    # metric log line still printed. Kept only as a user-override fallback.
                     plot_file=getattr(getattr(ctx, "output_config", None), "plot_file", None),
                     reporting_config=getattr(ctx, "reporting_config", None),
                     val_idx=getattr(ctx, "filtered_val_idx", None),
@@ -278,9 +257,8 @@ def _run_per_model_post_train_tail(
     """
     _run_uncertainty_eval(behavior_config, test_df_transformed, current_test_target, ctx, target_type, cur_target_name, mlframe_model_name, metadata)
     _emit_composite_yscale_per_model(ctx, target_type, cur_target_name, mlframe_model_name, metadata, test_df_pd, _train_idx)
-    # Reclaim this model's transient bloat (float64 pre_pipeline
-    # copies, intermediate frames) before the next model so they
-    # don't stack with the next fit + the PipelineCache toward OOM.
+    # Reclaim this model's transient bloat (float64 pre_pipeline copies, intermediate frames) before the next model so they don't stack with the next fit + the
+    # PipelineCache toward OOM.
     # Adaptive: a no-op unless RSS actually grew past the threshold.
     try:
         from ..utils import maybe_clean_ram_adaptive as _mclean

@@ -1,27 +1,19 @@
 """biz_value tests for slice-stable ES.
 
-These are *value-of-the-feature* tests: each construction is a synthetic dataset designed to
-expose a failure mode of single-val ES that slice-stable ES is supposed to fix. They are
-marked ``slow`` because they fit many real boosters across many seeds and use ``pytest -m
-slow`` (or ``--run-slow``) to gate them in CI. The fast verification config (5 seeds) runs
-by default so a regression in the value-prop surfaces fast.
+These are *value-of-the-feature* tests: each construction is a synthetic dataset designed to expose a failure mode of single-val ES that slice-stable ES is
+supposed to fix. They are marked ``slow`` because they fit many real boosters across many seeds and use ``pytest -m slow`` (or ``--run-slow``) to gate them in
+CI. The fast verification config (5 seeds) runs by default so a regression in the value-prop surfaces fast.
 
-Per the project rule "every new feature: unit + biz_value + cProfile": if the value isn't
-*measurable* on a constructed case where the failure mode is real, the feature shouldn't ship
-as default-on. The default config (``enabled=True, source="temporal", aggregate="mean", K=5``)
-is calibrated against the headline test below: ``OT_temporal_k5_mean`` showed
-``gap=+0.55%, p=0.006***, wins=9/30`` over 30 paired seeds on a heteroscedastic-by-time val.
+Per the project rule "every new feature: unit + biz_value + cProfile": if the value isn't *measurable* on a constructed case where the failure mode is real, the
+feature shouldn't ship as default-on. The default config (``enabled=True, source="temporal", aggregate="mean", K=5``) is calibrated against the headline test
+below: ``OT_temporal_k5_mean`` showed ``gap=+0.55%, p=0.006***, wins=9/30`` over 30 paired seeds on a heteroscedastic-by-time val.
 
 ### Honest mechanism note
-The bench-validated gain at LGB-regressor scale is **dominated by the effective_patience
-auto-bump** (``patience * (1 + 1/sqrt(K-1))`` -- ``x1.5`` for K=5), NOT by the aggregator's
-variance penalty. ``aggregate="mean"`` over a K-shard partition is mathematically identical
-to ``mean(full val)``; the only behavioural difference vs single-val ES is the longer patience
-tolerance baked into ``effective_patience``. The variance-aware aggregators (``t_lcb``
-confidence>=0.6, ``quantile`` level>=0.7, ``median_minus_mad``) hurt at the benched LGB scale --
-they introduce more decision noise than they remove. Those modes are knobs for noisier
-regimes (heavy-tail residuals, n_train < ~500, severely under-regularized boosters) that need
-their own validation studies before being made default.
+The bench-validated gain at LGB-regressor scale is **dominated by the effective_patience auto-bump** (``patience * (1 + 1/sqrt(K-1))`` -- ``x1.5`` for K=5), NOT
+by the aggregator's variance penalty. ``aggregate="mean"`` over a K-shard partition is mathematically identical to ``mean(full val)``; the only behavioural
+difference vs single-val ES is the longer patience tolerance baked into ``effective_patience``. The variance-aware aggregators (``t_lcb`` confidence>=0.6,
+``quantile`` level>=0.7, ``median_minus_mad``) hurt at the benched LGB scale -- they introduce more decision noise than they remove. Those modes are knobs for
+noisier regimes (heavy-tail residuals, n_train < ~500, severely under-regularized boosters) that need their own validation studies before being made default.
 """
 
 from __future__ import annotations
@@ -145,18 +137,13 @@ def test_biz_value_headline_smoke_5_seeds() -> None:
 def test_biz_value_lgb_temporal_K5_mean_observed_gap_documented() -> None:
     """Observability-only: the LGB+temporal+K5+mean win observed on the bench.
 
-    On the calibration bench this configuration gave ``gap=+0.55%, p=0.006***, wins=9/30``
-    over 30 paired seeds. **The win does NOT generalise** -- wave-3 ran the same configuration
-    on CatBoost regression (same scenario) and saw ``gap=-0.50%, p=0.996`` and on every other
-    LGB regime tested (heavy-tail tiny, heavy-tail temporal, rare-class classification) the
-    slice-stable variants either tied or lost. Reading the +0.55% as a LGB-specific
-    idiosyncrasy of the multi-eval-set registration + ``effective_patience`` interaction is
-    the honest take.
+    On the calibration bench this configuration gave ``gap=+0.55%, p=0.006***, wins=9/30`` over 30 paired seeds. **The win does NOT generalise** -- wave-3 ran the
+    same configuration on CatBoost regression (same scenario) and saw ``gap=-0.50%, p=0.996`` and on every other LGB regime tested (heavy-tail tiny, heavy-tail
+    temporal, rare-class classification) the slice-stable variants either tied or lost. Reading the +0.55% as a LGB-specific idiosyncrasy of the multi-eval-set
+    registration + ``effective_patience`` interaction is the honest take.
 
-    This test runs the bench and PRINTS the numbers, but asserts only against catastrophic
-    regression (gap >= -5%) -- it is **not** a value-prop gate. The strict gate was removed
-    after the empirical study revealed the win was overfit to a single (booster, scenario,
-    aggregator) triple.
+    This test runs the bench and PRINTS the numbers, but asserts only against catastrophic regression (gap >= -5%) -- it is **not** a value-prop gate. The strict
+    gate was removed after the empirical study revealed the win was overfit to a single (booster, scenario, aggregator) triple.
     """
     pytest.importorskip("lightgbm")
     pytest.importorskip("scipy")
@@ -181,8 +168,7 @@ def test_biz_value_lgb_temporal_K5_mean_observed_gap_documented() -> None:
 def test_biz_value_default_config_is_disabled() -> None:
     """The default ``SliceStableESConfig`` is OFF (post-empirical-study honesty).
 
-    The infrastructure ships intact; the empirical 27-config study did not find a
-    generalisable value-prop and the default reverted accordingly.
+    The infrastructure ships intact; the empirical 27-config study did not find a generalisable value-prop and the default reverted accordingly.
     """
     from mlframe.training.configs import SliceStableESConfig
 

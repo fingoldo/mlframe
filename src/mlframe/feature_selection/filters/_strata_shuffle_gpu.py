@@ -97,15 +97,18 @@ def kernel_u8(cp: Any, real: Any = None) -> Any:
 def strata_shuffle(cp: Any, rs: Any, x_sorted_d: Any, z_rank_1d: Any, nperm: int, nrank: int, narrow: bool = False) -> Any:
     """``(nperm, n)`` within-stratum shuffles of the z-sorted ``x_sorted_d`` (int64, or uint8 when ``narrow``: value codes below 256); ``z_rank_1d`` is the monotone dense stratum rank of the sorted rows, ``nrank`` the stratum count.
 
-    The generator seed is drawn on the device from ``rs``, so the call needs no host sync.
+    The generator seed comes from ``rs.seed_vector()`` (a host mix of the call's seed; a draw from ``rs`` for a generator without it), so the call needs no host sync.
     """
+    from ._cmi_null_strata_gpu import _strata_runs
+
     n = int(x_sorted_d.shape[0])
-    starts = cp.searchsorted(z_rank_1d, cp.arange(nrank + 1, dtype=z_rank_1d.dtype)).astype(cp.int32)
-    seed = rs.randint(0, 1 << 62, size=1, dtype=cp.int64).astype(cp.uint64)
+    starts = _strata_runs(cp, z_rank_1d, nrank)[1]  # the S + 1 int32 run starts, memoized per stratum layout (the strata null reads the same ones): no searchsorted a call
+    seed_vector = getattr(rs, "seed_vector", None)
+    seed = seed_vector() if seed_vector is not None else rs.randint(0, 1 << 62, size=1, dtype=cp.int64).view(cp.uint64)
     if narrow:
-        # Value codes below 256: the matrix is bytes (an eighth of the int64 traffic, and the strata null reads bytes anyway). One coalesced copy fills every row, the kernel then swaps in place.
+        # Value codes below 256: the matrix is bytes (an eighth of the int64 traffic, and the strata null reads bytes anyway). One coalesced cast-copy fills every row, the kernel then swaps in place.
         out8 = cp.empty((nperm, n), dtype=cp.uint8)
-        out8[:] = x_sorted_d.astype(cp.uint8, copy=False)[None, :]
+        out8[:] = x_sorted_d[None, :]
         fn8 = kernel_u8(cp)
         grid8, block8 = launch_1d(fn8, nperm * nrank)
         fn8(grid8, block8, (starts, np.int32(nrank), np.int64(n), np.int32(nperm), seed, out8))

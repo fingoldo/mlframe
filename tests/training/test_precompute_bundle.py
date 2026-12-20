@@ -47,8 +47,7 @@ def _try_import_suite():
 
 
 def test_precompute_trainset_features_stats_matches_inline():
-    """``precompute_trainset_features_stats`` output is equal (key set + value dtypes) to
-    what the suite's inline path computes on the same frame."""
+    """``precompute_trainset_features_stats`` output is equal (key set + value dtypes) to what the suite's inline path computes on the same frame."""
     from mlframe.training.helpers import (
         get_trainset_features_stats,
         precompute_trainset_features_stats,
@@ -66,9 +65,8 @@ def test_precompute_trainset_features_stats_matches_inline():
 
 
 def test_suite_signature_exposes_precomputed_kwarg():
-    """The ``train_mlframe_models_suite`` public signature must expose ``precomputed`` so
-    callers can construct the suite call without a TypeError. Static check independent of
-    pre-existing downstream master breakages so the bundle wiring contract is testable today."""
+    """The ``train_mlframe_models_suite`` public signature must expose ``precomputed`` so callers can construct the suite call without a TypeError. Static check
+    independent of pre-existing downstream master breakages so the bundle wiring contract is testable today."""
     train_mlframe_models_suite, _OC, _FTE = _try_import_suite()
     import inspect
 
@@ -80,10 +78,9 @@ def test_suite_signature_exposes_precomputed_kwarg():
 
 
 def test_precompute_all_returns_dataclass_with_expected_fields():
-    """``precompute_all`` returns a ``TrainMlframeSuitePrecomputed`` with the four declared
-    fields present (stats populated; the two stubbed slots stay None today; the reserved
-    train_df_fingerprint also None). Task wording said "three fields" but the dataclass also
-    carries the reserved fingerprint slot -- four fields total."""
+    """``precompute_all`` returns a ``TrainMlframeSuitePrecomputed`` with the four declared fields present (stats populated; the two stubbed slots stay None today; the
+    reserved train_df_fingerprint also None). Task wording said "three fields" but the dataclass also carries the reserved fingerprint slot -- four fields total.
+    """
     from mlframe.training.helpers import (
         TrainMlframeSuitePrecomputed,
         precompute_all,
@@ -106,10 +103,9 @@ def test_precompute_all_returns_dataclass_with_expected_fields():
 # ----------------------------------------------------------------------
 
 
-# Sentinel signaling the inline trainset_features_stats path was entered. Raised from the patched
-# stub so the suite short-circuits AT the stats step rather than running every downstream phase --
-# the per-target loop in core/_phase_train_one_target.py has a pre-existing NameError on
-# ``_tier_suffix`` (locked file; not in scope for this PR) that would otherwise mask the assertion.
+# Sentinel signaling the inline trainset_features_stats path was entered. Raised from the patched stub so the suite short-circuits AT the stats step rather than
+# running every downstream phase -- the per-target loop in core/_phase_train_one_target.py has a pre-existing NameError on ``_tier_suffix`` (locked file; not in
+# scope for this PR) that would otherwise mask the assertion.
 class _InlineStatsCalled(Exception):
     """Groups tests covering inline stats called."""
     pass
@@ -123,10 +119,9 @@ class _InlineStatsRanFromBundleNone(Exception):
 
 
 def test_suite_uses_precomputed_stats_when_passed_in(tmp_path, monkeypatch):
-    """When the bundle supplies ``trainset_features_stats``, the suite must NOT enter its
-    inline compute path. Patched inline functions raise a sentinel; suite must complete the
-    stats step without raising it. Suite execution AFTER the stats step is allowed to fail on
-    unrelated pre-existing issues -- this test asserts only the skip-when-supplied behaviour."""
+    """When the bundle supplies ``trainset_features_stats``, the suite must NOT enter its inline compute path. Patched inline functions raise a sentinel; suite must
+    complete the stats step without raising it. Suite execution AFTER the stats step is allowed to fail on unrelated pre-existing issues -- this test asserts only
+    the skip-when-supplied behaviour."""
     pytest.importorskip("lightgbm")
     train_mlframe_models_suite, OutputConfig, FTE = _try_import_suite()
 
@@ -143,11 +138,9 @@ def test_suite_uses_precomputed_stats_when_passed_in(tmp_path, monkeypatch):
         """Raise."""
         raise _InlineStatsCalled()
 
-    # The runtime call lives in core/_main_train_suite_phases.py via a function-local lazy import
-    # (``from ..helpers import get_trainset_features_stats``), which resolves through the ``helpers``
-    # module's namespace at call time -- patch that module, not a stale ``core.main`` reference (the
-    # monolith-split moved this call site through several carves; ``core.main`` never had this
-    # attribute, and this monkeypatch used to fail silently under this test's own now-removed
+    # The runtime call lives in core/_main_train_suite_phases.py via a function-local lazy import (``from ..helpers import get_trainset_features_stats``), which
+    # resolves through the ``helpers`` module's namespace at call time -- patch that module, not a stale ``core.main`` reference (the monolith-split moved this call
+    # site through several carves; ``core.main`` never had this attribute, and this monkeypatch used to fail silently under this test's own now-removed
     # except-and-skip guard).
     monkeypatch.setattr(_helpers_mod, "get_trainset_features_stats", _raise)
     monkeypatch.setattr(_helpers_mod, "get_trainset_features_stats_polars", _raise)
@@ -176,9 +169,8 @@ def test_suite_uses_precomputed_stats_when_passed_in(tmp_path, monkeypatch):
 
 
 def test_suite_falls_back_to_inline_when_bundle_field_is_none(tmp_path, monkeypatch):
-    """Bundle with ``trainset_features_stats=None`` must take the inline compute branch.
-    Patched inline raises immediately after running so the suite halts at the stats step;
-    test asserts the patched function was called AND that the suite reached that line."""
+    """Bundle with ``trainset_features_stats=None`` must take the inline compute branch. Patched inline raises immediately after running so the suite halts at the
+    stats step; test asserts the patched function was called AND that the suite reached that line."""
     pytest.importorskip("lightgbm")
     train_mlframe_models_suite, OutputConfig, FTE = _try_import_suite()
 
@@ -187,13 +179,11 @@ def test_suite_falls_back_to_inline_when_bundle_field_is_none(tmp_path, monkeypa
         get_trainset_features_stats as _real_pd_stats,
     )
 
-    # The body of ``train_mlframe_models_suite`` was moved through ``_main_train_suite`` ->
-    # ``_main_train_suite_phases`` by successive monolith-split waves. The runtime
-    # ``get_trainset_features_stats`` call lives in ``_main_train_suite_phases`` (function-local lazy
-    # import via ``from ..helpers import get_trainset_features_stats``), which resolves through the
-    # ``helpers`` module's namespace at call time -- patch that module (there is no ``core.main``
-    # attribute of this name to patch; a prior version of this test tried to and the resulting
-    # AttributeError was silently swallowed by this test's own now-removed except-and-skip guard).
+    # The body of ``train_mlframe_models_suite`` was moved through ``_main_train_suite`` -> ``_main_train_suite_phases`` by successive monolith-split waves. The
+    # runtime ``get_trainset_features_stats`` call lives in ``_main_train_suite_phases`` (function-local lazy import via ``from ..helpers import
+    # get_trainset_features_stats``), which resolves through the ``helpers`` module's namespace at call time -- patch that module (there is no ``core.main`` attribute
+    # of this name to patch; a prior version of this test tried to and the resulting AttributeError was silently swallowed by this test's own now-removed
+    # except-and-skip guard).
     from mlframe.training import helpers as _helpers_mod
 
     calls = {"n": 0}
@@ -201,9 +191,8 @@ def test_suite_falls_back_to_inline_when_bundle_field_is_none(tmp_path, monkeypa
     def _counting_then_abort(*args, **kwargs):
         """Counting then abort."""
         calls["n"] += 1
-        # Run the real function (so the result type matches what the suite expects when it
-        # eventually reads ctx.trainset_features_stats) then abort to avoid running downstream
-        # phases that may fail on pre-existing unrelated bugs.
+        # Run the real function (so the result type matches what the suite expects when it eventually reads ctx.trainset_features_stats) then abort to avoid running
+        # downstream phases that may fail on pre-existing unrelated bugs.
         _real_pd_stats(*args, **kwargs)
         raise _InlineStatsRanFromBundleNone()
 

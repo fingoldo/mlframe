@@ -7,17 +7,14 @@ Representative SHAP-driven config (the path that does real work -- the default
 ``importance_measure='gini'`` reads ``model.feature_importances_`` and never calls
 SHAP, so it would not exercise the dominant TreeExplainer cost):
 
-    n=2407, p=120 (20 informative), LightGBM 50-tree binary classifier,
-    importance_measure='shap', n_trials=30, deterministic random_state=0.
+    n=2407, p=120 (20 informative), LightGBM 50-tree binary classifier, importance_measure='shap', n_trials=30, deterministic random_state=0.
 
 Outputs:
   - wall time (plain, un-profiled) of a full ``fit``,
-  - the accept / reject / tentative feature SETS and per-feature accumulated
-    HIT COUNTS (the bit-identity golden for every optimisation gate),
+  - the accept / reject / tentative feature SETS and per-feature accumulated HIT COUNTS (the bit-identity golden for every optimisation gate),
   - a cProfile top-N hotspot table.
 
-The golden (sets + hit vector) is written to ``_results/boruta_shap_golden.json``
-so optimisation candidates can be diffed against it for bit-identity.
+The golden (sets + hit vector) is written to ``_results/boruta_shap_golden.json`` so optimisation candidates can be diffed against it for bit-identity.
 """
 from __future__ import annotations
 from typing import Any

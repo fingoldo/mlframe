@@ -1,14 +1,12 @@
 """biz_value: honest group-OOF reconstruction RMSE as the load-bearing spec-RANK key.
 
-A base-ADDITIVE spec (``diff`` = ``y - base``) on a base that only PARTIALLY explains the per-well level wins (or is
-competitive) on a random / group-internal CV split: in-sample the tree memorises the residual level per train well.
-But on a group-DISJOINT honest holdout of UPPER-TAIL wells, the residual level falls outside the train range, the tree's
-``T_hat`` is clamped, and ``y = T_hat + base`` extrapolates and blows up. A genuinely-honest non-AR spec
+A base-ADDITIVE spec (``diff`` = ``y - base``) on a base that only PARTIALLY explains the per-well level wins (or is competitive) on a random / group-internal
+CV split: in-sample the tree memorises the residual level per train well. But on a group-DISJOINT honest holdout of UPPER-TAIL wells, the residual level falls
+outside the train range, the tree's ``T_hat`` is clamped, and ``y = T_hat + base`` extrapolates and blows up. A genuinely-honest non-AR spec
 (``linear_residual`` on a base that FULLY explains the level) reconstructs well on the unseen wells.
 
 Pins:
-* the two estimators genuinely DISAGREE: the additive spec's group-internal CV-RMSE is much lower than its honest-OOF
-  reconstruction RMSE (the whole premise);
+* the two estimators genuinely DISAGREE: the additive spec's group-internal CV-RMSE is much lower than its honest-OOF reconstruction RMSE (the whole premise);
 * ``honest_oof_reconstruction_rmse`` ranks the additive spec strictly BELOW the honest spec (ratio floor 1.20; measured ~4.2);
 * full-fit with ``honest_oof_selection=True`` ranks the honest spec above the additive one;
 * a genuine inverse COLLAPSE -> ``+inf``; a degenerate measurement is omitted (caller falls back);

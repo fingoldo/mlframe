@@ -1,8 +1,7 @@
 """Regression: a schema-drifted composite spec lacking 'target_col' must not KeyError.
 
-Pre-fix ``_matching_spec["target_col"]`` was a hard index; on older/drifted cached specs it raised
-KeyError, swallowed by the surrounding broad except, so the y-scale dummy baseline went silently
-missing. ``_resolve_spec_raw_target`` uses ``.get`` + explicit skip-with-log.
+Pre-fix ``_matching_spec["target_col"]`` was a hard index; on older/drifted cached specs it raised KeyError, swallowed by the surrounding broad except, so the
+y-scale dummy baseline went silently missing. ``_resolve_spec_raw_target`` uses ``.get`` + explicit skip-with-log.
 """
 
 from __future__ import annotations

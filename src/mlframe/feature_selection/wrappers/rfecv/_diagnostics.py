@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any, Union
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 from mlframe.core.set_similarity import kuncheva as _kuncheva_index
@@ -32,8 +33,7 @@ def selection_stability_(self: Any, metric: str = "jaccard") -> float:
         metric: 'jaccard' (default), 'dice', or 'kuncheva'.
 
     Returns:
-        Float in [0, 1] (1 = identical selections across folds, 0 = disjoint). Returns NaN when fewer than 2 folds have FI data
-        at n_features_.
+        Float in [0, 1] (1 = identical selections across folds, 0 = disjoint). Returns NaN when fewer than 2 folds have FI data at n_features_.
     """
     if not hasattr(self, "feature_importances_") or not hasattr(self, "n_features_"):
         from sklearn.exceptions import NotFittedError
@@ -195,10 +195,9 @@ def n_stability_elbow_(self, metric: str = "jaccard") -> int:
 def pareto_front_(self, metric: str = "jaccard") -> list:
     """Non-dominated (cv_mean_perf MAX, n_features MIN, stability MAX) points over the evaluated N grid.
 
-    Replaces the single scalarisation ``mean*w - std*w - cost*N`` (whose weights are arbitrary) with the
-    actual trade-off frontier. Returns a list of dicts ``{n, mean, stability}`` sorted by n, each
-    Pareto-optimal: no other evaluated N is >= on mean AND <= on n AND >= on stability (with one strict).
-    Read-only diagnostic; pairs with ``pareto_knee_``. Empty if no cv_results_.
+    Replaces the single scalarisation ``mean*w - std*w - cost*N`` (whose weights are arbitrary) with the actual trade-off frontier. Returns a list of dicts ``{n,
+    mean, stability}`` sorted by n, each Pareto-optimal: no other evaluated N is >= on mean AND <= on n AND >= on stability (with one strict). Read-only diagnostic;
+    pairs with ``pareto_knee_``. Empty if no cv_results_.
     """
     if not hasattr(self, "cv_results_") or not self.cv_results_.get("nfeatures"):
         return []
@@ -234,15 +233,13 @@ def pareto_front_(self, metric: str = "jaccard") -> list:
 
 
 def pareto_knee_(self, metric: str = "jaccard") -> int:
-    """N at the knee of the (mean MAX, n MIN[, stability MAX]) Pareto front: the front point closest to the
-    ideal corner after min-max normalising each axis. Weight-free alternative to argmax / 1-SE / elbow.
-    Returns n_features_ fallback when no front.
+    """N at the knee of the (mean MAX, n MIN[, stability MAX]) Pareto front: the front point closest to the ideal corner after min-max normalising each axis.
+    Weight-free alternative to argmax / 1-SE / elbow. Returns n_features_ fallback when no front.
 
-    DIAGNOSTIC, not an accuracy default. Benchmarked across 6 synthetic scenarios it LOST every cell on
-    downstream LightGBM AUC (0/6) because the knee favours the parsimonious corner (picks ~4-8 features),
-    which under-serves noise-robust downstreams that benefit from more features; argmax / one_se_max won
-    (3/3). Use it only when parsimony is an explicit objective (few-feature deployment / interpretability),
-    NOT to maximise accuracy. On small p the front can also collapse to 1-2 points (then it equals 1-SE)."""
+    DIAGNOSTIC, not an accuracy default. Benchmarked across 6 synthetic scenarios it LOST every cell on downstream LightGBM AUC (0/6) because the knee favours the
+    parsimonious corner (picks ~4-8 features), which under-serves noise-robust downstreams that benefit from more features; argmax / one_se_max won (3/3). Use it
+    only when parsimony is an explicit objective (few-feature deployment / interpretability), NOT to maximise accuracy. On small p the front can also collapse to
+    1-2 points (then it equals 1-SE)."""
     front = self.pareto_front_(metric=metric)
     if not front:
         return getattr(self, "n_features_", 0)
@@ -250,7 +247,7 @@ def pareto_knee_(self, metric: str = "jaccard") -> int:
         return int(front[0]["n"])
     means = np.array([p["mean"] for p in front]); ns = np.array([p["n"] for p in front], dtype=float)
     stabs = np.array([p["stability"] for p in front])
-    have_stab = np.all(np.isfinite(stabs))
+    have_stab = all_finite(stabs)
     def _nrm(v, maximize):
         """Min-max normalise ``v`` to [0, 1]; inverted when ``maximize`` is False so every axis becomes "higher is closer to ideal". Constant ``v`` maps to all-zeros (no preference)."""
         lo, hi = np.min(v), np.max(v)
@@ -266,13 +263,11 @@ def pareto_knee_(self, metric: str = "jaccard") -> int:
 def n_features_bootstrap_ci_(self, n_bootstrap: int = 200, ci: float = 0.9, random_state: Union[int, None] = None) -> tuple:
     """Parametric bootstrap CI on the optimal n_features_.
 
-    Draws B bootstrap replicates of the cv_results_ score curve by sampling each size's mean score as Normal(mean, standard error), recomputes
-    argmax over the non-zero N values for each replicate, returns (low_pct, n_features_, high_pct) where the percentiles bracket
-    ``ci`` mass of the bootstrap distribution.
+    Draws B bootstrap replicates of the cv_results_ score curve by sampling each size's mean score as Normal(mean, standard error), recomputes argmax over the
+    non-zero N values for each replicate, returns (low_pct, n_features_, high_pct) where the percentiles bracket ``ci`` mass of the bootstrap distribution.
 
-    Use this to gauge whether n_features_=N is meaningfully different from N+/-5; a wide CI suggests caution about the exact N
-    choice. Parametric bootstrap (no raw per-fold scores retained), so it under-estimates true uncertainty when fold scores are
-    non-Normal.
+    Use this to gauge whether n_features_=N is meaningfully different from N+/-5; a wide CI suggests caution about the exact N choice. Parametric bootstrap (no raw
+    per-fold scores retained), so it under-estimates true uncertainty when fold scores are non-Normal.
     """
     if not hasattr(self, "cv_results_") or not self.cv_results_.get("nfeatures"):
         n = getattr(self, "n_features_", 0)

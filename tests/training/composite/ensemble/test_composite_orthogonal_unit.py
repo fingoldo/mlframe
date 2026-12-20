@@ -57,11 +57,9 @@ def test_clone_preserves_params():
 
 
 def test_cross_fitting_is_leakage_free():
-    # Each OOF prediction must come from a model that NEVER saw that row in training.
-    # We verify by intercepting: a model memorizing its train rows would yield ~0 OOF
-    # error on a pure-noise target only if it leaked. With a constant-mean predictor the
-    # OOF prediction for a held-out fold must equal the mean of the OTHER folds, never
-    # including the held-out row's own value.
+    # Each OOF prediction must come from a model that NEVER saw that row in training. We verify by intercepting: a model memorizing its train rows would yield ~0 OOF
+    # error on a pure-noise target only if it leaked. With a constant-mean predictor the OOF prediction for a held-out fold must equal the mean of the OTHER folds,
+    # never including the held-out row's own value.
     """Cross fitting is leakage free."""
     rng = np.random.default_rng(3)
     n = 60
@@ -81,8 +79,7 @@ def test_cross_fitting_is_leakage_free():
 
 
 def test_fwl_identity_equals_plain_ols_on_no_confounder():
-    # With base INDEPENDENT of X, partialling-out must leave the base coefficient
-    # essentially equal to the plain joint-OLS base coefficient (FWL identity).
+    # With base INDEPENDENT of X, partialling-out must leave the base coefficient essentially equal to the plain joint-OLS base coefficient (FWL identity).
     """Fwl identity equals plain ols on no confounder."""
     X, y = _make_frame(n=2000, seed=1)
     est = OrthogonalizedCompositeEstimator(

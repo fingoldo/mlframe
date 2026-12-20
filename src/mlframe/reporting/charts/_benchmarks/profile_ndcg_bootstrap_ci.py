@@ -2,22 +2,16 @@
 
 Run: ``python -m mlframe.reporting.charts._benchmarks.profile_ndcg_bootstrap_ci``
 
-The bootstrap resamples QUERIES (the independent unit), fully vectorised: one
-``rng.integers((n_boot, n_eff))`` gather of resampled query indices into the
-precomputed per-query NDCG vector, ``mean(axis=1)``, then two percentiles. No
-python bootstrap loop. ``n_eff`` is capped at ``_BOOTSTRAP_QUERY_CAP`` so the
-gather is bounded at ``(B, cap)`` regardless of query count (a million-query LTR
-subsamples per resample instead of allocating a (1000, 1e6) = 8 GB index array).
-At B=1000 / cap=50k the gather is the wall; ``rng.integers`` over 5e7 cells is the
-floor, and the percentiles are a single partition over the B means. This harness
-confirms the vectorised form stays well under a second at production query counts.
+The bootstrap resamples QUERIES (the independent unit), fully vectorised: one ``rng.integers((n_boot, n_eff))`` gather of resampled query indices into the
+precomputed per-query NDCG vector, ``mean(axis=1)``, then two percentiles. No python bootstrap loop. ``n_eff`` is capped at ``_BOOTSTRAP_QUERY_CAP`` so the
+gather is bounded at ``(B, cap)`` regardless of query count (a million-query LTR subsamples per resample instead of allocating a (1000, 1e6) = 8 GB index
+array). At B=1000 / cap=50k the gather is the wall; ``rng.integers`` over 5e7 cells is the floor, and the percentiles are a single partition over the B means.
+This harness confirms the vectorised form stays well under a second at production query counts.
 
-Measured @ n_queries=1e6, B=1000: ~444 ms/call. The whole cost is the (B, n_eff)
-random-index generation + the float64 gather (capped at 1000x50000 = 400 MB) +
-mean(axis=1); all C-level, no python bootstrap loop. No actionable speedup: this
-IS the vectorised resample floor, and the 50k cap keeps the gather memory bounded
-regardless of query count while preserving the 1/sqrt(n_queries) CI narrowing up
-to the cap (a per-query NDCG over >50k queries is already pinned to <~0.005 width).
+Measured @ n_queries=1e6, B=1000: ~444 ms/call. The whole cost is the (B, n_eff) random-index generation + the float64 gather (capped at 1000x50000 = 400 MB) +
+mean(axis=1); all C-level, no python bootstrap loop. No actionable speedup: this IS the vectorised resample floor, and the 50k cap keeps the gather memory
+bounded regardless of query count while preserving the 1/sqrt(n_queries) CI narrowing up to the cap (a per-query NDCG over >50k queries is already pinned to
+<~0.005 width).
 """
 
 from __future__ import annotations

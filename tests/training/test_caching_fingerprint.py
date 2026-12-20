@@ -1,10 +1,8 @@
 """Regression tests for compute_model_input_fingerprint extension (P1).
 
-Pre-fix the fingerprint was schema-only: target name / row count /
-preprocessing config / pipeline config / model family / random_seed /
-split indices were not folded in, so changing any of them silently
-collided on the same model filename. Post-fix every changed input
-yields a distinct hash and identical inputs yield an identical hash.
+Pre-fix the fingerprint was schema-only: target name / row count / preprocessing config / pipeline config / model family / random_seed / split indices were not
+folded in, so changing any of them silently collided on the same model filename. Post-fix every changed input yields a distinct hash and identical inputs yield
+an identical hash.
 """
 
 from __future__ import annotations
@@ -106,9 +104,8 @@ def test_fingerprint_split_indices_change_invalidates():
 
 
 def test_fingerprint_handles_mixed_int_and_str_column_labels():
-    """A frame whose columns mix integer-positional labels with string labels must not crash the
-    schema sort with ``TypeError: '<' not supported between instances of 'int' and 'str'`` -- the
-    sort key coerces to ``str`` so heterogeneous labels order deterministically."""
+    """A frame whose columns mix integer-positional labels with string labels must not crash the schema sort with ``TypeError: '<' not supported between instances of
+    'int' and 'str'`` -- the sort key coerces to ``str`` so heterogeneous labels order deterministically."""
     df = pd.DataFrame({0: [1.0, 2.0], 1: [3.0, 4.0], "cat_0": ["A", "B"]})
     schema_hash, schema = compute_model_input_fingerprint(df, cat_features=["cat_0"])
     assert len(schema_hash) == 10

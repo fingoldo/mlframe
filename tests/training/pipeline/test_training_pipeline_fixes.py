@@ -1,10 +1,8 @@
 """Regression tests for audits/full_audit_2026-07-21/training_pipeline.md findings F1-F9 + PR4.
 
-F4 (rolling/recency restart at split boundaries) and F8 (SVD basis temporal-scope contract) were
-documentation-only fixes (deliberate simplifications, now explicitly documented) -- no behavioral
-change, so no test here beyond a docstring-presence check. PR5 references code
-(``_wide_int_cols``/an int->float32 auto-tune except block) that no longer exists anywhere in
-``_pipeline_extensions.py`` -- stale finding, no action.
+F4 (rolling/recency restart at split boundaries) and F8 (SVD basis temporal-scope contract) were documentation-only fixes (deliberate simplifications, now
+explicitly documented) -- no behavioral change, so no test here beyond a docstring-presence check. PR5 references code (``_wide_int_cols``/an int->float32
+auto-tune except block) that no longer exists anywhere in ``_pipeline_extensions.py`` -- stale finding, no action.
 """
 
 from __future__ import annotations
@@ -19,13 +17,10 @@ import pytest
 def _suppress_noisy_logging_during_this_module():
     """Suppress WARNING-and-below logging while this module's tests run, then restore.
 
-    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching
-    ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a process-wide, manager-level
-    override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the
-    rest of this pytest-xdist worker's lifetime, silently swallowing every later test's
-    ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own
-    handler/level setup -- see the identical fix + incident writeup in
-    test_x_ml_correctness_meta_fixes.py.
+    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a
+    process-wide, manager-level override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the rest of this pytest-xdist worker's
+    lifetime, silently swallowing every later test's ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own handler/level setup -- see
+    the identical fix + incident writeup in test_x_ml_correctness_meta_fixes.py.
     """
     logging.disable(logging.CRITICAL)
     yield
@@ -41,9 +36,8 @@ def test_f1_random_seed_zero_not_rewritten_to_42():
     """PreprocessingExtensionsConfig.random_seed=0 must produce _ext_random_state=0, not 42."""
     from types import SimpleNamespace
 
-    # Re-derive the exact expression apply_preprocessing_extensions now uses, isolated from the
-    # rest of that function's heavy sklearn-pipeline machinery (mirrors the module's own PySR
-    # sibling read a few lines away, which already uses this pattern).
+    # Re-derive the exact expression apply_preprocessing_extensions now uses, isolated from the rest of that function's heavy sklearn-pipeline machinery (mirrors the
+    # module's own PySR sibling read a few lines away, which already uses this pattern).
     config = SimpleNamespace(random_seed=0)
     _seed = getattr(config, "random_seed", None)
     _ext_random_state = 42 if _seed is None else int(_seed)
@@ -81,15 +75,13 @@ def test_f1_source_no_longer_contains_or_42_rewrite():
 
 
 def test_f2_categorical_composite_atomic_on_val_failure():
-    """If val's column-selection fails partway through the auto-group loop, train_df must NOT come
-    back mutated with the new composite columns while val_df/test_df are unchanged -- either all
-    three splits get the new columns or none do."""
+    """If val's column-selection fails partway through the auto-group loop, train_df must NOT come back mutated with the new composite columns while val_df/test_df are
+    unchanged -- either all three splits get the new columns or none do."""
     from mlframe.training.pipeline._categorical_composite_fe import apply_categorical_composite_fe
 
     train_df = pd.DataFrame({"c1": ["a", "b", "a", "b"] * 5, "c2": ["x", "y", "x", "y"] * 5})
-    # val_df is missing "c2" -- _to_pandas_view(val_df, cat_cols) still succeeds (returns a
-    # KeyError-raising selection deferred to inside the loop body), matching the audit's own
-    # described narrower-schema scenario.
+    # val_df is missing "c2" -- _to_pandas_view(val_df, cat_cols) still succeeds (returns a KeyError-raising selection deferred to inside the loop body), matching the
+    # audit's own described narrower-schema scenario.
     val_df = pd.DataFrame({"c1": ["a", "b"]})
     test_df = pd.DataFrame({"c1": ["a", "b"], "c2": ["x", "y"]})
     y_train = np.array([0, 1, 0, 1] * 5)
@@ -164,9 +156,8 @@ def test_f3_apply_pre_pipeline_transforms_respects_byte_budget(monkeypatch):
             _, evicted = ppc._PRE_PIPELINE_CACHE.popitem(last=False)
             total -= ppc._approx_entry_bytes(evicted)
 
-    # A single-entry cache can't evict itself below the budget (min(1) entries kept), so the real
-    # assertion is that the eviction block runs at all without raising and honors the "keep >=1" floor --
-    # the actual call-site integration is covered by test_pipeline_cache_budget.py's broader suite.
+    # A single-entry cache can't evict itself below the budget (min(1) entries kept), so the real assertion is that the eviction block runs at all without raising and
+    # honors the "keep >=1" floor -- the actual call-site integration is covered by test_pipeline_cache_budget.py's broader suite.
     assert len(ppc._PRE_PIPELINE_CACHE) == 1
     ppc._PRE_PIPELINE_CACHE.clear()
 
@@ -351,8 +342,7 @@ def test_f6_cross_sectional_k_warns_when_val_cannot_support_shared_k(caplog):
 
 
 def test_f7_target_encoding_lookup_survives_group_ids_dtype_drift():
-    """Fit with int64 group_ids, look up the SAME entities as float64 -- must hit the entity table,
-    not silently fall back to global_prior for every row."""
+    """Fit with int64 group_ids, look up the SAME entities as float64 -- must hit the entity table, not silently fall back to global_prior for every row."""
     from mlframe.training.pipeline._target_encoding_composite_fe import apply_target_encoding_composite_fe
 
     rng = np.random.default_rng(0)

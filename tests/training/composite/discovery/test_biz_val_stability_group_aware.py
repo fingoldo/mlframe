@@ -1,24 +1,17 @@
-"""Unit + biz_value + cProfile tests for GROUP-AWARE (leave-wells-out) spec
-stability selection in ``_stability.stability_select_specs``.
+"""Unit + biz_value + cProfile tests for GROUP-AWARE (leave-wells-out) spec stability selection in ``_stability.stability_select_specs``.
 
-On grouped / panel data a ROW-level bootstrap keeps rows of the SAME group in
-both a replicate and its complement, so a spec that only "works" by memorising
-per-group levels is re-found in every replicate and looks STABLE. Group-aware
-resampling draws WHOLE groups per replicate (a fraction of the distinct groups,
-without replacement) so a spec is only counted stable if it survives on
-DISJOINT group subsets -- i.e. generalises to UNSEEN groups.
+On grouped / panel data a ROW-level bootstrap keeps rows of the SAME group in both a replicate and its complement, so a spec that only "works" by memorising
+per-group levels is re-found in every replicate and looks STABLE. Group-aware resampling draws WHOLE groups per replicate (a fraction of the distinct groups,
+without replacement) so a spec is only counted stable if it survives on DISJOINT group subsets -- i.e. generalises to UNSEEN groups.
 
 Covered here:
-* no-group path is BIT-IDENTICAL to the pre-feature row-level draw (pinned
-  against an INDEPENDENT re-implementation of the draw, so a change to
+* no-group path is BIT-IDENTICAL to the pre-feature row-level draw (pinned against an INDEPENDENT re-implementation of the draw, so a change to
   ``_subsample_indices`` / seed derivation trips it);
-* group replicates contain only WHOLE groups (no group split across a replicate
-  and its complement);
+* group replicates contain only WHOLE groups (no group split across a replicate and its complement);
 * selection-frequency threshold semantics preserved;
 * degenerate keys (1 group / all-identical / fewer groups than replicates);
-* biz_value: a fragile per-group-memorisation spec is DEMOTED by group-aware
-  resampling while a genuinely group-robust spec is retained, whereas the
-  row-level path wrongly keeps the fragile spec.
+* biz_value: a fragile per-group-memorisation spec is DEMOTED by group-aware resampling while a genuinely group-robust spec is retained, whereas the row-level
+  path wrongly keeps the fragile spec.
 """
 
 from __future__ import annotations
@@ -51,8 +44,7 @@ class _Cfg:
 
 
 class _RecordingDiscovery:
-    """Records every ``fit`` subsample into a shared list and selects specs from
-    an optional ``selector(sub_idx) -> list[str]`` (default: single ``g``)."""
+    """Records every ``fit`` subsample into a shared list and selects specs from an optional ``selector(sub_idx) -> list[str]`` (default: single ``g``)."""
 
     def __init__(self, recorder, *, group_ids=None, config=None, selector=None) -> None:
         self._recorder = recorder
@@ -77,9 +69,8 @@ def _factory(recorder, **kw):
 
 
 def _row_reference(train_idx, frac, n_replicates, random_state):
-    """Independent re-implementation of the ROW-level draw (NOT calling
-    ``_subsample_indices``), so the bit-identity pin fails if the production
-    draw / seed derivation changes."""
+    """Independent re-implementation of the ROW-level draw (NOT calling ``_subsample_indices``), so the bit-identity pin fails if the production draw / seed derivation
+    changes."""
     train_idx = np.asarray(train_idx)
     n = int(train_idx.size)
     seed_seqs = np.random.SeedSequence(int(random_state)).spawn(int(n_replicates))
@@ -135,8 +126,7 @@ def test_no_group_path_bit_identical_to_row_reference(frac):
 
 
 def test_row_pin_would_fail_if_draw_changed():
-    """Sensor for the pin itself: a perturbed reference (different seed) must NOT
-    match the production draw, proving the equality assertion has teeth."""
+    """Sensor for the pin itself: a perturbed reference (different seed) must NOT match the production draw, proving the equality assertion has teeth."""
     df, idx, _ = _grouped_df()
     rec = []
     stability_select_specs(
@@ -156,8 +146,7 @@ def test_row_pin_would_fail_if_draw_changed():
 
 
 def test_group_aware_with_no_key_falls_back_bit_identical():
-    """group_aware left at default (None) but NO group key available -> row path,
-    identical arrays to the explicit row reference."""
+    """group_aware left at default (None) but NO group key available -> row path, identical arrays to the explicit row reference."""
     df, idx, _ = _grouped_df()
     rec = []
     res = stability_select_specs(
@@ -244,8 +233,7 @@ def test_group_ids_via_explicit_arg_and_column_agree():
 
 
 def test_full_length_group_ids_indexed_by_train_idx():
-    """group_ids full-frame length, train_idx a strict subset -> labels indexed
-    positionally by train_idx; whole-group property still holds on the subset."""
+    """group_ids full-frame length, train_idx a strict subset -> labels indexed positionally by train_idx; whole-group property still holds on the subset."""
     df, _, groups = _grouped_df(n_groups=15, per=60)
     train_idx = np.sort(np.random.default_rng(0).choice(groups.size, size=600, replace=False))
     rec = []
@@ -435,12 +423,9 @@ def _fragile_gain(y, groups, sub, comp):
 
 
 class _CompDiscovery:
-    """Faithful tiny discovery: a spec is selected iff its predictor, fit on the
-    replicate rows, generalises (RMSE gain over the global-mean baseline) to the
-    replicate's COMPLEMENT. ``robust_x0`` = global linear signal (generalises
-    always); ``fragile_group_mean`` = per-group mean encoding (generalises only
-    when the complement shares the replicate's groups -> true under ROW
-    resampling, false under leave-groups-out)."""
+    """Faithful tiny discovery: a spec is selected iff its predictor, fit on the replicate rows, generalises (RMSE gain over the global-mean baseline) to the
+    replicate's COMPLEMENT. ``robust_x0`` = global linear signal (generalises always); ``fragile_group_mean`` = per-group mean encoding (generalises only when the
+    complement shares the replicate's groups -> true under ROW resampling, false under leave-groups-out)."""
 
     def __init__(self, full_train_idx, group_ids, *, gate, config=None) -> None:
         self.full_train_idx = np.asarray(full_train_idx)
@@ -479,11 +464,9 @@ def _make_grouped_biz(n_groups=20, per=100, seed=0):
 
 
 def test_biz_val_group_aware_demotes_fragile_keeps_robust():
-    """Group-aware resampling must DROP a per-well-memorisation spec (selection
-    frequency well below threshold) while KEEPING the genuinely group-robust
-    spec; the row-level path wrongly keeps the fragile spec. Measured: group
-    fragile freq ~0.0 vs robust ~1.0; row fragile freq ~1.0. Floors below use
-    generous margins."""
+    """Group-aware resampling must DROP a per-well-memorisation spec (selection frequency well below threshold) while KEEPING the genuinely group-robust spec; the
+    row-level path wrongly keeps the fragile spec. Measured: group fragile freq ~0.0 vs robust ~1.0; row fragile freq ~1.0. Floors below use generous margins.
+    """
     df, idx, groups = _make_grouped_biz()
     gate = 0.15
     kw = dict(n_replicates=6, subsample_frac=0.5, freq_threshold=0.6, random_state=13)
@@ -521,11 +504,9 @@ def test_biz_val_group_aware_demotes_fragile_keeps_robust():
 
 
 def _profile_stability_sweep(n_groups=200, per=200, n_replicates=5):
-    """Runnable cProfile harness for the group-aware sweep. Uses a trivial
-    factory so the profile isolates the DRIVER (resampling + bookkeeping) rather
-    than a real fit. Verdict (see ``_stability`` docstring): the sweep is
-    ``fit``-bound in production; the group draw is ~0.3 ms/replicate at 40k rows
-    and never actionable."""
+    """Runnable cProfile harness for the group-aware sweep. Uses a trivial factory so the profile isolates the DRIVER (resampling + bookkeeping) rather than a real
+    fit. Verdict (see ``_stability`` docstring): the sweep is ``fit``-bound in production; the group draw is ~0.3 ms/replicate at 40k rows and never actionable.
+    """
     rng = np.random.default_rng(0)
     groups = np.repeat(np.arange(n_groups), per)
     n = groups.size

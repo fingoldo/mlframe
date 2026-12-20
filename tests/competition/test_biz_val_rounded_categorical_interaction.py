@@ -23,8 +23,7 @@ def _make_xor_style_dataset(n: int = 4000, seed: int = 0) -> tuple[pd.Series, pd
     numeric_bucket = np.round(numeric).astype(int) % 2  # 0/1 parity matching decimals=0 rounding
     cat_bucket = np.isin(categories, ["A", "C"]).astype(int)  # 0/1 grouping of the categorical
 
-    # target is the XOR of the two buckets: neither raw column alone predicts it,
-    # but the (rounded numeric, categorical) joint level fully determines it.
+    # target is the XOR of the two buckets: neither raw column alone predicts it, but the (rounded numeric, categorical) joint level fully determines it.
     xor_signal = (numeric_bucket ^ cat_bucket).astype(float)
     noise = rng.normal(0.0, 0.15, size=n)
     prob = np.clip(0.5 + (xor_signal - 0.5) * 0.9 + noise, 0.02, 0.98)

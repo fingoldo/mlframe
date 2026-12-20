@@ -1,8 +1,7 @@
 """The per-level ensembling loop of ``score_ensemble``: build every requested flavour for each ensembling level.
 
-Carved out of ``score.py`` (which the split tests cap at 500 lines). ``process_fn`` and ``parallel_run_fn`` are
-injected by the caller rather than imported here, so a caller or test that patches
-``mlframe.models.ensembling.score._process_single_ensemble_method`` / ``.parallel_run`` still controls what runs.
+Carved out of ``score.py`` (which the split tests cap at 500 lines). ``process_fn`` and ``parallel_run_fn`` are injected by the caller rather than imported
+here, so a caller or test that patches ``mlframe.models.ensembling.score._process_single_ensemble_method`` / ``.parallel_run`` still controls what runs.
 """
 
 from __future__ import annotations
@@ -29,9 +28,9 @@ def run_ensembling_levels(
     process_fn: Callable,
     parallel_run_fn: Callable,
 ) -> None:
-    """Fill ``res`` with one entry per (level, flavour) (plus ``"<flavour> conf"`` entries), feeding each level's
-    ensembles to the next as members. ``base_params`` are the level-invariant kwargs of ``process_fn``; a fallback
-    to sequential processing (unpicklable or GPU-bound custom metrics) sticks for the remaining levels."""
+    """Fill ``res`` with one entry per (level, flavour) (plus ``"<flavour> conf"`` entries), feeding each level's ensembles to the next as members. ``base_params`` are
+    the level-invariant kwargs of ``process_fn``; a fallback to sequential processing (unpicklable or GPU-bound custom metrics) sticks for the remaining levels.
+    """
     custom_ice_metric = base_params.get("custom_ice_metric")
     custom_rice_metric = base_params.get("custom_rice_metric")
     for ensembling_level in range(max_ensembling_level):
@@ -62,9 +61,8 @@ def run_ensembling_levels(
                 effective_n_jobs = 1
 
         if len(ensembling_methods) > 1 and effective_n_jobs > 1:
-            # Each loky worker is a separate process; if custom_ice_metric/custom_rice_metric is GPU-bound
-            # (torch/cupy), every worker independently contends for the single physical GPU device instead of
-            # running in parallel -- process isolation prevents corruption but the run gets slower than serial.
+            # Each loky worker is a separate process; if custom_ice_metric/custom_rice_metric is GPU-bound (torch/cupy), every worker independently contends for the single
+            # physical GPU device instead of running in parallel -- process isolation prevents corruption but the run gets slower than serial.
             if callable_looks_gpu_bound(custom_ice_metric) or callable_looks_gpu_bound(custom_rice_metric):
                 log_throttle(
                     logger,

@@ -1,8 +1,7 @@
 """cProfile harness for per-round iteration-metric capture overhead.
 
-Measures the marginal cost the booster capture path adds PER ROUND: a native per-iteration val prediction +
-``compute_all_metrics`` on a production-ish val size. The capture is the cost driver because it re-predicts val
-each captured round, so this confirms the stride/default-off design keeps the overhead bounded.
+Measures the marginal cost the booster capture path adds PER ROUND: a native per-iteration val prediction + ``compute_all_metrics`` on a production-ish val
+size. The capture is the cost driver because it re-predicts val each captured round, so this confirms the stride/default-off design keeps the overhead bounded.
 
 Run:
     PYTHONPATH=src CUDA_VISIBLE_DEVICES="" MLFRAME_NO_CUDA_AUTOCONFIG=1 \
@@ -11,14 +10,12 @@ Run:
 Findings (measured 2026-06-16, lgb 4.6, CPU; metric-kernel microbench via ``_bench_metric_kernel_only``):
   - ``compute_all_metrics`` (binary, the metric kernel ALONE), warm numba, ms/call:
         n_val=5_000  -> 0.64 ms     n_val=50_000 -> 4.86 ms     n_val=200_000 -> 31.0 ms
-    The cost is the shared numba kernels (AUC desc-sort, ECE binning, classification report), already bench-tuned
-    elsewhere in the metrics package; the aggregator itself is thin Python delegation with NO actionable hotspot of
-    its own (cProfile confirms ~all tottime is inside the njit kernels, mis-attributed to the Python caller frame
-    per the cProfile attribution caveat).
-  - The PER-ROUND capture cost is one native ``booster.predict(X_val, num_iteration=k)`` PLUS the metric kernel
-    above. The predict is LightGBM-native and scales with n_val; at production val sizes it DOMINATES the metric
-    kernel. This is the inherent cost of re-scoring val each round and is exactly why booster capture is OFF by
-    default and stride-sampled: stride=K divides BOTH the predict and the metric overhead by K.
+    The cost is the shared numba kernels (AUC desc-sort, ECE binning, classification report), already bench-tuned elsewhere in the metrics package; the aggregator
+    itself is thin Python delegation with NO actionable hotspot of its own (cProfile confirms ~all tottime is inside the njit kernels, mis-attributed to the Python
+    caller frame per the cProfile attribution caveat).
+  - The PER-ROUND capture cost is one native ``booster.predict(X_val, num_iteration=k)`` PLUS the metric kernel above. The predict is LightGBM-native and scales
+    with n_val; at production val sizes it DOMINATES the metric kernel. This is the inherent cost of re-scoring val each round and is exactly why booster capture is
+    OFF by default and stride-sampled: stride=K divides BOTH the predict and the metric overhead by K.
   - No actionable speedup inside the feature: predict is library-native, metric kernels are shared bench-tuned
     numba. The only levers are the ones already exposed -- ``iteration_metrics_stride`` and the default-off switch.
 

@@ -62,9 +62,8 @@ def _build_csr(n_nodes: int, edges: np.ndarray, weights: np.ndarray | None, dire
         src, dst, w = np.concatenate([src, dst]), np.concatenate([dst, src]), np.concatenate([w, w])
     keep = src != dst  # drop self-loops
     src, dst, w = src[keep], dst[keep], w[keep]
-    # All FOUR bounds. `dst.min()` was the one omitted, and only the undirected path was covered by accident
-    # (it concatenates src and dst symmetrically above). On `directed=True` an edge like [3, -1] -- a factorize
-    # sentinel that escaped upstream filtering -- passed validation, and the aggregate kernels then read
+    # All FOUR bounds. `dst.min()` was the one omitted, and only the undirected path was covered by accident (it concatenates src and dst symmetrically above). On
+    # `directed=True` an edge like [3, -1] -- a factorize sentinel that escaped upstream filtering -- passed validation, and the aggregate kernels then read
     # ``values[-1]``, silently folding the LAST node's value into node 3's neighbour aggregate.
     if src.size and (src.min() < 0 or dst.min() < 0 or src.max() >= n_nodes or dst.max() >= n_nodes):
         raise ValueError("graph features: edge endpoint out of range [0, n_nodes).")
@@ -256,9 +255,8 @@ def graph_structural_features(
     degree = (indptr[1:] - indptr[:-1]).astype(np.float64)
     strength = np.zeros(n_nodes, dtype=np.float64)
     np.add.at(strength, np.repeat(np.arange(n_nodes), np.diff(indptr)), data)
-    # undirected CSR for clustering (symmetric); if directed input, rebuild symmetric view
-    # Deduplicated (src, dst) pairs: a reciprocal directed pair (a->b, b->a) symmetrises into two parallel edges, which inflated the degree used
-    # as the clustering denominator and the merge-intersection triangle count (audit 05-F18).
+    # undirected CSR for clustering (symmetric); if directed input, rebuild symmetric view Deduplicated (src, dst) pairs: a reciprocal directed pair (a->b, b->a)
+    # symmetrises into two parallel edges, which inflated the degree used as the clustering denominator and the merge-intersection triangle count (audit 05-F18).
     uindptr, uindices, _ = _build_csr(n_nodes, edges, weights, directed=False, dedup=True)
     clustering, triangles = _clustering_impl(uindptr, uindices)
     return {"degree": degree, "strength": strength, "clustering": clustering, "triangles": triangles}
@@ -276,10 +274,9 @@ def link_prediction_features(n_nodes: int, edges: np.ndarray, pairs: np.ndarray)
     - ``resource_allocation`` = ``Σ_{z ∈ Γ(x)∩Γ(y)} 1/|Γ(z)|``
     - ``preferential_attachment`` = ``|Γ(x)| · |Γ(y)|`` (sociable nodes link faster)
 
-    Computed with a numba two-pointer intersection over sorted CSR adjacency, batched over all pairs at once (unlike
-    ``networkx``'s per-pair Python generators). ``networkx`` remains the tool for the per-NODE importance features
-    (PageRank / HITS / Katz / betweenness / closeness / eigenvector centrality) -- feed those columns via the same
-    tabular pattern; only these batched pairwise scores are added here.
+    Computed with a numba two-pointer intersection over sorted CSR adjacency, batched over all pairs at once (unlike ``networkx``'s per-pair Python generators).
+    ``networkx`` remains the tool for the per-NODE importance features (PageRank / HITS / Katz / betweenness / closeness / eigenvector centrality) -- feed those
+    columns via the same tabular pattern; only these batched pairwise scores are added here.
 
     Parameters
     ----------

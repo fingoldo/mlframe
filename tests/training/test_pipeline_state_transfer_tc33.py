@@ -1,9 +1,8 @@
 """Regression tests for cached pre_pipeline state transfer (TC33).
 
-A whole-transfer failure (cached fitted object exposes no ``__dict__``) must NOT be
-swallowed at debug level: it leaves ``pre_pipeline`` with no fitted state, so the
-caller's predict-time ``transform`` raises NotFittedError. The failure must be
-surfaced at WARNING so the operator knows the state transfer was incomplete.
+A whole-transfer failure (cached fitted object exposes no ``__dict__``) must NOT be swallowed at debug level: it leaves ``pre_pipeline`` with no fitted state,
+so the caller's predict-time ``transform`` raises NotFittedError. The failure must be surfaced at WARNING so the operator knows the state transfer was
+incomplete.
 """
 
 import logging
@@ -25,8 +24,7 @@ from mlframe.training.pipeline._pipeline_cache import (
 class _SlotsOnlyFitted:
     """Stand-in cached fitted object with NO ``__dict__`` (``__slots__``-only).
 
-    Iterating ``self.__dict__.items()`` in the transfer loop raises AttributeError,
-    exercising the whole-transfer-failure branch.
+    Iterating ``self.__dict__.items()`` in the transfer loop raises AttributeError, exercising the whole-transfer-failure branch.
     """
 
     __slots__ = ("dummy",)

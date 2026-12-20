@@ -1,15 +1,11 @@
 """report_probabilistic_model_perf -- moved out of _reporting.py.
 
-The ~520-line ``report_probabilistic_model_perf``
-function lives here so its parent module stays below the 1k-line
-monolith threshold. Behaviour preserved bit-for-bit; the symbol is
-re-exported from ``_reporting`` so existing
-``from mlframe.training._reporting import report_probabilistic_model_perf``
-imports continue to work.
+The ~520-line ``report_probabilistic_model_perf`` function lives here so its parent module stays below the 1k-line monolith threshold. Behaviour preserved
+bit-for-bit; the symbol is re-exported from ``_reporting`` so existing ``from mlframe.training._reporting import report_probabilistic_model_perf`` imports
+continue to work.
 
-The function lazy-imports helpers from ``_reporting`` (``_canonical_multilabel_y``,
-``_maybe_display``) inside the body to avoid the circular load with
-that module's own top-level imports.
+The function lazy-imports helpers from ``_reporting`` (``_canonical_multilabel_y``, ``_maybe_display``) inside the body to avoid the circular load with that
+module's own top-level imports.
 """
 
 from __future__ import annotations
@@ -40,11 +36,9 @@ from mlframe.metrics.core import fast_calibration_report
 from ..phases import phase
 
 # _canonical_multilabel_y / _maybe_display + the
-# DEFAULT_* constants all live in ``_reporting``; that module imports us
-# from its bottom (after the helpers + constants are bound at module top),
-# so by the time Python resolves these names ``_reporting`` is partially
-# loaded and the symbols are already there. No circular-load failure,
-# AND a single source of truth (no constant duplication across siblings).
+# DEFAULT_* constants all live in ``_reporting``; that module imports us from its bottom (after the helpers + constants are bound at module top), so by the time
+# Python resolves these names ``_reporting`` is partially loaded and the symbols are already there. No circular-load failure, AND a single source of truth (no
+# constant duplication across siblings).
 from ._reporting_common import (
     DEFAULT_CALIB_REPORT_NDIGITS,
     DEFAULT_FIGSIZE,
@@ -57,9 +51,8 @@ from ._reporting_common import (
 if TYPE_CHECKING:
     from ..configs import MultilabelDispatchConfig
 
-# Share the parent module's logger (logging.getLogger returns the same object for a given name, so this is
-# identical to importing it) so the INFO-gate that guards the sklearn classification_report cost is controlled
-# from one place. classification_report itself is still accessed through the module below so callers can swap
+# Share the parent module's logger (logging.getLogger returns the same object for a given name, so this is identical to importing it) so the INFO-gate that guards
+# the sklearn classification_report cost is controlled from one place. classification_report itself is still accessed through the module below so callers can swap
 # the fallback at runtime.
 
 # Per-class keys that are not metrics: a p-value, a degrees-of-freedom count or a base rate has no meaningful mean.
@@ -123,23 +116,16 @@ def _prepare_probabilistic_inputs(
     if isinstance(targets, pd.Series):
         targets = targets.values
 
-    # Detect multilabel from 2-D target shape. Each
-    # column is an independent binary label; the per-class loop below uses
-    # the column directly instead of `targets == class_name` (which would
-    # broadcast a 2-D bool against a 1-D y_score and crash).
-    # Also detect object-dtype-of-arrays (the polars
-    # ``pl.List(pl.Int8)`` -> pandas object roundtrip), stack to 2-D so
-    # ``targets_arr[:, class_id]`` works in the multilabel branch.
-    # Extracted to ``_canonical_multilabel_y`` helper so the
-    # new ``mlframe.training.dummy_baselines`` module can reuse the same
-    # canonicalization logic without duplication.
+    # Detect multilabel from 2-D target shape. Each column is an independent binary label; the per-class loop below uses the column directly instead of `targets ==
+    # class_name` (which would broadcast a 2-D bool against a 1-D y_score and crash). Also detect object-dtype-of-arrays (the polars ``pl.List(pl.Int8)`` -> pandas
+    # object roundtrip), stack to 2-D so ``targets_arr[:, class_id]`` works in the multilabel branch. Extracted to ``_canonical_multilabel_y`` helper so the new
+    # ``mlframe.training.dummy_baselines`` module can reuse the same canonicalization logic without duplication.
     st.targets_arr = _canonical_multilabel_y(targets)
     targets = st.targets_arr  # rebind so downstream uses the stacked form
     st.is_multilabel = st.targets_arr.ndim == 2
 
-    # Single full-(N,K) ICE call. return_per_class=True surfaces the per-class ICE vector the
-    # batched kernel already computes, so the per-class loop INDEXes it instead of recomputing
-    # each 1-D column (bit-identical); a metric without the kwarg falls back to the scalar form.
+    # Single full-(N,K) ICE call. return_per_class=True surfaces the per-class ICE vector the batched kernel already computes, so the per-class loop INDEXes it
+    # instead of recomputing each 1-D column (bit-identical); a metric without the kwarg falls back to the scalar form.
     st.integral_error = 0.0
     st._per_class_ice = None
     st._per_class_ice, st.integral_error = _report_probabilist_each_column_bit_identical(
@@ -157,24 +143,18 @@ def _prepare_probabilistic_inputs(
     if st._per_class_ice is not None and not st.is_multilabel and not _labels_are_arange(classes, probs):
         st._per_class_ice = None  # non-0-indexed labels -> kernel column index != class label
 
-    # GPU batch-AUC fastpath: when the suite has many classes (multiclass /
-    # multilabel) and the row count is large enough, compute all K
-    # (roc_auc, pr_auc) pairs in ONE batched GPU call instead of K serial
-    # ``fast_aucs_per_group_optimized`` calls inside the per-class loop.
-    # Auto-dispatched by ``compute_batch_aucs``: GPU when cupy + CUDA
-    # visible AND N >= threshold, otherwise CPU loop (no behavior change).
-    # Only valid when group_ids is None (per-group AUCs need the full
-    # function path). Empirical wins documented in ``bench_gpu_metrics.py``:
+    # GPU batch-AUC fastpath: when the suite has many classes (multiclass / multilabel) and the row count is large enough, compute all K (roc_auc, pr_auc) pairs in
+    # ONE batched GPU call instead of K serial ``fast_aucs_per_group_optimized`` calls inside the per-class loop. Auto-dispatched by ``compute_batch_aucs``: GPU when
+    # cupy + CUDA visible AND N >= threshold, otherwise CPU loop (no behavior change). Only valid when group_ids is None (per-group AUCs need the full function path).
+    # Empirical wins documented in ``bench_gpu_metrics.py``:
     # at N=1M K=20 PR AUC alone, GPU = 170 ms vs CPU loop = 2016 ms.
     st._precomputed_aucs_per_class = None
     st._precomputed_aucs_per_class = _report_probabilist_pr_auc_alone_gpu(
         group_ids, classes, st.is_multilabel, st.targets_arr, probs, targets, st._precomputed_aucs_per_class
     )
 
-    # DSL render spec for the reliability diagram. Default ON when the caller
-    # supplies plot_outputs (e.g. "png,html" from ReportingConfig.plot_outputs);
-    # routes every class's chart through build_calibration_spec so plotly HTML is
-    # produced for the single most important classification chart, not just PNG.
+    # DSL render spec for the reliability diagram. Default ON when the caller supplies plot_outputs (e.g. "png,html" from ReportingConfig.plot_outputs); routes every
+    # class's chart through build_calibration_spec so plotly HTML is produced for the single most important classification chart, not just PNG.
     st._plot_outputs_dsl = plot_outputs if plot_outputs else None
     return preds, probs, targets, classes
 
@@ -204,9 +184,8 @@ def report_probabilistic_model_perf(
     plot_outputs: str | None = None,
     custom_ice_metric: Callable | None = None,
     custom_rice_metric: Callable | None = None,
-    # Deliberately dual-keyed: per-class blocks are keyed by their int class_id, macro_*/weighted_*
-    # aggregates by str metric name. The int/str key TYPE is the discriminator _per_class_blocks
-    # below uses to pick out the per-class blocks from the aggregate scalars in the same dict.
+    # Deliberately dual-keyed: per-class blocks are keyed by their int class_id, macro_*/weighted_* aggregates by str metric name. The int/str key TYPE is the
+    # discriminator _per_class_blocks below uses to pick out the per-class blocks from the aggregate scalars in the same dict.
     metrics: dict[int | str, Any] | None = None,
     group_ids: np.ndarray | None = None,
     n_features: int | None = None,
@@ -228,8 +207,7 @@ def report_probabilistic_model_perf(
     """
     Generate a detailed performance report for probabilistic classification models.
 
-    Computes and displays classification metrics including ROC AUC, PR AUC,
-    calibration metrics, Brier loss, log loss, and fairness analysis.
+    Computes and displays classification metrics including ROC AUC, PR AUC, calibration metrics, Brier loss, log loss, and fairness analysis.
 
     Parameters
     ----------
@@ -314,10 +292,8 @@ def report_probabilistic_model_perf(
 
 def _apply_optional_report_kwargs(fcr_kwargs, st, class_base_path, title_metrics_tokens, calibration_binning, reliability_show_ci, classes, class_id) -> None:
     """Add the optional DSL render, title, binning, Wilson-CI and precomputed-AUC arguments to a ``fast_calibration_report`` call."""
-    # Thread the DSL render path: when ReportingConfig.plot_outputs is set,
-    # fast_calibration_report routes the reliability diagram through
-    # build_calibration_spec (matplotlib PNG + plotly HTML + any future
-    # backend) instead of the matplotlib-only legacy plotter.
+    # Thread the DSL render path: when ReportingConfig.plot_outputs is set, fast_calibration_report routes the reliability diagram through build_calibration_spec
+    # (matplotlib PNG + plotly HTML + any future backend) instead of the matplotlib-only legacy plotter.
     if st._plot_outputs_dsl and class_base_path:
         fcr_kwargs["plot_outputs"] = st._plot_outputs_dsl
         fcr_kwargs["base_path"] = class_base_path
@@ -385,7 +361,8 @@ def _class_plot_paths(plot_file, str_class_name: str, class_id: int, n_classes: 
     """``(perfplot path, base path)`` of one class's reliability chart; ``("", "")`` without ``plot_file``.
 
     Every class gets a distinct filename: a bare ``_perfplot.png`` reused inside the class loop kept only the LAST class's chart for multiclass and multilabel runs. The class id keeps the
-    name unique even when two labels slugify to the same string, the slug keeps it readable, and ``base_path`` carries the same per-class suffix so the DSL render path writes distinct files too."""
+    name unique even when two labels slugify to the same string, the slug keeps it readable, and ``base_path`` carries the same per-class suffix so the DSL render path writes distinct files too.
+    """
     if not plot_file:
         return "", ""
     slug = _slugify_class(str_class_name)
@@ -618,23 +595,13 @@ def _report_probabilistic_step2_omits_only_row(
 ):
     """Step 2 of report_probabilistic_model_perf: lines starting at ``if print_report and logger.isEnabledFor(logging.INFO):``."""
     if print_report and logger.isEnabledFor(logging.INFO):
-        # Logger.isEnabledFor gate: when verbose=0 / file handler filters out
-        # INFO, the multilabel branch below would still pay sklearn's
-        # ``classification_report`` cost (~45 ms/call x 62 calls = 2.94s on
-        # fuzz combo c0140) and then immediately drop the formatted text in
-        # logger.info(). Skipping the whole block when no handler will accept
-        # INFO recovers the full 2.94s on the multilabel-suite path.
-        # Route through logger so file handlers (e.g.
-        # pyutilz.logginglib.init_logging) capture the report block.
-        # See sibling fix in report_regression_model_perf at line 659.
-        # Replace sklearn's ``classification_report`` with the
-        # njit-backed ``format_classification_report``. cProfile traced
-        # ~90ms (55 %) of the warm-path
-        # ``report_probabilistic_model_perf`` to sklearn's
-        # ``precision_recall_fscore_support`` + ``multilabel_confusion_matrix``
-        # path, which is overkill for single-label classification. The
-        # njit version computes the same numbers in ~1ms warm and formats
-        # to the identical text shape.
+        # Logger.isEnabledFor gate: when verbose=0 / file handler filters out INFO, the multilabel branch below would still pay sklearn's ``classification_report`` cost
+        # (~45 ms/call x 62 calls = 2.94s on fuzz combo c0140) and then immediately drop the formatted text in logger.info(). Skipping the whole block when no handler
+        # will accept INFO recovers the full 2.94s on the multilabel-suite path. Route through logger so file handlers (e.g. pyutilz.logginglib.init_logging) capture the
+        # report block. See sibling fix in report_regression_model_perf at line 659. Replace sklearn's ``classification_report`` with the njit-backed
+        # ``format_classification_report``. cProfile traced ~90ms (55 %) of the warm-path ``report_probabilistic_model_perf`` to sklearn's
+        # ``precision_recall_fscore_support`` + ``multilabel_confusion_matrix`` path, which is overkill for single-label classification. The njit version computes the
+        # same numbers in ~1ms warm and formats to the identical text shape.
         _cls_report_text = ""
         _cls_report_text = _report_probabilist_identical_text_shape(
             st.is_multilabel, targets, preds, classes, st.true_classes, report_ndigits, _cls_report_text
@@ -657,13 +624,9 @@ def _report_probabilistic_step2_omits_only_row(
         if st.robust_integral_error is not None:
             logger.info("TOTAL ROBUST INTEGRAL ERROR: %.4f", st.robust_integral_error)
 
-        # Pluggable multi-output metrics registry.
-        # Dispatches hamming_loss / subset_accuracy / jaccard_score_multilabel
-        # (registered in mlframe.training.metrics_registry) when the
-        # report-caller context indicates a multilabel target. Additional
-        # metrics can be registered externally via
-        # ``register_metric(target_type, name, fn)`` -- no code change to
-        # this report function required.
+        # Pluggable multi-output metrics registry. Dispatches hamming_loss / subset_accuracy / jaccard_score_multilabel (registered in mlframe.training.metrics_registry)
+        # when the report-caller context indicates a multilabel target. Additional metrics can be registered externally via ``register_metric(target_type, name, fn)`` --
+        # no code change to this report function required.
         _report_probabilist_report_function_required(targets, probs, preds, report_ndigits)
 
 

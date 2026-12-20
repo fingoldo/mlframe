@@ -1,6 +1,5 @@
-"""E2E paired A/B + identity for grouped.py counting-sort segmentation @10M.
-Loads NEW (working-tree grouped.py) and OLD (a prior git revision's grouped.py, dumped to a temp file),
-alternates calls, checks identity.
+"""E2E paired A/B + identity for grouped.py counting-sort segmentation @10M. Loads NEW (working-tree grouped.py) and OLD (a prior git revision's grouped.py, dumped
+to a temp file), alternates calls, checks identity.
 
 Run: python -m mlframe.feature_engineering._benchmarks.ab_grouped_10m [--old-rev HEAD~1] [--new PATH] [--old PATH]
 

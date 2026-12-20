@@ -1,24 +1,19 @@
 """Label corruptions, each of which must state how it moves ``true_prob``.
 
-This module enforces the invariant the whole ceiling story rests on: **a corruption that cannot supply an
-update to ``true_prob`` is refused.** The alternative -- corrupt the labels and leave the recorded
-probabilities describing the clean data -- produces a ceiling that is quietly wrong, and every regret
-figure measured against it is wrong by the same unknown amount with nothing to flag it.
+This module enforces the invariant the whole ceiling story rests on: **a corruption that cannot supply an update to ``true_prob`` is refused.** The alternative
+-- corrupt the labels and leave the recorded probabilities describing the clean data -- produces a ceiling that is quietly wrong, and every regret figure
+measured against it is wrong by the same unknown amount with nothing to flag it.
 
 The updates are all elementary, which is what makes the rule affordable rather than aspirational:
 
 * a uniform flip at rate ``f`` sends ``p`` to ``p (1 - f) + (1 - p) f``;
-* a feature-dependent flip is the same expression with ``f`` varying by row, so the corrupted target's
-  Bayes rule now depends on the gating column -- which is a real, and interesting, structural change rather
-  than added noise;
-* quantising the probability into bins replaces each row's ``p`` with its bin's mean, which is exactly what
-  a downstream model with limited resolution sees.
+* a feature-dependent flip is the same expression with ``f`` varying by row, so the corrupted target's Bayes rule now depends on the gating column -- which is a
+  real, and interesting, structural change rather than added noise;
+* quantising the probability into bins replaces each row's ``p`` with its bin's mean, which is exactly what a downstream model with limited resolution sees.
 
-An earlier design proposed refusing corruptions without a closed-form ceiling instead. That rule would have
-deleted the two families where the ceiling matters most -- feature-dependent flips and missingness -- while
-letting through cases whose "closed form" was itself a Monte-Carlo estimate over realised probabilities.
-Requiring the update, and taking the ceiling by exact computation over the updated probabilities, keeps both
-the families and the guarantee.
+An earlier design proposed refusing corruptions without a closed-form ceiling instead. That rule would have deleted the two families where the ceiling matters
+most -- feature-dependent flips and missingness -- while letting through cases whose "closed form" was itself a Monte-Carlo estimate over realised
+probabilities. Requiring the update, and taking the ceiling by exact computation over the updated probabilities, keeps both the families and the guarantee.
 """
 
 from __future__ import annotations
@@ -46,9 +41,8 @@ def uniform_flip(probability: np.ndarray, rate: float) -> np.ndarray:
 def feature_dependent_flip(probability: np.ndarray, rate_per_row: np.ndarray) -> np.ndarray:
     """Return the post-flip probability when the flip rate varies by row.
 
-    The corrupted target's Bayes-optimal predictor now depends on whatever drives ``rate_per_row``, so a
-    column that gates the noise is informative about the observed label even if it never touched the clean
-    one. That is a structural change worth testing, not merely a louder version of uniform noise.
+    The corrupted target's Bayes-optimal predictor now depends on whatever drives ``rate_per_row``, so a column that gates the noise is informative about the
+    observed label even if it never touched the clean one. That is a structural change worth testing, not merely a louder version of uniform noise.
     """
     if np.any(rate_per_row < 0.0) or np.any(rate_per_row > 1.0):
         raise ValueError("per-row flip rates must lie in [0, 1]")
@@ -59,9 +53,8 @@ def feature_dependent_flip(probability: np.ndarray, rate_per_row: np.ndarray) ->
 def binning_pushforward(probability: np.ndarray, n_bins: int) -> np.ndarray:
     """Return the probability a model with ``n_bins`` of resolution sees: each row's bin mean.
 
-    Equal-width bins on the probability scale, so the transformation is a function of ``p`` alone and does
-    not depend on the sample -- an equal-mass version would make the corruption depend on which rows were
-    drawn, and two datasets from the same spec would then carry different corruptions.
+    Equal-width bins on the probability scale, so the transformation is a function of ``p`` alone and does not depend on the sample -- an equal-mass version would
+    make the corruption depend on which rows were drawn, and two datasets from the same spec would then carry different corruptions.
     """
     if n_bins < 2:
         raise ValueError(f"binning needs at least two bins; got {n_bins}")
@@ -80,9 +73,8 @@ def apply_corruption(
 ) -> Tuple[np.ndarray, Optional[str]]:
     """Apply one declared corruption to ``true_prob`` and return the updated probabilities.
 
-    Labels are not drawn here. The corruption is expressed entirely as a transformation of the probability,
-    and the label is sampled once from the final probability -- which is both simpler and strictly correct,
-    since sampling then flipping and sampling from the flipped probability have the same law.
+    Labels are not drawn here. The corruption is expressed entirely as a transformation of the probability, and the label is sampled once from the final probability
+    -- which is both simpler and strictly correct, since sampling then flipping and sampling from the flipped probability have the same law.
 
     Args:
         probability: Clean per-row probabilities.
@@ -97,8 +89,7 @@ def apply_corruption(
 
     Raises:
         ValueError: If the declared corruption has no matching ``true_prob`` update. The spec layer already
-            refuses this combination, so reaching it here means the two layers disagree -- which is worth a
-            loud failure rather than a silent pass.
+            refuses this combination, so reaching it here means the two layers disagree -- which is worth a loud failure rather than a silent pass.
     """
     if noise.kind == "none":
         return probability, None

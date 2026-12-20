@@ -1,10 +1,8 @@
 """Regression tests for the training_feature_handling.md audit fix wave (2026-07-21).
 
-One test per finding (F1-F17, including F6/F8/F9 which were fixed in an earlier pass but not yet pinned
-here) plus the proposals implemented alongside the findings (PR1 already covered by
-``tests/training/test_biz_val_leakage_safe_encoder_woe_smoothing.py``, PR2 the LOC carve, PR3 Generator
-reproducibility, PR4 the WoE imbalanced-fold regression, PR6 the presets resolution test). See
-``audits/full_audit_2026-07-21/training_feature_handling.md``.
+One test per finding (F1-F17, including F6/F8/F9 which were fixed in an earlier pass but not yet pinned here) plus the proposals implemented alongside the
+findings (PR1 already covered by ``tests/training/test_biz_val_leakage_safe_encoder_woe_smoothing.py``, PR2 the LOC carve, PR3 Generator reproducibility, PR4
+the WoE imbalanced-fold regression, PR6 the presets resolution test). See ``audits/full_audit_2026-07-21/training_feature_handling.md``.
 """
 
 from __future__ import annotations
@@ -40,10 +38,9 @@ from mlframe.training.feature_handling.target_encoders import LeakageSafeEncoder
 
 
 def test_f1_woe_kfold_finite_on_highly_imbalanced_fold():
-    """A tiny, highly-imbalanced target (cv=5 on 20 rows, all-but-the-last positive) can leave a
-    fold's training rows with zero negatives -- pre-fix, ``log(0)`` poisoned the OOF column with
-    -inf/nan for that fold's unseen categories. Post-fix, ``_kfold_encode``'s woe branch clips the
-    same way ``_encode_per_row`` already did."""
+    """A tiny, highly-imbalanced target (cv=5 on 20 rows, all-but-the-last positive) can leave a fold's training rows with zero negatives -- pre-fix, ``log(0)``
+    poisoned the OOF column with -inf/nan for that fold's unseen categories. Post-fix, ``_kfold_encode``'s woe branch clips the same way ``_encode_per_row`` already
+    did."""
     cats = np.array([f"c{i % 8}" for i in range(20)])
     y = np.zeros(20)
     y[-1] = 1.0  # only the last row is positive
@@ -122,10 +119,8 @@ def _disk_key(fp: ContentFingerprint, column: str) -> DiskKey:
 
 
 def test_f3_disk_tier_evicts_when_free_space_below_threshold(tmp_path, monkeypatch):
-    """Pre-fix, ``FeatureCache``'s disk tier never referenced ``disk_evict_when_free_below_gb`` /
-    ``disk_min_free_gb`` at all -- the directory grew unbounded. Force the "free space below
-    threshold" branch via a monkeypatched ``shutil.disk_usage`` and confirm the oldest entries get
-    removed."""
+    """Pre-fix, ``FeatureCache``'s disk tier never referenced ``disk_evict_when_free_below_gb`` / ``disk_min_free_gb`` at all -- the directory grew unbounded. Force
+    the "free space below threshold" branch via a monkeypatched ``shutil.disk_usage`` and confirm the oldest entries get removed."""
     import mlframe.training.feature_handling.cache as cache_mod
 
     cache_dir = tmp_path / "cache"
@@ -133,9 +128,8 @@ def test_f3_disk_tier_evicts_when_free_space_below_threshold(tmp_path, monkeypat
         persistence="auto", dir=str(cache_dir),
         disk_evict_when_free_below_gb=100.0,
         disk_min_free_gb=100.0,  # unreachable target -> evicts everything it can
-        # allow_pickle=True: pytest's tmp_path under Windows long-path (``\\?\``) prefixes
-        # occasionally trips np.load's npz reader; the pickle fallback recovers transparently
-        # (same convention test_feature_cache.py's TestDiskPersistence already documents).
+        # allow_pickle=True: pytest's tmp_path under Windows long-path (``\\?\``) prefixes occasionally trips np.load's npz reader; the pickle fallback recovers
+        # transparently (same convention test_feature_cache.py's TestDiskPersistence already documents).
         allow_pickle=True,
     )
     cache = FeatureCache(cfg)
@@ -144,11 +138,9 @@ def test_f3_disk_tier_evicts_when_free_space_below_threshold(tmp_path, monkeypat
         """Fake Usage."""
         free = 500.0 * 1e9  # 500 GB free -- well above disk_min_free_gb, so the setup writes below don't self-evict.
 
-    # _write_to_disk unconditionally calls _maybe_evict_disk, which reads the REAL shutil.disk_usage
-    # until monkeypatched below -- on a dev box with plenty of free space that's a no-op, but CI's
-    # GitHub-hosted runners typically expose well under the unreachable 100GB disk_min_free_gb target
-    # from the start, so every one of the 5 setup writes below immediately self-evicted everything
-    # written so far, leaving 0 files by the time this loop ends (observed: "assert 0 == 5"). Force an
+    # _write_to_disk unconditionally calls _maybe_evict_disk, which reads the REAL shutil.disk_usage until monkeypatched below -- on a dev box with plenty of free
+    # space that's a no-op, but CI's GitHub-hosted runners typically expose well under the unreachable 100GB disk_min_free_gb target from the start, so every one of
+    # the 5 setup writes below immediately self-evicted everything written so far, leaving 0 files by the time this loop ends (observed: "assert 0 == 5"). Force an
     # abundant reading for setup; only switch to the low-free-space fake right before the real trigger.
     monkeypatch.setattr(cache_mod.shutil, "disk_usage", lambda _d: _AbundantUsage())
 
@@ -202,8 +194,7 @@ def test_f3_disk_tier_no_eviction_when_threshold_unset():
 
 
 def test_f4_text_handler_spec_declares_group_columns():
-    """TextHandlerSpec must declare ``group_columns`` for genuine ABC symmetry with CatHandlerSpec
-    (axis.py's HandlerSpec contract explicitly claims this symmetry)."""
+    """TextHandlerSpec must declare ``group_columns`` for genuine ABC symmetry with CatHandlerSpec (axis.py's HandlerSpec contract explicitly claims this symmetry)."""
     spec = TextHandlerSpec(method="drop", params=NoParams(kind="drop"), group_columns=["region"])
     assert spec.group_columns == ["region"]
 
@@ -239,10 +230,9 @@ def test_f4_cat_group_columns_warns_when_set(caplog):
 
 
 def test_f5_target_encoder_cache_key_differs_by_column_content_not_just_target():
-    """Pre-fix, ``_apply_target_encoder``'s InMemoryKey hashed only ``train_target`` content -- two
-    calls sharing an identical target but a DIFFERENT categorical column would collide and replay
-    each other's cached (encoder, oof_train). Folding in a column-content token (mirroring the
-    text-encoder cache key's existing fix) must make the combined tokens differ."""
+    """Pre-fix, ``_apply_target_encoder``'s InMemoryKey hashed only ``train_target`` content -- two calls sharing an identical target but a DIFFERENT categorical
+    column would collide and replay each other's cached (encoder, oof_train). Folding in a column-content token (mirroring the text-encoder cache key's existing
+    fix) must make the combined tokens differ."""
     from mlframe.training.feature_handling.apply import (
         _combine_content_tokens,
         _target_content_token,
@@ -275,8 +265,7 @@ def test_f5_combine_content_tokens_not_xor_cancelling():
 
 
 def test_f7_cb_native_only_resolves_native_cat_for_cb():
-    """``cb_native_only()``'s entire stated purpose is native handling for CatBoost -- pre-fix,
-    every model (including cb) got ``method='ordinal'`` for cat columns."""
+    """``cb_native_only()``'s entire stated purpose is native handling for CatBoost -- pre-fix, every model (including cb) got ``method='ordinal'`` for cat columns."""
     cfg = cb_native_only()
     cb_cat_specs = cfg._effective_cat_specs("cb")
     assert len(cb_cat_specs) == 1
@@ -343,9 +332,8 @@ def test_f8_woe_bench_sweeps_woe_smoothing_not_dead_smoothing_kwarg():
 
 
 def test_f8_woe_smoothing_kwarg_actually_changes_transform_output():
-    """Sweeping the real ``woe_smoothing`` kwarg (unlike the dead ``smoothing`` kwarg it replaced) must
-    produce different transform output across alpha values -- confirms the bench's fixed parameter now
-    has a real, measurable effect."""
+    """Sweeping the real ``woe_smoothing`` kwarg (unlike the dead ``smoothing`` kwarg it replaced) must produce different transform output across alpha values --
+    confirms the bench's fixed parameter now has a real, measurable effect."""
     rng = np.random.default_rng(0)
     n = 200
     df = pd.DataFrame({"cat": rng.choice(["a", "b", "c", "d"], size=n)})
@@ -406,9 +394,8 @@ def test_f9_local_disk_backend_still_functions_standalone(tmp_path):
 
 
 def test_f10_polynomial_expander_has_no_dispatcher_attribute():
-    """Pre-fix, the constructor built ``self._dispatcher = PolarsNativeDispatcher(...)`` but never
-    referenced it again -- a real but entirely dead capability probe. ``prefer_polarsds`` is now
-    stored directly, honestly documented as a currently-inert no-op."""
+    """Pre-fix, the constructor built ``self._dispatcher = PolarsNativeDispatcher(...)`` but never referenced it again -- a real but entirely dead capability probe.
+    ``prefer_polarsds`` is now stored directly, honestly documented as a currently-inert no-op."""
     from mlframe.training.feature_handling.polynomial import PolynomialFeatureExpander
 
     expander = PolynomialFeatureExpander(degree=2, prefer_polarsds=True)
@@ -417,8 +404,7 @@ def test_f10_polynomial_expander_has_no_dispatcher_attribute():
 
 
 def test_f10_polynomial_expander_fit_transform_unaffected_by_prefer_polarsds():
-    """``prefer_polarsds`` must remain a genuine no-op: True vs False produce identical output
-    (sklearn PolynomialFeatures is always used)."""
+    """``prefer_polarsds`` must remain a genuine no-op: True vs False produce identical output (sklearn PolynomialFeatures is always used)."""
     from mlframe.training.feature_handling.polynomial import PolynomialFeatureExpander
 
     X = np.random.RandomState(0).randn(30, 3).astype(np.float32)
@@ -463,9 +449,8 @@ def test_f11_fingerprint_df_distinguishes_n_sample_on_repeat_call():
 
 
 def test_f12_cuda_context_lost_cpu_fallback_uses_real_torch_dtype(monkeypatch):
-    """The CUDA-context-lost recovery path must pass ``torch.float32`` (a real dtype object,
-    matching the primary load path), not the bare string ``"float32"`` whose acceptance by
-    ``from_pretrained`` is transformers-version-dependent."""
+    """The CUDA-context-lost recovery path must pass ``torch.float32`` (a real dtype object, matching the primary load path), not the bare string ``"float32"`` whose
+    acceptance by ``from_pretrained`` is transformers-version-dependent."""
     torch = pytest.importorskip("torch")
     transformers = pytest.importorskip("transformers")
 
@@ -513,9 +498,8 @@ def test_f12_cuda_context_lost_cpu_fallback_uses_real_torch_dtype(monkeypatch):
 
     provider._tokenizer = _fake_tokenizer
     provider._model = _FailingModel()
-    # This venv's torch build is CPU-only, so a real tensor.to("cuda") raises "Torch not compiled
-    # with CUDA enabled" before _FailingModel.__call__ ever runs, preempting the CUDA-context-lost
-    # error this test means to trigger. No-op device movement so only the mocked model call raises.
+    # This venv's torch build is CPU-only, so a real tensor.to("cuda") raises "Torch not compiled with CUDA enabled" before _FailingModel.__call__ ever runs,
+    # preempting the CUDA-context-lost error this test means to trigger. No-op device movement so only the mocked model call raises.
     monkeypatch.setattr(torch.Tensor, "to", lambda self, *a, **kw: self)
 
     captured = {}
@@ -541,8 +525,7 @@ def test_f12_cuda_context_lost_cpu_fallback_uses_real_torch_dtype(monkeypatch):
 
 
 def test_f13_smoothed_mean_helper_no_longer_exists():
-    """``_smoothed_mean`` was dead code (defined, never called); its 3 duplicated inline call sites
-    remain, so removing it must not change behaviour."""
+    """``_smoothed_mean`` was dead code (defined, never called); its 3 duplicated inline call sites remain, so removing it must not change behaviour."""
     import mlframe.training.feature_handling.target_encoders as te_mod
 
     assert not hasattr(te_mod, "_smoothed_mean")
@@ -576,8 +559,7 @@ def test_f14_sparse_routing_unaffected_for_cb_xgb_lgb():
 
 
 def test_f14_sparse_routing_also_covers_linear_models():
-    """The redundant tuple didn't include linear/ridge/sgd; SPARSE_AWARE_MODELS already did --
-    confirming the simplification lost no coverage."""
+    """The redundant tuple didn't include linear/ridge/sgd; SPARSE_AWARE_MODELS already did -- confirming the simplification lost no coverage."""
     from mlframe.training.feature_handling.routing import SPARSE_AWARE_MODELS, accepts_sparse
 
     assert {"cb", "xgb", "lgb", "linear", "ridge", "sgd"} <= SPARSE_AWARE_MODELS
@@ -612,8 +594,7 @@ def test_f15_string_shorthand_real_method_raises_clear_value_error():
 
 
 def test_f16_bench_encode_full_train_stat_transform_imports_cleanly():
-    """The bench module must still import (and run its top-level setup) without the dead
-    ``import pandas as pd``."""
+    """The bench module must still import (and run its top-level setup) without the dead ``import pandas as pd``."""
     import importlib
 
     mod = importlib.import_module("mlframe.training.feature_handling._benchmarks.bench_encode_full_train_stat_transform")
@@ -626,9 +607,8 @@ def test_f16_bench_encode_full_train_stat_transform_imports_cleanly():
 
 
 def test_f17_no_audit_phase_markers_in_named_files():
-    """``cache.py``, ``target_encoders.py``, ``locking.py``, ``cache_backend.py`` must be free of
-    "Wave N (date)" / "Round-3 X" process-metadata markers per this repo's own commenting
-    convention (process metadata belongs in git history / PR text, not source)."""
+    """``cache.py``, ``target_encoders.py``, ``locking.py``, ``cache_backend.py`` must be free of "Wave N (date)" / "Round-3 X" process-metadata markers per this
+    repo's own commenting convention (process metadata belongs in git history / PR text, not source)."""
     import re
 
     import mlframe.training.feature_handling as fh_pkg
@@ -649,9 +629,8 @@ def test_f17_no_audit_phase_markers_in_named_files():
 
 
 def test_pr2_target_encoders_under_carve_threshold():
-    """``target_encoders.py`` was at 903 LOC, right at this repo's ~800-900 LOC carve guidance
-    (CLAUDE.md 'New code goes in focused submodules from the start'). The canonicalisation helpers
-    now live in a sibling ``_target_encoders_canon.py``, re-exported for backward compatibility."""
+    """``target_encoders.py`` was at 903 LOC, right at this repo's ~800-900 LOC carve guidance (CLAUDE.md 'New code goes in focused submodules from the start'). The
+    canonicalisation helpers now live in a sibling ``_target_encoders_canon.py``, re-exported for backward compatibility."""
     import mlframe.training.feature_handling.target_encoders as te_mod
 
     path = te_mod.__file__
@@ -661,8 +640,7 @@ def test_pr2_target_encoders_under_carve_threshold():
 
 
 def test_pr2_canon_helpers_reexported_from_target_encoders():
-    """Callers importing the canonicalisation helpers from ``target_encoders`` (the pre-carve
-    location) must keep working unchanged."""
+    """Callers importing the canonicalisation helpers from ``target_encoders`` (the pre-carve location) must keep working unchanged."""
     from mlframe.training.feature_handling.target_encoders import (
         _canonical_cat_token,
         _categorical_to_string_array,

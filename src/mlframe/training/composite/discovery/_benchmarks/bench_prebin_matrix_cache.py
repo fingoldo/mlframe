@@ -1,18 +1,14 @@
 """Micro-bench: prebinned feature-matrix cache across two discovery runs on the SAME data.
 
-``_prebin_feature_columns`` (screening.py) turns the small screen-sized float feature matrix into
-an int16/int32 bin-code matrix via per-column ``np.quantile`` + ``np.searchsorted`` -- O(n*F*log n).
-The codes are a DETERMINISTIC function of (matrix bytes, nbins) ONLY: nothing else in the discovery
-config touches them. So a second discovery on the SAME data + sample + nbins but a DIFFERENT config
-(e.g. a re-run that flips ``mi_estimator`` back to ``"bin"``, or varies transforms / rerank knobs)
-recomputes the IDENTICAL codes. ``PrebinCache`` keys those codes by a content hash
-(``prebin_matrix_signature``) so the second run skips the binning entirely.
+``_prebin_feature_columns`` (screening.py) turns the small screen-sized float feature matrix into an int16/int32 bin-code matrix via per-column
+``np.quantile`` + ``np.searchsorted`` -- O(n*F*log n). The codes are a DETERMINISTIC function of (matrix bytes, nbins) ONLY: nothing else in the discovery
+config touches them. So a second discovery on the SAME data + sample + nbins but a DIFFERENT config (e.g. a re-run that flips ``mi_estimator`` back to
+``"bin"``, or varies transforms / rerank knobs) recomputes the IDENTICAL codes. ``PrebinCache`` keys those codes by a content hash (``prebin_matrix_signature``)
+so the second run skips the binning entirely.
 
-This bench models exactly that: discovery run A on a screen matrix (config with ``mi_estimator=bin``)
-populates the cache, then discovery run B on the SAME matrix + nbins (a different config, here
-modelled as a second ``mi_estimator=bin`` pass) reuses the codes. It reports the second-run binning
-wall time WITHOUT the cache (full recompute) vs WITH the cache (signature hash + dict hit), and
-verifies the codes are BIT-IDENTICAL either way.
+This bench models exactly that: discovery run A on a screen matrix (config with ``mi_estimator=bin``) populates the cache, then discovery run B on the SAME
+matrix + nbins (a different config, here modelled as a second ``mi_estimator=bin`` pass) reuses the codes. It reports the second-run binning wall time WITHOUT
+the cache (full recompute) vs WITH the cache (signature hash + dict hit), and verifies the codes are BIT-IDENTICAL either way.
 
 MEASURED (this Windows host "OLL", py3.14, n=80k F=40 nbins=32, int16 codes 6.1 MB):
   run-B binning, no cache (recompute): ~293.6 ms

@@ -1,20 +1,19 @@
 """Knockoff-based feature importance (Barber-Candes 2015 et seq.) for RFECV.
 
-Carved out of _helpers.py to keep _helpers.py below the 1k-LOC soft limit. Re-exported at the
-parent's bottom so from mlframe.feature_selection.wrappers import knockoff_importance / select_features_fdr / make_gaussian_knockoffs
-keep resolving exactly as before.
+Carved out of _helpers.py to keep _helpers.py below the 1k-LOC soft limit. Re-exported at the parent's bottom so from mlframe.feature_selection.wrappers import
+knockoff_importance / select_features_fdr / make_gaussian_knockoffs keep resolving exactly as before.
 """
 from __future__ import annotations
 
 import logging
+import warnings
 from typing import Any, Callable
 
 import numpy as np
 import pandas as pd
 
-# Lazy local-import shim to avoid a load-time circular dependency: ``_helpers.py``
-# re-exports our public API at its bottom, and we need ``get_feature_importances``
-# from ``_helpers.py`` for the W='gain'/'coef'/legacy paths.
+# Lazy local-import shim to avoid a load-time circular dependency: ``_helpers.py`` re-exports our public API at its bottom, and we need
+# ``get_feature_importances`` from ``_helpers.py`` for the W='gain'/'coef'/legacy paths.
 def _get_feature_importances(*args, **kwargs):
     """Lazy-imported forward to ``_helpers.get_feature_importances`` (deferred to avoid a load-time circular import)."""
     from ._helpers import get_feature_importances as _gfi
@@ -31,26 +30,20 @@ def make_gaussian_knockoffs(X: pd.DataFrame | np.ndarray, random_state: int | No
     the FDR guarantee here holds in expectation over the Gaussian design, and degrades when X is non-Gaussian or
     near-collinear (s -> 0 makes the knockoff a near-copy with near-zero power; see the lambda_min guard below).
 
-    For each X_j a knockoff X_tilde_j is produced that has the same
-    correlation with X_{-j} as X_j does, but is independent of y. This
-    lets us identify 'real' importance: a feature is selected if its
-    importance >> its knockoff's importance under the same fitted model.
+    For each X_j a knockoff X_tilde_j is produced that has the same correlation with X_{-j} as X_j does, but is independent of y. This lets us identify 'real'
+    importance: a feature is selected if its importance >> its knockoff's importance under the same fitted model.
 
-    Equicorrelated construction (default): s_j = s for all j, with
-    s = min(2 * lambda_min(Sigma), 1) where Sigma = corr(X). This is the
-    cheap closed-form path; the SDP-based optimal s requires cvxpy and
-    gives slightly tighter knockoffs but is rarely worth the dependency.
+    Equicorrelated construction (default): s_j = s for all j, with s = min(2 * lambda_min(Sigma), 1) where Sigma = corr(X). This is the cheap closed-form path; the
+    SDP-based optimal s requires cvxpy and gives slightly tighter knockoffs but is rarely worth the dependency.
 
     Parameters
     ----------
     X : ndarray (n, p)
-        Numeric design matrix. Will be standardized internally; the
-        returned X_tilde matches the standardized scale.
+        Numeric design matrix. Will be standardized internally; the returned X_tilde matches the standardized scale.
     random_state : int or None
         Seed for the noise injection.
     sdp_solve : bool
-        Reserved for future SDP-based s; currently raises
-        NotImplementedError if True.
+        Reserved for future SDP-based s; currently raises NotImplementedError if True.
 
     Returns
     -------
@@ -121,8 +114,7 @@ def make_gaussian_knockoffs(X: pd.DataFrame | np.ndarray, random_state: int | No
 
     # Knockoff construction:
     #   X_tilde = X_std (I - Sigma^{-1} diag(s)) + Z C^T
-    # where C C^T = 2 diag(s) - diag(s) Sigma^{-1} diag(s) (must be PSD).
-    # Pseudo-inverse is a safety fallback on near-singular Sigma.
+    # where C C^T = 2 diag(s) - diag(s) Sigma^{-1} diag(s) (must be PSD). Pseudo-inverse is a safety fallback on near-singular Sigma.
     try:
         Sigma_inv = np.linalg.inv(Sigma)
     except np.linalg.LinAlgError:
@@ -147,25 +139,21 @@ def make_gaussian_knockoffs(X: pd.DataFrame | np.ndarray, random_state: int | No
 
 
 def select_features_fdr(W: dict, q: float = 0.1) -> list:
-    """Barber-Candes FDR-controlled feature selection from a knockoff W
-    statistic dict.
+    """Barber-Candes FDR-controlled feature selection from a knockoff W statistic dict.
 
     Picks features with W_j >= tau, where
         tau = min{t > 0 : (1 + #{j: W_j <= -t}) / max(1, #{j: W_j >= t}) <= q}
-    The probability that a noise feature is in the selected set is bounded
-    by q (Barber & Candes 2015, Theorem 1). Returns [] if no threshold
-    achieves the target FDR (typical on small n / weak signal).
+    The probability that a noise feature is in the selected set is bounded by q (Barber & Candes 2015, Theorem 1). Returns [] if no threshold achieves the target
+    FDR (typical on small n / weak signal).
 
-    Low-power caveat (NOT a bug): on few positive W (e.g. one strong driver + one negative knockoff lead) the
-    ``(1 + #neg)`` numerator offset cannot be beaten at small support, so even an obvious driver yields ``[]``. This
-    is correct Barber-Candes behaviour - the data-splitting "knockoff+" offset is the price of finite-sample FDR
-    control - not a defect. When the support is small, prefer a marginal screen (univariate-HT) for power.
+    Low-power caveat (NOT a bug): on few positive W (e.g. one strong driver + one negative knockoff lead) the ``(1 + #neg)`` numerator offset cannot be beaten at
+    small support, so even an obvious driver yields ``[]``. This is correct Barber-Candes behaviour - the data-splitting "knockoff+" offset is the price of
+    finite-sample FDR control - not a defect. When the support is small, prefer a marginal screen (univariate-HT) for power.
 
     Parameters
     ----------
     W : dict
-        Mapping feature_name -> W_j statistic (output of
-        ``knockoff_importance``).
+        Mapping feature_name -> W_j statistic (output of ``knockoff_importance``).
     q : float
         Target FDR in (0, 1). Lower = more conservative selection.
 
@@ -183,9 +171,8 @@ def select_features_fdr(W: dict, q: float = 0.1) -> list:
     if candidates.size == 0:
         return []
     # v <= -t  <=>  -v >= t (exact under IEEE754 negation), so sort each sign's magnitudes once and count
-    # via searchsorted per candidate -- O(p log p) total instead of an O(p) python scan of W.values() PER
-    # candidate (was O(p^2): up to p candidates, each an O(p) scan -- 6.4s at p=5000, contradicting this
-    # function's own documented purpose as the sub-second fast path for p>=5000 wide-data selection).
+    # via searchsorted per candidate -- O(p log p) total instead of an O(p) python scan of W.values() PER candidate (was O(p^2): up to p candidates, each an O(p) scan
+    # -- 6.4s at p=5000, contradicting this function's own documented purpose as the sub-second fast path for p>=5000 wide-data selection).
     neg_abs_sorted = np.sort(-vals[vals < 0])
     pos_sorted = np.sort(vals[vals > 0])
     n_neg = neg_abs_sorted.size - np.searchsorted(neg_abs_sorted, candidates, side="left")
@@ -216,11 +203,18 @@ def _knockoffs_and_swap_seed(X_arr: np.ndarray, random_state: int | None) -> tup
         # Impute the real slot with a random draw (column mean + std * N(0,1)) like the knockoff slot, which is mean + noise on NaN rows;
         # a constant mean would be a perfect marker of the real slot (B-F2).
         nan_mask = np.isnan(X_f)
-        col_mean = np.where(np.isfinite(np.nanmean(X_f, axis=0)), np.nanmean(X_f, axis=0), 0.0)
-        col_std = np.where(np.isfinite(np.nanstd(X_f, axis=0)), np.nanstd(X_f, axis=0), 0.0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN columns: nanmean/nanstd warn and return NaN, replaced by 0.0 just below
+            col_mean = np.nanmean(X_f, axis=0)
+            col_std = np.nanstd(X_f, axis=0)
+        col_mean = np.where(np.isfinite(col_mean), col_mean, 0.0)
+        col_std = np.where(np.isfinite(col_std), col_std, 0.0)
         draws = col_mean + col_std * np.random.default_rng(impute_seed).standard_normal(X_f.shape)
         X_arr = np.where(nan_mask, draws, X_arr)
     return X_arr, X_tilde, swap_seed
+
+
+_W_STATISTICS = ("auto", "shap", "gain", "coef")
 
 
 def knockoff_importance(
@@ -229,10 +223,8 @@ def knockoff_importance(
 ) -> dict[Any, float]:
     """Compute knockoff-based importance: W_j = imp(X_j) - imp(X_tilde_j).
 
-    Builds Gaussian knockoffs X_tilde, fits a fresh model on [X, X_tilde]
-    (2p columns), reads the importance of each REAL feature j and its
-    KNOCKOFF j, returns the difference. Real features driving y will have
-    W_j >> 0; noise features have W_j ~ N(0, sigma) symmetric around 0.
+    Builds Gaussian knockoffs X_tilde, fits a fresh model on [X, X_tilde] (2p columns), reads the importance of each REAL feature j and its KNOCKOFF j, returns the
+    difference. Real features driving y will have W_j >> 0; noise features have W_j ~ N(0, sigma) symmetric around 0.
 
     Sign-symmetry (required for the Barber-Candes FDR guarantee): each feature's real and knockoff columns are placed in a
     RANDOM order (fair per-feature coin), so under the null the sign of W_j = imp(real) - imp(knockoff) is symmetric even when
@@ -250,20 +242,21 @@ def knockoff_importance(
     Parameters
     ----------
     model_factory : callable
-        ``model_factory()`` must return a fresh unfitted estimator. We don't
-        accept a pre-fit model because knockoffs need a fit on [X, X_tilde].
+        ``model_factory()`` must return a fresh unfitted estimator. We don't accept a pre-fit model because knockoffs need a fit on [X, X_tilde].
     X : DataFrame or ndarray (n, p)
     y : array-like (n,)
     current_features : list of feature names (optional)
         If None, defaults to X.columns or range(p).
     random_state : int or None
-    importance_getter : same semantics as get_feature_importances
+    importance_getter : kept for API compatibility; the importance source is chosen by ``w_statistic`` (it is not consulted)
     w_statistic : 'auto' / 'shap' / 'gain' / 'coef'
 
     Returns
     -------
     Dict mapping feature_name -> W_j (knockoff statistic).
     """
+    if w_statistic not in _W_STATISTICS:
+        raise ValueError(f"knockoff_importance: w_statistic must be one of {_W_STATISTICS}, got {w_statistic!r}")
     is_df = hasattr(X, "columns")
     X_arr = X.values if is_df else np.asarray(X)
     _n, p = X_arr.shape
@@ -332,23 +325,17 @@ def knockoff_importance(
             model=model, current_features=joint_names,
             data=X_joint_df, target=y, importance_getter="feature_importances_",
         )
-    elif _w == "coef":
+    else:  # "coef" - the only remaining validated value
         fi = _get_feature_importances(
             model=model, current_features=joint_names,
             data=X_joint_df, target=y, importance_getter="coef_",
-        )
-    else:
-        fi = _get_feature_importances(
-            model=model, current_features=joint_names,
-            data=X_joint_df, target=y, importance_getter=importance_getter,
         )
     W = {}
     for i, fname in enumerate(current_features):
         imp_slotA = float(fi.get(f"_slotA_{i}", 0.0))
         imp_slotB = float(fi.get(f"_slotB_{i}", 0.0))
-        # ``swapped[i]`` True -> slotA was the knockoff, slotB the real value. W_j = imp(real) - imp(knockoff). The per-feature coin
-        # flip is what makes the sign of W_j symmetric under the null (Barber-Candes swap antisymmetry), so the FDR threshold's
-        # negative reference set is well-defined.
+        # ``swapped[i]`` True -> slotA was the knockoff, slotB the real value. W_j = imp(real) - imp(knockoff). The per-feature coin flip is what makes the sign of W_j
+        # symmetric under the null (Barber-Candes swap antisymmetry), so the FDR threshold's negative reference set is well-defined.
         if swapped[i]:
             imp_real, imp_fake = imp_slotB, imp_slotA
         else:

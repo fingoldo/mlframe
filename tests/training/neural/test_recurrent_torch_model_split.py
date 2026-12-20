@@ -1,11 +1,7 @@
-"""Wave 103 (2026-05-21): split training/neural/recurrent.py
-(1347 lines) into recurrent.py (now 963 lines) + new
-_recurrent_torch_model.py (518 lines).
+"""Wave 103 (2026-05-21): split training/neural/recurrent.py (1347 lines) into recurrent.py (now 963 lines) + new _recurrent_torch_model.py (518 lines).
 
-Moved to the sibling file: the ``RecurrentTorchModel`` PyTorch Lightning
-model class (~390 lines). The two wrappers
-(``RecurrentClassifierWrapper`` / ``RecurrentRegressorWrapper``) and
-their shared base (``_RecurrentWrapperBase``) stay in the parent.
+Moved to the sibling file: the ``RecurrentTorchModel`` PyTorch Lightning model class (~390 lines). The two wrappers (``RecurrentClassifierWrapper`` /
+``RecurrentRegressorWrapper``) and their shared base (``_RecurrentWrapperBase``) stay in the parent.
 
 Original re-exports the moved class so existing imports keep working.
 """
@@ -20,10 +16,8 @@ def test_recurrent_torch_model_importable_from_facade() -> None:
     from mlframe.training.neural.recurrent import RecurrentTorchModel
 
     assert RecurrentTorchModel is not None
-    # The class is a LightningModule subclass; check via base-class name string
-    # so the test works whether the codebase uses `lightning` or `pytorch_lightning`
-    # (two distinct package names that resolve to different LightningModule
-    # base classes in different installs).
+    # The class is a LightningModule subclass; check via base-class name string so the test works whether the codebase uses `lightning` or `pytorch_lightning` (two
+    # distinct package names that resolve to different LightningModule base classes in different installs).
     base_names = {cls.__name__ for cls in RecurrentTorchModel.__mro__}
     assert "LightningModule" in base_names
 

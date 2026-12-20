@@ -178,9 +178,8 @@ def _tiny_model_rerank_rerank_jobs_len_kept(_rerank_n_jobs, kept_specs, _backend
         )(_delayed(_rerank_one_spec)(kept_specs[i]) for i in _dispatch)
         _rerank_results = [r for _, r in sorted(zip(_dispatch, _rerank_results))]
     else:
-        # Sequential path: log every other spec so the kill-point is bracketed
-        # without flooding the log on a 100-spec rerank. The parallel path
-        # can't checkpoint mid-loop without contention on the logger.
+        # Sequential path: log every other spec so the kill-point is bracketed without flooding the log on a 100-spec rerank. The parallel path can't checkpoint mid-loop
+        # without contention on the logger.
         _rerank_results = []
         for _i, _spec in enumerate(kept_specs):
             _rerank_results.append(_rerank_one_spec(_spec))
@@ -203,16 +202,11 @@ def _tiny_model_rerank_spec_name_fam_errs(self, _rerank_results, families, per_f
 def _tiny_model_rerank_consensus_union(consensus, agg_scores, finite):
     """Block of _tiny_model_rerank starting at ``if consensus == "union":``."""
     if consensus == "union":
-        # Best (lowest) family RMSE. "Union" = "kept if any
-        # family ranks it well".
+        # Best (lowest) family RMSE. "Union" = "kept if any family ranks it well".
         agg_scores.append(min(finite))
     elif consensus == "borda":
-        # Borda needs ranks per family.
-        # Build rank tables per family, sum ranks per spec
-        # below at the after-loop step. For simplicity use
-        # mean RMSE here as a Borda proxy on a per-spec
-        # basis -- for a 2-3 family setup the Borda result
-        # collapses to mean rank, equivalent to mean RMSE.
+        # Borda needs ranks per family. Build rank tables per family, sum ranks per spec below at the after-loop step. For simplicity use mean RMSE here as a Borda proxy
+        # on a per-spec basis -- for a 2-3 family setup the Borda result collapses to mean rank, equivalent to mean RMSE.
         agg_scores.append(float(np.mean(finite)))
     else:
         agg_scores.append(min(finite))
@@ -221,11 +215,8 @@ def _tiny_model_rerank_consensus_union(consensus, agg_scores, finite):
 def _tiny_model_rerank_per_spec_per_bin(self, per_bin_enabled, kept_specs, _per_bin_first_pass, spec_per_bin_rmse, _per_base_cache, families, y_screen, _tiny_n_jobs_auto, per_bin_n_bins, _early_any_base_monotone, _groups_screen):
     """Block of _tiny_model_rerank starting at ``if per_bin_enabled:``."""
     if per_bin_enabled:
-        # REUSE the per-bin breakdown captured during the
-        # first-pass multiseed sweep instead of re-running the K-fold
-        # LGBM fits. Falls back to a recompute only if first-pass
-        # was disabled (e.g. when ``per_bin_n_bins`` was changed
-        # mid-run) or a spec is missing from the cache (NaN result).
+        # REUSE the per-bin breakdown captured during the first-pass multiseed sweep instead of re-running the K-fold LGBM fits. Falls back to a recompute only if
+        # first-pass was disabled (e.g. when ``per_bin_n_bins`` was changed mid-run) or a spec is missing from the cache (NaN result).
         for _i, spec in enumerate(kept_specs):
             cached_pb = _per_bin_first_pass.get(spec.name)
             if cached_pb is not None:
@@ -274,32 +265,19 @@ def _tiny_model_rerank_spec_enumerate_kept_specs(self, kept_specs, agg_scores, t
                 numbers={"cv_rmse": float(score), "threshold": float(threshold)},
             )
             continue
-        # Paired Wilcoxon signed-rank test
-        # on per-seed RMSE diffs (composite - raw). Reject
-        # spec unless the median diff is significantly
-        # negative at level gate_alpha.
+        # Paired Wilcoxon signed-rank test on per-seed RMSE diffs (composite - raw). Reject spec unless the median diff is significantly negative at level gate_alpha.
         if use_wilcoxon and hasattr(self, "_wilcoxon_per_seed_composite"):
             family = families[0]
             comp_per_seed = self._wilcoxon_per_seed_composite.get((spec.name, family))
             raw_per_seed = raw_per_seed_per_family.get(family)
-            # The one-sided Wilcoxon signed-rank test cannot reach a
-            # p-value below gate_alpha unless there are enough paired
-            # seeds: the most extreme configuration (all diffs favouring
-            # the composite) gives min-p = 1/2^n, so n must satisfy
-            # 1/2^n <= gate_alpha. At the default n_seed_repeats=3 and
-            # gate_alpha=0.05 the floor is 0.125 -> the gate is
-            # UNPASSABLE and silently rejects every spec. Require the
-            # statistically-minimum seed count; below it, skip the
-            # Wilcoxon rejection (threshold gate still applies) and warn.
+            # The one-sided Wilcoxon signed-rank test cannot reach a p-value below gate_alpha unless there are enough paired seeds: the most extreme configuration (all diffs
+            # favouring the composite) gives min-p = 1/2^n, so n must satisfy 1/2^n <= gate_alpha. At the default n_seed_repeats=3 and gate_alpha=0.05 the floor is 0.125 ->
+            # the gate is UNPASSABLE and silently rejects every spec. Require the statistically-minimum seed count; below it, skip the Wilcoxon rejection (threshold gate
+            # still applies) and warn.
             _min_seeds_wilcoxon = math.ceil(math.log2(1.0 / max(gate_alpha, 1e-12)))
-            # Composite and raw per-seed arrays are fixed-length
-            # NaN-padded on the SAME seed schedule, so pair by seed
-            # INDEX and keep only positions finite on both sides. A
-            # compacted (finite-only) layout would let a failed composite
-            # seed and a failed raw seed at different positions produce
-            # equal-length-but-mis-paired vectors -- the diff would then
-            # subtract unrelated seeds. ``n`` for the min-seed gate is the
-            # jointly-finite pair count, not the raw length.
+            # Composite and raw per-seed arrays are fixed-length NaN-padded on the SAME seed schedule, so pair by seed INDEX and keep only positions finite on both sides. A
+            # compacted (finite-only) layout would let a failed composite seed and a failed raw seed at different positions produce equal-length-but-mis-paired vectors -- the
+            # diff would then subtract unrelated seeds. ``n`` for the min-seed gate is the jointly-finite pair count, not the raw length.
             _both_finite = (
                 np.isfinite(comp_per_seed) & np.isfinite(raw_per_seed)
                 if (comp_per_seed is not None and raw_per_seed is not None and len(comp_per_seed) == len(raw_per_seed))
@@ -325,8 +303,7 @@ def _tiny_model_rerank_spec_enumerate_kept_specs(self, kept_specs, agg_scores, t
 
                     assert comp_per_seed is not None and raw_per_seed is not None
                     diff = comp_per_seed[_both_finite] - raw_per_seed[_both_finite]
-                    # One-sided: composite better (less RMSE)
-                    # so we want diff < 0; alternative='less'.
+                    # One-sided: composite better (less RMSE) so we want diff < 0; alternative='less'.
                     stat_res = wilcoxon(
                         diff, alternative="less",
                         zero_method="wilcox",
@@ -336,18 +313,13 @@ def _tiny_model_rerank_spec_enumerate_kept_specs(self, kept_specs, agg_scores, t
                         wilcoxon_rejected.append((spec.name, p_value))
                         continue
                 except (ImportError, ValueError) as _wx_err:
-                    # Scipy missing or all-zero diffs ->
-                    # fall through to the threshold-only
-                    # gate (no Wilcoxon rejection).
+                    # Scipy missing or all-zero diffs -> fall through to the threshold-only gate (no Wilcoxon rejection).
                     logger.debug(
                         "[CompositeTargetDiscovery] " "Wilcoxon gate skipped for spec=%s: %s",
                         spec.name,
                         _wx_err,
                     )
-        # Per-bin gate. Composite
-        # passes the global mean test; now check that
-        # per-bin RMSE doesn't blow out vs the raw-y
-        # per-bin baseline on any quintile of base.
+        # Per-bin gate. Composite passes the global mean test; now check that per-bin RMSE doesn't blow out vs the raw-y per-bin baseline on any quintile of base.
         if per_bin_enabled and spec.name in spec_per_bin_rmse and spec.base_column in raw_per_bin_per_base:
             spec_pb = spec_per_bin_rmse[spec.name]
             raw_pb = raw_per_bin_per_base[spec.base_column]

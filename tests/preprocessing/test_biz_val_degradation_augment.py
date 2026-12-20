@@ -3,13 +3,11 @@
 The win: training measurements are systematically cleaner (lower measurement noise) than the deployed/test
 regime (common when training data comes from a well-instrumented pilot period and production sensors are
 noisier). An ordinary-least-squares model fit on clean features is the classic "errors-in-variables" setup:
-at test time, noisy inputs mean the OLS coefficients (fit assuming clean inputs) are no longer the
-noise-aware optimum -- the theoretically correct predictor under measurement noise shrinks coefficients
-toward zero in proportion to the noise variance (attenuation bias / regression-calibration / SIMEX
-correction), which is exactly what training on noise-matched-to-test AUGMENTED copies induces automatically
-(training with injected Gaussian input noise is a well-known exact equivalent of Tikhonov/L2 shrinkage on
-the fitted weights, proportional to the injected noise variance). This makes the mechanism deterministic
-enough to be robust seed-to-seed, unlike a noise-vs-decision-boundary interaction in a nonparametric model.
+at test time, noisy inputs mean the OLS coefficients (fit assuming clean inputs) are no longer the noise-aware optimum -- the theoretically correct predictor
+under measurement noise shrinks coefficients toward zero in proportion to the noise variance (attenuation bias / regression-calibration / SIMEX correction),
+which is exactly what training on noise-matched-to-test AUGMENTED copies induces automatically (training with injected Gaussian input noise is a well-known
+exact equivalent of Tikhonov/L2 shrinkage on the fitted weights, proportional to the injected noise variance). This makes the mechanism deterministic enough to
+be robust seed-to-seed, unlike a noise-vs-decision-boundary interaction in a nonparametric model.
 """
 
 from __future__ import annotations

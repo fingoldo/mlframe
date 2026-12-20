@@ -1,11 +1,10 @@
 """Numba honest supervised null for the held-out-validated MDLP strategy (``mdlp_validated``, ``fayyad_irani_validated``).
 
-Mirrors :func:`_mdlp_validated_split.mdlp_bin_edges_oos_validated` on every permuted target: the (x, y) pairs are de-duplicated first
-(the production ``_dedupe_xy`` rule, which depends on y and therefore on the permutation), a random train/holdout split is drawn, the cut
-points are searched on the train part and accepted only when they hold on the holdout part, and the codes the cuts induce are scored
-against the permuted target with the Miller-Madow correction. The holdout split is drawn with numba's own generator, seeded per
-(permutation, column). It is a uniformly random split whose law depends only on the row count, so the null distribution is the same
-procedure as production; it is NOT bit-identical to numpy's ``default_rng`` split, and is validated statistically.
+Mirrors :func:`_mdlp_validated_split.mdlp_bin_edges_oos_validated` on every permuted target: the (x, y) pairs are de-duplicated first (the production
+``_dedupe_xy`` rule, which depends on y and therefore on the permutation), a random train/holdout split is drawn, the cut points are searched on the train part
+and accepted only when they hold on the holdout part, and the codes the cuts induce are scored against the permuted target with the Miller-Madow correction. The
+holdout split is drawn with numba's own generator, seeded per (permutation, column). It is a uniformly random split whose law depends only on the row count, so
+the null distribution is the same procedure as production; it is NOT bit-identical to numpy's ``default_rng`` split, and is validated statistically.
 """
 
 from __future__ import annotations
@@ -82,7 +81,8 @@ def oos_mdlp_cuts_njit(
 def _oos_column_codes(xj, yr_p, nan_rows, has_nan_col, n_classes_total, min_split, max_depth, tol, val_min, holdout_frac, q_fb, q_rf, eval_rows, xs, order_row):
     """Fill ``xs`` with the codes, at the evaluation rows, of the continuous column ``xj`` binned on the permuted raw labels ``yr_p``; returns the number of codes.
 
-    ``xj`` holds the column with its missing values filled by the median (the cut search reads the filled column); the rows of ``nan_rows`` take one more code after the last bin."""
+    ``xj`` holds the column with its missing values filled by the median (the cut search reads the filled column); the rows of ``nan_rows`` take one more code after the last bin.
+    """
     cuts = oos_mdlp_cuts_presorted_njit(xj, yr_p, order_row, n_classes_total, min_split, max_depth, tol, val_min, holdout_frac)
     return _codes_from_column_cuts(xj, cuts, nan_rows, has_nan_col, q_fb, q_rf, eval_rows, xs)
 
@@ -128,7 +128,8 @@ def honest_validated_null_columns(
     of shape ``(perms.shape[0], k)``, the same contract as :func:`_mdlp_honest_njit.honest_null_columns`.
 
     ``raw_cont`` holds each continuous column with its missing values already filled by the column median (the cut search reads the filled column, as the production
-    categorisation does); ``nan_cont[r, slot]`` marks the rows that were missing, which take one more code after the last bin instead of their filled value's bin."""
+    categorisation does); ``nan_cont[r, slot]`` marks the rows that were missing, which take one more code after the last bin instead of their filled value's bin.
+    """
     n_perm_rows = perms.shape[0]
     n = perms.shape[1]
     k = is_cont.shape[0]

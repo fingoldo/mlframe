@@ -1,9 +1,7 @@
 """Pluggable metrics registry for target-type-aware reporting.
 
-Replaces hardcoded metric calls in ``report_probabilistic_model_perf`` with
-a registry indexed by ``TargetTypes``. Built-in registrations for
-multilabel (``hamming_loss``, ``subset_accuracy``, ``jaccard_score_multilabel``)
-land at import time.
+Replaces hardcoded metric calls in ``report_probabilistic_model_perf`` with a registry indexed by ``TargetTypes``. Built-in registrations for multilabel
+(``hamming_loss``, ``subset_accuracy``, ``jaccard_score_multilabel``) land at import time.
 
 Extensibility
 -------------
@@ -22,8 +20,7 @@ External callers can register domain-specific metrics without touching
         my_custom_multilabel_metric,
     )
 
-``register_metric`` idempotent — re-registering a name overwrites the
-previous impl (useful for A/B comparison or test stubs).
+``register_metric`` idempotent — re-registering a name overwrites the previous impl (useful for A/B comparison or test stubs).
 
 The metric callable receives ``(y_true, probs_NK, preds_NK)`` where:
 - y_true   : 1-D labels (binary/multiclass) OR 2-D indicator (multilabel)
@@ -49,8 +46,7 @@ class MetricSpec:
 
     Fields:
     - fn: the metric callable ``(y_true, probs_NK, preds_NK) -> value``.
-    - higher_is_better: True when larger values mean better performance
-      (e.g. accuracy, AUC), False for losses (e.g. log_loss, hamming).
+    - higher_is_better: True when larger values mean better performance (e.g. accuracy, AUC), False for losses (e.g. log_loss, hamming).
     - description: optional human-readable blurb surfaced in introspection.
     """
     fn: Callable
@@ -74,10 +70,8 @@ def register_metric(
 ) -> None:
     """Register a metric function for a target type.
 
-    The optional ``higher_is_better`` flag lets downstream callers (lift-pct,
-    strongest-pick, leaderboards) interpret the metric direction without
-    hard-coding string lookups against the metric name. The ``description``
-    surfaces in :func:`list_registered_specs` for help-text rendering.
+    The optional ``higher_is_better`` flag lets downstream callers (lift-pct, strongest-pick, leaderboards) interpret the metric direction without hard-coding
+    string lookups against the metric name. The ``description`` surfaces in :func:`list_registered_specs` for help-text rendering.
 
     Idempotent: re-registering the same name overwrites.
     """
@@ -99,12 +93,9 @@ def unregister_metric(target_type: TargetTypes, name: str) -> None:
 def iter_extra_metrics(target_type: TargetTypes, y_true: np.ndarray, probs_NK: Optional[np.ndarray], preds_NK: np.ndarray) -> Iterator[tuple[str, Any]]:
     """Yield (name, value) for every registered metric on this target type.
 
-    Narrow exception catch: only the documented failure modes for sklearn
-    metric callables propagate as recoverable (ValueError on degenerate
-    inputs, ZeroDivisionError on empty groups, TypeError on shape
-    mismatches). Anything else (KeyboardInterrupt, MemoryError, programming
-    bugs in caller-supplied metrics) bubbles up so a real bug is not
-    masquerading as "metric not applicable".
+    Narrow exception catch: only the documented failure modes for sklearn metric callables propagate as recoverable (ValueError on degenerate inputs,
+    ZeroDivisionError on empty groups, TypeError on shape mismatches). Anything else (KeyboardInterrupt, MemoryError, programming bugs in caller-supplied metrics)
+    bubbles up so a real bug is not masquerading as "metric not applicable".
     """
     import logging
 
@@ -119,14 +110,10 @@ def iter_extra_metrics(target_type: TargetTypes, y_true: np.ndarray, probs_NK: O
             value = spec.fn(y_true, probs_NK, preds_NK)
             yield name, value
         except (ValueError, ZeroDivisionError, TypeError, FloatingPointError) as e:  # noqa: PERF203 -- per-iteration fault isolation is intentional, not a hoisting candidate
-            # WARNING not DEBUG -- silently omitting a metric from the report is a
-            # substantive event the operator needs to see. Pre-fix the operator saw
-            # the report missing the metric row entirely and concluded the metric
-            # was never configured (or the model was fine), not "the metric crashed
-            # on degenerate data". Common upstream causes: roc_auc on a single-class
-            # slice (val/test became class-degenerate due to outlier_detection +
-            # tight aging window), pinball on shape mismatch (quantile preds vs
-            # scalar y_true).
+            # WARNING not DEBUG -- silently omitting a metric from the report is a substantive event the operator needs to see. Pre-fix the operator saw the report missing
+            # the metric row entirely and concluded the metric was never configured (or the model was fine), not "the metric crashed on degenerate data". Common upstream
+            # causes: roc_auc on a single-class slice (val/test became class-degenerate due to outlier_detection + tight aging window), pinball on shape mismatch (quantile
+            # preds vs scalar y_true).
             try:
                 _n = len(y_true) if y_true is not None else 0
             except TypeError:
@@ -161,21 +148,15 @@ def get_metric_direction(
     return None if spec is None else spec.higher_is_better
 
 
-# Built-in known directions for common metric NAMES (independent of target
-# type). 6 production sites previously rolled their own
-# ad-hoc substring / whitelist tables that DISAGREED with each other
-# (e.g. dummy_baselines.py:606 included AUC; dummy_baselines.py:1807
-# excluded it). This single table replaces all of them.
+# Built-in known directions for common metric NAMES (independent of target type). 6 production sites previously rolled their own ad-hoc substring / whitelist
+# tables that DISAGREED with each other (e.g. dummy_baselines.py:606 included AUC; dummy_baselines.py:1807 excluded it). This single table replaces all of them.
 #
-# The lookup is case-insensitive and strips common prefixes (val_, test_,
-# oof_, train_) and `@k` rank-cutoff suffixes (NDCG@10 -> NDCG).
+# The lookup is case-insensitive and strips common prefixes (val_, test_, oof_, train_) and `@k` rank-cutoff suffixes (NDCG@10 -> NDCG).
 #
 # Higher-is-better metrics: rank quality, classification quality, R^2.
-# Lower-is-better metrics: regression losses, calibration losses,
-# probabilistic losses.
+# Lower-is-better metrics: regression losses, calibration losses, probabilistic losses.
 #
-# Names should be stored canonicalised (lowercase, prefix-stripped, @k-stripped)
-# in the table; lookup canonicalises the query the same way.
+# Names should be stored canonicalised (lowercase, prefix-stripped, @k-stripped) in the table; lookup canonicalises the query the same way.
 _KNOWN_METRIC_DIRECTIONS_HIGHER: frozenset[str] = frozenset({
     # Ranking-quality metrics
     "ndcg", "map", "mrr", "ap", "average_precision", "precision_at_k",
@@ -195,9 +176,8 @@ _KNOWN_METRIC_DIRECTIONS_HIGHER: frozenset[str] = frozenset({
     "gini",
     # Binary higher-is-better extras.
     # Bare "ks" means the DISCRIMINATION statistic here (max |TPR - FPR|, higher is better): that is what the suite
-    # emits under "KS" in class metrics and iteration metrics. A distribution-DRIFT KS distance is lower-is-better and
-    # must be named explicitly ("ks_distribution_distance", below) - a drift monitor that logs it as bare "ks" will be
-    # ranked the wrong way round.
+    # emits under "KS" in class metrics and iteration metrics. A distribution-DRIFT KS distance is lower-is-better and must be named explicitly
+    # ("ks_distribution_distance", below) - a drift monitor that logs it as bare "ks" will be ranked the wrong way round.
     "g_mean", "ks", "ks_statistic", "bss", "brier_skill_score",
     # Report fields where more is better: share of bins the reliability curve covers, and the Brier RESOLUTION term.
     "calibration_coverage", "brier_resolution",
@@ -231,12 +211,9 @@ _KNOWN_METRIC_DIRECTIONS_LOWER: frozenset[str] = frozenset({
     "brier_loss", "ll", "calibration_mae", "calibration_std", "brier_reliability", "maxerror",
     # Exponential proper scoring rule (per-object minimizer is the true probability).
     "exploss",
-    # Multi-class / multi-label aggregation variants of the probabilistic
-    # losses. _dummy_metrics_pick_plot.py emits ``log_loss_macro`` /
-    # ``log_loss_micro`` per split; without these the canonical lookup
-    # returns None and _pick_strongest warns then silently defaults to
-    # minimize. Direction is the same as the un-aggregated parent (mean
-    # of per-class losses is still a loss).
+    # Multi-class / multi-label aggregation variants of the probabilistic losses. _dummy_metrics_pick_plot.py emits ``log_loss_macro`` / ``log_loss_micro`` per split;
+    # without these the canonical lookup returns None and _pick_strongest warns then silently defaults to minimize. Direction is the same as the un-aggregated parent
+    # (mean of per-class losses is still a loss).
     "log_loss_macro", "log_loss_micro", "log_loss_weighted",
     "logloss_macro", "logloss_micro", "logloss_weighted",
     "brier_macro", "brier_micro", "brier_weighted",
@@ -257,15 +234,12 @@ _KNOWN_METRIC_DIRECTIONS_LOWER: frozenset[str] = frozenset({
     # Multilabel losses
     "hamming_loss", "hamming", "coverage_error", "ranking_loss",
     "label_ranking_loss", "one_error",
-    # Multilabel ranking-quality also: lrap is higher_is_better
-    # (added separately below).
-    # Confusion-derived rates where higher is worse
+    # Multilabel ranking-quality also: lrap is higher_is_better (added separately below). Confusion-derived rates where higher is worse
     "fpr", "fnr",
     # Quantile losses
     "pinball", "pinball_loss", "quantile_loss",
-    # Native booster eval-metric aliases (LightGBM / XGBoost / CatBoost). All are lower-is-better losses; they
-    # arrive verbatim from ``evals_log`` / ``env.evaluation_result_list`` so the monotonic-decline + worsening
-    # detectors must resolve their direction or they self-disable on an otherwise-known metric.
+    # Native booster eval-metric aliases (LightGBM / XGBoost / CatBoost). All are lower-is-better losses; they arrive verbatim from ``evals_log`` /
+    # ``env.evaluation_result_list`` so the monotonic-decline + worsening detectors must resolve their direction or they self-disable on an otherwise-known metric.
     "l2", "l1", "binary_logloss", "multi_logloss", "binary_error", "multi_error", "error",
     "fair", "tweedie", "gamma", "poisson",
     # Robust / distributional regression losses as the boosters name them in their eval logs: LightGBM ``huber`` / ``quantile`` /
@@ -279,15 +253,13 @@ _KNOWN_METRIC_DIRECTIONS_LOWER: frozenset[str] = frozenset({
     "multiclass", "multiclassonevsall", "multilogloss", "multicrossentropy",
 })
 
-# Carry-out: LRAP is higher-is-better; ensure it lands in HIGHER bucket
-# even though it's a multilabel-ranking metric (not in the
-# classification-quality cluster above).
+# Carry-out: LRAP is higher-is-better; ensure it lands in HIGHER bucket even though it's a multilabel-ranking metric (not in the classification-quality cluster
+# above).
 _KNOWN_METRIC_DIRECTIONS_HIGHER = frozenset(_KNOWN_METRIC_DIRECTIONS_HIGHER | {"lrap", "label_ranking_average_precision"})
 
 
 def _canonicalise_metric_name(name: str) -> str:
-    """Strip common prefixes (val_/test_/oof_/train_), @k rank-cutoff
-    suffixes and ``:param=value`` suffixes; lowercase. Used by ``metric_name_higher_is_better``."""
+    """Strip common prefixes (val_/test_/oof_/train_), @k rank-cutoff suffixes and ``:param=value`` suffixes; lowercase. Used by ``metric_name_higher_is_better``."""
     if not isinstance(name, str):
         return ""
     s = name.strip().lower()
@@ -311,19 +283,12 @@ def metric_name_higher_is_better(name: str) -> Optional[bool]:
         name: Metric name, possibly with a split prefix or ``@k`` suffix (e.g. ``"val_NDCG@10"``); canonicalised before lookup.
 
     Returns:
-        True if the metric is in the known higher-is-better set.
-        False if the metric is in the known lower-is-better set.
-        None if the name is genuinely unknown (caller must decide whether
-        to raise / default / warn). Returning None rather than a default
-        prevents the ``endswith("e") -> 'min'`` anti-pattern that wave 20
-        identified as the root cause of training the WORST iteration on
-        custom metric names.
+        True if the metric is in the known higher-is-better set. False if the metric is in the known lower-is-better set. None if the name is genuinely unknown (caller
+        must decide whether to raise / default / warn). Returning None rather than a default prevents the ``endswith("e") -> 'min'`` anti-pattern that wave 20
+        identified as the root cause of training the WORST iteration on custom metric names.
 
-    Replaces 6 ad-hoc substring/whitelist tables in
-    dummy_baselines.py / _callbacks.py / _phase_composite_post.py that
-    disagreed with each other and missed common classification metrics
-    (F1, accuracy, R2, precision, recall, AP) AND common regression
-    losses (MAPE, MSE, ICE, brier, KL, perplexity).
+    Replaces 6 ad-hoc substring/whitelist tables in dummy_baselines.py / _callbacks.py / _phase_composite_post.py that disagreed with each other and missed common
+    classification metrics (F1, accuracy, R2, precision, recall, AP) AND common regression losses (MAPE, MSE, ICE, brier, KL, perplexity).
 
     Example:
         >>> metric_name_higher_is_better("val_AUC")
@@ -341,18 +306,15 @@ def metric_name_higher_is_better(name: str) -> Optional[bool]:
         return True
     if s in _KNOWN_METRIC_DIRECTIONS_LOWER:
         return False
-    # Fallback: scan the per-target registry for ANY match. A metric
-    # registered for one target type usually has the same direction for
-    # all (a single metric callable doesn't change meaning across target
-    # types). Return None if no match anywhere.
+    # Fallback: scan the per-target registry for ANY match. A metric registered for one target type usually has the same direction for all (a single metric callable
+    # doesn't change meaning across target types). Return None if no match anywhere.
     with _REGISTRY_LOCK:
         _all_specs = [dict(v) for v in _REGISTRY.values()]
     for _tt_specs in _all_specs:
         spec = _tt_specs.get(name)
         if spec is not None:
             return spec.higher_is_better
-        # Also try canonicalised registry key in case the registry stored
-        # the un-prefixed name.
+        # Also try canonicalised registry key in case the registry stored the un-prefixed name.
         spec = _tt_specs.get(s)
         if spec is not None:
             return spec.higher_is_better
@@ -405,11 +367,9 @@ _register_builtin_multilabel()
 def _register_builtin_classification():
     """Scalar ordinal-agreement + proper-scoring metrics for single-label targets.
 
-    QWK / weighted_kappa need INTEGER predicted labels. The reporter passes the hard predictions
-    (preds_NK, equivalent to an argmax of the probabilities for these target types) alongside the
-    probability matrix, so both y_true and preds are joint-encoded to contiguous ``0..C-1`` ordinal
-    codes here (searchsorted over the sorted label union preserves numeric label order). exploss is
-    a binary proper scoring rule reading the positive-class probability column, so it is registered
+    QWK / weighted_kappa need INTEGER predicted labels. The reporter passes the hard predictions (preds_NK, equivalent to an argmax of the probabilities for these
+    target types) alongside the probability matrix, so both y_true and preds are joint-encoded to contiguous ``0..C-1`` ordinal codes here (searchsorted over the
+    sorted label union preserves numeric label order). exploss is a binary proper scoring rule reading the positive-class probability column, so it is registered
     for BINARY only; there is no canonical single-vector multiclass form.
     """
     import numpy as _np
@@ -422,10 +382,9 @@ def _register_builtin_classification():
     def _encode_ordinal(y_true, preds):
         """Joint-encode true and predicted labels to contiguous ``0..C-1`` ordinal codes.
 
-        Both arrays are ravelled, then the union of their unique values is sorted and used as the
-        code table via ``searchsorted`` so that both y_true and preds land on the SAME code scale
-        (required for kappa's weight matrix, which is indexed by absolute code distance). Numeric
-        label order is preserved since the union is sorted before assigning codes.
+        Both arrays are ravelled, then the union of their unique values is sorted and used as the code table via ``searchsorted`` so that both y_true and preds land on
+        the SAME code scale (required for kappa's weight matrix, which is indexed by absolute code distance). Numeric label order is preserved since the union is sorted
+        before assigning codes.
         """
         yt = _np.asarray(y_true).ravel()
         yp = _np.asarray(preds).ravel()
@@ -451,23 +410,20 @@ def _register_builtin_classification():
         yt = _np.asarray(y_true).ravel()
         uniq = _np.unique(yt)
         if uniq.shape[0] == 0:
-            # Empty y_true -- uniq[-1] would raise IndexError; no positive class can be defined, so the
-            # exploss metric can't be computed. Signal via ValueError (already in iter_extra_metrics's
-            # broad-except tuple) instead of letting a raw IndexError escape and crash the whole metrics pass.
+            # Empty y_true -- uniq[-1] would raise IndexError; no positive class can be defined, so the exploss metric can't be computed. Signal via ValueError (already in
+            # iter_extra_metrics's broad-except tuple) instead of letting a raw IndexError escape and crash the whole metrics pass.
             raise ValueError("exploss: y_true is empty, cannot determine a positive class")
-        # Positive class = sklearn column-1 convention (second sorted label); probs[:, 1] aligns with it.
-        # One class in y_true: the positive class is still column 1 of probs, so label 1 (not the lone label, which could be 0)
-        # keeps the binarisation aligned with it (audit 28-F3).
+        # Positive class = sklearn column-1 convention (second sorted label); probs[:, 1] aligns with it. One class in y_true: the positive class is still column 1 of
+        # probs, so label 1 (not the lone label, which could be 0) keeps the binarisation aligned with it (audit 28-F3).
         pos_label = uniq[1] if uniq.shape[0] > 1 else 1
         y_bin = (yt == pos_label).astype(_np.int64)
         return _exploss_fn(y_bin, pos)
 
-    # Weighted kappa is an ORDINAL-agreement metric and needs at least three classes for the weighting to mean
-    # anything: with two classes the only off-diagonal distance is 1, so quadratic and linear weighting collapse
-    # onto each other and onto plain Cohen's kappa. A production run duly printed
-    # ``quadratic_weighted_kappa=0.37`` and ``weighted_kappa=0.37`` for a binary target -- the same number twice,
-    # under two names implying an ordinal reading the target does not have. Neither is registered for binary: the
-    # unweighted statistic they both collapse to is already reported as ``Cohen_kappa`` in the per-class block.
+    # Weighted kappa is an ORDINAL-agreement metric and needs at least three classes for the weighting to mean anything: with two classes the only off-diagonal
+    # distance is 1, so quadratic and linear weighting collapse onto each other and onto plain Cohen's kappa. A production run duly printed
+    # ``quadratic_weighted_kappa=0.37`` and ``weighted_kappa=0.37`` for a binary target -- the same number twice, under two names implying an ordinal reading the
+    # target does not have. Neither is registered for binary: the unweighted statistic they both collapse to is already reported as ``Cohen_kappa`` in the per-class
+    # block.
     register_metric(
         TargetTypes.MULTICLASS_CLASSIFICATION, "quadratic_weighted_kappa", _qwk, higher_is_better=True,
         description="Quadratic-weighted Cohen kappa on ordinal integer labels (hard preds); higher is better.",
@@ -591,11 +547,9 @@ _register_builtin_multilabel_extras()
 
 
 def _register_builtin_multi_target_regression():
-    """F-34 (2026-05-31): per-target + aggregated metrics for
-    MULTI_TARGET_REGRESSION (y_true and preds both shape (N, K)).
+    """F-34 (2026-05-31): per-target + aggregated metrics for MULTI_TARGET_REGRESSION (y_true and preds both shape (N, K)).
 
-    macro = mean across K target columns (equal weight per target).
-    micro = pooled across (N * K) samples (uniform across elements;
+    macro = mean across K target columns (equal weight per target). micro = pooled across (N * K) samples (uniform across elements;
             scale-sensitive when target columns have different scales).
     max / min = worst-case per-target value (caller wants to know the
                 weakest target rather than the average).
@@ -608,14 +562,10 @@ def _register_builtin_multi_target_regression():
     )
 
     def _coerce_nk(y_true, preds):
-        """Coerce both args to 2-D (N, K). Tolerant of (N,) -> (N, 1), and of a
-        flattened (N*K,) preds vector -> (N, K) when its element count matches a
-        2-D ``y_true``. Multi-target predictions sometimes reach the reporter
-        C-order-raveled to (N*K,); pre-fix this hit the ``pr.reshape(-1, 1)``
-        fallback -> (N*K, 1), so sklearn saw inconsistent samples [N, N*K] and
-        every MTR metric (rmse_macro / mae_macro / r2_macro / ...) was omitted from
-        the report. reshape(yt.shape) is the exact inverse of the C-order ravel, so
-        the per-row K-vectors are recovered (verified bit-exact vs the (N, K) path)."""
+        """Coerce both args to 2-D (N, K). Tolerant of (N,) -> (N, 1), and of a flattened (N*K,) preds vector -> (N, K) when its element count matches a 2-D ``y_true``.
+        Multi-target predictions sometimes reach the reporter C-order-raveled to (N*K,); pre-fix this hit the ``pr.reshape(-1, 1)`` fallback -> (N*K, 1), so sklearn saw
+        inconsistent samples [N, N*K] and every MTR metric (rmse_macro / mae_macro / r2_macro / ...) was omitted from the report. reshape(yt.shape) is the exact inverse
+        of the C-order ravel, so the per-row K-vectors are recovered (verified bit-exact vs the (N, K) path)."""
         yt = _np.asarray(y_true)
         pr = _np.asarray(preds)
         if yt.ndim == 1:

@@ -1,8 +1,7 @@
 """Stratified MI-screen sampling must spend its whole row budget on tie-heavy targets.
 
-A mostly-zero heavy-tail target (hourly rates of fixed-price jobs) collapses the quantile cuts into a couple of strata. A
-fixed ``sample_n // n_strata`` share per stratum then screened 6666 rows out of a 100_000 budget, which made the per-pair
-MI and the permutation-null filter noisy enough to drop most features.
+A mostly-zero heavy-tail target (hourly rates of fixed-price jobs) collapses the quantile cuts into a couple of strata. A fixed ``sample_n // n_strata`` share
+per stratum then screened 6666 rows out of a 100_000 budget, which made the per-pair MI and the permutation-null filter noisy enough to drop most features.
 """
 
 from __future__ import annotations

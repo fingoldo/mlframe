@@ -1,6 +1,4 @@
-"""Tests for ``mlframe.metrics.rank_correlation``: batched-Spearman
-correctness vs scipy.stats.spearmanr, NaN handling, ties, and
-numpy-vs-numba equivalence."""
+"""Tests for ``mlframe.metrics.rank_correlation``: batched-Spearman correctness vs scipy.stats.spearmanr, NaN handling, ties, and numpy-vs-numba equivalence."""
 
 from __future__ import annotations
 
@@ -66,8 +64,7 @@ class TestSpearmanrBatchedNumpy:
         assert (got < -0.95).all(), got
 
     def test_ties_handled_via_average_rank(self) -> None:
-        """Average-rank ties: ``spearmanr_batched`` must match scipy
-        exactly on data with ties."""
+        """Average-rank ties: ``spearmanr_batched`` must match scipy exactly on data with ties."""
         from mlframe.metrics.rank_correlation import spearmanr_batched
 
         X = np.array(
@@ -177,8 +174,7 @@ class TestSpearmanrBatchedNumba:
 class TestDispatcher:
     """Groups tests for: TestDispatcher."""
     def test_small_n_uses_numpy(self) -> None:
-        """Below the threshold dispatch returns the numpy path -- check
-        by running on tiny input and comparing to numpy."""
+        """Below the threshold dispatch returns the numpy path -- check by running on tiny input and comparing to numpy."""
         from mlframe.metrics.rank_correlation import (
             spearmanr_batched,
             spearmanr_batched_dispatch,
@@ -273,9 +269,8 @@ class TestSpearmanScalarKernel:
         assert 0.9 < rho <= 1.0
 
     def test_scalar_njit_nan_precheck_correctness(self) -> None:
-        """METRICS-6 (correctness half): NaN in EITHER x or y must still propagate to NaN in the
-        result now that the leading pre-check loop's early `return` (unparallelizable inside `prange`)
-        was replaced by a `+=` reduction count."""
+        """METRICS-6 (correctness half): NaN in EITHER x or y must still propagate to NaN in the result now that the leading pre-check loop's early `return`
+        (unparallelizable inside `prange`) was replaced by a `+=` reduction count."""
         pytest.importorskip("numba")
         import mlframe.metrics.rank_correlation as rc
 
@@ -293,12 +288,10 @@ class TestSpearmanScalarKernel:
         assert np.isfinite(rc._spearmanr_scalar_njit(x, y))
 
     def test_scalar_njit_nan_precheck_actually_parallelizes(self) -> None:
-        """METRICS-6 (performance half): the leading NaN pre-check loop must not trigger Numba's
-        serial-fallback NumbaPerformanceWarning ('more than one entry to or exit from the loop') --
-        an early `return` inside `prange` is unparallelizable and DOES trigger this warning (verified
-        against the pre-fix code). Run in a fresh subprocess so Numba's JIT diagnostics fire on first
-        compile, not silently skipped because an earlier test in this same process already compiled
-        (and warned about) this exact signature.
+        """METRICS-6 (performance half): the leading NaN pre-check loop must not trigger Numba's serial-fallback NumbaPerformanceWarning ('more than one entry to or exit
+        from the loop') -- an early `return` inside `prange` is unparallelizable and DOES trigger this warning (verified against the pre-fix code). Run in a fresh
+        subprocess so Numba's JIT diagnostics fire on first compile, not silently skipped because an earlier test in this same process already compiled (and warned
+        about) this exact signature.
         """
         import os
         import pathlib
@@ -325,10 +318,9 @@ class TestSpearmanScalarKernel:
             print("OK")
             """
         )
-        # A subprocess does not inherit the parent's sys.path, so `python -c` imports whatever mlframe is
-        # installed rather than the one under test. In a git worktree those are different trees and the
-        # import fails outright; worse, where an installed copy does exist the test would silently assert
-        # against code the suite is not testing. Hand it the exact tree this process imported.
+        # A subprocess does not inherit the parent's sys.path, so `python -c` imports whatever mlframe is installed rather than the one under test. In a git worktree
+        # those are different trees and the import fails outright; worse, where an installed copy does exist the test would silently assert against code the suite is not
+        # testing. Hand it the exact tree this process imported.
         import mlframe
 
         src_root = str(pathlib.Path(mlframe.__file__).resolve().parents[1])

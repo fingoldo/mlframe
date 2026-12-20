@@ -1,23 +1,18 @@
-"""Regression test for the per-operand single-corr memoization in ``score_prospective_pairs``
-(``_step_pairs_rank.py``, 2026-07-11 perf fix).
+"""Regression test for the per-operand single-corr memoization in ``score_prospective_pairs`` (``_step_pairs_rank.py``, 2026-07-11 perf fix).
 
-``pair_is_tail_concentrated_rankaware`` runs once per candidate PAIR (~85k calls in a wide 100k-row
-production FE fit) against a target fixed for the whole call. Internally it calls
-``usability_form_corrs``, which computes a SINGLE-operand baseline (``_cs``) as the max of 4
+``pair_is_tail_concentrated_rankaware`` runs once per candidate PAIR (~85k calls in a wide 100k-row production FE fit) against a target fixed for the whole
+call. Internally it calls ``usability_form_corrs``, which computes a SINGLE-operand baseline (``_cs``) as the max of 4
 correlations: each operand's raw value and its square against y. Two of those four (one operand's own
-forms) are IDENTICAL every time that operand recurs in a different pair -- the same redundancy pattern
-``_cached_operand`` (a prior fix in this same file) already closed for the raw operand EXTRACTION, just
-one layer further down the pipeline, for the CORRELATION result.
+forms) are IDENTICAL every time that operand recurs in a different pair -- the same redundancy pattern ``_cached_operand`` (a prior fix in this same file)
+already closed for the raw operand EXTRACTION, just one layer further down the pipeline, for the CORRELATION result.
 
 ``_single_operand_usability_corr(y, x)`` exposes that single-operand half separately (mathematically:
-``max(single_corr(x0), single_corr(x1)) == _cs``, exact for float comparisons -- no accumulation), so a
-per-operand-index cache can compute it ONCE and reuse it across every pair that references that operand,
-then pass the pair `(cached(x0), cached(x1))` to ``usability_form_corrs``/``pair_is_tail_concentrated_rankaware``
-via their new ``precomputed_single_corr`` parameter.
+``max(single_corr(x0), single_corr(x1)) == _cs``, exact for float comparisons -- no accumulation), so a per-operand-index cache can compute it ONCE and reuse it
+across every pair that references that operand, then pass the pair `(cached(x0), cached(x1))` to
+``usability_form_corrs``/``pair_is_tail_concentrated_rankaware`` via their new ``precomputed_single_corr`` parameter.
 
-This test pins the memoization pattern directly (mirroring ``_cached_operand``'s own test file) rather
-than invoking ``score_prospective_pairs`` itself: identical values, fewer underlying calls, and the
-combined-with-precomputed-value call is bit-identical to the uncached one."""
+This test pins the memoization pattern directly (mirroring ``_cached_operand``'s own test file) rather than invoking ``score_prospective_pairs`` itself:
+identical values, fewer underlying calls, and the combined-with-precomputed-value call is bit-identical to the uncached one."""
 
 from __future__ import annotations
 
@@ -87,9 +82,8 @@ def test_cached_single_corr_avoids_redundant_computation():
 
 
 def test_cached_values_feed_bit_identical_downstream_results():
-    """End-to-end: usability_form_corrs and pair_is_tail_concentrated_rankaware, fed the CACHED per-operand
-    values via precomputed_single_corr, must produce exactly what the uncached internal computation does --
-    the caching wiring must be transparent to the actual selection decision."""
+    """End-to-end: usability_form_corrs and pair_is_tail_concentrated_rankaware, fed the CACHED per-operand values via precomputed_single_corr, must produce exactly
+    what the uncached internal computation does -- the caching wiring must be transparent to the actual selection decision."""
     rng = np.random.default_rng(12)
     n = 2000
     y = rng.standard_normal(n)

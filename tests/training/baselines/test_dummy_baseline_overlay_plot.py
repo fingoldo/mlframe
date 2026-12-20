@@ -1,10 +1,7 @@
 """Tests for the pre-training dummy-baseline overlay plot.
 
-User-facing rationale: shows the no-model floor BEFORE any
-``process_model()`` fires, so the operator can eyeball
-predictions-vs-actual + residual distribution for the strongest
-trivial baseline (e.g. ``mean`` for regression, ``majority`` for
-binary classification). Default ON, gated on
+User-facing rationale: shows the no-model floor BEFORE any ``process_model()`` fires, so the operator can eyeball predictions-vs-actual + residual distribution
+for the strongest trivial baseline (e.g. ``mean`` for regression, ``majority`` for binary classification). Default ON, gated on
 ``DummyBaselinesConfig.plot_strongest``.
 """
 
@@ -39,9 +36,7 @@ def _make_regression_data(n_train: int = 500, n_val: int = 200, n_test: int = 20
 
 
 class TestStrongestPredsRetained:
-    """``compute_dummy_baselines`` should expose val/test predictions
-    for the strongest baseline via ``extras`` so the overlay plotter
-    can read them."""
+    """``compute_dummy_baselines`` should expose val/test predictions for the strongest baseline via ``extras`` so the overlay plotter can read them."""
 
     def test_strongest_preds_present_in_extras(self) -> None:
         """Strongest preds present in extras."""
@@ -66,10 +61,8 @@ class TestStrongestPredsRetained:
         assert len(st) == len(test_y)
 
     def test_to_dict_scrubs_prediction_arrays(self) -> None:
-        """``to_dict`` (for metadata.pkl serialization) MUST strip the
-        raw prediction arrays -- they're consumed synchronously by
-        the overlay plotter at suite time and would bloat the saved
-        metadata."""
+        """``to_dict`` (for metadata.pkl serialization) MUST strip the raw prediction arrays -- they're consumed synchronously by the overlay plotter at suite time and
+        would bloat the saved metadata."""
         train_X, val_X, test_X, train_y, val_y, test_y = _make_regression_data()
         report = compute_dummy_baselines(
             target_type="regression",
@@ -88,8 +81,7 @@ class TestStrongestPredsRetained:
 
 
 class TestOverlayPlotRegression:
-    """End-to-end: compute baselines for a regression target, render
-    the overlay, assert the figure is well-formed."""
+    """End-to-end: compute baselines for a regression target, render the overlay, assert the figure is well-formed."""
 
     def test_regression_overlay_renders(self, tmp_path) -> None:
         """Regression overlay renders."""
@@ -129,8 +121,7 @@ class TestOverlayPlotRegression:
         assert "residual" in resid_xlabel
 
     def test_overlay_short_circuits_when_no_strongest(self, tmp_path) -> None:
-        """When the report has no strongest baseline (degenerate input),
-        the plotter returns None and doesn't crash."""
+        """When the report has no strongest baseline (degenerate input), the plotter returns None and doesn't crash."""
         empty_report = BaselineReport(
             target_type="regression",
             target_name="y",
@@ -168,30 +159,24 @@ class TestConfigPlotStrongestDefaultOn:
 
 
 class TestDummyGoesThroughReportModelPerf:
-    """2026-05-11 (round 2): user wants the strongest dummy baseline
-    reported through the SAME ``report_model_perf`` machinery as
-    every real model (cb/xgb/lgb/linear). Same text format, same
-    chart (regression scatter + residual hist; classification
-    calibration + prob-hist), same residual_audit. Verified by
-    asserting that the in-suite shim path calls ``report_model_perf``
-    with the right kwargs.
+    """2026-05-11 (round 2): user wants the strongest dummy baseline reported through the SAME ``report_model_perf`` machinery as every real model (cb/xgb/lgb/linear).
+    Same text format, same chart (regression scatter + residual hist; classification calibration + prob-hist), same residual_audit. Verified by asserting that the
+    in-suite shim path calls ``report_model_perf`` with the right kwargs.
     """
 
     def test_unit_report_model_perf_accepts_dummy_preds(
         self,
         monkeypatch,
     ) -> None:
-        """``report_model_perf`` accepts ``model=None`` + ``preds=...``
-        for regression (the path the suite uses to plug dummy preds
-        in). The function returns the same `(preds, None)` shape."""
+        """``report_model_perf`` accepts ``model=None`` + ``preds=...`` for regression (the path the suite uses to plug dummy preds in). The function returns the same
+        `(preds, None)` shape."""
         from mlframe.training.evaluation import report_model_perf
 
         rng = np.random.default_rng(0)
         n = 500
         y_true = rng.normal(loc=10, scale=2, size=n)
         dummy_preds = np.full(n, y_true.mean())
-        # Use ``show_perf_chart=False`` + ``print_report=False`` so
-        # the test doesn't open matplotlib windows or print to log.
+        # Use ``show_perf_chart=False`` + ``print_report=False`` so the test doesn't open matplotlib windows or print to log.
         # The contract: no crash + returns predictions back.
         preds_out, probs_out = report_model_perf(
             targets=y_true,
@@ -211,10 +196,8 @@ class TestDummyGoesThroughReportModelPerf:
         assert len(preds_out) == n
 
     def test_unit_dummy_classification_routes_via_probs(self) -> None:
-        """Classification dummy: 2-D probability arrays. The shim
-        must split into ``preds`` (argmax) + ``probs``. We assert
-        the contract via a direct ``report_model_perf`` call mirroring
-        the in-suite logic."""
+        """Classification dummy: 2-D probability arrays. The shim must split into ``preds`` (argmax) + ``probs``. We assert the contract via a direct ``report_model_perf``
+        call mirroring the in-suite logic."""
         from mlframe.training.evaluation import report_model_perf
 
         rng = np.random.default_rng(0)
@@ -248,8 +231,7 @@ class TestDummyGoesThroughReportModelPerf:
 
 
 class TestOverlayHandlesMissingPreds:
-    """If extras have only val (or only test) preds, the plotter
-    falls back gracefully -- doesn't crash, renders what it can."""
+    """If extras have only val (or only test) preds, the plotter falls back gracefully -- doesn't crash, renders what it can."""
 
     def test_only_val_preds(self, tmp_path) -> None:
         """Only val preds."""

@@ -1,11 +1,9 @@
 """biz_value test for ``melt_to_long_gbm_features``'s opt-in ``context_columns`` extension.
 
-The module docstring's "Honest empirical note" documents a specific, reproduced failure mode of the pure
-long format: for a purely additive target (``y = sum(features) + noise``), a single long-format row only
-ever sees ONE feature's value, so the per-row model regresses the FULL target off ~1/d of the signal --
-a severe SNR loss. This test reproduces that exact shape and shows ``context_columns`` (broadcasting the
-row's companion feature values alongside the melted value) recovers most of the lost signal, measured as
-R^2 of the aggregated long_gbm_mean meta-feature against the held-out-style target.
+The module docstring's "Honest empirical note" documents a specific, reproduced failure mode of the pure long format: for a purely additive target (``y =
+sum(features) + noise``), a single long-format row only ever sees ONE feature's value, so the per-row model regresses the FULL target off ~1/d of the signal --
+a severe SNR loss. This test reproduces that exact shape and shows ``context_columns`` (broadcasting the row's companion feature values alongside the melted
+value) recovers most of the lost signal, measured as R^2 of the aggregated long_gbm_mean meta-feature against the held-out-style target.
 """
 
 from __future__ import annotations

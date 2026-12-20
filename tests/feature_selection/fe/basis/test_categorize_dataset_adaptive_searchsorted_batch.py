@@ -1,8 +1,7 @@
-"""Wave 11 (Category 3) M8: ``categorize_dataset``'s adaptive-``binning_scheme`` (MDLP/optimal_joint/...)
-path called ``np.searchsorted`` once per column instead of the padded-edge-matrix batched
-``_searchsorted_2d_right_njit_parallel`` kernel that already existed. Pins the discretised codes at every
-originally-finite position against the pre-fix per-column ``np.searchsorted`` loop (the batching + padding
-approach is verified NOT to disturb the separate NaN-bin re-routing, which is applied on top either way).
+"""Wave 11 (Category 3) M8: ``categorize_dataset``'s adaptive-``binning_scheme`` (MDLP/optimal_joint/...) path called ``np.searchsorted`` once per column instead
+of the padded-edge-matrix batched ``_searchsorted_2d_right_njit_parallel`` kernel that already existed. Pins the discretised codes at every originally-finite
+position against the pre-fix per-column ``np.searchsorted`` loop (the batching + padding approach is verified NOT to disturb the separate NaN-bin re-routing,
+which is applied on top either way).
 """
 
 from __future__ import annotations

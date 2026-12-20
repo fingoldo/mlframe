@@ -36,11 +36,10 @@ def get_best_dummy_score(
 ) -> float:
     """Given estimator type & train and test sets, finds the best respective dummy estimator.
 
-    ``train_sample_weight``/``test_sample_weight`` (optional): when given, threaded into the dummy's
-    own ``.fit()`` (every sklearn ``Dummy*`` strategy accepts ``sample_weight``) and the ``scoring``
-    call respectively, matching the real per-N fold score's own train/test weighting so the N=0
-    anchor stays comparable to the weighted real-N scores it is compared against -- an unweighted
-    dummy baseline vs weighted real scores is an apples-to-oranges comparison under non-uniform weights.
+    ``train_sample_weight``/``test_sample_weight`` (optional): when given, threaded into the dummy's own ``.fit()`` (every sklearn ``Dummy*`` strategy accepts
+    ``sample_weight``) and the ``scoring`` call respectively, matching the real per-N fold score's own train/test weighting so the N=0 anchor stays comparable to
+    the weighted real-N scores it is compared against -- an unweighted dummy baseline vs weighted real scores is an apples-to-oranges comparison under non-uniform
+    weights.
     """
     best_dummy_score = -LARGE_CONST
 

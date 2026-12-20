@@ -1,9 +1,7 @@
 """Numba warmup helpers for ``mlframe.metrics.core``.
 
-Carved from ``core.py`` to keep the parent facade below the LOC budget.
-Public symbols are re-exported from the parent so historical
-``from mlframe.metrics.core import numba_warmup`` imports continue to
-resolve.
+Carved from ``core.py`` to keep the parent facade below the LOC budget. Public symbols are re-exported from the parent so historical ``from mlframe.metrics.core
+import numba_warmup`` imports continue to resolve.
 """
 
 from __future__ import annotations
@@ -23,19 +21,14 @@ logger = logging.getLogger(__name__)
 
 
 def numba_warmup() -> None:
-    """Force-compile the numba kernels invoked by the calibration metric
-    fastpath so the first ``train_mlframe_models_suite`` call doesn't pay
-    the 3-5s cold-JIT tax. Subsequent calls in the same process - and in
-    fact subsequent fresh processes that find the on-disk ``cache=True``
-    artefacts - then start near-instantly.
+    """Force-compile the numba kernels invoked by the calibration metric fastpath so the first ``train_mlframe_models_suite`` call doesn't pay the 3-5s cold-JIT tax.
+    Subsequent calls in the same process - and in fact subsequent fresh processes that find the on-disk ``cache=True`` artefacts - then start near-instantly.
 
-    Long-running services (web apps, scheduled batch jobs, Jupyter
-    kernels) should call this once at process boundary; one-shot scripts
-    can skip it (the cold-JIT cost is shifted, not eliminated).
+    Long-running services (web apps, scheduled batch jobs, Jupyter kernels) should call this once at process boundary; one-shot scripts can skip it (the cold-JIT
+    cost is shifted, not eliminated).
 
-    On a 1M-row regression suite, profiled cold-vs-warm: 4.7s -> 1.3s
-    (the 3.4s delta is exactly the numba-compile work that this helper
-    pulls forward into the warmup window).
+    On a 1M-row regression suite, profiled cold-vs-warm: 4.7s -> 1.3s (the 3.4s delta is exactly the numba-compile work that this helper pulls forward into the
+    warmup window).
     """
     import numpy as _np
     from .core import (
@@ -44,16 +37,14 @@ def numba_warmup() -> None:
         _batch_per_class_ice_kernel,
         _batch_per_class_ice_kernel_serial,
     )
-    # Tiny inputs that exercise the same dtype signatures the real
-    # eval-metric callbacks hit (float64 N x K, int8 indicator).
+    # Tiny inputs that exercise the same dtype signatures the real eval-metric callbacks hit (float64 N x K, int8 indicator).
     _logits1 = _np.array([0.0, 0.5, 1.0], dtype=_np.float32)
     _logits2 = _np.array([[0.0, 0.1, 0.2], [0.3, 0.4, 0.5]], dtype=_np.float32)
     _y_pred_NK = _np.array([[0.1, 0.9], [0.4, 0.6]], dtype=_np.float64)
     _y_true_NK = _np.array([[0, 1], [1, 0]], dtype=_np.int8)
     _desc_idx_NK = _np.ascontiguousarray(_np.argsort(-_y_pred_NK, axis=0).astype(_np.int64))
-    # Each kernel has its own guard (audit 25-F39): the old single try meant one signature mismatch skipped the other five compiles.
-    # Both dispatch targets of _ice_kernel_dispatch need a warm compile -- the serial variant is what small/realistic (N, K) calls
-    # actually hit (see _ICE_KERNEL_PARALLEL_MIN_TOTAL_WORK).
+    # Each kernel has its own guard (audit 25-F39): the old single try meant one signature mismatch skipped the other five compiles. Both dispatch targets of
+    # _ice_kernel_dispatch need a warm compile -- the serial variant is what small/realistic (N, K) calls actually hit (see _ICE_KERNEL_PARALLEL_MIN_TOTAL_WORK).
     warmups = (
         ("_cb_logits_to_probs_binary_seq", lambda: _cb_logits_to_probs_binary_seq(_logits1)),
         ("_cb_logits_to_probs_binary_par", lambda: _cb_logits_to_probs_binary_par(_logits1)),
@@ -117,30 +108,26 @@ def prewarm_numba_cache(include_feature_selection: bool = True, include_heavy_li
 
     Calls all @njit functions with small dummy data to trigger JIT compilation before timing-sensitive operations. Warms up both float32 and float64 paths.
 
-    Re-entrancy guard: this function calls ``training.baselines.dummy._warmup_numba_kernels``
-    (forward), and that function calls back into us (reverse). Without the sentinel the pair mutually recurses
-    past the stack limit before either try/except sees the failure (observed 2026-05-20 on S: full-suite run).
+    Re-entrancy guard: this function calls ``training.baselines.dummy._warmup_numba_kernels`` (forward), and that function calls back into us (reverse). Without the
+    sentinel the pair mutually recurses past the stack limit before either try/except sees the failure (observed 2026-05-20 on S: full-suite run).
 
-    The sentinel is THREAD-LOCAL. Re-entrancy is a property of one call stack, but the flag used to be stamped
-    on the function object, i.e. shared by every thread in the process -- so while one thread was inside the
-    warm-up, a call on any OTHER thread returned immediately and silently did nothing. That caller then paid a
-    slow first fit and read a profile with the compile time smeared through it, which is precisely the failure
-    this warm-up exists to prevent, and there was no log line to say the warm-up had been skipped.
+    The sentinel is THREAD-LOCAL. Re-entrancy is a property of one call stack, but the flag used to be stamped on the function object, i.e. shared by every thread
+    in the process -- so while one thread was inside the warm-up, a call on any OTHER thread returned immediately and silently did nothing. That caller then paid a
+    slow first fit and read a profile with the compile time smeared through it, which is precisely the failure this warm-up exists to prevent, and there was no log
+    line to say the warm-up had been skipped.
     """
     if getattr(_REENTRANCY, "in_progress", False):
         return
     if _os.environ.get("MLFRAME_SKIP_NUMBA_PREWARM", "").strip().lower() in ("1", "true", "yes"):
-        # Fifteen benchmark scripts set this to keep compile time out of what they measure, and nothing read it: every
-        # one of them silently paid the full warm-up it was trying to skip. Said once, since a skipped warm-up moves the
-        # first fit's timing.
+        # Fifteen benchmark scripts set this to keep compile time out of what they measure, and nothing read it: every one of them silently paid the full warm-up it was
+        # trying to skip. Said once, since a skipped warm-up moves the first fit's timing.
         log_throttle(logger, "numba_prewarm_skipped_by_env", logging.INFO, "MLFRAME_SKIP_NUMBA_PREWARM is set; skipping the numba prewarm.")
         return
     _REENTRANCY.in_progress = True
     try:
-        # The warm-up calls every kernel on a handful of synthetic rows, so a CUDA kernel here is launched with a
-        # grid of 3 blocks and numba dutifully warns about GPU under-utilisation. That is what a warm-up IS; the
-        # warning describes the fixture, not the production launch geometry, and printing it teaches the reader
-        # to ignore a class of warning that matters on real data.
+        # The warm-up calls every kernel on a handful of synthetic rows, so a CUDA kernel here is launched with a grid of 3 blocks and numba dutifully warns about GPU
+        # under-utilisation. That is what a warm-up IS; the warning describes the fixture, not the production launch geometry, and printing it teaches the reader to
+        # ignore a class of warning that matters on real data.
         import warnings as _w
 
         with _w.catch_warnings():
@@ -167,16 +154,13 @@ def _prewarm_numba_cache_body(include_feature_selection: bool = True, include_he
 
     _prewarm_stage_polars_group_by()
 
-    # Numba compiles for each dtype separately. Isolated per-dtype try/except: this loop -- including
-    # the base (non-`_par`) maximum_absolute_percentage_error warmup -- had NO exception protection at
-    # all, unlike every later block in this function (see the "isolated into independent try/except
-    # groups" fix a few dozen lines below). A single kernel in here failing to compile on a numba wheel
-    # this dev box doesn't reproduce (CI resolves a materially newer wheel per that same fix's own
-    # comment) would silently abort the ENTIRE prewarm from this point on -- including every later
-    # isolated group -- reproducing exactly the "warmup never reached kernel X" symptom those groups
-    # were split out to prevent, just one level up. Same defensive philosophy already established in
-    # this file: a bad numba cache / runtime hiccup on an exotic build should degrade later kernels to
-    # lazy (first-real-call) compilation, not abort every kernel that comes after it in this function.
+    # Numba compiles for each dtype separately. Isolated per-dtype try/except: this loop -- including the base (non-`_par`) maximum_absolute_percentage_error warmup
+    # -- had NO exception protection at all, unlike every later block in this function (see the "isolated into independent try/except groups" fix a few dozen lines
+    # below). A single kernel in here failing to compile on a numba wheel this dev box doesn't reproduce (CI resolves a materially newer wheel per that same fix's own
+    # comment) would silently abort the ENTIRE prewarm from this point on -- including every later isolated group -- reproducing exactly the "warmup never reached
+    # kernel X" symptom those groups were split out to prevent, just one level up. Same defensive philosophy already established in this file: a bad numba cache /
+    # runtime hiccup on an exotic build should degrade later kernels to lazy (first-real-call) compilation, not abort every kernel that comes after it in this
+    # function.
     _prewarm_numba_cach_lazy_first_real_call()
 
     _prewarm_numba_cach_int_dtype_np_int32()
@@ -195,17 +179,14 @@ def _prewarm_numba_cache_body(include_feature_selection: bool = True, include_he
     _skip_par_prewarm = _os.environ.get("MLFRAME_NUMBA_WARMUP_SKIP_PARALLEL") == "1"
     _yt_f64 = np.array([0, 1, 0, 1, 0, 1, 0, 1, 0, 1], dtype=np.float64)
     _yp_f64 = np.array([0.1, 0.9, 0.2, 0.8, 0.3, 0.7, 0.4, 0.6, 0.5, 0.5], dtype=np.float64)
-    # This used to be ONE big try/except spanning brier/log_loss/pr_recall/subset_accuracy/
-    # jaccard/logits/mape/prob_separation/mae/mse/r2 -- every CI Linux shard's numba build failed to
-    # compile ONE of the earlier kernels (exact culprit unconfirmed; not reproducible on this dev box's
-    # numba 0.60.0 -- pyproject pins no numba ceiling below py3.13, so CI resolves a materially newer
-    # wheel where a parfor-lowering issue this file's jaccard/hamming block already worked around for a
-    # DIFFERENT call site may still bite here too), silently aborting every kernel AFTER it in the same
-    # block -- including the mae/mse/r2 kernels 3 dedicated tests assert get warmed
+    # This used to be ONE big try/except spanning brier/log_loss/pr_recall/subset_accuracy/ jaccard/logits/mape/prob_separation/mae/mse/r2 -- every CI Linux shard's
+    # numba build failed to compile ONE of the earlier kernels (exact culprit unconfirmed; not reproducible on this dev box's numba 0.60.0 -- pyproject pins no numba
+    # ceiling below py3.13, so CI resolves a materially newer wheel where a parfor-lowering issue this file's jaccard/hamming block already worked around for a
+    # DIFFERENT call site may still bite here too), silently aborting every kernel AFTER it in the same block -- including the mae/mse/r2 kernels 3 dedicated tests
+    # assert get warmed
     # (test_warmup_calls_mape_par_kernel_with_nthr, test_skip_flag_*_warms_both_seq_and_par). Isolated
-    # into independent try/except groups, matching this file's own established per-group pattern used
-    # everywhere else (see the calibration/ECE/heavy-lib/GPU blocks above and below) -- one group's
-    # compile failure no longer takes any other group down with it.
+    # into independent try/except groups, matching this file's own established per-group pattern used everywhere else (see the calibration/ECE/heavy-lib/GPU blocks
+    # above and below) -- one group's compile failure no longer takes any other group down with it.
     _prewarm_numba_cach_compile_failure_no_longer(_skip_par_prewarm, _yt_f64, _yp_f64)
 
     _prewarm_numba_cach_try_3(_skip_par_prewarm)
@@ -218,13 +199,11 @@ def _prewarm_numba_cache_body(include_feature_selection: bool = True, include_he
 
     _prewarm_numba_cach_exception_one_must_repeat(_skip_par_prewarm)
 
-    # Wrapped in try/except for the same defensive reason as the regression block above: a bad numba
-    # cache or runtime hiccup on an exotic build should degrade to seq, not abort the whole prewarm.
-    # The parallel multilabel kernels (``_fast_hamming_loss_par`` / ``_fast_jaccard_score_par``) were
-    # rewritten to a per-row MAP + serial final reduction so they compile cleanly on numba 0.63.x,
-    # which previously aborted them with ``AssertionError: unexpected cycle in lookup()`` from
-    # ``numba/parfors/parfor.py`` (the public dispatcher would then crash on the large-N path).
-    # Same MLFRAME_NUMBA_WARMUP_SKIP_PARALLEL gate as above -- only the `_par` calls are skipped.
+    # Wrapped in try/except for the same defensive reason as the regression block above: a bad numba cache or runtime hiccup on an exotic build should degrade to seq,
+    # not abort the whole prewarm. The parallel multilabel kernels (``_fast_hamming_loss_par`` / ``_fast_jaccard_score_par``) were rewritten to a per-row MAP + serial
+    # final reduction so they compile cleanly on numba 0.63.x, which previously aborted them with ``AssertionError: unexpected cycle in lookup()`` from
+    # ``numba/parfors/parfor.py`` (the public dispatcher would then crash on the large-N path). Same MLFRAME_NUMBA_WARMUP_SKIP_PARALLEL gate as above -- only the
+    # `_par` calls are skipped.
     _prewarm_numba_cach_same_mlframe_numba_warmup(_skip_par_prewarm)
 
     # Verify nogil=True actually stuck; silent fallback would make parallel val/test metric evaluation secretly sequential.
@@ -232,11 +211,10 @@ def _prewarm_numba_cache_body(include_feature_selection: bool = True, include_he
 
     _prewarm_stage_ice_kernels()
 
-    # Warm feature_selection numba kernels. Without this, the first MRMR.fit call pays a large cumulative JIT
-    # compile -- but a run with no MRMR and no RFECV never makes that call, so the whole cost is waste. The
-    # suite gates this on whether feature selection was actually requested; a caller that cannot tell leaves
-    # the default on, because paying the warm-up needlessly is a slow run while skipping it wrongly is a slow
-    # first fit plus a confusing profile. Lazy import keeps this module's import cost unchanged.
+    # Warm feature_selection numba kernels. Without this, the first MRMR.fit call pays a large cumulative JIT compile -- but a run with no MRMR and no RFECV never
+    # makes that call, so the whole cost is waste. The suite gates this on whether feature selection was actually requested; a caller that cannot tell leaves the
+    # default on, because paying the warm-up needlessly is a slow run while skipping it wrongly is a slow first fit plus a confusing profile. Lazy import keeps this
+    # module's import cost unchanged.
     _prewarm_stage_fs_and_baselines(include_feature_selection, include_heavy_libs, _group_times, _t_body)
 
     _prewarm_stage_heavy_libs(include_heavy_libs, _group_times)
@@ -257,17 +235,12 @@ def _prewarm_numba_cache_body(include_feature_selection: bool = True, include_he
 
 def _prewarm_stage_polars_group_by() -> None:
     """Warm the polars group_by + join path so the first per-group baseline call does not pay the cold-start cost."""
-    # Pre-warm polars group_by + agg path. c0042 binary
-    # profile attributed 2.557s to a single group_by(...).agg(...) call in
-    # _per_group_predict_polars on the first invocation per process. polars'
-    # query optimizer / Rust hash-aggregate kernel has a ~2-3s cold-start cost
-    # that warms in <2ms with ANY group_by call (verified via bench:
-    # cold=1.9ms tiny + 2.5s production-size; after warm: 0.5ms tiny + 2.5ms
-    # big). Trigger the warm here so the first dummy-baselines /
-    # per_group_predict call doesn't pay it. Tiny 10-row toy enum frame
-    # exercises the same code path at near-zero data cost. Same pattern as
-    # numba kernel prewarm; ~3s saved per process on binary / multiclass
-    # combos that compute per-group prior baselines.
+    # Pre-warm polars group_by + agg path. c0042 binary profile attributed 2.557s to a single group_by(...).agg(...) call in _per_group_predict_polars on the first
+    # invocation per process. polars' query optimizer / Rust hash-aggregate kernel has a ~2-3s cold-start cost that warms in <2ms with ANY group_by call (verified via
+    # bench:
+    # cold=1.9ms tiny + 2.5s production-size; after warm: 0.5ms tiny + 2.5ms big). Trigger the warm here so the first dummy-baselines / per_group_predict call doesn't
+    # pay it. Tiny 10-row toy enum frame exercises the same code path at near-zero data cost. Same pattern as numba kernel prewarm; ~3s saved per process on binary /
+    # multiclass combos that compute per-group prior baselines.
     try:
         import polars as _pl
         _enum_t = _pl.Enum(["a", "b", "c"])
@@ -314,31 +287,22 @@ def _prewarm_stage_calibration_kernels() -> None:
     except Exception as e:  # nosec B110 - non-trivial body
         logger.warning("ece/brier-decomposition/ice kernels warmup failed, skipping: %s", e, exc_info=True)
 
-    # Also prewarm fast_aucs_per_group_optimized with
-    # group_ids supplied (different numba signature than group_ids=None) and
-    # the (bool, float64) brier through the public wrapper to hit BOTH _seq
-    # and _par branches. c0037 binary profile attributed 693ms compile to
-    # fast_aucs_per_group_optimized (group_ids supplied) + 483ms to
-    # fast_brier_score_loss _seq path (short per-group brier slices --
-    # iter190 only covered the >=threshold _par path).
+    # Also prewarm fast_aucs_per_group_optimized with group_ids supplied (different numba signature than group_ids=None) and the (bool, float64) brier through the
+    # public wrapper to hit BOTH _seq and _par branches. c0037 binary profile attributed 693ms compile to fast_aucs_per_group_optimized (group_ids supplied) + 483ms
+    # to fast_brier_score_loss _seq path (short per-group brier slices -- iter190 only covered the >=threshold _par path).
     try:
         _gi = np.array([0, 0, 0, 1, 1, 1, 2, 2, 2, 0], dtype=np.int64)
         _ = fast_aucs_per_group_optimized(y_true=_yt_bool, y_score=_yp_f64, group_ids=_gi)
-        # Short array -> dispatches to _fast_brier_score_loss_seq, distinct
-        # numba signature per dtype combo.
+        # Short array -> dispatches to _fast_brier_score_loss_seq, distinct numba signature per dtype combo.
         _ = fast_brier_score_loss(_yt_bool, _yp_f64)
     except Exception as e:  # nosec B110 - non-trivial body
         logger.warning("grouped-auc/brier-seq kernels warmup failed, skipping: %s", e, exc_info=True)
 
-    # iter198 (2026-05-23) bench-attempt-rejected: tried prewarming
-    # ``fast_aucs(bool, float64)`` to eliminate the 667ms _compile_for_args
-    # attributed to fast_aucs in c0133 multiclass. Verification re-run wall:
-    # 7.97s -> 8.22s (within ~250ms run-to-run noise; (bool, f64) confirmed
-    # warm via direct bench at 0.4ms / call). Suspected reason: the runtime
-    # exercises ANOTHER dtype combo (likely int8/int64 + float32) that's
-    # still cold, so the (bool, f64) prewarm doesn't move the needle.
-    # Adding all 10 dtype combos would add ~3.4s to prewarm time -- worse
-    # than the current state. Pinning a smaller subset is unbounded; skip.
+    # iter198 (2026-05-23) bench-attempt-rejected: tried prewarming ``fast_aucs(bool, float64)`` to eliminate the 667ms _compile_for_args attributed to fast_aucs in
+    # c0133 multiclass. Verification re-run wall:
+    # 7.97s -> 8.22s (within ~250ms run-to-run noise; (bool, f64) confirmed warm via direct bench at 0.4ms / call). Suspected reason: the runtime exercises ANOTHER
+    # dtype combo (likely int8/int64 + float32) that's still cold, so the (bool, f64) prewarm doesn't move the needle. Adding all 10 dtype combos would add ~3.4s to
+    # prewarm time -- worse than the current state. Pinning a smaller subset is unbounded; skip.
     _yti = np.array([0, 1, 0, 1, 0, 1], dtype=np.int64)
     _ypi = np.array([0, 1, 0, 0, 1, 1], dtype=np.int64)
     try:
@@ -351,12 +315,10 @@ def _prewarm_stage_cb_logits() -> None:
     """Warm the CatBoost logits-to-probabilities kernels (sequential variants)."""
     from .core import cb_logits_to_probs_binary, cb_logits_to_probs_multiclass
 
-    # Isolated: this pair had NO exception protection, unlike every other block in this
-    # function -- confirmed via test_warmup_calls_mape_par_kernel_with_nthr/test_warmup_skip_flag_*
-    # failing under the full tests/metrics/ suite (order-dependent, not reproducible calling these two
-    # functions standalone) even after every OTHER gap in this function had already been isolated: a
-    # failure here would abort everything after it, including the `_skip_par_prewarm`-gated block just
-    # below whose kernels those tests spy on. Same defensive philosophy as the rest of this file.
+    # Isolated: this pair had NO exception protection, unlike every other block in this function -- confirmed via
+    # test_warmup_calls_mape_par_kernel_with_nthr/test_warmup_skip_flag_* failing under the full tests/metrics/ suite (order-dependent, not reproducible calling these
+    # two functions standalone) even after every OTHER gap in this function had already been isolated: a failure here would abort everything after it, including the
+    # `_skip_par_prewarm`-gated block just below whose kernels those tests spy on. Same defensive philosophy as the rest of this file.
     try:
         logits_binary = np.array([-1.0, 0.0, 1.0, 2.0, -0.5, 0.5, 1.5, -1.5, 0.25, -0.25], dtype=np.float64)
         _ = cb_logits_to_probs_binary(logits_binary)
@@ -383,11 +345,10 @@ def _prewarm_stage_cb_logits_par(_skip_par_prewarm: bool) -> None:
 
 def _prewarm_stage_ice_kernels() -> None:
     """Warm the batched per-class ICE kernels (parallel and serial)."""
-    # Prewarm `_batch_per_class_ice_kernel` (parallel) and its serial twin -- both are live dispatch
-    # targets of `_ice_kernel_dispatch` inside `compute_probabilistic_multiclass_error` (see
-    # `_ICE_KERNEL_PARALLEL_MIN_TOTAL_WORK`: the serial kernel is what small/realistic (N, K) calls
-    # actually hit). Compiles separately from the sequential `fast_ice_only` variant prewarmed above;
-    # use the dtype combo the suite always sends (int8 indicator + float64 probs + K=3).
+    # Prewarm `_batch_per_class_ice_kernel` (parallel) and its serial twin -- both are live dispatch targets of `_ice_kernel_dispatch` inside
+    # `compute_probabilistic_multiclass_error` (see `_ICE_KERNEL_PARALLEL_MIN_TOTAL_WORK`: the serial kernel is what small/realistic (N, K) calls actually hit).
+    # Compiles separately from the sequential `fast_ice_only` variant prewarmed above; use the dtype combo the suite always sends (int8 indicator + float64 probs +
+    # K=3).
     try:
         from mlframe.metrics.core import _batch_per_class_ice_kernel, _batch_per_class_ice_kernel_serial
         _yt_nk4_pw = np.zeros((10, 3), dtype=np.int8)
@@ -426,9 +387,8 @@ def _prewarm_stage_fs_and_baselines(include_feature_selection: bool, include_hea
     try:
         from mlframe.training.baselines.shared import warmup_numba_kernels as _warmup_numba_kernels
 
-        # Forward the gate: this call re-enters prewarm_numba_cache, and while the re-entrancy sentinel makes
-        # that a no-op on the normal path, a caller reaching the body directly would otherwise re-run the
-        # heavy-import block with the default and undo the skip.
+        # Forward the gate: this call re-enters prewarm_numba_cache, and while the re-entrancy sentinel makes that a no-op on the normal path, a caller reaching the body
+        # directly would otherwise re-run the heavy-import block with the default and undo the skip.
         _warmup_numba_kernels(include_heavy_libs=include_heavy_libs)
     except Exception as e:  # nosec B110 - optional dependency import guard
         logger.debug("training.baselines numba-kernel warmup failed, skipping: %s", e)
@@ -439,42 +399,30 @@ def _prewarm_stage_heavy_libs(include_heavy_libs: bool | None, _group_times: dic
     """Prewarm-import the heavy neural-net stack unless the env var or the caller opts out, recording the group time."""
     # Prewarm-import the heavy neural-net stack. `mlframe.lightninglib` / `mlframe.training.neural` pulls in PyTorch Lightning, which is a ~275s cold-import on Windows. The cost otherwise lands inside the suite call because the import is deferred until `mlp` is in the model list. Triggered ONLY when lightning is already discoverable; otherwise the import attempt itself would be a 5-10s ModuleNotFoundError walk through sys.path.
     #
-    # iter604 (perf gate): the heavy-lib prewarm here ALWAYS fires when
-    # dummy_baselines is enabled (the suite default), even when the
-    # caller's model list has no MLP/recurrent and the user never sets
+    # iter604 (perf gate): the heavy-lib prewarm here ALWAYS fires when dummy_baselines is enabled (the suite default), even when the caller's model list has no
+    # MLP/recurrent and the user never sets
     # ``use_shap=True``. Profile measurements at 100k:
     #   c0073 (regression hgb+xgb)      9.07s in this block (46% of 19.8s wall)
     #   c0002 (LTR lgb)                 7.98s (72% of 11.1s wall)
     #   c0006 (binary cb+xgb+ens)       9.65s (20% of 49.3s wall)
     #   c0143 (multiclass xgb)          6.74s (33% of 20.3s wall)
-    # For non-neural / non-shap workloads the cost is pure waste -- the
-    # imports never get used. The MLFRAME_PREWARM_HEAVY_LIBS env var
-    # lets a caller opt out:
+    # For non-neural / non-shap workloads the cost is pure waste -- the imports never get used. The MLFRAME_PREWARM_HEAVY_LIBS env var lets a caller opt out:
     #   "0" / "false" / "no" / "skip"  -> skip all heavy-lib prewarms
     #   anything else (incl. unset)    -> current behavior (warm if
     #                                     discoverable)
-    # Default unchanged so production / interactive sessions keep the
-    # "shift cost out of user-visible timer" property; short-lived
-    # CLI tools / fuzz harnesses / CI jobs that know they don't use
-    # neural can set the env var once and save 6-10s per process.
+    # Default unchanged so production / interactive sessions keep the "shift cost out of user-visible timer" property; short-lived CLI tools / fuzz harnesses / CI
+    # jobs that know they don't use neural can set the env var once and save 6-10s per process.
     #
-    # iter618 end-to-end validation on c0089_777f5fe3 (binary lgb-only
-    # @100k) measured 32.17s suite default vs 13.86s with gate=0
-    # (-18.3s, -56% suite wall). The full saving is 2.3x larger than
-    # the initial subprocess-prewarm bench predicted because the
-    # heavy-lib IMPORT CASCADE (lightning -> torch -> cuda probe;
-    # shap -> transformers registry walk; pytorch_lightning callback
-    # registry) rippling through other module loads is not captured by
-    # pstats cumtime on the prewarm body itself (pstats shows only
-    # +0.31s on the body call), but DOES land in the user-visible
-    # wall-clock. The env var is therefore the highest-impact perf
-    # toggle in mlframe for short-lived non-neural runs.
+    # iter618 end-to-end validation on c0089_777f5fe3 (binary lgb-only @100k) measured 32.17s suite default vs 13.86s with gate=0 (-18.3s, -56% suite wall). The full
+    # saving is 2.3x larger than the initial subprocess-prewarm bench predicted because the heavy-lib IMPORT CASCADE (lightning -> torch -> cuda probe; shap ->
+    # transformers registry walk; pytorch_lightning callback registry) rippling through other module loads is not captured by pstats cumtime on the prewarm body
+    # itself (pstats shows only +0.31s on the body call), but DOES land in the user-visible wall-clock. The env var is therefore the highest-impact perf toggle in
+    # mlframe for short-lived non-neural runs.
     _prewarm_heavy = _os.environ.get("MLFRAME_PREWARM_HEAVY_LIBS", "").strip().lower()
     _skip_heavy = _prewarm_heavy in {"0", "false", "no", "skip"}
-    # ``include_heavy_libs`` is the CALLER's answer to "will this run touch the neural stack at all?".
-    # A production run with mlframe_models=['cb'] spent 382.73s here importing lightning -> torchmetrics
-    # -> transformers (which probes for tensorflow) for models it never builds. An explicit False skips
-    # it; None keeps the env-var-only behaviour for callers that cannot tell.
+    # ``include_heavy_libs`` is the CALLER's answer to "will this run touch the neural stack at all?". A production run with mlframe_models=['cb'] spent 382.73s here
+    # importing lightning -> torchmetrics -> transformers (which probes for tensorflow) for models it never builds. An explicit False skips it; None keeps the
+    # env-var-only behaviour for callers that cannot tell.
     if include_heavy_libs is False:
         _skip_heavy = True
     elif include_heavy_libs is True:
@@ -490,14 +438,11 @@ def _prewarm_stage_gpu_kernels(_group_times: dict) -> None:
     """Warm the cupy GPU AUC/RMSE kernels when GPU metrics are available, recording the group time."""
     from .core import is_gpu_metrics_available
 
-    # Warm cupy GPU AUC kernels. `compute_batch_aucs` dispatches to `gpu_multiple_roc_auc_scores` / `gpu_multiple_pr_auc_scores` when N>=100k AND M>=5. cupy compiles CUDA kernels via NVRTC on first call (~128s per fresh process). No-op when cupy isn't installed.
-    # Gate the WHOLE block on is_gpu_metrics_available() (which now probes
-    # via an NVRTC compile, so it returns False on broken cupy / mismatched
-    # CUDA installs). The try/except below only catches Python exceptions -
-    # without the gate, a broken cupy install can HANG inside cp.argsort()
-    # rather than raising, leaving the prewarm phase wedged (observed on a
-    # box with cupy CUDA-Devices-Unavailable: prewarm timed out at 180s
-    # before any test ran).
+    # Warm cupy GPU AUC kernels. `compute_batch_aucs` dispatches to `gpu_multiple_roc_auc_scores` / `gpu_multiple_pr_auc_scores` when N>=100k AND M>=5. cupy compiles
+    # CUDA kernels via NVRTC on first call (~128s per fresh process). No-op when cupy isn't installed. Gate the WHOLE block on is_gpu_metrics_available() (which now
+    # probes via an NVRTC compile, so it returns False on broken cupy / mismatched CUDA installs). The try/except below only catches Python exceptions - without the
+    # gate, a broken cupy install can HANG inside cp.argsort() rather than raising, leaving the prewarm phase wedged (observed on a box with cupy
+    # CUDA-Devices-Unavailable: prewarm timed out at 180s before any test ran).
     _t_gpu = _perf_counter()
     if is_gpu_metrics_available():
         try:
@@ -545,10 +490,8 @@ def _prewarm_numba_cach_kick_loky_wmic_physical():
                 from joblib.parallel import cpu_count as _cc
                 _cc()
             except Exception:
-                # daemon thread is fire-and-forget; without
-                # this debug log a failure of the perf prefetch would be completely
-                # invisible. Keep the swallow (failure has no semantic effect, the
-                # main path calls cpu_count again later) but at least surface it.
+                # daemon thread is fire-and-forget; without this debug log a failure of the perf prefetch would be completely invisible. Keep the swallow (failure has no semantic
+                # effect, the main path calls cpu_count again later) but at least surface it.
                 logger.debug("_kick_cpu_count: prefetch failed", exc_info=True)
 
         threading.Thread(target=_kick_cpu_count, daemon=True).start()
@@ -581,12 +524,9 @@ def _prewarm_numba_cach_lazy_first_real_call():
             _ = brier_score_loss(y_true, y_pred)
             _ = fast_brier_score_loss(y_true, y_pred)
             _ = fast_log_loss(y_true, y_pred)
-            # MAPE warmup needs a NON-ZERO y_true vector: the classifier-style {0,1}
-            # array used above would trigger the rate-limited "N of M y_true entries
-            # are zero" warning at import time, scaring users with a 5-of-10-zero
-            # message that has nothing to do with their actual training data. The
-            # numba kernel compiles on dtype, not on values, so any non-zero vector
-            # works.
+            # MAPE warmup needs a NON-ZERO y_true vector: the classifier-style {0,1} array used above would trigger the rate-limited "N of M y_true entries are zero" warning
+            # at import time, scaring users with a 5-of-10-zero message that has nothing to do with their actual training data. The numba kernel compiles on dtype, not on
+            # values, so any non-zero vector works.
             _y_mape = np.array([1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 4.0, 4.0, 5.0, 5.0], dtype=dtype)
             _p_mape = np.array([1.1, 0.9, 2.2, 1.8, 3.3, 2.7, 4.4, 3.6, 5.5, 4.5], dtype=dtype)
             _ = maximum_absolute_percentage_error(_y_mape, _p_mape)
@@ -628,14 +568,9 @@ def _prewarm_numba_cach_compile_failure_no_longer(_skip_par_prewarm, _yt_f64, _y
     try:
         if not _skip_par_prewarm:
             _ = _fast_brier_score_loss_par(_yt_f64, _yp_f64)
-        # Also prewarm bool->float64 signature for the
-        # _par reductions. c0023 profile attributed 4.156s of
-        # _compile_for_args to fast_brier_score_loss across 2 fresh compiles
-        # -- the (bool, float64) signature emitted by multilabel per-class
-        # loops (``y_true = targets == class_name`` -> ndarray[bool]) was
-        # NOT covered. Pre-warming once at import time pays the same 4s
-        # upfront but moves it OUT of the first-fit hot path. Same fix
-        # applied to fast_log_loss_binary_par for symmetry.
+        # Also prewarm bool->float64 signature for the _par reductions. c0023 profile attributed 4.156s of _compile_for_args to fast_brier_score_loss across 2 fresh
+        # compiles -- the (bool, float64) signature emitted by multilabel per-class loops (``y_true = targets == class_name`` -> ndarray[bool]) was NOT covered.
+        # Pre-warming once at import time pays the same 4s upfront but moves it OUT of the first-fit hot path. Same fix applied to fast_log_loss_binary_par for symmetry.
         _yt_bool = _yt_f64.astype(np.bool_)
         if not _skip_par_prewarm:
             _ = _fast_brier_score_loss_par(_yt_bool, _yp_f64)
@@ -690,18 +625,15 @@ def _prewarm_numba_cach_try(_skip_par_prewarm, _yt_f64, _yp_f64):
             _yt_i64_psep = np.array([0, 1, 0, 1, 0, 1, 0, 1, 0, 1], dtype=np.int64)
             _ = _probability_separation_score_par(_yt_i64_psep, _yp_f64, 1, 0.5)
     except Exception as e:  # nosec B110 - non-trivial body
-        # The warning call itself is guarded: if formatting/logging THIS exception
-        # somehow raises (unconfirmed but not yet ruled out as the cause of the CI-only symptom
-        # documented above -- every group AFTER this one silently never running, with no warning
-        # from this handler ever observed in any CI log), that secondary exception must not escape
-        # this except block and abort every later independent warmup group -- exactly the failure
-        # mode this file's per-group isolation exists to prevent in the first place.
+        # The warning call itself is guarded: if formatting/logging THIS exception somehow raises (unconfirmed but not yet ruled out as the cause of the CI-only symptom
+        # documented above -- every group AFTER this one silently never running, with no warning from this handler ever observed in any CI log), that secondary exception
+        # must not escape this except block and abort every later independent warmup group -- exactly the failure mode this file's per-group isolation exists to prevent
+        # in the first place.
         try:
             logger.warning("mape/probability_separation _par kernels warmup failed, skipping: %s", e, exc_info=True)
         except Exception:
-            # Deliberately unconditional (not verbose-gated) fallback with a static message and no
-            # exception interpolation: the primary warning above just failed to format/log ITS OWN
-            # exception, so this one must not repeat that mistake by touching `e` again.
+            # Deliberately unconditional (not verbose-gated) fallback with a static message and no exception interpolation: the primary warning above just failed to
+            # format/log ITS OWN exception, so this one must not repeat that mistake by touching `e` again.
             logger.debug("mape warmup group: primary failure-logging call itself raised")
 
 
@@ -765,10 +697,8 @@ def _prewarm_numba_cach_same_mlframe_numba_warmup(_skip_par_prewarm):
         yp_packed = np.array([0b110, 0b101, 0b100, 0b011], dtype=np.uint64)
         _ = _fast_jaccard_bitmap_seq(yt_packed, yp_packed, 3)
     except Exception as e:  # nosec B110 - non-trivial body
-        # Catches the numba-internal ``AssertionError`` raised from
-        # ``parfor.py:3886`` lookup() as well as any compile / runtime fault
-        # in the sequential helpers. AssertionError inherits from Exception
-        # so the bare ``except Exception`` is sufficient.
+        # Catches the numba-internal ``AssertionError`` raised from ``parfor.py:3886`` lookup() as well as any compile / runtime fault in the sequential helpers.
+        # AssertionError inherits from Exception so the bare ``except Exception`` is sufficient.
         logger.debug("jaccard kernels warmup failed, skipping: %s", e)
 
 
@@ -783,10 +713,8 @@ def _prewarm_numba_cach_skip_heavy(_skip_heavy):
                 except Exception as e:  # nosec B110 - optional dependency import guard
                     logger.debug("lightning.fabric import warmup failed, skipping: %s", e)
                 try:
-                    # importlib.import_module (not a bound `import` statement): this is a pure
-                    # side-effect warmup, the module's name is never referenced afterward, and a
-                    # bound import of a same-package submodule (unlike the third-party imports
-                    # above) reads as dead code to vulture's unused-import check.
+                    # importlib.import_module (not a bound `import` statement): this is a pure side-effect warmup, the module's name is never referenced afterward, and a bound import
+                    # of a same-package submodule (unlike the third-party imports above) reads as dead code to vulture's unused-import check.
                     importlib.import_module("mlframe.lightninglib")
                 except Exception as e:  # nosec B110 - optional dependency import guard
                     logger.debug("mlframe.lightninglib import warmup failed, skipping: %s", e)

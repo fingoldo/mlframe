@@ -1,27 +1,22 @@
 """Nadaraya-Watson kernel regression / smoothing over ordered signals.
 
-From PZAD «задача о пробках» (Dyakonov 2020): to get a continuous "average speed
-at every instant" from noisy, irregularly-sampled measurements, average the target
-values weighted by kernel proximity in feature space:
+From PZAD «задача о пробках» (Dyakonov 2020): to get a continuous "average speed at every instant" from noisy, irregularly-sampled measurements, average the
+target values weighted by kernel proximity in feature space:
 
     a(x) = sum_i K((x - x_i)/h) * y_i / sum_i K((x - x_i)/h)
 
-The lecture's punchline — "а ведь это тоже весовая схема!" — ties this to the same
-recency-weighting family as the caseclients estimators: NW is a *query-dependent*
-weighted mean. So this primitive accepts an optional per-sample ``sample_weight``
-that MULTIPLIES the kernel weight, letting a caller compose kernel proximity with a
-recency / seasonal-analog weight (the lecture's "special averaging" recipe: this day
+The lecture's punchline — "а ведь это тоже весовая схема!" — ties this to the same recency-weighting family as the caseclients estimators: NW is a
+*query-dependent* weighted mean. So this primitive accepts an optional per-sample ``sample_weight`` that MULTIPLIES the kernel weight, letting a caller compose
+kernel proximity with a recency / seasonal-analog weight (the lecture's "special averaging" recipe: this day
 + this weekday + yesterday).
 
 Provided:
 - ``nadaraya_watson_smooth``: 1-D NW regression/smoothing on a flat signal.
-- ``per_group_nadaraya_watson_smooth``: per-entity smoothing (e.g. per road-arc speed
-  over time), reusing the sort-by-factor / store-starts-ends trick from the lecture's
-  «полезные приёмы» slide.
+- ``per_group_nadaraya_watson_smooth``: per-entity smoothing (e.g. per road-arc speed over time), reusing the sort-by-factor / store-starts-ends trick from the
+  lecture's «полезные приёмы» slide.
 
-Known NW caveats (lecture slide 13), surfaced in the docstrings: boundary bias, does
-not extrapolate meaningfully beyond the data range, and is sensitive to bandwidth.
-``bandwidth <= 0`` falls back to a Silverman rule; callers that care should CV-tune it.
+Known NW caveats (lecture slide 13), surfaced in the docstrings: boundary bias, does not extrapolate meaningfully beyond the data range, and is sensitive to
+bandwidth. ``bandwidth <= 0`` falls back to a Silverman rule; callers that care should CV-tune it.
 """
 
 from __future__ import annotations
@@ -90,13 +85,11 @@ def _silverman_bandwidth(x: np.ndarray) -> float:
 def _nw_at_windowed(xq, x_sorted, y, w, kernel_code, h, use_w):
     """NW estimate a(xq) restricted to a window around ``xq`` via binary search on sorted ``x_sorted``.
 
-    The window is ``[xq-h, xq+h]`` for the compact-support kernels (epanechnikov/boxcar/tricube), which are provably zero
-    outside it, and ``[xq-40h, xq+40h]`` for the gaussian: ``exp(-0.5*u^2)`` underflows to exactly 0.0 in double beyond ``u`` ~ 38.6, so
-    the windowed result is bit-identical to a full scan while costing O(window) instead of O(n) (audit 05-F15).
-    ``x_sorted`` must actually be sorted ascending. ``searchsorted``'s default
-    (side='left') / side='right' bounds are an exact superset of the nonzero range (kernels differ on
-    strict vs. inclusive boundary at ``u==1.0``), so the inner loop's own ``k != 0.0`` check still
-    handles the exact cutoff -- this only skips samples that are provably zero.
+    The window is ``[xq-h, xq+h]`` for the compact-support kernels (epanechnikov/boxcar/tricube), which are provably zero outside it, and ``[xq-40h, xq+40h]`` for
+    the gaussian: ``exp(-0.5*u^2)`` underflows to exactly 0.0 in double beyond ``u`` ~ 38.6, so the windowed result is bit-identical to a full scan while costing
+    O(window) instead of O(n) (audit 05-F15). ``x_sorted`` must actually be sorted ascending. ``searchsorted``'s default (side='left') / side='right' bounds are an
+    exact superset of the nonzero range (kernels differ on strict vs. inclusive boundary at ``u==1.0``), so the inner loop's own ``k != 0.0`` check still handles
+    the exact cutoff -- this only skips samples that are provably zero.
     """
     inv_h = 1.0 / h
     reach = h * 40.0 if kernel_code == 0 else h
@@ -170,8 +163,7 @@ def nadaraya_watson_smooth(
 
     Notes
     -----
-    NW does not extrapolate meaningfully beyond the data range and is biased at boundaries; CV-tune the
-    bandwidth for anything quantitative (lecture slide 13).
+    NW does not extrapolate meaningfully beyond the data range and is biased at boundaries; CV-tune the bandwidth for anything quantitative (lecture slide 13).
     """
     if kernel not in KERNELS:
         raise ValueError(f"nadaraya_watson_smooth: kernel must be one of {KERNELS}, got {kernel!r}.")
@@ -208,9 +200,8 @@ def nadaraya_watson_smooth(
 def _nw_per_group(v_sorted, x_sorted, w_sorted, starts, ends, kernel_code, bandwidth, use_w):
     """In-sample NW smoothing within each contiguous group; per-group Silverman bandwidth if ``bandwidth<=0``.
 
-    ``w_sorted`` is an optional per-sample multiplier on the kernel weight (same contract as the
-    flat ``nadaraya_watson_smooth``'s ``sample_weight``), sorted into the same group/order as
-    ``v_sorted``/``x_sorted``; pass a length-1 dummy array with ``use_w=False`` to disable it.
+    ``w_sorted`` is an optional per-sample multiplier on the kernel weight (same contract as the flat ``nadaraya_watson_smooth``'s ``sample_weight``), sorted into
+    the same group/order as ``v_sorted``/``x_sorted``; pass a length-1 dummy array with ``use_w=False`` to disable it.
     """
     n = v_sorted.shape[0]
     out = np.empty(n, dtype=np.float64)

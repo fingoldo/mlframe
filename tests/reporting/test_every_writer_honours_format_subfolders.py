@@ -1,13 +1,11 @@
 """Some charts landed loose beside the html/ and png/ directories the rest of the run wrote into.
 
-A production output folder held ``html/``, ``png/`` and then, at the top level, ``*_decile_table.png``,
-``*_fiplot.png``, ``*_shap.png`` and ``*_report.html``. Those writers compose their own filename
-(``base_path + ".png"``) instead of asking ``resolve_output_path`` where the file belongs, so the per-format
-layout simply did not apply to them.
+A production output folder held ``html/``, ``png/`` and then, at the top level, ``*_decile_table.png``, ``*_fiplot.png``, ``*_shap.png`` and ``*_report.html``.
+Those writers compose their own filename (``base_path + ".png"``) instead of asking ``resolve_output_path`` where the file belongs, so the per-format layout
+simply did not apply to them.
 
-This is the second time this defect class has surfaced: the calibration plot returned a flat path while the file
-had been written into ``png/``. That one was fixed where it crashed, without grepping for the rest -- so the
-ratchet below scans for the pattern rather than trusting a list.
+This is the second time this defect class has surfaced: the calibration plot returned a flat path while the file had been written into ``png/``. That one was
+fixed where it crashed, without grepping for the rest -- so the ratchet below scans for the pattern rather than trusting a list.
 """
 
 from __future__ import annotations

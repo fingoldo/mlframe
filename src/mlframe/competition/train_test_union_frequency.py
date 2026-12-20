@@ -2,26 +2,19 @@
 
 *** COMPETITION / EXPLORATORY ONLY - NOT PRODUCTION CODE ***
 
-Source idea (9th place, Microsoft Malware Prediction): "if there are 14 machines with
-same versions, we add the number 14 ... Our intention with this strategy is remove
-time-dependence." The trick is to compute a categorical value's frequency/occurrence
-count over the UNION of train and test rows (not train alone), which decorrelates the
-resulting feature from the train/test time split for adversarial-drift-prone columns
-such as OS/driver/app version strings that are introduced and retired over time.
+Source idea (9th place, Microsoft Malware Prediction): "if there are 14 machines with same versions, we add the number 14 ... Our intention with this strategy
+is remove time-dependence." The trick is to compute a categorical value's frequency/occurrence count over the UNION of train and test rows (not train alone),
+which decorrelates the resulting feature from the train/test time split for adversarial-drift-prone columns such as OS/driver/app version strings that are
+introduced and retired over time.
 
 Why this is NOT production-safe:
-    - You don't have "the test set" in production - only the Kaggle two-file
-      offline-batch competition setting has a fixed, fully-observed test frame whose
-      feature values (not labels) are legitimately available at feature-engineering
-      time. In a real serving system you only ever see past data; there is no
-      future-inclusive "union" to count over. Using this trick outside of that
-      exact competition setup is a leakage / non-causal-features bug.
-    - Even inside a competition, this is only sound when the test frame's feature
-      columns are genuinely available offline before scoring (the standard Kaggle
-      batch setup), not for online/streaming inference.
+    - You don't have "the test set" in production - only the Kaggle two-file offline-batch competition setting has a fixed, fully-observed test frame whose feature
+      values (not labels) are legitimately available at feature-engineering time. In a real serving system you only ever see past data; there is no future-inclusive
+      "union" to count over. Using this trick outside of that exact competition setup is a leakage / non-causal-features bug.
+    - Even inside a competition, this is only sound when the test frame's feature columns are genuinely available offline before scoring (the standard Kaggle batch
+      setup), not for online/streaming inference.
 
-This module lives under ``mlframe.competition`` and is NEVER imported by any
-production mlframe module, and NEVER re-exported from mlframe's top-level
+This module lives under ``mlframe.competition`` and is NEVER imported by any production mlframe module, and NEVER re-exported from mlframe's top-level
 ``__init__.py``. Use it only for exploratory competition work.
 """
 
@@ -32,11 +25,10 @@ import pandas as pd
 
 DEFAULT_HIERARCHICAL_LEVEL_NAMES = ("major", "major_minor", "major_minor_patch")
 
-# ``pd.Series.astype("string").str.split(sep)`` maps a missing entry (None/NaN) to ``pd.NA`` rather than
-# an empty list, so a naive ``.map(len)``/slice-and-join over the split result crashes on any missing
-# version-string row (a realistic input -- older records commonly lack a version string). Missing rows
-# are routed to this single sentinel token at every hierarchical level instead, so they still get a
-# (shared, consistent) train+test-union frequency rather than crashing or silently dropping out.
+# ``pd.Series.astype("string").str.split(sep)`` maps a missing entry (None/NaN) to ``pd.NA`` rather than an empty list, so a naive ``.map(len)``/slice-and-join
+# over the split result crashes on any missing version-string row (a realistic input -- older records commonly lack a version string). Missing rows are routed to
+# this single sentinel token at every hierarchical level instead, so they still get a (shared, consistent) train+test-union frequency rather than crashing or
+# silently dropping out.
 _MISSING_LEVEL_TOKEN = "__missing__"
 
 
@@ -61,22 +53,15 @@ def train_test_union_frequency_encode(
 
     *** COMPETITION / EXPLORATORY ONLY - see module docstring. NOT for production. ***
 
-    Computes ``value_counts()`` over ``pd.concat([train_series, test_series])`` and maps
-    each row (train and test separately) to that pooled count. This makes the feature
-    insensitive to which side of the train/test split a value happens to fall on, which
-    helps with adversarial-drift-prone categoricals (e.g. software version strings) whose
-    train-only counts would otherwise be a stale/misleading proxy for the value's true
-    prevalence at test time.
+    Computes ``value_counts()`` over ``pd.concat([train_series, test_series])`` and maps each row (train and test separately) to that pooled count. This makes the
+    feature insensitive to which side of the train/test split a value happens to fall on, which helps with adversarial-drift-prone categoricals (e.g. software
+    version strings) whose train-only counts would otherwise be a stale/misleading proxy for the value's true prevalence at test time.
 
-    If ``hierarchical_split_sep`` is given (e.g. ``"."`` for dotted version strings like
-    ``"1.2.3"``), the value is additionally split into hierarchical prefixes
-    (``major``, ``major_minor``, ``major_minor_patch``, ... one level per separator-joined
-    prefix), each level is frequency-encoded separately over the train+test union, and the
-    returned feature is the geometric mean of the per-level frequencies. Coarser levels
-    (e.g. ``major``) still recover a useful frequency signal for a full version string that
-    is completely novel in train but whose parent version family is not. Use
-    ``train_test_union_frequency_encode_hierarchical_components`` to get each level's raw
-    encoded series separately instead of the combined geometric mean.
+    If ``hierarchical_split_sep`` is given (e.g. ``"."`` for dotted version strings like ``"1.2.3"``), the value is additionally split into hierarchical prefixes
+    (``major``, ``major_minor``, ``major_minor_patch``, ... one level per separator-joined prefix), each level is frequency-encoded separately over the train+test
+    union, and the returned feature is the geometric mean of the per-level frequencies. Coarser levels (e.g. ``major``) still recover a useful frequency signal for
+    a full version string that is completely novel in train but whose parent version family is not. Use
+    ``train_test_union_frequency_encode_hierarchical_components`` to get each level's raw encoded series separately instead of the combined geometric mean.
 
     Parameters
     ----------
@@ -85,8 +70,7 @@ def train_test_union_frequency_encode(
     test_series : pd.Series
         Test-side categorical column, same logical column as ``train_series``.
     hierarchical_split_sep : str | None
-        If given, treat values as hierarchical strings (e.g. dotted version numbers) and
-        combine per-level train+test-union frequencies via a geometric mean.
+        If given, treat values as hierarchical strings (e.g. dotted version numbers) and combine per-level train+test-union frequencies via a geometric mean.
 
     Returns
     -------
@@ -124,12 +108,9 @@ def train_test_union_frequency_encode_hierarchical_components(
 
     *** COMPETITION / EXPLORATORY ONLY - see module docstring. NOT for production. ***
 
-    Splits values like ``"1.2.3"`` on ``hierarchical_split_sep`` into cumulative prefixes
-    (``"1"``, ``"1.2"``, ``"1.2.3"``, ...) and frequency-encodes each prefix level
-    separately over the train+test union, so callers can use ``major``,
-    ``major_minor``, ``major_minor_patch`` (etc., for deeper hierarchies) as independent
-    sub-features rather than only the combined geometric mean returned by
-    ``train_test_union_frequency_encode``.
+    Splits values like ``"1.2.3"`` on ``hierarchical_split_sep`` into cumulative prefixes (``"1"``, ``"1.2"``, ``"1.2.3"``, ...) and frequency-encodes each prefix
+    level separately over the train+test union, so callers can use ``major``, ``major_minor``, ``major_minor_patch`` (etc., for deeper hierarchies) as independent
+    sub-features rather than only the combined geometric mean returned by ``train_test_union_frequency_encode``.
 
     Parameters
     ----------

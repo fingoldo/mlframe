@@ -1,10 +1,9 @@
 """Explaining a LightGBM model built a CatBoost Pool over the whole frame and threw it away.
 
-`_X = Pool(X, cat_features=...)` sat above the CV loop, but `_X` is read only inside the
-`catboost_native_feature_importance=True` branch -- which is not the default. Every call on the default path
-paid a whole-frame copy plus quantisation for a value nothing read, on frames this project sizes in the tens of
-GB. The unconditional `from catboost import EFstrType, Pool` alongside it made catboost a hard import
-requirement for explaining a model that has nothing to do with CatBoost.
+`_X = Pool(X, cat_features=...)` sat above the CV loop, but `_X` is read only inside the `catboost_native_feature_importance=True` branch -- which is not the
+default. Every call on the default path paid a whole-frame copy plus quantisation for a value nothing read, on frames this project sizes in the tens of GB. The
+unconditional `from catboost import EFstrType, Pool` alongside it made catboost a hard import requirement for explaining a model that has nothing to do with
+CatBoost.
 """
 
 from __future__ import annotations
@@ -26,11 +25,20 @@ def _fn() -> ast.FunctionDef:
 
 
 def _guarded_by_the_native_flag(node: ast.AST, fn: ast.FunctionDef) -> bool:
-    """True when `node` sits inside an `if catboost_native_feature_importance:` block."""
+    """True when `node` sits inside an `if catboost_native_feature_importance:` block or the `else:` of `if not catboost_native_feature_importance:`."""
+    flag = "catboost_native_feature_importance"
     for parent in ast.walk(fn):
-        if isinstance(parent, ast.If) and isinstance(parent.test, ast.Name) and parent.test.id == "catboost_native_feature_importance":
-            if any(n is node for stmt in parent.body for n in ast.walk(stmt)):
-                return True
+        if not isinstance(parent, ast.If):
+            continue
+        test = parent.test
+        if isinstance(test, ast.Name) and test.id == flag:
+            branch = parent.body
+        elif isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and isinstance(test.operand, ast.Name) and test.operand.id == flag:
+            branch = parent.orelse
+        else:
+            continue
+        if any(n is node for stmt in branch for n in ast.walk(stmt)):
+            return True
     return False
 
 

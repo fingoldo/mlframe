@@ -32,6 +32,7 @@ import numpy as np
 import polars as pl
 
 from ._utils import require_seed, validate_numeric_input
+from ._anchor_alignment import align_anchors, anchors_to_raw
 from ._squared_dists_shared import squared_dists as _squared_dists
 
 logger = logging.getLogger(__name__)
@@ -57,16 +58,8 @@ def _reference_anchors_raw(X_train_f: np.ndarray, *, n_anchors: int, standardize
     if standardize:
         scaler = RobustScaler().fit(X_train_f)
         anchors = _fit_anchors(scaler.transform(X_train_f).astype(np.float32), n_anchors=n_anchors, seed=seed)
-        return np.asarray(scaler.inverse_transform(anchors), dtype=np.float32)
+        return anchors_to_raw(anchors, scaler)
     return _fit_anchors(X_train_f, n_anchors=n_anchors, seed=seed)
-
-
-def _align_to_reference(anchors_raw: np.ndarray, reference_raw: np.ndarray) -> np.ndarray:
-    """Hungarian permutation ``perm`` such that ``anchors_raw[perm[j]]`` is the fold anchor matched to reference anchor ``j``."""
-    from scipy.optimize import linear_sum_assignment
-    cost = _squared_dists(np.asarray(reference_raw, dtype=np.float32), np.asarray(anchors_raw, dtype=np.float32))
-    _, col = linear_sum_assignment(np.nan_to_num(cost, nan=1e18))
-    return np.asarray(col, dtype=np.intp)
 
 
 def _compute_anchor_aggregates(y_train: np.ndarray, assignments: np.ndarray, n_anchors: int, aggregates: tuple[str, ...]) -> dict[str, np.ndarray]:
@@ -160,11 +153,8 @@ def _score_query_rows(
     anchors = _fit_anchors(Xt_std, n_anchors=n_anchors, seed=seed)
     # Hard assignment of train rows to nearest anchor for aggregate computation.
     train_dists = _squared_dists(Xt_std, anchors)
-    # np.argmin returns 0 on all-NaN rows (numpy>=1.18),
-    # silently bucketing NaN-bearing rows under anchor 0 and
-    # contaminating anchor 0's per-row aggregate. Use np.nanargmin,
-    # which raises only when an entire row is all-NaN; that case is
-    # data corruption deserving a loud error rather than a silent
+    # np.argmin returns 0 on all-NaN rows (numpy>=1.18), silently bucketing NaN-bearing rows under anchor 0 and contaminating anchor 0's per-row aggregate. Use
+    # np.nanargmin, which raises only when an entire row is all-NaN; that case is data corruption deserving a loud error rather than a silent
     # bucket-to-0.
     train_assign = np.nanargmin(train_dists, axis=1)
     anchor_aggs = _compute_anchor_aggregates(y_train_f, train_assign, n_anchors=n_anchors, aggregates=aggregate)
@@ -197,8 +187,7 @@ def _score_fold_rows(
         X_va_s = X_va
     anchors = _fit_anchors(X_tr_s, n_anchors=n_anchors, seed=seed)
     if reference_raw is not None:
-        raw = np.asarray(scaler.inverse_transform(anchors), dtype=np.float32) if standardize else anchors
-        anchors = anchors[_align_to_reference(raw, reference_raw)]
+        anchors = align_anchors(anchors, reference_raw, scaler if standardize else None)
     train_dists = _squared_dists(X_tr_s, anchors)
     # Same NaN-poisoned-row bucket-to-0 bug Mode B's np.nanargmin above already guards against --
     # plain np.argmin returns 0 on an all-NaN row, silently contaminating anchor 0's aggregate.
@@ -226,9 +215,8 @@ def compute_anchor_attention(
     Mode A (X_query is None): OOF on X_train via ``splitter``. Anchors refit per-fold on X_train[train_idx]; aggregates from y_train[train_idx]; val rows scored.
     Mode B (X_query given): Anchors fit on full X_train; aggregates from full y_train; X_query rows scored. Splitter ignored.
 
-    Output columns (per row): {n_anchors} per-anchor similarity columns + {len(aggregate)} softmax-weighted
-    aggregate columns (one column per aggregate, pooled across all anchors -- not per-anchor).
-    Total = n_anchors + len(aggregate) features.
+    Output columns (per row): {n_anchors} per-anchor similarity columns + {len(aggregate)} softmax-weighted aggregate columns (one column per aggregate, pooled
+    across all anchors -- not per-anchor). Total = n_anchors + len(aggregate) features.
 
     For n_anchors=32, aggregate=('y_mean','y_std'): 32 + 2 = 34 columns.
     """

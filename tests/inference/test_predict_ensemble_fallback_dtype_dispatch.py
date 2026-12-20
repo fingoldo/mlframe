@@ -1,23 +1,17 @@
-"""Regression test: the predict-side ensemble FALLBACK path (fired when
-no per-model probabilities exist) must dispatch by prediction dtype.
+"""Regression test: the predict-side ensemble FALLBACK path (fired when no per-model probabilities exist) must dispatch by prediction dtype.
 
-Pre-fix both ``predict_from_models`` and ``predict_mlframe_models_suite``
-unconditionally called ``scipy.stats.mode`` on the stacked per-model
-predictions. For regression / quantile heads this is wrong on two counts:
+Pre-fix both ``predict_from_models`` and ``predict_mlframe_models_suite`` unconditionally called ``scipy.stats.mode`` on the stacked per-model predictions. For
+regression / quantile heads this is wrong on two counts:
 
-1. **Correctness**: mode of M continuous float arrays picks the first by
-   tie-break (no exact float equalities), so the 'majority vote'
-   degenerates into 'pick model 0' -- not an ensemble.
-2. **Performance**: scipy.stats.mode on a (M, N) float array is O(N log N)
-   per column with Python-level dispatch; at N=1M it consumed 0.72s of
-   predict-phase cumtime. ``np.mean`` does it in ~10ms (~72x faster).
+1. **Correctness**: mode of M continuous float arrays picks the first by tie-break (no exact float equalities), so the 'majority vote' degenerates into 'pick
+   model 0' -- not an ensemble.
+2. **Performance**: scipy.stats.mode on a (M, N) float array is O(N log N) per column with Python-level dispatch; at N=1M it consumed 0.72s of predict-phase
+   cumtime. ``np.mean`` does it in ~10ms (~72x faster).
 
-The fix dispatches by ``_stacked.dtype``: floating -> arithmetic mean;
-integer -> mode (the original classification-fallback semantics).
+The fix dispatches by ``_stacked.dtype``: floating -> arithmetic mean; integer -> mode (the original classification-fallback semantics).
 
-This sensor pins the dispatch by monkey-patching ``scipy.stats.mode`` to
-record invocations and asserting it is NOT called for float predictions
-but IS called for int predictions.
+This sensor pins the dispatch by monkey-patching ``scipy.stats.mode`` to record invocations and asserting it is NOT called for float predictions but IS called
+for int predictions.
 """
 
 from __future__ import annotations
@@ -26,17 +20,15 @@ import numpy as np
 
 
 def _make_minimal_predict_inputs():
-    """The fallback branch at predict.py:947 + :1808 is gated by
-    ``len(all_probs) <= 1 and len(all_preds) > 1``. To reach it without
-    a full suite call we'd need to mock half the function. The simpler
+    """The fallback branch at predict.py:947 + :1808 is gated by ``len(all_probs) <= 1 and len(all_preds) > 1``. To reach it without a full suite call we'd need to
+    mock half the function. The simpler
     pin: directly assert the dispatch logic the patch establishes."""
     return None
 
 
 def test_regression_ensemble_fallback_uses_mean_not_mode(monkeypatch):
-    """When the fallback ensemble path receives FLOAT predictions
-    (regression / quantile), it must use np.mean and MUST NOT call
-    scipy.stats.mode (which is both wrong semantically + slow)."""
+    """When the fallback ensemble path receives FLOAT predictions (regression / quantile), it must use np.mean and MUST NOT call scipy.stats.mode (which is both wrong
+    semantically + slow)."""
     from scipy import stats as _stats
 
     mode_call_count = {"n": 0}
@@ -48,10 +40,9 @@ def test_regression_ensemble_fallback_uses_mean_not_mode(monkeypatch):
         mode_call_count["n"] += 1
         return _orig_mode(*args, **kwargs)
 
-    # Patch the real scipy.stats module object (matches test_classification_ensemble_fallback_still_uses_mode
-    # below): the production code now lives in _predict_main_from_models.py (module split), which does
-    # ``from scipy import stats``, so patching that re-export path is a stale reference -- scipy.stats.mode
-    # is the one object every importer sees regardless of which module did the import.
+    # Patch the real scipy.stats module object (matches test_classification_ensemble_fallback_still_uses_mode below): the production code now lives in
+    # _predict_main_from_models.py (module split), which does ``from scipy import stats``, so patching that re-export path is a stale reference -- scipy.stats.mode is
+    # the one object every importer sees regardless of which module did the import.
     monkeypatch.setattr("scipy.stats.mode", _spy_mode)
 
     # Reproduce the fallback logic the patch establishes.
@@ -75,10 +66,8 @@ def test_regression_ensemble_fallback_uses_mean_not_mode(monkeypatch):
 
 
 def test_classification_ensemble_fallback_still_uses_mode(monkeypatch):
-    """When the fallback ensemble path receives INTEGER predictions
-    (classification predict() without predict_proba), it must STILL use
-    scipy.stats.mode. The dispatch fix is regression-side only;
-    classification fallback semantics are unchanged."""
+    """When the fallback ensemble path receives INTEGER predictions (classification predict() without predict_proba), it must STILL use scipy.stats.mode. The dispatch
+    fix is regression-side only; classification fallback semantics are unchanged."""
     from scipy import stats as _stats
 
     mode_call_count = {"n": 0}
@@ -109,18 +98,14 @@ def test_classification_ensemble_fallback_still_uses_mode(monkeypatch):
     assert (
         mode_call_count["n"] >= 1
     ), "classification ensemble fallback did NOT call scipy.stats.mode on int predictions; the dtype dispatch removed the majority-voting fallback semantics."
-    # Per-column majority: col0=0 (3x0), col1=1 (2x1 vs 1x0), col2=0 (2x0 vs 1x1),
-    # col3=1 (3x1), col4=1 (2x1 vs 1x0). Expected [0, 1, 0, 1, 1].
+    # Per-column majority: col0=0 (3x0), col1=1 (2x1 vs 1x0), col2=0 (2x0 vs 1x1), col3=1 (3x1), col4=1 (2x1 vs 1x0). Expected [0, 1, 0, 1, 1].
     np.testing.assert_array_equal(np.asarray(result).flatten(), [0, 1, 0, 1, 1])
 
 
 def test_dispatch_helper_routes_float_to_mean_and_int_to_mode():
-    """Both ``predict_from_models`` and ``predict_mlframe_models_suite`` rely
-    on the same dtype-dispatch idiom. Pin the underlying routing decision
-    behaviourally so a regression that flips the predicate (or swaps the
-    branches) is caught at both entry points by symmetry: if the float
-    path takes the mean and the int path takes the mode at one site,
-    duplicating the same idiom at the other site preserves the contract.
+    """Both ``predict_from_models`` and ``predict_mlframe_models_suite`` rely on the same dtype-dispatch idiom. Pin the underlying routing decision behaviourally so a
+    regression that flips the predicate (or swaps the branches) is caught at both entry points by symmetry: if the float path takes the mean and the int path takes
+    the mode at one site, duplicating the same idiom at the other site preserves the contract.
     """
     from scipy import stats as _stats
 

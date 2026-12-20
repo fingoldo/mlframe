@@ -1,9 +1,7 @@
 """Dataset-level discretisation entry points.
 
-`categorize_dataset` is the top-level entry called by ``MRMR.fit`` (pandas /
-polars, NaN-aware, optional adaptive per-feature binning). It leans on the
-numeric-column kernels and missing-value handling in the parent module
-``discretization``; those are lazy-imported in-body to avoid an import cycle.
+`categorize_dataset` is the top-level entry called by ``MRMR.fit`` (pandas / polars, NaN-aware, optional adaptive per-feature binning). It leans on the
+numeric-column kernels and missing-value handling in the parent module ``discretization``; those are lazy-imported in-body to avoid an import cycle.
 `create_redundant_continuous_factor` is a test / benchmark synthetic-data helper.
 """
 from __future__ import annotations
@@ -15,6 +13,7 @@ import threading
 from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, Set, cast
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import take_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
@@ -42,17 +41,15 @@ except Exception as e:  # nosec B110 - xxhash optional: falls back to blake2b be
 def _discretize_input_dtype():
     """Working dtype for the numeric matrix that ``categorize_dataset`` discretises.
 
-    ``categorize_dataset`` copies ALL numeric columns into one dense array before binning
-    (``arr = df[...].to_numpy(...)``) - a second full-frame copy that coexists with the caller's
-    (already large) engineered float frame, and is the dominant term of the large-n FE peak (a 1M-row
-    fit projects to ~21GB, OOMing a 16GB box). Quantile / MDLP edges + searchsorted do NOT need
+    ``categorize_dataset`` copies ALL numeric columns into one dense array before binning (``arr = df[...].to_numpy(...)``) - a second full-frame copy that coexists
+    with the caller's (already large) engineered float frame, and is the dominant term of the large-n FE peak (a 1M-row fit projects to ~21GB, OOMing a 16GB box).
+    Quantile / MDLP edges + searchsorted do NOT need
     double: float32 edges differ only at ~1e-7 (far below the selection-altering ~1e-3 bar) and only
     for values sitting exactly on a bin edge.
 
-    DEFAULT ON as of 2026-07-09 (the ~21GB->~10GB memory cut; corrective mechanisms default ON once
-    validated - see ``tests/feature_selection/MRMR_FE_PERF_NOTES.md`` 2026-06-17 entry, which measured
-    selection IDENTICAL float32-vs-double on the canonical 60k fit). Set ``MLFRAME_DISCRETIZE_FLOAT32=0``
-    to force the legacy double path (e.g. bit-exact replay of a pre-2026-07-09 fit).
+    DEFAULT ON as of 2026-07-09 (the ~21GB->~10GB memory cut; corrective mechanisms default ON once validated - see
+    ``tests/feature_selection/MRMR_FE_PERF_NOTES.md`` 2026-06-17 entry, which measured selection IDENTICAL float32-vs-double on the canonical 60k fit). Set
+    ``MLFRAME_DISCRETIZE_FLOAT32=0`` to force the legacy double path (e.g. bit-exact replay of a pre-2026-07-09 fit).
     """
     if os.environ.get("MLFRAME_DISCRETIZE_FLOAT32", "").strip() in ("0", "false", "False"):
         # Intentional float64: the legacy discretization path, selected by MLFRAME_DISCRETIZE_FLOAT32=0 for bit-exact replay
@@ -63,12 +60,11 @@ def _discretize_input_dtype():
 # ---------------------------------------------------------------------------
 # Cross-instance per-column code cache for the UNSUPERVISED numeric path.
 # ---------------------------------------------------------------------------
-# Unsupervised fixed-count binning (``binning=None`` or ``nbins_rule='fixed'`` -> ``discretize_2d_array``) bins each numeric column
-# INDEPENDENTLY of every other column AND of the target, so a column's ordinal codes are a pure function of
-# (its values, n_bins, method, min_ncats, dtype). Across a suite that trains MANY targets on the SAME feature
-# frame, every feature column recurs byte-identically while only the (injected) target column is new, so
-# caching per-column codes lets the 2nd..Nth target reuse the feature codes and rebin only the target. The
-# cache is process-wide + LRU-bounded; keyed on a content hash so a hit is bit-identical BY CONSTRUCTION.
+# Unsupervised fixed-count binning (``binning=None`` or ``nbins_rule='fixed'`` -> ``discretize_2d_array``) bins each numeric column INDEPENDENTLY of every other
+# column AND of the target, so a column's ordinal codes are a pure function of (its values, n_bins, method, min_ncats, dtype). Across a suite that trains MANY
+# targets on the SAME feature frame, every feature column recurs byte-identically while only the (injected) target column is new, so caching per-column codes lets
+# the 2nd..Nth target reuse the feature codes and rebin only the target. The cache is process-wide + LRU-bounded; keyed on a content hash so a hit is
+# bit-identical BY CONSTRUCTION.
 # NOTE: deliberately NOT used on the supervised ``binning`` path (mdlp/optimal_joint/...), where bins
 # depend on y -> a feature's codes differ per target and sharing would be WRONG. Disable via env if needed.
 from collections import OrderedDict as _OrderedDict
@@ -81,9 +77,8 @@ _NUMERIC_CODE_CACHE: "_OrderedDict[bytes, np.ndarray]" = _OrderedDict()
 # fit cannot pin unbounded RAM). Override via env. Default 512 MB.
 _NUMERIC_CODE_CACHE_MAX_BYTES = env_int("MLFRAME_DISCRETIZE_COL_CACHE_MAX_BYTES", 512 * 1024 * 1024, minimum=0)
 _NUMERIC_CODE_CACHE_BYTES = 0
-# categorize_dataset runs under joblib backend="threading"; guard every mutation of the OrderedDict AND the
-# byte counter so concurrent workers cannot corrupt the dict (RuntimeError on concurrent mutation) or drift
-# the accounting. The expensive discretize kernel + blake2b hashing stay OUTSIDE the lock -> still parallel.
+# categorize_dataset runs under joblib backend="threading"; guard every mutation of the OrderedDict AND the byte counter so concurrent workers cannot corrupt the
+# dict (RuntimeError on concurrent mutation) or drift the accounting. The expensive discretize kernel + blake2b hashing stay OUTSIDE the lock -> still parallel.
 _NUMERIC_CODE_CACHE_LOCK = threading.Lock()
 
 # The whole code matrix of the unsupervised numeric path, keyed by the digests of all its columns: a repeat call on the same frame (another target, another fit) returns one contiguous copy instead of
@@ -117,10 +112,9 @@ def clear_numeric_code_cache() -> int:
 def _discretize_2d_array_col_cached(arr, *, n_bins, method, min_ncats, dtype, discretize_2d_array):
     """Per-column cached wrapper over ``discretize_2d_array`` for the unsupervised numeric path.
 
-    Bit-identical to ``discretize_2d_array(arr, ...)`` (each column is rebuilt by the SAME kernel on the
-    SAME values; only previously-seen columns are served from cache). Columns not yet cached are computed in
-    ONE batched ``discretize_2d_array`` call over the uncached sub-matrix, then memoised. Gated off when the
-    cache is disabled, the matrix is empty, or a single column's codes would exceed the byte budget.
+    Bit-identical to ``discretize_2d_array(arr, ...)`` (each column is rebuilt by the SAME kernel on the SAME values; only previously-seen columns are served from
+    cache). Columns not yet cached are computed in ONE batched ``discretize_2d_array`` call over the uncached sub-matrix, then memoised. Gated off when the cache is
+    disabled, the matrix is empty, or a single column's codes would exceed the byte budget.
     """
     global _NUMERIC_CODE_CACHE_BYTES
     if os.environ.get("MLFRAME_DISCRETIZE_COL_CACHE", "1").strip() in ("0", "false", "False"):
@@ -130,18 +124,15 @@ def _discretize_2d_array_col_cached(arr, *, n_bins, method, min_ncats, dtype, di
         return discretize_2d_array(arr=arr, n_bins=n_bins, method=method, min_ncats=min_ncats, min_values=None, max_values=None, dtype=dtype)
 
     _param_tag = repr((int(n_bins), str(method), int(min_ncats), np.dtype(dtype).str)).encode()
-    # Hash every column FIRST, outside the lock (the hashing is the costly part and needs no shared
-    # state), so concurrent threads hash in parallel.
-    # ONE bulk transpose instead of ``n_cols`` separate ``np.ascontiguousarray(arr[:, j])`` copies: each
-    # column-slice of the C-order ``arr`` is non-contiguous (strided), so copying them one at a time (the
-    # previous code) pays that strided-gather cost ``n_cols`` times; ``arr.T`` made contiguous ONCE gives
-    # each column as a contiguous ROW (``arrT[j]``), no further copy needed. Bit-identical bytes either way.
+    # Hash every column FIRST, outside the lock (the hashing is the costly part and needs no shared state), so concurrent threads hash in parallel. ONE bulk transpose
+    # instead of ``n_cols`` separate ``np.ascontiguousarray(arr[:, j])`` copies: each column-slice of the C-order ``arr`` is non-contiguous (strided), so copying them
+    # one at a time (the previous code) pays that strided-gather cost ``n_cols`` times; ``arr.T`` made contiguous ONCE gives each column as a contiguous ROW
+    # (``arrT[j]``), no further copy needed. Bit-identical bytes either way.
     arrT = np.ascontiguousarray(arr.T)
     keys: list = []
     if _xxh3_128 is not None:
-        # xxh3 (non-cryptographic, content-only fingerprint - this cache key never needs collision
-        # resistance against an adversary) is an order of magnitude faster than blake2b for this purpose;
-        # 128-bit digest keeps the same collision margin blake2b's digest_size=16 gave.
+        # xxh3 (non-cryptographic, content-only fingerprint - this cache key never needs collision resistance against an adversary) is an order of magnitude faster than
+        # blake2b for this purpose; 128-bit digest keeps the same collision margin blake2b's digest_size=16 gave.
         keys.extend(_xxh3_128(arrT[j]) + _param_tag for j in range(n_cols))
     else:
         for j in range(n_cols):
@@ -169,15 +160,15 @@ def _discretize_2d_array_col_cached(arr, *, n_bins, method, min_ncats, dtype, di
 
     if uncached_cols:
         # Compute the uncached columns OUTSIDE the lock (the whole point of the threading backend).
-        sub = arr if len(uncached_cols) == n_cols else arrT[uncached_cols].T if arr.flags.f_contiguous and not arr.flags.c_contiguous else np.ascontiguousarray(arr[:, uncached_cols])  # the whole frame, or its columns as rows, is not copied again
+        sub = arr if len(uncached_cols) == n_cols else arrT[uncached_cols].T if arr.flags.f_contiguous and not arr.flags.c_contiguous else take_columns(arr, uncached_cols)  # the whole frame, or its columns as rows, is not copied again
         sub_codes = discretize_2d_array(arr=sub, n_bins=n_bins, method=method, min_ncats=min_ncats, min_values=None, max_values=None, dtype=dtype)
         _per_col_bytes = n_rows * np.dtype(dtype).itemsize
         # the codes' columns become contiguous rows by ONE tiled transpose (a strided gather per column cost a cache line per element: 0.75 s of 2.6 s at 200000 x 300), and a frame with no cached column
         # IS the codes matrix (no second (n, k) buffer and fill)
-        from .._fast_host_ops import _tiled_transpose_njit
+        from .._fast_host_ops import _tiled_transpose_inner
 
         subT = np.empty((len(uncached_cols), n_rows), dtype=sub_codes.dtype)
-        _tiled_transpose_njit(np.ascontiguousarray(sub_codes), np.arange(len(uncached_cols), dtype=np.int64), subT)
+        _tiled_transpose_inner(np.ascontiguousarray(sub_codes), np.arange(len(uncached_cols), dtype=np.int64), subT)
         if len(uncached_cols) == n_cols:
             out = sub_codes
         with _NUMERIC_CODE_CACHE_LOCK:
@@ -185,9 +176,8 @@ def _discretize_2d_array_col_cached(arr, *, n_bins, method, min_ncats, dtype, di
                 col_codes = subT[_i].copy()
                 if out is not sub_codes:
                     out[:, j] = col_codes
-                # ``keys[j] not in cache`` guards the byte counter against a concurrent thread that
-                # recomputed the SAME column meanwhile (the stored array is bit-identical either way, but
-                # double-adding its bytes would drift the accounting and over-evict).
+                # ``keys[j] not in cache`` guards the byte counter against a concurrent thread that recomputed the SAME column meanwhile (the stored array is bit-identical either
+                # way, but double-adding its bytes would drift the accounting and over-evict).
                 if _per_col_bytes <= _NUMERIC_CODE_CACHE_MAX_BYTES and keys[j] not in _NUMERIC_CODE_CACHE:
                     _NUMERIC_CODE_CACHE[keys[j]] = col_codes
                     _NUMERIC_CODE_CACHE_BYTES += _per_col_bytes
@@ -257,10 +247,9 @@ def create_redundant_continuous_factor(
 def numeric_column_names(df: Any) -> Set[str]:
     """Names ``categorize_dataset`` will DISCRETISE (numeric) rather than encode as raw level codes (categorical).
 
-    Exposed because the bin count of a discretised numeric column means something completely different from the bin
-    count of a categorical one: under a supervised strategy (MDLP) it grows with how well the column explains the
-    target, so a "too many bins" cardinality guard applied to it drops the STRONGEST feature rather than a
-    user_id-style nuisance column. Callers that gate on cardinality have to tell the two apart.
+    Exposed because the bin count of a discretised numeric column means something completely different from the bin count of a categorical one: under a supervised
+    strategy (MDLP) it grows with how well the column explains the target, so a "too many bins" cardinality guard applied to it drops the STRONGEST feature rather
+    than a user_id-style nuisance column. Callers that gate on cardinality have to tell the two apart.
     """
     try:
         import polars as _pl
@@ -283,26 +272,18 @@ def _assign_nan_bin_codes(
     data: np.ndarray, _nan_mask: np.ndarray, per_col_bins: Optional[list], n_bins: int, arr: np.ndarray,
 ) -> None:
     """Overwrite the NaN positions of ``data`` in place with each column's dedicated NaN bin code (one past the column's highest regular code)."""
-    # per-COLUMN NaN bin code.
-    # Pre-fix used the constructor ``n_bins`` as the dedicated NaN code
-    # for every column, but the per-column-edges ``binning`` branch
-    # produces per-column bin counts that often exceed ``n_bins``
-    # (e.g. FD gives ~22 for n=600 N(0,1), while ctor n_bins=4). So the
-    # NaN code 4 silently collided with regular real-data bin 4 - NaN
-    # observations got merged into a real bin, destroying the
-    # missingness signal and biasing every downstream MI / SU / MRMR
-    # score. Fix: each column's NaN code is one past that column's
-    # highest regular code. Per-column scheme works because downstream
-    # MI estimators treat each column independently and
-    # ``data.max(axis=0) + 1`` (line 1151) recomputes ``nbins`` per col.
+    # per-COLUMN NaN bin code. Pre-fix used the constructor ``n_bins`` as the dedicated NaN code for every column, but the per-column-edges ``binning`` branch
+    # produces per-column bin counts that often exceed ``n_bins`` (e.g. FD gives ~22 for n=600 N(0,1), while ctor n_bins=4). So the NaN code 4 silently collided with
+    # regular real-data bin 4 - NaN observations got merged into a real bin, destroying the missingness signal and biasing every downstream MI / SU / MRMR score. Fix:
+    # each column's NaN code is one past that column's highest regular code. Per-column scheme works because downstream MI estimators treat each column independently
+    # and ``data.max(axis=0) + 1`` (line 1151) recomputes ``nbins`` per col.
     if per_col_bins is not None:
         nan_codes_per_col = np.asarray(per_col_bins, dtype=np.int64)
     else:
-        # Legacy unsupervised path: discretize_2d_array can emit a real code == n_bins for some columns
-        # ([0..n_bins], n_bins+1 distinct codes), so a flat NaN code = ctor n_bins collides with that real
-        # top bin and destroys the missingness signal - the same defect the adaptive branch fixes per-column.
-        # ``max(n_bins, col_real_max + 1)`` keeps the NaN code at n_bins wherever it is already distinct
-        # (bit-identical to the prior behaviour) and only pushes it one past the real max for a colliding column.
+        # Legacy unsupervised path: discretize_2d_array can emit a real code == n_bins for some columns ([0..n_bins], n_bins+1 distinct codes), so a flat NaN code = ctor
+        # n_bins collides with that real top bin and destroys the missingness signal - the same defect the adaptive branch fixes per-column. ``max(n_bins, col_real_max +
+        # 1)`` keeps the NaN code at n_bins wherever it is already distinct (bit-identical to the prior behaviour) and only pushes it one past the real max for a
+        # colliding column.
         col_real_max = data.max(axis=0).astype(np.int64) if data.size else np.zeros(arr.shape[1], dtype=np.int64)
         nan_codes_per_col = np.maximum(int(n_bins), col_real_max + 1)
     max_bin_after = int(nan_codes_per_col.max())
@@ -318,13 +299,10 @@ def _assign_nan_bin_codes(
 
 
 def _array_has_nan(arr: np.ndarray, tile_rows: int = 65536) -> bool:
-    """Whether the float array ``arr`` holds a NaN, read in row tiles (no temporary of the array's size); a non-float array has none."""
-    if arr.dtype.kind != "f" or arr.size == 0:
-        return False
-    for r0 in range(0, int(arr.shape[0]), tile_rows):
-        if np.isnan(arr[r0 : r0 + tile_rows]).any():
-            return True
-    return False
+    """Whether the float array ``arr`` holds a NaN, with no temporary of the array's size (:func:`array_has_nan`); a non-float array has none."""
+    from .._fast_host_ops import array_has_nan
+
+    return array_has_nan(arr, tile_rows)
 
 
 def _narrow_code_dtype(dtype: type, max_bins: int) -> type:
@@ -352,11 +330,10 @@ def _codes_with_fused(arr: np.ndarray, edges_per_col: list, code_dtype: Any, fus
     rest = np.flatnonzero(~done)
     if not rest.size and np.dtype(code_dtype) == np.int8:
         return cast(np.ndarray, fused["codes"])
-    out: np.ndarray = np.empty(arr.shape, dtype=code_dtype)
-    keep = np.flatnonzero(done)
-    out[:, keep] = fused["codes"][:, keep]
+    # the fused codes are most of the frame: one contiguous (type-converting) copy of the whole matrix, the remaining columns overwritten below, replaces a gather of the kept columns out of a row-major matrix
+    out: np.ndarray = np.array(fused["codes"], dtype=code_dtype, order="C", copy=True)
     if rest.size:
-        part = partition_codes_device(np.ascontiguousarray(arr[:, rest]), [edges_per_col[j] for j in rest], code_dtype)
+        part = partition_codes_device(take_columns(arr, rest), [edges_per_col[j] for j in rest], code_dtype)
         if part is None:
             return None
         out[:, rest] = part
@@ -388,20 +365,25 @@ def _discretize_with_binning(
             fused_codes = {}
         with fe_family_timer("stage:categorize_edges_device"):
             edges_per_col = partition_edges_device(arr, _strategy_kwargs, fused_codes)
+    if edges_per_col is None and _needs_y and _y_arr is not None and cache_dir is None and binning.edge_method == "mdlp" and arr.dtype == np.float32:
+        # the MDLP search: the columns whose root split the device screen rejects take their fallback edges (and, when the codes are made on the device, their codes) from one device sort
+        from ._mdlp_edges_gpu import mdlp_edges_device
+        from ._partition_codes_gpu import partition_codes_device_chosen
+
+        fused_codes = {} if partition_codes_device_chosen(int(arr.shape[0]) * int(arr.shape[1])) else None
+        with fe_family_timer("stage:categorize_edges_device"):
+            edges_per_col = mdlp_edges_device(arr, _y_arr, _strategy_kwargs, fused_codes)
     if edges_per_col is None:
         with fe_family_timer("stage:categorize_edges_host"):
             edges_per_col = per_feature_edges(
                 arr, y=_y_arr, method=binning.edge_method, cache_dir=cache_dir, **_strategy_kwargs,
             )
-    # Dispatcher-level silent-degenerate-fallback guardrail: ``per_feature_edges`` already
-    # logs a per-column WARNING when a strategy returns empty edges for a column with real variance (see
-    # its own guardrail), but ``categorize_dataset`` is the actual top-level entry MRMR.fit calls and it
-    # previously used ``edges_per_col`` completely blindly - an empty-edges column silently becomes an
-    # all-bin-0 column further down (the ``+inf``-padded searchsorted resolves every value to bin 0), with
-    # NO signal at this call site. This is exactly how the MDLP overflow bug (3.0**n_classes -> inf,
-    # acceptance check always False) went undetected in production: nothing at the entry point a caller
-    # actually watches ever surfaced it. Aggregate + name the affected columns here so a production fit's
-    # logs are diagnosable without per-strategy vigilance, regardless of which strategy is selected.
+    # Dispatcher-level silent-degenerate-fallback guardrail: ``per_feature_edges`` already logs a per-column WARNING when a strategy returns empty edges for a column
+    # with real variance (see its own guardrail), but ``categorize_dataset`` is the actual top-level entry MRMR.fit calls and it previously used ``edges_per_col``
+    # completely blindly - an empty-edges column silently becomes an all-bin-0 column further down (the ``+inf``-padded searchsorted resolves every value to bin 0),
+    # with NO signal at this call site. This is exactly how the MDLP overflow bug (3.0**n_classes -> inf, acceptance check always False) went undetected in
+    # production: nothing at the entry point a caller actually watches ever surfaced it. Aggregate + name the affected columns here so a production fit's logs are
+    # diagnosable without per-strategy vigilance, regardless of which strategy is selected.
     _degenerate_col_names: list = []
     for _j, _ej in enumerate(edges_per_col):
         if _ej is not None and hasattr(_ej, "size") and _ej.size == 0:
@@ -421,8 +403,7 @@ def _discretize_with_binning(
     n_cols = arr.shape[1]
     per_col_bins = [int(e.size + 1) for e in edges_per_col]
     max_bins = max(max(per_col_bins) if per_col_bins else 1, 1)
-    # Validate the requested dtype can hold ``max_bins`` (matches the
-    # post-discretize NaN-bin overflow check below).
+    # Validate the requested dtype can hold ``max_bins`` (matches the post-discretize NaN-bin overflow check below).
     if max_bins > np.iinfo(dtype).max:
         raise ValueError(
             f"binning={binning.describe()} produced {max_bins} bins which "
@@ -430,21 +411,16 @@ def _discretize_with_binning(
             f"Use a wider dtype or constrain the strategy (e.g. knuth_m_max_cap=64)."
         )
     data: np.ndarray = np.empty((n_rows, n_cols), dtype=_narrow_code_dtype(dtype, max_bins))
-    # BATCHED: pad every column's interior-edge vector to the SAME length
-    # (``n_edges_max``, already implied by ``max_bins`` above) with ``+inf`` sentinels, then run ONE
-    # ``_searchsorted_2d_right_njit_parallel`` call over the padded (n_edges_max, n_cols) matrix instead
-    # of a per-column ``np.searchsorted`` Python-dispatch loop - this file's own prior comment flagged
-    # this exact gap ("max_bins is already computed one line above"). Padding is safe: ``side='right'``
-    # counts edges <= v, and a finite v is never >= +inf, so padding entries are never counted -
-    # identical to the per-column call with that column's OWN (shorter) edge vector. A column with
-    # ``ej.size == 0`` is an all-``+inf`` row: every comparison resolves to bin 0, matching the
-    # original explicit ``data[:, j] = 0`` branch exactly. NaN never reaches this call (``_handle_missing``
-    # above unconditionally fills or raises on NaN for every strategy), so the kernel's separate
+    # BATCHED: pad every column's interior-edge vector to the SAME length (``n_edges_max``, already implied by ``max_bins`` above) with ``+inf`` sentinels, then run
+    # ONE ``_searchsorted_2d_right_njit_parallel`` call over the padded (n_edges_max, n_cols) matrix instead of a per-column ``np.searchsorted`` Python-dispatch
+    # loop - this file's own prior comment flagged this exact gap ("max_bins is already computed one line above"). Padding is safe: ``side='right'`` counts edges <=
+    # v, and a finite v is never >= +inf, so padding entries are never counted - identical to the per-column call with that column's OWN (shorter) edge vector. A
+    # column with ``ej.size == 0`` is an all-``+inf`` row: every comparison resolves to bin 0, matching the original explicit ``data[:, j] = 0`` branch exactly. NaN
+    # never reaches this call (``_handle_missing`` above unconditionally fills or raises on NaN for every strategy), so the kernel's separate
     # NaN-walks-to-``len(edges)`` contract - which WOULD differ under padding - never engages here.
-    # PARALLEL (not the serial ``nogil`` twin): measured - the serial kernel is a WASH-TO-SLIGHT-LOSS
-    # against numpy's per-column ``searchsorted`` (0.83-1.26x across n=20k-100k, p=200-4000; numpy's C
-    # binary search is already fast per call, so a single-threaded scalar njit loop doesn't beat it) while
-    # the ``prange``-parallel twin is a consistent 6-10x win at the same scales. Safe here (unlike the
+    # PARALLEL (not the serial ``nogil`` twin): measured - the serial kernel is a WASH-TO-SLIGHT-LOSS against numpy's per-column ``searchsorted`` (0.83-1.26x across
+    # n=20k-100k, p=200-4000; numpy's C binary search is already fast per call, so a single-threaded scalar njit loop doesn't beat it) while the ``prange``-parallel
+    # twin is a consistent 6-10x win at the same scales. Safe here (unlike the
     # FE pair-search hot path, which must stay serial to avoid nesting under joblib ``backend="threading"``):
     # ``categorize_dataset`` has exactly ONE call site (``_fit_impl_core.py``, ``MRMR.fit``'s top-level
     # entry, before any joblib worker spawns), so there is no nested-parallelism hazard.
@@ -454,10 +430,9 @@ def _discretize_with_binning(
         if ej.size:
             edges_padded[: ej.size, j] = ej
     from ._kernels import _searchsorted_2d_right_njit_parallel
-    # ``arr`` passed at its NATIVE dtype (float32 or float64): the kernel promotes per-element against
-    # the float64 edges, byte-identical to pre-upcasting the whole column (see the kernel's own
-    # docstring) - avoids an (n_rows, n_cols) float64 copy on top of the input buffer.
-    # Reachable from the FE pair sweep's threaded paths; see mlframe._numba_parallel_guard.
+    # ``arr`` passed at its NATIVE dtype (float32 or float64): the kernel promotes per-element against the float64 edges, byte-identical to pre-upcasting the whole
+    # column (see the kernel's own docstring) - avoids an (n_rows, n_cols) float64 copy on top of the input buffer. Reachable from the FE pair sweep's threaded paths;
+    # see mlframe._numba_parallel_guard.
     from ._partition_codes_gpu import partition_codes_device_chosen
 
     if arr.dtype == np.float32 and n_edges_max and partition_codes_device_chosen(n_rows * n_cols):
@@ -482,6 +457,61 @@ def pl_float64() -> Any:
     return pl.Float64
 
 
+def _column_as(df, c, dt) -> np.ndarray:
+    """``df[c].to_numpy(dtype=dt, na_value=np.nan)`` of a pandas frame; a numpy-backed column is read from its block (a view when it already is ``dt``) without the Series ``df[c]``."""
+    from mlframe.feature_selection.filters._fe_frame_ops import _pandas_column_array
+
+    arr = _pandas_column_array(df, c)
+    if type(arr) is np.ndarray and arr.dtype.kind in "fiub":
+        return np.asarray(arr.astype(dt, copy=False))
+    return np.asarray(df[c].to_numpy(dtype=dt, na_value=np.nan))
+
+
+def _integer_column_extremes(df: Any, c: Any, is_polars: bool) -> "tuple[Any, Any, bool] | None":
+    """``(min, max, integer dtype)`` of column ``c`` when it is an integer or a double-precision column (the columns a float32 cast can collide), else ``None``."""
+    if not is_polars:
+        from mlframe.feature_selection.filters._fe_frame_ops import fe_column_dtype
+
+        # the dtype test first, from the column's backing array: ``df[c]`` built a Series for every column, and a float32 frame has no column this scan reads
+        _dt_c = fe_column_dtype(df, c)
+        # Intentional float64: the 2^24 integer-range check inspects float64 columns
+        if not (_dt_c.kind in "iu" or str(_dt_c).startswith(("Int", "UInt")) or _dt_c == np.float64):
+            return None
+    col = df[c] if not is_polars else df.get_column(c)
+    if is_polars:
+        is_int = col.dtype.is_integer()
+        # Intentional float64: the 2^24 integer-range check inspects float64 columns
+        if not (is_int or col.dtype == pl_float64()):
+            return None
+    else:
+        is_int = col.dtype.kind in "iu" or str(col.dtype).startswith(("Int", "UInt"))
+        # Intentional float64: the 2^24 integer-range check inspects float64 columns
+        if not (is_int or col.dtype == np.float64):
+            return None
+    return col.min(), col.max(), bool(is_int)
+
+
+def _large_integer_bounds(df: Any, c: Any, is_polars: bool) -> "tuple[int, int] | None":
+    """``(min, max)`` as integers of column ``c`` when it holds only integers and a value beyond float32's exact range (2^24), else ``None`` (the column casts exactly, or is not integer-valued)."""
+    got = _integer_column_extremes(df, c, is_polars)
+    if got is None:
+        return None
+    lo, hi, is_int = got
+    if lo is None or hi is None or pd.isna(lo) or pd.isna(hi) or (isinstance(lo, float) and not np.isfinite(lo)) or (isinstance(hi, float) and not np.isfinite(hi)):
+        return None
+    if max(abs(float(lo)), abs(float(hi))) <= _FLOAT32_EXACT_INT:
+        return None
+    if not is_int:
+        # a float64 column holding integers (a densified nullable Int64 id, an epoch time read as float) collides the same way; other large floats are the accepted float32 relaxation
+        col = df[c] if not is_polars else df.get_column(c)
+        # Intentional float64: exact integer test needs full double values
+        vals = col.to_numpy() if is_polars else col.to_numpy(dtype=np.float64, na_value=np.nan)
+        fin = vals[np.isfinite(vals)]
+        if fin.size == 0 or not np.array_equal(fin, np.floor(fin)) or float(hi) - float(lo) >= 2.0**53:
+            return None
+    return int(lo), int(hi)
+
+
 def _exact_integer_columns(df, numerical_cols: list, dt, is_polars: bool):
     """``(df, dt)`` such that casting the integer columns of ``df`` to ``dt`` keeps every distinct value distinct.
 
@@ -493,31 +523,10 @@ def _exact_integer_columns(df, numerical_cols: list, dt, is_polars: bool):
         return df, dt
     shifts: dict = {}
     for c in numerical_cols:
-        col = df[c] if not is_polars else df.get_column(c)
-        if is_polars:
-            is_int = col.dtype.is_integer()
-            # Intentional float64: the 2^24 integer-range check inspects float64 columns
-            if not (is_int or col.dtype == pl_float64()):
-                continue
-            lo, hi = col.min(), col.max()
-        else:
-            is_int = col.dtype.kind in "iu" or str(col.dtype).startswith(("Int", "UInt"))
-            # Intentional float64: the 2^24 integer-range check inspects float64 columns
-            if not (is_int or col.dtype == np.float64):
-                continue
-            lo, hi = col.min(), col.max()
-        if lo is None or hi is None or pd.isna(lo) or pd.isna(hi) or (isinstance(lo, float) and not np.isfinite(lo)) or (isinstance(hi, float) and not np.isfinite(hi)):
+        bounds = _large_integer_bounds(df, c, is_polars)
+        if bounds is None:
             continue
-        if max(abs(float(lo)), abs(float(hi))) <= _FLOAT32_EXACT_INT:
-            continue
-        if not is_int:
-            # a float64 column holding integers (a densified nullable Int64 id, an epoch time read as float) collides the same way; other large floats are the accepted float32 relaxation
-            # Intentional float64: exact integer test needs full double values
-            vals = col.to_numpy() if is_polars else col.to_numpy(dtype=np.float64, na_value=np.nan)
-            fin = vals[np.isfinite(vals)]
-            if fin.size == 0 or not np.array_equal(fin, np.floor(fin)) or float(hi) - float(lo) >= 2.0**53:
-                continue
-        lo, hi = int(lo), int(hi)
+        lo, hi = bounds
         if hi - lo > _FLOAT32_EXACT_INT:
             logger.info("categorize_dataset: integer column %r spans more than 2^24; binning the numeric block in double so its values stay distinct", c)
             return df, np.float64  # Intentional float64: the integer range does not fit float32's exact range
@@ -540,7 +549,8 @@ def _exact_integer_columns(df, numerical_cols: list, dt, is_polars: bool):
     return df, dt
 
 
-_NUMERIC_BLOCK_BYTES = 256 * 1024 * 1024
+# the raw float block staged per pass of categorize_dataset: 256 MB at 1M rows was one allocation the commit limit refused (1M x 1000 on a 16 GB host)
+_NUMERIC_BLOCK_BYTES = 64 * 1024 * 1024
 """Bytes of the float copy of one block of numeric columns in ``categorize_dataset``: a frame wider than this goes through in column blocks, so the copy of the whole frame (3.4 GB at 500000 x 1715 float32) never exists."""
 
 
@@ -574,31 +584,68 @@ def _merge_pooled_codes(data: "np.ndarray | None", rest_cols: list, pooled: dict
         out_dtype = np.result_type(out_dtype, data.dtype)
     # the columns are put together as the ROWS of a (k, n) matrix (every copy contiguous; the data block's columns by the tiled transpose) and the result is made by one tiled transpose: a strided
     # write or read per column cost a cache line an element, 15 s at 500000 rows x 3000 columns
-    from .._fast_host_ops import _scatter_columns_to_rows_njit, rows_to_row_major
+    from .._fast_host_ops import _scatter_columns_to_rows_inner
 
+    # built in blocks of rows: each block is assembled as (k, block) and transposed into its rows of the result, so the
+    # full (k, n) staging copy never exists next to the (n, k) result (both were held at 500000 x 1123 int8: 2 x 535 MB)
     at = {c: j for j, c in enumerate(rest_cols)}
-    rows = np.empty((len(all_cols), n_rows), dtype=out_dtype)
     from_data = [(j, at[c]) for j, c in enumerate(all_cols) if c not in pooled]
-    for j, c in enumerate(all_cols):
-        if c in pooled:
-            rows[j] = pooled[c][1]
+    src_idx = np.asarray([src for _dst, src in from_data], dtype=np.int64)
+    dst_idx = np.asarray([dst for dst, _src in from_data], dtype=np.int64)
     if from_data:
         assert data is not None
-        _scatter_columns_to_rows_njit(np.ascontiguousarray(data), np.asarray([src for _dst, src in from_data], dtype=np.int64), np.asarray([dst for dst, _src in from_data], dtype=np.int64), rows)
-    return rows_to_row_major(rows)
+        data = np.ascontiguousarray(data)
+    out = np.empty((n_rows, len(all_cols)), dtype=out_dtype)
+    block_rows = min(n_rows, 1 << 16)
+    for i0 in range(0, n_rows, block_rows):
+        i1 = min(i0 + block_rows, n_rows)
+        part = np.empty((len(all_cols), i1 - i0), dtype=out_dtype)
+        for j, c in enumerate(all_cols):
+            if c in pooled:
+                part[j] = pooled[c][1][i0:i1]
+        if from_data:
+            assert data is not None  # checked before the loop; narrows the type here
+            _scatter_columns_to_rows_inner(data[i0:i1], src_idx, dst_idx, part)
+        out[i0:i1] = part.T
+    return out
 
 
-def _codes_in_blocks(codes_of: Any, cols: list, block_cols: int) -> np.ndarray:
+def _codes_in_blocks(codes_of: Any, cols: list, block_cols: int, stack_of: "Callable[[list], Any] | None" = None) -> np.ndarray:
     """The code matrix of ``cols`` made in blocks of ``block_cols`` columns, each written into the final matrix as it is made (``np.concatenate`` of the list held the blocks AND the result, 2 x 477 MB of
-    int8 codes at 500000 x 1000); the matrix takes the widest code type any block needed, the one a single pass would have chosen, and is widened only when a later block needs more than the first."""
+    int8 codes at 500000 x 1000); the matrix takes the widest code type any block needed, the one a single pass would have chosen, and is widened only when a later block needs more than the first.
+
+    ``stack_of``: the host copy of a block's columns, made on a worker thread for the next block while ``codes_of(block, stacked)`` bins the current one (its edges run on the device). Serial, the
+    copy of each block waited for the previous block's binning: 1.0 s of the 7.9 s at 100000 x 10000 with the card idle meanwhile.
+    """
     if len(cols) <= block_cols:
         return codes_of(cols)  # type: ignore[no-any-return]
+    blocks = [cols[c0 : c0 + block_cols] for c0 in range(0, len(cols), block_cols)]
+    if stack_of is None:
+        return _write_blocks((codes_of(b) for b in blocks), len(cols))
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _parts() -> Any:
+        """The codes of each block, the next block stacked meanwhile."""
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlframe-codes-stack") as ex:
+            nxt = ex.submit(stack_of, blocks[0])
+            for i, b in enumerate(blocks):
+                stacked = nxt.result()
+                if i + 1 < len(blocks):
+                    nxt = ex.submit(stack_of, blocks[i + 1])
+                part = codes_of(b, stacked)
+                del stacked
+                yield part
+
+    return _write_blocks(_parts(), len(cols))
+
+
+def _write_blocks(parts: Any, width: int) -> np.ndarray:
+    """The column blocks of ``parts`` (an iterable of ``(n, k_i)`` code arrays, ``width`` columns in all) written side by side into one matrix of the widest code type any of them needed."""
     data = None
     at = 0
-    for c0 in range(0, len(cols), block_cols):
-        part = codes_of(cols[c0 : c0 + block_cols])
+    for part in parts:
         if data is None:
-            data = np.empty((part.shape[0], len(cols)), dtype=part.dtype)
+            data = np.empty((part.shape[0], width), dtype=part.dtype)
         elif np.result_type(data.dtype, part.dtype) != data.dtype:
             data = data.astype(np.result_type(data.dtype, part.dtype))
         data[:, at : at + part.shape[1]] = part
@@ -620,6 +667,22 @@ def _split_column_kinds(df: Any, is_polars: bool) -> "tuple[list, Optional[list]
         return [name for name, dt in df.schema.items() if not _is_polars_categorical_dtype(dt)], [name for name, dt in df.schema.items() if _is_polars_categorical_dtype(dt)]
     with fe_family_timer("stage:categorize_detect_dtypes"):
         return df.head(5).select_dtypes(exclude=("category", "object", "string", "bool")).columns.values.tolist(), None
+
+
+def _numeric_block(df: Any, cols: list, is_polars: bool, dt: Any, stacked: "np.ndarray | None", stack_of: Any) -> np.ndarray:
+    """The float matrix of the numeric columns ``cols`` of ``df`` in dtype ``dt``; ``stacked``: the copy ``stack_of`` made ahead for a wide pandas block."""
+    if is_polars:
+        # An all-categorical polars frame (no numeric columns) makes df.select([]).to_numpy() collapse to shape (0, 0)
+        # - ZERO rows - so the later per-column np.append(numeric, categorical) raises a row-count mismatch. Build an
+        # explicit (n_rows, 0) array instead so the categorical branch initialises/extends a full-height matrix (pandas already yields (n, 0) here).
+        if cols:
+            return np.asarray(df.select(cols).to_numpy().astype(dt, copy=False))
+        return np.empty((df.height, 0), dtype=dt)
+    if len(cols) > 8:
+        # the columns are stacked as the rows of a (k, n) array and handed on as its transpose (column-major, every column contiguous): ``DataFrame.to_numpy`` interleaved them one strided column at a
+        # time (0.27 GB/s) and the per-column cache then transposed the result back (the same again)
+        return stacked if stacked is not None else np.asarray(stack_of(cols))
+    return np.asarray(df[cols].to_numpy(dtype=dt, na_value=np.nan))
 
 
 def categorize_dataset(
@@ -663,39 +726,26 @@ def categorize_dataset(
     _dt = _discretize_input_dtype()
     with fe_family_timer("stage:categorize_exact_integer_scan"):
         df, _dt = _exact_integer_columns(df, numerical_cols, _dt, _is_polars)
-    def _codes_of(cols: list) -> np.ndarray:
-        """The codes of the numeric columns ``cols``: their float copy lives only inside this call, so a wide frame goes through in column blocks (each column is discretised on its own)."""
-        if _is_polars:
-            # An all-categorical polars frame (no numeric columns) makes df.select([]).to_numpy() collapse to shape (0, 0)
-            # - ZERO rows - so the later per-column np.append(numeric, categorical) raises a row-count mismatch. Build an
-            # explicit (n_rows, 0) array instead so the categorical branch initialises/extends a full-height matrix (pandas
-            # already yields (n, 0) here).
-            if cols:
-                arr = df.select(cols).to_numpy().astype(_dt, copy=False)
-            else:
-                arr = np.empty((df.height, 0), dtype=_dt)
-        else:
-            if len(cols) > 8:
-                # the columns are stacked as the rows of a (k, n) array and handed on as its transpose (column-major, every column contiguous): ``DataFrame.to_numpy`` interleaved them one strided column at a
-                # time (0.27 GB/s) and the per-column cache then transposed the result back (the same again)
-                from .._fast_host_ops import rows_of_columns
+    def _stack_of(cols: list) -> "np.ndarray | None":
+        """The float copy ``_codes_of`` makes of a pandas block of more than 8 columns (``None`` for other frames and narrow blocks, which ``_codes_of`` reads itself)."""
+        if _is_polars or len(cols) <= 8:
+            return None
+        from .._fast_host_ops import rows_of_columns
 
-                with fe_family_timer("stage:categorize_stack_columns"):
-                    arr = rows_of_columns([df[c].to_numpy(dtype=_dt, na_value=np.nan) for c in cols]).T
-            else:
-                arr = df[cols].to_numpy(dtype=_dt, na_value=np.nan)
+        with fe_family_timer("stage:categorize_stack_columns"):
+            return rows_of_columns([_column_as(df, c, _dt) for c in cols]).T
 
-        # Snapshot the NaN positions BEFORE _handle_missing rewrites them: the
-        # "separate_bin" strategy fills NaN with the column median so np.percentile
-        # produces clean edges, then we overwrite the same positions in the
-        # discretized output with bin=n_bins (max+1 per column). Net effect: NaN
-        # gets its own honest category that MI estimators see correctly.
-        # Include 'propagate' alongside
-        # 'separate_bin' so NaN positions get re-routed to the dedicated NaN
-        # bin instead of silently colliding with the top real bin via
-        # np.searchsorted(NaN -> ej.size).
-        # A frame without a NaN needs neither the mask (500 MB of booleans at 500000 x 1000, alive for the whole categorisation) nor the fill: ``_handle_missing`` returns ``arr`` untouched then, whatever the
-        # strategy. The check runs in row tiles, so no full-size temporary is made to answer it.
+    def _codes_of(cols: list, stacked: "np.ndarray | None" = None) -> np.ndarray:
+        """The codes of the numeric columns ``cols``: their float copy lives only inside this call, so a wide frame goes through in column blocks (each column is discretised on its own).
+        ``stacked``: that copy made ahead by ``_stack_of`` (on a worker thread, beside the previous block's binning)."""
+        arr = _numeric_block(df, cols, _is_polars, _dt, stacked, _stack_of)
+
+        # Snapshot the NaN positions BEFORE _handle_missing rewrites them: the "separate_bin" strategy fills NaN with the column median so np.percentile produces clean
+        # edges, then we overwrite the same positions in the discretized output with bin=n_bins (max+1 per column). Net effect: NaN gets its own honest category that MI
+        # estimators see correctly. Include 'propagate' alongside 'separate_bin' so NaN positions get re-routed to the dedicated NaN bin instead of silently colliding
+        # with the top real bin via np.searchsorted(NaN -> ej.size). A frame without a NaN needs neither the mask (500 MB of booleans at 500000 x 1000, alive for the
+        # whole categorisation) nor the fill: ``_handle_missing`` returns ``arr`` untouched then, whatever the strategy. The check runs in row tiles, so no full-size
+        # temporary is made to answer it.
         with fe_family_timer("stage:categorize_nan_scan"):
             _any_nan = _array_has_nan(arr)
         _nan_mask = np.isnan(arr) if (_any_nan and missing_strategy in ("separate_bin", "propagate") and arr.size > 0) else None
@@ -707,19 +757,14 @@ def categorize_dataset(
         elif not _is_polars and arr.ndim == 2 and arr.shape[1] == len(cols):
             register_matrix(arr, df, list(cols))  # the frame store serves the device upload of these columns (a matrix with a filled NaN is not the frame's column)
 
-        # per-column adaptive bin chooser.
-        # When ``binning`` is a per-column spec (not ``None`` and not ``nbins_rule='fixed'``), compute per-column edges via the
-        # _adaptive_nbins dispatcher, apply them with np.searchsorted, and pad to
-        # the global max nbins so downstream MRMR sees a uniform-nbins matrix.
+        # per-column adaptive bin chooser. When ``binning`` is a per-column spec (not ``None`` and not ``nbins_rule='fixed'``), compute per-column edges via the
+        # _adaptive_nbins dispatcher, apply them with np.searchsorted, and pad to the global max nbins so downstream MRMR sees a uniform-nbins matrix.
         #
-        # PERF NOTE: the unsupervised path below
-        # (``binning`` None or fixed -> _discretize_2d_array_col_cached -> discretize_2d_array) ALREADY routes to the
-        # CUDA quantile kernel where it wins (measured 2.89x: 1276ms->442ms on the (20000,2000) discretize op;
-        # size-gated via _DISCRETIZE_SPEC). The SUPERVISED path here (mdlp/optimal_joint/...) has NO GPU kernel -
-        # measured ~10.5s at (20000,2000) (~52s extrapolated to 100k) vs ~3.4s for the CUDA-eligible quantile path.
-        # A CUDA MDLP would be a large NEW recursive-supervised kernel; it is DEFERRED behind the dominant Fleuret
-        # CMI redundancy loop (~290s at 100k) which the batched-CUDA CMI kernel attacks first. A cheaper interim
-        # lever (column-parallelising per_feature_edges) is a candidate if MDLP discretization becomes the wall.
+        # PERF NOTE: the unsupervised path below (``binning`` None or fixed -> _discretize_2d_array_col_cached -> discretize_2d_array) ALREADY routes to the CUDA quantile
+        # kernel where it wins (measured 2.89x: 1276ms->442ms on the (20000,2000) discretize op; size-gated via _DISCRETIZE_SPEC). The SUPERVISED path here
+        # (mdlp/optimal_joint/...) has NO GPU kernel - measured ~10.5s at (20000,2000) (~52s extrapolated to 100k) vs ~3.4s for the CUDA-eligible quantile path. A CUDA
+        # MDLP would be a large NEW recursive-supervised kernel; it is DEFERRED behind the dominant Fleuret CMI redundancy loop (~290s at 100k) which the batched-CUDA CMI
+        # kernel attacks first. A cheaper interim lever (column-parallelising per_feature_edges) is a candidate if MDLP discretization becomes the wall.
         per_column_edges = binning is not None and not binning.is_fixed
         if per_column_edges and binning is not None:
             with fe_family_timer("stage:categorize_with_binning"):
@@ -743,7 +788,7 @@ def categorize_dataset(
         numerical_cols = [c for c in numerical_cols if c not in pooled]
     block_cols = max(1, int(_NUMERIC_BLOCK_BYTES // max(1, _row_count(df) * np.dtype(_dt).itemsize)))
     with fe_family_timer("stage:categorize_codes_in_blocks"):
-        data = None if (pooled and not numerical_cols) else _codes_in_blocks(_codes_of, numerical_cols, block_cols)
+        data = None if (pooled and not numerical_cols) else _codes_in_blocks(_codes_of, numerical_cols, block_cols, None if _is_polars else _stack_of)
     if pooled:
         data = _merge_pooled_codes(data, numerical_cols, pooled, all_numerical_cols, _row_count(df), dtype)
         numerical_cols = all_numerical_cols
@@ -823,24 +868,15 @@ def _factorize_categorical_columns(_is_polars, categorical_cols_detected, df, pl
 def _encode_categorical_block(categorical_cols, new_vals, missing_strategy, dtype, data):
     """Encode the categorical block of the dataset."""
     if categorical_cols and new_vals is not None:
-        # The categorical block
-        # bypassed ``missing_strategy`` entirely. ``_multi_col_factorize_native``
-        # / ``pd.factorize`` / ``.cat.codes`` emit ``-1`` for NaN, which then
-        # silently flowed into the joint-histogram allocator and got
-        # negative-index wrapped to the LAST real category bin (or, under
-        # unsigned dtype, wrapped to 2^bits - 1 = a phantom huge category).
-        # Net effect: NaN observations silently merged with the largest
-        # real category, biasing every MI / SU / MRMR score on columns
-        # with NaN in pd.Categorical / object / string / bool columns.
-        # Sibling of iter 9 (numeric NaN bin collision) and iter 11
-        # (propagate strategy silent merge).
+        # The categorical block bypassed ``missing_strategy`` entirely. ``_multi_col_factorize_native`` / ``pd.factorize`` / ``.cat.codes`` emit ``-1`` for NaN, which
+        # then silently flowed into the joint-histogram allocator and got negative-index wrapped to the LAST real category bin (or, under unsigned dtype, wrapped to
+        # 2^bits - 1 = a phantom huge category).
+        # Net effect: NaN observations silently merged with the largest real category, biasing every MI / SU / MRMR score on columns with NaN in pd.Categorical / object /
+        # string / bool columns. Sibling of iter 9 (numeric NaN bin collision) and iter 11 (propagate strategy silent merge).
         #
-        # Fix: shift codes by +1 so NaN sentinel becomes 0 and real
-        # categories become 1..K. Under ``missing_strategy='separate_bin'``
-        # (the default) this gives NaN its own honest bin. Under
-        # 'fillna_zero' the shift is equivalent: NaN ends up at bin 0
-        # which any downstream code reading "0 = first category" treats
-        # uniformly. Under 'raise', refuse if any -1 sentinel present.
+        # Fix: shift codes by +1 so NaN sentinel becomes 0 and real categories become 1..K. Under ``missing_strategy='separate_bin'`` (the default) this gives NaN its own
+        # honest bin. Under 'fillna_zero' the shift is equivalent: NaN ends up at bin 0 which any downstream code reading "0 = first category" treats uniformly. Under
+        # 'raise', refuse if any -1 sentinel present.
         if _missing_strategy_str := str(missing_strategy):
             _has_nan = bool((new_vals < 0).any())
             if _has_nan and _missing_strategy_str == "raise":
@@ -849,9 +885,7 @@ def _encode_categorical_block(categorical_cols, new_vals, missing_strategy, dtyp
                     f"categorize_dataset: {_nan_cnt} NaN value(s) in " f"categorical column(s) {categorical_cols} with " f"missing_strategy='raise'."
                 )
             if _has_nan:
-                # Shift +1: -1 -> 0, k -> k+1. Cast back to dtype after
-                # shift (the shift increases the max by 1; auto-promote
-                # below catches dtype overflow on the new max).
+                # Shift +1: -1 -> 0, k -> k+1. Cast back to dtype after shift (the shift increases the max by 1; auto-promote below catches dtype overflow on the new max).
                 new_vals = new_vals + 1
         # An empty block (0 rows) has no codes to bound; skip the overflow check whose ``.max(axis=0)`` would raise on the empty reduction axis.
         global_max = int(new_vals.max(axis=0).max()) if new_vals.size else -1
@@ -880,8 +914,7 @@ def _encode_categorical_block(categorical_cols, new_vals, missing_strategy, dtyp
         else:
             # Single merge of the numeric block + the one categorical block (not a loop). np.concatenate is
             # np.append without its internal ravel/reshape wrapper - one alloc + two block copies either way.
-            # bench-attempt-rejected (bench_discretize_dataset_merge.py): a preallocated-empty + two-slice
-            # write is a wash (identical alloc+copies); the only real win is an out=-slice discretiser writing
-            # the numeric block straight into the combined buffer, deferred (touches the cached discretiser).
+            # bench-attempt-rejected (bench_discretize_dataset_merge.py): a preallocated-empty + two-slice write is a wash (identical alloc+copies); the only real win is an
+            # out=-slice discretiser writing the numeric block straight into the combined buffer, deferred (touches the cached discretiser).
             data = np.concatenate([data, new_vals], axis=1)
     return data, dtype

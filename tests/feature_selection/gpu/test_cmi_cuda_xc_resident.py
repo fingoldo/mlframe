@@ -1,11 +1,9 @@
 """XC RESIDENT MATRIX cache (2026-07-12): ``factors_data`` uploaded ONCE per fit, candidate columns
 GATHERED on-device instead of re-sliced-and-re-uploaded from the host every greedy round.
 
-Mirrors ``tests/feature_selection/filters/test_cmi_forder_view.py``'s template (the sibling cache for
-the SAME ``factors_data`` object in this same module): one-copy-per-fit reuse, the weakref identity
-guard against a recycled id, the disabled-A/B toggle, and bit-identical dispatch output. Adds a test
-for the NEW one-time whole-matrix OOB guard (``_assert_codes_in_range_2d_per_column``) that replaces
-the old per-round Xc-subset check.
+Mirrors ``tests/feature_selection/filters/test_cmi_forder_view.py``'s template (the sibling cache for the SAME ``factors_data`` object in this same module):
+one-copy-per-fit reuse, the weakref identity guard against a recycled id, the disabled-A/B toggle, and bit-identical dispatch output. Adds a test for the NEW
+one-time whole-matrix OOB guard (``_assert_codes_in_range_2d_per_column``) that replaces the old per-round Xc-subset check.
 """
 
 from __future__ import annotations
@@ -145,8 +143,7 @@ def test_oob_guard_fires_once_for_whole_matrix():
 
 @_gpu_only
 def test_disabled_ab_switch_skips_cache():
-    """MLFRAME_CMI_XC_RESIDENT=0 must upload fresh every call (A/B baseline reproduction), never
-    populating the resident cache."""
+    """MLFRAME_CMI_XC_RESIDENT=0 must upload fresh every call (A/B baseline reproduction), never populating the resident cache."""
     import os
 
     import mlframe.feature_selection.filters.info_theory._cmi_cuda as cm
@@ -162,8 +159,7 @@ def test_disabled_ab_switch_skips_cache():
 
 @_gpu_only
 def test_lru_bound_evicts_coldest_entry():
-    """More than _FACTORS_DEVICE_MAX_ENTRIES distinct factors_data objects must evict the coldest,
-    never grow the cache unboundedly (VRAM safety)."""
+    """More than _FACTORS_DEVICE_MAX_ENTRIES distinct factors_data objects must evict the coldest, never grow the cache unboundedly (VRAM safety)."""
     import mlframe.feature_selection.filters.info_theory._cmi_cuda as cm
 
     mats = [_matrix(seed=100 + i, n=500, p=10)[0] for i in range(cm._FACTORS_DEVICE_MAX_ENTRIES + 2)]
@@ -171,6 +167,71 @@ def test_lru_bound_evicts_coldest_entry():
     for m in mats:
         cm._resident_factors_device(m, fnb)
     assert len(cm._FACTORS_DEVICE_CACHE) <= cm._FACTORS_DEVICE_MAX_ENTRIES
+
+
+@_gpu_only
+def test_candidate_blocks_equal_the_whole_launch_and_the_resident_codes_stay_narrow(monkeypatch):
+    """A launch too wide for the free VRAM runs in candidate blocks: the CMI of every candidate equals the whole launch's, and the resident copy of an int8 code
+    matrix stays int8 on the device (its int32 copy was 1.2 GB at 30000 x 10049); only each gathered block is widened."""
+    import mlframe.feature_selection.filters.info_theory._cmi_cuda as cm
+
+    fd, cand, y_index, z_index, fnb = _matrix(seed=11, p=50)
+    fd8 = fd.astype(np.int8)
+    whole = conditional_mi_batched_dispatch(fd8, cand, y_index, z_index, fnb, force="cuda")
+    dev = cm._resident_factors_device(fd8, fnb)
+    assert dev.dtype == np.int8 and np.array_equal(np.asarray(dev.get()), fd8)
+    widths = []
+    real = cm.conditional_mi_batched_cuda
+
+    def spy(*a, **k):
+        """Record the candidates of each launch."""
+        widths.append(int(k["Xc_g"].shape[0]))
+        assert k["Xc_g"].dtype == np.int32 and k["Xc_g"].flags.c_contiguous
+        return real(*a, **k)
+
+    monkeypatch.setattr(cm, "_should_use_cuda", lambda *a, **k: True)
+    monkeypatch.setattr(cm, "_cmi_candidate_block", lambda n, p, j, *_: 16)
+    monkeypatch.setattr(cm, "conditional_mi_batched_cuda", spy)
+    blocked = conditional_mi_batched_dispatch(fd8, cand, y_index, z_index, fnb)
+    assert widths == [16, 16, 16, 2]
+    assert np.array_equal(blocked, whole)
+
+
+@_gpu_only
+def test_no_block_that_fits_runs_the_cpu_loop_without_tripping_the_breaker(monkeypatch):
+    """When not even the smallest block fits after the resident upload, the round runs the CPU loop and the GPU stays available for the next round."""
+    import mlframe.feature_selection.filters.info_theory._cmi_cuda as cm
+
+    fd, cand, y_index, z_index, fnb = _matrix(seed=12, p=20)
+    monkeypatch.setattr(cm, "_should_use_cuda", lambda *a, **k: True)
+    monkeypatch.setattr(cm, "_cmi_candidate_block", lambda n, p, j, *_: 0)
+    got = conditional_mi_batched_dispatch(fd, cand, y_index, z_index, fnb)
+    assert not cm._CMI_GPU_FAILED
+    np.testing.assert_allclose(got, _cpu_ref(fd, fnb, len(cand), y_index, z_index), rtol=0, atol=1e-9)
+
+
+@_gpu_only
+def test_candidate_block_fits_under_the_pool_limit_with_the_gather_temporary():
+    """The block is sized on the room under the pool's limit, not on the device's free memory, and counts the gathered codes beside their int32 widening: a block sized on free memory
+    alone was refused by a pool limited below it, and the call ran on the CPU."""
+    import cupy as cp
+
+    import mlframe.feature_selection.filters.info_theory._cmi_cuda as cm
+    from mlframe.feature_selection.filters._device_budget import room_bytes, with_margin
+
+    pool = cp.get_default_memory_pool()
+    old_limit = pool.get_limit()
+    n, p, joint = 100000, 4096, 64
+    try:
+        pool.set_limit(size=256 << 20)
+        room = room_bytes(cp)
+        assert room <= 256 << 20
+        block = cm._cmi_candidate_block(n, p, joint, 1)
+        assert block >= 1
+        assert with_margin(block * (n * 5 + joint * 4)) <= room
+        assert cm._cmi_candidate_block(n, p, joint, 4) <= block  # a wider resident type leaves fewer candidates per launch
+    finally:
+        pool.set_limit(size=old_limit)
 
 
 if __name__ == "__main__":

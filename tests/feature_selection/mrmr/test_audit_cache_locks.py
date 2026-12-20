@@ -1,8 +1,7 @@
 """Concurrency + cache-key regression tests for the mrmr audit fix wave (see audits/mrmr_audit_2026-07-25/).
 
-Pins that the resident-cache clear() helpers hold the same lock their populate/iterate path takes (so a
-teardown clear racing a concurrent fit cannot raise "dictionary changed size during iteration"), and that
-the FE-GPU gate memo folds the strict/opt-out env state into its key (no stale verdict after a flip).
+Pins that the resident-cache clear() helpers hold the same lock their populate/iterate path takes (so a teardown clear racing a concurrent fit cannot raise
+"dictionary changed size during iteration"), and that the FE-GPU gate memo folds the strict/opt-out env state into its key (no stale verdict after a flip).
 """
 
 from __future__ import annotations
@@ -15,9 +14,8 @@ import pytest
 def _hammer_clear_vs_locked_iteration(cache, lock, clear_fn, fill):
     """Race a locked iteration of ``cache`` (mimicking the real getter) against ``clear_fn``.
 
-    Fills the cache, then spins one thread iterating under ``lock`` (with a tiny yield mid-iteration so a
-    lock-less clear would mutate the dict during iteration) and one thread repeatedly clearing + refilling.
-    Returns the first exception observed in the iterator thread, or None.
+    Fills the cache, then spins one thread iterating under ``lock`` (with a tiny yield mid-iteration so a lock-less clear would mutate the dict during iteration)
+    and one thread repeatedly clearing + refilling. Returns the first exception observed in the iterator thread, or None.
     """
     errors: list[BaseException] = []
     stop = threading.Event()

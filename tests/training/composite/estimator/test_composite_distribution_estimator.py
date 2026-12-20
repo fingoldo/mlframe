@@ -1,9 +1,7 @@
 """Contract / unit tests for ``CompositeDistributionEstimator``.
 
-CRPS finiteness + lower-is-better (perfect vs noisy predictor), monotone CDF,
-sampling shape, non-crossing of the underlying dense quantile matrix, and the
-unfitted / bad-arg error paths. Uses a deterministic pinball stub so the suite is
-fast and does not require LightGBM for the contract checks.
+CRPS finiteness + lower-is-better (perfect vs noisy predictor), monotone CDF, sampling shape, non-crossing of the underlying dense quantile matrix, and the
+unfitted / bad-arg error paths. Uses a deterministic pinball stub so the suite is fast and does not require LightGBM for the contract checks.
 """
 
 from __future__ import annotations
@@ -23,9 +21,8 @@ from mlframe.training.composite.distributional import (
 class _StubQuantileInner(BaseEstimator, RegressorMixin):
     """Pinball stub: predicts ``mean(T) + sigma * z(alpha)`` (ascending in alpha).
 
-    Emits an alpha-monotone offset around the train mean of ``T`` so the heads
-    form a valid ascending quantile fan -- mimics a real pinball learner with no
-    training cost. ``sigma`` controls the width of the implied distribution.
+    Emits an alpha-monotone offset around the train mean of ``T`` so the heads form a valid ascending quantile fan -- mimics a real pinball learner with no training
+    cost. ``sigma`` controls the width of the implied distribution.
     """
 
     def __init__(self, alpha: float = 0.5, sigma: float = 1.0) -> None:
@@ -146,9 +143,8 @@ def test_sample_within_quantile_envelope():
 
 
 def test_sample_matches_per_row_np_interp_reference():
-    # The njit shared-x interpolation kernel must reproduce the per-row
-    # np.interp PIT inversion it replaced, to FP round-off (~1e-15). Rebuild
-    # the exact reference from the same seeded uniforms.
+    # The njit shared-x interpolation kernel must reproduce the per-row np.interp PIT inversion it replaced, to FP round-off (~1e-15). Rebuild the exact reference
+    # from the same seeded uniforms.
     """Sample matches per row np interp reference."""
     est, X, _ = _fit()
     qmat = est.predict_quantile(X)
@@ -210,17 +206,15 @@ def test_crps_rejects_bad_reduce():
 
 
 def test_crps_lower_for_perfect_than_noisy_predictor():
-    """A predictor whose distribution is centred on y (perfect) scores a lower
-    mean CRPS than one offset away from y (noisy). CRPS is strictly proper, so
-    miscentring strictly increases the score."""
+    """A predictor whose distribution is centred on y (perfect) scores a lower mean CRPS than one offset away from y (noisy). CRPS is strictly proper, so miscentring
+    strictly increases the score."""
     X, y = _make_xy()
     good = CompositeDistributionEstimator(
         base_estimator=_StubQuantileInner(sigma=1.0),
         base_column="base",
     ).fit(X, y)
     crps_good = good.crps(X, y)
-    # Noisy: shift the targets so the predicted distribution is systematically
-    # off-centre relative to the evaluation targets.
+    # Noisy: shift the targets so the predicted distribution is systematically off-centre relative to the evaluation targets.
     crps_bad = good.crps(X, y + 3.0)
     assert crps_bad > crps_good * 1.5, (crps_good, crps_bad)
 

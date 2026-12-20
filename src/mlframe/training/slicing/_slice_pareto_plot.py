@@ -1,8 +1,7 @@
 """Pareto-frontier artifact for slice-stable early stopping.
 
-When ``SliceStableESConfig.pareto_plot_enabled=True`` and a training run finished with a
-populated ``slice_aggregate_history`` / ``slice_shard_score_history`` on the callback, this
-module emits:
+When ``SliceStableESConfig.pareto_plot_enabled=True`` and a training run finished with a populated ``slice_aggregate_history`` / ``slice_shard_score_history``
+on the callback, this module emits:
 
   - a per-iteration scatter ``(mean_t, std_t)`` coloured by iteration index;
   - the Pareto frontier overlaid as a connected line + larger markers;
@@ -14,10 +13,8 @@ Output paths land in ``ctx.metadata["slice_stable_es"][target_name][model_name]`
 ``register_pareto_artifact``. Backends + formats are taken from the config (default:
 ``plotly[html] + matplotlib[png]``).
 
-We don't go through ``FigureSpec`` here because the multi-overlay layout (frontier line +
-annotation + alternative markers on the same axes) doesn't map cleanly onto the existing
-panel-spec types; direct backend calls with WARN-once-on-failure semantics keep the rest
-of the training run safe from any rendering hiccup.
+We don't go through ``FigureSpec`` here because the multi-overlay layout (frontier line + annotation + alternative markers on the same axes) doesn't map cleanly
+onto the existing panel-spec types; direct backend calls with WARN-once-on-failure semantics keep the rest of the training run safe from any rendering hiccup.
 """
 from __future__ import annotations
 
@@ -95,10 +92,8 @@ def generate_pareto_artifact(
 ) -> dict[str, Any] | None:
     """Render the Pareto-frontier plot for one (target, model) and register paths in metadata.
 
-    Returns the per-model meta dict that was attached (also accessible via
-    ``ctx.metadata['slice_stable_es'][target_name][model_name]``) so the caller can chain
-    additional diagnostic fields. Returns ``None`` when no plot was emitted (disabled / short
-    run / no shard history).
+    Returns the per-model meta dict that was attached (also accessible via ``ctx.metadata['slice_stable_es'][target_name][model_name]``) so the caller can chain
+    additional diagnostic fields. Returns ``None`` when no plot was emitted (disabled / short run / no shard history).
     """
     if not getattr(config, "pareto_plot_enabled", True):
         return None

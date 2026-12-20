@@ -12,6 +12,7 @@ import logging
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 logger = logging.getLogger(__name__)
@@ -30,9 +31,8 @@ def build_mix_offset_target(
 ) -> Optional[dict]:
     """``{"name_suffix", "values", "recipe", "beta", "base"}`` when the gate accepts a base on the training split, else None.
 
-    ``values`` is ``y - beta * u(X)`` on every row of ``X`` (length ``len(y)``), so it slots into ``target_by_type`` beside the
-    other targets. ``selector`` is an MRMR configured with ``fe_target_mix_enable=True``; ``gate_regressor`` is the model the
-    decision is made for (the held-out comparison is done with it)."""
+    ``values`` is ``y - beta * u(X)`` on every row of ``X`` (length ``len(y)``), so it slots into ``target_by_type`` beside the other targets. ``selector`` is an
+    MRMR configured with ``fe_target_mix_enable=True``; ``gate_regressor`` is the model the decision is made for (the held-out comparison is done with it)."""
     from ._target_offset_regressor import TargetOffsetRegressor, _replay_base
 
     y = np.asarray(y).ravel()
@@ -64,7 +64,7 @@ def add_back_mix_offset(predictions: Any, X: pd.DataFrame, record: dict) -> np.n
     from ._target_offset_regressor import _replay_base
 
     u = _replay_base(record["recipe"], X, fill_nonfinite=False)
-    if not np.all(np.isfinite(u)):
+    if not all_finite(u):
         raise ValueError("the mix base replays to non-finite values on this frame; refusing to fill them silently.")
     out: np.ndarray = np.asarray(predictions).ravel() + float(record["beta"]) * u
     return out

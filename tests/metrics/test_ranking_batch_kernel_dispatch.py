@@ -1,16 +1,12 @@
 """Regression: per-group LTR metrics dispatch ONE whole-batch njit kernel, not a
 Python ``for g in range(n_groups)`` loop of per-group njit calls.
 
-The pre-fix code looped over groups in Python and called a single-group njit
-kernel per group (~20k Python->njit dispatches per metric at n=200k). The fix
-moves the group loop INTO an njit kernel (``_<metric>_batch_kernel``). This test
-pins that contract two ways:
+The pre-fix code looped over groups in Python and called a single-group njit kernel per group (~20k Python->njit dispatches per metric at n=200k). The fix moves
+the group loop INTO an njit kernel (``_<metric>_batch_kernel``). This test pins that contract two ways:
 
-  1. The whole-batch kernel is invoked exactly ONCE per public call (spy). A
-     revert to the per-group Python loop never touches the batch kernel, so the
-     spy count stays 0 and the test fails.
-  2. The returned scalar equals an independent per-group reference (bit-identical
-     averaging), incl. tied scores / variable group sizes.
+  1. The whole-batch kernel is invoked exactly ONCE per public call (spy). A revert to the per-group Python loop never touches the batch kernel, so the spy count
+     stays 0 and the test fails.
+  2. The returned scalar equals an independent per-group reference (bit-identical averaging), incl. tied scores / variable group sizes.
 """
 
 from __future__ import annotations
@@ -34,11 +30,9 @@ def _ref_per_group(fname, yt, ys, gids, k):
         "dcg_at_k": lambda s, e: rk._dcg_per_group_kernel(yt[s:e], ys[s:e], k, True),
         "hit_at_k": lambda s, e: rk._hit_at_k_per_group_kernel(yt[s:e], ys[s:e], k),
         "precision_at_k": lambda s, e: rk._precision_at_k_per_group_kernel(yt[s:e], ys[s:e], k),
-        # The ceiling comes from production's own constant, not from this fixture's max. `y_true.max()` was the
-        # old per-call default, which production deliberately replaced -- its docstring says a per-call default
-        # "would re-scale the gain map per split and make train/test ERR incomparable". Reading it back off the
-        # data made the reference agree with either implementation, and only because `integers(0, 5)` happens to
-        # top out at exactly 4.0.
+        # The ceiling comes from production's own constant, not from this fixture's max. `y_true.max()` was the old per-call default, which production deliberately
+        # replaced -- its docstring says a per-call default "would re-scale the gain map per split and make train/test ERR incomparable". Reading it back off the data
+        # made the reference agree with either implementation, and only because `integers(0, 5)` happens to top out at exactly 4.0.
         "expected_reciprocal_rank": lambda s, e: rk._err_per_group_kernel(yt[s:e], ys[s:e], k, rk._DEFAULT_ERR_MAX_GRADE),
     }[fname]
     order = np.argsort(gids, kind="stable")
@@ -100,9 +94,8 @@ def test_batch_kernel_bit_identical_to_per_group_reference(fname, _kernel, seed,
 
 @pytest.mark.parametrize("fname,_kernel", _METRICS)
 def test_split_by_group_skips_groupid_argsort_when_presorted(fname, _kernel, monkeypatch):
-    """Pre-sorted group_ids (the LTR-suite convention) must NOT trigger an argsort of the
-    group_ids inside ``_split_by_group`` -- a stable argsort of already-sorted data is a no-op
-    ``arange`` plus two full gathers, all wasted. The fast path detects monotonicity and skips it.
+    """Pre-sorted group_ids (the LTR-suite convention) must NOT trigger an argsort of the group_ids inside ``_split_by_group`` -- a stable argsort of already-sorted
+    data is a no-op ``arange`` plus two full gathers, all wasted. The fast path detects monotonicity and skips it.
 
     Pre-fix code argsorted group_ids unconditionally, so the spy fires and this test fails."""
     rng = np.random.default_rng(0)
@@ -111,10 +104,9 @@ def test_split_by_group_skips_groupid_argsort_when_presorted(fname, _kernel, mon
     yt = rng.integers(0, 5, size=len(gids)).astype(np.float64)
     ys = rng.standard_normal(len(gids))
 
-    # Compile every njit kernel on this signature BEFORE the spy is installed. The spy replaces
-    # `numpy.argsort` module-wide, and numba resolves that name at compile time -- so a kernel first
-    # compiled under the patch fails typing with "unsupported NumPy function 'numpy.argsort'" rather than
-    # running. Which kernels were already warm was previously decided by test order.
+    # Compile every njit kernel on this signature BEFORE the spy is installed. The spy replaces `numpy.argsort` module-wide, and numba resolves that name at compile
+    # time -- so a kernel first compiled under the patch fails typing with "unsupported NumPy function 'numpy.argsort'" rather than running. Which kernels were
+    # already warm was previously decided by test order.
     getattr(rk, fname)(yt, ys, gids, k=10)
 
     real_argsort = np.argsort

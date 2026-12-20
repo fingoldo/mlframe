@@ -6,8 +6,7 @@ ENCODING: on `{1, 2}` or `{-1, +1}` every AUC came back NaN. Because `nan > best
 walk then accepted no candidate at all and returned whichever model index happened to come first -- a
 well-formed `CaruanaSelectionResult` built from zero comparisons.
 
-Both halves are pinned here: the metric now binarises against the larger label, and a non-finite starting score
-raises instead of degenerating.
+Both halves are pinned here: the metric now binarises against the larger label, and a non-finite starting score raises instead of degenerating.
 """
 
 from __future__ import annotations

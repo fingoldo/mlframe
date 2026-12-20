@@ -1,12 +1,10 @@
 """biz_value test for ``signal.gp_smoothing.compute_gp_smoothed_features`` / ``gp_smooth_irregular_series``.
 
-The win: objects have a smooth true underlying curve (a Gaussian bump whose peak TIME determines the
-object's class) but are sparsely and irregularly sampled with noise. A naive "nearest observed raw value at
-each query time" feature is badly corrupted by per-observation noise and irregular gaps. GP-smoothing (with
-a FIXED length scale, matching the source's own choice -- letting sklearn auto-optimize the length scale
-was measured to actively hurt, overfitting through the noise on sparse curves) should recover the true
-smooth curve shape far better, giving a downstream classifier a materially better signal. Also verifies the
-GP posterior std behaves as the intended "confidence from local data density" companion feature.
+The win: objects have a smooth true underlying curve (a Gaussian bump whose peak TIME determines the object's class) but are sparsely and irregularly sampled
+with noise. A naive "nearest observed raw value at each query time" feature is badly corrupted by per-observation noise and irregular gaps. GP-smoothing (with a
+FIXED length scale, matching the source's own choice -- letting sklearn auto-optimize the length scale was measured to actively hurt, overfitting through the
+noise on sparse curves) should recover the true smooth curve shape far better, giving a downstream classifier a materially better signal. Also verifies the GP
+posterior std behaves as the intended "confidence from local data density" companion feature.
 """
 
 from __future__ import annotations
@@ -86,10 +84,9 @@ def test_gp_smooth_std_is_low_near_observations_high_in_sparse_gaps():
 def _make_mixed_regime_dataset(n_objects: int, seed: int):
     """Pool of BOTH fast-varying (narrow bump) and slow-varying (wide bump) objects, densely sampled.
 
-    A single fixed length scale is a documented compromise: small enough to track the fast objects
-    undersmooths the slow ones (chases noise on the wide, gently-curving bump), large enough to smooth the
-    slow objects oversmooths the fast ones (blurs away the narrow peak entirely). The multi-length-scale
-    ensemble should let each object pick its own regime-appropriate scale.
+    A single fixed length scale is a documented compromise: small enough to track the fast objects undersmooths the slow ones (chases noise on the wide,
+    gently-curving bump), large enough to smooth the slow objects oversmooths the fast ones (blurs away the narrow peak entirely). The multi-length-scale ensemble
+    should let each object pick its own regime-appropriate scale.
     """
     rng = np.random.default_rng(seed)
     query_times = np.linspace(0, 20, 40)

@@ -1,9 +1,7 @@
-"""Direct unit coverage for ``_usability_gpu.py`` (mrmr_audit_2026-07-20 test_coverage.md #14) -- the
-gated cupy scoring primitives for usability-aware selection / pure-form retention, previously only
-exercised transitively via full MRMR fits with ``MLFRAME_FE_GPU_USABILITY=1``. Pins the no-cupy /
-env-var-off / globally-disabled fallback gate directly (via monkeypatching the module's own
-``_CUPY_AVAIL`` flag rather than uninstalling cupy), plus GPU-vs-host correctness parity for the
-corr and additive-basis-residual primitives."""
+"""Direct unit coverage for ``_usability_gpu.py`` (mrmr_audit_2026-07-20 test_coverage.md #14) -- the gated cupy scoring primitives for usability-aware selection /
+pure-form retention, previously only exercised transitively via full MRMR fits with ``MLFRAME_FE_GPU_USABILITY=1``. Pins the no-cupy / env-var-off /
+globally-disabled fallback gate directly (via monkeypatching the module's own ``_CUPY_AVAIL`` flag rather than uninstalling cupy), plus GPU-vs-host correctness
+parity for the corr and additive-basis-residual primitives."""
 
 from __future__ import annotations
 
@@ -37,8 +35,7 @@ class TestFeGpuUsabilityEnabledGate:
         assert ug.fe_gpu_usability_enabled() is False
 
     def test_off_when_cupy_unavailable_regardless_of_env_var(self, monkeypatch):
-        """Simulates the no-cupy-installed environment by monkeypatching the module's own import-time
-        flag (never uninstalling/reloading cupy itself)."""
+        """Simulates the no-cupy-installed environment by monkeypatching the module's own import-time flag (never uninstalling/reloading cupy itself)."""
         monkeypatch.setattr(ug, "_CUPY_AVAIL", False)
         monkeypatch.setenv("MLFRAME_FE_GPU_USABILITY", "1")
         assert ug.fe_gpu_usability_enabled() is False
@@ -114,8 +111,7 @@ class TestGpuAdditiveBasisResidualParity:
 
     @pytest.mark.parametrize("seed", [0, 1])
     def test_residual_matches_sklearn_reference(self, seed):
-        """The mean-centered-OLS residual must match the CPU StandardScaler+LinearRegression residual
-        to near-fp precision, per the module's own documented equivalence."""
+        """The mean-centered-OLS residual must match the CPU StandardScaler+LinearRegression residual to near-fp precision, per the module's own documented equivalence."""
         pytest.importorskip("cupy")
         from sklearn.linear_model import LinearRegression
         from sklearn.preprocessing import StandardScaler

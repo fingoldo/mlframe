@@ -1,13 +1,10 @@
-"""Regression tests for the high-cardinality classification subsample guard + the logged (non-silent)
-resolver fallback.
+"""Regression tests for the high-cardinality classification subsample guard + the logged (non-silent) resolver fallback.
 
-Root cause (wellbore-shape investigation, 2026-07): the classification stratified subsample guarantees a
-``min(2, count)`` floor per class so a rare class is never wholly dropped. But when the label is
-(near-)continuous / very high cardinality, those floors SUM TO ~n, so a "30k" draw returned ~n rows and
-SILENTLY DEFEATED the FE screen subsample -- every downstream MI/CMI consumer then ran at FULL n (~33x cost
-at n~1M), invisible in a profile. The guard falls back to a plain uniform draw of exactly ``size`` when the
-floored minimum cannot fit the budget. The bare ``except Exception: return None`` fallbacks that make the
-whole screen silently run at full-n now log at WARNING so such a regression is diagnosable.
+Root cause (wellbore-shape investigation, 2026-07): the classification stratified subsample guarantees a ``min(2, count)`` floor per class so a rare class is
+never wholly dropped. But when the label is (near-)continuous / very high cardinality, those floors SUM TO ~n, so a "30k" draw returned ~n rows and SILENTLY
+DEFEATED the FE screen subsample -- every downstream MI/CMI consumer then ran at FULL n (~33x cost at n~1M), invisible in a profile. The guard falls back to a
+plain uniform draw of exactly ``size`` when the floored minimum cannot fit the budget. The bare ``except Exception: return None`` fallbacks that make the whole
+screen silently run at full-n now log at WARNING so such a regression is diagnosable.
 """
 
 import logging

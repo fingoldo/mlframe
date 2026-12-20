@@ -1,8 +1,7 @@
 """Edge-case coverage for ``mlframe.core.frame_compat.to_pandas_or_array``.
 
-Complements ``test_frame_compat.py`` with polars nullable / mixed dtypes, duck-typed
-polars-like objects (``__module__`` prefix), and the ``to_pandas``-raises -> ``np.asarray``
-fallback branch.
+Complements ``test_frame_compat.py`` with polars nullable / mixed dtypes, duck-typed polars-like objects (``__module__`` prefix), and the ``to_pandas``-raises
+-> ``np.asarray`` fallback branch.
 """
 
 from __future__ import annotations
@@ -48,8 +47,7 @@ def test_polars_lazyframe_collected():
 
 
 def test_duck_typed_polars_dataframe_uses_to_pandas():
-    # An object whose type ``__module__`` starts with "polars" and exposes ``to_pandas``
-    # is dispatched via to_pandas even though it is not the real polars class.
+    # An object whose type ``__module__`` starts with "polars" and exposes ``to_pandas`` is dispatched via to_pandas even though it is not the real polars class.
     """Duck typed polars dataframe uses to pandas."""
     class FakePolarsDF:
         """Groups tests covering FakePolarsDF."""
@@ -68,8 +66,7 @@ def test_duck_typed_polars_dataframe_uses_to_pandas():
 
 
 def test_to_pandas_raises_falls_back_to_asarray():
-    # A polars-like DataFrame whose to_pandas() blows up must fall back to np.asarray
-    # rather than propagating the error.
+    # A polars-like DataFrame whose to_pandas() blows up must fall back to np.asarray rather than propagating the error.
     """To pandas raises falls back to asarray."""
     class RaisingDF:
         """Groups tests covering RaisingDF."""
@@ -112,9 +109,8 @@ def test_to_pandas_raises_logs_the_fallback(caplog):
 
 
 def test_to_pandas_raises_logs_fallback_at_warning_level(caplog):
-    """Regression test for audit CORE_INFRA_MISC-9: the to_pandas()-failure fallback must be visible
-    at WARNING (production-default) level, not only DEBUG -- a DEBUG-only log is invisible in
-    production and reintroduces the silent-wrong-dtype failure mode this module exists to prevent.
+    """Regression test for audit CORE_INFRA_MISC-9: the to_pandas()-failure fallback must be visible at WARNING (production-default) level, not only DEBUG -- a
+    DEBUG-only log is invisible in production and reintroduces the silent-wrong-dtype failure mode this module exists to prevent.
     """
     import logging
 

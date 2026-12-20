@@ -3,15 +3,13 @@
 SA2: ``get_fleuret_criteria_confidence_parallel`` reports a per-candidate confidence derived from the permutation
 exceedance count. Two methodological defects are fixed:
 
-  * MISSING ADD-ONE: the caller computed ``confidence = 1 - nfailed / nchecked``. On a null feature that never fails
-    this returns confidence = 1.0 (p = 0), which is impossible for a finite Monte-Carlo permutation test -- the observed
-    statistic is itself one draw under the null. The fix routes through the canonical ``_perm_pvalue`` estimator
-    ``(1 + nfailed) / (1 + budget)`` (Phipson & Smyth 2010), so p is never exactly 0 / confidence never exactly 1.
+  * MISSING ADD-ONE: the caller computed ``confidence = 1 - nfailed / nchecked``. On a null feature that never fails this returns confidence = 1.0 (p = 0), which
+    is impossible for a finite Monte-Carlo permutation test -- the observed statistic is itself one draw under the null. The fix routes through the canonical
+    ``_perm_pvalue`` estimator ``(1 + nfailed) / (1 + budget)`` (Phipson & Smyth 2010), so p is never exactly 0 / confidence never exactly 1.
 
-  * EARLY-STOP BIAS: ``max_failed`` makes the worker loop break as soon as ``nfailed`` hits the cap, so ``nchecked`` is
-    data-dependent and the stopped ratio overstates the failure rate (it stops precisely where failures cluster). The
-    fix passes the full ``npermutations`` budget as the denominator so the reported p does not depend on WHERE the early
-    break fired, and is never anti-conservative (smaller) than a full-budget reference.
+  * EARLY-STOP BIAS: ``max_failed`` makes the worker loop break as soon as ``nfailed`` hits the cap, so ``nchecked`` is data-dependent and the stopped ratio
+    overstates the failure rate (it stops precisely where failures cluster). The fix passes the full ``npermutations`` budget as the denominator so the reported p
+    does not depend on WHERE the early break fired, and is never anti-conservative (smaller) than a full-budget reference.
 """
 
 from __future__ import annotations
@@ -73,9 +71,8 @@ def test_stopped_p_uses_full_budget_denominator():
     """The early-stop (``nchecked < npermutations`` because ``nfailed`` hit ``max_failed``) must score the p against the
     FULL ``npermutations`` budget, so the reported significance does not depend on WHERE the early break fired.
 
-    A candidate that, say, accrues 5 failures over a 100-permutation budget but breaks early at nchecked=8 must report the
-    same p as if it had been scored against the full budget -- the de-biased ``(1 + nfailed) / (1 + budget)`` -- not the
-    break-position-dependent ``(1 + 5) / (1 + 8)``."""
+    A candidate that, say, accrues 5 failures over a 100-permutation budget but breaks early at nchecked=8 must report the same p as if it had been scored against
+    the full budget -- the de-biased ``(1 + nfailed) / (1 + budget)`` -- not the break-position-dependent ``(1 + 5) / (1 + 8)``."""
     budget = 100
     p_stopped = _perm_pvalue(5, 8, full_budget=budget)
     p_full = _perm_pvalue(5, budget, full_budget=budget)

@@ -18,28 +18,22 @@ from mlframe.utils.log_throttle import log_throttle
 
 from ._kernel_types import render
 
-# bench-attempt-rejected: fit-amortised reuse of the joint-histogram atomicAdd count buffers in
-# joint_counts_gpu (227 calls/fit, ~22M int64) and _batched_joint_counts2 (15 calls, up to ~320M int64) - one
-# grow-to-max int64 buffer per site, .fill(0) the live [:M] slice instead of cp.zeros (alloc+memset) - to kill
-# the 669 cp.zeros that cProfile reported as the #1 tottime (~29-34s) on the GPU-strict-resident F2 1M/200k fit.
-# Bit-identical counts (4/1 F2 selection-equiv flag-on AND flag-off; gpu_cpu_mi_selection_equivalence + joint-hist
-# identity all green). REJECTED on WALL: the 34s was a cProfile async-CUDA artifact (cp.zeros' memset is attributed
-# tottime but the cost is the implicit sync draining queued kernels; eliminating it just moves the drain). A
-# SYNCHRONIZED micro-bench gives the real per-call delta: ~2.7ms at 22M (227x -> ~0.6s, lost in +-2s wall noise)
-# and ~221ms at 320M (15x -> ~3.3s). But the 320M reuse pins ~2.5GB for the whole fit, and on this 4GB GTX 1050 Ti
-# that starves the resident mempool and REGRESSES wall (clean master 126.6/127.2s -> reuse 127.4/136.6s). The
-# 22M-only variant is also within noise (127.4/129.4s). Net: no measurable wall win, and the only path with real
-# savings (320M reuse) regresses. Kept cp.zeros so the large buffers return to the pool after each use. NEVER
-# free_all_blocks the shared pool.
+# bench-attempt-rejected: fit-amortised reuse of the joint-histogram atomicAdd count buffers in joint_counts_gpu (227 calls/fit, ~22M int64) and
+# _batched_joint_counts2 (15 calls, up to ~320M int64) - one grow-to-max int64 buffer per site, .fill(0) the live [:M] slice instead of cp.zeros (alloc+memset) -
+# to kill the 669 cp.zeros that cProfile reported as the #1 tottime (~29-34s) on the GPU-strict-resident F2 1M/200k fit. Bit-identical counts (4/1 F2
+# selection-equiv flag-on AND flag-off; gpu_cpu_mi_selection_equivalence + joint-hist identity all green). REJECTED on WALL: the 34s was a cProfile async-CUDA
+# artifact (cp.zeros' memset is attributed tottime but the cost is the implicit sync draining queued kernels; eliminating it just moves the drain). A SYNCHRONIZED
+# micro-bench gives the real per-call delta: ~2.7ms at 22M (227x -> ~0.6s, lost in +-2s wall noise) and ~221ms at 320M (15x -> ~3.3s). But the 320M reuse pins
+# ~2.5GB for the whole fit, and on this 4GB GTX 1050 Ti that starves the resident mempool and REGRESSES wall (clean master 126.6/127.2s -> reuse 127.4/136.6s).
+# The 22M-only variant is also within noise (127.4/129.4s). Net: no measurable wall win, and the only path with real savings (320M reuse) regresses. Kept cp.zeros
+# so the large buffers return to the pool after each use. NEVER free_all_blocks the shared pool.
 _XLOGX_ROWS_EK = None
 
 
-# FUSED per-row entropy + occupied-cell in ONE RawKernel (launch-reduction). The prior path was
-# _XLOGX_ROWS_EK (1) + .sum(axis=1) (1) + (counts>0).sum(axis=1) (1) = 3 cuLaunchKernel per call; with 2-4
-# calls per batched_cmi_gpu it was the residual #1 launch source. One block per row (candidate) grid-strides
-# its M cells accumulating (sum xlogx, nnz), a shared-mem tree reduction folds the block, and thread 0 writes
-# out_h[row] (negated) + out_k[row]. ONE launch; out_h/out_k are cp.empty (cudaMalloc, not a cuLaunchKernel).
-# One-block-per-row -> deterministic tree-order sum (no cross-block atomics); same float64 plug-in entropy /
+# FUSED per-row entropy + occupied-cell in ONE RawKernel (launch-reduction). The prior path was _XLOGX_ROWS_EK (1) + .sum(axis=1) (1) + (counts>0).sum(axis=1) (1)
+# = 3 cuLaunchKernel per call; with 2-4 calls per batched_cmi_gpu it was the residual #1 launch source. One block per row (candidate) grid-strides its M cells
+# accumulating (sum xlogx, nnz), a shared-mem tree reduction folds the block, and thread 0 writes out_h[row] (negated) + out_k[row]. ONE launch; out_h/out_k are
+# cp.empty (cudaMalloc, not a cuLaunchKernel). One-block-per-row -> deterministic tree-order sum (no cross-block atomics); same float64 plug-in entropy /
 # occupied-cell definition -> selection-equivalent.
 _ROWS_ENT_NNZ_SRC = render(r"""
 extern "C" __global__
@@ -264,6 +258,11 @@ def kernel_batched_joint_hist2_i32_smem_u8_v4(cp: Any, real: Any = None) -> Any:
     return _hist_entry(cp, _JOINT_HIST_U8_SRC, "batched_joint_hist2_i32_smem_u8_v4")
 
 
+def kernel_batched_joint_hist2_i32_smem_u8_v5(cp: Any, real: Any = None) -> Any:
+    """``batched_joint_hist2_i32_smem_u8_v5`` (four columns a thread from one 32-bit load, ``real`` unused); registry factory."""
+    return _hist_entry(cp, _JOINT_HIST_U8_SRC, "batched_joint_hist2_i32_smem_u8_v5")
+
+
 def kernel_batched_joint_hist2_i32_smem_u8_v3(cp: Any, real: Any = None) -> Any:
     """``batched_joint_hist2_i32_smem_u8_v3`` (v2 with bank-padded per-column histograms, ``real`` unused); registry factory."""
     return _hist_entry(cp, _JOINT_HIST_U8_SRC, "batched_joint_hist2_i32_smem_u8_v3")
@@ -293,10 +292,9 @@ def _tree_block(kernel, dyn_smem: int, work: int) -> int:
 def _rows_entropy_and_k(counts, inv_n):
     """Per-row (per-candidate) plug-in entropy + occupied-cell count from a (K, M) device count matrix.
 
-    Fused into ONE RawKernel (one block per row, shared-mem reduction) -> a single cuLaunchKernel replacing
-    the elementwise + two axis sums. ``counts`` is double precision (K, M). Returns (h (K,) double precision, k (K,) int64),
-    selection-equivalent to the prior path (deterministic per-row tree-order sum). Falls back to the
-    ElementwiseKernel + axis sums on any kernel error."""
+    Fused into ONE RawKernel (one block per row, shared-mem reduction) -> a single cuLaunchKernel replacing the elementwise + two axis sums. ``counts`` is double
+    precision (K, M). Returns (h (K,) double precision, k (K,) int64), selection-equivalent to the prior path (deterministic per-row tree-order sum). Falls back to
+    the ElementwiseKernel + axis sums on any kernel error."""
     import cupy as cp
 
     global _XLOGX_ROWS_EK
@@ -314,10 +312,9 @@ def _rows_entropy_and_k(counts, inv_n):
         # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
         out_h = cp.empty(K, dtype=cp.float64)
         out_k = cp.empty(K, dtype=cp.int64)
-        # SPLIT-K when the one-block-per-row grid cannot fill the SMs (narrow perm chunk, huge M): a 6-SM card
-        # runs ~48 resident blocks, so K < ~48 with a multi-million-cell M leaves most SMs idle for the whole
-        # 15-30ms reduction. Split each row's M cells across S segment blocks (K*S ~ a few hundred blocks) +
-        # a tiny finish fold. Only for the int32 huge-M perm-null case; small-M / large-K keeps one launch.
+        # SPLIT-K when the one-block-per-row grid cannot fill the SMs (narrow perm chunk, huge M): a 6-SM card runs ~48 resident blocks, so K < ~48 with a
+        # multi-million-cell M leaves most SMs idle for the whole 15-30ms reduction. Split each row's M cells across S segment blocks (K*S ~ a few hundred blocks) + a
+        # tiny finish fold. Only for the int32 huge-M perm-null case; small-M / large-K keeps one launch.
         if counts.dtype == cp.int32 and K < 48 and lut_variant(K, M) == "split":
             S = max(2, min(64, (48 + K - 1) // max(1, K)))
             # the lookup-table form first (c * ln(c) from a table instead of a double precision log per cell: 5 to 11x on this card at 8 to 26 rows of 2M to 8M cells, entropy within 3e-14,
@@ -358,12 +355,10 @@ def _rows_entropy_and_k(counts, inv_n):
         return h, k
 
 
-# FUSED joint-histogram RawKernels (launch-reduction). The per-call cupy CMI built each joint
-# histogram as caller int-arithmetic flat key (dx*Kb+db -> cupy multiply + add) followed by cp.bincount
-# (itself scan + two cub_any passes). These kernels compute the flat key IN-KERNEL and atomicAdd into a
-# caller-zeroed counts buffer -> ONE launch per joint, no intermediate key array, no bincount cub_any.
-# Counts are then reduced by the shared entropy/NNZ ReductionKernels. Same partition counts -> identical
-# plug-in entropy -> selection-equivalent.
+# FUSED joint-histogram RawKernels (launch-reduction). The per-call cupy CMI built each joint histogram as caller int-arithmetic flat key (dx*Kb+db -> cupy
+# multiply + add) followed by cp.bincount (itself scan + two cub_any passes). These kernels compute the flat key IN-KERNEL and atomicAdd into a caller-zeroed
+# counts buffer -> ONE launch per joint, no intermediate key array, no bincount cub_any. Counts are then reduced by the shared entropy/NNZ ReductionKernels. Same
+# partition counts -> identical plug-in entropy -> selection-equivalent.
 _JOINT_HIST_SRC = r"""
 extern "C" __global__
 void joint_hist1(const long long* __restrict__ a, const long long n, long long* __restrict__ counts) {
@@ -658,6 +653,76 @@ void batched_joint_hist2_i32_smem_u8_v4(const unsigned char* __restrict__ X, con
         if (v && cell < cells) atomicAdd(&counts[(long long)(c0 + cc) * cells + cell], v);
     }
 }
+// v5: four columns a thread. v4 reads one byte a lane (a warp reads 32 bytes of a row); here a thread reads four adjacent columns of a row as one 32-bit word, so a warp reads 128 bytes, a
+// quarter of the load instructions. The four bytes of a word count into the histogram slots u * tpr + c (u the byte, c the thread's word in the row, tpr = tile / 4 threads a row), so for a
+// given byte the lanes of a row hit consecutive slots of the odd stride hs = cells | 1: one bank each, as in v3. Needs K % 4 == 0 (aligned words, the tile a multiple of 4).
+// Measured (GTX 1050 Ti, 54 to 58 C, 1733 to 1746 MHz; 30000 rows x 2000 columns x 200 cells, the shape of the fit's 1000 calls), the launcher interleaved, 31 runs, three times: v4 2.39 to 2.43 ms,
+// v5 2.00 to 2.03 ms; identical counts. Two rows in flight at 512 threads (a power of two: the plain occupancy answer, 544, ran 2.26 ms). nvprof: v4 occupancy 0.99, global load efficiency 45 percent;
+// v5 0.74 (40 registers; a cap at 32 gave no gain), load efficiency 64 percent, 86 percent of the stalls on memory dependency: the shared atomics bound it now.
+#ifndef UNR5
+#define UNR5 2
+#endif
+extern "C" __global__
+void batched_joint_hist2_i32_smem_u8_v5(const unsigned char* __restrict__ X, const long long* __restrict__ b,
+                                        const int Kx, const int Kb, const long long n, const int K,
+                                        const int tile, const int tpr_shift, const long long rows_per_block, int* __restrict__ counts) {
+    extern __shared__ int hist[];
+    const int cells = Kx * Kb;
+    const int hs = cells | 1;
+    const int c0 = blockIdx.y * tile;
+    const int tc = min(tile, K - c0);
+    for (int i = threadIdx.x; i < tile * hs; i += blockDim.x) hist[i] = 0;
+    __syncthreads();
+    const int tpr = 1 << tpr_shift;
+    const int c = threadIdx.x & (tpr - 1);
+    const int lane = threadIdx.x >> tpr_shift;
+    const int lanes = blockDim.x >> tpr_shift;
+    const long long r0 = (long long)blockIdx.x * rows_per_block;
+    const long long r1 = min(r0 + rows_per_block, n);
+    if (4 * c < tc) {
+        const unsigned int* col = (const unsigned int*)(X + c0) + c;
+        const long long kw = (long long)(K >> 2);
+        int* h0 = hist + c * hs;
+        int* h1 = hist + (tpr + c) * hs;
+        int* h2 = hist + (2 * tpr + c) * hs;
+        int* h3 = hist + (3 * tpr + c) * hs;
+        long long row = r0 + lane;
+        for (; row + (UNR5 - 1LL) * lanes < r1; row += (long long)UNR5 * lanes) {
+            unsigned int ws[UNR5];
+            int ys[UNR5];
+#pragma unroll
+            for (int u = 0; u < UNR5; ++u) {
+                ws[u] = col[(row + (long long)u * lanes) * kw];
+                ys[u] = (int)b[row + (long long)u * lanes];
+            }
+#pragma unroll
+            for (int u = 0; u < UNR5; ++u) {
+                const unsigned int w = ws[u];
+                const int y = ys[u];
+                atomicAdd(&h0[(int)(w & 0xffu) * Kb + y], 1);
+                atomicAdd(&h1[(int)((w >> 8) & 0xffu) * Kb + y], 1);
+                atomicAdd(&h2[(int)((w >> 16) & 0xffu) * Kb + y], 1);
+                atomicAdd(&h3[(int)(w >> 24) * Kb + y], 1);
+            }
+        }
+        for (; row < r1; row += lanes) {
+            const unsigned int w = col[row * kw];
+            const int y = (int)b[row];
+            atomicAdd(&h0[(int)(w & 0xffu) * Kb + y], 1);
+            atomicAdd(&h1[(int)((w >> 8) & 0xffu) * Kb + y], 1);
+            atomicAdd(&h2[(int)((w >> 16) & 0xffu) * Kb + y], 1);
+            atomicAdd(&h3[(int)(w >> 24) * Kb + y], 1);
+        }
+    }
+    __syncthreads();
+    for (int i = threadIdx.x; i < tile * hs; i += blockDim.x) {
+        const int slot = i / hs;
+        const int cell = i - slot * hs;
+        const int cc = 4 * (slot & (tpr - 1)) + (slot >> tpr_shift);
+        const int v = hist[i];
+        if (v && cell < cells && cc < tc) atomicAdd(&counts[(long long)(c0 + cc) * cells + cell], v);
+    }
+}
 extern "C" __global__
 void batched_joint_hist1_i32_u8(const unsigned char* __restrict__ X, const int Kx, const long long n, const int K,
                                 int* __restrict__ counts) {
@@ -686,6 +751,7 @@ def _get_batched_joint_hist_u8_kernels():
             kernel_batched_joint_hist2_i32_smem_u8_v2(cp),
             kernel_batched_joint_hist2_i32_smem_u8_v3(cp),
             kernel_batched_joint_hist2_i32_smem_u8_v4(cp),
+            kernel_batched_joint_hist2_i32_smem_u8_v5(cp),
         )
     return _BATCHED_JOINT_HIST_U8_KERNELS
 
@@ -709,20 +775,18 @@ def _get_batched_joint_hist_kernels():
     return _BATCHED_JOINT_HIST_KERNELS
 
 
-def _batched_joint_counts2(X, b, Kx, Kb):
-    """Per-column joint counts of (n,K) int codes ``X`` with a single (n,) code ``b`` -> (K, Kx*Kb) int64,
-    via ONE in-kernel-flat-key atomicAdd launch. Identical counts to
-    ``cp.bincount((X*Kb + b[:,None] + col_off*(Kx*Kb)).ravel(), minlength=K*Kx*Kb).reshape(K, Kx*Kb)``."""
+def _batched_joint_counts2(X, b, Kx, Kb, out=None):
+    """Per-column joint counts of (n,K) int codes ``X`` with a single (n,) code ``b`` -> (K, Kx*Kb) int32, via ONE in-kernel-flat-key atomicAdd launch. Identical
+    counts to ``cp.bincount((X*Kb + b[:,None] + col_off*(Kx*Kb)).ravel(), minlength=K*Kx*Kb).reshape(K, Kx*Kb)``. ``out``: a zeroed contiguous int32 vector of K*Kx*Kb cells
+    to count into (a caller that counts several codes into one buffer zeroes it once), else a fresh one."""
     import cupy as cp
 
     n, K = int(X.shape[0]), int(X.shape[1])
-    # bench-attempt-rejected: fit-amortised reuse buffer here grows to ~2.5GB (up to 320M int64 at
-    # 1M rows) and stays pinned all fit -> on a 4GB GTX 1050 Ti it starves the resident mempool and REGRESSES
-    # wall (~122s -> ~132s). The .fill(0) of 2.5GB also costs ~the same as cp.zeros' memset, so the only saving
-    # was the (warm-pool-cheap) malloc. Keep cp.zeros so this large buffer is returned to the pool after use.
-    # int32 counts: exact frequencies <= n < 2^31; halves the memset + the
-    # entropy-reduce traffic + the buffer VRAM (2x perms per perm-null chunk). Identical counts.
-    counts = cp.zeros(int(K) * int(Kx) * int(Kb), dtype=cp.int32)
+    # bench-attempt-rejected: fit-amortised reuse buffer here grows to ~2.5GB (up to 320M int64 at 1M rows) and stays pinned all fit -> on a 4GB GTX 1050 Ti it
+    # starves the resident mempool and REGRESSES wall (~122s -> ~132s). The .fill(0) of 2.5GB also costs ~the same as cp.zeros' memset, so the only saving was the
+    # (warm-pool-cheap) malloc. Keep cp.zeros so this large buffer is returned to the pool after use. int32 counts: exact frequencies <= n < 2^31; halves the memset +
+    # the entropy-reduce traffic + the buffer VRAM (2x perms per perm-null chunk). Identical counts.
+    counts = out if out is not None else cp.zeros(int(K) * int(Kx) * int(Kb), dtype=cp.int32)
     u8 = X.dtype == cp.uint8
     tile = _hist_smem_tile(int(Kx) * int(Kb), K, u8)
     if tile:
@@ -734,10 +798,14 @@ def _batched_joint_counts2(X, b, Kx, Kb):
         shared = tile * ((int(Kx) * int(Kb)) | 1 if v3 else int(Kx) * int(Kb)) * 4
         # the lane layout is blockDim.x / tile lanes over the tile's columns, so any warp multiple works; the width is the device's occupancy answer for the kernel (256 on the GTX 1050 Ti)
         if u8:
-            tile_kernel = _get_batched_joint_hist_u8_kernels()[_u8_variant_index() if v3 else 3]
+            idx = _u8_variant_index() if v3 else 3
+            if idx == 6 and (K % 4 or tile < 4 or X.data.ptr % 4 or not X.flags.c_contiguous):
+                idx = 5  # v5 reads aligned 4-column words of a C-contiguous row
+            tile_kernel = _get_batched_joint_hist_u8_kernels()[idx]
+            words = 4 if idx == 6 else 1
             tile_kernel(
                 grid,
-                (block_size_for(tile_kernel, dyn_smem=shared, work_items=rows_per_block * tile),),
+                (block_size_for(tile_kernel, dyn_smem=shared, work_items=rows_per_block * tile // words, pow2=words == 4),),  # v5: 512 threads 1.94 ms against 2.26 at the 544 of the plain occupancy answer
                 (
                     X,
                     b,
@@ -746,7 +814,7 @@ def _batched_joint_counts2(X, b, Kx, Kb):
                     np.int64(n),
                     np.int32(K),
                     np.int32(tile),
-                    np.int32(tile.bit_length() - 1),
+                    np.int32((tile // words).bit_length() - 1),  # v5: log2 of the threads of a row (tile / 4); v2 to v4: log2 of the tile
                     np.int64(rows_per_block),
                     counts,
                 ),
@@ -811,8 +879,10 @@ def _sm_count() -> int:
 
 
 def _u8_variant_index() -> int:
-    """Index in ``_get_batched_joint_hist_u8_kernels`` of the byte-code shared-histogram kernel: 4 = v3 (bank-padded), 5 = v4 (four rows in flight; the default); ``MLFRAME_HIST_SMEM_VARIANT=v3|v4``."""
-    return 4 if os.environ.get("MLFRAME_HIST_SMEM_VARIANT", "v4").strip().lower() == "v3" else 5
+    """Index in ``_get_batched_joint_hist_u8_kernels`` of the byte-code shared-histogram kernel: 4 = v3 (bank-padded), 5 = v4 (rows in flight), 6 = v5 (four columns a thread; the default,
+    where the column count is a multiple of 4 and the tile holds at least 4 columns, else v4); ``MLFRAME_HIST_SMEM_VARIANT=v3|v4|v5``."""
+    v = os.environ.get("MLFRAME_HIST_SMEM_VARIANT", "v5").strip().lower()
+    return 4 if v == "v3" else (5 if v == "v4" else 6)
 
 
 def _hist_smem_tile(cells: int, n_cols: int, u8: bool = False) -> int:
@@ -843,10 +913,9 @@ def _batched_marginal_counts(X, Kx):
     return counts.reshape(K, int(Kx))
 
 
-# LAUNCH-FUSION: per-column joint ENTROPY+NNZ in ONE launch - the per-column analogue of the
-# single-joint ``joint_entropy2``. The conditional CMI path fired _batched_joint_counts2 (atomicAdd launch ->
-# global (K, Kx*Kb) f64 counts) THEN _rows_entropy_and_k (a second launch reducing that matrix) for BOTH the
-# (x,z) and (x,y*z) joints (4 launches + 2 large f64 intermediates / fit). This kernel runs ONE BLOCK PER
+# LAUNCH-FUSION: per-column joint ENTROPY+NNZ in ONE launch - the per-column analogue of the single-joint ``joint_entropy2``. The conditional CMI path fired
+# _batched_joint_counts2 (atomicAdd launch -> global (K, Kx*Kb) f64 counts) THEN _rows_entropy_and_k (a second launch reducing that matrix) for BOTH the (x,z) and
+# (x,y*z) joints (4 launches + 2 large f64 intermediates / fit). This kernel runs ONE BLOCK PER
 # COLUMN: build that column's (Kx*Kb) histogram in SHARED uint, then fused shared tree-reduce -> (h_k, k_k).
 # Counts are identical (same flat key (col,x,b)->x*Kb+b): the same nnz, and entropies within a few ULP of the count-then-reduce path (the cells are summed in
 # another order; relative <= 4.4e-16 measured). Over the shared-memory limit ``batched_joint_entropy2_g`` keeps the same loop and reduction with each

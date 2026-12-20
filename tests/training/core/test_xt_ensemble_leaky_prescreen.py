@@ -1,9 +1,8 @@
 """The refit-saving pre-screen must run under the default OOF source, not only under ``external_val``.
 
-The dummy-floor gate at the end of the cross-target ensemble phase discards most components (14 of 21 in prod) only
-after each has been K-fold OOF-refit, at roughly 5 minutes a booster and 10 a MLP. The cheap leaky-RMSE screen written
-to avoid that was reachable only when ``oof_holdout_source='external_val'`` supplied the frame, so under the shipped
-default it never ran. It now falls back to the validation split, which is available on both paths.
+The dummy-floor gate at the end of the cross-target ensemble phase discards most components (14 of 21 in prod) only after each has been K-fold OOF-refit, at
+roughly 5 minutes a booster and 10 a MLP. The cheap leaky-RMSE screen written to avoid that was reachable only when ``oof_holdout_source='external_val'``
+supplied the frame, so under the shipped default it never ran. It now falls back to the validation split, which is available on both paths.
 """
 
 from __future__ import annotations

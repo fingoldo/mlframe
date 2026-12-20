@@ -1,9 +1,8 @@
 """Tests for ``_bulk_setattr_to_ctx`` helper used by ``core/main.py`` to mirror local variables onto the suite TrainingContext.
 
-The helper exists to catch partial-migration slot bugs (e.g. the prior ``train_df_pandas_pre`` miss) at call time
-with a clear KeyError rather than as an obscure ``AttributeError: 'NoneType' has no attribute 'foo'`` deeper in
-the suite. These tests pin the assign-all and fail-loud-on-missing contracts plus the natural last-write-wins
-re-assignment behaviour.
+The helper exists to catch partial-migration slot bugs (e.g. the prior ``train_df_pandas_pre`` miss) at call time with a clear KeyError rather than as an
+obscure ``AttributeError: 'NoneType' has no attribute 'foo'`` deeper in the suite. These tests pin the assign-all and fail-loud-on-missing contracts plus the
+natural last-write-wins re-assignment behaviour.
 """
 
 from __future__ import annotations
@@ -46,8 +45,7 @@ def test_bulk_setattr_raises_keyerror_on_missing_name():
     # Missing name must appear in the error message so the maintainer can grep straight to the slot
     # that the calling phase forgot to bind, instead of debugging a downstream AttributeError.
     assert "train_df_pandas_pre" in str(excinfo.value)
-    # And ctx must NOT be partially populated when the call fails -- otherwise a half-mirrored ctx
-    # would mask the bug at the next read site.
+    # And ctx must NOT be partially populated when the call fails -- otherwise a half-mirrored ctx would mask the bug at the next read site.
     assert not hasattr(ctx, "train_idx")
     assert not hasattr(ctx, "val_idx")
 

@@ -1,18 +1,15 @@
 """Bench: njit-fused nunique/modes/quantiles core for compute_nunique_modes_quantiles_numpy.
 
 Target: feature_engineering/numerical.py::_fused_nunique_modes_quantiles (the all-finite fast
-path used per row by numaggs_over_matrix_rows). The pre-fix body built the sorted-unique
-boundaries, counts, mode pick and median_unbiased quantile interp out of a stack of numpy
-temporaries (boundary / nonzero / diff / append / clip / floor x2 / astype / minimum), each
-paying per-call dispatch + allocation overhead on the small per-row arrays. The fix fuses all of
-it into one @njit pass (`_fused_nunique_modes_quantiles_kernel`); np.sort and compute_ncrossings
-are unchanged.
+path used per row by numaggs_over_matrix_rows). The pre-fix body built the sorted-unique boundaries, counts, mode pick and median_unbiased quantile interp out
+of a stack of numpy temporaries (boundary / nonzero / diff / append / clip / floor x2 / astype / minimum), each paying per-call dispatch + allocation overhead
+on the small per-row arrays. The fix fuses all of it into one @njit pass (`_fused_nunique_modes_quantiles_kernel`); np.sort and compute_ncrossings are
+unchanged.
 
 Identity: bit-identical by construction. The mode pick replicates np.lexsort((vals, -counts))
-exactly (global-max run-length defines the modes, ties broken ascending value, capped at
-max_modes; the sorted array yields ascending uniques so the lowest values are kept first). The
-quantile interp uses the same Hyndman-Fan type-8 virtual index. Measured 0.0 relative diff across
-3000 diverse trials (continuous / low-cardinality / all-identical / rounded-tied).
+exactly (global-max run-length defines the modes, ties broken ascending value, capped at max_modes; the sorted array yields ascending uniques so the lowest
+values are kept first). The quantile interp uses the same Hyndman-Fan type-8 virtual index. Measured 0.0 relative diff across 3000 diverse trials (continuous /
+low-cardinality / all-identical / rounded-tied).
 
 Measured (python 3.14, numpy 2.3.5, numba 0.63.1, CUDA_VISIBLE_DEVICES=""; best-of-7,
 3000 rows per size):

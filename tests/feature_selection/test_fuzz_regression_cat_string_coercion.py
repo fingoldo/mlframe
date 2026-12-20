@@ -1,12 +1,9 @@
 """Regression sensors for fuzz-suite cat-string float-coercion crashes.
 
-Promoted from ``tests/training/test_fuzz_suite.py`` n1000 combos that crashed
-when a categorical / string column (NA-like tokens ``"NA"`` / ``"None"``,
-unseen levels ``"ZZZ_UNSEEN"``, empty ``""``, unicode) reached a NUMERIC
-operation in the feature-selection / FE path. Each test pins one prod call
-site that previously float-coerced the raw strings and raised
-``could not convert string to float`` / ``TypeError: ufunc 'isfinite' ...`` /
-``unsupported operand type(s) for /: 'str' and 'int'``.
+Promoted from ``tests/training/test_fuzz_suite.py`` n1000 combos that crashed when a categorical / string column (NA-like tokens ``"NA"`` / ``"None"``, unseen
+levels ``"ZZZ_UNSEEN"``, empty ``""``, unicode) reached a NUMERIC operation in the feature-selection / FE path. Each test pins one prod call site that
+previously float-coerced the raw strings and raised ``could not convert string to float`` / ``TypeError: ufunc 'isfinite' ...`` / ``unsupported operand type(s)
+for /: 'str' and 'int'``.
 
 Also pins that ``binning_scheme`` / ``nbins_rule`` have no aliases (c0149 once pinned ``quantile``).
 """
@@ -25,16 +22,14 @@ def _mixed_frame(n: int = 200, seed: int = 0) -> pd.DataFrame:
         {
             "num_0": rng.standard_normal(n).astype("float32"),
             "num_1": rng.standard_normal(n).astype("float32"),
-            # Categorical with NA-like / empty / unseen string levels -- the exact
-            # ``weird_cat_content`` + ``inject_test_drift`` content the fuzz emits.
+            # Categorical with NA-like / empty / unseen string levels -- the exact ``weird_cat_content`` + ``inject_test_drift`` content the fuzz emits.
             "cat_0": pd.Categorical([["A", "B", "NA", "None", "", "ZZZ_UNSEEN"][i % 6] for i in range(n)]),
         }
     )
 
 
 class TestGroupAwareRedundancyOnStringCats:
-    """``correlated_features._redundancy_matrix`` / ``_su_redundancy_matrix`` must not
-    float-coerce raw string categorical columns (fuzz c0013)."""
+    """``correlated_features._redundancy_matrix`` / ``_su_redundancy_matrix`` must not float-coerce raw string categorical columns (fuzz c0013)."""
 
     @pytest.mark.parametrize("method", ["spearman", "pearson", "su"])
     def test_cluster_features_by_correlation_tolerates_string_cats(self, method):
@@ -44,33 +39,29 @@ class TestGroupAwareRedundancyOnStringCats:
         )
 
         X = _mixed_frame()
-        # Pre-fix: pandas ``DataFrame.corr`` / ``X.to_numpy()`` raises
-        # ``could not convert string to float: 'NA'`` on the cat column.
+        # Pre-fix: pandas ``DataFrame.corr`` / ``X.to_numpy()`` raises ``could not convert string to float: 'NA'`` on the cat column.
         cluster_id = cluster_features_by_correlation(X, threshold=0.9, method=method)
         assert cluster_id.shape == (X.shape[1],)
         assert cluster_id.dtype.kind in ("i", "u")
 
 
 class TestBorutaPremergeOnStringCats:
-    """``_premerge_collapse`` runs ``np.corrcoef`` on raw values and must
-    factor-code string categoricals first (fuzz c0149)."""
+    """``_premerge_collapse`` runs ``np.corrcoef`` on raw values and must factor-code string categoricals first (fuzz c0149)."""
 
     def test_premerge_collapse_tolerates_string_cats(self):
         """Premerge collapse tolerates string cats."""
         from mlframe.feature_selection.boruta_shap._fit_explain import _premerge_collapse
 
         X = _mixed_frame()
-        # Pre-fix: ``np.corrcoef(X.values)`` -> ``unsupported operand type(s)
-        # for /: 'str' and 'int'`` on the string column.
+        # Pre-fix: ``np.corrcoef(X.values)`` -> ``unsupported operand type(s) for /: 'str' and 'int'`` on the string column.
         X_reps, members = _premerge_collapse(X, thr=0.95)
         assert set(X_reps.columns).issubset(set(X.columns))
         assert all(isinstance(v, list) for v in members.values())
 
 
 class TestMrmrFeStepNumericGuard:
-    """``_run_fe_step`` must drop non-numeric operands from the pair / synergy
-    FE pool even when they were not flagged in ``categorical_vars`` (fuzz
-    c0114 -- Hermite pair FE hit ``ufunc 'isfinite'`` on a string column)."""
+    """``_run_fe_step`` must drop non-numeric operands from the pair / synergy FE pool even when they were not flagged in ``categorical_vars`` (fuzz c0114 -- Hermite
+    pair FE hit ``ufunc 'isfinite'`` on a string column)."""
 
     def test_non_numeric_column_indices_pandas(self):
         """Non numeric column indices pandas."""
@@ -93,8 +84,7 @@ class TestMrmrFeStepNumericGuard:
         assert _non_numeric_column_indices(X, list(X.columns)) == set()
 
     def test_mrmr_fit_with_string_cat_does_not_crash_in_fe(self):
-        """End-to-end: MRMR with FE enabled on a frame whose cat column is NOT
-        declared categorical must not crash in the numeric pair/Hermite FE."""
+        """End-to-end: MRMR with FE enabled on a frame whose cat column is NOT declared categorical must not crash in the numeric pair/Hermite FE."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         n = 400
@@ -106,8 +96,7 @@ class TestMrmrFeStepNumericGuard:
             {
                 "a": a.astype("float32"),
                 "b": b.astype("float32"),
-                # Raw object/string column, deliberately NOT passed via
-                # categorical_features so MRMR would treat it as a numeric operand.
+                # Raw object/string column, deliberately NOT passed via categorical_features so MRMR would treat it as a numeric operand.
                 "cat_0": [["A", "B", "NA", ""][i % 4] for i in range(n)],
             }
         )
@@ -121,14 +110,10 @@ class TestMrmrFeStepNumericGuard:
 
 
 class TestMrmrOrphanRecipeReplay:
-    """``_append_engineered`` must not crash when a recipe references an engineered
-    source column that no surviving recipe produces (fit-time pruning dropped a
-    chained producer); it emits a neutral zero-variance column instead of KeyError
-    (fuzz c0094). The column width is fixed by ``get_feature_names_out`` so the
-    feature cannot be physically removed; a constant 0.0 carries no signal (so the
-    feature is "dropped" in effect) yet -- unlike a NaN placeholder, the prior
-    behaviour -- is accepted by every downstream estimator (LogisticRegression et al.
-    reject NaN), see ``_mrmr_validate_transform`` orphan-recipe handling."""
+    """``_append_engineered`` must not crash when a recipe references an engineered source column that no surviving recipe produces (fit-time pruning dropped a chained
+    producer); it emits a neutral zero-variance column instead of KeyError (fuzz c0094). The column width is fixed by ``get_feature_names_out`` so the feature
+    cannot be physically removed; a constant 0.0 carries no signal (so the feature is "dropped" in effect) yet -- unlike a NaN placeholder, the prior behaviour --
+    is accepted by every downstream estimator (LogisticRegression et al. reject NaN), see ``_mrmr_validate_transform`` orphan-recipe handling."""
 
     def test_orphan_recipe_emits_neutral_zero_not_keyerror(self):
         """Orphan recipe emits neutral zero not keyerror."""
@@ -139,8 +124,7 @@ class TestMrmrOrphanRecipeReplay:
         sel.verbose = 0
         sel.feature_names_in_ = ["a", "b"]
         base = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [4.0, 5.0, 6.0]})
-        # Recipe whose source 'cross_missing' is absent from X and produced by no
-        # other recipe -> unreconstructable. Must degrade to a neutral zero column.
+        # Recipe whose source 'cross_missing' is absent from X and produced by no other recipe -> unreconstructable. Must degrade to a neutral zero column.
         orphan = EngineeredRecipe(
             name="modular_of_cross",
             kind="modular",

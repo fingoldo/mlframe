@@ -1,12 +1,9 @@
 """Regression sensor for the size-aware calibration-binning dispatcher (iter128).
 
-``fast_calibration_binning`` dispatches to a parallel prange kernel for large n
-(>= ``_CALIB_BINNING_PRANGE_THRESHOLD``) and the serial njit kernel below it. The
-parallel kernel must be bit-identical to serial on the integer outputs (hits,
-pockets_true) and within a FP reduction-order ULP on ``freqs_predicted``.
+``fast_calibration_binning`` dispatches to a parallel prange kernel for large n (>= ``_CALIB_BINNING_PRANGE_THRESHOLD``) and the serial njit kernel below it.
+The parallel kernel must be bit-identical to serial on the integer outputs (hits, pockets_true) and within a FP reduction-order ULP on ``freqs_predicted``.
 
-Pre-fix this module had a single njit ``fast_calibration_binning`` and no
-``_fast_calibration_binning_prange`` symbol — the import below fails on pre-fix code.
+Pre-fix this module had a single njit ``fast_calibration_binning`` and no ``_fast_calibration_binning_prange`` symbol — the import below fails on pre-fix code.
 """
 
 from __future__ import annotations

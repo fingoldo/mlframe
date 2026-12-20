@@ -1,16 +1,12 @@
 """Cross-fit recipe warm-start prior (backlog idea #20) -- invariant tests.
 
-The prior is bench-rejected (no iters/wall win; see
-``profiling/bench_warmstart_probe.py`` + the in-code note in
-``_hermite_fe_optimise_pair.py``) and ships OPT-IN / default-OFF. These tests
-pin the two load-bearing properties that keep the opt-in hook safe:
+The prior is bench-rejected (no iters/wall win; see ``src/mlframe/feature_selection/_benchmarks/bench_warmstart_probe.py`` + the in-code note in
+``_hermite_fe_optimise_pair.py``) and ships OPT-IN / default-OFF. These tests pin the two load-bearing properties that keep the opt-in hook safe:
 
-  1. default-OFF (``cross_fit_prior_seeds=None`` / empty) is BYTE-IDENTICAL to
-     the legacy warm-start population -- enabling the parameter never silently
-     perturbs a fit that did not ask for it.
-  2. a seeded fit still produces a result re-derived on THIS data, and a
-     size-mismatched prior seed is silently skipped (never crashes / never
-     leaks a stale-degree coefficient vector into the live population).
+  1. default-OFF (``cross_fit_prior_seeds=None`` / empty) is BYTE-IDENTICAL to the legacy warm-start population -- enabling the parameter never silently perturbs
+     a fit that did not ask for it.
+  2. a seeded fit still produces a result re-derived on THIS data, and a size-mismatched prior seed is silently skipped (never crashes / never leaks a
+     stale-degree coefficient vector into the live population).
 """
 
 import numpy as np
@@ -19,8 +15,7 @@ from mlframe.feature_selection.filters._hermite_fe_optimise_pair import optimise
 
 
 def _pair_target(n=3000, seed=0):
-    """Non-monotone-inner product target: the regime where the pair CMA must
-    actually search (a plain identity-operand mul cannot represent it)."""
+    """Non-monotone-inner product target: the regime where the pair CMA must actually search (a plain identity-operand mul cannot represent it)."""
     rng = np.random.default_rng(seed)
     a = rng.normal(size=n)
     b = rng.normal(size=n)
@@ -57,12 +52,10 @@ def test_default_off_byte_identical():
 
 
 def test_size_mismatched_prior_seed_silently_skipped():
-    """A prior seed whose length matches NO (ca_size, cb_size) for any swept
-    degree must not crash and must not alter the byte-identical result."""
+    """A prior seed whose length matches NO (ca_size, cb_size) for any swept degree must not crash and must not alter the byte-identical result."""
     a, b, y = _pair_target()
     base = optimise_hermite_pair(x_a=a, x_b=b, y=y, **_COMMON)
-    # A 3-element vector cannot equal ca_size+cb_size for any degree>=2 pair
-    # (smallest is 2*(min_degree+1) = 6); it is silently skipped.
+    # A 3-element vector cannot equal ca_size+cb_size for any degree>=2 pair (smallest is 2*(min_degree+1) = 6); it is silently skipped.
     bad = optimise_hermite_pair(
         x_a=a,
         x_b=b,
@@ -79,11 +72,9 @@ def test_size_mismatched_prior_seed_silently_skipped():
 def test_seeded_path_rescored_on_this_data():
     """The INVARIANT: a prior seed only changes search INIT, never admission.
 
-    Feed the global optimum coefficients as a prior into an INDEPENDENT-noise
-    target (y has no relation to a, b). The seed cannot manufacture a survivor:
-    the winner is re-scored on THIS data and the permutation noise-floor /
-    baseline-uplift gates reject it, so the result is None exactly as in the
-    cold (no-prior) run. Warm-start changes order, never which features admit.
+    Feed the global optimum coefficients as a prior into an INDEPENDENT-noise target (y has no relation to a, b). The seed cannot manufacture a survivor:
+    the winner is re-scored on THIS data and the permutation noise-floor / baseline-uplift gates reject it, so the result is None exactly as in the cold (no-prior)
+    run. Warm-start changes order, never which features admit.
     """
     rng = np.random.default_rng(1)
     a = rng.normal(size=3000)

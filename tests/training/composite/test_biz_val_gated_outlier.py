@@ -1,10 +1,9 @@
 """biz_value test for ``training.composite.GatedOutlierEstimator``.
 
-The win: on a zero-inflated target (a discrete point mass at 0 for "no purchase" rows, plus a continuous
-spend distribution elsewhere), a single regressor fit across both regimes is pulled toward the point-mass
-value on the continuous rows and away from it on the point-mass rows. Splitting into a classifier gate ("is
-this the point mass?") plus a regressor fit only on the continuous rows, blended by the classifier's
-predicted probability, should recover a materially lower test MSE than the single-regressor baseline.
+The win: on a zero-inflated target (a discrete point mass at 0 for "no purchase" rows, plus a continuous spend distribution elsewhere), a single regressor fit
+across both regimes is pulled toward the point-mass value on the continuous rows and away from it on the point-mass rows. Splitting into a classifier gate ("is
+this the point mass?") plus a regressor fit only on the continuous rows, blended by the classifier's predicted probability, should recover a materially lower
+test MSE than the single-regressor baseline.
 """
 
 from __future__ import annotations
@@ -68,9 +67,8 @@ def test_gated_outlier_all_point_mass_predicts_constant():
 def _make_smooth_boundary_dataset(n: int, seed: int):
     """Zero-inflated target with a smooth logistic point-mass boundary (vs. the hard-cutoff dataset above).
 
-    A shallow ``RandomForestClassifier`` gate on this boundary is systematically miscalibrated (tree-ensemble
-    probabilities are biased toward the extremes even though the ranking/AUC is fine) -- exactly the case
-    ``calibrate_classifier`` targets, since the blend's error is directly proportional to the gate probability's
+    A shallow ``RandomForestClassifier`` gate on this boundary is systematically miscalibrated (tree-ensemble probabilities are biased toward the extremes even
+    though the ranking/AUC is fine) -- exactly the case ``calibrate_classifier`` targets, since the blend's error is directly proportional to the gate probability's
     calibration error, not just its ranking.
     """
     rng = np.random.default_rng(seed)

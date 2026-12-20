@@ -10,8 +10,7 @@ Mechanism:
 4. Output: 3 × (K + 5) = 63 features for default K=16.
 
 Goal: consolidate iter 66's mammography LGB AUC record (+14.46%) and push CB AUC (+3.54%, under iter-53 +4.78%
-by 1.24pp) and XGB AUC (+6.73%, under iter-30 +9.77% by 3.04pp) toward their records via multi-resolution
-membership signal.
+by 1.24pp) and XGB AUC (+6.73%, under iter-30 +9.77% by 3.04pp) toward their records via multi-resolution membership signal.
 
 Leakage discipline: identical to iter 60-66.
 
@@ -87,10 +86,8 @@ def _select_hard_anchors(abs_residuals: np.ndarray, y_t: np.ndarray, task: str, 
             pad = np.full(n_hard_per_side - pos_top.size, pos_top[-1])
             pos_top = np.concatenate([pos_top, pad])
         else:
-            # No positive-side rows this fold: a placeholder index (row 0) is needed to keep anchors_X's
-            # shape fixed, but it must NEVER contribute -- reusing it unmasked would silently substitute
-            # an arbitrary (likely wrong-class) row as every positive-side anchor. Masked out of the
-            # softmax below instead.
+            # No positive-side rows this fold: a placeholder index (row 0) is needed to keep anchors_X's shape fixed, but it must NEVER contribute -- reusing it unmasked
+            # would silently substitute an arbitrary (likely wrong-class) row as every positive-side anchor. Masked out of the softmax below instead.
             pos_top = np.zeros(n_hard_per_side, dtype=np.int64)
     if neg_top.size < n_hard_per_side:
         if neg_top.size > 0:
@@ -120,8 +117,7 @@ def compute_multi_temp_cbhr_features(
 ) -> pl.DataFrame:
     """Multi-temperature class-balanced hard-row attention.
 
-    Output per temperature: K weights + entropy + agg_y_side1 + agg_y_side2 + agg_resid_side1 + agg_resid_side2
-    = K + 5 features. Total = len(temps) × (K + 5).
+    Output per temperature: K weights + entropy + agg_y_side1 + agg_y_side2 + agg_resid_side1 + agg_resid_side2 = K + 5 features. Total = len(temps) × (K + 5).
     """
     seed = require_seed(seed)
     validate_numeric_input(X_train, name="X_train", allow_fp16=False)

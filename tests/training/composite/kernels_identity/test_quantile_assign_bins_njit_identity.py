@@ -1,10 +1,7 @@
 """Regression: ``_quantile_residual_assign_bins`` njit parallel linear-scan kernel
-must be bit-identical to the prior ``np.clip(np.searchsorted(...))`` reference,
-including the NaN / +-inf / out-of-range edges.
+must be bit-identical to the prior ``np.clip(np.searchsorted(...))`` reference, including the NaN / +-inf / out-of-range edges.
 
-Perf win measured in
-``training/composite/transforms/_benchmarks/bench_quantile_assign_bins_searchsorted.py``
-(3.9x@10k / 6.6x@200k / 8.9x@1M).
+Perf win measured in ``training/composite/transforms/_benchmarks/bench_quantile_assign_bins_searchsorted.py`` (3.9x@10k / 6.6x@200k / 8.9x@1M).
 """
 
 import numpy as np

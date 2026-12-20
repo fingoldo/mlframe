@@ -19,6 +19,7 @@ import numpy as np
 from mlframe.utils.log_throttle import log_throttle
 
 from ._fe_frame_device_store import upload_block
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,7 @@ def held_on_device(*arrays: np.ndarray) -> Iterator[None]:
         held.clear()
 
 
+@oom_resilient
 def fold_mi_device(arr: np.ndarray, train_idx: np.ndarray, test_idx: np.ndarray, y_test_bin: np.ndarray, nbins: int) -> Optional[np.ndarray]:
     """``(n_cols,)`` OOF MI of every column of ``arr`` for one fold (the host ``_one_fold`` values up to round-off), or ``None`` on any device fault."""
     try:
@@ -146,6 +148,7 @@ def fold_mi_device(arr: np.ndarray, train_idx: np.ndarray, test_idx: np.ndarray,
         mi = cp.where(ok, mi - bias, mi)
         return np.asarray(cp.asnumpy(mi), dtype=np.float64)  # Intentional float64: score statistic output contract
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "_kfold_oof_mi_gpu.except_93", logging.WARNING, "k-fold OOF MI fold on the device failed (%s: %s); host", type(exc).__name__, exc)
         return None
 

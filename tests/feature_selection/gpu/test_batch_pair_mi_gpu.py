@@ -1,15 +1,10 @@
-"""Numerical-equivalence test for ``batch_pair_mi_cuda`` and
-``batch_pair_mi_cupy`` vs the CPU njit baseline.
+"""Numerical-equivalence test for ``batch_pair_mi_cuda`` and ``batch_pair_mi_cupy`` vs the CPU njit baseline.
 
-Both GPU backends must produce MIs that match the CPU kernel to fp tolerance
-across the same parametrize matrix as ``test_batch_pair_mi_prange.py``. If
-CUDA / CuPy is unavailable on the host (CI without GPU), the relevant test
-auto-skips.
+Both GPU backends must produce MIs that match the CPU kernel to fp tolerance across the same parametrize matrix as ``test_batch_pair_mi_prange.py``. If CUDA /
+CuPy is unavailable on the host (CI without GPU), the relevant test auto-skips.
 
-The dispatcher (:func:`dispatch_batch_pair_mi`) is also covered: with no
-``force_backend`` argument it must return MIs identical to the CPU path
-regardless of which backend it picked, and with ``force_backend`` it must
-honour the override.
+The dispatcher (:func:`dispatch_batch_pair_mi`) is also covered: with no ``force_backend`` argument it must return MIs identical to the CPU path regardless of
+which backend it picked, and with ``force_backend`` it must honour the override.
 """
 
 from __future__ import annotations
@@ -194,8 +189,7 @@ def test_dispatch_force_backend_cupy_matches_cpu():
 
 
 def test_dispatch_force_unavailable_falls_back_to_cpu(monkeypatch):
-    """When the user forces a GPU backend that isn't installed, dispatcher
-    must silently fall through to the CPU path (not raise)."""
+    """When the user forces a GPU backend that isn't installed, dispatcher must silently fall through to the CPU path (not raise)."""
     import mlframe.feature_selection.filters.batch_pair_mi_gpu as mod
 
     monkeypatch.setattr(mod, "_CUDA_AVAIL", False)

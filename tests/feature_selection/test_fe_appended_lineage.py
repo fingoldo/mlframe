@@ -22,12 +22,12 @@ def _parent() -> pd.DataFrame:
 
 
 def test_an_appended_frame_names_its_parent_and_its_new_columns():
-    """The child of ``fe_append_columns`` reports the parent it came from and exactly the columns appended."""
+    """The child of ``fe_append_columns`` reports the token of the parent it came from and exactly the columns appended."""
     parent = _parent()
     child = ops.fe_append_columns(parent, {"c": np.ones(5, dtype=np.float32)})
-    found = ops.appended_from(child)
+    found = ops.appended_lineage(child)
     assert found is not None
-    assert found[0] is parent
+    assert found[0] is ops.frame_token(parent)
     assert found[1] == ("c",)
 
 
@@ -46,5 +46,5 @@ def test_an_object_that_cannot_be_weakly_referenced_keeps_no_lineage_and_says_wh
     with caplog.at_level(logging.DEBUG, logger=ops.logger.name):
         ops._note_appended(7, _parent(), ["c"])
     assert len(ops._APPENDED_FROM) == 0
-    assert ops.appended_from(7) is None
+    assert ops.appended_lineage(7) is None
     assert any("cannot be weakly referenced" in r.getMessage() and "int" in r.getMessage() for r in caplog.records)

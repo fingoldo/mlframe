@@ -1,10 +1,8 @@
 """Meta-tests for the scenario library: the anti-rigging mechanics, and each bed's declared property.
 
-The library is written by the author of one of the methods it judges, so the tests that matter most here are
-not about arithmetic. They check that the suite CAN produce a negative result: that every arm is expected to
-fail somewhere, that the registry on disk is the registry in the code, and that each bed actually has the
-property its entry claims -- a bed whose parity is not parity, or whose null is not null, would let a method
-pass a test it never took.
+The library is written by the author of one of the methods it judges, so the tests that matter most here are not about arithmetic. They check that the suite CAN
+produce a negative result: that every arm is expected to fail somewhere, that the registry on disk is the registry in the code, and that each bed actually has
+the property its entry claims -- a bed whose parity is not parity, or whose null is not null, would let a method pass a test it never took.
 """
 
 from __future__ import annotations
@@ -119,10 +117,9 @@ class TestBedsHaveTheClaimedProperty:
     def test_the_spouse_becomes_visible_once_the_collider_is_conditioned_on(self, datasets: Dict[str, object]) -> None:
         """The whole point of the bed, and the check that the declared edges were actually realised.
 
-        A previous version drew the collider as an independent column: the graph claimed a collider, the
-        data held noise, the spouse was marginally invisible for the trivial reason that it was unrelated to
-        anything, and every structural assertion still passed. The partial coefficient is what distinguishes
-        a realised collider from a declared one.
+        A previous version drew the collider as an independent column: the graph claimed a collider, the data held noise, the spouse was marginally invisible for the
+        trivial reason that it was unrelated to anything, and every structural assertion still passed. The partial coefficient is what distinguishes a realised collider
+        from a declared one.
         """
         dataset = datasets["mb_spouse_collider"]
         y = np.asarray(dataset.target)  # type: ignore[attr-defined]

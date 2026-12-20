@@ -1,15 +1,11 @@
 """Identity regression for the _mise_optimal_bandwidth h-grid loop hoist.
 
-The MISE bandwidth grid search (``fastmi(..., bandwidth="mise")`` default path)
-was rewritten to hoist the loop-invariant row-max / logsumexp shift out of the
-per-bandwidth loop. The function's ONLY output is the selected bandwidth
-``best_h``; the downstream ``fastmi`` MI is a pure function of it, so pinning
+The MISE bandwidth grid search (``fastmi(..., bandwidth="mise")`` default path) was rewritten to hoist the loop-invariant row-max / logsumexp shift out of the
+per-bandwidth loop. The function's ONLY output is the selected bandwidth ``best_h``; the downstream ``fastmi`` MI is a pure function of it, so pinning
 ``best_h`` bit-identical to the reference math pins the whole estimator.
 
-This reference reimplements the PRE-hoist arithmetic inline (full ``log_k``
-build + ``log_k.max(axis=1)`` + separate ``exp``) and asserts the live
-production function returns the exact same float64 across seeds + correlation
-regimes (incl. the unsafe-looking near-independent / strong-dependence cases).
+This reference reimplements the PRE-hoist arithmetic inline (full ``log_k`` build + ``log_k.max(axis=1)`` + separate ``exp``) and asserts the live production
+function returns the exact same float64 across seeds + correlation regimes (incl. the unsafe-looking near-independent / strong-dependence cases).
 """
 
 from __future__ import annotations
@@ -53,6 +49,5 @@ def test_mise_bandwidth_bit_identical_to_pre_hoist(seed, rho):
     zy = rho * zx + math.sqrt(max(0.0, 1.0 - rho * rho)) * rng.standard_normal(n)
     expected = _reference_pre_hoist(zx, zy)
     got = _mise_optimal_bandwidth(zx, zy)
-    # Bit-identical: the hoist only reorders loop-invariant terms; the selected
-    # bandwidth must match exactly (not merely approximately).
+    # Bit-identical: the hoist only reorders loop-invariant terms; the selected bandwidth must match exactly (not merely approximately).
     assert got == expected, f"seed={seed} rho={rho}: {got!r} != {expected!r}"

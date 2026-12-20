@@ -1,18 +1,12 @@
 """biz_value: ADAPTIVE-CHIRP univariate Fourier FE (2026-06-03).
 
-The LINEAR-argument adaptive Fourier detector emits sin/cos on the LINEAR axis
-``z = (x - lo) / span`` and CANNOT represent an oscillation whose frequency GROWS
-with the argument -- a "chirp" ``y ~ sin(2*pi*f*z**2)``. Over a bounded support a
-SLOW chirp is already spanned by the linear MULTITONE deflation basis, but a FAST
-chirp sweeps an instantaneous-frequency band wider than the 6-tone basis can
-cover and the linear path collapses. The chirp path runs the SAME held-out-
-validated detector on the QUADRATIC-ARGUMENT warp ``u = sign(z)*z**2`` (z
-standardised), which makes the chirp STATIONARY in u; the emitted ``__qsin`` /
-``__qcos`` legs (tagged ``arg="quadratic"`` + ``adaptive=True``) reconstruct it
-and are MRMR-protected past the screen, exactly like the linear adaptive legs.
+The LINEAR-argument adaptive Fourier detector emits sin/cos on the LINEAR axis ``z = (x - lo) / span`` and CANNOT represent an oscillation whose frequency GROWS
+with the argument -- a "chirp" ``y ~ sin(2*pi*f*z**2)``. Over a bounded support a SLOW chirp is already spanned by the linear MULTITONE deflation basis, but a
+FAST chirp sweeps an instantaneous-frequency band wider than the 6-tone basis can cover and the linear path collapses. The chirp path runs the SAME
+held-out-validated detector on the QUADRATIC-ARGUMENT warp ``u = sign(z)*z**2`` (z standardised), which makes the chirp STATIONARY in u; the emitted ``__qsin``
+/ ``__qcos`` legs (tagged ``arg="quadratic"`` + ``adaptive=True``) reconstruct it and are MRMR-protected past the screen, exactly like the linear adaptive legs.
 
-Contracts pinned (verification gates A, C, D + the chirp-detector unit + the
-default-on protection path):
+Contracts pinned (verification gates A, C, D + the chirp-detector unit + the default-on protection path):
 
 * A  RECOVERY:    default MRMR (chirp ON) on a FAST chirp -> Ridge on the FULL
                   selected support clears OOS R^2 >= 0.85 AND materially beats
@@ -53,10 +47,8 @@ def _make_mrmr(**overrides):
 
 
 def _build_fast_chirp(seed: int, n: int = 6000, fmul: float = 2.5):
-    """``y = sin(2*pi*fmul*z**2) + small noise`` over x ~ uniform(-3, 3), z
-    standardised, plus 3 pure-noise columns. A FAST chirp: its instantaneous
-    frequency sweeps a band wider than the 6-tone linear deflation basis spans,
-    so only the quadratic-warp detector recovers it.
+    """``y = sin(2*pi*fmul*z**2) + small noise`` over x ~ uniform(-3, 3), z standardised, plus 3 pure-noise columns. A FAST chirp: its instantaneous frequency sweeps a
+    band wider than the 6-tone linear deflation basis spans, so only the quadratic-warp detector recovers it.
     """
     rng = np.random.default_rng(seed)
     x = rng.uniform(-3.0, 3.0, size=n)
@@ -75,12 +67,9 @@ def _build_fast_chirp(seed: int, n: int = 6000, fmul: float = 2.5):
 
 @cache
 def _fast_chirp_full_fit(seed: int):
-    """Cached ``(X, y, sel)`` for the default-config (chirp ON) fit on the FULL
-    (unsplit) fast-chirp fixture at a given seed. Shared between
-    test_chirp_feature_present_and_protected and
-    test_transform_replays_chirp_column_byte_for_byte, both parametrized over
-    the same SEEDS tuple. Nothing downstream mutates X/y/sel in place (only
-    inspected via attributes / transform()).
+    """Cached ``(X, y, sel)`` for the default-config (chirp ON) fit on the FULL (unsplit) fast-chirp fixture at a given seed. Shared between
+    test_chirp_feature_present_and_protected and test_transform_replays_chirp_column_byte_for_byte, both parametrized over the same SEEDS tuple. Nothing downstream
+    mutates X/y/sel in place (only inspected via attributes / transform()).
     """
     X, y = _build_fast_chirp(seed)
     sel = _make_mrmr()
@@ -98,9 +87,8 @@ class TestChirpDetectorUnit:
 
     @pytest.mark.parametrize("true_f", [1.0, 1.5, 2.5])
     def test_detects_chirp_on_quadratic_warp(self, true_f):
-        """On a synthetic ``sin(2*pi*true_f*z**2)`` the detector run on the
-        quadratic warp recovers the planted frequency near true_f; the same
-        detector on the LINEAR axis does NOT lock a single matching tone."""
+        """On a synthetic ``sin(2*pi*true_f*z**2)`` the detector run on the quadratic warp recovers the planted frequency near true_f; the same detector on the LINEAR axis
+        does NOT lock a single matching tone."""
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             _detect_fourier_freqs_for_col,
             _fit_chirp_warp_for_col,
@@ -123,11 +111,9 @@ class TestChirpDetectorUnit:
             max_freqs=6,
         )
         assert freqs, f"chirp detector returned nothing for sin(2pi*{true_f}*z^2)"
-        # The dominant warp-space frequency should be near true_f (the chirp is
-        # stationary at freq=true_f on the u=sign(z)z^2 axis after [0,1] scaling
-        # by span); allow a wide tolerance because the [0,1] rescale shifts the
-        # nominal frequency and multitone deflation splits power across nearby
-        # tones. Key contract: SOMETHING is locked, and recovery (below) is high.
+        # The dominant warp-space frequency should be near true_f (the chirp is stationary at freq=true_f on the u=sign(z)z^2 axis after [0,1] scaling by span); allow a
+        # wide tolerance because the [0,1] rescale shifts the nominal frequency and multitone deflation splits power across nearby tones. Key contract: SOMETHING is
+        # locked, and recovery (below) is high.
         assert min(abs(f - true_f * span) for f in freqs) < max(2.0, true_f), f"no detected warp freq near the planted chirp; got {freqs}"
 
     def test_chirp_n_gate_below_min_rows(self):

@@ -1,9 +1,8 @@
 """Undo ``importlib.reload`` of mlframe modules at the end of the test that performed it.
 
-A reload re-executes the module and mints NEW class and function objects, while every module that imported the old
-ones keeps them. A model trained later in the process then pickles those classes by value (dill ``_create_type``),
-which the restricted model loader refuses, and ``isinstance`` and class-level caches disagree far from the cause.
-Reloading a second time to "restore" does not help: it mints a third set. Only putting the original bindings back does.
+A reload re-executes the module and mints NEW class and function objects, while every module that imported the old ones keeps them. A model trained later in the
+process then pickles those classes by value (dill ``_create_type``), which the restricted model loader refuses, and ``isinstance`` and class-level caches
+disagree far from the cause. Reloading a second time to "restore" does not help: it mints a third set. Only putting the original bindings back does.
 """
 
 from __future__ import annotations

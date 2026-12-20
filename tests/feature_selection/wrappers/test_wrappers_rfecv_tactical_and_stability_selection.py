@@ -1,5 +1,4 @@
-"""PR-4 RFECV tests: tactical fixes (z-scoring, must_exclude, leakage detection,
-feature_groups, bootstrap CI on best N) + Stability Selection + Multi-estimator
+"""PR-4 RFECV tests: tactical fixes (z-scoring, must_exclude, leakage detection, feature_groups, bootstrap CI on best N) + Stability Selection + Multi-estimator
 voting."""
 
 from __future__ import annotations
@@ -13,8 +12,7 @@ from sklearn.linear_model import LinearRegression, LogisticRegression
 
 from tests.training.synthetic import make_sklearn_classification_df
 
-# Lazy imports — RFECV pulls in heavy training modules that OOM
-# during collection when loaded alongside filters/* tests.
+# Lazy imports — RFECV pulls in heavy training modules that OOM during collection when loaded alongside filters/* tests.
 # from mlframe.feature_selection.wrappers import RFECV, get_feature_importances
 
 
@@ -39,12 +37,10 @@ class TestT1_CoefZScoring:
     """Groups tests covering TestT1_CoefZScoring."""
     def test_high_variance_feature_with_same_effect_not_unfairly_penalised(self):
         """Construct two features with the SAME effect on y but different scales:
-        f_small (std=1) and f_big (std=100). Pre-fix np.abs(coef_) would rank
-        f_big lower (its coef is 100x smaller for the same effect). With
-        z-scoring (multiply by std), the importances should be roughly equal.
+        f_small (std=1) and f_big (std=100). Pre-fix np.abs(coef_) would rank f_big lower (its coef is 100x smaller for the same effect). With z-scoring (multiply by
+        std), the importances should be roughly equal.
 
-        Uses LinearRegression so there's no L2-regularization asymmetry that
-        would pull large-scale features toward 0 disproportionately.
+        Uses LinearRegression so there's no L2-regularization asymmetry that would pull large-scale features toward 0 disproportionately.
         """
         rng = np.random.default_rng(0)
         n = 500
@@ -62,8 +58,7 @@ class TestT1_CoefZScoring:
             importance_getter="coef_",
             data=X,
         )
-        # With z-scoring, f_small and f_big should be similarly important
-        # (within ~3x). Without z-scoring, f_big would be 100x smaller.
+        # With z-scoring, f_small and f_big should be similarly important (within ~3x). Without z-scoring, f_big would be 100x smaller.
         ratio = max(result["f_small"], result["f_big"]) / max(min(result["f_small"], result["f_big"]), 1e-12)
         assert ratio < 3.0, f"Z-scoring should make scale-equivalent features have similar importance; got ratio={ratio:.2f}: {result}"
         # noise should still be the smallest
@@ -177,8 +172,7 @@ class TestT3_LeakageDetection:
 class TestT4_FeatureGroups:
     """Groups tests covering TestT4_FeatureGroups."""
     def test_group_expands_to_all_or_nothing(self):
-        """Construct 5 collinear copies as a group; without feature_groups
-        RFECV may pick any subset; with it, either all 5 are in or all 5 are out."""
+        """Construct 5 collinear copies as a group; without feature_groups RFECV may pick any subset; with it, either all 5 are in or all 5 are out."""
         rng = np.random.default_rng(0)
         n = 300
         driver = rng.standard_normal(n)
@@ -376,9 +370,8 @@ class TestT7_MultiEstimator:
         assert n_runs_two >= 2 * n_runs_one - 5, f"Multi-estimator should produce ~2x FI runs; singular={n_runs_one}, two_estimators={n_runs_two}"
 
     def test_multi_estimator_recovers_informative_on_synthetic(self):
-        # Larger n + more refits so MBH has room to converge; multi-estimator
-        # paths intrinsically have more variance per probe (mean across
-        # heterogeneous models) so we need a slightly easier setup.
+        # Larger n + more refits so MBH has room to converge; multi-estimator paths intrinsically have more variance per probe (mean across heterogeneous models) so we
+        # need a slightly easier setup.
         """Multi estimator recovers informative on synthetic."""
         Xdf, y, _ = make_sklearn_classification_df(
             n_samples=800,

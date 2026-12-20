@@ -1,13 +1,11 @@
 """Live end-to-end coverage for ``TrainingBehaviorConfig.oof_n_splits`` (wave-2 wiring, 2026-07-12).
 
-Prior to this session's wiring effort, ``oof_n_splits``/``oof_has_time``/``oof_random_seed`` were
-UNREACHABLE from the public ``train_mlframe_models_suite`` entry point: the trainer already supported
-K-fold OOF prediction stamping (``model.oof_preds``/``oof_probs``/``oof_target``) via
-``_trainer_train_and_evaluate.py``'s ``oof_n_splits`` kwarg, but no config surface ever set it, so it
-was internal-only. ``_build_suite_common_params_dict`` (``core/_phase_helpers.py``) now threads
-``TrainingBehaviorConfig.oof_n_splits`` through ``common_params_dict["oof_n_splits"]``. Default ``0``
-preserves the legacy no-OOF behaviour (real extra compute: a K-fold retrain per model), so this test
-verifies BOTH the opt-in path fires and the default stays a genuine no-op.
+Prior to this session's wiring effort, ``oof_n_splits``/``oof_has_time``/``oof_random_seed`` were UNREACHABLE from the public ``train_mlframe_models_suite``
+entry point: the trainer already supported K-fold OOF prediction stamping (``model.oof_preds``/``oof_probs``/``oof_target``) via
+``_trainer_train_and_evaluate.py``'s ``oof_n_splits`` kwarg, but no config surface ever set it, so it was internal-only. ``_build_suite_common_params_dict``
+(``core/_phase_helpers.py``) now threads ``TrainingBehaviorConfig.oof_n_splits`` through ``common_params_dict["oof_n_splits"]``. Default ``0`` preserves the
+legacy no-OOF behaviour (real extra compute: a K-fold retrain per model), so this test verifies BOTH the opt-in path fires and the default stays a genuine
+no-op.
 """
 
 from __future__ import annotations
@@ -79,9 +77,8 @@ def test_e2e_oof_n_splits_stamps_oof_preds_on_model(tmp_path):
     assert oof_preds is not None, "oof_n_splits=3 did not stamp model.oof_preds"
     assert oof_target is not None, "oof_n_splits=3 did not stamp model.oof_target"
     assert np.asarray(oof_preds).shape[0] == np.asarray(oof_target).shape[0]
-    # A real K-fold CV OOF array must vary across rows on a non-degenerate regression target --
-    # a constant/degenerate array would indicate the OOF loop silently no-op'd rather than genuinely
-    # holding out and refitting.
+    # A real K-fold CV OOF array must vary across rows on a non-degenerate regression target -- a constant/degenerate array would indicate the OOF loop silently
+    # no-op'd rather than genuinely holding out and refitting.
     assert np.nanstd(np.asarray(oof_preds, dtype=np.float64)) > 0.0
 
 
@@ -96,9 +93,8 @@ def test_default_oof_n_splits_leaves_oof_preds_unset(tmp_path):
 
 
 def test_e2e_oof_n_splits_unlocks_diversity_recommendations(tmp_path):
-    """The full oof_n_splits -> oof_preds/oof_target -> recommend_diversity_additions_in_leaderboard
-    pipeline must actually populate metadata["diversity_recommendations"] with >=2 fitted regression
-    models and oof_n_splits>=2 -- the end-to-end path both the OOF wiring fix (this file) and the
+    """The full oof_n_splits -> oof_preds/oof_target -> recommend_diversity_additions_in_leaderboard pipeline must actually populate
+    metadata["diversity_recommendations"] with >=2 fitted regression models and oof_n_splits>=2 -- the end-to-end path both the OOF wiring fix (this file) and the
     oof_target mirroring fix (2026-07-13, see DEFAULTS_CHANGELOG.md) were required to unlock.
     """
     from mlframe.training.core import train_mlframe_models_suite
@@ -136,11 +132,9 @@ def test_e2e_oof_n_splits_unlocks_diversity_recommendations(tmp_path):
     )
     trained = _trained_entries(models)
     assert len(trained) >= 2, f"need >=2 fitted models to exercise diversity recommendations, got {len(trained)}"
-    # Per-member oof_preds/oof_target stamping onto INDIVIDUAL "lgb"/"xgb" entries is already covered by
-    # test_e2e_oof_n_splits_stamps_oof_preds_on_model above; with use_mlframe_ensembles=True, ``models``
-    # also contains composite ensemble entries which don't carry oof_preds the same way, so re-asserting
-    # it per-entry here would be redundant AND fragile. The real end-to-end claim this test makes is that
-    # metadata["diversity_recommendations"] gets populated -- check that directly.
+    # Per-member oof_preds/oof_target stamping onto INDIVIDUAL "lgb"/"xgb" entries is already covered by test_e2e_oof_n_splits_stamps_oof_preds_on_model above; with
+    # use_mlframe_ensembles=True, ``models`` also contains composite ensemble entries which don't carry oof_preds the same way, so re-asserting it per-entry here
+    # would be redundant AND fragile. The real end-to-end claim this test makes is that metadata["diversity_recommendations"] gets populated -- check that directly.
     div = (metadata or {}).get("diversity_recommendations")
     assert div is not None, 'metadata["diversity_recommendations"] was never stamped despite >=2 OOF-complete models'
     assert isinstance(div, dict) and div, "diversity_recommendations metadata is empty"

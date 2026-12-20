@@ -1,11 +1,9 @@
 """biz_value + unit tests for ``preprocessing.category_support.train_test_support_screen``.
 
-The win: on a synthetic column where train/test category SETS are fully disjoint (jaccard=0, like distinct
-user-ID batches per period) but each category's FREQUENCY within its own split still correlates with the
-target, the screener correctly recommends frequency encoding over the raw column — and switching to
-frequency encoding measurably preserves predictive signal on test that a train-fit target-mean encoding of
-the raw category loses entirely (every test category is unseen in train -> falls back to the constant global
-mean -> zero correlation with target on test).
+The win: on a synthetic column where train/test category SETS are fully disjoint (jaccard=0, like distinct user-ID batches per period) but each category's
+FREQUENCY within its own split still correlates with the target, the screener correctly recommends frequency encoding over the raw column — and switching to
+frequency encoding measurably preserves predictive signal on test that a train-fit target-mean encoding of the raw category loses entirely (every test category
+is unseen in train -> falls back to the constant global mean -> zero correlation with target on test).
 """
 
 from __future__ import annotations
@@ -19,10 +17,9 @@ from mlframe.preprocessing.category_support import smoothed_target_encode_column
 
 
 def _make_disjoint_category_data(n_train: int, n_test: int, n_cats_per_split: int, seed: int):
-    """train uses category ids [0, n_cats_per_split), test uses [n_cats_per_split, 2*n_cats_per_split) --
-    fully disjoint sets. Each category's row count within its own split follows a Zipf-like power law, and
-    the target is driven by log(rarity) = -log(category frequency within its split), so the RARITY signal is
-    shared across splits even though no specific category id transfers."""
+    """train uses category ids [0, n_cats_per_split), test uses [n_cats_per_split, 2*n_cats_per_split) -- fully disjoint sets. Each category's row count within its own
+    split follows a Zipf-like power law, and the target is driven by log(rarity) = -log(category frequency within its split), so the RARITY signal is shared across
+    splits even though no specific category id transfers."""
     rng = np.random.default_rng(seed)
 
     def _draw_split(n_rows, cat_offset):
@@ -92,10 +89,9 @@ def test_biz_val_frequency_encoding_preserves_signal_that_raw_target_mean_encodi
     report = train_test_support_screen(train_df, test_df, categorical_cols=["cat_col"])
     assert report.iloc[0]["recommendation"] == "frequency_encode"
 
-    # Raw encoding: train-fit target-mean-per-category, applied to test. Every test category is unseen in
-    # train (jaccard=0 by construction) so every test row falls back to the train global mean -> constant
-    # -> zero correlation with y_test by construction. Assert this failure mode directly (sanity check the
-    # scenario is real, not assumed).
+    # Raw encoding: train-fit target-mean-per-category, applied to test. Every test category is unseen in train (jaccard=0 by construction) so every test row falls
+    # back to the train global mean -> constant -> zero correlation with y_test by construction. Assert this failure mode directly (sanity check the scenario is real,
+    # not assumed).
     train_target_mean = train_df.groupby("cat_col")["y"].mean()
     raw_encoded_test = test_df["cat_col"].map(train_target_mean).fillna(train_df["y"].mean())
     assert raw_encoded_test.nunique() == 1, "sanity: every test category should be unseen in train, forcing a constant fallback"
@@ -103,8 +99,7 @@ def test_biz_val_frequency_encoding_preserves_signal_that_raw_target_mean_encodi
     assert np.isnan(corr_raw) or abs(corr_raw) < 1e-9
 
     # Frequency encoding computed independently per split (no train->test category identity needed):
-    # rarity signal transfers because the GENERATIVE PROCESS (Zipf frequency -> target) is shared, even
-    # though the specific category ids are not.
+    # rarity signal transfers because the GENERATIVE PROCESS (Zipf frequency -> target) is shared, even though the specific category ids are not.
     corr_freq_train, _ = spearmanr(train_freq, train_df["y"])
     corr_freq_test, _ = spearmanr(test_freq, test_df["y"])
     assert abs(corr_freq_train) > 0.15, f"sanity: frequency should correlate with target on train, got {corr_freq_train}"
@@ -115,11 +110,10 @@ def test_biz_val_frequency_encoding_preserves_signal_that_raw_target_mean_encodi
 
 
 def _make_near_uniform_overlapping_category_data(n_train: int, n_test: int, n_shared_cats: int, n_test_only_cats: int, seed: int):
-    """Near-EQUAL per-category counts (frequency encoding degenerates to a near-constant column) but most
-    categories are SHARED between train and test (unlike the disjoint fixture above), and each category has
-    a genuinely different target rate. A handful of test-only categories push ``frac_test_rows_unseen`` above
-    the default 5% threshold so the base screener still recommends ``"frequency_encode"`` — the scenario where
-    the opt-in smoothed-target-encoding fallback is supposed to kick in and do materially better."""
+    """Near-EQUAL per-category counts (frequency encoding degenerates to a near-constant column) but most categories are SHARED between train and test (unlike the
+    disjoint fixture above), and each category has a genuinely different target rate. A handful of test-only categories push ``frac_test_rows_unseen`` above the
+    default 5% threshold so the base screener still recommends ``"frequency_encode"`` — the scenario where the opt-in smoothed-target-encoding fallback is supposed
+    to kick in and do materially better."""
     rng = np.random.default_rng(seed)
     n_cats = n_shared_cats + n_test_only_cats
     cat_means = rng.uniform(0.1, 0.9, size=n_cats)
@@ -225,13 +219,11 @@ def test_biz_val_smoothed_target_encoding_beats_frequency_encoding_on_near_unifo
 
 
 def test_preprocessing_4_oof_train_encoded_removes_in_sample_leak_on_pure_noise_target():
-    """PREPROCESSING-4 (2026-08-05 audit): smoothed_target_encode_column computed train_encoded via
-    y_train.groupby(train_series) over the SAME rows it then mapped back onto -- every row's own target
-    informed its own category's shrunk mean (in-sample, non-OOF target encoding). On a target that is PURE
-    NOISE (uncorrelated with category by construction), the leaky (oof=False) train_encoded must still show
-    a spurious correlation with y_train (each row's own label leaking into its own encoded value), while the
-    fixed default (oof=True) K-fold out-of-fold encoding must show a much weaker (near-zero) correlation --
-    the honest answer, since there is no real category signal to find."""
+    """PREPROCESSING-4 (2026-08-05 audit): smoothed_target_encode_column computed train_encoded via y_train.groupby(train_series) over the SAME rows it then mapped
+    back onto -- every row's own target informed its own category's shrunk mean (in-sample, non-OOF target encoding). On a target that is PURE NOISE (uncorrelated
+    with category by construction), the leaky (oof=False) train_encoded must still show a spurious correlation with y_train (each row's own label leaking into its
+    own encoded value), while the fixed default (oof=True) K-fold out-of-fold encoding must show a much weaker (near-zero) correlation -- the honest answer, since
+    there is no real category signal to find."""
     rng = np.random.default_rng(0)
     n = 3000
     n_cats = 200  # small per-category counts amplify the in-sample leak
@@ -252,9 +244,8 @@ def test_preprocessing_4_oof_train_encoded_removes_in_sample_leak_on_pure_noise_
 
 
 def test_preprocessing_4_oof_is_default_and_test_encoded_unaffected():
-    """oof=True must be the default (no opt-in required to get the honest behavior), and test_encoded
-    (always fit on the FULL train split, applied to genuinely held-out rows) must be identical regardless
-    of the oof flag -- only train_encoded's computation changes."""
+    """oof=True must be the default (no opt-in required to get the honest behavior), and test_encoded (always fit on the FULL train split, applied to genuinely
+    held-out rows) must be identical regardless of the oof flag -- only train_encoded's computation changes."""
     rng = np.random.default_rng(1)
     n = 500
     cats = rng.integers(0, 15, n)

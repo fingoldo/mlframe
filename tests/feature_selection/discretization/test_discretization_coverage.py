@@ -39,12 +39,9 @@ def test_discretize_array_uniform_via_method_dispatch():
 
 
 def test_discretize_array_sklearn_dispatch():
-    """``discretize_array`` no longer dispatches via a ``method='sklearn'``
-    string (it only supports 'uniform' / 'quantile' now). The sklearn-
-    based path lives on the dedicated ``discretize_sklearn`` helper -
-    test goes there directly. The 'sklearn' string must now raise
-    ValueError rather than silently fall through (pre-fix the test
-    swallowed any exception via pytest.skip and ran no real assertion)."""
+    """``discretize_array`` no longer dispatches via a ``method='sklearn'`` string (it only supports 'uniform' / 'quantile' now). The sklearn-based path lives on the
+    dedicated ``discretize_sklearn`` helper - test goes there directly. The 'sklearn' string must now raise ValueError rather than silently fall through (pre-fix
+    the test swallowed any exception via pytest.skip and ran no real assertion)."""
     rng = np.random.default_rng(2)
     arr = rng.standard_normal(500).astype(np.float64)
     with pytest.raises(ValueError, match="Unsupported discretization method"):
@@ -93,12 +90,9 @@ def test_discretize_sklearn_direct():
 
 
 def test_categorize_dataset_smoke():
-    """``categorize_dataset`` signature was simplified: the legacy
-    ``quantization_nbins`` kwarg is now ``n_bins`` (matching the rest of
-    the discretization API), and the ``categories_strategy`` kwarg was
-    consolidated into ``method='quantile'`` / ``'uniform'``. Pre-fix the
-    test swallowed the resulting TypeError via pytest.skip and never
-    actually exercised the function."""
+    """``categorize_dataset`` signature was simplified: the legacy ``quantization_nbins`` kwarg is now ``n_bins`` (matching the rest of the discretization API), and
+    the ``categories_strategy`` kwarg was consolidated into ``method='quantile'`` / ``'uniform'``. Pre-fix the test swallowed the resulting TypeError via
+    pytest.skip and never actually exercised the function."""
     import pandas as pd
 
     rng = np.random.default_rng(7)
@@ -180,8 +174,7 @@ def test_categorize_1d_array_smoke():
     """Categorize 1d array smoke."""
     rng = np.random.default_rng(12)
     arr = rng.choice(["X", "Y", "Z"], 200)
-    # ``categorize_1d_array`` requires explicit ``min_ncats``, ``method``,
-    # ``astropy_sample_size`` and ``method_kwargs`` parameters.
+    # ``categorize_1d_array`` requires explicit ``min_ncats``, ``method``, ``astropy_sample_size`` and ``method_kwargs`` parameters.
     out = categorize_1d_array(
         arr,
         min_ncats=50,

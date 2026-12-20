@@ -1,26 +1,21 @@
 """Multi-dimensional weak-slice finder.
 
 Goes beyond the 1-2-feature weak-segment heatmap (``error_analysis.weak_segment_heatmap``):
-it enumerates feature-value SLICES of 1-3 binned features and ranks them by how badly the
-model underperforms there, weighted by how much data the slice covers. The headline output is
-a ranked table of the worst slices plus a horizontal bar panel (worst slice on top, each bar
-annotated with its support), so a reviewer sees "the model is worst on age in [60,75] AND
-region=NW, covering 4% of rows, mean error 3.1x global" at a glance.
+it enumerates feature-value SLICES of 1-3 binned features and ranks them by how badly the model underperforms there, weighted by how much data the slice covers.
+The headline output is a ranked table of the worst slices plus a horizontal bar panel (worst slice on top, each bar annotated with its support), so a reviewer
+sees "the model is worst on age in [60,75] AND region=NW, covering 4% of rows, mean error 3.1x global" at a glance.
 
 Ranking score per slice::
 
     score = (slice_mean_error - global_mean_error) * sqrt(support_fraction)
 
-The ``sqrt`` support weight (vs raw support) keeps a small-but-catastrophic slice competitive
-with a large-but-mildly-worse one -- a slice that is 5x worse over 1% of rows is as actionable
-as one 1.5x worse over 9%. Slices below ``min_support_fraction`` are dropped as noise.
+The ``sqrt`` support weight (vs raw support) keeps a small-but-catastrophic slice competitive with a large-but-mildly-worse one -- a slice that is 5x worse over
+1% of rows is as actionable as one 1.5x worse over 9%. Slices below ``min_support_fraction`` are dropped as noise.
 
-EFFICIENCY: features are quantile-binned ONCE into an (n, n_features) int8 code matrix. Every
-candidate slice's mean error + support comes from a single ``np.bincount`` over the combined
-linear bin code with ``weights=per_row_error`` -- aggregate-first, no nested python loop over
-rows. The combinatorial search is capped: all singletons + all 2-feature pairs by default,
-3-way slices only among the top ``three_way_top_features`` most-error-discriminating features,
-and the whole pair/triple enumeration is bounded by ``max_combos`` (what gets capped is logged).
+EFFICIENCY: features are quantile-binned ONCE into an (n, n_features) int64 code matrix (8 bytes per cell). Every
+candidate slice's mean error + support comes from a single ``np.bincount`` over the combined linear bin code with ``weights=per_row_error`` -- aggregate-first,
+no nested python loop over rows. The combinatorial search is capped: all singletons + all 2-feature pairs by default, 3-way slices only among the top
+``three_way_top_features`` most-error-discriminating features, and the whole pair/triple enumeration is bounded by ``max_combos`` (what gets capped is logged).
 The spec carries only the worst-K aggregated rows, never length-n arrays.
 """
 
@@ -60,11 +55,10 @@ try:
     @numba.njit(cache=True, fastmath=False)
     def _fused_sum_count_2col(c0: np.ndarray, c1: np.ndarray, stride0: int, err: np.ndarray, ncells: int):
         """Arity-2 fused flatten + per-cell (sum, count) reduction; see the note below on why this avoids materialising ``flat``."""
-        # Arity-2 fast path (the dominant slice-finder regime: thousands of feature pairs). Fuses the mixed-radix
-        # flatten ``c0*stride0 + c1`` into the same row pass as the per-cell (sum_error, count) reduction, so the
-        # length-n ``flat`` int64 array is never materialised. The two code columns are passed pre-gathered and
-        # contiguous (1D, cache-friendly) by the caller, so this avoids the strided 2D ``codes[i, feat]`` access that
-        # regressed a fully-fused variant. Accumulation is row order -> float64 sums bit-identical to the bincount path.
+        # Arity-2 fast path (the dominant slice-finder regime: thousands of feature pairs). Fuses the mixed-radix flatten ``c0*stride0 + c1`` into the same row pass as
+        # the per-cell (sum_error, count) reduction, so the length-n ``flat`` int64 array is never materialised. The two code columns are passed pre-gathered and
+        # contiguous (1D, cache-friendly) by the caller, so this avoids the strided 2D ``codes[i, feat]`` access that regressed a fully-fused variant. Accumulation is row
+        # order -> float64 sums bit-identical to the bincount path.
         sums = np.zeros(ncells, dtype=np.float64)
         counts = np.zeros(ncells, dtype=np.float64)
         for i in range(c0.shape[0]):
@@ -76,12 +70,10 @@ try:
     @numba.njit(parallel=True, cache=True, fastmath=False)
     def _batched_pair_sum_count(codes_t: np.ndarray, err: np.ndarray, f0_arr: np.ndarray, f1_arr: np.ndarray, stride0_arr: np.ndarray, max_cells: int):
         """Parallel (``prange``) per-cell (sum, count) reduction for ALL feature pairs at once; see the note below for why this beats the serial per-pair loop."""
-        # One parallel pass over ALL feature pairs (the dominant slice-finder regime: thousands of pairs, each an
-        # independent O(n) reduction that the serial loop ran one-at-a-time on a single core -> "CPU not loaded").
-        # ``codes_t`` is the transposed (p, n) C-contiguous code matrix so ``codes_t[f]`` is a contiguous row -> the
-        # inner i-loop is cache-friendly. Each pair writes only its own output row, so prange is race-free. The cell
-        # flatten ``c0*stride0 + c1`` and row-order accumulation are identical to ``_fused_sum_count_2col``, so the
-        # per-pair sums/counts are bit-identical to the serial path.
+        # One parallel pass over ALL feature pairs (the dominant slice-finder regime: thousands of pairs, each an independent O(n) reduction that the serial loop ran
+        # one-at-a-time on a single core -> "CPU not loaded"). ``codes_t`` is the transposed (p, n) C-contiguous code matrix so ``codes_t[f]`` is a contiguous row -> the
+        # inner i-loop is cache-friendly. Each pair writes only its own output row, so prange is race-free. The cell flatten ``c0*stride0 + c1`` and row-order
+        # accumulation are identical to ``_fused_sum_count_2col``, so the per-pair sums/counts are bit-identical to the serial path.
         npairs = f0_arr.shape[0]
         n = err.shape[0]
         sums = np.zeros((npairs, max_cells), dtype=np.float64)
@@ -134,10 +126,9 @@ _SLICE_TRANSPOSE_MAX_BYTES: int = 4 * 1024**3
 class SliceFinderResult:
     """Ranked worst-slice table + the bar panel + the global reference + what the search capped.
 
-    ``table`` columns: ``features`` (tuple of feature names), ``bounds`` (human-readable per-feature range/value),
-    ``mean_error``, ``support`` (row count), ``support_fraction``, ``error_ratio`` (slice / global), ``score``.
-    ``worst_slice`` is the top row's (features, bounds, mean_error, support). ``capped`` lists any search reductions
-    (e.g. "3-way restricted to top 6 features", "pair enumeration truncated at 5000 combos").
+    ``table`` columns: ``features`` (tuple of feature names), ``bounds`` (human-readable per-feature range/value), ``mean_error``, ``support`` (row count),
+    ``support_fraction``, ``error_ratio`` (slice / global), ``score``. ``worst_slice`` is the top row's (features, bounds, mean_error, support). ``capped`` lists
+    any search reductions (e.g. "3-way restricted to top 6 features", "pair enumeration truncated at 5000 combos").
     """
 
     figure: FigureSpec
@@ -150,13 +141,11 @@ class SliceFinderResult:
 def _bin_matrix(mat: np.ndarray, nbins: int, row_mask: Optional[np.ndarray] = None) -> Tuple[np.ndarray, List[np.ndarray], List[bool]]:
     """Quantile-bin every column once into an (n, n_features) int64 code matrix + the per-feature edge arrays.
 
-    Each column's edges are equal-frequency quantiles (deduped); a constant / degenerate column collapses to a single
-    bin (code 0). Codes are computed with one vectorised ``np.searchsorted`` per column -- no per-row python work.
-    Codes are int64 (not int16) so the per-combo mixed-radix flatten reuses them without a length-n re-cast per slice.
-    Stored column-major (Fortran order) so each ``codes[:, j]`` column slice is already contiguous: the arity-2 hot path
-    gathers two columns per candidate pair via ``ascontiguousarray`` over thousands of pairs, and a C-order layout would
-    copy ``n`` int64 per gather (2 copies x N_pairs). F-order makes those gathers a zero-copy view (~7x on the per-combo
-    aggregate at n=100k); bit-identical (same values, layout-only change).
+    Each column's edges are equal-frequency quantiles (deduped); a constant / degenerate column collapses to a single bin (code 0). Codes are computed with one
+    vectorised ``np.searchsorted`` per column -- no per-row python work. Codes are int64 (not int16) so the per-combo mixed-radix flatten reuses them without a
+    length-n re-cast per slice. Stored column-major (Fortran order) so each ``codes[:, j]`` column slice is already contiguous: the arity-2 hot path gathers two
+    columns per candidate pair via ``ascontiguousarray`` over thousands of pairs, and a C-order layout would copy ``n`` int64 per gather (2 copies x N_pairs).
+    F-order makes those gathers a zero-copy view (~7x on the per-combo aggregate at n=100k); bit-identical (same values, layout-only change).
     """
     n = int(mat.shape[0] if row_mask is None else np.count_nonzero(row_mask))
     p = int(mat.shape[1])
@@ -184,9 +173,8 @@ def _bin_matrix(mat: np.ndarray, nbins: int, row_mask: Optional[np.ndarray] = No
             continue
         c = np.searchsorted(edges[1:-1], np.where(nan_mask, edges[0], col), side="right")
         np.clip(c, 0, edges.size - 2, out=c)
-        # Missing rows used to be folded into bin 0, so a slice labelled with a real numeric range could consist
-        # mostly of rows that never occupied it. "the model is worst where this feature is missing" is a finding in
-        # its own right, so missingness gets its own code (one past the last real bin) and its own label.
+        # Missing rows used to be folded into bin 0, so a slice labelled with a real numeric range could consist mostly of rows that never occupied it. "the model is
+        # worst where this feature is missing" is a finding in its own right, so missingness gets its own code (one past the last real bin) and its own label.
         if any_missing:
             c[nan_mask] = edges.size - 1
         codes[:, j] = c
@@ -217,9 +205,8 @@ def _aggregate_combo(
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Per-slice (sum_error, count, flat_cell_id) for one feature combination via a single bincount pair.
 
-    The combined linear cell id is ``sum_k code[:,f_k] * stride_k`` (mixed-radix over the per-feature bin counts).
-    ``np.bincount`` with ``weights=err`` gives per-cell error sums; a plain ``bincount`` gives per-cell counts.
-    One O(n) pass per combination -- no python loop over rows.
+    The combined linear cell id is ``sum_k code[:,f_k] * stride_k`` (mixed-radix over the per-feature bin counts). ``np.bincount`` with ``weights=err`` gives
+    per-cell error sums; a plain ``bincount`` gives per-cell counts. One O(n) pass per combination -- no python loop over rows.
     """
     m = len(feat_idx)
     strides = np.ones(m, dtype=np.int64)
@@ -229,9 +216,8 @@ def _aggregate_combo(
     for k in range(m):
         ncells *= int(nbins_per[k])
     if m == 2:
-        # Arity-2 fast path (thousands of feature pairs dominate the search): the flatten is folded into the njit
-        # reduction, so no length-n ``flat`` array is allocated. The two code columns are gathered once into
-        # contiguous 1D arrays (cache-friendly) and passed straight in.
+        # Arity-2 fast path (thousands of feature pairs dominate the search): the flatten is folded into the njit reduction, so no length-n ``flat`` array is allocated.
+        # The two code columns are gathered once into contiguous 1D arrays (cache-friendly) and passed straight in.
         c0 = np.ascontiguousarray(codes[:, feat_idx[0]])
         c1 = np.ascontiguousarray(codes[:, feat_idx[1]])
         sums, counts = _fused_sum_count_2col(c0, c1, int(strides[0]), err, ncells)
@@ -245,9 +231,8 @@ def _aggregate_combo(
             flat += col
         else:
             flat += col * strides[k]
-    # Single fused row-order pass accumulates per-cell error sum + count together, replacing the two
-    # separate O(n) ``np.bincount`` walks (+ the int->float counts copy). Accumulation order is row
-    # order in both paths, so the float64 sums are bit-identical (verified across adversarial trials).
+    # Single fused row-order pass accumulates per-cell error sum + count together, replacing the two separate O(n) ``np.bincount`` walks (+ the int->float counts
+    # copy). Accumulation order is row order in both paths, so the float64 sums are bit-identical (verified across adversarial trials).
     sums, counts = _fused_sum_count(flat, err, ncells)
     return sums, counts, strides
 
@@ -271,10 +256,9 @@ def find_weak_slices(
 ) -> SliceFinderResult:
     """Search 1-``max_arity``-feature binned slices for the worst (degradation x support) regions.
 
-    Features are quantile-binned once; every candidate slice's mean error + support is one ``np.bincount`` over the
-    combined bin code. Singletons and 2-feature pairs are enumerated fully (bounded by ``max_combos``); 3-way slices
-    are restricted to the ``three_way_top_features`` most error-discriminating features (tree-ranked, reusing the
-    weak-segment ranker). Everything the search capped is recorded in ``capped`` and logged.
+    Features are quantile-binned once; every candidate slice's mean error + support is one ``np.bincount`` over the combined bin code. Singletons and 2-feature
+    pairs are enumerated fully (bounded by ``max_combos``); 3-way slices are restricted to the ``three_way_top_features`` most error-discriminating features
+    (tree-ranked, reusing the weak-segment ranker). Everything the search capped is recorded in ``capped`` and logged.
     """
     import pandas as pd
 
@@ -297,9 +281,9 @@ def find_weak_slices(
     codes, all_edges, has_missing = _bin_matrix(mat, nbins, row_mask=row_mask)
     nbins_per = [max(1, all_edges[j].size - 1) + (1 if has_missing[j] else 0) for j in range(p)]
 
-    # err was filtered to the finite rows; the feature matrix the combo builder reads must be filtered the same way or its rows misalign with err.
-    mat_fit = mat if row_mask is None else mat[row_mask]
-    combos = _build_combos(mat_fit, err, names, p, max_arity, max_combos, three_way_top_features, seed, capped)
+    # err was filtered to the finite rows; the combo builder filters the feature matrix with the same mask (only on the 3-way path,
+    # the one place it reads the matrix) or its rows would misalign with err.
+    combos = _build_combos(mat, err, names, p, max_arity, max_combos, three_way_top_features, seed, capped, row_mask)
 
     # Batch the arity-2 pair aggregations (the dominant ~thousands of combos) into one prange-parallel pass; singles
     # and triples (far fewer) stay on the serial per-combo path. Bit-identical to the serial path by construction.
@@ -312,16 +296,14 @@ def find_weak_slices(
     if rec_score.size == 0:
         return _empty_slice_result("(no weak slice)", title + f"\n(no slice worse than global={global_error:.3g})", global_error, capped)
 
-    # Display order matches the SCORE the candidate pool was built with (degradation x sqrt(support share)), rather
-    # than raw mean error: sorting by mean error alone hands the top bar to the thinnest slice that cleared the
-    # support floor, which is the opposite of what a reader should look at first.
+    # Display order matches the SCORE the candidate pool was built with (degradation x sqrt(support share)), rather than raw mean error: sorting by mean error alone
+    # hands the top bar to the thinnest slice that cleared the support floor, which is the opposite of what a reader should look at first.
     order = np.argsort(rec_score, kind="stable")[::-1][:top_k]
     # Per-slice 95% interval on the mean error, from that slice's own rows. Only the DISPLAYED slices are measured
     # (top_k of them), so this is a handful of masked reductions, not a pass over every candidate.
     n_candidates = max(int(cand.n_screened), int(rec_score.size))
-    # Sidak: a per-slice level of 1 - (1 - 0.05)**(1/m) gives a 95% SIMULTANEOUS family, so an interval that
-    # excludes the global error means the slice survives the multiple comparison rather than merely being the
-    # luckiest of m draws. Slightly tighter than Bonferroni for the same guarantee.
+    # Sidak: a per-slice level of 1 - (1 - 0.05)**(1/m) gives a 95% SIMULTANEOUS family, so an interval that excludes the global error means the slice survives the
+    # multiple comparison rather than merely being the luckiest of m draws. Slightly tighter than Bonferroni for the same guarantee.
     _alpha_per_slice = 1.0 - 0.95 ** (1.0 / max(n_candidates, 1))  # Sidak: family-wise 5% split across m slices
     z_simultaneous = float(_norm_ppf_one_sided(1.0 - _alpha_per_slice / 2.0))
     ci_lo: List[float] = []
@@ -369,7 +351,9 @@ def _empty_slice_result(category: str, title: str, global_error: float, capped: 
     """Result for a search with nothing to show (no usable data, or no slice worse than global); logs the caps."""
     import pandas as pd
 
-    empty = pd.DataFrame(columns=["features", "bounds", "mean_error", "support", "support_fraction", "error_ratio", "score"])
+    empty = pd.DataFrame(
+        columns=["features", "bounds", "mean_error", "support", "support_fraction", "error_ratio", "error_ratio_lo", "error_ratio_hi", "score"]
+    )
     bar = BarPanelSpec(categories=(category,), values=np.array([0.0]), title=title, orientation="horizontal")
     for msg in capped:
         logger.info("slice_finder cap: %s", msg)
@@ -386,12 +370,17 @@ def _build_combos(
     three_way_top_features: int,
     seed: int,
     capped: List[str],
+    row_mask: Optional[np.ndarray] = None,
 ) -> List[Tuple[int, ...]]:
-    """Build the candidate feature-combination list (singles, pairs, restricted triples) honouring the caps; appends cap notes to ``capped``."""
+    """Build the candidate feature-combination list (singles, pairs, restricted triples) honouring the caps; appends cap notes to ``capped``.
+
+    ``row_mask`` (rows with a finite error) is applied to ``mat`` lazily, only when the 3-way feature ranking needs it.
+    """
     combos: List[Tuple[int, ...]] = [(j,) for j in range(p)]
     _cap_combos_with_pairs(max_arity, combos, itertools.combinations(range(p), 2), p * (p - 1) // 2, max_combos, capped)
     if max_arity >= 3 and p > 3:
-        top = _top_split_features(mat, err, list(names), max_depth=3, n_features=min(three_way_top_features, p), seed=seed)
+        mat_fit = mat if row_mask is None else mat[row_mask]
+        top = _top_split_features(mat_fit, err, list(names), max_depth=3, n_features=min(three_way_top_features, p), seed=seed)
         if len(top) < p:
             capped.append(f"3-way restricted to top {len(top)} error-discriminating features")
         triples = list(itertools.combinations(sorted(top), 3))
@@ -448,16 +437,13 @@ def _collect_candidates(
     n: int,
 ) -> _Candidates:
     """Aggregate every combo and collect the slices above the support floor that are worse than the global error."""
-    # Aggregate every combo; collect slices above the support floor. Only the cheap numeric records (mean / support /
-    # score) plus the minimal slice IDENTITY (the combo's feature indices + the decoded per-feature bin row) are kept
-    # here -- the expensive human-readable ``bounds`` / ``features`` labels (thousands of ``_bin_label`` calls + f-string
-    # formatting + " & ".join) are deferred to AFTER the top_k selection, so labels are built for only the ~top_k
-    # displayed rows instead of every candidate cell across all combos (the caller discards all but top_k).
-    # Accumulated per COMBO, not per candidate cell. A cell only ever becomes a table row if it lands in the
-    # displayed top_k -- a handful of rows out of a candidate pool that runs to hundreds of thousands of cells --
-    # so materialising five Python objects per cell built a list nothing reads. The per-combo blocks keep the
-    # numpy arrays the kernel already produced, and the combo/bin identity of row ``i`` is recovered on demand
-    # from the block offsets (see ``_Candidates.combo_of`` / ``bins_of``), which only the displayed rows ask for.
+    # Aggregate every combo; collect slices above the support floor. Only the cheap numeric records (mean / support / score) plus the minimal slice IDENTITY (the
+    # combo's feature indices + the decoded per-feature bin row) are kept here -- the expensive human-readable ``bounds`` / ``features`` labels (thousands of
+    # ``_bin_label`` calls + f-string formatting + " & ".join) are deferred to AFTER the top_k selection, so labels are built for only the ~top_k displayed rows
+    # instead of every candidate cell across all combos (the caller discards all but top_k). Accumulated per COMBO, not per candidate cell. A cell only ever becomes a
+    # table row if it lands in the displayed top_k -- a handful of rows out of a candidate pool that runs to hundreds of thousands of cells -- so materialising five
+    # Python objects per cell built a list nothing reads. The per-combo blocks keep the numpy arrays the kernel already produced, and the combo/bin identity of row
+    # ``i`` is recovered on demand from the block offsets (see ``_Candidates.combo_of`` / ``bins_of``), which only the displayed rows ask for.
     rec_blocks: List[Tuple[Tuple[int, ...], np.ndarray]] = []
     rec_offsets: List[int] = []
     mean_parts: List[np.ndarray] = []
@@ -482,9 +468,8 @@ def _collect_candidates(
         cell_ids = np.flatnonzero(valid & (degradation > 0.0))
         if cell_ids.size == 0:
             continue
-        # Decode every selected mixed-radix cell id at once: bins[:,k] = (rem // stride_k), rem %= stride_k.
-        # Same integer recurrence as the per-cell Python loop (np.unravel_index arithmetic), bit-identical
-        # by construction, but vectorized over all selected cells of the combo instead of a python row loop.
+        # Decode every selected mixed-radix cell id at once: bins[:,k] = (rem // stride_k), rem %= stride_k. Same integer recurrence as the per-cell Python loop
+        # (np.unravel_index arithmetic), bit-identical by construction, but vectorized over all selected cells of the combo instead of a python row loop.
         m = len(combo)
         rem = cell_ids.astype(np.int64, copy=True)
         decoded = np.empty((cell_ids.size, m), dtype=np.int64)
@@ -518,9 +503,8 @@ def _slice_figure(
     z_simultaneous: float,
 ) -> FigureSpec:
     """Horizontal bar figure of the worst slices (worst on top) with simultaneous-interval error bars and a global-error line."""
-    # Horizontal bars, worst on top: bar length = mean error, annotated label carries the support fraction + ratio.
-    # Read the three columns out once instead of re-resolving each Series and doing a positional lookup per
-    # row: the same per-element DataFrame access in a loop this module avoids everywhere else.
+    # Horizontal bars, worst on top: bar length = mean error, annotated label carries the support fraction + ratio. Read the three columns out once instead of
+    # re-resolving each Series and doing a positional lookup per row: the same per-element DataFrame access in a loop this module avoids everywhere else.
     cats = tuple(
         f"{bound}  (n={int(support):_}, {ratio:.2g}x)"
         for bound, support, ratio in zip(table["bounds"].to_numpy(), table["support"].to_numpy(), table["error_ratio"].to_numpy())
@@ -548,12 +532,10 @@ def _slice_figure(
         # The title tells the reader the label carries "(n=..., ratio)"; a head-preserving cut deletes exactly
         # that on a two-feature slice, whose bounds string alone runs past the cap.
         label_keep_tail=20,
-        # The shared 60-char default left barely any room for a two-feature combo's SECOND feature name
-        # before the "(n=..., ratio)" tail -- a common prefix shared by several columns (job_req_countries_
-        # count / job_req_english / job_req_local_market, all "job_req_...") then landed entirely in the
-        # elided middle, so multiple genuinely DIFFERENT slices rendered the identical truncated label
-        # (observed live: three distinct rows all reading "hourly_budget_mid [...] & job_req...0..1"). 110
-        # gives a typical two-feature combo enough room to keep each feature's distinguishing prefix.
+        # The shared 60-char default left barely any room for a two-feature combo's SECOND feature name before the "(n=..., ratio)" tail -- a common prefix shared by
+        # several columns (job_req_countries_ count / job_req_english / job_req_local_market, all "job_req_...") then landed entirely in the elided middle, so multiple
+        # genuinely DIFFERENT slices rendered the identical truncated label (observed live: three distinct rows all reading "hourly_budget_mid [...] & job_req...0..1").
+        # 110 gives a typical two-feature combo enough room to keep each feature's distinguishing prefix.
         label_maxlen=110,
         colors=("crimson",),
         value_err=(err_lo, err_hi),

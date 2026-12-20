@@ -10,8 +10,7 @@ Mechanism:
 2. Compute |residual| = |y - ŷ|; pick top-K rows (largest |residual| = boosting's hardest cases).
 3. For each hard row i: anchor position μ_i = X[hard_i], y_i, residual_i.
 4. Per query: softmax(−||q − μ_i||² / temp) over K hard-row anchors.
-5. Output: K weights + entropy + agg_y (over hard rows' y) + agg_residual + best_hard_idx + min_dist + agg_signed_residual
-   = K + 6 features.
+5. Output: K weights + entropy + agg_y (over hard rows' y) + agg_residual + best_hard_idx + min_dist + agg_signed_residual = K + 6 features.
 
 Why this is structurally novel:
 - Iter 57-64 band attention: bands are aggregates (centroids of 20% of rows each) → coarse.
@@ -21,8 +20,7 @@ Why this is structurally novel:
 The signal: "is this query near boosting's hardest cases?" If yes, the boosting's downstream output
 needs caution / extra capacity here. If no, the query is in well-fit territory.
 
-Leakage discipline: identical to iter 60-63 — baseline fit on train fold, hard rows selected from train fold
-only, query routed through their X positions.
+Leakage discipline: identical to iter 60-63 — baseline fit on train fold, hard rows selected from train fold only, query routed through their X positions.
 
 Cost: 50-iter LGB + top-K argpartition + softmax — sub-second.
 """
@@ -96,8 +94,7 @@ def compute_hard_row_attention_features(
         k_eff = min(n_hard, n_train_rows)
         # lexsort replaces argpartition (impl-defined tie)
         # + secondary key on row index so tied |residual| (duplicate rows / near-
-        # equal residuals on rounded predictions) gives deterministic top-K
-        # hardest-rows across runs.
+        # equal residuals on rounded predictions) gives deterministic top-K hardest-rows across runs.
         if k_eff < n_hard:
             # Pad with the same row if not enough training rows.
             top_idx = np.lexsort((np.arange(len(abs_residuals)), -abs_residuals))[:k_eff]

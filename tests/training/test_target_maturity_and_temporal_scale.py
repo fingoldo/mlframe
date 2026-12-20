@@ -1,10 +1,8 @@
 """Regression tests for the training-log audit 2026-09-20, sensor group.
 
-- ``SEN-01`` the temporal audit compared an ABSOLUTE segment-rate spread against a RELATIVE threshold, so any
-  regression target whose scale exceeded 0.1 was reported unstable (a production target with a 5% spread warned
-  against a 10% threshold).
-- ``SEN-03`` nothing detected a still-accruing (right-censored) target, the mechanism behind a production run's
-  negative test R2.
+- ``SEN-01`` the temporal audit compared an ABSOLUTE segment-rate spread against a RELATIVE threshold, so any regression target whose scale exceeded 0.1 was
+  reported unstable (a production target with a 5% spread warned against a 10% threshold).
+- ``SEN-03`` nothing detected a still-accruing (right-censored) target, the mechanism behind a production run's negative test R2.
 - ``SEN-04`` the dropped-thin-bin note did not say which bins were dropped, so a verdict computed over a window
   that excluded the whole evaluation period read as an all-clear.
 """
@@ -158,8 +156,7 @@ def test_temporal_audit_surfaces_censoring_and_caveats_its_recommendation():
 def test_dropped_bin_warning_names_the_bins_and_the_covered_window():
     """A thin trailing bin must be named, and the audit must state the window it actually covers.
 
-    In production five trailing bins were dropped and the surviving window ended five weeks before the test split
-    did, while the note said only "5 bin(s) dropped".
+    In production five trailing bins were dropped and the surviving window ended five weeks before the test split did, while the note said only "5 bin(s) dropped".
     """
     ts, days, rng = _timeline()
     # Thin out the newest fortnight so its bins fall under the 0.5x-median-n_obs filter.
@@ -172,3 +169,30 @@ def test_dropped_bin_warning_names_the_bins_and_the_covered_window():
     assert "MOST RECENT" in dropped[0]
     assert result.actionable["n_trailing_bins_dropped"] >= 1
     assert result.actionable["audit_covers"] is not None
+
+
+def test_extract_time_at_the_newest_row_matches_the_default_ages():
+    """Audit 53-F19: passing the newest row as ``extract_time`` gives the same verdict as the default (ages from the newest row)."""
+    ts = np.arange(400, dtype=np.float64)
+    y = np.linspace(1.0, 0.0, 400) + np.random.default_rng(0).normal(0, 0.01, 400)
+    default = audit_target_maturity(timestamps=ts, y=y)
+    explicit = audit_target_maturity(timestamps=ts, y=y, extract_time=float(ts[-1]))
+    assert explicit.verdict == default.verdict
+    assert explicit.origin_ratio == pytest.approx(default.origin_ratio)
+
+
+def test_extract_time_later_than_the_newest_row_changes_the_ages():
+    """Audit 53-F19: a frame extracted well after its last row must age every bin by the gap, which moves origin_ratio off the default."""
+    ts = np.arange(400, dtype=np.float64)
+    y = np.linspace(1.0, 0.0, 400)
+    default = audit_target_maturity(timestamps=ts, y=y)
+    later = audit_target_maturity(timestamps=ts, y=y, extract_time=float(ts[-1]) + 500.0)
+    assert later.origin_ratio != pytest.approx(default.origin_ratio)
+
+
+def test_extract_time_earlier_than_the_newest_row_is_refused():
+    """Audit 53-F19: an extract time before the newest row is impossible and must raise, not silently produce negative ages."""
+    ts = np.arange(400, dtype=np.float64)
+    y = np.linspace(1.0, 0.0, 400)
+    with pytest.raises(ValueError, match="earlier than the newest row"):
+        audit_target_maturity(timestamps=ts, y=y, extract_time=float(ts[-1]) - 1.0)

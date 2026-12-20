@@ -3,17 +3,14 @@
 The classification analog (Platt/isotonic) is standard; the regression analog is underused
 even though regression is routinely miscalibrated -- shrinkage to the centre (ridge,
 early-stopped GBMs, tree averaging compress the tails so ``E[y|yhat] != yhat`` on the
-extremes), back-transform bias, distribution shift. Fitting a MONOTONE map on a held-out
-calibration slice corrects the shrinkage without ever changing the ranking, so it can only
-help a shrunk model and is ~identity (a no-op) on an already-calibrated one.
+extremes), back-transform bias, distribution shift. Fitting a MONOTONE map on a held-out calibration slice corrects the shrinkage without ever changing the
+ranking, so it can only help a shrunk model and is ~identity (a no-op) on an already-calibrated one.
 
-Fit on the disjoint calibration slice (``calib_size``). The conformal residuals are taken on that
-SAME slice, which makes them in-sample for the map and the resulting intervals optimistically
-narrow; the separate ``conformal_size`` slice that would fix this is declared on
-``TrainingSplitConfig`` but not carved by any production code path, and the config refuses a
-non-zero value rather than let it read as configured. Monotone-preserving by
-construction (isotonic increasing / positive-slope linear). Ship only when it measurably beats
-identity on honest holdout -- ``recalibration_rmse_gain`` is the gate (REJECTED != DELETED).
+Fit on the disjoint calibration slice (``calib_size``). The conformal residuals are taken on that SAME slice, which makes them in-sample for the map and the
+resulting intervals optimistically narrow; the separate ``conformal_size`` slice that would fix this is declared on ``TrainingSplitConfig`` but not carved by
+any production code path, and the config refuses a non-zero value rather than let it read as configured. Monotone-preserving by construction (isotonic
+increasing / positive-slope linear). Ship only when it measurably beats identity on honest holdout -- ``recalibration_rmse_gain`` is the gate (REJECTED !=
+DELETED).
 """
 
 from __future__ import annotations
@@ -28,11 +25,9 @@ _VALID_METHODS = ("isotonic", "linear")
 class PointRecalibrator:
     """Monotone ``g(yhat) ~= E[y|yhat]`` fit on a held-out slice; picklable (module-level class).
 
-    ``method="isotonic"`` -> non-parametric increasing map (``sklearn.isotonic`` with clip
-    out-of-bounds), the most flexible monotone correction. ``method="linear"`` -> affine
-    ``a*yhat + b`` (slope clamped non-negative to preserve ranking). ``transform`` applies the
-    fitted map; ``fit`` returns self. Falls back to identity when the slice is too small or
-    degenerate (constant predictions) so it never raises on edge inputs.
+    ``method="isotonic"`` -> non-parametric increasing map (``sklearn.isotonic`` with clip out-of-bounds), the most flexible monotone correction.
+    ``method="linear"`` -> affine ``a*yhat + b`` (slope clamped non-negative to preserve ranking). ``transform`` applies the fitted map; ``fit`` returns self. Falls
+    back to identity when the slice is too small or degenerate (constant predictions) so it never raises on edge inputs.
     """
 
     def __init__(self, method: str = "isotonic") -> None:
@@ -117,10 +112,9 @@ def recalibration_rmse_gain(
 def cv2_recalibration_gain(y_pred_cal: np.ndarray, y_cal: np.ndarray, method: str = "isotonic") -> float:
     """Honest 2-fold gain estimate WITHIN the calib slice (no extra holdout spent).
 
-    Fits ``g`` on each half and scores the other, averaging ``rmse(raw) - rmse(g(raw))`` -- so the
-    apply/skip decision never measures gain on the rows ``g`` was fit on (which would be optimistic).
-    Used as the ship-gate before applying recalibration to the model. Returns 0.0 when the slice is
-    too small to split.
+    Fits ``g`` on each interleaved (even/odd) half and scores the other, averaging ``rmse(raw) - rmse(g(raw))`` -- so the apply/skip decision never measures gain on
+    the rows ``g`` was fit on (which would be optimistic). Used as the ship-gate before applying recalibration to the model. Returns 0.0 when the slice is too small
+    to split.
     """
     yp = np.asarray(y_pred_cal, dtype=np.float64).reshape(-1)
     yt = np.asarray(y_cal, dtype=np.float64).reshape(-1)
@@ -129,20 +123,21 @@ def cv2_recalibration_gain(y_pred_cal: np.ndarray, y_cal: np.ndarray, method: st
     n = yp.size
     if n < 40:
         return 0.0
-    mid = n // 2
-    g_a = PointRecalibrator(method).fit(yp[:mid], yt[:mid])
-    g_b = PointRecalibrator(method).fit(yp[mid:], yt[mid:])
-    gain_b = _rmse(yt[mid:], yp[mid:]) - _rmse(yt[mid:], g_a.transform(yp[mid:]))
-    gain_a = _rmse(yt[:mid], yp[:mid]) - _rmse(yt[:mid], g_b.transform(yp[:mid]))
+    # Interleaved (even/odd) halves: a contiguous split of a time-ordered slice would measure regime drift, not overfit.
+    ya, pa = yt[0::2], yp[0::2]
+    yb, pb = yt[1::2], yp[1::2]
+    g_a = PointRecalibrator(method).fit(pa, ya)
+    g_b = PointRecalibrator(method).fit(pb, yb)
+    gain_b = _rmse(yb, pb) - _rmse(yb, g_a.transform(pb))
+    gain_a = _rmse(ya, pa) - _rmse(ya, g_b.transform(pa))
     return 0.5 * (gain_a + gain_b)
 
 
 def duan_log_smearing_factor(residuals_cal: np.ndarray) -> float:
     """Duan (1983) smearing factor for a log-transformed target: ``mean(exp(resid))`` on the log scale.
 
-    Naive back-transform ``exp(pred)`` is biased low (Jensen) when the model is fit on ``log(y)``; the
-    unbiased mean estimate is ``exp(pred) * factor`` with this factor computed from held-out log-scale
-    residuals. Returns 1.0 (no correction) on too-few / non-finite residuals.
+    Naive back-transform ``exp(pred)`` is biased low (Jensen) when the model is fit on ``log(y)``; the unbiased mean estimate is ``exp(pred) * factor`` with this
+    factor computed from held-out log-scale residuals. Returns 1.0 (no correction) on too-few / non-finite residuals.
     """
     r = np.asarray(residuals_cal, dtype=np.float64).reshape(-1)
     r = r[np.isfinite(r)]
@@ -157,11 +152,9 @@ _SMEARING_MAX_GRID_CELLS = 50_000_000  # ~400MB at float64; bounds the (chunk_ro
 def smearing_predict(pred_transformed: np.ndarray, residuals_cal: np.ndarray, inverse_fn: Callable[[np.ndarray], np.ndarray], *, max_cal: int = 2000, seed: int = 0) -> np.ndarray:
     """General Duan smearing: ``yhat(x) = mean_i inverse_fn(pred(x) + resid_i)`` over calib residuals.
 
-    Unbiased back-transform for an arbitrary monotone ``inverse_fn`` (e.g. ``np.expm1`` for log1p). The
-    calib residual set is subsampled to ``max_cal`` to bound the per-row cost, and ``pred_transformed`` is
-    processed in row chunks sized to keep the ``(chunk_rows, n_cal)`` broadcast under
-    ``_SMEARING_MAX_GRID_CELLS`` -- ``max_cal`` alone does not bound memory since ``n_test`` is unbounded
-    (a naive single-shot broadcast is ~32GB at n_test=2M, max_cal=2000).
+    Unbiased back-transform for an arbitrary monotone ``inverse_fn`` (e.g. ``np.expm1`` for log1p). The calib residual set is subsampled to ``max_cal`` to bound the
+    per-row cost, and ``pred_transformed`` is processed in row chunks sized to keep the ``(chunk_rows, n_cal)`` broadcast under ``_SMEARING_MAX_GRID_CELLS`` --
+    ``max_cal`` alone does not bound memory since ``n_test`` is unbounded (a naive single-shot broadcast is ~32GB at n_test=2M, max_cal=2000).
     """
     p = np.asarray(pred_transformed, dtype=np.float64).reshape(-1)
     r = np.asarray(residuals_cal, dtype=np.float64).reshape(-1)
@@ -183,9 +176,8 @@ def smearing_predict(pred_transformed: np.ndarray, residuals_cal: np.ndarray, in
 class DistributionalRecalibrator:
     """Kuleshov-2018 distributional recalibration: make the predicted CDF's PIT uniform.
 
-    Fits the empirical CDF ``R`` of the calibration PIT values (probability-integral transforms of the
-    held-out targets through the model's predictive CDF). Applying ``R`` to any PIT maps it toward uniform
-    (the PIT theorem), so a quantile predicted at nominal level ``p`` is recalibrated to level ``R(p)`` --
+    Fits the empirical CDF ``R`` of the calibration PIT values (probability-integral transforms of the held-out targets through the model's predictive CDF).
+    Applying ``R`` to any PIT maps it toward uniform (the PIT theorem), so a quantile predicted at nominal level ``p`` is recalibrated to level ``R(p)`` --
     restoring calibrated coverage for models that emit quantiles/a CDF. Monotone (isotonic), picklable.
     """
 
@@ -219,10 +211,9 @@ class DistributionalRecalibrator:
 class RecalibratedRegressor:
     """Picklable wrapper that ships ``g(base.predict(X))`` -- the recalibrated predictor.
 
-    Holds the fitted base estimator + a fitted :class:`PointRecalibrator`; ``predict`` applies the
-    base model then the monotone map. Module-level (not a closure) so ``dill``/``pickle`` and
-    ``sklearn.clone`` round-trip. ``predict_proba`` is intentionally absent (regression only), which
-    also lets downstream code keep treating the entry as a regressor.
+    Holds the fitted base estimator + a fitted :class:`PointRecalibrator`; ``predict`` applies the base model then the monotone map. Module-level (not a closure) so
+    ``dill``/``pickle`` and ``sklearn.clone`` round-trip. ``predict_proba`` is intentionally absent (regression only), which also lets downstream code keep treating
+    the entry as a regressor.
     """
 
     def __init__(self, base_model: Any, recalibrator: PointRecalibrator) -> None:
@@ -235,9 +226,8 @@ class RecalibratedRegressor:
         return self.recalibrator.transform(raw)
 
     def __getattr__(self, name: str):
-        # Delegate unknown attributes (feature_names_in_, n_features_in_, ...) to the base model so the
-        # wrapper is a drop-in. Guard dunders + the pre-state-restore window during unpickling (when
-        # __dict__ has no base_model yet) so we raise AttributeError instead of recursing.
+        # Delegate unknown attributes (feature_names_in_, n_features_in_, ...) to the base model so the wrapper is a drop-in. Guard dunders + the pre-state-restore window
+        # during unpickling (when __dict__ has no base_model yet) so we raise AttributeError instead of recursing.
         if name.startswith("__"):
             raise AttributeError(name)
         base = self.__dict__.get("base_model")

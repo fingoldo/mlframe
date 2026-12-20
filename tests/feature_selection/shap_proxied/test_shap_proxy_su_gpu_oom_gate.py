@@ -1,12 +1,9 @@
 """Regression guard for the GPU SU memory gate / OOM fix (audit 2026-06-03:
 shap-proxy-clustering-3).
 
-The GPU pairwise-SU kernel allocates an einsum joint tensor (chunk, f, mb, mb)
-plus float64 siblings. The old gate sized ONLY the float32 one-hot and the chunk
-was hardcoded 4096 (>= f), so it tried to allocate the FULL f*f*mb^2*8 tensor
-(~19 GB at f=2000/mb=10) on a 4 GB card -> OOM. The fix: the gate accounts for a
-chunk=1 joint row, the kernel auto-shrinks the chunk to fit free memory, and the
-einsum runs in float32 (exact integer counts) to drop the full float64 one-hot
+The GPU pairwise-SU kernel allocates an einsum joint tensor (chunk, f, mb, mb) plus float64 siblings. The old gate sized ONLY the float32 one-hot and the chunk
+was hardcoded 4096 (>= f), so it tried to allocate the FULL f*f*mb^2*8 tensor (~19 GB at f=2000/mb=10) on a 4 GB card -> OOM. The fix: the gate accounts for a
+chunk=1 joint row, the kernel auto-shrinks the chunk to fit free memory, and the einsum runs in float32 (exact integer counts) to drop the full float64 one-hot
 copy.
 
 Requires CUDA/cupy; skipped otherwise.
@@ -32,8 +29,7 @@ pytestmark = [
 
 
 def test_gate_rejects_config_whose_joint_row_cannot_fit():
-    # Absurd width: even a SINGLE i-row's joint working set (10*f*mb^2*8) dwarfs
-    # GPU memory. The gate MUST route to CPU (False), not green-light an OOM.
+    # Absurd width: even a SINGLE i-row's joint working set (10*f*mb^2*8) dwarfs GPU memory. The gate MUST route to CPU (False), not green-light an OOM.
     """Gate rejects config whose joint row cannot fit."""
     assert (
         _should_route_su_gpu(
@@ -82,9 +78,8 @@ def _clustered_bins(n=1500, f=600, seed=0):
 
 
 def test_gpu_cpu_parity_and_no_oom_on_wide_config():
-    # f=600 would make the OLD hardcoded chunk=4096->600 allocate a
-    # 600*600*10*10*8 *~6 ~ 3 GB tensor at once; the auto-chunk now keeps it
-    # bounded. Assert the GPU path runs (no OOM) AND its partition matches CPU.
+    # f=600 would make the OLD hardcoded chunk=4096->600 allocate a 600*600*10*10*8 *~6 ~ 3 GB tensor at once; the auto-chunk now keeps it bounded. Assert the GPU
+    # path runs (no OOM) AND its partition matches CPU.
     """Gpu cpu parity and no oom on wide config."""
     from sklearn.metrics import adjusted_rand_score
 

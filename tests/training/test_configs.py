@@ -106,7 +106,7 @@ class TestAutoMLConfig:
         config = AutoMLConfig()
         assert config.use_autogluon is False
         assert config.use_lama is False
-        assert config.automl_target_label == "target"
+        assert config.automl_target_label is None  # None -> the run's own target_name (audit 28-F10), not a hardcoded "target"
 
     def test_autogluon_config(self):
         """Test AutoGluon configuration."""
@@ -159,8 +159,7 @@ class TestConfigValidationEdgeCases:
 
     def test_split_sizes_sum_exceeds_one(self):
         """Test that split sizes summing to > 1 raises error."""
-        # Note: Pydantic may or may not validate this depending on implementation
-        # Test documents expected behavior
+        # Note: Pydantic may or may not validate this depending on implementation Test documents expected behavior
         try:
             config = TrainingSplitConfig(test_size=0.6, val_size=0.5)
             # If no error, check total is > 1 (validation not enforced)
@@ -219,8 +218,7 @@ class TestConfigValidationEdgeCases:
         # alpha=0 is valid (OLS limit of Ridge/Lasso).
         assert LinearModelConfig(model_type="ridge", alpha=0.0).alpha == 0.0
 
-        # Negative alpha is rejected at construction (sklearn rejects it too,
-        # only deep inside fit -- the config guard surfaces it earlier).
+        # Negative alpha is rejected at construction (sklearn rejects it too, only deep inside fit -- the config guard surfaces it earlier).
         with pytest.raises(ValidationError):
             LinearModelConfig(model_type="ridge", alpha=-1.0)
 
@@ -237,8 +235,7 @@ class TestConfigValidationEdgeCases:
         config = LinearModelConfig(model_type="elasticnet", l1_ratio=1.0)
         assert config.l1_ratio == 1.0
 
-        # Out-of-range now rejected at config time (sklearn ElasticNet contract
-        # is 0<=l1_ratio<=1).
+        # Out-of-range now rejected at config time (sklearn ElasticNet contract is 0<=l1_ratio<=1).
         with pytest.raises(ValidationError):
             LinearModelConfig(model_type="elasticnet", l1_ratio=1.5)
 
@@ -351,10 +348,8 @@ from mlframe.training.configs import ModelHyperparamsConfig
 
 
 class TestModelHyperparamsRangeValidators:
-    """Before 2026-04-19 these fields had no ``Field(ge=..., le=...)``
-    constraints; any garbage silently propagated to CatBoost / LightGBM /
-    XGBoost where it surfaced as confusing fit-time errors. These tests
-    are the regression sensors.
+    """Before 2026-04-19 these fields had no ``Field(ge=..., le=...)`` constraints; any garbage silently propagated to CatBoost / LightGBM / XGBoost where it surfaced
+    as confusing fit-time errors. These tests are the regression sensors.
     """
 
     @pytest.mark.parametrize("lr", [-0.5, 0.0, 1.1, 10.0])
@@ -442,9 +437,8 @@ class TestEveryConfigRejectsUnknownFields:
 
 
 class TestStrictConfigsRejectUnknownFields:
-    """Hybrid Variant C (2026-04-19): configs with a stable, fully-declared
-    surface use ``extra='forbid'``, so a typo at construction raises loud
-    instead of emitting a warning that could get buried in logs.
+    """Hybrid Variant C (2026-04-19): configs with a stable, fully-declared surface use ``extra='forbid'``, so a typo at construction raises loud instead of emitting a
+    warning that could get buried in logs.
 
     ``TrainingBehaviorConfig`` and ``ModelHyperparamsConfig`` are strict too: every knob they forward is a declared field.
     """

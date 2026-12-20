@@ -1,6 +1,5 @@
-"""FE_ROOT_B-19: knn_within_bucket_aggregate must support the same agg_fns as its sibling knn_aggregate
-(min/max/p10/p90 in addition to median/mean/std/iqr) -- previously only the canonical four were supported,
-an undocumented API-surface inconsistency between the two parallel functions.
+"""FE_ROOT_B-19: knn_within_bucket_aggregate must support the same agg_fns as its sibling knn_aggregate (min/max/p10/p90 in addition to median/mean/std/iqr) --
+previously only the canonical four were supported, an undocumented API-surface inconsistency between the two parallel functions.
 """
 
 from __future__ import annotations

@@ -1,16 +1,12 @@
-"""Bench + identity check for Family-D _per_bin_mean_std: replace the 3 np.add.at
-scatter-adds (sum / count / centred-SS) with np.bincount.
+"""Bench + identity check for Family-D _per_bin_mean_std: replace the 3 np.add.at scatter-adds (sum / count / centred-SS) with np.bincount.
 
-Mirrors the already-shipped Family-B fix (generate_conditional_residual_features
-lines 481-482: "np.bincount accumulates per bin in element order exactly as
-np.add.at does -- bit-identical sum/count, but a single C pass instead of the
-unbuffered scatter"). Family D's _per_bin_mean_std was missed and still uses
+Mirrors the already-shipped Family-B fix (generate_conditional_residual_features lines 481-482: "np.bincount accumulates per bin in element order exactly as
+np.add.at does -- bit-identical sum/count, but a single C pass instead of the unbuffered scatter"). Family D's _per_bin_mean_std was missed and still uses
 np.add.at for all three reductions.
 
 bench-attempt-rejected (2026-06-23): bit-identical (max|diff|=0.0) but NO win --
-1.05x / 0.97x / 0.99x at n=10k/100k/1M. With only n_bins (~10) scatter targets
-the np.add.at is already cheap vs the surrounding full-n float math; bincount does
-not help here (unlike Family-B's larger-scatter case). Kept as a negative result.
+1.05x / 0.97x / 0.99x at n=10k/100k/1M. With only n_bins (~10) scatter targets the np.add.at is already cheap vs the surrounding full-n float math; bincount
+does not help here (unlike Family-B's larger-scatter case). Kept as a negative result.
 
 Run: python src/mlframe/feature_selection/filters/_benchmarks/bench_dispersion_per_bin_bincount.py
 """

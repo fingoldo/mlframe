@@ -8,10 +8,8 @@ Covers:
 - PreprocessingConfig new transformer override fields (scaler/imputer/category_encoder)
 - FeatureSelectionConfig new custom_pre_pipelines field
 
-The token-template grammar is the user's primary calibration-report knob, so
-its validation gets the most coverage. Validation runs at config-construction
-time, not in the plotting hot path - tests assert the failure modes happen
-before training starts.
+The token-template grammar is the user's primary calibration-report knob, so its validation gets the most coverage. Validation runs at config-construction time,
+not in the plotting hot path - tests assert the failure modes happen before training starts.
 """
 
 import pytest
@@ -34,13 +32,11 @@ class TestReportingConfigTitleTemplate:
     def test_default_template_parses_into_expected_tokens(self):
         """Default title_metrics_template parses into the post-expansion (KS/MCC/BSS-inclusive) token set."""
         cfg = ReportingConfig()
-        # KS / MCC / BSS were added to the default template in the
-        # reporting-coverage expansion; this test pins the post-expansion
-        # token set so any future drop is caught immediately.
+        # KS / MCC / BSS were added to the default template in the reporting-coverage expansion; this test pins the post-expansion token set so any future drop is caught
+        # immediately.
         #
-        # BR, not BR_DECOMP: the default title carries the plain Brier score. The three-way decomposition
-        # (reliability / resolution / uncertainty) is still available via the BR_DECOMP token, but it made the
-        # chart title unreadable at default width, so it is opt-in rather than the default.
+        # BR, not BR_DECOMP: the default title carries the plain Brier score. The three-way decomposition (reliability / resolution / uncertainty) is still available via
+        # the BR_DECOMP token, but it made the chart title unreadable at default width, so it is opt-in rather than the default.
         assert cfg.title_metrics_tokens == (
             "ICE",
             "BR",
@@ -104,8 +100,7 @@ class TestReportingConfigTitleTemplate:
 
     def test_validator_runs_before_plot_time(self):
         """An invalid template raises at config construction, not deferred to plot time."""
-        # Construction-time validation - we never have to call the plot to find out.
-        # Asserts the failure point is at __init__, not later.
+        # Construction-time validation - we never have to call the plot to find out. Asserts the failure point is at __init__, not later.
         with pytest.raises(ValidationError):
             ReportingConfig(title_metrics_template="NOT_A_REAL_METRIC")
 
@@ -116,9 +111,8 @@ class TestReportingConfigHistogramFields:
     def test_show_prob_histogram_default_false(self):
         """show_prob_histogram defaults to False.
 
-        The probability histogram is a second panel under the reliability diagram. It squeezes the diagram
-        itself into a fraction of the figure while duplicating information the inline per-bin population
-        labels already carry, so it is opt-in.
+        The probability histogram is a second panel under the reliability diagram. It squeezes the diagram itself into a fraction of the figure while duplicating
+        information the inline per-bin population labels already carry, so it is opt-in.
         """
         assert ReportingConfig().show_prob_histogram is False
 
@@ -193,8 +187,7 @@ class TestReportingConfigMetricComputeGates:
 
     def test_compute_trainset_metrics_default_false(self):
         """compute_trainset_metrics defaults to False, matching the historical trainer-internal default."""
-        # Matches the historical trainer-internal default - users who want
-        # train-set metrics for overfit diagnostics opt in explicitly.
+        # Matches the historical trainer-internal default - users who want train-set metrics for overfit diagnostics opt in explicitly.
         assert ReportingConfig().compute_trainset_metrics is False
 
     def test_compute_valset_metrics_default_true(self):
@@ -218,10 +211,8 @@ class TestReportingConfigMetricComputeGates:
 
     def test_compute_metrics_propagate_via_model_dump(self):
         """The compute_*set_metrics keys are present in model_dump(), so downstream dict-key consumers pick them up."""
-        # The suite-internal common_params_dict assembly does
-        # `common_params_dict.update(reporting_config.model_dump())`. Confirm
-        # the new keys land in model_dump so the deep dict-key consumers in
-        # _build_configs_from_params pick them up.
+        # The suite-internal common_params_dict assembly does `common_params_dict.update(reporting_config.model_dump())`. Confirm the new keys land in model_dump so the
+        # deep dict-key consumers in _build_configs_from_params pick them up.
         dump = ReportingConfig().model_dump()
         assert "compute_trainset_metrics" in dump
         assert "compute_valset_metrics" in dump
@@ -258,9 +249,8 @@ class TestReportingConfigCustomMetrics:
 
 
 class TestUseCacheDefaultFlip:
-    """2026-04-27: TrainingControlConfig.use_cache default flipped False -> True
-    for consistency with train_eval.py:664's de-facto True behavior. Cache
-    loading is almost always faster than retraining."""
+    """2026-04-27: TrainingControlConfig.use_cache default flipped False -> True for consistency with train_eval.py:664's de-facto True behavior. Cache loading is
+    almost always faster than retraining."""
 
     def test_training_control_use_cache_default_true(self):
         """TrainingControlConfig.use_cache defaults to True (flipped from the pre-2026-04-27 False default)."""
@@ -343,14 +333,11 @@ class TestFeatureImportanceConfig:
     def test_defaults_match_plot_function_kwargs(self):
         """num_factors and figsize defaults track the live plot function's own defaults."""
         cfg = FeatureImportanceConfig()
-        # plot_model_feature_importances' num_factors default was bumped
-        # 10 -> 15 (post-33-feature rollout); FeatureImportanceConfig's
-        # default must track the plot-function default it documents.
+        # plot_model_feature_importances' num_factors default was bumped 10 -> 15 (post-33-feature rollout); FeatureImportanceConfig's default must track the
+        # plot-function default it documents.
         assert cfg.num_factors == 15
-        # (8.0, 6.0) mirrors feature_selection.importance._FI_DEFAULT_FIGSIZE (compact width,
-        # legible height for ~15 bars), NOT the retired training._feature_importances
-        # .DEFAULT_FI_FIGSIZE=(7.5, 2.5) crushed-bars default -- see FeatureImportanceConfig
-        # .figsize's own docstring comment for the history.
+        # (8.0, 6.0) mirrors feature_selection.importance._FI_DEFAULT_FIGSIZE (compact width, legible height for ~15 bars), NOT the retired training._feature_importances
+        # .DEFAULT_FI_FIGSIZE=(7.5, 2.5) crushed-bars default -- see FeatureImportanceConfig .figsize's own docstring comment for the history.
         assert cfg.figsize == (8.0, 6.0)
         assert cfg.positive_fi_only is False
         assert cfg.show_plots is True
@@ -420,27 +407,18 @@ class TestFeatureSelectionConfigCustomPipelines:
 
 
 class TestFeatureImportanceConfigStaleClassCoercion:
-    """Regression for the 2026-05-04 prod failure where ``ReportingConfig``
-    rejected a ``FeatureImportanceConfig`` instance with a name-matched but
-    identity-divergent class.
+    """Regression for the 2026-05-04 prod failure where ``ReportingConfig`` rejected a ``FeatureImportanceConfig`` instance with a name-matched but identity-divergent
+    class.
 
-    Pydantic v2's ``model_type`` validator strictly checks
-    ``type(instance) is FeatureImportanceConfig``. Two real-world scenarios
-    break that without any code bug:
+    Pydantic v2's ``model_type`` validator strictly checks ``type(instance) is FeatureImportanceConfig``. Two real-world scenarios break that without any code bug:
 
-      1) ``%autoreload 2`` re-imports ``configs.py`` after an edit; new
-         class is built but ``trainer.py`` still references the OLD
-         class and instantiates from it. ``ReportingConfig`` (new class)
-         then sees an old-class instance and rejects.
-      2) Two checkouts on ``sys.path`` (e.g. recovery + canonical) -- one
-         resolves ``configs`` from path A, the other from path B; both
-         classes are named ``FeatureImportanceConfig`` but identity differs.
+      1) ``%autoreload 2`` re-imports ``configs.py`` after an edit; new class is built but ``trainer.py`` still references the OLD class and instantiates from it.
+         ``ReportingConfig`` (new class) then sees an old-class instance and rejects.
+      2) Two checkouts on ``sys.path`` (e.g. recovery + canonical) -- one resolves ``configs`` from path A, the other from path B; both classes are named
+         ``FeatureImportanceConfig`` but identity differs.
 
-    The ``_coerce_feature_importance_config`` validator detects the
-    name-match-but-identity-mismatch case via duck typing
-    (``hasattr(v, 'model_dump')`` + class-name check) and rebuilds the
-    instance against THIS module's class identity via ``model_dump()``
-    round-trip.
+    The ``_coerce_feature_importance_config`` validator detects the name-match-but-identity-mismatch case via duck typing (``hasattr(v, 'model_dump')`` + class-name
+    check) and rebuilds the instance against THIS module's class identity via ``model_dump()`` round-trip.
     """
 
     def test_same_class_identity_passes_through(self):
@@ -462,11 +440,9 @@ class TestFeatureImportanceConfigStaleClassCoercion:
         assert rc.feature_importance_config.num_factors == 7
 
     def test_stale_class_with_matching_name_coerces_via_model_dump(self):
-        """Simulates the autoreload / multi-checkout scenario: two distinct
-        class objects with the same name. The validator rebuilds the
-        instance against THIS module's class."""
-        # Build a doppelganger class with the SAME name and SAME fields as
-        # FeatureImportanceConfig, but a different class identity.
+        """Simulates the autoreload / multi-checkout scenario: two distinct class objects with the same name. The validator rebuilds the instance against THIS module's
+        class."""
+        # Build a doppelganger class with the SAME name and SAME fields as FeatureImportanceConfig, but a different class identity.
         from pydantic import BaseModel
 
         StaleFI = type(
@@ -489,31 +465,21 @@ class TestFeatureImportanceConfigStaleClassCoercion:
         assert rc.feature_importance_config.num_factors == 17
 
     def test_stale_class_via_importlib_reload_simulates_autoreload(self):
-        """End-to-end: actually trigger ``importlib.reload`` and verify
-        old-class instances feed into the new ReportingConfig cleanly.
-        Mirrors the exact failure mode in the 2026-05-04 prod log.
+        """End-to-end: actually trigger ``importlib.reload`` and verify old-class instances feed into the new ReportingConfig cleanly. Mirrors the exact failure mode in
+        the 2026-05-04 prod log.
 
-        The reload swaps fresh class objects into ``sys.modules`` but
-        leaves THIS test module's bound names pointing at the originals
-        -- which is poison for any subsequent test in this class that
-        compares identities. The ``try/finally`` restores via a second
-        reload so siblings see consistent state regardless of order."""
+        The reload swaps fresh class objects into ``sys.modules`` but leaves THIS test module's bound names pointing at the originals -- which is poison for any
+        subsequent test in this class that compares identities. The ``try/finally`` restores via a second reload so siblings see consistent state regardless of
+        order."""
         # Direct simulation of the autoreload / multi-checkout scenario:
-        # construct a SECOND class with the same name as ``FeatureImportanceConfig``
-        # but a distinct identity, and feed an instance of it into the
-        # production ``ReportingConfig``. The validator must accept this via
-        # the ``model_dump`` round-trip rather than failing with
-        # ``ValidationError(model_type)``.
-        # An earlier version of this test used ``importlib.reload`` to force
-        # the divergence; reload pollutes other tests in this module because
-        # the rebuilt pydantic schemas hold references to the new class, and
-        # restoring the original symbols on the module doesn't undo that.
+        # construct a SECOND class with the same name as ``FeatureImportanceConfig`` but a distinct identity, and feed an instance of it into the production
+        # ``ReportingConfig``. The validator must accept this via the ``model_dump`` round-trip rather than failing with ``ValidationError(model_type)``. An earlier
+        # version of this test used ``importlib.reload`` to force the divergence; reload pollutes other tests in this module because the rebuilt pydantic schemas hold
+        # references to the new class, and restoring the original symbols on the module doesn't undo that.
         from pydantic import BaseModel as _BM
 
-        # Mirror enough of the real FeatureImportanceConfig surface that
-        # model_dump round-trips through ReportingConfig's validator cleanly.
-        # The validator round-trips via ``model_dump()`` then re-instantiates
-        # the canonical class, so only the field names need to overlap.
+        # Mirror enough of the real FeatureImportanceConfig surface that model_dump round-trips through ReportingConfig's validator cleanly. The validator round-trips via
+        # ``model_dump()`` then re-instantiates the canonical class, so only the field names need to overlap.
         StaleFI = type(
             "FeatureImportanceConfig",
             (_BM,),

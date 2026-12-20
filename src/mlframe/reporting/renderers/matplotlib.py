@@ -1,9 +1,7 @@
 """matplotlib renderer.
 
-Builds a ``matplotlib.figure.Figure`` from a ``FigureSpec``, then dispatches
-panel-level rendering by isinstance. Uses the Agg-backed figure path
-(``Figure(layout="constrained")`` + ``FigureCanvasAgg``) for save-only
-calls so we don't init a GUI backend on headless / parallel runs.
+Builds a ``matplotlib.figure.Figure`` from a ``FigureSpec``, then dispatches panel-level rendering by isinstance. Uses the Agg-backed figure path
+(``Figure(layout="constrained")`` + ``FigureCanvasAgg``) for save-only calls so we don't init a GUI backend on headless / parallel runs.
 """
 
 from __future__ import annotations
@@ -69,10 +67,9 @@ def _annotation_panel_width_in(ax) -> float:
 def _rewrap_annotation_after_layout(ax, text_artist, panel) -> None:
     """Re-wrap the panel's text once the layout engine has settled the cell it actually occupies.
 
-    Constrained layout does not compute final axes geometry until draw time, so the wrap at build time is
-    measured against the pre-layout rectangle. That is conservative rather than wrong -- the panel ends up
-    WIDER, not narrower -- but it leaves about a fifth of the cell unused on a figure whose siblings give
-    width back. Rewrapping on the first draw recovers it.
+    Constrained layout does not compute final axes geometry until draw time, so the wrap at build time is measured against the pre-layout rectangle. That is
+    conservative rather than wrong -- the panel ends up WIDER, not narrower -- but it leaves about a fifth of the cell unused on a figure whose siblings give width
+    back. Rewrapping on the first draw recovers it.
 
     Guarded against re-entry: the rewrap changes the artist, which would schedule another draw, which would
     rewrap again. The callback disconnects itself before touching anything.
@@ -122,9 +119,8 @@ def _bar_colors(colors, values):
     return colors[0]
 
 
-# A bar chart whose categories are DATA-DERIVED (query-size bins, deciles that collapse, a group column with
-# two levels) can land on one or two bars. Matplotlib sizes bars in category units and autoscales the axis to
-# the categories present, so a lone 0.8-wide bar covers 80% of the panel and reads as a filled background
+# A bar chart whose categories are DATA-DERIVED (query-size bins, deciles that collapse, a group column with two levels) can land on one or two bars. Matplotlib
+# sizes bars in category units and autoscales the axis to the categories present, so a lone 0.8-wide bar covers 80% of the panel and reads as a filled background
 # rather than as a measurement. Padding the category axis out to a few slots restores a bar's proportions.
 _MIN_CATEGORY_SLOTS = MIN_CATEGORY_SLOTS  # kept as a name of this module; the value and the limits live in _shared_helpers
 
@@ -142,28 +138,23 @@ def _pad_sparse_category_axis(ax, n_categories: int, *, horizontal: bool) -> Non
         ax.set_xlim(lo, hi)
 
 
-# An in-axes legend is only free when it fits in the corner it lands in. Six entries of
-# ``label_5_long_descriptive_name (ECE=0.203, n=3,000)`` produce a box WIDER than the panel, sitting on top of
-# the curves it names -- the reader loses the data to read the key. ``legend_outside`` already exists for this
-# and has to be asked for per panel, so the panels that grew long labels never got it. Decide from the labels
-# and the panel's real width instead: the axes position is fixed by the gridspec before any draw, so this needs
-# no renderer pass (measuring after ``draw()`` would fight constrained layout, which has not run yet).
+# An in-axes legend is only free when it fits in the corner it lands in. Six entries of ``label_5_long_descriptive_name (ECE=0.203, n=3,000)`` produce a box WIDER
+# than the panel, sitting on top of the curves it names -- the reader loses the data to read the key. ``legend_outside`` already exists for this and has to be
+# asked for per panel, so the panels that grew long labels never got it. Decide from the labels and the panel's real width instead: the axes position is fixed by
+# the gridspec before any draw, so this needs no renderer pass (measuring after ``draw()`` would fight constrained layout, which has not run yet).
 _VIOLIN_LABEL_MAXLEN = 20  # rotated 30 deg under the axis, so a long name projects most of its length horizontally
 def _set_panel_title(ax, title) -> None:
     """Set an axes title, wrapped to the panel's REAL width by measuring the font, and capped in size.
 
-    Three behaviours the flat ``textwrap.wrap(s, _TITLE_WRAP_CHARS)`` form got wrong, in the order they were
-    found:
+    Three behaviours the flat ``textwrap.wrap(s, _TITLE_WRAP_CHARS)`` form got wrong, in the order they were found:
 
-    * ``textwrap.wrap`` treats ``\\n`` as ordinary whitespace, so any explicit line break the CALLER put in
-      the title was silently collapsed and re-flowed. Each line is now wrapped independently, so deliberate
-      breaks survive.
+    * ``textwrap.wrap`` treats ``\\n`` as ordinary whitespace, so any explicit line break the CALLER put in the title was silently collapsed and re-flowed. Each
+      line is now wrapped independently, so deliberate breaks survive.
     * ``_TITLE_WRAP_CHARS`` is calibrated for a ~6-inch panel but was applied at any panel width, so a wide
       panel folded its title into a narrow ragged column with most of the width left empty.
-    * Scaling that budget with panel width fixed the second point but kept the assumption underneath it --
-      that every character is as wide as the calibration's average. A diagnostic title is mostly digits,
-      percent signs and CamelCase identifiers, none of which are that average, so the line still broke in the
-      wrong place. The budget is now the measured width of the actual glyphs.
+    * Scaling that budget with panel width fixed the second point but kept the assumption underneath it -- that every character is as wide as the calibration's
+      average. A diagnostic title is mostly digits, percent signs and CamelCase identifiers, none of which are that average, so the line still broke in the wrong
+      place. The budget is now the measured width of the actual glyphs.
     """
     if not title:
         return
@@ -189,10 +180,9 @@ def _set_panel_title(ax, title) -> None:
 def _rewrap_panel_titles_after_layout(fig) -> None:
     """Rewrap every panel title against the axes width constrained layout actually gave it.
 
-    ``_set_panel_title`` runs while the panels are being drawn, before layout: a panel that later shares its row with a colorbar or
-    outside legend is 7.4in wide there but 10in wide once placed, so the title broke at the early width and left a third of the line
-    empty (``w=recency`` pushed to its own line with room to spare). Layout is executed once here, without a draw, and each title is
-    wrapped again with the measured post-layout width.
+    ``_set_panel_title`` runs while the panels are being drawn, before layout: a panel that later shares its row with a colorbar or outside legend is 7.4in wide
+    there but 10in wide once placed, so the title broke at the early width and left a third of the line empty (``w=recency`` pushed to its own line with room to
+    spare). Layout is executed once here, without a draw, and each title is wrapped again with the measured post-layout width.
     """
     eng = fig.get_layout_engine()
     if eng is None:
@@ -221,8 +211,7 @@ def _rewrap_panel_titles_after_layout(fig) -> None:
 def _apply_asinh_x(ax: Any, linear_width: float, axis: str = "x") -> None:
     """asinh x-axis with ticks at 0 and +-10^k beyond the linear zone, at least 1 asinh unit apart.
 
-    matplotlib's default asinh locator also ticks inside the linear zone, and on a narrow panel "-10^-1", "0" and "10^-1"
-    printed on top of each other.
+    matplotlib's default asinh locator also ticks inside the linear zone, and on a narrow panel "-10^-1", "0" and "10^-1" printed on top of each other.
     """
     lw = max(float(linear_width), 1e-12)
     (ax.set_xscale if axis == "x" else ax.set_yscale)("asinh", linear_width=lw)
@@ -241,8 +230,7 @@ def _apply_asinh_x(ax: Any, linear_width: float, axis: str = "x") -> None:
         (ax.set_xticklabels if axis == "x" else ax.set_yticklabels)([f"{v:g}" for v in ticks])
 
 
-# Wrap budgets, mirroring the plotly renderer: ~90 chars for the full-figure suptitle, ~110 for the
-# wider caption band beneath it.
+# Wrap budgets, mirroring the plotly renderer: ~90 chars for the full-figure suptitle, ~110 for the wider caption band beneath it.
 _SUPTITLE_WRAP_CHARS = SUPTITLE_WRAP_CHARS
 _CAPTION_WRAP_CHARS = CAPTION_WRAP_CHARS
 # Caption point size, shared by the renderer and the width measurement that wraps it.
@@ -250,17 +238,14 @@ _CAPTION_FONTSIZE = CAPTION_FONTSIZE
 # A point within this fraction of an axis edge gets its inline label flipped to the other side, so the text
 # stays inside the panel instead of being clipped mid-word.
 _EDGE_LABEL_FLIP_FRACTION = 0.08
-# Bar-category labels are budgeted from the axis's MEASURED length (``ticks_that_fit`` plus the pitch one
-# label needs), not from a flat "past 25 categories keep 20" -- that cancelled out the height the
-# slice-finder builders buy per bar.
-# _BAR_LABEL_MAXLEN / truncate_bar_label come from ._shared_helpers (one definition, both backends).
+# Bar-category labels are budgeted from the axis's MEASURED length (``ticks_that_fit`` plus the pitch one label needs), not from a flat "past 25 categories keep
+# 20" -- that cancelled out the height the slice-finder builders buy per bar. _BAR_LABEL_MAXLEN / truncate_bar_label come from ._shared_helpers (one definition,
+# both backends).
 
 
-# Above this many raw scatter points, cap (downsample preserving extremes) and rasterize so the saved vector
-# file (pdf/svg) doesn't embed millions of DOM nodes (3.2s + bloat at 2M).
-# Pre-bin a raw histogram above this n with np.histogram + ax.bar instead of letting ax.hist re-scan full n.
-# Above this many heatmap cells the per-cell text turns to unreadable soup; skip it (also keeps the plotly
-# per-annotation O(cells) loop from stalling on a degenerate huge-K grid).
+# Above this many raw scatter points, cap (downsample preserving extremes) and rasterize so the saved vector file (pdf/svg) doesn't embed millions of DOM nodes
+# (3.2s + bloat at 2M). Pre-bin a raw histogram above this n with np.histogram + ax.bar instead of letting ax.hist re-scan full n. Above this many heatmap cells
+# the per-cell text turns to unreadable soup; skip it (also keeps the plotly per-annotation O(cells) loop from stalling on a degenerate huge-K grid).
 
 
 def _err_to_mpl(err):
@@ -293,20 +278,14 @@ class MatplotlibRenderer:
         from matplotlib.figure import Figure
         from matplotlib.backends.backend_agg import FigureCanvasAgg
 
-        # Force constrained_layout whenever a suptitle is present: with the
-        # default (None) layout engine the suptitle stamps at y=0.98 figure
-        # coords while ax.set_title sits at ax-top which lands at the same
-        # band on figsize=(15, 4-5) - visible collision in saved PNGs.
-        # constrained_layout reserves space for the suptitle.
+        # Force constrained_layout whenever a suptitle is present: with the default (None) layout engine the suptitle stamps at y=0.98 figure coords while ax.set_title
+        # sits at ax-top which lands at the same band on figsize=(15, 4-5) - visible collision in saved PNGs. constrained_layout reserves space for the suptitle.
         #
-        # And whenever a panel carries axis furniture that needs room reserved for it. Many builders pass
-        # ``suptitle=""`` deliberately, so those figures had NO layout engine: nothing reserved space for
-        # 45-degree tick labels, a category axis of long names, or a colorbar. ``savefig(bbox_inches="tight")``
-        # rescued the saved file by growing the canvas -- silently producing a figure that is not the
-        # requested figsize -- and the interactive ``display(fig)`` path has no tight bbox at all, so in a
-        # notebook those labels were simply clipped. Measured on a busy four-panel figure, the engine costs
-        # ~156 ms against a 714 ms render (not the ~800 ms this comment used to claim), and a figure with no
-        # such furniture still pays nothing.
+        # And whenever a panel carries axis furniture that needs room reserved for it. Many builders pass ``suptitle=""`` deliberately, so those figures had NO layout
+        # engine: nothing reserved space for 45-degree tick labels, a category axis of long names, or a colorbar. ``savefig(bbox_inches="tight")`` rescued the saved file
+        # by growing the canvas -- silently producing a figure that is not the requested figsize -- and the interactive ``display(fig)`` path has no tight bbox at all, so
+        # in a notebook those labels were simply clipped. Measured on a busy four-panel figure, the engine costs ~156 ms against a 714 ms render (not the ~800 ms this
+        # comment used to claim), and a figure with no such furniture still pays nothing.
         layout = "constrained" if (spec.constrained_layout or spec.suptitle or spec.caption or _needs_layout_engine(spec)) else None
         fig_kwargs: dict[str, Any] = {"figsize": spec.figsize, "layout": layout}
         if spec.dpi is not None:
@@ -343,10 +322,9 @@ class MatplotlibRenderer:
 
     def _measure_title_caption_bands(self, fig, spec: FigureSpec):
         """Measure the wrapped suptitle and caption and reserve their bands outside the axes; return ``(top_band, bottom_band, sup_text, cap)``."""
-        # Title and caption both live in bands reserved OUTSIDE the axes rectangle, and both bands are measured
-        # from the wrapped line count rather than assumed. constrained_layout is documented to make room for a
-        # suptitle, but it under-reserves for a multi-line one: a three-line model identity on a 12x6 figure
-        # started 25 px BELOW the top of the axes, printing the run's own metrics across its own chart.
+        # Title and caption both live in bands reserved OUTSIDE the axes rectangle, and both bands are measured from the wrapped line count rather than assumed.
+        # constrained_layout is documented to make room for a suptitle, but it under-reserves for a multi-line one: a three-line model identity on a 12x6 figure started
+        # 25 px BELOW the top of the axes, printing the run's own metrics across its own chart.
         _dpi = fig.get_dpi()
         _h_px = fig.get_size_inches()[1] * (_dpi if _dpi > 0 else 100.0)
         _top_band = 0.0
@@ -354,19 +332,16 @@ class MatplotlibRenderer:
         _sup_text = ""
         _cap = ""
         if spec.suptitle:
-            # Broken at the real edge of the canvas, not at a character count. The fixed ~90-char budget this
-            # replaces was calibrated at one width and one font size and then applied at every width, so a
-            # wide figure folded a verbose model identity into a narrow ragged column with a third of the
-            # figure unused -- the text was being broken by an assumption rather than by the page.
+            # Broken at the real edge of the canvas, not at a character count. The fixed ~90-char budget this replaces was calibrated at one width and one font size and then
+            # applied at every width, so a wide figure folded a verbose model identity into a narrow ragged column with a third of the figure unused -- the text was being
+            # broken by an assumption rather than by the page.
             _sup_lines = wrap_text_to_width(spec.suptitle, fontsize=spec.suptitle_fontsize, width_in=fig.get_size_inches()[0], fallback_chars=_SUPTITLE_WRAP_CHARS)
             _sup_text = "\n".join(_sup_lines)
             _top_band = min(0.35, (len(_sup_lines) * (spec.suptitle_fontsize + 3.0) + 12.0) / _h_px)
         if spec.caption:
-            # How-to-read footnote, small + dim, in a reserved bottom band so it never overlaps the x-axis label.
-            # Wrap through the shared helper so an author-supplied line break in a caption SURVIVES.
-            # ``textwrap.wrap`` treats a newline as ordinary whitespace and re-flows it away, silently
-            # collapsing the deliberate structure captions are written with (one clause per line, a VERDICT
-            # sentence on its own).
+            # How-to-read footnote, small + dim, in a reserved bottom band so it never overlaps the x-axis label. Wrap through the shared helper so an author-supplied line
+            # break in a caption SURVIVES. ``textwrap.wrap`` treats a newline as ordinary whitespace and re-flows it away, silently collapsing the deliberate structure
+            # captions are written with (one clause per line, a VERDICT sentence on its own).
             _cap_lines = wrap_text_to_width(spec.caption, fontsize=_CAPTION_FONTSIZE, width_in=fig.get_size_inches()[0], fallback_chars=_CAPTION_WRAP_CHARS)
             _cap = "\n".join(_cap_lines)
             _bottom_band = min(0.30, (len(_cap_lines) * 11.0 + 12.0) / _h_px)
@@ -377,17 +352,10 @@ class MatplotlibRenderer:
         # static_legend is a plotly-only concept (see PlotlyRenderer.render); matplotlib legends
         # are always static, so this backend accepts and ignores the flag to satisfy the Renderer Protocol.
         del static_legend
-        # REMOVED ``matplotlib.use("Agg", force=False)``
-        # here. The renderer creates its own ``FigureCanvasAgg(fig)``
-        # explicitly below, so the global-backend mutation is
-        # redundant -- AND it broke inline FI display in Jupyter
-        # because once Agg is locked in globally, downstream
-        # ``plt.show()`` calls in feature_importance.py print
-        # "Matplotlib is currently using agg, which is a non-GUI
-        # backend, so cannot show the figure." Per the
-        # CLAUDE.md rule, the renderer must NOT pollute global state
-        # to make its own save path easier when downstream consumers
-        # rely on that state for inline rendering.
+        # REMOVED ``matplotlib.use("Agg", force=False)`` here. The renderer creates its own ``FigureCanvasAgg(fig)`` explicitly below, so the global-backend mutation is
+        # redundant -- AND it broke inline FI display in Jupyter because once Agg is locked in globally, downstream ``plt.show()`` calls in feature_importance.py print
+        # "Matplotlib is currently using agg, which is a non-GUI backend, so cannot show the figure." Per the CLAUDE.md rule, the renderer must NOT pollute global state
+        # to make its own save path easier when downstream consumers rely on that state for inline rendering.
         rows = len(spec.panels)
         cols = max((len(r) for r in spec.panels), default=0)
         if rows == 0 or cols == 0:
@@ -428,26 +396,22 @@ class MatplotlibRenderer:
         fmt = fmt.lower()
         if fmt not in ("png", "pdf", "svg", "jpg", "jpeg"):
             raise ValueError(f"matplotlib doesn't support format {fmt!r}; " "supported: png/pdf/svg/jpg")
-        # bbox_inches="tight" + small pad guarantees suptitle, ytick labels and any annotations outside the axes
-        # box land inside the saved PNG. Without this the renderer crops at the figure box and long ytick labels
-        # (FI plots) / suptitles get clipped.
+        # bbox_inches="tight" + small pad guarantees suptitle, ytick labels and any annotations outside the axes box land inside the saved PNG. Without this the renderer
+        # crops at the figure box and long ytick labels (FI plots) / suptitles get clipped.
         #
-        # bench-attempt-rejected 2026-09-06: skipping this pass when constrained layout already ran is 1.30x on
-        # savefig (2.10 s -> 1.62 s per multilabel figure) and the outside legend survives -- constrained layout
-        # does reserve room for it. Panel TITLES do not survive: constrained layout allots vertical space for a
-        # title but never widens the figure for one, so on a panel pushed right by long y-tick labels the
+        # bench-attempt-rejected 2026-09-06: skipping this pass when constrained layout already ran is 1.30x on savefig (2.10 s -> 1.62 s per multilabel figure) and the
+        # outside legend survives -- constrained layout does reserve room for it. Panel TITLES do not survive: constrained layout allots vertical space for a title but
+        # never widens the figure for one, so on a panel pushed right by long y-tick labels the
         # centred title overhangs the figure edge and is cropped mid-word ("... support n + P(y=1|le"). The
-        # tight crop was what grew the canvas to fit it. Rejected until the title's wrap budget is measured
-        # AFTER layout rather than before it (the budget currently reads the pre-layout axes width, so it is
-        # too generous exactly on the panels where this bites); the bench is profiling/render_every_chart.py.
+        # tight crop was what grew the canvas to fit it. Rejected until the title's wrap budget is measured AFTER layout rather than before it (the budget currently reads
+        # the pre-layout axes width, so it is too generous exactly on the panels where this bites); the bench is src/mlframe/reporting/_benchmarks/render_every_chart.py.
         fig.savefig(ensure_parent_dir(path), format=fmt, bbox_inches="tight", pad_inches=0.15)
 
     def show(self, fig: Any) -> None:
         """Display ``fig`` inline in an IPython/Jupyter kernel via ``IPython.display.display``, or best-effort pop a GUI window outside a kernel when matplotlib is in interactive mode; a no-op in headless / non-interactive contexts."""
-        # The renderer builds figures via ``Figure()`` + ``FigureCanvasAgg`` (never through pyplot), so they
-        # have no pyplot manager and no ``.number`` -- ``plt.figure(fig.number)`` would raise. In an IPython
-        # kernel the right call is ``IPython.display.display(fig)``, which renders inline without pyplot. Outside
-        # a kernel, attach to a pyplot manager and show a window (best-effort; headless/no-display is a no-op).
+        # The renderer builds figures via ``Figure()`` + ``FigureCanvasAgg`` (never through pyplot), so they have no pyplot manager and no ``.number`` --
+        # ``plt.figure(fig.number)`` would raise. In an IPython kernel the right call is ``IPython.display.display(fig)``, which renders inline without pyplot. Outside a
+        # kernel, attach to a pyplot manager and show a window (best-effort; headless/no-display is a no-op).
         import sys
         if "IPython" in sys.modules:
             try:
@@ -463,9 +427,8 @@ class MatplotlibRenderer:
         try:
             import matplotlib
             import matplotlib.pyplot as plt
-            # Only pop a window when matplotlib is in interactive mode (a REPL with plt.ion()). In a plain
-            # script / test the backend may still be a blocking GUI backend (Tk), and plt.show() would hang on
-            # the mainloop -- so a non-interactive context is a no-op.
+            # Only pop a window when matplotlib is in interactive mode (a REPL with plt.ion()). In a plain script / test the backend may still be a blocking GUI backend (Tk),
+            # and plt.show() would hang on the mainloop -- so a non-interactive context is a no-op.
             if not matplotlib.is_interactive():
                 return
             manager = plt.figure().canvas.manager
@@ -508,11 +471,10 @@ class MatplotlibRenderer:
         # Wrap here rather than via matplotlib's `wrap=True`, which measures against the FIGURE box and never breaks
         # long tokens -- see wrap_annotation_text for the measured numbers.
         #
-        # Wrapped twice on purpose. The width available at THIS point is the pre-layout one, and constrained
-        # layout has not run: measured on a heatmap-plus-colorbar sibling the cell this panel ends up in is
-        # 4.38in against the 3.52in wrapped against, so a single pass here leaves a fifth of the panel
-        # unused. The first pass makes the figure drawable at all; the callback below rewraps against the
-        # width the panel actually got, and does so once -- re-entering on its own draw would recurse.
+        # Wrapped twice on purpose. The width available at THIS point is the pre-layout one, and constrained layout has not run: measured on a heatmap-plus-colorbar
+        # sibling the cell this panel ends up in is 4.38in against the 3.52in wrapped against, so a single pass here leaves a fifth of the panel unused. The first pass
+        # makes the figure drawable at all; the callback below rewraps against the width the panel actually got, and does so once -- re-entering on its own draw would
+        # recurse.
         family = "monospace" if getattr(p, "monospace", False) else None
         text_artist = ax.text(
             0.5, 0.5, wrap_annotation_text(p.text, _annotation_panel_width_in(ax), p.fontsize),
@@ -553,9 +515,8 @@ class MatplotlibRenderer:
             if isinstance(p.bin_width, np.ndarray):
                 width = np.asarray(p.bin_width, dtype=float)
             else:
-                # `is not None`, matching the plotly twin: `bin_width=0.0` is a deliberate spec value, and
-                # `or` read it as "unset" and derived a width from the centre spacing instead -- one spec,
-                # two pictures.
+                # `is not None`, matching the plotly twin: `bin_width=0.0` is a deliberate spec value, and `or` read it as "unset" and derived a width from the centre spacing
+                # instead -- one spec, two pictures.
                 width = float(p.bin_width if p.bin_width is not None else ((bin_centers[1] - bin_centers[0]) if len(bin_centers) > 1 else 1.0))
         colors_kw: dict[str, Any] = {"color": p.color}
         if p.bar_colors is not None:
@@ -594,9 +555,8 @@ class MatplotlibRenderer:
             assert overlay_x_hi is not None
             x_grid = np.linspace(overlay_x_lo, overlay_x_hi, 200)
             normal_pdf = 1 / (sigma * np.sqrt(2 * np.pi)) * np.exp(-0.5 * ((x_grid - mu) / sigma) ** 2)
-            # `overlay_label=""` is a deliberate blank, which plotly honours; `or` substituted the auto label.
-            # This cluster recognises the empty-string-means-no-label distinction elsewhere (see
-            # `calibration.py`'s `colorbar_label`).
+            # `overlay_label=""` is a deliberate blank, which plotly honours; `or` substituted the auto label. This cluster recognises the empty-string-means-no-label
+            # distinction elsewhere (see `calibration.py`'s `colorbar_label`).
             label = p.overlay_label if p.overlay_label is not None else f"Normal(mu={mu:.2g}, sigma={sigma:.2g})"
             ax.plot(x_grid, normal_pdf, "r--", linewidth=1.4, label=label)
             _place_legend(ax)
@@ -621,9 +581,8 @@ class MatplotlibRenderer:
 
             ax.yaxis.set_major_locator(MaxNLocator(nbins=6, min_n_ticks=4, steps=[1, 2, 2.5, 5, 10]))
         if p.yscale == "log":
-            # matplotlib's default log locator only labels decades, so a histogram spanning a decade and a bit
-            # gets ONE labelled tick -- the axis then carries a scale name and no readable values. Asking for
-            # several ticks plus the 2/5 subdivisions puts numbers back on it.
+            # matplotlib's default log locator only labels decades, so a histogram spanning a decade and a bit gets ONE labelled tick -- the axis then carries a scale name
+            # and no readable values. Asking for several ticks plus the 2/5 subdivisions puts numbers back on it.
             from matplotlib.ticker import LogFormatterSciNotation, LogLocator
 
             ax.yaxis.set_major_locator(LogLocator(base=10.0, subs=(1.0, 2.0, 5.0), numticks=8))
@@ -686,8 +645,7 @@ class MatplotlibRenderer:
         # horizontal bars (value axis is x), axhline for vertical bars (value axis is y).
         if p.hline is not None:
             hval, hcolor, hlabel = p.hline
-            # A symmetric band is two lines and ONE legend entry: the mirrored line passes label=None so the
-            # key does not list the same threshold twice.
+            # A symmetric band is two lines and ONE legend entry: the mirrored line passes label=None so the key does not list the same threshold twice.
             values = (hval, -hval) if p.hline_symmetric else (hval,)
             for _i, _v in enumerate(values):
                 _lbl = (hlabel or None) if _i == 0 else None
@@ -701,13 +659,11 @@ class MatplotlibRenderer:
     def _thin_bar_ticks(self, ax, p: BarPanelSpec, pos, horizontal: bool) -> None:
         """Truncate and thin the category tick labels so they stay readable at the axis's measured length."""
         if horizontal:
-            # Thin AND truncate, as the vertical branch below and both plotly orientations do. A 200-category horizontal feature-importance chart otherwise smears its
-            # y axis into an unreadable band of overlapping text, and a long generated feature name runs off
-            # the left edge. The bars stay 1-per-category; only the LABELS are subsampled.
-            # Against the axis's MEASURED length, not the category count. The count-based "past 25, keep 20"
-            # cancelled out the height a builder deliberately bought: slice_finder and
-            # category_discriminability both grow the figure 0.5in per bar, so at top_k=40 the axis had room
-            # for every label and the renderer still hid twenty of them, leaving twenty unidentifiable bars.
+            # Thin AND truncate, as the vertical branch below and both plotly orientations do. A 200-category horizontal feature-importance chart otherwise smears its y axis
+            # into an unreadable band of overlapping text, and a long generated feature name runs off the left edge. The bars stay 1-per-category; only the LABELS are
+            # subsampled. Against the axis's MEASURED length, not the category count. The count-based "past 25, keep 20" cancelled out the height a builder deliberately
+            # bought: slice_finder and category_discriminability both grow the figure 0.5in per bar, so at top_k=40 the axis had room for every label and the renderer still
+            # hid twenty of them, leaving twenty unidentifiable bars.
             n_cat = len(p.categories)
             _cats = [truncate_bar_label(c, maxlen=p.label_maxlen, keep_tail=p.label_keep_tail) for c in p.categories]
             _keep = _thin_tick_positions(n_cat, ticks_that_fit(_measured_axis_in(ax, horizontal=True), n_cat,
@@ -717,34 +673,28 @@ class MatplotlibRenderer:
             ax.invert_yaxis()  # first category on top -> worst-first ranking reads top-down
             _pad_sparse_category_axis(ax, len(p.categories), horizontal=True)
         else:
-            # Thin the x-tick labels when there are many categories so they don't overlap into an
-            # unreadable smear (e.g. a 50-lag residual-ACF bar chart). Keep ~20 evenly-spaced labels;
-            # the bars themselves stay 1-per-category, only the LABELS are subsampled.
-            # TRUNCATE here too. The horizontal branch's comment above says this branch already did, and the
-            # plotly twin truncates on both orientations -- but it passed labels through untouched, so a
-            # pathological generated column name ran off the bottom of the axis: exactly what
-            # ``truncate_bar_label`` exists as a safety valve against. The two thinning constants are the module
-            # ones now rather than 25 and 20 written out again, so the same numbers stop living in four places.
+            # Thin the x-tick labels when there are many categories so they don't overlap into an unreadable smear (e.g. a 50-lag residual-ACF bar chart). Keep ~20
+            # evenly-spaced labels; the bars themselves stay 1-per-category, only the LABELS are subsampled. TRUNCATE here too. The horizontal branch's comment above says
+            # this branch already did, and the plotly twin truncates on both orientations -- but it passed labels through untouched, so a pathological generated column name
+            # ran off the bottom of the axis: exactly what ``truncate_bar_label`` exists as a safety valve against. The two thinning constants are the module ones now rather
+            # than 25 and 20 written out again, so the same numbers stop living in four places.
             n_cat = len(p.categories)
-            # Builders that label only some bars (the ACF labels every k-th lag) keep the rest unique with runs of spaces;
-            # measured and drawn as-is, a 50-space label rotated 45 degrees reserved an inch below the axis, squashing
-            # the panel and pushing "Lag" far below it. Blank labels are dropped and only the labelled bars get ticks.
+            # Builders that label only some bars (the ACF labels every k-th lag) keep the rest unique with runs of spaces; measured and drawn as-is, a 50-space label rotated
+            # 45 degrees reserved an inch below the axis, squashing the panel and pushing "Lag" far below it. Blank labels are dropped and only the labelled bars get ticks.
             _cats_v = [truncate_bar_label(c, maxlen=p.label_maxlen, keep_tail=p.label_keep_tail).strip() for c in p.categories]
             _labelled = [i for i, c in enumerate(_cats_v) if c]
             _sparse = 0 < len(_labelled) < len(_cats_v)
             if _sparse:
                 _cats_v = [_cats_v[i] for i in _labelled]
                 n_cat = len(_cats_v)
-            # Unrotated labels on a horizontal axis sit end to end, so what has to fit is the widest one's
-            # WIDTH; rotated ones are parallel lines and clear each other at a line height perpendicular to
-            # themselves. Either way the budget comes from the axis's measured length, not the count.
+            # Unrotated labels on a horizontal axis sit end to end, so what has to fit is the widest one's WIDTH; rotated ones are parallel lines and clear each other at a
+            # line height perpendicular to themselves. Either way the budget comes from the axis's measured length, not the count.
             _axis_in = _measured_axis_in(ax, horizontal=False)
             _rotation = float(p.xtick_rotation or 0.0)
             if not _rotation:
                 _flat = label_width_pitch_in(_cats_v, _HEATMAP_TICK_FONTSIZE)
-                # Rotating buys labels: upright ones sit end to end and need the widest label's WIDTH, while
-                # 45-degree ones are parallel lines clearing at a line height. Only take the rotation when
-                # upright genuinely does not fit, which is also what the plotly twin does.
+                # Rotating buys labels: upright ones sit end to end and need the widest label's WIDTH, while 45-degree ones are parallel lines clearing at a line height. Only
+                # take the rotation when upright genuinely does not fit, which is also what the plotly twin does.
                 if ticks_that_fit(_axis_in, n_cat, pitch_in=_flat) < n_cat:
                     _rotation = 45.0
             _pitch = rotated_tick_pitch_in(_HEATMAP_TICK_FONTSIZE, _rotation) if _rotation else label_width_pitch_in(_cats_v, _HEATMAP_TICK_FONTSIZE)
@@ -793,10 +743,9 @@ class MatplotlibRenderer:
             ax.plot([mx], [my], marker=msym if msym else "*", markersize=13, color=mcolor,
                     markeredgecolor="black", markeredgewidth=0.6, linestyle="none",
                     label=mlabel or None, zorder=6)
-            # The label rides the legend entry above and is deliberately NOT repeated next to the marker. It used
-            # to be both, so every operating point printed its own caption twice on one panel -- and the second
-            # copy, anchored at the point with a fixed offset, ran off the axes on the PR panel and struck
-            # through the F1 curve on the threshold panel. The marker's colour and symbol tie it to its entry.
+            # The label rides the legend entry above and is deliberately NOT repeated next to the marker. It used to be both, so every operating point printed its own caption
+            # twice on one panel -- and the second copy, anchored at the point with a fixed offset, ran off the axes on the PR panel and struck through the F1 curve on the
+            # threshold panel. The marker's colour and symbol tie it to its entry.
         return proxies
 
     def _add_line_legend(self, ax, ax2, p: LinePanelSpec, labels, sec, proxies) -> None:
@@ -851,9 +800,8 @@ class MatplotlibRenderer:
         _set_panel_title(ax, p.title)
         if p.grid:
             ax.grid(True, alpha=0.3)
-        # LinePanelSpec carries ylim and builders set it deliberately (decision_curve clips the y-window so
-        # a steeply-diving reference cannot crush the informative band near 0), but only _scatter ever read
-        # it -- a line panel's window was silently discarded on BOTH backends.
+        # LinePanelSpec carries ylim and builders set it deliberately (decision_curve clips the y-window so a steeply-diving reference cannot crush the informative band
+        # near 0), but only _scatter ever read it -- a line panel's window was silently discarded on BOTH backends.
         if p.ylim is not None:
             ax.set_ylim(*p.ylim)
         if p.xlim is not None:
@@ -870,33 +818,29 @@ class MatplotlibRenderer:
             _tick_x = _xi(0)
             ax.set_xticks(_tick_x, labels=list(p.x_tick_labels), rotation=30, ha="right")
         if p.x_is_time:
-            # The numeric x carries epoch NANOSECONDS, which read as "1.62e18" unless converted. The COUNT
-            # comes from the axis rather than the helper's fixed six: a date label rotated 30 degrees needs
-            # real room, and six of them crowd a narrow panel the same way a fixed cap crowded the heatmap.
+            # The numeric x carries epoch NANOSECONDS, which read as "1.62e18" unless converted. The COUNT comes from the axis rather than the helper's fixed six: a date
+            # label rotated 30 degrees needs real room, and six of them crowd a narrow panel the same way a fixed cap crowded the heatmap.
             _date_pitch = rotated_tick_pitch_in(_HEATMAP_TICK_FONTSIZE, 30)
             _n_dates = ticks_that_fit(_measured_axis_in(ax, horizontal=False), 6, floor=2, pitch_in=_date_pitch)
             _tickvals, _ticktext = epoch_ns_ticks(_xi(0), n_ticks=_n_dates)
             if _tickvals is not None:
                 ax.set_xticks(_tickvals)
                 ax.set_xticklabels(_ticktext)
-            # Rotate THIS axes only. ``fig.autofmt_xdate()`` is a FIGURE-level call: it hides the x tick
-            # labels of every non-last-row axes and clears their xlabel, so on a multi-row grid it erased
-            # the date ticks just computed here AND stripped the labels off unrelated panels sharing the
-            # row. Its sole remaining contribution was rotation, which this does per-axes instead.
+            # Rotate THIS axes only. ``fig.autofmt_xdate()`` is a FIGURE-level call: it hides the x tick labels of every non-last-row axes and clears their xlabel, so on a
+            # multi-row grid it erased the date ticks just computed here AND stripped the labels off unrelated panels sharing the row. Its sole remaining contribution was
+            # rotation, which this does per-axes instead.
             ax.tick_params(axis="x", rotation=30)
 
     def _violin(self, ax, p: ViolinPanelSpec) -> None:
         """Render a per-group violin panel (medians shown when ``show_box``, extrema and mean markers suppressed).
 
-        Groups are coloured from the shared palette so they match the plotly twin, which already cycles a
-        colour per group -- matplotlib drew every violin in one default blue, losing the group identity the
-        chart exists to show.
+        Groups are coloured from the shared palette so they match the plotly twin, which already cycles a colour per group -- matplotlib drew every violin in one
+        default blue, losing the group identity the chart exists to show.
         """
         from mlframe.reporting.colors import line_color
 
-        # ``ax.violinplot`` raises on an EMPTY group (it computes a kernel over no points), so a spec with one
-        # empty group crashed matplotlib while plotly rendered the rest happily. Drop empty groups and mark
-        # them in the tick label rather than failing the whole figure.
+        # ``ax.violinplot`` raises on an EMPTY group (it computes a kernel over no points), so a spec with one empty group crashed matplotlib while plotly rendered the
+        # rest happily. Drop empty groups and mark them in the tick label rather than failing the whole figure.
         kept = [(np.asarray(g, dtype=float), lab) for g, lab in zip(p.groups, p.group_labels)]
         kept = [(g[np.isfinite(g)], lab) for g, lab in kept]
         drawable = [(g, lab) for g, lab in kept if g.size > 0]
@@ -907,8 +851,7 @@ class MatplotlibRenderer:
             return
         parts = ax.violinplot([g for g, _ in drawable], showmeans=False, showextrema=False, showmedians=False)
         if p.show_box:
-            # A median LINE here against a full quartile box on plotly meant one spec produced two different amounts
-            # of information. Both backends now show the quartile box.
+            # A median LINE here against a full quartile box on plotly meant one spec produced two different amounts of information. Both backends now show the quartile box.
             ax.boxplot([g for g, _ in drawable], widths=0.12, showfliers=False, whis=(5, 95),
                        medianprops=dict(color="black", linewidth=1.2),
                        boxprops=dict(color="black", linewidth=0.9),
@@ -922,10 +865,9 @@ class MatplotlibRenderer:
         # Name the dropped groups in the title: a violin that silently vanishes reads as "this group has no
         # spread", which is a different statement from "this group has no data".
         _violin_title = f"{p.title} (no data: {', '.join(empty)})" if (empty and p.title) else p.title
-        # Truncated AND thinned, the two guards the bar branches have and this one had neither of. A per-class
-        # violin on 20 string class names put 20 rotated 30-char labels under the axis: they overlap into a
-        # staircase and eat ~40% of the figure height. The violins stay one per group; only the LABELS
-        # subsample, and the tail is kept because that is what distinguishes generated names.
+        # Truncated AND thinned, the two guards the bar branches have and this one had neither of. A per-class violin on 20 string class names put 20 rotated 30-char
+        # labels under the axis: they overlap into a staircase and eat ~40% of the figure height. The violins stay one per group; only the LABELS subsample, and the tail
+        # is kept because that is what distinguishes generated names.
         try:
             _panel_w = float(ax.get_position().width) * float(ax.figure.get_size_inches()[0])
         except Exception:
@@ -944,16 +886,14 @@ class MatplotlibRenderer:
 __all__ = ["MatplotlibRenderer"]
 
 
-# ``_scatter`` lives in a sibling module (this file crossed the 1000-LOC house limit once the low-evidence
-# split and the per-label contrast landed); bound back onto the class here so the ``_render_panel`` dispatch
-# and any external ``MatplotlibRenderer._scatter`` reference keep resolving unchanged.
+# ``_scatter`` lives in a sibling module (this file crossed the 1000-LOC house limit once the low-evidence split and the per-label contrast landed); bound back
+# onto the class here so the ``_render_panel`` dispatch and any external ``MatplotlibRenderer._scatter`` reference keep resolving unchanged.
 from ._matplotlib_scatter import _scatter as _scatter_impl
 
 MatplotlibRenderer._scatter = _scatter_impl
 
-# ``_heatmap`` and ``_confusion_margins`` live in ``._matplotlib_heatmap``: they are the two largest panel
-# builders here and together they took this file past the 1000-LOC ceiling. Bound back onto the class so the
-# ``_render_panel`` dispatch and any external ``MatplotlibRenderer._heatmap`` reference keep resolving.
+# ``_heatmap`` and ``_confusion_margins`` live in ``._matplotlib_heatmap``: they are the two largest panel builders here and together they took this file past the
+# 1000-LOC ceiling. Bound back onto the class so the ``_render_panel`` dispatch and any external ``MatplotlibRenderer._heatmap`` reference keep resolving.
 from ._matplotlib_heatmap import _confusion_margins as _confusion_margins_impl
 from ._matplotlib_heatmap import _heatmap as _heatmap_impl
 

@@ -1,8 +1,6 @@
-"""Import-only smoke test pinning the public symbols referenced by the README
-quickstart, the feature examples, and the composite-targets tutorial notebook.
+"""Import-only smoke test pinning the public symbols referenced by the README quickstart, the feature examples, and the composite-targets tutorial notebook.
 
-If a doc snippet's import path drifts (module rename, symbol moved/removed),
-this test fails fast so the documentation cannot silently rot. Import-only:
+If a doc snippet's import path drifts (module rename, symbol moved/removed), this test fails fast so the documentation cannot silently rot. Import-only:
 no training, no fitting -- keep it fast.
 """
 

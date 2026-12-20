@@ -1,22 +1,16 @@
-"""Regression + biz_value tests for the per-query (i_idx, j_idx) cache in
-mlframe.training.neural.ranker.ranknet_pairwise_loss.
+"""Regression + biz_value tests for the per-query (i_idx, j_idx) cache in mlframe.training.neural.ranker.ranknet_pairwise_loss.
 
-A profile of the 200k-row LTR fuzz combo c0082 attributed 5.32s tottime /
-11.9s cumtime (17999 calls) to ``ranknet_pairwise_loss``. Each call rebuilt
-the (N, N) > mask and ran torch.where to materialise the pair index lists —
-but those indices depend ONLY on the relevance pattern, which is fixed for a
-given query and repeats every epoch (~540 queries x ~30 epochs = ~16k calls
-on ~540 unique patterns).
+A profile of the 200k-row LTR fuzz combo c0082 attributed 5.32s tottime / 11.9s cumtime (17999 calls) to ``ranknet_pairwise_loss``. Each call rebuilt the (N, N)
+> mask and ran torch.where to materialise the pair index lists — but those indices depend ONLY on the relevance pattern, which is fixed for a given query and
+repeats every epoch (~540 queries x ~30 epochs = ~16k calls on ~540 unique patterns).
 
-The fix caches ``(i_idx, j_idx)`` keyed on the relevance tuple. Bench at N=11
-(typical LTR docs per query) shows ~20x per-call speedup on cache hits
-(27.2us -> 1.35us).
+The fix caches ``(i_idx, j_idx)`` keyed on the relevance tuple. Bench at N=11 (typical LTR docs per query) shows ~20x per-call speedup on cache hits (27.2us ->
+1.35us).
 
 This test pins:
   (1) cached + uncached forward pass produce identical scalar loss
   (2) cached + uncached produce identical gradients (autograd correctness)
-  (3) the cache is correctly populated AND reused on repeated calls with the
-      same relevance pattern (verified via cache-size assertion)
+  (3) the cache is correctly populated AND reused on repeated calls with the same relevance pattern (verified via cache-size assertion)
   (4) the cache is bypassed when N exceeds the cap (no incorrect entries)
   (5) biz_value: cached path is >=5x faster than uncached on a repeated query
 """
@@ -44,8 +38,7 @@ def _seed_query(n: int = 11, k_rel: int = 4, seed: int = 20260520):
 
 
 def test_cached_and_uncached_forward_equal():
-    """The cache changes only the path that builds (i_idx, j_idx); the scalar
-    loss must be bit-identical on the first (cold) and second (warm) call."""
+    """The cache changes only the path that builds (i_idx, j_idx); the scalar loss must be bit-identical on the first (cold) and second (warm) call."""
     _ranknet_pair_cache_clear()
     scores1, rel = _seed_query()
     loss_cold = ranknet_pairwise_loss(scores1, rel)
@@ -71,8 +64,7 @@ def test_cached_and_uncached_gradient_equal():
 
 
 def test_cache_populated_and_reused():
-    """Two calls with the same relevance pattern must yield exactly ONE cache
-    entry (and not 2), proving the hit path is taken on the second call."""
+    """Two calls with the same relevance pattern must yield exactly ONE cache entry (and not 2), proving the hit path is taken on the second call."""
     _ranknet_pair_cache_clear()
     scores, rel = _seed_query()
 
@@ -89,16 +81,12 @@ def test_cache_populated_and_reused():
 
 
 def test_cache_size_holds_realistic_ltr_workload():
-    """Regression sensor: the cache cap must comfortably hold the working set
-    of a typical LTR fit (~20k unique queries on a 200k-row dataset with ~10
-    docs per query). Profile of fuzz combo c0063 (iter104, 2026-05-20)
-    showed 17939/18000 ranknet calls were MISSES under the prior 4096 cap,
-    because every per-query relevance pattern was a unique key and FIFO
-    eviction kept popping cold entries before they could be re-hit.
+    """Regression sensor: the cache cap must comfortably hold the working set of a typical LTR fit (~20k unique queries on a 200k-row dataset with ~10 docs per query).
+    Profile of fuzz combo c0063 (iter104, 2026-05-20) showed 17939/18000 ranknet calls were MISSES under the prior 4096 cap, because every per-query relevance
+    pattern was a unique key and FIFO eviction kept popping cold entries before they could be re-hit.
 
-    This test does NOT exercise actual eviction (slow under pytest) — it just
-    pins the configured cap above the realistic working-set size so a future
-    PR that cuts the cap back triggers this gate."""
+    This test does NOT exercise actual eviction (slow under pytest) — it just pins the configured cap above the realistic working-set size so a future PR that cuts
+    the cap back triggers this gate."""
     from mlframe.training.neural.ranker import _RANKNET_PAIR_CACHE_SIZE
 
     assert (
@@ -107,10 +95,8 @@ def test_cache_size_holds_realistic_ltr_workload():
 
 
 def test_cache_bypassed_for_large_n():
-    """N exceeding _RANKNET_PAIR_CACHE_MAX_N must NOT populate the cache —
-    tuple hashing for huge queries would be wasteful, and the subsampling
-    branch (>sqrt(_RANKNET_MAX_PAIRS_PER_QUERY)) uses randperm which would
-    corrupt cached pairs."""
+    """N exceeding _RANKNET_PAIR_CACHE_MAX_N must NOT populate the cache — tuple hashing for huge queries would be wasteful, and the subsampling branch
+    (>sqrt(_RANKNET_MAX_PAIRS_PER_QUERY)) uses randperm which would corrupt cached pairs."""
     _ranknet_pair_cache_clear()
     n = _RANKNET_PAIR_CACHE_MAX_N + 1
     scores = torch.randn(n, requires_grad=True)
@@ -120,16 +106,14 @@ def test_cache_bypassed_for_large_n():
 
 
 def test_cache_dtype_and_device_keyed():
-    """Same numeric relevance pattern under a different dtype must produce a
-    SEPARATE cache entry (so an int32 scratch tensor doesn't get reused for
-    a float64 path on the same device)."""
+    """Same numeric relevance pattern under a different dtype must produce a SEPARATE cache entry (so an int32 scratch tensor doesn't get reused for a float64 path on
+    the same device)."""
     _ranknet_pair_cache_clear()
     scores = torch.randn(11, requires_grad=True)
     rel_f32 = torch.tensor([0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2]).float()
     rel_f64 = rel_f32.double()
     ranknet_pairwise_loss(scores, rel_f32)
-    # scores.dtype is f32, so rel.to(scores.dtype) == f32 in both calls — they
-    # SHOULD share a cache entry, since after the .to() rel.dtype is identical.
+    # scores.dtype is f32, so rel.to(scores.dtype) == f32 in both calls — they SHOULD share a cache entry, since after the .to() rel.dtype is identical.
     ranknet_pairwise_loss(scores, rel_f64)
     assert len(_ranknet_pair_cache) == 1
 
@@ -142,9 +126,8 @@ def test_biz_value_a_warm_call_does_not_rebuild_the_pair_indices(monkeypatch):
     # warm up the cache + JIT
     ranknet_pairwise_loss(scores, rel)
 
-    # What the cache saves is the `torch.where` pair-index build, so count those rather than time the
-    # calls. The 1.1x floor this replaces was inside measurement noise of a ~20us call and would flake
-    # under xdist long before it ever caught the regression it named (the cache silently disabled).
+    # What the cache saves is the `torch.where` pair-index build, so count those rather than time the calls. The 1.1x floor this replaces was inside measurement noise
+    # of a ~20us call and would flake under xdist long before it ever caught the regression it named (the cache silently disabled).
     import torch as _torch
 
     from mlframe.training.neural import _ranker_losses as rl

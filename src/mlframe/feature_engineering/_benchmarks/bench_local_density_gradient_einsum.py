@@ -1,7 +1,6 @@
 """Bench: local_density_gradient gradient aggregation — broadcast-temporary vs einsum.
 
-The hot post-kNN block in compute_local_density_gradient_features._process builds
-several (n_q, k_eff, d) temporaries:
+The hot post-kNN block in compute_local_density_gradient_features._process builds several (n_q, k_eff, d) temporaries:
 
     diffs     = neighbor_X - Xq_s[:, None, :]      # (n_q, k, d)
     dists     = sqrt((diffs**2).sum(-1)) + eps     # (n_q, k)
@@ -9,10 +8,8 @@ several (n_q, k_eff, d) temporaries:
     gradient  = (weight[:, :, None]   * unit_dirs).mean(1)         # <- temp
     y_gradient= (y_weight[:, :, None] * unit_dirs).mean(1)         # <- temp
 
-Each of the bracketed products materialises a fresh (n_q, k, d) float32 array
-(at n_q=100k,k=32,d=50 = 640 MB) only to immediately reduce it over axis 1.
-The reduction `(w[:,:,None]*U).mean(1)` is exactly `einsum('qk,qkd->qd', w, U)/k`,
-which fuses multiply+reduce with NO (n_q,k,d) temporary.
+Each of the bracketed products materialises a fresh (n_q, k, d) float32 array (at n_q=100k,k=32,d=50 = 640 MB) only to immediately reduce it over axis 1. The
+reduction `(w[:,:,None]*U).mean(1)` is exactly `einsum('qk,qkd->qd', w, U)/k`, which fuses multiply+reduce with NO (n_q,k,d) temporary.
 
 Identity: einsum sums in the same neighbour order; result is bit-identical for
 the gradient/y_gradient (only the two big-temporary products are replaced).

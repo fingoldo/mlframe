@@ -1,10 +1,8 @@
 """Regression tests for audits/full_audit_2026-07-21/competition.md findings C1-C11 and proposals P6-P9.
 
-C8 (leak_scan.py's unconditional ``work = df.copy()``) was found ALREADY fixed by an earlier
-session-wide large-frame-copy sweep predating this cluster's pass -- this file adds the still-outstanding
-formal regression test only. P1-P5 (test-coverage gaps) are closed by the C1-C5 tests below. P7's
-one-time-warning decorator is exercised via the ``@competition_only``-equivalent patching in
-``mlframe/competition/__init__.py``.
+C8 (leak_scan.py's unconditional ``work = df.copy()``) was found ALREADY fixed by an earlier session-wide large-frame-copy sweep predating this cluster's pass
+-- this file adds the still-outstanding formal regression test only. P1-P5 (test-coverage gaps) are closed by the C1-C5 tests below. P7's one-time-warning
+decorator is exercised via the ``@competition_only``-equivalent patching in ``mlframe/competition/__init__.py``.
 """
 
 from __future__ import annotations
@@ -72,9 +70,8 @@ def test_c2_integer_count_clip_range_still_works():
 
 def test_c10_count_clip_range_docstring_documents_integer_requirement():
     """C10: the docstring must call out that count_clip_range MUST be integer bounds and explain the
-    fractional-exponent-on-negative-base failure mode C-2 fixed -- a docs/validation gap distinct from
-    C-2's raise-behaviour itself, since a caller who never triggers the ValueError could still be misled
-    by a docstring silent on the constraint."""
+    fractional-exponent-on-negative-base failure mode C-2 fixed -- a docs/validation gap distinct from C-2's raise-behaviour itself, since a caller who never
+    triggers the ValueError could still be misled by a docstring silent on the constraint."""
     from mlframe.competition.frequency_power_interaction import frequency_power_interaction
 
     doc = frequency_power_interaction.__doc__

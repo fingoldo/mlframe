@@ -2,11 +2,9 @@
 
 Consolidated verbatim from test_biz_value_mrmr_layer77.py (per audit finding test_code_quality-16).
 
-Validates ``hybrid_orth_mi_quadruplet_fe`` introduced 2026-06-01 (sibling
-module ``_orthogonal_quadruplet_fe``), extending Layer 22 (pair) and
+Validates ``hybrid_orth_mi_quadruplet_fe`` introduced 2026-06-01 (sibling module ``_orthogonal_quadruplet_fe``), extending Layer 22 (pair) and
 Layer 56 (triplet) with a fourth leg:
-``He_a(z_i) * He_b(z_j) * He_c(z_k) * He_d(z_l)`` cells ranked by MI
-uplift vs the BEST individual leg.
+``He_a(z_i) * He_b(z_j) * He_c(z_k) * He_d(z_l)`` cells ranked by MI uplift vs the BEST individual leg.
 
 Why this layer matters
 ----------------------
@@ -14,37 +12,26 @@ Why this layer matters
 Layer 56 covers genuine 3-way interactions. Layer 77 covers genuine
 4-way interactions:
 
-* 4-way XOR ``y = sign(x_1 * x_2 * x_3 * x_4)``
-  -> ``He_1(z_1) * He_1(z_2) * He_1(z_3) * He_1(z_4)`` IS the signal.
-     Every TRIPLET marginal MI is zero by symmetry (the 4th factor
-     randomises balanced), so the Layer 56 triplet stage cannot find
-     it. The quadruplet stage emits exactly the right cell.
+* 4-way XOR ``y = sign(x_1 * x_2 * x_3 * x_4)`` -> ``He_1(z_1) * He_1(z_2) * He_1(z_3) * He_1(z_4)`` IS the signal.
+     Every TRIPLET marginal MI is zero by symmetry (the 4th factor randomises balanced), so the Layer 56 triplet stage cannot find it. The quadruplet stage emits
+     exactly the right cell.
 
-* Volume target ``y = sign(price * qty * count * discount - threshold)``
-  -> ``He_1^4`` recovers the 4-way multiplicative structure.
+* Volume target ``y = sign(price * qty * count * discount - threshold)`` -> ``He_1^4`` recovers the 4-way multiplicative structure.
 
-Linear LogReg on raw (x1..x4) cannot solve 4-way XOR -> AUC ~0.50.
-LogReg on (x1..x4, x1*x2*x3*x4) recovers >= 0.80 holdout.
+Linear LogReg on raw (x1..x4) cannot solve 4-way XOR -> AUC ~0.50. LogReg on (x1..x4, x1*x2*x3*x4) recovers >= 0.80 holdout.
 
 Contracts pinned
 ----------------
 
-* TestQuadrupletGeneration: emit the expected (deg_a, deg_b, deg_c, deg_d)
-  cells per quadruplet with the right naming; skip degenerate (self-
-  aliased / missing) quadruplets.
-* TestXor4WayDiscovery: ``y = sign(x1*x2*x3*x4)`` -- the cell
-  ``x1*x2*x3*x4__He1_He1_He1_He1`` is the top quadruplet winner.
-* TestVolumeDiscovery: ``y = sign(price*qty*count*discount - thr)`` --
-  the quadruplet term wins the ranking.
-* TestXorLogRegLift: linear LogReg holdout AUC on 4-way XOR jumps from
-  ~0.50 (raw, unsolvable) to >= 0.80 with the quadruplet FE applied.
-* TestNoiseQuadrupletPruned: noise_a*noise_b*noise_c*noise_d filtered
-  by the absolute MI floor.
+* TestQuadrupletGeneration: emit the expected (deg_a, deg_b, deg_c, deg_d) cells per quadruplet with the right naming; skip degenerate (self-aliased / missing)
+  quadruplets.
+* TestXor4WayDiscovery: ``y = sign(x1*x2*x3*x4)`` -- the cell ``x1*x2*x3*x4__He1_He1_He1_He1`` is the top quadruplet winner.
+* TestVolumeDiscovery: ``y = sign(price*qty*count*discount - thr)`` -- the quadruplet term wins the ranking.
+* TestXorLogRegLift: linear LogReg holdout AUC on 4-way XOR jumps from ~0.50 (raw, unsolvable) to >= 0.80 with the quadruplet FE applied.
+* TestNoiseQuadrupletPruned: noise_a*noise_b*noise_c*noise_d filtered by the absolute MI floor.
 * TestCombinatorialBound: seed_k=5 + max_degree=2 -> <= 80 candidates.
-* TestDefaultDisabledByteIdentical: master switch OFF leaves
-  ``support_`` / ``feature_names_in_`` clear of quadruplet columns.
-* TestPickleAndClone: ``clone`` preserves new ctor params; ``pickle``
-  round-trips fitted MRMR with quadruplet recipes.
+* TestDefaultDisabledByteIdentical: master switch OFF leaves ``support_`` / ``feature_names_in_`` clear of quadruplet columns.
+* TestPickleAndClone: ``clone`` preserves new ctor params; ``pickle`` round-trips fitted MRMR with quadruplet recipes.
 
 NEVER xfail.
 """
@@ -92,9 +79,7 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 def _build_xor4(seed: int, n: int = 4000):
     """``y = sign(x1 * x2 * x3 * x4)`` -- pure 4-way XOR on Gaussians.
 
-    Every triplet-cross-basis term has zero marginal MI because the
-    fourth factor randomises balanced; only the He_1^4 cell recovers
-    the sign of the 4-way product.
+    Every triplet-cross-basis term has zero marginal MI because the fourth factor randomises balanced; only the He_1^4 cell recovers the sign of the 4-way product.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
@@ -117,8 +102,7 @@ def _build_xor4(seed: int, n: int = 4000):
 def _build_volume4(seed: int, n: int = 4000):
     """``y = sign(price * qty * count * discount - threshold)``.
 
-    Realistic 4-way multiplicative signal. He_1^4 captures the
-    centred product structure once the legs are z-scored.
+    Realistic 4-way multiplicative signal. He_1^4 captures the centred product structure once the legs are z-scored.
     """
     rng = np.random.default_rng(seed)
     price = rng.standard_normal(n)
@@ -140,9 +124,7 @@ def _build_volume4(seed: int, n: int = 4000):
 
 
 def _build_xor4_with_noise(seed: int, n: int = 4000):
-    """4-way XOR signal on (x1..x4) + four spectator noise legs. The
-    noise^4 quadruplet must be filtered by the absolute MI floor.
-    """
+    """4-way XOR signal on (x1..x4) + four spectator noise legs. The noise^4 quadruplet must be filtered by the absolute MI floor."""
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
     x2 = rng.standard_normal(n)
@@ -165,9 +147,7 @@ def _build_xor4_with_noise(seed: int, n: int = 4000):
 
 
 def _build_linear(seed: int, n: int = 1500):
-    """Plain linear-additive signal. Used for the default-disabled
-    byte-identical contract.
-    """
+    """Plain linear-additive signal. Used for the default-disabled byte-identical contract."""
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
     x2 = rng.standard_normal(n)

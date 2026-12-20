@@ -1,11 +1,9 @@
-"""cProfile harness for ``filters._random_fourier_features_fe.random_fourier_features``
-(mrmr_audit_2026-07-20 fe_expansion.md "Random Fourier Features").
+"""cProfile harness for ``filters._random_fourier_features_fe.random_fourier_features`` (mrmr_audit_2026-07-20 fe_expansion.md "Random Fourier Features").
 
 Run: ``python -m mlframe.feature_selection._benchmarks.bench_random_fourier_features_cprofile``
 
-Cost is a single (n, p) @ (p, m) GEMM plus elementwise cos -- expect ``np.dot``/matmul to dominate
-cumtime, not a numba/cupy kernel (this is pure-numpy by design; GPU residency is HIGH via a single
-cupy matmul + elementwise cos, not yet ported).
+Cost is a single (n, p) @ (p, m) GEMM plus elementwise cos -- expect ``np.dot``/matmul to dominate cumtime, not a numba/cupy kernel (this is pure-numpy by
+design; GPU residency is HIGH via a single cupy matmul + elementwise cos, not yet ported).
 """
 
 from __future__ import annotations

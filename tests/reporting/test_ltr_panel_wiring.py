@@ -1,13 +1,9 @@
 """Suite-side wiring of LTR panel rendering.
 
-Verifies that ``train_mlframe_ranker_suite`` automatically calls
-``render_multi_target_panels`` per (flavor, split) when the new
-``plot_file`` / ``plot_outputs`` / ``ltr_panels`` kwargs are supplied,
-and that legacy callers (none of those kwargs set) see no panel files
-written -- back-compat preserved.
+Verifies that ``train_mlframe_ranker_suite`` automatically calls ``render_multi_target_panels`` per (flavor, split) when the new ``plot_file`` /
+``plot_outputs`` / ``ltr_panels`` kwargs are supplied, and that legacy callers (none of those kwargs set) see no panel files written -- back-compat preserved.
 
-Kept tiny on purpose (~50 queries × 5 docs, 50 boost iters) so the
-test runs in a few seconds even with three rankers.
+Kept tiny on purpose (~50 queries × 5 docs, 50 boost iters) so the test runs in a few seconds even with three rankers.
 """
 
 from __future__ import annotations
@@ -56,8 +52,7 @@ def mini_search_data():
 class TestLTRPanelWiring:
     """Groups tests for: TestLTRPanelWiring."""
     def test_panels_emitted_per_flavor_per_split(self, mini_search_data, tmp_path):
-        """With plot_outputs + ltr_panels set, every (flavor, split)
-        combo MUST drop a panel file at the expected path."""
+        """With plot_outputs + ltr_panels set, every (flavor, split) combo MUST drop a panel file at the expected path."""
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             _models, _ = train_mlframe_ranker_suite(
@@ -86,8 +81,7 @@ class TestLTRPanelWiring:
             assert expected.exists(), f"missing ensemble {expected.name}"
 
     def test_no_panels_when_kwargs_omitted(self, mini_search_data, tmp_path):
-        """Legacy back-compat: caller doesn't pass plot_outputs /
-        ltr_panels -- no panel files appear under tmp_path."""
+        """Legacy back-compat: caller doesn't pass plot_outputs / ltr_panels -- no panel files appear under tmp_path."""
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             train_mlframe_ranker_suite(
@@ -105,8 +99,7 @@ class TestLTRPanelWiring:
         assert not list(tmp_path.glob("*_ltr_panels.*"))
 
     def test_no_panels_when_only_plot_file_set(self, mini_search_data, tmp_path):
-        """plot_file alone is not enough -- need the DSL too. Caller
-        opt-in surface is symmetric across the 3 fields."""
+        """plot_file alone is not enough -- need the DSL too. Caller opt-in surface is symmetric across the 3 fields."""
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             train_mlframe_ranker_suite(

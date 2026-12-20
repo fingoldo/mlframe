@@ -44,9 +44,8 @@ def multi_output_calibration_source(model: Any, calib_probs: Any, calib_target: 
 
     Caller-provided ``calib_probs`` / ``calib_target`` win, then the OOF probabilities stamped on the model; there is no test-slice fallback.
     """
-    # Fit per-class isotonic on the calibration source. Prefer caller-provided (calib_probs, calib_target);
-    # fall back to OOF-train probs stamped on the model; only as last resort -- and only with an explicit ``calib_idx``
-    # confirmed disjoint from test_idx above -- do we draw from train_idx via target_series. Pure test-slice
+    # Fit per-class isotonic on the calibration source. Prefer caller-provided (calib_probs, calib_target); fall back to OOF-train probs stamped on the model; only as
+    # last resort -- and only with an explicit ``calib_idx`` confirmed disjoint from test_idx above -- do we draw from train_idx via target_series. Pure test-slice
     # calibration (the historical default ``test_probs[:calib_set_size]``) is no longer supported here: it leaks.
     if calib_probs is not None:
         _calib_p = np.asarray(calib_probs)
@@ -55,12 +54,9 @@ def multi_output_calibration_source(model: Any, calib_probs: Any, calib_target: 
         _oof_probs_mo = getattr(model, "oof_probs", None)
         if _oof_probs_mo is not None:
             _calib_p = np.asarray(_oof_probs_mo)
-            # oof_probs are in train-row order (cross_val_predict); pair each
-            # with its OWN row's label via the train-aligned oof_target. The
-            # old ``target_series.iloc[:len(oof)]`` positional slice is only
-            # correct when train is the leading contiguous block, so under a
-            # shuffled / group-aware split it fit the calibrator on
-            # mismatched (prob, label) pairs.
+            # oof_probs are in train-row order (cross_val_predict); pair each with its OWN row's label via the train-aligned oof_target. The old
+            # ``target_series.iloc[:len(oof)]`` positional slice is only correct when train is the leading contiguous block, so under a shuffled / group-aware split it fit
+            # the calibrator on mismatched (prob, label) pairs.
             _oof_y_mo = getattr(model, "oof_target", None)
             if _oof_y_mo is None:
                 raise ValueError(

@@ -1,10 +1,8 @@
 """Every figure writer must create its output directory, not assume one exists.
 
-``render_and_save`` always made its own directories, but thirteen other call sites wrote a figure straight to a
-path -- ``savefig`` / ``write_html`` / ``write_image`` -- with nothing creating the folder. On a first run into
-a fresh output tree those raise ``FileNotFoundError``, and most sit inside a best-effort ``except``, so the
-chart never appears and nothing says why. A production run reported exactly that: no chart files, no
-subdirectories.
+``render_and_save`` always made its own directories, but thirteen other call sites wrote a figure straight to a path -- ``savefig`` / ``write_html`` /
+``write_image`` -- with nothing creating the folder. On a first run into a fresh output tree those raise ``FileNotFoundError``, and most sit inside a
+best-effort ``except``, so the chart never appears and nothing says why. A production run reported exactly that: no chart files, no subdirectories.
 """
 
 from __future__ import annotations
@@ -68,9 +66,8 @@ class TestEveryWriterIsGuarded:
                 tree = ast.parse(source)
             except SyntaxError:
                 continue
-            # Does this module create the directory itself? Read from the SYNTAX TREE, not by searching the
-            # source text: a substring check would also match the word inside a comment or a docstring, and
-            # asserting on source text as a stand-in for behaviour is what the meta-suite forbids.
+            # Does this module create the directory itself? Read from the SYNTAX TREE, not by searching the source text: a substring check would also match the word inside a
+            # comment or a docstring, and asserting on source text as a stand-in for behaviour is what the meta-suite forbids.
             creates_dir = any(
                 isinstance(n, ast.Call)
                 and (
@@ -86,8 +83,7 @@ class TestEveryWriterIsGuarded:
                     continue
                 first = node.args[0]
                 guarded = isinstance(first, ast.Call) and isinstance(first.func, ast.Name) and first.func.id == "ensure_parent_dir"
-                # A writer inside render_and_save's own dispatch is covered by that module's own directory
-                # creation; everything else has to guard its own path.
+                # A writer inside render_and_save's own dispatch is covered by that module's own directory creation; everything else has to guard its own path.
                 if not guarded and not creates_dir:
                     offenders.append(f"{path.relative_to(SRC)}:{node.lineno} ({node.func.attr})")
         assert not offenders, "figure writers with no parent-directory guard: " + ", ".join(offenders)

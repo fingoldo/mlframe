@@ -1,9 +1,8 @@
 """Escape control characters that data-derived values carry into mlframe's log records.
 
-Column names, target names, category values and the text of third-party exceptions reach log calls through ``%s`` arguments. A name holding a newline can
-start a fake log line (a timestamp, a level, a GitHub Actions ``::error::`` command) and an escape sequence can hide a real one. Rather than editing the
-hundreds of call sites, the record factory below rewrites the ARGUMENTS of records created by loggers named ``mlframe*``; the format string, which is
-code, is left alone.
+Column names, target names, category values and the text of third-party exceptions reach log calls through ``%s`` arguments. A name holding a newline can start
+a fake log line (a timestamp, a level, a GitHub Actions ``::error::`` command) and an escape sequence can hide a real one. Rather than editing the hundreds of
+call sites, the record factory below rewrites the ARGUMENTS of records created by loggers named ``mlframe*``; the format string, which is code, is left alone.
 
 Rules, chosen so deliberate multi-line output survives:
 

@@ -1,7 +1,6 @@
 """Regression tests for the FS / FE disposition pass.
 
-Each test below maps to a per-finding fix in the audit. Naming follows
-``test_<area>_<short_description>`` so pytest -k filtering stays usable.
+Each test below maps to a per-finding fix in the audit. Naming follows ``test_<area>_<short_description>`` so pytest -k filtering stays usable.
 """
 
 from __future__ import annotations
@@ -94,8 +93,7 @@ def test_fs3_feature_selection_config_accepts_valid_kwargs():
 
 
 def test_fs5_custom_pre_pipelines_cloned_before_insertion():
-    """A user-supplied transformer should be CLONED into the returned list,
-    not appended by identity (otherwise state leaks across the model loop)."""
+    """A user-supplied transformer should be CLONED into the returned list, not appended by identity (otherwise state leaks across the model loop)."""
     from mlframe.training.core._setup_helpers import _build_pre_pipelines
     from sklearn.preprocessing import StandardScaler
 
@@ -119,14 +117,11 @@ def test_fs5_custom_pre_pipelines_cloned_before_insertion():
 
 
 def test_fs_low_rfecv_timeseries_autodetect_polars(caplog):
-    """RFECV's monotonic-datetime auto-detect must trigger for polars frames carrying exactly
-    one sorted datetime column (mirror of the pandas DatetimeIndex path).
+    """RFECV's monotonic-datetime auto-detect must trigger for polars frames carrying exactly one sorted datetime column (mirror of the pandas DatetimeIndex path).
 
-    Probing approach: build a numeric-only polars frame and pass monotonic timestamps via the
-    ``timestamps=`` fit_param. This exercises the auto-detect path without forcing sklearn to
-    promote a polars Datetime column through ``check_array`` (which still raises
-    DTypePromotionError when datetime and float columns coexist in a single ndarray).
-    The auto-detect logs an INFO line; we additionally assert ``rfecv.cv_`` is a TimeSeriesSplit.
+    Probing approach: build a numeric-only polars frame and pass monotonic timestamps via the ``timestamps=`` fit_param. This exercises the auto-detect path without
+    forcing sklearn to promote a polars Datetime column through ``check_array`` (which still raises DTypePromotionError when datetime and float columns coexist in a
+    single ndarray). The auto-detect logs an INFO line; we additionally assert ``rfecv.cv_`` is a TimeSeriesSplit.
     """
     pl = pytest.importorskip("polars")
     import logging
@@ -159,11 +154,9 @@ def test_fs_low_rfecv_timeseries_autodetect_polars(caplog):
 
 
 def test_fs_low_run_additional_rfecv_has_regression_branch(caplog):
-    """Behavioural guarantee: the regression branch is now wired into the additional-RFECV pass
-    in MRMR.fit. Pre-fix the else of ``if len(y)/nunique>100`` was silently empty so regression
-    callers got no benefit from run_additional_rfecv_minutes. We exercise the branch with a
-    continuous float target and verify MRMR.fit completes (no UnboundLocalError on cb_num_rfecv)
-    and emits no misclassification WARN."""
+    """Behavioural guarantee: the regression branch is now wired into the additional-RFECV pass in MRMR.fit. Pre-fix the else of ``if len(y)/nunique>100`` was silently
+    empty so regression callers got no benefit from run_additional_rfecv_minutes. We exercise the branch with a continuous float target and verify MRMR.fit
+    completes (no UnboundLocalError on cb_num_rfecv) and emits no misclassification WARN."""
     import logging
     from mlframe.feature_selection.filters import MRMR
 
@@ -204,8 +197,7 @@ def test_fe1_pandas_cat_union_no_test_leak():
 
 
 def test_fe1_pandas_cat_union_picks_up_val_only_categories():
-    """Categories that appear in val_df (not train) SHOULD be added to the union (val is
-    authorised because the user uses it for early stopping/model selection)."""
+    """Categories that appear in val_df (not train) SHOULD be added to the union (val is authorised because the user uses it for early stopping/model selection)."""
     from mlframe.training._eval_helpers import _align_xgb_cat_categories
 
     train = pd.DataFrame({"c": pd.Categorical(["a", "b"])})
@@ -222,8 +214,7 @@ def test_fe1_pandas_cat_union_picks_up_val_only_categories():
 
 
 def test_fe4_cb_ordinal_cat_features_warns(caplog):
-    """When mlframe_models contains 'cb' AND categorical_encoding='ordinal' AND
-    cat_features is non-empty, _phase_fit_pipeline emits a logger.warning."""
+    """When mlframe_models contains 'cb' AND categorical_encoding='ordinal' AND cat_features is non-empty, _phase_fit_pipeline emits a logger.warning."""
     pl = pytest.importorskip("polars")
     import logging
     from mlframe.training.configs import (

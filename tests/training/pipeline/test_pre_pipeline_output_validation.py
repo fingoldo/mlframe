@@ -1,11 +1,8 @@
 """Regression: a pre_pipeline whose output drops a column the FITTED model
-expects must raise a clear, actionable error from
-``_apply_pre_pipeline_transforms`` -- naming the missing column + the
-pre_pipeline step -- instead of surfacing as an opaque downstream
-sklearn/booster error deep inside ``.predict``.
+expects must raise a clear, actionable error from ``_apply_pre_pipeline_transforms`` -- naming the missing column + the pre_pipeline step -- instead of
+surfacing as an opaque downstream sklearn/booster error deep inside ``.predict``.
 
-Pre-fix there was no validation of the pre_pipeline output against the model's
-expected feature names: a mis-shaped output (custom step dropping a needed
+Pre-fix there was no validation of the pre_pipeline output against the model's expected feature names: a mis-shaped output (custom step dropping a needed
 column) only blew up far from the cause. This pins the clear early error.
 """
 
@@ -51,8 +48,7 @@ def test_pre_pipeline_dropping_expected_column_raises_named_error():
     model = _make_fitted_model(cols)
     assert list(model.feature_names_in_) == cols
 
-    # Pre-pipeline that DROPS f2 on transform -> output is missing a column the
-    # model expects. Fit it so it's treated as a fitted pre_pipeline.
+    # Pre-pipeline that DROPS f2 on transform -> output is missing a column the model expects. Fit it so it's treated as a fitted pre_pipeline.
     pre = Pipeline([("dropper", _DropColumn(drop="f2"))])
     rng = np.random.default_rng(1)
     train_df = pd.DataFrame(rng.normal(size=(80, 4)), columns=cols)

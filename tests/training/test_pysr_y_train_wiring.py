@@ -1,29 +1,19 @@
 """Wiring test: ``pysr_enabled=True`` must actually invoke PySR.
 
-Regression for a silent-skip bug surfaced 2026-05-15: the
-``train_mlframe_models_suite`` call chain didn't thread ``y_train`` into
-``apply_preprocessing_extensions``, so ``_apply_pysr_fe`` silently returned
-``[]`` on the first ``if y_train is None: return []`` line. User configured
-``preprocessing_extensions=PreprocessingExtensionsConfig(pysr_enabled=True)``,
-expected PySR to fire, saw nothing in logs, traced 30+ minutes only to find
-the wiring gap.
+Regression for a silent-skip bug surfaced 2026-05-15: the ``train_mlframe_models_suite`` call chain didn't thread ``y_train`` into
+``apply_preprocessing_extensions``, so ``_apply_pysr_fe`` silently returned ``[]`` on the first ``if y_train is None: return []`` line. User configured
+``preprocessing_extensions=PreprocessingExtensionsConfig(pysr_enabled=True)``, expected PySR to fire, saw nothing in logs, traced 30+ minutes only to find the
+wiring gap.
 
 After the fix:
-    - ``_phase_fit_pipeline`` receives ``target_by_type`` and extracts a 1-D
-      y_train from the first regression target.
-    - ``apply_preprocessing_extensions`` receives ``y_train=`` and forwards
-      to ``_apply_pysr_fe``.
-    - ``_apply_pysr_fe`` with ``y_train=None`` now ``logger.warning``s
-      instead of silent-skipping, so future wiring breaks fail loudly.
+    - ``_phase_fit_pipeline`` receives ``target_by_type`` and extracts a 1-D y_train from the first regression target.
+    - ``apply_preprocessing_extensions`` receives ``y_train=`` and forwards to ``_apply_pysr_fe``.
+    - ``_apply_pysr_fe`` with ``y_train=None`` now ``logger.warning``s instead of silent-skipping, so future wiring breaks fail loudly.
 
 This test:
-    1. Direct unit-level: ``apply_preprocessing_extensions(pysr_enabled=True,
-       y_train=None)`` emits the expected warning (so silent-skips can't
-       sneak back in).
-    2. Direct unit-level: ``apply_preprocessing_extensions(pysr_enabled=True,
-       y_train=<arr>)`` invokes the PySR code path. We skip the full Julia
-       fit by mocking ``run_pysr_feature_engineering`` -- the test verifies
-       the WIRING (was it called?), not PySR's symbolic-regression quality.
+    1. Direct unit-level: ``apply_preprocessing_extensions(pysr_enabled=True, y_train=None)`` emits the expected warning (so silent-skips can't sneak back in).
+    2. Direct unit-level: ``apply_preprocessing_extensions(pysr_enabled=True, y_train=<arr>)`` invokes the PySR code path. We skip the full Julia fit by mocking
+       ``run_pysr_feature_engineering`` -- the test verifies the WIRING (was it called?), not PySR's symbolic-regression quality.
 """
 
 from __future__ import annotations
@@ -54,8 +44,7 @@ def _make_frames(n=200, p=4, seed=42):
 
 
 def test_pysr_enabled_without_y_train_warns_loudly(caplog):
-    """If pysr_enabled=True but y_train=None, the user MUST see a warning.
-    Silent-skip used to mask the wiring bug we hit on 2026-05-15."""
+    """If pysr_enabled=True but y_train=None, the user MUST see a warning. Silent-skip used to mask the wiring bug we hit on 2026-05-15."""
     X_train, X_val, X_test, _ = _make_frames()
     # Row-wise summary/extreme-columns extensions are default-ON and orthogonal to PySR wiring;
     # disabled here so the "no new columns" assertion below stays a clean PySR-only check.
@@ -94,9 +83,8 @@ def test_pysr_enabled_without_y_train_warns_loudly(caplog):
 def test_pysr_enabled_with_y_train_calls_pysr():
     """When y_train is passed, run_pysr_feature_engineering must be invoked.
 
-    We don't run the full Julia fit (too slow / Julia not always present in
-    CI); we monkey-patch the import to a stub that records the call and
-    returns a minimal fake model whose predict() returns zeros.
+    We don't run the full Julia fit (too slow / Julia not always present in CI); we monkey-patch the import to a stub that records the call and returns a minimal
+    fake model whose predict() returns zeros.
     """
     X_train, X_val, X_test, y = _make_frames()
     config = PreprocessingExtensionsConfig(
@@ -104,13 +92,11 @@ def test_pysr_enabled_with_y_train_calls_pysr():
         pysr_params={"niterations": 1, "population_size": 5},
     )
 
-    # Build a minimal stub: model.equations_ has 1 row (so eq_df is non-empty);
-    # model.predict returns zeros.
+    # Build a minimal stub: model.equations_ has 1 row (so eq_df is non-empty); model.predict returns zeros.
     call_log = []
 
     def fake_run_pysr(df, target_col, sample_size, encode_categoricals, verbose, pysr_params_override, **kwargs):
-        # Accept arbitrary kwargs (notably ``random_state``) so the stub
-        # tolerates additions to ``_apply_pysr_fe``'s call signature.
+        # Accept arbitrary kwargs (notably ``random_state``) so the stub tolerates additions to ``_apply_pysr_fe``'s call signature.
         """Fake run pysr."""
         call_log.append(
             {

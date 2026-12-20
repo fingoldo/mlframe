@@ -2,29 +2,20 @@
 
 History
 -------
-Wave 9.1 loop-iter-29 made ``_apply_cluster_aggregate`` persist fit-time quantile
-edges and replay them with ``np.searchsorted`` instead of re-quantiling on test
-data, fixing a P0 train/test leak (identical physical row -> different bin code
-under distribution drift; 83% of rows mis-coded at a 10x stddev shift).
+Wave 9.1 loop-iter-29 made ``_apply_cluster_aggregate`` persist fit-time quantile edges and replay them with ``np.searchsorted`` instead of re-quantiling on
+test data, fixing a P0 train/test leak (identical physical row -> different bin code under distribution drift; 83% of rows mis-coded at a 10x stddev shift).
 
 2026-06-12 -- supersession by continuous output
 -----------------------------------------------
-``_apply_cluster_aggregate`` now returns the aggregate's CONTINUOUS value and no
-longer discretises at replay (mirrors the ``unary_binary`` sibling -- see
-``_recipe_unary_binary._apply_unary_binary``). Binning the continuous aggregate
-to ~10 integer codes keeps only RANK and discards MAGNITUDE, which collapses any
-downstream LINEAR model: measured on a target linear in a mean-z cluster
-aggregate, a linear model scored test-R2 0.936 on the 10-bin code (Pearson 0.967
-with the true aggregate) vs 0.99972 on the continuous value (Pearson 1.000).
+``_apply_cluster_aggregate`` now returns the aggregate's CONTINUOUS value and no longer discretises at replay (mirrors the ``unary_binary`` sibling -- see
+``_recipe_unary_binary._apply_unary_binary``). Binning the continuous aggregate to ~10 integer codes keeps only RANK and discards MAGNITUDE, which collapses any
+downstream LINEAR model: measured on a target linear in a mean-z cluster aggregate, a linear model scored test-R2 0.936 on the 10-bin code (Pearson 0.967 with
+the true aggregate) vs 0.99972 on the continuous value (Pearson 1.000).
 
-Continuous replay SUBSUMES the iter-29 leak fix: the output is a closed-form
-function of the operand row given the FROZEN standardization
-(``member_mean`` / ``member_std`` / ``signs`` / ``weights``), so an identical
-physical row maps to an identical value regardless of the rest of the frame's
-distribution -- there is no quantile recomputation left to drift.
-``recipe.quantization`` is still BUILT (provenance/audit) but no longer consulted
-at replay; the downstream MRMR fit discretises the fit-time column for its OWN MI
-matrix via ``_mrmr_fe_step`` (a separate path).
+Continuous replay SUBSUMES the iter-29 leak fix: the output is a closed-form function of the operand row given the FROZEN standardization (``member_mean`` /
+``member_std`` / ``signs`` / ``weights``), so an identical physical row maps to an identical value regardless of the rest of the frame's distribution -- there
+is no quantile recomputation left to drift. ``recipe.quantization`` is still BUILT (provenance/audit) but no longer consulted at replay; the downstream MRMR fit
+discretises the fit-time column for its OWN MI matrix via ``_mrmr_fe_step`` (a separate path).
 """
 
 from __future__ import annotations
@@ -138,11 +129,9 @@ def test_replay_output_is_continuous_not_quantized():
 
 
 def test_identical_row_same_value_under_drift():
-    """The leak-safety property, now via CONTINUITY: an identical physical row
-    (0.5, 0.5, 0.5) -> identical output whether transformed alongside the
-    in-distribution train frame or the 10x-shifted test frame. Continuous replay is a
-    closed-form function of the row given the frozen standardization, so there is
-    nothing left to drift.
+    """The leak-safety property, now via CONTINUITY: an identical physical row (0.5, 0.5, 0.5) -> identical output whether transformed alongside the in-distribution
+    train frame or the 10x-shifted test frame. Continuous replay is a closed-form function of the row given the frozen standardization, so there is nothing left to
+    drift.
     """
     from mlframe.feature_selection.filters.engineered_recipes import _apply_cluster_aggregate
 
@@ -154,8 +143,7 @@ def test_identical_row_same_value_under_drift():
 
 
 def test_legacy_recipe_without_edges_also_continuous_and_drift_free():
-    """A recipe built WITHOUT persisted edges is handled identically now: continuous
-    replay, no quantile recomputation, so the old drift-leak cannot occur and NO leak
+    """A recipe built WITHOUT persisted edges is handled identically now: continuous replay, no quantile recomputation, so the old drift-leak cannot occur and NO leak
     warning is emitted (there is no replay-time quantiser left to warn about).
     """
     from mlframe.feature_selection.filters.engineered_recipes import _apply_cluster_aggregate

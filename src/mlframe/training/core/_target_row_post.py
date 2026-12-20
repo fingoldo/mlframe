@@ -1,10 +1,9 @@
 """The labelled rows of each target for the steps that run after the target loop.
 
-The cross-target ensemble, composite wrapping, the MoE gate and the recurrent models work per original target on
-split frames and indices passed in as arguments. For a target with missing labels those must be its labelled rows, the
-same ones its models trained and were scored on in the loop. :func:`split_args_by_target` narrows the arguments once per
-such target, so every consumer sees the same frame objects (the wrap pass caches train predictions by frame identity and
-the ensemble reads that cache).
+The cross-target ensemble, composite wrapping, the MoE gate and the recurrent models work per original target on split frames and indices passed in as
+arguments. For a target with missing labels those must be its labelled rows, the same ones its models trained and were scored on in the loop.
+:func:`split_args_by_target` narrows the arguments once per such target, so every consumer sees the same frame objects (the wrap pass caches train predictions
+by frame identity and the ensemble reads that cache).
 """
 
 from __future__ import annotations
@@ -103,9 +102,8 @@ def full_split_args_and_by_target(ctx: Any, target_by_type: Mapping, metadata: M
 def train_recurrent_by_rows(suite_ctx: Any, train_fn: Any, target_by_type: Mapping, metadata: Mapping, /, **kwargs: Any) -> Any:
     """``train_fn`` (``train_recurrent_models``) over every target, each target with missing labels on its labelled rows.
 
-    Fully labelled targets train in one call as before; each target with missing labels trains in its own call inside
-    its row scope with its split arguments narrowed; a target the loop skipped (too few labelled rows) trains nowhere.
-    Returns the models dict of the last call.
+    Fully labelled targets train in one call as before; each target with missing labels trains in its own call inside its row scope with its split arguments
+    narrowed; a target the loop skipped (too few labelled rows) trains nowhere. Returns the models dict of the last call.
     """
     narrowed = rows_by_target(suite_ctx, target_by_type, metadata)
     recorded = (metadata or {}).get(TARGET_ROWS_METADATA_KEY) or {}

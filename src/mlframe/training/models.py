@@ -49,10 +49,8 @@ def _make_calibrated_classifier_cv(model, *, random_state: int = DEFAULT_RANDOM_
 
 
 def _sklearn_deprecates_penalty() -> bool:
-    """Sklearn 1.8 deprecated ``LogisticRegression(penalty=...)`` in favour
-    of ``l1_ratio``. Pre-1.8 the canonical API is ``penalty='l1' / 'l2' /
-    'elasticnet'`` (and ``l1_ratio`` is silently ignored unless penalty
-    is 'elasticnet'). Detect once at module load.
+    """Sklearn 1.8 deprecated ``LogisticRegression(penalty=...)`` in favour of ``l1_ratio``. Pre-1.8 the canonical API is ``penalty='l1' / 'l2' / 'elasticnet'`` (and
+    ``l1_ratio`` is silently ignored unless penalty is 'elasticnet'). Detect once at module load.
     """
     try:
         major, minor = _sklearn.__version__.split(".", 2)[:2]
@@ -134,18 +132,14 @@ not a feature to preserve."""
 def _build_linear_regressor(config: LinearModelConfig) -> BaseEstimator:
     """Build a Ridge(alpha=1e-3) model -- numerically OLS on well-conditioned data, stable on multicollinear.
 
-    ``solver='sparse_cg'`` is chosen explicitly: on 4M x 323 prod data
-    sklearn's ``solver='auto'`` picks the SVD path which took 44.5 min
+    ``solver='sparse_cg'`` is chosen explicitly: on 4M x 323 prod data sklearn's ``solver='auto'`` picks the SVD path which took 44.5 min
     (TVT_regression.log 22:34->23:19). Bench on 450k x 323 same shape:
         Ridge(cholesky)  =  1.85s
         Ridge(lsqr)      =  1.27s
         Ridge(sparse_cg) =  1.13s  <-- chosen
         LinearRegression =  8.41s
-    All four return identical R2=0.9185, so picking the fastest is
-    pure win. ``sparse_cg`` scales linearly in n (vs cholesky's
-    cubic-in-p Cholesky factorisation, which still wins below n~1M)
-    and never allocates the full SVD U/V matrices, so it dodges the
-    OOM that bricked the 4M-row auto-solver path.
+    All four return identical R2=0.9185, so picking the fastest is pure win. ``sparse_cg`` scales linearly in n (vs cholesky's cubic-in-p Cholesky factorisation,
+    which still wins below n~1M) and never allocates the full SVD U/V matrices, so it dodges the OOM that bricked the 4M-row auto-solver path.
     """
     return Ridge(
         alpha=_LINEAR_DEFAULT_RIDGE_ALPHA,
@@ -158,8 +152,7 @@ def _build_linear_regressor(config: LinearModelConfig) -> BaseEstimator:
 def _build_ridge_regressor(config: LinearModelConfig) -> BaseEstimator:
     """Build a Ridge regression model with L2 regularization.
 
-    See ``_build_linear_regressor`` for the solver='sparse_cg' rationale
-    (bench: 1.13s vs SVD-auto's 44+ min on 4M x 323).
+    See ``_build_linear_regressor`` for the solver='sparse_cg' rationale (bench: 1.13s vs SVD-auto's 44+ min on 4M x 323).
     """
     return Ridge(
         alpha=config.alpha,
@@ -198,22 +191,16 @@ def _build_huber_regressor(config: LinearModelConfig) -> BaseEstimator:
 def _build_ransac_regressor(config: LinearModelConfig) -> BaseEstimator:
     """Build a RANSACRegressor model for robust regression with outliers.
 
-    Inner estimator is Ridge (not LinearRegression) so the regression
-    coefficients are bounded by L2 regularisation and predictions
-    can't extrapolate unboundedly on unseen-distribution test data.
-    Plain LinearRegression has no such bound; on group-aware splits
-    this can produce wildly off predictions identical to the
+    Inner estimator is Ridge (not LinearRegression) so the regression coefficients are bounded by L2 regularisation and predictions can't extrapolate unboundedly on
+    unseen-distribution test data. Plain LinearRegression has no such bound; on group-aware splits this can produce wildly off predictions identical to the
     Identity-MLP failure mode (observed in prod).
     """
     _alpha = getattr(config, "alpha", None)
     return RANSACRegressor(
         estimator=Ridge(alpha=1.0 if _alpha is None else _alpha),
-        # sklearn 1.x raises ValueError("`min_samples` needs to be explicitly
-        # set when estimator is not a LinearRegression.") whenever the inner
-        # estimator differs from the default. 0.5 = "use half of n_samples
-        # per RANSAC trial" - a standard textbook default that scales with
-        # dataset size and avoids the singular-fit failure mode of very small
-        # min_samples on high-dimensional feature spaces.
+        # sklearn 1.x raises ValueError("`min_samples` needs to be explicitly set when estimator is not a LinearRegression.") whenever the inner estimator differs from
+        # the default. 0.5 = "use half of n_samples per RANSAC trial" - a standard textbook default that scales with dataset size and avoids the singular-fit failure mode
+        # of very small min_samples on high-dimensional feature spaces.
         min_samples=config.ransac_min_samples,
         max_trials=config.max_trials,
         residual_threshold=config.residual_threshold,
@@ -285,12 +272,9 @@ def _build_lasso_classifier(config: LinearModelConfig) -> BaseEstimator:
     """Build a Lasso classifier via LogisticRegression with L1 penalty.
 
     Sklearn changed the API for choosing the penalty between 1.7 and 1.8:
-    pre-1.8 honoured ``penalty='l1'`` (and warned that ``l1_ratio`` is
-    only used when ``penalty='elasticnet'``); 1.8 deprecated the
-    ``penalty`` kwarg in favour of ``l1_ratio`` (l1_ratio=1 == pure L1).
-    Dispatch on the installed version so neither variant produces a
-    spurious warning AND the actual L1 regularisation lands on either
-    side of the cutover.
+    pre-1.8 honoured ``penalty='l1'`` (and warned that ``l1_ratio`` is only used when ``penalty='elasticnet'``); 1.8 deprecated the ``penalty`` kwarg in favour of
+    ``l1_ratio`` (l1_ratio=1 == pure L1). Dispatch on the installed version so neither variant produces a spurious warning AND the actual L1 regularisation lands on
+    either side of the cutover.
     """
     _require_positive_alpha(config, "_build_lasso_classifier")
     _kwargs = dict(
@@ -312,11 +296,9 @@ def _build_lasso_classifier(config: LinearModelConfig) -> BaseEstimator:
 def _build_elasticnet_classifier(config: LinearModelConfig) -> BaseEstimator:
     """Build an ElasticNet classifier via LogisticRegression (l1_ratio controls L1/L2 mix via saga).
 
-    Uses ``config.l1_ratio`` directly rather than the shared ``_get_l1_ratio`` helper: that helper
-    gates on ``config.penalty == "elasticnet"``, a field this dedicated elasticnet builder does not
-    require the caller to set (``model_type="elasticnet"`` already says unambiguously which model
-    this is) -- gating on it here silently discarded the user's configured l1_ratio in favor of a
-    hardcoded 0.15 fallback whenever penalty stayed at its own default ("l2").
+    Uses ``config.l1_ratio`` directly rather than the shared ``_get_l1_ratio`` helper: that helper gates on ``config.penalty == "elasticnet"``, a field this
+    dedicated elasticnet builder does not require the caller to set (``model_type="elasticnet"`` already says unambiguously which model this is) -- gating on it
+    here silently discarded the user's configured l1_ratio in favor of a hardcoded 0.15 fallback whenever penalty stayed at its own default ("l2").
     """
     _require_positive_alpha(config, "_build_elasticnet_classifier")
     return LogisticRegression(
@@ -403,8 +385,7 @@ def create_linear_model(
     Parameters
     ----------
     model_type : str
-        Model type codename. Valid values: "linear", "ridge", "lasso",
-        "elasticnet", "huber", "ransac", "sgd". Case-insensitive.
+        Model type codename. Valid values: "linear", "ridge", "lasso", "elasticnet", "huber", "ransac", "sgd". Case-insensitive.
     config : LinearModelConfig
         Linear model configuration with hyperparameters.
     use_regression : bool, default=True
@@ -413,9 +394,7 @@ def create_linear_model(
     Returns
     -------
     BaseEstimator
-        Configured sklearn estimator. For classifiers with
-        `config.use_calibrated_classifier=True`, returns a
-        CalibratedClassifierCV wrapper.
+        Configured sklearn estimator. For classifiers with `config.use_calibrated_classifier=True`, returns a CalibratedClassifierCV wrapper.
 
     Raises
     ------

@@ -1,8 +1,7 @@
 """biz_value + activation tests for ``MRMR(mi_correction='chao_shen')``.
 
-Companion to ``test_biz_val_filters_mrmr_mi_correction.py``'s Miller-Madow tests. Pins that Chao-Shen
-is now genuinely wired into fit() (05_concurrency_and_statistics.md finding #7) rather than silently
-degrading to plug-in MI with a warning.
+Companion to ``test_biz_val_filters_mrmr_mi_correction.py``'s Miller-Madow tests. Pins that Chao-Shen is now genuinely wired into fit()
+(05_concurrency_and_statistics.md finding #7) rather than silently degrading to plug-in MI with a warning.
 """
 from __future__ import annotations
 

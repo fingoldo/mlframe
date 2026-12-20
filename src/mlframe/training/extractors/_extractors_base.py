@@ -26,17 +26,12 @@ logger = logging.getLogger(__name__)
 class FeaturesAndTargetsExtractorProtocol(Protocol):
     """Typed contract for any FTE the training suite consumes.
 
-    The training suite reads ``ftextractor_emitted_columns`` (a mapping
-    ``source_col -> [derived_col, ...]``) so the auto-detect / pipeline
-    phases can avoid re-emitting columns the FTE already added (eg datetime
-    decomposition). This Protocol makes the contract explicit so external
-    extractors are checked at runtime via ``isinstance(obj, ...)`` instead
-    of attribute sniffing.
+    The training suite reads ``ftextractor_emitted_columns`` (a mapping ``source_col -> [derived_col, ...]``) so the auto-detect / pipeline phases can avoid
+    re-emitting columns the FTE already added (eg datetime decomposition). This Protocol makes the contract explicit so external extractors are checked at runtime
+    via ``isinstance(obj, ...)`` instead of attribute sniffing.
 
-    Concrete subclasses (``FeaturesAndTargetsExtractor`` below,
-    ``SimpleFeaturesAndTargetsExtractor`` further down) already satisfy
-    this Protocol; new third-party extractors only need to expose the
-    same attribute name to be accepted.
+    Concrete subclasses (``FeaturesAndTargetsExtractor`` below, ``SimpleFeaturesAndTargetsExtractor`` further down) already satisfy this Protocol; new third-party
+    extractors only need to expose the same attribute name to be accepted.
     """
 
     ftextractor_emitted_columns: Dict[str, List[str]]
@@ -62,9 +57,8 @@ class FeaturesAndTargetsExtractor:
     Subclass and override these methods for custom behavior.
     """
 
-    # __init__ params are set on self dynamically via store_params_in_object(); declared here so
-    # mypy can type-check reads/writes of this one (checked/defaulted right after in __init__, and
-    # mutated by subclasses' build_targets()).
+    # __init__ params are set on self dynamically via store_params_in_object(); declared here so mypy can type-check reads/writes of this one (checked/defaulted right
+    # after in __init__, and mutated by subclasses' build_targets()).
     columns_to_drop: Optional[set]
     ts_field: Optional[str]
     datetime_features: Optional[dict]
@@ -87,10 +81,8 @@ class FeaturesAndTargetsExtractor:
         sequence_group_column: Optional[str] = None,
     ):
         params = get_parent_func_args()
-        # postfix="" -- see mlframe.calibration.post's identical fix comment: this class reads
-        # attributes back by their bare param name (e.g. self.columns_to_drop a few lines below),
-        # but store_params_in_object()'s default postfix changed to "_param_" without every caller
-        # being updated.
+        # postfix="" -- see mlframe.calibration.post's identical fix comment: this class reads attributes back by their bare param name (e.g. self.columns_to_drop a few
+        # lines below), but store_params_in_object()'s default postfix changed to "_param_" without every caller being updated.
         store_params_in_object(obj=self, params=params, postfix="")
 
         if self.columns_to_drop is None:
@@ -128,10 +120,8 @@ class FeaturesAndTargetsExtractor:
     def show_raw_data(self, df: Union[pd.DataFrame, pl.DataFrame]) -> None:
         """Display information about raw data.
 
-        Routed through the module logger rather than bare ``print`` so the
-        output interleaves correctly with the rest of the training log
-        (previously appeared out-of-order in Jupyter because stdout flushed
-        separately from the logger stream).
+        Routed through the module logger rather than bare ``print`` so the output interleaves correctly with the rest of the training log (previously appeared
+        out-of-order in Jupyter because stdout flushed separately from the logger stream).
         """
         info = get_dataframe_info(df)
         logger.info("Raw data:\n%s", info)
@@ -158,15 +148,13 @@ class FeaturesAndTargetsExtractor:
     def get_sequences(self, df: Union[pd.DataFrame, pl.DataFrame]) -> Optional[List[np.ndarray]]:
         """Extract sequences from DataFrame for recurrent models.
 
-        Uses sequence_columns and sequence_group_column parameters configured
-        during initialization.
+        Uses sequence_columns and sequence_group_column parameters configured during initialization.
 
         Args:
             df: Input DataFrame containing sequence data.
 
         Returns:
-            List of (seq_len, n_columns) arrays, one per group/entity,
-            or None if sequence_columns is not configured.
+            List of (seq_len, n_columns) arrays, one per group/entity, or None if sequence_columns is not configured.
 
         Example:
             >>> import polars as pl
@@ -188,9 +176,8 @@ class FeaturesAndTargetsExtractor:
 
         from mlframe.training.neural import extract_sequences
 
-        # extract_sequences expects one row per entity (list-column format), so grouping is
-        # already implicit in the row structure; sequence_group_column has no effect here and
-        # extract_sequences has no such parameter -- passing it crashed on every call.
+        # extract_sequences expects one row per entity (list-column format), so grouping is already implicit in the row structure; sequence_group_column has no effect
+        # here and extract_sequences has no such parameter -- passing it crashed on every call.
         return extract_sequences(
             df,
             columns=self.sequence_columns,
@@ -206,8 +193,7 @@ class FeaturesAndTargetsExtractor:
             timestamps: Timestamp series if available (from ts_field).
 
         Returns:
-            Dict mapping weight schema names to weight arrays.
-            Empty dict means uniform weights only.
+            Dict mapping weight schema names to weight arrays. Empty dict means uniform weights only.
         """
         return {}
 
@@ -237,19 +223,13 @@ class FeaturesAndTargetsExtractor:
             - columns_to_drop: Set of columns to drop
             - sample_weights: Dict of sample weight arrays
         """
-        # Reset per-call state so the same FTE instance can be re-used across multiple
-        # train_mlframe_models_suite calls (CV loop, A/B sweeps, fold-by-fold retraining)
-        # without leaking N's target columns into N+1's drop list and N's emitted
-        # date-decomposition columns into N+1's metadata. Pre-build_targets
-        # called ``self.columns_to_drop.add(col)`` per target column and
-        # add_features did ``self.ftextractor_emitted_columns[self.ts_field] = ...``,
-        # both growing monotonically per FTE-instance lifetime and contaminating the
-        # downstream suite metadata on every subsequent call.
+        # Reset per-call state so the same FTE instance can be re-used across multiple train_mlframe_models_suite calls (CV loop, A/B sweeps, fold-by-fold retraining)
+        # without leaking N's target columns into N+1's drop list and N's emitted date-decomposition columns into N+1's metadata. Pre-build_targets called
+        # ``self.columns_to_drop.add(col)`` per target column and add_features did ``self.ftextractor_emitted_columns[self.ts_field] = ...``, both growing monotonically
+        # per FTE-instance lifetime and contaminating the downstream suite metadata on every subsequent call.
         #
-        # Snapshot of the user-supplied initial columns_to_drop is captured on first
-        # transform() entry (pre-fix this set's identity was the user's set; we
-        # preserved that bug-compatibly but now also reset to its initial contents
-        # at the top of every transform).
+        # Snapshot of the user-supplied initial columns_to_drop is captured on first transform() entry (pre-fix this set's identity was the user's set; we preserved that
+        # bug-compatibly but now also reset to its initial contents at the top of every transform).
         if not hasattr(self, "_initial_columns_to_drop_snapshot"):
             self._initial_columns_to_drop_snapshot = set(self.columns_to_drop or ())
         self.columns_to_drop = set(self._initial_columns_to_drop_snapshot)
@@ -270,9 +250,8 @@ class FeaturesAndTargetsExtractor:
         if self.ts_field:
             timestamps = df[self.ts_field]
             if isinstance(timestamps, pl.Series):
-                # Bridge the pl.Series via to_frame -> to_arrow -> to_pandas to avoid the bare-to_pandas
-                # consolidation pass that allocates a fresh datetime64 buffer instead of viewing the Arrow
-                # buffer in-place. On 10M-row date columns this saves ~3s + dups RAM.
+                # Bridge the pl.Series via to_frame -> to_arrow -> to_pandas to avoid the bare-to_pandas consolidation pass that allocates a fresh datetime64 buffer instead of
+                # viewing the Arrow buffer in-place. On 10M-row date columns this saves ~3s + dups RAM.
                 _ts_pdf = get_pandas_view_of_polars_df(timestamps.to_frame(self.ts_field))
                 timestamps = _ts_pdf[self.ts_field]
         else:
@@ -286,10 +265,9 @@ class FeaturesAndTargetsExtractor:
             # pd.factorize handles None/NaN and mixed types; -1 codes map to a "__null__" sentinel
             codes, _ = pd.factorize(group_ids_raw_np)
             group_ids = codes
-            # The group column carries the CV/grouping id (now captured in group_ids), NOT a predictive feature: a
-            # high-cardinality identifier (well_id, user_id, ...) cannot generalise to UNSEEN groups, and if it is a
-            # string it crashes the numeric FE (e.g. the DCD PCA "could not convert string to float"). Exclude it from
-            # features -- same pattern as targets above -- so it neither leaks into selection nor bloats the codes matrix.
+            # The group column carries the CV/grouping id (now captured in group_ids), NOT a predictive feature: a high-cardinality identifier (well_id, user_id, ...) cannot
+            # generalise to UNSEEN groups, and if it is a string it crashes the numeric FE (e.g. the DCD PCA "could not convert string to float"). Exclude it from features --
+            # same pattern as targets above -- so it neither leaks into selection nor bloats the codes matrix.
             self.columns_to_drop.add(self.group_field)
         elif self.group_field is not None:
             logger.warning("group_field %r is configured but not a column of the frame; the grouping is dropped (audit 39-F5)", self.group_field)

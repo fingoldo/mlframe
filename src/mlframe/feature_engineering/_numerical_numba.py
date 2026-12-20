@@ -1,11 +1,9 @@
 """Heavy numba-builder functions for numerical aggregates.
 
-Split out from ``feature_engineering/numerical.py`` to keep that file below the
-1k-line monolith threshold. Behaviour preserved bit-for-bit; every moved symbol
+Split out from ``feature_engineering/numerical.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; every moved symbol
 is re-exported from ``numerical`` so existing imports continue to work.
 
-(Originally part of the "Numerical feature engineering for ML --
-optimized & rich set of aggregates for 1d vectors" module.)
+(Originally part of the "Numerical feature engineering for ML -- optimized & rich set of aggregates for 1d vectors" module.)
 """
 
 from __future__ import annotations
@@ -18,15 +16,10 @@ __all__ = [
     "compute_moments_slope_mi",
 ]
 
-# NUMBA_NJIT_PARAMS + the numeric constants used inside the
-# njit kernels (LARGE_CONST, GEOMEAN_OVERFLOW_HI/LO, distributions) live
-# in the parent ``numerical`` module. That module imports us from L272
-# AFTER it has defined all of these at L83-128, so by the time Python
-# resolves the names below the parent is partially loaded and the
-# bindings are already in place -- single source of truth, no duplication
-# drift. Numba reads these as module globals at @njit-decoration time
-# (which happens BELOW this import block), so the bindings are visible
-# in time for kernel compilation.
+# NUMBA_NJIT_PARAMS + the numeric constants used inside the njit kernels (LARGE_CONST, GEOMEAN_OVERFLOW_HI/LO, distributions) live in the parent ``numerical``
+# module. That module imports us from L272 AFTER it has defined all of these at L83-128, so by the time Python resolves the names below the parent is partially
+# loaded and the bindings are already in place -- single source of truth, no duplication drift. Numba reads these as module globals at @njit-decoration time
+# (which happens BELOW this import block), so the bindings are visible in time for kernel compilation.
 from ._numerical_constants import (
     NUMBA_NJIT_PARAMS,
     LARGE_CONST,
@@ -35,6 +28,7 @@ from ._numerical_constants import (
 
 import numba
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._numerical_numba_steps import (
     _finish_power_means,
@@ -190,8 +184,7 @@ def _finish_aggregate_means(  # pragma: no cover
     """Turn the accumulated sums into the (weighted) arithmetic and exotic means; returns the ten means in the order the caller unpacks them."""
     arithmetic_mean = arithmetic_mean / size
     if weights is not None:
-        # Zero-sum weights vector (all-zero weight column or
-        # entirely filtered-out fold) divides by 0 in the njit kernel and aborts.
+        # Zero-sum weights vector (all-zero weight column or entirely filtered-out fold) divides by 0 in the njit kernel and aborts.
         if sum_weights == 0.0:
             weighted_arithmetic_mean = np.nan
         else:
@@ -223,11 +216,9 @@ def _finish_aggregate_means(  # pragma: no cover
     )
 
 
-# cache=False overrides NUMBA_NJIT_PARAMS for this kernel only: numba's AOT
-# cache for functions with many bool kwargs corrupts on Windows (Python 3.11
+# cache=False overrides NUMBA_NJIT_PARAMS for this kernel only: numba's AOT cache for functions with many bool kwargs corrupts on Windows (Python 3.11
 # + numba 0.59) -- a fresh process that calls this with all kwargs explicit
-# loads a stale .nbc compilation and segfaults with an access violation.
-# Other kernels in this module are unaffected by the bug and keep cache=True.
+# loads a stale .nbc compilation and segfaults with an access violation. Other kernels in this module are unaffected by the bug and keep cache=True.
 @numba.njit(**{**NUMBA_NJIT_PARAMS, "cache": False})
 def compute_numerical_aggregates_numba(
     arr: np.ndarray,
@@ -241,36 +232,24 @@ def compute_numerical_aggregates_numba(
     return_exotic_means: bool = True,
     return_unsorted_stats: bool = True,
 ) -> list:  # pragma: no cover
-    """Compute statistical aggregates over 1d array of float32 values.
-    E mid2(abs(x-mid1(X))) where mid1, mid2=averages of any kind
-    E Функции ошибок иногда и классные признаки...
-    V What happens first: min or max? Add relative percentage of min/max indices
-    V Add absolute values of min/max indices?
-    V Добавить количество пересечений средних и медианного значений, линии slope? (trend reversions)
+    """Compute statistical aggregates over 1d array of float32 values. E mid2(abs(x-mid1(X))) where mid1, mid2=averages of any kind E Функции ошибок иногда и классные
+    признаки... V What happens first: min or max? Add relative percentage of min/max indices V Add absolute values of min/max indices? V Добавить количество
+    пересечений средних и медианного значений, линии slope? (trend reversions)
         Хотя это можно в т.ч. получить, вызвав стату над нормированным или детрендированным рядом (x-X_avg) или (x-(slope*x+x[0]))
-    V убрать гэпы. это статистика второго порядка и должна считаться отдельно. причем можно считать от разностей или от отношений.
-    V взвешенные статы считать отдельным вызовом ( и не только среднеарифметические, а ВСЕ).
-    Добавить
-        V среднее кубическое,
-        V entropy
-        V hurst
-        V R2
-        E? среднее винзоризированное (https://ru.wikipedia.org/wiki/%D0%92%D0%B8%D0%BD%D0%B7%D0%BE%D1%80%D0%B8%D0%B7%D0%BE%D0%B2%D0%B0%D0%BD%D0%BD%D0%BE%D0%B5_%D1%81%D1%80%D0%B5%D0%B4%D0%BD%D0%B5%D0%B5).
-        E? усечённое,
-        E? tukey mean
-        V fit variable to a number of known distributions!! their params become new features
-        V drawdowns, negative drawdowns (for shorts), dd duration (%)
-        V Number of MAX/MIN refreshers during period
-        V numpeaks
+    V убрать гэпы. это статистика второго порядка и должна считаться отдельно. причем можно считать от разностей или от отношений. V взвешенные статы считать
+    отдельным вызовом ( и не только среднеарифметические, а ВСЕ). Добавить
+        V среднее кубическое, V entropy V hurst V R2 E? среднее винзоризированное
+        (https://ru.wikipedia.org/wiki/%D0%92%D0%B8%D0%BD%D0%B7%D0%BE%D1%80%D0%B8%D0%B7%D0%BE%D0%B2%D0%B0%D0%BD%D0%BD%D0%BE%D0%B5_%D1%81%D1%80%D0%B5%D0%B4%D0%BD%D0%B5%D0%B5).
+        E? усечённое, E? tukey mean V fit variable to a number of known distributions!! their params become new features V drawdowns, negative drawdowns (for shorts),
+        dd duration (%) V Number of MAX/MIN refreshers during period V numpeaks
     """
 
     size = len(arr)
-    # Empty input would IndexError on arr[0] / arr[-1]; callers usually guard upstream (compute_numaggs short-circuits at len<=1) but the kernel is exported in __all__ so accept the corner.
-    # A hardcoded [0.0] here broke the documented fixed-width output contract get_basic_feature_names()
-    # relies on for column-name alignment: the returned vector's length must depend only on which
-    # return_* flags are set, not on whether arr happened to be empty. Recurse on a single degenerate
-    # zero element instead (size=1, so this branch cannot recurse again) -- it flows through the exact
-    # same flag-driven branches as any real call, producing a correctly-sized (if meaningless) result.
+    # Empty input would IndexError on arr[0] / arr[-1]; callers usually guard upstream (compute_numaggs short-circuits at len<=1) but the kernel is exported in
+    # __all__ so accept the corner. A hardcoded [0.0] here broke the documented fixed-width output contract get_basic_feature_names() relies on for column-name
+    # alignment: the returned vector's length must depend only on which return_* flags are set, not on whether arr happened to be empty. Recurse on a single
+    # degenerate zero element instead (size=1, so this branch cannot recurse again) -- it flows through the exact same flag-driven branches as any real call,
+    # producing a correctly-sized (if meaningless) result.
     if size == 0:
         # `cast()` is NOT numba-nopython-compatible (this function body is @njit-compiled) --
         # `# type: ignore` is a comment, invisible to numba's AST pass, so it is the only mypy
@@ -355,10 +334,8 @@ def compute_numerical_aggregates_numba(
 def _make_compute_moments_slope_mi(use_kahan: bool, use_fastmath: bool):
     """Factory producing an njit-compiled moments/slope/MI kernel.
 
-    Single source of truth for both compensated and fast variants. ``KAHAN`` is a closure-
-    captured Python bool: numba treats it as a compile-time constant and DCE's the unused
-    branch in each ``if KAHAN: ... else: ...`` block, so the generated code for each variant is
-    the same as if it had been hand-written separately.
+    Single source of truth for both compensated and fast variants. ``KAHAN`` is a closure-captured Python bool: numba treats it as a compile-time constant and DCE's
+    the unused branch in each ``if KAHAN: ... else: ...`` block, so the generated code for each variant is the same as if it had been hand-written separately.
     """
     KAHAN = use_kahan
     njit_kwargs = dict(NUMBA_NJIT_PARAMS)
@@ -460,8 +437,7 @@ def _make_compute_moments_slope_mi(use_kahan: bool, use_fastmath: bool):
                 kurt, kurt_c = _kahan_add(KAHAN, kurt, kurt_c, _inc)
 
                 if weights is not None:
-                    # Was `weighted_skew +=` here in the original buggy version: double-
-                    # accumulating skew while weighted_kurt stayed 0 -> constant -3.0 feature.
+                    # Was `weighted_skew +=` here in the original buggy version: double-accumulating skew while weighted_kurt stayed 0 -> constant -3.0 feature.
                     _inc = w_summand * w_d * next_weight
                     weighted_kurt, weighted_kurt_c = _kahan_add(KAHAN, weighted_kurt, weighted_kurt_c, _inc)
 
@@ -511,10 +487,8 @@ def compute_moments_slope_mi(
     Parameters
     ----------
     compensated
-        ``False`` (default) prefers the fastmath+no-Kahan kernel and falls back to the Kahan
-        kernel when ``arr`` (or ``weights``) contains any NaN/inf. ~1.4x speedup on well-
-        conditioned float64 N>=50k. Switch to ``True`` to force Kahan for float32 with large N
-        or known ill-conditioned data (uncentered prices, extreme outliers).
+        ``False`` (default) prefers the fastmath+no-Kahan kernel and falls back to the Kahan kernel when ``arr`` (or ``weights``) contains any NaN/inf. ~1.4x speedup on
+        well-conditioned float64 N>=50k. Switch to ``True`` to force Kahan for float32 with large N or known ill-conditioned data (uncentered prices, extreme outliers).
 
     Returns ``(stats_list, lintrend_data_diffs)`` - see kernel source for the per-element layout.
     """
@@ -532,7 +506,7 @@ def compute_moments_slope_mi(
             ),
         )
     # NaN-gate: see compute_simple_stats_numba for rationale.
-    if not np.isfinite(arr).all() or (weights is not None and not np.isfinite(weights).all()):
+    if not all_finite(arr) or (weights is not None and not all_finite(weights)):
         return cast(
             tuple,
             _compute_moments_slope_mi_compensated(

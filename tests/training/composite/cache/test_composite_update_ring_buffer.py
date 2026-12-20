@@ -1,21 +1,16 @@
 """Regression + biz_value tests for the preallocated ring buffer backing ``CompositeTargetEstimator.update``.
 
-The streaming-refit rolling window used to be a ``collections.deque`` of boxed
-Python floats: every ``update`` did ``deque.extend(arr.tolist())`` (boxing) then
-``np.asarray(deque)`` (unboxing the whole window) -- O(buffer_n) Python work per
-call even when the cheap drift z-check short-circuits. It is now a fixed-capacity
-float64 ring buffer (``_RingBuffer``): a single preallocated store + head index +
-count, so an append copies only the new rows and the drift check reads a
-contiguous FIFO view materialised into a reused scratch array.
+The streaming-refit rolling window used to be a ``collections.deque`` of boxed Python floats: every ``update`` did ``deque.extend(arr.tolist())`` (boxing) then
+``np.asarray(deque)`` (unboxing the whole window) -- O(buffer_n) Python work per call even when the cheap drift z-check short-circuits. It is now a
+fixed-capacity float64 ring buffer (``_RingBuffer``): a single preallocated store + head index + count, so an append copies only the new rows and the drift
+check reads a contiguous FIFO view materialised into a reused scratch array.
 
 These tests pin BOTH halves of the contract:
 
-* Correctness vs the OLD ``deque(maxlen=...)`` semantics -- identical FIFO order,
-  identical eviction, identical over-long-batch trailing-keep -- across random
+* Correctness vs the OLD ``deque(maxlen=...)`` semantics -- identical FIFO order, identical eviction, identical over-long-batch trailing-keep -- across random
   append sequences (a regression on the ring math fails here).
-* The perf-shaped invariant -- the storage / view arrays are REUSED across
-  ``update`` calls (same object identity, never rebuilt) and the windowed
-  contents the drift check sees stay correct.
+* The perf-shaped invariant -- the storage / view arrays are REUSED across ``update`` calls (same object identity, never rebuilt) and the windowed contents the
+  drift check sees stay correct.
 """
 
 from __future__ import annotations
@@ -36,8 +31,7 @@ from mlframe.training.composite.estimator._update import _RingBuffer
 def _deque_reference(capacity: int, batches: list[np.ndarray]) -> list[float]:
     """Replays the OLD deque(maxlen) path and returns the FIFO-ordered window.
 
-    Mirrors the pre-fix code exactly: ``extend(arr.tolist())`` then read the
-    deque left-to-right (oldest first), which is what ``np.asarray(deque)`` did.
+    Mirrors the pre-fix code exactly: ``extend(arr.tolist())`` then read the deque left-to-right (oldest first), which is what ``np.asarray(deque)`` did.
     """
     dq: deque = deque(maxlen=capacity)
     for arr in batches:
@@ -114,9 +108,8 @@ class TestRingBufferMatchesDeque:
 class _StubEstimator:
     """Minimal stand-in exposing exactly what ``_update.update`` touches.
 
-    Avoids fitting LightGBM: we drive the buffer machinery directly and use a
-    huge ``min_buffer_n`` so the drift helper short-circuits (the exact path the
-    old code still paid O(buffer_n) boxing for).
+    Avoids fitting LightGBM: we drive the buffer machinery directly and use a huge ``min_buffer_n`` so the drift helper short-circuits (the exact path the old code
+    still paid O(buffer_n) boxing for).
     """
 
     transform_name = "linear_residual"
@@ -132,12 +125,10 @@ class _StubEstimator:
 class TestBizValueArrayReuse:
     """Groups tests covering biz value array reuse."""
     def test_storage_and_view_arrays_reused_across_updates(self) -> None:
-        """The preallocated store / view ndarrays must be the SAME objects every
-        call -- the whole point of the ring buffer is that nothing is rebuilt.
+        """The preallocated store / view ndarrays must be the SAME objects every call -- the whole point of the ring buffer is that nothing is rebuilt.
 
-        On the old deque path there was no persistent ndarray at all (a fresh
-        ``np.asarray(deque)`` was allocated per call), so this invariant is the
-        behavioural signature of the fix.
+        On the old deque path there was no persistent ndarray at all (a fresh ``np.asarray(deque)`` was allocated per call), so this invariant is the behavioural
+        signature of the fix.
         """
         est = _StubEstimator(buffer_n=10_000, min_buffer_n=10**9)
         rng = np.random.default_rng(7)
@@ -164,8 +155,7 @@ class TestBizValueArrayReuse:
     def test_windowed_contents_correct_after_eviction(self) -> None:
         """Functional check that the reused arrays still hold the right FIFO window.
 
-        Stream 30 batches of 50 rows (1500 > capacity 1000); the live window must
-        be the trailing 1000 rows in arrival order -- verified against a deque.
+        Stream 30 batches of 50 rows (1500 > capacity 1000); the live window must be the trailing 1000 rows in arrival order -- verified against a deque.
         """
         cap = 1_000
         est = _StubEstimator(buffer_n=cap, min_buffer_n=10**9)

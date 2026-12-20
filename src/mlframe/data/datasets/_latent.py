@@ -1,22 +1,19 @@
 """Latent factors and the observed columns that reflect them: multicollinearity with a known cause.
 
-Correlated columns can be produced two ways, and the difference decides what a benchmark on them measures.
-Drawing from a multivariate normal with a chosen covariance gives correlation with no structure behind it.
-Drawing a latent factor and emitting reflections of it gives correlation WITH a cause, which is what makes
-the interesting questions expressible: whether an arm collapses a redundant cluster, whether the collapse
-costs anything, and whether the latent or its proxies belong in the answer key.
+Correlated columns can be produced two ways, and the difference decides what a benchmark on them measures. Drawing from a multivariate normal with a chosen
+covariance gives correlation with no structure behind it. Drawing a latent factor and emitting reflections of it gives correlation WITH a cause, which is what
+makes the interesting questions expressible: whether an arm collapses a redundant cluster, whether the collapse costs anything, and whether the latent or its
+proxies belong in the answer key.
 
-``distinct_sd`` is the reason this module is not just a covariance draw. With ``distinct_sd = 0`` the
-reflections are noisy copies and averaging them is lossless -- collapsing the cluster is correct. With
-``distinct_sd > 0`` each reflection carries private information, and the target is driven by an UNEQUALLY
-weighted combination of those private parts, so the cluster mean no longer contains what drives the target
-and a redundancy-collapsing selector destroys signal it cannot recover.
+``distinct_sd`` is the reason this module is not just a covariance draw. With ``distinct_sd = 0`` the reflections are noisy copies and averaging them is
+lossless -- collapsing the cluster is correct. With ``distinct_sd > 0`` each reflection carries private information, and the target is driven by an UNEQUALLY
+weighted combination of those private parts, so the cluster mean no longer contains what drives the target and a redundancy-collapsing selector destroys signal
+it cannot recover.
 
-The unequal weighting is the load-bearing detail and it was learned the hard way. An earlier version of this
-scenario summed the private deltas with equal weights, which preserves exactly the combination the mean
-carries -- so aggregation cost nothing measurable (0.0001 AUC) while the scenario's own docstring claimed it
-was destructive. Weights must not be a permutation-invariant function of the members, or the mean is a
-sufficient statistic for the part that matters and the scenario proves nothing.
+The unequal weighting is the load-bearing detail and it was learned the hard way. An earlier version of this scenario summed the private deltas with equal
+weights, which preserves exactly the combination the mean carries -- so aggregation cost nothing measurable (0.0001 AUC) while the scenario's own docstring
+claimed it was destructive. Weights must not be a permutation-invariant function of the members, or the mean is a sufficient statistic for the part that matters
+and the scenario proves nothing.
 """
 
 from __future__ import annotations
@@ -57,9 +54,8 @@ class LatentRealization:
     def redundancy_group(self) -> RedundancyGroup:
         """Return the redundancy record for this latent's reflections.
 
-        The group is EXACT only when no reflection carries a private part: with private parts the members
-        are not interchangeable, and declaring them so would tell a scoring layer that collapsing them is
-        free when the scenario exists to prove it is not.
+        The group is EXACT only when no reflection carries a private part: with private parts the members are not interchangeable, and declaring them so would tell a
+        scoring layer that collapsing them is free when the scenario exists to prove it is not.
         """
         exact = not self.deltas
         return RedundancyGroup(
@@ -73,9 +69,8 @@ class LatentRealization:
 def delta_weights(count: int) -> Tuple[float, ...]:
     """Return weights for the private parts that no permutation-invariant summary can reproduce.
 
-    Alternating signs with geometrically decaying magnitudes. Any equally weighted scheme -- the obvious
-    one -- makes the cluster MEAN a sufficient statistic for the driving combination, so averaging the
-    cluster preserves the signal and the scenario silently stops testing what it claims to test.
+    Alternating signs with geometrically decaying magnitudes. Any equally weighted scheme -- the obvious one -- makes the cluster MEAN a sufficient statistic for
+    the driving combination, so averaging the cluster preserves the signal and the scenario silently stops testing what it claims to test.
     """
     return tuple(float(((-1.0) ** i) * (1.0 / (1.6**i))) for i in range(count))
 
@@ -89,9 +84,8 @@ def realize_latent(
 ) -> LatentRealization:
     """Draw one latent factor and the observed reflections it generates.
 
-    Each reflection is ``loading * z + distinct_sd * delta + noise_sd * e``. The private ``delta`` is drawn
-    per reflection and kept, because the target's link consumes it directly -- that is what makes the
-    reflections jointly necessary rather than interchangeable.
+    Each reflection is ``loading * z + distinct_sd * delta + noise_sd * e``. The private ``delta`` is drawn per reflection and kept, because the target's link
+    consumes it directly -- that is what makes the reflections jointly necessary rather than interchangeable.
 
     Args:
         latent: The latent's declaration.
@@ -119,10 +113,9 @@ def realize_latent(
     else:
         # Any other name used to fall through to a Student-t(4) draw, so a misspelt family silently changed the bed; refuse it instead.
         raise ValueError(f"latent {latent.name!r}: unknown family {latent.family!r}; supported: normal, t, ar1, random_walk")
-    # Explicit emptiness rather than `or`: the spec validator already refuses a partially specified
-    # loading vector, so an empty tuple means "unspecified" and any other length is exactly the
-    # reflection count. A truthiness fallback would read the same today and silently swallow a
-    # legitimately falsy vector the moment one becomes expressible.
+    # Explicit emptiness rather than `or`: the spec validator already refuses a partially specified loading vector, so an empty tuple means "unspecified" and any
+    # other length is exactly the reflection count. A truthiness fallback would read the same today and silently swallow a legitimately falsy vector the moment one
+    # becomes expressible.
     loadings = tuple(1.0 for _ in latent.reflections) if len(latent.loadings) == 0 else latent.loadings
 
     reflections: Dict[str, np.ndarray] = {}

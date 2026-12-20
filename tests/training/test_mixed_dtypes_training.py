@@ -1,6 +1,5 @@
 """
-Integration test: train CatBoost on a synthetic Polars DataFrame with mixed dtypes
-matching a real production dataset shape.
+Integration test: train CatBoost on a synthetic Polars DataFrame with mixed dtypes matching a real production dataset shape.
 
 Real dataset dtypes:
   Boolean(10), Categorical(68), Datetime(1), Float32(38), Float64(416),
@@ -95,8 +94,7 @@ class TestMixedDtypesTraining:
         """
         Equivalent of the user's old calling code, translated to the new API.
 
-        Old API used: config_params_override, control_params_override
-        New API uses: hyperparams_config, behavior_config (Pydantic or dict)
+        Old API used: config_params_override, control_params_override New API uses: hyperparams_config, behavior_config (Pydantic or dict)
         """
         ft_extractor = SimpleFeaturesAndTargetsExtractor(
             classification_targets=["cl_act_total_hired"],
@@ -118,12 +116,10 @@ class TestMixedDtypesTraining:
             split_config=TrainingSplitConfig(shuffle_val=False, shuffle_test=False, test_size=0.1, val_size=0.1, wholeday_splitting=False),
             hyperparams_config=ModelHyperparamsConfig(iterations=20, early_stopping_rounds=5),
             behavior_config=TrainingBehaviorConfig(prefer_calibrated_classifiers=False),
-            # This test asserts only structural pipeline output (mlframe_models/metadata shape) -- no chart or
-            # diagnostic CONTENT is ever read. Every diagnostic below independently costs real wall time on this
-            # 549-column synthetic frame (each renders 1+ charts via render_and_save, whose cost scales with
-            # chart count, not row count) with zero effect on what's asserted -- profiled 2026-08-16, disabling
-            # them cut this test 975s -> 526s (cProfile, in-process) alongside the compute_pdp batching fix in
-            # pdp_ice.py. show_perf_chart/show_fi/pdp_ice stay ON: they still exercise the mixed-dtype FI + PDP
+            # This test asserts only structural pipeline output (mlframe_models/metadata shape) -- no chart or diagnostic CONTENT is ever read. Every diagnostic below
+            # independently costs real wall time on this 549-column synthetic frame (each renders 1+ charts via render_and_save, whose cost scales with chart count, not row
+            # count) with zero effect on what's asserted -- profiled 2026-08-16, disabling them cut this test 975s -> 526s (cProfile, in-process) alongside the compute_pdp
+            # batching fix in pdp_ice.py. show_perf_chart/show_fi/pdp_ice stay ON: they still exercise the mixed-dtype FI + PDP
             # + chart path, matching this test's stated intent of mirroring the user's real calling code.
             reporting_config=ReportingConfig(
                 show_perf_chart=True,

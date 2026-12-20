@@ -1,10 +1,8 @@
-"""X_CICD_DEPENDENCIES-2 (2026-08-05 audit): pyproject.toml's dev extra pinned ``ruff==0.16.0`` with a
-comment claiming it matched .pre-commit-config.yaml's ``ruff-pre-commit`` rev, but all three
-ruff-pre-commit hooks there were pinned to v0.15.22 -- the exact stale-pin-drift class the prior audit's
-F1 finding already fixed once (see ``test_f1_no_stale_ruff_pin_remains`` in
-``test_x_cicd_dependencies_fixes.py``), now recurred with a different version pair. Meta-test: extract
-every ruff version pin from pyproject.toml and .pre-commit-config.yaml and assert they all agree, so a
-future silent drift between any of these pins fails CI instead of only surfacing at diff-review time.
+"""X_CICD_DEPENDENCIES-2 (2026-08-05 audit): pyproject.toml's dev extra pinned ``ruff==0.16.0`` with a comment claiming it matched .pre-commit-config.yaml's
+``ruff-pre-commit`` rev, but all three ruff-pre-commit hooks there were pinned to v0.15.22 -- the exact stale-pin-drift class the prior audit's F1 finding
+already fixed once (see ``test_f1_no_stale_ruff_pin_remains`` in ``test_x_cicd_dependencies_fixes.py``), now recurred with a different version pair. Meta-test:
+extract every ruff version pin from pyproject.toml and .pre-commit-config.yaml and assert they all agree, so a future silent drift between any of these pins
+fails CI instead of only surfacing at diff-review time.
 """
 
 from __future__ import annotations
@@ -26,8 +24,7 @@ def _read(rel_path: str) -> str:
 
 
 def test_ruff_version_pins_agree_across_pyproject_and_precommit():
-    """Every ruff==X.Y.Z pin in pyproject.toml and every ruff-pre-commit rev in .pre-commit-config.yaml
-    must reference the exact same version."""
+    """Every ruff==X.Y.Z pin in pyproject.toml and every ruff-pre-commit rev in .pre-commit-config.yaml must reference the exact same version."""
     pyproject_text = _read("pyproject.toml")
     precommit_text = _read(".pre-commit-config.yaml")
 
@@ -49,12 +46,10 @@ def test_ruff_version_pins_agree_across_pyproject_and_precommit():
 def test_installed_tool_versions_match_their_exact_pins():
     """Every tool the dev extra pins exactly must be that version in the interpreter running the hooks.
 
-    The blocking pre-commit hooks override the upstream ruff hook with ``language: system`` +
-    ``entry: python -m ruff``, so pre-commit never builds the pinned isolated environment -- it runs the
-    ambient interpreter's ruff, and the ``rev:`` guarantees nothing about what actually executed. The
-    2026-09-08 review measured that gap live: every config said 0.16.1 while the installed ruff was
-    0.15.22, which is exactly the "passes locally, fails in CI" failure the pin exists to prevent. The
-    test above compares text to text; this one compares text to the binary that produces the verdicts.
+    The blocking pre-commit hooks override the upstream ruff hook with ``language: system`` + ``entry: python -m ruff``, so pre-commit never builds the pinned
+    isolated environment -- it runs the ambient interpreter's ruff, and the ``rev:`` guarantees nothing about what actually executed. The 2026-09-08 review measured
+    that gap live: every config said 0.16.1 while the installed ruff was 0.15.22, which is exactly the "passes locally, fails in CI" failure the pin exists to
+    prevent. The test above compares text to text; this one compares text to the binary that produces the verdicts.
     """
     import importlib.metadata as md
 

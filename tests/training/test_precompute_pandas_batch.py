@@ -28,14 +28,12 @@ def _make_cat_frame(n: int = 1000, n_cols: int = 5, seed: int = 0):
 
 
 def test_S06_categorical_dtype_uses_dtype_categories_not_unique_scan():
-    """``.unique()`` MUST NOT be invoked on ``pd.CategoricalDtype`` columns; the dtype-declared
-    categories are the same domain in O(1)."""
+    """``.unique()`` MUST NOT be invoked on ``pd.CategoricalDtype`` columns; the dtype-declared categories are the same domain in O(1)."""
     df = _make_cat_frame(n=2000, n_cols=4)
     cat_cols = [c for c in df.columns if c.startswith("cc_")]
 
-    # Patch Series.unique so we can count invocations. We cannot patch pd.unique directly because
-    # pandas internals call into a different code path; patching the Series method captures the
-    # caller-facing surface that the loop hits.
+    # Patch Series.unique so we can count invocations. We cannot patch pd.unique directly because pandas internals call into a different code path; patching the
+    # Series method captures the caller-facing surface that the loop hits.
     call_log: list[str] = []
     orig_unique = pd.Series.unique
 
@@ -53,9 +51,8 @@ def test_S06_categorical_dtype_uses_dtype_categories_not_unique_scan():
     for c in cat_cols:
         assert c in res["cat_vals"], f"{c} missing from cat_vals"
 
-    # No .unique() call on any pd.CategoricalDtype column. (sc_0 is object dtype; would only show
-    # up here if get_categorical_columns include_string=False still picked it -- it doesn't, so
-    # call_log should be empty entirely for this fixture.)
+    # No .unique() call on any pd.CategoricalDtype column. (sc_0 is object dtype; would only show up here if get_categorical_columns include_string=False still picked
+    # it -- it doesn't, so call_log should be empty entirely for this fixture.)
     cat_calls = [c for c in call_log if c in cat_cols]
     assert cat_calls == [], f".unique() was called on Categorical-dtype columns {cat_calls}; the fast path must read .dtype.categories instead."
 

@@ -25,9 +25,8 @@ logger = logging.getLogger("mlframe.training.lgb_shim")
 def _without_stale_init_score(dtrain: Any, source: str, init_score: Any) -> "tuple[Any, str]":
     """The cached train Dataset and its source, or ``(None, "miss")`` when this fit has no init_score but it carries one.
 
-    LightGBM cannot clear an init_score (set_init_score(None) keeps the old array), and explicit zeros are not "no
-    init_score": they switch off boost_from_average, so the same fit trained a different booster on a cache hit than
-    on a miss.
+    LightGBM cannot clear an init_score (set_init_score(None) keeps the old array), and explicit zeros are not "no init_score": they switch off boost_from_average,
+    so the same fit trained a different booster on a cache hit than on a miss.
     """
     if dtrain is not None and init_score is None and dtrain.get_init_score() is not None:
         return None, "miss"
@@ -36,14 +35,9 @@ def _without_stale_init_score(dtrain: Any, source: str, init_score: Any) -> "tup
 
 def _reuse_cached_train_dataset(est: Any, dtrain: Any, train_key: Any, train_source: str, y_for_fit: Any, sample_weight: Any, init_score: Any) -> None:
     """Re-apply label / weight / init_score on a cached train Dataset and promote it to the instance cache."""
-    # Validate that label cardinality matches the cached Dataset
-    # before any set_label/set_weight: cache hit on ``X`` does NOT
-    # guarantee ``y`` has the same length (caller can pass a
-    # filtered y while keeping the cached frame). Without this
-    # guard, LightGBM accepts the mismatched label silently and
-    # downstream set_weight(ones(num_data)) crashes - or worse,
-    # produces aligned-by-position garbage when sample_weight is
-    # supplied at the wrong length.
+    # Validate that label cardinality matches the cached Dataset before any set_label/set_weight: cache hit on ``X`` does NOT guarantee ``y`` has the same length
+    # (caller can pass a filtered y while keeping the cached frame). Without this guard, LightGBM accepts the mismatched label silently and downstream
+    # set_weight(ones(num_data)) crashes - or worse, produces aligned-by-position garbage when sample_weight is supplied at the wrong length.
     _y_arr = np.asarray(y_for_fit)
     if _y_arr.shape[0] != dtrain.num_data():
         raise ValueError(
@@ -59,25 +53,16 @@ def _reuse_cached_train_dataset(est: Any, dtrain: Any, train_key: Any, train_sou
             raise ValueError(f"lgb_shim: sample_weight length " f"{_w_arr.shape[0]} != Dataset.num_data() " f"{dtrain.num_data()}")
         dtrain.set_weight(_w_arr)
     else:
-        # When sample_weight was set previously and now None is
-        # passed, "uniform weights" is the desired semantic. Uses
-        # _reset_weight_to_uniform (set_field, not set_weight) --
-        # plain set_weight(ones) silently NO-OPS when a real prior
-        # weight is already set at the C++ side (see that helper's
-        # docstring), which would otherwise leave the stale weight
-        # in place despite the caller asking for uniform.
+        # When sample_weight was set previously and now None is passed, "uniform weights" is the desired semantic. Uses _reset_weight_to_uniform (set_field, not
+        # set_weight) -- plain set_weight(ones) silently NO-OPS when a real prior weight is already set at the C++ side (see that helper's docstring), which would
+        # otherwise leave the stale weight in place despite the caller asking for uniform.
         _reset_weight_to_uniform(dtrain)
-    # set_label/set_weight were re-applied above on a cache hit, but set_init_score was
-    # not -- a subsequent .fit(X, y, init_score=new_value) call reusing this cached
-    # Dataset silently trained against the STALE (or entirely absent) init_score baked in
-    # from whichever earlier .fit() call first built it, instead of the new one. Always
-    # re-apply on every cache hit, same as label/weight: an explicit new init_score
-    # overwrites. A fit without one reaches here only when the cached Dataset has none
-    # either (see the rebuild above), so there is nothing to clear.
-    # Multiclass boosters need init_score flattened to num_data() * num_class rows (LightGBM's
-    # C++ side raises "Number of class for initial score error" for anything shorter) -- a
-    # binary/regression booster's init_score is exactly num_data() long. _n_classes is set by
-    # _pre_fit_bookkeeping above (classifier only; absent/<=2 means not multiclass).
+    # set_label/set_weight were re-applied above on a cache hit, but set_init_score was not -- a subsequent .fit(X, y, init_score=new_value) call reusing this cached
+    # Dataset silently trained against the STALE (or entirely absent) init_score baked in from whichever earlier .fit() call first built it, instead of the new one.
+    # Always re-apply on every cache hit, same as label/weight: an explicit new init_score overwrites. A fit without one reaches here only when the cached Dataset has
+    # none either (see the rebuild above), so there is nothing to clear. Multiclass boosters need init_score flattened to num_data() * num_class rows (LightGBM's C++
+    # side raises "Number of class for initial score error" for anything shorter) -- a binary/regression booster's init_score is exactly num_data() long. _n_classes
+    # is set by _pre_fit_bookkeeping above (classifier only; absent/<=2 means not multiclass).
     _ncls_for_init = getattr(est, "_n_classes", None)
     _expected_init_len = dtrain.num_data() * _ncls_for_init if _ncls_for_init is not None and _ncls_for_init > 2 else dtrain.num_data()
     if init_score is not None:
@@ -141,19 +126,15 @@ def _build_train_callbacks(callbacks: Any, valid_sets: list[Any], evals_result: 
     train_callbacks: list[Any] = list(callbacks) if callbacks else []
     if valid_sets:
         train_callbacks.append(lgb.record_evaluation(evals_result))
-        # Default-on monotonic strict-decline overfitting stop, COMPLEMENTARY to native
-        # early_stopping_rounds: stop once the first val set's metric strictly worsens for
-        # ``monotonic_decline_patience`` consecutive rounds since the best. Skipped when the
-        # caller already supplied one, or when disabled (None). The native best-iteration
-        # rollback (EarlyStopException) keeps the global-best booster.
+        # Default-on monotonic strict-decline overfitting stop, COMPLEMENTARY to native early_stopping_rounds: stop once the first val set's metric strictly worsens for
+        # ``monotonic_decline_patience`` consecutive rounds since the best. Skipped when the caller already supplied one, or when disabled (None). The native
+        # best-iteration rollback (EarlyStopException) keeps the global-best booster.
         from .callbacks.monotonic_decline import LGBMonotonicDeclineStop
 
         if monotonic_decline_patience is not None and not any(isinstance(cb, LGBMonotonicDeclineStop) for cb in train_callbacks):
             train_callbacks.append(LGBMonotonicDeclineStop(patience=monotonic_decline_patience))
-        # Kept for the post-fit stop-reason log below: the ONLY way to tell "the monotonic-decline
-        # detector stopped this fit" apart from "native early_stopping_round did" from the outside,
-        # since both roll the booster back to the same best_iteration and neither is otherwise
-        # distinguishable from iteration count alone.
+        # Kept for the post-fit stop-reason log below: the ONLY way to tell "the monotonic-decline detector stopped this fit" apart from "native early_stopping_round did"
+        # from the outside, since both roll the booster back to the same best_iteration and neither is otherwise distinguishable from iteration count alone.
         _mono_cb_ref = next((cb for cb in train_callbacks if isinstance(cb, LGBMonotonicDeclineStop)), None)
     else:
         _mono_cb_ref = None
@@ -191,11 +172,9 @@ def _attach_booster(
     est._evals_result = evals_result
     est._best_iteration = booster.best_iteration
     est._best_score = booster.best_score
-    # Which of the two independent stop mechanisms actually ended this fit -- the monotonic-decline
-    # detector already logs its own firing (above), so this only adds the case that had NO log line at
-    # all: LightGBM's native early_stopping_round (silent unless verbosity is turned up), and the
-    # trivial "ran to the full budget" case. Read from valid_sets so a train-only fit (no eval data,
-    # nothing CAN have stopped it early) stays silent instead of stating a reason for a fit that had
+    # Which of the two independent stop mechanisms actually ended this fit -- the monotonic-decline detector already logs its own firing (above), so this only adds
+    # the case that had NO log line at all: LightGBM's native early_stopping_round (silent unless verbosity is turned up), and the trivial "ran to the full budget"
+    # case. Read from valid_sets so a train-only fit (no eval data, nothing CAN have stopped it early) stays silent instead of stating a reason for a fit that had
     # neither ES mechanism wired at all.
     if valid_sets and booster.best_iteration and int(booster.best_iteration) < int(n_estimators) - 1:
         if mono_cb_ref is not None and getattr(mono_cb_ref, "fired", False):
@@ -208,13 +187,11 @@ def _attach_booster(
             )
     if iter_metrics_cb is not None:
         est.iteration_metrics_ = iter_metrics_cb.iteration_metrics_
-    # ``fitted_`` is the flag ``__sklearn_is_fitted__`` checks --
-    # without it predict raises NotFittedError even though _Booster
-    # is set. Mirror of LGBMModel.fit's final state-flip line.
+    # ``fitted_`` is the flag ``__sklearn_is_fitted__`` checks -- without it predict raises NotFittedError even though _Booster is set. Mirror of LGBMModel.fit's
+    # final state-flip line.
     est.fitted_ = True
 
-    # ``_class_weight`` is consumed by predict_proba (multiclass
-    # path) and by some sample weighting helpers; set it to a safe
-    # default if pre_fit_bookkeeping didn't already.
+    # ``_class_weight`` is consumed by predict_proba (multiclass path) and by some sample weighting helpers; set it to a safe default if pre_fit_bookkeeping didn't
+    # already.
     if not hasattr(est, "_class_weight"):
         est._class_weight = getattr(est, "class_weight", None)

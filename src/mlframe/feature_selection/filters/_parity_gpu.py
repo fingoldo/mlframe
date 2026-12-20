@@ -22,6 +22,7 @@ from pyutilz.performance.gpu_hw_launch import block_size_for
 from mlframe.utils.log_throttle import log_throttle
 
 from ._raw_module_cache import RawModuleCache
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +84,7 @@ extern "C" __global__ void parity_mi_grid(const {ACC}* __restrict__ V, const uns
 _MODULE = RawModuleCache(_SRC.replace("{ACC}", "double"))
 
 
+@oom_resilient
 def parity_mi_grids_gpu(columns: "list[np.ndarray]", y_codes: np.ndarray, n_classes: int, grids: "list[np.ndarray]", frame: Any = None, names: "list | None" = None) -> "list[np.ndarray] | None":
     """MI of ``floor(v / p) mod 2`` against ``y_codes`` for every period ``p`` of each column's grid, one array per column (or ``None`` when the device path does not apply: more than ``NC`` classes, no cupy, a device fault).
 
@@ -122,6 +124,7 @@ def parity_mi_grids_gpu(columns: "list[np.ndarray]", y_codes: np.ndarray, n_clas
             results.extend(list(cp.asnumpy(out)))
         return results
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "parity_gpu.scan_failed", logging.WARNING, "device parity scan failed (%r), using the host scan", exc)
         return None
 

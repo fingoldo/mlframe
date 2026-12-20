@@ -41,10 +41,8 @@ def _verify_sidecar(path: str) -> bool:
     return _safe_pickle_verify_sidecar(path)
 
 class _LazyModule:
-    """Transparent lazy proxy: imports the wrapped module on first attribute
-    access. Keeps matplotlib (~0.15s import) off the eager import path -- this
-    module is pulled in via ``estimators.__init__`` on any feature-selection
-    import, yet matplotlib is only needed by its plotting helpers.
+    """Transparent lazy proxy: imports the wrapped module on first attribute access. Keeps matplotlib (~0.15s import) off the eager import path -- this module is
+    pulled in via ``estimators.__init__`` on any feature-selection import, yet matplotlib is only needed by its plotting helpers.
     """
 
     def __init__(self, name: str):
@@ -81,9 +79,7 @@ def get_fqn(params_pipe: dict, sep: str = ":", hide_keys: tuple = ("models", "wr
 
 
 def agg_pipeline_metric(cv_results: dict, metric: str = "root_mean_squared_error", func: Callable[..., Any] = np.nanmean) -> float:
-    """Average some pipeline & dataset's over all estimators, to compare pipelines.
-    Allows to quickly find out what faetureset or pipeline is superior.
-    """
+    """Average some pipeline & dataset's over all estimators, to compare pipelines. Allows to quickly find out what faetureset or pipeline is superior."""
     res = []
 
     for key, metrics in cv_results["results"].items():
@@ -96,12 +92,10 @@ def agg_pipeline_metric(cv_results: dict, metric: str = "root_mean_squared_error
 def replay_cv_results(fname: str, trusted_root: Optional[str] = None) -> dict:
     """Visualize CV results from stored dump file.
 
-    ``fname`` must resolve inside ``trusted_root`` (path-traversal guard ahead of
-    ``joblib.load``), via the single shared implementation
-    (``mlframe.core.helpers.validate_trusted_path``) every ``joblib.load``/``dill.load`` call site in the
-    codebase uses. ``trusted_root`` is REQUIRED (no default): a prior default of ``fname``'s own
-    containing directory made the containment check a no-op (a path's own dirname trivially "contains"
-    it), silently defeating the guard for every caller that didn't pass ``trusted_root`` explicitly.
+    ``fname`` must resolve inside ``trusted_root`` (path-traversal guard ahead of ``joblib.load``), via the single shared implementation
+    (``mlframe.core.helpers.validate_trusted_path``) every ``joblib.load``/``dill.load`` call site in the codebase uses. ``trusted_root`` is REQUIRED (no default):
+    a prior default of ``fname``'s own containing directory made the containment check a no-op (a path's own dirname trivially "contains" it), silently defeating
+    the guard for every caller that didn't pass ``trusted_root`` explicitly.
     """
     from mlframe.core.helpers import validate_trusted_path as _validate_trusted_path
 
@@ -132,17 +126,14 @@ def optimize_pipeline_by_gridsearch(
     constants: Optional[dict] = None,
     output_dir: Optional[str] = None,
 ) -> dict:
-    """For a given dataset, checks all possible combinations of the pipeline blocks,
-    starting from the least comp. expensive: no FS, no HPT, no OD.
-    Saves results on each cycle, summarizes by desired params like estimator type (even over different CVs) etc.
+    """For a given dataset, checks all possible combinations of the pipeline blocks, starting from the least comp. expensive: no FS, no HPT, no OD. Saves results on
+    each cycle, summarizes by desired params like estimator type (even over different CVs) etc.
 
     params vary by detail level:
         it can be either remove_outliers=True/False,
             or actual contamination level of Isolation forest could be specified
 
-    Reminds of grid/random search, but on a pipeline level...
-    Make it dask-compatible (Coiled?) to run on cheap spot compute in future?
-    But let's be simple for now!
+    Reminds of grid/random search, but on a pipeline level... Make it dask-compatible (Coiled?) to run on cheap spot compute in future? But let's be simple for now!
 
     Has ability to specify constants. In that case, variable with name of constant will be omit from the search.
 
@@ -188,17 +179,15 @@ def optimize_pipeline_by_gridsearch(
         from mlframe.training.io import atomic_write_bytes
 
         atomic_write_bytes(_dump_path, lambda fh: joblib.dump(cv_results, fh, compress=9))
-        # replay_cv_results (below) fail-closed-refuses any dump lacking a .sha256 sidecar -- without this
-        # call the module's own documented round-trip was broken by default (every other joblib/pickle
-        # writer in the codebase pairs a dump with write_sidecar).
+        # replay_cv_results (below) fail-closed-refuses any dump lacking a .sha256 sidecar -- without this call the module's own documented round-trip was broken by
+        # default (every other joblib/pickle writer in the codebase pairs a dump with write_sidecar).
         write_sidecar(_dump_path)
 
         compare_cv_metrics(cv_results=cv_results[title][paramset_hash], extended=False)
     else:
-        # Fix ONE block per level. Recursing on every still-unassigned block instead reached each complete
-        # assignment once per ORDER in which its blocks were assigned: k! * m^k leaves for m^k distinct
-        # configurations, every duplicate producing the same paramset_hash and re-running the full CV. Four
-        # blocks meant 24x redundant cross-validation, and cv_func dominates this function's cost.
+        # Fix ONE block per level. Recursing on every still-unassigned block instead reached each complete assignment once per ORDER in which its blocks were assigned:
+        # k! * m^k leaves for m^k distinct configurations, every duplicate producing the same paramset_hash and re-running the full CV. Four blocks meant 24x redundant
+        # cross-validation, and cv_func dominates this function's cost.
         unassigned = [v for v in possible_pipeline_blocks if v not in constants]
         if not unassigned:
             # Every remaining block is pinned by a constant, so there is nothing left to vary: evaluate this
@@ -209,10 +198,9 @@ def optimize_pipeline_by_gridsearch(
         var = unassigned[0]
         unexplored_options = {k: v for k, v in possible_pipeline_blocks.items() if k != var}
         for opt in possible_pipeline_blocks[var]:
-            # cv_results and output_dir must be forwarded: each leaf used to build a fresh accumulator and dump
-            # it to the system temp dir, so the caller's dict came back empty, the caller's output_dir stayed
-            # empty, and every leaf overwrote the previous leaf's dump at the same title-derived path -- a
-            # multi-hour sweep left a single-configuration file behind.
+            # cv_results and output_dir must be forwarded: each leaf used to build a fresh accumulator and dump it to the system temp dir, so the caller's dict came back
+            # empty, the caller's output_dir stayed empty, and every leaf overwrote the previous leaf's dump at the same title-derived path -- a multi-hour sweep left a
+            # single-configuration file behind.
             optimize_pipeline_by_gridsearch(
                 X,
                 Y,
@@ -316,8 +304,7 @@ def visualize_prediction_vs_truth(
     if metrics is None:
         metrics = {}
     fig, axs = plt.subplots(1, len(samples), sharey=False, figsize=(20, 5))
-    # plt.subplots(1, n) returns a bare Axes (not an array) when n==1 -- np.atleast_1d normalizes both
-    # cases so axs[i] indexing below always works.
+    # plt.subplots(1, n) returns a bare Axes (not an array) when n==1 -- np.atleast_1d normalizes both cases so axs[i] indexing below always works.
     axs = np.atleast_1d(axs)
 
     title_line = title

@@ -1,9 +1,8 @@
 """``mlframe.__version__`` is reported consistently across every source of truth.
 
 Sources: ``mlframe.__version__`` (the package re-export) and ``mlframe.version.__version__`` (the constant),
-both read by import because the re-export only exists at runtime. ``pyproject.toml`` declares the version
-``dynamic`` (read from ``mlframe.version``), so it states nothing to compare and is not asked for.
-`py_ci_shared.version_consistency` compares the rest and refuses a comparison of fewer than two, which would
+both read by import because the re-export only exists at runtime. ``pyproject.toml`` declares the version ``dynamic`` (read from ``mlframe.version``), so it
+states nothing to compare and is not asked for. `py_ci_shared.version_consistency` compares the rest and refuses a comparison of fewer than two, which would
 always agree with itself.
 """
 

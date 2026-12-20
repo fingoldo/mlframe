@@ -1,9 +1,8 @@
 """
 AutoML model training for mlframe.
 
-Separate module for AutoGluon and LightAutoML (LAMA) training.
-These models require the target to be in the dataframe, so they work differently
-from the regular mlframe pipeline.
+Separate module for AutoGluon and LightAutoML (LAMA) training. These models require the target to be in the dataframe, so they work differently from the regular
+mlframe pipeline.
 """
 
 from __future__ import annotations
@@ -45,13 +44,10 @@ LOG_SEPARATOR = "=" * 80
 def _lama_data_to_probs(data: np.ndarray) -> np.ndarray:
     """Convert LAMA's raw ``predict(...).data`` array to a ``(N, K)`` probability matrix.
 
-    LAMA's native output shape depends on the ``Task``: a single-column array for binary
-    classification (raw P(y=1)), or a genuine (N, K) multi-column array for a real multiclass
-    Task (K>2, one column per class). Only the single-column case needs the ``[1-p, p]``
-    binary-pair fabrication; a K>2 array is already the real per-class probability matrix and
-    is returned as-is -- fabricating a fake binary pair from column 0 alone (the pre-fix
-    behaviour) would silently discard every other class and mis-score a genuine multiclass
-    Task as class-0-vs-rest binary."""
+    LAMA's native output shape depends on the ``Task``: a single-column array for binary classification (raw P(y=1)), or a genuine (N, K) multi-column array for a
+    real multiclass Task (K>2, one column per class). Only the single-column case needs the ``[1-p, p]`` binary-pair fabrication; a K>2 array is already the real
+    per-class probability matrix and is returned as-is -- fabricating a fake binary pair from column 0 alone (the pre-fix behaviour) would silently discard every
+    other class and mis-score a genuine multiclass Task as class-0-vs-rest binary."""
     if data.ndim > 1 and data.shape[-1] > 1:
         return np.asarray(data)
     pred_col = data[:, 0] if data.ndim > 1 else data
@@ -196,8 +192,7 @@ def train_lama_model(
     target_name : str, default="target"
         Name of the target column.
     init_params : dict, optional
-        Parameters for TabularAutoML initialization. If not provided,
-        defaults to binary classification task.
+        Parameters for TabularAutoML initialization. If not provided, defaults to binary classification task.
     fit_params : dict, optional
         Parameters for the fit_predict() method.
     verbose : int, default=1
@@ -221,9 +216,8 @@ def train_lama_model(
 
     Notes
     -----
-    This function assumes binary classification by default when init_params
-    is not provided. For regression or multiclass tasks, pass an appropriate
-    Task object in init_params.
+    This function assumes binary classification by default when init_params is not provided. For regression or multiclass tasks, pass an appropriate Task object in
+    init_params.
     """
     try:
         from lightautoml.automl.presets.tabular_presets import TabularAutoML
@@ -233,9 +227,8 @@ def train_lama_model(
         logger.exception("LightAutoML not available")
         return None
 
-    # Default to binary classification when no task is given. The time budget is merged into init_params by the caller, so the
-    # test must be on the task key itself: keying it on init_params being None skipped the binary default whenever a budget was set
-    # (audit 28-F33).
+    # Default to binary classification when no task is given. The time budget is merged into init_params by the caller, so the test must be on the task key itself:
+    # keying it on init_params being None skipped the binary default whenever a budget was set (audit 28-F33).
     init_params = dict(init_params or {})
     if "task" not in init_params:
         init_params["task"] = Task("binary")

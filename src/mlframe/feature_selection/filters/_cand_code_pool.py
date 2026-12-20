@@ -37,6 +37,20 @@ class CandidateCodePool(dict):
     def put_block(self, names: Sequence[str], codes: Sequence[Any], narrow_dtype: Any) -> None:
         """:meth:`put` of a block of candidates: those that fit the device share stay on the device, the others are read back as ONE ``(k, n)`` narrow block (one transfer instead of one per candidate)."""
         cp = self._cp
+        if len(codes) > 1 and len({(tuple(c.shape), c.dtype) for c in codes}) == 1:
+            # one stack and one narrowing for the whole block instead of a copy per candidate: the columns that fit stay as rows of one contiguous device block, the rest are read back in one transfer
+            narrow_block = cp.stack(list(codes)).astype(narrow_dtype, copy=False)
+            each = int(narrow_block[0].nbytes)
+            fit = min(len(names), max(0, self._device_left // max(1, each)))
+            self._device_left -= fit * each
+            kept = narrow_block if fit == len(names) else cp.ascontiguousarray(narrow_block[:fit])
+            for i in range(fit):
+                super().__setitem__(names[i], kept[i])
+            if fit < len(names):
+                host_rows = cp.asnumpy(narrow_block[fit:])
+                for nm, row in zip(names[fit:], host_rows):
+                    super().__setitem__(nm, row)
+            return
         spilled: "list[tuple[str, Any]]" = []
         for nm, c in zip(names, codes):
             narrow = c.astype(narrow_dtype, copy=False)
@@ -60,6 +74,8 @@ class CandidateCodePool(dict):
         """The ``(n, len(names))`` int64 device matrix of the candidates ``names``: the columns kept on the host go up as ONE ``(k, n)`` narrow block (one upload instead of one per column), the device-resident ones are widened in place."""
         cp = self._cp
         stored = [super(CandidateCodePool, self).__getitem__(nm) for nm in names]
+        if stored and all(isinstance(st, cp.ndarray) for st in stored):
+            return cp.stack(stored, axis=1).astype(cp.int64)  # one stack pass and one widening (a column-by-column copy took 101 ms against 21 ms at 100000 x 753)
         n = int(stored[0].shape[0]) if stored else 0
         out = cp.empty((n, len(stored)), dtype=cp.int64)
         host = [i for i, st in enumerate(stored) if not isinstance(st, cp.ndarray)]

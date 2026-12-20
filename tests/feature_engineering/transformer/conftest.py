@@ -21,9 +21,8 @@ import numpy as np
 import pytest
 from sklearn.model_selection import KFold
 
-# Direct in-process try-import. pynndescent is pure-Python+numba so the only failure mode is ImportError (no segfault possible).
-# The cost of the first import is dominated by numba JIT (~30-60s) which is paid here once and then warm-cached for the rest of
-# the session.
+# Direct in-process try-import. pynndescent is pure-Python+numba so the only failure mode is ImportError (no segfault possible). The cost of the first import is
+# dominated by numba JIT (~30-60s) which is paid here once and then warm-cached for the rest of the session.
 #
 # B2#31 lazy probe: the check is deferred from module-import time into ``pytest_collection_modifyitems`` so collections that
 # DO NOT include any ``row_attention``-named test files (e.g. a targeted ``pytest tests/training/test_X.py`` run that still
@@ -45,9 +44,8 @@ def _ann_backend_safely_importable() -> bool:
 
 
 def pytest_collection_modifyitems(config, items):
-    """Skip any test that comes from a file with 'row_attention' in its name when the ANN backend is unavailable. The
-    pynndescent probe fires only when at least one ``row_attention`` test was actually collected -- runs that don't
-    touch this directory's row-attention suite skip the import entirely."""
+    """Skip any test that comes from a file with 'row_attention' in its name when the ANN backend is unavailable. The pynndescent probe fires only when at least one
+    ``row_attention`` test was actually collected -- runs that don't touch this directory's row-attention suite skip the import entirely."""
     needs_probe = any("row_attention" in str(item.fspath).replace("\\", "/") for item in items)
     if not needs_probe or _ann_backend_safely_importable():
         return

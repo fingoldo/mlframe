@@ -25,15 +25,11 @@ def _run_ablation(
     metric_name: str,
     higher_is_better: bool,
 ) -> list:
-    """Drop top-K features by FI rank, refit, measure delta. Per-feature
-    independent drops (NOT cumulative) - we want per-feature
-    contribution, not interaction-aware joint impact.
+    """Drop top-K features by FI rank, refit, measure delta. Per-feature independent drops (NOT cumulative) - we want per-feature contribution, not interaction-aware
+    joint impact.
 
-    K independent fits run via ``joblib.Parallel(threading)`` when
-    a thread pool is available; each LightGBM gets ``n_jobs=1`` so
-    the inner threads don't oversubscribe with the outer worker
-    pool. Profiled wall-time on n=2000, K=4: 627 ms serial -> ~250 ms
-    parallel (2.5x).
+    K independent fits run via ``joblib.Parallel(threading)`` when a thread pool is available; each LightGBM gets ``n_jobs=1`` so the inner threads don't
+    oversubscribe with the outer worker pool. Profiled wall-time on n=2000, K=4: 627 ms serial -> ~250 ms parallel (2.5x).
     """
     from .diagnostics import AblationEntry, _delta_pct
 
@@ -42,12 +38,10 @@ def _run_ablation(
         return []
 
     top_k = max(1, min(self.config.ablation_top_k, len(feature_cols)))
-    # Indices of top-K features by FI, descending. lexsort with feature-index
-    # tiebreaker so tied zero FIs don't make the logged "top-K ranked" output drift.
+    # Indices of top-K features by FI, descending. lexsort with feature-index tiebreaker so tied zero FIs don't make the logged "top-K ranked" output drift.
     order = np.lexsort((np.arange(len(raw_fi)), -raw_fi))[:top_k]
 
-    # Build the per-feature work list once. Skipping zero-importance features
-    # at this stage avoids both the joblib dispatch and the wasted refit.
+    # Build the per-feature work list once. Skipping zero-importance features at this stage avoids both the joblib dispatch and the wasted refit.
     per_feature_work: list[tuple[int, int, str, list[str], list[str]]] = []
     for rank, idx in enumerate(order, start=1):
         feat = feature_cols[idx]
@@ -59,12 +53,10 @@ def _run_ablation(
         cat_kept = [c for c in cat_features if c in kept]
         per_feature_work.append((rank, int(idx), feat, kept, cat_kept))
 
-    # bench-attempt-rejected: amortizing the per-fit LightGBM binning across the
-    # 6 drops (build the binned Dataset once, reuse per drop) is NOT viable.
+    # bench-attempt-rejected: amortizing the per-fit LightGBM binning across the 6 drops (build the binned Dataset once, reuse per drop) is NOT viable.
     # (b) reference= subset fails construct (LGBM requires equal num_feature);
     # (a) ignore_column diverges (max|dproba|~0.7, FI changes) -> alters the
-    # ablation verdict. Binning is only ~3% of fit wall anyway (cProfile inflated
-    # init_from_np2d ~10x). See _benchmarks/bench_ablation_shared_dataset.py +
+    # ablation verdict. Binning is only ~3% of fit wall anyway (cProfile inflated init_from_np2d ~10x). See _benchmarks/bench_ablation_shared_dataset.py +
     # test_ablation_shared_dataset_rejected.py.
     def _one_drop(rank: int, idx: int, feat: str, kept: list[str], cat_kept: list[str]):
         """Refit a quick model with ``feat`` dropped (``kept`` columns only) and score the metric delta for that feature's ablation entry."""
@@ -75,8 +67,7 @@ def _run_ablation(
                 columns=kept,  # one iloc per split side; no per-drop copy of the whole frame
             )
         except (ValueError, RuntimeError, TypeError, IndexError) as exc:
-            # LightGBM ablation: degenerate-input ValueError, dtype TypeError,
-            # LightGBM RuntimeError. KeyboardInterrupt / MemoryError still propagate.
+            # LightGBM ablation: degenerate-input ValueError, dtype TypeError, LightGBM RuntimeError. KeyboardInterrupt / MemoryError still propagate.
             logger.warning(
                 "BaselineDiagnostics: ablation refit for '%s' failed: %s; skipping.",
                 feat, exc,
@@ -103,8 +94,7 @@ def _run_ablation(
         results = [_one_drop(*args) for args in per_feature_work]
 
     entries = [r for r in results if r is not None]
-    # Sort by absolute dominance descending so dominant_features is ranked by
-    # impact, not by raw FI (the two usually agree but FI can mislead on correlated features).
+    # Sort by absolute dominance descending so dominant_features is ranked by impact, not by raw FI (the two usually agree but FI can mislead on correlated features).
     entries.sort(key=lambda e: -e.delta_pct)
     # Re-rank after sort
     entries = [

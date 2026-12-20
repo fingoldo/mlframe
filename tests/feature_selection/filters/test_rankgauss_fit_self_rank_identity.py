@@ -1,8 +1,7 @@
-"""Regression sensor: the FIT path of ``generate_rankgauss_features`` computes the fit values' ranks among themselves
-via a single ``argsort`` mid-rank scatter (``_self_avg_tie_rank_and_sorted``) instead of the two full-array ``searchsorted`` sweeps
-of ``_avg_tie_rank(np.sort(x), x)``. At fit time the query set IS the reference set, so the cheaper self-rank is
-bit-identical (~2.6x on the full 6-col 1M generate). The replay path keeps ``searchsorted`` (test values are not the fit
-values). This pins (a) ``_self_avg_tie_rank_and_sorted`` bit-identity vs the two-sweep reference on continuous AND tied data, and
+"""Regression sensor: the FIT path of ``generate_rankgauss_features`` computes the fit values' ranks among themselves via a single ``argsort`` mid-rank scatter
+(``_self_avg_tie_rank_and_sorted``) instead of the two full-array ``searchsorted`` sweeps of ``_avg_tie_rank(np.sort(x), x)``. At fit time the query set IS the
+reference set, so the cheaper self-rank is bit-identical (~2.6x on the full 6-col 1M generate). The replay path keeps ``searchsorted`` (test values are not the
+fit values). This pins (a) ``_self_avg_tie_rank_and_sorted`` bit-identity vs the two-sweep reference on continuous AND tied data, and
 (b) that the fit path uses NO ``searchsorted`` over the data column.
 """
 

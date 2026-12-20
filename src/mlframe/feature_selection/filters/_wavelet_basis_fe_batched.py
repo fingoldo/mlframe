@@ -1,20 +1,16 @@
 """BATCHED, born-on-device GPU path for the wavelet leg-rank MI (replatform step 1, 2026-06-25).
 
 WIRED (this docstring was stale): ``_wavelet_basis_fe.py``
-already imports and calls ``select_wavelet_legs_batched`` from this module whenever
-``_binnedmi_gpu_enabled()`` is true, and the underlying ``MLFRAME_FE_GPU_DEVICE_BORN_WAVELET`` flag this
-routes through is DEFAULT ON in production. Originally built as a self-contained parallel implementation
-so the batched device design could be validated against the per-leg CPU path
-(``_wavelet_basis_fe._binned_mi`` / ``_select_wavelet_legs``) without touching/breaking the primary path
-before wiring - see ``tests/feature_selection/fe/basis/test_wavelet_batched_mi_parity.py`` for the
-selection-equivalence pin that gated that wiring.
+already imports and calls ``select_wavelet_legs_batched`` from this module whenever ``_binnedmi_gpu_enabled()`` is true, and the underlying
+``MLFRAME_FE_GPU_DEVICE_BORN_WAVELET`` flag this routes through is DEFAULT ON in production. Originally built as a self-contained parallel implementation so the
+batched device design could be validated against the per-leg CPU path (``_wavelet_basis_fe._binned_mi`` / ``_select_wavelet_legs``) without touching/breaking
+the primary path before wiring - see ``tests/feature_selection/fe/basis/test_wavelet_batched_mi_parity.py`` for the selection-equivalence pin that gated that
+wiring.
 
-WHY batched: the per-leg path calls ``_binned_mi`` ~5x per leg x dozens of legs x ``n_perm`` shuffles =
-thousands of tiny calls, each a separate cp.unique (5-10 cub launches) + H2D -> 118k launches / 5.8k H2D
-in one fit (nsys-measured, launch-bound). The batched primitive below scores ALL K code-columns against y
-in ONE device workload: a single ``cp.bincount`` over the flat index ``k*(Kx*Ky) + cx*Ky + cy`` yields the
-(K, Kx, Ky) joint histogram for every column at once -> MI(col_k; y) for all k with NO per-column launch
-and ONE H2D of the (n, K) code matrix. This is the same "ONE batched workload" discipline as
+WHY batched: the per-leg path calls ``_binned_mi`` ~5x per leg x dozens of legs x ``n_perm`` shuffles = thousands of tiny calls, each a separate cp.unique (5-10
+cub launches) + H2D -> 118k launches / 5.8k H2D in one fit (nsys-measured, launch-bound). The batched primitive below scores ALL K code-columns against y in ONE
+device workload: a single ``cp.bincount`` over the flat index ``k*(Kx*Ky) + cx*Ky + cy`` yields the (K, Kx, Ky) joint histogram for every column at once ->
+MI(col_k; y) for all k with NO per-column launch and ONE H2D of the (n, K) code matrix. This is the same "ONE batched workload" discipline as
 ``pooled_gain_floor_perms_cupy``.
 
 MI is partition-based, so value-order codes are fine -> selection-equivalent to the CPU plug-in MI
@@ -31,6 +27,7 @@ from mlframe.utils.log_throttle import log_throttle
 
 from ._fe_env_switch import fused_switch_enabled
 from ._fe_frame_ops import fe_std_below
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -82,22 +79,19 @@ def batched_binned_mi_gpu(code_cols: np.ndarray, y_codes: np.ndarray, kx_per_col
 
 
 def _dense_leg_codes(leg_sub: np.ndarray) -> "tuple[np.ndarray, int]":
-    """Densify a Haar-leg subset ({-1,0,+1}-valued) to bin codes. Since MI is partition-based, the exact
-    code labels are irrelevant - only the partition matters - so map ``leg -> leg + 1`` ({0,1,2}) with a
-    fixed cardinality 3 instead of ``searchsorted(unique(leg), leg)``. This drops the per-leg host
-    ``np.unique`` sort + ``searchsorted`` (dozens of legs/fit); an absent value just leaves an empty bin
-    that contributes 0 to MI, so the result is selection-equivalent to the value-rank coding _binned_mi
-    uses (pinned by test_wavelet_batched_mi_parity)."""
+    """Densify a Haar-leg subset ({-1,0,+1}-valued) to bin codes. Since MI is partition-based, the exact code labels are irrelevant - only the partition matters - so
+    map ``leg -> leg + 1`` ({0,1,2}) with a fixed cardinality 3 instead of ``searchsorted(unique(leg), leg)``. This drops the per-leg host ``np.unique`` sort +
+    ``searchsorted`` (dozens of legs/fit); an absent value just leaves an empty bin that contributes 0 to MI, so the result is selection-equivalent to the
+    value-rank coding _binned_mi uses (pinned by test_wavelet_batched_mi_parity)."""
     codes = (np.asarray(leg_sub) + 1).astype(np.int64)
     return codes, 3
 
 
 def _dyadic_haar_leg_gpu(cp, z_g, j: int, k: int):
-    """Device twin of ``_wavelet_basis_fe._dyadic_haar_leg``: closed-form Haar indicator ``psi_{j,k}(z)`` for
-    ``z`` in [0, 1] - ``+1`` on the LEFT half ``[k/2^j, (k+0.5)/2^j)``, ``-1`` on the RIGHT half
-    ``[(k+0.5)/2^j, (k+1)/2^j)``, ``0`` outside. Same dyadic-cell boolean masks on the SAME f64 ``z`` axis, so
-    the leg ({-1, 0, +1}) is bit-identical to the host (the host computes the masks in f64 then casts the
-    {-1,0,+1} values, which are exact in any float dtype -> same partition)."""
+    """Device twin of ``_wavelet_basis_fe._dyadic_haar_leg``: closed-form Haar indicator ``psi_{j,k}(z)`` for ``z`` in [0, 1] - ``+1`` on the LEFT half ``[k/2^j,
+    (k+0.5)/2^j)``, ``-1`` on the RIGHT half ``[(k+0.5)/2^j, (k+1)/2^j)``, ``0`` outside. Same dyadic-cell boolean masks on the SAME f64 ``z`` axis, so the leg
+    ({-1, 0, +1}) is bit-identical to the host (the host computes the masks in f64 then casts the {-1,0,+1} values, which are exact in any float dtype -> same
+    partition)."""
     width = 1.0 / (2 ** int(j))
     left = int(k) * width
     mid = left + width / 2.0
@@ -124,7 +118,8 @@ def _fused_leg_matrices(cp, z_g, max_scale: int, min_half_rows: int, counts_host
 def _per_leg_matrices(cp, z_g, max_scale: int, tr_mask, va_mask, min_half_rows: int, subset=None):
     """The per-leg cupy build of the train / validation code matrices: ``(metas, tr_mat, va_mat)`` (the reference the fused kernels are tested against).
 
-    Integer index arrays, not boolean masks, select the rows: a boolean-mask gather re-syncs on the nonzero count for every leg, an integer gather has a known output size."""
+    Integer index arrays, not boolean masks, select the rows: a boolean-mask gather re-syncs on the nonzero count for every leg, an integer gather has a known output size.
+    """
     tr_g = cp.asarray(np.where(tr_mask)[0])
     va_g = cp.asarray(np.where(va_mask)[0])
     legs_all: list = []
@@ -156,16 +151,15 @@ def _per_leg_matrices(cp, z_g, max_scale: int, tr_mask, va_mask, min_half_rows: 
     return metas, cp.ascontiguousarray(cp.stack(tr_cols, axis=1)), cp.ascontiguousarray(cp.stack(va_cols, axis=1))
 
 
+@oom_resilient
 def _select_wavelet_legs_batched_device(x, y, lo, span, *, max_scale, max_legs, scale_sigma):
-    """DEVICE-BORN twin of the host body of :func:`select_wavelet_legs_batched`: builds the dyadic-Haar leg
-    code matrices ON the device from the single resident ``z`` column (``z = clip((x-lo)/span, 0, 1)``) and
-    passes the RESIDENT cupy code matrices to ``binned_mi_from_codes_gpu`` (``isinstance cp.ndarray`` -> no
-    upload), collapsing the ~180 MB host ``tr_mat`` / ``va_mat`` H2D at ``_fe_batched_mi.py:394``.
+    """DEVICE-BORN twin of the host body of :func:`select_wavelet_legs_batched`: builds the dyadic-Haar leg code matrices ON the device from the single resident ``z``
+    column (``z = clip((x-lo)/span, 0, 1)``) and passes the RESIDENT cupy code matrices to ``binned_mi_from_codes_gpu`` (``isinstance cp.ndarray`` -> no upload),
+    collapsing the ~180 MB host ``tr_mat`` / ``va_mat`` H2D at ``_fe_batched_mi.py:394``.
 
-    Returns the SAME admitted ``(j, k)`` legs as the host path (selection-equivalent: the dyadic-Haar leg is a
-    deterministic interval indicator, ``_dense_leg_codes`` is ``leg+1`` with cardinality 3, and MI is
-    partition-based - the device leg / dense-code partition is bit-identical to the host). Returns ``None`` on
-    any cupy failure / no-cupy so the caller falls back to the exact host (numpy + ``cp.asarray``) body."""
+    Returns the SAME admitted ``(j, k)`` legs as the host path (selection-equivalent: the dyadic-Haar leg is a deterministic interval indicator,
+    ``_dense_leg_codes`` is ``leg+1`` with cardinality 3, and MI is partition-based - the device leg / dense-code partition is bit-identical to the host). Returns
+    ``None`` on any cupy failure / no-cupy so the caller falls back to the exact host (numpy + ``cp.asarray``) body."""
     try:
         import cupy as cp
     except ImportError as e:
@@ -196,12 +190,10 @@ def _select_wavelet_legs_batched_device(x, y, lo, span, *, max_scale, max_legs, 
         from ._fe_resident_operands import resident_operand
         from ._fe_batched_mi import binned_mi_from_codes_gpu
 
-        # z = clip((x-lo)/span, 0, 1) built on device from the resident x column (uploaded once per fit). The
-        # train/val split is a deterministic row mask (idx % 3); slice the device legs by boolean masks built
-        # once on the device. The y-codes are the SAME host _bin_y_codes the host path uses (small int labels).
-        # Key on the ROLE only (NOT id(x) - the host x is re-derived per call as a fresh object, so an id-based
-        # key would miss every time); the operand cache folds shape + content fingerprint into the key, so a
-        # different column with the same role re-uploads while the SAME column hits.
+        # z = clip((x-lo)/span, 0, 1) built on device from the resident x column (uploaded once per fit). The train/val split is a deterministic row mask (idx % 3); slice
+        # the device legs by boolean masks built once on the device. The y-codes are the SAME host _bin_y_codes the host path uses (small int labels). Key on the ROLE
+        # only (NOT id(x) - the host x is re-derived per call as a fresh object, so an id-based key would miss every time); the operand cache folds shape + content
+        # fingerprint into the key, so a different column with the same role re-uploads while the SAME column hits.
         z_g = resident_operand(np.ascontiguousarray(x), "wavelet_x", dtype=cp.float64)  # Intentional float64: GPU operand upload; kernel contract is float64
         z_g = cp.clip((z_g - float(lo)) / float(span), 0.0, 1.0)
         yb_tr = _bin_y_codes(y[tr_mask])
@@ -248,6 +240,7 @@ def _select_wavelet_legs_batched_device(x, y, lo, span, *, max_scale, max_legs, 
         mi_tr = np.concatenate([pc[1] for pc in pieces])
         mi_va = np.concatenate([pc[2] for pc in pieces])
     except Exception as e:
+        reraise_oom(e)
         log_throttle(logger, "_wavelet_basis_fe_batched.device_path", logging.WARNING, "_select_wavelet_legs_batched_device: device batched-MI path failed, caller falls back to the host leg selection: %s", e)
         return None
 
@@ -384,17 +377,14 @@ _DEVICE_LEG_BLOCK_BYTES = 256 << 20  # the device-born route's budget of int64 l
 
 
 def select_wavelet_legs_batched(x: np.ndarray, y: np.ndarray, lo: float, span: float, *, max_scale: int, max_legs: int, scale_sigma: float) -> list:
-    """BATCHED born-on-device twin of ``_wavelet_basis_fe._select_wavelet_legs``: returns the SAME admitted
-    ``(j, k)`` legs, but scores every candidate leg's train + held-out MI in TWO batched device workloads
-    (one per split) instead of ~2 per-leg ``_binned_mi`` calls. Selection-equivalent (plug-in MI is
-    partition-based). Reuses the primary module's leg builder + gate constants read-only (no mutation)."""
-    # DEVICE-BORN route: under STRICT-residency the host-stacked tr_mat / va_mat code matrices are
-    # the ~180 MB host->device upload at _fe_batched_mi.py:394 (cp.asarray of the host code stack). Build the
-    # dyadic-Haar leg code matrices ON the device from the single resident z column and pass the RESIDENT cupy
-    # code matrices to binned_mi_from_codes_gpu (isinstance cp.ndarray -> no upload). Selection-equivalent (the
-    # leg is a deterministic interval indicator, _dense_leg_codes is leg+1 cardinality 3, MI is partition-based);
-    # the held-out MI gate is NOT an uplift-ratio so no baseline-mismatch flip. ``None`` (no cupy / non-strict /
-    # any GPU failure) -> exact host body below.
+    """BATCHED born-on-device twin of ``_wavelet_basis_fe._select_wavelet_legs``: returns the SAME admitted ``(j, k)`` legs, but scores every candidate leg's train +
+    held-out MI in TWO batched device workloads (one per split) instead of ~2 per-leg ``_binned_mi`` calls. Selection-equivalent (plug-in MI is partition-based).
+    Reuses the primary module's leg builder + gate constants read-only (no mutation)."""
+    # DEVICE-BORN route: under STRICT-residency the host-stacked tr_mat / va_mat code matrices are the ~180 MB host->device upload at _fe_batched_mi.py:394
+    # (cp.asarray of the host code stack). Build the dyadic-Haar leg code matrices ON the device from the single resident z column and pass the RESIDENT cupy code
+    # matrices to binned_mi_from_codes_gpu (isinstance cp.ndarray -> no upload). Selection-equivalent (the leg is a deterministic interval indicator, _dense_leg_codes
+    # is leg+1 cardinality 3, MI is partition-based); the held-out MI gate is NOT an uplift-ratio so no baseline-mismatch flip. ``None`` (no cupy / non-strict / any
+    # GPU failure) -> exact host body below.
     try:
         from ._gpu_strict_fe import fe_gpu_device_born_wavelet_enabled
         if fe_gpu_device_born_wavelet_enabled():
@@ -452,9 +442,8 @@ def select_wavelet_legs_batched(x: np.ndarray, y: np.ndarray, lo: float, span: f
 
     ky_tr = int(np.asarray(yb_tr).max()) + 1
     ky_va = int(np.asarray(yb_va).max()) + 1
-    # Fused one-launch MI-from-codes (launch-reduction): replaces the cupy bincount+entropy chain per
-    # call with a single RawKernel launch; selection-equivalent (same plug-in MI). Falls back internally
-    # to ``batched_binned_mi_gpu`` if the shared-mem histogram tile would not fit.
+    # Fused one-launch MI-from-codes (launch-reduction): replaces the cupy bincount+entropy chain per call with a single RawKernel launch; selection-equivalent (same
+    # plug-in MI). Falls back internally to ``batched_binned_mi_gpu`` if the shared-mem histogram tile would not fit.
     from ._fe_batched_mi import binned_mi_from_codes_gpu
     # The legs are stacked and scored in blocks: a leg's MI depends on that leg alone, so the blocks give the same
     # values as one stack, but the code matrices of all legs together (n x legs x 8 bytes per split) are not held at once.

@@ -1,11 +1,10 @@
 """biz_value test for ``evaluation.imputation_sensitivity_check.imputation_sensitivity_check``.
 
 Source: 1st_favorita-grocery-sales-forecasting.md -- CPMP's observation that how different teams filled a
-missing "onpromotion" flag correlated with their public/private leaderboard gap. On a synthetic where the
-MEANING of missingness itself changes over time (a regime shift: early missing values truly meant "off", late
-missing values truly meant "on"), zero-filling gets the early regime right and the late regime badly wrong --
-producing wildly unstable CV scores across time-ordered folds -- while filling with the column's own mean
-stays consistently (if imperfectly) neutral across both regimes, giving much more stable fold-to-fold scores.
+missing "onpromotion" flag correlated with their public/private leaderboard gap. On a synthetic where the MEANING of missingness itself changes over time (a
+regime shift: early missing values truly meant "off", late missing values truly meant "on"), zero-filling gets the early regime right and the late regime badly
+wrong -- producing wildly unstable CV scores across time-ordered folds -- while filling with the column's own mean stays consistently (if imperfectly) neutral
+across both regimes, giving much more stable fold-to-fold scores.
 """
 
 from __future__ import annotations
@@ -63,11 +62,10 @@ def test_imputation_sensitivity_check_sorted_riskiest_first():
 
 
 def _make_shift_blind_spot_data(n: int, seed: int):
-    """Regime-shift missingness (same generative mechanism as above), but with a SHUFFLED CV splitter every
-    fold is a representative blend of both regimes, so a fill choice whose error is merely consistent across
-    folds (same average bias each time) reads as "stable" -- the fold-to-fold-only check's blind spot. A real
-    chronological holdout (train on the first half only, evaluate on the second half only) is not fooled: it
-    exposes the systematic error zero-fill makes on rows whose true missingness meaning it never saw in training.
+    """Regime-shift missingness (same generative mechanism as above), but with a SHUFFLED CV splitter every fold is a representative blend of both regimes, so a fill
+    choice whose error is merely consistent across folds (same average bias each time) reads as "stable" -- the fold-to-fold-only check's blind spot. A real
+    chronological holdout (train on the first half only, evaluate on the second half only) is not fooled: it exposes the systematic error zero-fill makes on rows
+    whose true missingness meaning it never saw in training.
     """
     rng = np.random.default_rng(seed)
     t = np.arange(n)

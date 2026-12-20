@@ -1,12 +1,9 @@
 """Regression: the adaptive Fourier/chirp auto-gate fires only where the raw
 column is NOT already a strong smooth predictor of y.
 
-The default-ON adaptive Fourier/chirp operators were hijacking selection on
-linear / monotone / heavy-tailed / leak columns -- emitting ``__sin``/``__cos``/
-``__qcos`` columns that replaced the raw signal in ``support_``. The gate keys
-on a rank-based held-out cubic R^2 so heavy-tailed monotone signals (Cauchy,
-lognormal) read as usable (gate blocks Fourier) while genuine oscillations stay
-below the cap (gate lets Fourier fire).
+The default-ON adaptive Fourier/chirp operators were hijacking selection on linear / monotone / heavy-tailed / leak columns -- emitting ``__sin``/``__cos``/
+``__qcos`` columns that replaced the raw signal in ``support_``. The gate keys on a rank-based held-out cubic R^2 so heavy-tailed monotone signals (Cauchy,
+lognormal) read as usable (gate blocks Fourier) while genuine oscillations stay below the cap (gate lets Fourier fire).
 """
 
 import numpy as np
@@ -32,8 +29,7 @@ def test_smooth_r2_high_on_monotone_low_on_oscillation():
 
 
 def test_smooth_r2_robust_to_heavy_tails():
-    # A Cauchy-distributed monotone signal: extreme outliers must NOT understate
-    # usability (the bug that let Fourier hijack ``cauchy_sig`` into support).
+    # A Cauchy-distributed monotone signal: extreme outliers must NOT understate usability (the bug that let Fourier hijack ``cauchy_sig`` into support).
     """Smooth r2 robust to heavy tails."""
     rng = np.random.default_rng(1)
     n = 2500

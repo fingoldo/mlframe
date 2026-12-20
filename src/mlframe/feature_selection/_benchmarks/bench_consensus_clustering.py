@@ -1,21 +1,14 @@
 """Benchmark: does bootstrap consensus (co-association) clustering recover
-planted feature groups better than single-shot single-linkage? (audit
-hierarchy-stability-6 / friend-graph-6).
+planted feature groups better than single-shot single-linkage? (audit hierarchy-stability-6 / friend-graph-6).
 
-The clean case already gives single-linkage ARI 1.0 (see
-bench_community_vs_single_linkage), so consensus can only help in a BORDERLINE
-regime where within-group SU sits near tau and per-sample fluctuations flip
-edges -> unstable single-shot membership. We tune noise to that regime and
-compare single-shot ARI vs consensus (B bootstraps -> KxK co-association ->
-cluster at 0.5) against the planted truth.
+The clean case already gives single-linkage ARI 1.0 (see bench_community_vs_single_linkage), so consensus can only help in a BORDERLINE regime where
+within-group SU sits near tau and per-sample fluctuations flip edges -> unstable single-shot membership. We tune noise to that regime and compare single-shot
+ARI vs consensus (B bootstraps -> KxK co-association -> cluster at 0.5) against the planted truth.
 
 RESULT (2026-06-03): MARGINAL narrow-band win -> NOT worth the B x cost. At
-noise 0.25 (corr ~0.94) single-shot is already perfect (ARI 1.0); at the
-borderline noise 0.35 consensus edges it (1.000 vs 0.963, +0.037 ARI); at 0.45
-binned SU drops below tau and BOTH fail (ARI 0). So consensus improves cluster-
-LABEL stability only in a narrow band, costs B x the clustering work per fit, and
-the hierarchy it would stabilise is analyst metadata that does not gate
-selection. Not shipped.
+noise 0.25 (corr ~0.94) single-shot is already perfect (ARI 1.0); at the borderline noise 0.35 consensus edges it (1.000 vs 0.963, +0.037 ARI); at 0.45 binned
+SU drops below tau and BOTH fail (ARI 0). So consensus improves cluster-LABEL stability only in a narrow band, costs B x the clustering work per fit, and the
+hierarchy it would stabilise is analyst metadata that does not gate selection. Not shipped.
 """
 from __future__ import annotations
 

@@ -28,9 +28,8 @@ def _run_pruned(n_rows: int, n_cols: int, n_components: int) -> None:
 
 
 def _run_auto_k(n_rows: int, n_cols: int, n_components: int) -> None:
-    # auto_k pays extra work over the plain path: SVD/PCA are free (explained_variance_ratio_ is already
-    # computed by the single fit), but ICA/GRP/SRP each run n_components extra inverse_transform calls to
-    # build the reconstruction-error elbow curve -- this is the path that isolates that added cost.
+    # auto_k pays extra work over the plain path: SVD/PCA are free (explained_variance_ratio_ is already computed by the single fit), but ICA/GRP/SRP each run
+    # n_components extra inverse_transform calls to build the reconstruction-error elbow curve -- this is the path that isolates that added cost.
     df = _make_dataset(n_rows, n_cols, seed=0)
     multi_decomposition_feature_bank(df, n_components=n_components, methods=("svd", "pca", "ica", "grp", "srp"), auto_k=True)
 

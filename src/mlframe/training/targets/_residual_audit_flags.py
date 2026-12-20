@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-# --- imports (managed) ---
-# --- end imports ---
+# --- imports (managed) --- --- end imports ---
 
 
 def _residual_flags(std, mean, warnings, y_true_all_nonneg, y_pred):

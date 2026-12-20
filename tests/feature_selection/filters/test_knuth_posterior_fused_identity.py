@@ -1,10 +1,8 @@
-"""Regression test: the fused njit Knuth posterior search (``_knuth_best_M``) picks the SAME
-optimal M -- and ``_knuth_bin_edges`` returns the SAME edges -- as the prior object-mode
-``for M: np.histogram(...) -> _knuth_log_posterior`` scan.
+"""Regression test: the fused njit Knuth posterior search (``_knuth_best_M``) picks the SAME optimal M -- and ``_knuth_bin_edges`` returns the SAME edges -- as the
+prior object-mode ``for M: np.histogram(...) -> _knuth_log_posterior`` scan.
 
-Pins the perf optimisation in discretization/_benchmarks/bench_knuth_posterior_fused.py
-(6-47x faster) to its bit-identity guarantee, so a future change to the kernel cannot silently
-shift bin counts (and hence MI-plugin selection) downstream.
+Pins the perf optimisation in discretization/_benchmarks/bench_knuth_posterior_fused.py (6-47x faster) to its bit-identity guarantee, so a future change to the
+kernel cannot silently shift bin counts (and hence MI-plugin selection) downstream.
 """
 
 from __future__ import annotations
@@ -23,14 +21,11 @@ from mlframe.feature_selection.filters.discretization._discretization_edges impo
 def _best_M_reference(a: np.ndarray, m_max_cap: int) -> int:
     """The exact prior object-mode search, kept here as the identity oracle.
 
-    The search RANGE carries the kernel's distinct-value ceiling, because that ceiling is a documented
-    pre-filter on the range rather than a change to the posterior itself. Knuth's criterion assumes
-    continuous data: on a tie-heavy column every bin past the number of distinct values is empty and adds
-    only a constant lgamma(0.5), which ``n*log(M)`` keeps outweighing, so the raw scan never turns around
-    and runs away to M_max (measured: logp 24.8 at M=5 climbing to 994.7 at M=64 on a 7-value column).
-    Leaving the ceiling out here would make this oracle assert the runaway is correct. What the identity
-    claim is actually about - that the fused lgamma accumulation reproduces
-    ``np.histogram`` + ``_knuth_log_posterior`` for every M in range - is unaffected and still fully tested.
+    The search RANGE carries the kernel's distinct-value ceiling, because that ceiling is a documented pre-filter on the range rather than a change to the posterior
+    itself. Knuth's criterion assumes continuous data: on a tie-heavy column every bin past the number of distinct values is empty and adds only a constant
+    lgamma(0.5), which ``n*log(M)`` keeps outweighing, so the raw scan never turns around and runs away to M_max (measured: logp 24.8 at M=5 climbing to 994.7 at
+    M=64 on a 7-value column). Leaving the ceiling out here would make this oracle assert the runaway is correct. What the identity claim is actually about - that
+    the fused lgamma accumulation reproduces ``np.histogram`` + ``_knuth_log_posterior`` for every M in range - is unaffected and still fully tested.
     """
     a = np.asarray(a, dtype=np.float64).ravel()
     a = a[np.isfinite(a)]
@@ -81,11 +76,10 @@ def test_knuth_best_M_bit_identical_to_reference(n, cap):
 def test_knuth_best_M_never_exceeds_the_distinct_value_count(n_distinct):
     """A tie-heavy column must not run away to M_max - bins past the distinct-value count are all empty.
 
-    Pinned separately from the identity test because the oracle there carries the same ceiling: if the
-    kernel silently dropped it, both sides would run away together and the identity test would still pass.
-    Here the bound is asserted against the data, so dropping the ceiling fails outright. The runaway is not
-    cosmetic - M_max bins on a 7-value column feeds the MI plug-in a contingency table that is almost all
-    empty cells, which is exactly the regime where its finite-sample bias is worst.
+    Pinned separately from the identity test because the oracle there carries the same ceiling: if the kernel silently dropped it, both sides would run away
+    together and the identity test would still pass. Here the bound is asserted against the data, so dropping the ceiling fails outright. The runaway is not
+    cosmetic - M_max bins on a 7-value column feeds the MI plug-in a contingency table that is almost all empty cells, which is exactly the regime where its
+    finite-sample bias is worst.
     """
     rng = np.random.default_rng(4242 + n_distinct)
     n = 4000

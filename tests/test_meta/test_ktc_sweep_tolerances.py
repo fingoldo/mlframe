@@ -1,14 +1,11 @@
 """Meta-test: a kernel-tuning equivalence sweep must not use a tolerance far looser than its own claim.
 
-``sweep_backend_grid(..., equiv_rtol=, equiv_atol=)`` decides, on each host, whether a candidate backend is
-"equivalent enough" to be crowned the fastest. When the two variants are the SAME arithmetic differing only in
-float64 reduction order, their real divergence is ~1e-12; a 5e-2 tolerance is then thirteen orders too loose and
-can crown a genuinely divergent kernel - on MI values in the 0.001-0.5 range an ABSOLUTE 5e-2 can exceed the
-value being compared.
+``sweep_backend_grid(..., equiv_rtol=, equiv_atol=)`` decides, on each host, whether a candidate backend is "equivalent enough" to be crowned the fastest. When
+the two variants are the SAME arithmetic differing only in float64 reduction order, their real divergence is ~1e-12; a 5e-2 tolerance is then thirteen orders
+too loose and can crown a genuinely divergent kernel - on MI values in the 0.001-0.5 range an ABSOLUTE 5e-2 can exceed the value being compared.
 
-Sweeps that compare genuinely DIFFERENT algorithms (a rank binner vs a percentile-edge binner, DTW variants)
-legitimately need a loose tolerance; those are listed in ``_USER_DEFERRED_LOOSE_TOLERANCE`` with the reason, so
-the gate fires only where the module itself claims bit-identity or FP-reorder-only divergence.
+Sweeps that compare genuinely DIFFERENT algorithms (a rank binner vs a percentile-edge binner, DTW variants) legitimately need a loose tolerance; those are
+listed in ``_USER_DEFERRED_LOOSE_TOLERANCE`` with the reason, so the gate fires only where the module itself claims bit-identity or FP-reorder-only divergence.
 """
 
 from __future__ import annotations

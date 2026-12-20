@@ -1,44 +1,38 @@
 """Pairwise INTEGER-LATTICE relationship detection FE (wired into MRMR, default ON behind ``fe_integer_lattice_enable``).
 
-Sibling-in-spirit to ``_pairwise_modular_fe``: where the modular operator captures a hidden PERIOD of an integer
-combination (``c mod m``), these capture a hidden COMMON DIVISOR (``gcd(a, b)`` - shared factor / grid alignment),
-its dual the least-common-multiple (``lcm(a, b)``), or a bit-level co-occurrence of integer codes (``a & b`` -
-shared-flag interaction). Smooth bases (poly / Fourier / RBF / spline) and the existing arithmetic ops
-(mul/add/sub/div/mod) provably cannot express ``gcd``: it is number-theoretic, non-smooth, and non-monotone in either
-argument (gcd(6,9)=3 but gcd(6,10)=2), so a poly/Fourier leg never clears the MI floor on a shared-factor target.
+Sibling-in-spirit to ``_pairwise_modular_fe``: where the modular operator captures a hidden PERIOD of an integer combination (``c mod m``), these capture a
+hidden COMMON DIVISOR (``gcd(a, b)`` - shared factor / grid alignment), its dual the least-common-multiple (``lcm(a, b)``), or a bit-level co-occurrence of
+integer codes (``a & b`` - shared-flag interaction). Smooth bases (poly / Fourier / RBF / spline) and the existing arithmetic ops (mul/add/sub/div/mod) provably
+cannot express ``gcd``: it is number-theoretic, non-smooth, and non-monotone in either argument (gcd(6,9)=3 but gcd(6,10)=2), so a poly/Fourier leg never clears
+the MI floor on a shared-factor target.
 
-bitwise-XOR is EXCLUDED: the bench (``_benchmarks/bench_integer_lattice_fe``) measured its lift at ~0.09 - the modular
-residue operator already captures low-bit parity, so XOR is redundant on the default path (see the pinned non-edge test
-``test_biz_val_xor_lowbits_is_redundant_with_modular``). bitwise-OR was likewise dropped as a near-mirror of AND with no
-measured complementary edge; only the three measured-distinct operators ship.
+bitwise-XOR is EXCLUDED: the bench (``_benchmarks/bench_integer_lattice_fe``) measured its lift at ~0.09 - the modular residue operator already captures low-bit
+parity, so XOR is redundant on the default path (see the pinned non-edge test ``test_biz_val_xor_lowbits_is_redundant_with_modular``). bitwise-OR was likewise
+dropped as a near-mirror of AND with no measured complementary edge; only the three measured-distinct operators ship.
 
-Design mirrors the modular operator: CHEAP-FIRST scan over integer-eligible column PAIRS (no triples - gcd/lcm/AND are
-binary, there is no n-way analogue the way ``(a+b+c) mod 2`` parity is for modular), each op-pair gated by a dual
-``_responded`` test - the engineered column's MI must beat BOTH operands' raw MI by ``_MIN_MARGIN`` AND a 12-permutation
-null upper band (so a non-lattice frame injects nothing). Each responded hit becomes a frozen, replayable
-``EngineeredRecipe``: replay is pure integer arithmetic on X (``np.gcd`` / ``np.lcm`` / ``np.bitwise_and`` on the
-integer-cast operands), no y reference -> leak-free + deterministic + train/test bit-identical.
+Design mirrors the modular operator: CHEAP-FIRST scan over integer-eligible column PAIRS (no triples - gcd/lcm/AND are binary, there is no n-way analogue the
+way ``(a+b+c) mod 2`` parity is for modular), each op-pair gated by a dual ``_responded`` test - the engineered column's MI must beat BOTH operands' raw MI by
+``_MIN_MARGIN`` AND a 12-permutation null upper band (so a non-lattice frame injects nothing). Each responded hit becomes a frozen, replayable
+``EngineeredRecipe``: replay is pure integer arithmetic on X (``np.gcd`` / ``np.lcm`` / ``np.bitwise_and`` on the integer-cast operands), no y reference ->
+leak-free + deterministic + train/test bit-identical.
 
 Only integer-typed, exactly-integer-valued or noisy-integer float columns are eligible (``eligible_integer_columns`` of the shared
 ``_integer_columns`` module, remembered per frame so the modular sweep and this one do not scan the columns twice) - the lattice
 structure is an integer property; quantising a continuous column would manufacture spurious shared factors.
 
 Cost: ~99% of the scan is the shipped binned-MI kernel (``_mi`` -> ``_mi_classif_batch``). The lever that keeps it cheap
-is the BATCHED grid MI (``_lattice_grid_mi``): the three op-columns for one pair stack into ONE multi-column
-``_mi_classif_batch`` call instead of one call per op (bit-identical to per-column - ``_mi_classif_batch`` already bins
-each column independently, only the per-call dispatch overhead is amortised). The 12-perm null is EARLY-REJECTED: it is
-computed only for op-columns that already clear the ``_MIN_MARGIN`` floor (``_responded`` needs BOTH margin AND null, so
-a margin-failing op can never respond -> its null is skipped, stored as +inf - bit-identical by short-circuit). The
-sweep is pairs-only (O(C(p,2)) integer ufuncs), strictly cheaper than the modular pairs+triples sweep, and budget-guarded
-on wide frames (``max_int_cols``).
+is the BATCHED grid MI (``_lattice_grid_mi``): the three op-columns for one pair stack into ONE multi-column ``_mi_classif_batch`` call instead of one call per
+op (bit-identical to per-column - ``_mi_classif_batch`` already bins each column independently, only the per-call dispatch overhead is amortised). The 12-perm
+null is EARLY-REJECTED: it is computed only for op-columns that already clear the ``_MIN_MARGIN`` floor (``_responded`` needs BOTH margin AND null, so a
+margin-failing op can never respond -> its null is skipped, stored as +inf - bit-identical by short-circuit). The sweep is pairs-only (O(C(p,2)) integer
+ufuncs), strictly cheaper than the modular pairs+triples sweep, and budget-guarded on wide frames (``max_int_cols``).
 
 cProfile (n=2000, p=24 int cols, enabled path, measured): the batched plug-in MI dispatch is the top hotspot (~37% of
-wall) and the integer ufunc + cast work (``_lattice_column`` / ``_to_int`` / gcd-reduce) is the SECOND (~30%, NOT
-negligible at this shape - the MI kernel is fast here so the per-pair build is a real fraction). Applied lever: a
-per-pair ``_lattice_columns_for_pair`` casts both operands to int ONCE and reuses the gcd for the lcm op (instead of
-re-casting + recomputing gcd once per op), bit-identical (same arithmetic); on the profiled shape it cut the per-pair
-build ~2x and the full enabled scan ~15-20%. Remaining hotspot is the shipped, already-tuned MI plug-in path (also
-batched per-pair into one call) - no further actionable caller-side speedup. See ``bench_integer_lattice_wideframe``.
+wall) and the integer ufunc + cast work (``_lattice_column`` / ``_to_int`` / gcd-reduce) is the SECOND (~30%, NOT negligible at this shape - the MI kernel is
+fast here so the per-pair build is a real fraction). Applied lever: a per-pair ``_lattice_columns_for_pair`` casts both operands to int ONCE and reuses the gcd
+for the lcm op (instead of re-casting + recomputing gcd once per op), bit-identical (same arithmetic); on the profiled shape it cut the per-pair build ~2x and
+the full enabled scan ~15-20%. Remaining hotspot is the shipped, already-tuned MI plug-in path (also batched per-pair into one call) - no further actionable
+caller-side speedup. See ``bench_integer_lattice_wideframe``.
 """
 from __future__ import annotations
 
@@ -106,9 +100,8 @@ __all__ = [
 
 INTEGER_LATTICE_PREFIX = "il"
 
-# The measured-distinct operators (bench_integer_lattice_fe): gcd is the genuine 6.97x edge, lcm is its number-theoretic
-# dual, bitwise_and is the marginal 1.23x flag-co-occurrence edge. XOR (~0.09, redundant with modular residue) and OR
-# (mirror of AND, no measured complementary edge) are excluded from the default sweep.
+# The measured-distinct operators (bench_integer_lattice_fe): gcd is the genuine 6.97x edge, lcm is its number-theoretic dual, bitwise_and is the marginal 1.23x
+# flag-co-occurrence edge. XOR (~0.09, redundant with modular residue) and OR (mirror of AND, no measured complementary edge) are excluded from the default sweep.
 INTEGER_LATTICE_OPS: tuple[str, ...] = ("gcd", "lcm", "bitwise_and")
 
 # Margin a lattice column must beat each operand's own MI by (mirrors _pairwise_modular_fe._MIN_MARGIN). A column whose
@@ -124,18 +117,17 @@ _MIN_NULL_MARGIN = 0.05
 def _to_int(x: np.ndarray) -> np.ndarray:
     """Round-to-nearest int64 view of an integer column (eligibility already checked by the caller); the shared ``to_int64``.
 
-    A non-finite entry (only possible on a drifted REPLAY frame - fit data is finite by eligibility) casts to INT64_MIN; the caller masks those rows to NaN afterward."""
+    A non-finite entry (only possible on a drifted REPLAY frame - fit data is finite by eligibility) casts to INT64_MIN; the caller masks those rows to NaN afterward.
+    """
     return to_int64(x)
 
 
 def _nonfinite_mask(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Rows where either operand is NOT a finite number. The fit-time eligibility scan guarantees finite
-    integer-valued operands, so on training data this is all-False (the lattice computation is then
-    byte-identical to the un-masked form). At REPLAY a drifted/test frame may carry NaN/inf in a source
-    column that was integer-valued on train - casting those to int64 silently yields INT64_MIN and feeds
-    garbage (a wrong, non-NaN value) into gcd/lcm/and. We instead NaN-out those rows: the lattice feature
-    is undefined where an operand is not a finite integer, and a NaN is the honest, downstream-droppable
-    signal for that, never INT64_MIN garbage."""
+    """Rows where either operand is NOT a finite number. The fit-time eligibility scan guarantees finite integer-valued operands, so on training data this is all-False
+    (the lattice computation is then byte-identical to the un-masked form). At REPLAY a drifted/test frame may carry NaN/inf in a source column that was
+    integer-valued on train - casting those to int64 silently yields INT64_MIN and feeds garbage (a wrong, non-NaN value) into gcd/lcm/and. We instead NaN-out those
+    rows: the lattice feature is undefined where an operand is not a finite integer, and a NaN is the honest, downstream-droppable signal for that, never INT64_MIN
+    garbage."""
     # Intentional float64: njit kernel / lattice MI dtype contract kept float64; policy switch deferred.
     return np.asarray(~(np.isfinite(np.asarray(a, dtype=np.float64)) & np.isfinite(np.asarray(b, dtype=np.float64))))
 
@@ -212,17 +204,14 @@ def _perm_null_hi(feat: np.ndarray, y: np.ndarray, nbins: int, n_perm: int = 12,
     """Upper band (mean + z*std) of the pre-computed feature's MI under y permutation - the noise reference the
     feature MI must clear. The feature is fixed; only y is shuffled (cheap, n_perm small).
 
-    Batches the ``n_perm`` permutation draws into ONE ``_mi_classif_batch`` call instead of ``n_perm``
-    separate ``_mi()`` calls, via the same joint-reindex invariance ``_pairwise_modular_fe._perm_null_hi``
-    already exploits for its own (near-identical, "Mirrors _pairwise_modular_fe._responded") 12-perm null
+    Batches the ``n_perm`` permutation draws into ONE ``_mi_classif_batch`` call instead of ``n_perm`` separate ``_mi()`` calls, via the same joint-reindex
+    invariance ``_pairwise_modular_fe._perm_null_hi`` already exploits for its own (near-identical, "Mirrors _pairwise_modular_fe._responded") 12-perm null
     loop: ``MI(feat; y[perm]) == MI(feat[inv_perm]; y)`` (permuting y and permuting the feature by the
-    INVERSE permutation score identically), so this stacks ``feat[inv_perm_i]`` for each perm as columns of
-    one (n, n_perm) matrix and scores them all against the SAME unpermuted ``yi`` in one batched-njit call.
-    RNG draw order (``rng.permutation(n)`` called ``n_perm`` times) is unchanged, and on tie-free features the band
-    is bit-identical to the original per-perm loop (1.95x at n=200k). On TIED features it is not: rank binning splits
-    ties by row order, and each re-ordered column splits them differently (measured 7-13% band shift on an integer
-    product). It is still a valid permutation null, and the detectors select identically with either form (28 of 28
-    lattice / gate / argmax signal and control cases across seeds), which is the bar this FE family is held to."""
+    INVERSE permutation score identically), so this stacks ``feat[inv_perm_i]`` for each perm as columns of one (n, n_perm) matrix and scores them all against the
+    SAME unpermuted ``yi`` in one batched-njit call. RNG draw order (``rng.permutation(n)`` called ``n_perm`` times) is unchanged, and on tie-free features the band
+    is bit-identical to the original per-perm loop (1.95x at n=200k). On TIED features it is not: rank binning splits ties by row order, and each re-ordered column
+    splits them differently (measured 7-13% band shift on an integer product). It is still a valid permutation null, and the detectors select identically with
+    either form (28 of 28 lattice / gate / argmax signal and control cases across seeds), which is the bar this FE family is held to."""
     from ._orthogonal_univariate_fe import _mi_classif_batch
 
     rng = np.random.default_rng(seed)
@@ -272,11 +261,10 @@ def cheap_integer_lattice_scan(
 ) -> list[LatticeHit]:
     """Cheap first-pass scan for integer-lattice structure over integer pairs of X.
 
-    For each integer pair and each op (gcd / lcm / bitwise_and) compute the engineered column's binned MI vs y in one
-    batched grid call, and keep the best-op hit per pair. Returns hits sorted by ``margin_over_operands`` descending; a
-    hit's ``.responded`` flag applies the measured dual gate (margin + permutation null). The permutation null is
-    computed ONLY for the per-pair best op when it already clears the baseline margin (early-reject keeps the null cost
-    off the inner grid loop)."""
+    For each integer pair and each op (gcd / lcm / bitwise_and) compute the engineered column's binned MI vs y in one batched grid call, and keep the best-op hit
+    per pair. Returns hits sorted by ``margin_over_operands`` descending; a hit's ``.responded`` flag applies the measured dual gate (margin + permutation null).
+    The permutation null is computed ONLY for the per-pair best op when it already clears the baseline margin (early-reject keeps the null cost off the inner grid
+    loop)."""
     import pandas as pd  # noqa: F401  (X may be pandas or polars; we pull ndarrays)
 
     if cols is None:
@@ -335,16 +323,14 @@ def detect_integer_lattice(
             break
     return out
 
-# Recipe plumbing: emit frozen EngineeredRecipe objects so the MRMR selector materialises, scores, selects, and replays
-# the lattice column at predict time identically. Replay is pure integer arithmetic on X (cast both operands to int, take
-# gcd / lcm / bitwise_and) - no y reference, so it is leak-free + deterministic + train/test exact, mirroring the
-# pairwise-modular recipe replay.
+# Recipe plumbing: emit frozen EngineeredRecipe objects so the MRMR selector materialises, scores, selects, and replays the lattice column at predict time
+# identically. Replay is pure integer arithmetic on X (cast both operands to int, take gcd / lcm / bitwise_and) - no y reference, so it is leak-free +
+# deterministic + train/test exact, mirroring the pairwise-modular recipe replay.
 
 def engineered_name_integer_lattice(op: str, cols: Sequence[str]) -> str:
     """Canonical engineered column name for one lattice op, e.g. ``il_gcd__a__b``.
 
-    The op + source columns fully determine the column. Source columns are joined with ``__`` (the codebase's
-    source-link convention)."""
+    The op + source columns fully determine the column. Source columns are joined with ``__`` (the codebase's source-link convention)."""
     if op not in INTEGER_LATTICE_OPS:
         raise ValueError(f"integer-lattice op must be one of {INTEGER_LATTICE_OPS}; got {op!r}")
     joined = "__".join(str(c) for c in cols)
@@ -389,10 +375,9 @@ def hybrid_integer_lattice_fe_with_recipes(
 ) -> tuple[list[str], list[EngineeredRecipe]]:
     """Detect responded integer-lattice structure and emit it as frozen, replayable ``EngineeredRecipe`` objects.
 
-    Column-count BUDGET GUARD (the wide-frame cost is O(C(p,2)) pairs of integer ufuncs + the batched MI; see
-    ``_benchmarks/bench_integer_lattice_cost``): when the number of integer-eligible columns exceeds ``max_int_cols`` the
-    whole sweep is SKIPPED (logged, never silent). The sweep is pairs-only - gcd/lcm/AND are binary, with no n-way
-    analogue - so there is no separate triple budget (cheaper than the modular pairs+triples sweep).
+    Column-count BUDGET GUARD (the wide-frame cost is O(C(p,2)) pairs of integer ufuncs + the batched MI; see ``_benchmarks/bench_integer_lattice_cost``): when the
+    number of integer-eligible columns exceeds ``max_int_cols`` the whole sweep is SKIPPED (logged, never silent). The sweep is pairs-only - gcd/lcm/AND are binary,
+    with no n-way analogue - so there is no separate triple budget (cheaper than the modular pairs+triples sweep).
 
     Returns ``(appended_names, recipes)`` - the materialised columns are NOT concatenated here (the MRMR caller appends
     them under its own RAM-safe path); each recipe replays the exact lattice column from X alone, leak-free."""

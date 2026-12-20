@@ -2,19 +2,16 @@
 
 Lever: ``PreprocessingBackendConfig.scaler_name`` default ``"standard"``.
 
-qual-20 measured StandardScaler vs RobustScaler on downstream honest-holdout
-AUC/R2 for scale-sensitive linear models with heavy outliers / heavy tails
-present (bench: ``mlframe.training._benchmarks.bench_scaler_default_standard_vs_robust``).
+qual-20 measured StandardScaler vs RobustScaler on downstream honest-holdout AUC/R2 for scale-sensitive linear models with heavy outliers / heavy tails present
+(bench: ``mlframe.training._benchmarks.bench_scaler_default_standard_vs_robust``).
 Verdict: KEEP standard -- robust shows no scenario-majority win and only
-~1e-3-magnitude deltas, because a single global L2 regulariser absorbs the
-std-vs-IQR scale-family difference once every column is individually normalised.
+~1e-3-magnitude deltas, because a single global L2 regulariser absorbs the std-vs-IQR scale-family difference once every column is individually normalised.
 
 These tests pin BOTH sides of that verdict (per REJECTED != DELETED):
   1. the default really is ``"standard"`` (a silent flip would trip this),
   2. ``"robust"`` is still reachable and produces a valid honest-holdout score,
-  3. on the contaminated honest holdout robust does NOT dominate standard --
-     it stays within a tiny band (fails if a future change makes robust the
-     decisive winner here, which would mean the verdict must be revisited).
+  3. on the contaminated honest holdout robust does NOT dominate standard -- it stays within a tiny band (fails if a future change makes robust the decisive
+     winner here, which would mean the verdict must be revisited).
 """
 
 from __future__ import annotations
@@ -74,9 +71,8 @@ def test_biz_val_scaler_robust_still_reachable():
 
 
 def test_biz_val_scaler_robust_does_not_dominate_standard_on_contaminated_holdout():
-    """Pin the KEEP-standard verdict: averaged over seeds on the contaminated
-    holdout, robust must NOT beat standard by a material margin. Fails (forcing
-    a re-evaluation) only if robust becomes the decisive winner here.
+    """Pin the KEEP-standard verdict: averaged over seeds on the contaminated holdout, robust must NOT beat standard by a material margin. Fails (forcing a
+    re-evaluation) only if robust becomes the decisive winner here.
     """
     seeds = [11, 23, 47, 71, 97]
     std = np.mean([_holdout_auc("standard", s) for s in seeds])

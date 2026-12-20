@@ -1,17 +1,15 @@
 """``predicted_group_aggregate_feature``: leakage-safe cross-sectional "macro factor" as a per-row feature.
 
 Source: Optiver Realized Volatility Prediction 3rd place -- trained a separate model to predict the average
-volatility across ALL stock_ids for each time_id, then used that PREDICTED macro value as an input feature
-to the main per-stock model. Generalizes to any panel with a cross-sectional grouping (time_id, date,
-batch): fleet-wide average sensor reading feeding per-device models, market-wide average return feeding
+volatility across ALL stock_ids for each time_id, then used that PREDICTED macro value as an input feature to the main per-stock model. Generalizes to any panel
+with a cross-sectional grouping (time_id, date, batch): fleet-wide average sensor reading feeding per-device models, market-wide average return feeding
 per-asset models, store-wide average feeding per-SKU models.
 
-Leakage discipline: using the group's REALIZED (true) aggregate as a feature for its own member rows would
-leak (a member row's own value contributes to the group aggregate it then gets to see as a feature -- worse,
-using it at inference time is impossible since the aggregate isn't known until every member is known, which
-circularly includes the row being predicted). Instead, an AUXILIARY model is trained to PREDICT the group
-aggregate from group-level features (not the realized value), OOF-safe so no group's own rows leak into its
-own predicted aggregate, and that PREDICTION -- not the ground truth -- is broadcast back as a feature.
+Leakage discipline: using the group's REALIZED (true) aggregate as a feature for its own member rows would leak (a member row's own value contributes to the
+group aggregate it then gets to see as a feature -- worse, using it at inference time is impossible since the aggregate isn't known until every member is known,
+which circularly includes the row being predicted). Instead, an AUXILIARY model is trained to PREDICT the group aggregate from group-level features (not the
+realized value), OOF-safe so no group's own rows leak into its own predicted aggregate, and that PREDICTION -- not the ground truth -- is broadcast back as a
+feature.
 """
 from __future__ import annotations
 
@@ -43,12 +41,10 @@ def _oof_multi_target_predictions(
 ) -> np.ndarray:
     """K-fold OOF predictions for a MULTI-output target matrix ``Y_group`` (n_groups, n_stats).
 
-    One ``wrapper.fit(X_train, Y_train)`` call per fold trains on ALL requested statistics at once --
-    same fold split and design matrix ``composite_oof_predictions`` would use per-statistic, but the
-    estimator amortizes its per-fold factorization/tree-build cost across every target column instead
-    of repeating it once per statistic. Requires an estimator whose ``fit``/``predict`` support native
-    multi-output regression (e.g. ``LinearRegression``, tree-based regressors) -- callers using an
-    estimator without multi-output support should keep calling this function once per statistic instead.
+    One ``wrapper.fit(X_train, Y_train)`` call per fold trains on ALL requested statistics at once -- same fold split and design matrix
+    ``composite_oof_predictions`` would use per-statistic, but the estimator amortizes its per-fold factorization/tree-build cost across every target column instead
+    of repeating it once per statistic. Requires an estimator whose ``fit``/``predict`` support native multi-output regression (e.g. ``LinearRegression``,
+    tree-based regressors) -- callers using an estimator without multi-output support should keep calling this function once per statistic instead.
     """
     from sklearn.model_selection import KFold  # lazy, mirrors composite_oof_predictions
 
@@ -73,8 +69,7 @@ def _oof_multi_target_predictions(
 def _broadcast_group_values(group_arr: np.ndarray, unique_groups: np.ndarray, values: np.ndarray, fallback: float) -> np.ndarray:
     """Each row's group value, in one vectorised reindex (the per-row dict loop was O(n) Python work per statistic).
 
-    A NaN group id has no group value, so its rows take ``fallback``, as before, but the count is logged: a NaN id used to fall back
-    silently (audit 35-F31).
+    A NaN group id has no group value, so its rows take ``fallback``, as before, but the count is logged: a NaN id used to fall back silently (audit 35-F31).
     """
     lookup = pd.Series(np.asarray(values, dtype=np.float64), index=pd.Index(unique_groups))
     out = lookup.reindex(pd.Index(group_arr)).to_numpy(dtype=np.float64)
@@ -98,8 +93,7 @@ def predicted_group_aggregate_feature(
     column_name: str = "predicted_group_aggregate",
     aggs: Optional[Sequence[str]] = None,
 ) -> pl.DataFrame:
-    """Train an OOF-safe auxiliary model on group-level aggregated features/target, broadcast its
-    predictions back to a per-original-row feature column.
+    """Train an OOF-safe auxiliary model on group-level aggregated features/target, broadcast its predictions back to a per-original-row feature column.
 
     Parameters
     ----------
@@ -113,8 +107,7 @@ def predicted_group_aggregate_feature(
         Zero-arg callable returning a fresh unfitted estimator, fit on group-level rows (one row per unique
         group) to predict the group's target aggregate from the group's aggregated features.
     group_feature_agg_fn
-        ``callable(X_row_for_one_group) -> pd.Series`` -- how to summarize a group's member rows into one
-        feature row. Defaults to the mean of every numeric column.
+        ``callable(X_row_for_one_group) -> pd.Series`` -- how to summarize a group's member rows into one feature row. Defaults to the mean of every numeric column.
     agg
         How to aggregate ``y_row`` within a group to build the auxiliary target: ``"mean"`` or ``"median"``.
     n_splits, random_state
@@ -122,16 +115,13 @@ def predicted_group_aggregate_feature(
     column_name
         Name of the returned broadcast feature column (or column-name prefix when ``aggs`` is given).
     aggs
-        Opt-in: a list of aggregation statistics (any of ``"mean"``, ``"median"``, ``"std"``, ``"min"``,
-        ``"max"``) to compute in ONE call. When given, ``agg`` is ignored and the single expensive OOF fit
-        step is shared across every requested statistic -- one ``macro_estimator_factory().fit(X_train,
-        Y_train)`` call per fold trains a multi-output target matrix (one column per statistic) instead of
-        repeating a full per-statistic K-fold OOF fit. Requires ``macro_estimator_factory`` to build an
-        estimator whose ``fit``/``predict`` support native multi-output regression (e.g.
-        ``sklearn.linear_model.LinearRegression``, tree-based regressors) -- an estimator without
-        multi-output support will raise inside ``fit``/``predict``; fall back to calling this function once
-        per statistic in that case. Returns one column per statistic, named ``f"{column_name}__{stat}"``.
-        Default ``None`` preserves the original single-``agg`` behavior exactly (bit-identical).
+        Opt-in: a list of aggregation statistics (any of ``"mean"``, ``"median"``, ``"std"``, ``"min"``, ``"max"``) to compute in ONE call. When given, ``agg`` is
+        ignored and the single expensive OOF fit step is shared across every requested statistic -- one ``macro_estimator_factory().fit(X_train, Y_train)`` call per
+        fold trains a multi-output target matrix (one column per statistic) instead of repeating a full per-statistic K-fold OOF fit. Requires
+        ``macro_estimator_factory`` to build an estimator whose ``fit``/``predict`` support native multi-output regression (e.g.
+        ``sklearn.linear_model.LinearRegression``, tree-based regressors) -- an estimator without multi-output support will raise inside ``fit``/``predict``; fall back
+        to calling this function once per statistic in that case. Returns one column per statistic, named ``f"{column_name}__{stat}"``. Default ``None`` preserves the
+        original single-``agg`` behavior exactly (bit-identical).
 
     Returns
     -------
@@ -153,9 +143,8 @@ def predicted_group_aggregate_feature(
     group_arr = np.asarray(group_ids)
     y_arr = np.asarray(y_row, dtype=np.float64)
 
-    # A per-group boolean-mask filter (df[df["_group_id"] == g]) rescans the FULL n-row frame for every one
-    # of n_groups groups -- O(n_groups * n) total. pandas' hash-based groupby is O(n) -- ~75x faster measured
-    # at n_groups=5,000/n=100,000 (11.3s -> ~0.15s order of magnitude; see bench_group_aggregate_macro.py).
+    # A per-group boolean-mask filter (df[df["_group_id"] == g]) rescans the FULL n-row frame for every one of n_groups groups -- O(n_groups * n) total. pandas'
+    # hash-based groupby is O(n) -- ~75x faster measured at n_groups=5,000/n=100,000 (11.3s -> ~0.15s order of magnitude; see bench_group_aggregate_macro.py).
     unique_groups = pd.unique(group_arr)
     if group_feature_agg_fn is _default_group_feature_agg:
         # Fully vectorized fast path: one groupby-mean call instead of one Python callback per group

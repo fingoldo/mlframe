@@ -1,12 +1,10 @@
 """The noise band multiplied an ESTIMATED standard error by a normal quantile.
 
-`cv_score_equivalence_band(method="sem")` -- the default -- returned `z_{1-alpha/2} * sem`. The SE is estimated
-from `n_folds` values, so the correct multiplier is `t_{n-1, 1-alpha/2}`. At the canonical k=5 that is 2.776
-against 1.960: the shipped band was 29% too narrow and covered ~86%, not the documented 95%.
+`cv_score_equivalence_band(method="sem")` -- the default -- returned `z_{1-alpha/2} * sem`. The SE is estimated from `n_folds` values, so the correct multiplier
+is `t_{n-1, 1-alpha/2}`. At the canonical k=5 that is 2.776 against 1.960: the shipped band was 29% too narrow and covered ~86%, not the documented 95%.
 
-The direction matters. A band that is too narrow ACCEPTS noise, and every consumer -- `is_within_noise_band`,
-`triage_cv_delta`, `CVDeltaHistory.pooled_band` -- exists to stop a selection loop doing exactly that.
-`calibration/policy._heldout_ece_ci` had already made this correction for the same reason.
+The direction matters. A band that is too narrow ACCEPTS noise, and every consumer -- `is_within_noise_band`, `triage_cv_delta`, `CVDeltaHistory.pooled_band` --
+exists to stop a selection loop doing exactly that. `calibration/policy._heldout_ece_ci` had already made this correction for the same reason.
 """
 
 from __future__ import annotations
@@ -104,11 +102,9 @@ class TestPooledBandUsesItsOwnDof:
 class TestTheBandBracketsADifferenceOfTwoMeans:
     """The second, independent way the band was too narrow.
 
-    `triage_cv_delta` and `is_within_noise_band` both test a DIFFERENCE of two fold-score means against a band
-    derived as if it bracketed ONE mean. The difference of two independent means has standard error sqrt(2)
-    times either one's, so every such comparison was held to a bar up to 29% below the quantity being tested.
-    Combined with the z-vs-t defect above, the measured false-positive rate on a null delta was 12-26% against
-    a nominal 5%.
+    `triage_cv_delta` and `is_within_noise_band` both test a DIFFERENCE of two fold-score means against a band derived as if it bracketed ONE mean. The difference
+    of two independent means has standard error sqrt(2) times either one's, so every such comparison was held to a bar up to 29% below the quantity being tested.
+    Combined with the z-vs-t defect above, the measured false-positive rate on a null delta was 12-26% against a nominal 5%.
     """
 
     def test_the_two_sample_band_is_wider_than_the_one_mean_band(self):

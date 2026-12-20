@@ -1,11 +1,10 @@
 """The relative-uplift ratio every orthogonal FE family ranks its candidates by.
 
-``engineered_mi / baseline_mi`` answers "how much more does the engineered column tell us about the target than its source did". The ratio
-is only defined when the source told us something: a baseline of zero means the question has no answer, not that the answer is huge. Padding
-the denominator (``mi / (baseline + 1e-12)``) answers it anyway, with a number around ``mi * 1e12`` that clears every ``min_uplift`` gate in
-the codebase and sorts first, so a column built on a noise source outranks one built on a genuinely improved signal. An undefined uplift is
-reported as NaN instead, which every consumer already handles the way this finding wants: ``sort_values(ascending=False)`` puts NaN last, and
-``uplift >= min_uplift`` is False for NaN.
+``engineered_mi / baseline_mi`` answers "how much more does the engineered column tell us about the target than its source did". The ratio is only defined when
+the source told us something: a baseline of zero means the question has no answer, not that the answer is huge. Padding the denominator (``mi / (baseline +
+1e-12)``) answers it anyway, with a number around ``mi * 1e12`` that clears every ``min_uplift`` gate in the codebase and sorts first, so a column built on a
+noise source outranks one built on a genuinely improved signal. An undefined uplift is reported as NaN instead, which every consumer already handles the way
+this finding wants: ``sort_values(ascending=False)`` puts NaN last, and ``uplift >= min_uplift`` is False for NaN.
 """
 
 from __future__ import annotations

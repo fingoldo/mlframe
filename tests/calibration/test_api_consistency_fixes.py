@@ -1,9 +1,8 @@
 """Regression tests for public-API consistency fixes in calibration.
 
 Covers:
-  API15 -- pick_best_calibrator implements the secondary-ECE diagnostic from probs/y.
-  API31 -- BinaryPostCalibrator sets classes_/n_features_in_ on fit + exposes predict_proba.
-  API32 -- show_classifier_calibration lets unexpected errors propagate (narrowed except).
+  API15 -- pick_best_calibrator implements the secondary-ECE diagnostic from probs/y. API31 -- BinaryPostCalibrator sets classes_/n_features_in_ on fit + exposes
+  predict_proba. API32 -- show_classifier_calibration lets unexpected errors propagate (narrowed except).
 """
 
 import numpy as np
@@ -131,8 +130,7 @@ def test_api32_show_classifier_calibration_swallows_expected_valueerror(monkeypa
 
 # --------------------------------------------------------------------------- X_ARCHITECTURE_API_CONSISTENCY-5
 def test_calibration_package_defines_all_matching_sibling_facades():
-    """calibration/__init__.py must define __all__, matching every sibling package facade
-    (preprocessing, models, data, estimators, inference, utils, core)."""
+    """calibration/__init__.py must define __all__, matching every sibling package facade (preprocessing, models, data, estimators, inference, utils, core)."""
     import mlframe.calibration as calibration
 
     assert hasattr(calibration, "__all__"), "mlframe.calibration must define __all__"

@@ -1,6 +1,5 @@
-"""``optimise_hermite_pair`` sub-carved out of
-``mlframe.feature_selection.filters._hermite_fe_optimise`` for the
-2026-05-22 sub-split that brings _hermite_fe_optimise below 1k LOC.
+"""``optimise_hermite_pair`` sub-carved out of ``mlframe.feature_selection.filters._hermite_fe_optimise`` for the 2026-05-22 sub-split that brings
+_hermite_fe_optimise below 1k LOC.
 """
 from __future__ import annotations
 
@@ -9,6 +8,7 @@ import os
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.utils.array_shape import length_of
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
@@ -33,14 +33,12 @@ def precompute_hermite_pair_basis(
     plugin_n_bins: int = 20,
     n_neighbors: int | None = None,
 ) -> tuple:
-    """Precompute the basis fit + identity baseline that ``optimise_hermite_pair`` would otherwise redo
-    byte-for-byte on every ``fe_smart_polynom_iters`` restart of the SAME ``(x_a, x_b, y)`` (only ``seed``
-    differs across restarts - mirrors the existing ``precomputed_trivial_baseline`` plumbing, which already
-    hoists the trivial-baseline recompute out of that same restart loop).
+    """Precompute the basis fit + identity baseline that ``optimise_hermite_pair`` would otherwise redo byte-for-byte on every ``fe_smart_polynom_iters`` restart of
+    the SAME ``(x_a, x_b, y)`` (only ``seed`` differs across restarts - mirrors the existing ``precomputed_trivial_baseline`` plumbing, which already hoists the
+    trivial-baseline recompute out of that same restart loop).
 
-    Call ONCE per pair before the restart loop and thread the five return values into every
-    ``optimise_hermite_pair`` call via ``precomputed_z_a`` / ``precomputed_preprocess_a`` / ``precomputed_z_b``
-    / ``precomputed_preprocess_b`` / ``precomputed_identity_baseline``.
+    Call ONCE per pair before the restart loop and thread the five return values into every ``optimise_hermite_pair`` call via ``precomputed_z_a`` /
+    ``precomputed_preprocess_a`` / ``precomputed_z_b`` / ``precomputed_preprocess_b`` / ``precomputed_identity_baseline``.
 
     Returns ``(z_a, preprocess_a, z_b, preprocess_b, identity_baseline)``.
     """
@@ -93,24 +91,20 @@ def optimise_hermite_pair(
     optimizer: str = "cma_batch",
     warm_start: bool = True,
     warm_start_als: bool = True,
-    # CROSS-FIT recipe warm-start prior (backlog idea #20): joint coefficient
-    # vectors (concat(coef_a, coef_b)) from a prior fit on an X-fingerprint-
-    # overlapping fold. Injected as EXTRA optimiser warm-start seeds; never
-    # changes admission (the winner is re-scored on THIS fold's data + passes
-    # the same gates). ``None`` / empty = no cross-fit prior (legacy behaviour,
-    # byte-identical warm-start population).
+    # CROSS-FIT recipe warm-start prior (backlog idea #20): joint coefficient vectors (concat(coef_a, coef_b)) from a prior fit on an X-fingerprint-overlapping fold.
+    # Injected as EXTRA optimiser warm-start seeds; never changes admission (the winner is re-scored on THIS fold's data + passes the same gates). ``None`` / empty =
+    # no cross-fit prior (legacy behaviour, byte-identical warm-start population).
     cross_fit_prior_seeds: list | None = None,
     direction_only: bool = False,
     multi_fidelity: bool = True,
     use_trivial_baseline: bool = True,
     precomputed_trivial_baseline: float | None = None,
     precomputed_trivial_name: str | None = None,
-    # PRECOMPUTED BASIS FIT + IDENTITY BASELINE: mirrors precomputed_trivial_baseline above - a caller running
-    # multiple fe_smart_polynom_iters restarts on the SAME (x_a, x_b, y) (only ``seed`` differs) can precompute
-    # the basis fit (z_a/preprocess_a/z_b/preprocess_b via basis_info["fit"]) and the identity baseline
-    # (_baseline_mi_pair) ONCE and pass them here to short-circuit the byte-identical per-restart recompute.
-    # All four of precomputed_z_a/precomputed_preprocess_a/precomputed_z_b/precomputed_preprocess_b must be
-    # supplied together to take effect; None (default) preserves the legacy per-call fit.
+    # PRECOMPUTED BASIS FIT + IDENTITY BASELINE: mirrors precomputed_trivial_baseline above - a caller running multiple fe_smart_polynom_iters restarts on the SAME
+    # (x_a, x_b, y) (only ``seed`` differs) can precompute the basis fit (z_a/preprocess_a/z_b/preprocess_b via basis_info["fit"]) and the identity baseline
+    # (_baseline_mi_pair) ONCE and pass them here to short-circuit the byte-identical per-restart recompute. All four of
+    # precomputed_z_a/precomputed_preprocess_a/precomputed_z_b/precomputed_preprocess_b must be supplied together to take effect; None (default) preserves the legacy
+    # per-call fit.
     precomputed_z_a: np.ndarray | None = None,
     precomputed_preprocess_a: Any | None = None,
     precomputed_z_b: np.ndarray | None = None,
@@ -119,15 +113,13 @@ def optimise_hermite_pair(
     noise_floor_perm_ratio: float = 1.50,
     noise_floor_n_perms: int = 50,
 ) -> HermiteResult | None:
-    """Find polynomial coefficients c_a, c_b that maximise MI(bin_func(P(x_a, c_a), P(x_b, c_b)), y) over the requested
-    Optuna/CMA budget. Standardises inputs, regularises coefficients, and only returns a result when the engineered MI
-    strictly beats the identity baseline by baseline_uplift_threshold.
+    """Find polynomial coefficients c_a, c_b that maximise MI(bin_func(P(x_a, c_a), P(x_b, c_b)), y) over the requested Optuna/CMA budget. Standardises inputs,
+    regularises coefficients, and only returns a result when the engineered MI strictly beats the identity baseline by baseline_uplift_threshold.
 
     Knob tuning notes
     -----------------
-    * basis="chebyshev" (default) wins empirically across 12 regimes (synthetic + UCI California Housing + UCI Diabetes +
-      bounded / heavy-tailed) - never finishes last, highest minimum MI. Pass basis="hermite" for synthetic Gaussian inputs
-      or basis="laguerre" for skewed-positive. See _benchmarks/bench_polynomial_bases.py.
+    * basis="chebyshev" (default) wins empirically across 12 regimes (synthetic + UCI California Housing + UCI Diabetes + bounded / heavy-tailed) - never finishes
+      last, highest minimum MI. Pass basis="hermite" for synthetic Gaussian inputs or basis="laguerre" for skewed-positive. See _benchmarks/bench_polynomial_bases.py.
     * l2_penalty=0.05 weights a SCALE-SATURATING coefficient penalty (see ``hermite_fe._l2_penalty_value``): it rises toward a constant
       ``l2_penalty`` ceiling as ``||c||^2`` grows instead of growing without bound, so high-MI / high-coefficient solutions (e.g. a separable
       Chebyshev reconstruction of a non-monotone product, ``||c||^2`` ~ 86) are not crushed while pure-noise small-||c|| candidates still pay
@@ -142,10 +134,9 @@ def optimise_hermite_pair(
     * mi_estimator="plugin" (default) uses an njit plug-in estimator on quantile-binned values - ~50-100x faster than
       sklearn's KSG, rank-equivalent for optimization (constant entropy bias). Pass "ksg" for sklearn's KSG.
     * plugin_n_bins=20 (default): ~sqrt(n) rule-of-thumb; larger bins reduce bias, raise variance.
-    * noise_floor_perm_ratio=1.50 (default): a permutation-null guard against the high-capacity optimiser fabricating an
-      engineered feature on a target INDEPENDENT of the inputs. The plug-in MI estimator has a binning-bias floor that the
-      optimiser can overfit on pure noise - on a noise target the best engineered MI barely clears both the trivial baseline
-      and ``baseline_uplift_threshold``, so the uplift gate alone passes it through. The permutation null measures that floor
+    * noise_floor_perm_ratio=1.50 (default): a permutation-null guard against the high-capacity optimiser fabricating an engineered feature on a target INDEPENDENT
+      of the inputs. The plug-in MI estimator has a binning-bias floor that the optimiser can overfit on pure noise - on a noise target the best engineered MI barely
+      clears both the trivial baseline and ``baseline_uplift_threshold``, so the uplift gate alone passes it through. The permutation null measures that floor
       directly: re-evaluate the winning engineered column's MI against ``noise_floor_n_perms`` shuffles of y (destroys any real
       dependence, keeps the binning bias) and reject (return None) when ``mi_real < perm_null_p95 * noise_floor_perm_ratio``.
       A genuine feature beats its own permutation-null p95 by 40x+; a noise feature by only ~1.2x. Set ``noise_floor_perm_ratio<=0``
@@ -194,12 +185,10 @@ def _optimise_hermite_pair_part2(
     if noise_floor_perm_ratio > 0.0 and noise_floor_n_perms > 0 and mi_estimator == "plugin":
         try:
             from mlframe.feature_selection.filters.hermite_fe.shared import plugin_mi_classif_njit as _plugin_mi_classif_njit, plugin_mi_regression_njit as _plugin_mi_regression_njit
-            # Run the noise-floor null on a STRIDED subsample of the operands (cap 30k). The permutation p95 is a COARSE
-            # floor (compared against a 1.5x ratio), well-estimated on ~30k, while mi_real + the 50 shuffles on the FULL
-            # n were the dominant per-pair cost at large n (measured: per-pair 12.5s@100k -> 68s@1M, ~all of it here) -
-            # and the SEARCH itself already runs on a 1500-row multi-fidelity draw, so the full-n null was inconsistent
-            # with the fit anyway. mi_real + the null share the SAME subsample so the reject comparison stays consistent;
-            # strided preserves the outlier proportion the plug-in null floor depends on. Env-tunable.
+            # Run the noise-floor null on a STRIDED subsample of the operands (cap 30k). The permutation p95 is a COARSE floor (compared against a 1.5x ratio), well-estimated
+            # on ~30k, while mi_real + the 50 shuffles on the FULL n were the dominant per-pair cost at large n (measured: per-pair 12.5s@100k -> 68s@1M, ~all of it here) -
+            # and the SEARCH itself already runs on a 1500-row multi-fidelity draw, so the full-n null was inconsistent with the fit anyway. mi_real + the null share the SAME
+            # subsample so the reject comparison stays consistent; strided preserves the outlier proportion the plug-in null floor depends on. Env-tunable.
             _NF_MAX = int(os.environ.get("MLFRAME_FE_NOISE_FLOOR_MAX_ROWS", "30000") or 0)
             if _NF_MAX > 0 and x_a.shape[0] > _NF_MAX:
                 _nf_st = x_a.shape[0] // _NF_MAX
@@ -208,7 +197,7 @@ def _optimise_hermite_pair_part2(
             else:
                 _xa_nf, _xb_nf, _y_nf = x_a, x_b, y
             comb = np.ascontiguousarray(st.best.transform(_xa_nf, _xb_nf), dtype=_crit_np_dtype()).reshape(-1)
-            if np.all(np.isfinite(comb)) and float(np.std(comb)) > 1e-12:
+            if all_finite(comb) and float(np.std(comb)) > 1e-12:
                 if discrete_target:
                     y_perm_src = np.asarray(_y_nf, dtype=np.int64)
                     mi_real = float(_plugin_mi_classif_njit(comb, y_perm_src, plugin_n_bins))
@@ -221,10 +210,9 @@ def _optimise_hermite_pair_part2(
                 nlen = comb.shape[0]
                 null_mis = np.empty(int(noise_floor_n_perms), dtype=_crit_np_dtype())
                 if discrete_target:
-                    # ``comb`` is FIXED across the shuffles, so its quantile binning (the argsort - ~3/4 of a plugin-MI
-                    # call per the from-binned kernel's own bench) is identical every permutation: bin ONCE and reuse.
-                    # Bit-identical to ``mi_fn(comb, yp)`` because ``_plugin_mi_from_binned_njit(_quantile_bin_njit(comb), y)``
-                    # is byte-for-byte ``_plugin_mi_classif_njit(comb, y)`` (same histogram + plug-in MI, only the binning is hoisted).
+                    # ``comb`` is FIXED across the shuffles, so its quantile binning (the argsort - ~3/4 of a plugin-MI call per the from-binned kernel's own bench) is identical
+                    # every permutation: bin ONCE and reuse. Bit-identical to ``mi_fn(comb, yp)`` because ``_plugin_mi_from_binned_njit(_quantile_bin_njit(comb), y)`` is
+                    # byte-for-byte ``_plugin_mi_classif_njit(comb, y)`` (same histogram + plug-in MI, only the binning is hoisted).
                     from mlframe.feature_selection.filters.hermite_fe.shared import plugin_mi_from_binned_njit as _plugin_mi_from_binned_njit, quantile_bin_njit as _qbin
                     _comb_binned = _qbin(comb, plugin_n_bins)
                     for _p in range(int(noise_floor_n_perms)):
@@ -256,15 +244,12 @@ def _optimise_hermite_pair_part1(
     x_a: np.ndarray, x_b: np.ndarray,
 ) -> tuple[Any, ...]:
     """Extracted block of ``optimise_hermite_pair`` (part 1); returns the names the caller still uses."""
-    # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports
-    # this sibling at its bottom, so a top-level ``from .hermite_fe
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports this sibling at its bottom, so a top-level ``from .hermite_fe import ...`` would create a
+    # hard cycle the meta-test flags.
     st = _SimpleNamespace()  # long-lived locals of this function (see the stage helpers below)
     from mlframe.feature_selection.filters.hermite_fe.shared import DEFAULT_BIN_FUNCS as _DEFAULT_BIN_FUNCS, L2_PENALTY_SATURATION_DEFAULT as _L2_PENALTY_SATURATION_DEFAULT, POLY_BASES as _POLY_BASES
-    # Sister-sibling import: ``_baseline_mi_pair``, ``_eval_coef_pair``,
-    # ``_run_cma_search`` stayed in ``_hermite_fe_optimise``. Sister-to-sister
-    # is cycle-free because the parent imports each sibling at its bottom
-    # without either sibling importing the other at module-top.
+    # Sister-sibling import: ``_baseline_mi_pair``, ``_eval_coef_pair``, ``_run_cma_search`` stayed in ``_hermite_fe_optimise``. Sister-to-sister is cycle-free
+    # because the parent imports each sibling at its bottom without either sibling importing the other at module-top.
     if mi_estimator not in ("plugin", "ksg"):
         raise ValueError(f"unknown mi_estimator={mi_estimator!r}; expected 'plugin' or 'ksg'")
     if optimizer not in ("optuna", "cma", "cma_batch", "random_batch", "numba_kernel", "cupy_kernel"):
@@ -274,20 +259,16 @@ def _optimise_hermite_pair_part1(
     # Auto-pick n_neighbors based on n.
     n = len(y)
     n_neighbors = _optimise_hermite_pai_step1_auto_pick_neighbors(n_neighbors, n)
-    # Optuna is only needed on the ``optimizer="optuna"`` branch. Defer the
-    # import (and its verbosity-level mutation) to that branch so installs
-    # without optuna can still use ``cma`` / ``cma_batch`` / ``random_batch``
-    # / ``numba_kernel`` optimisers. The error message is preserved for the
-    # actual Optuna path.
+    # Optuna is only needed on the ``optimizer="optuna"`` branch. Defer the import (and its verbosity-level mutation) to that branch so installs without optuna can
+    # still use ``cma`` / ``cma_batch`` / ``random_batch`` / ``numba_kernel`` optimisers. The error message is preserved for the actual Optuna path.
     optuna: Any = None
     TPESampler: Any = None
     if optimizer == "optuna":
         try:
             import optuna
             from optuna.samplers import TPESampler
-            # TPESampler(multivariate=True) emits ExperimentalWarning per study
-            # init; flag has been "experimental" since 2020 and is the recommended
-            # setting for correlated params — suppress the noise.
+            # TPESampler(multivariate=True) emits ExperimentalWarning per study init; flag has been "experimental" since 2020 and is the recommended setting for correlated
+            # params — suppress the noise.
             import warnings as _w
             try:
                 from optuna.exceptions import ExperimentalWarning
@@ -309,10 +290,9 @@ def _optimise_hermite_pair_part1(
         raise ValueError(f"unknown basis {basis!r}; expected one of {list(_POLY_BASES)}")
     st.basis_info = _POLY_BASES[basis]
 
-    # Preprocess inputs to the basis's natural domain. A caller running multiple fe_smart_polynom_iters
-    # restarts on the SAME (x_a, x_b) can precompute this fit ONCE (see precomputed_z_a et al. above) -
-    # basis_info["fit"] is a pure deterministic function of (x_a/x_b, basis), so reusing it across restarts
-    # is byte-identical to refitting every time.
+    # Preprocess inputs to the basis's natural domain. A caller running multiple fe_smart_polynom_iters restarts on the SAME (x_a, x_b) can precompute this fit ONCE
+    # (see precomputed_z_a et al. above) - basis_info["fit"] is a pure deterministic function of (x_a/x_b, basis), so reusing it across restarts is byte-identical to
+    # refitting every time.
     if precomputed_z_a is not None and precomputed_preprocess_a is not None and precomputed_z_b is not None and precomputed_preprocess_b is not None:
         st.z_a, st.preprocess_a = precomputed_z_a, precomputed_preprocess_a
         st.z_b, st.preprocess_b = precomputed_z_b, precomputed_preprocess_b
@@ -366,15 +346,12 @@ def _optimise_hermite_pai_step3_saves_us_call(st, basis, precomputed_identity_ba
         st.baseline = _baseline_mi_pair(st.z_a, st.z_b, y, discrete_target=discrete_target, n_neighbors=n_neighbors, mi_estimator=mi_estimator, plugin_n_bins=plugin_n_bins, random_state=seed)
     logger.debug("baseline MI(pair, y) = %.4f", st.baseline)
 
-    # Stronger gate than the identity max(MI(x_a, y), MI(x_b, y)): try trivial pair-feature transforms
-    # (mul, ratio, sum_sq, atan2, ...) and use BEST trivial MI as baseline. Often a simple mul(x_a, x_b)
-    # captures most of the signal a polynomial would (verified on XOR / circle / saddle / UCI).
+    # Stronger gate than the identity max(MI(x_a, y), MI(x_b, y)): try trivial pair-feature transforms (mul, ratio, sum_sq, atan2, ...) and use BEST trivial MI as
+    # baseline. Often a simple mul(x_a, x_b) captures most of the signal a polynomial would (verified on XOR / circle / saddle / UCI).
     #
-    # NEW-A: callers running multiple ``fe_smart_polynom_iters``
-    # restarts per pair can pre-compute the trivial baseline once and feed
-    # it in via ``precomputed_trivial_baseline`` (+ ``precomputed_trivial_name``);
-    # this elides ~5x duplicated 50-150ms ``best_trivial_pair`` calls per
-    # pair on the n=200k production config.
+    # NEW-A: callers running multiple ``fe_smart_polynom_iters`` restarts per pair can pre-compute the trivial baseline once and feed it in via
+    # ``precomputed_trivial_baseline`` (+ ``precomputed_trivial_name``); this elides ~5x duplicated 50-150ms ``best_trivial_pair`` calls per pair on the n=200k
+    # production config.
     st.trivial_baseline_name = precomputed_trivial_name
     if use_trivial_baseline and precomputed_trivial_baseline is None:
         try:
@@ -448,9 +425,8 @@ def _optimise_hermite_pai_step4_st_bf_callables(st, bin_funcs, multi_fidelity, s
     st.coef_size_func = st.basis_info.get("coef_size_func", lambda d: d + 1)
     st.canonical_seeds_func = st.basis_info.get("canonical_seeds_func")
 
-    # Factory-based bases (RBF, Sigmoid) eval depends on train-fold-fitted centres / thresholds. Build per-basis
-    # eval once preprocess params are known. separate eval for x_a and x_b already implemented
-    # below - factory is called twice with preprocess_a vs preprocess_b, producing distinct eval kernels per side.
+    # Factory-based bases (RBF, Sigmoid) eval depends on train-fold-fitted centres / thresholds. Build per-basis eval once preprocess params are known. separate eval
+    # for x_a and x_b already implemented below - factory is called twice with preprocess_a vs preprocess_b, producing distinct eval kernels per side.
     st.factory = st.basis_info.get("eval_njit_factory")
     if st.factory is not None:
         st.eval_func = st.factory(st.preprocess_a)
@@ -458,19 +434,11 @@ def _optimise_hermite_pai_step4_st_bf_callables(st, bin_funcs, multi_fidelity, s
     else:
         eval_func_b = st.eval_func
 
-    # PERFORMANCE: precompute basis matrices once per pair for
-    # BLAS GEMV fastpath. Initial measurement (different
-    # hardware) found zero speedup at multi_fidelity=True scale and
-    # gated the basis-matrix path OFF for that case. Re-measured
-    # on current hardware (numba 0.59, MKL BLAS) at the same
-    # 1500-element inner CMA-ES scale showed BLAS GEMV is **1.13-1.19x
-    # faster than ``@njit(parallel=True)`` Horner** — slice-copy
-    # overhead and recurrence pipelining no longer cancel. Gate flipped
-    # to build B matrices for ALL polynomial bases (including under
-    # multi_fidelity=True). The refinement step at the bottom of this
-    # function still drops B_a / B_b before evaluating on full z (see
-    # ``full_kwargs["B_a"] = None`` line below) so the
-    # subsample-sized matrices never leak into the full-n evaluation.
+    # PERFORMANCE: precompute basis matrices once per pair for BLAS GEMV fastpath. Initial measurement (different hardware) found zero speedup at multi_fidelity=True
+    # scale and gated the basis-matrix path OFF for that case. Re-measured on current hardware (numba 0.59, MKL BLAS) at the same 1500-element inner CMA-ES scale
+    # showed BLAS GEMV is **1.13-1.19x faster than ``@njit(parallel=True)`` Horner** — slice-copy overhead and recurrence pipelining no longer cancel. Gate flipped to
+    # build B matrices for ALL polynomial bases (including under multi_fidelity=True). The refinement step at the bottom of this function still drops B_a / B_b before
+    # evaluating on full z (see ``full_kwargs["B_a"] = None`` line below) so the subsample-sized matrices never leak into the full-n evaluation.
     st.B_a_search = None
     st.B_b_search = None
     _multi_fidelity_active = bool(multi_fidelity and st.n_full >= 4000)
@@ -493,30 +461,23 @@ def _optimise_hermite_pai_step5_degree_st_degree(st, eval_func_b, mi_estimator, 
     for degree in st.degree_grid:
         ca_size = st.coef_size_func(degree)
         cb_size = st.coef_size_func(degree)
-        # Truncate the basis matrices to THIS degree's coefficient length ONCE here instead of per-trial
-        # inside _eval_coef_pair / _eval_coef_pair_batch (CMA-ES / random-batch trials only vary coefficient
-        # VALUES, never ca_size/cb_size, within one degree) - tens of thousands of redundant slice+copies/pair
-        # collapse to one per degree.
+        # Truncate the basis matrices to THIS degree's coefficient length ONCE here instead of per-trial inside _eval_coef_pair / _eval_coef_pair_batch (CMA-ES /
+        # random-batch trials only vary coefficient VALUES, never ca_size/cb_size, within one degree) - tens of thousands of redundant slice+copies/pair collapse to one
+        # per degree.
         B_a_deg = np.ascontiguousarray(st.B_a_search[:, :ca_size]) if st.B_a_search is not None else None
         B_b_deg = np.ascontiguousarray(st.B_b_search[:, :cb_size]) if st.B_b_search is not None else None
 
         # Shared kwargs for both Optuna and CMA paths. When eval_func differs per feature (factory-based bases
         # like RBF), wrap _eval_coef_pair to use both eval_func and eval_func_b.
         eval_kwargs, warm_seeds = _optimise_hermite_pai_step1_like_rbf_wrap(st, eval_func_b, mi_estimator, plugin_n_bins, n_neighbors, discrete_target, l2_penalty, l2_penalty_saturation, B_a_deg, B_b_deg, seed)
-        # Per-operand ALS warm-start (data-fit, highest leverage). Fit the rank-1
-        # separable model y ~ f(x_a) * g(x_b) in the basis via 3 alternating
-        # lstsq solves and seed the joint optimiser with the resulting
-        # coefficients. This lands the optimiser directly in the true
-        # (potentially large-coefficient) basin - the canonical unit-magnitude
-        # seeds below never reach it, which is why the deceptive atan2/div
-        # plateau trapped cma_batch on the F-POLY pre-distortion case. Gated by
-        # ``warm_start_als``; requires a polynomial basis with a precomputed
-        # basis matrix (factory bases / KSG-only paths skip it).
+        # Per-operand ALS warm-start (data-fit, highest leverage). Fit the rank-1 separable model y ~ f(x_a) * g(x_b) in the basis via 3 alternating lstsq solves and seed
+        # the joint optimiser with the resulting coefficients. This lands the optimiser directly in the true (potentially large-coefficient) basin - the canonical
+        # unit-magnitude seeds below never reach it, which is why the deceptive atan2/div plateau trapped cma_batch on the F-POLY pre-distortion case. Gated by
+        # ``warm_start_als``; requires a polynomial basis with a precomputed basis matrix (factory bases / KSG-only paths skip it).
         bf_idx_best, coef_a_best, coef_b_best, raw_mi_best = _optimise_hermite_pai_step2_basis_matrix_factory(warm_start_als, st, ca_size, cb_size, B_a_deg, B_b_deg, basis, degree, coef_range, warm_seeds, warm_start, cross_fit_prior_seeds)
 
         if optimizer in ("cma", "cma_batch", "random_batch", "numba_kernel", "cupy_kernel"):
-            # NEW-D: translate the Optuna-trial-based
-            # ``early_stop_no_improve`` knob into a CMA-generation count.
+            # NEW-D: translate the Optuna-trial-based ``early_stop_no_improve`` knob into a CMA-generation count.
             _early_stop_gens = None
             if early_stop_no_improve and early_stop_no_improve < n_trials:
                 _eff_popsize = max(8, min(20, n_trials // 8))
@@ -546,16 +507,10 @@ def _optimise_hermite_pai_step5_degree_st_degree(st, eval_func_b, mi_estimator, 
         if multi_fidelity and st.n_full >= 4000:
             full_kwargs = dict(eval_kwargs)
             full_kwargs.update(z_a=st.z_a, z_b=st.z_b, y=y, y_njit=st.y_njit)
-            # CRITICAL: B_a / B_b were precomputed on the 1500-element
-            # SUBSAMPLE (z_a_search / z_b_search). Refinement runs on the
-            # FULL z_a / z_b (typically 100k-1M elements). We MUST drop
-            # the basis matrices here so _eval_coef_pair falls back to
-            # the Horner eval_func path on full data. Without this drop,
-            # h_a from ``B[:, :len(c)] @ c`` would be 1500-sized while
-            # other code expects the full n - produces shape-mismatch
-            # OR (silently worse) re-uses subsample-sized h_a but
-            # subsample-sized MI -> CMA-ES misjudges which coef is best.
-            # Discovered via in-flight VERIFY assertion.
+            # CRITICAL: B_a / B_b were precomputed on the 1500-element SUBSAMPLE (z_a_search / z_b_search). Refinement runs on the FULL z_a / z_b (typically 100k-1M
+            # elements). We MUST drop the basis matrices here so _eval_coef_pair falls back to the Horner eval_func path on full data. Without this drop, h_a from ``B[:,
+            # :len(c)] @ c`` would be 1500-sized while other code expects the full n - produces shape-mismatch OR (silently worse) re-uses subsample-sized h_a but
+            # subsample-sized MI -> CMA-ES misjudges which coef is best. Discovered via in-flight VERIFY assertion.
             full_kwargs["B_a"] = None
             full_kwargs["B_b"] = None
             st._, raw_mi_full, bf_idx_full = _eval_coef_pair(
@@ -601,12 +556,8 @@ def _optimise_hermite_pai_step1_try(optimizer, ca_size, cb_size, coef_range, n_t
                 early_stop_no_improve_gens=_early_stop_gens,
             )
         elif optimizer == "cma_batch":
-            # CMA-ES with batch eval - collects popsize
-            # candidates per generation and runs ONE batched MI call
-            # over all (cand, bf) columns. Removes the per-solution
-            # Python GIL dance the plain CMA path paid. Does NOT
-            # take eval_pair_fn (multi-fidelity is incompatible with
-            # the batch eval signature today); falls back to
+            # CMA-ES with batch eval - collects popsize candidates per generation and runs ONE batched MI call over all (cand, bf) columns. Removes the per-solution Python
+            # GIL dance the plain CMA path paid. Does NOT take eval_pair_fn (multi-fidelity is incompatible with the batch eval signature today); falls back to
             # _eval_coef_pair_batch directly.
             from mlframe.feature_selection.filters._hermite_fe_optimise import _run_cma_search_batch
             cma_result = _run_cma_search_batch(
@@ -618,8 +569,7 @@ def _optimise_hermite_pai_step1_try(optimizer, ca_size, cb_size, coef_range, n_t
                 early_stop_no_improve_gens=_early_stop_gens,
             )
         elif optimizer == "random_batch":
-            # Pure batch random search + elitism. No
-            # Optuna, no CMA dependency. One MI batch call per iter.
+            # Pure batch random search + elitism. No Optuna, no CMA dependency. One MI batch call per iter.
             from mlframe.feature_selection.filters._hermite_fe_optimise import _run_random_batch_search
             cma_result = _run_random_batch_search(
                 ca_size=ca_size, cb_size=cb_size,
@@ -629,17 +579,14 @@ def _optimise_hermite_pai_step1_try(optimizer, ca_size, cb_size, coef_range, n_t
                 eval_kwargs=eval_kwargs,
             )
         elif optimizer == "cupy_kernel":
-            # GPU generation-batched twin of numba_kernel: one cuBLAS GEMM per generation for all
-            # candidates' basis evaluation + batched device binning/MI. Same plugin-MI/polynomial-
-            # basis limitations as numba_kernel. cupy_kernel is the DEFAULT
-            # (production wellbore-100k validation: fit wall 854s -> 480s -> 538s under load,
-            # selection identical). On a cupy-less host, fall back to random_batch - NOT cma_batch
+            # GPU generation-batched twin of numba_kernel: one cuBLAS GEMM per generation for all candidates' basis evaluation + batched device binning/MI. Same
+            # plugin-MI/polynomial-basis limitations as numba_kernel. cupy_kernel is the DEFAULT (production wellbore-100k validation: fit wall 854s -> 480s -> 538s under
+            # load, selection identical). On a cupy-less host, fall back to random_batch - NOT cma_batch
             # - per the time-to-first-best comparison below (random_batch matches cma_batch's
             # bit-identical winners at equal-or-lower wall on every measured case; instead of
             # letting the generic except route to the much slower/worse-converging optuna path).
             #
-            # OPTIMIZER COMPARISON (protocol: 3 seeds x 3 restarts x 60 trials, plugin
-            # MI, chebyshev basis, n=20000; "time to first best" = wall-clock offset at which the
+            # OPTIMIZER COMPARISON (protocol: 3 seeds x 3 restarts x 60 trials, plugin MI, chebyshev basis, n=20000; "time to first best" = wall-clock offset at which the
             # EVENTUAL best MI was first reached, median across seeds; see
             # _benchmarks/bench_polynom_optimizer_bases_ab.py + results/bench_polynom_optimizer_bases.json):
             #
@@ -650,28 +597,19 @@ def _optimise_hermite_pai_step1_try(optimizer, ca_size, cb_size, coef_range, n_t
             #   numba_kernel  | 0.4813 / ~3.4s   (restart0)| 0.3078 / ~3.4s   (restart0)| 0.14-0.15 / 6.8-11.0s(restart1-2)
             #   cupy_kernel   | 0.4813 / 0.3-1.2s(restart0)| 0.3078 / ~0.3s   (restart0)| 0.14-0.15 / 0.3-0.85s(restart0-2)
             #
-            # optuna is 3-4x slower than cma_batch/random_batch at IDENTICAL quality on easy cases,
-            # and on the hard case (quintic_mix) additionally needs its FULL budget (restart 2) on
-            # every seed while landing WORSE MI (0.135-0.152) than cma_batch/random_batch (0.15-0.17)
+            # optuna is 3-4x slower than cma_batch/random_batch at IDENTICAL quality on easy cases, and on the hard case (quintic_mix) additionally needs its FULL budget
+            # (restart 2) on every seed while landing WORSE MI (0.135-0.152) than cma_batch/random_batch (0.15-0.17)
             # - TPE's model-based sampling buys nothing here, only orchestration overhead.
-            # numba_kernel is architecturally mismatched for single-pair search: its
-            # @njit(parallel=True) outer kernel prange's over PAIRS, so a single-pair caller (every
-            # caller today) pays full thread-pool dispatch/barrier overhead for a 1-iteration loop,
-            # AND its per-candidate basis eval is a scalar Horner recompute (_polyeval_dispatch_njit
-            # called per candidate) instead of the batched BLAS GEMM (B @ C.T) cma_batch/random_batch
-            # use via _eval_coef_pair_batch - fixing this would duplicate random_batch's already-
-            # faster BLAS path inside njit for no measured benefit, so numba_kernel is NOT
-            # recommended for single-pair search and stays available only as an explicit opt-in.
-            # This dispatch used to route to cupy any
-            # time a bare `import cupy` succeeded, never checking gpu_globally_disabled() - a plain
-            # MRMR() on a cupy-capable host launched real CUDA kernels for every hermite/orth
-            # pair-FE search even under MLFRAME_DISABLE_GPU=1/CUDA_VISIBLE_DEVICES="", contradicting
-            # the documented opt-out convention already honored by _fe_pure_form_retention_gpu_
-            # resident.py and the STRICT-resident dispatch chain in the same cluster. (The estimator's
-            # own use_gpu=False constructor default is not yet threaded through eval_kwargs to this
-            # call site - that requires plumbing run_polynom_pair_fe's signature too and is tracked
-            # as a separate follow-up; the env-var opt-out below is the safety-critical, universally-
-            # applicable half of this fix and closes the actual reported bug.)
+            # numba_kernel is architecturally mismatched for single-pair search: its @njit(parallel=True) outer kernel prange's over PAIRS, so a single-pair caller (every
+            # caller today) pays full thread-pool dispatch/barrier overhead for a 1-iteration loop, AND its per-candidate basis eval is a scalar Horner recompute
+            # (_polyeval_dispatch_njit called per candidate) instead of the batched BLAS GEMM (B @ C.T) cma_batch/random_batch use via _eval_coef_pair_batch - fixing this
+            # would duplicate random_batch's already-faster BLAS path inside njit for no measured benefit, so numba_kernel is NOT recommended for single-pair search and stays
+            # available only as an explicit opt-in. This dispatch used to route to cupy any time a bare `import cupy` succeeded, never checking gpu_globally_disabled() - a
+            # plain MRMR() on a cupy-capable host launched real CUDA kernels for every hermite/orth pair-FE search even under MLFRAME_DISABLE_GPU=1/CUDA_VISIBLE_DEVICES="",
+            # contradicting the documented opt-out convention already honored by _fe_pure_form_retention_gpu_ resident.py and the STRICT-resident dispatch chain in the same
+            # cluster. (The estimator's own use_gpu=False constructor default is not yet threaded through eval_kwargs to this call site - that requires plumbing
+            # run_polynom_pair_fe's signature too and is tracked as a separate follow-up; the env-var opt-out below is the safety-critical, universally-applicable half of
+            # this fix and closes the actual reported bug.)
             from mlframe.feature_selection.filters._gpu_policy import gpu_globally_disabled
 
             _use_cupy = False
@@ -699,13 +637,9 @@ def _optimise_hermite_pai_step1_try(optimizer, ca_size, cb_size, coef_range, n_t
                 eval_kwargs=eval_kwargs,
             )
         else:  # numba_kernel
-            # all-numba single-pair entry point. Zero
-            # joblib / Optuna / cma deps - one @njit(parallel=True)
-            # kernel inlines polyeval / bf dispatch / plugin MI.
-            # Limitations vs other optimizers: requires plugin MI
-            # (no KSG), polynomial basis only (no RBF/Sigmoid factory
-            # bases), no eval_pair_fn closures (multi_fidelity is
-            # disabled inside the kernel).
+            # all-numba single-pair entry point. Zero joblib / Optuna / cma deps - one @njit(parallel=True) kernel inlines polyeval / bf dispatch / plugin MI. Limitations vs
+            # other optimizers: requires plugin MI (no KSG), polynomial basis only (no RBF/Sigmoid factory bases), no eval_pair_fn closures (multi_fidelity is disabled inside
+            # the kernel).
             from mlframe.feature_selection.filters._numba_polynom_optimizer import run_numba_kernel_search
             cma_result = run_numba_kernel_search(
                 ca_size=ca_size, cb_size=cb_size,
@@ -833,14 +767,12 @@ def _optimise_hermite_pai_step1_like_rbf_wrap(st, eval_func_b, mi_estimator, plu
         n_neighbors=n_neighbors, discrete_target=discrete_target,
         l2_penalty=l2_penalty, random_state=seed,
         l2_penalty_saturation=l2_penalty_saturation,
-        # Precomputed basis matrices for BLAS GEMV fastpath, PRE-TRUNCATED to (ca_size, cb_size) above
-        # (None when factory-based basis or polynomial basis not in registry). _eval_coef_pair(_batch) no
-        # longer re-slices these per trial - they must already match coef_a.shape[0] / coef_b.shape[0].
+        # Precomputed basis matrices for BLAS GEMV fastpath, PRE-TRUNCATED to (ca_size, cb_size) above (None when factory-based basis or polynomial basis not in
+        # registry). _eval_coef_pair(_batch) no longer re-slices these per trial - they must already match coef_a.shape[0] / coef_b.shape[0].
         B_a=B_a_deg, B_b=B_b_deg,
     )
 
-    # Canonical warm-start: low-degree polynomial identities matching common targets (XOR, saddle, radial).
-    # Replicate across both feature slots, then concatenate.
+    # Canonical warm-start: low-degree polynomial identities matching common targets (XOR, saddle, radial). Replicate across both feature slots, then concatenate.
     warm_seeds: list[Any] = []
     return eval_kwargs, warm_seeds
 
@@ -856,26 +788,19 @@ def _optimise_hermite_pai_step2_basis_matrix_factory(warm_start_als, st, ca_size
                 B_a_deg,
                 B_b_deg,
                 st.y_search_any,
-                # DEVICE-BORN design (H2D collapse): the standardised
-                # columns + basis B_a_search/B_b_search were built from are in
-                # scope, so route the resident GPU branch through
-                # warm_start_als_seed_gpu_from_z - it rebuilds the (degree+1)
-                # design ON DEVICE (max_degree = ca_size-1 / cb_size-1, the SAME
-                # leading columns the [:ca_size]/[:cb_size] slice selects from an
-                # orthogonal-poly basis) instead of uploading the prebuilt slices.
-                # The CPU path ignores z/basis and stays byte-identical.
+                # DEVICE-BORN design (H2D collapse): the standardised columns + basis B_a_search/B_b_search were built from are in scope, so route the resident GPU branch through
+                # warm_start_als_seed_gpu_from_z - it rebuilds the (degree+1) design ON DEVICE (max_degree = ca_size-1 / cb_size-1, the SAME leading columns the
+                # [:ca_size]/[:cb_size] slice selects from an orthogonal-poly basis) instead of uploading the prebuilt slices. The CPU path ignores z/basis and stays
+                # byte-identical.
                 z_a=st.z_a_search, z_b=st.z_b_search, basis=basis,
             )
         except Exception as _als_err:
             logger.warning("warm_start_als_seed failed at degree %d: %s", degree, _als_err)
             als_a = als_b = None
         if als_a is not None and als_b is not None:
-            # The ALS direction is what matters (mul MI is scale-invariant);
-            # rescale jointly so the largest coefficient lands inside
-            # ``coef_range`` (CMA-ES / optuna suggest within these bounds, so
-            # an un-clipped seed would be silently truncated and lose its
-            # direction). The saturating penalty makes the absolute scale
-            # harmless either way.
+            # The ALS direction is what matters (mul MI is scale-invariant); rescale jointly so the largest coefficient lands inside ``coef_range`` (CMA-ES / optuna suggest
+            # within these bounds, so an un-clipped seed would be silently truncated and lose its direction). The saturating penalty makes the absolute scale harmless either
+            # way.
             _max_abs = float(max(np.max(np.abs(als_a)), np.max(np.abs(als_b)), 1e-12))
             _bound = 0.95 * min(abs(coef_range[0]), abs(coef_range[1]))
             if _bound > 0 and _max_abs > _bound:
@@ -897,36 +822,25 @@ def _optimise_hermite_pai_step2_basis_matrix_factory(warm_start_als, st, ca_size
             s = seeds_per_feature[0]
             warm_seeds.append(np.concatenate([s, -s]))
 
-    # CROSS-FIT RECIPE WARM-START PRIOR (backlog idea #20), default OFF.
-    # When a prior fit on an X-fingerprint-overlapping fold survived
-    # admission with a polynomial pair recipe, its joint coefficient
-    # vector(s) can be threaded in here as EXTRA warm-start seeds (the
-    # per-parameter ``cross_fit_prior_seeds``). These only widen the
-    # optimiser's INITIAL population / x0; the search then runs the SAME
-    # generations and the winner is re-scored on THIS fold's data, so
-    # admission stays gate-bound. A prior seed whose halves do not match the
-    # current (ca_size, cb_size) for this degree is silently skipped.
+    # CROSS-FIT RECIPE WARM-START PRIOR (backlog idea #20), default OFF. When a prior fit on an X-fingerprint-overlapping fold survived admission with a polynomial
+    # pair recipe, its joint coefficient vector(s) can be threaded in here as EXTRA warm-start seeds (the per-parameter ``cross_fit_prior_seeds``). These only widen
+    # the optimiser's INITIAL population / x0; the search then runs the SAME generations and the winner is re-scored on THIS fold's data, so admission stays
+    # gate-bound. A prior seed whose halves do not match the current (ca_size, cb_size) for this degree is silently skipped.
     #
-    # bench-attempt-rejected (2026-06-10, profiling/bench_warmstart_probe.py):
-    # NO measurable win on 5/12 bootstrap folds (85% overlap, n=4000, non-
-    # monotone-inner product target - the regime where CMA must actually
-    # search). Median iters COLD=78 / WARM=79 (the prior seed adds ONE eval
-    # and saves ZERO generations); wall -0.3%..-3.7% (slightly SLOWER).
-    # ROOT CAUSE: the per-pair ALS warm-start (``warm_start_als``, the block
-    # above) already re-derives the true basin from THIS fold's data each
-    # call and lands x0 there, so a cross-fold coefficient prior is strictly
-    # subsumed. WORSE, the extra seed perturbs the CMA population enough to
-    # land on a DIFFERENT optimum on 8/12 folds (selection NOT byte-identical
+    # bench-attempt-rejected (2026-06-10, src/mlframe/feature_selection/_benchmarks/bench_warmstart_probe.py):
+    # NO measurable win on 5/12 bootstrap folds (85% overlap, n=4000, non-monotone-inner product target - the regime where CMA must actually search). Median iters
+    # COLD=78 / WARM=79 (the prior seed adds ONE eval and saves ZERO generations); wall -0.3%..-3.7% (slightly SLOWER).
+    # ROOT CAUSE: the per-pair ALS warm-start (``warm_start_als``, the block above) already re-derives the true basin from THIS fold's data each call and lands x0
+    # there, so a cross-fold coefficient prior is strictly subsumed. WORSE, the extra seed perturbs the CMA population enough to land on a DIFFERENT optimum on 8/12
+    # folds (selection NOT byte-identical
     # - 6 higher-MI, 2 lower), which fails idea #20's identical-or-stabler
-    # ship gate. Kept OFF by default (``None`` => this block is a no-op and
-    # the warm-start population is byte-identical to legacy) per keep-all-
-    # versions; do NOT flip default-on without a regime that ALS cannot seed.
+    # ship gate. Kept OFF by default (``None`` => this block is a no-op and the warm-start population is byte-identical to legacy) per keep-all-versions; do NOT flip
+    # default-on without a regime that ALS cannot seed.
     if cross_fit_prior_seeds:
         for _ps in cross_fit_prior_seeds:
             _ps = np.asarray(_ps, dtype=_crit_np_dtype()).reshape(-1)
             if _ps.size == ca_size + cb_size:
-                # Clip into the optimiser's bounds so the seed is not silently
-                # truncated (mirrors the ALS-seed rescale rationale above).
+                # Clip into the optimiser's bounds so the seed is not silently truncated (mirrors the ALS-seed rescale rationale above).
                 _bound = 0.999 * min(abs(coef_range[0]), abs(coef_range[1]))
                 if _bound > 0:
                     _m = float(np.max(np.abs(_ps)))

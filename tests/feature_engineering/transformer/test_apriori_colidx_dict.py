@@ -1,15 +1,11 @@
 """Regression test for the apriori_itemsets column-index dict optimization.
 
-The lift-scoring + top-K emit loops in ``compute_apriori_itemsets_features``
-resolve each frequent itemset's column positions. The OLD code used
-``col_names.index(it)`` (O(M) linear scan per item); the optimization builds a
-single ``{name: idx}`` dict and does O(1) lookups. The indices are identical by
+The lift-scoring + top-K emit loops in ``compute_apriori_itemsets_features`` resolve each frequent itemset's column positions. The OLD code used
+``col_names.index(it)`` (O(M) linear scan per item); the optimization builds a single ``{name: idx}`` dict and does O(1) lookups. The indices are identical by
 construction, so this test pins:
 
-1. The dict resolution returns exactly the same indices as ``list.index`` for a
-   realistic ``f{j}_b{b}`` column-name layout (the optimization's invariant).
-2. The full feature function still produces finite, correctly-shaped output and
-   is deterministic across two runs (selection/output stability).
+1. The dict resolution returns exactly the same indices as ``list.index`` for a realistic ``f{j}_b{b}`` column-name layout (the optimization's invariant).
+2. The full feature function still produces finite, correctly-shaped output and is deterministic across two runs (selection/output stability).
 
 bench: src/mlframe/feature_engineering/_benchmarks/bench_apriori_colidx_dict.py
 """

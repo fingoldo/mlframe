@@ -1,9 +1,8 @@
 """Regression tests for the second statistical-wrapper audit wave (F9-F12 follow-ups).
 
 F9  Kendall subsample threads the caller seed (was hard-coded rng(0)).
-F10 noise-floor supports binary / multiclass / continuous targets (was binary-only, crashed otherwise).
-F11 continuous-target chi2 path tolerates qcut NaN bins (heavily-tied / NaN y).
-F12 chi2 small-cell warning (Cochran's rule) on sparse contingency tables.
+F10 noise-floor supports binary / multiclass / continuous targets (was binary-only, crashed otherwise). F11 continuous-target chi2 path tolerates qcut NaN bins
+(heavily-tied / NaN y). F12 chi2 small-cell warning (Cochran's rule) on sparse contingency tables.
 """
 
 from __future__ import annotations
@@ -26,12 +25,11 @@ from mlframe.feature_selection.wrappers._noise_floor import (
 
 
 class TestKendallSubsampleSeed:
-    """The Kendall-tau continuous path now tests at FULL n via tie-corrected ``scipy.stats.kendalltau`` (O(n log n)),
-    NOT a 2000-row random subsample. Mixing a subsampled 2000-row p-value with full-n p-values in one BY-FDR family
-    is invalid (heterogeneous effective-n breaks the procedure's homogeneity assumption) and loses power, so the
-    subsample -- and with it the seed-dependence the F9 fix threaded -- was removed. ``random_state`` is retained for
-    signature/back-compat only and has NO effect on the Kendall p-value. The pre-fix seed-perturbs-subsample
-    behaviour was the stale proxy; the real contract is full-n determinism + more power."""
+    """The Kendall-tau continuous path now tests at FULL n via tie-corrected ``scipy.stats.kendalltau`` (O(n log n)), NOT a 2000-row random subsample. Mixing a
+    subsampled 2000-row p-value with full-n p-values in one BY-FDR family is invalid (heterogeneous effective-n breaks the procedure's homogeneity assumption) and
+    loses power, so the subsample -- and with it the seed-dependence the F9 fix threaded -- was removed. ``random_state`` is retained for signature/back-compat only
+    and has NO effect on the Kendall p-value. The pre-fix seed-perturbs-subsample behaviour was the stale proxy; the real contract is full-n determinism + more
+    power."""
 
     def test_distinct_seeds_give_identical_full_n_p_values(self):
         """Distinct seeds give identical full n p values."""

@@ -1,9 +1,8 @@
 """Tests for the class-structure (group x time) leakage heatmap (charts/class_structure_heatmap.py).
 
 Covers: the njit accumulate kernel vs a two-bincount numpy reference (rate + count correctness, empty-cell nan),
-equal-population time binning, the max_groups "other" fold, spec shape, and biz_value -- a synthetic where one group
-carries a 0.9 y-rate against a 0.1 background must produce a group-mean spread large enough to flag the leakage, while
-a no-structure control stays flat.
+equal-population time binning, the max_groups "other" fold, spec shape, and biz_value -- a synthetic where one group carries a 0.9 y-rate against a 0.1
+background must produce a group-mean spread large enough to flag the leakage, while a no-structure control stays flat.
 """
 
 from __future__ import annotations
@@ -49,10 +48,9 @@ def test_matrix_matches_bincount_reference():
 
 
 def test_matrix_rejects_mismatched_lengths_instead_of_crashing():
-    """The njit accumulate kernel has no bounds checking: a length mismatch between group_codes/time_codes/y (as
-    happened live via an ensembling COARSE-gate path handing a shorter y than group/time codes) would silently
-    index past the (n_groups, n_time) buffer, corrupting memory ("Windows fatal exception: access violation" --
-    kills the whole process, uncatchable by any caller try/except). Must raise a normal ValueError instead."""
+    """The njit accumulate kernel has no bounds checking: a length mismatch between group_codes/time_codes/y (as happened live via an ensembling COARSE-gate path
+    handing a shorter y than group/time codes) would silently index past the (n_groups, n_time) buffer, corrupting memory ("Windows fatal exception: access
+    violation" -- kills the whole process, uncatchable by any caller try/except). Must raise a normal ValueError instead."""
     import pytest
 
     rng = np.random.default_rng(1)

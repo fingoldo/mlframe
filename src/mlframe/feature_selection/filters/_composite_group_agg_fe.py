@@ -1,32 +1,22 @@
 """Composite-key grouped multi-stat aggregator with CMI gate (Layer 93, 2026-06-01).
 
-Extension of Layer 87 (``_grouped_agg_fe``) from SINGLE group columns to
-COMPOSITE (multi-column) group keys. Real-world aggregations key on more than
-one column at once - ``groupby([region, month])``, ``groupby([store,
-category])`` - and the interaction is frequently where the signal lives: the
-per-(region, month) mean of a value can carry information that neither the
-per-region mean nor the per-month mean exposes on its own (a seasonal effect
-that differs by region, say).
+Extension of Layer 87 (``_grouped_agg_fe``) from SINGLE group columns to COMPOSITE (multi-column) group keys. Real-world aggregations key on more than one
+column at once - ``groupby([region, month])``, ``groupby([store, category])`` - and the interaction is frequently where the signal lives: the per-(region,
+month) mean of a value can carry information that neither the per-region mean nor the per-month mean exposes on its own (a seasonal effect that differs by
+region, say).
 
-The mechanics reuse Layer 87 wholesale: a composite key ``(c1, c2, ...)`` is
-factorized into a single integer-coded group via a string join of the per-row
-tuple, and the existing per-group stat / z-within / ratio-to-group logic runs
-against that synthetic group column. Each surviving aggregate is stored as a
-``composite_group_agg`` recipe carrying the ORDERED tuple of group columns plus
-the composite-key -> stat lookup. Replay reads only X: each test row rebuilds
-its composite key the same way and maps it through the stored lookup; an unseen
-composite key falls back to the fit-time global statistic. No y reference is
+The mechanics reuse Layer 87 wholesale: a composite key ``(c1, c2, ...)`` is factorized into a single integer-coded group via a string join of the per-row
+tuple, and the existing per-group stat / z-within / ratio-to-group logic runs against that synthetic group column. Each surviving aggregate is stored as a
+``composite_group_agg`` recipe carrying the ORDERED tuple of group columns plus the composite-key -> stat lookup. Replay reads only X: each test row rebuilds
+its composite key the same way and maps it through the stored lookup; an unseen composite key falls back to the fit-time global statistic. No y reference is
 captured at fit, so ``transform`` is leakage-free by construction.
 
 Cardinality guard (Layer 29 lesson)
 ------------------------------------
 
-A composite key explodes cardinality multiplicatively: ``groupby([a, b])`` with
-100 distinct ``a`` and 100 distinct ``b`` can reach 10k cells. When the number
-of distinct composite cells exceeds ``max_card_frac * n`` (default 0.5) the key
-is REFUSED - every group would hold ~1 row, the per-group statistic would just
-re-encode the row's own value (target-leakage-shaped overfitting), and the
-broadcast would carry no generalisable signal. Refused keys emit nothing.
+A composite key explodes cardinality multiplicatively: ``groupby([a, b])`` with 100 distinct ``a`` and 100 distinct ``b`` can reach 10k cells. When the number
+of distinct composite cells exceeds ``max_card_frac * n`` (default 0.5) the key is REFUSED - every group would hold ~1 row, the per-group statistic would just
+re-encode the row's own value (target-leakage-shaped overfitting), and the broadcast would carry no generalisable signal. Refused keys emit nothing.
 """
 from __future__ import annotations
 
@@ -65,9 +55,8 @@ __all__ = [
     "hybrid_composite_group_agg_fe",
 ]
 
-# The default broadcast stats for composite keys. mean / std / count are the
-# three that matter most on sparse composite cells (count is the cell support,
-# a strong signal on its own when cell occupancy is informative).
+# The default broadcast stats for composite keys. mean / std / count are the three that matter most on sparse composite cells (count is the cell support, a strong
+# signal on its own when cell occupancy is informative).
 COMPOSITE_STAT_NAMES = ("mean", "std", "count")
 
 # Stat names understood by the per-group computation.
@@ -101,22 +90,17 @@ def engineered_name_composite_ratio(num_col: str, group_cols: Sequence[str]) -> 
 def build_composite_keys(X: pd.DataFrame, group_cols: Sequence[str]) -> np.ndarray:
     """Build a single string-coded composite key per row from ``group_cols``.
 
-    Each row's key is the ordered ``str(c1)\\x1f str(c2) ...`` join (a unit-
-    separator byte that never appears in normal categorical labels keeps the
-    join unambiguous). The result is an object ndarray usable as a group key by
-    the Layer 87 per-group machinery and as a dict key in the replay lookup.
+    Each row's key is the ordered ``str(c1)\\x1f str(c2) ...`` join (a unit-separator byte that never appears in normal categorical labels keeps the join
+    unambiguous). The result is an object ndarray usable as a group key by the Layer 87 per-group machinery and as a dict key in the replay lookup.
     """
     from ._internals import canonical_group_token, canonical_group_tokens, categorical_group_tokens
 
     parts = []
     for c in group_cols:
         ser = X[c]
-        # Each part is canonicalised per UNIQUE value so an integral int/float
-        # collapses to the same token (``1`` and ``1.0`` -> ``'1'``): a fit-int /
-        # predict-float dtype drift on any component column would otherwise
-        # change the whole composite key and miss every per-cell lookup. The
-        # per-unique map keeps the low-cardinality hot path cheap. Nulls keep the
-        # explicit branch (None -> "" while NaN -> the canonical 'nan').
+        # Each part is canonicalised per UNIQUE value so an integral int/float collapses to the same token (``1`` and ``1.0`` -> ``'1'``): a fit-int / predict-float dtype
+        # drift on any component column would otherwise change the whole composite key and miss every per-cell lookup. The per-unique map keeps the low-cardinality hot
+        # path cheap. Nulls keep the explicit branch (None -> "" while NaN -> the canonical 'nan').
         if isinstance(ser.dtype, pd.CategoricalDtype):
             parts.append(categorical_group_tokens(ser))
         elif pd.api.types.infer_dtype(ser, skipna=False) == "string":
@@ -134,10 +118,9 @@ def build_composite_keys(X: pd.DataFrame, group_cols: Sequence[str]) -> np.ndarr
         else:
             arr = ser.to_numpy()
             if arr.dtype.kind == "f":
-                # Float column with NaN: a float array's missing is NaN (never Python None), and every NaN maps to the
-                # canonical 'nan' token whether np.unique merges NaNs or leaves them distinct - so the per-unique path
-                # is bit-identical to the per-row map AND runs canonical_group_token per-unique instead of per-row
-                # (~13x at 100k / few-hundred uniques; canonical_group_token was the fit's #1 tottime at 5.77M calls).
+                # Float column with NaN: a float array's missing is NaN (never Python None), and every NaN maps to the canonical 'nan' token whether np.unique merges NaNs or
+                # leaves them distinct - so the per-unique path is bit-identical to the per-row map AND runs canonical_group_token per-unique instead of per-row (~13x at 100k /
+                # few-hundred uniques; canonical_group_token was the fit's #1 tottime at 5.77M calls).
                 uniq, inv = np.unique(arr, return_inverse=True)
                 toks = canonical_group_tokens(uniq)
                 parts.append(toks[np.asarray(inv).reshape(-1)])
@@ -150,9 +133,8 @@ def build_composite_keys(X: pd.DataFrame, group_cols: Sequence[str]) -> np.ndarr
     out = parts[0].astype(object)
     if len(parts) == 1:
         return np.asarray(out, dtype=object)
-    # numpy object-array elementwise string concat (``out + sep + p``) instead
-    # of the per-row ``[sep.join(t) for t in zip(*parts)]`` listcomp: same
-    # result, ~4% faster, and no Python-level zip/join per row.
+    # numpy object-array elementwise string concat (``out + sep + p``) instead of the per-row ``[sep.join(t) for t in zip(*parts)]`` listcomp: same result, ~4%
+    # faster, and no Python-level zip/join per row.
     keys = out
     for p in parts[1:]:
         keys = keys + sep + p
@@ -206,10 +188,8 @@ def _ratio_denominator(per_row_mean: np.ndarray, global_mean: float, global_std:
     return np.where(np.abs(per_row_mean) > tiny, per_row_mean, np.nan)
 
 def _unique_inverse(keys: np.ndarray):
-    """``np.unique(keys, return_inverse=True)`` with a 1-D inverse, or
-    ``(None, None)`` when the key array is not orderable (mixed-type object).
-    Computed ONCE per key array and reused across every stat / residual so the
-    O(n log n) argsort inside ``np.unique`` is not repaid per column."""
+    """``np.unique(keys, return_inverse=True)`` with a 1-D inverse, or ``(None, None)`` when the key array is not orderable (mixed-type object). Computed ONCE per key
+    array and reused across every stat / residual so the O(n log n) argsort inside ``np.unique`` is not repaid per column."""
     keys = np.asarray(keys, dtype=object)
     try:
         if keys.size > 1024 and pd.api.types.infer_dtype(keys, skipna=False) == "string":
@@ -227,11 +207,9 @@ def _broadcast_lookup(
     # Intentional float64: output dtype of the composite aggregates, matches the stored recipe values
     *, uniq=None, inverse=None, out_dtype=np.float64,
 ) -> np.ndarray:
-    """Map each row's composite key through ``lookup`` (str-keyed), unseen ->
-    global. Resolved once per UNIQUE key then broadcast via the inverse index.
+    """Map each row's composite key through ``lookup`` (str-keyed), unseen -> global. Resolved once per UNIQUE key then broadcast via the inverse index.
 
-    ``uniq`` / ``inverse`` may be supplied (from :func:`_unique_inverse`) so the
-    de-duplication is shared across every stat for the same key array.
+    ``uniq`` / ``inverse`` may be supplied (from :func:`_unique_inverse`) so the de-duplication is shared across every stat for the same key array.
     """
     if uniq is None or inverse is None:
         # the object view of the keys is needed only to de-duplicate them here or for the per-row route below: with ``uniq`` / ``inverse`` supplied (every statistic of a
@@ -268,9 +246,8 @@ def _broadcast_lookup(
 def composite_cardinality_ok(
     n_distinct: int, n_rows: int, max_card_frac: float = 0.5,
 ) -> bool:
-    """L29 guard: refuse a composite key whose distinct-cell count exceeds
-    ``max_card_frac * n_rows`` (every cell would hold ~1 row -> the per-group
-    stat re-encodes the row's own value, no generalisable signal)."""
+    """L29 guard: refuse a composite key whose distinct-cell count exceeds ``max_card_frac * n_rows`` (every cell would hold ~1 row -> the per-group stat re-encodes
+    the row's own value, no generalisable signal)."""
     if n_rows <= 0:
         return False
     return n_distinct <= int(max_card_frac * n_rows)
@@ -402,7 +379,8 @@ def _emit_num_col_features(
 ) -> None:
     """Compute one numeric column's per-composite-group broadcasts plus its z-within-group and ratio residuals into ``encoded`` / ``raw_recipes``.
 
-    ``column_cache`` holds the contiguous copy and the content hash of the numeric columns of one generator call: a column meets every key set, and each task copied and hashed it again."""
+    ``column_cache`` holds the contiguous copy and the content hash of the numeric columns of one generator call: a column meets every key set, and each task copied and hashed it again.
+    """
     # one contiguous copy of the column (a column of a row-major frame block is strided): the kernels, the content hashes and the residuals below each asked for their own copy of it, six per column
     x = column_cache.values(num_col) if column_cache is not None else None
     if x is None:
@@ -457,12 +435,9 @@ def _emit_num_col_features(
                 agg_series = grouped.agg(agg_func_for_stat(stat, _VALID_STATS, "composite_group_agg"))
             lookup = _group_lookup(agg_series, label, zero_nonfinite=True)
         if stat in ("count", "nunique"):
-            # The whole-population fallback
-            # (finite.size / np.unique(finite).size) used to emit a WILDLY out-of-distribution
-            # value for an unseen composite key - confirmed by direct execution: real per-cell
-            # count values were 14-25 (n=2000) vs a global fallback of 2000 (the entire training
-            # set, ~100x). Every OTHER stat's fallback stays on the SAME SCALE as a per-cell value;
-            # use the median PER-CELL count/nunique across fit-time cells instead.
+            # The whole-population fallback (finite.size / np.unique(finite).size) used to emit a WILDLY out-of-distribution value for an unseen composite key - confirmed by
+            # direct execution: real per-cell count values were 14-25 (n=2000) vs a global fallback of 2000 (the entire training set, ~100x). Every OTHER stat's fallback
+            # stays on the SAME SCALE as a per-cell value; use the median PER-CELL count/nunique across fit-time cells instead.
             cell_values = count_arr if (kernel and stat == "count") else agg_series.to_numpy()
             global_value = float(np.median(cell_values)) if len(cell_values) else 0.0
         else:
@@ -525,7 +500,8 @@ _FRAME_CHUNK_COLUMNS = 128
 def _frame_of_columns(encoded: "dict[str, np.ndarray]", index: pd.Index) -> pd.DataFrame:
     """``pd.DataFrame(encoded, index=index)`` built without ever holding the dict next to a full-size second copy: the columns are copied ``_FRAME_CHUNK_COLUMNS`` at a time into
     ``(columns, rows)`` blocks and popped from ``encoded`` as they go, so the peak is the dict plus one chunk, not the dict plus pandas' stacked copy (768 MB each at 100000 rows with 3000
-    candidates). The chunk frames are joined by ``concat``, which shares their blocks under copy-on-write (pandas 3; on pandas 2 it copies once). Columns of mixed dtype or length take pandas' own constructor."""
+    candidates). The chunk frames are joined by ``concat``, which shares their blocks under copy-on-write (pandas 3; on pandas 2 it copies once). Columns of mixed dtype or length take pandas' own constructor.
+    """
     names = list(encoded)
     n = len(index)
     dtypes = {a.dtype for a in encoded.values()}
@@ -552,19 +528,16 @@ def generate_composite_group_agg_features(
     max_card_frac: float = 0.5,
     _precomputed_keys: Optional[dict] = None,
 ) -> tuple[pd.DataFrame, dict[str, dict]]:
-    """Compute per-(composite_key, num_col, stat) broadcasts plus the
-    z-within-composite-group and ratio-to-composite-group residuals.
+    """Compute per-(composite_key, num_col, stat) broadcasts plus the z-within-composite-group and ratio-to-composite-group residuals.
 
-    Returns ``(enc_df, raw_recipes)`` where ``raw_recipes[name]`` is the kwargs
-    dict for :func:`engineered_recipes.build_composite_group_agg_recipe`.
+    Returns ``(enc_df, raw_recipes)`` where ``raw_recipes[name]`` is the kwargs dict for :func:`engineered_recipes.build_composite_group_agg_recipe`.
 
     A composite key whose distinct-cell count exceeds ``max_card_frac * n`` is
     refused (Layer 29 guard): it emits no columns.
 
     ``_precomputed_keys``, when supplied by an auto-detect caller (see
     :func:`auto_detect_key_sets`'s ``_key_cache``), maps ``group_cols -> (keys, key_uniq, key_inverse,
-    n_distinct)`` for combos already built while ranking candidates - skips rebuilding + re-hashing the
-    identical composite key for every surviving combo.
+    n_distinct)`` for combos already built while ranking candidates - skips rebuilding + re-hashing the identical composite key for every surviving combo.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"generate_composite_group_agg_features: X must be a pandas " f"DataFrame; got {type(X).__name__}")
@@ -597,10 +570,8 @@ def generate_composite_group_agg_features(
             keys, key_uniq, key_inverse, n_distinct = _pre
         else:
             keys = build_composite_keys(X, group_cols)
-            # De-duplicate the composite keys ONCE per key-set; reused by every
-            # num_col / stat / residual broadcast below (the np.unique argsort was
-            # the dominant cProfile hotspot before this hoist), and for the
-            # cardinality guard itself (avoids a second full np.unique pass).
+            # De-duplicate the composite keys ONCE per key-set; reused by every num_col / stat / residual broadcast below (the np.unique argsort was the dominant cProfile
+            # hotspot before this hoist), and for the cardinality guard itself (avoids a second full np.unique pass).
             key_uniq, key_inverse = _unique_inverse(keys)
             n_distinct = int(key_uniq.size) if key_uniq is not None else int(np.unique(keys).size)
         if not composite_cardinality_ok(n_distinct, n_rows, max_card_frac):
@@ -653,9 +624,8 @@ def generate_composite_group_agg_features(
 # ---------------------------------------------------------------------------
 
 def apply_composite_group_agg(X_test: pd.DataFrame, recipe: dict) -> np.ndarray:
-    """Replay one composite-group-agg column from the stored recipe dict,
-    reading only ``X_test``. ``op`` selects the variant (``broadcast`` /
-    ``z_within`` / ``ratio``)."""
+    """Replay one composite-group-agg column from the stored recipe dict, reading only ``X_test``. ``op`` selects the variant (``broadcast`` / ``z_within`` /
+    ``ratio``)."""
     if not isinstance(X_test, pd.DataFrame):
         raise TypeError(f"apply_composite_group_agg: X_test must be a DataFrame; got " f"{type(X_test).__name__}")
     group_cols = list(recipe["group_cols"])
@@ -757,10 +727,9 @@ def composite_group_agg_with_recipes(
 
 def _auto_detect_group_cols(X: pd.DataFrame, max_cols: int = 12) -> list[str]:
     """Reuse the Layer 87 / composite_auto_detect int-as-cat detector."""
-    # This used to try a two-dot
-    # `from .._grouped_agg_fe import ...` FIRST (wrong depth - `_grouped_agg_fe.py` is a SIBLING, one dot,
-    # not a parent-package member) inside a bare `except Exception`, which always failed and silently fell
-    # through to the correct single-dot import below - functionally masked, but dead/misleading code.
+    # This used to try a two-dot `from .._grouped_agg_fe import ...` FIRST (wrong depth - `_grouped_agg_fe.py` is a SIBLING, one dot, not a parent-package member)
+    # inside a bare `except Exception`, which always failed and silently fell through to the correct single-dot import below - functionally masked, but
+    # dead/misleading code.
     try:
         from ._grouped_coerce_shared import auto_detect_group_cols as _l87_detect
         return list(_l87_detect(X, max_cols=max_cols, caller='composite_group_agg'))
@@ -813,17 +782,14 @@ def auto_detect_key_sets(
     _key_cache: Optional[dict] = None,
     y: Optional[np.ndarray] = None,
 ) -> list[tuple[str, ...]]:
-    """Enumerate composite key candidates: all r-combinations (2..max_arity) of
-    the detected single group columns whose composite cardinality clears the
-    L29 guard. Returns ordered tuples: with ``y`` supplied, by the bias-corrected mutual information of the
-    composite key with the target (the ``max_sets`` kept are the keys that carry the most about y; the lowest-cardinality
-    ones kept before said nothing about relevance, and a wider column pool would have filled the list with ties);
-    without ``y``, lowest-cardinality first.
+    """Enumerate composite key candidates: all r-combinations (2..max_arity) of the detected single group columns whose composite cardinality clears the L29 guard.
+    Returns ordered tuples: with ``y`` supplied, by the bias-corrected mutual information of the composite key with the target (the ``max_sets`` kept are the keys
+    that carry the most about y; the lowest-cardinality ones kept before said nothing about relevance, and a wider column pool would have filled the list with
+    ties); without ``y``, lowest-cardinality first.
 
-    ``_key_cache``, when supplied, is populated with ``{combo: (keys, key_uniq, key_inverse, n_distinct)}``
-    for every candidate combo built here - lets :func:`hybrid_composite_group_agg_fe` thread the already-built
-    composite keys into :func:`generate_composite_group_agg_features` for the SURVIVING combos instead of
-    rebuilding + re-hashing them from scratch."""
+    ``_key_cache``, when supplied, is populated with ``{combo: (keys, key_uniq, key_inverse, n_distinct)}`` for every candidate combo built here - lets
+    :func:`hybrid_composite_group_agg_fe` thread the already-built composite keys into :func:`generate_composite_group_agg_features` for the SURVIVING combos
+    instead of rebuilding + re-hashing them from scratch."""
     cols = list(detected_group_cols) if detected_group_cols is not None else _auto_detect_group_cols(X)
     cols = [c for c in cols if c in X.columns]
     n_rows = len(X)
@@ -864,24 +830,21 @@ def hybrid_composite_group_agg_fe(
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]:
     """End-to-end composite-group-agg FE pipeline.
 
-    1. Auto-detect ``group_col_sets`` (combinations of detected group columns up
-       to ``max_arity`` whose composite cardinality clears the L29 guard) and
-       ``num_cols`` (continuous) when not supplied.
+    1. Auto-detect ``group_col_sets`` (combinations of detected group columns up to ``max_arity`` whose composite cardinality clears the L29 guard) and ``num_cols``
+       (continuous) when not supplied.
     2. Materialise every (composite_key, num, stat) broadcast + z / ratio.
     3. Score by ``CMI(agg; y | base_cols)`` and gate by uplift over the source
        num_col marginal MI; keep the top ``top_k`` survivors.
     4. Append survivors to X; return ``(X_aug, appended, recipes, scores)``.
 
-    ``y`` is consumed ONLY by the CMI scorer / gate; recipes carry no y, so
-    transform-time replay is leakage-free.
+    ``y`` is consumed ONLY by the CMI scorer / gate; recipes carry no y, so transform-time replay is leakage-free.
     """
     from ._grouped_agg_fe import _filter_num_cols_by_relevance, score_grouped_agg_by_cmi_uplift
 
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"hybrid_composite_group_agg_fe: X must be a pandas DataFrame; got " f"{type(X).__name__}")
-    # Populated by auto_detect_key_sets with the composite keys it already built while ranking candidates;
-    # threaded into generate_composite_group_agg_features below so the SURVIVING combos' keys aren't rebuilt
-    # from scratch. None for a caller-supplied group_col_sets (nothing was pre-built to reuse).
+    # Populated by auto_detect_key_sets with the composite keys it already built while ranking candidates; threaded into generate_composite_group_agg_features below
+    # so the SURVIVING combos' keys aren't rebuilt from scratch. None for a caller-supplied group_col_sets (nothing was pre-built to reuse).
     _key_cache: Optional[dict] = None
     if group_col_sets is None or len(group_col_sets) == 0:
         _key_cache = {}

@@ -1,12 +1,10 @@
 """Regression: ``categorize_dataset`` emits a DEBUG-level occupancy snapshot of the process-wide
 numeric-code cache (``_NUMERIC_CODE_CACHE``) on every call.
 
-The cache (``_discretization_dataset.py``, ``_NUMERIC_CODE_CACHE`` + ``_NUMERIC_CODE_CACHE_MAX_BYTES``)
-was already properly bounded (512 MB default, LRU-evicted via ``popitem``) -- confirmed by reading the
-implementation (``_discretize_2d_array_col_cached``'s while-loop evicts until back under the byte cap).
-This module adds ONLY the missing occupancy visibility: one DEBUG log line per ``categorize_dataset``
-call reporting entry count + bytes vs the cap, so a maintainer diagnosing memory pressure can see cache
-growth/eviction without reading the module globals directly.
+The cache (``_discretization_dataset.py``, ``_NUMERIC_CODE_CACHE`` + ``_NUMERIC_CODE_CACHE_MAX_BYTES``) was already properly bounded (512 MB default,
+LRU-evicted via ``popitem``) -- confirmed by reading the implementation (``_discretize_2d_array_col_cached``'s while-loop evicts until back under the byte cap).
+This module adds ONLY the missing occupancy visibility: one DEBUG log line per ``categorize_dataset`` call reporting entry count + bytes vs the cap, so a
+maintainer diagnosing memory pressure can see cache growth/eviction without reading the module globals directly.
 """
 
 from __future__ import annotations

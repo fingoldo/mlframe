@@ -4,8 +4,7 @@ Sibling F2 (test_audit_2026_05_16_f2_ensembling.py) already covers:
   * P1 single-member no-op (test_score_ensemble_returns_empty_for_single_member)
   * P1 sample_weight threading (test_compute_member_quality_gate_accepts_sample_weight)
 
-This file covers what F2 did not: the recurrent-augmented predict path and the RRF row_sum==0
-degenerate-tie guard.
+This file covers what F2 did not: the recurrent-augmented predict path and the RRF row_sum==0 degenerate-tie guard.
 """
 
 from __future__ import annotations
@@ -73,11 +72,9 @@ def test_build_recurrent_member_entry_regression_shape():
 
 
 def test_rrf_aggregate_probs_handles_degenerate_zero_aggregate():
-    """If every member produces an all-zero per-row score (the degenerate tie case where the safe
-    fallback to 1.0 fires), the RRF aggregator must NOT divide by zero and must return finite
-    output. Force the degeneracy by feeding three identical (N, K=2) prob matrices where every
-    row has both probabilities equal so the rank tie collapses similarly across members; the
-    re-normalisation guard at ensembling.py:608-610 keeps the output finite."""
+    """If every member produces an all-zero per-row score (the degenerate tie case where the safe fallback to 1.0 fires), the RRF aggregator must NOT divide by zero
+    and must return finite output. Force the degeneracy by feeding three identical (N, K=2) prob matrices where every row has both probabilities equal so the rank
+    tie collapses similarly across members; the re-normalisation guard at ensembling.py:608-610 keeps the output finite."""
     from mlframe.models.ensembling import _rrf_aggregate_probs
 
     # Three identical, perfectly-tied probability tensors.
@@ -92,8 +89,7 @@ def test_rrf_aggregate_probs_handles_degenerate_zero_aggregate():
 
 
 def test_rrf_ensemble_three_identical_zero_preds_no_divide_by_zero():
-    """End-to-end via the public ``rrf_ensemble`` wrapper: three identical 1-D zero score vectors
-    must not raise and must produce finite output."""
+    """End-to-end via the public ``rrf_ensemble`` wrapper: three identical 1-D zero score vectors must not raise and must produce finite output."""
     from mlframe.models.ensembling import rrf_ensemble
 
     n = 8
@@ -103,19 +99,15 @@ def test_rrf_ensemble_three_identical_zero_preds_no_divide_by_zero():
 
 
 # ---------------------------------------------------------------------------
-# §8.3 P2: composite_ensemble per-family calibration is currently NOT implemented
-# in the source tree (no calibrator field on CompositeCrossTargetEnsemble); covered
-# as a construction smoke instead so we surface the moment the field appears.
+# §8.3 P2: composite_ensemble per-family calibration is currently NOT implemented in the source tree (no calibrator field on CompositeCrossTargetEnsemble);
+# covered as a construction smoke instead so we surface the moment the field appears.
 # ---------------------------------------------------------------------------
 
 
 def test_composite_ensemble_has_no_per_family_calibrators_today():
-    """Sentinel for the §8.3 P2 ``per-family calibration before averaging`` finding: the feature is
-    NOT in the current source tree. This test asserts the documented state so the moment a
-    ``per_family_calibrator`` (or similar) attribute is added, the test fails loudly and the
-    coverage gap can be filled with a behavioural assertion. Doubles as a structural sentry that
-    blocks accidental silent introduction of a calibrator that is never replayed at predict
-    time."""
+    """Sentinel for the §8.3 P2 ``per-family calibration before averaging`` finding: the feature is NOT in the current source tree. This test asserts the documented
+    state so the moment a ``per_family_calibrator`` (or similar) attribute is added, the test fails loudly and the coverage gap can be filled with a behavioural
+    assertion. Doubles as a structural sentry that blocks accidental silent introduction of a calibrator that is never replayed at predict time."""
     from mlframe.training.composite.ensemble import CompositeCrossTargetEnsemble
 
     # Construct via the cheapest factory available -- from_train_metrics needs only model metrics.
@@ -130,6 +122,5 @@ def test_composite_ensemble_has_no_per_family_calibrators_today():
     # The currently-implemented attributes (regression sentry: don't lose any of these silently).
     assert hasattr(ens, "component_models")
     assert hasattr(ens, "weights")
-    # The aspirational per-family calibrator slot is NOT present today; if it lands later,
-    # convert this assertion into a positive behavioural test.
+    # The aspirational per-family calibrator slot is NOT present today; if it lands later, convert this assertion into a positive behavioural test.
     assert not hasattr(ens, "per_family_calibrators"), "per_family_calibrators slot appeared -- flip this test into a positive replay assertion"

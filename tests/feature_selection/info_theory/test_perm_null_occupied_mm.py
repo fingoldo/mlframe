@@ -1,10 +1,7 @@
-"""Idea-#9 (backlog #4): the order-1 maxT permutation-null floor uses the
-EFFECTIVE OCCUPIED bin count (not nominal cardinality) in its Miller-Madow bias.
+"""Idea-#9 (backlog #4): the order-1 maxT permutation-null floor uses the EFFECTIVE OCCUPIED bin count (not nominal cardinality) in its Miller-Madow bias.
 
-Heavy-tailed engineered columns (a**2/b) bin to far fewer occupied cells than
-their nominal cardinality. The nominal-K MM term ``(nb_x-1)(nb_y-1)/2n`` charges
-bias for empty cells that contribute no plug-in inflation, OVER-correcting the
-estimator. Occupied-K is the statistically correct Miller-Madow and tracks the
+Heavy-tailed engineered columns (a**2/b) bin to far fewer occupied cells than their nominal cardinality. The nominal-K MM term ``(nb_x-1)(nb_y-1)/2n`` charges
+bias for empty cells that contribute no plug-in inflation, OVER-correcting the estimator. Occupied-K is the statistically correct Miller-Madow and tracks the
 true (null=0) MI several-fold tighter on such columns.
 """
 
@@ -25,8 +22,7 @@ def _disc(v, nb):
 def _occupied_mm_residual(use_occupied: bool, n: int, nb: int, seeds: int = 20) -> float:
     """Mean |MM-corrected MI| of a heavy-tailed col against an INDEPENDENT target.
 
-    True MI is 0 (independence); a well-corrected estimator returns ~0. Returns
-    the mean absolute residual -- smaller is more accurate.
+    True MI is 0 (independence); a well-corrected estimator returns ~0. Returns the mean absolute residual -- smaller is more accurate.
     """
     res = []
     for seed in range(seeds):
@@ -88,9 +84,8 @@ def _legacy_gain_floor_python(
 ):
     """Pure-Python reference for the order-1 maxT gain floor (the pre-njit body).
 
-    Pins :func:`pooled_permutation_null_gain_floor`'s fused-njit per-shuffle MI pass
-    to the per-shuffle ``np.bincount`` loop it replaced -- the floor must stay bit-identical
-    (FP reduction-order ~1e-15) so the njit fusion never moves a ``gain >= floor`` decision.
+    Pins :func:`pooled_permutation_null_gain_floor`'s fused-njit per-shuffle MI pass to the per-shuffle ``np.bincount`` loop it replaced -- the floor must stay
+    bit-identical (FP reduction-order ~1e-15) so the njit fusion never moves a ``gain >= floor`` decision.
     """
     n = int(factors_data.shape[0])
     y_idx = int(y_index)

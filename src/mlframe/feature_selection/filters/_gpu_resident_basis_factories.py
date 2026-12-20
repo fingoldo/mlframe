@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from ._kernel_types import render
+from ._kernel_types import ctype_of, render
 
 _ABS_CORR_SRC = render(r"""
 #define REAL_T {REAL}
@@ -83,19 +83,38 @@ def kernel_clenshaw_fwd(cp: Any, real: Any) -> Any:
     return cp.RawKernel(_src(_basis()._CLENSHAW_FWD_SRC, real), "clenshaw_basis_fwd")
 
 
-def kernel_robust_scale(cp: Any, real: Any) -> Any:
-    """``robust_scale_combine`` for values of dtype ``real``; compile point of the getter and of the register-pressure registry."""
-    return cp.RawKernel(_src(_basis()._ROBUST_SCALE_COMBINE_SRC, real), "robust_scale_combine")
+from ._kernel_types import acc_dtype  # re-exported: the basis kernels read it through this module (tests pin it here)
 
 
-def kernel_heavy_tail(cp: Any, real: Any) -> Any:
-    """``heavy_tail_stats_tiled`` for values of dtype ``real``; compile point of the getter and of the register-pressure registry."""
-    return cp.RawKernel(_src(_basis()._HEAVY_TAIL_STATS_TILED_SRC, real), "heavy_tail_stats_tiled")
+def _src_acc(source: str, real: Any, acc: Any) -> str:
+    """``source`` with ``{REAL}`` from ``real`` and ``{ACC}`` from ``acc`` (default :func:`acc_dtype` of ``real``)."""
+    acc = acc_dtype(real) if acc is None else acc
+    return _src(source, real).replace("{ACC}", "float" if np.dtype(acc) == np.float32 else "double")
 
 
-def kernel_heavy_tail_finish(cp: Any, real: Any) -> Any:
-    """``heavy_tail_finish`` for values of dtype ``real``; compile point of the getter and of the register-pressure registry."""
-    return cp.RawKernel(_src(_basis()._HEAVY_TAIL_STATS_TILED_SRC, real), "heavy_tail_finish")
+def kernel_clenshaw_fwd_rcp(cp: Any, real: Any, acc: Any = None) -> Any:
+    """``clenshaw_basis_fwd_rcp`` (forward recurrence with the degree reciprocals) for values of dtype ``real`` and arithmetic of dtype ``acc`` (default :func:`acc_dtype`); compile point of the getter
+    and of the register-pressure registry."""
+    return cp.RawKernel(_src_acc(_basis()._CLENSHAW_FWD_RCP_SRC, real, acc), "clenshaw_basis_fwd_rcp")
+
+def _src_stat(source: str, real: Any, stat: Any) -> str:
+    """``source`` with ``{REAL}`` from ``real`` and ``{STAT}``, the type of the per-column statistics it reads, from ``stat`` (default ``real``)."""
+    return _src(source, real).replace("{STAT}", ctype_of(real if stat is None else stat))
+
+
+def kernel_robust_scale(cp: Any, real: Any, stat: Any = None) -> Any:
+    """``robust_scale_combine`` for values of dtype ``real`` reading statistics of dtype ``stat`` (default ``real``); compile point of the getter and of the register-pressure registry."""
+    return cp.RawKernel(_src_stat(_basis()._ROBUST_SCALE_COMBINE_SRC, real, stat), "robust_scale_combine")
+
+
+def kernel_heavy_tail(cp: Any, real: Any, stat: Any = None) -> Any:
+    """``heavy_tail_stats_tiled`` for values of dtype ``real`` and medians of dtype ``stat`` (default ``real``); compile point of the getter and of the register-pressure registry."""
+    return cp.RawKernel(_src_stat(_basis()._HEAVY_TAIL_STATS_TILED_SRC, real, stat), "heavy_tail_stats_tiled")
+
+
+def kernel_heavy_tail_finish(cp: Any, real: Any, stat: Any = None) -> Any:
+    """``heavy_tail_finish`` for values of dtype ``real`` (``stat`` only fills the shared module source); compile point of the getter and of the register-pressure registry."""
+    return cp.RawKernel(_src_stat(_basis()._HEAVY_TAIL_STATS_TILED_SRC, real, stat), "heavy_tail_finish")
 
 
 def kernel_preprocess(cp: Any, real: Any) -> Any:
@@ -106,6 +125,12 @@ def kernel_preprocess(cp: Any, real: Any) -> Any:
 def kernel_preprocess_nr(cp: Any, real: Any) -> Any:
     """``basis_preprocess_nr`` for values of dtype ``real``; compile point of the getter and of the register-pressure registry."""
     return cp.RawKernel(_src(_basis()._BASIS_PREPROCESS_NR_SRC, real), "basis_preprocess_nr")
+
+
+def kernel_preprocess_nr_rcp(cp: Any, real: Any, acc: Any = None) -> Any:
+    """``basis_preprocess_nr_rcp`` (the non-robust preprocess with per-column reciprocals) for values of dtype ``real`` and arithmetic of dtype ``acc`` (default :func:`acc_dtype`); compile point of
+    the getter and of the register-pressure registry."""
+    return cp.RawKernel(_src_acc(_basis()._BASIS_PREPROCESS_NR_RCP_SRC, real, acc), "basis_preprocess_nr_rcp")
 
 
 def kernel_meanstd(cp: Any, real: Any) -> Any:

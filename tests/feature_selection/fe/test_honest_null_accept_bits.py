@@ -206,3 +206,114 @@ def test_the_label_word_transpose_kernel_equals_the_cupy_chain(n, nb):
     want = cp.asnumpy(A._transposed_label_bits(cp, yb, n, 4))
     got = cp.asnumpy(A._transposed_label_bits_kernel(cp, yb, n, 4))
     np.testing.assert_array_equal(got, want)
+
+
+def test_tied_runs_lists_every_run_of_equal_sorted_rows():
+    """``tied_runs`` gives each column's maximal runs of two or more equal sorted rows, as a direct walk of the tie flags does."""
+    from mlframe.feature_selection.filters._honest_null_accept_bits import tied_runs
+
+    rng = np.random.default_rng(2)
+    tie = (rng.random((5, 300)) < 0.4).astype(np.uint8)
+    tie[:, -1] = 0
+    tie[3] = 0  # a column without ties
+    tie[4, :] = 1
+    tie[4, -1] = 0  # one run over the whole column
+    ptr, start, length = tied_runs(tie)
+    for j in range(tie.shape[0]):
+        want, i = [], 0
+        while i < tie.shape[1]:
+            if tie[j, i]:
+                s = i
+                while tie[j, i]:
+                    i += 1
+                want.append((s, i - s + 1))
+            i += 1
+        got = list(zip(start[ptr[j] : ptr[j + 1]].tolist(), length[ptr[j] : ptr[j + 1]].tolist()))
+        assert got == want
+
+
+@pytest.mark.parametrize("n,kc,n_perm,p1,planted", [(20011, 24, 120, 0.4, 7), (30011, 16, 90, 0.07, 5), (64000, 8, 50, 0.3, 3)])
+def test_weighted_ties_give_the_host_weighted_cell_verdicts(n, kc, n_perm, p1, planted):
+    """``weighted_ties``: on columns with tied values the accept booleans are the host weighted-cell search's (``weighted_root_accepts``), which is what the honest null used to recompute for those
+    columns in a second pass; the candidate counts are the weighted search's too."""
+    from mlframe.feature_selection.filters._honest_null_accept_bits import root_split_accept_gpu
+    from mlframe.feature_selection.filters._honest_null_device import _accepted
+    from mlframe.feature_selection.filters._numba_utils_mdlp_weighted import weighted_root_accepts
+
+    alpha = 0.05
+    cp, order, tie, yperm, h_full, tab, _ = _setup(n, kc, n_perm, p1, True, planted, seed=n + kc)
+    g, c, i = cp.empty(n_perm * kc), cp.empty(n_perm * kc, dtype=cp.int32), cp.empty(n_perm * kc, dtype=cp.int32)
+    assert root_split_accept_gpu(cp, order, tie, yperm, n, n_perm, kc, 60, alpha, h_full, tab, g, c, i, weighted_ties=True)
+    g, c, i = (cp.asnumpy(a).reshape(kc, n_perm).T.copy() for a in (g, c, i))
+    got = _accepted(g, c, i, n, 2, alpha)
+    tied = np.flatnonzero(np.asarray(tie).any(axis=1)).astype(np.int64)
+    assert tied.size >= 3
+    want = weighted_root_accepts(np.ascontiguousarray(order), np.ascontiguousarray(tie), np.ascontiguousarray(yperm), tied, 2, 60, alpha, 0, 0.0)
+    np.testing.assert_array_equal(got[:, tied], want)
+    assert want.any(), "no tied pair is accepted; the comparison lost its subject"
+    g, c, i = cp.empty(n_perm * kc), cp.empty(n_perm * kc, dtype=cp.int32), cp.empty(n_perm * kc, dtype=cp.int32)
+    assert root_split_accept_gpu(cp, order, tie, yperm, n, n_perm, kc, 60, alpha, h_full, tab, g, c, i)
+    plain = _accepted(*(cp.asnumpy(a).reshape(kc, n_perm).T.copy() for a in (g, c, i)), n, 2, alpha)
+    assert (plain[:, tied] != want).any(), "the plain scan already gives the weighted verdicts here; the run sort is not exercised"
+
+
+def test_weighted_ties_change_nothing_on_columns_without_ties():
+    """Without a tied value the run sort has nothing to do: the outputs equal the plain scan's."""
+    from mlframe.feature_selection.filters._honest_null_accept_bits import root_split_accept_gpu
+
+    n, kc, n_perm = 20000, 12, 80
+    cp, order, tie, yperm, h_full, tab, _ = _setup(n, kc, n_perm, 0.4, False, 5, seed=4)
+    assert not np.asarray(tie).any()
+    outs = []
+    for weighted in (False, True):
+        g, c, i = cp.empty(n_perm * kc), cp.empty(n_perm * kc, dtype=cp.int32), cp.empty(n_perm * kc, dtype=cp.int32)
+        assert root_split_accept_gpu(cp, order, tie, yperm, n, n_perm, kc, 60, 0.05, h_full, tab, g, c, i, weighted_ties=weighted)
+        outs.append([cp.asnumpy(a) for a in (g, c, i)])
+    for a, b in zip(*outs):
+        np.testing.assert_array_equal(a, b)
+
+
+@pytest.mark.parametrize(
+    "n,kc,n_perm,p1,ties,qcap",
+    [(20011, 12, 130, 0.4, True, 512), (64001, 6, 70, 0.3, True, 512), (5003, 8, 40, 0.07, False, 512), (200003, 3, 36, 0.5, False, 512), (30011, 8, 60, 0.4, True, 2)],
+)
+def test_the_cut_bar_scan_keeps_every_verdict_of_the_exact_coalesced_scan(monkeypatch, n, kc, n_perm, p1, ties, qcap):
+    """The default scan (the word bound against a single-precision bar, a per-cut bar before the double gain) gives the coalesced kernel's verdicts, the candidate count of every pair, and
+    the gain and index of every accepted pair, while it drops cuts the coalesced kernel scans (a rejected pair loses its below-bar winner): the bars ran. A queue of two words sends the
+    surviving words through the in-thread overflow path, which has its own per-cut bar."""
+    import mlframe.feature_selection.filters._honest_null_accept_bits as A
+    from mlframe.feature_selection.filters._honest_null_device import _accepted
+    from mlframe.feature_selection.filters._raw_module_cache import RawModuleCache
+
+    cp, order, tie, yperm, h_full, tab, _ref = _setup(n, kc, n_perm, p1, ties, 5, seed=n + 1)
+    if qcap != 512:
+        src = A._SRC_PRE_CO.replace("#define QCAP 512", f"#define QCAP {qcap}")
+        monkeypatch.setattr(A, "_MODULE_PRE_CO", RawModuleCache(src))
+        monkeypatch.setattr(A, "_MODULE_PRE_CF", RawModuleCache("#define ACCEPT_CUT_BAR 1\n" + src))
+    monkeypatch.setenv("MLFRAME_HONEST_ACCEPT_PRE_SCAN", "coalesced")
+    want = _scan(cp, A, order, tie, yperm, n, kc, n_perm, h_full, tab)
+    monkeypatch.delenv("MLFRAME_HONEST_ACCEPT_PRE_SCAN")
+    assert A.pre_scan_mode() == "cutbar"
+    got = _scan(cp, A, order, tie, yperm, n, kc, n_perm, h_full, tab)
+
+    def accepted(gain, ncand, idx):
+        """The host acceptance rule on (permutations, columns) arrays."""
+        return _accepted(gain.reshape(kc, n_perm).T.copy(), ncand.reshape(kc, n_perm).T.copy(), idx.reshape(kc, n_perm).T.copy(), n, 2, 0.05)
+
+    want_ok, got_ok = accepted(*want), accepted(*got)
+    assert want_ok.any(), "the planted signal must make some pairs accepted, else the comparison is empty"
+    np.testing.assert_array_equal(got_ok, want_ok)
+    np.testing.assert_array_equal(got[1], want[1])
+    sel = np.flatnonzero(want_ok.T.reshape(-1))
+    np.testing.assert_array_equal(got[0][sel], want[0][sel])
+    np.testing.assert_array_equal(got[2][sel], want[2][sel])
+    assert ((got[2] < 0) & (want[2] >= 0)).any(), "no rejected pair lost a scanned cut: the cut bar did not run"
+
+
+def test_the_scan_mode_defaults_to_the_cut_bar_kernel(monkeypatch):
+    """``MLFRAME_HONEST_ACCEPT_PRE_SCAN`` unset or unknown selects the cut-bar build; ``coalesced`` and ``block`` keep the exact kernels."""
+    import mlframe.feature_selection.filters._honest_null_accept_bits as A
+
+    for value, want in (("", "cutbar"), ("bogus", "cutbar"), ("coalesced", "coalesced"), ("BLOCK", "block")):
+        monkeypatch.setenv("MLFRAME_HONEST_ACCEPT_PRE_SCAN", value)
+        assert A.pre_scan_mode() == want

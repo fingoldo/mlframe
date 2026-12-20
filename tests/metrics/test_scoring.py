@@ -30,10 +30,8 @@ def test_rmse_loss_known_value():
 
 def test_fast_rmse_matches_rmse_loss():
     """iter367: fast_rmse is the numba single-pass kernel used inside the
-    honest-diagnostics bootstrap regression path. Must produce the same
-    scalar as the numpy rmse_loss for any aligned (y_true, y_pred) pair --
-    fastmath=True is enabled but the simple sum-of-squares reduction
-    converges to the same float64 value on aligned arrays."""
+    honest-diagnostics bootstrap regression path. Must produce the same scalar as the numpy rmse_loss for any aligned (y_true, y_pred) pair -- fastmath=True is
+    enabled but the simple sum-of-squares reduction converges to the same float64 value on aligned arrays."""
     rng = np.random.default_rng(20260527)
     for n in (10, 1000, 50_000):
         y = rng.normal(size=n)
@@ -50,8 +48,7 @@ def test_fast_rmse_zero_on_match():
 
 
 def test_fast_rmse_handles_int_inputs():
-    """Caller may pass int arrays (resampled from integer index arrays); the
-    function must cast to float64 internally without raising."""
+    """Caller may pass int arrays (resampled from integer index arrays); the function must cast to float64 internally without raising."""
     y = np.array([1, 2, 3, 4, 5], dtype=np.int64)
     p = np.array([2, 3, 4, 5, 6], dtype=np.int64)
     assert fast_rmse(y, p) == pytest.approx(1.0)
@@ -59,11 +56,9 @@ def test_fast_rmse_handles_int_inputs():
 
 def test_fast_rmse_mixed_dtypes_bit_equivalent():
     """iter595: fast_rmse drops the unconditional ``dtype=np.float64`` cast
-    in favour of numba's mixed-dtype dispatch. Pin bit-equivalence with the
-    numpy reference across the dtype pairs that appear in the honest-
-    diagnostics bootstrap loop: (int labels, float64 probs) when a
-    classification target reaches the regression-ish fallback path, and
-    (float64, float32) when a torch/MLP model emits float32 means."""
+    in favour of numba's mixed-dtype dispatch. Pin bit-equivalence with the numpy reference across the dtype pairs that appear in the honest-diagnostics bootstrap
+    loop: (int labels, float64 probs) when a classification target reaches the regression-ish fallback path, and (float64, float32) when a torch/MLP model emits
+    float32 means."""
     rng = np.random.default_rng(20260530)
     n = 50_000
     y_int64 = rng.integers(0, 3, size=n, dtype=np.int64)
@@ -85,9 +80,8 @@ def test_fast_rmse_mixed_dtypes_bit_equivalent():
 
 def test_fast_rmse_handles_non_contiguous_input():
     """iter595: ``np.ascontiguousarray`` replaces the asarray+dtype cast and
-    must still upgrade a strided view to a contiguous array so the numba
-    kernel sees a valid layout. Use a view-of-larger-buffer (every-other
-    element) to exercise the copying branch."""
+    must still upgrade a strided view to a contiguous array so the numba kernel sees a valid layout. Use a view-of-larger-buffer (every-other element) to exercise
+    the copying branch."""
     rng = np.random.default_rng(20260530)
     full = rng.random(200)
     y = full[::2]
