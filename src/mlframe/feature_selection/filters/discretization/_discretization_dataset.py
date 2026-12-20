@@ -733,7 +733,9 @@ def categorize_dataset(
         from .._fast_host_ops import rows_of_columns
 
         with fe_family_timer("stage:categorize_stack_columns"):
-            return rows_of_columns([_column_as(df, c, _dt) for c in cols]).T
+            stack: np.ndarray = rows_of_columns([_column_as(df, c, _dt) for c in cols])
+            transposed: np.ndarray = stack.T
+            return transposed
 
     def _codes_of(cols: list, stacked: "np.ndarray | None" = None) -> np.ndarray:
         """The codes of the numeric columns ``cols``: their float copy lives only inside this call, so a wide frame goes through in column blocks (each column is discretised on its own).

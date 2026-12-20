@@ -67,7 +67,7 @@ def frame_column_flags(base: np.ndarray) -> np.ndarray:
 
     got = cached_column_flags(base)
     if got is not None:
-        return got.copy()
+        return np.array(got)
     flags = finite_columns(base)
     with _LOCK:
         if _IN_FLIGHT:
