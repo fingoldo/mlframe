@@ -12,6 +12,7 @@ from typing import Any
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import pandas as pd
@@ -274,7 +275,7 @@ def _monotone_twin_ranks(X, cols, raw_selected, n_rows) -> dict:
             _cv = np.asarray(X[cols[_v]].to_numpy(), dtype=_crit_np_dtype()).reshape(-1)
         except (TypeError, ValueError):
             continue
-        if _cv.shape[0] == n_rows and np.all(np.isfinite(_cv)) and _cv.std() > 1e-12:
+        if _cv.shape[0] == n_rows and all_finite(_cv) and _cv.std() > 1e-12:
             ranks[_v] = pd.Series(_cv).rank(method="average").to_numpy()
     return ranks
 

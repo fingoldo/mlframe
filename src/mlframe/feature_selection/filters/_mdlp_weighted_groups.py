@@ -15,9 +15,10 @@ import logging
 import math
 
 import numpy as np
-from numba import njit
+from numba import njit, prange
 
 from ._analytic_mi_null import analytic_mi_null, analytic_null_applicable
+from ._numba_utils_mt19937 import MT_N, mt_seed, mt_shuffle_range
 from ._numba_utils_split_edge import _edge_between
 
 logger = logging.getLogger(__name__)
@@ -98,6 +99,83 @@ def _grouped_best_split_njit(counts: np.ndarray, lo_arr: np.ndarray, hi_arr: np.
             best_gain = gain
             best_cell = g
     return best_cell, best_gain, n_cand
+
+
+@njit(nogil=True, cache=True)
+def build_log_table(m: int) -> np.ndarray:
+    """``math.log(c)`` for the integer counts ``c = 0 .. m - 1`` (entry 0 is never read: a zero count contributes nothing)."""
+    tab = np.zeros(max(1, m), dtype=np.float64)  # Intentional float64: the entropies are compared at double precision, as the computed logs were
+    for c in range(1, m):
+        tab[c] = math.log(c)
+    return tab
+
+
+@njit(nogil=True, cache=True)
+def _grouped_best_split_tab_njit(counts: np.ndarray, lo_arr: np.ndarray, hi_arr: np.ndarray, min_split_size: int, log_tab: np.ndarray) -> tuple[int, float, int]:
+    """``_grouped_best_split_njit`` reading ``log(c)`` of the integer counts from ``log_tab`` (``build_log_table`` of at least the node total plus one): the same products and sums in the same
+    order, so the same bits, without the five or six ``log`` calls per candidate that were most of the search."""
+    n_cells, n_cls = counts.shape
+    total = np.zeros(n_cls, dtype=np.int64)
+    for g in range(n_cells):
+        for k in range(n_cls):
+            total[k] += counts[g, k]
+    n_total = 0.0
+    s_full = 0.0
+    for k in range(n_cls):
+        n_total += float(total[k])
+        if total[k] > 0:
+            s_full += float(total[k]) * log_tab[total[k]]
+    if n_cells < 2 or n_total < 2.0 * min_split_size or n_total <= 0.0:
+        return -1, -1.0, 0
+    h_full = log_tab[int(n_total)] - s_full / n_total
+    if h_full <= 0.0:
+        return -1, -1.0, 0
+    left = np.zeros(n_cls, dtype=np.int64)
+    n_left_i = 0
+    n_total_i = int(n_total)
+    best_gain = -1e300
+    best_cell = -1
+    n_cand = 0
+    for g in range(n_cells - 1):
+        for k in range(n_cls):
+            left[k] += counts[g, k]
+            n_left_i += counts[g, k]
+        n_right_i = n_total_i - n_left_i
+        if n_left_i < min_split_size or n_right_i < min_split_size or n_left_i <= 0 or n_right_i <= 0:
+            continue
+        if hi_arr[g] == lo_arr[g + 1]:
+            continue
+        n_cand += 1
+        s_left = 0.0
+        s_right = 0.0
+        for k in range(n_cls):
+            c = left[k]
+            if c > 0:
+                s_left += float(c) * log_tab[c]
+            r = total[k] - c
+            if r > 0:
+                s_right += float(r) * log_tab[r]
+        n_left = float(n_left_i)
+        n_right = float(n_right_i)
+        h_split = (n_left * (log_tab[n_left_i] - s_left / n_left) + n_right * (log_tab[n_right_i] - s_right / n_right)) / n_total
+        gain = h_full - h_split
+        if gain > best_gain:
+            best_gain = gain
+            best_cell = g
+    return best_cell, best_gain, n_cand
+
+
+_LOG_TABLE: np.ndarray = np.zeros(1, dtype=np.float64)  # Intentional float64: see build_log_table
+
+
+def log_table(n: int) -> np.ndarray:
+    """A ``build_log_table`` covering the counts ``0 .. n``, kept for the process and grown when a larger ``n`` comes (the columns of one frame share it: 0.8 MB at 100000 rows)."""
+    global _LOG_TABLE
+    tab = _LOG_TABLE
+    if tab.shape[0] <= int(n):
+        tab = build_log_table(max(int(n) + 1, 2 * tab.shape[0]))
+        _LOG_TABLE = tab
+    return tab
 
 
 def _group_bounds_numpy(counts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -331,6 +409,166 @@ def _unit_permutation_null_njit(
     return out
 
 
+@njit(nogil=True, cache=True)
+def _onehot_best_split_tab_njit(cell_label: np.ndarray, cell_size: np.ndarray, total: np.ndarray, min_split_size: int, log_tab: np.ndarray) -> float:
+    """The gain ``_grouped_best_split_tab_njit`` gives for counts in which cell ``g`` holds ``cell_size[g]`` rows of the one class ``cell_label[g]`` (``total`` the class totals), read
+    from the two arrays instead of an ``(n_cells, n_classes)`` matrix: the same integer counts, products and sums in the same order, so the same bits."""
+    n_cells = cell_label.shape[0]
+    n_cls = total.shape[0]
+    n_total = 0.0
+    s_full = 0.0
+    for k in range(n_cls):
+        n_total += float(total[k])
+        if total[k] > 0:
+            s_full += float(total[k]) * log_tab[total[k]]
+    if n_cells < 2 or n_total < 2.0 * min_split_size or n_total <= 0.0:
+        return -1.0
+    h_full = log_tab[int(n_total)] - s_full / n_total
+    if h_full <= 0.0:
+        return -1.0
+    left = np.zeros(n_cls, dtype=np.int64)
+    n_left_i = 0
+    n_total_i = int(n_total)
+    best_gain = -1e300
+    for g in range(n_cells - 1):
+        left[cell_label[g]] += cell_size[g]
+        n_left_i += cell_size[g]
+        n_right_i = n_total_i - n_left_i
+        if n_left_i < min_split_size or n_right_i < min_split_size or n_left_i <= 0 or n_right_i <= 0:
+            continue
+        if cell_label[g] == cell_label[g + 1]:
+            continue
+        s_left = 0.0
+        s_right = 0.0
+        for k in range(n_cls):
+            c = left[k]
+            if c > 0:
+                s_left += float(c) * log_tab[c]
+            r = total[k] - c
+            if r > 0:
+                s_right += float(r) * log_tab[r]
+        n_left = float(n_left_i)
+        n_right = float(n_right_i)
+        h_split = (n_left * (log_tab[n_left_i] - s_left / n_left) + n_right * (log_tab[n_right_i] - s_right / n_right)) / n_total
+        gain = h_full - h_split
+        if gain > best_gain:
+            best_gain = gain
+    return best_gain
+
+
+@njit(nogil=True, cache=True)
+def _null_gain_tab_one(
+    p: int, atom_cell: np.ndarray, atom_size: np.ndarray, atom_label: np.ndarray, stratum_start: np.ndarray, n_cells: int, min_split_size: int, seed: int, log_tab: np.ndarray, total: np.ndarray,
+    work: np.ndarray, mt: np.ndarray, cell_label: np.ndarray, cell_size: np.ndarray, counts: np.ndarray, lo_arr: np.ndarray, hi_arr: np.ndarray,
+) -> float:
+    """The null gain of permutation ``p`` (floored at zero), in the caller's scratch: ``cell_label`` / ``cell_size`` sized ``n_cells`` when every cell holds one atom (``cell_size`` filled), else
+    ``counts`` / ``lo_arr`` / ``hi_arr`` sized ``n_cells``."""
+    n_atoms = atom_label.shape[0]
+    n_cls = total.shape[0]
+    idx = mt_seed(mt, seed + p)
+    work[:] = atom_label
+    for s in range(stratum_start.shape[0] - 1):
+        idx = mt_shuffle_range(work, stratum_start[s], stratum_start[s + 1], mt, idx)
+    if n_atoms == n_cells:
+        for a in range(n_atoms):
+            cell_label[atom_cell[a]] = work[a]
+        gain = _onehot_best_split_tab_njit(cell_label, cell_size, total, min_split_size, log_tab)
+    else:
+        counts[:, :] = 0
+        for a in range(n_atoms):
+            counts[atom_cell[a], work[a]] += atom_size[a]
+        for g in range(n_cells):
+            lo_k = -1
+            hi_k = -1
+            for k in range(n_cls):
+                if counts[g, k] > 0:
+                    if lo_k < 0:
+                        lo_k = k
+                    hi_k = k
+            lo_arr[g] = lo_k
+            hi_arr[g] = hi_k
+        _, gain, _ = _grouped_best_split_tab_njit(counts, lo_arr, hi_arr, min_split_size, log_tab)
+    return gain if gain > 0.0 else 0.0
+
+
+@njit(nogil=True, cache=True)
+def _null_scratch(atom_cell: np.ndarray, atom_size: np.ndarray, atom_label: np.ndarray, n_cells: int, n_cls: int) -> tuple:
+    """``(work, mt, cell_label, cell_size, counts, lo_arr, hi_arr)``: one permutation's scratch for :func:`_null_gain_tab_one`."""
+    n_atoms = atom_label.shape[0]
+    work = atom_label.copy()
+    mt = np.empty(MT_N, dtype=np.int64)
+    if n_atoms == n_cells:
+        cell_label = np.empty(n_cells, dtype=np.int64)
+        cell_size = np.empty(n_cells, dtype=np.int64)
+        for a in range(n_atoms):
+            cell_size[atom_cell[a]] = atom_size[a]
+        return work, mt, cell_label, cell_size, np.zeros((0, n_cls), dtype=np.int64), np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64)
+    return work, mt, np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64), np.zeros((n_cells, n_cls), dtype=np.int64), np.empty(n_cells, dtype=np.int64), np.empty(n_cells, dtype=np.int64)
+
+
+@njit(nogil=True, cache=True)
+def _null_class_totals(atom_size: np.ndarray, atom_label: np.ndarray, n_cls: int) -> np.ndarray:
+    """Class totals of the node: every permutation moves labels between atoms of one size, so they do not change."""
+    total = np.zeros(n_cls, dtype=np.int64)
+    for a in range(atom_label.shape[0]):
+        total[atom_label[a]] += atom_size[a]
+    return total
+
+
+@njit(nogil=True, cache=True)
+def _unit_permutation_null_tab_njit(
+    atom_cell: np.ndarray,
+    atom_size: np.ndarray,
+    atom_label: np.ndarray,
+    stratum_start: np.ndarray,
+    n_cells: int,
+    n_cls: int,
+    min_split_size: int,
+    n_permutations: int,
+    seed: int,
+    log_tab: np.ndarray,
+) -> np.ndarray:
+    """``_unit_permutation_null_njit`` with the same gains, bit for bit, at about half the cost.
+
+    The split search reads ``log`` of the counts from ``log_tab`` (``build_log_table`` covering the node total; ``_grouped_best_split_tab_njit`` gives the gains of ``_grouped_best_split_njit``):
+    the logs were most of a small node's null, 15 scans of up to 25000 cells with five or six ``log`` calls per candidate cut. The shuffles draw from a local copy of numba's generator
+    (``_numba_utils_mt19937``: the same swaps, without the thread-local state lookup of every ``np.random.randint``). When every cell holds one atom (a column without ties inside a mixed cell, the
+    usual continuous column) a permutation is scanned from the atoms' labels directly, without building the count matrix."""
+    out = np.zeros(n_permutations, dtype=np.float64)  # Intentional float64: exact statistic/count accumulator, kept in double
+    total = _null_class_totals(atom_size, atom_label, n_cls)
+    work, mt, cell_label, cell_size, counts, lo_arr, hi_arr = _null_scratch(atom_cell, atom_size, atom_label, n_cells, n_cls)
+    for p in range(n_permutations):
+        out[p] = _null_gain_tab_one(p, atom_cell, atom_size, atom_label, stratum_start, n_cells, min_split_size, seed, log_tab, total, work, mt, cell_label, cell_size, counts, lo_arr, hi_arr)
+    return out
+
+
+@njit(nogil=True, cache=True, parallel=True)
+def _unit_permutation_null_tab_par_njit(
+    atom_cell: np.ndarray,
+    atom_size: np.ndarray,
+    atom_label: np.ndarray,
+    stratum_start: np.ndarray,
+    n_cells: int,
+    n_cls: int,
+    min_split_size: int,
+    n_permutations: int,
+    seed: int,
+    log_tab: np.ndarray,
+) -> np.ndarray:
+    """:func:`_unit_permutation_null_tab_njit` with the permutations spread over the threads (each has its own seed and scratch, so the gains are the same). A column with a real signal splits into
+    nodes small enough for the null at every level below the analytic size: 140 ms of nulls on one thread for a 100000-row column, the last worker of an edge call running alone while the others idled."""
+    out = np.zeros(n_permutations, dtype=np.float64)  # Intentional float64: exact statistic/count accumulator, kept in double
+    total = _null_class_totals(atom_size, atom_label, n_cls)
+    for p in prange(n_permutations):
+        work, mt, cell_label, cell_size, counts, lo_arr, hi_arr = _null_scratch(atom_cell, atom_size, atom_label, n_cells, n_cls)
+        out[p] = _null_gain_tab_one(p, atom_cell, atom_size, atom_label, stratum_start, n_cells, min_split_size, seed, log_tab, total, work, mt, cell_label, cell_size, counts, lo_arr, hi_arr)
+    return out
+
+
+#: Atoms from which a node's null is spread over the threads (below it one thread finishes the 15 permutations in about a millisecond, less than the cost of waking the others).
+PAR_NULL_MIN_ATOMS = 2048
+
+
 def class_count_matrix(x_sorted: np.ndarray, y_compact: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """``(cell_values, counts)``: the distinct values of the sorted ``x_sorted`` and the ``(n_cells, n_classes)`` weighted class counts of each.
 
@@ -431,6 +669,57 @@ def _split_weighted_node(
     )
 
 
+#: Largest label count the fused search takes: it sums every node over the label range, so a sparse range (labels 0 and 5000) would cost more than the compaction it skips.
+_FUSED_MAX_CLASSES = 256
+
+
+@njit(nogil=True, cache=True)
+def _label_range(y: np.ndarray) -> tuple[int, int]:
+    """Smallest and largest label of the non-empty ``y``."""
+    lo = y[0]
+    hi = y[0]
+    for i in range(1, y.shape[0]):
+        v = y[i]
+        if v < lo:
+            lo = v
+        elif v > hi:
+            hi = v
+    return int(lo), int(hi)
+
+
+def _fused_weighted_cuts(
+    x_sorted: np.ndarray, y_sorted: np.ndarray, min_split_size: int, max_depth: int, alpha: float, n_permutations: int, seed: int, bonferroni: bool,
+) -> "list[float] | None":
+    """The cut points of :func:`mdlp_weighted_splits` from one njit call (``mdlp_weighted_cuts_presorted_tab``: the twin the honest null re-bins with, on a table of logs; ``test_mdlp_weighted_cuts_presorted_parity``
+    checks the two agree), or ``None`` when it does not apply: Bonferroni depth correction, numba off, labels that are not small non-negative integers.
+
+    The Python recursion pays an argsort-based label compaction, a double copy of the column and two numpy reductions per node; with the GIL held in those, eight edge workers kept five cores busy.
+    """
+    if bonferroni or not _use_jit_kernels():
+        return None
+    ys = np.asarray(y_sorted)
+    xs = np.asarray(x_sorted)
+    if ys.dtype.kind not in "iu" or xs.dtype.kind != "f" or ys.ndim != 1 or xs.shape != ys.shape:
+        return None
+    lo, hi = _label_range(ys)
+    if lo < 0 or hi >= _FUSED_MAX_CLASSES:
+        return None
+    from ._analytic_mi_null import _min_expected_cell, analytic_null_min_n
+    from ._numba_utils_mdlp_weighted import mdlp_weighted_cuts_presorted_tab, mdlp_weighted_root_rejects_tab
+
+    xs = np.ascontiguousarray(xs)
+    tab = log_table(int(xs.shape[0]))
+    analytic_n, analytic_cell = int(analytic_null_min_n()), float(_min_expected_cell())
+    # the root decided in one pass first: a rejected root (most columns of a wide frame) needs no cell matrix and no int64 copy of the labels
+    if mdlp_weighted_root_rejects_tab(xs, np.ascontiguousarray(ys), hi + 1, int(min_split_size), int(max_depth), float(alpha), analytic_n, analytic_cell, tab):
+        return []
+    cuts = mdlp_weighted_cuts_presorted_tab(
+        xs, np.ascontiguousarray(ys, dtype=np.int64), hi + 1, int(min_split_size), int(max_depth), float(alpha), int(n_permutations), int(seed), analytic_n, analytic_cell, tab, True,
+    )
+    out: list[float] = cuts.tolist()
+    return out
+
+
 def mdlp_weighted_splits(
     x_sorted: np.ndarray,
     y_sorted: np.ndarray,
@@ -446,6 +735,29 @@ def mdlp_weighted_splits(
 
     The host computes the weighted class counts from the sorted arrays itself, so a device-side duplicate collapse is not consumed here.
     """
+    splits: list[float] = []
+    if np.size(x_sorted) == 0:
+        return splits
+    fused = _fused_weighted_cuts(x_sorted, y_sorted, min_split_size, max_depth, alpha, n_permutations, seed, bonferroni)
+    if fused is not None:
+        return fused
+    return mdlp_weighted_splits_recursive(
+        x_sorted, y_sorted, min_split_size=min_split_size, max_depth=max_depth, alpha=alpha, n_permutations=n_permutations, seed=seed, bonferroni=bonferroni,
+    )
+
+
+def mdlp_weighted_splits_recursive(
+    x_sorted: np.ndarray,
+    y_sorted: np.ndarray,
+    *,
+    min_split_size: int,
+    max_depth: int,
+    alpha: float,
+    n_permutations: int,
+    seed: int,
+    bonferroni: bool,
+) -> list[float]:
+    """:func:`mdlp_weighted_splits` as a Python recursion over the nodes (the reference the fused njit search is tested against; the route of the cases it does not take). Cuts in walk order."""
     splits: list[float] = []
     if np.size(x_sorted) == 0:
         return splits

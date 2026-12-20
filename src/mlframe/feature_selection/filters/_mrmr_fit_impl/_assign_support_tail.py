@@ -22,6 +22,7 @@ import logging
 from mlframe.utils.log_throttle import log_throttle
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
@@ -191,7 +192,7 @@ def _assign_support_tai_drop_exact_linear_dependence(self, X, cols, selected_var
             arr = np.asarray(X[cols[v]], dtype=np.float64)
         except (TypeError, ValueError, KeyError):  # KeyError: a survivor that exists only as an engineered recipe (e.g. a target-encoded column) has no raw column in X
             continue
-        if arr.ndim != 1 or not np.all(np.isfinite(arr)):
+        if arr.ndim != 1 or not all_finite(arr):
             continue
         numeric_order.append(v)
         blocks.append(arr)
@@ -662,6 +663,51 @@ def _codes_with_extra_columns(data: np.ndarray, extra_cols: "list[np.ndarray]") 
     return out
 
 
+class _CodesWithExtraColumns:
+    """``_codes_with_extra_columns(data, extra_cols)`` without the copy: ``[:, j]`` is column ``j`` of ``data`` or the appended code vector ``j - width`` (cast as the copy would hold it); any
+    other access materialises the copy once.
+
+    The post-retention raw-redundancy drop reads single columns only, and the copy of a 100000 x 10010 int8 matrix (955 MB) for a handful of appended survivors failed to allocate beside a wide
+    fit, which skipped the drop."""
+
+    ndim = 2
+
+    def __init__(self, data: np.ndarray, extra_cols: "list[np.ndarray]") -> None:
+        self._data = data
+        self._extra = [np.asarray(c).reshape(-1) for c in extra_cols]
+        n, width = data.shape
+        out_dtype = data.dtype
+        if np.issubdtype(out_dtype, np.integer):
+            info = np.iinfo(out_dtype)
+            if any(int(np.max(c)) > info.max or int(np.min(c)) < info.min for c in self._extra if len(c)):
+                out_dtype = np.result_type(out_dtype, *[c.dtype for c in self._extra])
+        self.dtype = np.dtype(out_dtype)
+        self.shape = (int(n), int(width) + len(self._extra))
+        self._width = int(width)
+        self._full: "np.ndarray | None" = None
+
+    def __len__(self) -> int:
+        return self.shape[0]
+
+    def __array__(self, dtype: Any = None, copy: Any = None) -> np.ndarray:
+        if self._full is None:
+            self._full = _codes_with_extra_columns(self._data, self._extra)
+        return self._full if dtype is None else self._full.astype(dtype, copy=False)
+
+    def __getitem__(self, key: Any) -> Any:
+        if isinstance(key, tuple) and len(key) == 2 and isinstance(key[0], slice) and key[0] == slice(None) and isinstance(key[1], (int, np.integer)):
+            j = int(key[1])
+            if j < 0:
+                j += self.shape[1]
+            if not 0 <= j < self.shape[1]:
+                raise IndexError(f"column {key[1]} is out of bounds for {self.shape[1]} columns")
+            if j < self._width:
+                col = self._data[:, j]
+                return col if col.dtype == self.dtype else col.astype(self.dtype)
+            return self._extra[j - self._width].astype(self.dtype, copy=False)
+        return np.asarray(self)[key]
+
+
 def _replay_engineered_continuous(_post_recipes, _post_eng_cont, _post_cols, _post_extra_cols, X, _post_apply, _post_qbin, n_rows_post):
     """Give each engineered survivor a cols-space column and a continuous snapshot, replaying any retained pure form the FE-step matrix does not already carry."""
     for _enm, _erec in _post_recipes.items():
@@ -693,7 +739,7 @@ def _assign_support_tai_g_step1_map_each_surviving(self, _post_recipes, _post_se
         _n_rows_post = int(data.shape[0])
         _replay_engineered_continuous(_post_recipes, _post_eng_cont, _post_cols, _post_extra_cols, X, _post_apply, _post_qbin, _n_rows_post)
         if _post_extra_cols:
-            _post_data = _codes_with_extra_columns(data, _post_extra_cols)
+            _post_data = _CodesWithExtraColumns(data, _post_extra_cols)  # single-column reads, no copy of the whole code matrix
         _post_name_to_idx = {nm: i for i, nm in enumerate(_post_cols)}
         _post_sel_idx = []
         for _rn in _post_sel_raw_names:

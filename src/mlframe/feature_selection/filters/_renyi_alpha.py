@@ -41,6 +41,7 @@ import logging
 from typing import Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit, prange
 
 logger = logging.getLogger(__name__)
@@ -112,7 +113,7 @@ def _renyi_entropy_from_gram(K: np.ndarray, alpha: float = _DEFAULT_ALPHA) -> fl
     # A NaN/Inf anywhere in the input propagates through the squared-distance computation into the Gram matrix, and LAPACK then fails to converge and raises the
     # opaque 'Eigenvalues did not converge' from deep inside the estimator. The caller's real need is to DETECT the poisoned column, so report it the way every other
     # non-finite result is reported - as a non-finite MI - rather than as a crash in a linear-algebra routine the caller never invoked.
-    if not np.isfinite(K).all():
+    if not all_finite(K):
         return float("nan")
     tr = float(np.trace(K))
     if tr <= 0.0:

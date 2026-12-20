@@ -17,6 +17,7 @@ from mlframe.utils.env_flags import env_int
 from typing import Any, Callable
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from .._fe_usability_signal import _crit_np_dtype
 
@@ -65,7 +66,7 @@ def _batched_resident_codes(self, tvals, n_cols: int, gate_stride: int):
         mat = np.asarray(tvals[:, :width], dtype=_crit_np_dtype())
         if gate_stride > 1:
             mat = mat[::gate_stride]
-        if not np.isfinite(mat).all():
+        if not all_finite(mat):
             return None
         return _sync_free_qbin_codes_matrix(cp, cp.asarray(mat), int(self.quantization_nbins))
     except Exception as e:  # best-effort: the per-column path yields the same codes
@@ -108,7 +109,7 @@ def _score_candidates_one_by_one(self, st, prospective_additions, _gate_stride, 
             _vb = None
             if _batch_codes is not None:
                 _vb = _batch_codes[:, _jc]
-            elif st._gate_resident and np.isfinite(_vals).all():
+            elif st._gate_resident and all_finite(_vals):
                 try:
                     from .._mi_greedy_cmi_fe import _quantile_bin_gpu_resident
                     _vb = _quantile_bin_gpu_resident(_vals, int(self.quantization_nbins))

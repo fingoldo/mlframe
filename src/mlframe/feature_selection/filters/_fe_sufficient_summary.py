@@ -67,6 +67,7 @@ from typing import Any, Optional, cast
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fe_sufficient_summary_ktc import shannon_entropy_nats_auto
 from mlframe.feature_selection.filters._numba_utils_fe_kernels import _code_entropy_njit
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -185,7 +186,7 @@ def _validated_target(v: Any, data: np.ndarray, nbins: np.ndarray, y_continuous:
         return None, 0
 
     y = np.asarray(y_continuous, dtype=_crit_np_dtype()).reshape(-1)
-    if y.shape[0] != n or not np.all(np.isfinite(y)):
+    if y.shape[0] != n or not all_finite(y):
         v.reason = "continuous target unavailable / non-finite"
         return None, 0
     if float(np.std(y)) <= 1e-12:
@@ -236,7 +237,7 @@ def _ridge_residual(v: Any, design_cols: list, y: np.ndarray, n: int, ridge_alph
         beta, *_ = np.linalg.lstsq(ZtZ + reg, Zs.T @ yc, rcond=None)
     y_hat = y_bar + Zs @ beta
     r = y - y_hat
-    if not np.all(np.isfinite(r)):
+    if not all_finite(r):
         v.reason = "non-finite residual from the cheap fit"
         return None
     v.residual = r  # surface the continuous residual for the residual-targeted FE step (when blocked below)
@@ -513,7 +514,7 @@ def _selected_columns_summary(sel, selected_continuous, cols_names, data, n, des
         if col.shape[0] != n:
             continue
         # Replace any non-finite (a stray inf in an engineered column) with the column median so the fit stays well-posed; a fully non-finite column is dropped.
-        if not np.all(np.isfinite(col)):
+        if not all_finite(col):
             finite = col[np.isfinite(col)]
             if finite.size == 0:
                 continue

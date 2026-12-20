@@ -23,6 +23,7 @@ from collections.abc import Sequence
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.utils.array_shape import length_of
 
 from mlframe.utils.log_throttle import log_throttle
@@ -299,7 +300,7 @@ def batched_uplifts_for_pairs(
     take = (lambda a: a) if cut_rows is not None else (lambda a: a[rows])
     subs = [take(np.asarray(a, dtype=crit).ravel()) for a in src_arrays]
     engs = [take(np.asarray(a, dtype=crit).ravel()) for a in eng_arrays]
-    covered = [i for i in range(len(engs)) if np.isfinite(subs[i]).all() and np.isfinite(engs[i]).all()]
+    covered = [i for i in range(len(engs)) if all_finite(subs[i]) and all_finite(engs[i])]
     if not covered:
         return out
     order: "dict[Any, int]" = {}

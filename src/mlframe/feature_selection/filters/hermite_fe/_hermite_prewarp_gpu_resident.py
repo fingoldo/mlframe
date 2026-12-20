@@ -36,6 +36,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
 from .._cupy_solve_checked import cupy_solve_checked
 from .._fe_usability_signal import _crit_np_dtype
 
@@ -182,7 +183,7 @@ def _als_sweep_gpu(cp, Ba, Bb, yc, iters) -> tuple:
     # Bring the two tiny coefficient vectors back (degree+1 floats each, far below BULK_BYTES).
     ca_h = cp.asnumpy(ca)
     cb_h = cp.asnumpy(cb)
-    if not (np.all(np.isfinite(ca_h)) and np.all(np.isfinite(cb_h))):
+    if not (all_finite(ca_h) and all_finite(cb_h)):
         return None, None
     # Intentional float64: prewarp coefficient output contract kept f64
     return np.ascontiguousarray(ca_h, dtype=np.float64), np.ascontiguousarray(cb_h, dtype=np.float64)

@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 
@@ -344,7 +345,7 @@ def credit_columns_binary(
         live: "list[tuple[int, list[UnaryForm]]]" = []
         for j in range(m):
             raw = X[:, j]
-            if not np.isfinite(raw).all():
+            if not all_finite(raw):
                 continue
             forms = candidate_forms(raw[disc], candidates)
             if forms:

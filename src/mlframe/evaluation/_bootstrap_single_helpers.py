@@ -7,6 +7,7 @@ import math
 from typing import Callable, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._bootstrap_jackknife import _jackknife_mean_metric, _jackknife_metric
 
@@ -28,7 +29,7 @@ def _setup_per_row_resample(jackknife_per_row: Optional[tuple], y_true: np.ndarr
         if not _both0:
             try:
                 _prv0 = np.asarray(_prf0(y_true, y_pred), dtype=np.float64).ravel()
-                if _prv0.shape[0] == n and np.all(np.isfinite(_prv0)):
+                if _prv0.shape[0] == n and all_finite(_prv0):
                     _pr_resample = (_prv0, _reduce0)
             except Exception as _pr_exc:
                 logger.debug("bootstrap_metric per-row resample setup failed (%r); using metric_fn.", _pr_exc)

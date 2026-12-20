@@ -24,6 +24,7 @@ import os
 from typing import Any, cast
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.env_flags import env_reader, switch_on_unless_false
 
@@ -94,11 +95,11 @@ def linear_explains_target(X: Any, y: np.ndarray, names: "list[str]") -> bool:
         return False
     # Intentional float64: target and column statistics of the credit pass
     cols = [np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in names]
-    if not cols or not all(np.isfinite(c).all() for c in cols):
+    if not cols or not all(all_finite(c) for c in cols):
         return False
     design = np.ascontiguousarray(np.column_stack([np.ones(yy.size), *cols]))
     err = _fold_sqerr_nb(design, np.ascontiguousarray(yy), 5, _GRAM_RIDGE)
-    if not np.isfinite(err).all():
+    if not all_finite(err):
         return False
     return 1.0 - float(err.mean()) / var >= LINEAR_SKIP_R2
 
@@ -226,7 +227,7 @@ def _replayed_controls(recipes: list, X: Any) -> "np.ndarray | None":
         except Exception as exc:  # an unreplayable column cannot condition the test
             logger.debug("unary credit: control %r not replayed (%s)", getattr(recipe, "name", "?"), exc)
             continue
-        if values.shape[0] == len(X) and np.isfinite(values).all() and float(values.std()) > 0.0:
+        if values.shape[0] == len(X) and all_finite(values) and float(values.std()) > 0.0:
             columns.append(values)
         if len(columns) >= MAX_CONTROLS:
             break
@@ -278,11 +279,11 @@ def _credit_products(
 
     # a column with a missing or infinite value cannot stand in the regression designs of the interaction test (every other column's design holds it as a main effect, and its decomposition does not converge)
     # Intentional float64: inf and NaN tests need numbers, so object-dtype numeric columns are converted before np.isfinite
-    candidates = [nm for nm in pair_operand_names(mrmr, X) if np.isfinite(np.asarray(X[nm].to_numpy(), dtype=np.float64)).all()][:MAX_INTERACTION_COLUMNS]
+    candidates = [nm for nm in pair_operand_names(mrmr, X) if all_finite(np.asarray(X[nm].to_numpy(), dtype=np.float64))][:MAX_INTERACTION_COLUMNS]
     if len(candidates) < 2:
         return {}, []
     # Intentional float64: inf and NaN tests need numbers, so object-dtype numeric columns are converted before np.isfinite
-    columns = [nm for nm in (candidates + [nm for nm in selected if nm not in candidates])[: MAX_INTERACTION_COLUMNS + 4] if nm in candidates or np.isfinite(np.asarray(X[nm].to_numpy(), dtype=np.float64)).all()]
+    columns = [nm for nm in (candidates + [nm for nm in selected if nm not in candidates])[: MAX_INTERACTION_COLUMNS + 4] if nm in candidates or all_finite(np.asarray(X[nm].to_numpy(), dtype=np.float64))]
     # Intentional float64: target and column statistics of the credit pass
     block = stack_columns([np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in columns])
     kept = credited_forms_in_use(mrmr, taken)

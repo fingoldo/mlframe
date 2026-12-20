@@ -292,9 +292,27 @@ def _float_column_arrays(X) -> list:
     if isinstance(X, _pl.DataFrame):
         return [(n, X[n].to_numpy()) for n, d in X.schema.items() if d.is_float()]
     if hasattr(X, "select_dtypes"):
+        from ._fe_frame_ops import fe_column_values
+
         _float_df = X.select_dtypes(include=["floating"])
-        return [(c, _float_df[c].to_numpy()) for c in _float_df.columns]
+        return [(c, fe_column_values(_float_df, c)) for c in _float_df.columns]  # block views: ``_float_df[c]`` built a Series per column
     return _whole_float_array(X)
+
+
+def _host_inf_flags(X, items: list, map_on_edge_pool) -> list:
+    """Whether each ``(name, values)`` column of ``items`` holds +/-inf, on the host: the columns of a pandas frame matrix without a non-finite cell (``finite_frame_columns``, one parallel pass over
+    the matrix) hold none; only the others are scanned, one per edge-pool job. At 100000 x 10000 the scan of every column took 6.5 s with the card idle."""
+    clean: set = set()
+    if hasattr(X, "columns") and items and items[0][0] != "<all>":
+        from mlframe.feature_selection.filters._fit_entry_finite_device import finite_frame_columns
+
+        for dt in {a.dtype for _c, a in items}:
+            clean |= finite_frame_columns(X, [c for c, a in items if a.dtype == dt], dt)
+    todo = [i for i, (c, _a) in enumerate(items) if c not in clean]
+    flags = [False] * len(items)
+    for i, hit in zip(todo, map_on_edge_pool(lambda i: bool(np.isinf(items[i][1]).any()), todo, min_items=16)):
+        flags[i] = hit
+    return flags
 
 
 def _check_object_columns_for_inf(X) -> None:
@@ -322,12 +340,15 @@ def _check_input_columns(X):
 
         _has_inf = None
         if hasattr(X, "select_dtypes") and _float_col_arrays and _float_col_arrays[0][0] != "<all>":
-            from mlframe.feature_selection.filters._fit_entry_finite_device import has_inf_columns_device
+            from mlframe.feature_selection.filters._fit_entry_finite_device import inf_and_finite_columns_device
+            from mlframe.feature_selection.filters._fit_finite_memo import record_array_flags
 
-            _dev_inf = has_inf_columns_device(X, [c for c, _a in _float_col_arrays])  # the columns of X itself: the frame store keys them by X's memory, which the later stages read
-            _has_inf = None if _dev_inf is None else [bool(v) for v in _dev_inf]
+            _dev = inf_and_finite_columns_device(X, [c for c, _a in _float_col_arrays])  # the columns of X itself: the frame store keys them by X's memory, which the later stages read
+            if _dev is not None:
+                _has_inf = [bool(v) for v in _dev[0]]
+                record_array_flags([a for _c, a in _float_col_arrays], _dev[1].tolist())  # the honest spec's finite pass picks these up instead of reading the frame again
         if _has_inf is None:
-            _has_inf = map_on_edge_pool(lambda _item: bool(np.isinf(_item[1]).any()), _float_col_arrays, min_items=16)
+            _has_inf = _host_inf_flags(X, _float_col_arrays, map_on_edge_pool)
         for (_col_name, _col_arr), _hit in zip(_float_col_arrays, _has_inf):
             if _hit:
                 raise ValueError(

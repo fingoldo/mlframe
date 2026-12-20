@@ -330,6 +330,157 @@ def radix_sorted_f32(values: np.ndarray) -> np.ndarray:
     return col
 
 
+@njit(nogil=True, cache=True, inline="always")
+def _float_of_key(k):
+    """The float32 value of the order-preserving key ``k`` of :func:`_radix_sort_f32` (its inverse map)."""
+    bits = (k & np.uint32(0x7FFFFFFF)) if k & np.uint32(0x80000000) else ~k
+    return np.array([bits], dtype=np.uint32).view(np.float32)[0]
+
+
+@njit(nogil=True, cache=True, inline="always")
+def _order_key(x):
+    """The order-preserving uint32 key of the float32 bits ``x`` (the key of :func:`_radix_sort_f32`)."""
+    return ~x if x & np.uint32(0x80000000) else x | np.uint32(0x80000000)
+
+
+@njit(nogil=True, cache=True)
+def _has_at_most_distinct_f32(col: np.ndarray, cap: int) -> bool:
+    """Whether ``col`` holds at most ``cap`` distinct values (as floats: ``-0.0 == 0.0``); stops at the ``cap + 1``-th."""
+    seen = np.empty(cap + 1, dtype=np.float32)
+    m = 0
+    for i in range(col.shape[0]):
+        x = col[i]
+        hit = False
+        for k in range(m):
+            if seen[k] == x:
+                hit = True
+                break
+        if not hit:
+            if m == cap:
+                return False
+            seen[m] = x
+            m += 1
+    return True
+
+
+@njit(nogil=True, cache=True)
+def _top16_key_histogram(u: np.ndarray) -> np.ndarray:
+    """Counts of the top 16 bits of the order keys of the float32 bits ``u``."""
+    # scratch kept small (a 256 KB histogram, a 64 KB bin map, the gathered bins): the selections run one per pool thread, and larger per-call allocations (the stored keys, an int64 start per
+    # bin) were fresh pages every call, which held 8 threads to 1.8 times one
+    hist = np.zeros(65536, dtype=np.int32)
+    for i in range(u.shape[0]):
+        hist[_order_key(u[i]) >> np.uint32(16)] += 1
+    return hist
+
+
+@njit(nogil=True, cache=True)
+def _wanted_ranks(quantiles: np.ndarray, n: int):  # -> np.ndarray (int64), left unannotated: np.unique is untyped and the kernel is njit
+    """The sorted distinct ranks the linear quantiles at ``quantiles`` of ``n`` values read: ``floor(q (n - 1))`` and the next one (only the last when that is ``n - 1``)."""
+    nq = quantiles.shape[0]
+    want = np.empty(2 * nq, dtype=np.int64)
+    w = 0
+    for qi in range(nq):
+        lo = math.floor(quantiles[qi] * (n - 1))
+        if lo >= n - 1:
+            want[w] = n - 1
+            w += 1
+        else:
+            want[w] = lo
+            want[w + 1] = lo + 1
+            w += 2
+    return np.unique(want[:w])
+
+
+@njit(nogil=True, cache=True)
+def _keys_at_ranks(u: np.ndarray, hist: np.ndarray, kths: np.ndarray) -> np.ndarray:
+    """The order keys at the sorted ranks ``kths``: only the keys of the histogram bins holding a wanted rank are gathered and sorted."""
+    nk = kths.shape[0]
+    kbin = np.empty(nk, dtype=np.int64)
+    kstart = np.empty(nk, dtype=np.int64)
+    bb = 0
+    acc = 0
+    for t in range(nk):
+        while acc + hist[bb] <= kths[t]:
+            acc += hist[bb]
+            bb += 1
+        kbin[t] = bb
+        kstart[t] = acc
+    slot = np.full(65536, 255, dtype=np.uint8)
+    bins = np.empty(nk, dtype=np.int64)
+    nb = 0
+    for t in range(nk):
+        if slot[kbin[t]] == 255:
+            slot[kbin[t]] = nb
+            bins[nb] = kbin[t]
+            nb += 1
+    off = np.empty(nb + 1, dtype=np.int64)
+    off[0] = 0
+    for q in range(nb):
+        off[q + 1] = off[q] + hist[bins[q]]
+    buf = np.empty(off[nb], dtype=np.uint32)
+    fill = off[:nb].copy()
+    for i in range(u.shape[0]):
+        key = _order_key(u[i])
+        q = slot[key >> np.uint32(16)]
+        if q != 255:
+            buf[fill[q]] = key
+            fill[q] += 1
+    for q in range(nb):
+        buf[off[q] : off[q + 1]].sort()
+    picked = np.empty(nk, dtype=np.uint32)
+    for t in range(nk):
+        picked[t] = buf[off[slot[kbin[t]]] + kths[t] - kstart[t]]
+    return picked
+
+
+@njit(nogil=True, cache=True)
+def _interpolate_at_ranks(quantiles: np.ndarray, n: int, kths: np.ndarray, picked: np.ndarray, out: np.ndarray) -> None:
+    """``out[qi]``: the linear quantile at ``quantiles[qi]`` from the keys ``picked`` at the ranks ``kths``, as ``_quantiles_of_sorted_njit`` interpolates."""
+    for qi in range(quantiles.shape[0]):
+        v = quantiles[qi] * (n - 1)
+        lo = math.floor(v)
+        if lo >= n - 1:
+            out[qi] = np.float64(_float_of_key(picked[np.searchsorted(kths, n - 1)]))  # Intentional float64: the interpolation runs in double, as numpy's
+        else:
+            a = np.float64(_float_of_key(picked[np.searchsorted(kths, lo)]))  # Intentional float64: operands widened exactly before the interpolation
+            b = np.float64(_float_of_key(picked[np.searchsorted(kths, lo + 1)]))  # Intentional float64: operands widened exactly before the interpolation
+            t = v - lo
+            diff = b - a
+            if t >= 0.5:
+                out[qi] = b - diff * (1.0 - t)
+            else:
+                out[qi] = a + diff * t
+
+
+@njit(nogil=True, cache=True)
+def _select_quantiles_f32_njit(col: np.ndarray, quantiles: np.ndarray, cap: int, out: np.ndarray) -> bool:
+    """``True`` when the NaN-free float32 vector ``col`` has at most ``cap`` distinct values (as floats: ``-0.0 == 0.0``); else ``False``, with ``out`` set to its linear quantiles at the fractions
+    ``quantiles``, bit-identical to ``_quantiles_of_sorted_njit`` of the radix-sorted column widened to double.
+
+    The order statistics the quantiles read are selected, not sorted: the keys of :func:`_radix_sort_f32` (so a zero's sign at a rank is the sort's), one histogram of their top 16 bits, then only
+    the keys of the bins that hold a wanted rank are gathered and sorted (0.29 ms against 1.0 ms of the radix sort for 100000 normal values)."""
+    if _has_at_most_distinct_f32(col, cap):
+        return True
+    n = col.shape[0]
+    u = col.view(np.uint32)
+    kths = _wanted_ranks(quantiles, n)
+    picked = _keys_at_ranks(u, _top16_key_histogram(u), kths)
+    _interpolate_at_ranks(quantiles, n, kths, picked, out)
+    return False
+
+
+def edge_quantiles_f32(col: np.ndarray, quantiles: np.ndarray, cap: int) -> "tuple[bool, np.ndarray] | None":
+    """``(at most cap distinct values, quantiles)`` of the NaN-free float32 vector ``col`` (fractions ``quantiles``; the quantiles are unset when the first item is ``True``): what
+    ``quantiles_of_sorted`` of the radix-sorted column widened to double and the distinct count of the sorted vector give, bit for bit, without the sort (:func:`_select_quantiles_f32_njit`).
+    ``None`` for a vector that ``radix_sorted_f32`` hands to numpy's sort (shorter than ``_RADIX_SORT_MIN_SIZE``: a zero's sign at a rank could differ) or another dtype or shape."""
+    if col.dtype != np.float32 or col.ndim != 1 or col.shape[0] < _RADIX_SORT_MIN_SIZE:
+        return None
+    out = np.empty(int(quantiles.shape[0]), dtype=np.float64)  # Intentional float64: the quantile kernels work in double precision
+    low = bool(_select_quantiles_f32_njit(np.ascontiguousarray(col), np.ascontiguousarray(quantiles, dtype=np.float64), int(cap), out))  # Intentional float64: quantile fractions in double
+    return low, out
+
+
 def quantiles_of_sorted(xs: np.ndarray, quantiles: np.ndarray) -> np.ndarray:
     """Float64 quantiles (fractions in ``[0, 1]``) of a NaN-free vector already sorted ascending, as ``np.quantile`` gives them (method ``linear``)."""
     found: np.ndarray = _quantiles_of_sorted_njit(
@@ -523,6 +674,72 @@ def _sort_xy_pairs_f32_njit(x: np.ndarray, y: np.ndarray):
 
 
 @njit(nogil=True, cache=True)
+def _sort_xy_pairs_f32_narrow_njit(x: np.ndarray, y: np.ndarray):
+    """:func:`_sort_xy_pairs_f32_njit` (the same arrays, the labels in their own dtype) with the labels carried as one byte through the first three radix passes when every label is in ``0..255``; the last
+    pass scatters them in their own dtype. The int64 labels the MDLP encoder hands over made each pass move 12 bytes an element, and eight edge workers sorting at once overflowed the shared cache: 1.66 against
+    1.45 ms a 100000-row column on one thread. The label range is checked in the pass that builds the keys; a label outside it sorts through
+    :func:`_sort_xy_pairs_f32_njit`."""
+    n = x.shape[0]
+    u = x.view(np.uint32)
+    keys = np.empty(n, dtype=np.uint32)
+    k2 = np.empty(n, dtype=np.uint32)
+    p1 = np.empty(n, dtype=np.uint8)
+    p2 = np.empty(n, dtype=np.uint8)
+    cnt = np.zeros((4, 256), dtype=np.int64)
+    narrow = True
+    for i in range(n):
+        v = u[i]
+        if v & _KEY_SIGN:
+            k = ~v
+        else:
+            k = v | _KEY_SIGN
+        keys[i] = k
+        lab = y[i]
+        narrow &= (lab >= 0) & (lab <= 255)
+        p1[i] = np.uint8(lab & 0xFF)
+        cnt[0, k & 0xFF] += 1
+        cnt[1, (k >> 8) & 0xFF] += 1
+        cnt[2, (k >> 16) & 0xFF] += 1
+        cnt[3, (k >> 24) & 0xFF] += 1
+    if not narrow:
+        return _sort_xy_pairs_f32_njit(x, y)
+    for d in range(4):
+        s = 0
+        for b in range(256):
+            c = cnt[d, b]
+            cnt[d, b] = s
+            s += c
+    for d in range(3):
+        shift = np.uint32(8 * d)
+        for i in range(n):
+            k = keys[i]
+            b = (k >> shift) & 0xFF
+            pos = cnt[d, b]
+            k2[pos] = k
+            p2[pos] = p1[i]
+            cnt[d, b] = pos + 1
+        keys, k2 = k2, keys
+        p1, p2 = p2, p1
+    bits = k2  # the last pass writes the value bits of the sorted keys straight into the free key buffer
+    ys = np.empty(n, dtype=y.dtype)
+    for i in range(n):
+        k = keys[i]
+        b = k >> np.uint32(24)
+        pos = cnt[3, b]
+        if k & _KEY_SIGN:
+            bits[pos] = k & _KEY_LOW
+        else:
+            bits[pos] = ~k
+        ys[pos] = p1[i]
+        cnt[3, b] = pos + 1
+    f32 = bits.view(np.float32)
+    xs = np.empty(n, dtype=np.float64)  # Intentional float64: the MDLP cut search runs at the production binning width
+    for i in range(n):
+        xs[i] = f32[i]
+    return xs, ys
+
+
+@njit(nogil=True, cache=True)
 def _f64_as_f32_njit(x: np.ndarray):
     """``(True, x as float32)`` when every value of the double-precision ``x`` is exactly a float32 (a float32 column widened), else ``(False, an empty vector)``; stops at the first value that is not."""
     n = x.shape[0]
@@ -620,11 +837,20 @@ def _unsigned_zeros(x: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(x + x.dtype.type(0.0))
 
 
+def _pairs_sort(x32: np.ndarray, y: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
+    """The pair sort of a float32 column: the narrow-payload kernel (labels carried as one byte while they fit), the wide one for 64-bit unsigned labels (a byte range test on them is not typed by numba)."""
+    if y.dtype == np.uint64:
+        wide: "tuple[np.ndarray, np.ndarray]" = _sort_xy_pairs_f32_njit(x32, y)
+        return wide
+    got: "tuple[np.ndarray, np.ndarray]" = _sort_xy_pairs_f32_narrow_njit(x32, y)
+    return got
+
+
 def sort_xy(x: np.ndarray, y: np.ndarray) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(x sorted ascending as double precision, y in that order)`` by the radix route for a large NaN-free float32 ``x`` with a 1-D integer ``y`` of the same length, else ``None`` (the caller sorts with numpy)."""
     if x.dtype == np.float32 and x.ndim == 1 and x.size >= _UNIQUE_COUNTS_MIN_SIZE and y.ndim == 1 and y.shape[0] == x.shape[0] and y.dtype.kind in "iu":
         if _pairs_route_enabled():
-            pairs: "tuple[np.ndarray, np.ndarray]" = _sort_xy_pairs_f32_njit(_unsigned_zeros(x), np.ascontiguousarray(y))
+            pairs: "tuple[np.ndarray, np.ndarray]" = _pairs_sort(_unsigned_zeros(x), np.ascontiguousarray(y))
             return pairs
         pair: "tuple[np.ndarray, np.ndarray]" = _sort_xy_f32_njit(_unsigned_zeros(x), np.ascontiguousarray(y))
         return pair
@@ -635,7 +861,7 @@ def sort_xy(x: np.ndarray, y: np.ndarray) -> "tuple[np.ndarray, np.ndarray] | No
                 x64
             )  # a float32 column held in double precision (the usual FE frame) sorts on 4-byte keys: the same order and the same widened values
             if exact:
-                narrow: "tuple[np.ndarray, np.ndarray]" = _sort_xy_pairs_f32_njit(x32, np.ascontiguousarray(y))
+                narrow: "tuple[np.ndarray, np.ndarray]" = _pairs_sort(x32, np.ascontiguousarray(y))
                 return narrow
         pair64: "tuple[np.ndarray, np.ndarray]" = _sort_xy_f64_njit(x64, np.ascontiguousarray(y))
         return pair64

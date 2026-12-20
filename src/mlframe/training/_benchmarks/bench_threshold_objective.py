@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_engineering._safe_ratio import safe_div
 from sklearn.metrics import balanced_accuracy_score, f1_score
 
@@ -40,7 +41,7 @@ N_CAND = 200
 
 def _youden_threshold(y: np.ndarray, p: np.ndarray, default: float = 0.5) -> float:
     """Challenger objective: maximise Youden's J = TPR - FPR over the same grid."""
-    if y.shape[0] == 0 or np.unique(y).shape[0] < 2 or not np.all(np.isfinite(p)):
+    if y.shape[0] == 0 or np.unique(y).shape[0] < 2 or not all_finite(p):
         return default
     cand = np.linspace(0.0, 1.0, N_CAND + 2)[1:-1]
     pos = y == 1

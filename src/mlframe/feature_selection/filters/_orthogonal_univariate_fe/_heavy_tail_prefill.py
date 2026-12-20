@@ -5,6 +5,7 @@ import logging
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from .._fe_frame_device_store import ROWS_ATTR, frame_fits
 
@@ -37,7 +38,7 @@ def _prefill_heavy_tail_flags(X: Any, cols: list) -> None:
     for i in range(0, len(cols), per_block):
         part = cols[i : i + per_block]
         block = [np.asarray(X[c].to_numpy(), dtype=np.float64) for c in part]  # Intentional float64: the key is the dtype the per-column call sees
-        finite = [bool(np.isfinite(b).all()) for b in block]
+        finite = [all_finite(b) for b in block]
         kept = [b for b, ok in zip(block, finite) if ok]
         native = [X[c].to_numpy() for c, ok in zip(part, finite) if ok]
         kept_names = [c for c, ok in zip(part, finite) if ok]

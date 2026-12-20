@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 import numba
 
 from .._numba_params import NUMBA_NJIT_PARAMS
@@ -109,7 +110,7 @@ def accuracy_ratio(y_true: np.ndarray, y_score: np.ndarray) -> float:
     n_pos = int(yt.sum())
     if n_pos == 0 or n_pos == n:
         return np.nan  # CAP undefined when only one class is present
-    if not np.isfinite(ys).all():
+    if not all_finite(ys):
         # A NaN score sorts last, so each NaN row used to become its own tie block and a finite ratio came back. Undefined ranking -> NaN,
         # like the other ranking statistics (hosmer_lemeshow_test, ks_statistic).
         return np.nan

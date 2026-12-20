@@ -28,6 +28,7 @@ from ._numerical_constants import (
 
 import numba
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._numerical_numba_steps import (
     _finish_power_means,
@@ -505,7 +506,7 @@ def compute_moments_slope_mi(
             ),
         )
     # NaN-gate: see compute_simple_stats_numba for rationale.
-    if not np.isfinite(arr).all() or (weights is not None and not np.isfinite(weights).all()):
+    if not all_finite(arr) or (weights is not None and not all_finite(weights)):
         return cast(
             tuple,
             _compute_moments_slope_mi_compensated(

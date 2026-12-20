@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import List
 
 import numpy as np
+from mlframe._finite import all_finite
 import torch
 from sklearn.base import BaseEstimator, ClassifierMixin, RegressorMixin
 from sklearn.preprocessing import LabelEncoder
@@ -28,7 +29,7 @@ from ._finite_input import _preserve_torch_rng, _refuse_nonfinite_y
 def _finite_float32(X: np.ndarray) -> np.ndarray:
     """``X`` as float32, refusing NaN or inf: one non-finite cell turns the full-batch loss, every weight and every prediction into NaN without an error."""
     arr = np.asarray(X, dtype=np.float32)
-    if not np.isfinite(arr).all():
+    if not all_finite(arr):
         raise ValueError("Tabular1DCNN: X contains NaN or inf; impute upstream (the network does not mask missing values).")
     return arr
 

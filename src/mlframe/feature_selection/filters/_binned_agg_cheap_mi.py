@@ -13,6 +13,7 @@ import logging
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.utils.log_throttle import log_throttle
 from ._fe_gpu_batch._devices import crit_float_dtype
 import pandas as pd
@@ -114,7 +115,7 @@ def _cheap_mi_with_y(col: np.ndarray, y_codes: np.ndarray, nbins: int = 10) -> f
     A group column only helps if its quantile cells separate y; this scores exactly that in O(n)."""
     cv = np.asarray(col, dtype=np.float64)  # Intentional float64: the group and operand columns are binned by exact quantile edges from the host float64 values
     # min != max on an all-finite column == unique().size >= 2 without the full-n unique SORT.
-    if not np.isfinite(cv).all() or float(np.min(cv)) == float(np.max(cv)):
+    if not all_finite(cv) or float(np.min(cv)) == float(np.max(cv)):
         return 0.0
     # DEVICE route (STRICT-resident): the full-n np.quantile edges + searchsorted codes + bincount joint all run on the GPU; only the MI scalar returns. Same 'linear'
     # percentile edges / joint counts -> the group pre-selection RANKING is unchanged (near-ULP). Any cupy fault -> the exact host path below.
@@ -228,7 +229,7 @@ def _cheap_mi_group_selection(X: pd.DataFrame, gcands: Sequence[str], y_codes: n
         cv = np.asarray(
             X[g].to_numpy(), dtype=np.float64  # Intentional float64: double-precision variant: the statistic needs the full mantissa
         )  # Intentional float64: the group and operand columns are binned by exact quantile edges from the host float64 values
-        if not np.isfinite(cv).all() or float(np.min(cv)) == float(np.max(cv)):
+        if not all_finite(cv) or float(np.min(cv)) == float(np.max(cv)):
             out[g] = 0.0
             continue
         valid_names.append(g)

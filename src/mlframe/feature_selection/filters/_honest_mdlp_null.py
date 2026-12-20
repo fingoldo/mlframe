@@ -184,6 +184,18 @@ def _permuted_label_blocks(spec: dict, y_raw: np.ndarray, y_codes: np.ndarray, r
             yield block
 
 
+def _column_blocks_pipelined(run_block: Callable[[int], Any], starts: "list[int]") -> list:
+    """``[run_block(s) for s in starts]``, two blocks in flight: a block's host stages (the column gathers, the redo of the accepted pairs) run while the other's device stages (the presort, the
+    acceptance scan) do, instead of the device idling through every block's host part. The blocks are independent (their own columns, the shared labels read only), so the results, taken in
+    order, are the sequential ones. ``MLFRAME_HONEST_BLOCK_PIPELINE=0`` runs them one after another."""
+    if len(starts) < 2 or os.environ.get("MLFRAME_HONEST_BLOCK_PIPELINE", "1").strip() == "0":
+        return [run_block(s) for s in starts]
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="honest_block") as pool:
+        return list(pool.map(run_block, starts))
+
+
 def _njit_null_columns(spec: dict, factors_data: np.ndarray, factors_nbins, y_idx: int, cols, n_permutations: int, seed_key: int, eval_rows=None):
     """Per-permutation null MI of ``cols`` (no cache): ``(plain, corrected)`` each ``(n_permutations, len(cols))``, from ``honest_null_columns``.
 
@@ -205,7 +217,12 @@ def _njit_null_columns(spec: dict, factors_data: np.ndarray, factors_nbins, y_id
     rng = np.random.default_rng(seed_key)
     by_perm = []
     for blk in _permuted_label_blocks(spec, np.asarray(spec["y_enc"]), y_codes, rng, n, int(n_permutations), seed_key):
-        col_parts = [_njit_null_columns_block(spec, factors_data, factors_nbins, y_idx, cols[start : start + width], n_permutations, seed_key, eval_rows, label_blocks=[blk]) for start in range(0, len(cols), width)]
+
+        def run_block(start: int, blk: Any = blk) -> Any:
+            """The null columns of the column block at ``start`` under the label block ``blk``."""
+            return _njit_null_columns_block(spec, factors_data, factors_nbins, y_idx, cols[start : start + width], n_permutations, seed_key, eval_rows, label_blocks=[blk])
+
+        col_parts = _column_blocks_pipelined(run_block, list(range(0, len(cols), width)))
         by_perm.append((np.concatenate([p[0] for p in col_parts], axis=1), np.concatenate([p[1] for p in col_parts], axis=1)))
     if len(by_perm) == 1:
         return by_perm[0]
@@ -256,14 +273,17 @@ def _njit_null_columns_block(spec: dict, factors_data: np.ndarray, factors_nbins
 
         fe_stack_columns([_spec_column(spec, c, raw_dtype) for c in cont_cols], raw_dtype, out=raw_cont)  # in row tiles: the column-by-column fill was 0.5 s for 170 columns of 100000 rows
     # Rows that were NaN before the median fill: they keep the column's NaN code instead of their filled value's bin.
+    # both gathers take the block's columns out of a row-major (rows, all columns) matrix: one parallel tiled pass each instead of a strided walk per column (0.3 s of every block at 100000 rows)
+    from ._fast_host_ops import take_columns
+
     nan_cont = np.zeros((n, max(1, len(cont_cols))), dtype=np.bool_)
-    if spec.get("nan_mask") is not None:
-        for s_, c in enumerate(cont_cols):
-            nan_cont[:, s_] = spec["nan_mask"][:, c]
+    if spec.get("nan_mask") is not None and cont_cols:
+        _mask = np.asarray(spec["nan_mask"], dtype=np.bool_)
+        nan_cont = np.ascontiguousarray(take_columns(_mask.view(np.uint8), np.asarray(cont_cols, dtype=np.int64))).view(np.bool_)  # bytes: the parallel gather has no bool kernel
     code_dtype = np.min_scalar_type(int(fixed_nb.max(initial=1)))
     fixed = np.zeros((n, max(1, len(fixed_cols))), dtype=code_dtype)
-    for s_, c in enumerate(fixed_cols):
-        fixed[:, s_] = np.asarray(factors_data[:, c])
+    if fixed_cols:
+        fixed = np.ascontiguousarray(take_columns(np.asarray(factors_data), np.asarray(fixed_cols, dtype=np.int64)).astype(code_dtype, copy=False))
     col_slot = np.empty(P, dtype=np.int64)
     n_c = n_f = 0
     for j, f in enumerate(is_cont):

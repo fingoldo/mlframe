@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 # Module-level import so cloudpickle can resolve tqdmu when the function ships to a joblib worker.
 from pyutilz.system import tqdmu
 
-from ._numba_utils_typed_containers import typed_dict_from, typed_keys, typed_set, typed_to_dict
+from ._numba_utils_typed_containers import typed_dict_from, typed_keys, typed_set_many, typed_to_dict
 from ._internals import LARGE_CONST
 from ._numba_utils import arr2str
 from .info_theory import (
@@ -153,11 +153,11 @@ def _prefill_cond_MIs_gpu(
                 dtype=dtype,
                 force=force,
             )
-            for j, val in zip(missing_pos, cmi_vec):
-                new_key = cand_keys[j] + "|" + z_str
-                typed_set(cached_cond_MIs, new_key, float(val))
-                cached_keys_shadow.add(new_key)
-                n_written += 1
+            m = min(len(missing_pos), len(cmi_vec))
+            new_keys = [cand_keys[j] + "|" + z_str for j in missing_pos[:m]]
+            typed_set_many(cached_cond_MIs, new_keys, np.asarray(cmi_vec)[:m])  # one call: a typed-dict write per key crossed into numba 10000 times a selected variable
+            cached_keys_shadow.update(new_keys)
+            n_written += m
         return n_written
     except Exception as _exc:
         logger.warning("gpu cmi pre-fill skipped (%s); scalar CPU path used", _exc)

@@ -166,7 +166,9 @@ def _prepare_input_frame(self, X, verbose):
     # pd.NA -> NaN) so every downstream path is dtype-agnostic. Categorical / string extension columns are left untouched for categorize_dataset (their ``dtype.kind``
     # is 'O' / 'U', not in the masked numeric set). Default ON: a corrective mechanism (the legacy silent column-skip was wrong), no flag.
     if isinstance(X, pd.DataFrame):
-        _nullable_num = [c for c in X.columns if pd.api.types.is_extension_array_dtype(X[c].dtype) and getattr(X[c].dtype, "kind", "O") in ("i", "u", "f", "b")]
+        from mlframe.feature_selection.filters._fe_frame_ops import fe_column_dtype
+
+        _nullable_num = [c for c, _dt in ((c, fe_column_dtype(X, c)) for c in X.columns) if pd.api.types.is_extension_array_dtype(_dt) and getattr(_dt, "kind", "O") in ("i", "u", "f", "b")]
         if _nullable_num:
             # A single ``assign`` of every nullable column materialises all the float64 arrays before building the frame (peak ~2x the nullable-column bytes); above the
             # threshold densify one column per ``assign`` so each intermediate frame is freed and peak extra RAM stays ~one column. ``assign`` returns a new frame either way,
@@ -182,7 +184,21 @@ def _prepare_input_frame(self, X, verbose):
                     len(_nullable_num),
                     _nullable_num[:8],
                 )
-    return X
+    return _with_object_column_index(X)
+
+
+def _with_object_column_index(X):
+    """``X`` with its column labels in an object-dtype index when pandas keeps them as arrow-backed strings: a shallow copy, so the caller's frame keeps its own index and the
+    columns share their buffers. The fit walks the labels many times (about 40 passes and 260000 label lookups at 10000 columns): an arrow string index yields each label through
+    pyarrow (18 ms a pass against 1.7 ms) and looks a label up 3.6 times more slowly. The labels are the same strings, so the names the fit records do not change."""
+    if not isinstance(X, pd.DataFrame):
+        return X
+    cols = X.columns
+    if cols.dtype == object or not pd.api.types.is_string_dtype(cols.dtype) or isinstance(cols, pd.MultiIndex):
+        return X
+    out = X.copy(deep=False)
+    out.columns = pd.Index(cols.tolist(), dtype=object, name=cols.name)
+    return out
 
 
 def _categorical_var_names(_is_polars_input, X):

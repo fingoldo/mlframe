@@ -17,6 +17,7 @@ from typing import Optional, Sequence
 
 import numba
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 from mlframe.feature_selection.filters._fe_frame_ops import fe_std_below
@@ -508,7 +509,7 @@ def _detect_fourier_freqs_host(
     n = z01.size
     if n != y.size or n < int(min_rows):
         return []
-    if not np.all(np.isfinite(z01)) or not np.all(np.isfinite(y)):
+    if not all_finite(z01) or not all_finite(y):
         return []
     if float(np.std(z01)) < 1e-12 or float(np.std(y)) < 1e-12:
         return []
@@ -616,7 +617,7 @@ def _heldout_smooth_r2(x: np.ndarray, y: np.ndarray) -> float:
     n = x.size
     if n != y.size or n < 32:
         return 0.0
-    if not (np.all(np.isfinite(x)) and np.all(np.isfinite(y))):
+    if not (all_finite(x) and all_finite(y)):
         return 0.0
     if float(np.std(x)) < 1e-12 or float(np.std(y)) < 1e-12:
         return 0.0
@@ -661,7 +662,7 @@ def _heldout_smooth_r2_prep(y: np.ndarray) -> Optional[tuple]:
     (caller then uses the exact original per-column function, which returns 0.0 the same way). Use with :func:`_heldout_smooth_r2_fast`."""
     y = np.asarray(y, dtype=_crit_np_dtype()).ravel()
     n = y.size
-    if n < 32 or not np.all(np.isfinite(y)) or float(np.std(y)) < 1e-12:
+    if n < 32 or not all_finite(y) or float(np.std(y)) < 1e-12:
         return None
     va = np.zeros(n, dtype=bool)
     va[np.random.default_rng(0).permutation(n)[: n // 3]] = True
@@ -759,7 +760,7 @@ def _heldout_smooth_r2_fast(x: np.ndarray, prep: tuple) -> float:
     original (verified: same split mask, same y-side sums, same formula, just hoisted out of the loop)."""
     va, tr, y_tr, yv, sst = prep
     x = np.asarray(x, dtype=_crit_np_dtype()).ravel()
-    if x.size != va.size or not np.all(np.isfinite(x)) or fe_std_below(x):
+    if x.size != va.size or not all_finite(x) or fe_std_below(x):
         return 0.0
     # average ranks (0-based): tied feature values share one rank instead of being ordered by row position
     # (the compiled radix-order ranks: the average rank of a tie run is the same number whichever sort finds the run; scipy's ``rankdata`` took 12 ms per column at 30000 rows)

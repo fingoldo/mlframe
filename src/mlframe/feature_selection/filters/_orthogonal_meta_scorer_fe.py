@@ -83,6 +83,7 @@ from collections.abc import Collection
 from typing import Any, Optional, Sequence, cast
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from numba import njit, prange
 
@@ -224,7 +225,7 @@ def _dcor_proxy(X_num: pd.DataFrame, num_cols: list, y_arr: np.ndarray, n: int, 
             if _VECTORISED and num_cols:
                 # Intentional float64: correlation sums run in double precision
                 y_vals = np.asarray(y_sub.to_numpy(dtype=np.float64))
-                if np.isfinite(y_vals).all():
+                if all_finite(y_vals):
                     # the all-finite columns in one matrix pass, a column with a missing value in the per-column loop below (one such column used to send all of them there)
                     A = np.asarray(X_sub[num_cols].to_numpy(dtype=np.float64))  # Intentional float64: correlation sums run in double precision
                     finite = np.isfinite(A).all(axis=0)
@@ -256,7 +257,7 @@ def _abs_pearson_matrix(X_num: pd.DataFrame) -> np.ndarray:
     a pair with fewer than 8 common rows or a constant side is NaN). pandas' pairwise ``corr`` took 2.2 s for 100 columns x 100000 rows on either branch."""
     # Intentional float64: the correlation sums run in double precision
     arr = np.asarray(X_num.to_numpy(dtype=np.float64))
-    if arr.size and np.isfinite(arr).all():
+    if arr.size and all_finite(arr):
         with np.errstate(invalid="ignore", divide="ignore"):
             return cast(np.ndarray, np.abs(np.asarray(np.corrcoef(arr, rowvar=False))))
     from ._orthogonal_univariate_fe._orth_dedup import _pairwise_complete_abs_corr
@@ -276,7 +277,7 @@ def _shared_abs_corr(X_num: pd.DataFrame) -> Optional[Any]:
     if _shared_memo() is None:
         return None
     try:
-        if not np.isfinite(X_num.to_numpy(dtype=_crit_np_dtype())).all():
+        if not all_finite(X_num.to_numpy(dtype=_crit_np_dtype())):
             return None
     except (TypeError, ValueError):  # best-effort: a frame that is not numeric has no shared matrix and the caller computes the pairwise form itself
         return None
@@ -360,7 +361,7 @@ def _mean_abs_pearson(X_num: pd.DataFrame, num_cols: list, y_arr: np.ndarray) ->
                 # Intentional float64: correlation sums run in double precision
                 y_vals = np.asarray(y_series.to_numpy(dtype=np.float64))
                 A = np.asarray(X_num[num_cols].to_numpy(dtype=np.float64))  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
-                if np.isfinite(y_vals).all():
+                if all_finite(y_vals):
                     # the all-finite columns from the moment kernel, a column with a missing value through pandas below
                     finite = np.isfinite(A).all(axis=0)
                     if finite.any():

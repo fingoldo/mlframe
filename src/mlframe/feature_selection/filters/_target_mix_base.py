@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 MIX_BASE_COLUMN = "__mix_base__"
 
@@ -30,7 +31,7 @@ def with_mix_base_column(X: Any, provenance: list, *, name: str = MIX_BASE_COLUM
     if not hasattr(X, "assign"):
         raise TypeError("with_mix_base_column expects a pandas DataFrame; convert the polars frame first.")
     base = _replay_base(entries[0]["recipe"], X, fill_nonfinite=False)
-    if not np.all(np.isfinite(base)):
+    if not all_finite(base):
         raise ValueError("the mix base replays to non-finite values on this frame; refusing to fill them silently.")
     return X.assign(**{name: base})
 
@@ -63,7 +64,7 @@ class FixedBetaOffsetRegressor:
         if self.base_column not in getattr(X, "columns", ()):
             raise KeyError(f"FixedBetaOffsetRegressor: base column {self.base_column!r} missing from X.")
         base = np.asarray(X[self.base_column].to_numpy())
-        if not np.all(np.isfinite(base)):
+        if not all_finite(base):
             raise ValueError(f"FixedBetaOffsetRegressor: base column {self.base_column!r} has non-finite values; refusing to fill them silently.")
         return X.drop(columns=[self.base_column]), base
 

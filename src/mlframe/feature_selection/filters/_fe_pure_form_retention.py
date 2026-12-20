@@ -25,6 +25,7 @@ the frame. The relevance gate has its device form in ``_fe_pure_form_retention_g
 from __future__ import annotations
 
 from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+from mlframe.feature_selection.filters._fe_frame_ops import fe_column_dtype
 
 import logging
 import re
@@ -98,7 +99,7 @@ def _retention_prep(
     import pandas as pd
 
     feat_in = list(getattr(mrmr, "feature_names_in_", []))
-    base_names = [nm for nm in feat_in if nm in X.columns and pd.api.types.is_numeric_dtype(X[nm].dtype)]
+    base_names = [nm for nm in feat_in if nm in X.columns and pd.api.types.is_numeric_dtype(fe_column_dtype(X, nm))]
     base_names_trimmed = base_names
     if len(base_names) > max_base_features:
         base_names_trimmed = _base_trim_select(mrmr, X, base_names, max_base_features)
@@ -844,7 +845,7 @@ def retain_usable_raw_columns(
         support = np.asarray(_sup_raw, dtype=np.int64).ravel() if _sup_raw is not None else np.array([], dtype=np.int64)
         already = {feat_in[int(i)] for i in support if 0 <= int(i) < len(feat_in)}
 
-        base_names = [nm for nm in feat_in if nm in X.columns and pd.api.types.is_numeric_dtype(X[nm].dtype)]
+        base_names = [nm for nm in feat_in if nm in X.columns and pd.api.types.is_numeric_dtype(fe_column_dtype(X, nm))]
         if len(base_names) < 2:
             return []
         # Shared with ``retain_usable_pure_forms`` via ``_prep`` (same seed -> the same row draw) when

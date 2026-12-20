@@ -47,6 +47,7 @@ import math
 from typing import Optional, cast
 
 import numpy as np
+from mlframe._finite import all_finite
 
 logger = logging.getLogger(__name__)
 
@@ -434,7 +435,7 @@ def _cv_candidates_block(cp, Vdev, tr_masks, va_masks, ydev, nf, sel_idx, cand_l
         errs[fo] = cp.mean(cp.abs(yva[:, None] - pred), axis=0)
     if mind is None:
         host = cp.asnumpy(errs)  # (nf, m)
-        if not np.isfinite(host).all():
+        if not all_finite(host):
             raise _ResidentFallbackError()
     else:
         both = cp.asnumpy(cp.concatenate([errs.ravel(), mind.astype(cp.float64)]))  # ONE D2H: the errors and the round-1 borders. Intentional float64: the errors are double, so the borders join them at double

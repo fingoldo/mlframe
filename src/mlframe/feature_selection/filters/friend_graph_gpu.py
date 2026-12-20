@@ -368,7 +368,9 @@ def friend_graph_stats_cupy(
     # ---- ONE H2D: the selected sub-frame (n, k) as int32.
     from .info_theory.shared import host_codes_for_upload as _host_codes_for_upload, widen_on_device as _widen_on_device
 
-    d_sub = _widen_on_device(cp, _host_codes_for_upload(factors_data[:, sel_arr]))  # (n, k) int32 on the device; the sub-frame goes up at its own width
+    from ._fast_host_ops import take_columns
+
+    d_sub = _widen_on_device(cp, _host_codes_for_upload(take_columns(factors_data, sel_arr)))  # (n, k) int32 on the device; the sub-frame goes up at its own width
     nb_sel = nbins[sel_arr]  # (k,) per selected-column cardinality
 
     # ----- Node marginals: one batched bincount over all k columns.
@@ -507,7 +509,9 @@ def friend_graph_stats_cuda(
     nbins = np.asarray(factors_nbins, dtype=np.int64)
     sel_arr = np.asarray(sel, dtype=np.int64)
 
-    sub = np.ascontiguousarray(factors_data[:, sel_arr], dtype=np.int32)
+    from ._fast_host_ops import take_columns
+
+    sub = np.ascontiguousarray(take_columns(factors_data, sel_arr), dtype=np.int32)
     d_sub = _nb_cuda.to_device(sub)
     nb_sel = nbins[sel_arr]
 

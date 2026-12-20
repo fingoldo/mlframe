@@ -380,7 +380,7 @@ def _presort_for_mdlp(col: np.ndarray, finite: np.ndarray, finite_mask: np.ndarr
     y_enc = _mdlp_labels(y, kwargs)
     if y_enc.shape[0] != col.shape[0]:
         return None  # the search raises its own length error
-    return sort_xy(finite, y_enc[finite_mask])
+    return sort_xy(finite, y_enc if finite.shape[0] == y_enc.shape[0] else y_enc[finite_mask])
 
 
 def _compute_col_edges_uncached(col: np.ndarray, method_resolved: str, base: str, kwargs: dict, y: Optional[np.ndarray], low_card_cap: int, col_sig: Optional[tuple] = None) -> tuple[Any, bool]:
@@ -402,7 +402,8 @@ def _compute_col_edges_uncached(col: np.ndarray, method_resolved: str, base: str
         _presorted = None
     else:
         _finite_mask = np.isfinite(col)
-        _finite = col[_finite_mask]
+        # a column without a NaN or an infinity is its own finite part: the mask gather copied it (and, for the MDLP sort, its labels) whole; every reader below only reads it
+        _finite = col if bool(_finite_mask.all()) else col[_finite_mask]
         _presorted = _presort_for_mdlp(col, _finite, _finite_mask, method_resolved, y, kwargs)
         # return_counts=True up front so the rare sparse-dominance fallback below (which needs the
         # per-value counts) reuses THIS array instead of re-running np.unique a second time.

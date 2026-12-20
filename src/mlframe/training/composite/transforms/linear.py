@@ -13,6 +13,7 @@ import logging
 from typing import Any, Callable, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 try:
     import numba as _numba
@@ -296,7 +297,7 @@ def _linear_residual_robust_fit(
 
     # Residuals + robust scale via MAD (sigma-equivalent multiplier 1.4826).
     resid = y.astype(np.float64) - alpha1 * base.astype(np.float64) - beta1
-    if not np.all(np.isfinite(resid)):
+    if not all_finite(resid):
         first_pass["is_redundant_with_linres"] = True
         return first_pass
     med = float(np.median(resid))

@@ -12,6 +12,7 @@ import logging
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_dtype
 
 
@@ -37,7 +38,7 @@ def _candidate_operands(X: Any, cols: list, cols_auto: bool) -> "tuple[list, lis
         if fe_deadline_passed():
             break
         x = np.asarray(fe_column_values(X, col), dtype=_crit_np_dtype())  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
-        if (cols_auto and _is_int_as_cat_axis(x)) or not np.isfinite(x).all():
+        if (cols_auto and _is_int_as_cat_axis(x)) or not all_finite(x):
             continue
         cand_cols.append(col)
         cand_x.append(np.ascontiguousarray(x))
@@ -210,7 +211,7 @@ def _gpu_route_candidate_bases(
     _all_on_device = all(b in device_bases() for b in evaluable_bases())
     if basis == "auto" and y is not None and _all_on_device and fe_gpu_routing_enabled():
         _yc = np.asarray(_ya, dtype=crit_float_dtype()).ravel()
-        if _yc.size == cand_x[0].size and cand_x[0].size >= 30 and np.isfinite(_yc).all() and float(np.std(_yc)) >= 1e-12:
+        if _yc.size == cand_x[0].size and cand_x[0].size >= 30 and all_finite(_yc) and float(np.std(_yc)) >= 1e-12:
             try:
                 # _Mr is the candidate-column matrix - each column is a RAW X base column (cand_x[j] = X[cand_cols[j]] verbatim). DEVICE-ASSEMBLE it from the per-column resident
                 # operands so it never crosses H2D as a whole (n, n_cand) blob: each raw column is already resident under the shared ("xbasis_op", col) role, so stacking the

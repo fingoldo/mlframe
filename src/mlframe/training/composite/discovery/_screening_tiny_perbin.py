@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from ..transforms import Transform
 
 import numpy as np
+from mlframe._finite import all_finite
 
 # Hoisted from a lazy import inside ``_one_fold``. The lazy form raced under joblib threading + n_jobs > 1:
 # two folds simultaneously executing ``from ..estimator import _y_train_clip_bounds`` could see a partially-loaded composite.estimator module on Python's import
@@ -145,7 +146,7 @@ def _fold_fit_inputs(transform, fitted_params, y_clean, base_clean, t_clean, gro
                 ),
                 dtype=np.float64,
             )
-            if np.all(np.isfinite(_t_try)):
+            if all_finite(_t_try):
                 fold_params, fit_rows, t_fit = _p_fold, _rows_fold, _t_try
     return fold_params, fit_rows, t_fit
 
@@ -275,7 +276,7 @@ def _build_yscale_population(
             fitted_params,
             groups=_transform_groups[valid_pop] if _transform_groups is not None else None,
         )
-        if not np.all(np.isfinite(t_pop[valid_pop])):
+        if not all_finite(t_pop[valid_pop]):
             return None
         y_clean = y_pop
         base_clean = base_pop
@@ -291,7 +292,7 @@ def _build_yscale_population(
         x_clean = x_train_matrix if _all_valid else x_train_matrix[valid]
         _transform_groups = _g_in if (_g_in is None or _all_valid) else _g_in[valid]
         t_clean = call_transform(transform, "forward", y_clean, base_clean, fitted_params, groups=_transform_groups)
-        if not np.all(np.isfinite(t_clean)):
+        if not all_finite(t_clean):
             return None
         _split_valid_mask = None  # every split row is trainable
         _group_mask = valid if not _all_valid else None

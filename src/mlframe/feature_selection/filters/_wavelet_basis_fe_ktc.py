@@ -4,6 +4,7 @@ The key is the row count."""
 from __future__ import annotations
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._ktc_entry import column_entry
@@ -18,7 +19,7 @@ _SWEEP_ROWS = [10_000, 100_000, 1_000_000]
 def _host(v, nbins) -> np.ndarray:
     """The host codes of the column ``v``: the njit kernels for a finite column, the numpy form when it holds NaN or inf (``np.unique`` collapses NaN, the distinct scan does not)."""
     v = np.asarray(v)
-    if not np.isfinite(v).all():
+    if not all_finite(v):
         return _x_codes(v, int(nbins))
     return x_codes_host(v, int(nbins))
 

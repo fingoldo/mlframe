@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
@@ -72,7 +73,7 @@ def _candidate_values(x_a: np.ndarray, spec_a: dict, x_b: np.ndarray, spec_b: di
         return None
     out = np.multiply(wa, wb)
     out = np.nan_to_num(out, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
-    if not np.all(np.isfinite(out)) or float(np.std(out)) < 1e-12:
+    if not all_finite(out) or float(np.std(out)) < 1e-12:
         return None
     return np.asarray(out)
 
@@ -203,7 +204,7 @@ def _propose_poly(x_a, x_b, y_f, *, degree: int, min_val_corr: float, pairness_m
                     blocks[_sb_basis] = (B_tr, B_va, z_tr)
                     # 1-D OLS warp = fit_operand_prewarp's solve (robust gate folded in).
                     coef, _rb, _wn = fit_basis_coef_robust(B_tr, _y_tr_c, x_tr)
-                    if coef is None or not np.all(np.isfinite(coef)):
+                    if coef is None or not all_finite(coef):
                         continue
                     single_best = max(single_best, heldout_abs_corr_auto(B_va @ np.ascontiguousarray(coef, dtype=np.float64), y_va))  # Intentional float64: held-out correlation statistic input
                 except Exception as e:
@@ -243,7 +244,7 @@ def _fit_fourier_amplitude_spec(axis01: np.ndarray, t: np.ndarray, freqs, prepro
     except Exception as e:
         logger.warning("_fit_fourier_amplitude_spec: lstsq failed for freqs=%s, no prewarp spec produced: %s", freqs, e)
         return None
-    if coef is None or not np.all(np.isfinite(coef)) or float(np.max(np.abs(coef))) < 1e-12:
+    if coef is None or not all_finite(coef) or float(np.max(np.abs(coef))) < 1e-12:
         return None
     pp = dict(preprocess)
     pp["freqs"] = [float(f) for f in freqs]
@@ -287,7 +288,7 @@ def _fourier_jobs(x_w, x_m, y_f, *, chirp: bool = True) -> list[dict]:
         c_mean, c_std, c_lo, c_span = _fit_chirp_warp_for_col(xw)
         if scale_is_usable(c_span, xw) and scale_is_usable(c_std, xw):
             u = _chirp_axis(xw, c_mean, c_std, c_lo, c_span)
-            if np.all(np.isfinite(u)) and float(np.std(u)) > 1e-12:
+            if all_finite(u) and float(np.std(u)) > 1e-12:
                 jobs.append(
                     {
                         "kind": "chirp", "z": u, "t": t, "grid": _CHIRP_F_GRID,

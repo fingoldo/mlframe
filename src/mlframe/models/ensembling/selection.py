@@ -35,6 +35,7 @@ import logging
 from typing import Callable, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from scipy.stats import rankdata
 
 logger = logging.getLogger("mlframe.models.ensembling.selection")
@@ -101,7 +102,7 @@ def rank_average_blend(
     w = np.asarray(weights, dtype=np.float64).reshape(-1)
     if w.shape != (m,):
         raise ValueError(f"rank_average_blend: weights shape {w.shape} != model axis (M={m},).")
-    if not np.all(np.isfinite(w)) or (w < 0).any():
+    if not all_finite(w) or (w < 0).any():
         raise ValueError("rank_average_blend: weights must be finite and non-negative.")
     wsum = float(w.sum())
     if wsum <= 0.0:

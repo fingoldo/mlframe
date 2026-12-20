@@ -30,6 +30,7 @@ import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from joblib import Parallel, delayed
 from joblib._parallel_backends import LokyBackend
@@ -575,7 +576,7 @@ def _pp_reduce_pair_results(_poly_pair_results: list, _n_pairs_to_eval: int, ver
             _t_vals = np.asarray(
                 best_res.transform(vals_a, vals_b), dtype=np.float64,  # Intentional float64: transform output contract
             ).reshape(-1)
-            if not np.all(np.isfinite(_t_vals)):
+            if not all_finite(_t_vals):
                 continue
             _src_a = cols[raw_vars_pair[0]] if 0 <= raw_vars_pair[0] < len(cols) else f"col{raw_vars_pair[0]}"
             _src_b = cols[raw_vars_pair[1]] if 0 <= raw_vars_pair[1] < len(cols) else f"col{raw_vars_pair[1]}"

@@ -6,6 +6,7 @@ import warnings
 
 warnings.simplefilter("ignore", category=FutureWarning); warnings.simplefilter("ignore", category=DeprecationWarning)
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.feature_selection.filters.feature_engineering import create_binary_transformations, create_unary_transformations
 import logging
@@ -51,7 +52,7 @@ for preset in ("minimal", "medium"):
             except Exception as exc:
                 logger.debug("operator %s failed on the study inputs: %s", bn, exc)
                 continue
-            if np.isfinite(val).all() and val.std() > 0:
+            if all_finite(val) and val.std() > 0:
                 best.append((mi(val), f"{bn}({un1}(c),{un2}(d))"))
     best.sort(reverse=True)
     print(f"\nbest {preset}-preset (c,d) forms:", [(round(m, 4), nm) for m, nm in best[:5]], f"  [{len(best)} candidates]")

@@ -20,6 +20,7 @@ import functools
 import logging
 
 import numpy as np
+from numba import njit, prange
 
 from ._kernel_arch_macros import ARCH_THREADS_HEADER
 from ._kernel_types import render
@@ -27,6 +28,7 @@ from ._honest_null_device import _pack_bits_cached, label_one_counts
 from ._raw_module_cache import RawModuleCache
 from typing import Any
 from mlframe.utils.log_throttle import log_throttle
+from mlframe._numba_parallel_guard import parallel_kernel_entry
 
 logger = logging.getLogger(__name__)
 
@@ -298,8 +300,14 @@ extern "C" __global__ void __launch_bounds__(512, 2) root_split_accept_pre_co(co
     const int ncand = s_ncand;
     {ACC} bg = -1e300;
     int bi = -1;
+#ifdef ACCEPT_CUT_BAR
+    // the bar in single precision, rounded down: q >= bar_f holds whenever the double test q * 1.001 + 1e-12 >= th does (thr[0] is infinite, so is bar_f)
+    const float bar_f = __double2float_rd((thr[ncand] - 1e-12) / 1.001) * 0.999999f;
+#endif
     if (ncand > 0) {
+#ifndef ACCEPT_CUT_BAR
         const {ACC} th = thr[ncand];
+#endif
         const {REAL} pif = ({REAL})pi;
         const {REAL} pi1mf = ({REAL})(pi * (1.0 - pi));
         const {REAL} nnf = ({REAL})n;
@@ -325,8 +333,12 @@ extern "C" __global__ void __launch_bounds__(512, 2) root_split_accept_pre_co(co
                     const {REAL} d = fmaxf(fabsf(dlo), fabsf(dhi)) + 0.5f;
                     const {REAL} nl1 = i0 + 1.0f, nl2 = fminf(i0 + 32.0f, nnf - 1.0f);
                     const {REAL} fmn = fminf(nl1 * (nnf - nl1), nl2 * (nnf - nl2));
+#ifdef ACCEPT_CUT_BAR
+                    if (d * d / (fmn * pi1mf) >= bar_f) {
+#else
                     const {ACC} bound = ({ACC})(d * d / (fmn * pi1mf)) * 1.001 + 1e-12;
                     if (bound >= th) {
+#endif
                         const int slot = atomicAdd(&s_qn, 1);
                         if (slot < QCAP) { q_w[slot] = w; q_l[slot] = Lw; }
                         else {
@@ -339,6 +351,10 @@ extern "C" __global__ void __launch_bounds__(512, 2) root_split_accept_pre_co(co
                                 const long long l1 = (long long)Lw + __popc(cur & upto);
                                 const long long n_l = i + 1, n_r = (long long)n - n_l, l0 = n_l - l1;
                                 const long long r1 = (long long)m - l1, r0 = ((long long)n - m) - l0;
+#ifdef ACCEPT_CUT_BAR
+                                const {REAL} dl = ({REAL})l1 - ({REAL})n_l * pif;  // the cut's own phi^2 bound, no 32-row slack
+                                if (dl * dl / (({REAL})n_l * ({REAL})n_r * pi1mf) < bar_f) continue;
+#endif
                                 const {ACC} gain = h_full - (tab[n_l] - (tab[l0] + tab[l1]) + tab[n_r] - (tab[r0] + tab[r1])) / nn;
                                 if (gain > bg || (gain == bg && i < bi)) { bg = gain; bi = (int)i; }
                             }
@@ -352,6 +368,9 @@ extern "C" __global__ void __launch_bounds__(512, 2) root_split_accept_pre_co(co
     {
         const int nq = min(s_qn, QCAP);
         const {ACC} nn2 = ({ACC})n;
+#ifdef ACCEPT_CUT_BAR
+        const {REAL} pif2 = ({REAL})pi, pi1mf2 = ({REAL})(pi * (1.0 - pi));
+#endif
         for (int e = warp; e < nq; e += nw) {
             const int w = q_w[e];
             const int Lw = q_l[e];
@@ -364,8 +383,16 @@ extern "C" __global__ void __launch_bounds__(512, 2) root_split_accept_pre_co(co
                 const long long l1 = (long long)Lw + __popc(cur & upto);
                 const long long n_l = i + 1, n_r = (long long)n - n_l, l0 = n_l - l1;
                 const long long r1 = (long long)m - l1, r0 = ((long long)n - m) - l0;
-                const {ACC} gain = h_full - (tab[n_l] - (tab[l0] + tab[l1]) + tab[n_r] - (tab[r0] + tab[r1])) / nn2;
-                if (gain > bg || (gain == bg && i < bi)) { bg = gain; bi = (int)i; }
+#ifdef ACCEPT_CUT_BAR
+                const {REAL} dl = ({REAL})l1 - ({REAL})n_l * pif2;  // the cut's own phi^2 bound, no 32-row slack
+                const bool keep = dl * dl / (({REAL})n_l * ({REAL})n_r * pi1mf2) >= bar_f;
+#else
+                const bool keep = true;
+#endif
+                if (keep) {
+                    const {ACC} gain = h_full - (tab[n_l] - (tab[l0] + tab[l1]) + tab[n_r] - (tab[r0] + tab[r1])) / nn2;
+                    if (gain > bg || (gain == bg && i < bi)) { bg = gain; bi = (int)i; }
+                }
             }
         }
     }
@@ -389,6 +416,29 @@ extern "C" __global__ void __launch_bounds__(512, 2) root_split_accept_pre_co(co
 }
 """, real=np.float32)
 _MODULE_PRE_CO = RawModuleCache(_SRC_PRE_CO)
+# bench-attempt-rejected (same shape): nvprof 16.5 ms, occupancy 0.53, IPC 1.68, issue slots 36 percent, 55 percent of the stalls on execution dependencies (the shuffle scan and the bound of
+#   every 32-word step, run in two passes). Block widths 32 / 64 / 128 / 256 / 512 against the chosen 64: 21.84 / 16.66 / 16.45 / 19.71 / 26.63 ms against 16.32. The candidate left: the ones and
+#   valid-change counts of pass 1 written per 8-word group by sorted_label_bits8 (memory-bound, 15 percent issue slots) so the scan runs one pass.
+# bench-attempt-rejected (GTX 1050 Ti, 100000 rows x 100 columns x 999 permutations, whole root_split_accept_gpu): launch bounds (64, 16) / (64, 20) / (64,
+#   24) / (64, 28 and 32) at a block of 64 give 56 / 48 / 40 (24 B spilled) / 32 (48 B spilled) registers and 174.6 / 174.3 / 184.8 / 196 ms against 175.7 at
+#   (512, 2): more resident warps do not pay for the spills. 32-byte label rows (256 permutations a chunk, a whole sector a gather) in sorted_label_bits8: 170.8
+#   ms against 173.6, not kept.
+
+#: ``root_split_accept_pre_co`` built with ``ACCEPT_CUT_BAR`` (the default scan): the word bound is compared in single precision with the bar rounded down (no
+#: double-precision operation a word; consumer Pascal runs those at 1/32 of the float rate), and a candidate cut of a surviving word gets its exact double-
+#: precision gain only when its own phi^2 bound (the exact ``l1`` and ``n_l``, without the 32-row slack of the word bound) reaches the bar. Every cut whose gain
+#: can pass the bar is still scanned exactly, so the accepted pairs, their gain and index and every ``ncand`` equal the coalesced kernel's; a rejected pair may
+#: report a smaller below-bar gain or ``idx = -1`` (the caller reads only the verdict: ``_accepted``). A pair kept a median of 23 words (99th percentile 247, at
+#: most 2276) whose 32 cuts all went through the double gain: nvprof 96.4 -> 70.4 ms for the scan of 100 columns x 999 permutations at 100000 rows, the whole
+#: acceptance 175.5 -> 149.3 ms, 4254 of 99900 pairs left with a cut at the bar.
+_MODULE_PRE_CF = RawModuleCache("#define ACCEPT_CUT_BAR 1\n" + _SRC_PRE_CO)
+# bench-attempt-rejected (same shape, after the cut bar; outputs equal in every case): nvprof of the cut-bar scan: occupancy 0.53, IPC 2.33, issue slots 50
+#   percent, stalls 48 percent memory dependency and 28 percent execution dependency. Pass 2 without the valid-word load (the label changes gate the bound, the
+#   queue recomputes the candidates): 144.6 ms against 144.3. The word bound as a multiply against a pre-scaled bar instead of the division: 144.8 against
+#   143.9. The pair's words kept in shared memory by pass 1 for pass 2 and the queue: 207.6 ms at a block of 64, 157.6 at 128, against 144.1 (12.5 KB a block
+#   cuts the resident warps). sorted_label_bits8 with the butterfly stage as a funnel-shift rotate plus a lane-constant bit-select, or with the eight order
+#   loads and gathers issued before any transpose: 4.22 / 4.29 ms against 4.35 for 60 columns x 128 permutations (the build moves 62 GB/s of random sectors and
+#   writes; not ALU-bound).
 
 #: Builds the sorted-space label sequences of every (column, permutation) pair of a chunk from the row-major label bit matrix ``yt`` (row r: one word per 32 permutations, bit b = label of row r under
 #: permutation b): a warp owns 32 sorted positions, gathers the B-bit vector of the row at each position (one sector per position instead of one lookup per position and permutation) and transposes the
@@ -455,6 +505,94 @@ extern "C" __global__ void sorted_label_bits8(const int* __restrict__ order, con
 }
 """
 _MODULE_SORTED8 = RawModuleCache(_SRC_SORTED_BITS8)
+# bench-attempt-rejected (GTX 1050 Ti, 100000 rows x 125 columns x 128 permutations): nvprof gives 9.4 ms, occupancy 0.49 (one warp a block, 32 blocks an SM), IPC 0.71, 40 load transactions a
+#   request, L2 hit 6.7 percent. Two to sixteen warps a block (the same tile per warp) ran 9.08 to 9.30 ms against 9.20, same words: the random 16-byte row gathers, not the occupancy, bound it.
+
+#: The labels inside every tied run of a precomputed sorted-space table in ascending order (zeros, then ones). The weighted-cell search decides a boundary between two runs by the largest label of
+#: the run before it and the smallest of the run after; the scan compares the labels of the two rows beside it, which after this step are exactly those (the last row of a run holds a one when the run
+#: has one, the first a zero when it has one). Boundaries inside a run are not cuts and the row counts at the run edges do not change, so the scan then gives the weighted-cell gain, count and cut.
+#: One block per (column, permutation) pair of the chunk, its threads over the column's runs; runs own disjoint bits, so the atomic clears and sets of two runs sharing a word do not interfere.
+_SRC_SORT_TIED_RUNS = r"""
+extern "C" __global__ void sort_tied_runs(unsigned int* __restrict__ pre, const int* __restrict__ run_ptr, const int* __restrict__ run_start, const int* __restrict__ run_len,
+                                          const int j0, const int B, const int WP) {
+    const long long pair = blockIdx.x;  // jj * B + b: the row of pre of this pair
+    const int jj = (int)(pair / B);
+    unsigned int* row = pre + pair * WP;
+    const int r0 = run_ptr[j0 + jj], r1 = run_ptr[j0 + jj + 1];
+    for (int r = r0 + threadIdx.x; r < r1; r += blockDim.x) {
+        const int s = run_start[r], e = s + run_len[r];  // sorted positions s .. e - 1
+        int ones = 0;
+        for (int w = s >> 5; w <= (e - 1) >> 5; ++w) {
+            const int base = w << 5, lo = max(s, base) - base, hi = min(e, base + 32) - base;
+            const unsigned int mk = (hi - lo == 32) ? 0xffffffffu : (((1u << (hi - lo)) - 1u) << lo);
+            ones += __popc(row[w] & mk);
+        }
+        const int z = e - ones;  // the ones go to positions z .. e - 1
+        for (int w = s >> 5; w <= (e - 1) >> 5; ++w) {
+            const int base = w << 5, lo = max(s, base) - base, hi = min(e, base + 32) - base;
+            const unsigned int mk = (hi - lo == 32) ? 0xffffffffu : (((1u << (hi - lo)) - 1u) << lo);
+            const int olo = max(z, base + lo) - base;
+            const unsigned int om = (olo >= hi) ? 0u : ((hi - olo == 32) ? 0xffffffffu : (((1u << (hi - olo)) - 1u) << olo));
+            atomicAnd(row + w, ~mk);
+            if (om) atomicOr(row + w, om);
+        }
+    }
+}
+"""
+_MODULE_SORT_TIED_RUNS = RawModuleCache(_SRC_SORT_TIED_RUNS)
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _tied_run_counts(tie: np.ndarray) -> np.ndarray:
+    """Runs of two or more equal sorted rows of every column of ``tie`` (a run starts where a row equals the next and not the previous)."""
+    k, n = tie.shape
+    out = np.zeros(k, dtype=np.int64)
+    for j in prange(k):
+        c = 0
+        prev = False
+        for i in range(n - 1):
+            t = tie[j, i] != 0
+            if t and not prev:
+                c += 1
+            prev = t
+        out[j] = c
+    return out
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _tied_run_fill(tie: np.ndarray, ptr: np.ndarray, start: np.ndarray, length: np.ndarray) -> None:
+    """Write the start and the row count of every run of each column at its slots ``ptr[j] ..``."""
+    k, n = tie.shape
+    for j in prange(k):
+        r = ptr[j]
+        i = 0
+        while i < n - 1:
+            if tie[j, i] != 0:
+                s = i
+                while i < n - 1 and tie[j, i] != 0:
+                    i += 1
+                start[r] = s
+                length[r] = i - s + 1
+                r += 1
+            i += 1
+
+
+def tied_runs(tie: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
+    """``(run_ptr (columns + 1), run_start, run_len)`` int32: the runs of two or more equal sorted rows of every column of ``tie`` (``tie[j, i]`` set when sorted rows ``i`` and ``i + 1`` of column
+    ``j`` are equal; the flag of the last row is ignored), column by column in position order; the runs of column ``j`` are ``run_ptr[j] .. run_ptr[j + 1] - 1``. Two parallel passes over the flags
+    (the numpy form, two ``nonzero`` over the whole matrix, was 8.6 s of the screen of a 100000 x 10000 fit)."""
+    t = np.ascontiguousarray(tie)
+    if t.dtype == np.bool_:
+        t = t.view(np.uint8)
+    with parallel_kernel_entry():  # the accept blocks run on a thread pool: one thread at a time inside a prange region
+        counts = _tied_run_counts(t)
+        ptr = np.zeros(t.shape[0] + 1, dtype=np.int32)
+        np.cumsum(counts, out=ptr[1:])
+        start = np.empty(int(ptr[-1]), dtype=np.int32)
+        length = np.empty(int(ptr[-1]), dtype=np.int32)
+        _tied_run_fill(t, ptr, start, length)
+    return ptr, start, length
+
 
 #: ``(n, pw)`` row-major label words from the ``(permutations, words)`` row-space bit rows, one 32 x 32 bit transpose per warp (word ``w`` of 32 permutations -> the 32 rows ``32 w .. 32 w + 31``): lane t reads
 #: word ``w`` of permutation ``32 pw + t`` (bit j = the label of row ``32 w + j``), the five butterfly steps leave lane t the bits of row ``32 w + t`` (bit p = the label under permutation ``32 pw + p``). The cupy chain it replaces
@@ -495,16 +633,185 @@ def threshold_table(n: int, alpha: float) -> np.ndarray:
     return np.asarray(thr)
 
 
+@njit(cache=True, nogil=True, parallel=True)
+def _valid_cut_bits_njit(tie: np.ndarray, lo: int, hi: int, out: np.ndarray) -> None:
+    """Fill ``out`` (columns, words): bit ``b`` of word ``w`` set when ``tie[j, 32 w + b]`` is 0 and the position lies in ``[lo, hi]``; the words wholly inside take the branch-free loop."""
+    k = tie.shape[0]
+    words = out.shape[1]
+    for j in prange(k):
+        row = tie[j]
+        for w in range(words):
+            v = np.uint32(0)
+            base = w * 32
+            if base >= lo and base + 31 <= hi:
+                for b in range(32):
+                    v |= np.uint32(row[base + b] == 0) << np.uint32(b)
+            else:
+                for b in range(32):
+                    i = base + b
+                    if i >= lo and i <= hi and row[i] == 0:
+                        v |= np.uint32(1) << np.uint32(b)
+            out[j, w] = v
+
+
 def valid_cut_bits(tie: np.ndarray, n: int, min_split: int) -> np.ndarray:
-    """``(columns, words)`` uint32: bit ``i`` set when cut ``i`` is valid - not a tie with the next value and ``min_split`` rows on both sides (and ``i <= n - 2``)."""
+    """``(columns, words)`` uint32: bit ``i`` set when cut ``i`` is valid - not a tie with the next value and ``min_split`` rows on both sides (and ``i <= n - 2``).
+
+    One parallel pass over the flags; the numpy form (a padded byte matrix, then ``packbits``) took 20.3 ms a block of 123 columns at 100000 rows against 1.96 ms."""
+    t = np.ascontiguousarray(tie)
+    if t.dtype == np.bool_:
+        t = t.view(np.uint8)
+    out = np.empty((int(t.shape[0]), (int(n) + 31) // 32), dtype=np.uint32)
+    lo = max(0, int(min_split) - 1)
+    hi = min(int(n) - 2, int(n) - 1 - int(min_split))  # the last cut leaves min_split rows on its right, and the cut after row n - 1 does not exist
+    with parallel_kernel_entry():  # the accept blocks run on a thread pool: one thread at a time inside a prange region
+        _valid_cut_bits_njit(t, lo, hi, out)
+    return out
+
+
+#: ``valid_cut_bits`` on the device, one warp per output word: the bit of a lane is its row's verdict, the word one ballot. The device presort leaves the tie flags on the device, and copying
+#: them to the host for the host pass (a byte a cell, 12 MB a block of 123 columns at 100000 rows) and the words back was the round trip this replaces.
+_SRC_VALID_CUT_BITS = r"""
+extern "C" __global__ void valid_cut_bits_dev(const unsigned char* __restrict__ tie, unsigned int* __restrict__ out, const long long n, const int k, const int words, const long long lo, const long long hi) {
+    const int lane = threadIdx.x & 31;
+    const long long w = ((long long)blockIdx.x * blockDim.x + threadIdx.x) >> 5;
+    if (w >= words) return;  // w is the same for the whole warp: the ballot below sees every lane
+    for (int j = blockIdx.y; j < k; j += gridDim.y) {
+        const long long i = w * 32 + lane;
+        const bool ok = i >= lo && i <= hi && tie[(long long)j * n + i] == 0;  // hi <= n - 2: the load stays inside the row
+        const unsigned int v = __ballot_sync(0xffffffffu, ok);
+        if (lane == 0) out[(long long)j * words + w] = v;
+    }
+}
+"""
+_MODULE_VALID_CUT_BITS = RawModuleCache(_SRC_VALID_CUT_BITS)
+
+
+def valid_cut_bits_device(cp: Any, tie: Any, n: int, min_split: int) -> Any:
+    """``valid_cut_bits`` of a device ``tie`` (columns, n) uint8, as a device ``(columns, words)`` uint32 array with the same bits."""
+    from ._twin_launch import threads_for
+
     k = int(tie.shape[0])
-    words = (n + 31) // 32
-    pos = np.arange(n)
-    in_range = (pos <= n - 2) & (pos + 1 >= min_split) & (n - pos - 1 >= min_split)
-    mask = (np.asarray(tie) == 0) & in_range[None, :]
-    padded = np.zeros((k, words * 32), dtype=np.uint8)
-    padded[:, :n] = mask
-    return np.ascontiguousarray(np.packbits(padded, axis=1, bitorder="little").view(np.uint32))
+    words = (int(n) + 31) // 32
+    out = cp.empty((k, words), dtype=cp.uint32)
+    if k == 0:
+        return out
+    lo = max(0, int(min_split) - 1)
+    hi = min(int(n) - 2, int(n) - 1 - int(min_split))
+    kernel = _MODULE_VALID_CUT_BITS.get(cp).get_function("valid_cut_bits_dev")
+    threads = max(32, threads_for(kernel, words * 32) // 32 * 32)  # whole warps: one warp writes one word
+    kernel(((words * 32 + threads - 1) // threads, min(k, 65535)), (threads,), (cp.ascontiguousarray(tie), out, np.int64(n), np.int32(k), np.int32(words), np.int64(lo), np.int64(hi)))
+    return out
+
+
+#: ``tied_runs`` on the device: one block per column counts the run starts (a set flag after a clear one), then, after the prefix sum of the counts, fills the runs in position order, every
+#: thread over ``RUN_SPAN`` consecutive positions and one block scan of its start and end counts a tile; the end is first stored in ``length`` and turned into the length once the column is done.
+#: Two ``flatnonzero`` over the flags were 10.2 ms a block of 123 columns at 100000 rows; a tile of one position a thread was 2.0 ms (26 percent synchronisation stalls), this 1.48 ms; the byte loads bound it now (packed tie bits from the presort would be the next step).
+_SRC_TIED_RUNS = r"""
+extern "C" __global__ void tied_runs_count_dev(const unsigned char* __restrict__ tie, int* __restrict__ counts, const long long n, const int k) {
+    __shared__ int part[32];
+    const int lane = threadIdx.x & 31, wid = threadIdx.x >> 5, nw = blockDim.x >> 5;
+    const long long m = n - 1;  // the flag of the last row is ignored
+    for (int j = blockIdx.x; j < k; j += gridDim.x) {
+        const unsigned char* t = tie + (long long)j * n;
+        int c = 0;
+        for (long long i = threadIdx.x; i < m; i += blockDim.x) c += (t[i] != 0) && (i == 0 || t[i - 1] == 0);
+        for (int o = 16; o; o >>= 1) c += __shfl_down_sync(0xffffffffu, c, o);
+        if (lane == 0) part[wid] = c;
+        __syncthreads();
+        if (threadIdx.x == 0) {
+            int total = 0;
+            for (int w = 0; w < nw; ++w) total += part[w];
+            counts[j] = total;
+        }
+        __syncthreads();
+    }
+}
+
+#define RUN_SPAN 16  // consecutive positions per thread: one block scan per tile of blockDim * RUN_SPAN positions instead of one per blockDim
+extern "C" __global__ void tied_runs_fill_dev(const unsigned char* __restrict__ tie, const int* __restrict__ ptr, int* __restrict__ start, int* __restrict__ length, const long long n, const int k) {
+    __shared__ int wsum[32];
+    __shared__ int base_s, base_e;
+    const int lane = threadIdx.x & 31, wid = threadIdx.x >> 5, nw = blockDim.x >> 5;
+    const long long m = n - 1;  // the flag of the last row is ignored
+    for (int j = blockIdx.x; j < k; j += gridDim.x) {
+        const unsigned char* t = tie + (long long)j * n;
+        const int p0 = ptr[j];
+        if (threadIdx.x == 0) { base_s = 0; base_e = 0; }
+        __syncthreads();
+        for (long long i0 = 0; i0 < m; i0 += (long long)blockDim.x * RUN_SPAN) {
+            const long long a = i0 + (long long)threadIdx.x * RUN_SPAN;
+            // the starts (low 16 bits) and ends (high 16 bits) of this thread's positions: at most RUN_SPAN each, at most 1024 * RUN_SPAN in a block, so the two counts share one int
+            int packed = 0;
+            bool prev = a > 0 && a <= m && t[a - 1] != 0;
+            for (int r = 0; r < RUN_SPAN; ++r) {
+                const long long i = a + r;
+                if (i >= m) break;
+                const bool cur = t[i] != 0;
+                const bool nxt = i + 1 < m && t[i + 1] != 0;
+                packed += (cur && !prev) + ((cur && !nxt) << 16);
+                prev = cur;
+            }
+            int incl = packed;  // inclusive scan inside the warp, then across the warp totals
+            for (int o = 1; o < 32; o <<= 1) {
+                const int v = __shfl_up_sync(0xffffffffu, incl, o);
+                if (lane >= o) incl += v;
+            }
+            if (lane == 31) wsum[wid] = incl;
+            __syncthreads();
+            int before = incl - packed;
+            for (int w = 0; w < wid; ++w) before += wsum[w];
+            int rs = base_s + (before & 0xFFFF), re = base_e + (before >> 16);
+            prev = a > 0 && a <= m && t[a - 1] != 0;
+            for (int r = 0; r < RUN_SPAN; ++r) {
+                const long long i = a + r;
+                if (i >= m) break;
+                const bool cur = t[i] != 0;
+                const bool nxt = i + 1 < m && t[i + 1] != 0;
+                if (cur && !prev) start[p0 + rs++] = (int)i;
+                if (cur && !nxt) length[p0 + re++] = (int)i;  // the run's last flag for now
+                prev = cur;
+            }
+            __syncthreads();
+            if (threadIdx.x == 0) {
+                int tot = 0;
+                for (int w = 0; w < nw; ++w) tot += wsum[w];
+                base_s += tot & 0xFFFF;
+                base_e += tot >> 16;
+            }
+            __syncthreads();
+        }
+        for (int r = p0 + threadIdx.x; r < ptr[j + 1]; r += blockDim.x) length[r] = length[r] - start[r] + 2;  // flags start .. end tie rows start .. end + 1
+        __syncthreads();
+    }
+}
+"""
+_MODULE_TIED_RUNS = RawModuleCache(_SRC_TIED_RUNS)
+
+
+def tied_runs_device(cp: Any, tie: Any) -> "tuple[Any, Any, Any]":
+    """``tied_runs`` of a device ``tie`` (columns, n), as device int32 arrays with the same values: a count pass, the prefix sum of the counts, and a fill pass in position order."""
+    from ._twin_launch import threads_for
+
+    k, n = int(tie.shape[0]), int(tie.shape[1])
+    ptr = cp.zeros(k + 1, dtype=cp.int32)
+    if n < 2 or k == 0:
+        return ptr, cp.empty(0, dtype=cp.int32), cp.empty(0, dtype=cp.int32)
+    t = cp.ascontiguousarray(tie)
+    module = _MODULE_TIED_RUNS.get(cp)
+    count, fill = module.get_function("tied_runs_count_dev"), module.get_function("tied_runs_fill_dev")
+    grid = (min(k, 65535),)
+    counts = cp.empty(k, dtype=cp.int32)
+    threads = min(1024, max(32, threads_for(count, k * 32) // 32 * 32))  # whole warps: the shuffle reduction and the ballots read every lane
+    count(grid, (threads,), (t, counts, np.int64(n), np.int32(k)))
+    cp.cumsum(counts, out=ptr[1:])
+    total = int(ptr[-1])
+    start = cp.empty(total, dtype=cp.int32)
+    length = cp.empty(total, dtype=cp.int32)
+    if total:
+        threads = min(1024, max(32, threads_for(fill, k * 32) // 32 * 32))
+        fill(grid, (threads,), (t, ptr, start, length, np.int64(n), np.int32(k)))
+    return ptr, start, length
 
 
 def accept_fits(n: int, y_raw_perm: np.ndarray, ones: "np.ndarray | None" = None) -> bool:
@@ -581,18 +888,31 @@ def _transposed_label_bits(cp: Any, yb: Any, n: int, pw: int) -> Any:
     return cp.packbits(padded.reshape(-1), bitorder="little").view(cp.uint32).reshape(n, pw)
 
 
-def coalesced_pre_scan_enabled() -> bool:
-    """Whether the scan over the precomputed tables runs the coalesced kernel (default; ``MLFRAME_HONEST_ACCEPT_PRE_SCAN=block`` runs the reference thread-per-run kernel), read on every call."""
+def pre_scan_mode() -> str:
+    """The scan over the precomputed tables, ``MLFRAME_HONEST_ACCEPT_PRE_SCAN`` read on every call: ``cutbar`` (default: the coalesced kernel with the
+    single-precision word bar and the per-cut bar, ``_MODULE_PRE_CF``), ``coalesced`` (the exact gain of every cut of a surviving word: the same outputs as
+    ``block`` on every pair) or ``block`` (the reference thread-per-run kernel)."""
     import os
 
-    return os.environ.get("MLFRAME_HONEST_ACCEPT_PRE_SCAN", "coalesced").strip().lower() != "block"
+    mode = os.environ.get("MLFRAME_HONEST_ACCEPT_PRE_SCAN", "cutbar").strip().lower()
+    return mode if mode in ("block", "coalesced") else "cutbar"
 
 
-def _launch_pre(cp: Any, d_order: Any, valid: Any, ybits: Any, tab_full: Any, thr: Any, n: int, words: int, m: int, n_perm: int, kc: int, h_full: float, d_gain: Any, d_ncand: Any, d_idx: Any) -> bool:
+def _pre_scan_kernel(cp: Any) -> Any:
+    """The scan kernel :func:`pre_scan_mode` names."""
+    mode = pre_scan_mode()
+    if mode == "block":
+        return _MODULE_PRE.get(cp).get_function("root_split_accept")
+    return (_MODULE_PRE_CO if mode == "coalesced" else _MODULE_PRE_CF).get(cp).get_function("root_split_accept_pre_co")
+
+
+def _launch_pre(cp: Any, d_order: Any, valid: Any, ybits: Any, tab_full: Any, thr: Any, n: int, words: int, m: int, n_perm: int, kc: int, h_full: float, d_gain: Any, d_ncand: Any, d_idx: Any, runs: Any = None) -> bool:
     """The scan over sorted-space label sequences built beforehand by gathering one B-bit vector per sorted position (``sorted_label_bits``): the scan kernel does no label lookup per (position,
-    permutation), whatever the row count. Permutations go in chunks of ``_PERM_CHUNK`` and columns in chunks that keep the tables under ``_PRE_BYTES``."""
+    permutation), whatever the row count. Permutations go in chunks of ``_PERM_CHUNK`` and columns in chunks that keep the tables under ``_PRE_BYTES``. ``runs``: the device ``tied_runs`` of the
+    columns, whose labels are put in ascending order in every table before its scan (``sort_tied_runs``)."""
     build = _MODULE_SORTED8.get(cp).get_function("sorted_label_bits8")
-    scan = _MODULE_PRE_CO.get(cp).get_function("root_split_accept_pre_co") if coalesced_pre_scan_enabled() else _MODULE_PRE.get(cp).get_function("root_split_accept")
+    sort_runs = _MODULE_SORT_TIED_RUNS.get(cp).get_function("sort_tied_runs") if runs is not None else None
+    scan = _pre_scan_kernel(cp)
     width = _block_width(scan, 0, n)
     wp = ((words + 7) // 8) * 8
     g2, c2, i2 = d_gain.reshape(kc, n_perm), d_ncand.reshape(kc, n_perm), d_idx.reshape(kc, n_perm)
@@ -604,6 +924,8 @@ def _launch_pre(cp: Any, d_order: Any, valid: Any, ybits: Any, tab_full: Any, th
             jc = min(col_chunk, kc - j0)
             pre = cp.empty((jc, bc, wp), dtype=cp.uint32)
             build((wp // 8, jc), (32,), (d_order[j0 : j0 + jc], yt, pre, np.int64(n), np.int32(wp), np.int32(bc)))  # launch-ok: one warp per block, the kernel ballots across the 32 lanes
+            if sort_runs is not None:
+                sort_runs((jc * bc,), (32,), (pre, runs[0], runs[1], runs[2], np.int32(j0), np.int32(bc), np.int32(wp)))  # launch-ok: a few tied runs a column, one warp per pair walks them
             tg, tc, ti = cp.empty(jc * bc, dtype=d_gain.dtype), cp.empty(jc * bc, dtype=cp.int32), cp.empty(jc * bc, dtype=cp.int32)
             scan(
                 (jc * bc,), (width,),
@@ -616,8 +938,12 @@ def _launch_pre(cp: Any, d_order: Any, valid: Any, ybits: Any, tab_full: Any, th
     return True
 
 
-def root_split_accept_gpu(cp: Any, order: Any, tie: Any, y_raw_perm: Any, n: int, n_perm: int, kc: int, min_split: int, alpha: float, h_full: float, tab_full: Any, d_gain: Any, d_ncand: Any, d_idx: Any) -> bool:
-    """Fill ``d_gain`` / ``d_ncand`` / ``d_idx`` (index ``column * n_perm + permutation``) with the pruned acceptance scan of every pair; ``False`` when the path does not apply (nothing written)."""
+def root_split_accept_gpu(
+    cp: Any, order: Any, tie: Any, y_raw_perm: Any, n: int, n_perm: int, kc: int, min_split: int, alpha: float, h_full: float, tab_full: Any, d_gain: Any, d_ncand: Any, d_idx: Any, weighted_ties: bool = False
+) -> bool:
+    """Fill ``d_gain`` / ``d_ncand`` / ``d_idx`` (index ``column * n_perm + permutation``) with the pruned acceptance scan of every pair; ``False`` when the path does not apply (nothing written).
+    ``weighted_ties``: the outputs are the weighted-cell search's on the columns with tied values too (the labels inside every tied run sorted before the scan, ``sort_tied_runs``); only the
+    precomputed-table scan does that, so the other variants decline."""
     import os
 
     # Above the shared budget (about 180000 rows) the scan runs over sorted-space label sequences built beforehand (``_launch_pre``: 3.7 times faster than the k5 kernel that used to take over there,
@@ -635,16 +961,24 @@ def root_split_accept_gpu(cp: Any, order: Any, tie: Any, y_raw_perm: Any, n: int
     use_pre = mode in ("pre", "")
     if mode == "off" and not shared_ok:
         return False
+    if weighted_ties and not use_pre:
+        return False
     if not shared_ok and not accept_fits_global(n, y_raw_perm, ones):
         return False
     words = (int(n) + 31) // 32
     m = int(ones[0])
-    d_order = cp.asarray(np.ascontiguousarray(order, dtype=np.int32))
-    valid = cp.asarray(valid_cut_bits(tie, n, int(min_split)))
+    d_order = order if isinstance(order, cp.ndarray) and order.dtype == cp.int32 and order.flags.c_contiguous else cp.asarray(np.ascontiguousarray(order, dtype=np.int32))  # a device order is read in place
+    on_device = isinstance(tie, cp.ndarray)  # the device presort leaves the tie flags on the device: the words and the runs are made there
+    valid = valid_cut_bits_device(cp, tie, n, int(min_split)) if on_device else cp.asarray(valid_cut_bits(tie, n, int(min_split)))
     thr = cp.asarray(threshold_table(int(n), float(alpha)))
     ybits = cp.asarray(np.ascontiguousarray(_pack_bits_cached(y_raw_perm)))  # (permutations, words): the row-space labels of every permutation
     if use_pre:
-        return _launch_pre(cp, d_order, valid, ybits, tab_full, thr, n, words, m, n_perm, kc, h_full, d_gain, d_ncand, d_idx)
+        runs = None
+        if weighted_ties:
+            ptr, start, length = tied_runs_device(cp, tie) if on_device else tied_runs(tie)
+            if start.size:
+                runs = (cp.asarray(ptr), cp.asarray(start), cp.asarray(length))
+        return _launch_pre(cp, d_order, valid, ybits, tab_full, thr, n, words, m, n_perm, kc, h_full, d_gain, d_ncand, d_idx, runs)
     if use_global:
         return _launch_global(cp, d_order, valid, ybits, tab_full, thr, n, words, m, n_perm, kc, h_full, d_gain, d_ncand, d_idx)
     kernel = _MODULE.get(cp).get_function("root_split_accept")
@@ -658,4 +992,4 @@ def root_split_accept_gpu(cp: Any, order: Any, tie: Any, y_raw_perm: Any, n: int
     return True
 
 
-__all__ = ["root_split_accept_gpu", "threshold_table", "valid_cut_bits", "accept_fits", "accept_fits_global"]
+__all__ = ["root_split_accept_gpu", "threshold_table", "tied_runs", "tied_runs_device", "valid_cut_bits", "valid_cut_bits_device", "accept_fits", "accept_fits_global"]

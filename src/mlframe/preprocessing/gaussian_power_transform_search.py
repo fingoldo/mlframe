@@ -21,6 +21,7 @@ import logging
 from typing import Dict, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from scipy.stats import pearsonr, skew
 
@@ -155,7 +156,7 @@ def gaussian_power_transform_search(
         fitted_params_by_name: Dict[str, object] = {}
         for transform_name in candidate_transforms:
             transformed, fitted_params = _apply_transform(finite_fill, transform_name)
-            if transformed is None or not np.all(np.isfinite(transformed)) or np.std(transformed) == 0.0:
+            if transformed is None or not all_finite(transformed) or np.std(transformed) == 0.0:
                 continue
             abs_skews[transform_name] = float(abs(skew(transformed)))
             transformed_by_name[transform_name] = transformed

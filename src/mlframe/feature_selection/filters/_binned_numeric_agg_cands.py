@@ -18,6 +18,7 @@ from typing import Any, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 from ._fe_usability_signal import _crit_np_dtype
@@ -57,7 +58,7 @@ class HostCandidates:
         except Exception as exc:  # no probe: take the per-column path
             logger.warning("binned_numeric_agg: the strict-resident probe failed (%s: %s); taking the per-column path", type(exc).__name__, exc)
             resident = True
-        if resident or not np.isfinite(col).all() or name not in self.names:
+        if resident or not all_finite(col) or name not in self.names:
             return self._codes(col, nbins, self._qbin)
         from ._mi_greedy_cmi_fe import quantile_bin_columns
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Iterator, Optional, Sequence, Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.training.targets.shared import max_abs_lag_autocorr as _max_abs_lag_autocorr
 
@@ -186,7 +187,7 @@ def cv_stability_check(
     if curves.ndim != 2 or curves.shape[0] < min_seeds:
         raise ValueError(f"cv_stability_check: need >= {min_seeds} seed curves of equal length; got shape {curves.shape}")
 
-    if not np.isfinite(curves).all():
+    if not all_finite(curves):
         # A NaN from one failed seed made the mean curve's argmax the NaN position, and that position could then pass as "agreed".
         # A failed fold is an error to surface, not a stability verdict (audit 27-F10).
         bad_seeds = sorted({int(i) for i in np.argwhere(~np.isfinite(curves))[:, 0]})

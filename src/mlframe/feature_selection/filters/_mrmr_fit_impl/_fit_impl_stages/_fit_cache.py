@@ -15,8 +15,10 @@ from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 
 def _fit_signature(self, y, X, groups=None):
     """Signature of this fit (shapes, X/y content hashes, column names, pre-override ctor params) for the in-object
-    same-inputs skip, plus the X and y content hashes it folds in. ``groups`` joins the signature: the accuracy gate and the group-leak demotion read them."""
+    same-inputs skip, plus the X and y content hashes it folds in and X's sampled content signature (``_fit_cache_key`` reads all three instead of computing them again: the
+    full hash and the sampled signature of a 100000 x 10000 frame cost 1.4 s and 0.56 s). ``groups`` joins the signature: the accuracy gate and the group-leak demotion read them."""
     from mlframe.feature_selection.filters.mrmr.shared import (
+        content_array_signature as _content_array_signature,
         full_y_content_hash as _full_y_content_hash,
         full_x_content_hash as _full_x_content_hash,
         hashable_params_signature as _hashable_params_signature,
@@ -36,7 +38,8 @@ def _fit_signature(self, y, X, groups=None):
     # MRMR instance on a different-content X with identical shape + column names + y silently replayed the prior fit, returning stale ``support_``. Affects sklearn CV
     # with clone=False, partial_fit-style retraining loops, and rolling-window online retraining where shape+column-names+y are constant. The companion ``_FIT_CACHE``
     # path below already folded ``_full_x_content_hash`` - asymmetric guarantees between the two cache layers. Fold X content hash here so both layers agree.
-    _x_hash_for_sig = _full_x_content_hash(X, fresh=True)  # first call of the fit: never trust a digest memoised by an earlier fit of this frame object
+    _x_sig = _content_array_signature(X)
+    _x_hash_for_sig = _full_x_content_hash(X, fresh=True, signature=_x_sig)  # first call of the fit: never trust a digest memoised by an earlier fit of this frame object
     # Fold the selector's OWN parameter signature into the in-object skip signature. Pre-fix the signature was ``(X.shape, y.shape, y_hash, x_hash, x_cols)`` -
     # SELECTOR PARAMS were absent: refitting the same MRMR instance with changed settings (via ``set_params`` or direct attribute assignment, e.g.
     # ``selector.n_features_to_select = 3``) on identical data silently replayed the prior fit, returning a selection computed under the OLD params. Same
@@ -63,17 +66,16 @@ def _fit_signature(self, y, X, groups=None):
         _self_params_sig = object()
     _groups_for_sig = None
     if groups is not None:
-        from mlframe.feature_selection.filters.mrmr.shared import content_array_signature as _content_array_signature
-
         _groups_for_sig = _content_array_signature(np.asarray(groups))
     signature = (X.shape, y.shape, _y_hash_for_sig, _x_hash_for_sig, _x_cols_sig, _self_params_sig, _groups_for_sig)
-    return _x_hash_for_sig, _y_hash_for_sig, signature
+    return _x_hash_for_sig, _y_hash_for_sig, signature, _x_sig
 
 
 @fe_timed("stage:fit_cache_key")
-def _fit_cache_key(self, X, y, _y_hash_for_sig, groups):
+def _fit_cache_key(self, X, y, _y_hash_for_sig, groups, _x_hash_for_sig=None, _x_sig=None):
     """Content-based key of this fit in the process-wide ``MRMR._FIT_CACHE``; None when either content hash is empty or
-    the key cannot be built (the fit then skips the cache rather than risk a wrong replay)."""
+    the key cannot be built (the fit then skips the cache rather than risk a wrong replay). ``_x_hash_for_sig`` / ``_x_sig``: X's full hash and sampled signature from
+    ``_fit_signature`` of the same fit (computed here when absent)."""
     from mlframe.feature_selection.filters.mrmr.shared import (
         content_array_signature as _content_array_signature,
         full_x_content_hash as _full_x_content_hash,
@@ -84,7 +86,8 @@ def _fit_cache_key(self, X, y, _y_hash_for_sig, groups):
     try:
         # deep=True, as the in-object skip signature uses: a nested estimator mutated in place must invalidate this cache too.
         _params_sig = _hashable_params_signature(self.get_params(deep=True))
-        _x_sig = _content_array_signature(X)
+        if _x_sig is None:
+            _x_sig = _content_array_signature(X)
         _y_sig = _content_array_signature(y)
         # Two targets with statistically-similar sampled cells collide on _y_sig / _x_sig alone and replay one another's support_. Fold full blake2b hashes over BOTH X and y plus the target name to
         # disambiguate; either empty hash => skip cache (don't risk a wrong replay). Symmetric X/y guarantee closes A1#8: the prior 1024-strided X sample alone left a window where a
@@ -92,7 +95,8 @@ def _fit_cache_key(self, X, y, _y_hash_for_sig, groups):
         _y_name = _target_name_signature(y)
         # Reuse _y_hash_for_sig computed above; recomputing on 1M-row y costs ~0.5ms per fit and was paid twice pre-fix (A1#15).
         _y_full_hash = _y_hash_for_sig
-        _x_full_hash = _full_x_content_hash(X)
+        # None is this parameter's "not passed" default, not the hash's failure value: a failed hash ('') skips the cache below
+        _x_full_hash = _full_x_content_hash(X) if _x_hash_for_sig is None else _x_hash_for_sig  # audit-exempt: sentinel_guard_mismatch -- None means not passed
         # Under group_aware_mi the relevance MI depends on the GROUP assignment, so two fits on the SAME X/y with DIFFERENT groups must NOT replay one another. Fold a
         # groups content signature into the key (only when group-aware, so the group-naive path stays byte-identical). group_aware_mi itself is already in _params_sig.
         _groups_sig = None

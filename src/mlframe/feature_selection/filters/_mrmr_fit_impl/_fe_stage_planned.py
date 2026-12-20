@@ -95,6 +95,13 @@ def _slot_budgets(machines: Sequence[str], demands: Sequence[Mapping[str, float]
     return out
 
 
+def _reclaimable_bytes() -> int:
+    """The device bytes the fit holds and would give a dispatch (``device_reclaimable_bytes``), for the planner's log: the room the plan does not count."""
+    from .._fe_gpu_vram import device_reclaimable_bytes
+
+    return device_reclaimable_bytes()
+
+
 def _store_name(group: str, spec: StageSpec) -> str:
     """The store key of a stage: its group and name, plus its input placement when the inputs start on the device (a wall measured with resident inputs holds no upload, so it is kept apart)."""
     base = f"{group}:{spec.name}"
@@ -226,7 +233,7 @@ def run_planned_lanes(
         first.makespan,
         first.lower_bound,
         first.status,
-        {k: round(float(v) / 2**30, 2) for k, v in model.instance.capacity.items() if k == "ram" or k.startswith("vram")},
+        dict({k: round(float(v) / 2**30, 2) for k, v in model.instance.capacity.items() if k == "ram" or k.startswith("vram")}, reclaimable=round(_reclaimable_bytes() / 2**30, 2)),
     )
     logger.info("FE planner (%s): stages held at the dispatcher (seconds, what held them): %s", group, {names[i]: (round(sec, 1), why) for i, (sec, why) in dispatcher.waited.items() if sec >= 0.5})
     logger.info(

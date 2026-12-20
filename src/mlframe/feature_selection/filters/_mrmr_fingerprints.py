@@ -27,6 +27,7 @@ from itertools import islice
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import pandas as pd
 from mlframe.utils.log_throttle import log_throttle
@@ -172,7 +173,13 @@ def _mrmr_compute_x_fingerprint(X) -> str:
                 dtypes_repr = ()
         elif hasattr(X, "dtypes") and hasattr(X, "columns"):
             try:
-                dtypes_repr = tuple((str(c), _canonicalise_dtype_str(X.dtypes[c])) for c in X.columns)
+                # ``X.dtypes`` builds a new Series on every read: read once per column it was 2.3 s of a 10000-column fit's start. With unique names the Series lists each column's dtype
+                # in column order; a duplicated name looks up a Series of dtypes, which the old per-label read keeps putting into the key.
+                _dts = X.dtypes
+                if getattr(X.columns, "is_unique", False):
+                    dtypes_repr = tuple((str(c), _canonicalise_dtype_str(d)) for c, d in zip(X.columns, _dts.tolist()))
+                else:
+                    dtypes_repr = tuple((str(c), _canonicalise_dtype_str(_dts[c])) for c in X.columns)
             except Exception as e:
                 log_throttle(logger, "mrmr_fp.dtypes_pandas", logging.WARNING, "MRMR fit fingerprint: the pandas dtype fingerprint failed (%s), dtypes are left out of the key, so frames differing only in dtype share a fingerprint", e)
                 dtypes_repr = ()
@@ -184,18 +191,22 @@ def _mrmr_compute_x_fingerprint(X) -> str:
         # `_fit_identity_shortcut` set `support_ = arange(n_cols)`: the selector returns "select everything" for a frame it never scored. Skip cell-sampling for
         # LazyFrame: each column read triggers a full materialisation, the cost dominates the schema-only fingerprint. The schema+dtype repr above is already
         # collision-resistant enough.
-        cell_sample: tuple | str = ()
+        h = hashlib.blake2b(repr((cols, n_rows, dtypes_repr)).encode(), digest_size=12)
         try:
             n_sample = min(_CELL_SAMPLE_POSITIONS, n_rows) if n_rows > 0 else 0
             if n_sample > 0 and hasattr(X, "columns") and not _is_lazy_polars:
                 step = max(1, n_rows // n_sample)
-                positions = [i * step for i in range(n_sample) if i * step < n_rows]
-                cell_sample = tuple((str(c), _column_cell_sample(X, c, positions)) for c in X.columns)
+                # one index array for every column: a list was converted to an index array again by each column's gather
+                positions = np.asarray([i * step for i in range(n_sample) if i * step < n_rows], dtype=np.intp)
+                # each column's sample goes into the hash as it is read: the repr of every sample in one tuple was a 40 MB string, 0.66 s of a 10000-column fingerprint
+                sampled = _block_cell_samples(X, positions)
+                for j, c in enumerate(X.columns):
+                    got = sampled.get(j)
+                    _hash_cell_sample(h, str(c), _column_cell_sample(X, c, positions) if got is None else got)
         except Exception as e:
             logger.warning("_mrmr_compute_x_fingerprint: cell sampling failed (%s); this frame will not hit the fit cache.", e)
-            cell_sample = uuid4().hex  # never matching: an empty sample keyed the frame on its shape alone
-        payload = repr((cols, n_rows, dtypes_repr, cell_sample)).encode()
-        return hashlib.blake2b(payload, digest_size=12).hexdigest()
+            h.update(uuid4().hex.encode())  # never matching: an empty sample keyed the frame on its shape alone
+        return h.hexdigest()
     except Exception as e:
         # A never-matching token, NOT an id()-derived key. CPython reuses object addresses after collection, so a suite that builds a frame, fits, drops the reference and
         # builds a different frame very commonly gets `id(X2) == id(X1)` -- and `_mrmr_class` treats a stored True as licence to skip the entire fit. The fallback is
@@ -243,7 +254,32 @@ def _param_signature_component(k: str, v: Any) -> Any:
         return uuid4().hex
 
 
-def _column_cell_sample(X: Any, c: Any, positions: list) -> Any:
+def _block_cell_samples(X: Any, positions: np.ndarray) -> dict:
+    """``{column position: sample bytes}`` for the columns of a pandas frame that sit in a numpy block of a non-object dtype with at least two columns: one row gather of each block's
+    matrix instead of one gather per column (0.4 s of a 10000-column fingerprint), the bytes :func:`_column_cell_sample` reads for each of them. Other columns are not in the result."""
+    from ._fe_frame_ops import fe_numpy_blocks
+
+    blocks = fe_numpy_blocks(X) if isinstance(X, pd.DataFrame) else None
+    out: dict = {}
+    for locs, M in blocks or ():
+        if M.dtype == object or len(locs) < 2 or M.shape[0] <= int(positions[-1]):
+            continue
+        S = np.ascontiguousarray(M[positions].T)  # row q is column locs[q]'s sample, contiguous
+        for q, j in enumerate(locs.tolist()):
+            out[j] = S[q].tobytes()
+    return out
+
+
+def _hash_cell_sample(h: Any, name: str, sample: Any) -> None:
+    """Feed one column's name and cell sample to the hash ``h``: each part length-prefixed, so no two different (name, sample) sequences give the same stream; a sample
+    that is not bytes (the per-element path of an object column, or a never-matching token) goes in as its ``repr``."""
+    key = repr(name).encode()
+    data, tag = (sample, b"B") if isinstance(sample, bytes) else (repr(sample).encode(), b"R")
+    h.update(tag + len(key).to_bytes(8, "little") + key + len(data).to_bytes(8, "little"))
+    h.update(data)
+
+
+def _column_cell_sample(X: Any, c: Any, positions: "list | np.ndarray") -> Any:
     """Bit-exact bytes of column ``c`` at ``positions`` (``repr`` of a float papered over distinct-but-near values).
 
     A never-matching token when the column cannot be read: an empty sample let two frames that differ only in this column
@@ -257,10 +293,18 @@ def _column_cell_sample(X: Any, c: Any, positions: list) -> Any:
     defined on an object ndarray at all.
     """
     try:
-        col = X[c] if not hasattr(X, "schema") else X.get_column(c)
-        arr = col.to_numpy() if hasattr(col, "to_numpy") else np.asarray(col)
-        valid = [p for p in positions if p < len(arr)]
-        if not valid:
+        if isinstance(X, pd.DataFrame):
+            from ._fe_frame_ops import fe_column_values
+
+            arr = fe_column_values(X, c)  # ``X[c].to_numpy()`` without the Series built per column
+        else:
+            col = X[c] if not hasattr(X, "schema") else X.get_column(c)
+            arr = col.to_numpy() if hasattr(col, "to_numpy") else np.asarray(col)
+        n_arr = len(arr)
+        # one vectorised range test instead of a Python comparison per position (1024 per column)
+        pos = np.asarray(positions, dtype=np.intp)
+        valid = pos[pos < n_arr] if pos.size and int(pos.max()) >= n_arr else pos
+        if not valid.size:
             return ()
         if arr.dtype != object:
             return np.ascontiguousarray(arr[valid]).tobytes()
@@ -298,6 +342,14 @@ def _single_block_matrix(frame) -> "np.ndarray | None":
 def _column_values(frame, name, rows=None) -> np.ndarray:
     """One column of a pandas / polars frame as a numpy array, optionally only at positional ``rows``; categoricals come back as codes."""
     if isinstance(frame, pd.DataFrame):
+        from ._fe_frame_ops import fe_column_array
+
+        arr = fe_column_array(frame, name)  # the backing array: ``frame[name]`` built a Series per column
+        if type(arr) is np.ndarray:
+            return arr if rows is None else arr[rows]
+        if isinstance(arr, pd.Categorical):
+            codes = arr.codes
+            return np.asarray(codes if rows is None else codes[rows])
         col = frame[name]
         if rows is not None:
             col = col.iloc[rows]
@@ -315,7 +367,9 @@ def _column_values(frame, name, rows=None) -> np.ndarray:
 def _column_categories(frame, name):
     """The category labels of a categorical column (pandas / polars), else ``None``."""
     if isinstance(frame, pd.DataFrame):
-        dt = frame[name].dtype
+        from ._fe_frame_ops import fe_column_dtype
+
+        dt = fe_column_dtype(frame, name)
         return tuple(map(str, dt.categories)) if isinstance(dt, pd.CategoricalDtype) else None
     col = frame[name]
     if str(col.dtype).startswith(("Categorical", "Enum")):
@@ -325,10 +379,26 @@ def _column_categories(frame, name):
     return None
 
 
+def _dtype_names(dtypes) -> tuple:
+    """``tuple(str(d) for d in dtypes)``, each distinct dtype named once: ``str`` of a numpy dtype runs Python code (about 10 us), and the signatures and the full hash of a 10000-column
+    frame named 80000 dtypes a fit."""
+    names: dict = {}
+    out = []
+    for d in dtypes:
+        try:
+            s = names.get(d)
+            if s is None:
+                s = names[d] = str(d)
+        except TypeError:  # best-effort: an unhashable dtype object is named on its own
+            s = str(d)
+        out.append(s)
+    return tuple(out)
+
+
 def _named_frame_signature(arr, col_names) -> tuple:
     """Per-column strided sample of a pandas / polars frame: at most 1024 rows per column, no whole-frame conversion."""
     n_rows, n_cols = int(arr.shape[0]), int(arr.shape[1])
-    dtypes = tuple(str(d) for d in arr.dtypes)
+    dtypes = _dtype_names(arr.dtypes)
     if n_rows == 0 or n_cols == 0:
         return ((n_rows, n_cols), dtypes, b"", col_names)
     _n_samples = 1024
@@ -339,13 +409,44 @@ def _named_frame_signature(arr, col_names) -> tuple:
         # the column-major copy of the sampled rows is the concatenation of the per-column samples the loop below hashes one at a time: the same digest
         h.update(np.ascontiguousarray(block[rows].T).view(np.uint8).data)
         return ((n_rows, n_cols), dtypes, h.digest(), col_names)
-    for name in arr.columns:
-        vals = _column_values(arr, name, rows)
-        if vals.dtype == object:
-            h.update(repr(vals.tolist()).encode("utf-8"))
-        else:
-            h.update(np.ascontiguousarray(vals).view(np.uint8).data)
+    names = list(arr.columns)
+    for c0 in range(0, len(names), _SIGNATURE_CHUNK_COLUMNS):
+        chunk = names[c0 : c0 + _SIGNATURE_CHUNK_COLUMNS]
+        sampled = _matrix_column_samples(arr, chunk, rows)
+        for i, name in enumerate(chunk):
+            vals = sampled[i] if i in sampled else _column_values(arr, name, rows)
+            if vals.dtype == object:
+                h.update(repr(vals.tolist()).encode("utf-8"))
+            else:
+                h.update(np.ascontiguousarray(vals).view(np.uint8).data)
     return ((n_rows, n_cols), dtypes, h.digest(), col_names)
+
+
+#: Columns of a frame whose sampled rows are gathered together (a 1024 x 512 block of the widest numeric dtype is 4 MB).
+_SIGNATURE_CHUNK_COLUMNS = 512
+
+
+def _matrix_column_samples(frame, names: list, rows: np.ndarray) -> dict:
+    """``{position in names: column[rows]}`` for the columns of ``names`` that are views of a C-contiguous frame matrix (a frame built from a 2-D array), gathered a sampled row at a time across
+    neighbouring columns: one strided column at a time touched a cache line per sampled row (0.9 s for the 10000 columns of a 100000 x 10000 frame). The values and dtype are those of
+    ``_column_values(frame, name, rows)``; other columns are not in the result."""
+    if not isinstance(frame, pd.DataFrame):
+        return {}
+    from ._fast_host_ops import _column_in_matrix, rows_of_columns_at
+
+    by_dtype: dict = {}
+    for i, name in enumerate(names):
+        full = _column_values(frame, name)
+        if type(full) is np.ndarray and full.ndim == 1 and full.dtype.kind in "fiub" and _column_in_matrix(full) is not None:
+            by_dtype.setdefault(full.dtype, ([], []))
+            by_dtype[full.dtype][0].append(i)
+            by_dtype[full.dtype][1].append(full)
+    out: dict = {}
+    for dt, (positions, columns) in by_dtype.items():
+        block = rows_of_columns_at(columns, rows, dt)
+        for t, i in enumerate(positions):
+            out[i] = block[t]
+    return out
 
 
 def _content_array_signature(arr) -> tuple:
@@ -453,7 +554,7 @@ def _mrmr_y_corr(a: np.ndarray, b: np.ndarray):
     b = np.asarray(b, dtype=_crit_np_dtype())
     if a.shape[0] != b.shape[0] or a.shape[0] < 2:
         return None
-    if not np.isfinite(a).all() or not np.isfinite(b).all():
+    if not all_finite(a) or not all_finite(b):
         return None
     if a.std() == 0.0 or b.std() == 0.0:
         return None
@@ -543,7 +644,7 @@ def _mrmr_identity_cache_key(estimator, X, y, sample_weight=None) -> str:
     return key + "_p_" + hashlib.blake2b(repr(signature).encode("utf-8"), digest_size=8).hexdigest()
 
 
-def _full_x_content_hash(X, fresh: bool = False) -> str:
+def _full_x_content_hash(X, fresh: bool = False, signature: Any = None) -> str:
     """Full-content blake2b digest over X for collision-free cache keying.
 
     The cheap 1024-strided ``_content_array_signature`` is still used as a fast-path discriminator but two truly different X frames whose 1024 strided cells happen
@@ -562,11 +663,14 @@ def _full_x_content_hash(X, fresh: bool = False) -> str:
 
     ``fresh=True`` ignores the memo (and refreshes it): the FIRST call of a fit passes it, because the memo key holds only the id and a 1024-row sample, so an in-place edit of an unsampled cell between two fits
     of the same frame object would otherwise return the old digest and replay the old ``support_`` (AUD23-01). Only the second call of the same fit may trust the memo.
+
+    ``signature``: ``_content_array_signature(X)`` when the caller already computed it (the fit's cache key reads it too); the memo key then reuses it instead of sampling the frame again (0.56 s for a
+    100000 x 10000 frame of mixed dtypes).
     """
     sh = getattr(X, "shape", None)
     try:
         if _is_named_frame(X):
-            return _full_named_frame_hash(X, sh, fresh)
+            return _full_named_frame_hash(X, sh, fresh, signature)
         if hasattr(X, "to_numpy"):
             try:
                 arr = X.to_numpy()
@@ -613,12 +717,12 @@ def _full_x_content_hash(X, fresh: bool = False) -> str:
         return ""
 
 
-def _full_named_frame_hash(X, sh, fresh: bool = False) -> str:
+def _full_named_frame_hash(X, sh, fresh: bool = False, signature: Any = None) -> str:
     """``_full_x_content_hash`` for a pandas / polars frame: one blake2b updated column by column, behind the same single-slot memo."""
     columns = list(X.columns)
     # The memo key needs only the cheap strided signature, so a hit returns before any column is extracted and copied (the extraction was paid on every call,
     # hit or miss).
-    id_shape = (id(X), sh if sh is not None else (None,), _content_array_signature(X))
+    id_shape = (id(X), sh if sh is not None else (None,), _content_array_signature(X) if signature is None else signature)
     hit = None if fresh else _x_hash_memo_hit(X, id_shape)
     if hit is not None:
         return hit
@@ -632,27 +736,72 @@ def _full_named_frame_hash(X, sh, fresh: bool = False) -> str:
             return ""
         views.append((name, vals, _column_categories(X, name)))
     h = new_content_hasher()
-    # the columns are hashed in the frame's order, a chunk at a time: a run of float columns of one dtype and length is copied by the tiled transpose into a block (a strided column of a frame matrix
-    # costs a cache line an element, 7 ms for 500000 rows, and the copy of every column held together was 2 GB); the bytes hashed are the same
-    from ._fast_host_ops import rows_of_columns
-
-    step = 64
-    for c0 in range(0, len(views), step):
-        part = views[c0 : c0 + step]
-        first = part[0][1]
-        same = len(part) >= 16 and all(isinstance(v, np.ndarray) and v.ndim == 1 and v.dtype == first.dtype and v.shape == first.shape and v.dtype.kind == "f" for _n, v, _c in part)
-        block = rows_of_columns([v for _n, v, _c in part]) if same and not all(v.flags.c_contiguous for _n, v, _c in part) else None
-        for i, (name, vals, categories) in enumerate(part):
-            vals = block[i] if block is not None else np.ascontiguousarray(vals)
-            h.update(vals.data)
-            h.update(f"|{name}|{vals.dtype}|{vals.shape}".encode())
-            if categories is not None:
-                h.update(repr(categories).encode("utf-8"))
-    h.update(str(tuple(str(d) for d in X.dtypes)).encode())
+    # the columns are hashed in the frame's order, one column's bytes after another, so the digest does not depend on the layout (a frame over one row-major matrix and its copy with separate
+    # columns get the same key); a run of float columns of one dtype and length is copied by the tiled transpose into a block a chunk at a time (a strided column of a frame matrix costs a cache line
+    # an element, 7 ms for 500000 rows, and the copy of every column held together was 2 GB)
+    _hash_column_views(h, views)
+    h.update(str(_dtype_names(X.dtypes)).encode())
     h.update(",".join(str(c) for c in columns).encode())
     result = str(h.hexdigest())
     _x_hash_memo_store(X, id_shape, result)
     return result
+
+
+def _hash_column_views(h, views: list) -> None:
+    """Fold the ``(name, values, categories)`` columns into ``h`` one by one, a chunk of 64 at a time (a run of strided float columns copied by the tiled transpose).
+
+    Two chunk buffers take turns: a worker thread transposes the next chunk while this thread hashes the current one (xxh3 releases the GIL), and reusing the buffers spares the first-touch page
+    faults a fresh chunk paid. The bytes reach ``h`` in the same order as before, so the digest is unchanged.
+
+    Rejected: the two hash lanes of the degenerate audit's fused block scan per column, read in place on the edge pool (0.65 s against 0.29 s here for a 100000 x 3000 block,
+    0.20 s against 0.08 s for 1000 separate columns): the scalar 64-bit multiply rounds are slower than the transpose plus xxh3."""
+    step = 64
+    chunks = [views[c0 : c0 + step] for c0 in range(0, len(views), step)]
+    plan = [_strided_float_run(part) for part in chunks]
+    bufs: list = [None, None]
+
+    def _block(i: int) -> "np.ndarray | None":
+        """The chunk ``i`` as the rows of buffer ``i % 2``, or ``None`` when its columns are hashed as they are."""
+        if not plan[i]:
+            return None
+        from ._fast_host_ops import rows_of_columns
+
+        first = chunks[i][0][1]
+        b = bufs[i % 2]
+        if b is None or b.dtype != first.dtype or b.shape[1] != first.shape[0]:
+            b = bufs[i % 2] = np.empty((step, first.shape[0]), dtype=first.dtype)
+        return rows_of_columns([v for _n, v, _c in chunks[i]], out=b[: len(chunks[i])])
+
+    if sum(plan) < 2:
+        for i, part in enumerate(chunks):
+            _hash_chunk(h, part, _block(i))
+        return
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlframe-hash-transpose") as ex:
+        nxt = ex.submit(_block, 0)
+        for i, part in enumerate(chunks):
+            block = nxt.result()
+            if i + 1 < len(chunks):
+                nxt = ex.submit(_block, i + 1)  # fills the other buffer: ``block`` is not overwritten before it is hashed
+            _hash_chunk(h, part, block)
+
+
+def _strided_float_run(part: list) -> bool:
+    """Whether the chunk ``part`` of ``(name, values, categories)`` is a run of at least 16 float columns of one dtype and length, not all contiguous (worth one tiled transpose)."""
+    first = part[0][1]
+    same = len(part) >= 16 and all(isinstance(v, np.ndarray) and v.ndim == 1 and v.dtype == first.dtype and v.shape == first.shape and v.dtype.kind == "f" for _n, v, _c in part)
+    return same and not all(v.flags.c_contiguous for _n, v, _c in part)
+
+
+def _hash_chunk(h, part: list, block: "np.ndarray | None") -> None:
+    """Fold the columns of ``part`` into ``h``, column ``i`` read from ``block[i]`` when the chunk was transposed."""
+    for i, (name, vals, categories) in enumerate(part):
+        vals = block[i] if block is not None else np.ascontiguousarray(vals)
+        h.update(vals.data)
+        h.update(f"|{name}|{vals.dtype}|{vals.shape}".encode())
+        if categories is not None:
+            h.update(repr(categories).encode("utf-8"))
 
 
 def _full_y_content_hash(y) -> str:

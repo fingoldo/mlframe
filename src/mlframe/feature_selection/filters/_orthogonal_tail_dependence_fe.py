@@ -26,6 +26,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit, prange
 
 from ._fe_usability_signal import _crit_np_dtype
@@ -155,7 +156,7 @@ def tail_dependence_score(
     n = x.size
     if n < 2 or y.size != n:
         return 0.0
-    if not (np.isfinite(x).all() and np.isfinite(y).all()):
+    if not (all_finite(x) and all_finite(y)):
         return 0.0
 
     u = _rank_to_uniform(x)

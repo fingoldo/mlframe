@@ -48,7 +48,9 @@ import logging
 from typing import cast, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fast_host_ops import finite_columns as _finite_columns  # column finiteness without an X-sized boolean temporary
+from mlframe.feature_selection.filters._fast_host_ops import columns_as_rows
 from ._fe_usability_signal import _crit_np_dtype
 
 from mlframe.feature_selection.filters._relative_uplift import relative_uplift
@@ -229,7 +231,7 @@ def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copul
             from ._fe_usability_signal import _crit_np_dtype
             from ._ksg_cc_fast import ksg_mi_continuous_target_columns
 
-            finite_y = bool(np.isfinite(y_arr).all())
+            finite_y = all_finite(y_arr)
             complete = _finite_columns(Xmat) if finite_y else np.zeros(Xmat.shape[1], dtype=np.bool_)
             y64 = np.asarray(y_arr, dtype=np.float64)  # Intentional float64: the estimator widens the target to double either way
             return _complete_in_one_batch(
@@ -241,17 +243,14 @@ def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copul
         # One parallel kernel for all columns (a column is ranked once and both tails read from it) in place of two scipy rank passes per column; a non-finite value keeps the per-column scorer (0.0 for that column).
         from ._orthogonal_tail_dependence_fe import tail_dependence_columns
 
-        complete = _finite_columns(Xmat) if np.isfinite(y_arr).all() else np.zeros(Xmat.shape[1], dtype=np.bool_)
+        complete = _finite_columns(Xmat) if all_finite(y_arr) else np.zeros(Xmat.shape[1], dtype=np.bool_)
 
         def _tail_blocks(sub: np.ndarray) -> np.ndarray:
             """The kernel over transposed column blocks of ``_TAIL_BLOCK_COLS``: a column's score reads only that column and ``y``, and one transposed copy of the whole matrix (229 MB at
             30000 x 2000, in each scorer thread) ran out of host RAM."""
             return (
                 np.concatenate(
-                    [
-                        tail_dependence_columns(np.ascontiguousarray(sub[:, j0 : j0 + _TAIL_BLOCK_COLS].T), y_arr)
-                        for j0 in range(0, sub.shape[1], _TAIL_BLOCK_COLS)
-                    ]
+                    [tail_dependence_columns(columns_as_rows(sub, slice(j0, j0 + _TAIL_BLOCK_COLS)), y_arr) for j0 in range(0, sub.shape[1], _TAIL_BLOCK_COLS)]
                 )
                 if sub.shape[1]
                 # Intentional float64: scorer inputs in double, as the scorers compute

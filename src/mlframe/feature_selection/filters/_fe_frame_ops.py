@@ -11,7 +11,7 @@ stays in the source framework (polars ``hstack`` / pandas ``concat``), so a 100+
 """
 from __future__ import annotations
 
-from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+from mlframe.feature_selection.filters._fast_host_ops import gather_frame_columns_into, stack_columns
 
 import logging
 import threading
@@ -61,11 +61,20 @@ def _column_lookup_errors() -> tuple:
     return (LookupError, TypeError, ValueError, AttributeError, pd.errors.InvalidIndexError)
 
 
+def _frame_getitem() -> Any:
+    """``pandas.DataFrame.__getitem__`` (imported when first asked, so this module does not import pandas)."""
+    import pandas as pd
+
+    return pd.DataFrame.__getitem__
+
+
 def _pandas_column_array(X: Any, c: Any) -> Any:
     """Backing array of pandas column ``c`` (an ndarray or an extension array) without building a Series, or ``None`` when the column is absent, its name is duplicated or the frame
     has no direct accessor. ``X[c]`` constructs a Series on every call (30 us with pandas 3, 40 us with ``.to_numpy()``); the FE families read columns about 90000 times in a 100000 x 100 fit.
     """
     try:
+        if type(X).__getitem__ is not _frame_getitem():  # a frame class that reads its columns its own way is read through that override
+            return None
         i = X.columns.get_loc(c)
         if type(i) is not int:
             return None
@@ -90,9 +99,11 @@ def fe_stack_columns(columns: "list[np.ndarray]", dtype: Any, out: "np.ndarray |
     if k == 1:
         mat[:, 0] = columns[0]
         return mat
+    # columns that are views of one row-major frame matrix (a frame built from a 2-D array) go in one parallel gather per matrix: the tile loop below still read them a cache line per element
+    rest = gather_frame_columns_into(columns, mat)
     for r0 in range(0, n, _STACK_TILE_ROWS):
         r1 = min(n, r0 + _STACK_TILE_ROWS)
-        for j in range(k):
+        for j in rest:
             mat[r0:r1, j] = columns[j][r0:r1]
     return mat
 
@@ -123,6 +134,23 @@ def fe_std_below(a: np.ndarray, tol: float = 1e-12) -> bool:
     return bool(float(np.std(a)) < tol)
 
 
+def fe_numpy_blocks(X: Any) -> "list[tuple[np.ndarray, np.ndarray]] | None":
+    """``[(positions, M), ...]``: each numpy-backed block of the pandas frame ``X`` as the ``(n_rows, k)`` view ``M`` whose column ``q`` is the frame's column ``positions[q]`` (the array
+    :func:`fe_column_values` reads for it). Extension-array columns (categoricals, nullable, arrow) are in no block. ``None`` when ``X`` is not a pandas frame, reads its columns through
+    its own ``__getitem__``, or has no readable block manager. A frame of a few wide blocks is read a block at a time instead of one lookup per column (10000 of them in a 10000-column frame)."""
+    if not is_pandas(X) or type(X).__getitem__ is not _frame_getitem():
+        return None
+    try:
+        out = []
+        for b in X._mgr.blocks:
+            v = b.values
+            if type(v) is np.ndarray and v.ndim == 2:
+                out.append((np.asarray(b.mgr_locs.as_array, dtype=np.int64), v.T))
+        return out
+    except AttributeError:  # best-effort: a pandas without the block manager API; the caller then reads column by column, with the same bytes
+        return None
+
+
 def fe_column_values(X: Any, c: Any) -> np.ndarray:
     """``X[c].to_numpy()`` of a pandas frame: the column's values as a read-only view of the frame's block when it is numpy-backed."""
     arr = _pandas_column_array(X, c) if is_pandas(X) else None
@@ -131,6 +159,20 @@ def fe_column_values(X: Any, c: Any) -> np.ndarray:
         out.flags.writeable = False
         return out
     return np.asarray(X[c].to_numpy())
+
+
+def fe_column_dtype(X: Any, c: Any) -> Any:
+    """``X[c].dtype`` of a pandas frame read from the column's backing array: ``X[c]`` builds a Series and boxes its name through the column index (67 us per call with an arrow-string
+    index), and the stages that walk every column of a 10000-column frame read about 20000 dtypes each."""
+    arr = _pandas_column_array(X, c)
+    return X[c].dtype if arr is None else arr.dtype
+
+
+def fe_column_array(X: Any, c: Any) -> Any:
+    """The backing array of pandas column ``c`` (an ndarray, or an extension array such as a ``Categorical``), ``X[c].array``-like but without the Series; ``X[c]`` itself when the frame
+    has no direct accessor for it (a duplicated name, a non-pandas frame), so the caller's fallback reads the same object it read before."""
+    arr = _pandas_column_array(X, c) if is_pandas(X) else None
+    return X[c] if arr is None else arr
 
 
 def fe_column_is_numeric(X: Any, c: Any) -> bool:

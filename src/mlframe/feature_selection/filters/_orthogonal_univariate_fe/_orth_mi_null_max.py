@@ -16,6 +16,7 @@ import os
 from typing import Any, Callable
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 from numba import njit, prange
@@ -157,7 +158,7 @@ def _takes_cpu_rank_path(X: np.ndarray, nbins: int) -> bool:
     from . import _orth_mi_backends as be
     from .._fe_usability_signal import _crit_np_dtype
 
-    return _cpu_rank_path_applies(X, nbins) and be._mi_path_for(int(X.shape[0]), int(X.shape[1]), _crit_np_dtype(), False) == "resident" and bool(np.isfinite(X).all())
+    return _cpu_rank_path_applies(X, nbins) and be._mi_path_for(int(X.shape[0]), int(X.shape[1]), _crit_np_dtype(), False) == "resident" and all_finite(X)
 
 
 def _strict_null_max_batched(
@@ -234,7 +235,7 @@ def _null_max_streamed_path(X: np.ndarray, y: np.ndarray, permutations: "list[np
     upload and bin edges. ``None`` when that route does not apply or fails, so the caller runs the repeated per-permutation calls."""
     from . import _orth_mi_backends as be
 
-    if X.ndim != 2 or X.shape[1] == 0 or be._MI_BACKEND != "numba" or not bool(np.isfinite(X).all()):
+    if X.ndim != 2 or X.shape[1] == 0 or be._MI_BACKEND != "numba" or not all_finite(X):
         return None
     from .._fe_usability_signal import _crit_np_dtype
 

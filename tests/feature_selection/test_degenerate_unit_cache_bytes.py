@@ -4,7 +4,7 @@ scaled and sign-flipped copies at float32 (a 1e-9 tolerance under float32 roundi
 import numpy as np
 import pandas as pd
 
-from mlframe.feature_selection.filters import _mrmr_degenerate as M
+from mlframe.feature_selection.filters import _mrmr_degenerate_collinear as M
 
 
 def _frame(n=3000, seed=0):

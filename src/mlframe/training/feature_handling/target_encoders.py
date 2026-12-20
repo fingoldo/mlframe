@@ -45,6 +45,7 @@ from typing import (
 )
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 # _NULL_SENTINEL / _canonical_cat_token / _float_canonical_tokens / _objectwise_isnull / _temporal_to_epoch_ns_tokens aren't referenced in this file's own body --
@@ -268,7 +269,7 @@ class LeakageSafeEncoder:
             raise ValueError(f"sample_weight must be 1-D, got shape {arr.shape}")
         if arr.shape[0] != n:
             raise ValueError(f"sample_weight length {arr.shape[0]} != n_rows {n}")
-        if not np.all(np.isfinite(arr)) or (arr < 0).any():
+        if not all_finite(arr) or (arr < 0).any():
             raise ValueError("sample_weight must be finite and non-negative")
         if arr.sum() <= 0:
             raise ValueError("sample_weight sums to zero")

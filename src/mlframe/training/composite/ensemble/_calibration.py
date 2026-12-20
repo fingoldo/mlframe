@@ -24,6 +24,7 @@ import logging
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +85,7 @@ class OutputCalibrator:
             w = np.asarray(sample_weight, dtype=np.float64).reshape(-1)
             if w.shape[0] != p.shape[0]:
                 raise ValueError(f"OutputCalibrator: sample_weight length {w.shape[0]} != n {p.shape[0]}.")
-            if not np.all(np.isfinite(w)) or (w < 0).any():
+            if not all_finite(w) or (w < 0).any():
                 raise ValueError("OutputCalibrator: sample_weight must be finite and non-negative.")
             finite &= np.isfinite(w)
             w = w[finite]

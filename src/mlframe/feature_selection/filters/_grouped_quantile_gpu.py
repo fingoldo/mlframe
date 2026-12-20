@@ -21,6 +21,7 @@ import os
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._grouped_quantile_ranks import _sorted_linear_quantiles
 from ._numba_utils_shared import _member_pct_ranks_njit
@@ -249,7 +250,7 @@ def grouped_stats_block(xs: np.ndarray, codes: np.ndarray, n_groups: int) -> Opt
     """Percentile ranks within groups and group spreads of the finite float32 block ``xs`` ``(k, n)`` for the group codes ``codes`` ``(n,)``: ``{"pct": (k, n) float32, "sorted": (k, n) float32 (values in
     group-major sorted order), "seg": (G + 1,) offsets, "iqr": (k, G), "p90p10": (k, G)}`` from the backend the kernel-tuning cache picks. ``None`` for a block the forms do not take (not float32, a non-finite
     value, codes out of range): the caller keeps its per-group loop."""
-    if xs.ndim != 2 or xs.dtype != np.float32 or not xs.shape[0] or not np.isfinite(xs).all():
+    if xs.ndim != 2 or xs.dtype != np.float32 or not xs.shape[0] or not all_finite(xs):
         return None
     if codes.size != xs.shape[1] or int(codes.min()) < 0 or int(codes.max()) >= n_groups:
         return None

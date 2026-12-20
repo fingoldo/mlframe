@@ -20,6 +20,7 @@ from collections import OrderedDict
 from typing import Any, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.utils.array_shape import length_of
 
 from ._fe_gain_stats import plugin_mi_of_codes, quantile_codes
@@ -211,7 +212,7 @@ def main_effect_z_device(cols: Sequence[np.ndarray], bins: int, t: np.ndarray, e
         dtypes = {np.asarray(c).dtype for c in cols}
         work = np.float32 if dtypes == {np.dtype(np.float32)} else np.float64  # Intentional float64: any other mix is binned in double, as numpy would compare it
         x = np.ascontiguousarray(np.stack([np.asarray(c, dtype=work) for c in cols]))
-        if not np.isfinite(x).all():
+        if not all_finite(x):
             return None
         t_dev = cp.asarray(np.asarray(t, dtype=np.float64))  # Intentional float64: target labels kept exact
         ev, od = cp.asarray(even_idx), cp.asarray(odd_idx)
@@ -267,7 +268,7 @@ def plugin_mi_columns_device(cols: Sequence[np.ndarray], bins: int, y_codes: np.
         dtypes = {np.asarray(c).dtype for c in cols}
         work = np.float32 if dtypes == {np.dtype(np.float32)} else np.float64  # Intentional float64: any other mix is binned in double, as numpy would compare it
         x = np.ascontiguousarray(np.stack([np.asarray(c, dtype=work) for c in cols]))
-        if not np.isfinite(x).all():
+        if not all_finite(x):
             return None
         y_dev = cp.asarray(np.asarray(y_codes, dtype=np.int64))
         out = np.empty(k, dtype=np.float64)  # Intentional float64: the statistic ranks columns

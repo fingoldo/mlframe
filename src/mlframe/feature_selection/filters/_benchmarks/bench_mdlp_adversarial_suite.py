@@ -27,6 +27,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 from mlframe.feature_selection.filters._analytic_mi_null import analytic_null_min_n
@@ -276,7 +277,7 @@ def run_extreme_outlier_boundary_stress(n_seeds: int = 40) -> "list[OutlierCell]
                     print(f"CRASH at n={n} outlier_frac={outlier_frac} seed={seed}: {type(e).__name__}: {e}")
                     continue
                 inner = edges[1:-1]
-                if inner.size and not np.all(np.isfinite(inner)):
+                if inner.size and not all_finite(inner):
                     n_nonfinite += 1
                 if edges.size > 2:
                     n_accept += 1

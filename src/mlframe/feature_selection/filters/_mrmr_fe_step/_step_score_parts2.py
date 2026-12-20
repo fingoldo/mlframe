@@ -6,6 +6,7 @@ import logging
 from functools import partial
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters.discretization.shared import code_alloc_dtype
 from mlframe.feature_selection.filters.discretization.shared import append_code_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -441,7 +442,7 @@ def _escalation_admitted_pool(self, st, prospective_additions, _esc_y_dense) -> 
             # score its marginal MI from the RESIDENT codes so the candidate float + codes never re-cross H2D. Host fallback per-column on any cupy fault.
             # Selection-equivalent (same device partition).
             _cb = None
-            if st._gate_resident and np.isfinite(_cv).all():
+            if st._gate_resident and all_finite(_cv):
                 try:
                     from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _quantile_bin_gpu_resident as _qbr_esc
                     _cb = _qbr_esc(_cv, int(self.quantization_nbins))

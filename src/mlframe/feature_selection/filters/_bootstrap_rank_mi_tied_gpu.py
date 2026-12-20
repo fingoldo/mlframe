@@ -36,6 +36,7 @@ from ._bootstrap_rank_mi_gpu import _SWEEP_ROWS
 from typing import Any
 from mlframe.utils.log_throttle import log_throttle
 from ._oom_retry import oom_resilient, reraise_oom
+from ._fast_host_ops import take_columns
 
 logger = logging.getLogger(__name__)
 
@@ -370,7 +371,7 @@ def _block_ranks(cp: Any, source: "np.ndarray | None", bits: np.ndarray, c0: int
         if dev is not None:
             rk, n_levels, ok = device_dense_ranks(cp, dev)
             return rk, n_levels, ok, True
-    rk_host, n_levels, ok = rank_fn(np.ascontiguousarray(bits[:, c0:c1]))
+    rk_host, n_levels, ok = rank_fn(take_columns(bits, slice(c0, c1)))
     return rk_host, np.asarray(n_levels), np.asarray(ok), False
 
 

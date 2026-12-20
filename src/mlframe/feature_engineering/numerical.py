@@ -27,6 +27,7 @@ from typing import Any, Optional, Sequence, cast
 
 import numba
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 import psutil
 from joblib import delayed
@@ -279,7 +280,7 @@ def compute_simple_stats_numba(arr: np.ndarray, compensated: bool = False) -> tu
     if compensated:
         return cast(tuple, _compute_simple_stats_compensated(arr))
     # Pre-flight finiteness check: O(N) vectorised in C, ~2us per 100k. Cheap insurance against the LLVM `nnan`/`ninf` assumptions in the fast kernel.
-    if not np.isfinite(arr).all():
+    if not all_finite(arr):
         return cast(tuple, _compute_simple_stats_compensated(arr))
     return cast(tuple, _compute_simple_stats_fast(arr))
 

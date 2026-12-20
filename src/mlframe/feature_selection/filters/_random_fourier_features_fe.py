@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Callable, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import pandas as pd
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
@@ -129,7 +130,7 @@ def random_fourier_features(
     n, p = X.shape
     if n < 1 or p < 1 or m < 1:
         return np.empty((n, 0), dtype=_crit_np_dtype())
-    if not np.isfinite(X).all():
+    if not all_finite(X):
         return np.empty((n, 0), dtype=_crit_np_dtype())
 
     bw = float(bandwidth) if bandwidth is not None else _median_pairwise_distance(X, random_state=random_state)
@@ -157,7 +158,7 @@ def generate_random_fourier_features_block(
     n, p = X_cols.shape
     if n < 1 or p < 1 or m < 1:
         return pd.DataFrame(index=X.index), {}
-    if not np.isfinite(X_cols).all():
+    if not all_finite(X_cols):
         log_throttle(logger, "_random_fourier_features_fe.generate_block_nonfinite", logging.WARNING, "random Fourier block over %d column(s) skipped: the sources hold NaN/inf", p)
         return pd.DataFrame(index=X.index), {}
 

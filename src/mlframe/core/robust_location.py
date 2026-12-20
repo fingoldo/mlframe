@@ -23,6 +23,7 @@ import logging
 
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit, prange
 from mlframe.utils.env_flags import env_int
 
@@ -137,7 +138,7 @@ def _robust_mean_irls_parallel(x: np.ndarray, wcode: int, param: float, scale: f
 
 def _require_finite(x: np.ndarray, name: str) -> None:
     """Refuse NaN/inf: a NaN sorts to the end (biasing trimmed means) and propagates through the IRLS iterations (22-F44)."""
-    if not np.all(np.isfinite(x)):
+    if not all_finite(x):
         raise ValueError(f"{name}: input contains {int(np.count_nonzero(~np.isfinite(x)))} non-finite value(s); drop or impute them first.")
 
 

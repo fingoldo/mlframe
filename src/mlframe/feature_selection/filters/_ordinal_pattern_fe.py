@@ -176,6 +176,11 @@ def engineered_name_ordinal_pattern(cols: Sequence[str]) -> str:
 _SMALL_ID_LIMIT = 100_000
 
 
+#: Lookup key of the rows without a pattern (a tie or a non-finite value among the K columns): one category of its own, as the canonical target encoding keeps NaN as the ``"__nan__"``
+#: category, so the encoded column is finite. The pattern ids are ``0 .. K! - 1``, so the key collides with none.
+NO_PATTERN_KEY = -1
+
+
 def _small_int_ids(ids: np.ndarray) -> "tuple[np.ndarray, int] | None":
     """``(ids as int64, max + 1)`` when every id is a non-negative integer below ``_SMALL_ID_LIMIT`` (the pattern ids), else ``None``."""
     if ids.size == 0:
@@ -211,13 +216,17 @@ def _fit_perm_id_te_lookup(perm_id: np.ndarray, y: np.ndarray, *, smoothing: flo
         sums = np.bincount(inverse, weights=y_arr[finite], minlength=uniq.size)
     for pid, cnt, total in zip(uniq, counts, sums):
         lookup[int(pid)] = _smooth(float(total / cnt), float(cnt), global_mean, smoothing)
+    n_none = int(finite.size - np.count_nonzero(finite))
+    if n_none:
+        lookup[NO_PATTERN_KEY] = _smooth(float(np.sum(y_arr[~finite], dtype=np.float64) / n_none), float(n_none), global_mean, smoothing)  # Intentional float64: the group sum of the shrinkage formula
     return lookup, global_mean
 
 
 def _lookup_perm_ids(perm_ids: np.ndarray, lookup: dict, default: float) -> np.ndarray:
-    """``lookup[int(p)]`` (``default`` for an unseen pattern, NaN for a non-finite id) for every id, resolving each DISTINCT id once instead of every row through Python."""
-    out = np.full(perm_ids.shape[0], np.nan, dtype=_crit_np_dtype())
+    """``lookup[int(p)]`` (``default`` for an unseen pattern) for every id, resolving each DISTINCT id once instead of every row through Python; a row without a pattern (NaN id) takes the
+    ``NO_PATTERN_KEY`` entry, ``default`` when the fit saw no such row."""
     finite = np.isfinite(perm_ids)
+    out = np.full(perm_ids.shape[0], lookup.get(NO_PATTERN_KEY, default), dtype=_crit_np_dtype())
     if finite.any():
         small = _small_int_ids(perm_ids[finite])
         if small is not None:

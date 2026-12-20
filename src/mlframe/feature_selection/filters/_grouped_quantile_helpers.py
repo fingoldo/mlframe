@@ -5,12 +5,13 @@ from __future__ import annotations
 from typing import Any, Callable
 
 import numpy as np
+from mlframe._finite import all_finite
 
 
 def _pct_rank_scrubbed(pct: np.ndarray) -> np.ndarray:
     """A within-group percentile-rank column with NaN -> 0.5, +inf -> 1 and -inf -> 0. An all-finite column (the usual case) is returned as it is after one test pass:
     ``nan_to_num`` took 5.6 ms a column at 100000 rows whether or not anything needed replacing."""
-    return pct if bool(np.isfinite(pct).all()) else np.nan_to_num(pct, nan=0.5, posinf=1.0, neginf=0.0)
+    return pct if all_finite(pct) else np.nan_to_num(pct, nan=0.5, posinf=1.0, neginf=0.0)
 
 
 def _bin_columns_pooled(bin_one: "Callable[[str], Any]", cols: list) -> list:

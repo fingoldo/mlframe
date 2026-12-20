@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.feature_selection.filters._safe_scale import guarded_scale
 from numba import njit, prange
@@ -278,7 +279,7 @@ def warm_start_als_seed(B_a: np.ndarray, B_b: np.ndarray, y: np.ndarray,
             f_norm = f / float(guarded_scale(np.std(f), np.abs(f).max()))
             cb = _als_solve(B_b * f_norm[:, None], yc)
             g = B_b @ cb
-        if ca is None or not (np.all(np.isfinite(ca)) and np.all(np.isfinite(cb))):
+        if ca is None or not (all_finite(ca) and all_finite(cb)):
             return None, None
         return np.ascontiguousarray(ca, dtype=_crit_np_dtype()), np.ascontiguousarray(cb, dtype=_crit_np_dtype())
     except (np.linalg.LinAlgError, ValueError) as _exc:
@@ -356,7 +357,7 @@ def fit_operand_prewarp(
     except (np.linalg.LinAlgError, ValueError) as _exc:
         logger.warning("fit_operand_prewarp fell back to its default after %s", type(_exc).__name__)
         return None
-    if coef is None or not np.all(np.isfinite(coef)):
+    if coef is None or not all_finite(coef):
         return None
     spec = {
         "basis": str(basis),

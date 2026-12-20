@@ -274,11 +274,38 @@ def _device_column_blocks(arr: np.ndarray, columns: np.ndarray) -> "list[np.ndar
     return [columns[i : i + width] for i in range(0, int(columns.size), width)]
 
 
+#: Columns below which a block the card has no room for goes to the host for that fold instead of being cut again.
+_MIN_SPLIT_COLUMNS = 8
+
+
+def _block_fold_mi(block: np.ndarray, spec: tuple, nbins: int) -> np.ndarray:
+    """``(columns,)`` OOF MI of every column of ``block`` for one fold: on the device, the block cut in halves while the card has no room for it, and on the host binner for a piece of at most
+    ``_MIN_SPLIT_COLUMNS`` columns without room or a fold the device fails. Columns are scored independently, so the pieces give each column the value it has alone.
+
+    A fold the card had no room for (321 MiB free, 328 MiB asked at 100000 x 10000) used to throw away every device fold already scored and send the whole matrix, every fold, to the host pool:
+    6.8 s with the card idle. The probe is a sizing question, so a refusal starts no shared cooldown that would send the other stages' dispatches to the host."""
+    from ._fe_gpu_vram import fe_gpu_has_vram_cushion
+    from ._kfold_oof_mi_gpu import fold_mi_device
+
+    train_idx, test_idx, y_test_bin, y_entropy = spec
+    k = int(block.shape[1])
+    fold_bytes = int(block.itemsize) * k * (len(train_idx) + len(test_idx))
+    if k > _MIN_SPLIT_COLUMNS and not fe_gpu_has_vram_cushion(2 * fold_bytes, sizing=True):
+        h = k // 2
+        return np.concatenate([_block_fold_mi(select_columns(block, np.arange(h)), spec, nbins), _block_fold_mi(select_columns(block, np.arange(h, k)), spec, nbins)])
+    dev = fold_mi_device(block, train_idx, test_idx, y_test_bin, nbins)
+    if dev is not None:
+        return dev
+    bins = _fold_test_bins(block, train_idx, test_idx, k, nbins)
+    # Intentional float64: score statistic output contract
+    return np.asarray([_mi_from_binned_xy(bins[:, j], y_test_bin, clip_zero=False, y_entropy=y_entropy) for j in range(k)], dtype=np.float64)
+
+
 def _matrix_fold_mi(arr: np.ndarray, finite_cols: np.ndarray, specs: list, nbins: int) -> "np.ndarray | None":
     """``(folds, columns)`` OOF MI of ``arr``: the all-finite columns on the device, a block of columns at a time with every fold run on the block while it is held (the matrix goes up once, not once per fold, whatever
-    its size against the pool), the columns holding a NaN / inf on the host NaN-aware binner of ``_kfold_one_fold``; ``None`` when the device fails. Columns are scored independently of each other, so the routes and
-    the blocks give each column the value it has alone."""
-    from ._kfold_oof_mi_gpu import fold_mi_device, held_on_device
+    its size against the pool), the columns holding a NaN / inf on the host NaN-aware binner of ``_kfold_one_fold``; a block or fold the device declines is cut or scored on the host by
+    :func:`_block_fold_mi`. Columns are scored independently of each other, so the routes and the blocks give each column the value it has alone."""
+    from ._kfold_oof_mi_gpu import held_on_device
 
     out = np.zeros((len(specs), arr.shape[1]), dtype=np.float64)  # Intentional float64: score statistic output contract
     finite = np.flatnonzero(finite_cols)
@@ -288,10 +315,7 @@ def _matrix_fold_mi(arr: np.ndarray, finite_cols: np.ndarray, specs: list, nbins
             for i, spec in enumerate(specs):
                 if spec is None:
                     continue
-                dev = fold_mi_device(block, spec[0], spec[1], spec[2], nbins)
-                if dev is None:
-                    return None
-                out[i, cols] = dev
+                out[i, cols] = _block_fold_mi(block, spec, nbins)
     odd = np.flatnonzero(~finite_cols)
     if odd.size:
         for i, spec in enumerate(specs):

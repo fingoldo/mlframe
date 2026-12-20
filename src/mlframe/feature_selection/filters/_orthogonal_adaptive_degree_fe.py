@@ -34,6 +34,7 @@ from typing import Any, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_frame_ops import fe_frame_from_columns
 import pandas as pd
 
@@ -184,7 +185,7 @@ def _iter_degree_cells(
                 )
                 continue
             # Reject constant / non-finite candidates outright - they carry zero MI and pollute downstream argmax tie-breaks.
-            if not np.isfinite(vals).all():
+            if not all_finite(vals):
                 continue
             if float(np.std(vals)) <= 1e-12:
                 continue

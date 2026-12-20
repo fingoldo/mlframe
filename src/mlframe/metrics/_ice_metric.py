@@ -14,6 +14,7 @@ import logging
 from typing import Any, Callable, Optional, Sequence, Tuple, Union, cast
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from .calibration import ICE_UNCOMPUTABLE
 import pandas as pd
@@ -69,7 +70,7 @@ def _nonuniform_weights(sample_weight) -> Optional[np.ndarray]:
     w = np.ascontiguousarray(np.asarray(sample_weight, dtype=np.float64).reshape(-1))
     if w.size == 0 or np.all(w == w[0]):
         return None
-    if not np.all(np.isfinite(w)) or np.any(w < 0):
+    if not all_finite(w) or np.any(w < 0):
         raise ValueError("sample_weight must be finite and non-negative")
     return w
 

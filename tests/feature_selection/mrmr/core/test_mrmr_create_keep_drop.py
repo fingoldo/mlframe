@@ -443,6 +443,9 @@ _reg(
     keep=[_sig({"a", "b"}), _sig({"b", "d"}, exclude={"a"})],
     drop={"a", "d", "e"},
     family="nested-composite",
+    # the additive-fusion policy can also fold the (b, d) term into a compound with an a term (``add(add(sqr(a),e),esc_poly_chebyshev_mul(b,d))``), which the
+    # a-excluding keep cannot credit: a missing keep is then the held-out question, the selected output against the formula's own terms on a fresh draw
+    heldout_terms=lambda d: np.column_stack([d.a**2 / d.b, np.log(d.b) * np.sin(d.d), d.e]),
 )
 
 

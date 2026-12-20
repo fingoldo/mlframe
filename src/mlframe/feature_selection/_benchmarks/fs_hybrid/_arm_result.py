@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 
 # Python 3.9 floor: ``typing.Literal`` exists since 3.8, kept explicit for clarity.
 from typing import Literal
@@ -90,7 +91,7 @@ class ArmResult:
             score = np.asarray(self.score)
             if score.ndim != 1 or score.shape[0] != support.shape[0]:
                 raise ValueError(f"ArmResult.score must be 1-D of length {support.shape[0]}; got shape {score.shape}.")
-            if not np.all(np.isfinite(score)):
+            if not all_finite(score):
                 raise ValueError(f"ArmResult.score declared {self.score_kind!r} contains non-finite values ({int((~np.isfinite(score)).sum())} of {score.size}).")
         elif self.score is not None:
             raise ValueError(

@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 import mlframe.feature_selection.filters.supervised_binning as sb
 
 
 def test_memo_returns_fresh_labels_and_tracks_content():
-    """Repeat calls equal the uncached encoding; an in-place shuffle of the same array gives the shuffled labels; mutating a returned array does not reach the memo."""
+    """Repeat calls equal the uncached encoding; an in-place shuffle of the same array gives the shuffled labels; a returned array is read-only, so a caller cannot change the memo."""
     rng = np.random.default_rng(0)
     y = rng.standard_normal(5000)
     args = (64, False, 16, 8)
     first = sb._encode_mdlp_target(y, *args)
     want = sb._encode_mdlp_target_uncached(y, *args)
     assert np.array_equal(first[0], want[0]) and first[1] == want[1]
-    first[0][:] = -1  # a caller changing its copy
+    with pytest.raises(ValueError):
+        first[0][:] = -1  # the memo's own labels: a write raises instead of reaching the next caller
+    assert sb._encode_mdlp_target(y, *args)[0] is first[0]  # served without a copy
     again = sb._encode_mdlp_target(y, *args)
     assert np.array_equal(again[0], want[0])
     rng.shuffle(y)  # same object, new content

@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     )
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from pydantic import BaseModel
 
@@ -136,7 +137,7 @@ def tune_decision_threshold(
     """
     y = np.asarray(y_true).ravel()
     p = np.asarray(pos_proba, dtype=np.float64).ravel()
-    if y.shape[0] == 0 or y.shape[0] != p.shape[0] or not np.all(np.isfinite(p)):
+    if y.shape[0] == 0 or y.shape[0] != p.shape[0] or not all_finite(p):
         return float(default)
     classes = np.unique(y)
     if classes.shape[0] < 2:

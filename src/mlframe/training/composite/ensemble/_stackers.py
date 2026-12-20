@@ -37,6 +37,7 @@ import logging
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.utils.array_shape import shape_of
 
 logger = logging.getLogger(__name__)
@@ -92,7 +93,7 @@ def _validate_sample_weight(
     sw = np.asarray(sample_weight, dtype=np.float64).reshape(-1)
     if sw.shape[0] != n_rows:
         raise ValueError(f"meta-stacker: sample_weight length {sw.shape[0]} != OOF matrix rows {n_rows}.")
-    if not np.all(np.isfinite(sw)) or (sw < 0).any():
+    if not all_finite(sw) or (sw < 0).any():
         raise ValueError(
             f"meta-stacker: sample_weight must be finite and non-negative; got "
             f"{int((~np.isfinite(sw)).sum())} non-finite and {int((sw < 0).sum())} negative entries (min={float(np.nanmin(sw))})."

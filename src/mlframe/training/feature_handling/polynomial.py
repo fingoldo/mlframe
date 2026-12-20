@@ -18,6 +18,7 @@ import logging
 from typing import Any, List, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 
@@ -81,7 +82,7 @@ class PolynomialFeatureExpander:
         until ``projected <= cap``; if the unary case (degree=1) still exceeds the cap, the whole step is skipped and ``transform`` returns input untouched. Each tuning
         step is WARN-logged. Never raises on cap exceedance."""
         X_np = np.asarray(X, dtype=np.float32)
-        if not np.isfinite(X_np).all():
+        if not all_finite(X_np):
             # sklearn's PolynomialFeatures rejects NaN/inf with an opaque message; refuse here with the fix (39-F37).
             raise ValueError(f"PolynomialFeatureExpander: X has {int((~np.isfinite(X_np)).sum())} non-finite values; impute NaN/inf before polynomial expansion")
         if X_np.ndim != 2:
@@ -185,7 +186,7 @@ class PolynomialFeatureExpander:
         X_np = np.asarray(X, dtype=np.float32)
         if self._skipped:
             return X_np
-        if not np.isfinite(X_np).all():
+        if not all_finite(X_np):
             raise ValueError(f"PolynomialFeatureExpander: X has {int((~np.isfinite(X_np)).sum())} non-finite values; impute NaN/inf before polynomial expansion")
         assert self._impl is not None, "PolynomialFeatureExpander: _impl must be fitted before transform"
         return np.asarray(self._impl.transform(X_np).astype(np.float32, copy=False))

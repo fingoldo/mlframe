@@ -37,6 +37,7 @@ from typing import Optional
 from numpy.typing import ArrayLike
 
 import numpy as np
+from mlframe._finite import all_finite
 
 try:
     import numba
@@ -98,7 +99,7 @@ def _validate_inputs(oof_preds: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, 
         raise ValueError(f"pseudo_bma_weights: y length {yv.shape[0]} != oof_preds rows {n}.")
     if K == 0:
         raise ValueError("pseudo_bma_weights: oof_preds has zero components (K=0).")
-    if not np.isfinite(P).all() or not np.isfinite(yv).all():
+    if not all_finite(P) or not all_finite(yv):
         raise ValueError("pseudo_bma_weights: oof_preds / y must be finite (no NaN / inf).")
     return P, yv
 
@@ -183,7 +184,7 @@ def pseudo_bma_weights(
         w = np.asarray(sample_weight, dtype=np.float64).reshape(-1)
         if w.shape[0] != n:
             raise ValueError(f"pseudo_bma_weights: sample_weight length {w.shape[0]} != n {n}.")
-        if not np.isfinite(w).all() or (w < 0).any():
+        if not all_finite(w) or (w < 0).any():
             raise ValueError("pseudo_bma_weights: sample_weight must be finite and non-negative.")
         if w.sum() <= 0:
             raise ValueError("pseudo_bma_weights: sample_weight sums to zero.")

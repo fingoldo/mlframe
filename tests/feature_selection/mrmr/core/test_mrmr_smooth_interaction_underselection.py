@@ -85,11 +85,14 @@ def test_smooth_interaction_fallback_not_suppressed_by_dropped_composite():
     # the under-selection collapse still fails (per the project rule: re-frame outdated tests to the better behaviour, do not revert the win).
     # (1) The interaction operands a AND b must BOTH be captured -- as raw survivors OR referenced inside a
     #     surviving engineered feature (not collapsed to a single operand as in the pre-fix bug).
-    import re as _re
+    from mlframe.feature_selection.filters._confirm_predictor_engineered import _PARENT_TOKEN_SPLIT
+    from mlframe.feature_selection.filters._mrmr_fit_impl._finalise import raw_operands_of_token
+
+    _raw = set(map(str, df.columns))
 
     def _tokens(_nm):
-        """Input columns named in ``_nm``; ``__`` separates the operands of a pair column (``(a__ratio_log__b)`` names ``a`` and ``b``)."""
-        return set(_re.findall(r"[A-Za-z_]\w*", _nm.replace("__", " "))) & set(df.columns)
+        """The raw columns a selected name is built from. A pair column ``(a__mul__b)`` names both operands; a word regex read it as one unknown token."""
+        return {r for _t in _PARENT_TOKEN_SPLIT.split(str(_nm)) for r in raw_operands_of_token(_t, _raw)}
 
     captured = set().union(*(_tokens(nm) for nm in support)) if support else set()
     assert {"a", "b"} <= captured, (

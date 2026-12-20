@@ -22,6 +22,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Dict, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from pyutilz.system import tqdmu_lazy_start
 from sklearn.base import clone
@@ -174,7 +175,7 @@ def _safe_predict_recurrent(
                 len(sequences) if sequences is not None else None,
             )
             return None
-        if not np.all(np.isfinite(preds)):
+        if not all_finite(preds):
             _n_nan = int(np.sum(~np.isfinite(preds)))
             logger.warning(
                 "Recurrent predict returned %d non-finite values out of %d for split=%s; "

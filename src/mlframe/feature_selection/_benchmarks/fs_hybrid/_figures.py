@@ -23,6 +23,7 @@ import os
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.reporting.spec import BarPanelSpec, FigureSpec, LinePanelSpec
 
@@ -200,7 +201,7 @@ def rope_curve_figure(
     for arm in chosen:
         curve = rope_curve(scenario_effects(rows, arm=arm), radii=radii)
         masses = [mass for _, mass in curve]
-        if not np.all(np.isfinite(masses)):
+        if not all_finite(masses):
             logger.info("arm %s has too few scenarios for a pooled posterior; omitted from the ROPE curve", arm)
             continue
         xs.append(np.asarray([radius for radius, _ in curve], dtype=np.float64))

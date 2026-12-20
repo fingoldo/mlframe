@@ -22,6 +22,7 @@ import logging
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import get_num_threads
 
 from mlframe.utils.env_flags import env_reader, switch_on_unless_false
@@ -170,7 +171,7 @@ def raws_orphaned_by_drop(X: Any, labels: list, dropped: "list[int]", columns: "
             continue
         # Intentional float64: held-out error statistics of the parsimony pass
         raw = np.asarray(X[name].to_numpy(), dtype=np.float64)
-        if not np.isfinite(raw).all():
+        if not all_finite(raw):
             continue
         t_stat, share = linear_oos_gain(kept, raw, y)
         logger.debug("credit parsimony: raw %r, whose carriers were all dropped, has t = %.2f and %.5f of the variance beside the kept columns (limits %.2f, %.5f)", name, t_stat, share, z, floor)
@@ -191,6 +192,9 @@ def _parsimony_design(self: Any, X: Any, selected_vars: list, cols: Any) -> "tup
     soft = set(getattr(self, "_unary_credit_soft_", None) or ())  # single forms credited only through a product
     # a raw column is a candidate for removal when some engineered column is a function of it alone (a credited form, or the same form an MI-greedy family emitted under its own name): the two legs decide
     credited_sources = {r.src_names[0] for r in recipes if len(r.src_names) == 1}
+    # a raw the residual rescue admitted was judged against the design of that pass; once columns it was measured beside are gone it must hold its place on its own (a noise
+    # column admitted beside the cell table ``oofcell(a,zn)`` stayed after the table was dropped here)
+    rescued_raws = set(getattr(self, "_residual_rescue_raws_", None) or ())
     # a raw column the credit gave a form this fit stays a candidate after a later stage pruned that form (rankgauss(c1) went in the residual rescue, the raw c1, a
     # 0.8-correlated copy of a signal column, then sat protected in the output)
     credited_sources |= {str(k) for k in (getattr(self, "_unary_credit_form_objs_", None) or {})}
@@ -206,7 +210,7 @@ def _parsimony_design(self: Any, X: Any, selected_vars: list, cols: Any) -> "tup
     drop_raw = bool(getattr(self, "fe_drop_redundant_raw_operands", True))  # the toggle of the other drop sweeps of the tail: off keeps every raw column, only engineered ones are candidates
     for nm in raw_names:
         if nm in X.columns and pd.api.types.is_numeric_dtype(X[nm].dtype):
-            if drop_raw and nm in credited_sources:
+            if drop_raw and (nm in credited_sources or nm in rescued_raws):
                 removable.append(len(columns))
             # Intentional float64: held-out error statistics of the parsimony pass
             columns.append(np.asarray(X[nm].to_numpy(), dtype=np.float64))
@@ -218,7 +222,7 @@ def _parsimony_design(self: Any, X: Any, selected_vars: list, cols: Any) -> "tup
         except Exception as exc:  # an unreplayable column stays, untouched
             log_throttle(logger, "credit_parsimony.replay", logging.WARNING, "credit parsimony: %r not replayed (%r); kept", getattr(recipe, "name", "?"), exc)
             continue
-        if values.shape[0] != len(X) or not np.isfinite(values).all():
+        if values.shape[0] != len(X) or not all_finite(values):
             continue
         if recipe.kind != "unary_credit" or str(recipe.name) in soft or credited_per_source.get(recipe.src_names[0], 0) > 1:
             removable.append(len(columns))

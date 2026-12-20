@@ -434,7 +434,10 @@ class HybridSelector:
                 logger.warning("restrict_artifacts() failed: %s", e)
                 precomputed = None
         p = len(relevant)
-        s = ShapProxiedFS(classification=True, n_splits=3, top_n=20, min_features=min(8, p),
+        # no subset-size floor (ShapProxiedFS's own min_features=1): a floor of 8 made the member keep 8 columns whenever 8 survived the prescreen, and under vote=1 its picks alone
+        # selected them (3 to 4 noise columns of a 5-column high-VIF cluster on 600 rows). Floor 1 against 8, 3 seeds: synth and hard_synth AUC equal or up (+0.0017 at most), 0 to 3
+        # columns fewer, the fit 35 to 85 percent faster.
+        s = ShapProxiedFS(classification=True, n_splits=3, top_n=20,
                           prefilter_top=min(40, p), prefilter_n_estimators=60, oof_shap_n_estimators=60,
                           revalidation_n_estimators=60, n_revalidation_models=2, trust_guard=True,
                           trust_guard_n_estimators=20, cluster_features="auto", within_cluster_refine=True,

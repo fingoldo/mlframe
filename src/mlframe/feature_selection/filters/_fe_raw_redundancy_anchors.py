@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from typing import Any, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_usability_signal import _crit_np_dtype
 
 from mlframe.utils.log_throttle import log_throttle
@@ -174,7 +175,7 @@ def _build_raw_redundancy_step1_def_dev_cont(_gate_resident):
             return None
         try:
             _v = np.asarray(_vals, dtype=_crit_np_dtype())
-            if not np.isfinite(_v).all():
+            if not all_finite(_v):
                 return None
             from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _quantile_bin_gpu_resident
             return _quantile_bin_gpu_resident(_v, int(_eng_card_local))

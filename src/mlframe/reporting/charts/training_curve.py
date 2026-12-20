@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.metrics.calibration import ICE_UNCOMPUTABLE
 from mlframe.reporting.charts._layout import figsize_for_grid, pack_panels
@@ -146,7 +147,7 @@ def _metric_panel(
             _pos = _sampled_positions(s.shape[0], n_iter, metric_period)
             # Interpolate only when the samples reach the final iteration; a series that stops before it gets gaps past its last sample,
             # since np.interp would hold the last value flat across iterations that were never logged (21-F17).
-            if _pos is not None and np.isfinite(s).all() and _pos[-1] >= n_iter - 1:
+            if _pos is not None and all_finite(s) and _pos[-1] >= n_iter - 1:
                 _aligned.append(np.interp(x, _pos, s))
             elif _pos is not None:
                 _aligned.append(_interp_with_gaps(x, _pos, s))

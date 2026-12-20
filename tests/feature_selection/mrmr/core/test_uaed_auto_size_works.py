@@ -47,7 +47,7 @@ def test_mrmr_gains_attribute_populated_after_fit():
     X, y = _clear_elbow_frame()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        sel = MRMR(verbose=0).fit(X, y)
+        sel = MRMR(verbose=0, random_state=0).fit(X, y)
     assert hasattr(sel, "mrmr_gains_")
     assert isinstance(sel.mrmr_gains_, np.ndarray)
     assert sel.mrmr_gains_.dtype == np.float64
@@ -66,7 +66,7 @@ def test_mrmr_gains_monotone_non_increasing_in_screen_order():
     X, y = _clear_elbow_frame()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        sel = MRMR(verbose=0).fit(X, y)
+        sel = MRMR(verbose=0, random_state=0).fit(X, y)
     screen_gains = np.asarray([float(p["gain"]) for p in sel._predictors_log_], dtype=np.float64)
     assert screen_gains.size >= 2, f"fixture precondition: the screen must log at least two picks, got {screen_gains.size}"
     # Allow tiny ties / noise; assert no large reversal.
@@ -81,7 +81,7 @@ def test_mrmr_gains_pair_with_the_output_names():
     X, y = _clear_elbow_frame()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        sel = MRMR(verbose=0).fit(X, y)
+        sel = MRMR(verbose=0, random_state=0).fit(X, y)
     names = list(sel.get_feature_names_out())
     gains = np.asarray(sel.mrmr_gains_, dtype=np.float64)
     assert gains.size == len(names) == sel.n_features_
@@ -127,8 +127,8 @@ def test_uaed_auto_size_trims_at_elbow():
     X, y = _clear_elbow_frame()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        sel_off = MRMR(verbose=0).fit(X, y)
-        sel_on = MRMR(verbose=0, uaed_auto_size=True).fit(X, y)
+        sel_off = MRMR(verbose=0, random_state=0).fit(X, y)
+        sel_on = MRMR(verbose=0, uaed_auto_size=True, random_state=0).fit(X, y)
     # uaed_elbow_ MUST be set when at least 3 gains were available and the elbow lies strictly inside the trace.
     assert sel_off.mrmr_gains_.size >= 3
     assert hasattr(sel_on, "uaed_elbow_"), "uaed_elbow_ was not set despite >=3 gains in trace"
@@ -144,5 +144,5 @@ def test_uaed_auto_size_disabled_unchanged():
     X, y = _clear_elbow_frame()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        sel = MRMR(verbose=0).fit(X, y)
+        sel = MRMR(verbose=0, random_state=0).fit(X, y)
     assert not hasattr(sel, "uaed_elbow_")

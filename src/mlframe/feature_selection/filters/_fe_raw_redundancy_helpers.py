@@ -16,6 +16,7 @@ from typing import Any, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
@@ -280,7 +281,7 @@ def _residualize(target: np.ndarray, design: np.ndarray) -> Optional[np.ndarray]
         X = stack_columns([np.ones(n, dtype=_crit_np_dtype()), design]) if design.size else np.ones((n, 1))
         coef, *_ = np.linalg.lstsq(X, target, rcond=None)
         resid = target - X @ coef
-        if not np.all(np.isfinite(resid)):
+        if not all_finite(resid):
             return None
         return np.asarray(resid)
     except Exception as e:

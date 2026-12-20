@@ -23,11 +23,42 @@ def _release_pools(cp: Any) -> None:
             pool.free_all_blocks()
 
 
+#: Idle pool bytes from which a host ``MemoryError`` is worth a retry: releasing them gives back that much host commit (see :func:`retryable_oom`).
+_RELEASABLE_MIN_BYTES = 64 << 20
+
+
+def _idle_pool_bytes() -> int:
+    """The idle cached bytes of the calling thread's pool and of the default pool (0 without cupy)."""
+    try:
+        import cupy as cp
+
+        from ._device_sort_safe import _current_pool
+
+        pools = {id(p): p for p in (_current_pool(cp), cp.get_default_memory_pool()) if p is not None}
+        return sum(int(p.free_bytes()) for p in pools.values())
+    except Exception as exc:  # no cupy or no pool information: nothing to release  # audit-exempt: broad_except_swallow -- the probe answers 0 and the error takes its usual route, logged at debug level
+        import logging
+
+        logging.getLogger(__name__).debug("idle pool bytes unreadable (%s: %s)", type(exc).__name__, exc)
+        return 0
+
+
+def retryable_oom(exc: BaseException) -> bool:
+    """Whether a release of the device pools and a retry can cure ``exc``: cupy's out-of-memory, or a host ``MemoryError`` while the pools hold at least ``_RELEASABLE_MIN_BYTES`` of idle blocks.
+    On Windows every idle block a device pool caches is host commit too: a 9 MB host array of a 100000 x 10000 fit failed beside gigabytes of idle pool blocks, and its block of the honest null
+    went to the host path. Without idle blocks a host ``MemoryError`` takes the caller's own fallback at once."""
+    if type(exc).__name__ == "OutOfMemoryError":
+        return True
+    return isinstance(exc, MemoryError) and _idle_pool_bytes() >= _RELEASABLE_MIN_BYTES
+
+
 def _attempt(cp: Any, fn: Callable[[], T]) -> "tuple[bool, T | None]":
-    """``(True, result)``, or ``(False, None)`` when ``fn`` ran out of device memory (the pools are released)."""
+    """``(True, result)``, or ``(False, None)`` when ``fn`` ran out of memory in a way a release of the pools can cure (:func:`retryable_oom`; the pools are released)."""
     try:
         return True, fn()
-    except cp.cuda.memory.OutOfMemoryError:
+    except MemoryError as exc:  # cupy's OutOfMemoryError is a MemoryError too
+        if not retryable_oom(exc):
+            raise
         _release_pools(cp)
         return False, None
 
@@ -85,9 +116,9 @@ def release_after_oom() -> None:
 
 
 def reraise_oom(exc: BaseException) -> None:
-    """First line of a host-fallback ``except``: raises ``exc`` again when it is an out-of-memory and an enclosing :func:`oom_resilient` call still has an attempt left, so the retry sees it; otherwise returns and the
-    fallback goes on to the host."""
-    if type(exc).__name__ == "OutOfMemoryError" and _LEFT.get() > 0:
+    """First line of a host-fallback ``except``: raises ``exc`` again when it is an out-of-memory a release of the pools can cure (:func:`retryable_oom`) and an enclosing :func:`oom_resilient` call
+    still has an attempt left, so the retry sees it; otherwise returns and the fallback goes on to the host."""
+    if _LEFT.get() > 0 and retryable_oom(exc):
         raise exc
 
 
@@ -96,7 +127,13 @@ def _scaled_attempt(cp: Any, fn: Callable[..., T], scale: float, left: int, args
     scale_token, left_token, active_token = _ROOM_SCALE.set(scale), _LEFT.set(left), _ACTIVE.set(True)
     try:
         return True, fn(*args, **kwargs)
-    except cp.cuda.memory.OutOfMemoryError:
+    except MemoryError as exc:
+        if not retryable_oom(exc):
+            raise
+        if not isinstance(exc, cp.cuda.memory.OutOfMemoryError):
+            import logging
+
+            logging.getLogger(__name__).info("host out of memory inside a device step (%s); releasing the device pools and retrying with smaller blocks", exc)
         _release_pools(cp)
         return False, None
     finally:

@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from mlframe.feature_selection.filters import _mrmr_degenerate as D
+from mlframe.feature_selection.filters import _mrmr_degenerate_collinear as C
 
 
 @pytest.mark.parametrize("copy", [False, True])
@@ -20,7 +21,7 @@ def test_pandas_candidates_confirmed_by_the_row_batch(copy, monkeypatch):
         """Fail if a candidate is confirmed one column at a time."""
         raise AssertionError("per-column confirmation used")
 
-    monkeypatch.setattr(D, "_unit_column", _no_unit_column)
+    monkeypatch.setattr(C, "_unit_column", _no_unit_column)
     out = D.audit_degenerate_columns(X, max_collinearity_cols=10)
     assert out == {7: "collinear_with:2", 250: "collinear_with:100"}
 
@@ -35,6 +36,6 @@ def test_row_batch_matches_the_unit_column_dot():
     X = pd.DataFrame(np.asfortranarray(a))
     live = list(X.columns)
     pairs = [(0, 1), (1, 3), (2, 5)]
-    got = D._candidate_corrs_rows(X, live, pairs)
-    want = [float(D._unit_column(X, i) @ D._unit_column(X, j)) for i, j in pairs]
+    got = C._candidate_corrs_rows(X, live, pairs)
+    want = [float(C._unit_column(X, i) @ C._unit_column(X, j)) for i, j in pairs]
     np.testing.assert_allclose(got, want, rtol=1e-5, atol=1e-6)

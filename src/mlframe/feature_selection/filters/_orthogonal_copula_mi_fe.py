@@ -43,7 +43,9 @@ from typing import Any, Optional, Sequence
 import math
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fast_host_ops import finite_columns as _finite_columns  # column finiteness without an X-sized boolean temporary
+from mlframe.feature_selection.filters._fast_host_ops import columns_as_rows
 from ._fe_usability_signal import _crit_np_dtype
 
 from mlframe.feature_selection.filters._relative_uplift import relative_uplift
@@ -265,19 +267,17 @@ def _stored_block_values(X_arr: np.ndarray, cols_idx: np.ndarray, vi: np.ndarray
     else ``None`` (the host block is built and sent)."""
     if not cols_idx.size or int(cols_idx[-1]) - int(cols_idx[0]) + 1 != cols_idx.size:
         return None
-    from ._fe_frame_device_store import device_block
+    from ._fe_frame_device_store import device_block_rows
     from ._orthogonal_copula_gpu import copula_columns_device, use_device
 
     # the device-resident verdict can lack a measurement (the fallback floor then says host) where the host-resident one, which pays the upload on top, is measured to choose the device: the block that is already on the device is
     # never slower than that one
     if not (use_device(int(X_arr.shape[0]), data_in_residency="device") or use_device(int(X_arr.shape[0]))):
         return None
-    dev = device_block(X_arr[:, int(cols_idx[0]) : int(cols_idx[-1]) + 1])
+    dev = device_block_rows(X_arr[:, int(cols_idx[0]) : int(cols_idx[-1]) + 1])
     if dev is None:
         return None
-    import cupy as cp
-
-    return copula_columns_device(cp.ascontiguousarray(dev.T), vi, nb)
+    return copula_columns_device(dev, vi, nb)
 
 
 def _copula_mi_batch(
@@ -331,7 +331,7 @@ def _copula_mi_batch(
             cols_idx = fast[s0 : s0 + block]
             vals = _stored_block_values(X_arr, cols_idx, vi_fast, nb_fast)
             if vals is None:
-                rows = np.ascontiguousarray(X_arr[:, cols_idx].T)
+                rows = columns_as_rows(X_arr, cols_idx)
                 vals = _copula_block_values(rows, vi_fast, nb_fast)
             out[cols_idx] = vals
             done[cols_idx] = True  # audit-exempt: effect_flag_outside_its_effect -- the batch is flagged done after its values were stored on the lines above, inside the same loop trip
@@ -411,7 +411,7 @@ def score_features_by_copula_mi_uplift(
     # f64 kept: distance/kernel-Gram stability (f32 sums lose precision here) - NOT routed through _crit_np_dtype. y-side dependence primitive (rank-to-uniform
     # transform) depends only on y - IDENTICAL for the raw-baseline batch below and the engineered-matrix batch right after it. Build it ONCE (when y is fully finite;
     # None otherwise, matching _copula_mi_batch's own fallback) and thread it into both.
-    _y_side = _rank_to_uniform(y_arr) if bool(np.isfinite(y_arr).all()) else None
+    _y_side = _rank_to_uniform(y_arr) if all_finite(y_arr) else None
     raw_mi = _copula_mi_batch(
         _registered_matrix(raw_X), y_arr, n_bins=int(n_bins), y_side=_y_side,
     )

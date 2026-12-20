@@ -8,6 +8,7 @@ internal mlframe dependency to cycle through.
 from __future__ import annotations
 
 import numpy as np
+from mlframe._finite import all_finite
 
 __all__ = ["rmse"]
 
@@ -19,6 +20,6 @@ def rmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     crashing the whole search.
     """
     diff = np.asarray(y_true, dtype=np.float64) - np.asarray(y_pred, dtype=np.float64)
-    if not np.all(np.isfinite(diff)):
+    if not all_finite(diff):
         return float("inf")
     return float(np.sqrt(np.mean(diff * diff)))

@@ -31,11 +31,11 @@ def test_a_failed_degenerate_audit_is_distinguishable_from_a_clean_one(monkeypat
         """Stand in for an audit that raises."""
         raise RuntimeError("audit exploded")
 
-    # The recorder resolves ``audit_degenerate_columns`` in its OWN module, so that is the binding a patch has to replace; patching the
-    # importing module would leave the real audit running and this test would pass while checking nothing.
+    # The recorder resolves ``_audit_degenerate_columns_split`` (the scan, with the streamed collinearity pass it may run beside the fit) in its OWN module, so that is
+    # the binding a patch has to replace; patching the importing module would leave the real audit running and this test would pass while checking nothing.
     from mlframe.feature_selection.filters import _mrmr_degenerate
 
-    monkeypatch.setattr(_mrmr_degenerate, "audit_degenerate_columns", boom, raising=False)
+    monkeypatch.setattr(_mrmr_degenerate, "_audit_degenerate_columns_split", boom, raising=False)
     MRMR._FIT_CACHE.clear()
     with caplog.at_level(logging.DEBUG):
         broken = MRMR(random_state=0, verbose=0, fe_max_steps=0, full_npermutations=3, baseline_npermutations=2).fit(X, y)

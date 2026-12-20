@@ -39,6 +39,14 @@ def _sort_need_bytes(a: Any) -> int:
     return 2 * int(a.nbytes) + 4 * int(a.size) * _INDEX_BYTES + _SCRATCH_MARGIN
 
 
+def value_sort_need_bytes(a: Any, in_place: bool) -> int:
+    """Upper estimate of the device memory the library's value sort of the 1-D array ``a`` allocates: the radix sort's alternate buffer (``a.sort()``), plus the copy ``cupy.sort`` returns.
+    Measured pool peaks: 1.03 times ``a.nbytes`` in place and 2.03 times as a copy (uint64, float32, double, int32, 1 to 16.7 million elements), where :func:`_sort_need_bytes` reserves an
+    argsort's 5.8 times (800 MB for the 134 MB of keys of a device MDLP screen block, a fresh device allocation for every block once the pool's cached blocks are released)."""
+    nbytes = int(a.nbytes)
+    return (1 if in_place else 2) * nbytes + nbytes // 16 + _SCRATCH_MARGIN
+
+
 def _current_pool(cp: Any) -> Optional[Any]:
     """The memory pool behind the current thread's allocator (a stage slot pool or the default pool), or ``None`` when it is not a cupy pool."""
     alloc = cp.cuda.get_allocator()
@@ -246,7 +254,7 @@ def _pool_lock(pool: Any) -> "threading.Lock":
         return entry[1]
 
 
-def _trace_sort(cp: Any, a: Any, pool: Any) -> None:
+def _trace_sort(cp: Any, a: Any, pool: Any, need: int) -> None:
     """Append one line per device sort to the file named by ``MLFRAME_SORT_ROOM_TRACE`` (shape, dtype, estimated need, device and pool room, allocator type, thread): a process that
     aborts inside thrust leaves the sort that killed it as the last line. Off (one dict lookup) when the variable is unset."""
     path = os.environ.get("MLFRAME_SORT_ROOM_TRACE", "").strip()
@@ -255,7 +263,7 @@ def _trace_sort(cp: Any, a: Any, pool: Any) -> None:
     try:
         with open(path, "a", encoding="utf-8") as fh:
             fh.write(
-                f"{time.time():.3f} thread={threading.get_ident()} shape={tuple(a.shape)} dtype={a.dtype} need={_sort_need_bytes(a)} room={_room(cp, pool)} "
+                f"{time.time():.3f} thread={threading.get_ident()} shape={tuple(a.shape)} dtype={a.dtype} need={need} room={_room(cp, pool)} "
                 f"pool={'none' if pool is None else (int(pool.used_bytes()), int(pool.total_bytes()), int(pool.get_limit()))} allocator={type(cp.cuda.get_allocator()).__name__}\n"
             )
     except OSError as exc:
@@ -263,8 +271,9 @@ def _trace_sort(cp: Any, a: Any, pool: Any) -> None:
 
 
 @contextlib.contextmanager
-def sort_room(a: Any) -> "Iterator[_ReserveBacked | None]":
-    """Hold room for a sort of ``a`` in the current pool for the duration of the block, or raise cupy's ``OutOfMemoryError``.
+def sort_room(a: Any, need: "Optional[int]" = None) -> "Iterator[_ReserveBacked | None]":
+    """Hold room for a sort of ``a`` in the current pool for the duration of the block, or raise cupy's ``OutOfMemoryError``. ``need``: the bytes to hold (:func:`_sort_need_bytes` when
+    ``None``, which covers any sort or argsort of ``a``; :func:`value_sort_need_bytes` for the library's 1-D value sort).
 
     A free-memory check alone races: under FE stage concurrency another thread allocated between the check and thrust's own allocation, and
     thrust aborted the process (warm 100k fits, three cascades). Here the need is allocated through the pool (a short pool raises the ordinary
@@ -272,13 +281,13 @@ def sort_room(a: Any) -> "Iterator[_ReserveBacked | None]":
     other threads of the same pool from taking it before the sort ran."""
     import cupy as cp
 
-    ensure_sort_headroom(a)
+    need = _sort_need_bytes(a) if need is None else int(need)
+    ensure_sort_headroom(a, need)
     pool = _current_pool(cp)
-    _trace_sort(cp, a, pool)
+    _trace_sort(cp, a, pool, need)
     if pool is None:
         yield None
         return
-    need = _sort_need_bytes(a)
     with _pool_lock(pool):
         hold = None
         for attempt in range(2):  # the first OOM frees the pool's cached blocks and retries once; a second OOM is real and propagates
@@ -300,13 +309,13 @@ def sort_room(a: Any) -> "Iterator[_ReserveBacked | None]":
             del hold
 
 
-def ensure_sort_headroom(a: Any) -> None:
+def ensure_sort_headroom(a: Any, need: "Optional[int]" = None) -> None:
     """Raise cupy's ``OutOfMemoryError`` when a sort of ``a`` would not fit: the current pool's limit or the device itself (a sort that runs out of
     device memory inside thrust aborts the process just as one over the pool limit does), after releasing the pool's cached free blocks."""
     import cupy as cp
 
     pool = _current_pool(cp)
-    need = _sort_need_bytes(a)
+    need = _sort_need_bytes(a) if need is None else int(need)
     if _room(cp, pool) >= need:
         return
     if pool is not None:
@@ -346,14 +355,19 @@ def _sorted_per_vector(cp: Any, a: Any, axis: int, argsort: bool) -> Any:
     return out
 
 
-def _torch_route(cp: Any, a: Any, axis: int, argsort: bool) -> Any:
-    """The result of ``torch.sort`` (see ``_torch_sort``) when the kernel-tuning cache chooses it for this shape, else ``None`` (cupy sorts)."""
+def _torch_chosen(a: Any, axis: int) -> bool:
+    """Whether the kernel-tuning cache chooses ``torch.sort`` for a sort of ``a`` along ``axis`` (see :func:`_torch_route`)."""
     if getattr(a, "ndim", 0) not in (1, 2) or not getattr(a, "size", 0):
-        return None
+        return False
     length = int(a.shape[axis % a.ndim])
     from ._sort_backend_ktc import use_torch_sort
 
-    if not use_torch_sort(length, int(a.size) // max(1, length)):
+    return bool(use_torch_sort(length, int(a.size) // max(1, length)))
+
+
+def _torch_route(cp: Any, a: Any, axis: int, argsort: bool) -> Any:
+    """The result of ``torch.sort`` (see ``_torch_sort``) when the kernel-tuning cache chooses it for this shape, else ``None`` (cupy sorts)."""
+    if not _torch_chosen(a, axis):
         return None
     from ._torch_sort import torch_sorted
 
@@ -409,8 +423,11 @@ def device_sort(a: Any, axis: int = -1, in_place: bool = False, **kwargs: Any) -
             order = _f64_two_pass_route(cp, a, axis)
         if order is not None:
             return cp.take_along_axis(a, order, axis=1)
-    with sort_room(a) as room:
-        out = _torch_route(cp, a, axis, False) if not kwargs else None
+    torch = not kwargs and _torch_chosen(a, axis)
+    # the library's 1-D value sort holds its own size (and the copy unless in place), not an argsort's indices and segment keys
+    need = value_sort_need_bytes(a, in_place) if getattr(a, "ndim", 0) == 1 and not torch else None
+    with sort_room(a, need) as room:
+        out = _torch_route(cp, a, axis, False) if torch else None
         if out is None:
             if not kwargs and _vectors_of(a, axis) is not None:
                 out = _sorted_per_vector(cp, a, axis, False)

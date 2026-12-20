@@ -17,6 +17,7 @@ A pure-numpy fallback ships for environments without numba (CI on older boxes, e
 from __future__ import annotations
 
 import numpy as np
+from mlframe._finite import all_finite
 
 try:
     from numba import njit, prange
@@ -72,7 +73,7 @@ def jaccard_rows(y_true: np.ndarray, y_proba: np.ndarray) -> np.ndarray:
     finiteness is checked here instead (one O(n*K) pass against the kernel's own O(n*K), and it short-circuits): finite input takes the fast path, anything else
     takes the numpy form, where a NaN compares False under IEEE rules and the row is scored as a non-prediction.
     """
-    if _NUMBA_AVAILABLE and np.isfinite(y_proba).all():
+    if _NUMBA_AVAILABLE and all_finite(y_proba):
         return np.asarray(_jaccard_rows_numba(y_true, y_proba))
     return _jaccard_rows_numpy(y_true, y_proba)
 

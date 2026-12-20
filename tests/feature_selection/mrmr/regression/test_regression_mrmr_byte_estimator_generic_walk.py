@@ -121,3 +121,24 @@ def test_generic_walk_never_raises_on_pathological_attributes():
     inst = _Pathological()
     n = _mrmr_instance_state_size_bytes(inst)
     assert n >= np.zeros(10).nbytes + np.zeros(5).nbytes
+
+
+def test_tuple_and_scalar_items_add_nothing_and_arrays_beside_them_still_count():
+    """Rejection-ledger tuples, strings and numbers are skipped before the attribute lookup; arrays in the same list, tuple or dict still count, and an object with an int ``nbytes`` counts."""
+
+    class _Sized:
+        """An object that reports its own byte size."""
+
+        nbytes = 77
+
+    class _Inst:
+        """A fitted-state stand-in mixing records with arrays."""
+
+        def __init__(self):
+            self.records = [("a", "b", 0.1)] * 1000 + [np.zeros(4), _Sized()]
+            self.pair = (np.zeros(3), "tag", 5, None, True, 1.5)
+            self.table = {"x": ("t",), "y": np.zeros(2)}
+            self.name = "mrmr"
+            self.count = 3
+
+    assert _mrmr_instance_state_size_bytes(_Inst()) == np.zeros(4).nbytes + 77 + np.zeros(3).nbytes + np.zeros(2).nbytes

@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any, Union
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 from mlframe.core.set_similarity import kuncheva as _kuncheva_index
@@ -246,7 +247,7 @@ def pareto_knee_(self, metric: str = "jaccard") -> int:
         return int(front[0]["n"])
     means = np.array([p["mean"] for p in front]); ns = np.array([p["n"] for p in front], dtype=float)
     stabs = np.array([p["stability"] for p in front])
-    have_stab = np.all(np.isfinite(stabs))
+    have_stab = all_finite(stabs)
     def _nrm(v, maximize):
         """Min-max normalise ``v`` to [0, 1]; inverted when ``maximize`` is False so every axis becomes "higher is closer to ideal". Constant ``v`` maps to all-zeros (no preference)."""
         lo, hi = np.min(v), np.max(v)

@@ -11,6 +11,7 @@ import logging
 from typing import Any, Union
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 import polars as pl
 
@@ -293,7 +294,7 @@ def _validate_fit_sample_weight(self, X, y):
                     raise ValueError(f"RFECV.fit sample_weight length {self._fit_sample_weight_.shape[0]} != len(y) {_n_y}")
             except TypeError:
                 pass
-        if not np.all(np.isfinite(self._fit_sample_weight_)) or (self._fit_sample_weight_ < 0).any():
+        if not all_finite(self._fit_sample_weight_) or (self._fit_sample_weight_ < 0).any():
             raise ValueError("RFECV.fit sample_weight must be finite and non-negative")
 
 

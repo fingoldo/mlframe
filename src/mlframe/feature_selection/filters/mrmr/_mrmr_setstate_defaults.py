@@ -439,6 +439,7 @@ _SETSTATE_LEGACY_DEFAULTS = {
     "_gate_col_src_vars_": {},
     "_gate_raw_operands_": set(),
     "_raw_redundancy_dropped_": set(),
+    "_residual_rescue_raws_": set(),  # raws the residual rescue admitted in the last fit: empty on an estimator fitted before they were recorded
     "_raw_redundancy_subsumers_": {},
     "_artifacts_": None,
     "_fe_escalation_y_rank_": None,

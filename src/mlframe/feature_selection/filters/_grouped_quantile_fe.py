@@ -45,6 +45,7 @@ import logging
 from typing import Any, Callable, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._numba_utils_shared import radix_order_f64
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -220,7 +221,7 @@ def _device_group_stats(X: "pd.DataFrame", cols: list, g_keys: np.ndarray, group
         if [str(u) for u in uniques] != [str(k) for k in group_rows]:
             return {}
         columns = [(c, np.ascontiguousarray(X[c].to_numpy(), dtype=np.float32)) for c in cols]
-        columns = [(c, x) for c, x in columns if np.isfinite(x).all()]
+        columns = [(c, x) for c, x in columns if all_finite(x)]
         if not columns:
             return {}
         stats = grouped_stats_block(np.stack([x for _c, x in columns]), codes.astype(np.int64), len(uniques))
@@ -468,7 +469,7 @@ def _grouped_quantile_mi_device(eng_X: pd.DataFrame, eng_cols: list, y_bin: np.n
         cols = []
         for c in eng_cols:
             a = np.asarray(fe_column_values(eng_X, c), dtype=_crit_np_dtype())
-            if not np.isfinite(a).all():
+            if not all_finite(a):
                 continue
             # at most n_bins distinct values (integer or not): the host cuts at float32 quantiles, where an edge interpolated between two adjacent values can
             # round onto the upper one and merge them; the device's double interpolation keeps them apart (a 6-valued group broadcast: MI 1.6e-5 vs 3.7e-5),
@@ -514,7 +515,7 @@ def _prebinned_codes(frame: pd.DataFrame, cols: list, n_bins: int) -> dict:
     for c in cols:
         a = np.asarray(fe_column_values(frame, c), dtype=np.float32)
         # a column with at most n_bins distinct values stays on the host binner: its float32 quantile edges can merge two adjacent levels, which the kernel's exact level codes do not
-        if a.size and np.isfinite(a).all() and not has_few_distinct(a, n_bins):
+        if a.size and all_finite(a) and not has_few_distinct(a, n_bins):
             keep.append(c)
             arrs.append(a)
     out: dict = {}
@@ -603,12 +604,12 @@ def score_grouped_quantile_by_mi_uplift(
         # Compute the finite mask + finite subset ONCE (the original recomputed np.isfinite(a) 4x and a[np.isfinite(a)] 3x). All-finite columns skip the gather entirely.
         # Bit-identical; ~1.18x at the L88 call volume.
         fin = np.isfinite(a)
-        all_finite = fin.all()
-        a_fin = a if all_finite else a[fin]
+        every_finite = fin.all()
+        a_fin = a if every_finite else a[fin]
         # Integer-valued bin index columns (target_aware_bin) are used as-is.
         # The integer-valued test is one pass and fails at once on a continuous column; the sort inside np.unique ran for every column first and only then the cheap test
         if a_fin.size and np.all(a_fin == np.round(a_fin)) and np.unique(a_fin).size <= n_bins:
-            if all_finite:
+            if every_finite:
                 out = a
             else:
                 out = a.copy()
@@ -620,7 +621,7 @@ def score_grouped_quantile_by_mi_uplift(
         if q.size < 2:
             return np.zeros(a.shape, dtype=np.int64)
         codes = np.searchsorted(q[1:-1], a, side="right")
-        if not all_finite:
+        if not every_finite:
             codes[~fin] = 0
         return codes.astype(np.int64)
 

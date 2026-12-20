@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import numba
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.core.shared import median_sorted as _median_sorted_njit
 from mlframe.utils.env_flags import env_int
@@ -220,7 +221,7 @@ def precompute_heavy_tail_flags(columns: "list[np.ndarray]", device_stack: Any =
         if stack_rows is not None:
             X = stack_rows
         else:
-            X = cp.asarray(np.stack([c if np.isfinite(c).all() else np.where(np.isfinite(c), c, np.nan) for c in ok]))
+            X = cp.asarray(np.stack([c if all_finite(c) else np.where(np.isfinite(c), c, np.nan) for c in ok]))
         med = cp.nanmedian(X, axis=1, keepdims=True)
         mad = cp.nanmedian(cp.abs(X - med), axis=1, keepdims=True) * 1.4826
         dev = cp.abs(X - med)
@@ -384,7 +385,7 @@ def _ols_lstsq(B: np.ndarray, y: np.ndarray) -> np.ndarray | None:
     except (np.linalg.LinAlgError, ValueError) as _exc:
         logger.warning("_ols_lstsq fell back to its default after %s", type(_exc).__name__)
         return None
-    if not np.all(np.isfinite(coef)):
+    if not all_finite(coef):
         return None
     # Intentional float64: least-squares solve (normal equations / IRLS) kept f64 for conditioning; the robust-fit gate depends on it (coefficient output)
     return np.ascontiguousarray(coef, dtype=np.float64)
@@ -454,7 +455,7 @@ def _huber_irls_lstsq_svd(B: np.ndarray, y: np.ndarray, *, row_weight: np.ndarra
             break
         prev = coef
         coef = new
-    if not np.all(np.isfinite(coef)):
+    if not all_finite(coef):
         return None
     # Intentional float64: least-squares solve (normal equations / IRLS) kept f64 for conditioning; the robust-fit gate depends on it (coefficient output)
     return np.ascontiguousarray(coef, dtype=np.float64)
@@ -467,12 +468,12 @@ _FALLBACK = object()  # the normal-equation loop hands the fit to the SVD loop
 def _solve_weighted_normal(G: np.ndarray, b: np.ndarray) -> "np.ndarray | None":
     """Solution of ``G c = b`` for a weighted Gram matrix, or ``None`` when it is ill-conditioned (condition above ``_NORMAL_MAX_CONDITION``), singular or not finite: the SVD loop decides then."""
     try:
-        if not np.isfinite(G).all() or np.linalg.cond(G) > _NORMAL_MAX_CONDITION:
+        if not all_finite(G) or np.linalg.cond(G) > _NORMAL_MAX_CONDITION:
             return None
         c = np.linalg.solve(G, b)
     except np.linalg.LinAlgError:  # best-effort: a singular Gram hands the solve to the SVD loop, which is the documented contract
         return None
-    return c if np.isfinite(c).all() else None
+    return c if all_finite(c) else None
 
 
 def _huber_irls_normal(B: np.ndarray, y: np.ndarray, rw: "np.ndarray | None") -> "np.ndarray | object | None":
@@ -503,7 +504,7 @@ def _huber_irls_normal(B: np.ndarray, y: np.ndarray, rw: "np.ndarray | None") ->
             coef = new
             break
         coef = new
-    if not np.all(np.isfinite(coef)):
+    if not all_finite(coef):
         return None
     return np.ascontiguousarray(coef, dtype=np.float64)  # Intentional float64: coefficient output of the double precision solve
 

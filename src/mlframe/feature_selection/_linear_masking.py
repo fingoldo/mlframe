@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import cast
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.feature_selection.filters.shared import crit_np_dtype as _crit_np_dtype
 # R^2 above which a candidate counts as linearly masked by the kept columns. 0.95 == VIF 20.
@@ -81,7 +82,7 @@ def drop_linearly_masked(X: np.ndarray, accepted: np.ndarray, importance: np.nda
     out = np.asarray(accepted, dtype=bool).copy()
     imp = np.nan_to_num(np.asarray(importance, dtype=_crit_np_dtype()), nan=-np.inf)
     order = sorted(np.nonzero(out)[0].tolist(), key=lambda j: (-float(imp[j]), j))
-    if order and np.isfinite(np.asarray(X)[:, order]).all():
+    if order and all_finite(np.asarray(X)[:, order]):
         _drop_linearly_masked_incremental(np.asarray(X), out, order, max_r2)
         return cast(np.ndarray, out)
     kept: list[int] = []

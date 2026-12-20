@@ -21,6 +21,7 @@ from typing import Any
 import time
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 
@@ -44,7 +45,7 @@ def main(n: int = 10_000_000) -> None:
     span_days = float((secs.max() - secs.min()).astype("timedelta64[s]").astype(np.float64)) / 86400.0
     ref = _old_chain(delta, span_days)
     new = get_sample_weights_by_recency(dsn)
-    print("identity max abs diff:", float(np.max(np.abs(ref - new))), "finite:", bool(np.isfinite(new).all()))
+    print("identity max abs diff:", float(np.max(np.abs(ref - new))), "finite:", all_finite(new))
 
     def bench(f, a, k: int = 7) -> float:
         f(a)

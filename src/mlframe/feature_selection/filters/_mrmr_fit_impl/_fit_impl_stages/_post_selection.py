@@ -91,6 +91,11 @@ def _rfecv_rescue_pool(self, X, selected_vars) -> list:
     # sweep dropped a+b, RFECV re-added a). Excluding the dropped set keeps the redundancy decision consistent across both the FE-step finalisation AND the downstream
     # RFECV rescue.
     _excluded_from_rescue.update(getattr(self, "_raw_redundancy_dropped_", None) or set())
+    # Operands of the selected engineered features are represented by them, not discarded for low relevance: the support recovers them from those features
+    # afterwards, so a rescue over them fitted RFECV on columns that were never out (y = f(a, b) with only the composite selected: the pool was every raw column).
+    from .._finalise import surviving_recipe_operands
+
+    _excluded_from_rescue.update(surviving_recipe_operands(getattr(self, "_engineered_recipes_", None) or [], self.feature_names_in_))
     # The rescue maps pool columns back through feature_names_in_, so only raw input columns are eligible. Filtering by membership, not by per-family rosters, keeps
     # every FE family's engineered columns out (an unary/binary pair column reached this pool and would have raised KeyError if RFECV had selected it).
     _raw_rescue_names = set(self.feature_names_in_)

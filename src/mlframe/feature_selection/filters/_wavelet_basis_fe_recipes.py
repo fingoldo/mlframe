@@ -13,6 +13,7 @@ import os
 from typing import TYPE_CHECKING, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_frame_ops import fe_frame_from_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import numpy.typing as npt
@@ -69,7 +70,7 @@ def _prefetch_wavelet_legs(X, cols, y_arr, max_scale, max_legs, scale_sigma) -> 
         if col not in X.columns or not pd.api.types.is_numeric_dtype(X[col]):
             continue
         x = np.asarray(X[col].to_numpy(), dtype=_crit_np_dtype())
-        if not x.size or not np.isfinite(x).all():
+        if not x.size or not all_finite(x):
             continue
         lo = float(x.min())
         names.append(col)

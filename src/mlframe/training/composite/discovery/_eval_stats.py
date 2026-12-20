@@ -24,6 +24,7 @@ import logging
 from typing import Any, Callable
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe._numerical_floors import VARIANCE_FLOOR
 from numpy.typing import ArrayLike
 
@@ -267,7 +268,7 @@ def _alpha_drift_stats_for_spec(self, df, spec, train_idx, half, y_train_for_dri
             [np.asarray(y_train_for_drift[:half]), np.asarray(y_train_for_drift[half:])],
         )
         # A non-finite base/y half makes the closed-form sums NaN; mirror the legacy lstsq-raises-on-NaN behaviour by skipping the spec.
-        if not (np.isfinite(_alphas).all() and np.isfinite(_betas).all()):
+        if not (all_finite(_alphas) and all_finite(_betas)):
             return None
         params1 = {"alpha": float(_alphas[0]), "beta": float(_betas[0])}
         params2 = {"alpha": float(_alphas[1]), "beta": float(_betas[1])}

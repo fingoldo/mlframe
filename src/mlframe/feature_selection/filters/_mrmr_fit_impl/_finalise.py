@@ -683,7 +683,8 @@ def _store_fit_cache(self, _cache_key, _MRMR_FIT_CACHE_LOCK, MRMR, _mrmr_cache_b
 def surviving_recipe_operands(recipes: Iterable[Any], raw_names: Iterable[str]) -> set[str]:
     """Raw columns that appear as operands in the column names of ``recipes`` (an ``_engineered_recipes_`` list).
 
-    A token counts when it is a raw name, or when its ``__``-prefix is (a suffixed leg such as ``a__relu_gt``).
+    Each token gives its raw operands by ``raw_operands_of_token``: the token itself when raw, else every ``__``-joined run of parts that is a raw name (both ``a`` and ``e`` of
+    ``a__add__e``, the ``a`` of a suffixed leg ``a__relu_gt``).
     """
     from .._confirm_predictor_engineered import _PARENT_TOKEN_SPLIT
 
@@ -691,9 +692,29 @@ def surviving_recipe_operands(recipes: Iterable[Any], raw_names: Iterable[str]) 
     out: set[str] = set()
     for _r in recipes:
         for _tok in _PARENT_TOKEN_SPLIT.split(_engineered_recipe_name(_r)):
-            if not _tok:
-                continue
-            _b = _tok if _tok in raw_set else (_tok.split("__", 1)[0] if "__" in _tok else None)
-            if _b in raw_set:
-                out.add(_b)
+            out.update(raw_operands_of_token(_tok, raw_set))
+    return out
+
+
+def raw_operands_of_token(tok: str, raw_set: "set[str]") -> "list[str]":
+    """The raw columns a name token is built from: the token itself when it is a raw name, else every ``__``-joined run of its parts that is one, left to right. A pair
+    column ``a__add__b`` has two operands; taking only the part before the first ``__`` lost ``b``. A raw name that itself holds ``__`` is matched as a whole run."""
+    if not tok:
+        return []
+    if tok in raw_set:
+        return [tok]
+    if "__" not in tok:
+        return []
+    parts = tok.split("__")
+    out: "list[str]" = []
+    i = 0
+    while i < len(parts):
+        hit = next((j for j in range(len(parts), i, -1) if "__".join(parts[i:j]) in raw_set), None)  # the longest run from part i
+        if hit is None:
+            i += 1
+            continue
+        name = "__".join(parts[i:hit])
+        if name not in out:
+            out.append(name)
+        i = hit
     return out

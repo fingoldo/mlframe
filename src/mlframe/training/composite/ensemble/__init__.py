@@ -10,6 +10,7 @@ from typing import (
 )
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from sklearn.base import clone
 
@@ -227,7 +228,7 @@ def _is_monotone_nondecreasing(arr: np.ndarray) -> bool:
     except Exception as exc:
         log_throttle(logger, "__init__._is_monotone_nondecreasing", logging.WARNING, "_is_monotone_nondecreasing: float cast failed, non-numeric column: %s", exc)
         return False
-    if not np.all(np.isfinite(af)):
+    if not all_finite(af):
         return False
     return bool(np.all(np.diff(af) >= 0))
 
@@ -251,7 +252,7 @@ def _maybe_pass_sample_weight(
     import inspect as _inspect
     if sw is not None and len(sw) != len(y):
         raise ValueError(f"_maybe_pass_sample_weight: sample_weight length {len(sw)} != y length {len(y)}")
-    if sw is not None and not np.isfinite(np.asarray(sw, dtype=np.float64)).all():
+    if sw is not None and not all_finite(np.asarray(sw, dtype=np.float64)):
         raise ValueError("_maybe_pass_sample_weight: sample_weight has non-finite entries")
     if eval_set is None:
         # No eval data (small folds skip the carve): an early-stopping clone would raise, so train the deployed model's
@@ -660,7 +661,7 @@ def _oof_holdout_predic_fold_train_idx_fold(_kf_split, train_X, y_train_full, co
                         random_state, _g_arr_all, n_train,
                     )
                 preds = np.asarray(preds).reshape(-1).astype(np.float64)
-                if not np.all(np.isfinite(preds)):
+                if not all_finite(preds):
                     raise ValueError("non-finite holdout predictions")
                 fold_cols[name] = preds
             except Exception as exc:  # noqa: PERF203 -- per-iteration fault isolation is intentional, not a hoisting candidate
@@ -851,7 +852,7 @@ def _oof_holdout_predic_model_name_spec_zip(component_models, component_names, c
                 )
                 preds = inner_clone.predict(X_holdout_t)
             preds = np.asarray(preds).reshape(-1).astype(np.float64)
-            if not np.all(np.isfinite(preds)):
+            if not all_finite(preds):
                 raise ValueError("non-finite holdout predictions")  # NaN preds on holdout -- exclude from ensemble
             holdout_cols.append(preds)
             surviving_names.append(name)

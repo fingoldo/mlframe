@@ -16,6 +16,7 @@ import math
 from typing import TYPE_CHECKING, Any, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 # ``rankdata`` is an optional scipy dependency; if unavailable, the fallback argsort-of-argsort path is wrong on ties and the auto-base ranker would emit
 # incorrect orders. Same graceful-fallback contract as the parent module preserves the rankdata-based Spearman demoter wiring.
@@ -230,7 +231,7 @@ def _auto_base_step1_requires_mi_mean(self, n_perms, finite, y_screen, x_matrix,
         _nbins = self.config.mi_nbins
         _bin_estimator = self.config.mi_estimator == "bin"
         _y_codes_null = None
-        if _bin_estimator and n_screen >= 5 * _nbins and np.isfinite(y_finite).all():
+        if _bin_estimator and n_screen >= 5 * _nbins and all_finite(y_finite):
             _qs_null = np.linspace(0.0, 1.0, _nbins + 1)[1:-1]
             _y_edges_null = np.quantile(y_finite, _qs_null)
             _y_codes_null = np.searchsorted(
@@ -260,12 +261,12 @@ def _auto_base_step1_requires_mi_mean(self, n_perms, finite, y_screen, x_matrix,
             _y_codes_for_col = None
             if _y_codes_null is not None and y_col.shape[0] == y_finite.shape[0]:
                 _y_codes_for_col = _y_codes_null
-            elif _bin_estimator and y_col.shape[0] >= 5 * _nbins and np.isfinite(y_col).all():
+            elif _bin_estimator and y_col.shape[0] >= 5 * _nbins and all_finite(y_col):
                 _qs_col = np.linspace(0.0, 1.0, _nbins + 1)[1:-1]
                 _ye = np.quantile(y_col, _qs_col)
                 _y_codes_for_col = np.searchsorted(_ye, y_col, side="right").astype(np.int64)
                 np.clip(_y_codes_for_col, 0, _nbins - 1, out=_y_codes_for_col)
-            if _y_codes_for_col is not None and np.isfinite(col).all():
+            if _y_codes_for_col is not None and all_finite(col):
                 _qs_col = np.linspace(0.0, 1.0, _nbins + 1)[1:-1]
                 _x_edges_null = np.quantile(col, _qs_col)
                 col_codes = np.searchsorted(

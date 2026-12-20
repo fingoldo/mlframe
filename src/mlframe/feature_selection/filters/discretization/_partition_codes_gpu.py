@@ -19,6 +19,7 @@ from .._device_sort_safe import releases_cached_blocks
 
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 from .._oom_retry import oom_resilient, reraise_oom
+from .._fast_host_ops import take_columns
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +105,7 @@ def partition_codes_device(arr: np.ndarray, edges_per_col: list, code_dtype: Any
         rows_in = arr.T if (arr.flags.f_contiguous and not arr.flags.c_contiguous) else None
         for j0 in range(0, k, col_block):
             j1 = min(k, j0 + col_block)
-            xd = cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(np.ascontiguousarray(arr[:, j0:j1])).T)
+            xd = cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(take_columns(arr, slice(j0, j1))).T)
             if not bool(cp.isfinite(xd).all()):
                 return None  # the host kernel walks a NaN past every edge; this one has no such contract
             codes = edge_codes_block_device(cp, xd, np.ascontiguousarray(padded[j0:j1]), dt)

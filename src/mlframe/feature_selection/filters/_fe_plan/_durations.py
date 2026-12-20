@@ -123,7 +123,7 @@ class StageDurationStore:
         values) into the entry the wall of that run went to.
 
         A run that had the host to itself raises the figure at once and lowers it by the average (a peak that grows is believed, a smaller one only slowly); a run beside other stages sees their
-        memory too, and their frees, so it only seeds a stage that has no figure yet."""
+        memory too, and their frees, so it only seeds a stage that has no figure yet, and the first run alone replaces that seed whatever its size (the seed measured the other stages)."""
         self._record_figure("ram_frames", stage, kind, frames, rows, cols, alone=alone)
 
     def ram_frames(self, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
@@ -134,7 +134,8 @@ class StageDurationStore:
         """Fold the measured busy share of the card in one run of ``stage`` on ``kind`` (the mean, over the run, of the card's busy fraction) into the entry the wall of that run went to.
 
         The rule of :meth:`record_ram`: a run alone sets the figure (a larger share at once, a smaller one by the average); a run beside other stages reads their kernels too, so it only seeds a
-        stage without a figure. That seed over-states the share, so the next plan runs the stage apart and measures it alone."""
+        stage without a figure. That seed over-states the share, so the next plan runs the stage apart and measures it alone, and that measurement replaces the seed: averaged into it, the
+        seeds of 0.49 to 0.62 measured beside other stages at 100000 x 10000 would have kept the five hybrid stages (0.12 to 0.73 alone) one after another for several more fits."""
         self._record_figure("busy", stage, kind, min(1.0, share), rows, cols, alone=alone)
 
     def busy_share(self, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
@@ -150,20 +151,38 @@ class StageDurationStore:
             if e is None:
                 return  # the wall of the run is recorded first; without it there is no entry to hold the figure
             old = e.get(field)
-            if old is None:
+            measured_alone = f"{field}_alone"  # 1.0 once a run alone set the figure; a seed of a shared run (or of an older store) has 0.0 or nothing
+            if old is None or (alone and not e.get(measured_alone)):
                 e[field] = float(value)
             elif alone:
                 e[field] = float(value) if value > float(old) else (1.0 - self.alpha) * float(old) + self.alpha * float(value)
             else:
                 return
+            e[measured_alone] = 1.0 if alone else float(e.get(measured_alone, 0.0))
             self._save()
 
     def _figure(self, field: str, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
-        """The measured ``field`` of ``stage`` on ``kind``: the entry of the shape class, else the nearest one that holds it, else ``None``."""
+        """The measured ``field`` of ``stage`` on ``kind`` (the entry of the shape class, else the nearest one that holds it), else the largest figure the stage has on another kind of
+        machine, else ``None``.
+
+        A stage runs the same families whatever machine the plan named (a stage planned on the host still launches on the card when it finds room), so its figure on another kind is a
+        far better guess than the prior. Without it a fit whose stages moved from the host to the card (more room counted on the card) planned 0.8 frames, 2.98 GB, for each stage at
+        100000 x 10000, ran the three cascades one after another and was stopped by the low-memory guard at 660 s, past the 660 s the whole run had taken before. The largest figure
+        errs on the safe side, and the first run on the new kind measures its own."""
         with self._lock:
-            e = self._entries.get(self.bucket_key(stage, kind, rows, cols))
-            if e is None or field not in e:
-                e = self._nearest_locked(stage, kind, rows, cols)
+            own = self._figure_locked(field, stage, kind, rows, cols)
+            if own is not None:
+                return own
+            prefix = f"{stage}@"
+            kinds = sorted({name[len(prefix) :].split("#", 1)[0] for name in self._entries if name.startswith(prefix)} - {kind})
+            others = [f for f in (self._figure_locked(field, stage, k, rows, cols) for k in kinds) if f is not None]
+        return max(others) if others else None
+
+    def _figure_locked(self, field: str, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
+        """The measured ``field`` of ``stage`` on exactly ``kind``: the entry of the shape class, else the nearest one that holds it, else ``None``. The caller holds the lock."""
+        e = self._entries.get(self.bucket_key(stage, kind, rows, cols))
+        if e is None or field not in e:
+            e = self._nearest_locked(stage, kind, rows, cols)
         if e is None or field not in e:
             return None
         return float(e[field])

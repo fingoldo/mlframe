@@ -9,6 +9,7 @@ Fix names (cumulative combinations are separate keys so that each stage can be a
 from __future__ import annotations
 
 import numpy as np
+from mlframe._finite import all_finite
 
 import tt_b2_crit as K
 from tt_b2_core import inv_margin
@@ -146,7 +147,7 @@ def cv_errors(des, y, cands, names, rng, max_rows: int = 20000, n_smear: int = 6
         for k in names:
             f, inv = cands[k][0], cands[k][1]
             z = f(y)
-            if not np.all(np.isfinite(z)):
+            if not all_finite(z):
                 out[k].append(np.full(len(te), np.inf))
                 continue
             w = P @ z[tr]
@@ -163,7 +164,7 @@ def cv_errors(des, y, cands, names, rng, max_rows: int = 20000, n_smear: int = 6
                     sm = inv(np.clip(zt, lo, hi))
                 else:
                     sm = np.mean(inv(np.clip(zt[:, None] + q[None, :], lo, hi)), axis=1)
-                if np.all(np.isfinite(sm)):
+                if all_finite(sm):
                     err = (y[te] - sm) ** 2 if kind == "sq" else np.abs(y[te] - sm)
                     break
             out[k].append(err)
@@ -173,7 +174,7 @@ def cv_errors(des, y, cands, names, rng, max_rows: int = 20000, n_smear: int = 6
 def cv_decide(des, y, cands, rng, B: int = 499, q: float = 0.95, max_rows: int = 20000, kind: str = "sq") -> dict:
     names = [k for k in cands if k != "identity" and not (k == "yeo_johnson" and abs(cands[k][3] - 1.0) < 0.1)]
     E = cv_errors(des, y, cands, ["identity", *names], rng, max_rows, kind=kind)
-    ok = [k for k in names if np.all(np.isfinite(E[k]))]
+    ok = [k for k in names if all_finite(E[k])]
     if not ok:
         return dict(pick="identity", T=-np.inf, thr=np.inf, pval=1.0, ratio=1.0)
     d = np.column_stack([E["identity"] - E[k] for k in ok])

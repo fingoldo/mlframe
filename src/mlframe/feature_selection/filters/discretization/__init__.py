@@ -19,6 +19,7 @@ import warnings
 from typing import Any, Optional, Union
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from numba import config as numba_config
 from numba import get_num_threads, njit, prange
@@ -458,6 +459,7 @@ from ._kernels import (
 from ._quantile_radix import (
     _f64_as_f32_njit as f64_as_f32_njit,
     _quantile_edges_2d_radix_tiled_njit,
+    edge_quantiles_f32,
     quantile_bin_block_fast,
     quantiles_of_sorted,
     radix_sorted_f32,
@@ -585,7 +587,7 @@ def discretize_2d_quantile_batch(arr2d: np.ndarray, n_bins: int = 10, dtype: typ
         # byte-identical column-prange twin so the per-column binary searches spread across cores. The caller (check_prospective_fe_pairs) passes ``parallel=True`` ONLY
         # when it knows it is on the main-thread/no-joblib branch (threaded down from _mrmr_fe_step's ``len(X) < 50000`` dispatch); the joblib path keeps the serial
         # kernel (parallel=False).
-        _use_count = edges_inner.shape[0] <= _COUNT_LE_MAX_EDGES and bool(np.isfinite(edges_inner).all())
+        _use_count = edges_inner.shape[0] <= _COUNT_LE_MAX_EDGES and all_finite(edges_inner)
         if numba_config.DISABLE_JIT:
             # NUMBA_DISABLE_JIT=1: one searchsorted per column is the same right-side count the njit kernels compute, without the per-element Python loop.
             for j in range(n_cols):
@@ -793,3 +795,12 @@ from ._discretization_dataset import (
     numeric_column_names,
     create_redundant_continuous_factor,
 )
+
+
+def __getattr__(name: str):
+    """Lazy re-export of ``mdlp_edges_device_chosen``: its module imports filter siblings that import this package, so it loads on first use."""
+    if name == "mdlp_edges_device_chosen":
+        from ._mdlp_edges_gpu import mdlp_edges_device_chosen
+
+        return mdlp_edges_device_chosen
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

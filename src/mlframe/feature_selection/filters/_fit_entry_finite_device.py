@@ -32,12 +32,34 @@ def _device_rows(frame: Any, names: Sequence[Any]) -> Any:
     return frame_matrix(frame, list(names), rows=True)
 
 
+def _column_in_colmajor_matrix(c: np.ndarray) -> "tuple[np.ndarray, int] | None":
+    """``(column-major (n, K) matrix, column index)`` when the 1-D ``c`` is a contiguous column of one: a column of an F-ordered ``(n, K)`` array, or a row of a C-ordered ``(K, n)`` block (the
+    layout pandas keeps its float columns in); else ``None``."""
+    base = c.base
+    if not (isinstance(base, np.ndarray) and base.ndim == 2 and c.ndim == 1 and base.dtype == c.dtype and c.strides[0] == c.dtype.itemsize):
+        return None
+    n = int(c.shape[0])
+    if base.flags.f_contiguous and base.shape[0] == n:
+        mat = base
+    elif base.flags.c_contiguous and base.shape[1] == n:
+        mat = base.T
+    else:
+        return None
+    off = c.__array_interface__["data"][0] - base.__array_interface__["data"][0]
+    step = n * c.dtype.itemsize
+    if n == 0 or off < 0 or off % step or off // step >= mat.shape[1]:
+        return None
+    return mat, off // step
+
+
 def finite_frame_columns(frame: Any, names: Sequence[Any], dtype: Any) -> set:
-    """The names among ``names`` whose columns are views of one C-contiguous ``(n, K)`` matrix of ``dtype`` (a frame built from a 2-D array) and hold no non-finite cell: one parallel pass
-    over each such matrix (``finite_columns``) instead of a strided pass per column. The host loop then masks only the other columns: at 100000 x 10000 it read every column a cache line
-    per element (40 KB apart) when the store declined the device route. A column of another dtype or layout is not in the set (the caller's loop decides it)."""
-    from ._fast_host_ops import _column_in_matrix, finite_columns
+    """The names among ``names`` whose columns are views of one ``(n, K)`` matrix of ``dtype`` (a frame built from a 2-D array, row- or column-major, or pandas' own block) and hold no
+    non-finite cell: one parallel pass over each such matrix (``finite_columns``) instead of a pass per column. The host loop then masks only the other columns: at 100000 x 10000 it read every
+    column a cache line per element (40 KB apart) when the store declined the device route, and on a column-major frame it converted each column and allocated its mask, 7 s with the card idle.
+    A column of another dtype or layout is not in the set (the caller's loop decides it)."""
+    from ._fast_host_ops import _column_in_matrix
     from ._fe_frame_ops import fe_column_values
+    from ._fit_finite_memo import frame_column_flags
 
     target = np.dtype(dtype)
     groups: dict = {}
@@ -47,24 +69,28 @@ def finite_frame_columns(frame: Any, names: Sequence[Any], dtype: Any) -> set:
         except (KeyError, ValueError, TypeError):  # best-effort: an absent or duplicated name is left to the caller's loop
             continue
         w = _column_in_matrix(arr) if isinstance(arr, np.ndarray) and arr.dtype == target else None
+        if w is None and isinstance(arr, np.ndarray) and arr.dtype == target:
+            w = _column_in_colmajor_matrix(arr)
         if w is not None:
             groups.setdefault(id(w[0]), (w[0], []))[1].append((c, w[1]))
     out: set = set()
     for base, members in groups.values():
-        fin = finite_columns(base)
+        fin = frame_column_flags(base)  # recorded for the honest spec's finite pass over the same matrix
         out.update(c for c, j in members if fin[j])
     return out
 
 
-def has_inf_columns_device(frame: Any, names: Sequence[Any]) -> "np.ndarray | None":
-    """``(k,)`` bool: whether column ``names[j]`` of ``frame`` holds +/-inf; ``None`` when the device route does not apply."""
+def inf_and_finite_columns_device(frame: Any, names: Sequence[Any]) -> "tuple[np.ndarray, np.ndarray] | None":
+    """``(has inf, all finite)``, two ``(k,)`` bool arrays over the columns ``names`` of ``frame`` from one device matrix and one copy back; ``None`` when the device route does not
+    apply. The finite flags are what the honest spec's pass over the same columns computes (``_fit_finite_memo.record_array_flags`` keeps them for it)."""
     try:
         M = _device_rows(frame, names)
         if M is None:
             return None
         import cupy as cp
 
-        return np.asarray(cp.asnumpy(cp.isinf(M).any(axis=1)))
+        both = cp.asnumpy(cp.stack([cp.isinf(M).any(axis=1), cp.isfinite(M).all(axis=1)]))
+        return np.asarray(both[0]), np.asarray(both[1])
     except Exception as exc:  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         from ._oom_retry import reraise_oom
 

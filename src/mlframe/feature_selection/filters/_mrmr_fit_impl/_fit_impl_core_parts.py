@@ -616,7 +616,7 @@ def _fit_impl_part2(
     # identical (n_rows, n_cols) shape, replayed A's support_ verbatim. Fold the y content hash in.
     from mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_stages._fit_cache import _fit_signature
 
-    _x_hash_for_sig, _y_hash_for_sig, signature = _fit_signature(self, y, X, groups)
+    _x_hash_for_sig, _y_hash_for_sig, signature, _x_sig = _fit_signature(self, y, X, groups)
     from ._fit_impl_stages._fit_cache import _fit_cache_key, _replay_from_fit_cache, _same_inputs_skip
 
     if _same_inputs_skip(self, signature, _x_hash_for_sig):
@@ -626,7 +626,7 @@ def _fit_impl_part2(
     # Content-based key (id-based missed every hit because the suite copies X between iterations - different id() but identical content); _content_array_signature
     # returns shape+dtype+10 sampled values, cheap O(1) and statistically unique enough to avoid false positives on real data. Falls through to full fit on any error
     # or miss.
-    _cache_key = _fit_cache_key(self, X, y, _y_hash_for_sig, groups)
+    _cache_key = _fit_cache_key(self, X, y, _y_hash_for_sig, groups, _x_hash_for_sig, _x_sig)
     _ret_fit_impl_part1 = _fit_impl_part1(
         _replay_from_fit_cache, self, _cache_key, fe, X, recipes,
     )

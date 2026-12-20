@@ -52,6 +52,7 @@ from itertools import combinations
 from typing import Any, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.utils.array_shape import length_of
 
@@ -110,7 +111,7 @@ def _route_gradient_seeder(n_rows: int, n_pool: int):
 
 def _standardize(X: np.ndarray):
     """Column-wise zero-mean/unit-std standardization; degenerate (all-constant) columns get std=1 to avoid a divide-by-zero."""
-    if not np.isfinite(X).all():
+    if not all_finite(X):
         # a missing value is the column mean: zero after standardising (the surrogate's RBF features reject NaN); statistics from the finite values, an all-missing column is all zeros
         with np.errstate(all="ignore"):
             mu = np.nanmean(np.where(np.isfinite(X), X, np.nan), axis=0)

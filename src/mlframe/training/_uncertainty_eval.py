@@ -10,6 +10,7 @@ import logging
 from collections.abc import Callable, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +70,7 @@ def _narrow_numeric_frame(df, columns: Sequence[str]):
         import pandas as pd
 
         arr = pd.DataFrame(pdf).apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64)
-        if not np.isfinite(arr).all():
+        if not all_finite(arr):
             return None
         return arr
     except Exception as exc:

@@ -14,6 +14,7 @@ import warnings
 from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters.shared import crit_np_dtype as _crit_np_dtype
 import pandas as pd
 
@@ -33,7 +34,7 @@ def finite_row_aucs(X: np.ndarray, y_arr: np.ndarray) -> np.ndarray:
 
     ``batch_univariate_auc`` refuses non-finite cells and single-class targets, so both are handled per column here.
     """
-    if np.isfinite(X).all():
+    if all_finite(X):
         try:
             return np.asarray(batch_univariate_auc(X, y_arr), dtype=np.float64)  # Intentional float64: AUC statistic vector at full precision
         except ValueError:

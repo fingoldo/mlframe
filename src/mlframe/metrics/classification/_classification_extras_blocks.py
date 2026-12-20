@@ -16,6 +16,7 @@ from typing import Tuple
 
 import numba
 import numpy as np
+from mlframe._finite import all_finite
 
 from .._numba_params import _PARALLEL_REDUCTION_THRESHOLD, NUMBA_NJIT_PARAMS, _check_equal_length
 
@@ -246,7 +247,7 @@ def fast_binary_probability_metrics_block(
     # [1e-15, 1-1e-15], reporting a plausible-looking Brier / log_loss for what is actually an invalid-probability model -- two code paths disagreeing on the same
     # input. Match the standalone contract: an out-of-range / non-finite score set yields an all-NaN block, surfacing the defect instead of hiding it. (Values
     # legitimately AT 0.0/1.0 are in-range and still clamped for the log.)
-    invalid_scores = n > 0 and not (np.isfinite(ys).all() and ys.min() >= 0.0 and ys.max() <= 1.0)
+    invalid_scores = n > 0 and not (all_finite(ys) and ys.min() >= 0.0 and ys.max() <= 1.0)
     if n == 0 or invalid_scores:
         return {
             "Brier": np.nan,

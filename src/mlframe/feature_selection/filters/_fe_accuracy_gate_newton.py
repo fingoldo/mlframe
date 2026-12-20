@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import config as numba_config
 from numba import get_num_threads, njit, prange
 
@@ -214,7 +215,7 @@ def fit_logistic_ridge_newton(X: np.ndarray, y01: np.ndarray, C: float = 1.0) ->
     except np.linalg.LinAlgError:
         logger.debug("logistic Newton probe: singular Hessian, the scikit-learn fit decides")
         return None
-    if not converged or not np.isfinite(w).all():
+    if not converged or not all_finite(w):
         return None
     return w[:-1].copy(), float(w[-1])
 
@@ -236,7 +237,7 @@ def fit_logistic_ridge_newton_numpy(X: np.ndarray, y01: np.ndarray, C: float = 1
         mu = 1.0 / (1.0 + np.exp(-z))
         grad = A.T @ (mu - y) + reg * w
         if float(np.max(np.abs(grad))) < _GRAD_TOL * max(1.0, float(A.shape[0])) ** 0.5:
-            return (w[:-1].copy(), float(w[-1])) if np.isfinite(w).all() else None
+            return (w[:-1].copy(), float(w[-1])) if all_finite(w) else None
         s = mu * (1.0 - mu)
         hess = (A.T * s) @ A
         hess[np.diag_indices(p)] += reg + 1e-12

@@ -18,6 +18,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.union_find import find_root
 
@@ -384,7 +385,7 @@ def credit_interactions(
     none = ColumnVerdict(None, 0.0, 1.0, False, 0.0, 0.0, 0.0)
     verdicts = [none] * m
     partner_of: "list[int | None]" = [None] * m
-    if n < 400 or m < 2 or not np.isfinite(y).all() or float(y.std()) <= 0.0:
+    if n < 400 or m < 2 or not all_finite(y) or float(y.std()) <= 0.0:
         return verdicts, partner_of
     disc, held = _split(n, rng)
 
@@ -394,7 +395,7 @@ def credit_interactions(
         return X[:, j].copy() if form is None else np.asarray(apply_form(form, X[:, j]))
 
     current = [initial(j) for j in range(m)]
-    tested = [j for j in range(m) if j not in skip and np.isfinite(X[:, j]).all()]
+    tested = [j for j in range(m) if j not in skip and all_finite(X[:, j])]
     level = LEVEL_SHARE * alpha / max(len(tested), 1)
     for _ in range(max(1, passes)):
         for j in tested:
@@ -472,7 +473,7 @@ def select_products(X: np.ndarray, y: np.ndarray, forms: "list[UnaryForm | None]
         keep = np.sort(rng.choice(n, MAX_ROWS, replace=False))
         X, y = X[keep], y[keep]
         n = MAX_ROWS
-    if n < 400 or not pairs or not np.isfinite(y).all() or float(y.std()) <= 0.0:
+    if n < 400 or not pairs or not all_finite(y) or float(y.std()) <= 0.0:
         return []
     z = stack_columns([X[:, k] if f is None else apply_form(f, X[:, k]) for k in range(m) for f in [forms[k]]])
     disc, held = _split(n, rng)
@@ -534,7 +535,7 @@ def merge_product_components(
         X, y = X[keep], y[keep]
         n = MAX_ROWS
     z = stack_columns([X[:, k] if f is None else apply_form(f, X[:, k]) for k in range(m) for f in [forms[k]]])
-    if not np.isfinite(z).all():
+    if not all_finite(z):
         return [tuple(pq) for pq in accepted]
     disc, held = _split(n, rng)
 

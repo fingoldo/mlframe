@@ -37,6 +37,7 @@ import logging
 from typing import Any, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from sklearn.base import BaseEstimator, RegressorMixin, clone
 
 from .estimator import CompositeTargetEstimator
@@ -137,7 +138,7 @@ def _transform_inverse_decreasing(transform_name: str) -> bool:
     except Exception as exc:  # pragma: no cover - probe failure -> assume increasing
         log_throttle(logger, "quantile._transform_inverse_decreasing", logging.WARNING, "_transform_flips_quantile_order: monotonicity probe failed for %r: %s", transform_name, exc)
         return False
-    if y_probe.shape[0] != 3 or not np.all(np.isfinite(y_probe)):
+    if y_probe.shape[0] != 3 or not all_finite(y_probe):
         return False
     # Strictly decreasing across the ramp -> the inverse flips quantile order.
     return bool(y_probe[0] > y_probe[1] > y_probe[2])

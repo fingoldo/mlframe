@@ -21,6 +21,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 #: Hat functions per 1-D smooth, and per axis of the tensor smooth.
 HATS_1D = 20
@@ -168,7 +169,7 @@ def pair_regression_stats(winner: Any, operand_a: np.ndarray, operand_b: np.ndar
     # Intentional float64: R^2 and t statistics of the sufficiency test
     y = np.asarray(y, dtype=np.float64)
     n = y.size
-    if n < 200 or not np.isfinite(y).all() or float(y.std()) <= 0.0:
+    if n < 200 or not all_finite(y) or float(y.std()) <= 0.0:
         return {}
     rng = np.random.default_rng(seed)
     rows = np.sort(rng.choice(n, MAX_ROWS, replace=False)) if n > MAX_ROWS else slice(None)

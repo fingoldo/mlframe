@@ -11,6 +11,7 @@ import logging
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ..baselines import BaselineDiagnostics
 from ..configs import TargetTypes
@@ -69,7 +70,7 @@ def composite_t_full(transform: Any, spec: Any, y_arr: np.ndarray, base_full: np
         base_for_forward = base_full[valid, :] if base_full.ndim == 2 else base_full[valid]
         t_full[valid] = call_transform(transform, "forward", y_arr[valid], base_for_forward, spec.fitted_params)
     t_raw = t_full.copy()  # un-imputed: charts and the dedup must not see the fill value
-    if not np.all(np.isfinite(t_full)):
+    if not all_finite(t_full):
         t_train = t_full[filtered_train_idx]
         t_train = t_train[np.isfinite(t_train)]
         if t_train.size > 0:

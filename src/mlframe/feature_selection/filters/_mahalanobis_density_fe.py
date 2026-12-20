@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Callable, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit, prange
 from ._fe_usability_signal import _crit_np_dtype
 import pandas as pd
@@ -71,7 +72,7 @@ def mahalanobis_density_feature(
 
     if p < 1 or n_fit < p + 1:
         return np.full(n, np.nan, dtype=_crit_np_dtype())
-    if not (np.isfinite(X).all() and np.isfinite(fit_arr).all()):
+    if not (all_finite(X) and all_finite(fit_arr)):
         return np.full(n, np.nan, dtype=_crit_np_dtype())
 
     # The shrinkage estimator squares its inputs: in the policy float32 a column beyond ~1e10 overflows the covariance to NaN, so it is fitted in double precision.
@@ -123,7 +124,7 @@ def generate_mahalanobis_density_features(X: "pd.DataFrame", cols: Sequence[str]
         return pd.DataFrame(index=X.index), {}
     X_cols = X[cols].to_numpy(dtype=_crit_np_dtype())
     n, p = X_cols.shape
-    if p < 1 or n < p + 1 or not np.isfinite(X_cols).all():
+    if p < 1 or n < p + 1 or not all_finite(X_cols):
         return pd.DataFrame(index=X.index), {}
 
     # double precision: the estimator squares its inputs, which overflows float32 beyond ~1e10  # Intentional float64

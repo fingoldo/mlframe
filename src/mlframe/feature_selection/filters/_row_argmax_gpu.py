@@ -19,6 +19,7 @@ import weakref
 from typing import Any, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit, prange
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
@@ -198,7 +199,7 @@ def all_finite_cached(arr: np.ndarray) -> bool:
         hit = _FINITE.get(key)
         if hit is not None and hit[0]() is arr:
             return bool(hit[1])
-        flag = bool(np.all(np.isfinite(arr)))
+        flag = bool(all_finite(arr))
         try:
             ref = weakref.ref(arr)
         except TypeError as _exc:  # not weak-referenceable: no memo

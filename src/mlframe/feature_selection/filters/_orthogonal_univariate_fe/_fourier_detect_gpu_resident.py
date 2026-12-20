@@ -24,6 +24,7 @@ import threading
 from typing import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from .._cupy_solve_checked import cupy_solve_checked
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_dtype
@@ -223,7 +224,7 @@ def _target_side_of_split(y_in: np.ndarray, n: int, cap: int) -> "tuple[np.ndarr
             return _TARGET_SIDE["value"]  # type: ignore[no-any-return]
     value: "tuple[np.ndarray, np.ndarray] | None" = None
     y = np.asarray(y_in, dtype=_crit_np_dtype()).ravel()
-    if y.size == n and bool(np.all(np.isfinite(y))) and float(np.std(y)) >= 1e-12:
+    if y.size == n and all_finite(y) and float(np.std(y)) >= 1e-12:
         train_mask, val_mask = _seeded_split_masks(n)
         y_tr_h, y_va_h = y[train_mask].copy(), y[val_mask].copy()
         if cap > 0 and y_tr_h.size > cap:
@@ -254,7 +255,7 @@ def _host_split_for_detect(z01: np.ndarray, y: np.ndarray, f_grid: Sequence[floa
     n = z01.size
     if n != int(np.size(y)) or n < int(min_rows):
         return None
-    if not np.all(np.isfinite(z01)) or fe_std_below(z01):
+    if not all_finite(z01) or fe_std_below(z01):
         return None
     _fdet_cap = int(fourier_detect_max_n)
     target = _target_side_of_split(y, n, _fdet_cap)

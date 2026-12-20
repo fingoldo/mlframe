@@ -27,6 +27,7 @@ All three follow sklearn semantics:
 from __future__ import annotations
 
 import numpy as np
+from mlframe._finite import all_finite
 import numba
 from numpy.typing import ArrayLike
 
@@ -276,7 +277,7 @@ def _coerce_multilabel_array(arr) -> np.ndarray:
             raise ValueError("multilabel array must contain only 0/1 indicator values.")
     elif a_in.dtype != np.bool_:
         a_float = a_in.astype(np.float64, copy=False)
-        if not np.isfinite(a_float).all():
+        if not all_finite(a_float):
             raise ValueError("multilabel array must not contain NaN/inf values.")
         if not ((a_float == 0.0) | (a_float == 1.0)).all():
             raise ValueError("multilabel array must contain only 0/1 indicator values.")

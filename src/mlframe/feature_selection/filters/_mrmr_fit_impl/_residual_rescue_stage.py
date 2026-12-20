@@ -405,6 +405,8 @@ def _admit_pool_columns(self, X, y, admitted, cols, selected_vars, engineered_re
             if _is_group_leak_raw(X, name, np.asarray(y).ravel()):
                 continue
             selected_vars.append(col_index[name])
+            # admitted for its held-out gain given the design of this pass; a later pass can drop the columns that gain was measured beside, so it is judged again there
+            getattr(self, "_residual_rescue_raws_", set()).add(name)
         else:
             continue
         names.append(name)

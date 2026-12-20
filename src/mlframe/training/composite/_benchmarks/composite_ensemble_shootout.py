@@ -28,6 +28,7 @@ import time
 from typing import Any, Callable, Dict, List, Tuple
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from sklearn.metrics import mean_squared_error
 
@@ -214,8 +215,8 @@ def _train_composite_specs(
         y_hat_tr = t.inverse(t_hat_tr, b_tr, spec.fitted_params)
         y_hat_te = t.inverse(t_hat_te, b_te, spec.fitted_params)
         # Sanity: drop specs with non-finite predictions.
-        if (not np.all(np.isfinite(y_hat_tr))
-                or not np.all(np.isfinite(y_hat_te))):
+        if (not all_finite(y_hat_tr)
+                or not all_finite(y_hat_te)):
             continue
         train_preds.append(y_hat_tr)
         test_preds.append(y_hat_te)

@@ -62,6 +62,7 @@ from typing import Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.utils.array_shape import size_of
 from mlframe.feature_selection.filters._device_sort_safe import device_median  # thrust aborts the process on a short pool
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
@@ -413,11 +414,18 @@ def _is_argmax_eligible(x: np.ndarray) -> bool:
     # Test the WHOLE column: a column with any NaN/inf has no total order for argmax / gating and must be excluded.
     # (The prior form ``isfinite(a[isfinite(a)])`` pre-filtered to the finite subset, so the check was always True
     # and NaN columns slipped through, producing NaN taus / first-NaN argmax codes / constant gate features.)
-    return bool(a.size == 0 or np.isfinite(a).all())
+    return bool(a.size == 0 or all_finite(a))
 
-def _raw_columns_matrix(X: Any, cols: "Sequence[Any]", arrs: "Sequence[np.ndarray]") -> np.ndarray:
-    """``stack_columns(arrs)``, ``arrs`` being ``np.asarray(X[c], dtype=_crit_np_dtype())`` of each of ``cols``: their C-contiguous ``(n, k)`` matrix. A pandas frame held as one
-    block of that dtype is gathered from the block on all cores (``take_columns``) instead of a pandas lookup per column and a transposing stack (0.4 s at 100000 x 1000)."""
+def _scan_column(X: Any, c: Any, rows: "np.ndarray | None") -> np.ndarray:
+    """Column ``c`` of ``X`` as a ``_crit_np_dtype()`` array, only at the positional ``rows`` when given (the gate scan's row subsample, read one column at a time)."""
+    v = np.asarray(X[c], dtype=_crit_np_dtype())
+    return v if rows is None else v[rows]
+
+
+def _raw_columns_matrix(X: Any, cols: "Sequence[Any]", rows: "np.ndarray | None" = None) -> np.ndarray:
+    """The C-contiguous ``(n, k)`` ``_crit_np_dtype()`` matrix of the columns ``cols`` of ``X`` (``stack_columns`` of :func:`_scan_column`), at the positional ``rows`` only when given. A pandas
+    frame held as one block of that dtype is gathered from the block on all cores (``take_columns``) instead of a pandas lookup per column and a transposing stack (0.4 s at 100000 x 1000), and a row
+    subsample is gathered with it: the scan of a 100000 x 10000 frame used to copy the 30000 subsample rows of all 10000 columns (1.2 GB) before taking its columns from that copy (1.2 GB more)."""
     from ._mrmr_fingerprints import _single_block_matrix
 
     dt = np.dtype(_crit_np_dtype())
@@ -426,8 +434,8 @@ def _raw_columns_matrix(X: Any, cols: "Sequence[Any]", arrs: "Sequence[np.ndarra
         from ._fast_host_ops import take_columns
 
         pos = {c: j for j, c in enumerate(X.columns)}
-        return np.ascontiguousarray(take_columns(M, np.asarray([pos[c] for c in cols], dtype=np.int64)))
-    return stack_columns(list(arrs))
+        return np.ascontiguousarray(take_columns(M, np.asarray([pos[c] for c in cols], dtype=np.int64), rows=rows))
+    return stack_columns([_scan_column(X, c, rows) for c in cols])
 
 
 def _argmax_eligible_columns(X: Any, cols: "Sequence[Any] | None" = None) -> list:
@@ -586,7 +594,7 @@ def _walked_gate_divergence(mat, yi, probe_idx, nbins, gate_dev, gate_meds):
 
     if gate_dev is not None:
         return gate_divergence_device(gate_dev[0], gate_dev[1], gate_dev[2], probe_idx, nbins, medians=gate_meds)
-    if gate_divergence_on_device(int(mat.shape[0]), operands=(mat,)) and np.isfinite(mat).all():
+    if gate_divergence_on_device(int(mat.shape[0]), operands=(mat,)) and all_finite(mat):
         try:
             import cupy as cp
 
@@ -598,7 +606,7 @@ def _walked_gate_divergence(mat, yi, probe_idx, nbins, gate_dev, gate_meds):
     return gate_divergence(mat, yi, probe_idx, nbins)
 
 
-def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: int, k_operand: int) -> tuple[list[str], list[str]]:
+def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: int, k_operand: int, rows: "np.ndarray | None" = None) -> tuple[list[str], list[str]]:
     """Cheap-first candidate prune that makes the gate sweep O(k_operand^2 * k_gate), FLAT in p, returning (gate pool, operand pool).
 
     TWO DIFFERENT relevance signals, because operands and the gate column play different roles in ``c > tau ? a : b``:
@@ -612,7 +620,8 @@ def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: 
       ``|MI(a*, y | c>med) - MI(a*, y | c<=med)|`` summed over the top operands a*. A column that genuinely switches the regime shows a
       large conditional divergence even at zero marginal MI; pure noise does not. One batched MI call per side ranks the whole gate pool.
 
-    Both signals are O(p) one-shot batched MI calls; the resulting O(k_operand^2 * k_gate) sweep is independent of p."""
+    Both signals are O(p) one-shot batched MI calls; the resulting O(k_operand^2 * k_gate) sweep is independent of p. ``rows``: the scan's row subsample (positional), ``yi`` already at
+    those rows."""
     from ._orthogonal_univariate_fe import _mi_classif_batch
 
     _rb = _gate_rank_binning()
@@ -620,8 +629,7 @@ def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: 
     cols = sorted(cols, key=lambda c: str(c))
     if not cols:
         return [], []
-    arrs = [np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols]  # views of the frame's columns, read by the gate sweep below
-    mat = _raw_columns_matrix(X, cols, arrs)
+    mat = _raw_columns_matrix(X, cols, rows)
     # Class-B :311 collapse: this ``mat`` is the FIT-CONSTANT raw column_stack of the (sorted) candidate columns - a pure relevance baseline re-scored across the fit.
     # Under STRICT-residency it already routes through the resident plug-in but re-uploads fresh at _orth_mi_backends:311; ride the resident-operand
     # cache so it uploads ONCE. Same (rank|edge) resident estimator the host STRICT path uses -> byte-identical
@@ -687,7 +695,7 @@ def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: 
             mi_hi = np.asarray(_mi_classif_batch(_probe_dev[_hi_idx], _yi_dev[_hi_idx], nbins=nbins, rank_binning=_rb), dtype=_crit_np_dtype())
             mi_lo = np.asarray(_mi_classif_batch(_probe_dev[_lo_idx], _yi_dev[_lo_idx], nbins=nbins, rank_binning=_rb), dtype=_crit_np_dtype())
         else:
-            cv = arrs[gi]
+            cv = mat[:, gi]
             hi = cv > np.median(cv)
             lo = ~hi
             if hi.sum() < nbins or lo.sum() < nbins:
@@ -889,19 +897,17 @@ def cheap_conditional_gate_scan(
     # gate from the FULL X at materialisation time, so the emitted column is full-n regardless. When subsample_n is in (0, n) we draw a seeded subset ONCE for the
     # whole scan -> the O(n) MI kernels run on the smaller set. subsample_n <= 0 / >= n keeps full-n.
     _n_rows = len(yi)
+    _sub_idx = None  # the subsample rows are read column by column (_scan_column / _raw_columns_matrix), never as a row copy of the whole frame
     if isinstance(subsample_n, (int, np.integer)) and 0 < subsample_n < _n_rows:
         _sub_rng = np.random.default_rng(int(seed))
         _sub_idx = np.sort(_sub_rng.choice(_n_rows, size=int(subsample_n), replace=False))
         yi = yi[_sub_idx]
-        _X_for_scan = X.iloc[_sub_idx] if hasattr(X, "iloc") else X[_sub_idx]
-    else:
-        _X_for_scan = X
 
     # Rank eligible columns by raw relevance (one batched MI call) and prune to the top-k gate / operand pools. The gate column c
     # and the operands a, b are drawn from these pools; their union is what we materialise into ``arrs``.
-    gate_cols, operand_cols = _rank_and_prune(_X_for_scan, cols, yi, nbins, int(k_gate), int(k_operand))
+    gate_cols, operand_cols = _rank_and_prune(X, cols, yi, nbins, int(k_gate), int(k_operand), rows=_sub_idx)
     cols = list(dict.fromkeys(list(operand_cols) + list(gate_cols)))  # union, operands first, dedup, order-stable
-    arrs = {c: np.asarray(_X_for_scan[c], dtype=_crit_np_dtype()) for c in cols}
+    arrs = {c: _scan_column(X, c, _sub_idx) for c in cols}
     # Cache the hardened best-existing-op baseline per operand set (it does not depend on tau / mode).
     _baseline_cache: dict[tuple[str, ...], float] = {}
     _raw_mi_memo: dict[str, float] = {}  # single-column MI of the operands, shared by every operand set of this scan

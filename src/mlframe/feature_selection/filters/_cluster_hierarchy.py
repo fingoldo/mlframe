@@ -29,6 +29,7 @@ import logging
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._fast_host_ops import rows_of_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -217,7 +218,7 @@ def _quantize_for_su(X, only: "set[str] | None" = None) -> tuple:
     use_device = _su_device_enabled(n, p)
     for j0 in range(0, p, block):
         cols_block = [get(ci) for ci in range(j0, min(p, j0 + block))]
-        if use_device and all(np.isfinite(c).all() for c in cols_block):
+        if use_device and all(all_finite(c) for c in cols_block):
             try:
                 import cupy as cp
 

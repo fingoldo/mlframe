@@ -22,6 +22,7 @@ from typing import Any, cast
 import time
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe._bench_rmse_shared import rmse_asarray
 from mlframe.training.composite.discovery._region_adaptive import (
@@ -68,7 +69,7 @@ def eval_global(y_tr, b_tr, X_tr, y_te, b_te, X_te) -> tuple[Any, float]:
         tr = _TRANSFORMS_REGISTRY[name]
         params = tr.fit(y_tr, b_tr)
         t_tr = tr.forward(y_tr, b_tr, params)
-        if not np.all(np.isfinite(t_tr)):
+        if not all_finite(t_tr):
             continue
         m = _gbm().fit(X_tr, t_tr)
         t_hat = m.predict(X_te)

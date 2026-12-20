@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from typing import Any, Callable, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 from ._fe_usability_signal import _crit_np_dtype
@@ -259,7 +260,7 @@ def _device_block(block: np.ndarray) -> "object | None":
     The ``(n, k)`` block is uploaded in row chunks, each transposed on the device by the coalesced tiled kernel into its slice of the ``(k, n)`` block (``upload_to_cm``): transposing it on the host cost 14 ms at
     30000 rows and 134 ms at 100000 for each scorer that did it, and uploading it whole held two copies, which a 240 MB block at 1000 columns did not fit.
     """
-    if block.dtype != np.float32 or not np.isfinite(block).all():
+    if block.dtype != np.float32 or not all_finite(block):
         return None
     if not _device_block_wanted(int(block.shape[0])):
         return None
@@ -445,7 +446,7 @@ def _batched_bootstrap_values(columns: list, y_arr: np.ndarray, boot_idx: list, 
         return None
     labels_are_integer = bool(np.issubdtype(np.asarray(y_arr).dtype, np.integer))
     dt = _crit_np_dtype()
-    if not all(np.isfinite(c).all() for c in columns):
+    if not all(all_finite(c) for c in columns):
         return None
     ksg_ok = labels_are_integer and _is_discrete_target(y_arr)
     ksg_continuous = (not labels_are_integer) and not _is_discrete_target(y_arr)  # a float target with many values: the Kraskov kernel for a continuous target
@@ -562,7 +563,7 @@ def _bootstrap_lcb_tables(columns: list, y_arr: np.ndarray, boot_idx: list, rand
     precomputed: list = [None] * len(columns)
     if hyper is not None:
         # The batched scorers need all-finite columns: the finite columns are batched together and only a column with a missing value takes the per-column path (a single NaN column used to send every column there).
-        finite_idx = [i for i, c in enumerate(columns) if np.isfinite(c).all()]
+        finite_idx = [i for i, c in enumerate(columns) if all_finite(c)]
         batched = _batched_bootstrap_values_in_column_blocks([columns[i] for i in finite_idx], y_arr, boot_idx, random_state, hyper, None if tags is None else [tags[i] for i in finite_idx]) if finite_idx else None
         if batched is not None:
             for pos, i in enumerate(finite_idx):

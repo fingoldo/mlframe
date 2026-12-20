@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, List, Optional, Protocol, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 
@@ -170,7 +171,7 @@ def _score_transform_over_folds(
         if fitted is None:
             return None
         transformed_train, transformed_test = fitted
-        if not (np.all(np.isfinite(transformed_train)) and np.all(np.isfinite(transformed_test))):
+        if not (all_finite(transformed_train) and all_finite(transformed_test)):
             return None
         if multivariate_probe:
             assert multivariate_probe_model_fn is not None

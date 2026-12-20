@@ -165,10 +165,10 @@ def _discretize_2d_array_col_cached(arr, *, n_bins, method, min_ncats, dtype, di
         _per_col_bytes = n_rows * np.dtype(dtype).itemsize
         # the codes' columns become contiguous rows by ONE tiled transpose (a strided gather per column cost a cache line per element: 0.75 s of 2.6 s at 200000 x 300), and a frame with no cached column
         # IS the codes matrix (no second (n, k) buffer and fill)
-        from .._fast_host_ops import _tiled_transpose_njit
+        from .._fast_host_ops import _tiled_transpose_inner
 
         subT = np.empty((len(uncached_cols), n_rows), dtype=sub_codes.dtype)
-        _tiled_transpose_njit(np.ascontiguousarray(sub_codes), np.arange(len(uncached_cols), dtype=np.int64), subT)
+        _tiled_transpose_inner(np.ascontiguousarray(sub_codes), np.arange(len(uncached_cols), dtype=np.int64), subT)
         if len(uncached_cols) == n_cols:
             out = sub_codes
         with _NUMERIC_CODE_CACHE_LOCK:
@@ -299,13 +299,10 @@ def _assign_nan_bin_codes(
 
 
 def _array_has_nan(arr: np.ndarray, tile_rows: int = 65536) -> bool:
-    """Whether the float array ``arr`` holds a NaN, read in row tiles (no temporary of the array's size); a non-float array has none."""
-    if arr.dtype.kind != "f" or arr.size == 0:
-        return False
-    for r0 in range(0, int(arr.shape[0]), tile_rows):
-        if np.isnan(arr[r0 : r0 + tile_rows]).any():
-            return True
-    return False
+    """Whether the float array ``arr`` holds a NaN, with no temporary of the array's size (:func:`array_has_nan`); a non-float array has none."""
+    from .._fast_host_ops import array_has_nan
+
+    return array_has_nan(arr, tile_rows)
 
 
 def _narrow_code_dtype(dtype: type, max_bins: int) -> type:
@@ -368,6 +365,14 @@ def _discretize_with_binning(
             fused_codes = {}
         with fe_family_timer("stage:categorize_edges_device"):
             edges_per_col = partition_edges_device(arr, _strategy_kwargs, fused_codes)
+    if edges_per_col is None and _needs_y and _y_arr is not None and cache_dir is None and binning.edge_method == "mdlp" and arr.dtype == np.float32:
+        # the MDLP search: the columns whose root split the device screen rejects take their fallback edges (and, when the codes are made on the device, their codes) from one device sort
+        from ._mdlp_edges_gpu import mdlp_edges_device
+        from ._partition_codes_gpu import partition_codes_device_chosen
+
+        fused_codes = {} if partition_codes_device_chosen(int(arr.shape[0]) * int(arr.shape[1])) else None
+        with fe_family_timer("stage:categorize_edges_device"):
+            edges_per_col = mdlp_edges_device(arr, _y_arr, _strategy_kwargs, fused_codes)
     if edges_per_col is None:
         with fe_family_timer("stage:categorize_edges_host"):
             edges_per_col = per_feature_edges(
@@ -452,6 +457,61 @@ def pl_float64() -> Any:
     return pl.Float64
 
 
+def _column_as(df, c, dt) -> np.ndarray:
+    """``df[c].to_numpy(dtype=dt, na_value=np.nan)`` of a pandas frame; a numpy-backed column is read from its block (a view when it already is ``dt``) without the Series ``df[c]``."""
+    from mlframe.feature_selection.filters._fe_frame_ops import _pandas_column_array
+
+    arr = _pandas_column_array(df, c)
+    if type(arr) is np.ndarray and arr.dtype.kind in "fiub":
+        return np.asarray(arr.astype(dt, copy=False))
+    return np.asarray(df[c].to_numpy(dtype=dt, na_value=np.nan))
+
+
+def _integer_column_extremes(df: Any, c: Any, is_polars: bool) -> "tuple[Any, Any, bool] | None":
+    """``(min, max, integer dtype)`` of column ``c`` when it is an integer or a double-precision column (the columns a float32 cast can collide), else ``None``."""
+    if not is_polars:
+        from mlframe.feature_selection.filters._fe_frame_ops import fe_column_dtype
+
+        # the dtype test first, from the column's backing array: ``df[c]`` built a Series for every column, and a float32 frame has no column this scan reads
+        _dt_c = fe_column_dtype(df, c)
+        # Intentional float64: the 2^24 integer-range check inspects float64 columns
+        if not (_dt_c.kind in "iu" or str(_dt_c).startswith(("Int", "UInt")) or _dt_c == np.float64):
+            return None
+    col = df[c] if not is_polars else df.get_column(c)
+    if is_polars:
+        is_int = col.dtype.is_integer()
+        # Intentional float64: the 2^24 integer-range check inspects float64 columns
+        if not (is_int or col.dtype == pl_float64()):
+            return None
+    else:
+        is_int = col.dtype.kind in "iu" or str(col.dtype).startswith(("Int", "UInt"))
+        # Intentional float64: the 2^24 integer-range check inspects float64 columns
+        if not (is_int or col.dtype == np.float64):
+            return None
+    return col.min(), col.max(), bool(is_int)
+
+
+def _large_integer_bounds(df: Any, c: Any, is_polars: bool) -> "tuple[int, int] | None":
+    """``(min, max)`` as integers of column ``c`` when it holds only integers and a value beyond float32's exact range (2^24), else ``None`` (the column casts exactly, or is not integer-valued)."""
+    got = _integer_column_extremes(df, c, is_polars)
+    if got is None:
+        return None
+    lo, hi, is_int = got
+    if lo is None or hi is None or pd.isna(lo) or pd.isna(hi) or (isinstance(lo, float) and not np.isfinite(lo)) or (isinstance(hi, float) and not np.isfinite(hi)):
+        return None
+    if max(abs(float(lo)), abs(float(hi))) <= _FLOAT32_EXACT_INT:
+        return None
+    if not is_int:
+        # a float64 column holding integers (a densified nullable Int64 id, an epoch time read as float) collides the same way; other large floats are the accepted float32 relaxation
+        col = df[c] if not is_polars else df.get_column(c)
+        # Intentional float64: exact integer test needs full double values
+        vals = col.to_numpy() if is_polars else col.to_numpy(dtype=np.float64, na_value=np.nan)
+        fin = vals[np.isfinite(vals)]
+        if fin.size == 0 or not np.array_equal(fin, np.floor(fin)) or float(hi) - float(lo) >= 2.0**53:
+            return None
+    return int(lo), int(hi)
+
+
 def _exact_integer_columns(df, numerical_cols: list, dt, is_polars: bool):
     """``(df, dt)`` such that casting the integer columns of ``df`` to ``dt`` keeps every distinct value distinct.
 
@@ -463,31 +523,10 @@ def _exact_integer_columns(df, numerical_cols: list, dt, is_polars: bool):
         return df, dt
     shifts: dict = {}
     for c in numerical_cols:
-        col = df[c] if not is_polars else df.get_column(c)
-        if is_polars:
-            is_int = col.dtype.is_integer()
-            # Intentional float64: the 2^24 integer-range check inspects float64 columns
-            if not (is_int or col.dtype == pl_float64()):
-                continue
-            lo, hi = col.min(), col.max()
-        else:
-            is_int = col.dtype.kind in "iu" or str(col.dtype).startswith(("Int", "UInt"))
-            # Intentional float64: the 2^24 integer-range check inspects float64 columns
-            if not (is_int or col.dtype == np.float64):
-                continue
-            lo, hi = col.min(), col.max()
-        if lo is None or hi is None or pd.isna(lo) or pd.isna(hi) or (isinstance(lo, float) and not np.isfinite(lo)) or (isinstance(hi, float) and not np.isfinite(hi)):
+        bounds = _large_integer_bounds(df, c, is_polars)
+        if bounds is None:
             continue
-        if max(abs(float(lo)), abs(float(hi))) <= _FLOAT32_EXACT_INT:
-            continue
-        if not is_int:
-            # a float64 column holding integers (a densified nullable Int64 id, an epoch time read as float) collides the same way; other large floats are the accepted float32 relaxation
-            # Intentional float64: exact integer test needs full double values
-            vals = col.to_numpy() if is_polars else col.to_numpy(dtype=np.float64, na_value=np.nan)
-            fin = vals[np.isfinite(vals)]
-            if fin.size == 0 or not np.array_equal(fin, np.floor(fin)) or float(hi) - float(lo) >= 2.0**53:
-                continue
-        lo, hi = int(lo), int(hi)
+        lo, hi = bounds
         if hi - lo > _FLOAT32_EXACT_INT:
             logger.info("categorize_dataset: integer column %r spans more than 2^24; binning the numeric block in double so its values stay distinct", c)
             return df, np.float64  # Intentional float64: the integer range does not fit float32's exact range
@@ -545,7 +584,7 @@ def _merge_pooled_codes(data: "np.ndarray | None", rest_cols: list, pooled: dict
         out_dtype = np.result_type(out_dtype, data.dtype)
     # the columns are put together as the ROWS of a (k, n) matrix (every copy contiguous; the data block's columns by the tiled transpose) and the result is made by one tiled transpose: a strided
     # write or read per column cost a cache line an element, 15 s at 500000 rows x 3000 columns
-    from .._fast_host_ops import _scatter_columns_to_rows_njit
+    from .._fast_host_ops import _scatter_columns_to_rows_inner
 
     # built in blocks of rows: each block is assembled as (k, block) and transposed into its rows of the result, so the
     # full (k, n) staging copy never exists next to the (n, k) result (both were held at 500000 x 1123 int8: 2 x 535 MB)
@@ -566,23 +605,47 @@ def _merge_pooled_codes(data: "np.ndarray | None", rest_cols: list, pooled: dict
                 part[j] = pooled[c][1][i0:i1]
         if from_data:
             assert data is not None  # checked before the loop; narrows the type here
-            _scatter_columns_to_rows_njit(data[i0:i1], src_idx, dst_idx, part)
+            _scatter_columns_to_rows_inner(data[i0:i1], src_idx, dst_idx, part)
         out[i0:i1] = part.T
     return out
 
 
-def _codes_in_blocks(codes_of: Any, cols: list, block_cols: int) -> np.ndarray:
+def _codes_in_blocks(codes_of: Any, cols: list, block_cols: int, stack_of: "Callable[[list], Any] | None" = None) -> np.ndarray:
     """The code matrix of ``cols`` made in blocks of ``block_cols`` columns, each written into the final matrix as it is made (``np.concatenate`` of the list held the blocks AND the result, 2 x 477 MB of
     int8 codes at 500000 x 1000); the matrix takes the widest code type any block needed, the one a single pass would have chosen, and is widened only when a later block needs more than the first.
+
+    ``stack_of``: the host copy of a block's columns, made on a worker thread for the next block while ``codes_of(block, stacked)`` bins the current one (its edges run on the device). Serial, the
+    copy of each block waited for the previous block's binning: 1.0 s of the 7.9 s at 100000 x 10000 with the card idle meanwhile.
     """
     if len(cols) <= block_cols:
         return codes_of(cols)  # type: ignore[no-any-return]
+    blocks = [cols[c0 : c0 + block_cols] for c0 in range(0, len(cols), block_cols)]
+    if stack_of is None:
+        return _write_blocks((codes_of(b) for b in blocks), len(cols))
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _parts() -> Any:
+        """The codes of each block, the next block stacked meanwhile."""
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlframe-codes-stack") as ex:
+            nxt = ex.submit(stack_of, blocks[0])
+            for i, b in enumerate(blocks):
+                stacked = nxt.result()
+                if i + 1 < len(blocks):
+                    nxt = ex.submit(stack_of, blocks[i + 1])
+                part = codes_of(b, stacked)
+                del stacked
+                yield part
+
+    return _write_blocks(_parts(), len(cols))
+
+
+def _write_blocks(parts: Any, width: int) -> np.ndarray:
+    """The column blocks of ``parts`` (an iterable of ``(n, k_i)`` code arrays, ``width`` columns in all) written side by side into one matrix of the widest code type any of them needed."""
     data = None
     at = 0
-    for c0 in range(0, len(cols), block_cols):
-        part = codes_of(cols[c0 : c0 + block_cols])
+    for part in parts:
         if data is None:
-            data = np.empty((part.shape[0], len(cols)), dtype=part.dtype)
+            data = np.empty((part.shape[0], width), dtype=part.dtype)
         elif np.result_type(data.dtype, part.dtype) != data.dtype:
             data = data.astype(np.result_type(data.dtype, part.dtype))
         data[:, at : at + part.shape[1]] = part
@@ -604,6 +667,22 @@ def _split_column_kinds(df: Any, is_polars: bool) -> "tuple[list, Optional[list]
         return [name for name, dt in df.schema.items() if not _is_polars_categorical_dtype(dt)], [name for name, dt in df.schema.items() if _is_polars_categorical_dtype(dt)]
     with fe_family_timer("stage:categorize_detect_dtypes"):
         return df.head(5).select_dtypes(exclude=("category", "object", "string", "bool")).columns.values.tolist(), None
+
+
+def _numeric_block(df: Any, cols: list, is_polars: bool, dt: Any, stacked: "np.ndarray | None", stack_of: Any) -> np.ndarray:
+    """The float matrix of the numeric columns ``cols`` of ``df`` in dtype ``dt``; ``stacked``: the copy ``stack_of`` made ahead for a wide pandas block."""
+    if is_polars:
+        # An all-categorical polars frame (no numeric columns) makes df.select([]).to_numpy() collapse to shape (0, 0)
+        # - ZERO rows - so the later per-column np.append(numeric, categorical) raises a row-count mismatch. Build an
+        # explicit (n_rows, 0) array instead so the categorical branch initialises/extends a full-height matrix (pandas already yields (n, 0) here).
+        if cols:
+            return np.asarray(df.select(cols).to_numpy().astype(dt, copy=False))
+        return np.empty((df.height, 0), dtype=dt)
+    if len(cols) > 8:
+        # the columns are stacked as the rows of a (k, n) array and handed on as its transpose (column-major, every column contiguous): ``DataFrame.to_numpy`` interleaved them one strided column at a
+        # time (0.27 GB/s) and the per-column cache then transposed the result back (the same again)
+        return stacked if stacked is not None else np.asarray(stack_of(cols))
+    return np.asarray(df[cols].to_numpy(dtype=dt, na_value=np.nan))
 
 
 def categorize_dataset(
@@ -647,26 +726,19 @@ def categorize_dataset(
     _dt = _discretize_input_dtype()
     with fe_family_timer("stage:categorize_exact_integer_scan"):
         df, _dt = _exact_integer_columns(df, numerical_cols, _dt, _is_polars)
-    def _codes_of(cols: list) -> np.ndarray:
-        """The codes of the numeric columns ``cols``: their float copy lives only inside this call, so a wide frame goes through in column blocks (each column is discretised on its own)."""
-        if _is_polars:
-            # An all-categorical polars frame (no numeric columns) makes df.select([]).to_numpy() collapse to shape (0, 0)
-            # - ZERO rows - so the later per-column np.append(numeric, categorical) raises a row-count mismatch. Build an
-            # explicit (n_rows, 0) array instead so the categorical branch initialises/extends a full-height matrix (pandas already yields (n, 0) here).
-            if cols:
-                arr = df.select(cols).to_numpy().astype(_dt, copy=False)
-            else:
-                arr = np.empty((df.height, 0), dtype=_dt)
-        else:
-            if len(cols) > 8:
-                # the columns are stacked as the rows of a (k, n) array and handed on as its transpose (column-major, every column contiguous): ``DataFrame.to_numpy`` interleaved them one strided column at a
-                # time (0.27 GB/s) and the per-column cache then transposed the result back (the same again)
-                from .._fast_host_ops import rows_of_columns
+    def _stack_of(cols: list) -> "np.ndarray | None":
+        """The float copy ``_codes_of`` makes of a pandas block of more than 8 columns (``None`` for other frames and narrow blocks, which ``_codes_of`` reads itself)."""
+        if _is_polars or len(cols) <= 8:
+            return None
+        from .._fast_host_ops import rows_of_columns
 
-                with fe_family_timer("stage:categorize_stack_columns"):
-                    arr = rows_of_columns([df[c].to_numpy(dtype=_dt, na_value=np.nan) for c in cols]).T
-            else:
-                arr = df[cols].to_numpy(dtype=_dt, na_value=np.nan)
+        with fe_family_timer("stage:categorize_stack_columns"):
+            return rows_of_columns([_column_as(df, c, _dt) for c in cols]).T
+
+    def _codes_of(cols: list, stacked: "np.ndarray | None" = None) -> np.ndarray:
+        """The codes of the numeric columns ``cols``: their float copy lives only inside this call, so a wide frame goes through in column blocks (each column is discretised on its own).
+        ``stacked``: that copy made ahead by ``_stack_of`` (on a worker thread, beside the previous block's binning)."""
+        arr = _numeric_block(df, cols, _is_polars, _dt, stacked, _stack_of)
 
         # Snapshot the NaN positions BEFORE _handle_missing rewrites them: the "separate_bin" strategy fills NaN with the column median so np.percentile produces clean
         # edges, then we overwrite the same positions in the discretized output with bin=n_bins (max+1 per column). Net effect: NaN gets its own honest category that MI
@@ -716,7 +788,7 @@ def categorize_dataset(
         numerical_cols = [c for c in numerical_cols if c not in pooled]
     block_cols = max(1, int(_NUMERIC_BLOCK_BYTES // max(1, _row_count(df) * np.dtype(_dt).itemsize)))
     with fe_family_timer("stage:categorize_codes_in_blocks"):
-        data = None if (pooled and not numerical_cols) else _codes_in_blocks(_codes_of, numerical_cols, block_cols)
+        data = None if (pooled and not numerical_cols) else _codes_in_blocks(_codes_of, numerical_cols, block_cols, None if _is_polars else _stack_of)
     if pooled:
         data = _merge_pooled_codes(data, numerical_cols, pooled, all_numerical_cols, _row_count(df), dtype)
         numerical_cols = all_numerical_cols

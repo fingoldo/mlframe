@@ -71,6 +71,7 @@ from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._fast_host_ops import c_contiguous
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -148,7 +149,7 @@ def _bin_columns(
         arr64 = None
     from ._orthogonal_univariate_fe._orth_scoring_memo import cached_quantile_codes, quantile_code_dtype
 
-    if arr64 is not None and np.isfinite(arr64).all():
+    if arr64 is not None and all_finite(arr64):
         _register_binned(arr64, df, raw, names)
         # Codes per column from the fit-scoped memo shared with tc's binner (the same batched quantile, same nbins, same code dtype).
         code_cols = cached_quantile_codes(arr64, nbins=int(nbins), method="quantile", compute=lambda a: _batched_code_columns(a, int(nbins)))

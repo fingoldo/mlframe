@@ -15,6 +15,21 @@ from numba import njit, prange
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 
+from ._fast_host_finite import (  # noqa: F401  re-exported: the finiteness scans live beside this module
+    _column_in_fmatrix,
+    _finite_any_all,
+    _finite_columns_colmajor,
+    _finite_columns_colmajor_at,
+    _finite_columns_rowmajor,
+    _finite_columns_rowmajor_at,
+    _flat_has_nan_njit,
+    _NAN_SCAN_CHUNK,
+    array_has_nan,
+    columns_all_finite,
+    finite_any_all,
+    finite_columns,
+)
+
 # Below this many elements numpy's own call is cheaper than waking the thread pool.
 _PARALLEL_MIN_N = 200_000
 
@@ -247,17 +262,51 @@ def stack_columns(columns: "list[np.ndarray]") -> np.ndarray:
     return out
 
 
-def rows_of_columns(columns: "list[np.ndarray]") -> np.ndarray:
+@njit(cache=True, nogil=True)
+def _more_distinct_than_njit(a, cap):
+    """Whether the 1-D ``a`` holds more than ``cap`` distinct values, NaN not counted: a scan keeping at most ``cap + 1`` distinct values, which stops at the ``cap + 1``-th."""
+    seen = np.empty(cap + 1, dtype=a.dtype)
+    k = 0
+    for i in range(a.shape[0]):
+        v = a[i]
+        if v != v:
+            continue
+        new = True
+        for t in range(k):
+            if seen[t] == v:
+                new = False
+                break
+        if new:
+            if k == cap:
+                return True
+            seen[k] = v
+            k += 1
+    return False
+
+
+def more_distinct_than(a: np.ndarray, cap: int) -> "bool | None":
+    """``nunique(dropna=True) > cap`` of a numeric or boolean 1-D array (``-0.0`` and ``0.0`` one value, NaN none, as ``pd.unique``) without hashing the column: a continuous column is decided by its first
+    ``cap + 1`` distinct values; ``None`` for an array of another kind (the caller counts with pandas)."""
+    if not isinstance(a, np.ndarray) or a.ndim != 1 or a.dtype.kind not in "fiub" or a.dtype.itemsize < 1 or a.dtype == np.float16 or int(cap) < 0:
+        return None
+    return bool(_more_distinct_than_njit(a.view(np.uint8) if a.dtype.kind == "b" else a, int(cap)))
+
+
+def rows_of_columns(columns: "list[np.ndarray]", out: "np.ndarray | None" = None) -> np.ndarray:
     """The equal-length 1-D ``columns`` as the rows of one C-contiguous ``(k, n)`` array (``np.stack(columns)``). Columns that are views of one C-contiguous ``(n, K)`` frame matrix (a frame built from
     a 2-D array, ``K * itemsize`` bytes apart) are copied by the tiled transpose, a cache line shared by 16 neighbouring columns instead of one used per element (500000 x 1000: 9 s for ``np.stack``
-    of the strided columns, 0.6 s tiled); the other columns are copied one by one. Same values and dtype as ``np.stack``."""
+    of the strided columns, 0.6 s tiled); the other columns are copied one by one. Same values and dtype as ``np.stack``.
+
+    ``out``: a C-contiguous ``(k, n)`` array of the result dtype to fill and return instead of a new one. A caller that walks a wide frame in chunks reuses one: a fresh chunk is first-touch memory,
+    and on Windows those page faults cost as much as the transpose (4000 columns of 100000 float32 rows in 64-column chunks: 0.63 s fresh, 0.29 s into one buffer)."""
     columns = [np.asarray(c) for c in columns]
     k = len(columns)
     if k == 0:
         return np.stack(columns)  # numpy's own error for an empty list
     dt = np.result_type(*columns)
     n = int(columns[0].shape[0])
-    out = np.empty((k, n), dtype=dt)
+    if out is None or out.shape != (k, n) or out.dtype != dt or not out.flags.c_contiguous:
+        out = np.empty((k, n), dtype=dt)
     groups: dict = {}
     for j, c in enumerate(columns):
         w = _column_in_matrix(c) if c.dtype == dt and c.ndim == 1 else None
@@ -272,8 +321,36 @@ def rows_of_columns(columns: "list[np.ndarray]") -> np.ndarray:
                 out[j] = base[:, i]
             continue
         with parallel_kernel_entry():  # callers fan out over threads (the k-fold OOF MI scorer)
-            _tiled_transpose_rows_njit(base, np.asarray(idx, dtype=np.int64), np.asarray(rows, dtype=np.int64), out)  # straight into ``out``: no staging copy of the group
+            if _consecutive(idx) and _consecutive(rows):
+                _tiled_transpose_run_njit(base, int(idx[0]), out[rows[0] : rows[0] + len(rows)])
+            else:
+                _tiled_transpose_rows_inner(base, np.asarray(idx, dtype=np.int64), np.asarray(rows, dtype=np.int64), out)  # straight into ``out``: no staging copy of the group
     return out
+
+
+def _consecutive(values: list) -> bool:
+    """Whether the integers ``values`` run ``v, v + 1, v + 2, ...``."""
+    first = values[0]
+    return all(v == first + t for t, v in enumerate(values))
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _tiled_transpose_run_njit(base, c0, out):
+    """``out[j, i] = base[i, c0 + j]``: the consecutive columns ``c0 .. c0 + len(out) - 1`` of the C-contiguous ``base`` as the rows of ``out``, in ``_ROW_INNER_TILE``-row tiles of 16 columns, each
+    output row of a tile written in one run. Without the per-element column and destination lookups of ``_tiled_transpose_rows_inner`` the copy reaches the memory bandwidth: 168 columns of a
+    100000 x 10000 float32 matrix took 20.4 ms there, 11.5 ms here."""
+    n = base.shape[0]
+    k = out.shape[0]
+    tile = _ROW_INNER_TILE
+    for bt in prange((n + tile - 1) // tile):
+        r0 = bt * tile
+        r1 = min(n, r0 + tile)
+        for j0 in range(0, k, 16):
+            j1 = min(k, j0 + 16)
+            for j in range(j0, j1):
+                c = c0 + j
+                for i in range(r0, r1):
+                    out[j, i] = base[i, c]
 
 
 @numba.njit(cache=True, nogil=True, parallel=True)
@@ -331,7 +408,7 @@ def rows_of_columns_at(columns: "list[np.ndarray]", rows: np.ndarray, dtype: Any
         if pick.size and (int(pick.min()) < 0 or int(pick.max()) >= base.shape[0]):
             raise IndexError(f"row index out of range for {base.shape[0]} rows")
         with parallel_kernel_entry():
-            _gather_rows_of_columns_njit(base, np.asarray(idx, dtype=np.int64), np.asarray(dest, dtype=np.int64), pick, out)
+            _gather_rows_of_columns_inner(base, np.asarray(idx, dtype=np.int64), np.asarray(dest, dtype=np.int64), pick, out)
     return out
 
 
@@ -367,6 +444,92 @@ def _scatter_columns_to_rows_njit(base, src, dst, out):
                     out[d, i] = base[i, c]
 
 
+#: Rows per tile of the row-inner transposes: each picked row's cache line of 16 neighbouring columns is read once while the 16 output rows advance together. The column-at-a-time tile (a
+#: 2048-row walk down one column, then the next) touched a new page per row for each of the 16 columns: 100000 rows x 168 columns of a 4000-column float32 matrix took 41.6 ms, 13.5 ms row-inner.
+_ROW_INNER_TILE = 128
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _tiled_transpose_rows_inner(base, idx, dest, out):
+    """``_tiled_transpose_rows_njit`` (``out[dest[j], i] = base[i, idx[j]]``) reading each row of a tile across its 16 columns before the next row."""
+    n = base.shape[0]
+    k = idx.shape[0]
+    tile = _ROW_INNER_TILE
+    for bt in prange((n + tile - 1) // tile):
+        r0 = bt * tile
+        r1 = min(n, r0 + tile)
+        for j0 in range(0, k, 16):
+            j1 = min(k, j0 + 16)
+            for i in range(r0, r1):
+                for j in range(j0, j1):
+                    out[dest[j], i] = base[i, idx[j]]
+
+
+@numba.njit(cache=True, nogil=True)
+def tiled_transpose_serial(base: np.ndarray, idx: np.ndarray, out: np.ndarray) -> None:
+    """``out[j, i] = base[i, idx[j]]`` on the calling thread, each row of a ``_ROW_INNER_TILE``-row tile read across its 16 columns before the next row: the ``_tiled_transpose_inner`` copy for a caller
+    that is itself one of a pool's workers (a ``parallel=True`` kernel there nests thread pools or waits on the entry lock)."""
+    n = base.shape[0]
+    k = idx.shape[0]
+    tile = _ROW_INNER_TILE
+    for r0 in range(0, n, tile):
+        r1 = min(n, r0 + tile)
+        for j0 in range(0, k, 16):
+            j1 = min(k, j0 + 16)
+            for i in range(r0, r1):
+                for j in range(j0, j1):
+                    out[j, i] = base[i, idx[j]]
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _tiled_transpose_inner(base, idx, out):
+    """``_tiled_transpose_njit`` (``out[j, i] = base[i, idx[j]]``) reading each row of a tile across its 16 columns before the next row."""
+    n = base.shape[0]
+    k = idx.shape[0]
+    tile = _ROW_INNER_TILE
+    for bt in prange((n + tile - 1) // tile):
+        r0 = bt * tile
+        r1 = min(n, r0 + tile)
+        for j0 in range(0, k, 16):
+            j1 = min(k, j0 + 16)
+            for i in range(r0, r1):
+                for j in range(j0, j1):
+                    out[j, i] = base[i, idx[j]]
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _gather_rows_of_columns_inner(base, idx, dest, rows, out):
+    """``_gather_rows_of_columns_njit`` (``out[dest[j], i] = base[rows[i], idx[j]]``) reading each picked row across its 16 columns before the next picked row."""
+    m = rows.shape[0]
+    k = idx.shape[0]
+    tile = _ROW_INNER_TILE
+    for bt in prange((m + tile - 1) // tile):
+        r0 = bt * tile
+        r1 = min(m, r0 + tile)
+        for j0 in range(0, k, 16):
+            j1 = min(k, j0 + 16)
+            for i in range(r0, r1):
+                r = rows[i]
+                for j in range(j0, j1):
+                    out[dest[j], i] = base[r, idx[j]]
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _scatter_columns_to_rows_inner(base, src, dst, out):
+    """``_scatter_columns_to_rows_njit`` (``out[dst[j], i] = base[i, src[j]]``) reading each row of a tile across its 16 columns before the next row."""
+    n = base.shape[0]
+    k = src.shape[0]
+    tile = _ROW_INNER_TILE
+    for bt in prange((n + tile - 1) // tile):
+        r0 = bt * tile
+        r1 = min(n, r0 + tile)
+        for j0 in range(0, k, 16):
+            j1 = min(k, j0 + 16)
+            for i in range(r0, r1):
+                for j in range(j0, j1):
+                    out[dst[j], i] = base[i, src[j]]
+
+
 def column_contiguous_frame(X: Any, free_bytes: int, max_share: float = 0.25) -> Any:
     """``X`` with every float column that is a strided view of one frame matrix made contiguous (a frame built from a 2-D array keeps its columns ``K * itemsize`` bytes apart, and every pass down such a
     column costs a cache line an element: a full fit at 300000 x 500 took 207-219 s on it against 158-168 s on the same frame with contiguous columns, same selection). The columns are copied by a tiled
@@ -398,7 +561,7 @@ def column_contiguous_frame(X: Any, free_bytes: int, max_share: float = 0.25) ->
     fixed: dict = {}
     for base, cols in todo:
         out = np.empty((len(cols), base.shape[0]), dtype=base.dtype)
-        _tiled_transpose_njit(base, np.array([i for _c, i in cols], dtype=np.int64), out)
+        _tiled_transpose_inner(base, np.array([i for _c, i in cols], dtype=np.int64), out)
         for j, (c, _i) in enumerate(cols):
             fixed[c] = (out, j)
     # the new frame is made of a FEW blocks: every run of neighbouring fixed columns is one ``(run, n)`` block (a frame of 400 one-column blocks is slower to read and to concatenate than the one it
@@ -453,18 +616,190 @@ def _gather_columns_colmajor(arr: np.ndarray, idx: np.ndarray, out: np.ndarray) 
                 out[i, j] = arr[i, c]
 
 
+@njit(parallel=True, nogil=True, cache=True)
+def _gather_rows_columns_rowmajor(arr: np.ndarray, rows: np.ndarray, idx: np.ndarray, out: np.ndarray) -> None:
+    """``out[i, j] = arr[rows[i], idx[j]]`` for a row-major ``arr``: :func:`_gather_columns_rowmajor` reading the picked rows."""
+    n, k = out.shape
+    n_blocks = (n + _GATHER_ROWS - 1) // _GATHER_ROWS
+    for b in prange(n_blocks):
+        lo = b * _GATHER_ROWS
+        hi = min(n, lo + _GATHER_ROWS)
+        for i in range(lo, hi):
+            r = rows[i]
+            for j in range(k):
+                out[i, j] = arr[r, idx[j]]
+
+
+@njit(parallel=True, nogil=True, cache=True)
+def _gather_rows_columns_colmajor(arr: np.ndarray, rows: np.ndarray, idx: np.ndarray, out: np.ndarray) -> None:
+    """``out[i, j] = arr[rows[i], idx[j]]`` for a column-major ``arr``: :func:`_gather_columns_colmajor` reading the picked rows (forward through each column when ``rows`` is sorted)."""
+    n, k = out.shape
+    n_blocks = (n + _GATHER_ROWS - 1) // _GATHER_ROWS
+    for b in prange(n_blocks):
+        lo = b * _GATHER_ROWS
+        hi = min(n, lo + _GATHER_ROWS)
+        for j in range(k):
+            c = idx[j]
+            for i in range(lo, hi):
+                out[i, j] = arr[rows[i], c]
+
+
+@njit(parallel=True, nogil=True, cache=True)
+def _gather_rows_columns_into(arr: np.ndarray, rows: np.ndarray, idx: np.ndarray, dest: np.ndarray, out: np.ndarray) -> None:
+    """``out[i, dest[j]] = arr[rows[i], idx[j]]`` for a row-major ``arr``: the picked rows of a group of its columns written into their columns of a wider ``out``, threads over blocks of rows."""
+    m = rows.shape[0]
+    k = idx.shape[0]
+    n_blocks = (m + _GATHER_ROWS - 1) // _GATHER_ROWS
+    for b in prange(n_blocks):
+        lo = b * _GATHER_ROWS
+        hi = min(m, lo + _GATHER_ROWS)
+        for i in range(lo, hi):
+            r = rows[i]
+            for j in range(k):
+                out[i, dest[j]] = arr[r, idx[j]]
+
+
+@njit(parallel=True, nogil=True, cache=True)
+def _gather_columns_into_rowmajor(arr: np.ndarray, idx: np.ndarray, dest: np.ndarray, out: np.ndarray) -> None:
+    """``out[i, dest[j]] = arr[i, idx[j]]`` for a row-major ``arr`` and ``out`` of the same row count: blocks of rows in parallel, each row read along its picked columns and written along ``dest``."""
+    n = out.shape[0]
+    k = idx.shape[0]
+    n_blocks = (n + _GATHER_ROWS - 1) // _GATHER_ROWS
+    for b in prange(n_blocks):
+        lo = b * _GATHER_ROWS
+        hi = min(n, lo + _GATHER_ROWS)
+        for i in range(lo, hi):
+            for j in range(k):
+                out[i, dest[j]] = arr[i, idx[j]]
+
+
+#: Fewest columns of one frame matrix worth a parallel gather in ``gather_frame_columns_into`` (fewer go through the caller's own copy).
+_FRAME_GATHER_MIN_COLUMNS = 8
+
+
+def gather_frame_columns_into(columns: "list[np.ndarray]", out: np.ndarray) -> "list[int]":
+    """Fill the columns of the C-contiguous ``(n, k)`` ``out`` that are views of one C-contiguous ``(n, K)`` frame matrix of ``out``'s dtype (a frame built from a 2-D array holds its columns ``K``
+    values apart), by a parallel row-block gather per matrix; returns the positions it did not fill, for the caller to copy.
+
+    A column-by-column copy of such views reads a cache line per element and writes with a stride of ``k``: 0.44 s for 167 float32 columns of 100000 rows, done 60 times in a 100000 x 10000 fit.
+    """
+    k = len(columns)
+    if out.ndim != 2 or not out.flags.c_contiguous or out.dtype not in _GATHER_DTYPES or out.shape[1] != k:
+        return list(range(k))
+    groups: dict = {}
+    rest: "list[int]" = []
+    for j, c in enumerate(columns):
+        a = np.asarray(c)
+        w = _column_in_matrix(a) if a.dtype == out.dtype and a.ndim == 1 and a.shape[0] == out.shape[0] else None
+        if w is None:
+            rest.append(j)
+        else:
+            groups.setdefault(id(w[0]), (w[0], [], []))[1].append(j)
+            groups[id(w[0])][2].append(w[1])
+    for base, dest, idx in groups.values():
+        if len(dest) < _FRAME_GATHER_MIN_COLUMNS:
+            rest.extend(dest)
+            continue
+        with parallel_kernel_entry():
+            _gather_columns_into_rowmajor(base, np.asarray(idx, dtype=np.int64), np.asarray(dest, dtype=np.int64), out)
+    rest.sort()
+    return rest
+
+
+def columns_at_rows(columns: "list[np.ndarray]", rows: Any, dtype: Any) -> np.ndarray:
+    """``np.column_stack([np.asarray(c, dtype=dtype)[rows] for c in columns])`` as a C-contiguous ``(len(rows), k)`` array: the rows ``rows`` of the equal-length 1-D ``columns`` as its columns.
+
+    Columns that are views of one C-contiguous ``(n, K)`` matrix of ``dtype`` (the columns of a frame built from a 2-D array) are gathered from it in one parallel pass, a picked row read across all of
+    them; the dominant-candidate screen took the 30000 sample rows of a 100000 x 10000 frame through a row-subsampled frame and a stack of its columns instead (0.43 s a block of 559 columns, 0.86 s
+    of stacking a block in the fit). The other columns are cast and gathered one by one."""
+    dt = np.dtype(dtype)
+    pick = np.ascontiguousarray(rows, dtype=np.int64)
+    out = np.empty((pick.shape[0], len(columns)), dtype=dt)
+    groups: dict = {}
+    for j, c in enumerate(columns):
+        arr = np.asarray(c)
+        w = _column_in_matrix(arr) if arr.dtype == dt and arr.ndim == 1 else None
+        if w is None:
+            out[:, j] = np.asarray(arr, dtype=dt)[pick]
+        else:
+            groups.setdefault(id(w[0]), (w[0], [], []))[1].append(j)
+            groups[id(w[0])][2].append(w[1])
+    for base, dest, idx in groups.values():
+        if pick.size and (int(pick.min()) < 0 or int(pick.max()) >= base.shape[0]):
+            raise IndexError(f"row index out of range for {base.shape[0]} rows")
+        with parallel_kernel_entry():
+            _gather_rows_columns_into(base, pick, np.asarray(idx, dtype=np.int64), np.asarray(dest, dtype=np.int64), out)
+    return out
+
+
 #: rows of one gather block (a block of one source column is 4 KB of float32: a cache-friendly unit that still leaves many blocks per thread)
 _GATHER_ROWS = 1024
-_GATHER_DTYPES = ("f", "i", "u")
+_GATHER_DTYPES = frozenset(np.dtype(t) for t in ("float32", "float64", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"))  # no float16: numba has no host float16. Intentional float64: the input dtypes the gather accepts, not a cast
 
 
-def take_columns(arr: np.ndarray, idx: Any) -> np.ndarray:
+def _wrapped_index(index: np.ndarray, size: int) -> "np.ndarray | None":
+    """An integer index as non-negative int64 positions into an axis of ``size``; ``None`` when one is out of range (the caller lets numpy raise its own error)."""
+    pos = np.ascontiguousarray(index, dtype=np.int64)
+    if pos.size and (int(pos.min()) < -size or int(pos.max()) >= size):
+        return None
+    return np.where(pos < 0, pos + size, pos)
+
+
+def _take_rows_columns(arr: np.ndarray, idx: Any, rows: Any) -> np.ndarray:
+    """``np.ascontiguousarray(arr[rows][:, idx])`` read in one parallel pass over the picked rows of the picked columns, without the row copy of every column of ``arr``; any index other than a 1-D
+    integer one, another dtype or a non-contiguous ``arr`` keeps the numpy path."""
+    pick = np.asarray(rows)
+    index = np.asarray(idx) if not isinstance(idx, slice) else None
+    fast = (
+        arr.ndim == 2 and index is not None and index.ndim == 1 and index.dtype.kind in "iu" and pick.ndim == 1 and pick.dtype.kind in "iu"
+        and arr.dtype in _GATHER_DTYPES and (arr.flags.c_contiguous or arr.flags.f_contiguous)
+    )
+    r = _wrapped_index(pick, arr.shape[0]) if fast else None
+    c = _wrapped_index(index, arr.shape[1]) if r is not None and index is not None else None
+    if r is None or c is None:
+        return np.ascontiguousarray(arr[pick][:, idx])  # numpy's own result, or its IndexError
+    out = np.empty((r.shape[0], c.shape[0]), dtype=arr.dtype)
+    with parallel_kernel_entry():
+        (_gather_rows_columns_rowmajor if arr.flags.c_contiguous else _gather_rows_columns_colmajor)(arr, r, c, out)
+    return out
+
+
+@njit(parallel=True, nogil=True, cache=True)
+def _copy_column_run_njit(arr: np.ndarray, c0: int, out: np.ndarray) -> None:
+    """``out[i, t] = arr[i, c0 + t]``: the consecutive columns ``c0 .. c0 + out.shape[1] - 1`` of the C-contiguous ``arr``, tiles of 256 rows in parallel, one contiguous run of each row copied."""
+    n = out.shape[0]
+    m = out.shape[1]
+    for bt in prange((n + 255) // 256):
+        for i in range(bt * 256, min(n, (bt + 1) * 256)):
+            for t in range(m):
+                out[i, t] = arr[i, c0 + t]
+
+
+def take_columns(arr: np.ndarray, idx: Any, rows: Any = None) -> np.ndarray:
     """``np.ascontiguousarray(arr[:, idx])`` for a 2-D ``arr``: an integer index gathers the columns on all cores (8 to 14 times faster than ``np.take`` along the column axis at 100000 x 500 float32, the same
-    bytes); a mask, slice, other dtype or other index keeps the numpy path."""
+    bytes; on int8 codes 100000 x 10000, 3000 columns: 0.07 s against 1.1 s for ``np.take`` and 11.5 s for ``arr[:, idx]``), and so does a slice of unit step whose view is not C-contiguous; a mask,
+    another slice, other dtype or other index keeps the numpy path.
+    ``rows``: only those rows, ``np.ascontiguousarray(arr[rows][:, idx])`` without copying the rows of the columns not taken."""
+    if rows is not None:
+        return _take_rows_columns(arr, idx, rows)
+    if isinstance(idx, slice) and getattr(arr, "ndim", 0) == 2 and idx.step in (None, 1):
+        # a run of columns: the view itself when it is already C-contiguous (as ``np.ascontiguousarray`` returns it), else the parallel gather (the single-threaded copy of a strided block was
+        # 16 ms for 82 float32 columns of 100000 rows, paid before every device upload)
+        view = arr[:, idx]
+        if view.flags.c_contiguous:
+            return view
+        start, stop, _step = idx.indices(int(arr.shape[1]))
+        width = max(0, stop - start)
+        if arr.flags.c_contiguous and arr.dtype in _GATHER_DTYPES and arr.shape[0] * width >= 1 << 20:
+            out = np.empty((arr.shape[0], width), dtype=arr.dtype)
+            with parallel_kernel_entry():
+                _copy_column_run_njit(arr, start, out)  # one contiguous run a row, no column index: 6.4 ms against 10.9 for the gather and 17.3 for numpy (82 of 2000 float32 columns, 100000 rows)
+            return out
+        idx = np.arange(start, stop, dtype=np.int64)
     index = np.asarray(idx) if not isinstance(idx, slice) else None
     if arr.ndim != 2 or index is None or index.ndim != 1 or index.dtype.kind not in "iu":
         return np.ascontiguousarray(arr[:, idx])
-    if arr.dtype.kind not in _GATHER_DTYPES or arr.dtype.itemsize not in (4, 8) or not (arr.flags.c_contiguous or arr.flags.f_contiguous) or arr.shape[0] * index.shape[0] < 1 << 20:
+    if arr.dtype not in _GATHER_DTYPES or not (arr.flags.c_contiguous or arr.flags.f_contiguous) or arr.shape[0] * index.shape[0] < 1 << 20:
         return np.take(arr, index, axis=1)
     cols = np.ascontiguousarray(index, dtype=np.int64)
     n_cols = arr.shape[1]
@@ -477,78 +812,102 @@ def take_columns(arr: np.ndarray, idx: Any) -> np.ndarray:
     return out
 
 
-@njit(parallel=True, nogil=True, cache=True)
-def _finite_columns_colmajor(X: np.ndarray, out: np.ndarray) -> None:
-    """``out[j]``: every row of column ``j`` is finite (columns in parallel, each walked down its own contiguous memory; stops at its first non-finite value)."""
-    n, k = X.shape
-    for j in prange(k):
-        ok = True
-        for i in range(n):
-            if not np.isfinite(X[i, j]):
-                ok = False
-                break
-        out[j] = ok
+def columns_as_rows(arr: np.ndarray, idx: Any, dtype: Any = None) -> np.ndarray:
+    """``np.ascontiguousarray(arr[:, idx].T, dtype=dtype)``: the columns ``idx`` (an integer index or a unit-step slice) of the 2-D ``arr`` as the rows of one C-contiguous ``(k, n)`` array.
 
-
-@njit(parallel=True, nogil=True, cache=True)
-def _finite_columns_rowmajor(X: np.ndarray, out: np.ndarray) -> None:
-    """``out[j]`` for a row-major ``X``: column blocks in parallel, each walking the rows of its block (consecutive reads within a row)."""
-    n, k = X.shape
-    block = 64
-    for b in prange((k + block - 1) // block):
-        j0 = b * block
-        j1 = min(k, j0 + block)
-        for j in range(j0, j1):
-            out[j] = True
-        for i in range(n):
-            for j in range(j0, j1):
-                if out[j] and not np.isfinite(X[i, j]):
-                    out[j] = False
-
-
-@njit(nogil=True, cache=True)
-def _finite_any_all(x: np.ndarray) -> tuple:
-    """``(any finite, all finite)`` of a 1-D array in one pass, stopping once both are known."""
-    any_f = False
-    all_f = True
-    for i in range(x.shape[0]):
-        if np.isfinite(x[i]):
-            any_f = True
-            if not all_f:
-                break
-        else:
-            all_f = False
-            if any_f:
-                break
-    return any_f, all_f
-
-
-def finite_any_all(x: Any) -> "tuple[bool, bool]":
-    """``(np.isfinite(x).any(), np.isfinite(x).all())`` of a 1-D float array without the boolean temporary and without the interpreter lock (a column scan
-    per worker thread inside an edge pool); other dtypes take the numpy expression."""
-    a = np.asarray(x)
-    # Intentional float64: dtype dispatch, not a cast
-    if a.ndim == 1 and a.dtype in (np.float32, np.float64) and a.size:
-        r = _finite_any_all(a)
-        return bool(r[0]), bool(r[1])
-    m = np.isfinite(a)
-    return bool(m.any()), bool(m.all())
-
-
-def finite_columns(X: Any) -> np.ndarray:
-    """``np.isfinite(X).all(axis=0)`` for a 2-D array without the ``X``-sized boolean temporary (57 MB at 30000 x 2000 float32, made once per scorer thread by the batch scorers, which ran
-    out of host RAM in the fit). Integer and boolean arrays are finite everywhere; other dtypes take the numpy expression."""
-    A = np.asarray(X)
-    if A.ndim != 2:
-        return np.asarray(np.isfinite(A).all(axis=0))
-    if A.dtype.kind in "iub":
-        return np.ones(A.shape[1], dtype=np.bool_)
-    # Intentional float64: dtype dispatch, not a cast
-    if A.dtype not in (np.float32, np.float64) or A.size == 0:
-        return np.asarray(np.isfinite(A).all(axis=0))
-    out = np.empty(A.shape[1], dtype=np.bool_)
-    if A.flags.f_contiguous or not A.flags.c_contiguous:
-        _finite_columns_colmajor(A, out)
+    For a C-contiguous ``arr`` the tiled transpose reads each row of a tile across 16 neighbouring columns; numpy's gather and transpose touched a cache line per element. On 100000 x 10009 int8
+    codes: 671 scattered columns 63 ms against 850 ms, a run of them 43 ms against 1304 ms, and with an int32 cast 78 ms against 1389 ms; the same values. Any other layout, dtype or index keeps
+    the numpy expression (and its own ``IndexError``)."""
+    dt = np.dtype(arr.dtype if dtype is None else dtype)
+    start, cols = 0, None
+    if getattr(arr, "ndim", 0) != 2:
+        return np.ascontiguousarray(arr[:, idx].T, dtype=dt)
+    if isinstance(idx, slice):
+        if idx.step not in (None, 1):
+            return np.ascontiguousarray(arr[:, idx].T, dtype=dt)
+        start, stop, _step = idx.indices(int(arr.shape[1]))
+        width = max(0, stop - start)
     else:
-        _finite_columns_rowmajor(A, out)
+        index = np.asarray(idx)
+        if index.ndim != 1 or index.dtype.kind not in "iu":
+            return np.ascontiguousarray(arr[:, idx].T, dtype=dt)
+        cols = _wrapped_index(index, int(arr.shape[1]))
+        if cols is None:
+            return np.ascontiguousarray(arr[:, idx].T, dtype=dt)  # numpy's own IndexError
+        width = int(cols.shape[0])
+        if width and int(cols[-1]) - int(cols[0]) == width - 1 and bool(np.all(np.diff(cols) == 1)):
+            start, cols = int(cols[0]), None
+    if not (arr.flags.c_contiguous and arr.dtype in _GATHER_DTYPES and dt in _GATHER_DTYPES and width >= 8 and arr.shape[0] * width >= 1 << 16):
+        return np.ascontiguousarray(arr[:, idx].T, dtype=dt)
+    out = np.empty((width, arr.shape[0]), dtype=dt)
+    with parallel_kernel_entry():
+        if cols is None:
+            _tiled_transpose_run_njit(arr, int(start), out)
+        else:
+            _tiled_transpose_inner(arr, cols, out)
+    return out
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _put_columns_njit(dst: np.ndarray, cols: np.ndarray, src: np.ndarray) -> None:
+    """``dst[:, cols] = src`` for row-major ``dst`` (n, K) and ``src`` (n, m): row tiles in parallel, every row of ``src`` read once and written within the same row of ``dst``."""
+    n = src.shape[0]
+    m = cols.shape[0]
+    for bt in prange((n + 1023) // 1024):
+        for i in range(bt * 1024, min(n, (bt + 1) * 1024)):
+            for t in range(m):
+                dst[i, cols[t]] = src[i, t]
+
+
+def put_columns(dst: np.ndarray, cols: np.ndarray, src: np.ndarray) -> None:
+    """``dst[:, cols] = src``, the same values: a slice assignment when ``cols`` is one run of consecutive columns, else the row-parallel scatter for C-contiguous arrays of one dtype, else numpy.
+
+    numpy's advanced-index assignment along the columns writes element by element: 331 ms for 160 int8 columns of 100000 rows, against 3 ms for the slice, and the fused device binning wrote every
+    block of codes that way (60 blocks, 14.6 s of a 100000 x 10000 fit)."""
+    cols = np.asarray(cols, dtype=np.int64)
+    if cols.size == 0:
+        return
+    c0 = int(cols[0])
+    if cols.size == 1 or bool(np.all(np.diff(cols) == 1)):
+        dst[:, c0 : c0 + int(cols.size)] = src
+        return
+    if dst.dtype == src.dtype and dst.ndim == 2 and src.ndim == 2 and dst.flags.c_contiguous and src.flags.c_contiguous and src.shape == (dst.shape[0], cols.size) and int(cols.min()) >= 0:
+        with parallel_kernel_entry():  # the binning blocks run on a thread pool
+            _put_columns_njit(dst, cols, src)
+        return
+    dst[:, cols] = src
+
+
+@njit(cache=True, nogil=True)
+def _column_rows_serial_njit(base, idx, out):
+    """``out[j, i] = base[i, idx[j]]`` on the calling thread: the columns ``idx`` of the C-contiguous ``base`` as rows, in row tiles, each row of ``base`` read once across the picked columns (16
+    near float32 columns share one or two cache lines a row). For tasks that already run on a pool, where the parallel transpose would serialise them on the parallel-kernel lock."""
+    n = base.shape[0]
+    w = out.shape[0]
+    for r0 in range(0, n, _ROW_INNER_TILE):
+        r1 = min(n, r0 + _ROW_INNER_TILE)
+        for j in range(w):
+            c = idx[j]
+            for i in range(r0, r1):
+                out[j, i] = base[i, c]
+
+
+def column_run_rows(columns: "list[np.ndarray]") -> "np.ndarray | None":
+    """The 1-D ``columns`` as the rows of one C-contiguous array, copied on the calling thread by :func:`_column_rows_serial_njit` when they are all columns of one C-contiguous matrix; ``None``
+    otherwise."""
+    if not columns:
+        return None
+    first = _column_in_matrix(columns[0])
+    if first is None:
+        return None
+    base = first[0]
+    idx = np.empty(len(columns), dtype=np.int64)
+    idx[0] = first[1]
+    for t, c in enumerate(columns[1:], 1):
+        got = _column_in_matrix(c)
+        if got is None or got[0] is not base:
+            return None
+        idx[t] = got[1]
+    out = np.empty((len(columns), int(base.shape[0])), dtype=base.dtype)
+    _column_rows_serial_njit(base, idx, out)
     return out

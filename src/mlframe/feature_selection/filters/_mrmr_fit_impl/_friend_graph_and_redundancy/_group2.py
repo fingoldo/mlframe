@@ -13,6 +13,7 @@ import os
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters.discretization.shared import append_code_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._lazy_host_codes import LazyHostCodes
@@ -471,7 +472,7 @@ def _probe_target(y_np: Any, n_rows: int) -> "np.ndarray | None":
         else:
             # String / object class labels: their class codes, the target an integer-coded class y already gives this probe.
             values = np.unique(raw.astype(str), return_inverse=True)[1].astype(np.float64)  # Intentional float64: probe R^2 target
-        if values.shape[0] == n_rows and np.all(np.isfinite(values)):
+        if values.shape[0] == n_rows and all_finite(values):
             return values
     except Exception as exc:
         # WARNING, not DEBUG: this does not degrade the probe, it switches the whole raw-protection pass off, and a run where a raw
@@ -492,7 +493,7 @@ def _finite_column(source: Any, n_rows: int) -> "np.ndarray | None":
     except (TypeError, ValueError) as exc:
         logger.warning("_finite_column: source is not a numeric column, treated as missing: %s", exc)
         return None
-    return values if values.shape[0] == n_rows and np.all(np.isfinite(values)) else None
+    return values if values.shape[0] == n_rows and all_finite(values) else None
 
 
 def _orth_source_is_signal_impl(

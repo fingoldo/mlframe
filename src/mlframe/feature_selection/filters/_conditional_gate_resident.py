@@ -9,6 +9,7 @@ import logging
 import os
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._fe_usability_signal import _crit_np_dtype
 from ._oom_retry import oom_resilient, reraise_oom
@@ -43,7 +44,7 @@ def _resident_cand(feat: np.ndarray, role):
     if not _gate_cands_resident():
         return feat
     host = np.ascontiguousarray(np.asarray(feat, dtype=_crit_np_dtype())).ravel()
-    if not np.all(np.isfinite(host)):
+    if not all_finite(host):
         return feat
     try:
         from ._fe_resident_operands import resident_operand

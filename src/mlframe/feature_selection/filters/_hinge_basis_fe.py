@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_frame_ops import fe_frame_from_columns
 from mlframe.utils.array_shape import size_of
 from mlframe._numerical_floors import VARIANCE_FLOOR
@@ -598,7 +599,7 @@ def generate_hinge_features(
         )
     # Intentional float64: hinge FWL/recipe replay is pinned bit-exact by test_detect_hinge_fwl_rank1_taus_bit_identical_*.
     y_arr = np.asarray(y, dtype=np.float64).ravel()
-    if y_arr.size != len(X) or not np.all(np.isfinite(y_arr)):
+    if y_arr.size != len(X) or not all_finite(y_arr):
         return pd.DataFrame(index=X.index), {}
     valid_cols: list = []
     for col in cols:
@@ -710,7 +711,7 @@ def _ols_coef(A: np.ndarray, y: np.ndarray) -> np.ndarray:
     try:
         if np.linalg.cond(gram) < _OLS_NORMAL_EQ_MAX_COND:
             coef = np.linalg.solve(gram, rhs)
-            if np.all(np.isfinite(coef)):
+            if all_finite(coef):
                 return np.asarray(coef)
     except np.linalg.LinAlgError:
         pass

@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import Any, Optional, Union
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.safe_pickle import PickleVerificationError, safe_load, write_sidecar
 from mlframe._array_buffer import array_buffer
@@ -155,7 +156,7 @@ def hash_array_summary(arr: np.ndarray, n_summary_rows: int = _DEFAULT_SUMMARY_R
         h.update(array_buffer(np.ascontiguousarray(arr)))
         return str(h.hexdigest())
     # NaN / inf make the per-column sum/min/max below NaN/inf, so interior rows would go unhashed: hash the whole buffer instead (53-F7).
-    if arr.dtype.kind in ("f", "c") and not bool(np.isfinite(arr).all()):
+    if arr.dtype.kind in ("f", "c") and not all_finite(arr):
         h.update(b"nonfinite")
         h.update(array_buffer(np.ascontiguousarray(arr)))
         return str(h.hexdigest())

@@ -25,6 +25,7 @@ gate stays in production either way: it is strictly less work and never measured
 import time
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 from mlframe.feature_selection.filters._binned_numeric_agg_fe import (
@@ -56,7 +57,7 @@ def _fit_binned_numeric_agg_old(X, y, *, group_num_cols, agg_num_cols, stats=SUP
     _fold_test = None if recipe_only else [np.where(fold_ids == f)[0] for f in range(int(n_folds))]
     for gcol in group_num_cols:
         gvals = np.asarray(X[gcol].to_numpy(), dtype=np.float64)
-        if not np.isfinite(gvals).all():
+        if not all_finite(gvals):
             continue
         nbins, kept_stats = resolve_nbins_and_stats(n, stats, nbins_base, k=1)
         edges = quantile_edges(gvals, nbins)

@@ -12,6 +12,7 @@ import os
 from typing import Any, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 from ._oom_retry import oom_resilient, reraise_oom
@@ -145,7 +146,7 @@ def route_columns_on_device(
         return {}
     try:
         yv = np.asarray(y, dtype=np.float64).ravel()  # Intentional float64: target statistic input
-        if n < 30 or yv.size != n or not np.isfinite(yv).all() or float(yv.std()) < 1e-12:
+        if n < 30 or yv.size != n or not all_finite(yv) or float(yv.std()) < 1e-12:
             return {}  # the host router falls back to the moment router there
         found = _routable_columns(X, list(cols), cols_auto)
         if found is not None:
@@ -154,7 +155,7 @@ def route_columns_on_device(
             eligible, columns = [], []
             for col in cols:
                 x = _native_column(X[col])
-                if (cols_auto and _is_int_as_cat_axis(x)) or not np.isfinite(x).all():
+                if (cols_auto and _is_int_as_cat_axis(x)) or not all_finite(x):
                     continue
                 eligible.append(col)
                 columns.append(x)

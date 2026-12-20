@@ -29,6 +29,7 @@ from mlframe._numba_parallel_guard import parallel_kernel_entry
 from numba import njit, prange
 
 from ._mdlp_honest_bycol_njit import _cuts_tie_free
+from ._numba_utils_mdlp_weighted import mdlp_weighted_cuts_presorted_tab
 from ._numba_utils import _codes_at_rows
 from ._mdlp_honest_njit import _analytic_p_value, _mdlp_cuts_presorted, _mi_codes, _n_unique_codes, _supervised_edges
 from ._kernel_types import render
@@ -406,6 +407,195 @@ def _redo_accepted(
         corrected[b, j] = mi - (float(_n_unique_codes(xs)) - 1.0) * (ky - 1.0) / (2.0 * m)
 
 
+def _pair_groups(items_b: np.ndarray, items_j: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
+    """``(group_j, group_ptr, items_b)`` of ``_redo_accepted_by_column``: the (permutation, column) pairs ordered by column, a column's run cut into pieces of at most a quarter of an even share
+    per worker, so a column accepted under many permutations does not keep one worker busy while the others wait."""
+    import numba
+
+    order = np.argsort(items_j, kind="stable")
+    jj = np.asarray(items_j)[order].astype(np.int64)
+    bb = np.ascontiguousarray(np.asarray(items_b)[order], dtype=np.int64)
+    bounds = np.flatnonzero(np.diff(jj)) + 1
+    starts = np.concatenate([[0], bounds]).astype(np.int64)
+    ends = np.concatenate([bounds, [jj.size]]).astype(np.int64)
+    cap = max(1, -(-int(jj.size) // (4 * max(1, int(numba.get_num_threads())))))
+    group_j: list = []
+    group_ptr: list = [0]
+    for s_, e_ in zip(starts.tolist(), ends.tolist()):
+        for c_ in range(s_, e_, cap):
+            group_j.append(int(jj[s_]))
+            group_ptr.append(min(e_, c_ + cap))
+    return np.asarray(group_j, dtype=np.int64), np.asarray(group_ptr, dtype=np.int64), bb
+
+
+@njit(cache=True, nogil=True)
+def _sorted_column_of_slot(raw_cont: np.ndarray, order: np.ndarray, nan_cont: np.ndarray, sj: int) -> "tuple[np.ndarray, np.ndarray, bool]":
+    """``(column, column in sort order, has a NaN row)`` of column slot ``sj`` of the row-major ``raw_cont``: the column gathered once, the sort order then reading it in cache instead of rows
+    scattered over the whole matrix."""
+    n = raw_cont.shape[0]
+    col = np.empty(n, dtype=raw_cont.dtype)
+    xsrt = np.empty(n, dtype=raw_cont.dtype)
+    for i in range(n):
+        col[i] = raw_cont[i, sj]
+    for i in range(n):
+        xsrt[i] = col[order[sj, i]]
+    has_nan = False
+    for i in range(n):
+        if nan_cont[i, sj]:
+            has_nan = True
+            break
+    return col, xsrt, has_nan
+
+
+@njit(cache=True, nogil=True)
+def _label_codes_at_rows(y_codes: np.ndarray, eval_rows: np.ndarray, ys: np.ndarray) -> "tuple[int, float]":
+    """Fill ``ys`` with the label codes of ``eval_rows``; return ``(code count = largest code + 1, number of codes present)``."""
+    m = eval_rows.shape[0]
+    ny = 0
+    for r in range(m):
+        v = y_codes[eval_rows[r]]
+        ys[r] = v
+        ny = max(ny, v + 1)
+    seen = np.zeros(ny, dtype=np.bool_)
+    for r in range(m):
+        seen[ys[r]] = True
+    ky = 0.0
+    for c in range(ny):
+        if seen[c]:
+            ky += 1.0
+    return ny, ky
+
+
+@njit(cache=True, parallel=True, nogil=True)
+def _redo_accepted_by_column(
+    raw_cont,
+    order,
+    y_raw_perm,
+    y_codes_perm,
+    group_j,
+    group_ptr,
+    items_b,
+    col_slot,
+    n_classes_total,
+    min_split_size,
+    max_depth,
+    alpha,
+    n_permutations,
+    seed,
+    analytic_min_n,
+    analytic_min_cell,
+    q_fallback,
+    q_fallback_len,
+    q_refine,
+    q_refine_len,
+    eval_rows,
+    plain,
+    corrected,
+    nan_cont,
+    log_tab,
+):
+    """``_redo_accepted`` with the pairs grouped by column (``items_b[group_ptr[g]:group_ptr[g + 1]]`` are the permutations of column ``group_j[g]``): the column and its sorted values are gathered
+    once for all its permutations instead of once per pair (two strided passes over the row-major raw matrix and one through the sort order), and the cut search reads its logs from ``log_tab``
+    (``mdlp_weighted_cuts_presorted_tab``, the same cuts). Tied and tie-free columns take the same weighted-cell search, as in ``_redo_accepted``."""
+    n = raw_cont.shape[0]
+    m = eval_rows.shape[0]
+    for g in prange(group_j.shape[0]):
+        j = group_j[g]
+        sj = col_slot[j]
+        col, xsrt, has_nan = _sorted_column_of_slot(raw_cont, order, nan_cont, sj)
+        ysrt = np.empty(n, dtype=np.int64)
+        xs = np.empty(m, dtype=np.int64)
+        ys = np.empty(m, dtype=np.int64)
+        for t in range(group_ptr[g], group_ptr[g + 1]):
+            b = items_b[t]
+            for i in range(n):
+                ysrt[i] = y_raw_perm[b, order[sj, i]]
+            cuts = mdlp_weighted_cuts_presorted_tab(xsrt, ysrt, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell, log_tab, False)
+            final = _supervised_edges(col, cuts, q_fallback[j, : q_fallback_len[j]], q_refine[j, : q_refine_len[j]])
+            _codes_at_rows(col, eval_rows, final, xs)
+            nb_reg = final.shape[0] + 1
+            if has_nan:
+                for r in range(m):
+                    if nan_cont[eval_rows[r], sj]:
+                        xs[r] = nb_reg
+            ny, ky = _label_codes_at_rows(y_codes_perm[b], eval_rows, ys)
+            mi = _mi_codes(xs, nb_reg + 1 if has_nan else nb_reg, ys, ny)
+            plain[b, j] = mi
+            corrected[b, j] = mi - (float(_n_unique_codes(xs)) - 1.0) * (ky - 1.0) / (2.0 * m)
+
+
+#: Rows per tile of ``_fallback_codes_tiled``: the tile's rows of the row-major raw matrix (``k`` values each) stay in the L2 cache while every column reads them.
+_FALLBACK_TILE = 256
+
+
+@njit(cache=True, parallel=True, nogil=True)
+def _nan_slots(nan_cont: np.ndarray) -> np.ndarray:
+    """``out[s]``: column slot ``s`` of ``nan_cont`` has a NaN row (row tiles in parallel, one pass over the row-major mask)."""
+    n, nc = nan_cont.shape
+    tile = 4096
+    n_tiles = (n + tile - 1) // tile
+    flags = np.zeros((n_tiles, nc), dtype=np.bool_)
+    for t in prange(n_tiles):
+        for i in range(t * tile, min(n, (t + 1) * tile)):
+            for s in range(nc):
+                if nan_cont[i, s]:
+                    flags[t, s] = True
+    out = np.zeros(nc, dtype=np.bool_)
+    for t in range(n_tiles):
+        for s in range(nc):
+            if flags[t, s]:
+                out[s] = True
+    return out
+
+
+@njit(cache=True, parallel=True, nogil=True)
+def _fallback_codes_tiled(raw_cont, is_cont, fixed_codes, fixed_nbins, col_slot, q_fallback, q_fallback_len, eval_rows, nan_cont):
+    """``_fallback_codes`` over tiles of the evaluation rows instead of one column at a time: the row-major raw values, NaN mask and fixed codes are read a tile of rows at a time (the column walk
+    touched one cache line per row and column, twice over the mask), the same codes, bin counts and occupied-bin counts."""
+    k = is_cont.shape[0]
+    m = eval_rows.shape[0]
+    codes = np.zeros((k, m), dtype=np.int16)
+    nx = np.ones(k, dtype=np.int64)
+    kx = np.ones(k, dtype=np.int64)
+    has_nan = _nan_slots(nan_cont)
+    tile = _FALLBACK_TILE
+    n_tiles = (m + tile - 1) // tile
+    for t in prange(n_tiles):
+        r0 = t * tile
+        r1 = min(m, r0 + tile)
+        for j in range(k):
+            if is_cont[j]:
+                sj = col_slot[j]
+                n_edges = q_fallback_len[j]
+                nb_reg = n_edges + 1
+                for r in range(r0, r1):
+                    row = eval_rows[r]
+                    v = raw_cont[row, sj]
+                    lo = 0
+                    hi = n_edges
+                    while lo < hi:
+                        mid = (lo + hi) // 2
+                        if q_fallback[j, mid] <= v:
+                            lo = mid + 1
+                        else:
+                            hi = mid
+                    if has_nan[sj] and nan_cont[row, sj]:
+                        lo = nb_reg
+                    codes[j, r] = lo
+            else:
+                fs = col_slot[j]
+                for r in range(r0, r1):
+                    codes[j, r] = fixed_codes[eval_rows[r], fs]
+    for j in prange(k):
+        if is_cont[j]:
+            nb_reg = q_fallback_len[j] + 1
+            nx[j] = nb_reg + 1 if has_nan[col_slot[j]] else nb_reg
+        else:
+            nx[j] = fixed_nbins[j]
+        kx[j] = _n_unique_codes(codes[j])
+    return codes, nx, kx
+
+
 @njit(cache=True, parallel=True, nogil=True)
 def _fallback_codes(raw_cont, is_cont, fixed_codes, fixed_nbins, col_slot, q_fallback, q_fallback_len, eval_rows, nan_cont):
     """``(codes, bins, occupied bins)``: the codes of every column at the evaluation rows when no cut is accepted (``(columns, m)`` int16).
@@ -539,7 +729,7 @@ def honest_null_columns_device(
     def host_prep() -> None:
         """The host side of the MI pass (fallback codes, label bitsets, column bitset groups, class counts), run while the device scans for the acceptance when there are continuous columns."""
         _t = perf_counter()
-        codes, nx, kx = _fallback_codes(raw_cont, is_cont, fixed_codes, fixed_nbins, col_slot, q_fallback, q_fallback_len, eval_rows, nan_cont)
+        codes, nx, kx = _fallback_codes_tiled(raw_cont, is_cont, fixed_codes, fixed_nbins, col_slot, q_fallback, q_fallback_len, eval_rows, nan_cont)
         prep_box["codes"], prep_box["nx"], prep_box["kx"] = codes, nx, kx
         if int(nx.max()) > MAX_BINS:
             return
@@ -596,15 +786,19 @@ def honest_null_columns_device(
         accepted[:, cont_cols] = accepted_c[:, col_slot[cont_cols]]
         items_b, items_j = np.nonzero(accepted)
         if items_b.size:
-            tie_free = np.array([not bool(tie[s].any()) for s in range(kc)], dtype=np.bool_)
-            _redo_accepted(
+            from ._honest_null_accept import host_order_rows
+            from ._mdlp_weighted_groups import log_table
+
+            group_j, group_ptr, group_b = _pair_groups(items_b, items_j)
+            order = host_order_rows(cp, order, col_slot[group_j])  # the redo reads only the accepted columns' rows of a device order
+            _redo_accepted_by_column(
                 raw_cont,
                 order,
-                tie_free,
                 y_raw_perm,
                 y_codes_perm,
-                items_b.astype(np.int64),
-                items_j.astype(np.int64),
+                group_j,
+                group_ptr,
+                group_b,
                 col_slot,
                 n_classes_total,
                 min_split_size,
@@ -622,5 +816,6 @@ def honest_null_columns_device(
                 plain,
                 corrected,
                 nan_cont,
+                log_table(n),
             )
     return plain, corrected

@@ -40,6 +40,7 @@ import numba
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 from numpy.typing import ArrayLike
 
 logger = logging.getLogger(__name__)
@@ -192,7 +193,7 @@ def calibrate_venn_abers(self, X_cal: ArrayLike, y_cal: ArrayLike) -> Any:
         raise ValueError(f"Venn-Abers calibration is binary-only; fitted classes_={list(classes)} " "has cardinality != 2.")
     s = _binary_pos_scores(self, X_cal)
     # A non-finite calibration score would enter the sorted scores and become a NaN grid point; refuse it instead (audit 37-F3).
-    if not np.isfinite(s).all():
+    if not all_finite(s):
         raise ValueError(f"calibrate_venn_abers: {int((~np.isfinite(s)).sum())} non-finite positive-class score(s) on the calibration set.")
     y_true = np.asarray(y_cal).reshape(-1)
     if s.shape[0] != y_true.shape[0]:

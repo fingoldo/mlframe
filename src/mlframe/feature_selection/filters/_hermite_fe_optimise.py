@@ -18,6 +18,7 @@ from typing import Any, Callable, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._ksg_dispatch import ksg_mi_columns
 
 from mlframe.utils.log_throttle import log_throttle
@@ -97,7 +98,7 @@ def _pair_bf_rows(h_a, h_b, bf_names, bf_callables):
             except Exception as e:  # nosec B112 - swallow converted to debug-log, non-fatal by design
                 logger.debug("suppressed: %s", e)
                 continue
-            if np.all(np.isfinite(combined)):
+            if all_finite(combined):
                 cols.append(combined)
                 valid_idx.append(k)
         if not cols:
@@ -173,7 +174,7 @@ def _eval_coef_pair(coef_a, coef_b, *, z_a, z_b, eval_func, bf_callables,
     else:
         h_a = eval_func(z_a, coef_a)
         h_b = (eval_func_b if eval_func_b is not None else eval_func)(z_b, coef_b)
-    if not (np.all(np.isfinite(h_a)) and np.all(np.isfinite(h_b))):
+    if not (all_finite(h_a) and all_finite(h_b)):
         return -np.inf, 0.0, -1
     # Same njit bf twins + fused row-major fill as the batched evaluator (P=1 degenerate case): one prange call computes every bf column, finiteness-scanned
     # in-kernel, rows feeding the copy-free MI rows twin. Optuna's per-trial objective goes through HERE, so the cma_batch-round optimizations carry over to it.
@@ -237,7 +238,7 @@ def _candidate_h_arrays(
         else:
             h_a = eval_func(z_a, ca)
             h_b = (eval_func_b if eval_func_b is not None else eval_func)(z_b, cb)
-        if np.all(np.isfinite(h_a)) and np.all(np.isfinite(h_b)):
+        if all_finite(h_a) and all_finite(h_b):
             h_a_arr[p] = h_a
             h_b_arr[p] = h_b
             cand_valid[p] = True

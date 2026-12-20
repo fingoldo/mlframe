@@ -157,7 +157,11 @@ def _restore_caller_frame_columns(X, original_cols):
     if original_cols is None:
         return
     try:
-        added = [c for c in X.columns if c not in original_cols]
+        try:
+            _known = set(original_cols)  # a list made the diff quadratic: 10^8 comparisons, about 1 s, for a 10000-column frame
+        except TypeError:  # an unhashable name: the list test still answers
+            _known = original_cols
+        added = [c for c in X.columns if c not in _known]
     except Exception as exc:
         logger.warning("_restore_caller_frame_columns: column diff failed, leaving frame untouched: %s", exc)
         return

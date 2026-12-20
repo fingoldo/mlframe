@@ -10,10 +10,12 @@ import logging
 import os
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._fe_dominant_candidate_ktc import entropy_and_bias_auto
 from ._numba_utils_fe_kernels import _code_entropy_njit
-from ._fe_frame_ops import fe_columns, fe_extract_columns, fe_is_numeric_col, fe_stack_columns, fe_subsample_to_pandas
+from ._fast_host_ops import columns_at_rows
+from ._fe_frame_ops import _is_lazy_engineered, fe_columns, fe_extract_columns, fe_is_numeric_col, fe_stack_columns, fe_subsample_to_pandas
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -30,7 +32,7 @@ def _target_codes(y: np.ndarray) -> "np.ndarray | None":
     y = np.asarray(y)
     if y.ndim != 1 or y.dtype.kind not in "biuf":
         return None
-    if y.dtype.kind == "f" and not np.isfinite(y).all():
+    if y.dtype.kind == "f" and not all_finite(y):
         return None
     levels, codes = np.unique(y, return_inverse=True)
     if len(levels) <= _MAX_Y_LEVELS:
@@ -43,7 +45,8 @@ def _target_codes(y: np.ndarray) -> "np.ndarray | None":
 
 #: Host bytes of one block of columns scored together (the sanitised float32 matrix of the block).
 _BLOCK_BYTES = 256 * 1024 * 1024
-#: Rows of the evenly spaced sample a long frame is screened on, and the frame length from which the screen is used (below it the sample is no cheaper than the frame).
+#: Rows of the evenly spaced sample a long frame is screened on, and the frame length from which a decision subsample of any size up to the frame is used as the sample (a shorter frame takes one of at
+#: most half its rows, or a quarter of its rows evenly spaced).
 _SCREEN_ROWS = 65_536
 _SCREEN_MIN_ROWS = 4 * _SCREEN_ROWS
 #: Fewest rows of a supplied decision subsample the screen accepts as its sample (fewer: the evenly spaced rows are used).
@@ -70,10 +73,16 @@ def _column_mis(X: Any, names: "list[str]", codes: np.ndarray, rows: "np.ndarray
     parts = []
     for start in range(0, len(names), width):
         block = names[start : start + width]
-        cols = fe_extract_columns(X, block) if rows is None else fe_extract_columns(fe_subsample_to_pandas(X[block], rows), block)
-        # each column is written into its place once; a NaN or an infinity becomes 0 (``isfinite`` is False for exactly those), and only a column that has one pays the second pass
-        # (``nan_to_num`` per column was 2.4 ms at 100000 rows, most of this stage's 0.3 s of matrix building)
-        mat = fe_stack_columns([np.asarray(cols[c]) for c in block], np.float32)  # filled in row tiles
+        cols = fe_extract_columns(X, block)  # views of the frame's columns
+        if rows is not None and not any(_is_lazy_engineered(cols[c]) for c in block):
+            # the sample rows of the block gathered straight from the frame's columns into the matrix (a frame matrix's columns in one parallel pass): no row-subsampled frame, no second copy
+            mat = columns_at_rows([np.asarray(cols[c]) for c in block], rows, np.float32)
+        else:
+            if rows is not None:  # a lazy engineered column holds its values on the sample rows: the subsampled frame reads them without a replay
+                cols = fe_extract_columns(fe_subsample_to_pandas(X[block], rows), block)
+            # each column is written into its place once; a NaN or an infinity becomes 0 (``isfinite`` is False for exactly those), and only a column that has one pays the second pass
+            # (``nan_to_num`` per column was 2.4 ms at 100000 rows, most of this stage's 0.3 s of matrix building)
+            mat = fe_stack_columns([np.asarray(cols[c]) for c in block], np.float32)  # filled in row tiles
         finite = np.isfinite(mat)
         if not bool(finite.all()):
             mat = np.where(finite, mat, np.float32(0.0))
@@ -96,14 +105,17 @@ def _screened(X: Any, names: "list[str]", codes: np.ndarray, sample_idx: "np.nda
     Scoring every column of a 500000 x 1400 frame at full length stacked 2.8 GB on one thread (21 s in a 500k x 1000 fit, both devices idle); the sample is an eighth of the rows, and the full-length
     scoring that decides is left to the few columns that clear the screen (none, in almost every fit)."""
     n = len(codes)
-    if n < _SCREEN_MIN_ROWS:
-        return names
-    if sample_idx is not None and _SCREEN_MIN_SAMPLE <= len(sample_idx) <= n:
+    if sample_idx is not None and _SCREEN_MIN_SAMPLE <= len(sample_idx) <= (n if n >= _SCREEN_MIN_ROWS else n // 2):
         # the rows of the fit's shared decision subsample: the lazy engineered columns of the frame hold their values on exactly those rows, so the sample costs no replay (taking evenly spaced
         # rows of a frame whose engineered columns are lazy replayed every one of them at full length: 25 s of the main thread at 500000 x 1000)
         rows = np.asarray(sample_idx, dtype=np.int64)
     else:
-        rows = np.linspace(0, n - 1, _SCREEN_ROWS).astype(np.int64)
+        # a shorter frame is screened on a quarter of its rows while that is still a usable sample: at 100000 x 10000 every column was scored at full length (14 s of the main thread) because a
+        # 65536-row sample was no cheaper; 25000 rows keep the plug-in MI within a few thousandths of H(y) of its full-length value, far inside the gap between the screen's bar and the dominant one
+        m = min(_SCREEN_ROWS, n // 4)
+        if m < _SCREEN_MIN_SAMPLE:
+            return names
+        rows = np.linspace(0, n - 1, m).astype(np.int64)
     sample_codes = codes[rows]
     h_sample, bias_sample = entropy_and_bias_auto(sample_codes)
     if h_sample <= 0 or h_sample < _SCREEN_MIN_ENTROPY_OVER_BIAS * bias_sample:

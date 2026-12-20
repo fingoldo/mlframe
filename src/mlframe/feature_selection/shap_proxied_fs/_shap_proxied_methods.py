@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any, Callable, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 from mlframe.feature_selection.shap_proxied_fs._shap_proxied_resolvers import _resolve_brute_force_n_sub_gate, _resolve_brute_force_work_budget
@@ -209,7 +210,7 @@ class ShapProxiedMethodsMixin:
         if y.ndim > 1:
             extra = "" if y.ndim != 2 or y.shape[1] != 1 else " (pass y.ravel() for a single-column 2D target)."
             raise ValueError(f"ShapProxiedFS supports a single-output 1D target only; got y with shape {y.shape}." + extra)
-        if y.dtype.kind in "fc" and not np.isfinite(y).all():
+        if y.dtype.kind in "fc" and not all_finite(y):
             raise ValueError(f"ShapProxiedFS: y contains {int((~np.isfinite(y)).sum())} NaN/inf value(s); drop or impute those rows before fit.")
         if self.classification:
             classes = np.unique(y)

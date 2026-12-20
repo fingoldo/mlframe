@@ -16,6 +16,7 @@ from typing import (
 )
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._domain_shared import residual_domain_reshaped
 
@@ -491,7 +492,7 @@ def _rolling_median(arr: np.ndarray, k: int) -> np.ndarray:
     out: np.ndarray | None = None
     # Fast path requires all-finite input (move_median can't NaN-skip within a window the way pandas does); otherwise fall through to the pandas reference so results
     # are identical across environments.
-    if np.isfinite(arr_f).all():
+    if all_finite(arr_f):
         try:
             import bottleneck as _bn  # lazy; optional dep but present in mlframe[all]
 

@@ -21,6 +21,7 @@ import logging
 from typing import TYPE_CHECKING, Callable, Optional, cast, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_frame_ops import fe_frame_from_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import pandas as pd
@@ -211,10 +212,10 @@ def _winner_standard_error(u: np.ndarray, v: np.ndarray, yr: np.ndarray, codes: 
     """
     sh = np.empty(4)
     ols2_shift(u, v, yr, 0, 2, clip_u[0], clip_u[1], clip_v[0], clip_v[1], sh)
-    if not np.isfinite(sh[:2]).all():
+    if not all_finite(sh[:2]):
         return float("inf")
     feats = [(u + sh[0]) * (v + sh[1]), u * v, u + v, u, v]
-    if np.isfinite(sh[2:]).all():
+    if all_finite(sh[2:]):
         feats.append(sh[2] * u + sh[3] * v)
     even = np.arange(len(u)) % 2 == 0
     y_odd = codes[~even]
@@ -293,7 +294,7 @@ def _offset_product_candidate(X, new_cols, cols, xs, unaries, funcs, unary_prese
     qv = clips[slot[j], b]
     shifts = np.empty(4)
     ols2_shift(u, v, yr_full, 0, 1, qu[0], qu[1], qv[0], qv[1], shifts)
-    if not np.isfinite(shifts[:2]).all():
+    if not all_finite(shifts[:2]):
         return None
     col = _product(u, v, shifts[0], shifts[1], fills[0], fills[1])
     lo, hi = np.quantile(col[rows], _OUTPUT_CLIP_Q)

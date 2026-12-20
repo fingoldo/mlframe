@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 logger = logging.getLogger(__name__)
 
@@ -161,7 +162,7 @@ def audit_binned_target_maturity(
     counts = [int(c) for c in bin_counts] if bin_counts is not None else []
     label = f" {target_name!r}" if target_name else ""
     n = stats.size
-    if n < min_bins or not np.all(np.isfinite(stats)):
+    if n < min_bins or not all_finite(stats):
         return MaturityAuditResult(
             verdict="insufficient_data",
             trend=float("nan"),
@@ -177,7 +178,7 @@ def audit_binned_target_maturity(
     ages = positions[::-1].astype(np.float64)
     if bin_ages is not None:
         _a = np.asarray(bin_ages, dtype=np.float64).reshape(-1)
-        if _a.size == n and np.all(np.isfinite(_a)):
+        if _a.size == n and all_finite(_a):
             ages = _a
     weights = np.asarray(counts, dtype=np.float64) if len(counts) == n else np.ones(n, dtype=np.float64)
     ratio = _origin_ratio(stats, ages, weights)

@@ -76,6 +76,7 @@ import zlib
 from typing import Optional, Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 
@@ -610,7 +611,7 @@ def _apply_cmi_redundan_gate_resident_np_isfinite(_gate_resident, vals, nbins, _
                 logger, "cmi_gate.device_binning", logging.WARNING, "CMI gate: device binning of a device-backed candidate failed, using the host path: %s", e
             )
             _dev = None
-    elif _gate_resident and np.isfinite(vals).all():
+    elif _gate_resident and all_finite(vals):
         try:
             from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _quantile_bin_gpu_resident
 

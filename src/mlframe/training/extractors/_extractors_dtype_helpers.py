@@ -9,6 +9,7 @@ from typing import Dict, Union
 
 import numba
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 import polars as pl
 
@@ -79,7 +80,7 @@ def _safe_int_cast_numpy(arr: np.ndarray, target_name: str) -> np.ndarray:
         _min, _max = int(arr.min()), int(arr.max())
     elif np.issubdtype(arr.dtype, np.floating):
         # Refuse fractional floats (e.g. accidentally-numeric target); only allow integer-valued floats.
-        if not np.isfinite(arr).all() or not np.all(np.equal(np.mod(arr, 1), 0)):
+        if not all_finite(arr) or not np.all(np.equal(np.mod(arr, 1), 0)):
             raise ValueError(
                 f"target {target_name!r}: numeric target contains non-integer or non-finite values; "
                 f"cannot safely cast to int. Drop NaN/inf rows or use a regression target type."
@@ -91,7 +92,7 @@ def _safe_int_cast_numpy(arr: np.ndarray, target_name: str) -> np.ndarray:
         # Object targets: convert to float first (non-numeric raises here, as before) and refuse non-integer values, which the
         # int8 cast used to truncate silently, as the float branch does (audit 39-F1).
         as_float = arr.astype(np.float64)
-        if not np.all(np.isfinite(as_float)) or not np.all(as_float == np.floor(as_float)):
+        if not all_finite(as_float) or not np.all(as_float == np.floor(as_float)):
             raise ValueError("object-dtype target has non-integer or non-finite values; cannot cast to an integer dtype")
         return as_float.astype(np.int8)
     _dtype = _smallest_safe_int_dtype(_min, _max)
@@ -110,7 +111,7 @@ def _labelled_class_values(arr: np.ndarray, missing: np.ndarray, target_name: st
         _safe_int_cast_numpy(labelled, target_name)
         labelled = labelled.astype(np.float64)
         arr = np.where(missing, np.nan, pd.to_numeric(pd.Series(arr), errors="coerce").to_numpy(dtype=np.float64))
-    if not np.isfinite(labelled).all() or not np.all(np.equal(np.mod(labelled, 1), 0)):
+    if not all_finite(labelled) or not np.all(np.equal(np.mod(labelled, 1), 0)):
         raise ValueError(
             f"target {target_name!r}: numeric target contains non-integer or infinite labels; "
             f"cannot safely treat it as classes. Use a regression target type."

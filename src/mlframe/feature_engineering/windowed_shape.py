@@ -34,6 +34,7 @@ import warnings
 from typing import Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit, prange
 
 from .grouped import per_group_sliding_window
@@ -446,7 +447,7 @@ def rolling_total_variation(
     for sort_idx_seg, wins, write_idx in per_group_sliding_window(
         values, group_ids, window_K=window_K,
     ):
-        if window_K >= 2 and np.isfinite(values[sort_idx_seg]).all():
+        if window_K >= 2 and all_finite(values[sort_idx_seg]):
             out[write_idx] = _total_variation_kernel(np.ascontiguousarray(wins), normalize)
             continue
         tv = np.abs(np.diff(wins, axis=1)).sum(axis=1)
@@ -486,7 +487,7 @@ def rolling_zero_crossings(
     for sort_idx_seg, wins, write_idx in per_group_sliding_window(
         values, group_ids, window_K=window_K,
     ):
-        if use_kernel and np.isfinite(values[sort_idx_seg]).all():
+        if use_kernel and all_finite(values[sort_idx_seg]):
             wins_c = np.ascontiguousarray(wins)
             out[write_idx] = _zero_crossings_kernel(wins_c, 0)
             continue
@@ -564,7 +565,7 @@ def rolling_quantile_spread(
         # njit prange kernel matches numpy method='linear' bit-for-bit on finite windows; a window
         # containing NaN has different sort-to-end semantics, so fall back to numpy for those segments.
         seg = values[sort_idx_seg]
-        if np.isfinite(seg).all():
+        if all_finite(seg):
             wins_c = np.ascontiguousarray(wins)
             out[write_idx] = _quantile_spread_kernel(wins_c, q_low, q_high)
         else:

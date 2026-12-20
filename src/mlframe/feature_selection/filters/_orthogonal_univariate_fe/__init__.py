@@ -33,6 +33,7 @@ from collections.abc import Sequence
 from typing import Any, Callable, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 from mlframe.feature_selection.filters._fe_frame_ops import fe_column_is_numeric
@@ -179,7 +180,7 @@ def basis_route_by_signal(
         candidate_bases = evaluable_bases()
     x = np.asarray(x, dtype=_crit_np_dtype())
     yv = np.asarray(y, dtype=_crit_np_dtype()).ravel()
-    if x.size < 30 or yv.size != x.size or not np.isfinite(yv).all() or float(np.std(yv)) < 1e-12:
+    if x.size < 30 or yv.size != x.size or not all_finite(yv) or float(np.std(yv)) < 1e-12:
         return basis_route_by_moments(x)
     best_basis = None
     best_corr = -1.0
@@ -214,7 +215,7 @@ def basis_route_by_signal(
                     logger.debug("suppressed: %s", e)
                     continue
                 v = np.asarray(v, dtype=_crit_np_dtype())
-                if v.size != yv.size or not np.all(np.isfinite(v)) or float(np.std(v)) < 1e-12:
+                if v.size != yv.size or not all_finite(v) or float(np.std(v)) < 1e-12:
                     continue
                 c = _abs_pearson(v, y_centred, y_norm)
                 if np.isfinite(c) and c > bcorr:
@@ -824,7 +825,7 @@ def hybrid_orth_mi_fe_with_recipes(
             # float64 (not _crit_np_dtype()'s f32 relaxation): match the transform()-time replay axis, which _orth_basis_recipes._eval_orth_basis_column casts to float64
             # unconditionally - see the fit-time column-extraction fix above for the full rationale.
             _col_full = np.asarray(X[src].values, dtype=np.float64)  # Intentional float64: fit/replay bit-identity contract (basis axis)
-            if _do_sub and not np.isfinite(_col_full).all():
+            if _do_sub and not all_finite(_col_full):
                 # the subsample was finite but the full column is not: the axis fit on it would be NaN, so the winner is dropped as the generator drops a non-finite column
                 log_throttle(
                     logger, "univariate_basis_subsample_nonfinite_full_column", logging.WARNING,

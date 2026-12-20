@@ -8,6 +8,7 @@ import logging
 from typing import Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 from .._fe_gpu_batch._devices import crit_float_dtype
 from .._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._lazy_host_codes import shape_of
@@ -37,7 +38,7 @@ def batched_device_marginals(cols: list, y_codes: np.ndarray, nbins: int) -> Opt
             # never copied to the host just to be uploaded again.
             if any(int(c.shape[0]) != n or not bool(cp.isfinite(c.dev).all()) for c in cols):
                 return None
-        elif any(int(np.asarray(c).shape[0]) != n or not np.isfinite(c).all() for c in cols):  # length-ok: the device-backed columns took the branch above
+        elif any(int(np.asarray(c).shape[0]) != n or not all_finite(c) for c in cols):  # length-ok: the device-backed columns took the branch above
             return None
         from .._fe_batched_mi import batched_cmi_gpu, batched_quantile_bin_gpu
 

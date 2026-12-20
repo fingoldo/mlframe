@@ -12,6 +12,7 @@ import logging
 from typing import Any, Callable, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 
@@ -363,7 +364,7 @@ def _rolling_median_trailing(arr: np.ndarray, k: int) -> np.ndarray:
     n = arr_f.size
     k = max(1, int(k))
     out: np.ndarray | None = None
-    if np.isfinite(arr_f).all():
+    if all_finite(arr_f):
         try:
             import bottleneck as _bn  # lazy; optional dep but present in mlframe[all]
             out = np.asarray(_bn.move_median(arr_f, window=min(k, n), min_count=1), dtype=np.float64)
