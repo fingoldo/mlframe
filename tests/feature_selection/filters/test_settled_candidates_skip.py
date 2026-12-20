@@ -101,3 +101,51 @@ def test_settled_skip_drops_the_zero_relevance_calls(monkeypatch):
     assert n_widened < len(evaluated), f"the widened skip saved nothing: {n_widened} against {len(evaluated)}"
     assert list(widened.get_feature_names_out()) == list(positive.get_feature_names_out())
     np.testing.assert_array_equal(widened.mrmr_gains_, positive.mrmr_gains_)
+
+
+def _walk_reference(feasible, settled, best, gains):
+    """The loop the position lists replaced: every position in order, a settled one skipped while its stored gain is at most the best."""
+    seen = []
+    for cand_idx, _X, _n in feasible:
+        stored = settled.get(cand_idx)
+        if stored is not None and stored <= best:
+            continue
+        seen.append(cand_idx)
+        if gains[cand_idx] > best:
+            best = gains[cand_idx]
+    return seen, best
+
+
+def test_position_lists_visit_what_the_walk_visits(monkeypatch):
+    """Over random stored gains (with NaNs and ties) and fresh gains the loop evaluates the same candidates in the same order and ends with the same best."""
+    from types import SimpleNamespace
+
+    from mlframe.feature_selection.filters._evaluation_candidate import handle_best_candidate
+
+    rng = np.random.default_rng(0)
+    for case in range(200):
+        m = int(rng.integers(1, 80))
+        feasible = [(i, (i,), 0) for i in range(m)]
+        settled = {i: float(rng.choice([0.1, 0.2, 0.3, 0.5, np.nan])) for i in range(m) if rng.random() < 0.7}
+        gains = {i: float(rng.choice([0.05, 0.1, 0.2, 0.3, 0.4])) for i in range(m)}
+        start = float(rng.choice([-1.0, 0.1, 0.25]))
+        monkeypatch.setattr(CPS, "settled_gains", lambda ctx, fc, _s=settled: dict(_s))
+        seen: "list[int]" = []
+
+        def _evaluate(cand_idx, _seen=seen, _gains=gains, **_k):
+            """The candidate's fresh gain, recorded."""
+            _seen.append(cand_idx)
+            return _gains[cand_idx], set()
+
+        ctx = SimpleNamespace(
+            selected_vars=[0], use_simple_mode=False, cached_MIs={}, cached_cond_MIs={}, entropy_cache=None, y=None, factors_data=np.zeros((2, 2)), factors_nbins=None,
+            factors_names=[str(i) for i in range(m)], classes_y=None, classes_y_safe=None, freqs_y=None, use_gpu=True, freqs_y_safe=None, partial_gains={},
+            baseline_npermutations=2, mrmr_relevance_algo="fleuret", mrmr_redundancy_algo="fleuret", max_veteranes_interactions_order=1, cached_confident_MIs={},
+            max_runtime_mins=None, start_time=None, min_relevance_gain=0.0, verbose=0, ndigits=5, random_seed=0,
+        )
+        best, _cand, _out = CPS.score_candidates_serial(
+            ctx, feasible, start, None, np.zeros(m), None, None, lambda **k: None, _evaluate, handle_best_candidate,
+        )
+        ref_seen, ref_best = _walk_reference(feasible, settled, start, gains)
+        assert seen == ref_seen, f"case {case}"
+        assert best == ref_best

@@ -165,12 +165,16 @@ def _raws_already_explain_y(X: Any, y_cont: np.ndarray, base_names: list, is_clf
                 if _wide:
                     from sklearn.model_selection import StratifiedKFold
 
+                    from ._linear_probes import _row_taker
+
                     _binary = np.unique(_ycodes_g).size == 2
                     _fold_scores = []
+                    _rows = _row_taker(_Xg)  # ``_Xg`` comes column-major out of the frame: its fold rows are gathered on all cores
                     for _tr, _va in StratifiedKFold(3).split(_Xg, _ycodes_g):
-                        _m = ScaledLogistic(max_iter=200).fit(_Xg[_tr], _ycodes_g[_tr])
+                        _x_tr, _x_va = _rows(_tr), _rows(_va)
+                        _m = ScaledLogistic(max_iter=200).fit(_x_tr, _ycodes_g[_tr])
                         _fold_scores.append(
-                            float(_auc(_ycodes_g[_va], _m.predict_proba(_Xg[_va])[:, 1])) if _binary else float(np.mean(_ycodes_g[_va] == _m.predict(_Xg[_va])))
+                            float(_auc(_ycodes_g[_va], _m.predict_proba(_x_va)[:, 1])) if _binary else float(np.mean(_ycodes_g[_va] == _m.predict(_x_va)))
                         )
                     _sc = float(np.mean(_fold_scores))
                 else:

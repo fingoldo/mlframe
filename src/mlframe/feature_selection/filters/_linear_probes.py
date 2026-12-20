@@ -281,5 +281,17 @@ def cross_val_r2(make_model: Callable[[], Any], X: np.ndarray, y: np.ndarray, sp
     """Mean R^2 of ``make_model().fit(train).score(validation)`` over ``splits`` (a list of ``(train_idx, validation_idx)``); ``None`` without splits."""
     if not splits:
         return None
-    scores = [make_model().fit(X[tr], y[tr]).score(X[va], y[va]) for tr, va in splits]
+    rows = _row_taker(X)
+    scores = [make_model().fit(rows(tr), y[tr]).score(rows(va), y[va]) for tr, va in splits]
     return float(np.mean(scores))
+
+
+def _row_taker(X: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
+    """``X[idx]`` for a fold's rows; a column-major 2-D ``X`` (a frame's ``to_numpy``) is gathered on all cores into the same C-contiguous rows, where numpy's row gather of 1333 x 10007 float32
+    took 0.1 s a fold."""
+    if getattr(X, "ndim", 0) == 2 and X.flags.f_contiguous and not X.flags.c_contiguous:
+        from ._fast_host_ops import take_columns
+
+        cols = np.arange(X.shape[1])
+        return lambda idx: take_columns(X, cols, rows=idx)
+    return lambda idx: X[idx]

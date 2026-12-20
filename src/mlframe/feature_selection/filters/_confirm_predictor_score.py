@@ -107,15 +107,20 @@ def score_candidates_serial(
     prefill_relevance_mis(feasible_candidates, factors_data, factors_nbins, classes_y, freqs_y, cached_MIs, cached_confident_MIs, use_gpu)
 
     settled = settled_gains(ctx, feasible_candidates)
-    work = feasible_candidates
-    if settled and best_gain is not None:
-        # best_gain only grows over the round, so a settled candidate at most the starting best stays skipped: one pass instead of a loop iteration each
-        settled_get = settled.get
-        work = [c for c in feasible_candidates if (stored := settled_get(c[0])) is None or not stored <= best_gain]  # a NaN is evaluated, as below
-    for cand_idx, X, nexisting in work:
-        stored = settled.get(cand_idx)
-        if stored is not None and best_gain is not None and stored <= best_gain:
-            continue  # evaluate_candidate would return this stored partial gain, which cannot beat best_gain
+    # The positions are visited in order; a settled one whose stored gain is at most the current best is skipped (evaluate_candidate would return that gain, which cannot
+    # beat it). The best only grows, so the positions left to visit are listed as an array, again from the next position each time the best rises: a round after a failed
+    # confirmation restarts from a low best, and walking all 10000 positions in Python each of the 206 rounds of a 100000 x 10000 fit cost more than the evaluations.
+    # Intentional float64: the stored partial gains are doubles, compared with the double best gain as they are; NaN where none is stored (a NaN is evaluated, as a stored NaN is)
+    stored_at = np.array([settled.get(c[0], np.nan) for c in feasible_candidates], dtype=np.float64) if settled else None
+    todo = _left_to_visit(stored_at, best_gain, 0, len(feasible_candidates))
+    k = 0
+    while k < len(todo):
+        pos = int(todo[k])
+        k += 1
+        cand_idx, X, nexisting = feasible_candidates[pos]
+        if stored_at is not None and best_gain is not None and stored_at[pos] <= best_gain:
+            continue
+        best_before = best_gain
 
         current_gain, _sink_reasons = evaluate_candidate(
             cand_idx=cand_idx,
@@ -167,5 +172,15 @@ def score_candidates_serial(
             if verbose:
                 logger.info("Time limit exhausted. Finalizing the search...")
             break
+        if stored_at is not None and best_gain is not None and (best_before is None or best_gain != best_before):
+            todo = _left_to_visit(stored_at, best_gain, pos + 1, len(feasible_candidates))
+            k = 0
 
     return best_gain, best_candidate, run_out_of_time
+
+
+def _left_to_visit(stored_at: "np.ndarray | None", best_gain: Any, start: int, n: int) -> Any:
+    """The positions from ``start`` a candidate of which may beat ``best_gain``: all of them without stored gains or a best, else those whose stored gain is not at most the best."""
+    if stored_at is None or best_gain is None:
+        return range(start, n)
+    return start + np.flatnonzero(~(stored_at[start:] <= best_gain))

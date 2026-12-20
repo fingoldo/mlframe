@@ -173,6 +173,8 @@ def columns_all_finite(columns: "list[np.ndarray]") -> np.ndarray:
 
 #: Elements per task of :func:`_flat_has_nan_njit`.
 _NAN_SCAN_CHUNK = 1 << 18
+#: Elements of one vectorised run inside a chunk (a chunk stops at the first run holding a NaN).
+_NAN_SCAN_RUN = 4096
 
 
 @njit(cache=True, nogil=True, parallel=True)
@@ -184,9 +186,12 @@ def _flat_has_nan_njit(v):
     for c in prange(chunks):
         lo = c * _NAN_SCAN_CHUNK
         hi = min(m, lo + _NAN_SCAN_CHUNK)
-        for i in range(lo, hi):
-            x = v[i]
-            if x != x:
+        # an OR over runs of _NAN_SCAN_RUN elements with no exit inside a run: the loop vectorises (a break per element kept it scalar; 3.5 -> 2.9 ms a 100000 x 167 float32 block)
+        for s in range(lo, hi, _NAN_SCAN_RUN):
+            acc = False
+            for i in range(s, min(hi, s + _NAN_SCAN_RUN)):
+                acc |= v[i] != v[i]
+            if acc:
                 hit[c] = True
                 break
     for c in range(chunks):
