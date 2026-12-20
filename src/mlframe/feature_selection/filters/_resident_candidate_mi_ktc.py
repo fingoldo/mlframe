@@ -138,7 +138,7 @@ _GRID_SWEEP_N_SAMPLES = [2_000, 10_000, 50_000, 200_000]
 _GRID_SPECS = 12  # tau-grid specs of one flush (the gate flushes batches of this order: 27 specs x 17 taus at 100000 rows)
 _GRID_TAUS = 17
 _GRID_NBINS = 12
-_GRID_SALT = 2  # 2: the plug-in-MI tolerance (the host scan's batch MI may run on the device, edge-binned, and every device cell failed the rank-only bound)
+_GRID_SALT = 3  # 2: the plug-in-MI tolerance (the host scan's batch MI may run on the device, edge-binned, and every device cell failed the rank-only bound); 3: the rank codes by select (no per-column sort) and float32 row-major grids
 
 
 def _grid_inputs(dims: dict) -> tuple:

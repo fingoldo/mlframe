@@ -136,7 +136,7 @@ def test_oom_notes_the_shared_cooldown(monkeypatch):
         raise cp.cuda.memory.OutOfMemoryError(1, 0, 0)
 
     monkeypatch.setattr(rb, "device_argsort", _boom)
-    x = cp.random.random((100, 3)).astype(cp.float32)
+    x = cp.random.random((100, 3))  # double input: a float32 matrix without NaN is binned by the select, which never sorts
     assert rank_bin_codes_batch_gpu_resident(x, 10) is None
     assert _fe_gpu_vram._in_oom_cooldown() is True
     _fe_gpu_vram._reset_gpu_oom_cooldown()
@@ -154,7 +154,7 @@ def test_non_oom_failure_does_not_note_the_cooldown(monkeypatch):
         raise RuntimeError("simulated unrelated failure")
 
     monkeypatch.setattr(rb, "device_argsort", _boom)
-    x = cp.random.random((100, 3)).astype(cp.float32)
+    x = cp.random.random((100, 3))  # double input: a float32 matrix without NaN is binned by the select, which never sorts
     assert rank_bin_codes_batch_gpu_resident(x, 10) is None
     assert _fe_gpu_vram._in_oom_cooldown() is False
 

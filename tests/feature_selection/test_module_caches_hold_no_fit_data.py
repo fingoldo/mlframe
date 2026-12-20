@@ -37,6 +37,8 @@ CACHES = [
     ("mlframe.feature_selection.filters._fe_resident_operands", "_SHARED_LEGS"),
     ("mlframe.feature_selection.filters._feature_engineering_pairs._pairs_gates", "_PERMUTATION_BIAS_MEMO"),
     ("mlframe.feature_selection.filters._gate_rank_divergence", "_KEY_KERNELS"),
+    ("mlframe.feature_selection.filters._gpu_rank_codes_select", "_MODULES"),
+    ("mlframe.feature_selection.filters.discretization._quantile_select_gpu", "_KERNEL_V2"),
     ("mlframe.feature_selection.filters._gpu_resident_basis", "_CENTRE_KERNELS"),
     ("mlframe.feature_selection.filters._gpu_resident_basis", "_COL_MEANSTD_TILED_KERNELS"),
     ("mlframe.feature_selection.filters._gpu_resident_basis", "_COL_MINMAX_TILED_KERNELS"),

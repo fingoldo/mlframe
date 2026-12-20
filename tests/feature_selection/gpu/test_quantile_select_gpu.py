@@ -99,3 +99,44 @@ def test_select_declines_what_one_launch_cannot_answer():
     assert not select_applies(100000, MAX_RANKS + 1, 32)
     assert not select_applies(100000, 38, MAX_LOW_CARD_CAP + 1)
     assert not select_applies(0, 38, 32)
+
+
+@pytest.mark.parametrize("n", [20000, 30001, 777, 4099, 5])
+@pytest.mark.parametrize("n_ranks", [1, 9, 32, 33, 64, 200, 256])
+@pytest.mark.parametrize("cap", [0, 16, 32, 127])
+def test_second_select_kernel_gives_the_first_kernels_keys_and_counts(n, n_ranks, cap):
+    """The second kernel (float4 loads, 7-bit levels, slot table; both shared-memory builds) writes the keys and distinct counts of the kept first kernel, on aligned and unaligned columns."""
+    import cupy as cp
+
+    from mlframe.feature_selection.filters.discretization import _quantile_select_gpu as qs
+
+    rows = cp.asarray(np.ascontiguousarray(_frame(n, 5).T))
+    ranks = np.unique(np.linspace(0, n - 1, n_ranks).astype(np.int64)).astype(np.int32)
+    r_d, b, R = cp.asarray(ranks), int(rows.shape[0]), int(ranks.shape[0])
+    outs = []
+    for kern in (qs._kernel_v1(cp), qs._kernel_v2(cp, R)):
+        keys, distinct = cp.empty((b, R), dtype=cp.uint32), cp.empty(b, dtype=cp.int32)
+        kern((b,), (512,), (rows, np.int64(n), r_d, np.int32(R), keys, distinct, np.int32(cap)))
+        outs.append((keys.get(), distinct.get()))
+    np.testing.assert_array_equal(outs[1][0], outs[0][0])
+    d2, d1 = outs[1][1], outs[0][1]
+    # a count is exact up to the cap; above it both kernels report some lower bound past the cap (the hash set stops racily once it passes the cap)
+    exact = (d1 <= cap) | (d2 <= cap)
+    np.testing.assert_array_equal(d2[exact], d1[exact])
+    assert bool(np.all((d1[~exact] > cap) & (d2[~exact] > cap)))
+
+
+def test_keys_without_a_count_skip_the_map_and_keep_the_keys():
+    """``order_stat_keys_device`` (a negative cap: no distinct map) returns the keys the counted launch writes."""
+    import cupy as cp
+
+    from mlframe.feature_selection.filters.discretization import _quantile_select_gpu as qs
+
+    n = 10001
+    rows = cp.asarray(np.ascontiguousarray(_frame(n, 6).T))
+    ranks = np.unique(np.linspace(0, n - 1, 40).astype(np.int64))
+    got = qs.order_stat_keys_device(cp, rows, ranks)
+    values, _distinct = qs.order_stats_select(cp, rows, ranks, 16)
+    kh = got.get()
+    bits = kh ^ np.where((kh >> 31) != 0, np.uint32(0x80000000), np.uint32(0xFFFFFFFF))
+    np.testing.assert_array_equal(bits.view(np.float32), values)

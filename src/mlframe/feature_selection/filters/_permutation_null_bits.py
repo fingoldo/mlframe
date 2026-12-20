@@ -166,11 +166,11 @@ def pooled_gain_floor_perms_bits(cp: Any, d_scaled: Any, ncand: int, n: int, nbi
     n_x_all = cp.asarray(np.ascontiguousarray(nbins, dtype=np.int64))
     launch = family_null_launcher(cp, n_y, words, table, cls, n, cap, nperm)
 
-    per_cand = cap * words * 8 + nperm * 8  # its bit sets and its column of the (nperm, group) MI block
-    group = int(max(_MIN_GROUP, min(_BITS_BUDGET_CAP_BYTES, device_room(cp) // 4) // per_cand))
+    per_cand = cap * words * 8 + nperm * 8  # its bit sets and its column of the (nperm, cand_block) MI block
+    cand_block = int(max(_MIN_GROUP, min(_BITS_BUDGET_CAP_BYTES, device_room(cp) // 4) // per_cand))
     best = cp.zeros(nperm, dtype=cp.float64)  # Intentional float64: per-shuffle maxima of the corrected MI, floored at 0 as the histogram backend's running maximum is
-    for k0 in range(0, ncand, group):
-        kg = min(group, ncand - k0)
+    for k0 in range(0, ncand, cand_block):
+        kg = min(cand_block, ncand - k0)
         bits = cp.empty((cap, words, kg), dtype=cp.uint64)
         px = cp.zeros((kg, cap), dtype=cp.int64)
         for mod in mods:

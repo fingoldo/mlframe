@@ -175,6 +175,11 @@ def rank_bin_codes_batch_gpu_resident(X_gpu: Any, n_bins: int) -> Any:
         if Xg.dtype not in (cp.float32, cp.float64) or int(n_bins) <= 1 or Xg.size == 0:  # Intentional float64: the kernel reads a float32 or double matrix
             return rank_bin_codes_batch_gpu_resident_reference(Xg, n_bins)
         Xg = cp.ascontiguousarray(Xg)
+        from ._gpu_rank_codes_select import rank_codes_by_select
+
+        by_select = rank_codes_by_select(cp, Xg, int(n_bins))  # float32 without NaN: the cuts by radix select, no sort (27.8 against 217.2 ms at 100000 x 204)
+        if by_select is not None:
+            return by_select
         n, k = int(Xg.shape[0]), int(Xg.shape[1])
         out = cp.empty((n, k), dtype=cp.int32)
         kern = kernel_rank_codes_from_sorted(cp, Xg.dtype)
@@ -335,10 +340,15 @@ def _plugin_mi_classif_batch_rank_block(
             n_classes = int(_ymm[1]) - y_min + 1
         if y_min != 0:
             yg = yg - y_min
-        codes = rank_bin_codes_batch_gpu_resident(Xg, int(n_bins))
+        from ._gpu_rank_codes_select import rank_codes_by_select
+
+        # one-byte codes straight from the select path (the MI kernel's byte route reads an eighth of the int64 traffic); the sort path's int32 codes are widened as before
+        codes = rank_codes_by_select(cp, Xg, int(n_bins), np.uint8) if int(n_bins) <= 255 else None
         if codes is None:
-            return None
-        codes = codes.astype(cp.int64, copy=False)
+            codes = rank_bin_codes_batch_gpu_resident(Xg, int(n_bins))
+            if codes is None:
+                return None
+            codes = codes.astype(cp.int64, copy=False)
         from ._fe_batched_mi import binned_mi_from_codes_gpu
         # codes_trusted: rank_bin_codes_batch_gpu_resident emits dense 0..n_bins-1 codes and yg was shifted to dense 0-based above, so the in-range guard cannot fire -
         # skip its blocking min/max sync (FIX1). binned_mi_from_codes_gpu's return type widened to Any when it grew an as_device toggle; this caller always uses the

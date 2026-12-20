@@ -466,6 +466,7 @@ from ._quantile_radix import (
     tile_cols_for,
 )
 from ._count_le_rowmajor import _count_le_2d_rowmajor_njit, _count_le_2d_rowmajor_njit_parallel
+from ._quantile_select_gpu import order_stat_keys_device, select_applies  # re-exported for the rank codes by select of the filters package
 
 # Largest interior-edge count for which the branch-free count kernels beat the binary search (measured 1.25x at 31 edges).
 _COUNT_LE_MAX_EDGES = 31

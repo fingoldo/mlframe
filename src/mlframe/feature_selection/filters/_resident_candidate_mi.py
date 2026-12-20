@@ -487,10 +487,11 @@ def _tau_grid_kernel(cp, mode: str, out_ctype: str):
     return kern
 
 
-def _tau_grid_block(cp, mode: str, ctup: tuple, cols: tuple, taus_g, out_ctype: str, out):
+def _tau_grid_block(cp, mode: str, ctup: tuple, cols: tuple, taus_g, out_ctype: str, out, cm: bool = True):
     """The tau-grid block of one combo built from its resident operands, op for op like the host grid; ``None`` for an unknown mode.
 
-    Column-major (``out`` given): the kernel writes the ``(k, n)`` rows straight into ``out``. Row-major: a new ``(n, k)`` double precision block (the layout the rank-binning kernel takes).
+    The kernel writes the block straight into ``out``: a ``(k, n)`` slice when column-major, an ``(n, k)`` column slice of the row-major matrix the rank-binning kernel takes
+    otherwise. The elements are the same expressions either way, in the output type (float32 under a float32 criterion, which the rank binner scores without a sort).
     """
     from ._fe_resident_operands import resident_operand
 
@@ -498,20 +499,21 @@ def _tau_grid_block(cp, mode: str, ctup: tuple, cols: tuple, taus_g, out_ctype: 
         a_name, c_name = ctup  # mask ctup = (a, c); operands = (cv=c, av=a)
         cv_g = resident_operand(cols[0], ("gate_op", c_name), dtype=cp.float64)  # Intentional float64: GPU gate operand; kernel contract is float64
         av_g = resident_operand(cols[1], ("gate_op", a_name), dtype=cp.float64)  # Intentional float64: GPU gate operand; kernel contract is float64
-        if out is not None:  # column j = (cv > taus[j]) * av ; broadcast (n,1) > (k,) -> (n,k), * (n,1)
+        if cm:  # row j = (cv > taus[j]) * av
             _tau_grid_kernel(cp, "mask", out_ctype)(cv_g[None, :], taus_g[:, None], av_g[None, :], out)
-            return out
-        # Intentional float64: GPU gate block; the row-major layout feeds the rank-binning kernel at float64
-        return (cv_g[:, None] > taus_g[None, :]).astype(cp.float64) * av_g[:, None]
+        else:  # column j = (cv > taus[j]) * av ; broadcast (n,1) > (1,k) -> (n,k), * (n,1)
+            _tau_grid_kernel(cp, "mask", out_ctype)(cv_g[:, None], taus_g[None, :], av_g[:, None], out)
+        return out
     if mode == "select":
         a_name, b_name, c_name = ctup  # select ctup = (a, b, c); operands = (cv=c, av=a, bv=b)
         cv_g = resident_operand(cols[0], ("gate_op", c_name), dtype=cp.float64)  # Intentional float64: GPU gate operand; kernel contract is float64
         av_g = resident_operand(cols[1], ("gate_op", a_name), dtype=cp.float64)  # Intentional float64: GPU gate operand; kernel contract is float64
         bv_g = resident_operand(cols[2], ("gate_op", b_name), dtype=cp.float64)  # Intentional float64: GPU gate operand; kernel contract is float64
-        if out is not None:  # column j = where(cv > taus[j], av, bv)
+        if cm:  # row j = where(cv > taus[j], av, bv)
             _tau_grid_kernel(cp, "select", out_ctype)(cv_g[None, :], taus_g[:, None], av_g[None, :], bv_g[None, :], out)
-            return out
-        return cp.where(cv_g[:, None] > taus_g[None, :], av_g[:, None], bv_g[:, None])
+        else:
+            _tau_grid_kernel(cp, "select", out_ctype)(cv_g[:, None], taus_g[None, :], av_g[:, None], bv_g[:, None], out)
+        return out
     return None
 
 
@@ -572,13 +574,11 @@ def gate_grid_mi_resident(
 
         _gdt = relaxed_candidate_dtype(cp)  # each block is cast once, block by block, instead of the concatenated matrix afterwards
         out_ctype = "float" if _gdt == cp.float32 else "double"
-        blocks = []  # device (k_combo, n) [column-major] or (n, k_combo) matrices, built op-for-op like the host tau-grid
-        # Column-major: the (sum_k, n) matrix is allocated once and each combo's kernel writes its (k_combo, n) rows straight into their slice: no per-combo block, no concatenate (one copy launch per combo)
-        # and no second copy of the whole matrix. The kernel writes the same elements as before.
-        grid_out: Any = None
+        # The (sum_k, n) [column-major] or (n, sum_k) [row-major] matrix is allocated once and each combo's kernel writes its block straight into its slice: no per-combo block,
+        # no concatenate and no second copy of the whole matrix. The kernel writes the same elements as before.
+        _sum_k, _n_rows = int(sum(len(t) for (_m, _c, _o, t) in specs)), int(length_of(specs[0][2][0]))
+        grid_out: Any = cp.empty((_sum_k, _n_rows) if cm else (_n_rows, _sum_k), dtype=_gdt)
         grid_off = 0
-        if cm:
-            grid_out = cp.empty((int(sum(len(t) for (_m, _c, _o, t) in specs)), int(length_of(specs[0][2][0]))), dtype=_gdt)
         # the threshold grids of all combos cross the bus in ONE copy (one upload per combo before: 800 small copies a fit); each combo reads its slice of the device vector
         _taus_host = [np.asarray(cp.asnumpy(t), dtype=np.float64) for (_m, _c, _o, t) in specs]  # Intentional float64: gate threshold grids; compared at full precision (a device grid read back)
         _taus_all = cp.asarray(np.ascontiguousarray(np.concatenate(_taus_host)))
@@ -587,16 +587,11 @@ def gate_grid_mi_resident(
             k_combo = int(_th.shape[0])
             taus_g = _taus_all[_taus_off : _taus_off + k_combo]  # (k,)
             _taus_off += k_combo
-            blk = _tau_grid_block(cp, mode, ctup, cols, taus_g, out_ctype, grid_out[grid_off : grid_off + k_combo] if cm else None)
-            if blk is None:
+            dst = grid_out[grid_off : grid_off + k_combo] if cm else grid_out[:, grid_off : grid_off + k_combo]
+            if _tau_grid_block(cp, mode, ctup, cols, taus_g, out_ctype, dst, cm) is None:
                 return None  # unknown mode -> host fallback
-            grid_off += k_combo if cm else 0
-            if not cm:
-                blocks.append(cp.ascontiguousarray(blk.astype(cp.float64, copy=False)))  # Intentional float64: GPU gate block; kernel contract is float64
-        if cm:
-            mat_gpu = grid_out
-        else:
-            mat_gpu = cp.ascontiguousarray(cp.concatenate(blocks, axis=1)) if len(blocks) > 1 else blocks[0]
+            grid_off += k_combo
+        mat_gpu = grid_out
         if y_gpu is None:
             y_gpu = resident_operand(yi, "y", dtype=np.int64)
         if rank_binning:
