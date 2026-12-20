@@ -870,7 +870,9 @@ def conditional_mi_batched_dispatch(
             from ._cmi_cuda_gather import gather_applies, gathered_candidates
 
             typed = gather_applies(factors_dev)  # one gather-transpose launch in the resident type instead of a fancy index and an int32 widening copy (24x the kernels' time)
-            block = p if force == "cuda" else _cmi_candidate_block(n, p, joint_size, int(factors_dev.dtype.itemsize), not typed)
+            block = _cmi_candidate_block(n, p, joint_size, int(factors_dev.dtype.itemsize), not typed)
+            if force == "cuda" and block < 1:
+                block = p  # forced: the whole launch is tried (and fails into the host loop) when no block fits
             if block >= 1:
                 parts = []
                 for c0 in range(0, p, block):

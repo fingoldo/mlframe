@@ -36,7 +36,8 @@ logger = logging.getLogger(__name__)
 _POOLRES_SWEEP_N = [10_000, 50_000, 100_000]
 _POOLRES_SWEEP_NPAIRS = [4, 16]
 _POOLRES_SWEEP_NCOMBOS = [96, 578]
-_POOLRES_SALT = 2
+_POOLRES_RTOL, _POOLRES_ATOL = 1e-4, 1e-5  # the float32 candidate block, see _run_pooltable_sweep
+_POOLRES_SALT = 3  # 3: a float32-block tolerance (the resident table builds its candidates in float32 by default; 1.1e-5 from the double njit table)
 
 
 def pool_table_use_resident(n_rows: int, npairs: int, n_combos: int, *, operands: object = None) -> bool:
@@ -120,7 +121,8 @@ def _pooltable_resident(operands, y_codes, y_terms, nbins, ua_codes, ub_codes, b
 
 def _run_pooltable_sweep() -> list:
     """Time host per-pair njit vs the resident batched table across the (n_rows, npairs, n_combos) grid; faster EQUIVALENT wins per region. Both paths use rank-based
-    binning + Miller-Madow MI -> bit-faithful (~6e-15), so the equivalence tol is tight; the sweep ranks by WALL."""
+    binning + Miller-Madow MI; the resident table builds its candidate block in float32 (``value_dtype``, the default), whose rounding reorders near-equal values and moves a few rows across a
+    rank boundary: 23 of 9600 entries up to 1.1e-5 from the double njit table at 50000 rows (6e-15 on a double block), so the bound is 1e-4 / 1e-5 for the float32 block."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
     variants = {"njit": _pooltable_njit, "resident": _pooltable_resident}
@@ -129,7 +131,7 @@ def _run_pooltable_sweep() -> list:
         {"n_rows": _POOLRES_SWEEP_N, "npairs": _POOLRES_SWEEP_NPAIRS, "n_combos": _POOLRES_SWEEP_NCOMBOS},
         _make_pooltable_inputs,
         reference="njit",
-        repeats=2, equiv_rtol=1e-9, equiv_atol=1e-9,
+        repeats=2, equiv_rtol=_POOLRES_RTOL, equiv_atol=_POOLRES_ATOL,
     ))
 
 

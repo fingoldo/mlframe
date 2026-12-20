@@ -289,6 +289,9 @@ def resident_operand(arr: Any, key: Any, *, dtype: Any = None, contiguous: bool 
     install_pinned_policy()
     import numpy as np
 
+    if isinstance(arr, cp.ndarray):  # already on the device: nothing to upload or cache, only the dtype and layout the caller asked for (np.asarray of it raised, and the caller fell back to the host)
+        dev = arr.astype(np.dtype(dtype), copy=False) if dtype is not None else arr
+        return cp.ascontiguousarray(dev) if contiguous else dev
     src = np.asarray(arr)
     target = np.dtype(dtype) if dtype is not None else src.dtype
 
@@ -531,7 +534,7 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None, frame: Any = No
     from ._fe_gpu_vram import staging_block_bytes
 
     arrs = list(arrs)
-    if _disabled() or len(arrs) < 2:
+    if _disabled() or len(arrs) < 2 or any(isinstance(a, cp.ndarray) for a in arrs):  # device columns pass through resident_operand as they are
         return [resident_operand(a, ("op", j), dtype=dtype) for j, a in enumerate(arrs)]
     install_pinned_policy()
     device_id = int(cp.cuda.Device().id)

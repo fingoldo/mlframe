@@ -175,7 +175,7 @@ def score_pair_combos_table_resident(
         f32 = np.dtype(value_dtype) == np.float32
         # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
         cp_dt = cp.float32 if f32 else cp.float64
-        d_y = cp.asarray(np.ascontiguousarray(y_codes, dtype=np.int64))
+        d_y = cp.ascontiguousarray(cp.asarray(y_codes).astype(cp.int64, copy=False))  # host labels uploaded, device labels taken as they are
         ky_w = int(d_y.max()) + 1 if n else 1  # y-cardinality (histogram width) for the fused MM kernel
         # SYNC-FREE fused bin+hist+MM-MI: the resident table's per-flush scoring used _gpu_quantile_bin_codes + _gpu_marginal_mi, whose per-ROW cp.bincount + .max()
         # device->host sync (~one per combo column) made the whole resident table a 0.5x LOSS on a 6-SM card. The fused radix-edges + mi_mm_from_values kernels score the

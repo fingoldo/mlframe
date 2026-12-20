@@ -616,7 +616,7 @@ _SWEEP_N_COLS = [400, 4000, 12000]  # the grid must reach the real column counts
 _SWEEP_N_CLASSES = [2, 10, 25]  # 25 is the most classes the bit-set kernel holds; beyond it the gate declines and runs the histogram pair
 _SWEEP_N_BINS = [6, 16]
 _SWEEP_PERMUTATIONS = 49  # the histogram pair keeps a (P, total bins x classes) int64 counts matrix; fewer permutations keep the largest cell within a 4 GB card
-_SALT = 2
+_SALT = 3  # 3: the tolerance follows the crit dtype (the two backends round a float32 MI differently: 74 of 4000 columns 2.8e-8 apart, no gate decision changed)
 
 
 def _fallback_choice(n_samples: int, n_cols: int, n_classes: int, nbins: int) -> str:
@@ -642,7 +642,9 @@ def _run_sweep() -> list:
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
     from . import batch_mi_noise_gate_gpu as gate
+    from ._ktc_fallback import crit_dtype_tolerance
 
+    tol = crit_dtype_tolerance(1e-9, 1e-12, f32_rtol=1e-6, f32_atol=1e-7)
     seed = np.uint64(12345)
 
     def _call(use_bits: bool):
@@ -667,8 +669,8 @@ def _run_sweep() -> list:
         _sweep_inputs,
         reference="bits",  # outside the swept grid the reference backend is used: the faster path, which falls back to the histogram pair by itself where it declines
         repeats=3,
-        equiv_rtol=1e-9,
-        equiv_atol=1e-12,
+        equiv_rtol=tol[0],
+        equiv_atol=tol[1],
     )
 
 

@@ -25,8 +25,8 @@ logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 # Production (n, p) grid the cmi gate must rank. n spans the MRMR fit sizes; p (candidate count per greedy round) spans the small-round (p~16) to wide-screen
 # (p>=256) regimes where the crossover lives. The CUDA kernel amortises its launch only once p is sizable, so p is a real axis (not just n).
 _CMI_SWEEP_N_SAMPLES = [50_000, 100_000, 300_000, 1_000_000]
-_CMI_SWEEP_P = [16, 64, 128, 256]
-_CMI_SALT = 3  # 3: the CUDA side gathers one-byte codes in one launch (16x at 100000 x 10007), the old verdicts were measured on the int32 widening; 2: tolerance tightened to ~1e-13
+_CMI_SWEEP_P = [16, 64, 256, 1024, 4096]  # up to the screen's wide rounds: its 10000 candidates snapped to 256 measured a launch 40x narrower, and the CPU won there
+_CMI_SALT = 4  # 4: p up to 4096, int8 codes as the fit's matrix, launches in the production candidate blocks, a float32 tolerance for a float32 output; 3: the CUDA side gathers one-byte codes in one launch (16x at 100000 x 10007), the old verdicts were measured on the int32 widening; 2: tolerance tightened to ~1e-13
 
 # Un-tuned default crossover (the historical hardcoded heuristic): CUDA from ~n*p >= 1e6 with p >= 64. Used
 # ONLY when the cache has no entry / cupy missing / lookup fails. KEPT as the safe bootstrap per the repo rule.
@@ -85,7 +85,11 @@ def _make_cmi_inputs(dims: dict):
     p = int(dims["p"])
     nb = 16  # per-axis cardinality (joint_size = nb^3 = 4096, fits cc6.x 48KB shared)
     rng = np.random.default_rng(0)
-    factors = rng.integers(0, nb, size=(n, p + 2), dtype=np.int32)  # drawn as int32: the default int64 draw is 2 GB at the sweep's 1M x 258 corner and failed on a memory-starved host
+    # int8 as the fit's compact code matrix (the device gathers it in that type)
+    # drawn in column blocks so no int64 temporary of the whole matrix is made (4 GB at 1M x 4098)
+    factors = np.empty((n, p + 2), dtype=np.int8)
+    for c0 in range(0, p + 2, 256):
+        factors[:, c0 : c0 + 256] = rng.integers(0, nb, size=(n, min(256, p + 2 - c0)), dtype=np.int8)
     cand_indices = np.arange(p, dtype=np.int64)
     y_index = p
     z_index = p + 1
@@ -106,10 +110,16 @@ def _cmi_variant(factors, cand_indices, y_index, z_index, factors_nbins, *, back
         reset_cmi_forder_cache()  # the per-fit F-order copy of this cell's matrix would otherwise stay cached until the next cell, doubling the sweep's peak memory
 
 
+def _cmi_equiv_tolerance() -> "tuple[float, float]":
+    """``(rtol, atol)`` of the sweep's CPU-vs-CUDA check for the device output type: a float32 CMI (the default crit dtype) differs from the double host value by about 5e-8 relative,
+    9.3e-10 absolute at 100000 rows, so the double-output bound of 1e-8 rejected every CUDA cell and the cache sent the batched CMI to the host (8.2 s against 0.05 s at 100000 x 4096)."""
+    from mlframe.feature_selection.filters._ktc_fallback import crit_dtype_tolerance
+
+    return crit_dtype_tolerance(1e-8, 1e-11, f32_rtol=1e-5, f32_atol=1e-8)
+
+
 def _run_cmi_sweep() -> list:
-    """Time CPU vs CUDA on the real conditional-MI dispatch across the n x p grid; faster EQUIVALENT wins per
-    region. Measured CPU-vs-CUDA divergence is <=1e-13 absolute (<=2e-11 relative) over the n x p grid's small cells, so the equivalence tolerance is 1e-8 / 1e-11.
-    """
+    """Time CPU vs CUDA on the real conditional-MI dispatch across the n x p grid; faster EQUIVALENT wins per region, within :func:`_cmi_equiv_tolerance` of the double host value."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
     variants = {
@@ -121,7 +131,7 @@ def _run_cmi_sweep() -> list:
         {"n_samples": _CMI_SWEEP_N_SAMPLES, "p": _CMI_SWEEP_P},
         _make_cmi_inputs,
         reference="cpu",
-        repeats=3, equiv_rtol=1e-8, equiv_atol=1e-11,
+        repeats=3, equiv_rtol=_cmi_equiv_tolerance()[0], equiv_atol=_cmi_equiv_tolerance()[1],
     ))
 
 

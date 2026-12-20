@@ -170,6 +170,18 @@ def _to_host(value: Any) -> Any:
     return value
 
 
+def crit_dtype_tolerance(rtol: float, atol: float, *, f32_rtol: float, f32_atol: float) -> "tuple[float, float]":
+    """``(rtol, atol)`` of a sweep's equivalence check when the device variant computes in the criterion dtype: ``(rtol, atol)`` under a double criterion dtype, the looser of each pair under
+    float32 (the default), where the device result carries float32 rounding the double host reference does not. A double-only bound there rejects every device cell and leaves the kernel on
+    the host at any size (the batched CMI ran 8.2 s on the host against 0.05 s on the device at 100000 x 4096). The float32 pair is the caller's: the error of a sum of logarithms grows with
+    the terms it adds, so an absolute floor (``f32_atol``) is what a near-zero MI needs."""
+    from ._fe_usability_signal import _crit_np_dtype
+
+    if np.dtype(_crit_np_dtype()) == np.float32:
+        return max(rtol, f32_rtol), max(atol, f32_atol)
+    return rtol, atol
+
+
 def host_device_sweep(owner: str, host: Any, device: Any, *, repeats: int = 3, rtol: float = 1e-9, atol: float | None = None, residency: "bool | str" = "auto") -> Any:
     """The kernel-tuning sweep of a host-versus-device kernel: time both per row count and require the device to agree with the host.
 

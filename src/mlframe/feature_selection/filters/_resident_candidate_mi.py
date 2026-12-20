@@ -580,7 +580,7 @@ def gate_grid_mi_resident(
         if cm:
             grid_out = cp.empty((int(sum(len(t) for (_m, _c, _o, t) in specs)), int(length_of(specs[0][2][0]))), dtype=_gdt)
         # the threshold grids of all combos cross the bus in ONE copy (one upload per combo before: 800 small copies a fit); each combo reads its slice of the device vector
-        _taus_host = [np.asarray(t, dtype=np.float64) for (_m, _c, _o, t) in specs]  # Intentional float64: gate threshold grids; compared at full precision
+        _taus_host = [np.asarray(cp.asnumpy(t), dtype=np.float64) for (_m, _c, _o, t) in specs]  # Intentional float64: gate threshold grids; compared at full precision (a device grid read back)
         _taus_all = cp.asarray(np.ascontiguousarray(np.concatenate(_taus_host)))
         _taus_off = 0
         for (mode, ctup, cols, _taus), _th in zip(specs, _taus_host):

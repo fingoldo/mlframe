@@ -196,7 +196,7 @@ _BPMI_SWEEP_N_PAIRS_GRID = [16, 64, 256]  # full n_pairs axis (was a single fixe
 _BPMI_SWEEP_N_SAMPLES = [50_000, 100_000, 200_000, 500_000, 1_000_000, 2_000_000]
 _BPMI_SWEEP_N_CLASSES_Y = 4
 _BPMI_SWEEP_N_BINS = 8  # joint card = 8*8 = 64 <= MAX_JOINT_BINS_CUDA fallback (128)
-_BPMI_SALT = 4  # equivalence tolerance tightened from 1e-3/1e-3 to the measured <=2e-13 relative FP-reorder divergence
+_BPMI_SALT = 5  # 5: the tolerance follows the crit dtype (the cupy MI is float32 by default and every cupy cell failed the double bound); 4: tightened from 1e-3/1e-3 to 2e-13
 
 # Serial CPU variant: recompile the SAME prange body WITHOUT ``parallel`` -> numba treats prange as range. The tuner now picks njit_serial (small n: no
 # thread-spawn overhead) vs njit_parallel per region, not just CPU-vs-GPU.
@@ -228,9 +228,12 @@ def _run_batch_pair_mi_sweep() -> list:
     """Full (n_samples x n_pairs) grid sweep -> backend_choice regions: njit_serial / njit_parallel / cuda / cupy, fastest EQUIVALENT per cell. Both n_samples and
     n_pairs are swept (not a fixed-n_pairs 1-D crossover). Inputs are host-resident (the FS pipeline feeds the host dataframe) so there is no residency axis. GPU
     variants only when available; cupy/cuda fp reductions agree with njit to <=2e-13 relative (<=4e-17 absolute, last-bit log() reassociation), so the tolerance is
-    1e-9 / 1e-13."""
+    1e-9 / 1e-13 under a double crit dtype; under float32 (the default) the cupy MI carries float32 rounding (2.5e-8 absolute at 500000 rows x 64 pairs) and the bound is 1e-5 / 1e-6."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
+    from ._ktc_fallback import crit_dtype_tolerance
+
+    tol = crit_dtype_tolerance(1e-9, 1e-13, f32_rtol=1e-5, f32_atol=1e-6)
     variants = {
         "njit_serial": lambda *a: batch_pair_mi_njit_serial(*a),
         "njit_parallel": lambda *a: batch_pair_mi_njit_prange(*a),
@@ -244,7 +247,7 @@ def _run_batch_pair_mi_sweep() -> list:
         {"n_samples": _BPMI_SWEEP_N_SAMPLES, "n_pairs": _BPMI_SWEEP_N_PAIRS_GRID},
         _make_batch_pair_mi_inputs,
         reference="njit_serial",
-        repeats=5, equiv_rtol=1e-9, equiv_atol=1e-13,
+        repeats=5, equiv_rtol=tol[0], equiv_atol=tol[1],
     ))
 
 
