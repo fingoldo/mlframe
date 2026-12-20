@@ -481,28 +481,30 @@ def _column_scan_branchfree_njit(M, B, j0, j1, n_nan, n_fin, varies, lanes):
 
 
 def _scan_float_block(M: np.ndarray) -> "tuple | None":
-    """``(n_nan, n_finite, varies, lanes)`` per column of the C-contiguous ``(n, k)`` float32 / double-precision matrix ``M`` (a 1-D array is one column): :func:`_column_scan_branchfree_njit` over it in place,
-    column ranges on the edge-jobs pool. ``None`` for another dtype or layout."""
+    """``(n_nan, n_finite, varies, lanes)`` per column of the row- or column-major ``(n, k)`` float32 / double-precision matrix ``M`` (a 1-D array is one column): the shared column scan
+    (``_frame_column_scan.matrix_scan``, recorded for the fit: the inf check and the full content hash read the same pass), ``lanes`` its ``(k, 4)`` digest lanes. The column ranges of
+    :func:`_column_scan_branchfree_njit` on the edge pool read 4 GB in 0.71 s at 100000 x 10000 (each range walked every row for a 512-byte piece); the scan's row blocks take 0.2 s.
+    ``None`` for another dtype or layout."""
     A = M.reshape(-1, 1) if M.ndim == 1 else M
-    if A.ndim != 2 or A.dtype not in (np.float32, np.float64) or not A.flags.c_contiguous:  # Intentional float64: the two float widths the scan kernel reads
+    if A.ndim != 2 or A.dtype not in (np.float32, np.float64):  # Intentional float64: the two float widths the scan reads
         return None
-    from ._edge_pool import map_on_edge_pool
+    from ._frame_column_scan import matrix_scan
 
-    k = int(A.shape[1])
-    bits = A.view(np.uint32 if A.dtype == np.float32 else np.uint64)
-    n_nan = np.empty(k, dtype=np.int64)
-    n_fin = np.empty(k, dtype=np.int64)
-    varies = np.empty(k, dtype=np.bool_)
-    lanes = np.empty((k, 2), dtype=np.uint64)
-    ranges = [(j, min(k, j + _FUSED_SCAN_COLUMNS)) for j in range(0, k, _FUSED_SCAN_COLUMNS)]
-    map_on_edge_pool(lambda r: _column_scan_branchfree_njit(A, bits, r[0], r[1], n_nan, n_fin, varies, lanes), ranges, min_items=2)
-    return n_nan, n_fin, varies, lanes
+    got = matrix_scan(A)
+    return None if got is None else (got.n_nan, got.n_fin, got.varies, got.lanes)
 
 
 def _lanes_key(values: np.ndarray):
-    """The content key of the fused block scan for one column: the two hash lanes of :func:`_column_scan_branchfree_njit` over its bit patterns (the same key a block column with the same bytes gets), for
-    a 1-D float, integer or boolean column; :func:`_content_key` for any other."""
+    """The content key of the fused block scan for one column: a float32 / double-precision column's digest lanes from the shared column scan (the key a block column with the same bytes
+    gets), the two hash lanes of :func:`_column_scan_branchfree_njit` over the bit patterns of an integer or boolean column, and :func:`_content_key` for
+    any other."""
     arr = np.ascontiguousarray(values)
+    if arr.ndim == 1 and arr.shape[0] and arr.dtype in (np.float32, np.float64):  # Intentional float64: the two float widths the scan reads
+        from ._frame_column_scan import lanes_key, scan_column
+
+        got = scan_column(arr)
+        if got is not None:
+            return lanes_key(got.lanes[0])
     if arr.ndim != 1 or arr.dtype.kind not in "fiub" or arr.dtype.itemsize not in (1, 2, 4, 8) or arr.shape[0] == 0:
         return _content_key(values)
     bits = arr.view(np.dtype(f"uint{8 * arr.dtype.itemsize}"))
@@ -566,18 +568,15 @@ def _scan_columns(columns: Any, key_of: "Callable[[np.ndarray], Any] | None" = N
         yield from map_on_edge_pool(one, _contiguous_chunk(chunk), min_items=16)
 
 
-#: Columns of a block per task of the fused block scan (:func:`_fused_block_scan`).
-_FUSED_SCAN_COLUMNS = 128
-
-
 def _fused_block_scan(X: Any) -> dict:
-    """``{column position: (verdict, content key, finite count)}`` for the columns of a pandas frame (unique names) that sit in a float32 / double-precision numpy block of at least 16 columns, laid out
-    row-major: :func:`_column_scan_njit` over the block in place, column ranges on the edge-jobs pool. The verdicts and finite counts are :func:`_scan_one_column`'s; the key is
+    """``{column position: (verdict, content key, finite count)}`` for the columns of a pandas frame (unique names) that sit in a float32 / double-precision numpy block of at least 16 columns, row- or
+    column-major: one shared column scan of the block (:func:`_scan_float_block`). The verdicts and finite counts are :func:`_scan_one_column`'s; the key is
     :func:`_lanes_key`'s. The per-column scan copied each run of 64 columns out of the row-major matrix and hashed and tested the copies one by one (4.4 s at 100000 x 10000, the block read in
     1.5 s here). Other columns are not in the result."""
     if not isinstance(X, pd.DataFrame) or X.shape[0] == 0 or not X.columns.is_unique:
         return {}
     from ._fe_frame_ops import fe_numpy_blocks
+    from ._frame_column_scan import lanes_key
 
     out: dict = {}
     for locs, M in fe_numpy_blocks(X) or ():
@@ -594,7 +593,7 @@ def _fused_block_scan(X: Any) -> dict:
             elif not varies[q]:
                 out[j] = ("constant", None, -1)
             else:
-                out[j] = (None, (int(lanes[q, 0]), int(lanes[q, 1])), int(n_fin[q]))
+                out[j] = (None, lanes_key(lanes[q]), int(n_fin[q]))
     return out
 
 

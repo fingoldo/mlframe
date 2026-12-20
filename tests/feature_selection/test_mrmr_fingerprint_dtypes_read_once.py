@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -44,18 +42,31 @@ def _mixed_frame(n: int = 300) -> pd.DataFrame:
 
 
 def _payload_of(monkeypatch: pytest.MonkeyPatch, X) -> bytes:
-    """The bytes the fingerprint hashes."""
+    """The first bytes the fingerprint hashes: the schema part (names, row count and dtype tuple)."""
     seen: list = []
-    real = hashlib.blake2b
+    real = F.new_content_hasher
 
-    def _capture(payload=b"", **kw):
-        """The real hash, its first input kept."""
-        seen.append(payload)
-        return real(payload, **kw)
+    class _Capture:
+        """The real content hasher, the first input it is fed kept."""
 
-    monkeypatch.setattr(F.hashlib, "blake2b", _capture)
+        def __init__(self) -> None:
+            """Wrap a fresh hasher."""
+            self._h = real()
+            seen.append(None)
+
+        def update(self, data) -> None:
+            """Keep the first input and hash it."""
+            if seen[-1] is None:
+                seen[-1] = bytes(data)
+            self._h.update(data)
+
+        def hexdigest(self) -> str:
+            """The wrapped hasher's digest."""
+            return self._h.hexdigest()
+
+    monkeypatch.setattr(F, "new_content_hasher", _Capture)
     F._mrmr_compute_x_fingerprint(X)
-    monkeypatch.setattr(F.hashlib, "blake2b", real)
+    monkeypatch.setattr(F, "new_content_hasher", real)
     assert len(seen) == 1
     return seen[0]
 
@@ -120,7 +131,7 @@ def test_block_samples_hash_as_the_per_column_samples(monkeypatch, make):
     """The block gather ran for the wide block's columns and the fingerprint equals the one the per-column samples give."""
     X = make()
     got: list = []
-    real = F._block_cell_samples
+    real = F._block_row_samples
 
     def _spy(frame, positions):
         """The real block samples, kept."""
@@ -128,11 +139,11 @@ def test_block_samples_hash_as_the_per_column_samples(monkeypatch, make):
         got.append(out)
         return out
 
-    monkeypatch.setattr(F, "_block_cell_samples", _spy)
+    monkeypatch.setattr(F, "_block_row_samples", _spy)
     fast = F._mrmr_compute_x_fingerprint(X)
     assert len(got) == 1 and set(range(40)) <= set(got[0])
     assert "cat" not in [X.columns[j] for j in got[0]]
-    monkeypatch.setattr(F, "_block_cell_samples", lambda frame, positions: {})
+    monkeypatch.setattr(F, "_block_row_samples", lambda frame, positions: {})
     assert F._mrmr_compute_x_fingerprint(X) == fast
 
 
@@ -153,4 +164,4 @@ def test_other_frames_take_the_per_column_samples(kind):
                 return super().__getitem__(key)
 
         X = _Own(X)
-    assert F._block_cell_samples(X, np.arange(0, 500, 7)) == {}
+    assert F._block_row_samples(X, np.arange(0, 500, 7)) == {}

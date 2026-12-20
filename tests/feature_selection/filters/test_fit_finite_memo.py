@@ -148,13 +148,13 @@ def test_branch_free_row_major_scans_give_the_reference_flags(k):
         _fast_host_finite._finite_columns_rowmajor_at(X, idx, ref_at)
         _fast_host_finite._finite_columns_rowmajor_at_branchfree(X, idx, got_at)
         np.testing.assert_array_equal(got_at, ref_at)
-        _fast_host_finite._finite_columns_rowblocks_at(X, idx, got_at)
+        _fast_host_finite._finite_columns_rowblocks_at(X, idx, _fast_host_finite._rowblock_count(700, idx.size), got_at)
         np.testing.assert_array_equal(got_at, ref_at)
-        _fast_host_finite._finite_columns_rowblocks(X, 0, k, got)
+        _fast_host_finite._finite_columns_rowblocks(X, 0, k, _fast_host_finite._rowblock_count(700, k), got)
         np.testing.assert_array_equal(got, ref)
         lo = k // 3
         part = np.empty(k - lo, dtype=np.bool_)
-        _fast_host_finite._finite_columns_rowblocks(X, lo, k, part)
+        _fast_host_finite._finite_columns_rowblocks(X, lo, k, _fast_host_finite._rowblock_count(700, k - lo), part)
         np.testing.assert_array_equal(part, ref[lo:])
 
 

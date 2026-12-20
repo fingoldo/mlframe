@@ -1,11 +1,14 @@
 """Per-column finiteness of the frame matrices of the selector fits in flight, shared by the stages that each scanned the whole matrix.
 
 At 100000 x 10000 the fit-entry inf check (``finite_frame_columns``) and the honest spec (``columns_all_finite``) each made one parallel pass over the same
-4 GB float32 matrix, 0.61 + 0.63 s. The first pass records its flags here and the later one picks its columns out of them.
+4 GB float32 matrix, 0.61 + 0.63 s. The first pass records its flags here and the later one picks its columns out of them. The shared column scan of a matrix
+(``_frame_column_scan.matrix_scan``: counts, ``varies`` and digest lanes, made by the degenerate audit, the inf check or the full content hash, whichever reads the matrix first) is
+kept here too, keyed by the matrix's memory, and its finite counts answer the flag lookups.
 
 The memo is live only while a fit runs (``begin_fit`` / ``end_fit`` from the fit wrapper): every fit entry empties it, so a frame mutated in place between two
 fits is scanned again, and outside a fit nothing is kept or served. Entries hold the matrix itself, so its ``id`` cannot be reused by another array while
 the entry lives; the last fit out drops them."""
+
 from __future__ import annotations
 
 import threading
@@ -37,17 +40,43 @@ def end_fit() -> None:
 
 def cached_column_flags(base: Any, idx: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
     """The recorded finite flags of the columns ``idx`` (all columns when ``None``) of the matrix ``base``, or ``None``: no fit in flight, the matrix not scanned in this one, or one of
-    the columns not recorded (the device inf check records the columns it read, not always the whole matrix)."""
+    the columns not recorded (the device inf check records the columns it read, not always the whole matrix). A recorded column scan of ``base`` answers too."""
     with _LOCK:
         if not _IN_FLIGHT:
             return None
         hit = _MEMO.get(id(base))
-    if hit is None or hit[0] is not base:
+    if hit is not None and hit[0] is base:
+        _base, flags, known = hit
+        if idx is None and bool(known.all()):
+            return flags
+        if idx is not None and bool(known[idx].all()):
+            return flags[idx]
+    scan = cached_matrix_scan(base) if isinstance(base, np.ndarray) and base.ndim == 2 else None
+    if scan is None:
         return None
-    _base, flags, known = hit
-    if idx is None:
-        return flags if bool(known.all()) else None
-    return flags[idx] if bool(known[idx].all()) else None
+    fin = scan.n_fin == int(base.shape[0])
+    return fin if idx is None else fin[idx]
+
+
+def _scan_key(M: np.ndarray) -> tuple:
+    """The memo key of a matrix's column scan: its memory and layout, so another view object of the same memory (pandas hands out a new transposed view per read) finds it."""
+    return ("scan", M.__array_interface__["data"][0], M.shape, M.strides, M.dtype.str)
+
+
+def cached_matrix_scan(M: np.ndarray) -> Any:
+    """The column scan recorded for the matrix ``M`` in the fit in flight, or ``None``."""
+    with _LOCK:
+        if not _IN_FLIGHT:
+            return None
+        hit = _MEMO.get(_scan_key(M))
+    return None if hit is None else hit[1]
+
+
+def record_matrix_scan(M: np.ndarray, scan: Any) -> None:
+    """Keep the column scan of ``M`` for the fit in flight (nothing outside a fit). The entry holds ``M``, so its memory, which the key names, cannot be reused while the entry lives."""
+    with _LOCK:
+        if _IN_FLIGHT:
+            _MEMO[_scan_key(M)] = (M, scan)
 
 
 def _entry(base: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
@@ -68,6 +97,14 @@ def frame_column_flags(base: np.ndarray) -> np.ndarray:
     got = cached_column_flags(base)
     if got is not None:
         return got.copy()
+    with _LOCK:
+        live = bool(_IN_FLIGHT)
+    if live:  # the full content hash of the fit reads the same matrix: one column scan serves both
+        from ._frame_column_scan import matrix_scan
+
+        scan = matrix_scan(base)
+        if scan is not None:
+            return scan.n_fin == int(base.shape[0])
     flags = finite_columns(base)
     with _LOCK:
         if _IN_FLIGHT:

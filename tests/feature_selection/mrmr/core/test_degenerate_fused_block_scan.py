@@ -66,14 +66,24 @@ def test_fused_scan_gives_the_per_column_verdicts(dtype, monkeypatch):
     assert "x12" not in fused
 
 
+def test_a_column_major_block_takes_the_fused_scan_with_the_row_major_keys(monkeypatch):
+    """A column-major block (each column contiguous, the rows strided) is scanned by the fused pass too: the same verdicts as the per-column scan and the keys of its row-major copy."""
+    X = _frame(np.float32)
+    A = np.asfortranarray(X[[f"x{i}" for i in range(60)]].to_numpy())
+    F = pd.DataFrame(A, columns=[f"x{i}" for i in range(60)], copy=False)
+    assert not F._mgr.blocks[0].values.T.flags.c_contiguous
+    fused = dg._fused_block_scan(F)
+    assert set(fused) == set(range(60))
+    row_major = dg._fused_block_scan(pd.DataFrame(np.ascontiguousarray(A), columns=list(F.columns), copy=False))
+    assert fused == row_major
+    assert list(dg.audit_degenerate_columns(F).items()) == list(_audit(F, False, monkeypatch).items())
+
+
 def test_other_layouts_take_the_per_column_scan():
-    """A column-major block, a narrow block, duplicate names or a polars-like input give no fused result."""
+    """A narrow block, duplicate names or a non-frame input give no fused result."""
     rng = np.random.default_rng(1)
     A = rng.standard_normal((500, 40)).astype(np.float32)
     names = [f"c{j}" for j in range(40)]
-    F = pd.DataFrame(np.asfortranarray(A), columns=names, copy=False)  # a column-major block: each column contiguous, the rows strided
-    assert not F._mgr.blocks[0].values.T.flags.c_contiguous
-    assert dg._fused_block_scan(F) == {}
     assert dg._fused_block_scan(pd.DataFrame(A[:, :8], columns=names[:8], copy=False)) == {}
     dup = pd.DataFrame(A, columns=[*names[:39], "c0"], copy=False)
     assert dg._fused_block_scan(dup) == {}

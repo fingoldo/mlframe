@@ -82,9 +82,9 @@ def _finite_columns_rowmajor_at_branchfree(base: np.ndarray, idx: np.ndarray, ou
 _ROWBLOCK_FLAG_BYTES = 1 << 24
 
 
-@njit(nogil=True, cache=True)
 def _rowblock_count(n: int, k: int) -> int:
-    """Row blocks of the row-block scans: four a thread, at most one a row and at most :data:`_ROWBLOCK_FLAG_BYTES` of flags."""
+    """Row blocks of the row-block scans: four a thread, at most one a row and at most :data:`_ROWBLOCK_FLAG_BYTES` of flags. Python, not compiled: a kernel that reads the thread count
+    cannot be cached by numba, and every process compiled the scans again."""
     return max(1, min(n, numba.get_num_threads() * 4, _ROWBLOCK_FLAG_BYTES // max(k, 1)))
 
 
@@ -102,13 +102,12 @@ def _merge_rowblock_flags(flags: np.ndarray, out: np.ndarray) -> None:
 
 
 @njit(parallel=True, nogil=True, cache=True)
-def _finite_columns_rowblocks(X: np.ndarray, lo: int, hi: int, out: np.ndarray) -> None:
+def _finite_columns_rowblocks(X: np.ndarray, lo: int, hi: int, nb: int, out: np.ndarray) -> None:
     """``out[j]``: every row of column ``lo + j`` of the row-major ``X`` is finite. Row blocks in parallel, each ANDing its own flag row with ``x - x == 0`` (false for NaN and the infinities)
     over whole contiguous row runs, so the inner loop vectorises and every thread streams its own rows: 4 GB of float32 in 0.141 s, against 0.663 s for the column-block
     :func:`_finite_columns_rowmajor_at_branchfree` (its threads walk all the rows, a 256-byte piece of each)."""
     n = X.shape[0]
     k = hi - lo
-    nb = _rowblock_count(n, k)
     flags = np.ones((nb, k), dtype=np.uint8)
     for b in prange(nb):
         f = flags[b]
@@ -121,12 +120,11 @@ def _finite_columns_rowblocks(X: np.ndarray, lo: int, hi: int, out: np.ndarray) 
 
 
 @njit(parallel=True, nogil=True, cache=True)
-def _finite_columns_rowblocks_at(base: np.ndarray, idx: np.ndarray, out: np.ndarray) -> None:
+def _finite_columns_rowblocks_at(base: np.ndarray, idx: np.ndarray, nb: int, out: np.ndarray) -> None:
     """``out[j]``: every row of column ``idx[j]`` of the row-major ``base`` is finite (row blocks as in :func:`_finite_columns_rowblocks`, the picked values of a row gathered; 4 GB in 0.307
     s against 0.663 s)."""
     n = base.shape[0]
     k = idx.shape[0]
-    nb = _rowblock_count(n, k)
     flags = np.ones((nb, k), dtype=np.uint8)
     for b in prange(nb):
         f = flags[b]
@@ -191,7 +189,7 @@ def finite_columns(X: Any) -> np.ndarray:
     if A.flags.f_contiguous or not A.flags.c_contiguous:
         _finite_columns_colmajor(A, out)
     else:
-        _finite_columns_rowblocks(A, 0, A.shape[1], out)
+        _finite_columns_rowblocks(A, 0, A.shape[1], _rowblock_count(A.shape[0], A.shape[1]), out)
     return out
 
 
@@ -276,9 +274,11 @@ def columns_all_finite(columns: "list[np.ndarray]") -> np.ndarray:
         run = _contiguous_run(pick) if major == "C" else None
         with parallel_kernel_entry():
             if run is not None:
-                _finite_columns_rowblocks(base, run[0], run[1], res)
+                _finite_columns_rowblocks(base, run[0], run[1], _rowblock_count(base.shape[0], len(pick)), res)
+            elif major == "C":
+                _finite_columns_rowblocks_at(base, pick, _rowblock_count(base.shape[0], len(pick)), res)
             else:
-                (_finite_columns_rowblocks_at if major == "C" else _finite_columns_colmajor_at)(base, pick, res)
+                _finite_columns_colmajor_at(base, pick, res)
         out[np.asarray(js, dtype=np.int64)] = res
     return out
 

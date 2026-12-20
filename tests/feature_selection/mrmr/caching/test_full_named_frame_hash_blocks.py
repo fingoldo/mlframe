@@ -1,4 +1,4 @@
-"""The full-content frame hash is the same digest whether the float columns are strided views of one matrix (hashed through tiled-transpose blocks) or separate arrays."""
+"""The full-content frame hash is the same digest whether the float columns are strided views of one matrix (digested from one scan of it) or separate arrays (each scanned alone)."""
 
 import numpy as np
 import pandas as pd
@@ -35,13 +35,19 @@ def test_digest_changes_with_a_value():
 
 
 def _reference_digest(views: list) -> str:
-    """The column-by-column digest the chunked hash must reproduce: each column's digest of its contiguous bytes, then its name, dtype code and shape (and categories)."""
+    """The column-by-column digest the hash must reproduce: each column's digest (a float32 / double-precision column's lanes from the shared scan of the column alone, any other
+    column's digest of its contiguous bytes), then its name, dtype code and shape (and categories)."""
+    from mlframe.feature_selection.filters._frame_column_scan import column_scan_digest
+
     h = fp.new_content_hasher()
     for name, vals, categories in views:
         vals = np.ascontiguousarray(vals)
-        col = fp.new_content_hasher()
-        col.update(vals.data)
-        h.update(col.digest())
+        d = column_scan_digest(vals) if categories is None else None
+        if d is None:
+            col = fp.new_content_hasher()
+            col.update(vals.data)
+            d = col.digest()
+        h.update(d)
         h.update(f"|{name}|{vals.dtype.str}|{vals.shape}".encode())
         if categories is not None:
             h.update(repr(categories).encode("utf-8"))
@@ -49,51 +55,70 @@ def _reference_digest(views: list) -> str:
 
 
 def test_separate_columns_are_digested_on_the_hash_threads(monkeypatch):
-    """A frame of separate contiguous columns (no transpose) has its column digests made on the hash pool's threads, and the digest is the column-by-column one."""
+    """A frame of separate contiguous float columns has each column scanned on the hash pool's threads, the other columns digested by their bytes, and the digest is the column-by-column
+    one."""
     import threading
 
     rng = np.random.default_rng(4)
     views = [(f"s{j}", rng.standard_normal(2000).astype(np.float32), None) for j in range(150)]
+    views += [(f"i{j}", np.arange(2000, dtype=np.int64) * j, None) for j in range(10)]
     views.append(("cat", np.arange(2000, dtype=np.int8), ["a", "b"]))
-    threads = set()
-    real = fp._column_digests
+    threads = {"scan": set(), "bytes": set()}
+    real_scan, real_bytes = fp._scan_digest, fp._column_digests
 
-    def spy(arrs):
-        """Record the thread that digests a slice."""
-        threads.add(threading.current_thread().name)
-        return real(arrs)
+    def _scan(values):
+        """Record the thread that scans a column."""
+        threads["scan"].add(threading.current_thread().name)
+        return real_scan(values)
 
-    monkeypatch.setattr(fp, "_column_digests", spy)
+    def _bytes(arrs):
+        """Record the thread that digests a slice by its bytes."""
+        threads["bytes"].add(threading.current_thread().name)
+        return real_bytes(arrs)
+
+    monkeypatch.setattr(fp, "_scan_digest", _scan)
+    monkeypatch.setattr(fp, "_column_digests", _bytes)
     h = fp.new_content_hasher()
     fp._hash_column_views(h, views)
     assert h.hexdigest() == _reference_digest(views)
-    assert threads and all(t.startswith("mlframe-hash") for t in threads)
+    for names in threads.values():
+        assert names and all(t.startswith("mlframe-hash") for t in names), threads
 
 
-def test_the_pipelined_chunks_give_the_column_by_column_digest(monkeypatch):
-    """Several strided chunks (a ragged last one, a contiguous column and a float64 run between them) go through the two-buffer pipeline: the transposes run on its worker thread and
-    the digest is the column-by-column one."""
-    import threading
-
+def test_strided_columns_are_digested_from_one_scan_of_their_matrix(monkeypatch):
+    """Strided columns of two matrices (one float32, one double precision, interleaved with a contiguous column) are digested from one scan of each matrix: no transposes, no column
+    scanned alone but the contiguous one, and the digest is the column-by-column one."""
     from mlframe.feature_selection.filters import _fast_host_ops
+    from mlframe.feature_selection.filters import _frame_column_scan as fcs
 
     rng = np.random.default_rng(1)
     a = rng.standard_normal((3000, 230)).astype(np.float32)
     b = rng.standard_normal((3000, 40))
     views = [(f"a{j}", a[:, j], None) for j in range(150)]
-    views.append(("solo", np.ascontiguousarray(a[:, 0]), ["x", "y"]))
+    views.append(("solo", np.ascontiguousarray(a[:, 0]), None))
     views += [(f"b{j}", b[:, j], None) for j in range(40)]
     views += [(f"a{j}", a[:, j], None) for j in range(150, 230)]
-    seen = []
-    orig = _fast_host_ops.rows_of_columns
+    scans, alone = [], []
+    real_matrix, real_digest = fcs.scan_matrix, fp._scan_digest
 
-    def _spy(columns, out=None):
-        """Record the thread and the buffer reuse of each transpose."""
-        seen.append((threading.current_thread() is threading.main_thread(), out is not None))
-        return orig(columns, out=out)
+    def _matrix(M, *rest):
+        """Record the scanned matrix."""
+        scans.append(M.shape)
+        return real_matrix(M, *rest)
 
-    monkeypatch.setattr(_fast_host_ops, "rows_of_columns", _spy)
+    def _alone(values):
+        """Record a column scanned on its own."""
+        alone.append(values.shape)
+        return real_digest(values)
+
+    def _no_transpose(*_a, **_k):
+        """The tiled transpose of the byte-digest path."""
+        raise AssertionError("a float column was transposed")
+
+    monkeypatch.setattr(fcs, "scan_matrix", _matrix)
+    monkeypatch.setattr(fp, "_scan_digest", _alone)
+    monkeypatch.setattr(_fast_host_ops, "rows_of_columns", _no_transpose)
     h = fp.new_content_hasher()
     fp._hash_column_views(h, views)
     assert h.hexdigest() == _reference_digest(views)
-    assert len(seen) == 3 and all(not main and reused for main, reused in seen), seen  # chunks 0, 1 and 3 are strided runs; 2 is mixed, 4 is short
+    assert sorted(scans) == [(3000, 40), (3000, 230)] and alone == [(3000,)]

@@ -1,4 +1,4 @@
-"""The branch-free degenerate-column scan gives the reference scan's counts, ``varies`` flags and hash lanes bit for bit, and the block scan and the single-column key run it."""
+"""The branch-free degenerate-column scan gives the reference scan's counts, ``varies`` flags and hash lanes bit for bit; the integer column key runs it, float blocks and columns the shared scan."""
 
 from __future__ import annotations
 
@@ -55,15 +55,33 @@ def test_branchfree_equals_reference_on_integers(dtype):
         np.testing.assert_array_equal(got, want)
 
 
-def test_block_scan_and_column_key_run_the_branchfree_kernel(monkeypatch):
-    """``_scan_float_block`` and ``_lanes_key`` call the branch-free kernel, and a block column's key equals the column's own key."""
-    calls = []
-    real = dg._column_scan_branchfree_njit
-    monkeypatch.setattr(dg, "_column_scan_branchfree_njit", lambda *a: (calls.append(a[2:4]), real(*a))[1])
+def test_block_scan_and_float_key_run_the_shared_scan_and_integer_key_the_branchfree_kernel(monkeypatch):
+    """``_scan_float_block`` reads a float block through the shared column scan and ``_lanes_key`` keys a float column by its scan lanes, so a block column's key equals the column's own;
+    an integer column is still keyed by the branch-free kernel."""
+    from mlframe.feature_selection.filters import _frame_column_scan as fcs
+
+    calls = {"matrix": 0, "column": 0, "branchfree": 0}
+    real_matrix, real_column, real_bf = fcs.scan_matrix, fcs.scan_column, dg._column_scan_branchfree_njit
+
+    def _count(name, fn):
+        """``fn``, counted under ``name``."""
+
+        def _run(*a, **k):
+            """Count the call and run it."""
+            calls[name] += 1
+            return fn(*a, **k)
+
+        return _run
+
+    monkeypatch.setattr(fcs, "scan_matrix", _count("matrix", real_matrix))
+    monkeypatch.setattr(fcs, "scan_column", _count("column", real_column))
+    monkeypatch.setattr(dg, "_column_scan_branchfree_njit", _count("branchfree", real_bf))
     A = np.ascontiguousarray(_edge_matrix(np.float32)[:, :200])
     n_nan, n_fin, varies, lanes = dg._scan_float_block(A)
-    assert len(calls) == 2  # two ranges of the 200 columns
+    assert calls == {"matrix": 1, "column": 0, "branchfree": 0}
     key = dg._lanes_key(np.ascontiguousarray(A[:, 9]))
-    assert len(calls) == 3
-    assert key == (int(lanes[9, 0]), int(lanes[9, 1]))
+    assert calls["column"] == 1 and calls["branchfree"] == 0
+    assert key == fcs.lanes_key(lanes[9])
     assert n_nan[0] == A.shape[0] and n_fin[2] == A.shape[0] and n_fin[5] == 0 and not varies[2] and varies[9]
+    dg._lanes_key(np.arange(50, dtype=np.int32))
+    assert calls["branchfree"] == 1

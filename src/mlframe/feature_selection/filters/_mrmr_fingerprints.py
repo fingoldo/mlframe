@@ -191,7 +191,8 @@ def _mrmr_compute_x_fingerprint(X) -> str:
         # `_fit_identity_shortcut` set `support_ = arange(n_cols)`: the selector returns "select everything" for a frame it never scored. Skip cell-sampling for
         # LazyFrame: each column read triggers a full materialisation, the cost dominates the schema-only fingerprint. The schema+dtype repr above is already
         # collision-resistant enough.
-        h = hashlib.blake2b(repr((cols, n_rows, dtypes_repr)).encode(), digest_size=12)
+        h = new_content_hasher()  # xxh3: blake2b read the 10000 columns' 40 MB of samples at 0.13 GB/s (0.3 s of a 10000-column fit's start)
+        h.update(repr((cols, n_rows, dtypes_repr)).encode())
         try:
             n_sample = min(_CELL_SAMPLE_POSITIONS, n_rows) if n_rows > 0 else 0
             if n_sample > 0 and hasattr(X, "columns") and not _is_lazy_polars:
@@ -199,7 +200,7 @@ def _mrmr_compute_x_fingerprint(X) -> str:
                 # one index array for every column: a list was converted to an index array again by each column's gather
                 positions = np.asarray([i * step for i in range(n_sample) if i * step < n_rows], dtype=np.intp)
                 # each column's sample goes into the hash as it is read: the repr of every sample in one tuple was a 40 MB string, 0.66 s of a 10000-column fingerprint
-                sampled = _block_cell_samples(X, positions)
+                sampled = _block_row_samples(X, positions)  # the samples as arrays: the hash reads their buffers, no bytes copy per column
                 for j, c in enumerate(X.columns):
                     got = sampled.get(j)
                     _hash_cell_sample(h, str(c), _column_cell_sample(X, c, positions) if got is None else got)
@@ -254,19 +255,20 @@ def _param_signature_component(k: str, v: Any) -> Any:
         return uuid4().hex
 
 
-def _block_cell_samples(X: Any, positions: np.ndarray) -> dict:
-    """``{column position: sample bytes}`` for the columns of a pandas frame that sit in a numpy block of a non-object dtype with at least two columns: one row gather of each block's
-    matrix instead of one gather per column (0.4 s of a 10000-column fingerprint), the bytes :func:`_column_cell_sample` reads for each of them. Other columns are not in the result."""
+def _block_row_samples(X: Any, positions: np.ndarray) -> dict:
+    """``{column position: column[positions]}`` for the columns of a pandas frame that sit in a numpy block of a non-object dtype with at least two columns: one gather of each block's
+    sampled rows instead of one per column (0.4 s of a 10000-column fingerprint, 0.33 s of its signature), along the block's contiguous axis (a row-major block by its rows, pandas' own
+    block by its columns' positions). Other columns are not in the result."""
     from ._fe_frame_ops import fe_numpy_blocks
 
     blocks = fe_numpy_blocks(X) if isinstance(X, pd.DataFrame) else None
     out: dict = {}
     for locs, M in blocks or ():
-        if M.dtype == object or len(locs) < 2 or M.shape[0] <= int(positions[-1]):
+        if M.dtype == object or len(locs) < 2 or not len(positions) or M.shape[0] <= int(positions[-1]):
             continue
-        S = np.ascontiguousarray(M[positions].T)  # row q is column locs[q]'s sample, contiguous
+        S = np.ascontiguousarray(M[positions].T) if M.flags.c_contiguous else np.ascontiguousarray(M.T[:, positions])  # row q is column locs[q]'s sample
         for q, j in enumerate(locs.tolist()):
-            out[j] = S[q].tobytes()
+            out[j] = S[q]
     return out
 
 
@@ -274,8 +276,12 @@ def _hash_cell_sample(h: Any, name: str, sample: Any) -> None:
     """Feed one column's name and cell sample to the hash ``h``: each part length-prefixed, so no two different (name, sample) sequences give the same stream; a sample
     that is not bytes (the per-element path of an object column, or a never-matching token) goes in as its ``repr``."""
     key = repr(name).encode()
-    data, tag = (sample, b"B") if isinstance(sample, bytes) else (repr(sample).encode(), b"R")
-    h.update(tag + len(key).to_bytes(8, "little") + key + len(data).to_bytes(8, "little"))
+    if isinstance(sample, np.ndarray) and sample.dtype != object:  # a block sample: its contiguous buffer is the bytes ``_column_cell_sample`` returns
+        data, size, tag = np.ascontiguousarray(sample), int(sample.nbytes), b"B"
+    else:
+        data, tag = (sample, b"B") if isinstance(sample, bytes) else (repr(sample).encode(), b"R")
+        size = len(data)
+    h.update(tag + len(key).to_bytes(8, "little") + key + size.to_bytes(8, "little"))
     h.update(data)
 
 
@@ -403,16 +409,21 @@ def _named_frame_signature(arr, col_names) -> tuple:
         return ((n_rows, n_cols), dtypes, b"", col_names)
     _n_samples = 1024
     rows = np.asarray([int(i * (n_rows - 1) / (_n_samples - 1)) for i in range(_n_samples)] if n_rows >= _n_samples else list(range(n_rows)), dtype=np.int64)
-    h = hashlib.blake2b(digest_size=16)
+    h = new_content_hasher()  # xxh3: blake2b read the 40 MB sample of a 10000-column frame at 0.4 GB/s
     block = _single_block_matrix(arr)
     if block is not None:
         # the column-major copy of the sampled rows is the concatenation of the per-column samples the loop below hashes one at a time: the same digest
         h.update(np.ascontiguousarray(block[rows].T).view(np.uint8).data)
         return ((n_rows, n_cols), dtypes, h.digest(), col_names)
     names = list(arr.columns)
+    in_blocks = _block_row_samples(arr, rows) if getattr(arr.columns, "is_unique", False) else {}  # by position: a repeated name reads its own column path
     for c0 in range(0, len(names), _SIGNATURE_CHUNK_COLUMNS):
         chunk = names[c0 : c0 + _SIGNATURE_CHUNK_COLUMNS]
-        sampled = _matrix_column_samples(arr, chunk, rows)
+        sampled = {i: in_blocks[c0 + i] for i in range(len(chunk)) if c0 + i in in_blocks}
+        if len(sampled) < len(chunk):
+            missing = [i for i in range(len(chunk)) if i not in sampled]
+            got = _matrix_column_samples(arr, [chunk[i] for i in missing], rows)
+            sampled.update({missing[t]: v for t, v in got.items()})
         for i, name in enumerate(chunk):
             vals = sampled[i] if i in sampled else _column_values(arr, name, rows)
             if vals.dtype == object:
@@ -748,7 +759,50 @@ def _full_named_frame_hash(X, sh, fresh: bool = False, signature: Any = None) ->
 
 
 def _hash_column_views(h, views: list) -> None:
-    """Fold the ``(name, values, categories)`` columns into ``h`` one by one, a chunk of 64 at a time (a run of strided float columns copied by the tiled transpose).
+    """Fold the ``(name, values, categories)`` columns into ``h`` in order: each column's 128-bit digest, then its name, dtype code and shape (and its categories).
+
+    A float32 / double-precision column's digest is its four lanes from the shared column scan (``_frame_column_scan``), which do not depend on how the column is laid out: the columns that
+    are views of one frame matrix come from one pass over it, recorded for the fit (the degenerate audit and the fit-entry inf check read the same pass, so the hash usually finds it
+    made), the others are scanned one by one on :data:`_HASH_WORKERS` threads. Any other column's digest is the xxh3 digest of its bytes (:func:`_column_digests`) on the same threads.
+    At 100000 x 10000 float32 the byte digests through the tiled transposes (:func:`_hash_column_views_bytes`, not the default) took 1.19 s; the scan takes 0.2 s."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from ._frame_column_scan import matrix_scan_digests
+
+    digests, singles = matrix_scan_digests(views)
+    alone = set(singles)
+    others = [i for i, d in enumerate(digests) if d is None and i not in alone]
+    with ThreadPoolExecutor(max_workers=_HASH_WORKERS, thread_name_prefix="mlframe-hash") as pool:
+        if singles:
+            for i, d in zip(singles, pool.map(_scan_digest, [views[i][1] for i in singles])):
+                digests[i] = d
+        if others:
+            arrs = [views[i][1] for i in others]
+            if len(arrs) < 2 * _HASH_WORKERS:
+                got = _column_digests(arrs)
+            else:
+                size = -(-len(arrs) // _HASH_WORKERS)
+                got = [d for part in pool.map(_column_digests, [arrs[s : s + size] for s in range(0, len(arrs), size)]) for d in part]
+            for i, d in zip(others, got):
+                digests[i] = d
+    for (name, vals, categories), d in zip(views, digests):
+        h.update(d)
+        h.update(f"|{name}|{vals.dtype.str}|{vals.shape}".encode())  # dtype.str ('<f4'): str(dtype) cost 14 us a column
+        if categories is not None:
+            h.update(repr(categories).encode("utf-8"))
+
+
+def _scan_digest(values: np.ndarray) -> bytes:
+    """The scan digest of one float32 / double-precision column read on its own (the byte digest for another dtype)."""
+    from ._frame_column_scan import column_scan_digest
+
+    got = column_scan_digest(values)
+    return _column_digests([values])[0] if got is None else got
+
+
+def _hash_column_views_bytes(h, views: list) -> None:
+    """Fold the ``(name, values, categories)`` columns into ``h`` one by one, a chunk of 64 at a time (a run of strided float columns copied by the tiled transpose). Not the default: every
+    column's digest is the xxh3 digest of its bytes (:func:`_hash_column_views` takes a float column's from the shared column scan).
 
     Each column goes in as the 128-bit digest of its bytes (:func:`_column_digests`), the digests of a chunk made on :data:`_HASH_WORKERS` threads (xxh3 releases the GIL; one thread read
     8.8 GB/s, four 15 GB/s: 0.75 s of a 100000 x 10000 fit), then its name, dtype code and shape, in the frame's order. Two chunk buffers take turns: a worker thread transposes the next chunk
