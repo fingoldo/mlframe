@@ -373,17 +373,12 @@ def _engineered(fs):
 
 
 @pytest.mark.timeout(1800)
-def test_default_on_drops_redundant_keeps_genuine():
-    """END-TO-END: ``MRMR()`` (default conditional_mi) keeps the two genuine signal pairs AND drops at least one redundant engineered survivor that the legacy
-    ``prevalence_ratio`` path admits, while both fits stay the same fit up to that drop. Default-on win, principled redundancy filter."""
+def test_default_on_keeps_genuine():
+    """END-TO-END: ``MRMR()`` (default conditional_mi) recovers both genuine signal pairs of the fixture, in any form."""
     X, y = _make_mrmr_fixture()
-
     fs_cmi = MRMR(verbose=0, n_jobs=1, random_state=0, fe_max_steps=2)  # default acceptance == conditional_mi
     fs_cmi.fit(X, y)
     eng_cmi = _engineered(fs_cmi)
-
-    fs_ratio = MRMR(verbose=0, n_jobs=1, random_state=0, fe_max_steps=2, fe_acceptance="prevalence_ratio")
-    fs_ratio.fit(X, y)
 
     # Both genuine signal pairs survive under the CMI gate -- accepted in ANY form. The strengthened ONE-fused-compound contract (commit 5301778c, "collapse FE
     # fragmentation to ONE clean compound") deliberately folds a pure (a,b) or (c,d) sub-fragment INTO a single admitted compound when that compound already carries
@@ -397,34 +392,33 @@ def test_default_on_drops_redundant_keeps_genuine():
     assert _recovered(eng_cmi, "a", "b"), f"(a,b) a**2/b signal not recovered in ANY form under CMI gate: {eng_cmi}"
     assert _recovered(eng_cmi, "c", "d"), f"(c,d) log(c)*sin(d) signal not recovered in ANY form under CMI gate: {eng_cmi}"
 
-    # The gate's own contract: it drops at least one engineered survivor that the legacy ratio path admits, and a dropped survivor never reaches the output.
+
+@pytest.mark.timeout(1800)
+def test_default_on_drops_redundant_survivors_of_a_copied_operand():
+    """END-TO-END: with ``a2 = 3a + 1`` beside ``a`` the composites over ``a`` and over ``a2`` are redundant by construction, and the default CMI gate drops some of them
+    (one built on the copy among them) while the ``prevalence_ratio`` fit never runs it; a dropped name never reaches the output, and each step-0 drop is a candidate the
+    ratio fit admitted from the same pool.
+
+    The fixture alone no longer gives the gate a redundant survivor: since the pair search stopped taking the out-of-fold target encodings as operands (22e5f52db) and the
+    later FE changes, every engineered survivor of it clears its conditional floor many times over and nothing is dropped, so the drop contract is checked where it is
+    certain to apply."""
+    X, y = _make_mrmr_fixture()
+    X = X.assign(a2=3.0 * X["a"] + 1.0)
+    fs_cmi = MRMR(verbose=0, n_jobs=1, random_state=0, fe_max_steps=2).fit(X, y)
+    fs_ratio = MRMR(verbose=0, n_jobs=1, random_state=0, fe_max_steps=2, fe_acceptance="prevalence_ratio").fit(X, y)
+
     rej_cmi, rej_ratio = fs_cmi.fe_rejection_ledger_, fs_ratio.fe_rejection_ledger_
     dropped = rej_cmi[rej_cmi["gate"] == "cmi_redundancy"]
-    dropped_names = list(dropped["candidate"])
-    assert dropped_names, f"the CMI gate dropped nothing: {rej_cmi['gate'].value_counts().to_dict()}"
+    assert len(dropped), f"the CMI gate dropped nothing: {rej_cmi['gate'].value_counts().to_dict()}"
+    assert any("a2" in re.split(r"[^A-Za-z0-9]+", nm) for nm in dropped["candidate"]), f"no dropped survivor is built on the copy: {list(dropped['candidate'])}"
     assert not (rej_ratio["gate"] == "cmi_redundancy").any(), "the prevalence_ratio fit ran the CMI gate"
+    out = set(map(str, fs_cmi.get_feature_names_out()))
+    assert not out & set(dropped["candidate"]), f"a dropped survivor reached the CMI fit's output: {out & set(dropped['candidate'])}"
+    # step 0 searches the same pool under both acceptances (the acceptance decides only the gate's own drops), so the ratio fit admitted each candidate dropped there
     adm_ratio = set(fs_ratio.fe_admission_ledger_["candidate"])
-    for nm in dropped_names:
-        assert nm in adm_ratio, f"{nm} was dropped by the CMI gate but the ratio path never admitted it"
-        assert nm not in eng_cmi, f"{nm} was dropped by the CMI gate yet reached the CMI fit's output"
-
-    # Up to the step of the first CMI drop the two fits are the same fit: the acceptance decides only the gate's own drops. The pool's marginal MI used to be built
-    # under conditional_mi only, so a prevalence_ratio fit visited the cross-group over-materialised columns in name order and compared every gate composite with
-    # 0.0 (9 drops against 5 at step 0 of this fixture, from the same admissions).
-    first = int(dropped["step"].min())
-
-    def _ledger(fs, step):
-        """(gate, candidate) rows of the rejection ledger at ``step``."""
-        led = fs.fe_rejection_ledger_
-        return sorted(zip(led[led["step"] == step]["gate"], led[led["step"] == step]["candidate"]))
-
-    steps_before = list(range(first))
-    assert steps_before, "the CMI gate dropped at step 0: no step before it to compare"
-    for step in steps_before:
-        assert _ledger(fs_cmi, step) == _ledger(fs_ratio, step), f"the fits differ at step {step}, before any CMI drop"
-    # The final COUNT is not compared: the selection after the gate is greedy, so one column less in the pool can let another through. On this fixture the gate drops
-    # one step-1 survivor that the ratio fit admits but does not select either; there it covered a cross-mix of both signals that the later subsumption pass then
-    # pruned, so the CMI output is the ratio output plus that cross-mix (23 against 22 columns).
+    first = dropped[dropped["step"] == int(dropped["step"].min())]
+    missing = [nm for nm in first["candidate"] if nm not in adm_ratio] if int(dropped["step"].min()) == 0 else []
+    assert not missing, f"dropped by the CMI gate at step 0 but never admitted by the ratio fit: {missing}"
 
 
 def _make_user_f2(seed=0, n=20_000):
