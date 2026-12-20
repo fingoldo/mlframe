@@ -26,7 +26,7 @@ logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 # (p>=256) regimes where the crossover lives. The CUDA kernel amortises its launch only once p is sizable, so p is a real axis (not just n).
 _CMI_SWEEP_N_SAMPLES = [50_000, 100_000, 300_000, 1_000_000]
 _CMI_SWEEP_P = [16, 64, 128, 256]
-_CMI_SALT = 2  # equivalence tolerance tightened from 1e-5/1e-6 to the measured ~1e-13 FP-reorder divergence
+_CMI_SALT = 3  # 3: the CUDA side gathers one-byte codes in one launch (16x at 100000 x 10007), the old verdicts were measured on the int32 widening; 2: tolerance tightened to ~1e-13
 
 # Un-tuned default crossover (the historical hardcoded heuristic): CUDA from ~n*p >= 1e6 with p >= 64. Used
 # ONLY when the cache has no entry / cupy missing / lookup fails. KEPT as the safe bootstrap per the repo rule.

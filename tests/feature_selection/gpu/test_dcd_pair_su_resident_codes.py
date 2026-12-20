@@ -84,3 +84,26 @@ def test_an_out_of_memory_matrix_is_not_resident_and_the_sweep_still_runs_on_the
     assert D._resident_codes(cp, fd) is None
     got = D.joint_entropies_gpu(fd, a, b, nb)
     np.testing.assert_allclose(got, np.asarray(_joint_entropies_host(fd, a, b, nb)), rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("n", [8000, 8001, 8003])
+@pytest.mark.parametrize("dtype", [np.int8, np.int16])
+def test_typed_gather_equals_the_int32_block(monkeypatch, n, dtype):
+    """The pair entropies over the columns gathered in the resident type (one-byte codes four rows a word) equal the int32 block's exactly, and the typed kernel ran."""
+    fd, a, b, nb = _case(n, 16, 11, 90, 7)
+    fd = fd.astype(dtype)
+    monkeypatch.setenv("MLFRAME_CMI_GATHER_KERNEL", "0")
+    ref = D.joint_entropies_gpu(fd, a, b, nb)
+    monkeypatch.setenv("MLFRAME_CMI_GATHER_KERNEL", "1")
+    ran: "list[str]" = []
+    real = D._typed_kernel
+
+    def _spy(cp_mod, dt):
+        """Record the code type of each typed launch."""
+        ran.append(np.dtype(dt).name)
+        return real(cp_mod, dt)
+
+    monkeypatch.setattr(D, "_typed_kernel", _spy)
+    got = D.joint_entropies_gpu(fd, a, b, nb)
+    np.testing.assert_array_equal(got, ref)
+    assert ran and set(ran) == {np.dtype(dtype).name}, ran

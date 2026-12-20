@@ -22,6 +22,7 @@ from ._cmi_cuda import (
     conditional_mi_batched_dispatch,
     reset_cmi_gpu_circuit_breaker,
 )
+from ._cmi_cuda_gather import gather_applies, gathered_candidates
 from ._group_mi import (
     group_blocked_mi,
     group_leak_verdict,
@@ -55,6 +56,8 @@ __all__ = [
     "cpu_cmi_loop_parallel",
     "entropy",
     "entropy_x_onto_classes",
+    "gather_applies",
+    "gathered_candidates",
     "get_group_mi",
     "group_blocked_mi",
     "group_leak_verdict",

@@ -424,14 +424,18 @@ def conditional_mi_batched_cuda(
         y_g = cp.asarray(y)
     if z_g is None:
         z_g = cp.asarray(z)
-    joint = cp.zeros((p, joint_size), dtype=cp.int32)
+    if Xc_g.dtype != cp.int32:  # the resident matrix's own code type, gathered by _cmi_cuda_gather: same counts, a quarter of the reads
+        from ._cmi_cuda_gather import joint_counts_typed
 
-    kern(
-        (p,),
-        (block_size,),
-        (Xc_g, y_g, z_g, joint, np.int32(n), np.int32(p), np.int32(nbins_x), np.int32(nbins_y), np.int32(nbins_z)),
-        shared_mem=joint_size * 4,
-    )
+        joint = joint_counts_typed(cp, Xc_g, y_g, z_g, int(nbins_x), int(nbins_y), int(nbins_z), block_size)
+    else:
+        joint = cp.zeros((p, joint_size), dtype=cp.int32)
+        kern(
+            (p,),
+            (block_size,),
+            (Xc_g, y_g, z_g, joint, np.int32(n), np.int32(p), np.int32(nbins_x), np.int32(nbins_y), np.int32(nbins_z)),
+            shared_mem=joint_size * 4,
+        )
 
     # FUSED (launch-reduction): one block-per-candidate kernel reads the global joint once, builds the (X,Z)/(Y,Z)/(Z) marginals in shared memory, reduces all four
     # plug-in entropies, and writes the clamped CMI in ONE launch - replacing the four _entropy_from_counts_axis calls (~12 cuLaunchKernel) + the cmi assembly +
@@ -621,12 +625,12 @@ _CMI_MIN_BLOCK = 64
 """Fewest candidates per batched launch worth the device: below it a launch does not repay its transfers."""
 
 
-def _cmi_candidate_block(n: int, p: int, joint_size: int, src_itemsize: int = 1) -> int:
+def _cmi_candidate_block(n: int, p: int, joint_size: int, src_itemsize: int = 1, widened: bool = True) -> int:
     """Candidates per batched launch: ``p`` when the whole launch's buffers fit the room this thread's allocations have with their margin, else the widest halving of ``p`` that does; 0 when not even
     ``min(p, _CMI_MIN_BLOCK)`` candidates fit. A sizing search: a refusal starts no shared OOM cooldown.
 
-    A candidate holds its gathered codes (``src_itemsize`` bytes a row, the resident matrix's own type), their int32 widening (4 bytes a row; both are alive while the widening runs) and its joint
-    table. The room is what this thread's allocations can still get under its pool's limit (``room_bytes``): sized on the device's free memory alone, a 1.2 GB block was refused by a pool limited
+    A candidate holds its gathered codes (``src_itemsize`` bytes a row, the resident matrix's own type), on the ``widened`` path their int32 widening (4 bytes a row; both are alive while the
+    widening runs), and its joint table. The room is what this thread's allocations can still get under its pool's limit (``room_bytes``): sized on the device's free memory alone, a 1.2 GB block was refused by a pool limited
     to 2.6 GB at 100000 x 10000, and each refusal ran that call's candidates on the host (15 s a call)."""
     try:
         import cupy as cp
@@ -641,7 +645,7 @@ def _cmi_candidate_block(n: int, p: int, joint_size: int, src_itemsize: int = 1)
     from mlframe.feature_selection.filters._device_budget import with_margin
     from mlframe.feature_selection.filters._fe_gpu_vram import fe_gpu_has_vram_cushion
 
-    per_candidate = n * (4 + max(1, int(src_itemsize))) + joint_size * 4
+    per_candidate = n * ((4 if widened else 0) + max(1, int(src_itemsize))) + joint_size * 4  # the typed gather keeps no int32 copy
     block = int(p)
     while block >= 1 and (
         with_margin(block * per_candidate) > room or not fe_gpu_has_vram_cushion(block * per_candidate, free_b=room, total_b=total_b, sizing=True)
@@ -863,11 +867,17 @@ def conditional_mi_batched_dispatch(
             factors_dev = _resident_factors_device(factors_data, factors_nbins)
             # Each candidate's CMI is its own (one block per candidate, the same nbins_x table width for all): a launch too wide for the free VRAM runs in candidate
             # blocks, each gathered and widened to int32 on its own, and the pieces join into the whole answer.
-            block = p if force == "cuda" else _cmi_candidate_block(n, p, joint_size, int(factors_dev.dtype.itemsize))
+            from ._cmi_cuda_gather import gather_applies, gathered_candidates
+
+            typed = gather_applies(factors_dev)  # one gather-transpose launch in the resident type instead of a fancy index and an int32 widening copy (24x the kernels' time)
+            block = p if force == "cuda" else _cmi_candidate_block(n, p, joint_size, int(factors_dev.dtype.itemsize), not typed)
             if block >= 1:
                 parts = []
                 for c0 in range(0, p, block):
-                    Xc_g = factors_dev[:, cand_indices[c0 : c0 + block]].T.astype(cp.int32, order="C")
+                    if typed:
+                        Xc_g = gathered_candidates(cp, factors_dev, cand_indices[c0 : c0 + block])
+                    else:
+                        Xc_g = factors_dev[:, cand_indices[c0 : c0 + block]].T.astype(cp.int32, order="C")
                     parts.append(conditional_mi_batched_cuda(None, y, z, nbins_x, nbins_y, nbins_z, y_g=y_g, z_g=z_g, Xc_g=Xc_g, codes_trusted=True))
                     del Xc_g
                 return parts[0] if len(parts) == 1 else np.concatenate(parts)

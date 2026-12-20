@@ -119,7 +119,8 @@ def _host_codes_for_upload(factors_data: np.ndarray) -> np.ndarray:
 
 def _narrow_on_device(cp: Any, host: np.ndarray) -> Any:
     """Upload ``host`` and return it at its own integer width (a narrower matrix kept in the resident cache while the card has room, as :func:`_widen_on_device` does): the
-    resident copy of the whole code matrix the batched CMI gathers its candidates from, widened to the kernels' int32 one gathered block at a time."""
+    resident copy of the whole code matrix the batched CMI gathers its candidates from, a block at a time in this type (``_cmi_cuda_gather``; widened to int32 per block with
+    ``MLFRAME_CMI_GATHER_KERNEL=0``)."""
     if host.dtype.itemsize < 4 and host.ndim == 2:
         from .._fe_resident_operands import resident_if_room
 

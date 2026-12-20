@@ -107,6 +107,8 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_CMI_ANALYTIC_NULL_MIN_N` | `''` | [src/mlframe/feature_selection/filters/_fe_cmi_redundancy_null.py](../src/mlframe/feature_selection/filters/_fe_cmi_redundancy_null.py#L32) |
 | `MLFRAME_CMI_FORDER` | `'1'` | [src/mlframe/feature_selection/filters/info_theory/_cmi_cuda.py](../src/mlframe/feature_selection/filters/info_theory/_cmi_cuda.py#L84) |
 | `MLFRAME_CMI_FORDER_MAX_MB` | `'4096'` | [src/mlframe/feature_selection/filters/info_theory/_cmi_cuda.py](../src/mlframe/feature_selection/filters/info_theory/_cmi_cuda.py#L77) |
+| `MLFRAME_CMI_GATHER_B4` | `'1'` | [src/mlframe/feature_selection/filters/info_theory/_cmi_cuda_gather.py](../src/mlframe/feature_selection/filters/info_theory/_cmi_cuda_gather.py#L168) |
+| `MLFRAME_CMI_GATHER_KERNEL` | `'1'` | [src/mlframe/feature_selection/filters/info_theory/_cmi_cuda_gather.py](../src/mlframe/feature_selection/filters/info_theory/_cmi_cuda_gather.py#L145) |
 | `MLFRAME_CMI_GPU` | — | [src/mlframe/feature_selection/filters/_mi_greedy_cmi_fe_ktc.py](../src/mlframe/feature_selection/filters/_mi_greedy_cmi_fe_ktc.py#L52) |
 | `MLFRAME_CMI_GROUPS_TABLE_WORKSPACE` | `'1'` | [src/mlframe/feature_selection/filters/_fe_batched_cmi_groups.py](../src/mlframe/feature_selection/filters/_fe_batched_cmi_groups.py#L304) |
 | `MLFRAME_CMI_NULL_MAX_ROWS` | `'100000'` | [src/mlframe/feature_selection/filters/_fe_raw_redundancy_helpers.py](../src/mlframe/feature_selection/filters/_fe_raw_redundancy_helpers.py#L35) |
@@ -115,7 +117,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_CMI_PERM_NULL_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_fe_cmi_perm_null_gpu.py](../src/mlframe/feature_selection/filters/_fe_cmi_perm_null_gpu.py#L813) |
 | `MLFRAME_CMI_RESIDENT_CACHE` | `'1'` | [src/mlframe/feature_selection/filters/info_theory/_cmi_resident_cache.py](../src/mlframe/feature_selection/filters/info_theory/_cmi_resident_cache.py#L51) |
 | `MLFRAME_CMI_XC_RESIDENT` | `'1'` | [src/mlframe/feature_selection/filters/info_theory/_cmi_resident_cache.py](../src/mlframe/feature_selection/filters/info_theory/_cmi_resident_cache.py#L107) |
-| `MLFRAME_CMI_YZ_HOIST` | `'1'` | [src/mlframe/feature_selection/filters/info_theory/_cmi_cuda.py](../src/mlframe/feature_selection/filters/info_theory/_cmi_cuda.py#L577) |
+| `MLFRAME_CMI_YZ_HOIST` | `'1'` | [src/mlframe/feature_selection/filters/info_theory/_cmi_cuda.py](../src/mlframe/feature_selection/filters/info_theory/_cmi_cuda.py#L581) |
 | `MLFRAME_COLMAX_CAP` | `'1'` | [src/mlframe/feature_selection/filters/_family_maxt_gate_device.py](../src/mlframe/feature_selection/filters/_family_maxt_gate_device.py#L371) |
 | `MLFRAME_COLUMN_MI_MEMO` | `'1'` | [src/mlframe/feature_selection/filters/_hermite_fe_mi.py](../src/mlframe/feature_selection/filters/_hermite_fe_mi.py#L580) |
 | `MLFRAME_COL_MOMENTS_FUSED` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_basis.py](../src/mlframe/feature_selection/filters/_gpu_resident_basis.py#L665) |
@@ -403,7 +405,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_MRMR_COMPACT_CODES` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fit_impl_stages/_binning.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fit_impl_stages/_binning.py#L120) |
 | `MLFRAME_MRMR_FALLBACK_REDUNDANCY_FRAC` | `0.5` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_finalise.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_finalise.py#L144) |
 | `MLFRAME_MRMR_FIT_CACHE_MAX_MB` | `'1024'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_finalise.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_finalise.py#L667) |
-| `MLFRAME_MRMR_GPU_CMI` | `'1'` | [src/mlframe/feature_selection/filters/_evaluation_driver.py](../src/mlframe/feature_selection/filters/_evaluation_driver.py#L47) |
+| `MLFRAME_MRMR_GPU_CMI` | `'1'` | [src/mlframe/feature_selection/filters/_evaluation_driver.py](../src/mlframe/feature_selection/filters/_evaluation_driver.py#L51) |
 | `MLFRAME_MRMR_NULL_PERMS` | `32` | [src/mlframe/feature_selection/filters/permutation.py](../src/mlframe/feature_selection/filters/permutation.py#L77) |
 | `MLFRAME_MRMR_NULL_SIGNIF_ALPHA` | `0.05` | [src/mlframe/feature_selection/filters/evaluation.py](../src/mlframe/feature_selection/filters/evaluation.py#L74) |
 | `MLFRAME_MRMR_PICKLE_REPLAY_STATE_MAX_MB` | `64.0` | [src/mlframe/feature_selection/filters/_mrmr_stability_report.py](../src/mlframe/feature_selection/filters/_mrmr_stability_report.py#L77) |

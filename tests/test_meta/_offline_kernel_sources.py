@@ -195,6 +195,9 @@ _RECIPES: dict = {
     ],
     # the code dtypes of ``_batch_mi_noise_gate_bits._C_TYPES``: the gather / transpose kernels of the family gate and the Feistel shuffle are built once for the dtype of the codes they move
     "_family_columns_gather_cuda.py::_SRC": lambda s: [(dt, _fill(s, **{"{DT}": dt}), ()) for dt in ("signed char", "unsigned char", "short", "int", "long long")],
+    "_cmi_cuda_gather.py::_SRC": lambda s: [(dt, _fill(s, **{"{DT}": dt}), ()) for dt in ("signed char", "unsigned char", "short", "unsigned short", "int")],
+    "_cmi_cuda_gather.py::_SRC_B4": lambda s: [(dt, _fill(s, **{"{DT}": dt}), ()) for dt in ("signed char", "unsigned char")],
+    "_dcd_pair_su_gpu.py::_SRC_TYPED": lambda s: [(dt, _fill(s, **{"{DT}": dt, "{ACC}": "double"}), ()) for dt in ("signed char", "unsigned char", "short", "unsigned short", "int")],
     "_permutation_shuffle_cuda.py::_SRC": lambda s: [(dt, _fill(s, **{"{DT}": dt}), ()) for dt in ("signed char", "unsigned char", "short", "int", "long long")],
     "_family_columns_dedupe_cuda.py::_SRC": lambda s: [(dt, _fill(s, **{"{DT}": dt}), ()) for dt in ("signed char", "unsigned char", "short", "int", "long long")],
     "_pair_mi_perm_cuda.py::_SRC": lambda s: [(f"KB={kb}", _fill(s, **{"{ACC}": "double"}), (f"-DKB={kb}",)) for kb in (1, 4, 8)],

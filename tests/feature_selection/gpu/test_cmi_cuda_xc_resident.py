@@ -172,7 +172,7 @@ def test_lru_bound_evicts_coldest_entry():
 @_gpu_only
 def test_candidate_blocks_equal_the_whole_launch_and_the_resident_codes_stay_narrow(monkeypatch):
     """A launch too wide for the free VRAM runs in candidate blocks: the CMI of every candidate equals the whole launch's, and the resident copy of an int8 code
-    matrix stays int8 on the device (its int32 copy was 1.2 GB at 30000 x 10049); only each gathered block is widened."""
+    matrix stays int8 on the device (its int32 copy was 1.2 GB at 30000 x 10049), and each gathered block keeps that type (the typed gather; its rows may be padded)."""
     import mlframe.feature_selection.filters.info_theory._cmi_cuda as cm
 
     fd, cand, y_index, z_index, fnb = _matrix(seed=11, p=50)
@@ -186,7 +186,7 @@ def test_candidate_blocks_equal_the_whole_launch_and_the_resident_codes_stay_nar
     def spy(*a, **k):
         """Record the candidates of each launch."""
         widths.append(int(k["Xc_g"].shape[0]))
-        assert k["Xc_g"].dtype == np.int32 and k["Xc_g"].flags.c_contiguous
+        assert k["Xc_g"].dtype == np.int8 and k["Xc_g"].strides[1] == 1
         return real(*a, **k)
 
     monkeypatch.setattr(cm, "_should_use_cuda", lambda *a, **k: True)

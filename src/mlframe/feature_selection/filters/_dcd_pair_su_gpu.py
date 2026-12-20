@@ -64,6 +64,75 @@ void pair_joint_entropy(const int* __restrict__ cols, const int* __restrict__ a_
 """,
 )
 
+# The pair entropies over the code columns gathered in the resident matrix's own type (``gathered_candidates``): the block was ``fd_dev[:, used].T`` copied and widened to int32, the generic strided
+# copy whose reads or writes are uncoalesced (the same build took 24x the kernels' time in the batched conditional MI). Rows may be padded (``ld``); one-byte codes with a word-aligned row stride
+# read four rows a word (``quad``). Same integer histogram, same cell sum, so the same entropies.
+_SRC_TYPED = render(
+    r"""
+extern "C" __global__ __launch_bounds__(256)
+void pair_joint_entropy_typed(const {DT}* __restrict__ cols, const long long ld, const int* __restrict__ a_slot, const int* __restrict__ b_slot, const int* __restrict__ nb_a_arr,
+                              const int* __restrict__ nb_b_arr, const long long n, const int quad, {ACC}* __restrict__ out) {
+    extern __shared__ int hist[];
+    __shared__ {ACC} red[32];
+    const int p = blockIdx.x;
+    const int nb_a = nb_a_arr[p];
+    const int size = nb_a * nb_b_arr[p];
+    for (int c = threadIdx.x; c < size; c += blockDim.x) hist[c] = 0;
+    __syncthreads();
+    const {DT}* ca = cols + (long long)a_slot[p] * ld;
+    const {DT}* cb = cols + (long long)b_slot[p] * ld;
+    long long tail = 0;
+    if (quad) {
+        const unsigned int* wa = (const unsigned int*)ca;
+        const unsigned int* wb = (const unsigned int*)cb;
+        const long long nq = n >> 2;
+        for (long long q = threadIdx.x; q < nq; q += blockDim.x) {
+            const unsigned int va = wa[q], vb = wb[q];
+            atomicAdd(&hist[(int)(va & 0xFFu) + (int)(vb & 0xFFu) * nb_a], 1);
+            atomicAdd(&hist[(int)((va >> 8) & 0xFFu) + (int)((vb >> 8) & 0xFFu) * nb_a], 1);
+            atomicAdd(&hist[(int)((va >> 16) & 0xFFu) + (int)((vb >> 16) & 0xFFu) * nb_a], 1);
+            atomicAdd(&hist[(int)(va >> 24) + (int)(vb >> 24) * nb_a], 1);
+        }
+        tail = nq << 2;
+    }
+    for (long long r = tail + threadIdx.x; r < n; r += blockDim.x) atomicAdd(&hist[(int)ca[r] + (int)cb[r] * nb_a], 1);
+    __syncthreads();
+    {ACC} h = 0.0;
+    for (int c = threadIdx.x; c < size; c += blockDim.x) {
+        const int cnt = hist[c];
+        if (cnt != 0) {
+            const {ACC} pr = ({ACC})cnt / ({ACC})n;
+            h += log(pr) * pr;
+        }
+    }
+    for (int o = 16; o > 0; o >>= 1) h += __shfl_down_sync(0xffffffffu, h, o);
+    const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
+    if (lane == 0) red[warp] = h;
+    __syncthreads();
+    if (threadIdx.x == 0) {
+        {ACC} total = 0.0;
+        for (int w = 0; w < (blockDim.x >> 5); ++w) total += red[w];
+        out[p] = -total;
+    }
+}
+""",
+)
+_C_TYPES = {np.dtype(np.int8): "signed char", np.dtype(np.uint8): "unsigned char", np.dtype(np.int16): "short", np.dtype(np.uint16): "unsigned short", np.dtype(np.int32): "int"}
+_TYPED_KERNELS: "dict[str, Any]" = {}  # C type -> compiled kernel; kernels only, no fit data
+_TYPED_KERNELS_LOCK = threading.Lock()
+
+
+def _typed_kernel(cp: Any, dt: np.dtype) -> Any:
+    """The typed pair kernel for code type ``dt`` (one per type per process)."""
+    c_type = _C_TYPES[np.dtype(dt)]
+    with _TYPED_KERNELS_LOCK:
+        kern = _TYPED_KERNELS.get(c_type)
+        if kern is None:
+            kern = cp.RawKernel(_SRC_TYPED.replace("{DT}", c_type), "pair_joint_entropy_typed")
+            _TYPED_KERNELS[c_type] = kern
+    return kern
+
+
 _KERNEL: Any = None
 
 
@@ -137,23 +206,34 @@ def joint_entropies_gpu(fd: np.ndarray, a_arr: np.ndarray, b_arr: np.ndarray, nb
         return out
     kernel = _kernel(cp)
     fd_dev = _resident_codes(cp, fd)
+    from .info_theory.shared import gather_applies, gathered_candidates
+
+    typed = fd_dev is not None and gather_applies(fd_dev) and np.dtype(fd_dev.dtype) in _C_TYPES
 
     def block_work(lo: int, hi: int) -> int:
         """Entropies of the pairs ``fits[lo:hi]``, over the columns they reference as contiguous int32 rows (gathered on the device from the resident matrix, or uploaded when it does not fit int16)."""
         sel = fits[lo:hi]
         used, inverse = np.unique(np.concatenate([a_arr[sel], b_arr[sel]]), return_inverse=True)
         m = int(sel.shape[0])
-        if fd_dev is not None:
-            cols_d = cp.ascontiguousarray(fd_dev[:, cp.asarray(used)].T).astype(cp.int32)
-        else:
-            cols_d = cp.asarray(columns_as_rows(fd, used, np.int32))
         a_d = cp.asarray(inverse[:m].astype(np.int32))
         b_d = cp.asarray(inverse[m:].astype(np.int32))
         na_d = cp.asarray(nb_a_all[sel].astype(np.int32))
         nb_d = cp.asarray(nb_b_all[sel].astype(np.int32))
         res = cp.empty(m, dtype=cp.float64)  # Intentional float64: entropy output
         shared = int((nb_a_all[sel] * nb_b_all[sel]).max()) * 4
-        kernel((m,), (_THREADS,), (cols_d, a_d, b_d, na_d, nb_d, np.int64(n), res), shared_mem=shared)  # launch-ok: one block per pair is the design
+        if typed:
+            cols_d = gathered_candidates(cp, fd_dev, used)  # (columns, rows) in the resident type, rows possibly padded
+            item = int(cols_d.dtype.itemsize)
+            ld = int(cols_d.strides[0]) // item
+            quad = np.int32(item == 1 and ld % 4 == 0)
+            # launch-ok: one block per pair is the design
+            _typed_kernel(cp, cols_d.dtype)((m,), (_THREADS,), (cols_d, np.int64(ld), a_d, b_d, na_d, nb_d, np.int64(n), quad, res), shared_mem=shared)
+        else:
+            if fd_dev is not None:
+                cols_d = cp.ascontiguousarray(fd_dev[:, cp.asarray(used)].T).astype(cp.int32)
+            else:
+                cols_d = cp.asarray(columns_as_rows(fd, used, np.int32))
+            kernel((m,), (_THREADS,), (cols_d, a_d, b_d, na_d, nb_d, np.int64(n), res), shared_mem=shared)  # launch-ok: one block per pair is the design
         out[sel] = cp.asnumpy(res)
         return m
 
