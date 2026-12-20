@@ -20,9 +20,9 @@ Decision policy (``decide_exhaustive_sweep``)
 * ``fe_synergy_exhaustive == "never"``: always take the pre-rank + capped sweep path; the
   exhaustive path does NOT fire (this is what isolates ``fe_synergy_prerank``).
 * ``fe_synergy_exhaustive == "auto"`` (default): ESCALATE to the full exhaustive C(p,2) sweep whenever it is affordable - i.e. unless a time budget is set
-  (``max_runtime_mins`` / ``fe_synergy_exhaustive_max_seconds``) AND the PREDICTED wall-time exceeds it; with no budget set, auto always sweeps. The prediction
-  uses the available backend (CUDA where present, else the CPU njit-prange fallback) so the affordable-or-not verdict is hardware-independent. Falls back to the
-  pre-rank path only when the predicted sweep would blow the budget.
+  (``max_runtime_mins`` / ``fe_synergy_exhaustive_max_seconds``, else ``_DEFAULT_EXHAUSTIVE_BUDGET_SECONDS``) is exceeded by the predicted wall-time at the
+  fixed rate ``_EXHAUSTIVE_CPU_FALLBACK_PAIRS_PER_SEC`` (so the affordable-or-not verdict is hardware-independent; with the defaults every pair is swept up to p of
+  about 1095). Falls back to the pre-rank path only when the predicted sweep would blow the budget.
 * ``fe_synergy_exhaustive in {"force", True}``: run the FULL exhaustive C(p,2) sweep over ALL raw
   numeric columns whenever a backend exists, regardless of the budget.
 
@@ -389,8 +389,8 @@ def decide_exhaustive_sweep(
             f"on the {backend} backend (force; predicted {predicted:.1f}s @ {pps:.0f} pairs/s [{source}], "
             f"budget ignored) -- recovers balanced (L=0) interactions the O(p) pre-rank cannot."
         )
-    # AUTO: escalate to exhaustive unless a budget is set AND the predicted sweep would exceed it. With NO budget set (max_runtime_mins is None and no explicit
-    # override) p is NOT limited - auto always sweeps. The affordability verdict uses the fixed CPU rate (see below), identically on CUDA and CPU hosts; the sweep
+    # AUTO: escalate to exhaustive unless the predicted sweep would exceed the budget (with nothing set, _DEFAULT_EXHAUSTIVE_BUDGET_SECONDS: every pair up to p of
+    # about 1095 at the fixed rate). The affordability verdict uses the fixed CPU rate (see below), identically on CUDA and CPU hosts; the sweep
     # itself runs on whichever backend exists (CUDA where present, CPU prange otherwise) and the measured prediction is only reported. The verdict is a function of
     # the problem size only: a measured throughput (cold cache, machine load, GPU vs CPU) moved the verdict and so the selection itself, which is a result, not a
     # performance choice. The decision therefore uses the single fixed CPU rate; the measured prediction is still reported.

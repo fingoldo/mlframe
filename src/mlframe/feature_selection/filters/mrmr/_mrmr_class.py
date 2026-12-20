@@ -1219,9 +1219,9 @@ class MRMR(
         # CUDA GPU -> "auto"/"force" both fall back to the pre-rank (CPU exhaustive is too slow).
         fe_synergy_exhaustive: str = "auto",
         # OPTIONAL override (seconds) for the "auto" exhaustive-escalation budget. By DEFAULT (None) the budget is MRMR's own ``max_runtime_mins`` * 60; if
-        # max_runtime_mins is ALSO unset, the budget is UNLIMITED - "auto" then escalates to the exhaustive sweep regardless of p (the user did not ask to bound
-        # wall-time). Set this (or max_runtime_mins) to bound the worst-case FE wall-time: at the bench ~5e4 CUDA pairs/s, p=2000 -> ~38s, p=5000 -> ~241s, p=10000 ->
-        # ~1004s. "force" ignores the budget entirely.
+        # max_runtime_mins is ALSO unset, it is 300 s (``_fe_synergy_exhaustive._DEFAULT_EXHAUSTIVE_BUDGET_SECONDS``). The verdict divides C(p,2) by a fixed
+        # 2000 pairs/s, so with nothing set "auto" sweeps every pair up to p of about 1095 (p=1000: 499500 pairs) and takes the pre-rank above that. "force" ignores
+        # the budget entirely.
         fe_synergy_exhaustive_max_seconds: float | None = None,
         # N-AWARE COST GATE on the synergy bootstrap's all-pairs joint-MI sweep (O(p^2) pairs x O(n) each). The feature cap above does NOT bound wall-time - a
         # wide-but-not-too-wide frame at large n blows up super-linearly (measured p=200: n=5k +108%, n=20k +300%, n=100k >24min). The bootstrap fires only when n * p^2
