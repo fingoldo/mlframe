@@ -23,7 +23,7 @@ def test_values_equal_the_unmemoised_dispatch_and_repeats_are_not_rescored(monke
     want = H._plugin_mi_classif_batch_dispatch_uncached(X, y, 10)
     scored = []
     real = H._plugin_mi_classif_batch_dispatch_uncached
-    monkeypatch.setattr(H, "_plugin_mi_classif_batch_dispatch_uncached", lambda c, yy, b=20: (scored.append(c.shape[1]), real(c, yy, b))[1])
+    monkeypatch.setattr(H, "_plugin_mi_classif_batch_dispatch_uncached", lambda c, yy, b=20, **kw: (scored.append(c.shape[1]), real(c, yy, b, **kw))[1])
     assert np.array_equal(H.plugin_mi_classif_batch_dispatch(X, y, 10), want)
     assert np.array_equal(H.plugin_mi_classif_batch_dispatch(X, y, 10), want)
     perm = np.array([3, 1, 5, 0, 2, 4])
@@ -107,7 +107,7 @@ def test_float_columns_are_keyed_by_the_column_scan_in_either_layout(monkeypatch
     monkeypatch.setattr(fcs, "scan_matrix", lambda M, *a, **k: (scans.append(M.shape), real_scan(M, *a, **k))[1])
     scored: list = []
     real = H._plugin_mi_classif_batch_dispatch_uncached
-    monkeypatch.setattr(H, "_plugin_mi_classif_batch_dispatch_uncached", lambda c, yy, b=20: (scored.append(c.shape[1]), real(c, yy, b))[1])
+    monkeypatch.setattr(H, "_plugin_mi_classif_batch_dispatch_uncached", lambda c, yy, b=20, **kw: (scored.append(c.shape[1]), real(c, yy, b, **kw))[1])
     X, y = _data()
     want = real(X, y, 10)
     assert np.array_equal(H.plugin_mi_classif_batch_dispatch(X, y, 10), want)

@@ -397,14 +397,28 @@ def _gate_rank_binning() -> bool:
         logger.debug("gate GPU-strict-bytematch flag probe failed (%s); bytematch binning disabled.", _flag_exc)
         return False
 
-def _gate_grid_mi(feats: np.ndarray, yi: np.ndarray, nbins: int) -> np.ndarray:
+def _gate_grid_rank_binning(n_rows: int) -> bool:
+    """Whether the tau grid bins by rank, on the host and on the device alike: rank outside STRICT and the auto edge mode (a percentile-edge binner collapses the tied
+    zeros of a mask column, moving its MI by up to 0.49 on the F2 two-pair frame at n=1000 and with it the chosen tau), and under the byte-match opt-in."""
+    if _gate_rank_binning():
+        return True
+    from ._gpu_strict_fe import fe_gpu_device_born_gate_enabled
+
+    strict = fe_gpu_device_born_gate_enabled()
+    return not strict and not _gate_auto_edge_enabled(n_rows)
+
+
+def _gate_grid_mi(feats: np.ndarray, yi: np.ndarray, nbins: int, rank: "bool | None" = None) -> np.ndarray:
     """MI of every column of the (n, k) tau-grid feature matrix vs y, in one batched kernel call (bit-identical to per-column -
-    ``_mi_classif_batch`` bins each column independently, only the per-call dispatch overhead is amortised)."""
+    ``_mi_classif_batch`` bins each column independently, only the per-call dispatch overhead is amortised), binned as :func:`_gate_grid_rank_binning` says: the
+    batch MI's own device kernel bins at percentile edges, so without the flag a host whose tuning puts that kernel on the device scored the grid edge-binned. ``rank`` overrides the rule."""
     from ._hermite_fe_mi import column_mi_memo_disabled
     from ._orthogonal_univariate_fe import _mi_classif_batch
 
+    if rank is None:
+        rank = _gate_grid_rank_binning(int(np.shape(feats)[0]))
     with column_mi_memo_disabled():  # the tau-grid columns differ on every call (12308 columns, no hit): fingerprinting them only costs time
-        return np.asarray(_mi_classif_batch(np.ascontiguousarray(feats), yi, nbins=nbins, rank_binning=_gate_rank_binning()), dtype=_crit_np_dtype())
+        return np.asarray(_mi_classif_batch(np.ascontiguousarray(feats), yi, nbins=nbins, rank_binning=rank), dtype=_crit_np_dtype())
 
 def _is_argmax_eligible(x: np.ndarray) -> bool:
     """True iff the column is finite numeric (int or float) - argmax / gate need an order, not an integer lattice."""
@@ -778,6 +792,7 @@ def _gate_device_born_all_mi(_pending, yi, nbins):
         if not strict and not _gate_auto_device_enabled():
             return None
         n_rows = int(size_of(yi))
+        rank = _gate_grid_rank_binning(n_rows)
         edge_auto = (not strict) and _gate_auto_edge_enabled(n_rows)
         if not strict and not edge_auto:
             from ._resident_candidate_mi_ktc import gate_grid_use_device
@@ -793,7 +808,7 @@ def _gate_device_born_all_mi(_pending, yi, nbins):
         specs = [(mode, ctup, operands, taus) for (mode, ctup, operands, taus, _bkey) in _pending]
         # Outside STRICT the device must give the host's numbers (the host scan bins by rank): the percentile-edge binner collapses the tied zeros of a mask column and its MI differs from
         # the host's by up to 0.49 on the F2 two-pair frame at n=1000, which moved the chosen tau and lost a planted pair. The rank binner matches the host to 1e-15.
-        return gate_grid_mi_resident(specs, yi, nbins, rank_binning=(True if _gate_rank_binning() else (not strict and not edge_auto)), y_min=_ym, n_classes=_nc)
+        return gate_grid_mi_resident(specs, yi, nbins, rank_binning=rank, y_min=_ym, n_classes=_nc)
     except Exception as _resident_exc:
         reraise_oom(_resident_exc)
         log_throttle(logger, "gate_grid_resident_fallback", logging.WARNING, "gate tau-grid: device scoring failed (%s: %s); host grid scoring runs instead", type(_resident_exc).__name__, _resident_exc)

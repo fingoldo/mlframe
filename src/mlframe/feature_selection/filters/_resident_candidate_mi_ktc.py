@@ -138,7 +138,9 @@ _GRID_SWEEP_N_SAMPLES = [2_000, 10_000, 50_000, 200_000]
 _GRID_SPECS = 12  # tau-grid specs of one flush (the gate flushes batches of this order: 27 specs x 17 taus at 100000 rows)
 _GRID_TAUS = 17
 _GRID_NBINS = 12
-_GRID_SALT = 3  # 2: the plug-in-MI tolerance (the host scan's batch MI may run on the device, edge-binned, and every device cell failed the rank-only bound); 3: the rank codes by select (no per-column sort) and float32 row-major grids
+# salt history: 2, the plug-in-MI tolerance (the host scan's batch MI may run on the device, edge-binned, and every device cell failed the rank-only bound);
+# 3, the rank codes by select (no per-column sort) and float32 row-major grids; 4, the host batch MI rank-binned on every host, the crit-dtype bound
+_GRID_SALT = 4
 
 
 def _grid_inputs(dims: dict) -> tuple:
@@ -155,11 +157,11 @@ def _grid_inputs(dims: dict) -> tuple:
 
 
 def _grid_host(specs: list, y: np.ndarray) -> np.ndarray:
-    """The host path of the gate flush: the tau-grid blocks built on the host and scored by the batched rank-binned MI."""
+    """The host path of the gate flush: the tau-grid blocks built on the host and scored by the batched rank-binned MI (the grid is rank-binned wherever this entry is asked)."""
     from ._conditional_gate_fe import _gate_build_feats, _gate_grid_mi
 
     big = np.ascontiguousarray(np.concatenate([_gate_build_feats(mode, operands, taus) for (mode, _ctup, operands, taus) in specs], axis=1))
-    return np.asarray(_gate_grid_mi(big, y, _GRID_NBINS), dtype=np.float64)  # Intentional float64: comparison vector
+    return np.asarray(_gate_grid_mi(big, y, _GRID_NBINS, rank=True), dtype=np.float64)  # Intentional float64: comparison vector
 
 
 def _grid_device(specs: list, y: np.ndarray) -> np.ndarray:
@@ -173,12 +175,14 @@ def _grid_device(specs: list, y: np.ndarray) -> np.ndarray:
 
 
 def _grid_sweep() -> list:
-    """Time the host and the device-born tau grid over the row axis. The device grid bins by rank; the host scan's batch MI is the njit rank kernel or, where its own tuning entry
-    (``use_device_plugin_mi_batch``) puts it on the device, the percentile-edge cupy kernel, which moves a row at a bin boundary: about 2/n of MI (2.1e-4 at 10000 rows, 2.6e-5 at 50000), under
-    the plug-in bias. A 1e-7 bound written for the rank-only host rejected every device cell, so the bound is the plug-in batch entry's own, 1e-3 / 1e-4."""
+    """Time the host and the device-born tau grid over the row axis. Both bin by rank (the host scan's batch MI keeps a rank-binning caller off the edge-binned device kernel), so
+    they differ only by the device's criterion-dtype rounding."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
-    return cast(list, sweep_backend_grid({"host": _grid_host, "device": _grid_device}, {"n_samples": _GRID_SWEEP_N_SAMPLES}, _grid_inputs, reference="host", repeats=3, equiv_rtol=1e-3, equiv_atol=1e-4))
+    from ._ktc_fallback import crit_dtype_tolerance
+
+    rtol, atol = crit_dtype_tolerance(1e-9, 1e-12, f32_rtol=1e-6, f32_atol=1e-7)  # measured: 1.3e-8 absolute, 5.8e-8 relative from 2000 to 200000 rows
+    return cast(list, sweep_backend_grid({"host": _grid_host, "device": _grid_device}, {"n_samples": _GRID_SWEEP_N_SAMPLES}, _grid_inputs, reference="host", repeats=3, equiv_rtol=rtol, equiv_atol=atol))
 
 
 DEVICE_FALLBACK_ROWS = 10_000  # before any sweep: the device-born grid from the row count the first measurement put it ahead

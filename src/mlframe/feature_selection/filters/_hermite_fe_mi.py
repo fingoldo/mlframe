@@ -548,7 +548,7 @@ def plugin_mi_classif_dispatch(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -
     return float(_plugin_mi_classif_njit(x, y, n_bins))
 
 
-_COLUMN_MI_MEMO: "dict[tuple, float]" = {}  # (column content, target content, bins, dtype) -> plug-in MI; filled by plugin_mi_classif_batch_dispatch
+_COLUMN_MI_MEMO: "dict[tuple, float]" = {}  # (column content, target content, bins, dtype, rows, rank binning) -> plug-in MI; filled by plugin_mi_classif_batch_dispatch
 _COLUMN_MI_MEMO_MAX = 400_000  # entries kept (a float and a key each); the memo is dropped when it fills up
 _COLUMN_MI_MEMO_LOCK = threading.Lock()
 _MEMO_OFF = threading.local()
@@ -565,12 +565,12 @@ def column_mi_memo_disabled() -> "Iterator[None]":
         _MEMO_OFF.on = prev
 
 
-def plugin_mi_classif_batch_dispatch(X_cols: np.ndarray, y: np.ndarray, n_bins: int = 20) -> np.ndarray:
+def plugin_mi_classif_batch_dispatch(X_cols: np.ndarray, y: np.ndarray, n_bins: int = 20, *, rank_binning: bool = False) -> np.ndarray:
     """Batch plug-in MI per column of ``X_cols`` against discrete ``y``, scoring each distinct (column, target) once.
 
     The families of one fit score the same columns against the same target again and again (a raw column and each family's re-derivation of it: about a fifth of the column scorings of a fit with every family
     on are exact repeats), and the MI of a column does not depend on the other columns of its batch, so a column seen before takes its stored value and only the new ones are scored. A host matrix only;
-    ``MLFRAME_COLUMN_MI_MEMO=0`` switches it off."""
+    ``MLFRAME_COLUMN_MI_MEMO=0`` switches it off. ``rank_binning``: the caller needs rank binning, so the edge-binned device kernel is not used (the memo keeps the two apart)."""
     with parallel_kernel_entry():
         if (
             not isinstance(X_cols, np.ndarray)
@@ -579,11 +579,11 @@ def plugin_mi_classif_batch_dispatch(X_cols: np.ndarray, y: np.ndarray, n_bins: 
             or getattr(_MEMO_OFF, "on", False)
             or os.environ.get("MLFRAME_COLUMN_MI_MEMO", "1") == "0"
         ):
-            return _plugin_mi_classif_batch_dispatch_uncached(X_cols, y, n_bins)
+            return _plugin_mi_classif_batch_dispatch_uncached(X_cols, y, n_bins, rank_binning=rank_binning)
         from mlframe.utils.disk_cache import hash_array_content
 
         y_arr = np.ascontiguousarray(y)
-        base = (hash_array_content(y_arr), int(n_bins), str(X_cols.dtype), int(X_cols.shape[0]))
+        base = (hash_array_content(y_arr), int(n_bins), str(X_cols.dtype), int(X_cols.shape[0]), bool(rank_binning))
         if X_cols.dtype.itemsize in (4, 8) and X_cols.dtype.kind == "f":
             # the columns are fingerprinted in place by one parallel pass over the matrix (a copy of each strided column cost more than the scoring it saves)
             import numba
@@ -619,7 +619,7 @@ def plugin_mi_classif_batch_dispatch(X_cols: np.ndarray, y: np.ndarray, n_bins: 
         if missing:
             sub = X_cols if len(missing) == len(keys) else take_columns(X_cols, missing)
             # Intentional float64: MI statistic vector, output contract kept f64
-            fresh = np.asarray(_plugin_mi_classif_batch_dispatch_uncached(sub, y, n_bins), dtype=np.float64)
+            fresh = np.asarray(_plugin_mi_classif_batch_dispatch_uncached(sub, y, n_bins, rank_binning=rank_binning), dtype=np.float64)
             out[missing] = fresh
             with _COLUMN_MI_MEMO_LOCK:
                 if len(_COLUMN_MI_MEMO) + len(missing) > _COLUMN_MI_MEMO_MAX:
@@ -629,8 +629,8 @@ def plugin_mi_classif_batch_dispatch(X_cols: np.ndarray, y: np.ndarray, n_bins: 
         return out
 
 
-def _plugin_mi_classif_batch_dispatch_uncached(X_cols: np.ndarray, y: np.ndarray, n_bins: int = 20) -> np.ndarray:
-    """Batch plug-in MI per column of ``X_cols`` against discrete ``y``.
+def _plugin_mi_classif_batch_dispatch_uncached(X_cols: np.ndarray, y: np.ndarray, n_bins: int = 20, *, rank_binning: bool = False) -> np.ndarray:
+    """Batch plug-in MI per column of ``X_cols`` against discrete ``y`` (``rank_binning``: the rank-binned host kernel only, never the edge-binned device one).
 
     see:func:`plugin_mi_classif_dispatch`'s matching docstring note - this does NOT route via the kernel tuning cache; it always falls through to a GROUND-TRUTH
     OVERRIDE returning the njit (prange CPU) backend, per real end-to-end measurements. Override via ``MLFRAME_MI_BACKEND`` env var.
@@ -657,7 +657,7 @@ def _plugin_mi_classif_batch_dispatch_uncached(X_cols: np.ndarray, y: np.ndarray
             return _plugin_mi_classif_batch_njit_jit(X, y, nb)
 
         forced = os.environ.get("MLFRAME_MI_BACKEND", "")
-        if forced == "njit":
+        if forced == "njit" or rank_binning:  # the device kernel bins at percentile edges, which a rank-binning caller must not get
             return np.asarray(_plugin_mi_batch_by_backend(X_cols, y, n_bins))
         # Honor the global GPU off-switch (MLFRAME_DISABLE_GPU / CUDA_VISIBLE_DEVICES="") - cupy's own device detection ignores both, so without this a CPU-only /
         # weak-GPU run still routes this HOT batched orth-FE MI to cupy (37% of a 300k fit: cupy argsort + GPU-sync sleep, CPU idle). An explicit MLFRAME_MI_BACKEND=cuda

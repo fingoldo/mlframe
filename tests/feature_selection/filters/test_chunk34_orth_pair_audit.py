@@ -74,7 +74,7 @@ def test_retry_after_gpu_batch_failure_keeps_the_criterion_dtype(monkeypatch):
     monkeypatch.setattr(devs, "fe_gpu_f32_enabled", lambda: crit != np.dtype(np.float32))
     monkeypatch.setattr(_fe_gpu_batch, "multi_gpu_fe_batch_mi", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("fault")))
     seen = {}
-    monkeypatch.setattr(be, "_retry_mi_column_blocks", lambda X, y, nb, cols, mis, n, dt, e: seen.setdefault("dt", np.dtype(dt)))
+    monkeypatch.setattr(be, "_retry_mi_column_blocks", lambda X, y, nb, cols, mis, n, dt, e, **kw: seen.setdefault("dt", np.dtype(dt)))
     rng = np.random.default_rng(1)
     be._mi_classif_batch_numba(rng.standard_normal((100, 2)), rng.integers(0, 2, 100), nbins=5)
     assert seen["dt"] == crit

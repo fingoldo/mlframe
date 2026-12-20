@@ -101,8 +101,9 @@ def _fe_edge_binning_enabled() -> bool:
     return _os.environ.get("MLFRAME_FE_EDGE_BINNING", "").strip().lower() in ("1", "true", "on", "yes")
 
 
-def _retry_mi_column_blocks(X_dense, y_i64, nbins, dense_cols, mis, _n, _dt, e) -> None:
-    """Retry a failed batch MI slice in column blocks sized to the RAM budget: streamed, then GPU per block, then CPU dispatch, and sklearn only for a block that still fails."""
+def _retry_mi_column_blocks(X_dense, y_i64, nbins, dense_cols, mis, _n, _dt, e, rank_binning: bool = False) -> None:
+    """Retry a failed batch MI slice in column blocks sized to the RAM budget: streamed, then GPU per block, then CPU dispatch, and sklearn only for a block that still fails.
+    ``rank_binning``: the caller asked for rank binning, so the edge-binned streamed and GPU block paths are skipped."""
     from ..hermite_fe import plugin_mi_classif_batch_dispatch
 
     logger.warning(
@@ -110,11 +111,11 @@ def _retry_mi_column_blocks(X_dense, y_i64, nbins, dense_cols, mis, _n, _dt, e) 
         dense_cols.size, type(e).__name__, e,
     )
     _blk = _mi_chunk_cols_for(_n)
-    _streamed = _streamed_block_mi(X_dense, y_i64, nbins, _dt)
+    _streamed = None if rank_binning else _streamed_block_mi(X_dense, y_i64, nbins, _dt)
     if _streamed is not None:
         mis[dense_cols] = _streamed
         _blk = 0  # every block already scored by the streamed path
-    _gpu_mi = None if _streamed is not None else _block_mi_gpu_fn()
+    _gpu_mi = None if (_streamed is not None or rank_binning) else _block_mi_gpu_fn()
     for _a in range(0, dense_cols.size, _blk) if _blk > 0 else ():
         _sel = dense_cols[_a : _a + _blk]
         _Xb = X_dense[:, _a : _a + _blk]
@@ -125,7 +126,7 @@ def _retry_mi_column_blocks(X_dense, y_i64, nbins, dense_cols, mis, _n, _dt, e) 
             except Exception as _gpu_exc:
                 log_throttle(logger, "orth_mi.gpu_block_failed", logging.WARNING, "GPU block MI failed for a column block (%s: %s); using the CPU dispatch for it.", type(_gpu_exc).__name__, _gpu_exc)
         try:
-            mis[_sel] = plugin_mi_classif_batch_dispatch(_Xb, y_i64, nbins)
+            mis[_sel] = plugin_mi_classif_batch_dispatch(_Xb, y_i64, nbins, rank_binning=rank_binning)
         except Exception as _exc:
             log_throttle(logger, "orth_mi.streamed_block_failed", logging.WARNING, "streamed MI block failed, using sklearn for it: %s", _exc)
             mis[_sel] = _mi_classif_batch_sklearn(_Xb, y_i64, nbins=nbins)
@@ -214,7 +215,7 @@ def _mi_classif_batch_numba(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, ra
                         from .._fe_edge_mi import plugin_mi_classif_batch_edge_njit
                         mis[dense_cols] = plugin_mi_classif_batch_edge_njit(X_dense, y_i64, nbins)
                     else:
-                        mis_dense = plugin_mi_classif_batch_dispatch(X_dense, y_i64, nbins)
+                        mis_dense = plugin_mi_classif_batch_dispatch(X_dense, y_i64, nbins, rank_binning=rank_binning)
                         mis[dense_cols] = mis_dense
                 except Exception as e:
                     logger.warning("batched MI path failed (%s: %s); retrying in column blocks", type(e).__name__, e)
@@ -228,15 +229,15 @@ def _mi_classif_batch_numba(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, ra
                     # contention/OOM" from "a genuine kernel-dispatch regression" instead of re-discovering this fallback blind every time. OOM on the full slice (the (n, cols)
                     # float64 batch and its intermediates exceed the memory limit) is not a kernel fault: the MI of each column is independent, so the same numba dispatch runs on
                     # column blocks sized to the RAM budget, with identical values. Only a single column that still fails goes to the sklearn reference.
-                    _retry_mi_column_blocks(X_dense, y_i64, nbins, dense_cols, mis, _n, _dt, e)
+                    _retry_mi_column_blocks(X_dense, y_i64, nbins, dense_cols, mis, _n, _dt, e, rank_binning=rank_binning)
 
         if partial_cols.size:
-            _mi_partial_nan_columns(X, y_i64, nbins, partial_cols, mis)
+            _mi_partial_nan_columns(X, y_i64, nbins, partial_cols, mis, rank_binning=rank_binning)
         return mis
 
 
-def _mi_partial_nan_columns(X: np.ndarray, y_i64: np.ndarray, nbins: int, partial_cols: np.ndarray, mis: np.ndarray) -> None:
-    """Score the partial-NaN columns one at a time (mask to the finite rows, then the batch dispatch); writes into ``mis``."""
+def _mi_partial_nan_columns(X: np.ndarray, y_i64: np.ndarray, nbins: int, partial_cols: np.ndarray, mis: np.ndarray, rank_binning: bool = False) -> None:
+    """Score the partial-NaN columns one at a time (mask to the finite rows, then the batch dispatch, rank-binned when ``rank_binning``); writes into ``mis``."""
     from ..hermite_fe import plugin_mi_classif_batch_dispatch
 
     # Partial-NaN columns get the per-column path (mask + sklearn). The production hybrid path nan-fills before calling MI so this branch is essentially dead code in
@@ -251,7 +252,7 @@ def _mi_partial_nan_columns(X: np.ndarray, y_i64: np.ndarray, nbins: int, partia
         y_f = np.ascontiguousarray(y_i64[finite])
         try:
             mis[j] = float(
-                plugin_mi_classif_batch_dispatch(col_f, y_f, nbins)[0],
+                plugin_mi_classif_batch_dispatch(col_f, y_f, nbins, rank_binning=rank_binning)[0],
             )
         except Exception as e:
             # Same reasoning as the sklearn loop: scoring the column 0.0 would silently delete it from the ranking.

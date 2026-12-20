@@ -31,11 +31,6 @@ _USER_DEFERRED_LOOSE_TOLERANCE: dict[str, str] = {
         "tolerance would crown the double build of the kernel (the only one that meets it), which times 16 to 32 times slower than the float32 build production runs on a consumer card. The kernel itself is pinned by "
         "tests/feature_selection/fe/unary_credit/test_unary_credit_logit_kernels.py: the double build to the numpy reference at 1e-8, the float32 build to 2e-3."
     ),
-    "feature_selection/filters/_resident_candidate_mi_ktc.py::_grid_sweep": (
-        "two binnings, not one arithmetic: the device tau grid bins by rank, while the host scan's batch MI runs the percentile-edge cupy kernel wherever its own tuning entry "
-        "(use_device_plugin_mi_batch) puts it on the device. A row at a bin boundary moves between them, about 2/n of MI (2.1e-4 at 10000 rows, 2.6e-5 at 50000), under the plug-in "
-        "bias; the bound is that batch entry's own 1e-3 / 1e-4. tests/feature_selection/test_sweep_tolerances_admit_device_rounding.py pins the divergence."
-    ),
 }
 
 

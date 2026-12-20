@@ -420,8 +420,7 @@ def test_default_on_drops_redundant_keeps_genuine():
 
     # The gate may drop at step 0 (then there is no earlier step to compare): since its relative bar no longer ratchets down on winners admitted barely above
     # their floors, it drops seven cross-mix columns of conditional-gate operands at step 0 of this fixture (1.0-1.4x their floors), where it dropped none.
-    for step in range(first):
-        assert _ledger(fs_cmi, step) == _ledger(fs_ratio, step), f"the fits differ at step {step}, before any CMI drop"
+    assert [_ledger(fs_cmi, step) for step in range(first)] == [_ledger(fs_ratio, step) for step in range(first)], "the fits differ at a step before any CMI drop"
     # The final COUNT is not compared: the selection after the gate is greedy, so one column less in the pool can let another through. On this fixture the gate drops
     # one step-1 survivor that the ratio fit admits but does not select either; there it covered a cross-mix of both signals that the later subsumption pass then
     # pruned, so the CMI output is the ratio output plus that cross-mix (23 against 22 columns).

@@ -21,6 +21,7 @@ from typing import cast
 import hashlib
 
 from ._content_hasher import new_content_hasher
+from mlframe._array_buffer import array_buffer
 from uuid import uuid4
 import logging
 from itertools import islice
@@ -707,7 +708,6 @@ def _full_x_content_hash(X, fresh: bool = False, signature: Any = None) -> str:
         if hit is not None:
             return hit
         # blake2b reads the contiguous array via the buffer protocol directly (no .tobytes() copy); bit-identical to hashing tobytes() bytes.
-        from mlframe._array_buffer import array_buffer
         h = new_content_hasher()
         h.update(array_buffer(arr))
         h.update(str(arr.shape).encode())
@@ -856,8 +856,6 @@ def _strided_float_run(part: list) -> bool:
 
 def _column_digests(arrs: list) -> "list[bytes]":
     """The 128-bit content digest of each array's contiguous bytes."""
-    from mlframe._array_buffer import array_buffer
-
     out = []
     for a in arrs:
         hh = new_content_hasher()
