@@ -108,3 +108,21 @@ def test_the_maxima_of_the_fit_route_match_version_2(monkeypatch):
         out[w] = B.launch_pairs_binary(cp, x, a, b, nb, perms, fy, 10_000, maxima_only=True, pair_bias=bias)
     assert out["1"].shape == (25,)
     assert np.abs(out["0"] - out["1"]).max() < 1e-12
+
+
+@pytest.mark.parametrize("k", [1, 2, 3, 4, 5, 6, 7, 8, 25])
+def test_a_one_bin_operand_matches_version_2_for_every_permutations_a_pass(monkeypatch, k):
+    """A one-bin b operand (a constant column) beside a spread a: the multiply-high reciprocal of nb_b = 1 wraps to 0, and the swizzle offset of its cells was c & SMASK
+    instead of 0, so the class-1 counts were read from other outcomes (MI near 0.08 for an independent pair, version 2 near 1e-5). Every ordered pair of 1, 2, 5, 18 and 48
+    bins, ``k`` permutations a pass from 1 to 8 and 25 (passes of 7)."""
+    rng = np.random.default_rng(k)
+    n, bins = 9_001, [1, 2, 5, 18, 48]
+    x = np.stack([rng.integers(0, b, n) for b in bins], axis=1).astype(np.uint8)
+    a, b = (v.ravel().astype(np.int64) for v in np.meshgrid(np.arange(len(bins)), np.arange(len(bins))))
+    y = (rng.random(n) < 0.3).astype(np.uint8)
+    perms = np.stack([rng.permutation(y) for _ in range(k)])
+    args = (x, a, b, np.asarray(bins, dtype=np.int64), perms, np.bincount(y, minlength=2).astype(np.float64) / n)
+    ran: list = []
+    v2, v4 = _v2_v4(monkeypatch, args, ran)
+    assert set(ran) == {"pair_mi_perm_bin_warp"}
+    assert np.abs(v2 - v4).max() < 1e-12

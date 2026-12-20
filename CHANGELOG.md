@@ -138,6 +138,7 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Fixed
 
+- MRMR's pair permutation floor on the GPU above 65535 rows no longer inflates the null MI of a pair whose second operand has a single bin, which raised the floor and could reject genuine pairs.
 - `MRMR.fit` on a frame of 50000 or more rows with repeated column names raises its "duplicate column names not supported" `ValueError` instead of an `AttributeError`.
 - MRMR brings back a raw column dropped as covered by engineered columns when a later stage removes all of those columns.
 - MRMR no longer carries raw-drop decisions from one `fit` into the next on the same instance.

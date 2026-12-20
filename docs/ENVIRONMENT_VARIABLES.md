@@ -137,7 +137,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_CUDA_GRAPH_PREDICT_CACHE_MAX` | `16` | [src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py](../src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py#L29) |
 | `MLFRAME_CYCLICAL_PAR_THRESHOLD` | `1000000` | [src/mlframe/feature_engineering/basic.py](../src/mlframe/feature_engineering/basic.py#L32) |
 | `MLFRAME_DCOR_DEVICE` | `'1'` | [src/mlframe/feature_selection/filters/_dcor_gpu.py](../src/mlframe/feature_selection/filters/_dcor_gpu.py#L136) |
-| `MLFRAME_DEGENERATE_AUDIT_BACKGROUND` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_degenerate.py](../src/mlframe/feature_selection/filters/_mrmr_degenerate.py#L732) |
+| `MLFRAME_DEGENERATE_AUDIT_BACKGROUND` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_degenerate.py](../src/mlframe/feature_selection/filters/_mrmr_degenerate.py#L776) |
 | `MLFRAME_DEGENERATE_SCAN_ROWS` | `''` | [src/mlframe/feature_selection/filters/_mrmr_degenerate_scan_gpu.py](../src/mlframe/feature_selection/filters/_mrmr_degenerate_scan_gpu.py#L133) |
 | `MLFRAME_DENSE_RANK_EPOCH` | `'1'` | [src/mlframe/feature_selection/filters/_dense_rank_levels_gpu.py](../src/mlframe/feature_selection/filters/_dense_rank_levels_gpu.py#L145) |
 | `MLFRAME_DETECT_HEAVY_TAIL_NJIT_MAX_N` | `3000` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py#L118) |
@@ -191,7 +191,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FE_DEDUP_CORR_BACKEND` | `''` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_dedup.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_dedup.py#L416) |
 | `MLFRAME_FE_DEDUP_CUPY_MIN_TILE` | `32` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_dedup.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_dedup.py#L28) |
 | `MLFRAME_FE_DEDUP_MAX_CORR_ROWS` | `100000` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_dedup.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_dedup.py#L43) |
-| `MLFRAME_FE_DOMINANT_STOP` | `'1'` | [src/mlframe/feature_selection/filters/_fe_dominant_candidate.py](../src/mlframe/feature_selection/filters/_fe_dominant_candidate.py#L134) |
+| `MLFRAME_FE_DOMINANT_STOP` | `'1'` | [src/mlframe/feature_selection/filters/_fe_dominant_candidate.py](../src/mlframe/feature_selection/filters/_fe_dominant_candidate.py#L139) |
 | `MLFRAME_FE_DROP_NO_HARM` | `'1'` | [src/mlframe/feature_selection/filters/_fe_raw_redundancy_drop.py](../src/mlframe/feature_selection/filters/_fe_raw_redundancy_drop.py#L258) |
 | `MLFRAME_FE_EARLY_A_PART2_CONCURRENT` | `'0'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_cascade_early_a.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_cascade_early_a.py#L104) |
 | `MLFRAME_FE_EDGE_BINNING` | `''` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_mi_backends.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_mi_backends.py#L101) |
@@ -203,7 +203,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FE_FUSION_MAX_ROWS` | `250000` | [src/mlframe/feature_selection/filters/_fe_additive_fusion_gpu_resident.py](../src/mlframe/feature_selection/filters/_fe_additive_fusion_gpu_resident.py#L148) |
 | `MLFRAME_FE_FUSION_OOF_GATE` | `'1'` | [src/mlframe/feature_selection/filters/_fe_additive_fusion.py](../src/mlframe/feature_selection/filters/_fe_additive_fusion.py#L483) |
 | `MLFRAME_FE_GATE_AUTO_EDGE` | `'1'` | [src/mlframe/feature_selection/filters/_conditional_gate_fe.py](../src/mlframe/feature_selection/filters/_conditional_gate_fe.py#L763) |
-| `MLFRAME_FE_GATE_GRID_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_resident_candidate_mi_ktc.py](../src/mlframe/feature_selection/filters/_resident_candidate_mi_ktc.py#L213) |
+| `MLFRAME_FE_GATE_GRID_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_resident_candidate_mi_ktc.py](../src/mlframe/feature_selection/filters/_resident_candidate_mi_ktc.py#L215) |
 | `MLFRAME_FE_GATE_MAX_ROWS` | `250000` | [src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score.py](../src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score.py#L246) |
 | `MLFRAME_FE_GATE_RESIDENT_CANDS` | `'1'` | [src/mlframe/feature_selection/filters/_conditional_gate_resident.py](../src/mlframe/feature_selection/filters/_conditional_gate_resident.py#L27) |
 | `MLFRAME_FE_GPU_BINNING` | `''` | [src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_gpu_gates.py](../src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_gpu_gates.py#L38) |
@@ -438,13 +438,14 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_PAIR_LAZY_CODES` | `'1'` | [src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_chunk_codes.py](../src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_chunk_codes.py#L37) |
 | `MLFRAME_PAIR_NULL_MAX_ROWS` | `250000` | [src/mlframe/feature_selection/filters/_mrmr_fe_step/_pair_admission_batch.py](../src/mlframe/feature_selection/filters/_mrmr_fe_step/_pair_admission_batch.py#L211) |
 | `MLFRAME_PAIR_PERM_BIN` | `'1'` | [src/mlframe/feature_selection/filters/_pair_mi_perm_cuda.py](../src/mlframe/feature_selection/filters/_pair_mi_perm_cuda.py#L161) |
-| `MLFRAME_PAIR_PERM_COUNTERS16` | `'1'` | [src/mlframe/feature_selection/filters/_pair_mi_perm_cuda_bin.py](../src/mlframe/feature_selection/filters/_pair_mi_perm_cuda_bin.py#L571) |
-| `MLFRAME_PAIR_PERM_LUT` | `'1'` | [src/mlframe/feature_selection/filters/_pair_mi_perm_cuda_bin.py](../src/mlframe/feature_selection/filters/_pair_mi_perm_cuda_bin.py#L547) |
-| `MLFRAME_PAIR_PERM_WARP` | `'1'` | [src/mlframe/feature_selection/filters/_pair_mi_perm_cuda_bin.py](../src/mlframe/feature_selection/filters/_pair_mi_perm_cuda_bin.py#L533) |
+| `MLFRAME_PAIR_PERM_COUNTERS16` | `'1'` | [src/mlframe/feature_selection/filters/_pair_mi_perm_cuda_bin.py](../src/mlframe/feature_selection/filters/_pair_mi_perm_cuda_bin.py#L680) |
+| `MLFRAME_PAIR_PERM_LUT` | `'1'` | [src/mlframe/feature_selection/filters/_pair_mi_perm_cuda_bin.py](../src/mlframe/feature_selection/filters/_pair_mi_perm_cuda_bin.py#L704) |
+| `MLFRAME_PAIR_PERM_LUT16_SWIZZLE` | `'1'` | [src/mlframe/feature_selection/filters/_pair_mi_perm_cuda_bin.py](../src/mlframe/feature_selection/filters/_pair_mi_perm_cuda_bin.py#L742) |
+| `MLFRAME_PAIR_PERM_WARP` | `'1'` | [src/mlframe/feature_selection/filters/_pair_mi_perm_cuda_bin.py](../src/mlframe/feature_selection/filters/_pair_mi_perm_cuda_bin.py#L690) |
 | `MLFRAME_PANDAS_VIEW_CACHE_MAX_MB` | — | [src/mlframe/training/core/_phase_train_one_target_polars_fastpath.py](../src/mlframe/training/core/_phase_train_one_target_polars_fastpath.py#L55) |
 | `MLFRAME_PANDAS_VIEW_CACHE_SIZE` | `''` | [src/mlframe/training/core/_phase_train_one_target_polars_fastpath.py](../src/mlframe/training/core/_phase_train_one_target_polars_fastpath.py#L57) |
 | `MLFRAME_PANDAS_VIEW_CACHE_TYPE` | `''` | [src/mlframe/training/core/_phase_train_one_target_polars_fastpath.py](../src/mlframe/training/core/_phase_train_one_target_polars_fastpath.py#L56) |
-| `MLFRAME_PARITY_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_parity_gpu.py](../src/mlframe/feature_selection/filters/_parity_gpu.py#L135) |
+| `MLFRAME_PARITY_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_parity_gpu.py](../src/mlframe/feature_selection/filters/_parity_gpu.py#L138) |
 | `MLFRAME_PARITY_PREP_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_parity_prep_gpu.py](../src/mlframe/feature_selection/filters/_parity_prep_gpu.py#L409) |
 | `MLFRAME_PERMNULL_BITS` | `''` | [src/mlframe/feature_selection/filters/_permutation_null_bits.py](../src/mlframe/feature_selection/filters/_permutation_null_bits.py#L132) |
 | `MLFRAME_PERM_BLOCK_BUDGET_MB` | `192` | [src/mlframe/feature_selection/filters/_family_maxt_gate.py](../src/mlframe/feature_selection/filters/_family_maxt_gate.py#L226) |
@@ -484,7 +485,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_QUANTILE_BATCH_ALL_DEVICE` | `'1'` | [src/mlframe/feature_selection/filters/_orthogonal_shared.py](../src/mlframe/feature_selection/filters/_orthogonal_shared.py#L75) |
 | `MLFRAME_QUANTILE_CODES_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_quantile_codes_gpu.py](../src/mlframe/feature_selection/filters/_quantile_codes_gpu.py#L586) |
 | `MLFRAME_QUANTILE_EDGES_FUSED` | `True` | [src/mlframe/feature_selection/filters/_quantile_codes_gpu.py](../src/mlframe/feature_selection/filters/_quantile_codes_gpu.py#L371) |
-| `MLFRAME_QUANTILE_SELECT` | `'1'` | [src/mlframe/feature_selection/filters/discretization/_quantile_select_gpu.py](../src/mlframe/feature_selection/filters/discretization/_quantile_select_gpu.py#L169) |
+| `MLFRAME_QUANTILE_SELECT` | `'1'` | [src/mlframe/feature_selection/filters/discretization/_quantile_select_gpu.py](../src/mlframe/feature_selection/filters/discretization/_quantile_select_gpu.py#L337) |
 | `MLFRAME_RADIX_F32_V4` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_select_f32_compact.py](../src/mlframe/feature_selection/filters/_gpu_resident_select_f32_compact.py#L134) |
 | `MLFRAME_RADIX_F32_V5` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_select_f32_compact.py](../src/mlframe/feature_selection/filters/_gpu_resident_select_f32_compact.py#L267) |
 | `MLFRAME_RADIX_F32_V6` | `'0'` | [src/mlframe/feature_selection/filters/_gpu_resident_select_f32_wide.py](../src/mlframe/feature_selection/filters/_gpu_resident_select_f32_wide.py#L88) |
@@ -536,7 +537,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_STRICT_NULL_BATCHED` | `'1'` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_mi_null_max.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_mi_null_max.py#L173) |
 | `MLFRAME_SUITE_CACHE_DIR` | `''` | [src/mlframe/training/suite_artefact_cache.py](../src/mlframe/training/suite_artefact_cache.py#L72) |
 | `MLFRAME_SUITE_CACHE_MAX_BYTES` | `''` | [src/mlframe/training/suite_artefact_cache.py](../src/mlframe/training/suite_artefact_cache.py#L80) |
-| `MLFRAME_SU_QUANTISE_GPU` | `'0'` | [src/mlframe/feature_selection/filters/_cluster_hierarchy.py](../src/mlframe/feature_selection/filters/_cluster_hierarchy.py#L246) |
+| `MLFRAME_SU_QUANTISE_GPU` | `'0'` | [src/mlframe/feature_selection/filters/_cluster_hierarchy.py](../src/mlframe/feature_selection/filters/_cluster_hierarchy.py#L248) |
 | `MLFRAME_TC_SCORE_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_orthogonal_total_correlation_fe.py](../src/mlframe/feature_selection/filters/_orthogonal_total_correlation_fe.py#L302) |
 | `MLFRAME_TORCH_COMPILE_DEBUG` | `'0'` | [src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py](../src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py#L98) |
 | `MLFRAME_TORCH_COMPILE_PREDICT` | `'0'` | [src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py](../src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py#L142) |

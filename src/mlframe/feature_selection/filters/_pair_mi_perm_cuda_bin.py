@@ -405,7 +405,8 @@ void pair_mi_perm_bin_warp(const unsigned char* __restrict__ cols, const long lo
     }
     const int joint = (int)(nb_a * nb_b);
     const int nbb = (int)nb_b;
-    // c / nbb by one multiply-high: exact while c * nbb < 2^32 (c < 2^14 cells, nbb < 2^8)
+    // c / nbb by one multiply-high: exact while c * nbb < 2^32 (c < 2^14 cells, nbb < 2^8). The reciprocal of nbb = 1 is 2^32 and wraps to 0, so a
+    // one-bin b (its code is always 0, as is the swizzle) takes s = 0 below: before, s was c & SMASK and the q counts of such a pair were read from other outcomes
     const unsigned inv_nbb = 0xffffffffu / (unsigned)nbb + 1u;
     const unsigned char* ca = cols + a * stride;
     const unsigned char* cb = cols + b * stride;
@@ -446,7 +447,7 @@ void pair_mi_perm_bin_warp(const unsigned char* __restrict__ cols, const long lo
         for (int c0 = warp * CPW; c0 < joint; c0 += n_warps * CPW) {
             const int c = c0 + grp;
             const bool live = c < joint;
-            const int s = live ? ((c - (int)__umulhi((unsigned)c, inv_nbb) * nbb) & SMASK) : 0;
+            const int s = (live && nbb > 1) ? ((c - (int)__umulhi((unsigned)c, inv_nbb) * nbb) & SMASK) : 0;
             int v[VPL];
 #pragma unroll
             for (int j = 0; j < VPL; ++j) {
@@ -519,13 +520,181 @@ void pair_mi_perm_bin_warp(const unsigned char* __restrict__ cols, const long lo
 }
 """)
 
+
+# Version 5 (``_SRC_LUT16S``): version 3 (two 16-bit counters a word) with a bank swizzle. Version 3 put the row of outcome ``o`` of cell ``jc`` in word ``jc * words + o / 2``:
+# with ``words >= 32`` the bank is the outcome alone, so a target of few ones put most of a warp's atomics in one bank. Here the word of an outcome is ``o / 2`` XOR the low
+# bits of the cell index, so the banks spread over the cells, and the superset sums and the MI loop read a cell through the same XOR (no division: version 4's swizzle by the
+# b code needs ``c mod nb_b`` per cell, which cost 5 percent here). 100000 rows, 3000 pairs, K = 25, GTX 1050 Ti, min of 5, version 4 / 3 / 5 in ms:
+#   half ones    4 bins 56.2 / 56.4 / 55.7, 8 bins 64.7 / 56.0 / 58.9, 18 bins 67.3 / 64.8 / 65.4, 32 bins 99.8 / 85.9 / 83.7, 48 bins 139.1 / 104.7 / 106.4;
+#   10 % ones    66.3 / 94.0 / 57.4, 66.6 / 97.1 / 58.3, 69.8 / 99.2 / 66.0, 112.3 / 107.7 / 92.6, 156.3 / 116.9 / 117.1;
+#   2 % ones     70.6 / 122.9 / 56.5, 68.4 / 128.3 / 57.5, 69.0 / 119.7 / 66.5, 116.2 / 120.0 / 97.1, 163.8 / 123.5 / 123.5.
+# Version 5 is 1.01 to 1.33 times version 4 in every case (more permutations a pass from 32 bins, fewer conflicts below) and as fast as version 3 with half ones. The counts are
+# version 3's. Rejected: the b-code swizzle of version 4 (equal on imbalanced targets, 3 to 7 percent slower than version 3 with half ones); two blocks an SM
+# (``__launch_bounds__(1024, 2)``: 32 registers, an 8-byte spill, the SM's shared memory split between two tables) 0.87 to 1.03 times this form.
+_SRC_LUT16S = _SRC_LUT16
+for _old, _new, _times in (
+    ("const int words = outcomes >> 1;", "const int words = outcomes >> 1;\n        const int wmask = words - 1;", 1),
+    (
+        (
+            "const int jc = (int)((wa[w] >> (8 * u)) & 0xffu) * nbb + (int)((wb[w] >> (8 * u)) & 0xffu);\n"
+            "                    { const int o = (int)((wy[w] >> (8 * u)) & 0xffu); atomicAdd(&hist[(jc << (kb - 1)) + (o >> 1)], (o & 1) ? 0x10000u : 1u); }"
+        ),
+        (
+            "const int jc = (int)((wa[w] >> (8 * u)) & 0xffu) * nbb + (int)((wb[w] >> (8 * u)) & 0xffu);\n"
+            "                    { const int o = (int)((wy[w] >> (8 * u)) & 0xffu); atomicAdd(&hist[(jc << (kb - 1)) + ((o >> 1) ^ (jc & wmask))], (o & 1) ? 0x10000u : 1u); }"
+        ),
+        1,
+    ),
+    (
+        (
+            "const int jc = (int)((ra >> (8 * u)) & 0xffu) * nbb + (int)((rb >> (8 * u)) & 0xffu);\n"
+            "                { const int o = (int)((yw >> (8 * u)) & 0xffu); atomicAdd(&hist[(jc << (kb - 1)) + (o >> 1)], (o & 1) ? 0x10000u : 1u); }"
+        ),
+        (
+            "const int jc = (int)((ra >> (8 * u)) & 0xffu) * nbb + (int)((rb >> (8 * u)) & 0xffu);\n"
+            "                { const int o = (int)((yw >> (8 * u)) & 0xffu); atomicAdd(&hist[(jc << (kb - 1)) + ((o >> 1) ^ (jc & wmask))], (o & 1) ? 0x10000u : 1u); }"
+        ),
+        1,
+    ),
+    (
+        (
+            "const int jc = (int)ca[i] * nbb + (int)cb[i];\n"
+            "            { const int o = (int)yp[i]; atomicAdd(&hist[(jc << (kb - 1)) + (o >> 1)], (o & 1) ? 0x10000u : 1u); }"
+        ),
+        (
+            "const int jc = (int)ca[i] * nbb + (int)cb[i];\n"
+            "            { const int o = (int)yp[i]; atomicAdd(&hist[(jc << (kb - 1)) + ((o >> 1) ^ (jc & wmask))], (o & 1) ? 0x10000u : 1u); }"
+        ),
+        1,
+    ),
+    (
+        "hist[c * words + o] += hist[c * words + (o | (1 << qq))];",
+        "const int sw = c & wmask;\n                hist[c * words + (o ^ sw)] += hist[c * words + ((o | (1 << qq)) ^ sw)];",
+        1,
+    ),
+    (
+        "const int fxc = (int)(hist[ci * words] & 0xffffu);",
+        "const int sw = ci & wmask;\n                const int fxc = (int)(hist[ci * words + sw] & 0xffffu);",
+        1,
+    ),
+    (
+        "const int h1 = (q == 0) ? (int)(hist[ci * words] >> 16) : (int)(hist[ci * words + (1 << (q - 1))] & 0xffffu);",
+        "const int h1 = (q == 0) ? (int)(hist[ci * words + sw] >> 16) : (int)(hist[ci * words + ((1 << (q - 1)) ^ sw)] & 0xffffu);",
+        1,
+    ),
+):
+    assert _SRC_LUT16S.count(_old) == _times, _old
+    _SRC_LUT16S = _SRC_LUT16S.replace(_old, _new)
+del _old, _new, _times
+
 #: Rows below which the 16-bit counters cannot overflow (a cell count is at most the row count).
 COUNTERS16_MAX_ROWS = 65_535
+
+# The largest bin count of each column of the padded column-major code bytes: a cell of a pair holds at most min(largest bin of a, largest bin of b) rows, so a pair
+# whose bound is at most COUNTERS16_MAX_ROWS takes the 16-bit form above that many rows too (exact: no half-word can carry). One block a column, one private
+# 256-bin histogram per warp, 16 rows a load; the padding bytes are zeros and are taken off bin 0 afterwards. A column of few bins puts a thread's own 16 bytes
+# on the same shared word one after another (nvprof at 2 bins: 16.5 GB/s, 89 percent of the stalls execution dependency and "other", issue slots 5 percent),
+# so the codes below R are counted in registers with an exact zero-byte count of ``word ^ (v * 0x01010101)`` and only the others take an atomic; R is picked per
+# column from its bin count (block-uniform). 1000 columns x 100000 rows, GTX 1050 Ti, min of 7: R = 0 / 2 / 4 / 8 / 16 at 2 bins 5.68 / 1.13 / 1.14 / 1.30 / 1.83 ms,
+# at 8 bins 2.40 / 2.28 / 2.17 / 1.42 / 1.81 ms, at 32 bins 1.33 / 1.45 / 1.57 / 1.90 / 2.46 ms; 9 to 11 bins 2.07 to 2.21 ms with atomics, 1.86 with R = 16,
+# 1.58 to 1.61 with R = 11; from 12 bins atomics win (1.89 / 1.78 ms at 12 / 14 bins, 1.84 / 1.86 with R = 16). The tiers keep 2 to 32 bins within 1.15 to 1.91 ms.
+# Rejected: 2 to 16 histogram copies a warp and 64 to 512 threads (1.40 to 3.54 ms at 32 bins against 1.26, no gain at 2 bins).
+_SRC_MAX_COUNT = r"""
+template <int R>
+__device__ __forceinline__ void count_column(const uint4* __restrict__ c16, const long long n16, const int tid, const int nt, unsigned int* hw) {
+    unsigned int reg[R > 0 ? R : 1];
+#pragma unroll
+    for (int v = 0; v < (R > 0 ? R : 1); ++v) reg[v] = 0u;
+    for (long long g = tid; g < n16; g += nt) {
+        const uint4 q = c16[g];
+        const unsigned int w[4] = {q.x, q.y, q.z, q.w};
+#pragma unroll
+        for (int k = 0; k < 4; ++k) {
+#pragma unroll
+            for (int v = 0; v < R; ++v) {
+                const unsigned int x = w[k] ^ (0x01010101u * (unsigned int)v);
+                reg[v] += __popc(~(((x & 0x7f7f7f7fu) + 0x7f7f7f7fu) | x | 0x7f7f7f7fu));
+            }
+#pragma unroll
+            for (int u = 0; u < 4; ++u) { const int c = (int)((w[k] >> (8 * u)) & 0xffu); if (c >= R) atomicAdd(&hw[c], 1u); }
+        }
+    }
+#pragma unroll
+    for (int v = 0; v < R; ++v) if (reg[v]) atomicAdd(&hw[v], reg[v]);
+}
+
+extern "C" __global__
+void column_max_count(const unsigned char* __restrict__ cols, const int* __restrict__ nbins, const long long n, const long long stride, int* __restrict__ out) {
+    extern __shared__ unsigned int h[];
+    const int tid = threadIdx.x, nt = blockDim.x, warp = tid >> 5, n_warps = nt >> 5;
+    for (int i = tid; i < 256 * n_warps; i += nt) h[i] = 0u;
+    __syncthreads();
+    unsigned int* hw = h + 256 * warp;
+    const uint4* c16 = (const uint4*)(cols + (long long)blockIdx.x * stride);
+    const long long n16 = stride >> 4;
+    const int nb = nbins[blockIdx.x];
+    if (nb <= 2) count_column<2>(c16, n16, tid, nt, hw);
+    else if (nb <= 8) count_column<8>(c16, n16, tid, nt, hw);
+    else if (nb <= 11) count_column<11>(c16, n16, tid, nt, hw);
+    else count_column<0>(c16, n16, tid, nt, hw);
+    __syncthreads();
+    __shared__ unsigned int best[32];
+    unsigned int m = 0u;
+    for (int bin = tid; bin < 256; bin += nt) {
+        unsigned int s = 0u;
+        for (int q = 0; q < n_warps; ++q) s += h[256 * q + bin];
+        if (bin == 0) s -= (unsigned int)(stride - n);
+        m = s > m ? s : m;
+    }
+    for (int off = 16; off > 0; off >>= 1) { const unsigned int o = __shfl_down_sync(0xffffffffu, m, off); m = o > m ? o : m; }
+    if ((tid & 31) == 0) best[warp] = m;
+    __syncthreads();
+    if (tid == 0) {
+        unsigned int r = 0u;
+        for (int q = 0; q < n_warps; ++q) r = best[q] > r ? best[q] : r;
+        out[blockIdx.x] = (int)r;
+    }
+}
+"""
+_MAX_COUNT_THREADS = 256
 _KERNEL: Any = None
 _KERNEL_LUT: Any = None
 _KERNEL_LUT16: Any = None
+_KERNEL_LUT16S: Any = None
 _KERNELS_WARP: dict = {}
+_KERNEL_MAX_COUNT: Any = None
 _KERNEL_LOCK = threading.Lock()
+
+
+def column_max_counts(cp: Any, d_cols: Any, n: int, d_nb: Any) -> np.ndarray:
+    """``(n_columns,)`` int64: the largest bin count over the first ``n`` rows of each row of the ``(n_columns, stride)`` uint8 device matrix ``d_cols`` (zero-padded past ``n``).
+
+    ``d_nb`` is the int32 bin count of each column on the device: it only picks how the low codes are counted, so a code at or past it is still counted exactly.
+    """
+    global _KERNEL_MAX_COUNT
+    with _KERNEL_LOCK:
+        if _KERNEL_MAX_COUNT is None:
+            _KERNEL_MAX_COUNT = cp.RawModule(code=_SRC_MAX_COUNT).get_function("column_max_count")
+        kern = _KERNEL_MAX_COUNT
+    k, stride = int(d_cols.shape[0]), int(d_cols.shape[1])
+    out = cp.empty(k, dtype=cp.int32)
+    if k:
+        kern((k,), (_MAX_COUNT_THREADS,), (d_cols, d_nb, np.int64(n), np.int64(stride), out), shared_mem=256 * 4 * (_MAX_COUNT_THREADS // 32))
+    return cp.asnumpy(out).astype(np.int64)
+
+
+def counters16_pairs(cp: Any, d_cols: Any, d_nb: Any, n: int, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """``(n_pairs,)`` bool: the pairs ``(a, b)`` (rows of ``d_cols``) whose cells cannot pass ``COUNTERS16_MAX_ROWS`` rows, so the 16-bit form counts them exactly.
+
+    Every pair below the row limit; above it the pairs whose smaller operand's largest bin holds at most that many rows (a quantile code of 2 bins or more at 100000 rows);
+    none when the table form or the 16-bit form is switched off.
+    """
+    if not (lut_enabled() and os.environ.get("MLFRAME_PAIR_PERM_COUNTERS16", "1").strip() != "0"):
+        return np.zeros(a.shape[0], dtype=bool)
+    if counters16_enabled(n):
+        return np.ones(a.shape[0], dtype=bool)
+    top = column_max_counts(cp, d_cols, n, d_nb)
+    return np.minimum(top[a], top[b]) <= COUNTERS16_MAX_ROWS
 
 
 def warp_enabled() -> bool:
@@ -578,6 +747,20 @@ def _kernel_lut16(cp: Any) -> Any:
         if _KERNEL_LUT16 is None:
             _KERNEL_LUT16 = cp.RawModule(code=_SRC_LUT16).get_function("pair_mi_perm_bin")
         return _KERNEL_LUT16
+
+
+def lut16_swizzle_enabled() -> bool:
+    """Version 5 (the swizzled 16-bit form) for the 16-bit pairs, on unless ``MLFRAME_PAIR_PERM_LUT16_SWIZZLE=0`` (version 3 then runs)."""
+    return os.environ.get("MLFRAME_PAIR_PERM_LUT16_SWIZZLE", "1").strip() != "0"
+
+
+def _kernel_lut16s(cp: Any) -> Any:
+    """The compiled version-5 kernel, built once per process."""
+    global _KERNEL_LUT16S
+    with _KERNEL_LOCK:
+        if _KERNEL_LUT16S is None:
+            _KERNEL_LUT16S = cp.RawModule(code=_SRC_LUT16S).get_function("pair_mi_perm_bin")
+        return _KERNEL_LUT16S
 
 
 def perms_per_pass16(joint: "np.ndarray | int", k: int) -> "np.ndarray | int":
@@ -673,31 +856,37 @@ def launch_pairs_binary(
     nb64 = np.asarray(nb, dtype=np.int64)
     joint = nb64[a] * nb64[b]
     valid = (nb64[a] > 0) & (nb64[b] > 0) & (nb64[b] <= cap // 2) & (nb64[a] <= cap // np.maximum(nb64[b] * 2, 1))
-    use16 = lut_enabled() and counters16_enabled(n)
-    kb_of = np.where(valid, balanced_perms_per_pass((perms_per_pass16 if use16 else perms_per_pass)(np.where(valid, joint, 1), k_total), k_total), 1)
-    if int(kb_of.min(initial=1)) < 1:
-        raise ValueError("a pair joint table does not fit the shared memory of the outcome-code kernel")
     used = np.arange(factors_data.shape[1]) if columns is None else np.ascontiguousarray(columns, dtype=np.int64)
     padded = gather_columns_cm(factors_data, used, pad_to=ROW_ALIGN)
     # the bytes the conditional max-T gate pads: one device copy for both, built from the resident row-major code matrix when another stage kept it there (no second crossing of the bus)
     d_cols = resident_if_room(padded, "padded_code_bytes", derive=lambda: _padded_columns_on_device(cp, factors_data, used, int(padded.shape[1])))
     d_nb = cp.asarray(nb64.astype(np.int32))
+    narrow = counters16_pairs(cp, d_cols, d_nb, n, a, b)  # the pairs the 16-bit form counts exactly; the others keep 4-byte counters
+    joint_ok = np.where(valid, joint, 1)
+    kb_of = np.where(valid, balanced_perms_per_pass(np.where(narrow, perms_per_pass16(joint_ok, k_total), perms_per_pass(joint_ok, k_total)), k_total), 1)
+    if int(kb_of.min(initial=1)) < 1:
+        raise ValueError("a pair joint table does not fit the shared memory of the outcome-code kernel")
     d_fy = cp.asarray(np.ascontiguousarray(freqs_y, dtype=np.float64))  # Intentional float64: frequency vector of the MI formula (kernel contract double*)
     use_lut = lut_enabled()
-    use_warp = use_lut and not use16 and warp_enabled()
-    kernel = _kernel_lut16(cp) if use16 else (_kernel_lut(cp) if use_lut else _kernel(cp))
+    use_warp = use_lut and warp_enabled()
     if use_lut:
         d_fy = cp.asarray(_xlogx_host(n))  # the kernel reads the table of c ln c where the logarithm kernel reads the class frequencies
     out = np.zeros((k_total, n_pairs), dtype=np.float64)  # Intentional float64: MI matrix returned to the host (kernel contract double*)
     best = None  # the running (K,) device maximum of ``maxima_only``
-    for kb in np.unique(kb_of).tolist():
-        pick = np.flatnonzero(kb_of == kb)
+    group_of = kb_of * 2 + narrow  # one launch per (permutations a pass, counter width)
+    for key in np.unique(group_of).tolist():
+        kb, use16 = key >> 1, bool(key & 1)
+        pick = np.flatnonzero(group_of == key)
         shared = (int(joint[pick][valid[pick]].max(initial=1)) << int(kb)) * (2 if use16 else 4)
         d_planes = cp.asarray(pack_planes(y_perms, int(kb), stride))
         d_a, d_b = cp.asarray(np.ascontiguousarray(a[pick], dtype=np.int64)), cp.asarray(np.ascontiguousarray(b[pick], dtype=np.int64))
         d_out = cp.empty((k_total, pick.shape[0]), dtype=cp.float64)  # Intentional float64: MI output buffer (kernel contract double*)
-        if use_warp:
+        if use16:
+            kernel = _kernel_lut16s(cp) if lut16_swizzle_enabled() else _kernel_lut16(cp)
+        elif use_warp:
             kernel = _kernel_warp(cp, int(kb))
+        else:
+            kernel = _kernel_lut(cp) if use_lut else _kernel(cp)
         threads = block_size_for(kernel, dyn_smem=shared, work_items=max(1, n // ROW_ALIGN), max_width=1024)
         kernel(
             (int(pick.shape[0]),),

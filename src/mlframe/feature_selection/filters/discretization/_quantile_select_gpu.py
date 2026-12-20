@@ -274,10 +274,10 @@ extern "C" __global__ void __launch_bounds__(NT) quantile_select_v2(const float*
         pref[t] = (unsigned int)lo;
         resid[t] = rk - hist1[lo];
     }
-    const int SB[3] = {21, 14, 7};  // 11 + 7 + 7 + 7 key bits: 128-bin slot histograms, SHN / 128 of them a pass
-    const int WB[3] = {7, 7, 7};
+    // 11 + 7 + 7 + 7 key bits: 128-bin slot histograms, SHN / 128 of them a pass. The shifts are arithmetic in L: the arrays {21, 14, 7} and {7, 7, 7} they replace
+    // sat on the stack and spilled 16 bytes on sm_120 at SHN 4096
     for (int L = 0; L < 3; ++L) {
-        const int sb = SB[L], w = WB[L], sd = sb - w, nbin = 1 << w;
+        const int sb = 21 - 7 * L, w = 7, sd = sb - w, nbin = 1 << w;
         __syncthreads();
         if (tid == 0) {
             int u = 0;
