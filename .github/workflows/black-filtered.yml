@@ -32,7 +32,7 @@ jobs:
   black:
     permissions:
       contents: read
-    uses: fingoldo/py-ci-shared/.github/workflows/black-filtered.yml@cbdced1afe76a38bd62102587b139978565609ab  # v1.23.25  # pragma: allowlist secret
+    uses: fingoldo/py-ci-shared/.github/workflows/black-filtered.yml@8939f86b175a847d9d0fbb845171373b7fb7dbcb  # v1.23.26  # pragma: allowlist secret
     with:
-      py-ci-shared-ref: cbdced1afe76a38bd62102587b139978565609ab  # v1.23.25  # pragma: allowlist secret
+      py-ci-shared-ref: 8939f86b175a847d9d0fbb845171373b7fb7dbcb  # v1.23.26  # pragma: allowlist secret
       check-path: src/mlframe

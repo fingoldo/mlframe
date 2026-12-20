@@ -44,11 +44,11 @@ def _python_floor() -> tuple[int, int]:
     return int(match.group(1)), int(match.group(2))
 
 
-@functools.cache
-def _load_modules() -> tuple[tuple[tuple[str, ast.Module], ...], tuple[str, ...]]:
-    """Parse every Python file under the scanned roots once for the whole module: ((repo-relative path, tree), ...) and the parse failures."""
-    modules: list[tuple[str, ast.Module]] = []
-    broken: list[str] = []
+def _walk_modules(broken: list[str]):
+    """Yield (repo-relative path, tree) for every Python file under the scanned roots, one tree at a time; parse failures go to ``broken``.
+
+    Nothing is collected here: a module-level list of every tree held the whole repo's ASTs for the rest of the session on top of the governed cache.
+    """
     for root in SCANNED_ROOTS:
         base = REPO_ROOT / root
         if not base.exists():
@@ -56,8 +56,7 @@ def _load_modules() -> tuple[tuple[tuple[str, ast.Module], ...], tuple[str, ...]
         for path in sorted(base.rglob("*.py")):
             rel = path.relative_to(REPO_ROOT).as_posix()
             try:
-                # The process-wide cache first: the other meta tests that walk these trees parse each file once per worker, and this one re-parsed
-                # all of them. A file the cache cannot parse is parsed again here, so a syntax error still names its line.
+                # The governed process-wide cache first; a file it cannot parse is parsed again here, so a syntax error still names its line.
                 tree = parsed_ast(path) or ast.parse(path.read_text(encoding="utf-8"))
             except SyntaxError as exc:
                 broken.append(f"{rel}:{exc.lineno}: {exc.msg}")
@@ -68,13 +67,21 @@ def _load_modules() -> tuple[tuple[tuple[str, ast.Module], ...], tuple[str, ...]
                 # Gone between the glob and the read: test_progress_xdist_plugin_conflict writes and deletes a probe file in this directory, and under -n 4 this walk met it
                 # half-way. A file that no longer exists has no import to check.
                 continue
-            modules.append((rel, tree))
-    return tuple(modules), tuple(broken)
+            yield rel, tree
+
+
+@functools.cache
+def _broken_modules() -> tuple[str, ...]:
+    """The modules that do not parse, as ``path:line: message``; computed once, keeping no tree."""
+    broken: list[str] = []
+    for _ in _walk_modules(broken):
+        pass
+    return tuple(broken)
 
 
 def _iter_modules():
     """Every Python file under the scanned roots, as (repo-relative path, parsed tree)."""
-    yield from _load_modules()[0]
+    yield from _walk_modules([])
 
 
 def _guarded_import_lines(tree: ast.Module) -> set[int]:
@@ -113,7 +120,7 @@ def test_every_module_in_the_tree_parses():
     The slugify meta test AST-walks the tree and fails on anything it cannot read, so an unparseable module
     takes an unrelated test down with it rather than reporting itself.
     """
-    broken = list(_load_modules()[1])
+    broken = list(_broken_modules())
     assert not broken, "modules that do not parse:\n  " + "\n  ".join(broken)
 
 
