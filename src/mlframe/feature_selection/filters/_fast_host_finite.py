@@ -85,7 +85,7 @@ _ROWBLOCK_FLAG_BYTES = 1 << 24
 def _rowblock_count(n: int, k: int) -> int:
     """Row blocks of the row-block scans: four a thread, at most one a row and at most :data:`_ROWBLOCK_FLAG_BYTES` of flags. Python, not compiled: a kernel that reads the thread count
     cannot be cached by numba, and every process compiled the scans again."""
-    return max(1, min(n, numba.get_num_threads() * 4, _ROWBLOCK_FLAG_BYTES // max(k, 1)))
+    return int(max(1, min(n, numba.get_num_threads() * 4, _ROWBLOCK_FLAG_BYTES // max(k, 1))))
 
 
 @njit(parallel=True, nogil=True, cache=True)

@@ -60,7 +60,7 @@ def _rotl16(u):
 
 def _partial_blocks(n: int, k: int) -> int:
     """Row blocks of a matrix scan: four a thread, at most one a row and at most :data:`_PARTIAL_BYTES` of partial state (26 bytes a column a block)."""
-    return max(1, min(n, numba.get_num_threads() * 4, _PARTIAL_BYTES // max(26 * k, 1)))
+    return int(max(1, min(n, numba.get_num_threads() * 4, _PARTIAL_BYTES // max(26 * k, 1))))
 
 
 @njit(parallel=True, nogil=True, cache=True)
@@ -415,7 +415,7 @@ def matrix_scan(M: np.ndarray) -> Optional[ColumnScan]:
     same frame matrix, and the first of them to run pays the one pass."""
     from ._fit_finite_memo import cached_matrix_scan, record_matrix_scan
 
-    got = cached_matrix_scan(M)
+    got: "ColumnScan | None" = cached_matrix_scan(M)
     if got is not None:
         return got
     got = scan_matrix(M)
@@ -445,7 +445,7 @@ def matrix_scan_digests(views: list, matrix: Optional[np.ndarray] = None) -> "tu
     groups: dict = {}
     singles: list = []
     whole = matrix is not None and matrix.ndim == 2 and matrix.shape[1] == len(views) and matrix.dtype in _SCAN_DTYPES
-    if whole and (matrix.flags.c_contiguous or matrix.flags.f_contiguous):
+    if whole and matrix is not None and (matrix.flags.c_contiguous or matrix.flags.f_contiguous):
         groups[0] = (matrix, [(i, i) for i in range(len(views))])
         views = []  # every column is in the one group
     for i, (_name, vals, categories) in enumerate(views):

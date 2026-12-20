@@ -42,7 +42,7 @@ def _nearest(gap: np.ndarray, seq: np.ndarray, k: int) -> np.ndarray:
     """Positions of the ``k`` smallest ``gap`` values, the smaller ``seq`` first among equal gaps."""
     if len(gap) <= k:
         return np.arange(len(gap))
-    return np.lexsort((seq, gap))[:k]
+    return np.asarray(np.lexsort((seq, gap))[:k])
 
 
 class PairRejectionSink:

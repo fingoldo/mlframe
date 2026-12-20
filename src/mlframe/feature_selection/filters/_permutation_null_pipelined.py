@@ -89,7 +89,7 @@ def pipelined_order1_floor_maxes(
         d_y = _narrow_codes(y_perms_dev if y_perms_dev is not None else cp.asarray(_narrow_codes(y_perms, int(nbins_y))), int(nbins_y))
         best = None
         for b0 in range(0, ncand, block):
-            cols = keep[b0 : b0 + block]
+            cols = np.asarray(keep[b0 : b0 + block], dtype=np.int64)
             # host work of this block overlaps the device's previous block: the launches below return before their kernels finish
             scaled, joint_card, _h_x, mm_bias = _order1_candidate_stats_flat(
                 factors_data, factors_nbins, cols, y_idx, nbins_y, inv_n, n, ky_eff, cardinality_bias_correction, codes_dtype

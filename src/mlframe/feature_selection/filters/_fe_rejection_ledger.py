@@ -348,7 +348,7 @@ def copy_ledger_records(records: list, memo: "dict | None" = None) -> list:
     import copy
 
     memo = {} if memo is None else memo
-    out = []
+    out: list = []
     append, new_record, last_cols, cols_copy = out.append, tuple.__new__, None, None
     for r in records:
         if type(r) is PairRejection and _scalar_pair_record(r):

@@ -77,7 +77,7 @@ def _column_mis(X: Any, names: "list[str]", codes: np.ndarray, rows: "np.ndarray
     for start in range(0, len(names), width):
         block = names[start : start + width]
         # the sample rows of the block gathered from the frame's numpy blocks, one parallel pass a block and no lookup per column (``None``: a name outside them, such as a lazy one)
-        mat = None if buf is None else frame_rows_at(X, block, rows, np.float32, out=buf[: len(rows) * len(block)].reshape(len(rows), len(block)))
+        mat = None if (buf is None or rows is None) else frame_rows_at(X, block, rows, np.float32, out=buf[: len(rows) * len(block)].reshape(len(rows), len(block)))
         if mat is None:
             cols = fe_extract_columns(X, block)  # views of the frame's columns
             if rows is not None and not any(_is_lazy_engineered(cols[c]) for c in block):

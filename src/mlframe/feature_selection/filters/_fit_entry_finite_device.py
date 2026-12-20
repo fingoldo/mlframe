@@ -56,8 +56,12 @@ def _block_owner(M: np.ndarray) -> np.ndarray:
     """The matrix the fit memo keys the block view ``M`` of ``fe_numpy_blocks`` by: the array ``M`` views when it has ``M``'s memory and layout (the user's 2-D array of a frame built
     from one, which the device inf check records its flags under), else ``M`` (the scan memo finds any view of the same memory)."""
     base = M.base
-    same = isinstance(base, np.ndarray) and base.shape == M.shape and base.strides == M.strides
-    if same and base.__array_interface__["data"][0] == M.__array_interface__["data"][0]:
+    if (
+        isinstance(base, np.ndarray)
+        and base.shape == M.shape
+        and base.strides == M.strides
+        and base.__array_interface__["data"][0] == M.__array_interface__["data"][0]
+    ):
         return base
     return M
 

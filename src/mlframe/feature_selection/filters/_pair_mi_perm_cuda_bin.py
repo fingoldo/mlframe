@@ -681,7 +681,7 @@ def column_max_counts(cp: Any, d_cols: Any, n: int, d_nb: Any) -> np.ndarray:
     out = cp.empty(k, dtype=cp.int32)
     if k:
         kern((k,), (_MAX_COUNT_THREADS,), (d_cols, d_nb, np.int64(n), np.int64(stride), out), shared_mem=256 * 4 * (_MAX_COUNT_THREADS // 32))  # launch-ok: one thread per code value (256) merges the per-warp histograms in one pass
-    return cp.asnumpy(out).astype(np.int64)
+    return np.asarray(cp.asnumpy(out), dtype=np.int64)
 
 
 def counters16_pairs(cp: Any, d_cols: Any, d_nb: Any, n: int, a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -695,7 +695,7 @@ def counters16_pairs(cp: Any, d_cols: Any, d_nb: Any, n: int, a: np.ndarray, b: 
     if counters16_enabled(n):
         return np.ones(a.shape[0], dtype=bool)
     top = column_max_counts(cp, d_cols, n, d_nb)
-    return np.minimum(top[a], top[b]) <= COUNTERS16_MAX_ROWS
+    return np.asarray(np.minimum(top[a], top[b]) <= COUNTERS16_MAX_ROWS)
 
 
 def warp_enabled() -> bool:

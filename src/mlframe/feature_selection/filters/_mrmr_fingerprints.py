@@ -208,7 +208,7 @@ def _mrmr_compute_x_fingerprint(X) -> str:
         except Exception as e:
             logger.warning("_mrmr_compute_x_fingerprint: cell sampling failed (%s); this frame will not hit the fit cache.", e)
             h.update(uuid4().hex.encode())  # never matching: an empty sample keyed the frame on its shape alone
-        return h.hexdigest()
+        return str(h.hexdigest())
     except Exception as e:
         # A never-matching token, NOT an id()-derived key. CPython reuses object addresses after collection, so a suite that builds a frame, fits, drops the reference and
         # builds a different frame very commonly gets `id(X2) == id(X1)` -- and `_mrmr_class` treats a stored True as licence to skip the entire fit. The fallback is
@@ -277,6 +277,7 @@ def _hash_cell_sample(h: Any, name: str, sample: Any) -> None:
     """Feed one column's name and cell sample to the hash ``h``: each part length-prefixed, so no two different (name, sample) sequences give the same stream; a sample
     that is not bytes (the per-element path of an object column, or a never-matching token) goes in as its ``repr``."""
     key = repr(name).encode()
+    data: Any
     if isinstance(sample, np.ndarray) and sample.dtype != object:  # a block sample: its contiguous buffer is the bytes ``_column_cell_sample`` returns
         data, size, tag = np.ascontiguousarray(sample), int(sample.nbytes), b"B"
     else:

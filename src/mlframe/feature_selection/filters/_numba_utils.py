@@ -662,7 +662,7 @@ def evaluate_gain_fleuret_i32(
     sink_threshold: float, entropy_cache: dict | None, cached_cond_MIs: dict | None, cached_jmim_MIs: dict | None, jmim_hit_counter: np.ndarray | None,
     can_use_x_cache: bool, can_use_y_cache: bool, confidence_mode: bool, max_confirmation_cand_nbins: int, use_su: bool, use_jmim: bool,
     jmim_discount_only: bool, use_mm: bool,
-) -> tuple:
+) -> Any:
     """:func:`evaluate_gain` with int32 codes and the two algorithm names reduced to whether either is ``"fleuret"``; same returns."""
     algo = "fleuret"
     if not fleuret_redundancy:

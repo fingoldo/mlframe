@@ -23,7 +23,7 @@ def rows_ahead_wanted(binning: Any, cache_dir: Any, dt: Any, y: Any) -> bool:
     if binning is None or binning.is_fixed or cache_dir is not None or np.dtype(dt) != np.float32:
         return False
     if binning.edge_method == "partition":
-        return binning.scheme == "quantile"  # the device builds the quantile partition only
+        return bool(binning.scheme == "quantile")  # the device builds the quantile partition only
     return binning.edge_method == "mdlp" and y is not None  # the device MDLP search (not the validated variant)
 
 

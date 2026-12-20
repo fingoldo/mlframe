@@ -96,7 +96,8 @@ def _column_memo(X: Any) -> "dict | None":
     if entry[0] is not cols or entry[1] is not blocks:
         entry = (cols, blocks, {})
         object.__setattr__(X, _COLUMN_MEMO_ATTR, entry)
-    return entry[2]
+    memo: "dict | None" = entry[2]
+    return memo
 
 
 def _pandas_column_array(X: Any, c: Any) -> Any:

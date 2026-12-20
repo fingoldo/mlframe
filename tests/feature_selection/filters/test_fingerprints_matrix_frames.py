@@ -5,12 +5,11 @@ The strided signature gathers the sampled rows of the matrix columns together an
 
 from __future__ import annotations
 
-import hashlib
-
 import numpy as np
 import pandas as pd
 
 from mlframe.feature_selection.filters import _mrmr_fingerprints as fp
+from mlframe.feature_selection.filters._content_hasher import new_content_hasher
 
 
 def _frame(seed=0, n=3000, p=40):
@@ -23,10 +22,10 @@ def _frame(seed=0, n=3000, p=40):
 
 
 def _reference_signature(df):
-    """The signature digest as the column-by-column loop computed it."""
+    """The signature digest as the column-by-column loop computes it, with the signature's own content hasher."""
     n = df.shape[0]
     rows = np.asarray([int(i * (n - 1) / 1023) for i in range(1024)], dtype=np.int64)
-    h = hashlib.blake2b(digest_size=16)
+    h = new_content_hasher()
     for name in df.columns:
         vals = fp._column_values(df, name, rows)
         h.update(repr(vals.tolist()).encode("utf-8") if vals.dtype == object else np.ascontiguousarray(vals).view(np.uint8).data)

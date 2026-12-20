@@ -48,13 +48,13 @@ def cached_column_flags(base: Any, idx: Optional[np.ndarray] = None) -> Optional
     if hit is not None and hit[0] is base:
         _base, flags, known = hit
         if idx is None and bool(known.all()):
-            return flags
+            return np.asarray(flags)
         if idx is not None and bool(known[idx].all()):
-            return flags[idx]
+            return np.asarray(flags[idx])
     scan = cached_matrix_scan(base) if isinstance(base, np.ndarray) and base.ndim == 2 else None
     if scan is None:
         return None
-    fin = scan.n_fin == int(base.shape[0])
+    fin: np.ndarray = scan.n_fin == int(base.shape[0])
     return fin if idx is None else fin[idx]
 
 

@@ -23,7 +23,7 @@ def _gate_arrays(prepass: dict) -> "tuple[np.ndarray, ...]":
     """``(passes_prevalence, passes_maxt, is_synergy, prev_thresh, floor_cmp)`` of the eligible pairs: the pre-pass's arrays when it kept them, else read from its gate tuples."""
     arrays = prepass.get("gate_arrays")
     if arrays is not None:
-        return arrays
+        return tuple(arrays)
     gates = prepass["gates"]
     n = len(gates)
     cols = list(zip(*gates)) if n else [(), (), (), (), ()]
