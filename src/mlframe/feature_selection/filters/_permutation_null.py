@@ -474,7 +474,19 @@ def _order1_candidate_stats_flat(
     hi = np.empty(k, dtype=np.int64)
     if k and n:
         data = factors_data if factors_data.dtype.kind in "iu" else factors_data.astype(np.int64)
-        _order1_scaled_flat_njit(data, cols, np.int64(nbins_y), np.int64(max_nb), out, counts, lo, hi)
+        if data.dtype.itemsize == 1:
+            from ._order1_scaled_bytes import order1_scaled_bytes_njit
+
+            # one-byte codes: row-tiled runs and tile-local counts (0.20 s against 0.35 s for 2800 candidates of 100000 rows); the extremes only for a column out of range
+            bad = np.zeros(k, dtype=np.bool_)
+            order1_scaled_bytes_njit(data, cols, nbs, np.int64(nbins_y), np.int64(128 if data.dtype.kind == "i" else 256), out, counts, bad)
+            lo[:] = 0
+            hi[:] = 0
+            for j in np.flatnonzero(bad):
+                col = data[:, int(cols[j])]
+                lo[j], hi[j] = int(col.min()), int(col.max())
+        else:
+            _order1_scaled_flat_njit(data, cols, np.int64(nbins_y), np.int64(max_nb), out, counts, lo, hi)
     joint_card, h_x, mm_bias = [], [], []
     for j, ci in enumerate(keep):
         nb = int(nbs[j])
@@ -555,9 +567,18 @@ def pooled_permutation_null_gain_floor(
     import os as _os
 
     _fdr_dt = np.int64 if _os.environ.get("MLFRAME_FDR_NULL_INT32", "") == "0" else np.int32
+    _codes_dt = _scaled_codes_dtype(factors_nbins, candidate_indices, y_idx, nbins_y, _fdr_dt)
+    # a wide pool on the resident bit-set null goes in candidate blocks, the host gathering a block while the device scores the previous one (exact maxima)
+    from . import _permutation_null_pipelined as _pipelined
+
+    blocked = _pipelined.pipelined_order1_floor_maxes(
+        factors_data, factors_nbins, candidate_indices, y_idx, nbins_y, inv_n, n, ky_eff, cardinality_bias_correction, _codes_dt, int(n_permutations), y_codes,
+        _fdr_dt, random_seed,
+    )
+    if blocked is not None:
+        return maxt_floor(blocked, float(quantile))
     scaled_flat, joint_card, h_x, mm_bias = _order1_candidate_stats_flat(
-        factors_data, factors_nbins, candidate_indices, y_idx, nbins_y, inv_n, n, ky_eff, cardinality_bias_correction,
-        _scaled_codes_dtype(factors_nbins, candidate_indices, y_idx, nbins_y, _fdr_dt),
+        factors_data, factors_nbins, candidate_indices, y_idx, nbins_y, inv_n, n, ky_eff, cardinality_bias_correction, _codes_dt,
     )
 
     n_cand = len(joint_card)
