@@ -38,9 +38,10 @@ class BorutaShapParams(BaseModel):
     stability_subsamples: int = 0
     stability_subsample_fraction: float = 0.75
     stability_threshold: float = 1.0
+    stability_n_jobs: int = -1
     early_stop_tentative: bool = False
     early_stop_patience: int = 20
     early_stop_margin: float = 0.15
     max_runtime_mins: float | None = None
-    stop_file: str = "stop"
+    stop_file: str | None = None
     shadow_min_pad: int = 5
