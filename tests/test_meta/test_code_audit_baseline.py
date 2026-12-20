@@ -15,9 +15,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from py_ci_shared.code_audit_meta import assert_no_new_code_audit_findings
 
 import mlframe
+from tests.test_meta import _memory_governor as governor
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_code_audit_baseline.json"
@@ -26,6 +28,9 @@ _BASELINE_PATH = Path(__file__).resolve().parent / "_code_audit_baseline.json"
 _EXCLUDE_DIRS = frozenset({"legacy", "benchmarks", "profiling", "_benchmarks"})
 
 
+# On a host with little free memory py_ci_shared runs the scanners one after another in this process and re-parses the corpus for most of them: 1467 s measured
+# at 2 GiB free on a quiet machine, over 3600 s beside other heavy jobs, against 302 s with a pool. pytest-timeout's thread method ends the whole session, not the test.
+@pytest.mark.timeout(14400)
 def test_no_new_code_audit_findings(request):
     """Fail only on NEW pyutilz.dev.code_audit findings vs the committed baseline."""
     # Accepted structural matches (no duplicated logic): _pairs_emit.py parent functions call their own extracted parts and score_step4 / _try_gpu_fourier_detect are
@@ -33,9 +38,12 @@ def test_no_new_code_audit_findings(request):
     # Reviewed false positives, accepted in the baseline (the scanner cannot see these raises):
     #   bare_except utils/daemon_task.py -- ``except BaseException`` forwards the exception to the future and re-raises any non-``Exception``, so nothing is swallowed.
     #   unraised_exception_class feature_selection/filters/_linear_cv_loss.py -- ``_DeviceFitFallbackError`` is raised as ``raise fallback_error()`` in _usability_greedy_clf_batched.py via the parameter.
-    assert_no_new_code_audit_findings(
-        root=MLFRAME_DIR,
-        baseline_path=_BASELINE_PATH,
-        exclude_dirs=_EXCLUDE_DIRS,
-        request=request,
-    )
+    try:
+        assert_no_new_code_audit_findings(
+            root=MLFRAME_DIR,
+            baseline_path=_BASELINE_PATH,
+            exclude_dirs=_EXCLUDE_DIRS,
+            request=request,
+        )
+    finally:
+        governor.give_back_heap()

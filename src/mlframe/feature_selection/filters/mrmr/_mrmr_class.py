@@ -274,6 +274,18 @@ class MRMR(
     # signature, so a hit guarantees matching state). Shared class-level LRU cache by design: not a per-instance mutable default.
     _FIT_CACHE: "ClassVar[OrderedDict[tuple, MRMR]]" = OrderedDict()  # noqa: RUF012
 
+    # scikit-learn re-reads the signature of ``__init__`` (``inspect.signature`` over ~150 parameters, ~12 ms) on every ``get_params``, and a fit calls it three times, a cache hit included:
+    # the names of a class do not change after it is defined, so they are read once per class. Shared class-level memo by design, not a per-instance mutable default.
+    _PARAM_NAMES_MEMO: "ClassVar[dict[type, list[str]]]" = {}  # noqa: RUF012
+
+    @classmethod
+    def _get_param_names(cls) -> list[str]:
+        """The constructor parameter names, read from ``__init__`` once per class (a copy: callers may sort or edit the list)."""
+        names = MRMR._PARAM_NAMES_MEMO.get(cls)
+        if names is None:
+            names = MRMR._PARAM_NAMES_MEMO[cls] = super()._get_param_names()
+        return list(names)
+
     # Private, non-BaseEstimator instance flag: when set True by a caller BEFORE ``fit()`` (e.g. the stability-selection outer loop's throwaway bootstrap-replicate
     # sub-fits), ``fit()`` skips storing this instance's own entry in the process-wide ``_FIT_CACHE`` - for a guaranteed-future-miss fit (a different row-subsample
     # every call) that would only evict a legitimately-reusable entry belonging to an unrelated concurrent caller. Not a constructor param (must never appear in

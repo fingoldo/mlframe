@@ -478,7 +478,12 @@ def _gate_round(
         _pending_z_support, _pending_z_card = candidate_support, _cand_card
     # else: keep accepted_bins frozen; the feature is still admitted.
     accepted.append(best_name)
-    admitted_excess.append(best_excess)
+    # Only a winner that clears its floor by the escape margin anchors the relative bar. A winner admitted barely above its floor lowered the bar for the next
+    # round, which then admitted a still weaker one: on the end-to-end redundancy fixture a chain of cross-mix columns at 1.0-1.4x their floors walked the bar
+    # down to 0.0007 and all 23 candidates of a step were admitted (the redundant ones sit at 1.0-1.4x, the genuine ones far above).
+    _win = diagnostics[best_name]
+    if _win["floor"] <= 0.0 or _win["cmi"] >= significance_escape_margin * _win["floor"]:
+        admitted_excess.append(best_excess)
     remaining.discard(best_name)
 
     g.z_support, g._pending_z_support, g._pending_z_card = z_support, _pending_z_support, _pending_z_card

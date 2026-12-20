@@ -96,7 +96,7 @@ def frame_column_flags(base: np.ndarray) -> np.ndarray:
 
     got = cached_column_flags(base)
     if got is not None:
-        return got.copy()
+        return np.array(got)
     with _LOCK:
         live = bool(_IN_FLIGHT)
     if live:  # the full content hash of the fit reads the same matrix: one column scan serves both
@@ -104,7 +104,8 @@ def frame_column_flags(base: np.ndarray) -> np.ndarray:
 
         scan = matrix_scan(base)
         if scan is not None:
-            return scan.n_fin == int(base.shape[0])
+            flags: np.ndarray = scan.n_fin == int(base.shape[0])
+            return flags
     flags = finite_columns(base)
     with _LOCK:
         if _IN_FLIGHT:

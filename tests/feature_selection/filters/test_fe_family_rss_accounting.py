@@ -24,7 +24,7 @@ def test_the_peak_over_entry_sees_a_transient_allocation(monkeypatch, caplog):
     T._FE_FAMILY_WALL.clear()
     T._FE_FAMILY_RSS.clear()
     with T.fe_family_timer("alloc"):
-        block = np.ones(25_000_000, dtype=np.float64)  # 200 MB, touched
+        block = np.random.default_rng(0).random(25_000_000)  # 200 MB of incompressible values, touched: macOS compresses the pages of a constant fill and its RSS shows about 128 MB
         T._sample_active_rss()  # the poller's own poll, taken while the block is live
         del block
     with T.fe_family_timer("idle"):

@@ -373,12 +373,17 @@ def _engineered(fs):
 
 
 @pytest.mark.timeout(1800)
-def test_default_on_keeps_genuine():
-    """END-TO-END: ``MRMR()`` (default conditional_mi) recovers both genuine signal pairs of the fixture, in any form."""
+def test_default_on_drops_redundant_keeps_genuine():
+    """END-TO-END: ``MRMR()`` (default conditional_mi) keeps the two genuine signal pairs AND drops at least one redundant engineered survivor that the legacy
+    ``prevalence_ratio`` path admits, while both fits stay the same fit up to that drop. Default-on win, principled redundancy filter."""
     X, y = _make_mrmr_fixture()
+
     fs_cmi = MRMR(verbose=0, n_jobs=1, random_state=0, fe_max_steps=2)  # default acceptance == conditional_mi
     fs_cmi.fit(X, y)
     eng_cmi = _engineered(fs_cmi)
+
+    fs_ratio = MRMR(verbose=0, n_jobs=1, random_state=0, fe_max_steps=2, fe_acceptance="prevalence_ratio")
+    fs_ratio.fit(X, y)
 
     # Both genuine signal pairs survive under the CMI gate -- accepted in ANY form. The strengthened ONE-fused-compound contract (commit 5301778c, "collapse FE
     # fragmentation to ONE clean compound") deliberately folds a pure (a,b) or (c,d) sub-fragment INTO a single admitted compound when that compound already carries
@@ -392,16 +397,42 @@ def test_default_on_keeps_genuine():
     assert _recovered(eng_cmi, "a", "b"), f"(a,b) a**2/b signal not recovered in ANY form under CMI gate: {eng_cmi}"
     assert _recovered(eng_cmi, "c", "d"), f"(c,d) log(c)*sin(d) signal not recovered in ANY form under CMI gate: {eng_cmi}"
 
+    # The gate's own contract: it drops at least one engineered survivor that the legacy ratio path admits, and a dropped survivor never reaches the output.
+    rej_cmi, rej_ratio = fs_cmi.fe_rejection_ledger_, fs_ratio.fe_rejection_ledger_
+    dropped = rej_cmi[rej_cmi["gate"] == "cmi_redundancy"]
+    dropped_names = list(dropped["candidate"])
+    assert dropped_names, f"the CMI gate dropped nothing: {rej_cmi['gate'].value_counts().to_dict()}"
+    assert not (rej_ratio["gate"] == "cmi_redundancy").any(), "the prevalence_ratio fit ran the CMI gate"
+    adm_ratio = set(fs_ratio.fe_admission_ledger_["candidate"])
+    for nm in dropped_names:
+        assert nm in adm_ratio, f"{nm} was dropped by the CMI gate but the ratio path never admitted it"
+        assert nm not in eng_cmi, f"{nm} was dropped by the CMI gate yet reached the CMI fit's output"
+
+    # Up to the step of the first CMI drop the two fits are the same fit: the acceptance decides only the gate's own drops. The pool's marginal MI used to be built
+    # under conditional_mi only, so a prevalence_ratio fit visited the cross-group over-materialised columns in name order and compared every gate composite with
+    # 0.0 (9 drops against 5 at step 0 of this fixture, from the same admissions).
+    first = int(dropped["step"].min())
+
+    def _ledger(fs, step):
+        """(gate, candidate) rows of the rejection ledger at ``step``."""
+        led = fs.fe_rejection_ledger_
+        return sorted(zip(led[led["step"] == step]["gate"], led[led["step"] == step]["candidate"]))
+
+    # The gate may drop at step 0 (then there is no earlier step to compare): since its relative bar no longer ratchets down on winners admitted barely above
+    # their floors, it drops seven cross-mix columns of conditional-gate operands at step 0 of this fixture (1.0-1.4x their floors), where it dropped none.
+    for step in range(first):
+        assert _ledger(fs_cmi, step) == _ledger(fs_ratio, step), f"the fits differ at step {step}, before any CMI drop"
+    # The final COUNT is not compared: the selection after the gate is greedy, so one column less in the pool can let another through. On this fixture the gate drops
+    # one step-1 survivor that the ratio fit admits but does not select either; there it covered a cross-mix of both signals that the later subsumption pass then
+    # pruned, so the CMI output is the ratio output plus that cross-mix (23 against 22 columns).
+
 
 @pytest.mark.timeout(1800)
 def test_default_on_drops_redundant_survivors_of_a_copied_operand():
     """END-TO-END: with ``a2 = 3a + 1`` beside ``a`` the composites over ``a`` and over ``a2`` are redundant by construction, and the default CMI gate drops some of them
-    (one built on the copy among them) while the ``prevalence_ratio`` fit never runs it; a dropped name never reaches the output, and each step-0 drop is a candidate the
-    ratio fit admitted from the same pool.
-
-    The fixture alone no longer gives the gate a redundant survivor: since the pair search stopped taking the out-of-fold target encodings as operands (22e5f52db) and the
-    later FE changes, every engineered survivor of it clears its conditional floor many times over and nothing is dropped, so the drop contract is checked where it is
-    certain to apply."""
+    (one built on the copy among them) while the ``prevalence_ratio`` fit never runs it; a dropped name never reaches the output, each step-0 drop is a candidate the
+    ratio fit admitted from the same pool, and the two fits are the same fit up to the first drop. A redundant survivor is certain here, whatever the gate's relative bar
+    makes of the plain fixture."""
     X, y = _make_mrmr_fixture()
     X = X.assign(a2=3.0 * X["a"] + 1.0)
     fs_cmi = MRMR(verbose=0, n_jobs=1, random_state=0, fe_max_steps=2).fit(X, y)
@@ -416,9 +447,13 @@ def test_default_on_drops_redundant_survivors_of_a_copied_operand():
     assert not out & set(dropped["candidate"]), f"a dropped survivor reached the CMI fit's output: {out & set(dropped['candidate'])}"
     # step 0 searches the same pool under both acceptances (the acceptance decides only the gate's own drops), so the ratio fit admitted each candidate dropped there
     adm_ratio = set(fs_ratio.fe_admission_ledger_["candidate"])
-    first = dropped[dropped["step"] == int(dropped["step"].min())]
-    missing = [nm for nm in first["candidate"] if nm not in adm_ratio] if int(dropped["step"].min()) == 0 else []
+    first_step = int(dropped["step"].min())
+    first = dropped[dropped["step"] == first_step]
+    missing = [nm for nm in first["candidate"] if nm not in adm_ratio] if first_step == 0 else []
     assert not missing, f"dropped by the CMI gate at step 0 but never admitted by the ratio fit: {missing}"
+    for step in range(first_step):
+        led_c, led_r = rej_cmi[rej_cmi["step"] == step], rej_ratio[rej_ratio["step"] == step]
+        assert sorted(zip(led_c["gate"], led_c["candidate"])) == sorted(zip(led_r["gate"], led_r["candidate"])), f"the fits differ at step {step}, before any CMI drop"
 
 
 def _make_user_f2(seed=0, n=20_000):
@@ -772,3 +807,19 @@ def test_gpu_resident_perm_null_selection_equivalent_to_cpu():
     # GUARD: a WRONG null (e.g. one that returned 10x the floor) WOULD flip the accept/reject of a marginally
     # significant candidate -- proving the decision is sensitive to the null value the port must reproduce.
     assert not (cmi_obs > (gpu_floor * 10.0 + 1.0)), "sanity: a 10x-inflated wrong null would reject -> decision IS null-sensitive"
+
+
+def test_a_weak_admission_does_not_lower_the_relative_bar():
+    """The relative bar is a fraction of the weakest STRONGLY significant admitted excess: a winner admitted barely above its floor (here the genuine weak term
+    ``c``, 1.3x its floor) does not become the anchor. Before the fix each such winner lowered the bar for the next round, so on the end-to-end fixture a chain of
+    cross-mix columns at 1.0-1.4x their floors walked the bar down to 0.0007 and the gate admitted all 23 candidates of a step."""
+    rng = np.random.default_rng(0)
+    n = 20_000
+    a, b, c = rng.standard_normal((3, n))
+    yb = ((a + 0.6 * b + 0.25 * c + 0.5 * rng.standard_normal(n)) > 0).astype(np.int64)
+    cols = {"a": a, "b": b, "c": c, **{f"j{i}": a + 0.6 * b + (0.6 + 0.1 * i) * rng.standard_normal(n) for i in range(8)}}
+    accepted, diag = apply_cmi_redundancy_gate(_marg_cands(cols, yb), yb, nbins=10, seed=0)
+    assert {"a", "b", "c"} <= accepted
+    strong = [d["cmi_excess"] for nm, d in diag.items() if nm in accepted and d.get("floor", 0.0) > 0.0 and d["cmi"] >= 3.0 * d["floor"] and d["reason"] != "seed_marginal"]
+    bar = DEFAULT_CMI_RETAIN_FRAC * min(strong)
+    assert all(d["rel_bar"] >= bar * (1 - 1e-12) for nm, d in diag.items() if nm not in accepted), {nm: d["rel_bar"] for nm, d in diag.items()}

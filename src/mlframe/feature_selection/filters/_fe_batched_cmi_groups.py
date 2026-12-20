@@ -494,7 +494,8 @@ def _seg_entropy(cp: Any, counts: Any, n: int) -> "tuple[Any, Any]":
     """``(entropy, occupied cells)`` of each row of a ``(B, S)`` count matrix, both device vectors ``(B,)``."""
     if _seg_entropy_fused_on():
         # two launches in place of about ten: the entropy reduction maps, sums and negates; the occupied cells are a count of the non-zero counts
-        return _seg_entropy_kernel(cp)(counts, 1.0 / float(max(1, n)), axis=1), cp.count_nonzero(counts, axis=1)
+        # count_nonzero(axis=1) answers in int32 where the reference chain's sum answers in int64: widen the (B,) vector so both paths return the same dtype
+        return _seg_entropy_kernel(cp)(counts, 1.0 / float(max(1, n)), axis=1), cp.count_nonzero(counts, axis=1).astype(cp.int64)
     c = counts.astype(cp.float64)  # Intentional float64: exact statistic/count accumulator, kept in double
     p = c * (1.0 / float(max(1, n)))
     occupied = c > 0

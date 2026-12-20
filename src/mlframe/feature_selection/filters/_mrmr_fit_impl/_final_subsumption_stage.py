@@ -102,12 +102,17 @@ def _nesting(recipes, multi, raw_set):
     return nested, halves_of
 
 
-def _standing_compounds(multi, eng_values, classes_y, y_continuous, seed, nested, halves_of):
+def _standing_compounds(multi, eng_values, classes_y, y_continuous, seed, nested, halves_of, raw_set: frozenset = frozenset()):
     """The multi-source columns that no other standing column subsumes.
 
     A column is judged against the others still standing, plus the halves of those others. A column never judges itself, and a column that is built from it
     (directly or through a half) is not a judge: a nested compound is a function of the compound it was built on, so letting it judge that compound would drop the
     compound on its own dependent. ``nested`` maps a compound to the names of its nested parents; ``halves_of`` maps a compound to its non-raw halves.
+
+    A compound built on a raw column that none of its judges is built on is not judged: no function of the judges can carry what that column adds. The binned
+    conditional MI given a compound and its two halves is a sparse table and called such a compound subsumed: ``add(add(exp(a),invcbrt(k)),add(sin(c),cbrt(g)))``,
+    the only column holding ``k`` of a target with a ``g/k`` term, was dropped beside ``add(div(sqr(a),exp(b)),add(log(c),(g__sub__b)))`` and the held-out tree
+    AUC of the output fell from 0.832 (raw columns) to 0.763.
     """
     from .._fe_retention_subsumption import retention_form_is_subsumed
 
@@ -122,6 +127,8 @@ def _standing_compounds(multi, eng_values, classes_y, y_continuous, seed, nested
                     refs.append(h)
         others = judges + refs
         if not others:
+            continue
+        if raw_set and not _raw_sources(name, raw_set) <= set().union(*(_raw_sources(o, raw_set) for o in others)):
             continue
         if retention_form_is_subsumed(
             cand_continuous=np.asarray(eng_values[name], dtype=_crit_np_dtype()).ravel(),
@@ -239,7 +246,7 @@ def run_final_subsumption_prune(
         # compound (they would always subsume it); they only serve as anchors for the other columns.
         halves = _compound_halves(recipes, set(multi), eng_values, X, raw_set)
         nested, halves_of = _nesting(recipes, multi, raw_set)
-        anchors = _standing_compounds(multi, eng_values, classes_y, y_continuous, seed, nested, halves_of) + halves
+        anchors = _standing_compounds(multi, eng_values, classes_y, y_continuous, seed, nested, halves_of, raw_set) + halves
         candidates.update({name: eng_values[name] for name in anchors if name in eng_values})
         # A cluster aggregate is a denoised substitute for its members, so it is never judged redundant against the compounds built from those same members (that verdict
         # is what removed it after screening had confirmed it). A basis of a cluster aggregate (``orth_cluster_basis``, e.g. ``cluster_s_0__agg_mean_z__He2``) is the same

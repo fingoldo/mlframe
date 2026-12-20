@@ -302,10 +302,10 @@ def _cell_level_keep(prep: dict, sums: dict, cell_means: np.ndarray, oof_per_fol
     noise column over ``qbin(s1)`` (0.0125 of out-of-fold R2, against no gain from its cell means), a gain no cell permutation reproduces. The cell-mean gain
     alone is not enough either: it sits on the permutation null exactly, and a ten-cell coding of an informative group that happens to line up with the target
     then clears the level at the Monte Carlo resolution of the draws (three panel runs of ten). Taking the smaller of the two keeps a column only when both say so."""
-    cell = _two_se_gain(_fold_gains_by_cell(prep, sums, np.asarray(cell_means, dtype=np.float64)[None, :])[0])  # Intentional float64: gains compared in double precision with their host twin
+    cell = _two_se_gain(_fold_gains_by_cell(prep, sums, np.asarray(cell_means, dtype=np.float64)[None, :])[0])  # Intentional float64: cell means feed double sums of squares
     if cell is None or oof_per_fold is None:
         return cell
-    oof = _two_se_gain(np.asarray(oof_per_fold, dtype=np.float64))  # Intentional float64: gains compared in double precision with their host twin
+    oof = _two_se_gain(np.asarray(oof_per_fold, dtype=np.float64))  # Intentional float64: per-fold gains enter a double-precision standard error
     return None if oof is None else min(cell, oof)
 
 

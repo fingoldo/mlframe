@@ -28,6 +28,7 @@ def _isolated_governor(monkeypatch):
     monkeypatch.setattr(governor, "_clearers", [])
     monkeypatch.delenv("MLFRAME_META_CACHE_MB", raising=False)
     monkeypatch.delenv("PYTEST_XDIST_WORKER_COUNT", raising=False)
+    monkeypatch.delenv("MLFRAME_META_ASSUME_FREE_MB", raising=False)
 
 
 def _free_memory(monkeypatch, available_bytes: int) -> None:
@@ -142,3 +143,28 @@ def test_an_assumed_free_memory_shrinks_with_the_growth_of_the_process(monkeypat
     monkeypatch.setattr(governor.time, "monotonic", lambda: next(times))
     assert governor._available_bytes() == 3000 * 2**20
     assert governor._available_bytes() == 2500 * 2**20
+
+
+def test_a_simulated_small_host_caps_the_code_audit_pool_and_a_real_host_does_not(monkeypatch):
+    """The audit pool is sized by py_ci_shared from the real free memory, so a simulation has to cap it itself: 2 GiB free leaves room for one worker."""
+    assert governor.audit_workers_cap() is None
+    monkeypatch.setenv("MLFRAME_META_ASSUME_FREE_MB", "2048")
+    assert governor.audit_workers_cap() == 1
+    monkeypatch.setenv("MLFRAME_META_ASSUME_FREE_MB", "9216")
+    assert governor.audit_workers_cap() == 4
+
+
+def test_giving_the_heap_back_shrinks_the_resident_set_and_drops_the_kept_trees():
+    """After a heap of freed objects the resident set falls to a fraction of it, and the caches the governor holds are released with it."""
+    import ast
+    import gc
+
+    import psutil
+
+    trees = [ast.parse("def f(a, b):\n    return [a + i * b for i in range(10)]\n" * 40) for _ in range(4000)]
+    del trees
+    gc.collect()
+    before = psutil.Process().memory_info().rss
+    governor.give_back_heap()
+    assert governor.held_bytes() == 0
+    assert psutil.Process().memory_info().rss < before * 0.8 or sys.platform != "win32"

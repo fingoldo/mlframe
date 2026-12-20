@@ -774,7 +774,7 @@ def categorize_dataset(
                 rows = stacked_rows_on_device(columns, _alloc)
             if rows is None:
                 rows = rows_of_columns(columns)
-            stacked = rows.T
+            stacked: np.ndarray = rows.T
             _nan_of[id(stacked)] = (weakref.ref(stacked), _array_has_nan(rows))  # off the binning thread, which waits for the card meanwhile
             return stacked
 

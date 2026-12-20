@@ -40,14 +40,14 @@ jobs:
   mypy-full:
     permissions:
       contents: read
-    uses: fingoldo/py-ci-shared/.github/workflows/mypy-full.yml@cbdced1afe76a38bd62102587b139978565609ab  # v1.23.25  # pragma: allowlist secret
+    uses: fingoldo/py-ci-shared/.github/workflows/mypy-full.yml@8939f86b175a847d9d0fbb845171373b7fb7dbcb  # v1.23.26  # pragma: allowlist secret
     with:
       package-name: mlframe
       mypy-version: "2.1.0"
       advisory: false
       install-command: |
         git clone https://github.com/fingoldo/pyutilz.git
-        git -C pyutilz checkout bcfe10d144d2bb43aed3493146f6624fc9d8b202  # see X_CICD_DEPENDENCIES-1 for why this is pinned -- narrowed code_audit scanners + the private-assertion-helper fix
+        git -C pyutilz checkout a38bfd6aa980bbc15effd49bad859f50a40f1bae  # see X_CICD_DEPENDENCIES-1 for why this is pinned -- narrowed code_audit scanners + the private-assertion-helper fix
         # UV_NO_SOURCES: [tool.uv.sources] points pyutilz at git and this line installs it from the
         # clone above; without it uv refuses on conflicting URLs for the same package. A reusable
         # workflow call cannot carry `env:`, so it is set on the command.
