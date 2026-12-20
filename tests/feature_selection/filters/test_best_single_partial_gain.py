@@ -27,9 +27,14 @@ def _loop(partial_gains, failed, added, candidates, selected_vars, skip_indices,
     return best, best_key
 
 
+_KINDS = {"float": float, "float32": np.float32, "float64": np.float64}  # Intentional float64: the stored gain types the array path reads
+
+
+@pytest.mark.parametrize("kind", ["float", "float32", "float64", "mixed"])
 @pytest.mark.parametrize("seed", range(20))
-def test_the_array_path_matches_the_loop(seed):
-    """Random partial gains with ties, NaN and -LARGE entries, failed/added/skip sets, selected columns and a DCD mask of any length (or none)."""
+def test_the_array_path_matches_the_loop(seed, kind):
+    """Random partial gains with ties, NaN and -LARGE entries, failed/added/skip sets, selected columns and a DCD mask of any length (or none), stored as python floats, single or
+    double precision scalars (the screen stores the criterion dtype) or a mix."""
     rng = np.random.default_rng(seed)
     n = int(rng.integers(1, 200))
     candidates = [(int(c),) for c in rng.permutation(n + 50)[:n]]
@@ -37,7 +42,8 @@ def test_the_array_path_matches_the_loop(seed):
     vals = np.round(rng.standard_normal(keys.size), 1)  # rounded: ties
     vals[rng.random(keys.size) < 0.05] = np.nan
     vals[rng.random(keys.size) < 0.05] = -LARGE_CONST
-    partial = {int(k): (float(v), 0) for k, v in zip(keys, vals)}
+    types = [_KINDS[kind]] * keys.size if kind != "mixed" else [list(_KINDS.values())[i % 3] for i in range(keys.size)]
+    partial = {int(k): (t(v), 0) for k, v, t in zip(keys, vals, types)}
     failed = set(rng.integers(0, n, 5).tolist())
     added = {np.int64(c) for c in rng.integers(0, n, 3)}
     skip = tuple(rng.integers(0, n, 2).tolist())

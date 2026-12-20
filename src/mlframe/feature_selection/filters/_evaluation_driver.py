@@ -491,11 +491,14 @@ def _best_single_partial_gain(
     """:func:`find_best_partial_gain` when every candidate in ``partial_gains`` is a single column, from arrays: the first key in dict order holding the largest gain above
     ``-LARGE_CONST`` among those not failed, added, skipped, selected or DCD-pruned (a NaN gain never qualifies, as the loop's ``>`` never takes it). The loop called
     ``should_be_pruned`` once per entry, 2040819 times in a 100000 x 10000 fit."""
+    from itertools import chain
+
     n = len(keys)
     # map/itemgetter iterate in C: these ran as generator expressions of 2041632 steps each in a 100000 x 10000 fit
     # Intentional float64: the stored partial gains are doubles, compared and returned as they are
     gains = np.fromiter(map(_first, partial_gains.values()), dtype=np.float64, count=n)
-    comps = np.fromiter(map(int, map(_first, map(candidates.__getitem__, keys))), dtype=np.int64, count=n)
+    picked = itemgetter(*keys)(candidates) if n > 1 else (candidates[keys[0]],)  # every candidate is one column (the caller checked)
+    comps = np.fromiter(chain.from_iterable(picked), dtype=np.int64, count=n)
     key_arr = np.asarray(keys, dtype=np.int64)
     out = [int(c) for c in (set(failed_candidates) | set(added_candidates) | set(skip_indices)) if isinstance(c, (int, np.integer))]  # the keys are ints: no other entry can match
     valid = gains > -LARGE_CONST
@@ -540,7 +543,7 @@ def find_best_partial_gain(
             logger.warning("mrmr: importing should_be_pruned failed; DCD pruning disabled for this call: %r", exc, exc_info=True)
             _should_be_pruned = None
     keys = list(partial_gains.keys())
-    if keys and set(map(len, map(candidates.__getitem__, keys))) == {1}:
+    if keys and set(map(len, itemgetter(*keys)(candidates) if len(keys) > 1 else (candidates[keys[0]],))) == {1}:
         return _best_single_partial_gain(partial_gains, keys, failed_candidates, added_candidates, candidates, selected_vars, skip_indices, dcd_state, _should_be_pruned)
     best_partial_gain = -LARGE_CONST
     best_key = None

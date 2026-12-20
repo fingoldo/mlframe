@@ -132,3 +132,32 @@ def test_fused_codes_equal_host_kernel_and_upload_the_frame_once(monkeypatch):
     got = DD._codes_with_fused(arr, edges, np.int8, fused)
     assert got is not None and np.array_equal(got, ref)
     assert sum(uploads) == n * 3, f"only the three non-plain columns go up again, got {uploads}"
+
+
+@pytest.mark.parametrize("pinned", [True, False])
+def test_fused_codes_reuse_one_staging_buffer_across_blocks(pinned, monkeypatch):
+    """Over several column blocks (some with non-plain columns, so their code blocks are narrower) the fused codes equal the host kernel's, through one page-locked buffer per call or,
+    without page-locked memory, the pageable copy."""
+    from mlframe.feature_selection.filters.discretization._kernels import _searchsorted_2d_right_njit_parallel
+
+    monkeypatch.setenv("MLFRAME_PARTITION_EDGES_DEVICE", "1")
+    monkeypatch.setattr(M, "fit_items", lambda *a, **k: 4)  # blocks of four columns
+    made: list = []
+    real = M._codes_staging
+    monkeypatch.setattr(M, "_codes_staging", lambda n, w: (made.append((n, w)), real(n, w) if pinned else None)[1])
+    rng = np.random.default_rng(8)
+    n = 20000
+    arr = np.ascontiguousarray(np.concatenate([rng.standard_normal((n, 5)).astype(np.float32), _frame(n)[:, 2:4], rng.standard_normal((n, 4)).astype(np.float32)], axis=1))
+    kw = {"partition": "quantile", "count_rule": "rice_capped", "nbins_cap": 48, "fixed_nbins": 10}
+    fused: dict = {}
+    edges = M.partition_edges_device(arr, kw, fused)
+    assert edges is not None and made == [(n, 4)]
+    done = fused["done"]
+    assert done[:5].all() and not done[5:7].any() and done[7:].all()
+    width = max(int(e.size) for e in edges)
+    padded = np.full((width, arr.shape[1]), np.inf)
+    for j, e in enumerate(edges):
+        padded[: e.size, j] = e
+    ref = np.empty(arr.shape, dtype=np.int8)
+    _searchsorted_2d_right_njit_parallel(padded, arr, ref)
+    assert np.array_equal(fused["codes"][:, done], ref[:, done])

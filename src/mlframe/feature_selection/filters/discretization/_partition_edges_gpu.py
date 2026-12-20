@@ -53,6 +53,19 @@ def _block_rows(cp: Any, arr: np.ndarray, rows_in: "np.ndarray | None", j0: int,
     return cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(take_columns(arr, slice(j0, j1))).T)
 
 
+def _codes_staging(n: int, width: int) -> "np.ndarray | None":
+    """A flat page-locked int8 buffer of ``n * width`` bytes for the codes of a block on their way to the host, ``None`` when page-locked memory is not available (the copy then goes
+    through a new pageable array)."""
+    try:
+        from mlframe.utils.cupy_pinned import empty_pinned
+
+        return empty_pinned(int(n) * int(width), np.int8)
+    except Exception as exc:  # audit-exempt: broad_except_swallow -- no page-locked memory: the pageable copy gives the same bytes, logged at debug level
+        reraise_oom(exc)
+        logger.debug("pinned staging for the codes unavailable (%s: %s)", type(exc).__name__, exc)
+        return None
+
+
 def _sorted_order_stats(cp: Any, device_sort: Any, xd: Any, n: int, row_bits: int, lo_d: Any, hi_d: Any, mask_low: Any, distinct: np.ndarray, j0: int, j1: int) -> "tuple[np.ndarray, np.ndarray]":
     """The sort path of one block: ONE 64-bit radix sort (``column | value bits | row id``) of the ``(b, n)`` rows ``xd``; writes the exact distinct counts into ``distinct[j0:j1]`` and returns the
     ``(lower, upper)`` order statistics (double) of every quantile."""
@@ -111,6 +124,7 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int, fused: "Optional[d
         distinct = np.empty(k, dtype=np.int64)
         lo_d, hi_d = cp.asarray(lo), cp.asarray(hi)
         mask_low = cp.uint64((1 << row_bits) - 1)
+        staging = _codes_staging(n, min(col_block, k)) if fused is not None else None
         for j0 in range(0, k, col_block):
             j1 = min(k, j0 + col_block)
             b = j1 - j0
@@ -132,7 +146,10 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int, fused: "Optional[d
                     sel = np.flatnonzero(plain_b)
                     rows_d = xd if sel.size == b else xd[cp.asarray(sel)]
                     codes_d = edge_codes_block_device(cp, rows_d, np.ascontiguousarray(part[sel, 1:-1]), np.int8)
-                    put_columns(fused["codes"], j0 + sel, cp.ascontiguousarray(codes_d.T).get())  # numpy's fancy column assignment was 0.33 s a block
+                    codes_t = cp.ascontiguousarray(codes_d.T)
+                    # through one page-locked buffer: a fresh pageable array a block was a staged copy plus its page faults (0.68 s for the 60 blocks of 100000 x 10000, 0.36 s pinned)
+                    host = codes_t.get(out=staging[: codes_t.size].reshape(codes_t.shape)) if staging is not None else codes_t.get()
+                    put_columns(fused["codes"], j0 + sel, host)  # numpy's fancy column assignment was 0.33 s a block
                     fused["done"][j0 + sel] = True
                     del rows_d, codes_d
         return full, distinct

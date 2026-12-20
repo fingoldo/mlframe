@@ -94,3 +94,26 @@ def test_memo_disabled_scope_neither_reads_nor_fills_the_memo():
         a = H.plugin_mi_classif_batch_dispatch(X, y, 12)
     assert not H._COLUMN_MI_MEMO
     np.testing.assert_array_equal(a, H.plugin_mi_classif_batch_dispatch(X, y, 12))
+
+
+def test_float_columns_are_keyed_by_the_column_scan_in_either_layout(monkeypatch):
+    """The keys of float columns come from the shared column scan: a column-major copy of the batch hits every stored value, a changed value is scored again, and the values are the
+    unmemoised ones."""
+    from mlframe.feature_selection.filters import _frame_column_scan as fcs
+
+    H._COLUMN_MI_MEMO.clear()
+    scans: list = []
+    real_scan = fcs.scan_matrix
+    monkeypatch.setattr(fcs, "scan_matrix", lambda M, *a, **k: (scans.append(M.shape), real_scan(M, *a, **k))[1])
+    scored: list = []
+    real = H._plugin_mi_classif_batch_dispatch_uncached
+    monkeypatch.setattr(H, "_plugin_mi_classif_batch_dispatch_uncached", lambda c, yy, b=20: (scored.append(c.shape[1]), real(c, yy, b))[1])
+    X, y = _data()
+    want = real(X, y, 10)
+    assert np.array_equal(H.plugin_mi_classif_batch_dispatch(X, y, 10), want)
+    assert np.array_equal(H.plugin_mi_classif_batch_dispatch(np.asfortranarray(X), y, 10), want)
+    changed = X.copy()
+    changed[11, 4] += np.float32(0.5)
+    got = H.plugin_mi_classif_batch_dispatch(changed, y, 10)
+    assert np.array_equal(got[:4], want[:4]) and got[4] == real(changed[:, 4:5], y, 10)[0]
+    assert scored == [6, 1] and scans == [X.shape] * 3

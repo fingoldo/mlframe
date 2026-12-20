@@ -591,9 +591,20 @@ def plugin_mi_classif_batch_dispatch(X_cols: np.ndarray, y: np.ndarray, n_bins: 
             from ._column_fingerprints_ktc import column_fingerprints_auto as column_fingerprints
             from ._numba_utils_root_decision import column_fingerprints_numpy
 
-            raw = np.ascontiguousarray(X_cols).view(np.uint32 if X_cols.dtype.itemsize == 4 else np.uint64)
-            fp = column_fingerprints_numpy(raw) if numba.config.DISABLE_JIT else column_fingerprints(raw)
-            keys: list = [(int(fp[j, 0]), int(fp[j, 1]), *base) for j in range(fp.shape[0])]
+            scan = None
+            if not numba.config.DISABLE_JIT:
+                # the four 32-bit lanes of the shared column scan (raw words in row order, as the fingerprints): its 32-bit multiplies vectorise, the 64-bit FNV chains do not
+                # (7 to 9 ms against 25 ms for a 30000 x 559 block of the dominant-candidate screen)
+                from ._frame_column_scan import scan_matrix
+
+                scan = scan_matrix(X_cols)
+            if scan is not None:
+                lanes = scan.lanes.astype(np.uint64)
+                fp = np.stack([lanes[:, 0] | (lanes[:, 1] << np.uint64(32)), lanes[:, 2] | (lanes[:, 3] << np.uint64(32))], axis=1)
+            else:
+                raw = np.ascontiguousarray(X_cols).view(np.uint32 if X_cols.dtype.itemsize == 4 else np.uint64)
+                fp = column_fingerprints_numpy(raw) if numba.config.DISABLE_JIT else column_fingerprints(raw)
+            keys: list = [(int(a), int(b), *base) for a, b in fp.tolist()]
         else:
             keys = [(hash_array_content(np.ascontiguousarray(X_cols[:, j])), *base) for j in range(X_cols.shape[1])]
         out = np.empty(len(keys), dtype=np.float64)  # Intentional float64: MI statistic vector, output contract kept f64
