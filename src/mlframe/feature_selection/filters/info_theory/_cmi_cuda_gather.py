@@ -180,14 +180,12 @@ def gathered_candidates(cp: Any, factors_dev: Any, cand: np.ndarray) -> Any:
         out = cp.empty((p, ldo), dtype=dt)
         kernel = _module(cp, dt, b4=True).get_function("cmi_gather_transpose_b4")
         grid = ((p + 31) // 32, max(1, min(_MAX_GRID_Y, (n + _ROW_PAD - 1) // _ROW_PAD)))
-        # launch-ok: the 32 x 8 block is the geometry of the 32 x 128 shared tile (each thread moves sixteen rows of it), not an occupancy choice
-        kernel(grid, (32, 8), (factors_dev, np.int64(ld), np.int64(n), cand_g, np.int32(p), np.int64(ldo), out))
+        kernel(grid, (32, 8), (factors_dev, np.int64(ld), np.int64(n), cand_g, np.int32(p), np.int64(ldo), out))  # launch-ok: the 32 x 8 block is the geometry of the 32 x 128 shared tile (each thread moves sixteen rows of it), not an occupancy choice
         return out[:, :n]  # a view: the histogram reads the padded row stride
     out = cp.empty((p, n), dtype=dt)
     kernel = _module(cp, dt).get_function("cmi_gather_transpose")
     grid = ((p + 31) // 32, max(1, min(_MAX_GRID_Y, (n + 31) // 32)))
-    # launch-ok: the 32 x 8 block is the geometry of the 32 x 32 shared tile (each thread moves four rows of it), not an occupancy choice
-    kernel(grid, (32, 8), (factors_dev, np.int64(ld), np.int64(n), cand_g, np.int32(p), out))
+    kernel(grid, (32, 8), (factors_dev, np.int64(ld), np.int64(n), cand_g, np.int32(p), out))  # launch-ok: the 32 x 8 block is the geometry of the 32 x 32 shared tile (each thread moves four rows of it), not an occupancy choice
     return out
 
 

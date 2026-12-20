@@ -33,7 +33,7 @@ def _floats(values: Any, n: int) -> np.ndarray:
     try:
         # Intentional float64: the gap ranks values the ledger reports as Python floats
         return np.fromiter(vals, dtype=np.float64, count=n)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # best-effort: the per-value path below gives the same numbers, NaN only for a value that is no number
         # Intentional float64: the gap ranks values the ledger reports as Python floats
         return np.asarray([_safe_float(v) for v in vals], dtype=np.float64)
 

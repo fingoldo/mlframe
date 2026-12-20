@@ -42,6 +42,7 @@ extern "C" __global__ void rank_codes_from_cut_keys_u8(const float* __restrict__
     RANK_CODES_BODY
 }
 // The (w, n) transpose of the columns c0 .. c0 + w of the row-major (n, ld) X through a 32 x 33 shared tile (both sides coalesced), raising *nan when a value is NaN.
+// coalescing-ok: the row index comes from threadIdx.y and the column from threadIdx.x, so a warp reads 32 adjacent columns of one row (one 128-byte run) and writes 32 adjacent rows of Xt
 extern "C" __global__ void transpose_cols_nan_f32(const float* __restrict__ X, float* __restrict__ Xt, const long long n, const long long ld, const long long c0, const int w,
                                                   int* __restrict__ nan) {
     __shared__ float tile[32][33];

@@ -657,10 +657,12 @@ def evaluate_gain(
 # compiled code. At 100k x 10k the confirmation walk makes 20022 calls: 0.83 s of argument typing.
 @njit(cache=_EVALUATE_GAIN_DISK_CACHE, nogil=True)
 def evaluate_gain_fleuret_i32(
-    current_gain, last_checked_k, direct_gain, X, y, nexisting, best_gain, factors_data, factors_nbins, selected_vars, fleuret_redundancy,
-    max_veteranes_interactions_order, extra_knowledge_multipler, sink_threshold, entropy_cache, cached_cond_MIs, cached_jmim_MIs, jmim_hit_counter,
-    can_use_x_cache, can_use_y_cache, confidence_mode, max_confirmation_cand_nbins, use_su, use_jmim, jmim_discount_only, use_mm,
-):
+    current_gain: float, last_checked_k: int, direct_gain: float, X: np.ndarray, y: np.ndarray, nexisting: int, best_gain: float, factors_data: np.ndarray,
+    factors_nbins: np.ndarray, selected_vars: np.ndarray, fleuret_redundancy: bool, max_veteranes_interactions_order: int, extra_knowledge_multipler: float,
+    sink_threshold: float, entropy_cache: dict | None, cached_cond_MIs: dict | None, cached_jmim_MIs: dict | None, jmim_hit_counter: np.ndarray | None,
+    can_use_x_cache: bool, can_use_y_cache: bool, confidence_mode: bool, max_confirmation_cand_nbins: int, use_su: bool, use_jmim: bool,
+    jmim_discount_only: bool, use_mm: bool,
+) -> tuple:
     """:func:`evaluate_gain` with int32 codes and the two algorithm names reduced to whether either is ``"fleuret"``; same returns."""
     algo = "fleuret"
     if not fleuret_redundancy:

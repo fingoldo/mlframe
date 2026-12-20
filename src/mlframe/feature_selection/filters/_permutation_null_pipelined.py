@@ -76,8 +76,7 @@ def pipelined_order1_floor_maxes(
     from ._numba_utils_shuffle import null_rng
 
     block = max(_MIN_BLOCK, -(-ncand // _BLOCKS))
-    cap = int(nbs.max()) * int(nbins_y)
-    item = 1 if cap <= 256 else 2 if cap <= 65536 else np.dtype(codes_dtype).itemsize
+    item = np.dtype(codes_dtype).itemsize  # already the narrowest type that holds every scaled code (_scaled_codes_dtype), as the resident upload narrows
     # twice a block's codes (the upload and the kernel's bit sets of about the same size) and the shuffles, as the whole-pool admission counts them
     if not fe_gpu_has_vram_cushion(2 * (block * n * item + nperm * n), sizing=True):
         return None

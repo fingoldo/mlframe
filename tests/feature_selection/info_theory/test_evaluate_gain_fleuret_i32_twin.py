@@ -57,8 +57,8 @@ def test_the_twin_returns_what_evaluate_gain_returns(order, ekm, best, last_k, c
     assert (ref[3] is None) == (twin[3] is None)
     if ref[3] is not None:
         np.testing.assert_array_equal(ref[3], twin[3])
-    for a, b in zip(ref_c[:3], twin_c[:3]):
-        assert dict(a) == dict(b)
+    assert len(ref_c) >= 4 and len(twin_c) >= 4
+    assert [dict(a) for a in ref_c[:3]] == [dict(b) for b in twin_c[:3]]
     assert ref_c[3][0] == twin_c[3][0]
 
 

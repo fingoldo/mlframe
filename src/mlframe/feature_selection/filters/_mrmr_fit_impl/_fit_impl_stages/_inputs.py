@@ -187,7 +187,7 @@ def _prepare_input_frame(self, X, verbose):
     return _with_object_column_index(X)
 
 
-def fit_working_frame(X):
+def fit_working_frame(X: Any) -> Any:
     """The fit's own working frame of the pandas ``X``: a shallow copy (the caller's frame keeps its own index, the columns share their buffers) with a column memo (``enable_column_memo``)
     and, when pandas keeps the labels as arrow-backed strings, an object-dtype column index. The fit walks the labels many times (about 40 passes and 260000 label lookups at 10000
     columns): an arrow string index yields each label through pyarrow (18 ms a pass against 1.7 ms) and looks a label up 3.6 times more slowly. The labels are the same strings, so the

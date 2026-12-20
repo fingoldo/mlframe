@@ -15,7 +15,9 @@ _ROWS = 64  # rows a pass of the tile: its lines stay in L1 while each candidate
 
 
 @njit(cache=True, nogil=True, parallel=True)
-def order1_scaled_bytes_njit(factors_data, cols, nbs, nbins_y, limit, out, counts, bad):
+def order1_scaled_bytes_njit(
+    factors_data: np.ndarray, cols: np.ndarray, nbs: np.ndarray, nbins_y: int, limit: int, out: np.ndarray, counts: np.ndarray, bad: np.ndarray
+) -> None:
     """``out[j*n:(j+1)*n] = code * nbins_y`` of column ``cols[j]`` of the one-byte ``factors_data``, its bin counts added into ``counts[j]``, and ``bad[j]`` set when a code
     lies outside ``[0, nbs[j])``. ``limit``: 128 for signed bytes (byte values from 128 up are negative codes), 256 for unsigned."""
     n = factors_data.shape[0]

@@ -291,6 +291,8 @@
     "polynom_pair_fe"
   ],
   "exempt": {
+    "_fe_pair_rejection_sink": "bookkeeping of the rejection ledger: it counts rejected pairs per (gate, reason, step) and keeps the K nearest to their threshold per group (one argpartition over a chunk's gaps), then writes Python PairRejection records into the ledger; no numeric kernel, and the records it produces are host objects",
+    "_step_pairs_prepass_arrays": "the pre-pass admission walk in mask form: boolean masks over the pre-pass gate arrays the host loop already holds, the admitted pairs walked in scan order (their usage counts depend on earlier admissions), and the rejections handed to the host sink as columns; no numeric kernel, the scores it reads were computed by the pair stage's own device pass",
     "_basis_cells_ktc": "the tuner entry of the device basis-cell path (kernel_tuner fe_basis_cells_device, sweep over the row count against the host variant at 1e-6 equivalence, fallback = the measured row mark, MLFRAME_BASIS_CELLS_DEVICE=0|1 forces a side): it owns no kernel and no array work; the cell kernels and their profile belong to _orthogonal_routing_device and _orthogonal_adaptive_degree_device, which are tracked in this registry as pending",
     "_basis_name_codes": "engineered-column name codes and a regular expression that splits a column name; string handling only, no array work",
     "_batch_pair_cuda_probe": "the CUDA availability probe of batch_pair_usability_corr_gpu (pyutilz and numba fallbacks, the compile check): it owns no kernel and no array work; the kernels that read its globals live in batch_pair_usability_corr_gpu, which is compliant.",

@@ -226,8 +226,7 @@ def joint_entropies_gpu(fd: np.ndarray, a_arr: np.ndarray, b_arr: np.ndarray, nb
             item = int(cols_d.dtype.itemsize)
             ld = int(cols_d.strides[0]) // item
             quad = np.int32(item == 1 and ld % 4 == 0)
-            # launch-ok: one block per pair is the design
-            _typed_kernel(cp, cols_d.dtype)((m,), (_THREADS,), (cols_d, np.int64(ld), a_d, b_d, na_d, nb_d, np.int64(n), quad, res), shared_mem=shared)
+            _typed_kernel(cp, cols_d.dtype)((m,), (_THREADS,), (cols_d, np.int64(ld), a_d, b_d, na_d, nb_d, np.int64(n), quad, res), shared_mem=shared)  # launch-ok: one block per pair is the design
         else:
             if fd_dev is not None:
                 cols_d = cp.ascontiguousarray(fd_dev[:, cp.asarray(used)].T).astype(cp.int32)

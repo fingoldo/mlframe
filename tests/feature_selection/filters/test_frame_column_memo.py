@@ -2,7 +2,6 @@
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from mlframe.feature_selection.filters import _fe_frame_ops as ops
 
@@ -76,18 +75,24 @@ def test_repeated_and_absent_labels():
     np.testing.assert_array_equal(ops._pandas_column_array(X, "y"), [3.0])
 
 
-@pytest.mark.parametrize("unique", [True, False])
-def test_numeric_names_match_the_per_name_filter(unique):
-    """``fe_numeric_names`` keeps the names the per-name dtype filter keeps, in the given order (absent names dropped; a frame with repeated labels takes the per-name form)."""
-    X = pd.DataFrame({
+def _mixed_frame() -> pd.DataFrame:
+    """A frame with one column of every dtype family the numeric filter tells apart."""
+    return pd.DataFrame({
         "f": np.zeros(3, np.float32), "i": np.arange(3), "b": [True, False, True], "s": ["a", "b", "c"],
         "cat": pd.Categorical(["u", "v", "u"]), "n": pd.array([1, None, 3], dtype="Int64"), "t": pd.to_datetime(["2020-01-01"] * 3),
     })
-    if not unique:
-        X = pd.concat([X, X[["s"]]], axis=1)
+
+
+def test_numeric_names_match_the_per_name_filter():
+    """``fe_numeric_names`` keeps the names the per-name dtype filter keeps, in the given order (absent names dropped)."""
+    X = _mixed_frame()
     names = ["t", "n", "missing", "cat", "s", "b", "i", "f"]
-    if unique:
-        ref = [nm for nm in names if nm in X.columns and pd.api.types.is_numeric_dtype(ops.fe_column_dtype(X, nm))]
-        assert ops.fe_numeric_names(X, names) == ref == ["n", "b", "i", "f"]
-    else:
-        assert ops.fe_numeric_names(X, ["f", "i", "missing"]) == ["f", "i"]
+    ref = [nm for nm in names if nm in X.columns and pd.api.types.is_numeric_dtype(ops.fe_column_dtype(X, nm))]
+    assert ops.fe_numeric_names(X, names) == ref == ["n", "b", "i", "f"]
+
+
+def test_numeric_names_of_a_frame_with_repeated_labels():
+    """A frame with repeated labels takes the per-name form and still keeps the numeric names, absent ones dropped."""
+    X = _mixed_frame()
+    X = pd.concat([X, X[["s"]]], axis=1)
+    assert ops.fe_numeric_names(X, ["f", "i", "missing"]) == ["f", "i"]

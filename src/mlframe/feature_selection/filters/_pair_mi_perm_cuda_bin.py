@@ -583,7 +583,8 @@ for _old, _new, _times in (
         1,
     ),
 ):
-    assert _SRC_LUT16S.count(_old) == _times, _old
+    if _SRC_LUT16S.count(_old) != _times:
+        raise RuntimeError(f"the swizzled-counter edit no longer matches the kernel source: {_old!r}")
     _SRC_LUT16S = _SRC_LUT16S.replace(_old, _new)
 del _old, _new, _times
 
@@ -679,7 +680,7 @@ def column_max_counts(cp: Any, d_cols: Any, n: int, d_nb: Any) -> np.ndarray:
     k, stride = int(d_cols.shape[0]), int(d_cols.shape[1])
     out = cp.empty(k, dtype=cp.int32)
     if k:
-        kern((k,), (_MAX_COUNT_THREADS,), (d_cols, d_nb, np.int64(n), np.int64(stride), out), shared_mem=256 * 4 * (_MAX_COUNT_THREADS // 32))
+        kern((k,), (_MAX_COUNT_THREADS,), (d_cols, d_nb, np.int64(n), np.int64(stride), out), shared_mem=256 * 4 * (_MAX_COUNT_THREADS // 32))  # launch-ok: one thread per code value (256) merges the per-warp histograms in one pass
     return cp.asnumpy(out).astype(np.int64)
 
 

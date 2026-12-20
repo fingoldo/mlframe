@@ -23,6 +23,7 @@ def _cell_verdicts(monkeypatch, tuner, cell: dict) -> dict:
 
     def stub(variants, axes, make_inputs, *, reference=None, equiv_atol=1e-6, equiv_rtol=1e-6, **_kw):
         """Evaluate ``cell`` once per variant against the reference, as the sweep's equivalence gate does."""
+        assert cell, "an empty cell checks no axis"
         for k, v in cell.items():
             assert v in axes[k], (k, v, axes[k])
         args = make_inputs(dict(cell))
@@ -42,6 +43,7 @@ def _cell_verdicts(monkeypatch, tuner, cell: dict) -> dict:
 
 def _assert_within(verdicts: dict) -> None:
     """Every variant within its tolerance."""
+    assert verdicts, "no variant was compared"
     for name, (diff, tol) in verdicts.items():
         assert diff <= tol, f"{name}: max diff {diff:.3e} over the sweep tolerance {tol:.3e}"
 
@@ -112,7 +114,7 @@ def test_resident_operand_passes_a_device_array_through():
     same = cp.arange(5, dtype=cp.float32)
     assert resident_operand(same, "t") is same
     both = resident_operands([cp.arange(4, dtype=cp.float32), np.arange(4, dtype=np.float32)], dtype=np.float32)
-    assert all(isinstance(b, cp.ndarray) for b in both)
+    assert len(both) == 2 and all(isinstance(b, cp.ndarray) for b in both)
     np.testing.assert_array_equal(cp.asnumpy(both[0]), cp.asnumpy(both[1]))
 
 

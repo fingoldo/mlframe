@@ -856,10 +856,12 @@ def _strided_float_run(part: list) -> bool:
 
 def _column_digests(arrs: list) -> "list[bytes]":
     """The 128-bit content digest of each array's contiguous bytes."""
+    from mlframe._array_buffer import array_buffer
+
     out = []
     for a in arrs:
         hh = new_content_hasher()
-        hh.update(np.ascontiguousarray(a).data)
+        hh.update(array_buffer(a))
         out.append(hh.digest())
     return out
 

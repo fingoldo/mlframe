@@ -68,7 +68,7 @@ def cached_matrix_scan(M: np.ndarray) -> Any:
     with _LOCK:
         if not _IN_FLIGHT:
             return None
-        hit = _MEMO.get(_scan_key(M))
+        hit = _MEMO.get(_scan_key(M))  # id-key-ok: the entry holds M, so the memory its key names cannot be freed and reused while the entry lives
     return None if hit is None else hit[1]
 
 

@@ -41,6 +41,7 @@ _BITS_MAX_CELL_WORK = 24
 _PACK_TILE_BINS = 32  # bin bit sets of one (candidate, word) held in registers by a pack launch
 _WORDS_PER_THREAD = 8  # words a pack thread walks, so its bin counts reach px in one atomic a bin
 _BITS_BUDGET_CAP_BYTES = 768 * 1024 * 1024  # bit sets of one candidate group, at most
+_ROOM_MARGIN_BYTES = 32 * 1024 * 1024  # left free beside a candidate block: the small per-block temporaries (the row maxima, the launch arguments)
 _MIN_GROUP = 256  # candidates per group even when the budget is tight (a launch a candidate is far slower)
 
 _PACK_SRC = r"""
@@ -166,8 +167,10 @@ def pooled_gain_floor_perms_bits(cp: Any, d_scaled: Any, ncand: int, n: int, nbi
     n_x_all = cp.asarray(np.ascontiguousarray(nbins, dtype=np.int64))
     launch = family_null_launcher(cp, n_y, words, table, cls, n, cap, nperm)
 
-    per_cand = cap * words * 8 + nperm * 8  # its bit sets and its column of the (nperm, cand_block) MI block
-    cand_block = int(max(_MIN_GROUP, min(_BITS_BUDGET_CAP_BYTES, device_room(cp) // 4) // per_cand))
+    # its bit sets, its row of px and of the table[px] gather, its column of the (nperm, cand_block) MI block and its c_a entry
+    per_cand = cap * words * 8 + 2 * cap * 8 + nperm * 8 + 8
+    per_cand += per_cand // 10  # a tenth over the itemised bytes: the pool rounds each allocation up
+    cand_block = int(max(_MIN_GROUP, min(_BITS_BUDGET_CAP_BYTES, int(device_room(cp)) - _ROOM_MARGIN_BYTES) // per_cand))
     best = cp.zeros(nperm, dtype=cp.float64)  # Intentional float64: per-shuffle maxima of the corrected MI, floored at 0 as the histogram backend's running maximum is
     for k0 in range(0, ncand, cand_block):
         kg = min(cand_block, ncand - k0)
