@@ -33,10 +33,8 @@ def prefill_relevance_mis(feasible_candidates: list, factors_data: np.ndarray, f
             return 0
         if not (analytic_null_enabled() and n >= analytic_null_min_n()) or use_su_normalization() or use_mi_miller_madow() or use_mi_chao_shen():
             return 0
-        todo = []
-        for _cand_idx, X, _nexisting in feasible_candidates:
-            if len(X) == 1 and X not in cached_MIs and X not in cached_confident_MIs:
-                todo.append(X)
+        # one comprehension: the loop with appends ran 2 million steps over the 206 rounds of a 100000 x 10000 fit, nearly all of them on cached candidates
+        todo = [X for _cand_idx, X, _nexisting in feasible_candidates if len(X) == 1 and X not in cached_MIs and X not in cached_confident_MIs]
         if len(todo) < 2 or not use_device_relevance_prefill(n, len(todo)):
             return 0
         cols = np.fromiter((int(X[0]) for X in todo), dtype=np.int64, count=len(todo))

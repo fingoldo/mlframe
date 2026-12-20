@@ -188,24 +188,23 @@ def _prefer_engineered_order(order, expected_gains, ctx) -> np.ndarray:
     tol = rel_eps * abs(top_gain)
     # An already-engineered leader stays first: it lands at the head of the stable ``engineered_in_band`` group below, so the order is unchanged.
 
-    leading, engineered_in_band, rest = [], [], []
-    seen_band = True
-    for _pos, cand_idx in enumerate(order):
-        if seen_band and (top_gain - gains[cand_idx]) <= tol:
-            # Within the relative-eps band of the leader.
-            if _candidate_is_engineered(candidates[cand_idx], factors_names, raw_names):
-                engineered_in_band.append(cand_idx)
-            else:
-                leading.append(cand_idx)
+    # The band is the leading run within the relative eps of the leader (a NaN gain ends it); found as an array, since walking all of ``order`` in Python cost
+    # 0.8 s over the 205 rounds of a 100000 x 10000 fit with a band of a few candidates.
+    order_arr = np.asarray(order)
+    outside = np.flatnonzero(~((top_gain - gains[order_arr]) <= tol))
+    band_end = int(outside[0]) if outside.size else len(order_arr)
+    leading, engineered_in_band = [], []
+    for cand_idx in order_arr[:band_end].tolist():
+        if _candidate_is_engineered(candidates[cand_idx], factors_names, raw_names):
+            engineered_in_band.append(cand_idx)
         else:
-            seen_band = False
-            rest.append(cand_idx)
+            leading.append(cand_idx)
 
     if not engineered_in_band:
-        return np.asarray(order)  # no engineered peer in the band -> clear winner, untouched
+        return order_arr  # no engineered peer in the band -> clear winner, untouched
 
     # Engineered band-members first (stable), then the raw band-members (stable), then the untouched tail.
-    return np.asarray(engineered_in_band + leading + rest, dtype=order.dtype)
+    return np.concatenate([np.asarray(engineered_in_band + leading, dtype=order_arr.dtype), order_arr[band_end:]])
 
 
 # Split an engineered name into identifier-ish sub-tokens. ``__`` is a word char so a basis transform ``b__He2`` survives as a single token (its raw parent is the

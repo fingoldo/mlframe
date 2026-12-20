@@ -16,24 +16,28 @@ logger = logging.getLogger(__name__)
 def settled_gains(ctx: Any, feasible_candidates: list) -> "dict[int, float]":
     """The stored partial gain of each candidate ``evaluate_candidate`` would answer with that gain at once whenever it is at most the best gain so far.
 
-    Such a candidate reaches the conditional step (a selected set, not the simple mode) with a positive cached relevance (no group-aware relevance, not in the confident
-    cache) and a stored running minimum, which the conditional step returns without a write when it is at most the best gain; ``handle_best_candidate`` keeps its best
-    for a gain that does not exceed it. Scoring a candidate writes only its own entries and confirmation runs after the round, so these values hold for the whole
-    round. At 100000 x 10000 with the default binning 97% of the 908669 calls of a fit took that exit, one Python call of 26 arguments each."""
+    Such a candidate reaches the conditional step (a selected set, not the simple mode) with a cached relevance (no group-aware relevance, not in the confident cache)
+    that is positive, or of any value under the fleuret relevance, whose synergy exemption sends a zero relevance to the same step; there a stored running minimum is
+    returned without a write when it is at most the best gain, and ``handle_best_candidate`` keeps its best for a gain that does not exceed it. Scoring a candidate
+    writes only its own entries and confirmation runs after the round, so these values hold for the whole round. At 100000 x 10000 with the default binning 525554
+    of the 544601 calls left after the positive-relevance skip were such zero-relevance candidates, one Python call of 26 arguments each."""
     from .info_theory import get_group_mi
 
     partial = ctx.partial_gains
     mis = ctx.cached_MIs
     if not ctx.selected_vars or ctx.use_simple_mode or partial is None or mis is None or not hasattr(mis, "get") or get_group_mi() is not None:
         return {}
+    any_relevance = str(getattr(ctx, "mrmr_relevance_algo", "")) == "fleuret"  # evaluation._force_conditional_eval: no group payload, so no leak check
     confident = ctx.cached_confident_MIs
+    partial_get, mis_get = partial.get, mis.get
     out: "dict[int, float]" = {}
     for cand_idx, X, _nexisting in feasible_candidates:
-        if cand_idx not in partial or (confident is not None and X in confident):
+        stored = partial_get(cand_idx)
+        if stored is None or (confident is not None and X in confident):
             continue
-        gain = mis.get(X)
-        if gain is not None and gain > 0:
-            out[cand_idx] = partial[cand_idx][0]
+        gain = mis_get(X)
+        if gain is not None and (any_relevance or gain > 0):
+            out[cand_idx] = stored[0]
     return out
 
 def score_candidates_serial(
@@ -103,7 +107,12 @@ def score_candidates_serial(
     prefill_relevance_mis(feasible_candidates, factors_data, factors_nbins, classes_y, freqs_y, cached_MIs, cached_confident_MIs, use_gpu)
 
     settled = settled_gains(ctx, feasible_candidates)
-    for cand_idx, X, nexisting in feasible_candidates:
+    work = feasible_candidates
+    if settled and best_gain is not None:
+        # best_gain only grows over the round, so a settled candidate at most the starting best stays skipped: one pass instead of a loop iteration each
+        settled_get = settled.get
+        work = [c for c in feasible_candidates if (stored := settled_get(c[0])) is None or not stored <= best_gain]  # a NaN is evaluated, as below
+    for cand_idx, X, nexisting in work:
         stored = settled.get(cand_idx)
         if stored is not None and best_gain is not None and stored <= best_gain:
             continue  # evaluate_candidate would return this stored partial gain, which cannot beat best_gain

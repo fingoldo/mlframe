@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os as _os
+from operator import itemgetter
 from typing import TYPE_CHECKING, Any, Optional, Sequence
 
 import numpy as np
@@ -30,6 +31,9 @@ from .info_theory import (
     use_mi_miller_madow, set_mi_miller_madow,
     get_group_mi, set_group_mi,
 )
+
+_first = itemgetter(0)
+_second = itemgetter(1)
 
 # Helpers + the module-level JMIM cache stats deque live in the parent ``evaluation.py``. These are imported LAZILY inside ``_evaluate_candidates_inner`` (see ``#
 # lazy: avoids import cycle`` there) rather than at module top, so the static module-level import graph has no ``_evaluation_driver -> evaluation ->
@@ -124,11 +128,10 @@ def _prefill_cond_MIs_gated(
         from mlframe.feature_selection.filters.info_theory.shared import conditional_mi_batched_dispatch
 
         # Order-1 single-var candidates only; collect their column indices.
-        cand_indices = []
-        for _cand_idx, X, _nexisting in workload:
-            if len(X) != 1:
-                return None  # any multi-element candidate -> abandon pre-fill, keep scalar path
-            cand_indices.append(int(X[0]))
+        xs = list(map(_second, workload))  # map/itemgetter iterate in C: this ran 898661 Python steps a 100000 x 10000 fit
+        if set(map(len, xs)) - {1}:
+            return None  # any multi-element candidate -> abandon pre-fill, keep scalar path
+        cand_indices = list(map(int, map(_first, xs)))
         if not cand_indices:
             return 0
         if record is not None:
@@ -489,9 +492,10 @@ def _best_single_partial_gain(
     ``-LARGE_CONST`` among those not failed, added, skipped, selected or DCD-pruned (a NaN gain never qualifies, as the loop's ``>`` never takes it). The loop called
     ``should_be_pruned`` once per entry, 2040819 times in a 100000 x 10000 fit."""
     n = len(keys)
+    # map/itemgetter iterate in C: these ran as generator expressions of 2041632 steps each in a 100000 x 10000 fit
     # Intentional float64: the stored partial gains are doubles, compared and returned as they are
-    gains = np.fromiter((v[0] for v in partial_gains.values()), dtype=np.float64, count=n)
-    comps = np.fromiter((int(candidates[k][0]) for k in keys), dtype=np.int64, count=n)
+    gains = np.fromiter(map(_first, partial_gains.values()), dtype=np.float64, count=n)
+    comps = np.fromiter(map(int, map(_first, map(candidates.__getitem__, keys))), dtype=np.int64, count=n)
     key_arr = np.asarray(keys, dtype=np.int64)
     out = [int(c) for c in (set(failed_candidates) | set(added_candidates) | set(skip_indices)) if isinstance(c, (int, np.integer))]  # the keys are ints: no other entry can match
     valid = gains > -LARGE_CONST
@@ -536,7 +540,7 @@ def find_best_partial_gain(
             logger.warning("mrmr: importing should_be_pruned failed; DCD pruning disabled for this call: %r", exc, exc_info=True)
             _should_be_pruned = None
     keys = list(partial_gains.keys())
-    if keys and all(len(candidates[k]) == 1 for k in keys):
+    if keys and set(map(len, map(candidates.__getitem__, keys))) == {1}:
         return _best_single_partial_gain(partial_gains, keys, failed_candidates, added_candidates, candidates, selected_vars, skip_indices, dcd_state, _should_be_pruned)
     best_partial_gain = -LARGE_CONST
     best_key = None
