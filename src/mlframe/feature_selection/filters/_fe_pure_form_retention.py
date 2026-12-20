@@ -137,7 +137,12 @@ def _gate_sample_matrix(X: Any, base_names: list, rows: "np.ndarray | None") -> 
     rows of every column, then built a column-major matrix whose fold rows each fold gathered again (0.42 s at 2000 rows of 10000 columns). Another frame keeps the pandas route."""
     from ._fe_frame_ops import fe_column_values, is_pandas
 
+    from ._frame_block_gather import frame_rows_at
+
     dt = _crit_np_dtype()
+    out = frame_rows_at(X, base_names, np.arange(len(X)) if rows is None else rows, dt) if is_pandas(X) and base_names else None
+    if out is not None:  # the frame's numpy blocks, one parallel pass a block
+        return np.nan_to_num(out, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
     arrays = [fe_column_values(X, nm) for nm in base_names] if is_pandas(X) else None
     if arrays is not None and all(a.ndim == 1 and a.dtype.kind in "biuf" for a in arrays):
         from ._fast_host_ops import columns_at_rows

@@ -750,7 +750,7 @@ def _full_named_frame_hash(X, sh, fresh: bool = False, signature: Any = None) ->
     # the columns are hashed in the frame's order, each column's digest after another, so the digest does not depend on the layout (a frame over one row-major matrix and its copy with separate
     # columns get the same key); a run of float columns of one dtype and length is copied by the tiled transpose into a block a chunk at a time (a strided column of a frame matrix costs a cache line
     # an element, 7 ms for 500000 rows, and the copy of every column held together was 2 GB)
-    _hash_column_views(h, views)
+    _hash_column_views(h, views, block)
     h.update(str(_dtype_names(X.dtypes)).encode())
     h.update(",".join(str(c) for c in columns).encode())
     result = str(h.hexdigest())
@@ -758,7 +758,7 @@ def _full_named_frame_hash(X, sh, fresh: bool = False, signature: Any = None) ->
     return result
 
 
-def _hash_column_views(h, views: list) -> None:
+def _hash_column_views(h, views: list, matrix: Any = None) -> None:
     """Fold the ``(name, values, categories)`` columns into ``h`` in order: each column's 128-bit digest, then its name, dtype code and shape (and its categories).
 
     A float32 / double-precision column's digest is its four lanes from the shared column scan (``_frame_column_scan``), which do not depend on how the column is laid out: the columns that
@@ -769,7 +769,7 @@ def _hash_column_views(h, views: list) -> None:
 
     from ._frame_column_scan import matrix_scan_digests
 
-    digests, singles = matrix_scan_digests(views)
+    digests, singles = matrix_scan_digests(views, matrix)  # ``matrix``: the frame's one block whose column i is views[i]
     alone = set(singles)
     others = [i for i, d in enumerate(digests) if d is None and i not in alone]
     with ThreadPoolExecutor(max_workers=_HASH_WORKERS, thread_name_prefix="mlframe-hash") as pool:

@@ -145,8 +145,33 @@ def test_a_fit_scans_its_frame_matrix_once(monkeypatch):
     MRMR._FIT_CACHE.clear()
     a = MRMR(verbose=0, random_seed=0, n_jobs=1, fe_max_steps=0).fit(X, y)
     assert shapes.count(A.shape) == 1, shapes
-    monkeypatch.setattr(fcs, "matrix_scan_digests", lambda views: ([None] * len(views), list(range(len(views)))))
+    monkeypatch.setattr(fcs, "matrix_scan_digests", lambda views, matrix=None: ([None] * len(views), list(range(len(views)))))
     MRMR._FIT_CACHE.clear()
     b = MRMR(verbose=0, random_seed=0, n_jobs=1, fe_max_steps=0).fit(X, y)
     assert list(a.get_feature_names_out()) == list(b.get_feature_names_out())
     assert fp._full_x_content_hash(X, fresh=True)
+
+
+@pytest.mark.parametrize("layout", ["row_major", "dict"])
+def test_a_single_block_frame_is_hashed_without_resolving_each_column(layout, monkeypatch):
+    """The full content hash of a frame of one block hands the block to the digests: no column is resolved to its matrix (6 us a column), and the digest equals the one of the
+    per-column resolution."""
+    import pandas as pd
+
+    from mlframe.feature_selection.filters._mrmr_fingerprints import _full_named_frame_hash
+
+    rng = np.random.default_rng(4)
+    A = rng.standard_normal((3000, 40)).astype(np.float32)
+    names = [f"c{j}" for j in range(40)]
+    X = pd.DataFrame(A, columns=names, copy=False) if layout == "row_major" else pd.DataFrame({c: A[:, j].copy() for j, c in enumerate(names)})
+    want = _full_named_frame_hash(X, X.shape, fresh=True)
+    calls: list = []
+    real = fcs.column_matrix
+    monkeypatch.setattr(fcs, "column_matrix", lambda c, _r=real: (calls.append(1), _r(c))[1])
+    assert _full_named_frame_hash(X, X.shape, fresh=True) == want
+    assert calls == []
+    monkeypatch.undo()
+    from mlframe.feature_selection.filters import _mrmr_fingerprints as F
+
+    monkeypatch.setattr(F, "_single_block_matrix", lambda frame: None)  # the per-column views: each column resolved to its matrix
+    assert _full_named_frame_hash(X, X.shape, fresh=True) == want

@@ -530,6 +530,48 @@ def _scatter_columns_to_rows_inner(base, src, dst, out):
                     out[dst[j], i] = base[i, src[j]]
 
 
+def _strided_float_blocks(X: Any) -> "list | None":
+    """``[(base, [(position, column of base), ...]), ...]``: the float columns of the pandas frame ``X`` that are strided views of a C-contiguous ``(n, K)`` matrix ``base``, read from the
+    frame's numpy blocks (a block whose rows are runs of a wider row; its first column names ``base`` and the offset of the run): one address read per block, where a read per column
+    cost 0.3 s at 10000 columns. ``None`` when the frame has repeated names or no readable blocks (the caller reads column by column)."""
+    from ._fe_frame_ops import fe_numpy_blocks
+
+    if not X.columns.is_unique:
+        return None
+    blocks = fe_numpy_blocks(X)
+    if blocks is None:
+        return None
+    out: list = []
+    for locs, M in blocks:
+        if M.dtype.kind != "f" or M.ndim != 2 or M.shape[1] == 0 or M.strides[1] != M.itemsize or M.strides[0] == M.itemsize:
+            continue
+        w = _column_in_matrix(M[:, 0])
+        if w is not None:
+            out.append((w[0], [(j, w[1] + q) for q, j in enumerate(locs.tolist())]))
+    return out
+
+
+def _strided_float_columns(X: Any) -> list:
+    """:func:`_strided_float_blocks` read column by column (a frame with repeated names or no readable blocks), the columns grouped by the memory and layout of their matrix. A repeated
+    name is read by its position (``X[c]`` is a frame of every column of that name)."""
+    from ._fe_frame_ops import _pandas_column_array
+
+    unique = X.columns.is_unique
+    groups: dict = {}
+    for p, c in enumerate(X.columns):
+        raw = _pandas_column_array(X, c) if unique else None  # the backing array without a Series per column (3 Series a column cost 0.1 s at 1000 columns)
+        if raw is None:
+            col = X.iloc[:, p]
+            a = col.to_numpy() if not hasattr(col.dtype, "categories") and col.dtype.kind == "f" else None
+        else:
+            a = raw if type(raw) is np.ndarray and raw.dtype.kind == "f" else None
+        w = _column_in_matrix(a) if a is not None else None
+        if w is not None:
+            M = w[0]
+            groups.setdefault((M.__array_interface__["data"][0], M.shape, M.strides, M.dtype.str), (M, []))[1].append((p, w[1]))
+    return list(groups.values())
+
+
 def column_contiguous_frame(X: Any, free_bytes: int, max_share: float = 0.25) -> Any:
     """``X`` with every float column that is a strided view of one frame matrix made contiguous (a frame built from a 2-D array keeps its columns ``K * itemsize`` bytes apart, and every pass down such a
     column costs a cache line an element: a full fit at 300000 x 500 took 207-219 s on it against 158-168 s on the same frame with contiguous columns, same selection). The columns are copied by a tiled
@@ -539,22 +581,8 @@ def column_contiguous_frame(X: Any, free_bytes: int, max_share: float = 0.25) ->
 
     if not isinstance(X, pd.DataFrame) or X.shape[1] < 8 or X.shape[0] < 50_000:
         return X
-    from ._fe_frame_ops import _pandas_column_array
-
-    arrays = {}
-    for c in X.columns:
-        raw = _pandas_column_array(X, c)  # the backing array without a Series per column (3 Series a column cost 0.1 s at 1000 columns)
-        if raw is None:
-            arrays[c] = X[c].to_numpy() if not hasattr(X[c].dtype, "categories") and X[c].dtype.kind == "f" else None
-        else:
-            arrays[c] = raw if type(raw) is np.ndarray and raw.dtype.kind == "f" else None
-    groups: dict = {}
-    for c, a in arrays.items():
-        if a is not None:
-            w = _column_in_matrix(a)
-            if w is not None:
-                groups.setdefault(id(w[0]), (w[0], []))[1].append((c, w[1]))
-    todo = [(base, cols) for base, cols in groups.values() if len(cols) >= 8]
+    got = _strided_float_blocks(X)
+    todo = [(base, cols) for base, cols in (_strided_float_columns(X) if got is None else got) if len(cols) >= 8]
     need = sum(len(cols) * base.shape[0] * base.dtype.itemsize for base, cols in todo)
     if not todo or need > max_share * free_bytes:
         return X
@@ -562,8 +590,8 @@ def column_contiguous_frame(X: Any, free_bytes: int, max_share: float = 0.25) ->
     for base, cols in todo:
         out = np.empty((len(cols), base.shape[0]), dtype=base.dtype)
         _tiled_transpose_inner(base, np.array([i for _c, i in cols], dtype=np.int64), out)
-        for j, (c, _i) in enumerate(cols):
-            fixed[c] = (out, j)
+        for j, (pos, _i) in enumerate(cols):
+            fixed[pos] = (out, j)
     # the new frame is made of a FEW blocks: every run of neighbouring fixed columns is one ``(run, n)`` block (a frame of 400 one-column blocks is slower to read and to concatenate than the one it
     # replaces), the columns between runs stay the original Series
     pieces: list = []
@@ -572,19 +600,19 @@ def column_contiguous_frame(X: Any, free_bytes: int, max_share: float = 0.25) ->
         """Close the run of fixed columns as one block-backed frame."""
         if run:
             out_arr, j0 = fixed[run[0]]
-            pieces.append(pd.DataFrame(out_arr[j0 : j0 + len(run)].T, index=X.index, columns=list(run), copy=False))
+            pieces.append(pd.DataFrame(out_arr[j0 : j0 + len(run)].T, index=X.index, columns=X.columns[run], copy=False))
             run.clear()
 
-    for c in X.columns:
-        f = fixed.get(c)
+    for pos in range(X.shape[1]):  # by position: a repeated name is several columns
+        f = fixed.get(pos)
         if f is not None and (not run or (f[0] is fixed[run[-1]][0] and f[1] == fixed[run[-1]][1] + 1)):
-            run.append(c)
+            run.append(pos)
             continue
         flush()
         if f is not None:
-            run.append(c)
+            run.append(pos)
         else:
-            pieces.append(X[c].to_frame())
+            pieces.append(X.iloc[:, [pos]])
     flush()
     return pd.concat(pieces, axis=1, copy=False)
 

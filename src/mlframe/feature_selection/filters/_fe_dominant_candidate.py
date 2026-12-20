@@ -15,6 +15,7 @@ from mlframe._finite import all_finite
 from ._fe_dominant_candidate_ktc import entropy_and_bias_auto
 from ._numba_utils_fe_kernels import _code_entropy_njit
 from ._fast_host_ops import columns_at_rows
+from ._frame_block_gather import frame_rows_at
 from ._fe_frame_ops import _is_lazy_engineered, fe_columns, fe_extract_columns, fe_is_numeric_col, fe_stack_columns, fe_subsample_to_pandas
 from typing import Any
 
@@ -71,22 +72,26 @@ def _column_mis(X: Any, names: "list[str]", codes: np.ndarray, rows: "np.ndarray
     # the block budget is a quarter of _BLOCK_BYTES: the block, its finiteness mask and the sanitised copy are each one block-sized array at once (1024 x 65536 float32 + bool at 1M rows)
     width = len(names) if n * len(names) * 4 <= _BLOCK_BYTES // 4 else max(1, _BLOCK_BYTES // 4 // (n * 4))
     parts = []
+    # the gathered blocks share pages (a fresh block a call page-faulted)
+    buf = np.empty(len(rows) * min(width, len(names)), dtype=np.float32) if rows is not None and names else None
     for start in range(0, len(names), width):
         block = names[start : start + width]
-        cols = fe_extract_columns(X, block)  # views of the frame's columns
-        if rows is not None and not any(_is_lazy_engineered(cols[c]) for c in block):
-            # the sample rows of the block gathered straight from the frame's columns into the matrix (a frame matrix's columns in one parallel pass): no row-subsampled frame, no second copy
-            mat = columns_at_rows([np.asarray(cols[c]) for c in block], rows, np.float32)
-        else:
-            if rows is not None:  # a lazy engineered column holds its values on the sample rows: the subsampled frame reads them without a replay
-                cols = fe_extract_columns(fe_subsample_to_pandas(X[block], rows), block)
-            # each column is written into its place once; a NaN or an infinity becomes 0 (``isfinite`` is False for exactly those), and only a column that has one pays the second pass
-            # (``nan_to_num`` per column was 2.4 ms at 100000 rows, most of this stage's 0.3 s of matrix building)
-            mat = fe_stack_columns([np.asarray(cols[c]) for c in block], np.float32)  # filled in row tiles
-        finite = np.isfinite(mat)
-        if not bool(finite.all()):
-            mat = np.where(finite, mat, np.float32(0.0))
-        del cols
+        # the sample rows of the block gathered from the frame's numpy blocks, one parallel pass a block and no lookup per column (``None``: a name outside them, such as a lazy one)
+        mat = None if buf is None else frame_rows_at(X, block, rows, np.float32, out=buf[: len(rows) * len(block)].reshape(len(rows), len(block)))
+        if mat is None:
+            cols = fe_extract_columns(X, block)  # views of the frame's columns
+            if rows is not None and not any(_is_lazy_engineered(cols[c]) for c in block):
+                # the sample rows of the block gathered straight from the frame's columns into the matrix (a frame matrix's columns in one parallel pass): no row-subsampled frame, no second copy
+                mat = columns_at_rows([np.asarray(cols[c]) for c in block], rows, np.float32)
+            else:
+                if rows is not None:  # a lazy engineered column holds its values on the sample rows: the subsampled frame reads them without a replay
+                    cols = fe_extract_columns(fe_subsample_to_pandas(X[block], rows), block)
+                # each column is written into its place once; a NaN or an infinity becomes 0 (``isfinite`` is False for exactly those), and only a column that has one pays the second pass
+                # (``nan_to_num`` per column was 2.4 ms at 100000 rows, most of this stage's 0.3 s of matrix building)
+                mat = fe_stack_columns([np.asarray(cols[c]) for c in block], np.float32)  # filled in row tiles
+            del cols
+        if not all_finite(mat):  # one scan without a boolean block; only a block with a NaN or an infinity pays the mask
+            mat = np.where(np.isfinite(mat), mat, np.float32(0.0))
         # Intentional float64: MI statistic vector from the plug-in estimator
         parts.append(np.asarray(plugin_mi_classif_batch_dispatch(mat, codes, _N_BINS), dtype=np.float64))
         del mat

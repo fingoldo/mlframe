@@ -70,3 +70,43 @@ def test_the_recorded_masks_equal_the_per_column_loop(monkeypatch):
     expect = {c: m for c, m in expect.items() if m.any()}
     assert cols == set(expect) == {"c3", "c11", "c29", "d"}
     assert bool(expect) and all(np.array_equal(masks[c], expect[c]) for c in expect)
+
+
+def test_one_flag_pass_per_frame_matrix_in_every_layout(monkeypatch):
+    """Outside a fit each frame matrix is read by one flag pass: pandas' own block (a frame built from a dict), a row-major and an F-ordered array. Grouping the columns by the transposed
+    view object made per column read pandas' block once a column (300 passes over the matrix for 300 columns)."""
+    from mlframe.feature_selection.filters import _fast_host_ops
+
+    rng = np.random.default_rng(7)
+    A = rng.standard_normal((2000, 300)).astype(np.float32)
+    A[::5, 17] = np.nan
+    A[3, 222] = np.inf
+    want = {f"c{j}" for j in range(300)} - {"c17", "c222"}
+    frames = {
+        "dict": pd.DataFrame({f"c{j}": A[:, j].copy() for j in range(300)}),
+        "row_major": pd.DataFrame(A, columns=[f"c{j}" for j in range(300)], copy=False),
+        "f_ordered": pd.DataFrame(np.asfortranarray(A), columns=[f"c{j}" for j in range(300)], copy=False),
+    }
+    for name, X in frames.items():
+        calls: list = []
+        real = _fast_host_ops.finite_columns
+        monkeypatch.setattr(_fast_host_ops, "finite_columns", lambda M, _r=real, _c=calls: (_c.append(M.shape), _r(M))[1])
+        assert finite_frame_columns(X, list(X.columns), np.float32) == want, name
+        assert calls == [(2000, 300)], (name, calls[:3], len(calls))
+        monkeypatch.undo()
+
+
+def test_a_strided_block_and_repeated_names_give_the_per_column_answer():
+    """A column slice of a wider row-major matrix (a strided block the block path hands to the per-column grouping) and a frame with repeated names (read column by column) find the
+    same finite columns as ``np.isfinite`` per column; a name absent from the frame is left out."""
+    rng = np.random.default_rng(3)
+    A = rng.standard_normal((1500, 40)).astype(np.float32)
+    A[::9, 12] = np.nan
+    A[4, 30] = -np.inf
+    X = pd.DataFrame(A, columns=[f"c{j}" for j in range(40)], copy=False).iloc[:, 5:35]
+    names = [*X.columns, "absent"]
+    want = {c for c in X.columns if np.isfinite(X[c].to_numpy()).all()}
+    assert "c12" not in want and "c30" not in want and len(want) == 28
+    assert finite_frame_columns(X, names, np.float32) == want
+    R = pd.DataFrame(A[:, :6], columns=["a", "b", "a", "c", "d", "e"], copy=False)
+    assert finite_frame_columns(R, ["b", "c", "d", "e"], np.float32) == {"b", "c", "d", "e"}

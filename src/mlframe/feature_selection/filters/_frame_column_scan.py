@@ -436,13 +436,18 @@ def column_scan_digest(values: Any) -> Optional[bytes]:
     return None if got is None else lanes_digest(got.lanes[0])
 
 
-def matrix_scan_digests(views: list) -> "tuple[list, list]":
+def matrix_scan_digests(views: list, matrix: Optional[np.ndarray] = None) -> "tuple[list, list]":
     """``(digests, singles)`` for the ``(name, values, categories)`` columns: ``digests[i]`` the scan digest of each float column that is a view of a frame matrix read by one scan (the
     whole matrix when the columns are most of it, recorded for the fit; their column range when they fill most of it), else ``None``; ``singles`` the positions of the other float
-    columns, each to be scanned on its own."""
+    columns, each to be scanned on its own. ``matrix``: the caller's ``(n, len(views))`` matrix whose column ``i`` is ``views[i]`` (a frame of one block), read without resolving each
+    column's matrix (6 us a column, 10000 of them at 100000 x 10000)."""
     digests: list = [None] * len(views)
     groups: dict = {}
     singles: list = []
+    whole = matrix is not None and matrix.ndim == 2 and matrix.shape[1] == len(views) and matrix.dtype in _SCAN_DTYPES
+    if whole and (matrix.flags.c_contiguous or matrix.flags.f_contiguous):
+        groups[0] = (matrix, [(i, i) for i in range(len(views))])
+        views = []  # every column is in the one group
     for i, (_name, vals, categories) in enumerate(views):
         if categories is not None or not isinstance(vals, np.ndarray) or vals.ndim != 1 or vals.dtype not in _SCAN_DTYPES:
             continue
