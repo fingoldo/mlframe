@@ -37,30 +37,61 @@ def discarded_evictions(tree: ast.Module, imported: dict[str, str] | None = None
     (``_fill(X.popitem()[1])``) is not discarded and is not reported. ``imported`` maps local names bound to ANOTHER module's dict to an ``"origin.module:NAME"``
     label, which is what the row then reports, so an eviction in one module of a dict defined in another is seen too.
     """
-    imported = imported or {}
-    names = set(module_level_dicts(tree)) | set(imported)
-    out: list[tuple[int, str, str]] = []
+    return evictions_from_facts(eviction_facts(tree), imported)
+
+
+def _ref(node: ast.AST) -> str:
+    """The name a ``C`` / ``C[k]`` expression reads, or ""."""
+    return base_name(node) if isinstance(node, (ast.Name, ast.Subscript)) else ""
+
+
+def _next_iter_ref(node: ast.AST) -> "str | None":
+    """For ``next(iter(X))`` the name ``X`` reads ("" when it reads none); None for any other expression."""
+    return _ref(node.args[0].args[0]) if _is_next_iter_of(node, lambda _x: True) else None
+
+
+def eviction_facts(tree: ast.Module) -> tuple[list[str], list[tuple]]:
+    """What :func:`evictions_from_facts` needs of a module, as plain values: its dict names, and per function the plain assignments and eviction candidates."""
+    functions: list[tuple] = []
     for fn in function_defs(tree):
-        alias = aliases_in(fn, names)
-
-        def resolve(node: ast.AST, alias: dict = alias) -> str:
-            """Module dict a node refers to, or ""; ``alias`` is bound per function."""
-            b = base_name(node) if isinstance(node, (ast.Name, ast.Subscript)) else ""
-            b = alias.get(b, b)
-            return b if b in names else ""
-
+        assigns: list[tuple[list[str], str]] = []
+        candidates: list[tuple] = []
         for node in walk_statements(fn):
-            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute):
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name):
+                assigns.append(([t.id for t in node.targets if isinstance(t, ast.Name)], node.value.id))
+            elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute):
                 call, f = node.value, node.value.func
-                target = resolve(f.value)
-                if not target:
-                    continue
-                if f.attr == "popitem" or (f.attr == "pop" and call.args and _is_next_iter_of(call.args[0], resolve)):
-                    out.append((node.lineno, fn.name, imported.get(target, target)))
+                if f.attr == "popitem":
+                    candidates.append((node.lineno, _ref(f.value), None))
+                elif f.attr == "pop" and call.args and _next_iter_ref(call.args[0]) is not None:
+                    candidates.append((node.lineno, _ref(f.value), _next_iter_ref(call.args[0])))
             elif isinstance(node, ast.Delete):
                 for t in node.targets:
-                    if isinstance(t, ast.Subscript) and resolve(t.value) and _is_next_iter_of(t.slice, resolve):
-                        out.append((node.lineno, fn.name, imported.get(resolve(t.value), resolve(t.value))))
+                    if isinstance(t, ast.Subscript) and _next_iter_ref(t.slice) is not None:
+                        candidates.append((node.lineno, _ref(t.value), _next_iter_ref(t.slice)))
+        if candidates:
+            functions.append((fn.name, assigns, candidates))
+    return list(module_level_dicts(tree)), functions
+
+
+def evictions_from_facts(facts: tuple[list[str], list[tuple]], imported: dict[str, str] | None = None) -> list[tuple[int, str, str]]:
+    """:func:`discarded_evictions` over :func:`eviction_facts`, for a caller that no longer has the tree."""
+    dicts, functions = facts
+    imported = imported or {}
+    names = set(dicts) | set(imported)
+    out: list[tuple[int, str, str]] = []
+    for fn_name, assigns, candidates in functions:
+        alias = {local: source for targets, source in assigns if source in names for local in targets}
+
+        def resolve(ref: str, alias: dict = alias) -> str:
+            """Module dict a name refers to, or ""; ``alias`` is bound per function."""
+            b = alias.get(ref, ref)
+            return b if b in names else ""
+
+        for lineno, target_ref, key_ref in candidates:
+            target = resolve(target_ref)
+            if target and (key_ref is None or resolve(key_ref)):
+                out.append((lineno, fn_name, imported.get(target, target)))
     # Nested defs are walked from both the outer and inner function; keep one row per site.
     return sorted(set(out))
 

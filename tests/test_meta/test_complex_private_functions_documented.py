@@ -21,7 +21,11 @@ from pathlib import Path
 
 import orjson
 
-from tests.test_meta._one_pass import one_pass
+import pytest
+
+from tests.test_meta._gates_pass import add_scan
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -42,7 +46,11 @@ def _ruff_c901_findings() -> list[dict]:
 
 def _undocumented_lines(file_path: Path) -> set[int]:
     """Lines of the function/method definitions in ``file_path`` that have no docstring; a line with no definition is never reported."""
-    tree = ast.parse(file_path.read_text(encoding="utf-8"))
+    return _undocumented_in(ast.parse(file_path.read_text(encoding="utf-8")))
+
+
+def _undocumented_in(tree: ast.Module) -> set[int]:
+    """:func:`_undocumented_lines` of an already parsed module."""
     return {node.lineno for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and ast.get_docstring(node) is None}
 
 
@@ -73,7 +81,7 @@ def _files() -> list:
     return sorted({file_path for file_path, _lineno, _name in _private(_repo_findings())})
 
 
-_SCAN = one_pass.scan(_files, _undocumented_lines)
+_SCAN = add_scan(_files, lambda parsed: _undocumented_in(parsed.tree))
 
 
 def test_undocumented_private_filter_keeps_only_bare_private_functions(tmp_path):
@@ -95,7 +103,7 @@ def test_report_complex_private_functions_missing_docstrings():
     reported entries must each resolve to a real file and a private name."""
     undocumented = [
         f"{file_path.relative_to(REPO_ROOT)}:{lineno} {func_name}"
-        for file_path, lineno, func_name in _undocumented_private(_repo_findings(), _SCAN.results().__getitem__)
+        for file_path, lineno, func_name in _undocumented_private(_repo_findings(), _SCAN().__getitem__)
     ]
     assert all(file_path_str.split(":")[0] and (REPO_ROOT / file_path_str.split(":")[0]).is_file() for file_path_str in undocumented)
 

@@ -18,7 +18,12 @@ import ast
 import pathlib
 import sys
 
-from tests.test_meta._one_pass import one_pass
+import pytest
+
+from tests.test_meta._gates_pass import add_scan
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 
 _TESTS_META = pathlib.Path(__file__).resolve().parent
 _SRC = _TESTS_META.parents[1] / "src"
@@ -49,11 +54,10 @@ def _files() -> list:
     return out
 
 
-def _attrs_in_file(path) -> set:
+def _attrs_in_file(parsed) -> set:
     """What one file contributes to this check."""
     names: set = set()
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
+    for node in ast.walk(parsed.tree):
         if isinstance(node, ast.Assign):
             targets = node.targets
         elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
@@ -71,12 +75,12 @@ def _attrs_in_file(path) -> set:
     return names
 
 
-_SCAN = one_pass.scan(_files, _attrs_in_file)
+_SCAN = add_scan(_files, _attrs_in_file)
 
 
 def _assigned_fitted_attrs() -> set:
     """Every ``self.<name>_ = ...`` assignment across the estimator's own packages, by attribute name."""
-    return set().union(*_SCAN.results().values())
+    return set().union(*_SCAN().values())
 
 
 def _roster_keys() -> set:

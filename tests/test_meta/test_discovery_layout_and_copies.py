@@ -15,8 +15,12 @@ from pathlib import Path
 
 import mlframe
 
-from tests.test_meta._shared_ast_cache import parsed_ast
-from tests.test_meta._one_pass import one_pass
+import pytest
+
+from tests.test_meta._gates_pass import add_scan
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 
 _PKG = Path(mlframe.__file__).resolve().parent
 _SCOPE = _PKG / "training" / "composite" / "discovery"
@@ -94,22 +98,19 @@ def _files() -> list:
     return [path for path in sorted(_SCOPE.rglob("*.py")) if "_benchmarks" not in path.parts]
 
 
-def _findings_in_file(path):
+def _findings_in_file(parsed):
     """What one file contributes to this check."""
-    tree = parsed_ast(path)
-    return None if tree is None else [(func, rule) for func, rule, _line in findings(tree)]
+    return [(func, rule) for func, rule, _line in findings(parsed.tree)]
 
 
-_SCAN = one_pass.scan(_files, _findings_in_file)
+_SCAN = add_scan(_files, _findings_in_file, skip_unparsed=True)
 
 
 def _scan() -> Counter:
     """``path::function::rule`` counts over the discovery package."""
     counts: Counter = Counter()
     scanned = 0
-    for path, found in sorted(_SCAN.results().items()):
-        if found is None:
-            continue
+    for path, found in sorted(_SCAN().items()):
         scanned += 1
         rel = path.relative_to(_PKG).as_posix()
         for func, rule in found:

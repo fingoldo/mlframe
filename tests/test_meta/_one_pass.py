@@ -77,6 +77,17 @@ def _sharing_one_file() -> Iterator[Callable[[], None]]:
         ast.parse, ast.walk = real_parse, real_walk
 
 
+@contextmanager
+def keeping_no_trees() -> Iterator[None]:
+    """While active :func:`in_pass` is true, so the module caches keep nothing of a tree that is about to be dropped."""
+    global _active
+    _active += 1
+    try:
+        yield
+    finally:
+        _active -= 1
+
+
 class Scan:
     """One registered per-file check."""
 

@@ -13,9 +13,13 @@ import ast
 from pathlib import Path
 
 import mlframe
+from py_ci_shared._core.perfile import run_check
 
-from tests.test_meta._shared_ast_cache import parsed_ast
-from tests.test_meta._one_pass import one_pass
+from tests.test_meta._gates_pass import add_scan, file_check
+
+import pytest
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
 
 _PKG = Path(mlframe.__file__).resolve().parent
 _TRAINING = _PKG / "training"
@@ -47,19 +51,18 @@ def _training_files() -> list:
     return [path for path in files if "_benchmarks" not in path.parts]
 
 
-def _sites_in_file(path) -> dict:
+def _sites_in_file(parsed) -> dict:
     """What one file contributes to this check."""
-    tree = parsed_ast(path)
-    return {} if tree is None else {finder.__name__: finder(tree) for finder in (heuristic_calls, slot_writes)}
+    return {finder.__name__: finder(parsed.tree) for finder in (heuristic_calls, slot_writes)}
 
 
-_SITES_SCAN = one_pass.scan(_training_files, _sites_in_file)
+_SITES_SCAN = add_scan(_training_files, _sites_in_file, skip_unparsed=True)
 
 
 def _scan(finder) -> dict[str, list[int]]:
     """``{relative path: lines}`` over the training package, skipping benchmarks."""
     hits = {}
-    for path, sites in sorted(_SITES_SCAN.results().items()):
+    for path, sites in sorted(_SITES_SCAN().items()):
         found = sites.get(finder.__name__)
         if found:
             hits[path.relative_to(_PKG).as_posix()] = found
@@ -121,19 +124,19 @@ def _adapter_files(root: Path = _PKG) -> list:
     return [path for path in files if "_benchmarks" not in path.parts]
 
 
-def _builds_in_file(path) -> list[tuple[int, set[str]]]:
+def _builds_in_file(parsed) -> list[tuple[int, set[str]]]:
     """What one file contributes to this check."""
-    return list(transform_builds(parsed_ast(path)))
+    return list(transform_builds(parsed.tree))
 
 
-_ADAPTER_SCAN = one_pass.scan(_adapter_files, _builds_in_file)
+_ADAPTER_SCAN = add_scan(_adapter_files, _builds_in_file)
 
 
 def _adapter_findings(root: Path) -> tuple[list[str], dict[str, set[str]]]:
     """Builds outside the allowed modules, and each wrapped function's set of building modules."""
     outside, sites = [], {}
-    scan = _ADAPTER_SCAN if root == _PKG else one_pass.scan(lambda: _adapter_files(root), _builds_in_file)
-    for path, builds in sorted(scan.results().items()):
+    found = _ADAPTER_SCAN() if root == _PKG else run_check(file_check(lambda: _adapter_files(root), _builds_in_file))
+    for path, builds in sorted(found.items()):
         rel = path.relative_to(root).as_posix()
         for line, funcs in builds:
             if rel not in _TRANSFORM_BUILD_ALLOWED:
@@ -149,7 +152,8 @@ def test_registry_adapters_have_one_construction_site():
     assert not outside, f"Transform(...) built outside the registry modules: {outside}"
     twice = {f: sorted(m) for f, m in sites.items() if len(m) > 1}
     assert not twice, f"registry fits wrapped into a Transform in more than one module: {twice}"
-    assert sum(len(transform_builds(parsed_ast(_PKG / p))) for p in _TRANSFORM_BUILD_ALLOWED) >= 40, "the scan lost its subject"
+    built = {path.relative_to(_PKG).as_posix(): len(builds) for path, builds in _ADAPTER_SCAN().items()}
+    assert sum(built[p] for p in _TRANSFORM_BUILD_ALLOWED) >= 40, "the scan lost its subject"
 
 
 def test_the_adapter_rule_sees_a_rebuilt_adapter(tmp_path):

@@ -22,8 +22,10 @@ import pytest
 
 import mlframe
 
-from tests.test_meta._shared_ast_cache import parsed_ast
-from tests.test_meta._one_pass import one_pass
+from tests.test_meta._gates_pass import add_scan
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _FILTERS_DIR = MLFRAME_DIR / "feature_selection" / "filters"
@@ -74,19 +76,18 @@ def _files() -> list:
     return [py for py in _candidate_files() if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
 
 
-def _sites_in_file(py) -> set[str]:
+def _sites_in_file(parsed) -> set[str]:
     """What one file contributes to this check."""
-    tree = parsed_ast(py)
-    return set() if tree is None else _noop_copy_sites(tree, py.relative_to(MLFRAME_DIR).as_posix())
+    return _noop_copy_sites(parsed.tree, parsed.path.relative_to(MLFRAME_DIR).as_posix())
 
 
-_SCAN = one_pass.scan(_files, _sites_in_file)
+_SCAN = add_scan(_files, _sites_in_file, skip_unparsed=True)
 
 
 def _build_offending_set() -> set[str]:
     """``{relpath:lineno}`` for every ``return <param>.copy(), ...`` no-op-copy return under ``filters/``."""
     out: set[str] = set()
-    for found in _SCAN.results().values():
+    for found in _SCAN().values():
         out |= found
     return out
 

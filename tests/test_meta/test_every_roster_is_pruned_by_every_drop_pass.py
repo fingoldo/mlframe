@@ -15,7 +15,12 @@ from tests.test_meta._scan_guard import assert_scanned_enough
 import ast
 import pathlib
 
-from tests.test_meta._one_pass import one_pass
+import pytest
+
+from tests.test_meta._gates_pass import add_scan
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 
 _SRC = pathlib.Path(__file__).resolve().parents[2] / "src" / "mlframe" / "feature_selection" / "filters" / "_mrmr_fit_impl"
 
@@ -30,9 +35,8 @@ def _roster_attrs():
     return set(FE_ROSTER_ATTRS)
 
 
-def _literal_roster_tuples(path: pathlib.Path):
+def _literal_roster_tuples(tree: ast.Module):
     """Every tuple literal in the module that looks like a hand-written list of roster names."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
     out = []
     for node in ast.walk(tree):
         if not isinstance(node, (ast.Tuple, ast.List)):
@@ -50,18 +54,18 @@ def _files() -> list:
     return [path for path in files if path.name != "_fe_roster_attrs.py"]  # the one place the list is allowed to live
 
 
-def _rosters_in_file(path: pathlib.Path) -> list[tuple[int, int]]:
+def _rosters_in_file(parsed) -> list[tuple[int, int]]:
     """What one file contributes to this check."""
-    return [(lineno, len(names)) for lineno, names in _literal_roster_tuples(path)]
+    return [(lineno, len(names)) for lineno, names in _literal_roster_tuples(parsed.tree)]
 
 
-_SCAN = one_pass.scan(_files, _rosters_in_file)
+_SCAN = add_scan(_files, _rosters_in_file)
 
 
 def test_no_pass_carries_its_own_hand_written_roster_list():
     """A second copy of the roster list is how the two passes drifted; there must not be one."""
     offenders = []
-    for path, found in sorted(_SCAN.results().items()):
+    for path, found in sorted(_SCAN().items()):
         for lineno, n_names in found:
             offenders.append(f"{path.name}:{lineno} ({n_names} roster names)")
     assert not offenders, (

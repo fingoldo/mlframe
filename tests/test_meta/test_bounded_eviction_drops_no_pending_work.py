@@ -29,7 +29,8 @@ import pytest
 
 import mlframe
 
-from tests.test_meta._eviction_scan import discarded_evictions, marked_evict_ok, silent_miss_readers
+from tests.test_meta._eviction_scan import discarded_evictions, eviction_facts, evictions_from_facts, marked_evict_ok, silent_miss_readers
+from tests.test_meta._gates_pass import add_scan
 from tests.test_meta._module_mutable_state import (
     aliases_in,
     base_name,
@@ -43,7 +44,8 @@ from tests.test_meta._module_mutable_state import (
     skeleton_module,
 )
 from tests.test_meta._shared_ast_cache import parsed_ast
-from tests.test_meta._one_pass import one_pass
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 REPO_ROOT = MLFRAME_DIR.parent.parent
@@ -60,15 +62,27 @@ def _files() -> list:
     return [py for py in files if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
 
 
-def _facts_in_file(py) -> tuple:
-    """``(import facts, silent-miss readers, whether the module has anything that could evict)``."""
-    tree = parsed_ast(py)
-    assert tree is not None, f"{py} did not parse; this gate would silently skip it"
-    may_evict = any(isinstance(n, ast.Call) and (getattr(n.func, "attr", None) == "popitem" or getattr(n.func, "id", None) == "next") for n in ast.walk(tree))
-    return import_facts(tree), silent_miss_readers(tree), may_evict
+def _facts_in_file(parsed) -> tuple:
+    """``(import facts, silent-miss readers, what an eviction verdict needs of a module that has anything that could evict, else None)``."""
+    tree = parsed.tree
+    may_evict = any(isinstance(n, ast.Call) and (getattr(n.func, "attr", None) == "popitem" or getattr(n.func, "id", None) == "next") for n in walk(tree))
+    readers = silent_miss_readers(tree)
+    return import_facts(tree), readers, _eviction_verdict_facts(tree, parsed.source.splitlines(), readers) if may_evict else None
 
 
-_SCAN = one_pass.scan(_files, _facts_in_file)
+def _eviction_verdict_facts(tree: ast.Module, lines: list[str], readers: dict) -> tuple:
+    """``(eviction facts, lines carrying a reasoned marker, own registries that evict in any form)``."""
+    facts = eviction_facts(tree)
+    marked = {lineno for lineno, _fn, _name in _all_candidates(facts) if marked_evict_ok(lines, lineno)}
+    return facts, marked, {name for name in readers if _evicts_at_all(tree, name)}
+
+
+def _all_candidates(facts: tuple) -> list[tuple]:
+    """Every eviction candidate of a module, whatever its target turns out to be."""
+    return [(lineno, fn, target) for fn, _assigns, candidates in facts[1] for lineno, target, _key in candidates]
+
+
+_SCAN = add_scan(_files, _facts_in_file)
 
 
 def _evicts_at_all(tree: ast.Module, name: str) -> bool:
@@ -92,26 +106,33 @@ def _violations(tree: ast.Module, lines: list[str], rel: str, imported: dict | N
     ``imported`` maps local names to another module's dict (``"origin:NAME"``); ``foreign_obligations`` maps such labels
     to that module's silent-miss readers, so evicting an obligation registry from outside its own module is caught too.
     """
+    readers = silent_miss_readers(tree)
+    return _violations_from(readers, _eviction_verdict_facts(tree, lines, readers), rel, imported, foreign_obligations)
+
+
+def _violations_from(readers: dict, verdict: tuple, rel: str, imported: dict | None, foreign_obligations: dict | None) -> list[str]:
+    """:func:`_violations` over the facts kept from a module's tree."""
+    facts, marked, evicting = verdict
     out: list[str] = []
-    obligations = dict(silent_miss_readers(tree))
+    obligations = dict(readers)
     obligations.update(foreign_obligations or {})
-    for ln, fn, name in discarded_evictions(tree, imported):
+    for ln, fn, name in evictions_from_facts(facts, imported):
         if name in obligations:
             out.append(
                 f"{rel}:{ln} {fn} evicts from {name} and throws the entry away, but {obligations[name]} treat a missing "
                 f"entry as nothing to do: evicting cancels pending work. Do the work on eviction instead."
             )
-        elif not marked_evict_ok(lines, ln):
+        elif ln not in marked:
             out.append(f"{rel}:{ln} {fn} evicts from {name} without '# evict-ok: <why a miss is harmless>'")
     for name in obligations:
-        if _evicts_at_all(tree, name) and f"{rel}:{name}" not in OVERFLOW_TESTS:
+        if name in evicting and f"{rel}:{name}" not in OVERFLOW_TESTS:
             out.append(f"{rel}: {name} is a bounded obligation registry with no overflow test in OVERFLOW_TESTS")
     return out
 
 
 def test_no_eviction_drops_pending_work():
     """Every discarded eviction is a marked cache eviction, and no obligation registry discards entries, in any module."""
-    found = {py.relative_to(MLFRAME_DIR).as_posix(): (py, facts) for py, facts in sorted(_SCAN.results().items())}
+    found = {py.relative_to(MLFRAME_DIR).as_posix(): (py, facts) for py, facts in sorted(_SCAN().items())}
     modules = {rel: skeleton_module(imports) for rel, (_, (imports, _, _)) in found.items()}
     index = build_dict_index(modules)
     reexports = build_reexport_index(modules, index)
@@ -120,11 +141,10 @@ def test_no_eviction_drops_pending_work():
         for name, readers in readers_by_name.items():
             foreign[f"{module_qualname(rel)}:{name}"] = readers
     problems: list[str] = []
-    for rel, (py, (_, _, may_evict)) in found.items():
-        if not may_evict:
+    for rel, (_, (_, readers_by_name, verdict)) in found.items():
+        if verdict is None:
             continue
-        lines = py.read_bytes().decode("utf-8", "replace").splitlines()
-        problems.extend(_violations(parsed_ast(py), lines, rel, imported_module_dicts(modules[rel], rel, index, reexports), foreign))
+        problems.extend(_violations_from(readers_by_name, verdict, rel, imported_module_dicts(modules[rel], rel, index, reexports), foreign))
     if problems:
         pytest.fail(f"{len(problems)} eviction problem(s):\n  " + "\n  ".join(problems))
 
