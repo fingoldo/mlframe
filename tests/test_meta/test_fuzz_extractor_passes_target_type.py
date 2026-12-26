@@ -12,6 +12,7 @@ import ast
 from pathlib import Path
 
 from tests.test_meta._scan_guard import assert_scanned_enough
+from tests.test_meta._one_pass import one_pass
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FUZZ_DIR = REPO_ROOT / "tests" / "training" / "fuzz"
@@ -56,16 +57,28 @@ def test_a_boolean_flag_alone_is_found() -> None:
     assert constructions_without_target_type(spread) == []
 
 
+def _files() -> list:
+    """The files this check reads."""
+    files = sorted(FUZZ_DIR.glob("*.py"))
+    assert_scanned_enough(len(files), "tests/training/fuzz", minimum=5)
+    return files
+
+
+def _constructions_in_file(path: Path) -> tuple[int, list[int]]:
+    """What one file contributes to this check."""
+    source = path.read_text(encoding="utf-8")
+    return _count_constructions(source), constructions_without_target_type(source)
+
+
+_SCAN = one_pass.scan(_files, _constructions_in_file)
+
+
 def test_every_fuzz_suite_passes_the_exact_target_type() -> None:
     """No fuzz file builds the extractor from the regression flag alone."""
     total = 0
     offenders: dict[str, list[int]] = {}
-    scanned = sorted(FUZZ_DIR.glob("*.py"))
-    assert_scanned_enough(len(scanned), "tests/training/fuzz", minimum=5)
-    for path in scanned:
-        source = path.read_text(encoding="utf-8")
-        total += _count_constructions(source)
-        lines = constructions_without_target_type(source)
+    for path, (count, lines) in sorted(_SCAN.results().items()):
+        total += count
         if lines and path.name not in ALLOWED_FLAG_ONLY:
             offenders[path.name] = lines
     assert total >= MIN_CONSTRUCTIONS, f"only {total} extractor constructions found under {FUZZ_DIR}; the scan no longer sees the fuzz suites"

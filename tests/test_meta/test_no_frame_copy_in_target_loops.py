@@ -16,6 +16,7 @@ from pathlib import Path
 import mlframe
 
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 _PKG = Path(mlframe.__file__).resolve().parent
 _SCOPE = (_PKG / "training" / "composite", _PKG / "training" / "core")
@@ -55,21 +56,32 @@ def frame_copies(tree: ast.Module, source: str) -> list[tuple[str, int]]:
     return sorted(set(out), key=lambda t: t[1])
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return [path for root in _SCOPE for path in sorted(root.rglob("*.py")) if "_benchmarks" not in path.parts]
+
+
+def _copies_in_file(path):
+    """What one file contributes to this check."""
+    tree = parsed_ast(path)
+    if tree is None:
+        return None
+    return list(frame_copies(tree, path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")))
+
+
+_SCAN = one_pass.scan(_files, _copies_in_file)
+
+
 def _scan() -> Counter:
     """``path::what`` counts over the composite and core packages."""
     counts: Counter = Counter()
     scanned = 0
-    for root in _SCOPE:
-        for path in sorted(root.rglob("*.py")):
-            if "_benchmarks" in path.parts:
-                continue
-            tree = parsed_ast(path)
-            if tree is None:
-                continue
-            scanned += 1
-            source = path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
-            for what, _line in frame_copies(tree, source):
-                counts[f"{path.relative_to(_PKG).as_posix()}::{what}"] += 1
+    for path, found in _SCAN.results().items():
+        if found is None:
+            continue
+        scanned += 1
+        for what, _line in found:
+            counts[f"{path.relative_to(_PKG).as_posix()}::{what}"] += 1
     assert scanned >= 250, f"scanned only {scanned} modules; the scope no longer matches the tree"
     return counts
 

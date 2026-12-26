@@ -19,6 +19,7 @@ import pathlib
 import pytest
 
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 SRC = pathlib.Path(__file__).resolve().parents[2] / "src" / "mlframe"
 
@@ -50,19 +51,29 @@ def _base_names(node: ast.ClassDef) -> list:
     return out
 
 
+def _source_files() -> list:
+    """The package modules outside ``_benchmarks``."""
+    return [path for path in sorted(SRC.rglob("*.py")) if "_benchmarks" not in path.parts]
+
+
+def _classes_in_file(path: pathlib.Path) -> list:
+    """``(name, base names, line)`` of every class in one module; empty when it does not parse."""
+    try:
+        tree = parsed_ast(path) or ast.parse(path.read_text(encoding="utf-8", errors="replace"))  # the process-wide parse cache first
+    except SyntaxError:
+        return []
+    return [(node.name, _base_names(node), node.lineno) for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
+
+
+_SCAN = one_pass.scan(_source_files, _classes_in_file)
+
+
 def _class_bases() -> dict:
     """Repo-wide map of class name -> declared base names, for a transitive `BaseEstimator` check."""
     out: dict = {}
-    for path in sorted(SRC.rglob("*.py")):
-        if "_benchmarks" in path.parts:
-            continue
-        try:
-            tree = parsed_ast(path) or ast.parse(path.read_text(encoding="utf-8", errors="replace"))  # the process-wide parse cache first
-        except SyntaxError:
-            continue
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ClassDef):
-                out.setdefault(node.name, set()).update(_base_names(node))
+    for classes in _SCAN.results().values():
+        for name, bases, _ in classes:
+            out.setdefault(name, set()).update(bases)
     return out
 
 
@@ -86,21 +97,12 @@ def _offenders() -> list:
     """
     graph = _class_bases()
     found = []
-    for path in sorted(SRC.rglob("*.py")):
-        if "_benchmarks" in path.parts:
-            continue
-        try:
-            tree = parsed_ast(path) or ast.parse(path.read_text(encoding="utf-8", errors="replace"))  # the process-wide parse cache first
-        except SyntaxError:
-            continue
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.ClassDef):
-                continue
-            bases = _base_names(node)
+    for path, classes in _SCAN.results().items():
+        for name, bases, lineno in classes:
             mixins = [i for i, b in enumerate(bases) if b in SKLEARN_MIXINS]
             estimators = [i for i, b in enumerate(bases) if b not in SKLEARN_MIXINS and _is_estimator_base(b, graph)]
             if mixins and estimators and max(mixins) > min(estimators):
-                found.append(f"{path.relative_to(SRC).as_posix()}:{node.lineno}:{node.name}({', '.join(bases)})")
+                found.append(f"{path.relative_to(SRC).as_posix()}:{lineno}:{name}({', '.join(bases)})")
     return found
 
 

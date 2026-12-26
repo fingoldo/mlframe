@@ -28,6 +28,7 @@ import mlframe
 
 from tests.test_meta._scan_guard import assert_scanned_enough
 from tests.test_meta._shared_ast_cache import parsed_ast, source_text
+from tests.test_meta._one_pass import one_pass
 
 MLFRAME_DIR = Path(__file__).resolve().parents[2] / "src" / "mlframe"
 IMPORTED_MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
@@ -81,38 +82,53 @@ def _line_is_suppressed(path: Path, lineno: int) -> bool:
     return _SUPPRESS_MARKER in lines[lineno - 1]
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return [py for py in sorted(MLFRAME_DIR.rglob("*.py")) if "__pycache__" not in py.parts and not py.name.endswith(".py.old")]
+
+
+def _writes_in_file(py):
+    """Offending writes in one module, or None when it did not parse."""
+    tree = parsed_ast(py)
+    if tree is None:
+        return None
+    offenders: list[str] = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1):
+            continue
+        target = node.targets[0]
+        if not (isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name)):
+            continue
+        const, alias = target.attr, target.value.id
+        if not (_CONST_RE.match(const) and _ALIAS_RE.match(alias)):
+            continue
+        if _line_is_suppressed(py, node.lineno):
+            continue
+        owning_module = _resolve_relative_module_import(tree, alias, py)
+        if owning_module is None:
+            continue  # alias isn't a `from . import X as alias` module import -- out of scope
+        defines = _module_defines_name(owning_module, const)
+        if defines is False:
+            offenders.append(
+                f"{py.relative_to(MLFRAME_DIR)}:{node.lineno}  {alias}.{const} = ...  "
+                f"(imported module {owning_module.relative_to(MLFRAME_DIR)} does not define {const} itself)"
+            )
+    return offenders
+
+
+_SCAN = one_pass.scan(_files, _writes_in_file)
+
+
 def _scan_for_reexport_alias_writes() -> list[str]:
     """Every ``$alias.$CONST = ...`` write where ``$alias`` is a `from . import X as alias` module
     import and the imported module does NOT itself define ``$CONST`` (it only re-exports it)."""
     offenders: list[str] = []
     scanned = 0
-    for py in sorted(MLFRAME_DIR.rglob("*.py")):
-        if "__pycache__" in py.parts or py.name.endswith(".py.old"):
-            continue
-        tree = parsed_ast(py)
-        if tree is None:
+    for _py, found in sorted(_SCAN.results().items()):
+        if found is None:
             continue
         scanned += 1
-        for node in ast.walk(tree):
-            if not (isinstance(node, ast.Assign) and len(node.targets) == 1):
-                continue
-            target = node.targets[0]
-            if not (isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name)):
-                continue
-            const, alias = target.attr, target.value.id
-            if not (_CONST_RE.match(const) and _ALIAS_RE.match(alias)):
-                continue
-            if _line_is_suppressed(py, node.lineno):
-                continue
-            owning_module = _resolve_relative_module_import(tree, alias, py)
-            if owning_module is None:
-                continue  # alias isn't a `from . import X as alias` module import -- out of scope
-            defines = _module_defines_name(owning_module, const)
-            if defines is False:
-                offenders.append(
-                    f"{py.relative_to(MLFRAME_DIR)}:{node.lineno}  {alias}.{const} = ...  "
-                    f"(imported module {owning_module.relative_to(MLFRAME_DIR)} does not define {const} itself)"
-                )
+        offenders += found
     assert_scanned_enough(scanned, "src/mlframe")
     return offenders
 

@@ -53,6 +53,7 @@ from py_ci_shared.nondiscriminating_shapes import SHAPE_HELP, shape_reasons
 
 from tests.test_meta import _memory_governor as governor
 from tests.test_meta._shared_ast_cache import parsed_ast, source_text, walk_statements
+from tests.test_meta._one_pass import in_pass, one_pass
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_nondiscriminating_assert_baseline.json"
@@ -85,7 +86,7 @@ def _own_nodes(func: ast.AST) -> list[ast.AST]:
         nodes.append(node)
         if not isinstance(node, _FUNC_NODES):
             stack.extend(ast.iter_child_nodes(node))
-    if governor.may_keep(_KEEP_BYTES_PER_NODE * len(nodes)):
+    if in_pass() or governor.may_keep(_KEEP_BYTES_PER_NODE * len(nodes)):  # in the pass it is cleared with its file, so not charged
         _OWN_NODES[id(func)] = (func, nodes)
     return nodes
 
@@ -111,7 +112,7 @@ def _own_statements(func: ast.AST) -> list[ast.AST]:
         nodes.append(node)
         if not isinstance(node, _FUNC_NODES):
             stack.extend(c for c in ast.iter_child_nodes(node) if isinstance(c, _STATEMENT_KINDS))
-    if governor.may_keep(_KEEP_BYTES_PER_NODE * len(nodes)):
+    if in_pass() or governor.may_keep(_KEEP_BYTES_PER_NODE * len(nodes)):
         _OWN_STATEMENTS[id(func)] = (func, nodes)
     return nodes
 
@@ -240,26 +241,41 @@ def _candidate_files() -> list[Path]:
     return sorted(_TESTS_DIR.rglob("test_*.py"))
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return [py for py in _candidate_files() if "__pycache__" not in py.parts]
+
+
+def _offences_in_file(py) -> set[str]:
+    """What one file contributes to this check."""
+    out: set = set()
+    tree = parsed_ast(py)
+    if tree is None:
+        return out
+    rel = py.relative_to(_TESTS_DIR).as_posix()
+    xfail_possible = "xfail" in (source_text(py) or "")  # a ``.xfail(...)`` call names xfail in the module text
+    for func in walk_statements(tree):
+        if not isinstance(func, _FUNC_NODES) or not func.name.startswith("test_"):
+            continue
+        reasons = _reasons(func, xfail_possible)
+        if reasons:
+            out.add(f"{rel}:{func.name}:{','.join(reasons)}")
+        # The later shapes get one key each, so adding a shape never re-keys the entries recorded before it.
+        extra = shape_reasons(func) + (["biz-val-no-numeric"] if _biz_val_without_numeric_check(func) else [])
+        out.update(f"{rel}:{func.name}:{r}" for r in extra)
+    _OWN_NODES.clear()  # they hold the function nodes, and through them this file's tree
+    _OWN_STATEMENTS.clear()
+    return out
+
+
+_SCAN = one_pass.scan(_files, _offences_in_file)
+
+
 def _build_offending_set() -> set:
     """``{"relpath:func:reasons", ...}`` for every nondiscriminating test function under ``tests/``."""
     out: set = set()
-    for py in _candidate_files():
-        if "__pycache__" in py.parts:
-            continue
-        tree = parsed_ast(py)
-        if tree is None:
-            continue
-        rel = py.relative_to(_TESTS_DIR).as_posix()
-        xfail_possible = "xfail" in (source_text(py) or "")  # a ``.xfail(...)`` call names xfail in the module text
-        for func in walk_statements(tree):
-            if not isinstance(func, _FUNC_NODES) or not func.name.startswith("test_"):
-                continue
-            reasons = _reasons(func, xfail_possible)
-            if reasons:
-                out.add(f"{rel}:{func.name}:{','.join(reasons)}")
-            # The later shapes get one key each, so adding a shape never re-keys the entries recorded before it.
-            extra = shape_reasons(func) + (["biz-val-no-numeric"] if _biz_val_without_numeric_check(func) else [])
-            out.update(f"{rel}:{func.name}:{r}" for r in extra)
+    for found in _SCAN.results().values():
+        out |= found
     return out
 
 

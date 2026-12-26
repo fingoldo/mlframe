@@ -17,6 +17,7 @@ import os
 import pytest
 
 from tests.test_meta import _memory_governor as governor
+from tests.test_meta._gates_pass import gates
 
 # Every meta-test scans the same few thousand source files, each with its own ``ast.parse`` and ``ast.walk`` of the whole module. Parsing a given file's text once
 # and walking each tree once for the whole run serves all of them, including the shared py_ci_shared / pyutilz scanners that call ``ast.parse`` themselves. Only
@@ -159,6 +160,12 @@ def pytest_addoption(parser):
     from py_ci_shared.cuda_memory_share_gates import REFRESH_FLAG as CUDA_SHARE_FLAG
 
     register_refresh_options(parser, [IMPORT_CYCLES_FLAG, XFAIL_FLAG, CUDA_SLACK_FLAG, CUDA_SHARE_FLAG])  # _import_cycles_baseline.json, _xfail_baseline.json, the two _cuda_* baselines
+
+
+@pytest.hookimpl(trylast=True)  # after -k / -m deselection
+def pytest_collection_modifyitems(items):
+    """Keep the shared gate pass to the gates that the selected tests use."""
+    gates.keep_selected(items)
 
 
 @pytest.fixture(autouse=True)

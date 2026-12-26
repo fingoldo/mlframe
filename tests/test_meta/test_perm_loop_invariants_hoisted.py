@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.test_meta._one_pass import one_pass
 from tests.test_meta._scan_guard import assert_scanned_enough
 
 SRC_ROOT = Path(__file__).resolve().parents[2] / "src" / "mlframe"
@@ -138,22 +139,29 @@ def perm_loop_invariants(source: str) -> "list[tuple[str, int]]":
     return hits
 
 
-def _current() -> "set[str]":
-    """``{"<module path>::<function>"}`` over the package source."""
-    found: set[str] = set()
+def _source_files() -> "list[Path]":
+    """The package modules outside ``_benchmarks``."""
     files = sorted(SRC_ROOT.rglob("*.py"))
     assert_scanned_enough(len(files), str(SRC_ROOT))
-    for path in files:
-        if "_benchmarks" in path.parts:
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        try:
-            hits = perm_loop_invariants(text)
-        except SyntaxError:
-            continue
-        rel = str(path.relative_to(SRC_ROOT.parent.parent)).replace("\\", "/")
-        found.update(f"{rel}::{func}" for func, _ in hits)
-    return found
+    return [path for path in files if "_benchmarks" not in path.parts]
+
+
+def _keys_in_file(path: Path) -> "list[str]":
+    """``["<module path>::<function>"]`` for one module; empty when it does not parse."""
+    try:
+        hits = perm_loop_invariants(path.read_text(encoding="utf-8", errors="replace"))
+    except SyntaxError:
+        return []
+    rel = str(path.relative_to(SRC_ROOT.parent.parent)).replace("\\", "/")
+    return [f"{rel}::{func}" for func, _ in hits]
+
+
+_SCAN = one_pass.scan(_source_files, _keys_in_file)
+
+
+def _current() -> "set[str]":
+    """``{"<module path>::<function>"}`` over the package source."""
+    return {key for keys in _SCAN.results().values() for key in keys}
 
 
 def _baseline() -> "set[str]":

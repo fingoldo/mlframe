@@ -23,6 +23,7 @@ import pathlib
 import pytest
 
 from tests.test_meta._shared_ast_cache import parsed_ast, source_text
+from tests.test_meta._one_pass import one_pass
 
 SRC_ROOT = pathlib.Path(__file__).resolve().parents[2] / "src" / "mlframe"
 IGNORE_MARKER = "joblib-import-race-ok"
@@ -93,13 +94,21 @@ def _scan_module(path: pathlib.Path) -> list[tuple[str, int, str]]:
     return out
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return list(SRC_ROOT.rglob("*.py"))
+
+
+_SCAN = one_pass.scan(_files, _scan_module)
+
+
 @pytest.mark.timeout(900)
 def test_no_lazy_from_imports_inside_joblib_delayed_callees():
     """Walk src/mlframe; flag any ``from X import name`` inside a function dispatched via ``delayed(...)``. Opt out per-line with ``# joblib-import-race-ok`` if the
     import is demonstrably safe."""
     all_violations: list[tuple[str, str, int, str]] = []
-    for path in SRC_ROOT.rglob("*.py"):
-        for callee, lineno, line in _scan_module(path):
+    for path, found in _SCAN.results().items():
+        for callee, lineno, line in found:
             rel = str(path.relative_to(SRC_ROOT.parent.parent))
             all_violations.append((rel, callee, lineno, line))
     if all_violations:

@@ -18,6 +18,8 @@ import ast
 import pathlib
 import sys
 
+from tests.test_meta._one_pass import one_pass
+
 _TESTS_META = pathlib.Path(__file__).resolve().parent
 _SRC = _TESTS_META.parents[1] / "src"
 
@@ -37,30 +39,44 @@ _PACKAGES = (
 )
 
 
+def _files() -> list:
+    """The files this check reads."""
+    out: list = []
+    for package in _PACKAGES:
+        files = sorted((_SRC / package).rglob("*.py"))
+        assert_scanned_enough(len(files), str(_SRC / package), minimum=1)
+        out += files
+    return out
+
+
+def _attrs_in_file(path) -> set:
+    """What one file contributes to this check."""
+    names: set = set()
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
+            targets = [node.target]
+        else:
+            continue
+        for target in targets:
+            if not isinstance(target, ast.Attribute) or not isinstance(target.value, ast.Name):
+                continue
+            if target.value.id != "self":
+                continue
+            # sklearn's convention: one trailing underscore marks a fitted attribute; two marks a dunder.
+            if target.attr.endswith("_") and not target.attr.endswith("__"):
+                names.add(target.attr)
+    return names
+
+
+_SCAN = one_pass.scan(_files, _attrs_in_file)
+
+
 def _assigned_fitted_attrs() -> set:
     """Every ``self.<name>_ = ...`` assignment across the estimator's own packages, by attribute name."""
-    names: set = set()
-    for package in _PACKAGES:
-        _files = sorted((_SRC / package).rglob("*.py"))
-        assert_scanned_enough(len(_files), str(_SRC / package), minimum=1)
-        for path in _files:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Assign):
-                    targets = node.targets
-                elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
-                    targets = [node.target]
-                else:
-                    continue
-                for target in targets:
-                    if not isinstance(target, ast.Attribute) or not isinstance(target.value, ast.Name):
-                        continue
-                    if target.value.id != "self":
-                        continue
-                    # sklearn's convention: one trailing underscore marks a fitted attribute; two marks a dunder.
-                    if target.attr.endswith("_") and not target.attr.endswith("__"):
-                        names.add(target.attr)
-    return names
+    return set().union(*_SCAN.results().values())
 
 
 def _roster_keys() -> set:

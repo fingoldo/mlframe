@@ -11,9 +11,18 @@ from pathlib import Path
 
 from py_ci_shared.single_shot_timing_assertion import assert_single_shot_timing_assertion
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 TESTS_DIR = Path(__file__).resolve().parents[1]
+
+
+_single_shot = gates.add(assert_single_shot_timing_assertion, TESTS_DIR, min_files=3000)
 
 
 def test_tests_time_best_of_n():
     """No test asserts on a duration, or a ratio of durations, that it measured once."""
-    assert_single_shot_timing_assertion(TESTS_DIR, min_files=3000)
+    _single_shot()

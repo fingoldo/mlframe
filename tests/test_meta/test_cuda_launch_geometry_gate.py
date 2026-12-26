@@ -11,9 +11,18 @@ from pathlib import Path
 
 from py_ci_shared import cuda_launch_geometry as gate
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 SRC = Path(__file__).resolve().parents[2] / "src" / "mlframe"
+
+
+_launch_geometry = gates.add(gate.assert_cuda_launch_geometry, SRC, min_files=500)
 
 
 def test_no_new_kernel_launch_takes_a_literal_block_size():
     """A launch with a literal block size fails; take the size from the device or mark the launch with the reason its geometry is fixed."""
-    gate.assert_cuda_launch_geometry(SRC, min_files=500)
+    _launch_geometry()

@@ -15,6 +15,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BASELINE = Path(__file__).resolve().parent / "_uncalled_functions_baseline.json"
 
@@ -1371,15 +1377,12 @@ def _production_files() -> list[Path]:
     return sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.as_posix() and not p.name.startswith("_bench_"))
 
 
-def test_no_new_function_without_a_caller(request):
-    """Kills: a new guard or validator that nothing ever calls."""
+def _scan_uncalled():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared.uncalled_functions import assert_no_new_uncalled_function
 
-    files = _production_files()
-    assert len(files) > 1000, f"only {len(files)} production files found -- the scan lost its subject"
-
     assert_no_new_uncalled_function(
-        files,
+        _production_files(),
         REPO_ROOT,
         BASELINE,
         ignore=_INTERPRETER_INVOKED | _KEPT_KERNEL_VERSIONS | _KEPT_SUPERSEDED_REFERENCES | _KEPT_TEST_REFERENCES | _KEPT_OPTIN_VARIANTS | _DIAGNOSTIC_HOOKS | _NOT_YET_WIRED
@@ -1399,3 +1402,14 @@ def test_no_new_function_without_a_caller(request):
         | _OPTIN
         | _MEASURED_REFERENCE_TWINS,
     )
+
+
+_uncalled = gates.add(_scan_uncalled)
+
+
+def test_no_new_function_without_a_caller(request):
+    """Kills: a new guard or validator that nothing ever calls."""
+    files = _production_files()
+    assert len(files) > 1000, f"only {len(files)} production files found -- the scan lost its subject"
+
+    _uncalled()

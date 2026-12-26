@@ -11,6 +11,7 @@ import ast
 from pathlib import Path
 
 from tests.test_meta._shared_ast_cache import parsed_ast, walk_cached
+from tests.test_meta._one_pass import one_pass
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent  # mlframe/
 _SRC_ROOT = _REPO_ROOT / "src" / "mlframe"
@@ -115,6 +116,9 @@ def _iter_src_files() -> list[Path]:
     return files
 
 
+_PICKLE_SCAN = one_pass.scan(_iter_src_files, _find_pickle_load_calls)
+
+
 def test_no_bare_pickle_load_outside_safe_pickle() -> None:
     """No production module may call ``pickle.load`` / ``pickle.loads`` directly.
 
@@ -122,7 +126,7 @@ def test_no_bare_pickle_load_outside_safe_pickle() -> None:
     helper (e.g. third-party-mandated load semantics) must be added to the WHITELIST with a justifying comment.
     """
     offenders: list[str] = []
-    for path in _iter_src_files():
+    for path, hits in _PICKLE_SCAN.results().items():
         try:
             rel = path.relative_to(_REPO_ROOT).as_posix()
         except ValueError:
@@ -133,7 +137,6 @@ def test_no_bare_pickle_load_outside_safe_pickle() -> None:
             # Tracked for migration in the follow-up PR; skip here so CI stays green while the
             # rest of the surface stays gated. Remove the entry from TODO_DEFERRED when migrated.
             continue
-        hits = _find_pickle_load_calls(path)
         for ln, kind, fn_name in hits:
             if (rel, fn_name) in WHITELIST_FUNCTIONS:
                 continue

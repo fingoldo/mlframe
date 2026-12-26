@@ -14,6 +14,7 @@ from pathlib import Path
 import mlframe
 
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 _PKG = Path(mlframe.__file__).resolve().parent
 _SCOPE = (_PKG / "training" / "composite", _PKG / "training" / "core")
@@ -47,21 +48,31 @@ def bare_calls(tree: ast.Module) -> list[tuple[str, str, int]]:
     return sorted(set(out), key=lambda t: t[2])
 
 
+def _files() -> list:
+    """The composite and core modules that must use the gateway."""
+    return [path for root in _SCOPE for path in sorted(root.rglob("*.py")) if "_benchmarks" not in path.parts and path.name != "_call_gateway.py"]
+
+
+def _calls_in_file(path: Path) -> list[tuple[str, str, int]] | None:
+    """The bare calls of one module, or None when it does not parse."""
+    tree = parsed_ast(path)
+    return None if tree is None else bare_calls(tree)
+
+
+_SCAN = one_pass.scan(_files, _calls_in_file)
+
+
 def _scan() -> Counter:
     """``path::function::op`` counts over composite and core."""
     counts: Counter = Counter()
     scanned = 0
-    for root in _SCOPE:
-        for path in sorted(root.rglob("*.py")):
-            if "_benchmarks" in path.parts or path.name == "_call_gateway.py":
-                continue
-            tree = parsed_ast(path)
-            if tree is None:
-                continue
-            scanned += 1
-            rel = path.relative_to(_PKG).as_posix()
-            for func, op, _line in bare_calls(tree):
-                counts[f"{rel}::{func}::{op}"] += 1
+    for path, found in _SCAN.results().items():
+        if found is None:
+            continue
+        scanned += 1
+        rel = path.relative_to(_PKG).as_posix()
+        for func, op, _line in found:
+            counts[f"{rel}::{func}::{op}"] += 1
     assert scanned >= 250, f"scanned only {scanned} modules; the scope no longer matches the tree"
     return counts
 

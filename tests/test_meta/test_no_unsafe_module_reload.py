@@ -10,6 +10,12 @@ from pathlib import Path
 
 from py_ci_shared.module_reload_safety import assert_no_unpaired_reloads
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 TESTS_DIR = Path(__file__).resolve().parents[1]
 
 # Files that reload only non-mlframe stub modules, where rebinding splits no mlframe class identity.
@@ -26,6 +32,9 @@ _SINGLETON_OWNING_MODULES = (
 )
 
 
+_unpaired_reloads = gates.add(assert_no_unpaired_reloads, TESTS_DIR, stub_only_files=_KNOWN_STUB_ONLY_FILES, singleton_modules=_SINGLETON_OWNING_MODULES)
+
+
 def test_no_unpaired_module_reload_in_tests() -> None:
     """Every reload or sys.modules removal in tests has a restore in its own scope."""
-    assert_no_unpaired_reloads(TESTS_DIR, stub_only_files=_KNOWN_STUB_ONLY_FILES, singleton_modules=_SINGLETON_OWNING_MODULES)
+    _unpaired_reloads()

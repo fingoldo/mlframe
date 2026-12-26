@@ -16,6 +16,7 @@ from pathlib import Path
 import mlframe
 
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 
@@ -55,31 +56,41 @@ def _enclosing_function(tree: ast.Module, target: ast.Call) -> str:
     return "<module>"
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return [py for py in MLFRAME_DIR.rglob("*.py") if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
+
+
+def _loose_sweeps_in_file(py) -> list[str]:
+    """What one file contributes to this check."""
+    out: list[str] = []
+    tree = parsed_ast(py)
+    if tree is None:
+        return out
+    rel = py.relative_to(MLFRAME_DIR).as_posix()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        fname = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+        if fname != "sweep_backend_grid":
+            continue
+        tols = _tolerance_kwargs(node)
+        loose = {k: v for k, v in tols.items() if v > _MAX_TOLERANCE}
+        if not loose:
+            continue
+        key = f"{rel}::{_enclosing_function(tree, node)}"
+        if key in _USER_DEFERRED_LOOSE_TOLERANCE:
+            continue
+        out.append(f"{key} (line {node.lineno}) " + ", ".join(f"{k}={v:g}" for k, v in sorted(loose.items())))
+    return out
+
+
+_SCAN = one_pass.scan(_files, _loose_sweeps_in_file)
+
+
 def _build_offending_list() -> list[str]:
     """``["relpath::fname equiv_rtol=..", ...]`` for every sweep whose tolerance exceeds the cap."""
-    out: list[str] = []
-    for py in MLFRAME_DIR.rglob("*.py"):
-        if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS):
-            continue
-        tree = parsed_ast(py)
-        if tree is None:
-            continue
-        rel = py.relative_to(MLFRAME_DIR).as_posix()
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            fname = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
-            if fname != "sweep_backend_grid":
-                continue
-            tols = _tolerance_kwargs(node)
-            loose = {k: v for k, v in tols.items() if v > _MAX_TOLERANCE}
-            if not loose:
-                continue
-            key = f"{rel}::{_enclosing_function(tree, node)}"
-            if key in _USER_DEFERRED_LOOSE_TOLERANCE:
-                continue
-            out.append(f"{key} (line {node.lineno}) " + ", ".join(f"{k}={v:g}" for k, v in sorted(loose.items())))
-    return out
+    return [line for found in _SCAN.results().values() for line in found]
 
 
 def test_no_ktc_sweep_uses_a_loose_equivalence_tolerance():

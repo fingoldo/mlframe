@@ -17,6 +17,7 @@ import ast
 import pathlib
 
 from tests.test_meta._shared_ast_cache import parsed_ast, source_text
+from tests.test_meta._one_pass import one_pass
 
 SRC_ROOT = pathlib.Path(__file__).resolve().parents[2] / "src" / "mlframe"
 
@@ -39,40 +40,48 @@ def _iter_python_files(root: pathlib.Path):
             yield path
 
 
-def _find_save_calls_without_explicit_lean() -> list[tuple[str, int, str]]:
-    """Walk every .py under src/mlframe; return (path, lineno, line) for every ``save_mlframe_model(...)`` call missing ``lean=`` AND missing the ``# forensic_save``
-    annotation."""
-    violations: list[tuple[str, int, str]] = []
-    for path in _iter_python_files(SRC_ROOT):
-        tree = parsed_ast(path)
-        if tree is None:
+def _calls_without_lean(path: pathlib.Path) -> list[tuple[int, str]]:
+    """``(lineno, line)`` of each ``save_mlframe_model(...)`` call in ``path`` with neither ``lean=`` nor the ``# forensic_save`` annotation."""
+    violations: list[tuple[int, str]] = []
+    tree = parsed_ast(path)
+    if tree is None:
+        return violations
+    src = source_text(path)
+    lines = src.splitlines() if src is not None else []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
             continue
-        src = source_text(path)
-        lines = src.splitlines() if src is not None else []
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            func = node.func
-            # Match `save_mlframe_model(...)` (bare attr or dotted attr).
-            name = None
-            if isinstance(func, ast.Name):
-                name = func.id
-            elif isinstance(func, ast.Attribute):
-                name = func.attr
-            if name != "save_mlframe_model":
-                continue
-            kw_names = {kw.arg for kw in (node.keywords or [])}
-            if "lean" in kw_names:
-                continue
-            # Look at the source line for the forensic-save annotation.
-            lineno = getattr(node, "lineno", 1)
-            line_text = lines[lineno - 1] if 0 < lineno <= len(lines) else ""
-            if "# forensic_save" in line_text or "# forensic save" in line_text:
-                continue
-            # io.py:386 itself defines the function; the recursive auto-retry call at io.py:637 passes lean=True via positional? No -- it passes lean=True via kwarg, so
-            # kw_names includes lean. Anything that lands here is a real missing-lean violation.
-            violations.append((str(path.relative_to(SRC_ROOT.parent.parent)), int(lineno), line_text.strip()))
+        func = node.func
+        # Match `save_mlframe_model(...)` (bare attr or dotted attr).
+        name = None
+        if isinstance(func, ast.Name):
+            name = func.id
+        elif isinstance(func, ast.Attribute):
+            name = func.attr
+        if name != "save_mlframe_model":
+            continue
+        kw_names = {kw.arg for kw in (node.keywords or [])}
+        if "lean" in kw_names:
+            continue
+        # Look at the source line for the forensic-save annotation.
+        lineno = getattr(node, "lineno", 1)
+        line_text = lines[lineno - 1] if 0 < lineno <= len(lines) else ""
+        if "# forensic_save" in line_text or "# forensic save" in line_text:
+            continue
+        # io.py:386 itself defines the function; the recursive auto-retry
+        # call at io.py:637 passes lean=True via positional? No -- it
+        # passes lean=True via kwarg, so kw_names includes lean. Anything
+        # that lands here is a real missing-lean violation.
+        violations.append((int(lineno), line_text.strip()))
     return violations
+
+
+_SCAN = one_pass.scan(lambda: _iter_python_files(SRC_ROOT), _calls_without_lean)
+
+
+def _find_save_calls_without_explicit_lean() -> list[tuple[str, int, str]]:
+    """``(path, lineno, line)`` of every offending call under src/mlframe."""
+    return [(str(path.relative_to(SRC_ROOT.parent.parent)), ln, text) for path, found in _SCAN.results().items() for ln, text in found]
 
 
 def test_every_save_mlframe_model_call_has_explicit_lean_or_forensic_marker():

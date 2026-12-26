@@ -22,6 +22,7 @@ import mlframe
 
 from tests.test_meta._scan_guard import assert_scanned_enough
 from tests.test_meta._shared_ast_cache import parsed_ast, source_text
+from tests.test_meta._one_pass import one_pass
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_asarray_length_baseline.json"
@@ -93,16 +94,24 @@ def _candidate_files() -> list[Path]:
     return [py for py in sorted(MLFRAME_DIR.rglob("*.py")) if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
 
 
+def _findings_in_file(py) -> set[str]:
+    """What one file contributes to this check."""
+    src = source_text(py)
+    if src is None or parsed_ast(py) is None:
+        return set()
+    return _findings_in_source(src, py.relative_to(MLFRAME_DIR).as_posix())
+
+
+_LENGTH_SCAN = one_pass.scan(_candidate_files, _findings_in_file)
+
+
 def _build_offending_set() -> set[str]:
     """Every hit under ``src/mlframe`` outside the exempt folders."""
     out: set[str] = set()
-    files = _candidate_files()
-    assert_scanned_enough(len(files), "src/mlframe")
-    for py in files:
-        src = source_text(py)
-        if src is None or parsed_ast(py) is None:
-            continue
-        out |= _findings_in_source(src, py.relative_to(MLFRAME_DIR).as_posix())
+    scanned = _LENGTH_SCAN.results()
+    assert_scanned_enough(len(scanned), "src/mlframe")
+    for found in scanned.values():
+        out |= found
     return out
 
 

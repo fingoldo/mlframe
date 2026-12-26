@@ -8,6 +8,7 @@ dropped unfilled host buffers and the CPU kernel then read uninitialised memory.
 from __future__ import annotations
 
 import ast
+import weakref
 
 from tests.test_meta._module_mutable_state import aliases_in, base_name, function_defs, module_level_dicts, walk_statements
 
@@ -69,7 +70,8 @@ def _is_bare_none_return(stmt: ast.stmt) -> bool:
     return isinstance(stmt, ast.Return) and (stmt.value is None or (isinstance(stmt.value, ast.Constant) and stmt.value.value is None))
 
 
-_READERS: dict[int, tuple[ast.AST, dict[str, list[str]]]] = {}
+# Keyed weakly by the tree, so an entry never keeps a parsed module alive.
+_READERS: "weakref.WeakKeyDictionary[ast.AST, dict[str, list[str]]]" = weakref.WeakKeyDictionary()
 
 
 def silent_miss_readers(tree: ast.Module) -> dict[str, list[str]]:
@@ -80,9 +82,9 @@ def silent_miss_readers(tree: ast.Module) -> dict[str, list[str]]:
     The shape is ``h = X.get(k)`` (or ``X.pop(k, None)``) followed by ``if h is None: return``, in a function that never returns a value. That is a procedure acting
     on the entry, so a missing entry means the action is skipped. A cache reader returns the value (or computes it), which this does not match.
     """
-    hit = _READERS.get(id(tree))
-    if hit is not None and hit[0] is tree:
-        return hit[1]
+    hit = _READERS.get(tree)
+    if hit is not None:
+        return hit
     names = set(module_level_dicts(tree))
     out: dict[str, list[str]] = {}
     for fn in function_defs(tree):
@@ -113,7 +115,7 @@ def silent_miss_readers(tree: ast.Module) -> dict[str, list[str]]:
                 and _is_bare_none_return(node.body[0])
             ):
                 out.setdefault(looked_up[node.test.left.id], []).append(fn.name)
-    _READERS[id(tree)] = (tree, out)
+    _READERS[tree] = out
     return out
 
 

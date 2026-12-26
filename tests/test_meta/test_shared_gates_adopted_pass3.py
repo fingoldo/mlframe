@@ -49,6 +49,10 @@ from py_ci_shared.unseeded_rng_fallback import assert_unseeded_rng_fallback
 from py_ci_shared.verified_then_reopened import assert_verified_then_reopened
 from py_ci_shared.wallclock_test_waits import assert_no_new_wallclock_test_waits
 
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC = REPO_ROOT / "src" / "mlframe"
 TESTS = REPO_ROOT / "tests"
@@ -59,79 +63,124 @@ MIN_SRC_FILES = 1000
 _GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}  # a hook's GIT_DIR must not steer the child git
 
 
+_fastmath_nan = gates.add(assert_njit_fastmath_nan, SRC, min_files=MIN_SRC_FILES)
+
+
 def test_njit_fastmath_kernels_keep_nan_and_inf_visible():
     """`fastmath=True` lets LLVM assume no NaN/inf and fold `isfinite` / `v != v` to True; a kernel that tests or returns NaN needs a NaN-safe flag set."""
-    assert_njit_fastmath_nan(SRC, min_files=MIN_SRC_FILES)
+    _fastmath_nan()
+
+
+_rank_scatter = gates.add(assert_ordinal_rank_scatter, SRC, min_files=MIN_SRC_FILES)
 
 
 def test_ranks_are_not_built_by_ordinal_scatter():
     """`ranks[argsort(x)] = arange(n)` splits tied values by input order and ranks NaN highest; use `rankdata(method='average')`."""
-    assert_ordinal_rank_scatter(SRC, min_files=MIN_SRC_FILES)
+    _rank_scatter()
+
+
+_group_blind = gates.add(assert_group_blind_split, SRC, min_files=MIN_SRC_FILES)
 
 
 def test_functions_given_groups_do_not_split_without_them():
     """A function that receives group labels and then builds a KFold or train_test_split without them leaks a group across the split."""
-    assert_group_blind_split(SRC, min_files=MIN_SRC_FILES)
+    _group_blind()
+
+
+_oof_zero_init = gates.add(assert_oof_buffer_zero_init, SRC, min_files=MIN_SRC_FILES)
 
 
 def test_oof_buffers_are_not_zero_initialised():
     """An out-of-fold buffer filled per fold from a splitter that may skip rows must start as NaN, or the skipped rows read as predictions."""
-    assert_oof_buffer_zero_init(SRC, min_files=MIN_SRC_FILES)
+    _oof_zero_init()
+
+
+_api_contracts = gates.add(assert_ml_api_contracts, SRC, min_files=MIN_SRC_FILES)
 
 
 def test_estimator_api_contracts_hold():
     """`best_iteration` is an index not a count, `argmax` is a column not a label, and an `__init__` keeps its parameters as given."""
-    assert_ml_api_contracts(SRC, min_files=MIN_SRC_FILES)
+    _api_contracts()
+
+
+_unseeded_rng = gates.add(assert_unseeded_rng_fallback, SRC, min_files=MIN_SRC_FILES)
 
 
 def test_missing_seed_is_not_turned_into_os_entropy():
     """A function that turns a missing seed into `default_rng()` makes the run irreproducible; derive it from a seed or say why entropy is wanted."""
-    assert_unseeded_rng_fallback(SRC, min_files=MIN_SRC_FILES)
+    _unseeded_rng()
+
+
+_loop_invariant = gates.add(assert_loop_invariant_cast, SRC, heavy=True, exclude=("_benchmarks/",), min_files=MIN_SRC_FILES)
 
 
 def test_no_loop_recomputes_a_loop_invariant_cast_or_sort():
     """A cast, copy, sort, unique, quantile or bincount whose operands never change inside the loop is hoisted above it."""
-    assert_loop_invariant_cast(SRC, heavy=True, exclude=("_benchmarks/",), min_files=MIN_SRC_FILES)
+    _loop_invariant()
+
+
+_njit_calls = gates.add(assert_njit_unsupported_calls, SRC, min_files=MIN_SRC_FILES)
 
 
 def test_compiled_bodies_call_nothing_numba_or_torchscript_rejects():
     """`typing.cast`, `np.median`, logging and `warnings.warn` raise TypingError on another numba build, far from the edit."""
-    assert_njit_unsupported_calls(SRC, min_files=MIN_SRC_FILES)
+    _njit_calls()
+
+
+_truncating = gates.add(assert_truncating_discretisation, SRC, min_files=MIN_SRC_FILES)
 
 
 def test_distinct_count_guard_does_not_license_an_integer_cast():
     """`if nunique <= 32: y = y.astype(int)` collapses a fractional target to one class."""
-    assert_truncating_discretisation(SRC, min_files=MIN_SRC_FILES)
+    _truncating()
+
+
+_system_exit = gates.add(assert_no_systemexit_in_library, SRC, min_files=MIN_SRC_FILES)
 
 
 def test_library_code_does_not_exit_the_interpreter():
     """`sys.exit()` inside a function that threads and importers reach kills the host process."""
-    assert_no_systemexit_in_library(SRC, min_files=MIN_SRC_FILES)
+    _system_exit()
+
+
+_after_guard = gates.add(assert_definition_after_entry_guard, SRC, min_files=MIN_SRC_FILES)
 
 
 def test_no_definition_follows_the_script_entry_guard():
     """A def after `if __name__ == '__main__'` does not exist yet when the guard body runs as a script."""
-    assert_definition_after_entry_guard(SRC, min_files=MIN_SRC_FILES)
+    _after_guard()
+
+
+_duplicate_bodies = gates.add(assert_no_duplicate_test_bodies, TESTS, min_files=MIN_SRC_FILES)
 
 
 def test_no_two_tests_in_a_file_share_a_body():
     """A copy of a test under a new name pins nothing new; edit it to test the case its name promises."""
-    assert_no_duplicate_test_bodies(TESTS, min_files=MIN_SRC_FILES)
+    _duplicate_bodies()
+
+
+_state_before_work = gates.add(assert_state_before_work, SRC, min_files=MIN_SRC_FILES)
 
 
 def test_progress_state_is_written_after_the_work_it_gates():
     """A stamp or counter written before the fallible work it records claims progress that never happened."""
-    assert_state_before_work(SRC, min_files=MIN_SRC_FILES)
+    _state_before_work()
+
+
+_collaborators = gates.add(assert_optional_collaborator_wired, SRC, min_files=MIN_SRC_FILES)
 
 
 def test_optional_collaborators_are_wired_by_a_production_caller():
     """A `*_memo`, `*_cache` or `*_fn` parameter that no production call site passes is an unreachable branch."""
-    assert_optional_collaborator_wired(SRC, min_files=MIN_SRC_FILES)
+    _collaborators()
+
+
+_cli_flags = gates.add(assert_cli_flag_spelling, REPO_ROOT, min_files=MIN_SRC_FILES)
 
 
 def test_cli_flags_use_one_spelling():
     """The same flag registered as `--a-b` in one script and `--a_b` in another makes a copied command line fail."""
-    assert_cli_flag_spelling(REPO_ROOT, min_files=MIN_SRC_FILES)
+    _cli_flags()
 
 
 def test_caller_frame_mutation_scan_runs_and_only_warns():
@@ -141,16 +190,32 @@ def test_caller_frame_mutation_scan_runs_and_only_warns():
         assert_caller_frame_mutation(SRC, advisory=True, min_files=MIN_SRC_FILES)
 
 
+_tmp_paths = gates.add(assert_predictable_tmp_path, SRC, min_files=MIN_SRC_FILES)
+
+
 def test_predictable_tmp_paths_carry_a_per_user_component():
     """A fixed name under the shared temp directory can be pre-created by another local user."""
-    assert_predictable_tmp_path(SRC, min_files=MIN_SRC_FILES)
+    _tmp_paths()
+
+
+def _order_filter_files() -> list[Path]:
+    """The modules the order-losing filter gate reads."""
+    return sorted(SRC.rglob("*.py"))
+
+
+def _scan_order_filters():
+    """Call the shared gate; registered for the shared pass."""
+    assert_no_order_losing_filters(_order_filter_files(), REPO_ROOT, min_files=MIN_SRC_FILES)
+
+
+_order_filters = gates.add(_scan_order_filters)
 
 
 def test_no_order_losing_filter_selects_rows_by_an_index_built_mask():
     """A row selection by an index-built mask returns rows in index order where its positional twin keeps the caller's order."""
-    files = sorted(SRC.rglob("*.py"))
+    files = _order_filter_files()
     assert_scanned_enough(len(files), "src/mlframe")
-    assert_no_order_losing_filters(files, REPO_ROOT, min_files=MIN_SRC_FILES)
+    _order_filters()
 
 
 def test_scripts_register_no_module_and_do_not_put_the_cwd_on_sys_path():
@@ -158,9 +223,12 @@ def test_scripts_register_no_module_and_do_not_put_the_cwd_on_sys_path():
     assert_script_entry_points(REPO_ROOT, [REPO_ROOT / "scripts", REPO_ROOT / "tools"])
 
 
+_comment_paths = gates.add(assert_comment_repo_paths, REPO_ROOT)
+
+
 def test_comments_name_files_that_exist():
     """A comment that points at a `scripts/` or `tools/` path names a file that exists."""
-    assert_comment_repo_paths(REPO_ROOT)
+    _comment_paths()
 
 
 def test_skip_as_pass_scripts_do_not_report_success():
@@ -168,24 +236,36 @@ def test_skip_as_pass_scripts_do_not_report_success():
     assert_no_new_skip_as_pass(REPO_ROOT)
 
 
+_git_spawns = gates.add(assert_no_new_unscrubbed_git_spawns, REPO_ROOT)
+
+
 def test_tests_that_spawn_git_scrub_the_hook_environment():
     """Under a git hook `GIT_DIR` points at the committing repository; a test that spawns git without scrubbing it runs against that repository."""
-    assert_no_new_unscrubbed_git_spawns(REPO_ROOT)
+    _git_spawns()
+
+
+_verified_reopen = gates.add(assert_verified_then_reopened, SRC, min_files=MIN_SRC_FILES)
 
 
 def test_a_verified_file_is_not_reopened_to_load_it():
     """Verifying a sidecar by path and then opening the path again lets a replaced file be loaded unverified; verify the bytes that get loaded."""
-    assert_verified_then_reopened(SRC, min_files=MIN_SRC_FILES)
+    _verified_reopen()
+
+
+_wallclock_waits = gates.add(assert_no_new_wallclock_test_waits, REPO_ROOT, baseline_dir="tools/meta/baselines", python_mode="ast")
 
 
 def test_tests_do_not_wait_on_the_wall_clock():
     """A real sleep makes the suite slower on every run and flaky under load; inject a clock or wait on the event the test is after."""
-    assert_no_new_wallclock_test_waits(REPO_ROOT, baseline_dir="tools/meta/baselines", python_mode="ast")
+    _wallclock_waits()
+
+
+_token_ceilings = gates.add(assert_no_hardcoded_token_ceilings, SRC, min_files=MIN_SRC_FILES)
 
 
 def test_no_output_token_ceiling_is_hardcoded():
     """An LLM output ceiling chosen by eye truncates a long answer silently."""
-    assert_no_hardcoded_token_ceilings(SRC, min_files=MIN_SRC_FILES)
+    _token_ceilings()
 
 
 def test_ci_pin_version_matches_the_installed_py_ci_shared_release():
@@ -216,13 +296,19 @@ def test_unpushed_commits_carry_no_forbidden_trailer_or_invisible_subject():
     assert_commit_metadata(REPO_ROOT, rev_range=rev_range, forbidden_trailers=["Co-Authored-By"])
 
 
+_state_reset = gates.add(assert_module_state_test_reset, SRC, TESTS, baseline_path=HERE / "_module_state_test_reset_baseline.json", min_files=MIN_SRC_FILES)
+
+
 # The two gates below carry a shrink-only baseline: each has more than fifty mechanical hits that are paid down by name in
 # audits/2026-11-05/_TRACKER.md. A new name fails; a fixed name must be removed from the baseline.
 def test_module_level_mutable_state_has_a_test_side_reset():
     """Process-lifetime module state that a function mutates and no test ever mentions has no reset between tests."""
-    assert_module_state_test_reset(SRC, TESTS, baseline_path=HERE / "_module_state_test_reset_baseline.json", min_files=MIN_SRC_FILES)
+    _state_reset()
+
+
+_patch_targets = gates.add(assert_patch_target_read_at_call, [TESTS], [SRC], min_files=MIN_SRC_FILES)
 
 
 def test_monkeypatches_target_the_binding_the_code_under_test_reads():
     """Patching a name a module only re-exports changes nothing: the code under test keeps its own binding."""
-    assert_patch_target_read_at_call([TESTS], [SRC], min_files=MIN_SRC_FILES)
+    _patch_targets()

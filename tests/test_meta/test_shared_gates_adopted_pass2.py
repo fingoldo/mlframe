@@ -43,6 +43,10 @@ from py_ci_shared.vendored_internal_imports import assert_no_vendored_internal_i
 from py_ci_shared.workflow_runner_labels import assert_workflow_runner_labels_pinned
 from py_ci_shared.wrapper_protocol_parity import assert_wrapper_protocol_parity
 
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC_ROOT = REPO_ROOT / "src"
 SRC = SRC_ROOT / "mlframe"
@@ -52,49 +56,76 @@ HERE = Path(__file__).resolve().parent
 DEV_SCRIPT_DIRS = ("_benchmarks", "benchmarks", "profiling", "legacy", "explore", "research", "scripts")
 
 
+_atomic_staging = gates.add(assert_atomic_write_staging, root=[SRC_ROOT], min_files=1000)
+
+
 def test_atomic_write_staging_is_unique_per_writer():
     """A fixed `.tmp` staging name lets two writers interleave into one file; the staging path must be unique per writer."""
-    assert_atomic_write_staging(root=[SRC_ROOT], min_files=1000)
+    _atomic_staging()
+
+
+_day_boundary = gates.add(assert_no_clock_day_boundary, tests_root=TESTS, min_files=1000)
 
 
 def test_no_clock_day_boundary_in_tests():
     """A test comparing against `today()` fails once a day at midnight; the clock must be injected."""
-    assert_no_clock_day_boundary(tests_root=TESTS, min_files=1000)
+    _day_boundary()
+
+
+_hash_keys = gates.add(assert_hash_keys_are_deterministic, root=[SRC_ROOT], min_files=1000)
 
 
 def test_hash_keys_are_deterministic_across_processes():
     """A cache key built from `hash()` of a str or tuple changes with PYTHONHASHSEED and misses every run."""
-    assert_hash_keys_are_deterministic(root=[SRC_ROOT], min_files=1000)
+    _hash_keys()
+
+
+_crlf_writes = gates.add(assert_no_crlf_writes, root=SRC_ROOT)
 
 
 def test_files_are_written_with_lf_line_endings():
     """`open(..., "w")` on Windows writes CRLF into files that are later hashed or diffed; write bytes or pass newline."""
-    assert_no_crlf_writes(root=SRC_ROOT)
+    _crlf_writes()
+
+
+_machine_paths = gates.add(assert_no_machine_specific_paths, root=REPO_ROOT, skip_dir_names=DEV_SCRIPT_DIRS, min_files=1000)
 
 
 def test_no_machine_specific_paths_in_the_repo():
     """A pasted `D:/...` or `C:\\Users\\...` location works on one machine only; resolve it at runtime."""
-    assert_no_machine_specific_paths(root=REPO_ROOT, skip_dir_names=DEV_SCRIPT_DIRS, min_files=1000)
+    _machine_paths()
+
+
+_pickle_state = gates.add(assert_no_pickle_state_gaps, root=[SRC_ROOT], min_files=1000)
 
 
 def test_pickle_state_is_complete():
     """A `__getstate__` that drops an attribute `__setstate__` never rebuilds leaves a half-restored object after a load."""
-    assert_no_pickle_state_gaps(root=[SRC_ROOT], min_files=1000)
+    _pickle_state()
+
+
+_plotly_loops = gates.add(assert_no_plotly_annotation_loops, root=SRC, skip_dir_names=("_benchmarks",), min_files=1000)
 
 
 def test_plotly_annotations_are_batched():
     """`fig.add_annotation` in a loop re-validates the growing tuple each call (quadratic); assign the batch once."""
-    assert_no_plotly_annotation_loops(root=SRC, skip_dir_names=("_benchmarks",), min_files=1000)
+    _plotly_loops()
+
+
+_polars_null = gates.add(assert_polars_null_equality, root=SRC, advisory=False, min_files=1000)
 
 
 def test_polars_null_comparisons_use_eq_missing():
     """`==` on a polars column yields null for a null operand, which a filter then drops silently."""
-    assert_polars_null_equality(root=SRC, advisory=False, min_files=1000)
+    _polars_null()
+
+
+_reiterated = gates.add(assert_no_reiterated_iterable_params, root=SRC, min_files=1000)
 
 
 def test_iterable_params_are_not_iterated_twice():
     """A parameter documented as an iterable that is walked twice yields nothing the second time for a generator."""
-    assert_no_reiterated_iterable_params(root=SRC, min_files=1000)
+    _reiterated()
 
 
 # Each path is a file whose JSON shape is fixed by a stored digest or by an unavailable orjson feature.
@@ -107,24 +138,36 @@ STDLIB_JSON_ALLOWED = {
 }
 
 
+_stdlib_json = gates.add(assert_no_stdlib_json, root=SRC_ROOT, include_tests=False, skip_dir_names=("_benchmarks",), allow=STDLIB_JSON_ALLOWED, min_files=1000)
+
+
 def test_no_stdlib_json_outside_the_digest_paths():
     """Stdlib json is several times slower than orjson; only the files whose output feeds a stored digest may keep it."""
-    assert_no_stdlib_json(root=SRC_ROOT, include_tests=False, skip_dir_names=("_benchmarks",), allow=STDLIB_JSON_ALLOWED, min_files=1000)
+    _stdlib_json()
+
+
+_stub_parity = gates.add(assert_stub_signature_parity, root=TESTS, min_files=1000)
 
 
 def test_stub_signatures_match_the_callables_they_replace():
     """A test stub that drops a parameter of the real callable keeps passing after the callable grows a caller of it."""
-    assert_stub_signature_parity(root=TESTS, min_files=1000)
+    _stub_parity()
+
+
+_vendored_imports = gates.add(assert_no_vendored_internal_imports, root=SRC, first_party=("mlframe",), min_files=1000)
 
 
 def test_no_vendored_copy_is_imported():
     """`joblib.externals.*` is a private copy of a standalone package; an import must name the standalone one or say why not."""
-    assert_no_vendored_internal_imports(root=SRC, first_party=("mlframe",), min_files=1000)
+    _vendored_imports()
+
+
+_wrapper_protocols = gates.add(assert_wrapper_protocol_parity, root=SRC, min_files=1000)
 
 
 def test_wrapper_protocols_forward_every_member():
     """A wrapper that implements a protocol must forward each member the wrapped object exposes."""
-    assert_wrapper_protocol_parity(root=SRC, min_files=1000)
+    _wrapper_protocols()
 
 
 def test_workflow_runner_labels_are_pinned():
@@ -166,19 +209,28 @@ def test_default_branch_workflows_are_never_cancelled():
     assert_ci_default_branch_never_cancelled(REPO_ROOT)
 
 
+_path_runs = gates.add(assert_path_runs_select_tests, REPO_ROOT, repo_root=REPO_ROOT, min_files=1000)
+
+
 def test_addopts_does_not_deselect_the_tests_a_hook_names():
     """`addopts` is prepended to every pytest run; a hook naming a test path must not have its `-m` deselect that path."""
-    assert_path_runs_select_tests(REPO_ROOT, repo_root=REPO_ROOT, min_files=1000)
+    _path_runs()
+
+
+_id_keyed = gates.add(assert_id_keyed_cache_validates_identity, root=SRC, min_files=1000)
 
 
 def test_id_keyed_caches_validate_identity():
     """A cache keyed by `id(obj)` returns another object's entry once the first is collected and its id reused."""
-    assert_id_keyed_cache_validates_identity(root=SRC, min_files=1000)
+    _id_keyed()
+
+
+_negative_probe = gates.add(assert_persisted_negative_probe, root=SRC, min_files=1000)
 
 
 def test_failed_probes_do_not_persist_a_negative_verdict():
     """A hardware probe that fails once must not write a verdict that outlives the process."""
-    assert_persisted_negative_probe(root=SRC, min_files=1000)
+    _negative_probe()
 
 
 def test_committed_files_keep_lf_line_endings():
@@ -186,15 +238,19 @@ def test_committed_files_keep_lf_line_endings():
     assert_committed_line_endings(REPO_ROOT, baseline_path=HERE / "_committed_line_endings_baseline.json", min_files=1000)
 
 
+_literal_sets = gates.add(
+    assert_no_drifted_duplicate_literals,
+    root=SRC,
+    rules=(RULE_SET,),
+    skip_dir_names=("_benchmarks",),
+    baseline_path=HERE / "_drifted_duplicate_literals_baseline.json",
+    min_files=1000,
+)
+
+
 def test_no_duplicated_literal_set_drifts_apart():
     """The same tuple of numbers written in several modules changes in one and not the others; each accepted group says why."""
-    assert_no_drifted_duplicate_literals(
-        root=SRC,
-        rules=(RULE_SET,),
-        skip_dir_names=("_benchmarks",),
-        baseline_path=HERE / "_drifted_duplicate_literals_baseline.json",
-        min_files=1000,
-    )
+    _literal_sets()
 
 
 def _is_case_insensitive_fs() -> bool:
@@ -202,12 +258,8 @@ def _is_case_insensitive_fs() -> bool:
     return (SRC / "FEATURE_SELECTION").exists()
 
 
-def test_module_attribute_reads_resolve():
-    """`module.NAME` where the module no longer defines NAME fails only the code that reads it; the ratchet lists the stale readers.
-
-    The test tree is scanned only on a case-sensitive file system: on a case-insensitive one the gate reads `MRMR._FIT_CACHE` as an
-    attribute of the package directory `mrmr` and reports every use of the class.
-    """
+def _scan_module_attributes():
+    """Call the shared gate; registered for the shared pass."""
     roots = [SRC_ROOT] if _is_case_insensitive_fs() else [SRC_ROOT, TESTS]
     assert_no_unresolved_module_attributes(
         roots,
@@ -217,9 +269,24 @@ def test_module_attribute_reads_resolve():
     )
 
 
+_module_attributes = gates.add(_scan_module_attributes)
+
+
+def test_module_attribute_reads_resolve():
+    """`module.NAME` where the module no longer defines NAME fails only the code that reads it; the ratchet lists the stale readers.
+
+    The test tree is scanned only on a case-sensitive file system: on a case-insensitive one the gate reads `MRMR._FIT_CACHE` as an
+    attribute of the package directory `mrmr` and reports every use of the class.
+    """
+    _module_attributes()
+
+
+_declared_population = gates.add(assert_every_gate_declares_its_population, HERE)
+
+
 def test_every_baselined_gate_declares_its_population():
     """A gate that reports no offender must be able to show the files it scanned, or an empty scan reads as a clean tree."""
-    assert_every_gate_declares_its_population(HERE)
+    _declared_population()
 
 
 OPTED_IN_GATES = [p for p in gate_modules(HERE) if "def _candidate_files" in p.read_text(encoding="utf-8")]

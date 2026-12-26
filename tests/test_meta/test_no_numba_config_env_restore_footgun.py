@@ -31,6 +31,7 @@ import orjson
 import pytest
 
 from tests.test_meta._shared_ast_cache import parsed_ast, source_text, walk_cached
+from tests.test_meta._one_pass import OnePass, one_pass
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_numba_config_env_mutation_baseline.json"
@@ -98,24 +99,37 @@ def _candidate_files() -> list[Path]:
     return sorted(_TESTS_DIR.rglob("test_*.py"))
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return [py for py in _candidate_files() if "__pycache__" not in py.parts]
+
+
+def _sites_in_file(py) -> set[str]:
+    """What one file contributes to this check."""
+    try:
+        text = source_text(py)
+        if text is None:
+            text = py.read_text(encoding="utf-8", errors="replace")
+        if "NUMBA" not in text:  # a flagged variable name is a string constant of the module: a text without the word has none
+            return set()
+        tree = parsed_ast(py) or ast.parse(text)  # the process-wide parse cache first
+    except (SyntaxError, OSError):
+        return set()
+    rel = py.relative_to(_TESTS_DIR).as_posix()
+    return {f"{rel}:{lineno}:{what}" for lineno, what in _numba_config_env_mutations(tree)}
+
+
+_REPO_CANDIDATES = _candidate_files
+_SCAN = one_pass.scan(_files, _sites_in_file)
+
+
 def _build_offending_set() -> set[str]:
     """``{"relpath:lineno:what", ...}`` for every flagged numba-config env mutation under ``tests/``."""
     out: set[str] = set()
-    for py in _candidate_files():
-        if "__pycache__" in py.parts:
-            continue
-        try:
-            text = source_text(py)
-            if text is None:
-                text = py.read_text(encoding="utf-8", errors="replace")
-            if "NUMBA" not in text:  # a flagged variable name is a string constant of the module: a text without the word has none
-                continue
-            tree = parsed_ast(py) or ast.parse(text)  # the process-wide parse cache first
-        except (SyntaxError, OSError):
-            continue
-        rel = py.relative_to(_TESTS_DIR).as_posix()
-        for lineno, what in _numba_config_env_mutations(tree):
-            out.add(f"{rel}:{lineno}:{what}")
+    # A test that swaps the file listing gets a pass of its own: the shared one holds the repo's results.
+    scan = _SCAN if _candidate_files is _REPO_CANDIDATES else OnePass().scan(_files, _sites_in_file)
+    for found in scan.results().values():
+        out |= found
     return out
 
 

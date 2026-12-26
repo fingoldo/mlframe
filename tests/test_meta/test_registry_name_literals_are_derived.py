@@ -16,6 +16,7 @@ from mlframe.training.composite.transforms import TRANSFORMS_REGISTRY
 
 from tests.test_meta._scan_guard import assert_scanned_enough
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 _SRC = Path(mlframe.__file__).resolve().parent
 
@@ -47,22 +48,31 @@ def _name_literals(tree: ast.Module, names: set[str]) -> int:
     return found
 
 
+def _scanned_files() -> list[Path]:
+    """The package modules, without benchmark folders except those listed in ``_ALLOWED``."""
+    rels = ((path, path.relative_to(_SRC).as_posix()) for path in sorted(_SRC.rglob("*.py")))
+    return [path for path, rel in rels if "/_benchmarks/" not in f"/{rel}" or rel in _ALLOWED]
+
+
+def _literals_in_file(path: Path) -> int | None:
+    """The number of registry-name literals in one module, or None when it does not parse."""
+    tree = parsed_ast(path)
+    return None if tree is None else _name_literals(tree, set(TRANSFORMS_REGISTRY))
+
+
+_SCAN = one_pass.scan(_scanned_files, _literals_in_file)
+
+
 def test_transform_name_tables_in_src_are_derived_or_explained():
     """No new hand-kept registry-name table in ``src/`` (benchmark folders excluded) without a reason above."""
-    names = set(TRANSFORMS_REGISTRY)
     scanned = 0
     found: dict[str, int] = {}
-    for path in sorted(_SRC.rglob("*.py")):
-        rel = path.relative_to(_SRC).as_posix()
-        if "/_benchmarks/" in f"/{rel}" and rel not in _ALLOWED:
-            continue
-        tree = parsed_ast(path)
-        if tree is None:
+    for path, n in _SCAN.results().items():
+        if n is None:
             continue
         scanned += 1
-        n = _name_literals(tree, names)
         if n:
-            found[rel] = n
+            found[path.relative_to(_SRC).as_posix()] = n
     assert_scanned_enough(scanned, "mlframe src modules")
     unexplained = {rel: n for rel, n in found.items() if n > _ALLOWED.get(rel, (0, ""))[0]}
     assert not unexplained, f"hand-kept transform-name tables {unexplained}: derive them from a Transform attribute, or add the file to _ALLOWED with a reason"

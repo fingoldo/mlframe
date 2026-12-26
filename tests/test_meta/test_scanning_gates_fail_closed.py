@@ -16,6 +16,8 @@ import ast
 import re
 from pathlib import Path
 
+from tests.test_meta._one_pass import one_pass
+
 META_DIR = Path(__file__).resolve().parent
 
 # Every gate that globs a source tree without asserting the scan found anything. Measured 2026-09-08.
@@ -90,16 +92,21 @@ def _calls_glob(tree: ast.AST) -> bool:
     return False
 
 
+def _file_calls_glob(path: Path) -> bool:
+    """``_calls_glob`` for one module file; False when it does not parse."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except SyntaxError:
+        return False
+    return _calls_glob(tree)
+
+
+_SCAN = one_pass.scan(lambda: META_DIR.glob("test_*.py"), _file_calls_glob)
+
+
 def _scanning_gates() -> set[str]:
     """Meta-test modules that glob a tree."""
-    found = set()
-    for p in META_DIR.glob("test_*.py"):
-        try:
-            tree = ast.parse(p.read_text(encoding="utf-8"))
-        except SyntaxError:
-            continue
-        if _calls_glob(tree):
-            found.add(p.name)
+    found = {path.name for path, globs in _SCAN.results().items() if globs}
     assert found, f"no scanning gates found in {META_DIR}; this gate cannot run and must not report green"
     return found
 

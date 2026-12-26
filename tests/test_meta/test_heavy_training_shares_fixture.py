@@ -15,6 +15,7 @@ import orjson
 from pathlib import Path
 
 from tests.test_meta._shared_ast_cache import parsed_ast, source_text
+from tests.test_meta._one_pass import one_pass
 
 _TESTS_DIR = Path(__file__).resolve().parents[1]
 _BASELINE = Path(__file__).resolve().parent / "_heavy_training_baseline.json"
@@ -49,25 +50,29 @@ def direct_suite_trainings(tree: ast.Module) -> list[str]:
     return out
 
 
+def _files() -> list:
+    """The files this check reads."""
+    files = sorted(_TESTS_DIR.rglob("test_*.py"))
+    assert_scanned_enough(len(files), str(_TESTS_DIR), minimum=20)
+    return [path for path in files if "__pycache__" not in path.parts]
+
+
+def _trainings_in_file(path) -> int:
+    # A call to the trainer needs its name in the file's text: most test files never mention it, and are not parsed or walked.
+    """What one file contributes to this check."""
+    text = source_text(path)
+    if text is None or not any(name in text for name in _SUITE_CALLS):
+        return 0
+    tree = parsed_ast(path)
+    return 0 if tree is None else len(direct_suite_trainings(tree))
+
+
+_SCAN = one_pass.scan(_files, _trainings_in_file)
+
+
 def _scan() -> dict[str, int]:
     """``{module: n direct suite trainings}`` for every test module at or over the threshold."""
-    found = {}
-    _files = sorted(_TESTS_DIR.rglob("test_*.py"))
-    assert_scanned_enough(len(_files), str(_TESTS_DIR), minimum=20)
-    for path in _files:
-        if "__pycache__" in path.parts:
-            continue
-        # A call to the trainer needs its name in the file's text: most test files never mention it, and are not parsed or walked.
-        text = source_text(path)
-        if text is None or not any(name in text for name in _SUITE_CALLS):
-            continue
-        tree = parsed_ast(path)
-        if tree is None:
-            continue
-        n = len(direct_suite_trainings(tree))
-        if n >= _THRESHOLD:
-            found[path.relative_to(_TESTS_DIR).as_posix()] = n
-    return found
+    return {path.relative_to(_TESTS_DIR).as_posix(): n for path, n in sorted(_SCAN.results().items()) if n >= _THRESHOLD}
 
 
 def test_heavy_trainings_are_shared_through_a_fixture():

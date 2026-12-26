@@ -23,6 +23,7 @@ import pytest
 import mlframe
 
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 # Anchored on THIS checkout, not on ``mlframe.__file__``. Several editable installs share one site-packages here, so
 # ``import mlframe`` can resolve to a sibling worktree and a gate keyed off it then silently audits the wrong source.
@@ -107,29 +108,36 @@ def _top_level_internal_imports(tree: ast.AST, current: str) -> set[str]:
     return out
 
 
+def _files() -> list:
+    """The files this check reads."""
+    benchmarking_dir = MLFRAME_DIR / "benchmarking"
+    return [
+        py
+        for py in sorted(MLFRAME_DIR.rglob("*.py"))
+        # intra-package imports are fine; only INBOUND edges are forbidden
+        if "__pycache__" not in py.parts and not py.name.endswith(".py.old") and not py.is_relative_to(benchmarking_dir)
+    ]
+
+
+def _edges_in_file(py) -> list[str]:
+    """What one file contributes to this check."""
+    tree = parsed_ast(py)
+    if tree is None:
+        return []
+    mod_name = _module_name_from_path(py)
+    return [f"{mod_name} -> {target}" for target in sorted(_top_level_internal_imports(tree, mod_name)) if _targets_benchmarking(target)]
+
+
+_SCAN = one_pass.scan(_files, _edges_in_file)
+
+
 def _scan_for_inbound_edges() -> list[str]:
     """Scan every production module outside ``benchmarking/`` for a top-level import of it.
 
     Returns:
         Human-readable ``"<importer> -> <target>"`` strings, one per offending edge.
     """
-    benchmarking_dir = MLFRAME_DIR / "benchmarking"
-    offenders: list[str] = []
-    for py in sorted(MLFRAME_DIR.rglob("*.py")):
-        if "__pycache__" in py.parts:
-            continue
-        if py.name.endswith(".py.old"):
-            continue
-        if py.is_relative_to(benchmarking_dir):
-            continue  # intra-package imports are fine; only INBOUND edges are forbidden
-        tree = parsed_ast(py)
-        if tree is None:
-            continue
-        mod_name = _module_name_from_path(py)
-        for target in sorted(_top_level_internal_imports(tree, mod_name)):
-            if _targets_benchmarking(target):
-                offenders.append(f"{mod_name} -> {target}")
-    return offenders
+    return [edge for _py, found in sorted(_SCAN.results().items()) for edge in found]
 
 
 def test_gate_audits_this_checkout_not_a_sibling_worktree() -> None:

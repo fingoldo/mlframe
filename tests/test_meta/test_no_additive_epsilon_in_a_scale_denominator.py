@@ -16,6 +16,7 @@ from tests.test_meta._scan_guard import assert_scanned_enough
 import ast
 import pathlib
 import re
+from tests.test_meta._one_pass import one_pass
 
 # Names whose value is a scale, i.e. a divisor carrying the data's units. A pad on any of these is the bug.
 _SCALE_NAME = re.compile(r"(?i)(^|[^a-z])(std|stdev|sd|var|variance|norm|ptp|scale|span|spread|sigma|denom|baseline|range|width)([^a-z]|$)")
@@ -45,20 +46,29 @@ def _offending_divisions(tree: ast.AST):
     return found
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return [path for path in sorted(_SRC.rglob("*.py")) if not any(part in _OUT_OF_SCOPE for part in path.parts)]
+
+
+def _divisions_in_file(path) -> list:
+    """What one file contributes to this check."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except SyntaxError:  # a file this interpreter cannot parse is not this gate's business
+        return []
+    return list(_offending_divisions(tree))
+
+
+_SCAN = one_pass.scan(_files, _divisions_in_file)
+
+
 def test_no_additive_epsilon_in_a_scale_denominator():
     """AST-walk the package and fail on any padded scale divisor, naming every site."""
     offences = []
-    _files = sorted(_SRC.rglob("*.py"))
-    assert_scanned_enough(len(_files), str(_SRC), minimum=50)
-    for path in _files:
-        if any(part in _OUT_OF_SCOPE for part in path.parts):
-            continue
-        try:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-        except SyntaxError:  # a file this interpreter cannot parse is not this gate's business
-            continue
-        for lineno, src in _offending_divisions(tree):
-            offences.append(f"{path.relative_to(_SRC)}:{lineno}: {src}")
+    for path, found in _SCAN.results().items():
+        offences += [f"{path.relative_to(_SRC)}:{lineno}: {src}" for lineno, src in found]
+    assert_scanned_enough(sum(1 for _ in _SRC.rglob("*.py")), str(_SRC), minimum=50)
     assert not offences, "padded scale denominators (divide by the guarded scale instead, see _safe_scale):\n" + "\n".join(offences)
 
 

@@ -11,6 +11,12 @@ from tests.test_meta._scan_guard import assert_scanned_enough
 
 from pathlib import Path
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _D = "src/mlframe/training/composite/discovery/"
 _T = "src/mlframe/training/"
@@ -43,14 +49,35 @@ def _files():
     return files
 
 
-def test_wrappers_forward_what_they_wrap():
-    """No dropped variant option, no in-scope argument left out and no delegate state lost, beyond the allow table."""
+def _scan_dropped_options():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared import kwarg_forwarding as kwf
 
-    files = _files()
-    found = kwf.find_dropped_variant_params(files, REPO_ROOT, delegates=DELEGATES)
-    found += kwf.find_available_but_not_passed(files, REPO_ROOT, delegates=DELEGATES)
-    found += kwf.find_delegate_state_loss(files, REPO_ROOT)
+    return kwf.find_dropped_variant_params(_files(), REPO_ROOT, delegates=DELEGATES)
+
+
+def _scan_args_not_passed():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared import kwarg_forwarding as kwf
+
+    return kwf.find_available_but_not_passed(_files(), REPO_ROOT, delegates=DELEGATES)
+
+
+def _scan_delegate_state_loss():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared import kwarg_forwarding as kwf
+
+    return kwf.find_delegate_state_loss(_files(), REPO_ROOT)
+
+
+_dropped_options = gates.add(_scan_dropped_options)
+_args_not_passed = gates.add(_scan_args_not_passed)
+_delegate_state_loss = gates.add(_scan_delegate_state_loss)
+
+
+def test_wrappers_forward_what_they_wrap():
+    """No dropped variant option, no in-scope argument left out and no delegate state lost, beyond the allow table."""
+    found = [*_dropped_options(), *_args_not_passed(), *_delegate_state_loss()]
     unexpected = [repr(f) for f in found if f.key not in ALLOWED]
     assert not unexpected, "forward the argument, or allow it here with the reason: " + "; ".join(unexpected)
     stale = sorted(set(ALLOWED) - {f.key for f in found})

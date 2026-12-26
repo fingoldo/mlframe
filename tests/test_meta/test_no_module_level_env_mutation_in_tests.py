@@ -28,11 +28,20 @@ from pathlib import Path
 
 from py_ci_shared.import_side_effects import assert_no_new_import_time_env_mutations
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_module_env_mutation_baseline.json"
+
+
+_env_mutations = gates.add(assert_no_new_import_time_env_mutations, _TESTS_DIR, _BASELINE_PATH, min_files=1000, refresh_flag="--refresh-module-env-mutation-baseline")
 
 
 def test_no_new_module_level_env_mutation():
     """No test module gains an import-time ``os.environ`` mutation beyond the baseline, and no entry is stale."""
     # ~3400 test modules today; a scan that parsed fewer than 1000 has stopped reaching the tree.
-    assert_no_new_import_time_env_mutations(_TESTS_DIR, _BASELINE_PATH, min_files=1000, refresh_flag="--refresh-module-env-mutation-baseline")
+    _env_mutations()

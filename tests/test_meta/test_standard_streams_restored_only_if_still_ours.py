@@ -11,14 +11,28 @@ from pathlib import Path
 
 import mlframe
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 
 # Benchmark scripts silence a library's chatter around a timing loop and are not imported by the package.
 _EXCLUDE = ("__pycache__", "/legacy/", "/profiling/", "/explore/", "/_benchmarks/")
 
 
-def test_no_unconditional_stream_restore_in_the_library():
-    """Every swap of sys.stdout/sys.stderr under src/ restores only while its own stream is still installed."""
+def _scan_stream_restores():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared import standard_stream_restore as gate
 
     gate.assert_standard_streams_restored_only_if_still_ours([MLFRAME_DIR], exclude=_EXCLUDE, min_files=500)
+
+
+_stream_restores = gates.add(_scan_stream_restores)
+
+
+def test_no_unconditional_stream_restore_in_the_library():
+    """Every swap of sys.stdout/sys.stderr under src/ restores only while its own stream is still installed."""
+    _stream_restores()

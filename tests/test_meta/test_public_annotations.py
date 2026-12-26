@@ -22,6 +22,7 @@ import pytest
 import mlframe
 
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_annotation_baseline.json"
@@ -72,23 +73,27 @@ def _public_top_level_nodes(path: Path):
                 yield node
 
 
+def _source_files() -> list[Path]:
+    """The package modules that are not exempt."""
+    return [
+        py
+        for py in MLFRAME_DIR.rglob("*.py")
+        if py.name not in _EXEMPT_FILES and not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS) and not py.name.endswith(".py.old")
+    ]
+
+
+def _missing_in_file(py: Path) -> list[str]:
+    """``relpath::name`` for each public top-level symbol of ``py`` that is missing its annotation."""
+    rel = py.relative_to(MLFRAME_DIR).as_posix()
+    return [f"{rel}::{node.name}" for node in _public_top_level_nodes(py) if not _is_class_node(node) and not _is_fully_annotated(node)]
+
+
+_SCAN = one_pass.scan(_source_files, _missing_in_file)
+
+
 def _build_missing_set() -> set[str]:
     """``{relpath:lineno::name}`` for every public top-level function missing a full signature annotation."""
-    bare: set[str] = set()
-    for py in MLFRAME_DIR.rglob("*.py"):
-        if py.name in _EXEMPT_FILES:
-            continue
-        if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS):
-            continue
-        if py.name.endswith(".py.old"):
-            continue
-        rel = py.relative_to(MLFRAME_DIR).as_posix()
-        for node in _public_top_level_nodes(py):
-            if _is_class_node(node):
-                continue
-            if not _is_fully_annotated(node):
-                bare.add(f"{rel}::{node.name}")
-    return bare
+    return {key for keys in _SCAN.results().values() for key in keys}
 
 
 def regenerate_baseline() -> None:

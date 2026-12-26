@@ -20,6 +20,7 @@ from pathlib import Path
 import mlframe
 
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 PKG_ROOT = Path(mlframe.__file__).resolve().parent
 
@@ -76,16 +77,29 @@ def test_reduction_detector_catches_median_in_njit_and_passes_sort_and_eager_med
     assert _reduction_violations(clean, "m.py") == []
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return list(PKG_ROOT.rglob("*.py"))
+
+
+def _violations_in_file(path):
+    """What one file contributes to this check."""
+    tree = parsed_ast(path)
+    return None if tree is None else _reduction_violations(tree, path.relative_to(PKG_ROOT.parent))
+
+
+_SCAN = one_pass.scan(_files, _violations_in_file)
+
+
 def test_no_unsupported_numpy_reduction_in_njit():
     """No forbidden NumPy reduction call inside an ``@njit`` function body."""
     violations: list[str] = []
     scanned = 0
-    for path in PKG_ROOT.rglob("*.py"):
-        tree = parsed_ast(path)
-        if tree is None:
+    for found in _SCAN.results().values():
+        if found is None:
             continue
         scanned += 1
-        violations.extend(_reduction_violations(tree, path.relative_to(PKG_ROOT.parent)))
+        violations.extend(found)
     assert scanned > 0, "no package sources were scanned"
     assert not violations, (
         "Forbidden NumPy reduction(s) called inside @njit functions (numba nopython support "

@@ -34,6 +34,10 @@ sys.path.insert(0, str(Path(__file__).parent))
 from _offline_kernel_report import ARCH_LIMITS, build_ptx_and_report, entry_reports, launch_bounds_violations, local_device_limits, markdown, occupancy, required_arch
 from _offline_kernel_sources import KernelVariant, all_variants, leftover_placeholders
 
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 _ALL_ARCHS = (61, 70, 75, 86, 89, 90, 120)  # sm_52 is out: double atomicAdd needs sm_60+, and its Maxwell cards are legacy
 _DEFAULT_ARCHS = (61, 120)
 
@@ -304,9 +308,8 @@ def test_report_builds_and_can_be_written():
         Path(out).write_text(text, encoding="utf-8")
 
 
-def test_every_global_kernel_name_written_in_a_file_is_compiled():
-    """Name-level coverage diff (py-ci-shared's ``cuda_kernel_names`` gate): every ``__global__`` kernel name in a production file appears in a variant compiled for that file, so a file with one extracted
-    kernel and one dropped kernel fails; a template spelling like ``bin_codes_TYPENAME`` matches the concrete names its recipe builds."""
+def _scan_kernel_names():
+    """Call the shared gate; registered for the shared pass."""
     from _offline_kernel_sources import ROOT, _EXCLUDED_PARTS
     from py_ci_shared.cuda_kernel_names import assert_cuda_kernel_names
 
@@ -314,3 +317,12 @@ def test_every_global_kernel_name_written_in_a_file_is_compiled():
     for v in _VARIANTS:
         compiled.setdefault(v.key.split("::")[0].split("mlframe/", 1)[1], []).append(v.source)
     assert_cuda_kernel_names(ROOT, compiled=compiled, exclude=_EXCLUDED_PARTS, min_files=500)
+
+
+_kernel_names = gates.add(_scan_kernel_names)
+
+
+def test_every_global_kernel_name_written_in_a_file_is_compiled():
+    """Name-level coverage diff (py-ci-shared's ``cuda_kernel_names`` gate): every ``__global__`` kernel name in a production file appears in a variant compiled for that file, so a file with one extracted
+    kernel and one dropped kernel fails; a template spelling like ``bin_codes_TYPENAME`` matches the concrete names its recipe builds."""
+    _kernel_names()

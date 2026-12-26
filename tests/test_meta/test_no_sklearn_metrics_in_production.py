@@ -22,6 +22,7 @@ import ast
 from pathlib import Path
 
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 _SRC = Path(__file__).resolve().parents[2] / "src" / "mlframe"
 
@@ -214,12 +215,15 @@ def _banned_hits(path: Path) -> list[tuple[int, str]]:
     return hits
 
 
+_SCAN = one_pass.scan(_iter_prod_files, _banned_hits)
+
+
 def test_no_sklearn_metrics_in_production() -> None:
     """No production file may call a banned sklearn metric outside _ALLOWLIST."""
     offenders: list[str] = []
-    for path in _iter_prod_files():
+    for path, hits in _SCAN.results().items():
         rel = path.relative_to(_SRC).as_posix()
-        for lineno, name in _banned_hits(path):
+        for lineno, name in hits:
             if (rel, name) in _ALLOWLIST:
                 continue
             offenders.append(f"{rel}:{lineno}  sklearn.metrics.{name}")

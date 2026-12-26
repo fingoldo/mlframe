@@ -17,36 +17,60 @@ from py_ci_shared.sentinel_or_fallback import assert_no_sentinel_or_fallback
 from py_ci_shared.stale_source_citations import assert_no_stale_source_citations
 from py_ci_shared.swallowed_exceptions import assert_no_swallowed_exceptions
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC = REPO_ROOT / "src" / "mlframe"
 HERE = Path(__file__).resolve().parent
 
 
+_numba_seeds = gates.add(assert_numba_seeds_fit_int64, SRC, min_files=1000)
+
+
 def test_numba_seeds_fit_the_seed_argument():
     """An entropy seed handed to numba must fit its int64 argument; a restore that overflows is swallowed and does nothing."""
-    assert_numba_seeds_fit_int64(SRC, min_files=1000)
+    _numba_seeds()
+
+
+_sentinel_or = gates.add(assert_no_sentinel_or_fallback, SRC, min_files=1000)
 
 
 def test_no_sentinel_setting_read_through_or():
     """`max_tokens or default` turns a meaningful 0 into the default; read the declared settings with an explicit None check."""
-    assert_no_sentinel_or_fallback(SRC, min_files=1000)
+    _sentinel_or()
+
+
+_source_citations = gates.add(assert_no_stale_source_citations, SRC, min_files=1000)
 
 
 def test_source_citations_point_at_real_lines():
     """A `file.py:NNN` citation past the end of a split file sends the reader nowhere; cite the symbol instead."""
-    assert_no_stale_source_citations(SRC, min_files=1000)
+    _source_citations()
+
+
+_module_caches = gates.add(assert_thread_safe_module_caches, SRC, min_files=1000)
 
 
 def test_module_caches_are_locked():
     """A module-level cache that inserts and evicts in one function needs a lock under threaded joblib and DataLoader workers."""
-    assert_thread_safe_module_caches(SRC, min_files=1000)
+    _module_caches()
+
+
+_swallowed = gates.add(assert_no_swallowed_exceptions, SRC, min_files=1000)
 
 
 def test_no_swallowed_io_or_broad_failures():
     """An `except OSError: pass` in production code hides the failure the caller needed to see."""
-    assert_no_swallowed_exceptions(SRC, min_files=1000)
+    _swallowed()
+
+
+_xfail_to_defer = gates.add(assert_no_xfail_to_defer, REPO_ROOT / "tests", repo_root=REPO_ROOT, baseline_path=HERE / "_xfail_baseline.json", known_gap_modules=(), external=("pynndescent",), min_files=3000)
 
 
 def test_no_new_xfail_that_defers_a_fix():
     """An xfail parks a known defect; each existing one names its gap in the baseline, and a new one must be a fix instead."""
-    assert_no_xfail_to_defer(REPO_ROOT / "tests", repo_root=REPO_ROOT, baseline_path=HERE / "_xfail_baseline.json", known_gap_modules=(), external=("pynndescent",), min_files=3000)
+    _xfail_to_defer()

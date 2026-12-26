@@ -20,6 +20,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # name -> why it is still a copy. Every entry is a consolidation candidate, tracked in
@@ -85,17 +91,35 @@ KNOWN_DUPLICATE_GROUPS = {
 INTERPRETER_SENSITIVE = {"__dir__", "__getattr__", "_run_sweep"}
 
 
+def _scan_drifted_gate():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.drifted_duplicate_functions import assert_no_drifted_duplicate_functions, find_drifted_duplicate_functions
+
+    reported = {g.name for g in find_drifted_duplicate_functions([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))}
+    allow = [name for name in KNOWN_DUPLICATE_GROUPS if name in reported or name not in INTERPRETER_SENSITIVE]
+    assert_no_drifted_duplicate_functions([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"), allow=allow)
+
+
+_drifted_gate = gates.add(_scan_drifted_gate)
+
+
 def test_no_new_drifted_duplicate_functions():
     """Fail on any near-duplicate group beyond the ones recorded above.
 
     `_benchmarks` and the frozen `_cpx36_baseline` are excluded: a frozen copy is meant to keep the shape it
     was frozen with, which is the entire point of comparing against it.
     """
-    from py_ci_shared.drifted_duplicate_functions import assert_no_drifted_duplicate_functions, find_drifted_duplicate_functions
+    _drifted_gate()
 
-    reported = {g.name for g in find_drifted_duplicate_functions([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))}
-    allow = [name for name in KNOWN_DUPLICATE_GROUPS if name in reported or name not in INTERPRETER_SENSITIVE]
-    assert_no_drifted_duplicate_functions([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"), allow=allow)
+
+def _scan_drifted_found():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.drifted_duplicate_functions import find_drifted_duplicate_functions
+
+    return find_drifted_duplicate_functions([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))
+
+
+_drifted_found = gates.add(_scan_drifted_found)
 
 
 def test_the_recorded_groups_still_exist():
@@ -104,9 +128,7 @@ def test_the_recorded_groups_still_exist():
     Without this the dict only ever grows: a consolidation would silently leave a dead entry behind, and the
     next reader could not tell which names are real work and which are archaeology.
     """
-    from py_ci_shared.drifted_duplicate_functions import find_drifted_duplicate_functions
-
-    reported = {g.name for g in find_drifted_duplicate_functions([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))}
+    reported = {g.name for g in _drifted_found()}
     stale = sorted(set(KNOWN_DUPLICATE_GROUPS) - reported - INTERPRETER_SENSITIVE)
     assert not stale, (
         f"these are no longer reported as near-duplicates: {stale}. Either they were consolidated -- in which "

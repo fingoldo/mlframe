@@ -17,12 +17,12 @@ documented way to reach a 3.11 stdlib module from 3.9, and the tree already does
 from __future__ import annotations
 
 import ast
-import functools
 import pathlib
 
 import pytest
 
 from tests.test_meta._shared_ast_cache import parsed_ast, walk_cached
+from tests.test_meta._one_pass import one_pass
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCANNED_ROOTS = ("src/mlframe", "tests")
@@ -44,44 +44,9 @@ def _python_floor() -> tuple[int, int]:
     return int(match.group(1)), int(match.group(2))
 
 
-def _walk_modules(broken: list[str]):
-    """Yield (repo-relative path, tree) for every Python file under the scanned roots, one tree at a time; parse failures go to ``broken``.
-
-    Nothing is collected here: a module-level list of every tree held the whole repo's ASTs for the rest of the session on top of the governed cache.
-    """
-    for root in SCANNED_ROOTS:
-        base = REPO_ROOT / root
-        if not base.exists():
-            continue
-        for path in sorted(base.rglob("*.py")):
-            rel = path.relative_to(REPO_ROOT).as_posix()
-            try:
-                # The governed process-wide cache first; a file it cannot parse is parsed again here, so a syntax error still names its line.
-                tree = parsed_ast(path) or ast.parse(path.read_text(encoding="utf-8"))
-            except SyntaxError as exc:
-                broken.append(f"{rel}:{exc.lineno}: {exc.msg}")
-                continue
-            except UnicodeDecodeError:
-                continue
-            except FileNotFoundError:
-                # Gone between the glob and the read: test_progress_xdist_plugin_conflict writes and deletes a probe file in this directory, and under -n 4 this walk met it
-                # half-way. A file that no longer exists has no import to check.
-                continue
-            yield rel, tree
-
-
-@functools.cache
-def _broken_modules() -> tuple[str, ...]:
-    """The modules that do not parse, as ``path:line: message``; computed once, keeping no tree."""
-    broken: list[str] = []
-    for _ in _walk_modules(broken):
-        pass
-    return tuple(broken)
-
-
-def _iter_modules():
-    """Every Python file under the scanned roots, as (repo-relative path, parsed tree)."""
-    yield from _walk_modules([])
+def _python_files() -> list[pathlib.Path]:
+    """Every Python file under the scanned roots."""
+    return [path for root in SCANNED_ROOTS if (REPO_ROOT / root).exists() for path in sorted((REPO_ROOT / root).rglob("*.py"))]
 
 
 def _guarded_import_lines(tree: ast.Module) -> set[int]:
@@ -114,13 +79,85 @@ def _guarded_import_lines(tree: ast.Module) -> set[int]:
     return guarded
 
 
+def _walrus_target_lines(tree: ast.Module) -> list[int]:
+    """Line numbers of assignments with a walrus inside a target."""
+    lines = []
+    for node in walk_cached(tree):
+        if not isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        for target in targets:
+            for inner in ast.walk(target):
+                if isinstance(inner, ast.NamedExpr):
+                    lines.append(node.lineno)
+    return lines
+
+
+def _unguarded_newer_imports(tree: ast.Module) -> list[tuple[int, str]]:
+    """``(line, module)`` of each unguarded import of a module listed in NEWER_STDLIB."""
+    guarded = _guarded_import_lines(tree)
+    found = []
+    for node in walk_cached(tree):
+        names = [a.name for a in node.names] if isinstance(node, ast.Import) else ([node.module] if isinstance(node, ast.ImportFrom) and node.module else [])
+        for name in names:
+            root_name = (name or "").split(".")[0]
+            if root_name in NEWER_STDLIB and node.lineno not in guarded:
+                found.append((node.lineno, root_name))
+    return found
+
+
+def _newer_call_keywords(tree: ast.Module) -> list[tuple[int, str, str]]:
+    """``(line, function, keyword)`` of each literal call keyword listed in NEWER_CALL_KWARGS."""
+    found = []
+    for node in walk_cached(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        fname = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+        for kw in node.keywords:
+            if kw.arg and kw.arg in NEWER_CALL_KWARGS.get(fname, set()):
+                found.append((node.lineno, fname, kw.arg))
+    return found
+
+
+def _check_file(path: pathlib.Path) -> dict | None:
+    """What the tests below need from one file, or None when there is nothing to read."""
+    try:
+        # The governed process-wide cache first; a file it cannot parse is parsed again here, so a syntax error still names its line.
+        tree = parsed_ast(path) or ast.parse(path.read_text(encoding="utf-8"))
+    except SyntaxError as exc:
+        return {"broken": f"{exc.lineno}: {exc.msg}"}
+    except UnicodeDecodeError:
+        return None
+    except FileNotFoundError:
+        # Gone between the glob and the read: test_progress_xdist_plugin_conflict writes and deletes a probe
+        # file in this directory, and under -n 4 this walk met it half-way. A file that no longer exists has
+        # no import to check.
+        return None
+    return {
+        "walrus": _walrus_target_lines(tree),
+        "match": [node.lineno for node in walk_cached(tree) if node.__class__.__name__ == "Match"],
+        "imports": _unguarded_newer_imports(tree),
+        "kwargs": _newer_call_keywords(tree),
+    }
+
+
+_SCAN = one_pass.scan(_python_files, _check_file)
+
+
+def _found(key: str):
+    """``(repo-relative path, value)`` for every scanned file that has ``key``."""
+    for path, result in _SCAN.results().items():
+        if result and key in result:
+            yield path.relative_to(REPO_ROOT).as_posix(), result[key]
+
+
 def test_every_module_in_the_tree_parses():
     """A module that will not parse is not merely untested -- it is unimportable wherever it lands.
 
     The slugify meta test AST-walks the tree and fails on anything it cannot read, so an unparseable module
     takes an unrelated test down with it rather than reporting itself.
     """
-    broken = list(_broken_modules())
+    broken = [f"{rel}:{where}" for rel, where in _found("broken")]
     assert not broken, "modules that do not parse:\n  " + "\n  ".join(broken)
 
 
@@ -129,16 +166,7 @@ def test_no_walrus_in_an_assignment_target_subscript():
 
     It parses on 3.10+, which is exactly why it reached master: every local check and most shards accept it.
     """
-    offenders = []
-    for rel, tree in _iter_modules():
-        for node in walk_cached(tree):
-            if not isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
-                continue
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            for target in targets:
-                for inner in ast.walk(target):
-                    if isinstance(inner, ast.NamedExpr):
-                        offenders.append(f"{rel}:{node.lineno}")
+    offenders = [f"{rel}:{line}" for rel, lines in _found("walrus") for line in lines]
     assert not offenders, "walrus inside an assignment-target subscript (3.9 SyntaxError):\n  " + "\n  ".join(offenders)
 
 
@@ -146,23 +174,19 @@ def test_no_match_statement_below_the_floor():
     """`match` is 3.10 syntax; below that floor it is a parse error for the whole module."""
     if _python_floor() >= (3, 10):
         pytest.skip("the declared floor is 3.10 or newer, so match statements are fine")
-    offenders = [f"{rel}:{node.lineno}" for rel, tree in _iter_modules() for node in walk_cached(tree) if node.__class__.__name__ == "Match"]
+    offenders = [f"{rel}:{line}" for rel, lines in _found("match") for line in lines]
     assert not offenders, "match statements below the declared Python floor:\n  " + "\n  ".join(offenders)
 
 
 def test_no_unguarded_import_of_a_newer_stdlib_module():
     """Reaching a stdlib module the floor does not ship needs an ImportError fallback, not a bare import."""
     floor = _python_floor()
-    offenders = []
-    for rel, tree in _iter_modules():
-        guarded = _guarded_import_lines(tree)
-        for node in walk_cached(tree):
-            names = [a.name for a in node.names] if isinstance(node, ast.Import) else ([node.module] if isinstance(node, ast.ImportFrom) and node.module else [])
-            for name in names:
-                root_name = (name or "").split(".")[0]
-                needed = NEWER_STDLIB.get(root_name)
-                if needed and tuple(int(p) for p in needed.split(".")) > floor and node.lineno not in guarded:
-                    offenders.append(f"{rel}:{node.lineno}: {root_name} needs {needed}")
+    offenders = [
+        f"{rel}:{line}: {name} needs {NEWER_STDLIB[name]}"
+        for rel, imports in _found("imports")
+        for line, name in imports
+        if tuple(int(p) for p in NEWER_STDLIB[name].split(".")) > floor
+    ]
     assert not offenders, "unguarded imports of a stdlib module newer than the floor:\n  " + "\n  ".join(offenders)
 
 
@@ -174,13 +198,5 @@ def test_no_call_keyword_newer_than_the_floor():
     """
     if _python_floor() >= (3, 10):
         pytest.skip("the declared floor is 3.10 or newer")
-    offenders = []
-    for rel, tree in _iter_modules():
-        for node in walk_cached(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            fname = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
-            for kw in node.keywords:
-                if kw.arg and kw.arg in NEWER_CALL_KWARGS.get(fname, set()):
-                    offenders.append(f"{rel}:{node.lineno}: {fname}({kw.arg}=...)")
+    offenders = [f"{rel}:{line}: {fname}({arg}=...)" for rel, calls in _found("kwargs") for line, fname, arg in calls]
     assert not offenders, "call keywords newer than the declared Python floor:\n  " + "\n  ".join(offenders)

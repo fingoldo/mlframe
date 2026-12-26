@@ -45,6 +45,7 @@ from tests.test_meta._scan_guard import assert_scanned_enough
 from collections.abc import Callable
 
 from tests.test_meta._shared_ast_cache import parsed_ast, walk_statements
+from tests.test_meta._one_pass import one_pass
 
 SRC_ROOT = Path(__file__).resolve().parents[2] / "src" / "mlframe"
 BASELINE = Path(__file__).with_name("_tiny_cupy_loops_baseline.json")
@@ -349,32 +350,34 @@ def tiny_cupy_loops(source: str, rel: "tuple[str, ...] | None" = None, root: Pat
     return hits
 
 
-def _scan_hits():
-    """Yield ``(<module path>::<function>, severity, line)`` for every flagged loop over the package source (scanned once per process)."""
-    yield from _all_hits()
-
-
-@functools.cache
-def _all_hits() -> "tuple[tuple[str, str, int], ...]":
-    """The hits of one scan of the package source; the tests below each read them, so the scan runs once."""
-    found: list[tuple[str, str, int]] = []
+def _files() -> list:
+    """The files this check reads."""
     files = sorted(SRC_ROOT.rglob("*.py"))
     assert_scanned_enough(len(files), str(SRC_ROOT))
-    for path in files:
-        if "_benchmarks" in path.parts:
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        rel_parts = path.relative_to(SRC_ROOT).parts
-        if not any(tok in text for tok in ("cupy", "cp.", "xp.")):
-            continue  # the checker returns nothing for such a module; skip the parse
-        tree = parsed_ast(path)
-        if tree is None:
-            continue
-        hits = tiny_cupy_loops(text, rel=rel_parts, tree=tree)
-        rel = str(path.relative_to(SRC_ROOT.parent.parent)).replace("\\", "/")
-        for func, line, severity in hits:
-            found.append((f"{rel}::{func}", severity, line))
-    return tuple(found)
+    return [path for path in files if "_benchmarks" not in path.parts]
+
+
+def _hits_in_file(path: Path) -> "list[tuple[str, str, int]]":
+    """``(<module path>::<function>, severity, line)`` for every flagged loop of one module; empty when it does not parse."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if not any(tok in text for tok in ("cupy", "cp.", "xp.")):
+        return []  # the checker returns nothing for such a module; skip the parse
+    tree = parsed_ast(path)
+    if tree is None:
+        return []
+    rel = str(path.relative_to(SRC_ROOT.parent.parent)).replace("\\", "/")
+    return [(f"{rel}::{func}", severity, line) for func, line, severity in tiny_cupy_loops(text, rel=path.relative_to(SRC_ROOT).parts, tree=tree)]
+
+
+_SCAN = one_pass.scan(_files, _hits_in_file)
+
+
+def _scan_hits():
+    """Yield ``(<module path>::<function>, severity, line)`` for every flagged loop over the package source (scanned once per process)."""
+    results = _SCAN.results()
+    _file_summary.cache_clear()  # the summaries hold the function nodes of the modules they describe
+    for _path, hits in sorted(results.items()):
+        yield from hits
 
 
 def _current_hits() -> "dict[str, str]":

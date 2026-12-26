@@ -17,6 +17,7 @@ from py_ci_shared.swallowed_exceptions import is_silent_handler
 import mlframe
 
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 
@@ -121,16 +122,25 @@ def _build_verbose_gated_offending_set() -> set[str]:
     / usability_a / cat_interaction / fe_step / orth_basis / screen_confirm findings (mrmr_audit_2026-07-22) all independently found this pattern masking real bugs
     at the library's own ``verbose=0`` default."""
     out: set[str] = set()
-    for py in MLFRAME_DIR.rglob("*.py"):
-        if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS):
-            continue
-        if py.name.endswith(".py.old"):
-            continue
-        tree = parsed_ast(py)
-        if tree is None:
-            continue
-        out |= _silent_handler_sites(tree, py.relative_to(MLFRAME_DIR).as_posix())
+    for found in _GATED_SCAN.results().values():
+        out |= found
     return out
+
+
+def _gated_files() -> list:
+    """The files this check reads."""
+    return [py for py in MLFRAME_DIR.rglob("*.py") if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS) and not py.name.endswith(".py.old")]
+
+
+def _gated_in_file(py) -> set[str]:
+    """What one file contributes to this check."""
+    tree = parsed_ast(py)
+    if tree is None:
+        return set()
+    return set(_silent_handler_sites(tree, py.relative_to(MLFRAME_DIR).as_posix()))
+
+
+_GATED_SCAN = one_pass.scan(_gated_files, _gated_in_file)
 
 
 def _silent_handler_sites(tree: ast.AST, rel: str) -> set[str]:

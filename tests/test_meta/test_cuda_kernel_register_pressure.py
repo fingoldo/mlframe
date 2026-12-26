@@ -18,6 +18,11 @@ from typing import Any
 
 import pytest
 
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
+
 # name -> (module path, factory attribute name, dtypes to compile)
 _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "fe_accuracy_gate_kernel.gate_logistic_auc": (
@@ -1175,20 +1180,35 @@ def _src_root():
     return Path(__file__).resolve().parents[2] / "src" / "mlframe"
 
 
-def test_every_kernel_factory_in_the_package_is_registered():
-    """A ``kernel(cp, real)``-style factory that is not in ``_REGISTRY`` is a kernel whose spills nobody checks on a device: register it (or rename it if it is not a kernel factory). The scan is py-ci-shared's ``cuda_kernel_factories`` gate."""
+def _scan_factories_registered():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared.cuda_kernel_factories import assert_cuda_kernel_factories
 
     assert_cuda_kernel_factories(_src_root(), registered=_registered(), min_files=500)
 
 
-def test_the_factory_scan_sees_the_known_factories():
-    """The scan finds at least the factories registered today (a changed convention would make the completeness test vacuous)."""
+_factories_registered = gates.add(_scan_factories_registered)
+
+
+def test_every_kernel_factory_in_the_package_is_registered():
+    """A ``kernel(cp, real)``-style factory that is not in ``_REGISTRY`` is a kernel whose spills nobody checks on a device: register it (or rename it if it is not a kernel factory). The scan is py-ci-shared's ``cuda_kernel_factories`` gate."""
+    _factories_registered()
+
+
+def _scan_all_factories():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared.cuda_kernel_factories import find_cuda_kernel_factories
 
-    root = _src_root()
+    return find_cuda_kernel_factories(_src_root(), registered=(), min_files=500)
+
+
+_all_factories = gates.add(_scan_all_factories)
+
+
+def test_the_factory_scan_sees_the_known_factories():
+    """The scan finds at least the factories registered today (a changed convention would make the completeness test vacuous)."""
     seen = set()
-    for finding in find_cuda_kernel_factories(root, registered=(), min_files=500):
+    for finding in _all_factories():
         module = ".".join(("mlframe", *finding.path.replace("\\", "/")[:-3].split("/")))
         name = finding.message.split("kernel factory ")[1].split("(")[0]
         seen.add((module, name))

@@ -33,8 +33,18 @@ import pytest
 
 import mlframe
 
-from tests.test_meta._module_mutable_state import build_dict_index, build_reexport_index, function_defs, imported_module_dicts, mutable_module_dicts, mutations_of
+from tests.test_meta._module_mutable_state import (
+    build_dict_index,
+    build_reexport_index,
+    function_defs,
+    import_facts,
+    imported_module_dicts,
+    mutable_module_dicts,
+    mutations_of,
+    skeleton_module,
+)
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_cache_mutation_lock_baseline.json"
@@ -111,18 +121,35 @@ def _candidate_files() -> list[Path]:
     return sorted(MLFRAME_DIR.rglob("*.py"))
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return [py for py in _candidate_files() if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS) and not py.name.endswith(".py.old")]
+
+
+def _sites_in_file(py) -> set[str]:
+    """What one file contributes to this check."""
+    tree = parsed_ast(py)
+    if tree is None:
+        return set()
+    rel = py.relative_to(MLFRAME_DIR).as_posix()
+    return {f"{rel}:{lineno}:{func}:{cache}" for lineno, func, cache in _offending_in_tree(tree)}
+
+
+def _facts_in_file(py):
+    """What one file contributes to this check."""
+    tree = parsed_ast(py)
+    return None if tree is None else import_facts(tree)
+
+
+_SCAN = one_pass.scan(_files, _sites_in_file)
+_FACTS_SCAN = one_pass.scan(_files, _facts_in_file)
+
+
 def _build_offending_set() -> set[str]:
     """``{"relpath:lineno:func:CACHE", ...}`` for each unlocked mutation site in a lock-aware module."""
     out: set[str] = set()
-    for py in _candidate_files():
-        if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS) or py.name.endswith(".py.old"):
-            continue
-        tree = parsed_ast(py)
-        if tree is None:
-            continue
-        rel = py.relative_to(MLFRAME_DIR).as_posix()
-        for lineno, func, cache in _offending_in_tree(tree):
-            out.add(f"{rel}:{lineno}:{func}:{cache}")
+    for found in _SCAN.results().values():
+        out |= found
     return out
 
 
@@ -205,12 +232,14 @@ def test_no_new_cache_mutation_outside_a_lock():
 _XMOD_BASELINE_PATH = Path(__file__).resolve().parent / "_cross_module_dict_mutation_baseline.json"
 
 
-def _cross_module_offending(modules: dict) -> set[str]:
+def _cross_module_offending(modules: dict, full_tree=None) -> set[str]:
     """``{"relpath:lineno:func:origin.module:NAME"}`` for functions mutating ANOTHER module's dict with no ``with`` block.
 
     A dict defined in one module and written from another is shared state whatever either module's own locking looks
     like; the per-module scan above never saw it (``_CB_VAL_POOL_CACHE`` lives in ``_predict_guards`` and was evicted
     and inserted from ``cb/_cb_pool`` with no lock). Whether the defining module has a lock is irrelevant here.
+
+    ``full_tree(rel)`` gives the whole module when ``modules`` holds only skeletons.
     """
     index = build_dict_index(modules)
     reexports = build_reexport_index(modules, index)
@@ -219,7 +248,7 @@ def _cross_module_offending(modules: dict) -> set[str]:
         imported = imported_module_dicts(tree, rel, index, reexports)
         if not imported:
             continue
-        for fn in function_defs(tree):
+        for fn in function_defs(full_tree(rel) if full_tree else tree):
             if _has_with_block(fn):
                 continue
             for local in sorted(mutations_of(fn, set(imported))):
@@ -228,15 +257,13 @@ def _cross_module_offending(modules: dict) -> set[str]:
 
 
 def _all_modules() -> dict:
-    """``{rel_posix: tree}`` for every scanned module."""
-    out: dict = {}
-    for py in MLFRAME_DIR.rglob("*.py"):
-        if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS) or py.name.endswith(".py.old"):
-            continue
-        tree = parsed_ast(py)
-        if tree is not None:
-            out[py.relative_to(MLFRAME_DIR).as_posix()] = tree
-    return out
+    """``{rel_posix: skeleton module}`` for every scanned module."""
+    return {py.relative_to(MLFRAME_DIR).as_posix(): skeleton_module(facts) for py, facts in _FACTS_SCAN.results().items() if facts is not None}
+
+
+def _full_tree(rel: str):
+    """The whole tree of one module, for the findings that need it again."""
+    return parsed_ast(MLFRAME_DIR / rel)
 
 
 def test_cross_module_detector_is_not_blind():
@@ -250,9 +277,9 @@ def test_cross_module_detector_is_not_blind():
 def test_no_new_cross_module_dict_mutation_outside_a_lock():
     """No new function mutates another module's module-level dict without any ``with`` block."""
     if _refresh_requested() or not _XMOD_BASELINE_PATH.exists():
-        _XMOD_BASELINE_PATH.write_text(orjson.dumps(sorted(_cross_module_offending(_all_modules())), option=orjson.OPT_INDENT_2).decode("utf-8"), encoding="utf-8")
+        _XMOD_BASELINE_PATH.write_text(orjson.dumps(sorted(_cross_module_offending(_all_modules(), _full_tree)), option=orjson.OPT_INDENT_2).decode("utf-8"), encoding="utf-8")
         pytest.skip("cross-module dict-mutation baseline written")
-    current = _cross_module_offending(_all_modules())
+    current = _cross_module_offending(_all_modules(), _full_tree)
     baseline = set(orjson.loads(_XMOD_BASELINE_PATH.read_bytes()))
     new = sorted(current - baseline)
     if new:

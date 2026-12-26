@@ -15,6 +15,7 @@ from pathlib import Path
 import mlframe
 
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 _PKG = Path(mlframe.__file__).resolve().parent
 _TRAINING = _PKG / "training"
@@ -39,18 +40,27 @@ def slot_writes(tree: ast.Module) -> list[int]:
     return out
 
 
+def _training_files() -> list:
+    """The files this check reads."""
+    files = sorted(_TRAINING.rglob("*.py"))
+    assert_scanned_enough(len(files), "src/mlframe/training", minimum=200)
+    return [path for path in files if "_benchmarks" not in path.parts]
+
+
+def _sites_in_file(path) -> dict:
+    """What one file contributes to this check."""
+    tree = parsed_ast(path)
+    return {} if tree is None else {finder.__name__: finder(tree) for finder in (heuristic_calls, slot_writes)}
+
+
+_SITES_SCAN = one_pass.scan(_training_files, _sites_in_file)
+
+
 def _scan(finder) -> dict[str, list[int]]:
     """``{relative path: lines}`` over the training package, skipping benchmarks."""
     hits = {}
-    _files = sorted(_TRAINING.rglob("*.py"))
-    assert_scanned_enough(len(_files), "src/mlframe/training", minimum=200)
-    for path in _files:
-        if "_benchmarks" in path.parts:
-            continue
-        tree = parsed_ast(path)
-        if tree is None:
-            continue
-        found = finder(tree)
+    for path, sites in sorted(_SITES_SCAN.results().items()):
+        found = sites.get(finder.__name__)
         if found:
             hits[path.relative_to(_PKG).as_posix()] = found
     return hits
@@ -104,16 +114,28 @@ def transform_builds(tree: ast.Module) -> list[tuple[int, set[str]]]:
     return out
 
 
+def _adapter_files(root: Path = _PKG) -> list:
+    """The files this check reads."""
+    files = sorted(root.rglob("*.py"))
+    assert_scanned_enough(len(files), str(root), minimum=1)
+    return [path for path in files if "_benchmarks" not in path.parts]
+
+
+def _builds_in_file(path) -> list[tuple[int, set[str]]]:
+    """What one file contributes to this check."""
+    return list(transform_builds(parsed_ast(path)))
+
+
+_ADAPTER_SCAN = one_pass.scan(_adapter_files, _builds_in_file)
+
+
 def _adapter_findings(root: Path) -> tuple[list[str], dict[str, set[str]]]:
     """Builds outside the allowed modules, and each wrapped function's set of building modules."""
     outside, sites = [], {}
-    _files = sorted(root.rglob("*.py"))
-    assert_scanned_enough(len(_files), str(root), minimum=1)
-    for path in _files:
+    scan = _ADAPTER_SCAN if root == _PKG else one_pass.scan(lambda: _adapter_files(root), _builds_in_file)
+    for path, builds in sorted(scan.results().items()):
         rel = path.relative_to(root).as_posix()
-        if "_benchmarks" in path.parts:
-            continue
-        for line, funcs in transform_builds(parsed_ast(path)):
+        for line, funcs in builds:
             if rel not in _TRANSFORM_BUILD_ALLOWED:
                 outside.append(f"{rel}:{line}")
             for f in funcs:

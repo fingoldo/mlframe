@@ -18,6 +18,12 @@ from py_ci_shared.readme_env_var_parity import assert_no_new_undocumented_env_va
 
 import mlframe
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 _SCRIPT = Path(mlframe.__file__).resolve().parent.parent.parent / "scripts" / "gen_environment_variables_doc.py"
 _spec = importlib.util.spec_from_file_location("gen_environment_variables_doc", _SCRIPT)
 _gen = importlib.util.module_from_spec(_spec)
@@ -36,18 +42,26 @@ def _production_py_files() -> list[Path]:
     return [py for py in MLFRAME_DIR.rglob("*.py") if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
 
 
-def test_no_new_undocumented_env_vars():
-    """Fail only on an env var read by production code that isn't in the grandfathered baseline.
-
-    The scan also sees names bound to string constants and reads through the package's env helpers, so a switch that
-    moves behind ``env_int`` / ``env_flag`` stays covered.
-    """
+def _scan_undocumented_env():
+    """Call the shared gate; registered for the shared pass."""
     assert_no_new_undocumented_env_vars(
         files=_production_py_files(),
         readme_path=README_PATH,
         baseline_path=_BASELINE_PATH,
         reader_funcs=_gen.READER_FUNCS,
     )
+
+
+_undocumented_env = gates.add(_scan_undocumented_env)
+
+
+def test_no_new_undocumented_env_vars():
+    """Fail only on an env var read by production code that isn't in the grandfathered baseline.
+
+    The scan also sees names bound to string constants and reads through the package's env helpers, so a switch that
+    moves behind ``env_int`` / ``env_flag`` stays covered.
+    """
+    _undocumented_env()
 
 
 def test_environment_variables_doc_is_current():

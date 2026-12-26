@@ -7,16 +7,30 @@ from pathlib import Path
 
 from tests.training.composite import test_printed_advice as advice_tests
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_every_composite_advice_has_a_test_that_follows_it():
-    """A new message that tells the reader to act needs an entry in PRINTED_ADVICE_TESTS and the test it names; a removed one its entry gone."""
+def _scan_printed_advice():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared import printed_advice
 
     root = REPO_ROOT / "src" / "mlframe" / "training" / "composite"
     files = sorted(p for p in root.rglob("*.py") if "_benchmarks" not in p.parts)
-    found = {a.key: a for a in printed_advice.find_printed_advice(files, REPO_ROOT)}
+    return printed_advice.find_printed_advice(files, REPO_ROOT)
+
+
+_printed_advice = gates.add(_scan_printed_advice)
+
+
+def test_every_composite_advice_has_a_test_that_follows_it():
+    """A new message that tells the reader to act needs an entry in PRINTED_ADVICE_TESTS and the test it names; a removed one its entry gone."""
+    found = {a.key: a for a in _printed_advice()}
     table = advice_tests.PRINTED_ADVICE_TESTS
     assert len(found) >= 15, "the scan lost its subject"
     unregistered = sorted(repr(found[k]) for k in set(found) - set(table))

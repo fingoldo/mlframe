@@ -30,6 +30,7 @@ import orjson
 import pytest
 
 from tests.test_meta._shared_ast_cache import parsed_ast, source_text
+from tests.test_meta._one_pass import one_pass
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_module_level_logging_disable_baseline.json"
@@ -90,22 +91,32 @@ def _candidate_files() -> list[Path]:
     return sorted(_TESTS_DIR.rglob("test_*.py"))
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return [py for py in _candidate_files() if "__pycache__" not in py.parts]
+
+
+def _sites_in_file(py) -> set[str]:
+    """What one file contributes to this check."""
+    if "disable" not in (source_text(py) or "disable"):
+        return set()  # a ``disable(...)`` call names ``disable`` in the module text; an unreadable file falls through to the parse below
+    try:
+        # The process-wide parse cache first (one parse per file and worker for every meta test); a file it cannot parse is parsed here as before.
+        tree = parsed_ast(py) or ast.parse(py.read_text(encoding="utf-8", errors="replace"))
+    except (SyntaxError, OSError):
+        return set()
+    rel = py.relative_to(_TESTS_DIR).as_posix()
+    return {f"{rel}:{lineno}" for lineno in _unrestored_disable_calls(tree)}
+
+
+_SCAN = one_pass.scan(_files, _sites_in_file)
+
+
 def _build_offending_set() -> set[str]:
     """``{"relpath:lineno", ...}`` for every unrestored import-time ``logging.disable(...)`` call."""
     out: set[str] = set()
-    for py in _candidate_files():
-        if "__pycache__" in py.parts:
-            continue
-        if "disable" not in (source_text(py) or "disable"):
-            continue  # a ``disable(...)`` call names ``disable`` in the module text; an unreadable file falls through to the parse below
-        try:
-            # The process-wide parse cache first (one parse per file and worker for every meta test); a file it cannot parse is parsed here as before.
-            tree = parsed_ast(py) or ast.parse(py.read_text(encoding="utf-8", errors="replace"))
-        except (SyntaxError, OSError):
-            continue
-        rel = py.relative_to(_TESTS_DIR).as_posix()
-        for lineno in _unrestored_disable_calls(tree):
-            out.add(f"{rel}:{lineno}")
+    for found in _SCAN.results().values():
+        out |= found
     return out
 
 

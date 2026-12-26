@@ -20,6 +20,12 @@ from pathlib import Path
 
 from py_ci_shared.source_text_claims import assert_no_new_source_text_claims
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 _TESTS_DIR = Path(__file__).resolve().parents[1]
 _BASELINE_PATH = Path(__file__).resolve().parent / "_source_text_baseline.json"
 
@@ -28,9 +34,22 @@ _BASELINE_PATH = Path(__file__).resolve().parent / "_source_text_baseline.json"
 _ALLOWLIST: dict[str, str] = {}
 
 
+def _claim_files() -> list[Path]:
+    """Every test module the source-text claim gate reads."""
+    return sorted(p for p in _TESTS_DIR.rglob("*.py") if "__pycache__" not in p.parts)
+
+
+def _scan_source_text_claims():
+    """Call the shared gate; registered for the shared pass."""
+    assert_no_new_source_text_claims(_claim_files(), _TESTS_DIR, allowlist=_ALLOWLIST, baseline_path=_BASELINE_PATH, min_files=1000)
+
+
+_source_text_claims = gates.add(_scan_source_text_claims)
+
+
 def test_no_new_source_text_claims():
     """No test asserts on source text beyond the allowlist and the recorded debt, and neither holds a stale entry."""
-    files = sorted(p for p in _TESTS_DIR.rglob("*.py") if "__pycache__" not in p.parts)
+    files = _claim_files()
     # ~3600 test modules today; a walk that found fewer than 1000 has stopped reaching the tree.
     assert len(files) >= 1000, f"only {len(files)} test files found under {_TESTS_DIR}; Check _TESTS_DIR"
-    assert_no_new_source_text_claims(files, _TESTS_DIR, allowlist=_ALLOWLIST, baseline_path=_BASELINE_PATH, min_files=1000)
+    _source_text_claims()

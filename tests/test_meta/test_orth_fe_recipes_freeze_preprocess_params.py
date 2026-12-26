@@ -21,6 +21,7 @@ import pytest
 import mlframe
 
 from tests.test_meta._shared_ast_cache import parsed_ast, source_text
+from tests.test_meta._one_pass import one_pass
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _FILTERS_DIR = MLFRAME_DIR / "feature_selection" / "filters"
@@ -69,23 +70,24 @@ def _candidate_files() -> list[Path]:
     return out
 
 
+def _offending_rel(py: Path) -> str | None:
+    """The relpath of ``py`` if it defines a ``*_with_recipes`` function but never references ``preprocess_params``, else None."""
+    tree = parsed_ast(py)
+    if tree is None or not _defines_with_recipes_function(tree):
+        return None
+    text = source_text(py)
+    if text is not None and "preprocess_params" in text:
+        return None
+    rel = py.relative_to(MLFRAME_DIR).as_posix()
+    return None if rel in _FREEZE_CONTRACT_MET_ELSEWHERE else rel
+
+
+_SCAN = one_pass.scan(_candidate_files, _offending_rel)
+
+
 def _build_offending_set() -> set[str]:
     """Relpaths of every orth/Hermite-family module defining a ``*_with_recipes`` function but never referencing ``preprocess_params`` anywhere in the module."""
-    out: set[str] = set()
-    for py in _candidate_files():
-        tree = parsed_ast(py)
-        if tree is None:
-            continue
-        if not _defines_with_recipes_function(tree):
-            continue
-        text = source_text(py)
-        if text is not None and "preprocess_params" in text:
-            continue
-        rel = py.relative_to(MLFRAME_DIR).as_posix()
-        if rel in _FREEZE_CONTRACT_MET_ELSEWHERE:
-            continue
-        out.add(rel)
-    return out
+    return {rel for rel in _SCAN.results().values() if rel is not None}
 
 
 def test_with_recipes_detector_catches_a_recipe_constructor_and_ignores_other_modules():

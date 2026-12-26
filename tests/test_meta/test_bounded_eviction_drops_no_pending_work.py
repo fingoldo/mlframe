@@ -36,11 +36,14 @@ from tests.test_meta._module_mutable_state import (
     build_dict_index,
     build_reexport_index,
     function_defs,
+    import_facts,
     imported_module_dicts,
     module_level_dicts,
     module_qualname,
+    skeleton_module,
 )
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 REPO_ROOT = MLFRAME_DIR.parent.parent
@@ -50,16 +53,22 @@ _EXEMPT_PATH_FRAGMENTS = ("__pycache__", "legacy", "profiling", "explore", "_ben
 OVERFLOW_TESTS = {}
 
 
-def _sources():
-    """Yield ``(relpath, tree, lines)`` for every scanned module under ``src/mlframe``."""
-    _files = sorted(MLFRAME_DIR.rglob("*.py"))
-    assert_scanned_enough(len(_files), "src/mlframe")
-    for py in _files:
-        if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS):
-            continue
-        tree = parsed_ast(py)
-        assert tree is not None, f"{py} did not parse; this gate would silently skip it"
-        yield py.relative_to(MLFRAME_DIR).as_posix(), tree, py.read_bytes().decode("utf-8", "replace").splitlines()
+def _files() -> list:
+    """The files this check reads."""
+    files = sorted(MLFRAME_DIR.rglob("*.py"))
+    assert_scanned_enough(len(files), "src/mlframe")
+    return [py for py in files if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
+
+
+def _facts_in_file(py) -> tuple:
+    """``(import facts, silent-miss readers, whether the module has anything that could evict)``."""
+    tree = parsed_ast(py)
+    assert tree is not None, f"{py} did not parse; this gate would silently skip it"
+    may_evict = any(isinstance(n, ast.Call) and (getattr(n.func, "attr", None) == "popitem" or getattr(n.func, "id", None) == "next") for n in ast.walk(tree))
+    return import_facts(tree), silent_miss_readers(tree), may_evict
+
+
+_SCAN = one_pass.scan(_files, _facts_in_file)
 
 
 def _evicts_at_all(tree: ast.Module, name: str) -> bool:
@@ -102,16 +111,20 @@ def _violations(tree: ast.Module, lines: list[str], rel: str, imported: dict | N
 
 def test_no_eviction_drops_pending_work():
     """Every discarded eviction is a marked cache eviction, and no obligation registry discards entries, in any module."""
-    modules = list(_sources())
-    index = build_dict_index({rel: tree for rel, tree, _ in modules})
-    reexports = build_reexport_index({rel: tree for rel, tree, _ in modules}, index)
+    found = {py.relative_to(MLFRAME_DIR).as_posix(): (py, facts) for py, facts in sorted(_SCAN.results().items())}
+    modules = {rel: skeleton_module(imports) for rel, (_, (imports, _, _)) in found.items()}
+    index = build_dict_index(modules)
+    reexports = build_reexport_index(modules, index)
     foreign: dict = {}
-    for rel, tree, _ in modules:
-        for name, readers in silent_miss_readers(tree).items():
+    for rel, (_, (_, readers_by_name, _)) in found.items():
+        for name, readers in readers_by_name.items():
             foreign[f"{module_qualname(rel)}:{name}"] = readers
     problems: list[str] = []
-    for rel, tree, lines in modules:
-        problems.extend(_violations(tree, lines, rel, imported_module_dicts(tree, rel, index, reexports), foreign))
+    for rel, (py, (_, _, may_evict)) in found.items():
+        if not may_evict:
+            continue
+        lines = py.read_bytes().decode("utf-8", "replace").splitlines()
+        problems.extend(_violations(parsed_ast(py), lines, rel, imported_module_dicts(modules[rel], rel, index, reexports), foreign))
     if problems:
         pytest.fail(f"{len(problems)} eviction problem(s):\n  " + "\n  ".join(problems))
 

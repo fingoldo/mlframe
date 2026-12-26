@@ -7,6 +7,7 @@ RMSE. A bare ``sorted(..., key=...)``, ``.sort(key=...)`` or ``np.lexsort`` bypa
 
 from __future__ import annotations
 
+from tests.test_meta._one_pass import one_pass
 from tests.test_meta._scan_guard import assert_scanned_enough
 
 import ast
@@ -67,9 +68,12 @@ def _scanned_files() -> list[Path]:
     return files
 
 
+_SCAN = one_pass.scan(_scanned_files, lambda path: keyed_sorts(path.read_text(encoding="utf-8")))
+
+
 def test_every_keyed_sort_is_rank_specs_or_listed():
     """Every keyed sort of specs goes through rank_specs, or is listed with the reason it does not rank specs."""
-    hits = {(p.name, fn) for p in _scanned_files() for fn in keyed_sorts(p.read_text(encoding="utf-8"))}
+    hits = {(p.name, fn) for p, fns in _SCAN.results().items() for fn in fns}
     unlisted = sorted(hits - set(ALLOWED))
     assert not unlisted, f"route these through discovery._score.rank_specs, or list them with the reason they do not rank specs: {unlisted}"
     stale = sorted(set(ALLOWED) - hits)

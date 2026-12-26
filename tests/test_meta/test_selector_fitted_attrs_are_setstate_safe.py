@@ -14,6 +14,7 @@ import pathlib
 
 import pytest
 
+from tests.test_meta._one_pass import one_pass
 from tests.test_meta._scan_guard import assert_scanned_enough
 
 _SRC = pathlib.Path(__file__).resolve().parents[2] / "src"
@@ -30,24 +31,37 @@ _SELECTORS = (
 _IDS = [s[0] for s in _SELECTORS]
 
 
-def _assigned_fitted_attrs(package: str) -> set:
-    """Every ``self.<name>_ = ...`` target in the package, excluding the double-underscore dunder form."""
+def _package_files(package: str) -> list:
+    """The package's modules outside ``_benchmarks``."""
+    return [p for p in sorted((_SRC / package).rglob("*.py")) if "_benchmarks" not in p.parts]
+
+
+def _fitted_attrs_in_file(path: pathlib.Path) -> set:
+    """Every ``self.<name>_ = ...`` target in one module, excluding the double-underscore dunder form."""
     names: set = set()
-    files = [p for p in sorted((_SRC / package).rglob("*.py")) if "_benchmarks" not in p.parts]
-    assert_scanned_enough(len(files), str(_SRC / package), minimum=2)
-    for path in files:
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Assign):
-                targets = node.targets
-            elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
-                targets = [node.target]
-            else:
-                continue
-            for target in targets:
-                if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name) and target.value.id == "self":
-                    if target.attr.endswith("_") and not target.attr.endswith("__"):
-                        names.add(target.attr)
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
+            targets = [node.target]
+        else:
+            continue
+        for target in targets:
+            if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name) and target.value.id == "self":
+                if target.attr.endswith("_") and not target.attr.endswith("__"):
+                    names.add(target.attr)
     return names
+
+
+_SCAN = one_pass.scan(lambda: [p for selector in _SELECTORS for p in _package_files(selector[1])], _fitted_attrs_in_file)
+
+
+def _assigned_fitted_attrs(package: str) -> set:
+    """Every ``self.<name>_ = ...`` target in the package."""
+    files = _package_files(package)
+    assert_scanned_enough(len(files), str(_SRC / package), minimum=2)
+    found = _SCAN.results()
+    return set().union(*(found[path] for path in files))
 
 
 @pytest.mark.parametrize("label,package,roster_module,est_module,est_class,marker", _SELECTORS, ids=_IDS)

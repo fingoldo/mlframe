@@ -12,6 +12,7 @@ import ast
 import pathlib
 
 from ._scan_guard import assert_scanned_enough
+from tests.test_meta._one_pass import one_pass
 
 _ROOT = pathlib.Path(__file__).resolve().parents[2] / "src" / "mlframe" / "feature_selection"
 
@@ -45,21 +46,35 @@ def _densified_earlier(stmts: list, name: str, upto: int) -> bool:
 def find_truncating_y_casts(root: pathlib.Path = _ROOT) -> list[str]:
     """Every ``<y> = <y>.astype(np.int64)`` assigned in the body of an ``if`` that compares a count against 32."""
     hits: list[str] = []
-    for path in sorted(root.rglob("*.py")):
-        if "_benchmarks" in path.parts:
-            continue
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for node in ast.walk(tree):
-            if not (isinstance(node, ast.If) and _compares_against_32(node.test)):
-                continue
-            for stmts in (node.body, node.orelse):
-                for i, st in enumerate(stmts):
-                    if not (isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name)):
-                        continue
-                    name = st.targets[0].id
-                    if _is_int64_cast_of(st.value, name) and not _densified_earlier(stmts, name, i):
-                        hits.append(f"{path.relative_to(root).as_posix()}:{st.lineno}")
+    scan = _SCAN if root == _ROOT else one_pass.scan(lambda: _files(root), _casts_in_file)
+    for path, lines in scan.results().items():
+        hits += [f"{path.relative_to(root).as_posix()}:{ln}" for ln in lines]
     return hits
+
+
+def _files(root: pathlib.Path = _ROOT) -> list[pathlib.Path]:
+    """The files this check reads."""
+    return [path for path in sorted(root.rglob("*.py")) if "_benchmarks" not in path.parts]
+
+
+def _casts_in_file(path: pathlib.Path) -> list[int]:
+    """What one file contributes to this check."""
+    hits: list[int] = []
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.If) and _compares_against_32(node.test)):
+            continue
+        for stmts in (node.body, node.orelse):
+            for i, st in enumerate(stmts):
+                if not (isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name)):
+                    continue
+                name = st.targets[0].id
+                if _is_int64_cast_of(st.value, name) and not _densified_earlier(stmts, name, i):
+                    hits.append(st.lineno)
+    return hits
+
+
+_SCAN = one_pass.scan(_files, _casts_in_file)
 
 
 def test_no_fe_module_truncates_a_float_target_to_int64():

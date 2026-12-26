@@ -23,6 +23,7 @@ import pytest
 import mlframe
 
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _FILTERS_DIR = MLFRAME_DIR / "feature_selection" / "filters"
@@ -68,16 +69,25 @@ def _candidate_files() -> list[Path]:
     return sorted(_FILTERS_DIR.rglob("*.py"))
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return [py for py in _candidate_files() if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
+
+
+def _sites_in_file(py) -> set[str]:
+    """What one file contributes to this check."""
+    tree = parsed_ast(py)
+    return set() if tree is None else _noop_copy_sites(tree, py.relative_to(MLFRAME_DIR).as_posix())
+
+
+_SCAN = one_pass.scan(_files, _sites_in_file)
+
+
 def _build_offending_set() -> set[str]:
     """``{relpath:lineno}`` for every ``return <param>.copy(), ...`` no-op-copy return under ``filters/``."""
     out: set[str] = set()
-    for py in _candidate_files():
-        if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS):
-            continue
-        tree = parsed_ast(py)
-        if tree is None:
-            continue
-        out |= _noop_copy_sites(tree, py.relative_to(MLFRAME_DIR).as_posix())
+    for found in _SCAN.results().values():
+        out |= found
     return out
 
 

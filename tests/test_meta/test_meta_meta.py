@@ -24,6 +24,10 @@ import pytest
 from py_ci_shared.meta_private_imports import assert_no_private_meta_imports
 from py_ci_shared.fail_message_quality import assert_fail_messages_actionable
 
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 _TEST_META_DIR = Path(__file__).resolve().parent
 
 # Imports of a production private symbol from a meta-test that are legitimate. Each entry is "test_meta_filename::imported_dotted_name".
@@ -243,9 +247,12 @@ def _meta_test_files() -> list[Path]:
 # ---------------------------------------------------------------------------
 
 
+_fail_messages = gates.add(assert_fail_messages_actionable, _TEST_META_DIR, exclude=(Path(__file__).name,), min_audited=10)
+
+
 def test_every_pytest_fail_call_has_actionable_text() -> None:
     """F1: every static ``pytest.fail(...)`` message in the meta-test directory names a fix verb or a placeholder."""
-    assert_fail_messages_actionable(_TEST_META_DIR, exclude=(Path(__file__).name,), min_audited=10)
+    _fail_messages()
 
 
 # ---------------------------------------------------------------------------
@@ -253,11 +260,15 @@ def test_every_pytest_fail_call_has_actionable_text() -> None:
 # ---------------------------------------------------------------------------
 
 
+_meta_private_imports = gates.add(
+    assert_no_private_meta_imports,
+    _TEST_META_DIR, ("mlframe", "pyutilz"), permitted=_PERMITTED_PRIVATE_IMPORTS, exclude=(Path(__file__).name,), any_segment=False, min_files=100,
+)
+
+
 def test_meta_tests_dont_reach_private_internals():
     """F2: a private import from a meta-test needs a permitted entry with its reason, and a permitted entry nothing imports fails."""
-    assert_no_private_meta_imports(
-        _TEST_META_DIR, ("mlframe", "pyutilz"), permitted=_PERMITTED_PRIVATE_IMPORTS, exclude=(Path(__file__).name,), any_segment=False, min_files=100
-    )
+    _meta_private_imports()
 
 
 # ---------------------------------------------------------------------------

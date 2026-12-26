@@ -20,6 +20,12 @@ from packaging.requirements import Requirement
 from py_ci_shared.ci_install_covers_entry_imports import assert_entry_imports_without_extras
 from py_ci_shared.optional_imports_guarded import assert_optional_imports_guarded
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 try:
     import tomllib
 except ModuleNotFoundError:  # Python 3.9 / 3.10
@@ -72,9 +78,12 @@ def _extra_dists(extra: str, optional: Dict[str, List[str]]) -> Set[str]:
     return out
 
 
+_optional_imports = gates.add(assert_optional_imports_guarded, _REPO, reachable_from=["mlframe"], name_map=_NAME_MAP, extra_namespaces=_EXTRA_NAMESPACES, min_files=1000)
+
+
 def test_every_module_level_third_party_import_is_a_hard_dependency_or_guarded():
     """A module-level import of an extra-only package must be lazy or guarded so a core-only install can still import the module."""
-    assert_optional_imports_guarded(_REPO, reachable_from=["mlframe"], name_map=_NAME_MAP, extra_namespaces=_EXTRA_NAMESPACES, min_files=1000)
+    _optional_imports()
 
 
 def test_core_only_install_can_import_the_public_subpackages():

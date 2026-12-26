@@ -18,11 +18,20 @@ from py_ci_shared.import_cycles import assert_no_import_cycles
 
 import mlframe
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _BASELINE = Path(__file__).resolve().parent / "_import_cycles_baseline.json"
+
+
+_import_cycles = gates.add(assert_no_import_cycles, MLFRAME_DIR, package="mlframe", baseline_path=_BASELINE, min_files=1000)
 
 
 def test_no_import_cycles_in_package():
     """No new top-level import cycle and no import-order failure, beyond the reasoned baseline."""
     # About 2,650 files parse under src/mlframe; the floor fails a scan that lost its subject.
-    assert_no_import_cycles(MLFRAME_DIR, package="mlframe", baseline_path=_BASELINE, min_files=1000)
+    _import_cycles()

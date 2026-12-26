@@ -23,6 +23,7 @@ import orjson
 import pytest
 
 from tests.test_meta._shared_ast_cache import parsed_ast, source_text
+from tests.test_meta._one_pass import one_pass
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_unprotected_treeexplainer_baseline.json"
@@ -72,22 +73,32 @@ def _candidate_files() -> list[Path]:
     return sorted(_TESTS_DIR.rglob("test_*.py"))
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return [py for py in _candidate_files() if "__pycache__" not in py.parts]
+
+
+def _sites_in_file(py) -> set[str]:
+    """What one file contributes to this check."""
+    text = source_text(py)  # the process-wide read cache; None when the file does not decode
+    if text is not None and "TreeExplainer" not in text:
+        return set()  # the call being hunted spells its attribute name
+    try:
+        tree = parsed_ast(py) or ast.parse(py.read_text(encoding="utf-8", errors="replace"))
+    except (SyntaxError, OSError):
+        return set()
+    rel = py.relative_to(_TESTS_DIR).as_posix()
+    return {f"{rel}:{lineno}" for lineno in _unprotected_treeexplainer_lines(tree)}
+
+
+_SCAN = one_pass.scan(_files, _sites_in_file)
+
+
 def _build_offending_set() -> set[str]:
     """``{"relpath:lineno", ...}`` for every unprotected TreeExplainer(...) call under ``tests/``."""
     out: set[str] = set()
-    for py in _candidate_files():
-        if "__pycache__" in py.parts:
-            continue
-        text = source_text(py)  # the process-wide read cache; None when the file does not decode
-        if text is not None and "TreeExplainer" not in text:
-            continue  # the call being hunted spells its attribute name
-        try:
-            tree = parsed_ast(py) or ast.parse(py.read_text(encoding="utf-8", errors="replace"))
-        except (SyntaxError, OSError):
-            continue
-        rel = py.relative_to(_TESTS_DIR).as_posix()
-        for lineno in _unprotected_treeexplainer_lines(tree):
-            out.add(f"{rel}:{lineno}")
+    for found in _SCAN.results().values():
+        out |= found
     return out
 
 

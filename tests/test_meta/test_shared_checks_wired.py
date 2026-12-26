@@ -20,6 +20,10 @@ from pathlib import Path
 
 import pytest
 
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
 PYPROJECT = REPO_ROOT / "pyproject.toml"
@@ -117,16 +121,8 @@ def test_dev_requirements_git_dependencies_are_pinned_or_first_party():
     assert_all_git_dependencies_pinned(REPO_ROOT / "requirements-dev.txt")
 
 
-def test_every_from_import_resolves():
-    """A `from X import Y` naming something X does not define is invisible until that code loads.
-
-    At module scope it is an ImportError at COLLECTION, and pytest-split collects the whole tree in every shard -- one removed helper took 39 of 40 shards red here.
-    Inside a function it waits for the branch: a `from ..linear_model import LinearRegression` in the `if self.regressor is None:` arm of
-    `ESTransformedTargetRegressor.fit` broke the DOCUMENTED DEFAULT while every test passing an explicit regressor stayed green, and `mlframe.linear_model` never
-    existed at all.
-
-    Static resolution -- the target is parsed, never imported -- so this costs no side effects and covers modules whose imports are expensive or hardware-dependent.
-    """
+def _scan_from_imports():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared.unresolved_imports import assert_all_from_imports_resolve
 
     assert_all_from_imports_resolve(
@@ -140,6 +136,35 @@ def test_every_from_import_resolves():
     )
 
 
+_from_imports = gates.add(_scan_from_imports)
+
+
+def test_every_from_import_resolves():
+    """A `from X import Y` naming something X does not define is invisible until that code loads.
+
+    At module scope it is an ImportError at COLLECTION, and pytest-split collects the whole tree in every shard -- one removed helper took 39 of 40 shards red here.
+    Inside a function it waits for the branch: a `from ..linear_model import LinearRegression` in the `if self.regressor is None:` arm of
+    `ESTransformedTargetRegressor.fit` broke the DOCUMENTED DEFAULT while every test passing an explicit regressor stayed green, and `mlframe.linear_model` never
+    existed at all.
+
+    Static resolution -- the target is parsed, never imported -- so this costs no side effects and covers modules whose imports are expensive or hardware-dependent.
+    """
+    _from_imports()
+
+
+def _scan_epsilon_padded():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.epsilon_padded_denominators import assert_no_epsilon_padded_power_denominators
+
+    assert_no_epsilon_padded_power_denominators(
+        [REPO_ROOT / "src"],
+        exclude=("_benchmarks", "_cpx36_baseline"),
+    )
+
+
+_epsilon_padded = gates.add(_scan_epsilon_padded)
+
+
 def test_no_epsilon_padded_power_denominators():
     """`a / (b + 1e-12)` is safe while b's scale sits near 1, and unsafe the moment b is a power.
 
@@ -150,12 +175,18 @@ def test_no_epsilon_padded_power_denominators():
 
     `_benchmarks` is excluded: a frozen bench copy is meant to keep the shape it was frozen with, which is the whole point of comparing against it.
     """
-    from py_ci_shared.epsilon_padded_denominators import assert_no_epsilon_padded_power_denominators
+    _epsilon_padded()
 
-    assert_no_epsilon_padded_power_denominators(
-        [REPO_ROOT / "src"],
-        exclude=("_benchmarks", "_cpx36_baseline"),
-    )
+
+def _scan_hash_of_copy():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.hash_fed_by_array_copy import assert_no_hash_fed_by_array_copy
+
+    assert_no_hash_fed_by_array_copy([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))
+
+
+_hash_of_copy = gates.add(_scan_hash_of_copy)
+
 
 def test_no_hash_is_fed_by_an_array_copy():
     """`h.update(a.tobytes())` allocates a second copy of the whole array purely to be hashed.
@@ -171,9 +202,7 @@ def test_no_hash_is_fed_by_an_array_copy():
     Sites where the rewrite does not apply are not reported: `hash()` and dict keys need a hashable object
     and a memoryview is not one, and a `+`-joined payload has to be restructured rather than substituted.
     """
-    from py_ci_shared.hash_fed_by_array_copy import assert_no_hash_fed_by_array_copy
-
-    assert_no_hash_fed_by_array_copy([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))
+    _hash_of_copy()
 
 def test_repo_hygiene():
     """No tracked generated files, and no numeric CI gate that passes when its own input broke.
@@ -269,6 +298,17 @@ def regenerate_baseline() -> None:
     _STALE_COMMENT_BASELINE.write_bytes((payload + chr(10)).encode("utf-8"))  # bytes: text mode on Windows writes CRLF
 
 
+def _scan_inert_patches():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared import inert_patch_targets
+
+    index = inert_patch_targets.module_index([REPO_ROOT / "src"], package_root=REPO_ROOT / "src")
+    return inert_patch_targets.scan(sorted((REPO_ROOT / "tests").rglob("test_*.py")), index)
+
+
+_inert_patches = gates.add(_scan_inert_patches)
+
+
 def test_no_inert_patch_targets():
     """A test that patches an attribute the target module does not have is patching nothing.
 
@@ -281,14 +321,24 @@ def test_no_inert_patch_targets():
     a time-based rate limit, and one reset the RawKernel singleton on the discretization facade rather than on the module that owns the global -- so `k1 is k2`
     could pass on a kernel an earlier test had already built.
     """
-    from py_ci_shared import inert_patch_targets
-
-    index = inert_patch_targets.module_index([REPO_ROOT / "src"], package_root=REPO_ROOT / "src")
-    findings = inert_patch_targets.scan(sorted((REPO_ROOT / "tests").rglob("test_*.py")), index)
+    findings = _inert_patches()
 
     assert findings == [], "patched attributes that do not exist on their target module:\n  " + "\n  ".join(
         f"{f.path.relative_to(REPO_ROOT).as_posix()}:{f.lineno} {f.target}" for f in findings
     )
+
+
+def _scan_database_effects() -> int:
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.effect_assertion_parity import assert_effects_are_asserted, build_import_map
+
+    import_map = build_import_map(REPO_ROOT)
+    if len(import_map) > 1000:  # a smaller map fails the test, so the effects are not judged on it
+        assert_effects_are_asserted(REPO_ROOT, import_map, ())
+    return len(import_map)
+
+
+_database_effects = gates.add(_scan_database_effects)
 
 
 def test_every_database_effect_is_asserted_by_an_importing_test():
@@ -301,12 +351,8 @@ def test_every_database_effect_is_asserted_by_an_importing_test():
     The population assertion is not decoration. On a src layout the scan resolved no modules at all until recently, so the check passed having measured nothing --
     green for the one reason a gate must never be green. A count is the cheapest way to notice that.
     """
-    from py_ci_shared.effect_assertion_parity import assert_effects_are_asserted, build_import_map
-
-    import_map = build_import_map(REPO_ROOT)
-    assert len(import_map) > 1000, f"only {len(import_map)} modules resolved -- the scan lost its subject and this gate would pass vacuously"
-
-    assert_effects_are_asserted(REPO_ROOT, import_map, ())
+    modules = _database_effects()
+    assert modules > 1000, f"only {modules} modules resolved -- the scan lost its subject and this gate would pass vacuously"
 
 
 def _src_files() -> list[Path]:
@@ -323,17 +369,40 @@ _GPU_TIMING_NOT_GPU_WORK: dict[str, str] = {
 }
 
 
+def _gpu_timing_files() -> list[Path]:
+    """Library and test modules, the corpus of the GPU timing gate."""
+    return sorted(p for d in ("src", "tests") for p in (REPO_ROOT / d).rglob("*.py"))
+
+
+def _scan_gpu_timings():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.gpu_timing_sync import assert_no_unsynchronized_gpu_timings
+
+    assert_no_unsynchronized_gpu_timings(_gpu_timing_files(), root=REPO_ROOT, allowlist=frozenset(_GPU_TIMING_NOT_GPU_WORK))
+
+
+_gpu_timings = gates.add(_scan_gpu_timings)
+
+
 def test_gpu_timings_synchronize_the_device():
     """A timer stopped right after a CUDA launch measures the launch, not the work.
 
     The first run found 46 such timings: benchmark scripts, and the kernel-tuning-cache dispatch timings whose numbers are persisted and pick backends on every
     later run. `mlframe.utils.gpu_sync.synchronize_gpu_if_available` is the fix at each of them.
     """
-    from py_ci_shared.gpu_timing_sync import assert_no_unsynchronized_gpu_timings
-
-    files = sorted(p for d in ("src", "tests") for p in (REPO_ROOT / d).rglob("*.py"))
+    files = _gpu_timing_files()
     assert len(files) > 1000, f"only {len(files)} files scanned -- the walk lost its subject"
-    assert_no_unsynchronized_gpu_timings(files, root=REPO_ROOT, allowlist=frozenset(_GPU_TIMING_NOT_GPU_WORK))
+    _gpu_timings()
+
+
+def _scan_identity_comparisons():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.identity_comparisons import assert_no_identity_comparisons
+
+    assert_no_identity_comparisons(_src_files(), root=REPO_ROOT, min_files=500)
+
+
+_identity_comparisons = gates.add(_scan_identity_comparisons)
 
 
 def test_no_identity_comparison_of_string_constants():
@@ -342,20 +411,36 @@ def test_no_identity_comparison_of_string_constants():
     The sentinel in polynom_pair_fe is a string on purpose -- it crosses the loky process boundary, where an
     `object()` sentinel loses its identity -- so it must be compared by value.
     """
-    from py_ci_shared.identity_comparisons import assert_no_identity_comparisons
-
-    assert_no_identity_comparisons(_src_files(), root=REPO_ROOT, min_files=500)
+    _identity_comparisons()
 
 
-def test_no_naive_utcnow():
-    """`datetime.utcnow()` is deprecated for removal and returns a naive value."""
+def _scan_naive_utcnow():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared.naive_utcnow import assert_no_naive_utcnow
 
     assert_no_naive_utcnow(REPO_ROOT / "src")
 
 
+_naive_utcnow = gates.add(_scan_naive_utcnow)
+
+
+def test_no_naive_utcnow():
+    """`datetime.utcnow()` is deprecated for removal and returns a naive value."""
+    _naive_utcnow()
+
+
 # Findings accepted after review, each with why 0 is not a meaningful value at that site (compared without line numbers).
 _OPTIONAL_TRUTHINESS_ACCEPTED: tuple = ()  # every site now says `is not None` (or `> 0` where 0 is not a usable value)
+
+
+def _scan_optional_truthiness():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.optional_truthiness import assert_optionals_test_for_none
+
+    assert_optionals_test_for_none(files=_src_files(), repo_root=REPO_ROOT, baseline=_OPTIONAL_TRUTHINESS_ACCEPTED, min_subjects=100)
+
+
+_optional_truthiness = gates.add(_scan_optional_truthiness)
 
 
 def test_optional_numbers_are_tested_for_none():
@@ -365,9 +450,7 @@ def test_optional_numbers_are_tested_for_none():
     The rest now say `is not None`, or state explicitly that 0 means disabled. The accepted list holds the sites a wider scan found later (conditional expressions),
     each with the reason 0 is not a value there.
     """
-    from py_ci_shared.optional_truthiness import assert_optionals_test_for_none
-
-    assert_optionals_test_for_none(files=_src_files(), repo_root=REPO_ROOT, baseline=_OPTIONAL_TRUTHINESS_ACCEPTED, min_subjects=100)
+    _optional_truthiness()
 
 
 _VACUOUS_LOOP_BASELINE = Path(__file__).resolve().parent / "_vacuous_loop_baseline.json"
@@ -378,6 +461,16 @@ def _test_files() -> list[Path]:
     return sorted((REPO_ROOT / "tests").rglob("test_*.py"))
 
 
+def _scan_floorless_loops():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.vacuous_loop_assertions import assert_no_new_floorless_loop
+
+    assert_no_new_floorless_loop(files=_test_files(), repo_root=REPO_ROOT, baseline_path=_VACUOUS_LOOP_BASELINE)
+
+
+_floorless_loops = gates.add(_scan_floorless_loops)
+
+
 def test_no_new_floorless_assert_loop():
     """A test whose only assertions sit inside a loop passes when the loop runs zero times.
 
@@ -385,9 +478,7 @@ def test_no_new_floorless_assert_loop():
     behaviour were checking nothing. The baseline holds only loops whose emptiness is the passing case (negative scans)
     or whose floor the scanner cannot see, each with its reason. A new one fails; record it only with such a reason.
     """
-    from py_ci_shared.vacuous_loop_assertions import assert_no_new_floorless_loop
-
-    assert_no_new_floorless_loop(files=_test_files(), repo_root=REPO_ROOT, baseline_path=_VACUOUS_LOOP_BASELINE)
+    _floorless_loops()
 
 
 def regenerate_vacuous_loop_baseline() -> None:
@@ -411,6 +502,16 @@ def _fail_open_files() -> list[Path]:
     return sorted(p for d in _FAIL_OPEN_SCOPE for p in (REPO_ROOT / d).rglob("*.py") if "_benchmarks" not in p.parts)
 
 
+def _scan_fail_open():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.fail_open_handlers import assert_no_new_fail_open_handlers
+
+    assert_no_new_fail_open_handlers(files=_fail_open_files(), repo_root=REPO_ROOT, baseline_path=_FAIL_OPEN_BASELINE)
+
+
+_fail_open = gates.add(_scan_fail_open)
+
+
 def test_no_new_fail_open_handlers():
     """A failure inside a gate must not disable the gate: no new admit-on-error, error-returns-True, quiet fallback or NaN-skipped reject.
 
@@ -418,16 +519,24 @@ def test_no_new_fail_open_handlers():
     specs that failed were the ones that shipped. The composite backlog is fixed or carries a reason in the baseline; the
     feature-selection entries were recorded when the check was wired and are not yet triaged.
     """
-    from py_ci_shared.fail_open_handlers import assert_no_new_fail_open_handlers
-
     files = _fail_open_files()
     assert len(files) > 300, f"scanned only {len(files)} modules; the scope paths no longer match the tree"
-    assert_no_new_fail_open_handlers(files=files, repo_root=REPO_ROOT, baseline_path=_FAIL_OPEN_BASELINE)
+    _fail_open()
 
 
 # Library code is where a silent fallback changes a result; the benchmark folders and test helpers are not judged by it.
 _CONCURRENCY_SCAN_FILES_SRC = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
 _CONCURRENCY_SCAN_FILES = _CONCURRENCY_SCAN_FILES_SRC + sorted((REPO_ROOT / "tests").rglob("*.py"))
+
+
+def _scan_library_fail_open():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.fail_open_handlers import find_fail_open_handlers
+
+    return find_fail_open_handlers(_CONCURRENCY_SCAN_FILES_SRC, REPO_ROOT)
+
+
+_library_fail_open = gates.add(_scan_library_fail_open)
 
 
 def test_no_silent_default_return_in_library():
@@ -436,18 +545,24 @@ def test_no_silent_default_return_in_library():
     Same rule family as the fail-open gate, scoped to the library: the handler must log the exception type, at WARNING where the
     default changes a visible result and at DEBUG for an expected fallback.
     """
-    from py_ci_shared.fail_open_handlers import find_fail_open_handlers
-
     assert len(_CONCURRENCY_SCAN_FILES_SRC) > 1000, "the library scan lost most of its files"
-    found = [h for h in find_fail_open_handlers(_CONCURRENCY_SCAN_FILES_SRC, REPO_ROOT) if h.rule == "silent_default_return"]
+    found = [h for h in _library_fail_open() if h.rule == "silent_default_return"]
     assert not found, f"{len(found)} silent default returns: " + "; ".join(h.scope + f" line {h.lineno}" for h in found)
+
+
+def _scan_lock_across_io():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.lock_held_across_io import assert_no_lock_held_across_io
+
+    assert_no_lock_held_across_io(_CONCURRENCY_SCAN_FILES, min_files=1000)
+
+
+_lock_across_io = gates.add(_scan_lock_across_io)
 
 
 def test_no_lock_held_across_io():
     """A blocking call (connect, subprocess, sleep, file write) inside a ``with lock:`` stalls every thread waiting for that lock."""
-    from py_ci_shared.lock_held_across_io import assert_no_lock_held_across_io
-
-    assert_no_lock_held_across_io(_CONCURRENCY_SCAN_FILES, min_files=1000)
+    _lock_across_io()
 
 
 # Accepted check-then-act sites: a cache read, an unlocked compute, then a locked write. A concurrent miss computes the same
@@ -602,6 +717,16 @@ _CHECK_THEN_ACT_EXEMPT: dict[tuple[str, str], str] = {
 }
 
 
+def _scan_check_then_act():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.check_then_act_outside_lock import find_check_then_act_outside_lock
+
+    return find_check_then_act_outside_lock(_CONCURRENCY_SCAN_FILES, min_files=1000)
+
+
+_check_then_act = gates.add(_scan_check_then_act)
+
+
 def test_no_check_then_act_outside_lock():
     """A membership test and a later write to the same shared dict must share one lock block, or two threads both act on the test.
 
@@ -609,9 +734,7 @@ def test_no_check_then_act_outside_lock():
     """
     import re
 
-    from py_ci_shared.check_then_act_outside_lock import find_check_then_act_outside_lock
-
-    found = find_check_then_act_outside_lock(_CONCURRENCY_SCAN_FILES, min_files=1000)
+    found = _check_then_act()
     matched: set[tuple[str, str]] = set()
     unexempt = []
     for f in found:
@@ -630,18 +753,34 @@ def test_no_check_then_act_outside_lock():
     assert not stale, f"_CHECK_THEN_ACT_EXEMPT entries no longer match a finding (remove them): {stale}"
 
 
-def test_no_shared_mutable_placeholder_returned_by_reference():
-    """A mutable module- or enclosing-scope placeholder returned by name hands every caller the same object."""
+def _scan_mutable_placeholders():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared.shared_mutable_placeholder import assert_no_shared_mutable_placeholders
 
     assert_no_shared_mutable_placeholders(_CONCURRENCY_SCAN_FILES, min_files=1000)
 
 
-def test_no_source_text_sql_probes_in_tests():
-    """A test asserting on the spelling of a SQL statement passes for a query that filters nothing; run the query and check its rows."""
+_mutable_placeholders = gates.add(_scan_mutable_placeholders)
+
+
+def test_no_shared_mutable_placeholder_returned_by_reference():
+    """A mutable module- or enclosing-scope placeholder returned by name hands every caller the same object."""
+    _mutable_placeholders()
+
+
+def _scan_sql_probes():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared.no_source_text_tests import assert_no_source_text_tests
 
     assert_no_source_text_tests(sorted((REPO_ROOT / "tests").rglob("*.py")), min_files=3000)
+
+
+_sql_probes = gates.add(_scan_sql_probes)
+
+
+def test_no_source_text_sql_probes_in_tests():
+    """A test asserting on the spelling of a SQL statement passes for a query that filters nothing; run the query and check its rows."""
+    _sql_probes()
 
 
 # Each function allowed to write a module registry at runtime, with how its entries survive into another process.
@@ -655,15 +794,34 @@ _REGISTRY_REPLAY_WRITERS = {
 }
 
 
+def _scan_registry_replay():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.runtime_registry_mutation import assert_writes_have_replay
+
+    files = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
+    assert_writes_have_replay(files=files, repo_root=REPO_ROOT, replay_writers=_REGISTRY_REPLAY_WRITERS, min_files=1000)
+
+
+_registry_replay = gates.add(_scan_registry_replay)
+
+
 def test_runtime_registry_writes_have_a_replay():
     """A registry entry added at runtime must be replayed on load, or a pickled object naming it fails in another process.
 
     An auto-discovered chain transform was registered during discovery only, so a saved composite raised ``UnknownTransformError`` in a new interpreter.
     """
-    from py_ci_shared.runtime_registry_mutation import assert_writes_have_replay
+    _registry_replay()
+
+
+def _scan_discarded_copy():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.discarded_model_copy import assert_no_discarded_model_copy
 
     files = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
-    assert_writes_have_replay(files=files, repo_root=REPO_ROOT, replay_writers=_REGISTRY_REPLAY_WRITERS, min_files=1000)
+    assert_no_discarded_model_copy(files=files, repo_root=REPO_ROOT, allowed={}, min_files=1000)
+
+
+_discarded_copy = gates.add(_scan_discarded_copy)
 
 
 def test_no_discarded_model_copy():
@@ -672,10 +830,7 @@ def test_no_discarded_model_copy():
     Discovery was auto-enabled on a local copy that post-processing never saw, so the cross-target ensemble and the lag
     failsafe were skipped for every auto-enabled run.
     """
-    from py_ci_shared.discarded_model_copy import assert_no_discarded_model_copy
-
-    files = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
-    assert_no_discarded_model_copy(files=files, repo_root=REPO_ROOT, allowed={}, min_files=1000)
+    _discarded_copy()
 
 
 # Constructor parameters accepted although nothing reads them, with why that is acceptable here.
@@ -692,21 +847,41 @@ _UNREAD_INIT_PARAMS_ALLOWED = {
 }
 
 
-def test_no_unread_constructor_parameters():
-    """A parameter that is stored and never read still shows up in get_params, a repr and a grid search, and ignores the value.
-
-    Five ``moe_*`` parameters of CompositeTargetEstimator were advertised as a default-ON gate while the gate read its
-    settings from the discovery config, so setting them on the estimator did nothing and said nothing.
-    """
+def _scan_unread_init():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared.unread_init_params import assert_no_unread_init_params
 
     files = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
     assert_no_unread_init_params(files=files, repo_root=REPO_ROOT, allowlist=_UNREAD_INIT_PARAMS_ALLOWED, min_files=1000)
 
 
+_unread_init = gates.add(_scan_unread_init)
+
+
+def test_no_unread_constructor_parameters():
+    """A parameter that is stored and never read still shows up in get_params, a repr and a grid search, and ignores the value.
+
+    Five ``moe_*`` parameters of CompositeTargetEstimator were advertised as a default-ON gate while the gate read its
+    settings from the discovery config, so setting them on the estimator did nothing and said nothing.
+    """
+    _unread_init()
+
+
 # Env reads in the composite scope that are deliberately not boolean flags. Empty: the two pipeline-cache byte/fraction
 # overrides live in training/strategies, outside the scanned scope, and the check rejects allowlist entries it never meets.
 _ENV_FLAG_ALLOWED: dict[str, str] = {}
+
+
+def _scan_env_flags():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.env_flag_parsing import assert_env_flags_use_one_parser
+
+    scope = [REPO_ROOT / "src" / "mlframe" / "training" / part for part in ("composite", "core", "reporting")]
+    files = sorted(p for root in scope for p in root.rglob("*.py") if "_benchmarks" not in p.parts)
+    assert_env_flags_use_one_parser(files=files, repo_root=REPO_ROOT / "src", prefixes=("MLFRAME_",), allowed=_ENV_FLAG_ALLOWED, min_files=200)
+
+
+_env_flags = gates.add(_scan_env_flags)
 
 
 def test_composite_env_flags_go_through_one_parser():
@@ -715,23 +890,15 @@ def test_composite_env_flags_go_through_one_parser():
     They were parsed three ways: ``not os.environ.get(NAME)`` (so ``NAME=0`` turned the switch on), an ad-hoc
     ``in ("1", "true", "yes")`` that ignores ``on``, and ``== "1"`` that ignores everything else.
     """
-    from py_ci_shared.env_flag_parsing import assert_env_flags_use_one_parser
-
-    scope = [REPO_ROOT / "src" / "mlframe" / "training" / part for part in ("composite", "core", "reporting")]
-    files = sorted(p for root in scope for p in root.rglob("*.py") if "_benchmarks" not in p.parts)
-    assert_env_flags_use_one_parser(files=files, repo_root=REPO_ROOT / "src", prefixes=("MLFRAME_",), allowed=_ENV_FLAG_ALLOWED, min_files=200)
+    _env_flags()
 
 
 # The receivers that hold a CompositeTargetDiscoveryConfig; a bare ``cfg`` elsewhere is a calibration or conformal config.
 _DISCOVERY_CONFIG_RECEIVERS = frozenset({"config", "cfg", "self.config", "self.cfg", "_cfg", "disc_cfg", "_disc_cfg"})
 
 
-def test_getattr_defaults_match_the_discovery_config():
-    """A ``getattr(cfg, "field", <literal>)`` fallback must be the field's own default, or a duck-typed config behaves differently.
-
-    The drift gate read ``reject_on_alpha_drift`` as False while the config declared True; the same scan found 48 more,
-    from ``require_beats_raw_baseline`` to ``max_total_composite_targets``.
-    """
+def _scan_getattr_defaults():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared.config_getattr_default_parity import assert_getattr_defaults_match_schema
 
     from mlframe.training.configs import CompositeTargetDiscoveryConfig
@@ -746,16 +913,36 @@ def test_getattr_defaults_match_the_discovery_config():
     )
 
 
+_getattr_defaults = gates.add(_scan_getattr_defaults)
+
+
+def test_getattr_defaults_match_the_discovery_config():
+    """A ``getattr(cfg, "field", <literal>)`` fallback must be the field's own default, or a duck-typed config behaves differently.
+
+    The drift gate read ``reject_on_alpha_drift`` as False while the config declared True; the same scan found 48 more,
+    from ``require_beats_raw_baseline`` to ``max_total_composite_targets``.
+    """
+    _getattr_defaults()
+
+
+def _scan_survivorship():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.survivorship_scoring import assert_no_survivorship_scoring
+
+    files = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
+    assert_no_survivorship_scoring(files=files, repo_root=REPO_ROOT, allowed={}, min_files=1000)
+
+
+_survivorship = gates.add(_scan_survivorship)
+
+
 def test_no_metric_is_scored_on_survivors_only():
     """A metric taken over ``isfinite(prediction)`` rows alone scores the model where it happened to work.
 
     Four y-scale gates did exactly that: a spec whose inverse collapsed on 40% of the holdout was judged on the other
     60% and shipped, while the estimator would have paid the median-fill error on every dropped row.
     """
-    from py_ci_shared.survivorship_scoring import assert_no_survivorship_scoring
-
-    files = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
-    assert_no_survivorship_scoring(files=files, repo_root=REPO_ROOT, allowed={}, min_files=1000)
+    _survivorship()
 
 
 # How many composite tests concede a defect in their prose and pin it with exact equality. A reading list, not a gate: the
@@ -763,15 +950,23 @@ def test_no_metric_is_scored_on_survivors_only():
 _CONCEDED_DEFECT_PINS_COMPOSITE = 26
 
 
+def _scan_conceded_pins():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.conceded_defect_pins import find_conceded_defect_pins
+
+    files = sorted((REPO_ROOT / "tests" / "training" / "composite").rglob("test_*.py"))
+    return find_conceded_defect_pins(files, REPO_ROOT)
+
+
+_conceded_pins = gates.add(_scan_conceded_pins)
+
+
 def test_conceded_defect_pins_in_the_composite_tests_do_not_grow():
     """A new composite test that admits the behaviour is wrong and then pins it exactly has to be a ``test_known_defect_<id>``.
 
     Seven such tests guarded four real composite defects: the fix turned them red, so the defect read as a contract.
     """
-    from py_ci_shared.conceded_defect_pins import find_conceded_defect_pins
-
-    files = sorted((REPO_ROOT / "tests" / "training" / "composite").rglob("test_*.py"))
-    found = find_conceded_defect_pins(files, REPO_ROOT)
+    found = _conceded_pins()
     assert len(found) <= _CONCEDED_DEFECT_PINS_COMPOSITE, (
         f"{len(found)} composite tests concede a defect and pin it (recorded {_CONCEDED_DEFECT_PINS_COMPOSITE}); rename a "
         "deliberate pin to test_known_defect_<finding id>_..., or assert the correct behaviour: " + "; ".join(map(repr, found))
@@ -820,15 +1015,23 @@ def test_timezone_honest(monkeypatch, tmp_path):
 _FUNCTION_LENGTH_BASELINE = Path(__file__).resolve().parent / "_function_length_baseline.json"
 
 
+def _scan_long_functions():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.function_length import assert_functions_do_not_grow
+
+    assert_functions_do_not_grow(_src_files(), REPO_ROOT, _FUNCTION_LENGTH_BASELINE, limit=150, min_functions=5000)
+
+
+_long_functions = gates.add(_scan_long_functions)
+
+
 def test_long_functions_do_not_grow():
     """No new function over 150 lines, and the long ones already there may not get longer.
 
     Ratcheted per `path::qualname`, so moving a function does not reset it. A function that shrinks must have its
     ceiling lowered: refresh via `python tests/test_meta/regen_baselines.py`.
     """
-    from py_ci_shared.function_length import assert_functions_do_not_grow
-
-    assert_functions_do_not_grow(_src_files(), REPO_ROOT, _FUNCTION_LENGTH_BASELINE, limit=150, min_functions=5000)
+    _long_functions()
 
 
 def regenerate_function_length_baseline() -> None:
@@ -985,12 +1188,20 @@ _DISPOSITION_TEST_NAMES_KNOWN = (
 )
 
 
-def test_tests_named_by_audits_exist():
-    """A disposition saying "covered by test_x" must name a test that exists."""
+def _scan_audit_test_names():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared.disposition_test_references import assert_disposition_tests_exist
 
     files = sorted((REPO_ROOT / "audits").rglob("*.md"))
     assert_disposition_tests_exist(files, REPO_ROOT, known=_DISPOSITION_TEST_NAMES_KNOWN, min_files=100)
+
+
+_audit_test_names = gates.add(_scan_audit_test_names)
+
+
+def test_tests_named_by_audits_exist():
+    """A disposition saying "covered by test_x" must name a test that exists."""
+    _audit_test_names()
 
 
 _NON_PRODUCT = "tests/scripts/_benchmarks are not the shipped package; tests have their own blocking twin hook"
@@ -1085,13 +1296,24 @@ def _pytest_addopts() -> str:
     return " ".join(addopts) if isinstance(addopts, list) else str(addopts)
 
 
-@pytest.mark.parametrize("marker,min_marked", [("slow", 100), ("gpu", 50), ("fuzz", 1)])
-def test_marked_tests_are_selected_by_some_ci_run(marker, min_marked):
-    """The per-push run deselects `slow`/`gpu`; some other CI run must select them, or they never run anywhere."""
+def _scan_marked(marker: str, min_marked: int) -> None:
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared.marker_runner_coverage import assert_every_marked_test_is_selected
 
     assert_every_marked_test_is_selected(REPO_ROOT / "tests", REPO_ROOT, marker=marker, commands=_pytest_runner_commands(),
                                          addopts=_pytest_addopts(), min_marked=min_marked)
+
+
+_MARKER_FLOORS = (("slow", 100), ("gpu", 50), ("fuzz", 1))
+_slow_marked = gates.add(_scan_marked, *_MARKER_FLOORS[0])
+_gpu_marked = gates.add(_scan_marked, *_MARKER_FLOORS[1])
+_fuzz_marked = gates.add(_scan_marked, *_MARKER_FLOORS[2])
+
+
+@pytest.mark.parametrize("marker,min_marked", _MARKER_FLOORS)
+def test_marked_tests_are_selected_by_some_ci_run(marker, min_marked):
+    """The per-push run deselects `slow`/`gpu`; some other CI run must select them, or they never run anywhere."""
+    {"slow": _slow_marked, "gpu": _gpu_marked, "fuzz": _fuzz_marked}[marker]()
 
 
 # Every status word a tracker row in audits/ uses. Wider than the checker's default four because the rounds were written weeks apart with their own words (DONE in
@@ -1143,6 +1365,19 @@ def test_audit_tracker_summaries_agree_with_rows(tracker):
     assert_tracker_summaries_agree(REPO_ROOT / "audits", REPO_ROOT / tracker, statuses=_TRACKER_STATUSES)
 
 
+def _scan_benchmark_side_effects():
+    """Call the shared gate; registered for the shared pass."""
+    from py_ci_shared.import_time_global_side_effects import assert_import_time_global_side_effects
+
+    assert_import_time_global_side_effects(
+        REPO_ROOT / "src" / "mlframe" / "feature_selection" / "_benchmarks",
+        imported_by=REPO_ROOT / "tests",
+    )
+
+
+_benchmark_side_effects = gates.add(_scan_benchmark_side_effects)
+
+
 def test_no_import_time_global_side_effects_in_benchmarks_imported_by_tests():
     """A benchmark module that a test imports must not change the whole process when it is imported.
 
@@ -1150,9 +1385,4 @@ def test_no_import_time_global_side_effects_in_benchmarks_imported_by_tests():
     assignment and similar statements. Each xdist worker imports every collected test module, so one such statement
     silences or reconfigures every later test in that worker. Modules no test imports are scripts and are out of scope.
     """
-    from py_ci_shared.import_time_global_side_effects import assert_import_time_global_side_effects
-
-    assert_import_time_global_side_effects(
-        REPO_ROOT / "src" / "mlframe" / "feature_selection" / "_benchmarks",
-        imported_by=REPO_ROOT / "tests",
-    )
+    _benchmark_side_effects()

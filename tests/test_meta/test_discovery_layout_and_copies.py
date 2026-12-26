@@ -16,6 +16,7 @@ from pathlib import Path
 import mlframe
 
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 _PKG = Path(mlframe.__file__).resolve().parent
 _SCOPE = _PKG / "training" / "composite" / "discovery"
@@ -88,19 +89,30 @@ def findings(tree: ast.Module) -> list[tuple[str, str, int]]:
     return sorted(set(out), key=lambda t: t[2])
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return [path for path in sorted(_SCOPE.rglob("*.py")) if "_benchmarks" not in path.parts]
+
+
+def _findings_in_file(path):
+    """What one file contributes to this check."""
+    tree = parsed_ast(path)
+    return None if tree is None else [(func, rule) for func, rule, _line in findings(tree)]
+
+
+_SCAN = one_pass.scan(_files, _findings_in_file)
+
+
 def _scan() -> Counter:
     """``path::function::rule`` counts over the discovery package."""
     counts: Counter = Counter()
     scanned = 0
-    for path in sorted(_SCOPE.rglob("*.py")):
-        if "_benchmarks" in path.parts:
-            continue
-        tree = parsed_ast(path)
-        if tree is None:
+    for path, found in sorted(_SCAN.results().items()):
+        if found is None:
             continue
         scanned += 1
         rel = path.relative_to(_PKG).as_posix()
-        for func, rule, _line in findings(tree):
+        for func, rule in found:
             counts[f"{rel}::{func}::{rule}"] += 1
     assert scanned >= 50, f"scanned only {scanned} discovery modules; the scope no longer matches the tree"
     return counts

@@ -16,6 +16,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # flag -> why latching it is correct here.
@@ -29,8 +35,8 @@ DELIBERATE_LATCHES = {
 }
 
 
-def test_no_new_latched_availability_flags():
-    """Fail on any availability flag pinned inside a broad `except` beyond the deliberate ones above."""
+def _scan_latched_gate():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared.latched_availability_flags import assert_no_latched_availability_flags
 
     assert_no_latched_availability_flags(
@@ -40,11 +46,27 @@ def test_no_new_latched_availability_flags():
     )
 
 
-def test_the_recorded_latches_still_exist():
-    """A flag that no longer latches must leave the list, or the list stops describing the code."""
+_latched_gate = gates.add(_scan_latched_gate)
+
+
+def test_no_new_latched_availability_flags():
+    """Fail on any availability flag pinned inside a broad `except` beyond the deliberate ones above."""
+    _latched_gate()
+
+
+def _scan_latched_found():
+    """Call the shared gate; registered for the shared pass."""
     from py_ci_shared.latched_availability_flags import find_latched_availability_flags
 
-    reported = {f.flag for f in find_latched_availability_flags([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))}
+    return find_latched_availability_flags([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))
+
+
+_latched_found = gates.add(_scan_latched_found)
+
+
+def test_the_recorded_latches_still_exist():
+    """A flag that no longer latches must leave the list, or the list stops describing the code."""
+    reported = {f.flag for f in _latched_found()}
     stale = sorted(set(DELIBERATE_LATCHES) - reported)
     assert not stale, f"these no longer latch and should be dropped from DELIBERATE_LATCHES: {stale}"
 

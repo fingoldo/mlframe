@@ -28,6 +28,7 @@ import orjson
 import pytest
 
 from tests.test_meta._shared_ast_cache import parsed_ast, source_text, walk_cached
+from tests.test_meta._one_pass import one_pass
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_fe_budget_conflict_baseline.json"
@@ -118,30 +119,43 @@ def _candidate_files() -> list[Path]:
     return sorted(_TESTS_DIR.rglob("*.py"))
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return [py for py in _candidate_files() if "__pycache__" not in py.parts]
+
+
+def _conflicts_in_file(py) -> set[str]:
+    """What one file contributes to this check."""
+    out: set[str] = set()
+    text = source_text(py)
+    # every finding needs a literal ``fe_max_steps`` pin (call keyword, dict key or preset), so other files cannot offend
+    if text is None or "fe_max_steps" not in text:
+        return out
+    tree = parsed_ast(py)
+    if tree is None:
+        return out
+    rel = py.relative_to(_TESTS_DIR).as_posix()
+    for node in walk_cached(tree):
+        flags: list[str] = []
+        if isinstance(node, ast.Call):
+            flags = _conflicts_in_call(node)
+        elif isinstance(node, ast.Dict):
+            flags = _conflicts_in_dict(node)
+        for flag in flags:
+            out.add(f"{rel}:{node.lineno}:{flag}")
+    for lineno, what in _zero_budget_preset_merged_with_a_call(tree):
+        out.add(f"{rel}:{lineno}:{what}")
+    return out
+
+
+_SCAN = one_pass.scan(_files, _conflicts_in_file)
+
+
 def _build_offending_set() -> set[str]:
     """``{"relpath:lineno:flag", ...}`` for every construction that enables a family under a zero budget."""
     out: set[str] = set()
-    for py in _candidate_files():
-        if "__pycache__" in py.parts:
-            continue
-        text = source_text(py)
-        # every finding needs a literal ``fe_max_steps`` pin (call keyword, dict key or preset), so other files cannot offend
-        if text is None or "fe_max_steps" not in text:
-            continue
-        tree = parsed_ast(py)
-        if tree is None:
-            continue
-        rel = py.relative_to(_TESTS_DIR).as_posix()
-        for node in walk_cached(tree):
-            flags: list[str] = []
-            if isinstance(node, ast.Call):
-                flags = _conflicts_in_call(node)
-            elif isinstance(node, ast.Dict):
-                flags = _conflicts_in_dict(node)
-            for flag in flags:
-                out.add(f"{rel}:{node.lineno}:{flag}")
-        for lineno, what in _zero_budget_preset_merged_with_a_call(tree):
-            out.add(f"{rel}:{lineno}:{what}")
+    for found in _SCAN.results().values():
+        out |= found
     return out
 
 

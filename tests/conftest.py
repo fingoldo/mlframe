@@ -9,6 +9,15 @@ import sys
 import time
 import warnings
 
+# A run of the meta-tests alone reads sources and does no numeric work, but every BLAS / OpenMP pool commits memory per core and the CUDA warm-up below
+# adds the device context: together about 0.7 GB. Set before anything imports numpy; xdist workers inherit the variables.
+_PATH_ARGS = [a.replace("\\", "/") for a in sys.argv[1:] if not a.startswith("-") and a.replace("\\", "/").startswith("tests")]
+if _PATH_ARGS and all(a.startswith("tests/test_meta") for a in _PATH_ARGS):
+    os.environ["MLFRAME_META_ONLY"] = "1"
+if os.environ.get("MLFRAME_META_ONLY") == "1":
+    for _name in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+        os.environ.setdefault(_name, "1")
+
 try:  # the suite's default Hypothesis profile is chosen here, not as a side effect of importing mlframe.testing.parametric
     from mlframe.testing.parametric import load_selected_profile as _load_selected_hypothesis_profile
 
@@ -34,7 +43,7 @@ os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 # the process -- a one-way corruption, so a later warm-up cannot recover it. Done at conftest import time (before collection imports mlframe) a tiny matmul claims
 # torch's cublas handle first and keeps it healthy regardless of later cupy/numba init order. Guarded so CPU-only runs (CUDA_VISIBLE_DEVICES="") and no-torch /
 # no-GPU hosts are unaffected; failures are non-fatal.
-if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
+if os.environ.get("CUDA_VISIBLE_DEVICES") != "" and os.environ.get("MLFRAME_META_ONLY") != "1":
     try:
         import torch as _torch_warm
 

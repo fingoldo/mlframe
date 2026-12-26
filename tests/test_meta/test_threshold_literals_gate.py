@@ -12,16 +12,26 @@ from pathlib import Path
 
 from py_ci_shared.drifted_duplicate_literals import RULE_THRESHOLD, assert_no_drifted_duplicate_literals
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 HERE = Path(__file__).resolve().parent
 SRC = HERE.parents[1] / "src" / "mlframe"
 
 
+_threshold_literals = gates.add(
+    assert_no_drifted_duplicate_literals,
+    root=SRC,
+    rules=(RULE_THRESHOLD,),
+    skip_dir_names=("_benchmarks",),
+    baseline_path=HERE / "_drifted_threshold_literals_baseline.json",
+    min_files=1000,
+)
+
+
 def test_no_threshold_literal_is_restated_across_modules():
     """Every group of modules comparing one limit against similarly named operands is accepted with a reason in the baseline."""
-    assert_no_drifted_duplicate_literals(
-        root=SRC,
-        rules=(RULE_THRESHOLD,),
-        skip_dir_names=("_benchmarks",),
-        baseline_path=HERE / "_drifted_threshold_literals_baseline.json",
-        min_files=1000,
-    )
+    _threshold_literals()

@@ -5,7 +5,8 @@ Each scanner keeps its OWN directory walk and skip logic (they differ: some skip
 land on the same worker is read and parsed once instead of once per scanner.
 
 What is kept is bounded by ``_memory_governor``: a tree that does not fit in the memory the host has free is returned to its caller and not stored, so the next
-scanner that wants it parses it again. The first trees are kept and never evicted (see the governor for why).
+scanner that wants it parses it again. The first trees are kept and never evicted (see the governor for why). While ``_one_pass`` runs its checks no tree
+or node list is stored: the pass drops each file's tree before it takes the next one.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import gc
 from pathlib import Path
 
 from tests.test_meta import _memory_governor as governor
+from tests.test_meta._one_pass import in_pass
 
 _ABSENT = object()
 _SOURCES: dict[Path, str | None] = {}
@@ -60,7 +62,7 @@ def parsed_ast(path: Path) -> ast.Module | None:
         if was_enabled:
             gc.enable()
     already_paid = tree is not None and governor.is_kept(tree)  # the patched ast.parse of conftest kept it and charged for it
-    if already_paid or governor.may_keep(len(src) * governor.BYTES_PER_SOURCE_CHAR if tree is not None else 64):
+    if not in_pass() and (already_paid or governor.may_keep(len(src) * governor.BYTES_PER_SOURCE_CHAR if tree is not None else 64)):
         _TREES[path] = tree
         if tree is not None:
             governor.mark_kept(tree)
@@ -85,7 +87,7 @@ def walk_cached(tree: ast.AST) -> list[ast.AST]:
     if hit is None or hit[0] is not tree:
         nodes = list(ast.walk(tree))
         hit = (tree, nodes)
-        if governor.may_keep(_list_cost(tree, len(nodes))):
+        if not in_pass() and governor.may_keep(_list_cost(tree, len(nodes))):
             _NODE_LISTS[id(tree)] = hit
     return hit[1]
 
@@ -111,7 +113,7 @@ def walk_statements(node: ast.AST) -> list[ast.AST]:
             if isinstance(child, _STATEMENT_NODES):
                 out.append(child)
         index += 1
-    if governor.may_keep(_list_cost(node, len(out))):
+    if not in_pass() and governor.may_keep(_list_cost(node, len(out))):
         _STATEMENT_LISTS[id(node)] = (node, out)
     return out
 

@@ -25,6 +25,7 @@ import pytest
 import mlframe
 
 from tests.test_meta._shared_ast_cache import parsed_ast, source_text
+from tests.test_meta._one_pass import one_pass
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_readonly_to_numpy_mutation_baseline.json"
@@ -68,20 +69,26 @@ def _candidate_files() -> list[Path]:
     return sorted(MLFRAME_DIR.rglob("*.py"))
 
 
+def _scanned_files() -> list[Path]:
+    """The candidates outside the exempt folders."""
+    return [py for py in _candidate_files() if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
+
+
+def _offending_in_file(py: Path) -> set[str]:
+    """The hits of one module; empty when it does not parse."""
+    text = source_text(py) or ""
+    if "to_numpy" not in text or not ("fill_diagonal" in text or "copyto" in text):
+        return set()  # a finding needs a ``.to_numpy`` call and an in-place mutator call in the same module
+    tree = parsed_ast(py)
+    return set() if tree is None else _offending_in_tree(tree, py.relative_to(MLFRAME_DIR).as_posix())
+
+
+_SCAN = one_pass.scan(_scanned_files, _offending_in_file)
+
+
 def _build_offending_set() -> set[str]:
     """``{relpath:lineno}`` for every in-place mutator call whose target traces to an uncopied ``.to_numpy()``."""
-    out: set[str] = set()
-    for py in _candidate_files():
-        if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS):
-            continue
-        text = source_text(py) or ""
-        if "to_numpy" not in text or not ("fill_diagonal" in text or "copyto" in text):
-            continue  # a finding needs a ``.to_numpy`` call and an in-place mutator call in the same module
-        tree = parsed_ast(py)
-        if tree is None:
-            continue
-        out |= _offending_in_tree(tree, py.relative_to(MLFRAME_DIR).as_posix())
-    return out
+    return {hit for hits in _SCAN.results().values() for hit in hits}
 
 
 def _offending_in_tree(tree: ast.AST, rel: str) -> set[str]:

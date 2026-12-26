@@ -9,6 +9,7 @@ v``), which is how that registry was written.
 from __future__ import annotations
 
 import ast
+import weakref
 
 from py_ci_shared._core import walk
 
@@ -108,16 +109,17 @@ def mutations_of(func: ast.AST, names: set[str]) -> set[str]:
     return hit
 
 
-_FUNCTION_LISTS: dict[int, tuple[ast.AST, list]] = {}
+# Keyed weakly by the tree: an entry must not be what keeps a parsed module alive (a strong one held 2.2M nodes, 1.4 GB, beside the governed caches).
+_FUNCTION_LISTS: "weakref.WeakKeyDictionary[ast.AST, list]" = weakref.WeakKeyDictionary()
 
 
 def function_defs(tree: ast.Module) -> list:
     """Every function definition in the module, nested ones included, in ``ast.walk`` order; the list is shared between callers and must not be mutated."""
-    hit = _FUNCTION_LISTS.get(id(tree))
-    if hit is not None and hit[0] is tree:
-        return hit[1]
+    hit = _FUNCTION_LISTS.get(tree)
+    if hit is not None:
+        return hit
     funcs = [n for n in walk_statements(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
-    _FUNCTION_LISTS[id(tree)] = (tree, funcs)
+    _FUNCTION_LISTS[tree] = funcs
     return funcs
 
 
@@ -197,3 +199,25 @@ def build_reexport_index(modules: dict[str, ast.Module], dict_index: dict[str, s
 def build_dict_index(modules: dict[str, ast.Module]) -> dict[str, set[str]]:
     """``{module_qualname: {module-level dict names}}`` for ``{rel_posix: tree}``."""
     return {module_qualname(rel): set(module_level_dicts(tree)) for rel, tree in modules.items()}
+
+
+def import_facts(tree: ast.Module) -> tuple[list[str], list[tuple]]:
+    """What the two index builders and ``imported_module_dicts`` read from a module, as plain values: its dict names and its ``from`` imports."""
+    top = {id(node) for node in tree.body}
+    imports = [
+        (id(node) in top, node.level, node.module, [(a.name, a.asname) for a in node.names]) for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+    ]
+    return list(module_level_dicts(tree)), imports
+
+
+def skeleton_module(facts: tuple[list[str], list[tuple]]) -> ast.Module:
+    """A module holding only the dict bindings and ``from`` imports of :func:`import_facts`; non-top-level imports go under an ``if``."""
+    dicts, imports = facts
+    body: list = [ast.Assign(targets=[ast.Name(id=name)], value=ast.Dict(keys=[], values=[]), lineno=0) for name in dicts]
+    nested: list = []
+    for is_top, level, module, names in imports:
+        node = ast.ImportFrom(module=module, names=[ast.alias(name=n, asname=a) for n, a in names], level=level)
+        (body if is_top else nested).append(node)
+    if nested:
+        body.append(ast.If(test=ast.Constant(value=False), body=nested, orelse=[]))
+    return ast.Module(body=body, type_ignores=[])

@@ -15,6 +15,7 @@ default literal is ``True``. Snapshot-style (baseline-diff), matching the establ
 from __future__ import annotations
 
 import ast
+import functools
 import re
 import sys
 from pathlib import Path
@@ -25,6 +26,7 @@ import pytest
 import mlframe
 
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _FILTERS_DIR = MLFRAME_DIR / "feature_selection" / "filters"
@@ -82,20 +84,32 @@ def _candidate_files() -> list[Path]:
     return sorted(_FILTERS_DIR.rglob("*.py"))
 
 
+_cached_true_default_params = functools.cache(_true_default_enable_params)
+
+
+def _files() -> list:
+    """The files this check reads."""
+    return [py for py in _candidate_files() if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
+
+
+def _stale_in_file(py) -> set[str]:
+    """What one file contributes to this check."""
+    true_default_params = _cached_true_default_params()
+    tree = parsed_ast(py) if true_default_params else None
+    if tree is None:
+        return set()
+    return _offending_in_tree(tree, py.relative_to(MLFRAME_DIR).as_posix(), py.stem, true_default_params)
+
+
+_SCAN = one_pass.scan(_files, _stale_in_file)
+
+
 def _build_offending_set() -> set[str]:
     """``{relpath:lineno}`` for every module/function docstring under ``filters/`` matching the stale
     "not wired" phrasing whose file/function name token-overlaps a true-default-on ``fe_*_enable`` param."""
-    true_default_params = _true_default_enable_params()
-    if not true_default_params:
-        return set()
     out: set[str] = set()
-    for py in _candidate_files():
-        if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS):
-            continue
-        tree = parsed_ast(py)
-        if tree is None:
-            continue
-        out |= _offending_in_tree(tree, py.relative_to(MLFRAME_DIR).as_posix(), py.stem, true_default_params)
+    for found in _SCAN.results().values():
+        out |= found
     return out
 
 

@@ -20,12 +20,21 @@ from pathlib import Path
 
 from py_ci_shared.private_imports import assert_no_private_cross_package_imports
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # Add an entry ONLY when exposing the name through the owning package's ``shared`` module is genuinely infeasible.
 ALLOWLIST: set[tuple[str, str]] = set()
 
 
+_private_imports = gates.add(assert_no_private_cross_package_imports, REPO_ROOT / "src" / "mlframe", "mlframe", REPO_ROOT, allowlist=ALLOWLIST)
+
+
 def test_no_new_underscore_imports_cross_package() -> None:
     """No production import reaches into a foreign package's underscore module outside the allowlist."""
-    assert_no_private_cross_package_imports(REPO_ROOT / "src" / "mlframe", "mlframe", REPO_ROOT, allowlist=ALLOWLIST)
+    _private_imports()

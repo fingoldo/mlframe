@@ -21,6 +21,7 @@ import orjson
 import pytest
 
 from tests.test_meta._shared_ast_cache import parsed_ast, source_text
+from tests.test_meta._one_pass import one_pass
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCAN_DIRS = (_REPO_ROOT / "src" / "mlframe", _REPO_ROOT / "tests")
@@ -60,22 +61,32 @@ def _candidate_files() -> list[Path]:
     return sorted(py for scan_dir in _SCAN_DIRS for py in scan_dir.rglob("*.py"))
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return [py for py in _candidate_files() if "__pycache__" not in py.parts]
+
+
+def _sites_in_file(py) -> set[str]:
+    """What one file contributes to this check."""
+    text = source_text(py)  # the process-wide read cache; None when the file does not decode
+    if text is not None and "Tick" not in text:
+        return set()  # the class being checked for is spelled Tick, bare or as an attribute
+    try:
+        tree = parsed_ast(py) or ast.parse(py.read_text(encoding="utf-8", errors="replace"))
+    except (SyntaxError, OSError):
+        return set()
+    rel = py.relative_to(_REPO_ROOT).as_posix()
+    return {f"{rel}:{lineno}:{what}" for lineno, what in _isinstance_tick_calls(tree)}
+
+
+_SCAN = one_pass.scan(_files, _sites_in_file)
+
+
 def _build_offending_set() -> set[str]:
     """``{"relpath:lineno:what", ...}`` for every ``isinstance(..., Tick)``-shaped call under the scanned dirs."""
     out: set[str] = set()
-    for py in _candidate_files():
-        if "__pycache__" in py.parts:
-            continue
-        text = source_text(py)  # the process-wide read cache; None when the file does not decode
-        if text is not None and "Tick" not in text:
-            continue  # the class being checked for is spelled Tick, bare or as an attribute
-        try:
-            tree = parsed_ast(py) or ast.parse(py.read_text(encoding="utf-8", errors="replace"))
-        except (SyntaxError, OSError):
-            continue
-        rel = py.relative_to(_REPO_ROOT).as_posix()
-        for lineno, what in _isinstance_tick_calls(tree):
-            out.add(f"{rel}:{lineno}:{what}")
+    for found in _SCAN.results().values():
+        out |= found
     return out
 
 

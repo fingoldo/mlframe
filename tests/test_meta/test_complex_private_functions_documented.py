@@ -14,11 +14,14 @@ wired into CI (lint-advisory.yml).
 from __future__ import annotations
 
 import ast
+import functools
 import subprocess
 import sys
 from pathlib import Path
 
 import orjson
+
+from tests.test_meta._one_pass import one_pass
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -37,27 +40,40 @@ def _ruff_c901_findings() -> list[dict]:
     return orjson.loads(proc.stdout)
 
 
-def _has_docstring(file_path: Path, lineno: int) -> bool:
-    """Whether the function/method definition starting at (or containing) ``lineno`` has a docstring."""
+def _undocumented_lines(file_path: Path) -> set[int]:
+    """Lines of the function/method definitions in ``file_path`` that have no docstring; a line with no definition is never reported."""
     tree = ast.parse(file_path.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.lineno == lineno:
-            return ast.get_docstring(node) is not None
-    return True  # couldn't locate the node precisely -- don't false-positive-flag it
+    return {node.lineno for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and ast.get_docstring(node) is None}
 
 
-def _undocumented_private(findings: list[dict]) -> list[tuple[Path, int, str]]:
-    """``(path, lineno, name)`` of each complex single-underscore function in ``findings`` that has no docstring."""
+def _private(findings: list[dict]) -> list[tuple[Path, int, str]]:
+    """``(path, lineno, name)`` of each single-underscore function in ``findings``."""
     out = []
     for finding in findings:
         func_name = finding["message"].split("`")[1] if "`" in finding["message"] else ""
         if not func_name.startswith("_") or func_name.startswith("__"):
             continue  # only private (single-leading-underscore); dunders are interrogate's ignore-magic territory already
-        file_path = Path(finding["filename"])
-        lineno = finding["location"]["row"]
-        if not _has_docstring(file_path, lineno):
-            out.append((file_path, lineno, func_name))
+        out.append((Path(finding["filename"]), finding["location"]["row"], func_name))
     return out
+
+
+def _undocumented_private(findings: list[dict], undocumented_lines=_undocumented_lines) -> list[tuple[Path, int, str]]:
+    """``(path, lineno, name)`` of each complex single-underscore function in ``findings`` that has no docstring."""
+    return [(file_path, lineno, name) for file_path, lineno, name in _private(findings) if lineno in undocumented_lines(file_path)]
+
+
+@functools.cache
+def _repo_findings() -> tuple:
+    """Call the shared gate; registered for the shared pass."""
+    return tuple(_ruff_c901_findings())
+
+
+def _files() -> list:
+    """The files this check reads."""
+    return sorted({file_path for file_path, _lineno, _name in _private(_repo_findings())})
+
+
+_SCAN = one_pass.scan(_files, _undocumented_lines)
 
 
 def test_undocumented_private_filter_keeps_only_bare_private_functions(tmp_path):
@@ -77,7 +93,10 @@ def test_undocumented_private_filter_keeps_only_bare_private_functions(tmp_path)
 def test_report_complex_private_functions_missing_docstrings():
     """Advisory: logs every private function that ruff's mccabe check flags as complex and that has no docstring; the
     reported entries must each resolve to a real file and a private name."""
-    undocumented = [f"{file_path.relative_to(REPO_ROOT)}:{lineno} {func_name}" for file_path, lineno, func_name in _undocumented_private(_ruff_c901_findings())]
+    undocumented = [
+        f"{file_path.relative_to(REPO_ROOT)}:{lineno} {func_name}"
+        for file_path, lineno, func_name in _undocumented_private(_repo_findings(), _SCAN.results().__getitem__)
+    ]
     assert all(file_path_str.split(":")[0] and (REPO_ROOT / file_path_str.split(":")[0]).is_file() for file_path_str in undocumented)
 
     if undocumented:

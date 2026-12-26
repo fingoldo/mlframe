@@ -24,6 +24,7 @@ from pathlib import Path
 import mlframe
 
 from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._one_pass import one_pass
 
 PKG_ROOT = Path(mlframe.__file__).resolve().parent
 
@@ -74,16 +75,29 @@ def test_cast_detector_catches_cast_in_njit_and_passes_eager_cast():
     assert _cast_violations(clean, "m.py") == []
 
 
+def _files() -> list:
+    """The files this check reads."""
+    return list(PKG_ROOT.rglob("*.py"))
+
+
+def _violations_in_file(path):
+    """What one file contributes to this check."""
+    tree = parsed_ast(path)
+    return None if tree is None else _cast_violations(tree, path.relative_to(PKG_ROOT.parent))
+
+
+_SCAN = one_pass.scan(_files, _violations_in_file)
+
+
 def test_no_cast_call_in_compiled_functions():
     """No ``cast(...)`` call inside the body of an ``@njit``/``@torch.jit.script`` function (dead at runtime)."""
     violations: list[str] = []
     scanned = 0
-    for path in PKG_ROOT.rglob("*.py"):
-        tree = parsed_ast(path)
-        if tree is None:
+    for found in _SCAN.results().values():
+        if found is None:
             continue
         scanned += 1
-        violations.extend(_cast_violations(tree, path.relative_to(PKG_ROOT.parent)))
+        violations.extend(found)
     assert scanned > 0, "no package sources were scanned"
     assert not violations, (
         "typing.cast() called inside a compiled (@njit / @torch.jit.script) function -- "

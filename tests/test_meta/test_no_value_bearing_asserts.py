@@ -16,6 +16,12 @@ import orjson
 
 from py_ci_shared.value_bearing_asserts import assert_no_value_bearing_asserts, find_value_bearing_asserts
 
+import pytest
+
+from tests.test_meta._gates_pass import gates
+
+pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_ROOT = REPO_ROOT / "src" / "mlframe"
 _BASELINE_PATH = Path(__file__).resolve().parent / "_value_bearing_asserts_baseline.json"
@@ -28,7 +34,10 @@ def regenerate_baseline(path: Path = _BASELINE_PATH) -> None:
     path.write_text(orjson.dumps(keys, option=orjson.OPT_INDENT_2).decode("utf-8") + "\n", encoding="utf-8")
 
 
+_value_asserts = gates.add(assert_no_value_bearing_asserts, PACKAGE_ROOT, min_asserts_seen=100, baseline_path=_BASELINE_PATH)
+
+
 def test_no_new_value_bearing_asserts() -> None:
     """No production assert checks a value beyond the recorded debt, and the debt holds no stale entry."""
     # Over 300 asserts exist in src/mlframe; a walk that saw fewer than 100 has stopped reaching the package.
-    assert_no_value_bearing_asserts(PACKAGE_ROOT, min_asserts_seen=100, baseline_path=_BASELINE_PATH)
+    _value_asserts()
