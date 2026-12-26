@@ -48,6 +48,7 @@ def test_warmup_starts_only_when_the_host_route_bins(monkeypatch):
     X = _frame()
     y = (X["c0"].to_numpy() > 0).astype(np.int8)
     monkeypatch.setenv("MLFRAME_FE_STAGE_CONCURRENCY", "1")
+    monkeypatch.setattr(B, "concurrent_entry_ok", lambda: True)
     est = _Est()
     monkeypatch.setenv("MLFRAME_MDLP_EDGES_DEVICE", "1")
     B.start_discretization_warmup(est, X, y)
@@ -57,3 +58,15 @@ def test_warmup_starts_only_when_the_host_route_bins(monkeypatch):
     entry = B._WARMUPS.pop(id(est), None)
     assert entry is not None
     entry[1].join()
+
+
+def test_no_warmup_thread_on_a_layer_that_takes_one_thread_at_a_time(monkeypatch):
+    """The caller's thread does not hold the guard around its kernels, so on such a layer (workqueue, OpenMP) a warm-up thread beside it aborts the process on macOS."""
+    X = _frame()
+    y = (X["c0"].to_numpy() > 0).astype(np.int8)
+    monkeypatch.setenv("MLFRAME_FE_STAGE_CONCURRENCY", "1")
+    monkeypatch.setenv("MLFRAME_MDLP_EDGES_DEVICE", "0")
+    monkeypatch.setattr(B, "concurrent_entry_ok", lambda: False)
+    est = _Est()
+    B.start_discretization_warmup(est, X, y)
+    assert B._WARMUPS.pop(id(est), None) is None

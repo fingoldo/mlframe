@@ -7,14 +7,8 @@ first three-OS CI run crashed 92 xdist workers with ``Fatal Python error: Aborte
 That instance is fixed, and this gate exists because the NEXT one is easy to add by accident: the pattern is ordinary and reads as obviously good -- fan work
 out over columns or chunks, and let each worker call the fast kernel. Nothing about it looks wrong until it runs on macOS.
 
-The rule: a module that BOTH starts a thread pool AND can REACH a prange kernel -- transitively, not just by calling one directly -- has to import
-``mlframe._numba_parallel_guard``. Transitively matters, and is the whole reason this file is not two lines shorter: the crash that motivated it ran
-``per_feature_edges`` -> ``edges_fayyad_irani`` -> ``mdlp_bin_edges`` -> ``_mdlp_recurse_validated_bfs`` -> the kernel, four hops from the pool, and a
-same-module check sees none of that. The walk goes six deep rather than four: CI found a fifth-hop path after the first round of guarding, so a depth chosen to
-reach the last known bug reaches only the last known bug.
-
-Whether the guard is held at exactly the right call is not something a static check can decide, so this asserts that the author was made to think about it, and
-the allowlist records the modules where the answer was "this one cannot race" along with why.
+The rule is the shared gate ``py_ci_shared.nested_numba_parallel_guard``: a function that starts a pool or a thread and can reach a prange kernel, transitively and six hops deep, has to hold
+``parallel_kernel_entry()`` around the call that leads there, or say ``# parallel-guarded: <reason>`` on the line that starts it. The allowlist records the modules where the answer was "this one cannot race".
 """
 
 from __future__ import annotations
@@ -22,6 +16,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from py_ci_shared.nested_numba_parallel_guard import assert_nested_numba_parallel_guard
+
+from tests.test_meta._gates_pass import gates
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "mlframe"
 _SKIP_DIRS = frozenset({"_benchmarks", "legacy", "benchmarks", "profiling", "__pycache__"})
@@ -37,35 +34,27 @@ _ALLOWLIST = {
 
 @pytest.fixture(scope="module")
 def package():
-    """The parsed call graph, built by the scanner this gate shares its logic with.
-
-    Imported rather than reimplemented: the walk has to know about dispatch tables, guarded modules and how deep to go, and two copies of that would drift. The
-    first version of this file DID carry its own copy, and the copies disagreed within a day -- the scanner learned to follow ``{"name": kernel}`` lookup tables
-    after CI found a crash through one, and this gate would still have been blind to it.
-    """
+    """The call graph of the investigation tool, which the name-clash test reads."""
     from mlframe._nested_parallel_scan import Package
 
     return Package(SRC)
 
 
-def test_a_module_that_threads_into_a_prange_kernel_takes_the_guard(package):
-    """Starting a pool whose workers can enter a prange kernel is what aborts the process on macOS."""
-    offenders = []
-    for path, fname in package.pools:
-        rel = path.relative_to(SRC).as_posix()
-        if rel in _ALLOWLIST:
-            continue
-        for kernel, trail in sorted(package.reachable_kernels(path, fname).items()):
-            offenders.append(f"{rel}::{fname} -> {kernel}  ({trail})")
+_nested_guard = gates.add(
+    assert_nested_numba_parallel_guard,
+    SRC,
+    guard_name="parallel_kernel_entry",
+    allow=tuple(sorted(_ALLOWLIST)),
+    joblib_any_backend=True,
+    fan_out_calls=("parallel_run",),
+    prefer_own_module=True,
+    argument_callees=False,
+)
 
-    assert not offenders, (
-        "these start a thread pool and can reach an unguarded numba parallel=True kernel:\n  "
-        + "\n  ".join(offenders)
-        + "\n\nTwo threads inside one prange region aborts the process on macOS. Hold "
-        "parallel_kernel_entry() around the kernel call -- preferably at a shared dispatcher, which covers "
-        "every caller -- or add the module to _ALLOWLIST with the reason it cannot race. "
-        "`python -m mlframe._nested_parallel_scan` prints these paths outside pytest."
-    )
+
+def test_a_module_that_threads_into_a_prange_kernel_takes_the_guard():
+    """Starting a pool or a thread whose workers can enter a prange kernel unguarded is what aborts the process on macOS."""
+    _nested_guard()
 
 
 def test_the_allowlist_still_describes_real_modules():

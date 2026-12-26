@@ -186,10 +186,11 @@ def finite_columns(X: Any) -> np.ndarray:
     if A.dtype not in (np.float32, np.float64) or A.size == 0:
         return np.asarray(np.isfinite(A).all(axis=0))
     out = np.empty(A.shape[1], dtype=np.bool_)
-    if A.flags.f_contiguous or not A.flags.c_contiguous:
-        _finite_columns_colmajor(A, out)
-    else:
-        _finite_columns_rowblocks(A, 0, A.shape[1], _rowblock_count(A.shape[0], A.shape[1]), out)
+    with parallel_kernel_entry():  # reached from the scorer threads of the bootstrap pool
+        if A.flags.f_contiguous or not A.flags.c_contiguous:
+            _finite_columns_colmajor(A, out)
+        else:
+            _finite_columns_rowblocks(A, 0, A.shape[1], _rowblock_count(A.shape[0], A.shape[1]), out)
     return out
 
 

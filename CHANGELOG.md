@@ -5,6 +5,10 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ## [Unreleased]
 
+### Fixed
+
+- Two places where threads could enter numba `parallel=True` kernels at once, which aborts the process on the `workqueue` threading layer: the bootstrap scorer pool and the discretisation warm-up (the warm-up now runs only on TBB).
+
 ### Behaviour change
 
 - `MRMR.fe_rejection_ledger_` lists, for each pair-screen gate, reason and step, only the 1000 rejected pairs nearest to their threshold, plus a `pair_rejections_unlisted` row with how many it left out; every pair is counted in the new `fe_pair_rejection_counts_`. Other rejections are listed in full as before. `fe_rejection_ledger_pair_rows=None` lists every pair.

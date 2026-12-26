@@ -12,6 +12,7 @@ import numpy as np
 from mlframe._finite import all_finite
 from mlframe.feature_selection.filters.discretization.shared import code_alloc_dtype as _code_alloc_dtype
 from mlframe._array_buffer import array_buffer
+from mlframe._numba_parallel_guard import concurrent_entry_ok
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import os
 from mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_core import logger
@@ -234,6 +235,10 @@ def start_discretization_warmup(self: Any, X: Any, y: Any) -> None:
             "discretisation warm-up skipped: the device MDLP route bins the %d float32 columns of this frame, and it does not read the edge memo the warm-up fills", int(_float32_columns(X)),
         )
         return
+    if not concurrent_entry_ok():
+        # The caller's thread runs its parallel kernels without the guard while the warm-up runs, so on this threading layer the two must not overlap.
+        log_throttle(logger, "_binning.warmup_skipped_layer", logging.INFO, "discretisation warm-up skipped: numba's threading layer does not take two threads at once")
+        return
     try:
         from mlframe.feature_selection.filters.mrmr.shared import target_to_numpy_values as _target_to_numpy_values
 
@@ -262,7 +267,7 @@ def start_discretization_warmup(self: Any, X: Any, y: Any) -> None:
     import threading
     import weakref
 
-    worker = threading.Thread(target=run, name="discretize-warmup", daemon=True)
+    worker = threading.Thread(target=run, name="discretize-warmup", daemon=True)  # parallel-guarded: started only when the threading layer takes two threads
     with _WARMUPS_LOCK:
         _WARMUPS[id(self)] = (weakref.ref(self), worker)
     worker.start()

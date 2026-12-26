@@ -28,7 +28,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["parallel_kernel_entry", "pin_requested_threading_layer"]
+__all__ = ["concurrent_entry_ok", "parallel_kernel_entry", "pin_requested_threading_layer"]
 
 #: Process-wide, deliberately: numba's threading layer is a process-wide resource, so a per-module lock
 #: would let two different fan-outs enter it at the same time and reproduce the crash between them.
@@ -112,6 +112,11 @@ def _reset_concurrent_entry_ok() -> None:
 
 
 _concurrent_entry_ok.cache_clear = _reset_concurrent_entry_ok  # type: ignore[attr-defined]  # the ``functools.cache`` spelling the callers of a cached probe expect
+
+
+def concurrent_entry_ok() -> bool:
+    """Whether several threads may be inside ``parallel=True`` regions at once: what code asks before it starts a thread whose peers do not hold the guard."""
+    return _concurrent_entry_ok()
 
 
 def pin_requested_threading_layer() -> None:
