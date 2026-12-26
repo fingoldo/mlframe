@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from py_ci_shared._core.source import clear_parse_cache
 from py_ci_shared.cuda_kernel_sources import find_cuda_kernel_sources, module_str_constant
 
 ROOT = Path(__file__).resolve().parents[2] / "src" / "mlframe"
@@ -423,6 +424,8 @@ def all_variants() -> list:
         for label, text, options in (recipe(src) if recipe else _default_variant(src)):
             out.append(KernelVariant(key, label, _arch_header() + text, tuple(options)))
     out.extend(_elementwise_variants())
+    # This runs when the test module is imported: the variants are plain strings, so the trees parsed to find them must not stay for the whole session.
+    clear_parse_cache()
     return out
 
 

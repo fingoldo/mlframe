@@ -17,6 +17,12 @@ if _PATH_ARGS and all(a.startswith("tests/test_meta") for a in _PATH_ARGS):
 if os.environ.get("MLFRAME_META_ONLY") == "1":
     for _name in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
         os.environ.setdefault(_name, "1")
+    try:  # pytest-randomly calls every registered seeder, and thinc's one imports torch and cupy: about 0.7 GB for a run that draws no random numbers there
+        import pytest_randomly
+
+        pytest_randomly.entrypoint_reseeds = []
+    except ImportError:
+        pass
 
 try:  # the suite's default Hypothesis profile is chosen here, not as a side effect of importing mlframe.testing.parametric
     from mlframe.testing.parametric import load_selected_profile as _load_selected_hypothesis_profile
