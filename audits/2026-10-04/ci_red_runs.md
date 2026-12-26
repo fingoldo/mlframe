@@ -28,7 +28,7 @@ so the only complete evidence for the CI workflow is run 37202909154 (d7b1f79ad)
 
 ### CI run 37202909154: job "lint + security tests/ (blocking)" 111455977070 (vulture exit 3)
 - Log: unused variable `quiet_host_for_ks_timing` (tests/metrics/classification/test_classification_extras.py:336), `member_sel`
-  (tests/test_meta/test_broad_except_logging_benchmarks_harness.py:370), `X_drop`, `seed_indices`
+  (tests/training/test_broad_except_logging_benchmarks_harness.py:370), `X_drop`, `seed_indices`
   (tests/training/test_audit_stable_sort_cluster_followup.py:199, 254), `models_and_predictions` (tests/training/test_default_via_or_trap.py:122). Reproduced with vulture 2.16.
 - Root cause: a fixture parameter and stand-in callables whose signatures must match the real callee.
 - Fix: the five names added to `tests/vulture_whitelist.py` (the file's documented convention).

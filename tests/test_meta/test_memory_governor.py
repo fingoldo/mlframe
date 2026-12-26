@@ -29,6 +29,7 @@ def _isolated_governor(monkeypatch):
     monkeypatch.delenv("MLFRAME_META_CACHE_MB", raising=False)
     monkeypatch.delenv("PYTEST_XDIST_WORKER_COUNT", raising=False)
     monkeypatch.delenv("MLFRAME_META_ASSUME_FREE_MB", raising=False)
+    monkeypatch.setattr(governor, "DEFAULT_CAP_BYTES", 100 * _GB)  # out of the way of the free-memory rules; the cap has its own test
 
 
 def _free_memory(monkeypatch, available_bytes: int) -> None:
@@ -57,6 +58,18 @@ def test_the_free_memory_is_split_between_the_workers(monkeypatch):
     monkeypatch.setattr(governor, "_held", 0)
     monkeypatch.setenv("PYTEST_XDIST_WORKER_COUNT", "2")
     assert governor.may_keep(int(1.5 * _GB)) is False
+
+
+def test_plenty_of_free_memory_does_not_raise_the_cap(monkeypatch):
+    """With 64 GB free the caches still stop at the cap, half for the meta-tests and half for py_ci_shared; an explicit budget overrides it."""
+    monkeypatch.setattr(governor, "DEFAULT_CAP_BYTES", 512 * 2**20)
+    _free_memory(monkeypatch, 64 * _GB)
+    assert governor.may_keep(200 * 2**20) is True
+    assert governor.may_keep(100 * 2**20) is False
+    assert governor.parse_cache_share_mb() == 256
+    monkeypatch.setenv("MLFRAME_META_CACHE_MB", "4096")
+    assert governor.may_keep(100 * 2**20) is True
+    assert governor.parse_cache_share_mb() == 2048
 
 
 def test_free_memory_below_the_reserve_drops_every_registered_cache(monkeypatch):

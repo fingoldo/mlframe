@@ -7,11 +7,11 @@ more than the 8 GB some hosts have free. A tree that is not kept is parsed again
 Rules, in order:
 
 * ``MLFRAME_META_CACHE_MB`` set: that many megabytes per process for all parse caches, half to the meta-tests' own caches and half to the parse cache of py_ci_shared (``0`` or negative: no limit).
-* otherwise the share of the memory that is free now: ``(available - reserve) / workers``, asked of the OS at most every couple of seconds and reduced by what this process kept
-  since the last answer, so a burst of parses cannot overshoot a stale reading.
+* otherwise ``DEFAULT_CAP_BYTES`` per process, and never more than the share of the memory that is free now: ``(available - reserve) / workers``, asked of the OS at most every
+  couple of seconds and reduced by what this process kept since the last answer, so a burst of parses cannot overshoot a stale reading.
 * free memory below the reserve: every registered cache is dropped at once and nothing is kept until memory returns.
 * ``MLFRAME_META_ASSUME_FREE_MB`` set: the OS answer is replaced by that much free memory at process start, reduced by this process's growth since.
-* memory of the host unknown (no ``psutil``): a fixed cap per process.
+* memory of the host unknown (no ``psutil``): ``DEFAULT_CAP_BYTES`` alone.
 
 A tree is kept while it fits and is never evicted to make room for another one: gates scan the corpus in the same order, and an LRU smaller than the corpus misses every file on every pass.
 """
@@ -27,10 +27,10 @@ from typing import Optional
 
 #: Resident bytes per source character of a parsed module with its source text and node tables (measured on mlframe: 2.6 GB of trees for 81 MB of source, 3.2 GB with the tables).
 BYTES_PER_SOURCE_CHAR = 40
+#: Per-process limit of all parse caches together on any host: parsing a file again costs less than holding the whole repository, however much memory is free.
+DEFAULT_CAP_BYTES = 512 * 2**20
 #: Memory left to the rest of the host: never planned into the caches.
 RESERVE_BYTES = 1 * 2**30
-#: Per-process cap when the host memory cannot be read.
-UNKNOWN_HOST_CAP_BYTES = 3 * 2**30
 #: How often the OS is asked for free memory (``psutil.virtual_memory`` costs about 2 ms on Windows).
 RECHECK_SECONDS = 2.0
 
@@ -144,15 +144,14 @@ def _available_bytes() -> Optional[int]:
 def parse_cache_share_mb() -> int:
     """Megabytes the parse cache of py_ci_shared may hold in this process, in the unit of its ``PY_CI_SHARED_PARSE_CACHE_MB``: ``0`` for no limit.
 
-    Half of this process's share of the memory free now (the other half is the meta-tests' own caches), at least 128 MB; 1024 when the host memory cannot be read.
+    Half of ``DEFAULT_CAP_BYTES`` (the other half is the meta-tests' own caches), less when this process's share of the memory free now is smaller, at least 128 MB.
     """
     explicit = explicit_budget_bytes()
     if explicit is not None:
         return 0 if explicit == 0 else max(128, explicit // 2**20 // 2)
     available = _available_bytes()
-    if available is None:
-        return 1024
-    return max(128, (available - RESERVE_BYTES) // workers() // 2 // 2**20)
+    share = DEFAULT_CAP_BYTES if available is None else min(DEFAULT_CAP_BYTES, (available - RESERVE_BYTES) // workers())
+    return max(128, share // 2 // 2**20)
 
 
 def held_bytes() -> int:
@@ -189,13 +188,11 @@ def may_keep(cost_bytes: int) -> bool:
         allowed = explicit == 0 or _held + cost_bytes <= explicit // 2  # the other half is the parse cache of py_ci_shared
     else:
         available = _available_bytes()
-        if available is None:
-            allowed = _held + cost_bytes <= UNKNOWN_HOST_CAP_BYTES
-        else:
-            headroom = available - RESERVE_BYTES
-            if headroom < 0 and _held:
-                release_all()
-            allowed = cost_bytes <= headroom // workers()
+        if available is not None and available < RESERVE_BYTES and _held:
+            release_all()
+        allowed = _held + cost_bytes <= DEFAULT_CAP_BYTES // 2  # the other half is the parse cache of py_ci_shared
+        if available is not None:
+            allowed = allowed and cost_bytes <= (available - RESERVE_BYTES) // workers()
     if allowed:
         _held += cost_bytes
         _kept_since_check += cost_bytes

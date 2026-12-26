@@ -15,7 +15,7 @@ The live form that remains is the one the brief calls out explicitly: a handler 
 **Suggested fix:** narrow to nothing new (the ImportError branch at :89 is already the genuine "pyutilz absent" case); make :93 log at warning naming `type(_exc).__name__` and the JSON path, and do NOT latch -- leave `_CACHE_SINGLETON = None` so a transient lock or disk fault is retried instead of poisoning the process.
 **Evidence:** read `_kernel_tuning.py:40-109`, including the `is False` short-circuit at :78 and `_reset_for_tests` at :103, which exists only because the latch is otherwise permanent.
 
-**Disposition:** RESOLVED. Bounded retry (`_MAX_INIT_ATTEMPTS = 3`) plus a `logger.warning`, so one corrupt read no longer latches the singleton off for the process. `tests/test_meta/test_transient_faults_do_not_latch_a_downgrade.py`.
+**Disposition:** RESOLVED. Bounded retry (`_MAX_INIT_ATTEMPTS = 3`) plus a `logger.warning`, so one corrupt read no longer latches the singleton off for the process. `tests/system/test_transient_faults_do_not_latch_a_downgrade.py`.
 
 ### XCUT_SWALLOWED_FAILURES-2 [P1] fail-open-statistical-gate
 **File:** src/mlframe/feature_selection/filters/_mrmr_fit_impl/_finalise.py :227

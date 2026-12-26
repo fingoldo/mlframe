@@ -143,7 +143,7 @@ targets_
 # tests/metrics/classification/test_classification_extras.py: fixture requested only for its host-quietness check.
 quiet_host_for_ks_timing
 
-# tests/test_meta/test_broad_except_logging_benchmarks_harness.py, tests/training/test_audit_stable_sort_cluster_followup.py,
+# tests/training/test_broad_except_logging_benchmarks_harness.py, tests/training/test_audit_stable_sort_cluster_followup.py,
 # tests/training/test_default_via_or_trap.py: stand-in callables that must accept the real callee's signature.
 member_sel
 X_drop

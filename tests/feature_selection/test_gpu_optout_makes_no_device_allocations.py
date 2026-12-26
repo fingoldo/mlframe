@@ -1,4 +1,4 @@
-"""Meta-test: the global GPU opt-out must produce ZERO device allocations, not merely "prefer" the CPU.
+"""The global GPU opt-out must produce ZERO device allocations, not merely "prefer" the CPU.
 
 ``MLFRAME_DISABLE_GPU=1`` / ``CUDA_VISIBLE_DEVICES=""`` is the project's "no GPU on this run" contract. The failure mode it exists for is silent: cupy's own
 detection ignores both, so a dispatch path gated only on cupy PRESENCE still routes to the device, and the only symptom is wall-clock (a weak GPU spent ~37% of
