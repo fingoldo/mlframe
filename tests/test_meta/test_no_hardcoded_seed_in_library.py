@@ -11,6 +11,8 @@ import mlframe
 
 import pytest
 
+from py_ci_shared._core.perfile import checked_per_file, run_check
+
 from tests.test_meta._gates_pass import gates
 
 pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
@@ -21,11 +23,17 @@ MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _EXCLUDE = ("__pycache__", "_benchmarks/", "_vendored/")
 
 
-def _scan_hardcoded_seed():
-    """Call the shared gate; registered for the shared pass."""
+def _hardcoded_seed_check():
+    """The per-file form of :func:`_scan_hardcoded_seed`."""
     from py_ci_shared import hardcoded_seed_in_library as gate
 
-    gate.assert_hardcoded_seed_in_library(MLFRAME_DIR, exclude=_EXCLUDE, min_files=500)
+    return gate.assert_hardcoded_seed_in_library.per_file(MLFRAME_DIR, exclude=_EXCLUDE, min_files=500)
+
+
+@checked_per_file(_hardcoded_seed_check)
+def _scan_hardcoded_seed():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_hardcoded_seed_check())
 
 
 _hardcoded_seed = gates.add(_scan_hardcoded_seed)

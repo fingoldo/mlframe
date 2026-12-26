@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pytest
 
+from py_ci_shared._core.perfile import checked_per_file, run_check
+
 from tests.test_meta._gates_pass import gates
 
 pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
@@ -152,14 +154,20 @@ def test_every_from_import_resolves():
     _from_imports()
 
 
-def _scan_epsilon_padded():
-    """Call the shared gate; registered for the shared pass."""
+def _epsilon_padded_check():
+    """The per-file form of :func:`_scan_epsilon_padded`."""
     from py_ci_shared.epsilon_padded_denominators import assert_no_epsilon_padded_power_denominators
 
-    assert_no_epsilon_padded_power_denominators(
+    return assert_no_epsilon_padded_power_denominators.per_file(
         [REPO_ROOT / "src"],
         exclude=("_benchmarks", "_cpx36_baseline"),
     )
+
+
+@checked_per_file(_epsilon_padded_check)
+def _scan_epsilon_padded():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_epsilon_padded_check())
 
 
 _epsilon_padded = gates.add(_scan_epsilon_padded)
@@ -178,11 +186,17 @@ def test_no_epsilon_padded_power_denominators():
     _epsilon_padded()
 
 
-def _scan_hash_of_copy():
-    """Call the shared gate; registered for the shared pass."""
+def _hash_of_copy_check():
+    """The per-file form of :func:`_scan_hash_of_copy`."""
     from py_ci_shared.hash_fed_by_array_copy import assert_no_hash_fed_by_array_copy
 
-    assert_no_hash_fed_by_array_copy([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))
+    return assert_no_hash_fed_by_array_copy.per_file([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))
+
+
+@checked_per_file(_hash_of_copy_check)
+def _scan_hash_of_copy():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_hash_of_copy_check())
 
 
 _hash_of_copy = gates.add(_scan_hash_of_copy)
@@ -298,12 +312,18 @@ def regenerate_baseline() -> None:
     _STALE_COMMENT_BASELINE.write_bytes((payload + chr(10)).encode("utf-8"))  # bytes: text mode on Windows writes CRLF
 
 
-def _scan_inert_patches():
-    """Call the shared gate; registered for the shared pass."""
+def _inert_patches_check():
+    """The per-file form of :func:`_scan_inert_patches`."""
     from py_ci_shared import inert_patch_targets
 
     index = inert_patch_targets.module_index([REPO_ROOT / "src"], package_root=REPO_ROOT / "src")
-    return inert_patch_targets.scan(sorted((REPO_ROOT / "tests").rglob("test_*.py")), index)
+    return inert_patch_targets.scan.per_file(sorted((REPO_ROOT / "tests").rglob("test_*.py")), index)
+
+
+@checked_per_file(_inert_patches_check)
+def _scan_inert_patches():
+    """Call the shared gate; registered for the shared pass."""
+    return run_check(_inert_patches_check())
 
 
 _inert_patches = gates.add(_scan_inert_patches)
@@ -374,11 +394,17 @@ def _gpu_timing_files() -> list[Path]:
     return sorted(p for d in ("src", "tests") for p in (REPO_ROOT / d).rglob("*.py"))
 
 
-def _scan_gpu_timings():
-    """Call the shared gate; registered for the shared pass."""
+def _gpu_timings_check():
+    """The per-file form of :func:`_scan_gpu_timings`."""
     from py_ci_shared.gpu_timing_sync import assert_no_unsynchronized_gpu_timings
 
-    assert_no_unsynchronized_gpu_timings(_gpu_timing_files(), root=REPO_ROOT, allowlist=frozenset(_GPU_TIMING_NOT_GPU_WORK))
+    return assert_no_unsynchronized_gpu_timings.per_file(_gpu_timing_files(), root=REPO_ROOT, allowlist=frozenset(_GPU_TIMING_NOT_GPU_WORK))
+
+
+@checked_per_file(_gpu_timings_check)
+def _scan_gpu_timings():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_gpu_timings_check())
 
 
 _gpu_timings = gates.add(_scan_gpu_timings)
@@ -395,11 +421,17 @@ def test_gpu_timings_synchronize_the_device():
     _gpu_timings()
 
 
-def _scan_identity_comparisons():
-    """Call the shared gate; registered for the shared pass."""
+def _identity_comparisons_check():
+    """The per-file form of :func:`_scan_identity_comparisons`."""
     from py_ci_shared.identity_comparisons import assert_no_identity_comparisons
 
-    assert_no_identity_comparisons(_src_files(), root=REPO_ROOT, min_files=500)
+    return assert_no_identity_comparisons.per_file(_src_files(), root=REPO_ROOT, min_files=500)
+
+
+@checked_per_file(_identity_comparisons_check)
+def _scan_identity_comparisons():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_identity_comparisons_check())
 
 
 _identity_comparisons = gates.add(_scan_identity_comparisons)
@@ -414,11 +446,17 @@ def test_no_identity_comparison_of_string_constants():
     _identity_comparisons()
 
 
-def _scan_naive_utcnow():
-    """Call the shared gate; registered for the shared pass."""
+def _naive_utcnow_check():
+    """The per-file form of :func:`_scan_naive_utcnow`."""
     from py_ci_shared.naive_utcnow import assert_no_naive_utcnow
 
-    assert_no_naive_utcnow(REPO_ROOT / "src")
+    return assert_no_naive_utcnow.per_file(REPO_ROOT / "src")
+
+
+@checked_per_file(_naive_utcnow_check)
+def _scan_naive_utcnow():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_naive_utcnow_check())
 
 
 _naive_utcnow = gates.add(_scan_naive_utcnow)
@@ -461,11 +499,17 @@ def _test_files() -> list[Path]:
     return sorted((REPO_ROOT / "tests").rglob("test_*.py"))
 
 
-def _scan_floorless_loops():
-    """Call the shared gate; registered for the shared pass."""
+def _floorless_loops_check():
+    """The per-file form of :func:`_scan_floorless_loops`."""
     from py_ci_shared.vacuous_loop_assertions import assert_no_new_floorless_loop
 
-    assert_no_new_floorless_loop(files=_test_files(), repo_root=REPO_ROOT, baseline_path=_VACUOUS_LOOP_BASELINE)
+    return assert_no_new_floorless_loop.per_file(files=_test_files(), repo_root=REPO_ROOT, baseline_path=_VACUOUS_LOOP_BASELINE)
+
+
+@checked_per_file(_floorless_loops_check)
+def _scan_floorless_loops():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_floorless_loops_check())
 
 
 _floorless_loops = gates.add(_scan_floorless_loops)
@@ -502,11 +546,17 @@ def _fail_open_files() -> list[Path]:
     return sorted(p for d in _FAIL_OPEN_SCOPE for p in (REPO_ROOT / d).rglob("*.py") if "_benchmarks" not in p.parts)
 
 
-def _scan_fail_open():
-    """Call the shared gate; registered for the shared pass."""
+def _fail_open_check():
+    """The per-file form of :func:`_scan_fail_open`."""
     from py_ci_shared.fail_open_handlers import assert_no_new_fail_open_handlers
 
-    assert_no_new_fail_open_handlers(files=_fail_open_files(), repo_root=REPO_ROOT, baseline_path=_FAIL_OPEN_BASELINE)
+    return assert_no_new_fail_open_handlers.per_file(files=_fail_open_files(), repo_root=REPO_ROOT, baseline_path=_FAIL_OPEN_BASELINE)
+
+
+@checked_per_file(_fail_open_check)
+def _scan_fail_open():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_fail_open_check())
 
 
 _fail_open = gates.add(_scan_fail_open)
@@ -529,11 +579,17 @@ _CONCURRENCY_SCAN_FILES_SRC = sorted(p for p in (REPO_ROOT / "src").rglob("*.py"
 _CONCURRENCY_SCAN_FILES = _CONCURRENCY_SCAN_FILES_SRC + sorted((REPO_ROOT / "tests").rglob("*.py"))
 
 
-def _scan_library_fail_open():
-    """Call the shared gate; registered for the shared pass."""
+def _library_fail_open_check():
+    """The per-file form of :func:`_scan_library_fail_open`."""
     from py_ci_shared.fail_open_handlers import find_fail_open_handlers
 
-    return find_fail_open_handlers(_CONCURRENCY_SCAN_FILES_SRC, REPO_ROOT)
+    return find_fail_open_handlers.per_file(_CONCURRENCY_SCAN_FILES_SRC, REPO_ROOT)
+
+
+@checked_per_file(_library_fail_open_check)
+def _scan_library_fail_open():
+    """Call the shared gate; registered for the shared pass."""
+    return run_check(_library_fail_open_check())
 
 
 _library_fail_open = gates.add(_scan_library_fail_open)
@@ -550,11 +606,17 @@ def test_no_silent_default_return_in_library():
     assert not found, f"{len(found)} silent default returns: " + "; ".join(h.scope + f" line {h.lineno}" for h in found)
 
 
-def _scan_lock_across_io():
-    """Call the shared gate; registered for the shared pass."""
+def _lock_across_io_check():
+    """The per-file form of :func:`_scan_lock_across_io`."""
     from py_ci_shared.lock_held_across_io import assert_no_lock_held_across_io
 
-    assert_no_lock_held_across_io(_CONCURRENCY_SCAN_FILES, min_files=1000)
+    return assert_no_lock_held_across_io.per_file(_CONCURRENCY_SCAN_FILES, min_files=1000)
+
+
+@checked_per_file(_lock_across_io_check)
+def _scan_lock_across_io():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_lock_across_io_check())
 
 
 _lock_across_io = gates.add(_scan_lock_across_io)
@@ -717,11 +779,17 @@ _CHECK_THEN_ACT_EXEMPT: dict[tuple[str, str], str] = {
 }
 
 
-def _scan_check_then_act():
-    """Call the shared gate; registered for the shared pass."""
+def _check_then_act_check():
+    """The per-file form of :func:`_scan_check_then_act`."""
     from py_ci_shared.check_then_act_outside_lock import find_check_then_act_outside_lock
 
-    return find_check_then_act_outside_lock(_CONCURRENCY_SCAN_FILES, min_files=1000)
+    return find_check_then_act_outside_lock.per_file(_CONCURRENCY_SCAN_FILES, min_files=1000)
+
+
+@checked_per_file(_check_then_act_check)
+def _scan_check_then_act():
+    """Call the shared gate; registered for the shared pass."""
+    return run_check(_check_then_act_check())
 
 
 _check_then_act = gates.add(_scan_check_then_act)
@@ -753,11 +821,17 @@ def test_no_check_then_act_outside_lock():
     assert not stale, f"_CHECK_THEN_ACT_EXEMPT entries no longer match a finding (remove them): {stale}"
 
 
-def _scan_mutable_placeholders():
-    """Call the shared gate; registered for the shared pass."""
+def _mutable_placeholders_check():
+    """The per-file form of :func:`_scan_mutable_placeholders`."""
     from py_ci_shared.shared_mutable_placeholder import assert_no_shared_mutable_placeholders
 
-    assert_no_shared_mutable_placeholders(_CONCURRENCY_SCAN_FILES, min_files=1000)
+    return assert_no_shared_mutable_placeholders.per_file(_CONCURRENCY_SCAN_FILES, min_files=1000)
+
+
+@checked_per_file(_mutable_placeholders_check)
+def _scan_mutable_placeholders():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_mutable_placeholders_check())
 
 
 _mutable_placeholders = gates.add(_scan_mutable_placeholders)
@@ -768,11 +842,17 @@ def test_no_shared_mutable_placeholder_returned_by_reference():
     _mutable_placeholders()
 
 
-def _scan_sql_probes():
-    """Call the shared gate; registered for the shared pass."""
+def _sql_probes_check():
+    """The per-file form of :func:`_scan_sql_probes`."""
     from py_ci_shared.no_source_text_tests import assert_no_source_text_tests
 
-    assert_no_source_text_tests(sorted((REPO_ROOT / "tests").rglob("*.py")), min_files=3000)
+    return assert_no_source_text_tests.per_file(sorted((REPO_ROOT / "tests").rglob("*.py")), min_files=3000)
+
+
+@checked_per_file(_sql_probes_check)
+def _scan_sql_probes():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_sql_probes_check())
 
 
 _sql_probes = gates.add(_scan_sql_probes)
@@ -813,12 +893,18 @@ def test_runtime_registry_writes_have_a_replay():
     _registry_replay()
 
 
-def _scan_discarded_copy():
-    """Call the shared gate; registered for the shared pass."""
+def _discarded_copy_check():
+    """The per-file form of :func:`_scan_discarded_copy`."""
     from py_ci_shared.discarded_model_copy import assert_no_discarded_model_copy
 
     files = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
-    assert_no_discarded_model_copy(files=files, repo_root=REPO_ROOT, allowed={}, min_files=1000)
+    return assert_no_discarded_model_copy.per_file(files=files, repo_root=REPO_ROOT, allowed={}, min_files=1000)
+
+
+@checked_per_file(_discarded_copy_check)
+def _scan_discarded_copy():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_discarded_copy_check())
 
 
 _discarded_copy = gates.add(_scan_discarded_copy)
@@ -847,12 +933,18 @@ _UNREAD_INIT_PARAMS_ALLOWED = {
 }
 
 
-def _scan_unread_init():
-    """Call the shared gate; registered for the shared pass."""
+def _unread_init_check():
+    """The per-file form of :func:`_scan_unread_init`."""
     from py_ci_shared.unread_init_params import assert_no_unread_init_params
 
     files = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
-    assert_no_unread_init_params(files=files, repo_root=REPO_ROOT, allowlist=_UNREAD_INIT_PARAMS_ALLOWED, min_files=1000)
+    return assert_no_unread_init_params.per_file(files=files, repo_root=REPO_ROOT, allowlist=_UNREAD_INIT_PARAMS_ALLOWED, min_files=1000)
+
+
+@checked_per_file(_unread_init_check)
+def _scan_unread_init():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_unread_init_check())
 
 
 _unread_init = gates.add(_scan_unread_init)
@@ -872,13 +964,19 @@ def test_no_unread_constructor_parameters():
 _ENV_FLAG_ALLOWED: dict[str, str] = {}
 
 
-def _scan_env_flags():
-    """Call the shared gate; registered for the shared pass."""
+def _env_flags_check():
+    """The per-file form of :func:`_scan_env_flags`."""
     from py_ci_shared.env_flag_parsing import assert_env_flags_use_one_parser
 
     scope = [REPO_ROOT / "src" / "mlframe" / "training" / part for part in ("composite", "core", "reporting")]
     files = sorted(p for root in scope for p in root.rglob("*.py") if "_benchmarks" not in p.parts)
-    assert_env_flags_use_one_parser(files=files, repo_root=REPO_ROOT / "src", prefixes=("MLFRAME_",), allowed=_ENV_FLAG_ALLOWED, min_files=200)
+    return assert_env_flags_use_one_parser.per_file(files=files, repo_root=REPO_ROOT / "src", prefixes=("MLFRAME_",), allowed=_ENV_FLAG_ALLOWED, min_files=200)
+
+
+@checked_per_file(_env_flags_check)
+def _scan_env_flags():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_env_flags_check())
 
 
 _env_flags = gates.add(_scan_env_flags)
@@ -897,8 +995,8 @@ def test_composite_env_flags_go_through_one_parser():
 _DISCOVERY_CONFIG_RECEIVERS = frozenset({"config", "cfg", "self.config", "self.cfg", "_cfg", "disc_cfg", "_disc_cfg"})
 
 
-def _scan_getattr_defaults():
-    """Call the shared gate; registered for the shared pass."""
+def _getattr_defaults_check():
+    """The per-file form of :func:`_scan_getattr_defaults`."""
     from py_ci_shared.config_getattr_default_parity import assert_getattr_defaults_match_schema
 
     from mlframe.training.configs import CompositeTargetDiscoveryConfig
@@ -907,10 +1005,16 @@ def _scan_getattr_defaults():
     core = REPO_ROOT / "src" / "mlframe" / "training" / "core"
     files = sorted(p for p in composite.rglob("*.py") if "_benchmarks" not in p.parts)
     files += sorted(p for p in core.rglob("*.py") if "composite" in p.name or "composite" in str(p.parent))
-    assert_getattr_defaults_match_schema(
+    return assert_getattr_defaults_match_schema.per_file(
         files=files, repo_root=REPO_ROOT / "src", schema_classes=[CompositeTargetDiscoveryConfig], allowed={},
         min_files=150, receiver_names=_DISCOVERY_CONFIG_RECEIVERS, receiver_suffixes=("_discovery_config",),
     )
+
+
+@checked_per_file(_getattr_defaults_check)
+def _scan_getattr_defaults():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_getattr_defaults_check())
 
 
 _getattr_defaults = gates.add(_scan_getattr_defaults)
@@ -925,12 +1029,18 @@ def test_getattr_defaults_match_the_discovery_config():
     _getattr_defaults()
 
 
-def _scan_survivorship():
-    """Call the shared gate; registered for the shared pass."""
+def _survivorship_check():
+    """The per-file form of :func:`_scan_survivorship`."""
     from py_ci_shared.survivorship_scoring import assert_no_survivorship_scoring
 
     files = sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.parts)
-    assert_no_survivorship_scoring(files=files, repo_root=REPO_ROOT, allowed={}, min_files=1000)
+    return assert_no_survivorship_scoring.per_file(files=files, repo_root=REPO_ROOT, allowed={}, min_files=1000)
+
+
+@checked_per_file(_survivorship_check)
+def _scan_survivorship():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_survivorship_check())
 
 
 _survivorship = gates.add(_scan_survivorship)
@@ -950,12 +1060,18 @@ def test_no_metric_is_scored_on_survivors_only():
 _CONCEDED_DEFECT_PINS_COMPOSITE = 26
 
 
-def _scan_conceded_pins():
-    """Call the shared gate; registered for the shared pass."""
+def _conceded_pins_check():
+    """The per-file form of :func:`_scan_conceded_pins`."""
     from py_ci_shared.conceded_defect_pins import find_conceded_defect_pins
 
     files = sorted((REPO_ROOT / "tests" / "training" / "composite").rglob("test_*.py"))
-    return find_conceded_defect_pins(files, REPO_ROOT)
+    return find_conceded_defect_pins.per_file(files, REPO_ROOT)
+
+
+@checked_per_file(_conceded_pins_check)
+def _scan_conceded_pins():
+    """Call the shared gate; registered for the shared pass."""
+    return run_check(_conceded_pins_check())
 
 
 _conceded_pins = gates.add(_scan_conceded_pins)
@@ -1015,11 +1131,17 @@ def test_timezone_honest(monkeypatch, tmp_path):
 _FUNCTION_LENGTH_BASELINE = Path(__file__).resolve().parent / "_function_length_baseline.json"
 
 
-def _scan_long_functions():
-    """Call the shared gate; registered for the shared pass."""
+def _long_functions_check():
+    """The per-file form of :func:`_scan_long_functions`."""
     from py_ci_shared.function_length import assert_functions_do_not_grow
 
-    assert_functions_do_not_grow(_src_files(), REPO_ROOT, _FUNCTION_LENGTH_BASELINE, limit=150, min_functions=5000)
+    return assert_functions_do_not_grow.per_file(_src_files(), REPO_ROOT, _FUNCTION_LENGTH_BASELINE, limit=150, min_functions=5000)
+
+
+@checked_per_file(_long_functions_check)
+def _scan_long_functions():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_long_functions_check())
 
 
 _long_functions = gates.add(_scan_long_functions)
@@ -1296,12 +1418,18 @@ def _pytest_addopts() -> str:
     return " ".join(addopts) if isinstance(addopts, list) else str(addopts)
 
 
-def _scan_marked(marker: str, min_marked: int) -> None:
-    """Call the shared gate; registered for the shared pass."""
+def _marked_check(marker: str, min_marked: int):
+    """The per-file form of :func:`_scan_marked`."""
     from py_ci_shared.marker_runner_coverage import assert_every_marked_test_is_selected
 
-    assert_every_marked_test_is_selected(REPO_ROOT / "tests", REPO_ROOT, marker=marker, commands=_pytest_runner_commands(),
+    return assert_every_marked_test_is_selected.per_file(REPO_ROOT / "tests", REPO_ROOT, marker=marker, commands=_pytest_runner_commands(),
                                          addopts=_pytest_addopts(), min_marked=min_marked)
+
+
+@checked_per_file(_marked_check)
+def _scan_marked(marker: str, min_marked: int) -> None:
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_marked_check(marker, min_marked))
 
 
 _MARKER_FLOORS = (("slow", 100), ("gpu", 50), ("fuzz", 1))
@@ -1365,14 +1493,20 @@ def test_audit_tracker_summaries_agree_with_rows(tracker):
     assert_tracker_summaries_agree(REPO_ROOT / "audits", REPO_ROOT / tracker, statuses=_TRACKER_STATUSES)
 
 
-def _scan_benchmark_side_effects():
-    """Call the shared gate; registered for the shared pass."""
+def _benchmark_side_effects_check():
+    """The per-file form of :func:`_scan_benchmark_side_effects`."""
     from py_ci_shared.import_time_global_side_effects import assert_import_time_global_side_effects
 
-    assert_import_time_global_side_effects(
+    return assert_import_time_global_side_effects.per_file(
         REPO_ROOT / "src" / "mlframe" / "feature_selection" / "_benchmarks",
         imported_by=REPO_ROOT / "tests",
     )
+
+
+@checked_per_file(_benchmark_side_effects_check)
+def _scan_benchmark_side_effects():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_benchmark_side_effects_check())
 
 
 _benchmark_side_effects = gates.add(_scan_benchmark_side_effects)

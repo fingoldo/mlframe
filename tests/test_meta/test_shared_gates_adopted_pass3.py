@@ -48,6 +48,7 @@ from py_ci_shared.truncating_discretisation import assert_truncating_discretisat
 from py_ci_shared.unseeded_rng_fallback import assert_unseeded_rng_fallback
 from py_ci_shared.verified_then_reopened import assert_verified_then_reopened
 from py_ci_shared.wallclock_test_waits import assert_no_new_wallclock_test_waits
+from py_ci_shared._core.perfile import checked_per_file, run_check
 
 from tests.test_meta._gates_pass import gates
 
@@ -203,9 +204,15 @@ def _order_filter_files() -> list[Path]:
     return sorted(SRC.rglob("*.py"))
 
 
+def _order_filters_check():
+    """The per-file form of :func:`_scan_order_filters`."""
+    return assert_no_order_losing_filters.per_file(_order_filter_files(), REPO_ROOT, min_files=MIN_SRC_FILES)
+
+
+@checked_per_file(_order_filters_check)
 def _scan_order_filters():
     """Call the shared gate; registered for the shared pass."""
-    assert_no_order_losing_filters(_order_filter_files(), REPO_ROOT, min_files=MIN_SRC_FILES)
+    run_check(_order_filters_check())
 
 
 _order_filters = gates.add(_scan_order_filters)

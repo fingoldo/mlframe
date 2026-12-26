@@ -13,6 +13,8 @@ import mlframe
 
 import pytest
 
+from py_ci_shared._core.perfile import checked_per_file, run_check
+
 from tests.test_meta._gates_pass import gates
 
 pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
@@ -23,11 +25,17 @@ MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _EXCLUDE = ("__pycache__", "/legacy/", "/profiling/", "/explore/", "/_benchmarks/")
 
 
-def _scan_stream_restores():
-    """Call the shared gate; registered for the shared pass."""
+def _stream_restores_check():
+    """The per-file form of :func:`_scan_stream_restores`."""
     from py_ci_shared import standard_stream_restore as gate
 
-    gate.assert_standard_streams_restored_only_if_still_ours([MLFRAME_DIR], exclude=_EXCLUDE, min_files=500)
+    return gate.assert_standard_streams_restored_only_if_still_ours.per_file([MLFRAME_DIR], exclude=_EXCLUDE, min_files=500)
+
+
+@checked_per_file(_stream_restores_check)
+def _scan_stream_restores():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_stream_restores_check())
 
 
 _stream_restores = gates.add(_scan_stream_restores)

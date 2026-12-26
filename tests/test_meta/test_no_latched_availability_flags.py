@@ -18,6 +18,8 @@ from pathlib import Path
 
 import pytest
 
+from py_ci_shared._core.perfile import checked_per_file, run_check
+
 from tests.test_meta._gates_pass import gates
 
 pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
@@ -35,15 +37,21 @@ DELIBERATE_LATCHES = {
 }
 
 
-def _scan_latched_gate():
-    """Call the shared gate; registered for the shared pass."""
+def _latched_gate_check():
+    """The per-file form of :func:`_scan_latched_gate`."""
     from py_ci_shared.latched_availability_flags import assert_no_latched_availability_flags
 
-    assert_no_latched_availability_flags(
+    return assert_no_latched_availability_flags.per_file(
         [REPO_ROOT / "src"],
         exclude=("_benchmarks", "_cpx36_baseline"),
         allow=DELIBERATE_LATCHES,
     )
+
+
+@checked_per_file(_latched_gate_check)
+def _scan_latched_gate():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_latched_gate_check())
 
 
 _latched_gate = gates.add(_scan_latched_gate)
@@ -54,11 +62,17 @@ def test_no_new_latched_availability_flags():
     _latched_gate()
 
 
-def _scan_latched_found():
-    """Call the shared gate; registered for the shared pass."""
+def _latched_found_check():
+    """The per-file form of :func:`_scan_latched_found`."""
     from py_ci_shared.latched_availability_flags import find_latched_availability_flags
 
-    return find_latched_availability_flags([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))
+    return find_latched_availability_flags.per_file([REPO_ROOT / "src"], exclude=("_benchmarks", "_cpx36_baseline"))
+
+
+@checked_per_file(_latched_found_check)
+def _scan_latched_found():
+    """Call the shared gate; registered for the shared pass."""
+    return run_check(_latched_found_check())
 
 
 _latched_found = gates.add(_scan_latched_found)

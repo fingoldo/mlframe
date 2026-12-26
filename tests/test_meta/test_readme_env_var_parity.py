@@ -15,6 +15,7 @@ import importlib.util
 from pathlib import Path
 
 from py_ci_shared.readme_env_var_parity import assert_no_new_undocumented_env_vars
+from py_ci_shared._core.perfile import checked_per_file, run_check
 
 import mlframe
 
@@ -42,14 +43,20 @@ def _production_py_files() -> list[Path]:
     return [py for py in MLFRAME_DIR.rglob("*.py") if not any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS)]
 
 
-def _scan_undocumented_env():
-    """Call the shared gate; registered for the shared pass."""
-    assert_no_new_undocumented_env_vars(
+def _undocumented_env_check():
+    """The per-file form of :func:`_scan_undocumented_env`."""
+    return assert_no_new_undocumented_env_vars.per_file(
         files=_production_py_files(),
         readme_path=README_PATH,
         baseline_path=_BASELINE_PATH,
         reader_funcs=_gen.READER_FUNCS,
     )
+
+
+@checked_per_file(_undocumented_env_check)
+def _scan_undocumented_env():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_undocumented_env_check())
 
 
 _undocumented_env = gates.add(_scan_undocumented_env)

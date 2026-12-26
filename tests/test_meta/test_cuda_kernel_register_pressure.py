@@ -18,6 +18,8 @@ from typing import Any
 
 import pytest
 
+from py_ci_shared._core.perfile import checked_per_file, run_check
+
 from tests.test_meta._gates_pass import gates
 
 pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
@@ -1180,11 +1182,17 @@ def _src_root():
     return Path(__file__).resolve().parents[2] / "src" / "mlframe"
 
 
-def _scan_factories_registered():
-    """Call the shared gate; registered for the shared pass."""
+def _factories_registered_check():
+    """The per-file form of :func:`_scan_factories_registered`."""
     from py_ci_shared.cuda_kernel_factories import assert_cuda_kernel_factories
 
-    assert_cuda_kernel_factories(_src_root(), registered=_registered(), min_files=500)
+    return assert_cuda_kernel_factories.per_file(_src_root(), registered=_registered(), min_files=500)
+
+
+@checked_per_file(_factories_registered_check)
+def _scan_factories_registered():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_factories_registered_check())
 
 
 _factories_registered = gates.add(_scan_factories_registered)
@@ -1195,11 +1203,17 @@ def test_every_kernel_factory_in_the_package_is_registered():
     _factories_registered()
 
 
-def _scan_all_factories():
-    """Call the shared gate; registered for the shared pass."""
+def _all_factories_check():
+    """The per-file form of :func:`_scan_all_factories`."""
     from py_ci_shared.cuda_kernel_factories import find_cuda_kernel_factories
 
-    return find_cuda_kernel_factories(_src_root(), registered=(), min_files=500)
+    return find_cuda_kernel_factories.per_file(_src_root(), registered=(), min_files=500)
+
+
+@checked_per_file(_all_factories_check)
+def _scan_all_factories():
+    """Call the shared gate; registered for the shared pass."""
+    return run_check(_all_factories_check())
 
 
 _all_factories = gates.add(_scan_all_factories)

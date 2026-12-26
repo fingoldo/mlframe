@@ -22,7 +22,6 @@ Run from the repository root. The script re-runs each meta-test in
 ## Files
 
 - `_annotation_baseline.json` - public-symbol annotation gaps allow-list
-- `_verbose_gated_except_baseline.json` - silent/verbose-gated `except Exception:` allow-list
   (bare `except:`, non-ASCII print/log sites, mojibake, unclosed-resource sites, and un-attributed
   TODO markers moved to the shared `pyutilz.dev.code_audit` registry -- see
   `_code_audit_baseline.json` and `test_code_audit_baseline.py`)
@@ -32,7 +31,6 @@ Run from the repository root. The script re-runs each meta-test in
 - `_module_state_test_reset_baseline.json` - module-level mutable state no test resets (py-ci-shared `module_state_test_reset`, shrink-only; audits/2026-11-05/_TRACKER.md GATE-1)
 - `_loc_over_1k_baseline.json` - modules over 1000 lines and their one-way ceilings (`--refresh-loc-budget-baseline`)
 - `_audit_metadata_baseline.json` - audit/phase metadata leaking into code comments
-- `_cache_mutation_lock_baseline.json` - cache mutations performed without holding the module lock
 - `_code_audit_tests_baseline.json` - the shared code-audit scanners run over `tests/` instead of `src/`
 - `_fe_budget_conflict_baseline.json` - conflicting FE budget declarations
 - `_fe_noop_copy_baseline.json` - FE copies that cannot change their input
@@ -50,7 +48,6 @@ Run from the repository root. The script re-runs each meta-test in
 - `_tick_isinstance_baseline.json` - `isinstance` checks on matplotlib tick/offset objects
 - `_uncalled_functions_baseline.json` - module-level functions with no production call site
 - `_asarray_length_baseline.json` - `np.asarray(x).shape[0]` / `len(np.asarray(x))` copies made only to read a size, which on a lazy device-backed array is a full device-to-host transfer; use `length_of` / `size_of`, or mark a host-array line `# length-ok: <reason>` (test_no_asarray_for_length.py)
-- `_unlocked_module_cache_baseline.json` - module-level caches mutated without a lock
 - `_unprotected_treeexplainer_baseline.json` - `shap.TreeExplainer` calls with no guard
 - `_vacuous_loop_baseline.json` - test loops whose only asserts are inside the loop, so zero iterations pass (py_ci_shared.vacuous_loop_assertions, `regen_baselines.py`)
 - `_tested_but_uncalled_baseline.json` - composite functions a test references although no production code calls them, each mapped to why (public API, hand-run diagnostic, reference kernel); a function whose docstring speaks of a leak / guard / fix / gate needs a reason of its own (test_tested_but_uncalled.py; edited by hand)
@@ -64,7 +61,6 @@ Run from the repository root. The script re-runs each meta-test in
 - `_xfail_baseline.json` - xfails that park an in-repo gap, keyed by their own reason (py_ci_shared.no_xfail_to_defer, `PY_CI_SHARED_REFRESH=xfail`)
 - `_function_length_baseline.json` - per-function line ceilings for functions over 150 lines (py_ci_shared.function_length, `regen_baselines.py`)
 - `_function_complexity_baseline.json` - per-function McCabe (ruff C901) ceilings for functions over complexity 25 (py_ci_shared.function_complexity, `regen_baselines.py`)
-- `_cross_module_dict_mutation_baseline.json` - grandfathered cross-module dict mutations (`--refresh-cross-module-dict-mutation-baseline`)
 - `_value_bearing_asserts_baseline.json` - production asserts that check a value, which `python -O` deletes (`regen_baselines.py`)
 - `_committed_line_endings_baseline.json` - blobs committed with CRLF before the gate (py-ci-shared `committed_line_endings`)
 - `_drifted_duplicate_literals_baseline.json` - numeric tuples written in several modules, each with its reason (`drifted_duplicate_literals`)

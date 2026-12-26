@@ -9,6 +9,8 @@ from tests.training.composite import test_printed_advice as advice_tests
 
 import pytest
 
+from py_ci_shared._core.perfile import checked_per_file, run_check
+
 from tests.test_meta._gates_pass import gates
 
 pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
@@ -16,13 +18,19 @@ pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def _scan_printed_advice():
-    """Call the shared gate; registered for the shared pass."""
+def _printed_advice_check():
+    """The per-file form of :func:`_scan_printed_advice`."""
     from py_ci_shared import printed_advice
 
     root = REPO_ROOT / "src" / "mlframe" / "training" / "composite"
     files = sorted(p for p in root.rglob("*.py") if "_benchmarks" not in p.parts)
-    return printed_advice.find_printed_advice(files, REPO_ROOT)
+    return printed_advice.find_printed_advice.per_file(files, REPO_ROOT)
+
+
+@checked_per_file(_printed_advice_check)
+def _scan_printed_advice():
+    """Call the shared gate; registered for the shared pass."""
+    return run_check(_printed_advice_check())
 
 
 _printed_advice = gates.add(_scan_printed_advice)

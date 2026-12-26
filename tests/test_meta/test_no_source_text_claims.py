@@ -19,6 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from py_ci_shared.source_text_claims import assert_no_new_source_text_claims
+from py_ci_shared._core.perfile import checked_per_file, run_check
 
 import pytest
 
@@ -39,9 +40,15 @@ def _claim_files() -> list[Path]:
     return sorted(p for p in _TESTS_DIR.rglob("*.py") if "__pycache__" not in p.parts)
 
 
+def _source_text_claims_check():
+    """The per-file form of :func:`_scan_source_text_claims`."""
+    return assert_no_new_source_text_claims.per_file(_claim_files(), _TESTS_DIR, allowlist=_ALLOWLIST, baseline_path=_BASELINE_PATH, min_files=1000)
+
+
+@checked_per_file(_source_text_claims_check)
 def _scan_source_text_claims():
     """Call the shared gate; registered for the shared pass."""
-    assert_no_new_source_text_claims(_claim_files(), _TESTS_DIR, allowlist=_ALLOWLIST, baseline_path=_BASELINE_PATH, min_files=1000)
+    run_check(_source_text_claims_check())
 
 
 _source_text_claims = gates.add(_scan_source_text_claims)

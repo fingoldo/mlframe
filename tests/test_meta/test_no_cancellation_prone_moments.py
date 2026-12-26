@@ -11,6 +11,8 @@ import mlframe
 
 import pytest
 
+from py_ci_shared._core.perfile import checked_per_file, run_check
+
 from tests.test_meta._gates_pass import gates
 
 pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
@@ -21,11 +23,17 @@ MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _EXCLUDE = ("__pycache__", "_benchmarks/", "_vendored/")
 
 
-def _scan_cancellation():
-    """Call the shared gate; registered for the shared pass."""
+def _cancellation_check():
+    """The per-file form of :func:`_scan_cancellation`."""
     from py_ci_shared import cancellation_prone_moments as gate
 
-    gate.assert_cancellation_prone_moments(MLFRAME_DIR, exclude=_EXCLUDE, min_files=500)
+    return gate.assert_cancellation_prone_moments.per_file(MLFRAME_DIR, exclude=_EXCLUDE, min_files=500)
+
+
+@checked_per_file(_cancellation_check)
+def _scan_cancellation():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_cancellation_check())
 
 
 _cancellation = gates.add(_scan_cancellation)

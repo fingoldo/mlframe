@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from py_ci_shared._core.perfile import checked_per_file, run_check
+
 from tests.test_meta._gates_pass import gates
 
 pytestmark = [pytest.mark.timeout(3600), pytest.mark.xdist_group("shared_gates")]  # the first gate test runs the whole shared pass, on one worker
@@ -1377,11 +1379,11 @@ def _production_files() -> list[Path]:
     return sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.as_posix() and not p.name.startswith("_bench_"))
 
 
-def _scan_uncalled():
-    """Call the shared gate; registered for the shared pass."""
+def _uncalled_check():
+    """The per-file form of :func:`_scan_uncalled`."""
     from py_ci_shared.uncalled_functions import assert_no_new_uncalled_function
 
-    assert_no_new_uncalled_function(
+    return assert_no_new_uncalled_function.per_file(
         _production_files(),
         REPO_ROOT,
         BASELINE,
@@ -1402,6 +1404,12 @@ def _scan_uncalled():
         | _OPTIN
         | _MEASURED_REFERENCE_TWINS,
     )
+
+
+@checked_per_file(_uncalled_check)
+def _scan_uncalled():
+    """Call the shared gate; registered for the shared pass."""
+    run_check(_uncalled_check())
 
 
 _uncalled = gates.add(_scan_uncalled)

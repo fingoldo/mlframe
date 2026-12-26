@@ -15,6 +15,7 @@ import gc
 import os
 
 import pytest
+from py_ci_shared.meta_memory_budget import memory_budget_fixture
 
 from tests.test_meta import _memory_governor as governor
 from tests.test_meta._gates_pass import gates
@@ -90,6 +91,9 @@ if _audit_cap is not None:
 ast.parse = _shared_parse
 ast.walk = _shared_walk
 
+# A meta-test that holds the corpus instead of reading it through the shared pass fails here and is named.
+meta_memory_budget = memory_budget_fixture(limit_mb=256, shared_pass_limit_mb=1024)
+
 _REFRESH_FLAGS = [
     "--refresh-api-snapshot",
     "--refresh-asarray-length-baseline",
@@ -97,7 +101,6 @@ _REFRESH_FLAGS = [
     "--refresh-nondiscriminating-assert-baseline",
     "--refresh-audit-metadata-baseline",
     "--refresh-bare-except-baseline",
-    "--refresh-cache-mutation-lock-baseline",
     "--refresh-console-unicode-baseline",
     "--refresh-cross-module-dict-mutation-baseline",
     "--refresh-function-complexity-baseline",
@@ -120,8 +123,6 @@ _REFRESH_FLAGS = [
     "--refresh-stale-not-wired-docstring-baseline",
     "--refresh-tick-isinstance-baseline",
     "--refresh-unprotected-treeexplainer-baseline",
-    "--refresh-unlocked-module-cache-baseline",
-    "--refresh-verbose-gated-except-baseline",
 ]
 
 

@@ -4,7 +4,7 @@ JSON does not allow inline comments, so the canonical regen instructions live in
 
     python tests/test_meta/regen_baselines.py
 
-The actual regeneration logic for each baseline lives inside the corresponding meta-test module (``test_public_annotations``, ``test_no_bare_except``, ...)
+The actual regeneration logic for each baseline lives inside the corresponding meta-test module (``test_public_annotations``, ``test_logger_lazy_formatting``, ...)
 under a ``regenerate_baseline`` helper.  This entry-point simply iterates over
 the known set and delegates.
 """
@@ -26,7 +26,6 @@ _BASELINES: dict[str, tuple[str, str]] = {
     "_fail_open_handlers_baseline.json": ("test_shared_checks_wired", "regenerate_fail_open_baseline"),
     "_function_length_baseline.json": ("test_shared_checks_wired", "regenerate_function_length_baseline"),
     "_function_complexity_baseline.json": ("test_function_complexity", "regenerate_baseline"),
-    "_verbose_gated_except_baseline.json": ("test_no_bare_except", "regenerate_baseline"),
     "_debt_baseline.json": ("test_deferred_drift", "regenerate_baseline"),
     "_docstring_baseline.json": ("test_public_docstrings", "regenerate_baseline"),
     "_logger_lazy_baseline.json": ("test_logger_lazy_formatting", "regenerate_baseline"),
