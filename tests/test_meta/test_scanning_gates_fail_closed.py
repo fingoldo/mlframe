@@ -57,7 +57,6 @@ UNGUARDED: set[str] = {
     "test_python_version_floor_respected.py",
     "test_readme_env_var_parity.py",
     "test_readme_modules_table_completeness.py",
-    "test_readonly_to_numpy_mutation.py",
     "test_save_mlframe_model_lean_explicit.py",
     "test_sklearn_mixins_come_first.py",
     "test_subconfig_wiring_parity.py",

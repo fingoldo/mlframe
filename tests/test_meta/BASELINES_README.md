@@ -43,7 +43,6 @@ Run from the repository root. The script re-runs each meta-test in
 - `_numba_config_env_mutation_baseline.json` - numba config env writes with no restore
 - `_orth_fe_recipes_no_freeze_baseline.json` - orthogonal-FE recipes missing a freeze step
 - `_readme_env_var_baseline.json` - env vars in the source that README does not document
-- `_readonly_to_numpy_mutation_baseline.json` - writes through a read-only `to_numpy()` view
 - `_source_text_baseline.json` - tests asserting on source text rather than behaviour (py_ci_shared.source_text_claims)
 - `_pydoclint_baseline.json` - pydoclint docstring-vs-signature findings (py_ci_shared.baseline_ratchet), refresh with `--refresh-pydoclint-baseline`
 - `_stale_comment_baseline.json` - comments describing code that no longer exists

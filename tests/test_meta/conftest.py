@@ -116,7 +116,6 @@ _REFRESH_FLAGS = [
     "--refresh-pydoclint-baseline",
     "--refresh-resource-handle-baseline",
     "--refresh-source-text-baseline",
-    "--refresh-readonly-to-numpy-mutation-baseline",
     "--refresh-single-shot-timing-baseline",
     "--refresh-stale-not-wired-docstring-baseline",
     "--refresh-tick-isinstance-baseline",
